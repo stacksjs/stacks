@@ -84,33 +84,11 @@ export async function update(id: number, data: Omit<CouponUpdate, 'id'>): Promis
  * // Use result.coupon — it reflects the post-redemption state.
  * ```
  */
-export async function redeem(id: number): Promise<CouponRedemptionResult> {
-  // Single atomic UPDATE — increment usage_count and enforce every
-  // redemption precondition in the WHERE clause. `usage_limit IS NULL`
-  // means "unlimited" so coupons without an explicit cap aren't
-  // accidentally rejected.
-  //
-  // The cap is `usage_limit`, which is what the model, the migrations and the
-  // dashboard all call it. This guarded on `max_uses`, a column no schema has,
-  // taking the name from the wording of the #1879 audit rather than from the
-  // table: every redemption threw "no such column: max_uses" on every dialect.
-  //
-  // Issued via `db.unsafe` with bound parameters: the fluent update
-  // builder can neither render raw SET expressions (`usage_count + 1`)
-  // nor OR-grouped WHERE predicates, and its where-callback form is
-  // silently dropped by the runtime — which would drop the usage_limit
-  // guard entirely. One parameterized statement keeps the whole
-  // precondition set atomic and injection-safe.
-  //
-  // Rendered through `sqlHelpers` rather than hardcoded: Postgres numbers its
-  // placeholders (`$1`) instead of accepting `?`, and its `is_active` is a real
-  // BOOLEAN, so `= 1` is `operator does not exist: boolean = integer` there.
-  // Both were literals here, which meant every coupon redemption threw on
-  // Postgres while passing on SQLite - the dialect the tests run against.
+export async function redeem(id: number, conn: any = db): Promise<CouponRedemptionResult> {
   const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
   const p = dialect.param
   const now = formatDate(new Date())
-  const statement = await db.unsafe(
+  const statement = await conn.unsafe(
     `UPDATE coupons
     SET usage_count = COALESCE(usage_count, 0) + 1, updated_at = ${p(1)}
     WHERE id = ${p(2)}
@@ -120,28 +98,28 @@ export async function redeem(id: number): Promise<CouponRedemptionResult> {
       AND (end_date IS NULL OR end_date >= ${p(4)})`,
     [now, id, now, now],
   )
-  // A write resolves to the driver's result, not the rows `db.unsafe` is
-  // declared to return. PostgreSQL carries the count in `count`, which the
-  // reader here used to miss, so a committed redemption read as a failure.
-  //
-  // If the UPDATE matched zero rows, the redemption failed
-  // (precondition mismatch); diagnose which one to give the caller a
-  // useful reason.
   if (mutationCount(statement) > 0) {
-    const refreshed = await fetchById(id)
+    const refreshed = conn === db
+      ? await fetchById(id)
+      : await conn.selectFrom('coupons').where('id', '=', id).selectAll().executeTakeFirst() as CouponJsonResponse | undefined
     if (refreshed)
       return { ok: true, coupon: refreshed }
     return { ok: false, reason: 'not-found' }
   }
 
   // UPDATE matched zero rows — figure out which precondition failed.
-  // `fetchById` rows are camelCase (`isActive` / `startDate` / `endDate`)
-  // with `isActive` already coerced to boolean by `processCouponData`.
-  const existing = await fetchById(id)
+  const existing = conn === db
+    ? await fetchById(id)
+    : await conn.selectFrom('coupons').where('id', '=', id).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
   if (!existing) return { ok: false, reason: 'not-found' }
-  if (!existing.isActive) return { ok: false, reason: 'inactive' }
-  const startOk = !existing.startDate || existing.startDate <= now
-  const endOk = !existing.endDate || existing.endDate >= now
+  const isActive = 'isActive' in existing
+    ? Boolean(existing.isActive)
+    : Boolean(existing.is_active === true || existing.is_active === 1 || existing.is_active === '1')
+  if (!isActive) return { ok: false, reason: 'inactive' }
+  const startDate = ('startDate' in existing ? existing.startDate : existing.start_date) as string | null | undefined
+  const endDate = ('endDate' in existing ? existing.endDate : existing.end_date) as string | null | undefined
+  const startOk = !startDate || startDate <= now
+  const endOk = !endDate || endDate >= now
   if (!startOk || !endOk) return { ok: false, reason: 'expired' }
   // Fell through every other check → limit must have been reached.
   return { ok: false, reason: 'limit-reached' }

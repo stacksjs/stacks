@@ -87,38 +87,76 @@ export type RedeemOutcome =
   | { ruleId: string | number, ok: true }
   | { ruleId: string | number, ok: false, reason: 'limit-reached' | 'not-found' | 'inactive' | 'expired' | 'not-stored' }
 
+class AtomicRedeemRollback extends Error {
+  constructor(readonly outcomes: RedeemOutcome[]) {
+    super('Atomic discount redemption rolled back')
+  }
+}
+
 /**
- * Count one use of every applied discount and coupon that came from the
- * database. Each is a single conditional UPDATE that enforces `usage_limit`,
- * so two checkouts racing for the last use cannot both get it; check the
- * outcomes and refuse the order (or drop the discount) when one did not.
+ * Atomically count one use of every applied discount and coupon that came from
+ * the database inside a single transaction. If any stacked discount or coupon
+ * fails to redeem (e.g. usage limit reached, expired, inactive), the entire
+ * transaction rolls back so earlier `usage_count` increments are never leaked.
  */
 export async function redeemApplied(applied: readonly Pick<AppliedDiscount, 'ruleId'>[]): Promise<RedeemOutcome[]> {
-  const outcomes: RedeemOutcome[] = []
-  for (const { ruleId } of applied) {
-    const key = String(ruleId)
-    if (key.startsWith(DISCOUNT_PREFIX)) {
-      const ok = await redeemDiscount(Number(key.slice(DISCOUNT_PREFIX.length)))
-      outcomes.push(ok ? { ruleId, ok: true } : { ruleId, ok: false, reason: 'limit-reached' })
-    }
-    else if (key.startsWith(COUPON_PREFIX)) {
-      const { redeem } = await import('../coupons/update')
-      const result = await redeem(Number(key.slice(COUPON_PREFIX.length)))
-      outcomes.push(result.ok ? { ruleId, ok: true } : { ruleId, ok: false, reason: result.reason })
-    }
-    else {
-      outcomes.push({ ruleId, ok: false, reason: 'not-stored' })
-    }
+  if (applied.length === 0)
+    return []
+
+  const { redeem } = await import('../coupons/update')
+
+  try {
+    return await db.transaction(async (trx: any) => {
+      const outcomes: RedeemOutcome[] = []
+      let anyFailed = false
+
+      for (const { ruleId } of applied) {
+        const key = String(ruleId)
+        if (key.startsWith(DISCOUNT_PREFIX)) {
+          const ok = await redeemDiscount(Number(key.slice(DISCOUNT_PREFIX.length)), trx)
+          if (ok) {
+            outcomes.push({ ruleId, ok: true })
+          }
+          else {
+            anyFailed = true
+            outcomes.push({ ruleId, ok: false, reason: 'limit-reached' })
+          }
+        }
+        else if (key.startsWith(COUPON_PREFIX)) {
+          const result = await redeem(Number(key.slice(COUPON_PREFIX.length)), trx)
+          if (result.ok) {
+            outcomes.push({ ruleId, ok: true })
+          }
+          else {
+            anyFailed = true
+            outcomes.push({ ruleId, ok: false, reason: result.reason })
+          }
+        }
+        else {
+          anyFailed = true
+          outcomes.push({ ruleId, ok: false, reason: 'not-stored' })
+        }
+      }
+
+      if (anyFailed)
+        throw new AtomicRedeemRollback(outcomes)
+
+      return outcomes
+    })
   }
-  return outcomes
+  catch (err) {
+    if (err instanceof AtomicRedeemRollback)
+      return err.outcomes
+    throw err
+  }
 }
 
 /** Count one use of a `discounts` row, refusing past its limit or outside its dates. */
-export async function redeemDiscount(id: number): Promise<boolean> {
+export async function redeemDiscount(id: number, conn: any = db): Promise<boolean> {
   const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
   const p = dialect.param
   const now = formatDate(new Date())
-  const statement = await db.unsafe(
+  const statement = await conn.unsafe(
     `UPDATE discounts
     SET usage_count = COALESCE(usage_count, 0) + 1, updated_at = ${p(1)}
     WHERE id = ${p(2)}

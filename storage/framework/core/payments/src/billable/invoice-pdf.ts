@@ -306,20 +306,42 @@ class SimplePdfPage {
 }
 
 /**
- * Assemble a valid PDF 1.4 binary document with accurate byte offsets and xref table.
+ * Assemble a valid multi-page PDF 1.4 binary document with accurate byte offsets
+ * and xref table. Each entry in `contentStreams` becomes its own `/Page` object
+ * and content stream object under `/Pages`.
  */
-function buildPdf14Document(contentStream: string): Uint8Array<ArrayBuffer> {
+function buildPdf14Document(contentStreams: readonly string[]): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder()
-  const streamBytes = encoder.encode(contentStream)
+  const streams = contentStreams.length > 0 ? contentStreams : ['']
+  const pageCount = streams.length
 
+  // Object layout:
+  //   1: Catalog
+  //   2: Pages
+  //   3: Font F1 (Helvetica)
+  //   4: Font F2 (Helvetica-Bold)
+  //   5 + i*2: Page i
+  //   6 + i*2: Content stream i
+  const kidRefs = streams.map((_, i) => `${5 + i * 2} 0 R`).join(' ')
   const objects: string[] = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
-    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
-    `6 0 obj\n<< /Length ${streamBytes.byteLength} >>\nstream\n${contentStream}\nendstream\nendobj\n`,
+    `2 0 obj\n<< /Type /Pages /Kids [${kidRefs}] /Count ${pageCount} >>\nendobj\n`,
+    '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
   ]
+
+  for (let i = 0; i < pageCount; i++) {
+    const pageObjId = 5 + i * 2
+    const streamObjId = 6 + i * 2
+    const stream = streams[i]!
+    const streamBytes = encoder.encode(stream)
+    objects.push(
+      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${streamObjId} 0 R >>\nendobj\n`,
+    )
+    objects.push(
+      `${streamObjId} 0 obj\n<< /Length ${streamBytes.byteLength} >>\nstream\n${stream}\nendstream\nendobj\n`,
+    )
+  }
 
   const chunks: Uint8Array[] = []
   const offsets: number[] = [0]
@@ -361,13 +383,15 @@ function buildPdf14Document(contentStream: string): Uint8Array<ArrayBuffer> {
 }
 
 /**
- * Render an invoice into a real, self-contained PDF 1.4 binary buffer (`Uint8Array`).
+ * Render an invoice into a real, self-contained (multi-page capable) PDF 1.4
+ * binary buffer (`Uint8Array`).
  */
 export function renderInvoicePdfBuffer(
   invoice: RenderableInvoice,
   vendorDetails: InvoiceVendorDetails,
 ): Uint8Array<ArrayBuffer> {
-  const page = new SimplePdfPage()
+  const pages: SimplePdfPage[] = [new SimplePdfPage()]
+  let page = pages[0]!
   const invoiceNo = invoice.number || invoice.id
   const invoiceDate = formatDateIso(invoice.date)
   const dueDate = invoice.dueDate ? formatDateIso(invoice.dueDate) : null
@@ -377,6 +401,30 @@ export function renderInvoicePdfBuffer(
   const left = 50
   const right = 562
   let y = 740
+
+  const drawTableHeader = (target: SimplePdfPage, headerY: number): number => {
+    target.fillRect(left, headerY - 6, right - left, 22, 0.94)
+    target.text(left + 6, headerY + 1, 'DESCRIPTION', { font: 'F2', size: 9, gray: 0.25 })
+    target.rightText(370, headerY + 1, 'QTY', { font: 'F2', size: 9, gray: 0.25 })
+    target.rightText(465, headerY + 1, 'UNIT PRICE', { font: 'F2', size: 9, gray: 0.25 })
+    target.rightText(right - 6, headerY + 1, 'AMOUNT', { font: 'F2', size: 9, gray: 0.25 })
+    return headerY - 24
+  }
+
+  const startContinuationPage = (includeTableHeader: boolean): void => {
+    const next = new SimplePdfPage()
+    pages.push(next)
+    page = next
+    y = 740
+    page.text(left, y, vendorDetails.vendor, { font: 'F2', size: 12 })
+    page.rightText(right, y, `Invoice #: ${invoiceNo} (continued)`, { font: 'F2', size: 10, gray: 0.35 })
+    y -= 14
+    page.line(left, y, right, y, 1.0, 0.2)
+    y -= 24
+    if (includeTableHeader) {
+      y = drawTableHeader(page, y)
+    }
+  }
 
   // Header left: vendor info
   page.text(left, y, vendorDetails.vendor, { font: 'F2', size: 18 })
@@ -441,16 +489,13 @@ export function renderInvoicePdfBuffer(
   }
 
   // Table header bar
-  page.fillRect(left, y - 6, right - left, 22, 0.94)
-  page.text(left + 6, y + 1, 'DESCRIPTION', { font: 'F2', size: 9, gray: 0.25 })
-  page.rightText(370, y + 1, 'QTY', { font: 'F2', size: 9, gray: 0.25 })
-  page.rightText(465, y + 1, 'UNIT PRICE', { font: 'F2', size: 9, gray: 0.25 })
-  page.rightText(right - 6, y + 1, 'AMOUNT', { font: 'F2', size: 9, gray: 0.25 })
-  y -= 24
+  y = drawTableHeader(page, y)
 
-  // Line items
+  // Line items (paginate seamlessly onto additional PDF pages instead of truncating)
   for (const item of invoice.items) {
-    if (y < 140) break // Prevent overflow below page margin
+    if (y < 110) {
+      startContinuationPage(true)
+    }
     const qty = item.quantity ?? 1
     const unit = item.unitAmount ?? (qty > 0 ? Math.round(item.amount / qty) : item.amount)
     page.text(left + 6, y, truncateText(item.description, 48), { size: 10 })
@@ -460,6 +505,12 @@ export function renderInvoicePdfBuffer(
     y -= 8
     page.line(left, y, right, y, 0.5, 0.88)
     y -= 16
+  }
+
+  // Ensure enough vertical room for the totals & optional notes block above the footer
+  const requiredTotalsHeight = 90 + (discount > 0 ? 16 : 0) + (invoice.notes ? 40 : 0)
+  if (y - requiredTotalsHeight < 76) {
+    startContinuationPage(false)
   }
 
   // Totals block
@@ -490,10 +541,17 @@ export function renderInvoicePdfBuffer(
   }
 
   const footerText = vendorDetails.footer || `Thank you for your business - ${vendorDetails.vendor}`
-  page.line(left, 64, right, 64, 0.5, 0.85)
-  page.text(left, 48, truncateText(footerText, 90), { size: 8, gray: 0.45 })
+  const totalPages = pages.length
+  for (let i = 0; i < totalPages; i++) {
+    const p = pages[i]!
+    p.line(left, 64, right, 64, 0.5, 0.85)
+    p.text(left, 48, truncateText(footerText, 75), { size: 8, gray: 0.45 })
+    if (totalPages > 1) {
+      p.rightText(right, 48, `Page ${i + 1} of ${totalPages}`, { size: 8, gray: 0.45 })
+    }
+  }
 
-  return buildPdf14Document(page.buildStream())
+  return buildPdf14Document(pages.map(p => p.buildStream()))
 }
 
 /**

@@ -12,7 +12,7 @@
 
 import type { BreakdownOptions, TaxBreakdown, TaxRateRow } from '../sales-tax'
 import { db } from '@stacksjs/database/runtime'
-import { breakdownFor } from '../sales-tax'
+import { breakdownFor, multiplierOf } from '../sales-tax'
 import { activeTaxRates } from '../tax/breakdown'
 
 export interface RecomputeLineItem {
@@ -107,18 +107,18 @@ async function fetchProductPrices(ids: number[]): Promise<Map<number, number>> {
 }
 
 /**
- * Look up a single legacy tax rate by id and return its decimal multiplier
- * (e.g. `0.0875` for 8.75% sales tax).
+ * Look up a single active legacy tax rate by id and return its decimal
+ * multiplier (e.g. `0.0875` for `8.75`% stored in `tax_rates.rate`).
  */
 async function fetchTaxRate(id: number): Promise<number> {
   try {
     const row = await db
       .selectFrom('tax_rates')
       .where('id', '=', id)
+      .where('status', '=', 'active')
       .select(['rate'])
       .executeTakeFirst()
-    const rate = Number(row?.rate ?? 0)
-    return Number.isFinite(rate) ? rate : 0
+    return multiplierOf(row?.rate)
   }
   catch {
     return 0
@@ -156,12 +156,26 @@ export async function recomputeOrderTotals(input: RecomputeOrderInput): Promise<
     })
   }
 
-  // Cap discount at subtotal so totalCents can never become negative.
-  const rawDiscount = Number.isFinite(input.discountCents ?? 0) ? (input.discountCents ?? 0) : 0
-  const discountCents = Math.min(subtotalCents, Math.max(0, rawDiscount))
+  // Validate and round discountCents & shippingCents to non-negative safe integers.
+  if (input.discountCents !== undefined && (!Number.isFinite(input.discountCents) || input.discountCents < 0)) {
+    throw new RangeError(`Invalid discountCents: expected non-negative finite number`)
+  }
+  if (input.shippingCents !== undefined && (!Number.isFinite(input.shippingCents) || input.shippingCents < 0)) {
+    throw new RangeError(`Invalid shippingCents: expected non-negative finite number`)
+  }
 
-  const rawShipping = Number.isFinite(input.shippingCents ?? 0) ? (input.shippingCents ?? 0) : 0
-  const shippingCents = Math.max(0, rawShipping)
+  const roundedDiscount = Math.round(input.discountCents ?? 0)
+  const roundedShipping = Math.round(input.shippingCents ?? 0)
+  if (!Number.isSafeInteger(roundedDiscount)) {
+    throw new RangeError(`Invalid discountCents: exceeds safe integer range`)
+  }
+  if (!Number.isSafeInteger(roundedShipping)) {
+    throw new RangeError(`Invalid shippingCents: exceeds safe integer range`)
+  }
+
+  // Cap discount at subtotal so totalCents can never become negative.
+  const discountCents = Math.min(subtotalCents, Math.max(0, roundedDiscount))
+  const shippingCents = Math.max(0, roundedShipping)
 
   // Taxable base: (subtotal - discount), plus shipping when `taxShipping` is true.
   const taxableCents = Math.max(0, subtotalCents - discountCents + (input.taxShipping ? shippingCents : 0))

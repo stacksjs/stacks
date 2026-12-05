@@ -1,5 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
-import type {UpdateModelData} from '@stacksjs/orm'
+import type { DeliveryRoute, UpdateModelData } from '@stacksjs/orm'
 import { db } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { deliveryRouteWriteData } from '../write-data'

@@ -187,6 +187,38 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
 
   const store = options.store ?? webhookEventStore()
   const attempt = (async (): Promise<HandleWebhookEventResult> => {
+    // Prefer atomic cross-process `claim()` BEFORE running handlers so two
+    // workers receiving the same webhook simultaneously can never both execute.
+    if (typeof store.claim === 'function') {
+      const claimed = await store.claim(eventId)
+      if (!claimed)
+        return { handled: true, eventType: event.type, duplicate: true }
+
+      try {
+        const result = await runHandlers(event, eventHandlers)
+        if (result.errors && result.errors.length > 0 && typeof store.release === 'function') {
+          try {
+            await store.release(eventId)
+          }
+          catch (releaseError) {
+            log.warn(`[payments/webhook] ${event.type} ${eventId} failed and claim could not be released: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`)
+          }
+        }
+        return result
+      }
+      catch (error) {
+        if (typeof store.release === 'function') {
+          try {
+            await store.release(eventId)
+          }
+          catch (releaseError) {
+            log.warn(`[payments/webhook] ${event.type} ${eventId} threw and claim could not be released: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`)
+          }
+        }
+        throw error
+      }
+    }
+
     if (await store.has(eventId))
       return { handled: true, eventType: event.type, duplicate: true }
 

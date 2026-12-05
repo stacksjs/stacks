@@ -18,7 +18,7 @@
  */
 
 import { log } from '@stacksjs/logging'
-import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, isMysqlWire, isPostgresWire, mutationCount, resolvedDatabaseDriver, sqlDateTime } from '@stacksjs/database/runtime'
 
 /** Where handled event ids are remembered. */
 export interface WebhookEventStore {
@@ -26,6 +26,18 @@ export interface WebhookEventStore {
   has: (eventId: string) => Promise<boolean>
   /** Remember the event id as handled. Called once every handler succeeded. */
   add: (eventId: string) => Promise<void>
+  /**
+   * Atomically claim an event id BEFORE running handlers across processes
+   * (`INSERT ... ON CONFLICT DO NOTHING` / `INSERT IGNORE`). Returns `true` if
+   * this caller won the claim and should run handlers, or `false` if another
+   * process/delivery already claimed or processed it.
+   */
+  claim?: (eventId: string) => Promise<boolean>
+  /**
+   * Release a previously claimed event id when a handler fails/throws so a
+   * subsequent provider retry can re-claim and process it.
+   */
+  release?: (eventId: string) => Promise<void>
 }
 
 /** The `provider` value the registry path writes; commerce writes the driver name (`stripe`). */
@@ -65,6 +77,23 @@ export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntri
           break
         seen.delete(oldest)
       }
+    },
+    async claim(eventId) {
+      const expires = seen.get(eventId)
+      if (expires !== undefined && expires > now())
+        return false
+      seen.delete(eventId)
+      seen.set(eventId, now() + ttl)
+      while (seen.size > maxEntries) {
+        const oldest = seen.keys().next().value
+        if (oldest === undefined)
+          break
+        seen.delete(oldest)
+      }
+      return true
+    },
+    async release(eventId) {
+      seen.delete(eventId)
     },
   }
 }
@@ -133,6 +162,67 @@ export function databaseWebhookEventStore(provider: string = WEBHOOK_HANDLERS_PR
           created_at: now,
           updated_at: now,
         } as never)
+      }
+      catch (error) {
+        if (!isMissingTableError(error))
+          throw error
+        warnOnceAboutMissingTable()
+      }
+    },
+    async claim(eventId) {
+      const claimedLocal = await fallback.claim!(eventId)
+      if (!claimedLocal)
+        return false
+
+      const now = sqlDateTime(new Date())
+      const driver = resolvedDatabaseDriver()
+      try {
+        let result: unknown
+        if (isPostgresWire(driver)) {
+          result = await db.primary.unsafe(
+            `INSERT INTO payment_webhook_events (provider, event_id, processed_at, created_at, updated_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (provider, event_id) DO NOTHING`,
+            [provider, eventId, now, now, now],
+          )
+        }
+        else if (isMysqlWire(driver)) {
+          result = await db.primary.unsafe(
+            `INSERT IGNORE INTO payment_webhook_events (provider, event_id, processed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+            [provider, eventId, now, now, now],
+          )
+        }
+        else {
+          result = await db.primary.unsafe(
+            `INSERT INTO payment_webhook_events (provider, event_id, processed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (provider, event_id) DO NOTHING`,
+            [provider, eventId, now, now, now],
+          )
+        }
+        return mutationCount(result) > 0
+      }
+      catch (error) {
+        if (isMissingTableError(error)) {
+          warnOnceAboutMissingTable()
+          return true
+        }
+        await fallback.release!(eventId)
+        throw error
+      }
+    },
+    async release(eventId) {
+      await fallback.release!(eventId)
+      const driver = resolvedDatabaseDriver()
+      try {
+        if (isPostgresWire(driver)) {
+          await db.primary.unsafe(
+            `DELETE FROM payment_webhook_events WHERE provider = $1 AND event_id = $2`,
+            [provider, eventId],
+          )
+        }
+        else {
+          await db.primary.unsafe(
+            `DELETE FROM payment_webhook_events WHERE provider = ? AND event_id = ?`,
+            [provider, eventId],
+          )
+        }
       }
       catch (error) {
         if (!isMissingTableError(error))

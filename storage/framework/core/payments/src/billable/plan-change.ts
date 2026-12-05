@@ -70,8 +70,13 @@ const meterOf = (price: Stripe.Price | null | undefined): string | null => {
 /** The items update that turns a subscription's items into a plan's prices, keeping item ids where it can. */
 export function itemsForPlan(current: readonly Stripe.SubscriptionItem[], prices: PlanPrices): Stripe.SubscriptionUpdateParams.Item[] {
   const items: Stripe.SubscriptionUpdateParams.Item[] = []
-  const licensed = current.find(item => !isMetered(item.price))
+  const licensedItems = current.filter(item => !isMetered(item.price))
+  const licensed = licensedItems[0]
   items.push(licensed ? { id: licensed.id, price: prices.licensed.id, quantity: licensed.quantity ?? 1 } : { price: prices.licensed.id, quantity: 1 })
+  // Mark any superseded extra licensed items as deleted so plan changes never leave orphaned seats behind.
+  for (const extra of licensedItems.slice(1)) {
+    items.push({ id: extra.id, deleted: true })
+  }
   const unmatched = prices.metered.slice()
   for (const item of current) {
     if (!isMetered(item.price))
@@ -149,11 +154,13 @@ export async function changePlan(
     const price = typeof item.price === 'string' ? item.price : item.price.id
     return item.quantity === undefined || item.quantity === null ? { price } : { price, quantity: item.quantity }
   }
+  const currentLicensed = subscription.items.data.find(item => !isMetered(item.price))
+  const seatQuantity = currentLicensed?.quantity ?? 1
   await stripe.subscriptionSchedules.update(schedule.id, {
     end_behavior: 'release',
     phases: [
       { items: phase.items.map(phaseItem), start_date: phase.start_date, end_date: end },
-      { items: [{ price: prices.licensed.id, quantity: 1 }, ...prices.metered.map(price => ({ price: price.id }))], start_date: end, proration_behavior: 'none' },
+      { items: [{ price: prices.licensed.id, quantity: seatQuantity }, ...prices.metered.map(price => ({ price: price.id }))], start_date: end, proration_behavior: 'none' },
     ],
   }, { idempotencyKey: `${idempotencyKey}:phases` })
   return { at, effectiveAt: new Date(end * 1000), subscription }

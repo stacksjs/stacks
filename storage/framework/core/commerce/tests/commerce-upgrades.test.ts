@@ -521,11 +521,11 @@ describe('Multi-component, regional, compound & VAT-inclusive tax wiring', () =>
     expect(vatOrder.taxCents).toBe(2000)
     expect(vatOrder.totalCents).toBe(12000)
 
-    // Backward-compatible legacy single taxRateId
+    // Backward-compatible legacy single taxRateId (percentage stored in tax_rates.rate)
     const now = formatDate(new Date())
     await db.insertInto('tax_rates').values({
       name: 'Legacy Flat',
-      rate: 0.1,
+      rate: 10,
       type: 'Sales Tax',
       country: 'US',
       region: 'North America',

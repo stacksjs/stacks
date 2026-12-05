@@ -109,12 +109,32 @@ export interface OrderLedgerShare {
 
 /** One line total in minor units, including all selected modifiers. */
 export function marketplaceLineTotalCents(line: PricedLine): number {
-  const modifiers = line.modifiers.reduce(
-    (sum, modifier) => sum + modifier.priceDeltaCents * modifier.quantity,
-    0,
-  )
+  if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
+    throw new RangeError(`Invalid line quantity for "${line.name}": expected safe integer >= 1`)
+  if (!Number.isSafeInteger(line.unitPriceCents) || line.unitPriceCents < 0)
+    throw new RangeError(`Invalid unitPriceCents for "${line.name}": expected safe integer >= 0`)
 
-  return (line.unitPriceCents + modifiers) * line.quantity
+  let modifiersSum = 0
+  for (const modifier of line.modifiers ?? []) {
+    if (!Number.isSafeInteger(modifier.quantity) || modifier.quantity < 0)
+      throw new RangeError(`Invalid modifier quantity for "${modifier.name}": expected safe integer >= 0`)
+    if (!Number.isSafeInteger(modifier.priceDeltaCents))
+      throw new RangeError(`Invalid modifier priceDeltaCents for "${modifier.name}": expected safe integer`)
+    const delta = modifier.priceDeltaCents * modifier.quantity
+    if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(modifiersSum + delta))
+      throw new RangeError(`Modifier total overflow for "${line.name}"`)
+    modifiersSum += delta
+  }
+
+  const effectiveUnitPrice = line.unitPriceCents + modifiersSum
+  if (!Number.isSafeInteger(effectiveUnitPrice) || effectiveUnitPrice < 0)
+    throw new RangeError(`Effective unit price for "${line.name}" cannot be negative (${effectiveUnitPrice})`)
+
+  const lineTotal = effectiveUnitPrice * line.quantity
+  if (!Number.isSafeInteger(lineTotal))
+    throw new RangeError(`Line total overflow for "${line.name}"`)
+
+  return lineTotal
 }
 
 /**
@@ -158,7 +178,12 @@ export function priceMarketplaceOrder(input: MarketplacePricingInput): Marketpla
     ...input.deliverySchedule,
   }
 
-  const subtotalCents = input.lines.reduce((sum, line) => sum + marketplaceLineTotalCents(line), 0)
+  const subtotalCents = input.lines.reduce((sum, line) => {
+    const next = sum + marketplaceLineTotalCents(line)
+    if (!Number.isSafeInteger(next))
+      throw new RangeError('Order subtotal exceeds safe integer range')
+    return next
+  }, 0)
 
   const delivered = input.fulfilment === 'delivery'
   const rideCents = delivered ? calculateDistanceDeliveryFee(input.distanceMeters ?? 0, schedule) : 0

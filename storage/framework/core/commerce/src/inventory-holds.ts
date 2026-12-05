@@ -11,7 +11,8 @@
  * (`createDatabaseInventoryHoldStore`).
  */
 
-import { db } from '@stacksjs/database/runtime'
+import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
+import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 import { randomUUIDv7 } from 'bun'
 import { adjustInventoryOnConnection } from './utils/inventory-adjustment'
@@ -73,6 +74,15 @@ export interface ReleaseExpiredHoldsResult {
   holdIds: string[]
 }
 
+export interface UpdateHoldStatusGuard {
+  /** Required current status for conditional transition. Defaults to `'active'`. */
+  expectedStatus?: InventoryHoldStatus
+  /** Only transition when `expires_at <= maxExpiresAt` (used by expiry sweeps). */
+  maxExpiresAt?: number
+  /** Only transition when `expires_at > minExpiresAt` (used by confirmation). */
+  minExpiresAt?: number
+}
+
 export interface InventoryHoldStore {
   getPhysicalStock: (productId: number) => Promise<number | null>
   decrementPhysicalStock?: (productId: number, quantity: number) => Promise<boolean>
@@ -80,7 +90,12 @@ export interface InventoryHoldStore {
   listActiveHoldsForProduct: (productId: number, nowMs: number) => Promise<InventoryHold[]>
   listExpiredActiveHolds: (nowMs: number) => Promise<InventoryHold[]>
   saveHold: (hold: InventoryHold) => Promise<void>
-  updateHoldStatus: (holdId: string, status: InventoryHoldStatus, updatedAt: number) => Promise<boolean>
+  updateHoldStatus: (
+    holdId: string,
+    status: InventoryHoldStatus,
+    updatedAt: number,
+    guard?: UpdateHoldStatusGuard,
+  ) => Promise<boolean>
 }
 
 export const INVENTORY_HOLDS_SCHEMA_SQL = `
@@ -90,9 +105,9 @@ CREATE TABLE IF NOT EXISTS inventory_holds (
   product_id INTEGER NOT NULL,
   quantity INTEGER NOT NULL,
   status VARCHAR(32) NOT NULL DEFAULT 'active',
-  expires_at INTEGER NOT NULL,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  expires_at BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
 )`
 
 const DEFAULT_TTL_SECONDS = 900
@@ -174,9 +189,14 @@ export function createMemoryInventoryHoldStore(initialStock: Record<number, numb
     async saveHold(hold: InventoryHold) {
       holds.set(hold.id, { ...hold })
     },
-    async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number) {
+    async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number, guard?: UpdateHoldStatusGuard) {
       const existing = holds.get(holdId)
-      if (!existing)
+      const expected = guard?.expectedStatus ?? 'active'
+      if (!existing || existing.status !== expected)
+        return false
+      if (guard?.maxExpiresAt !== undefined && existing.expiresAt > guard.maxExpiresAt)
+        return false
+      if (guard?.minExpiresAt !== undefined && existing.expiresAt <= guard.minExpiresAt)
         return false
       holds.set(holdId, { ...existing, status, updatedAt })
       return true
@@ -305,14 +325,29 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
         })
         .execute()
     },
-    async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number) {
+    async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number, guard?: UpdateHoldStatusGuard) {
       await ensureTable()
-      await db
-        .updateTable('inventory_holds')
-        .set({ status, updated_at: updatedAt })
-        .where('id', '=', holdId)
-        .execute()
-      return true
+      const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+      const p = dialect.param
+      const expected = guard?.expectedStatus ?? 'active'
+      const params: unknown[] = [status, updatedAt, holdId, expected]
+      const conditions: string[] = [
+        `id = ${p(3)}`,
+        `status = ${p(4)}`,
+      ]
+      if (guard?.maxExpiresAt !== undefined) {
+        params.push(guard.maxExpiresAt)
+        conditions.push(`expires_at <= ${p(params.length)}`)
+      }
+      if (guard?.minExpiresAt !== undefined) {
+        params.push(guard.minExpiresAt)
+        conditions.push(`expires_at > ${p(params.length)}`)
+      }
+      const res = await db.unsafe(
+        `UPDATE inventory_holds SET status = ${p(1)}, updated_at = ${p(2)} WHERE ${conditions.join(' AND ')}`,
+        params,
+      )
+      return mutationCount(res) > 0
     },
   }
 }
@@ -439,17 +474,37 @@ export async function confirmInventoryHold(
       return { ok: false, reason: 'invalid-status', status: fresh.status }
 
     if (fresh.expiresAt <= nowMs) {
-      await store.updateHoldStatus(holdId, 'expired', nowMs)
+      await store.updateHoldStatus(holdId, 'expired', nowMs, { expectedStatus: 'active', maxExpiresAt: nowMs })
       return { ok: false, reason: 'expired', status: 'expired' }
+    }
+
+    // Atomically transition 'active' -> 'confirmed' BEFORE decrementing physical
+    // stock so two concurrent confirmations (even across processes) can never
+    // double-decrement inventory.
+    const claimed = await store.updateHoldStatus(holdId, 'confirmed', nowMs, {
+      expectedStatus: 'active',
+      minExpiresAt: nowMs,
+    })
+    if (!claimed) {
+      const latest = await store.getHold(holdId)
+      if (!latest)
+        return { ok: false, reason: 'not-found' }
+      if (latest.status === 'active' && latest.expiresAt <= nowMs) {
+        await store.updateHoldStatus(holdId, 'expired', nowMs, { expectedStatus: 'active', maxExpiresAt: nowMs })
+        return { ok: false, reason: 'expired', status: 'expired' }
+      }
+      return { ok: false, reason: 'invalid-status', status: latest.status }
     }
 
     if (options.decrementStock && store.decrementPhysicalStock) {
       const decremented = await store.decrementPhysicalStock(fresh.productId, fresh.quantity)
-      if (!decremented)
+      if (!decremented) {
+        // Compensate: revert hold back to active since stock could not be deducted.
+        await store.updateHoldStatus(holdId, 'active', nowMs, { expectedStatus: 'confirmed' })
         return { ok: false, reason: 'stock-decrement-failed' }
+      }
     }
 
-    await store.updateHoldStatus(holdId, 'confirmed', nowMs)
     return {
       ok: true,
       hold: { ...fresh, status: 'confirmed', updatedAt: nowMs },
@@ -479,7 +534,13 @@ export async function releaseInventoryHold(
     if (fresh.status !== 'active')
       return { ok: false, reason: 'invalid-status', status: fresh.status }
 
-    await store.updateHoldStatus(holdId, 'released', nowMs)
+    const updated = await store.updateHoldStatus(holdId, 'released', nowMs, { expectedStatus: 'active' })
+    if (!updated) {
+      const latest = await store.getHold(holdId)
+      return latest
+        ? { ok: false, reason: 'invalid-status', status: latest.status }
+        : { ok: false, reason: 'not-found' }
+    }
     return {
       ok: true,
       hold: { ...fresh, status: 'released', updatedAt: nowMs },
@@ -501,7 +562,12 @@ export async function releaseExpiredHolds(
   const holdIds: string[] = []
 
   for (const hold of expired) {
-    const updated = await store.updateHoldStatus(hold.id, 'expired', nowMs)
+    // Only expire rows that are STILL active AND expired at/before `nowMs`,
+    // so a concurrently confirmed hold can never be clobbered back to 'expired'.
+    const updated = await store.updateHoldStatus(hold.id, 'expired', nowMs, {
+      expectedStatus: 'active',
+      maxExpiresAt: nowMs,
+    })
     if (updated)
       holdIds.push(hold.id)
   }

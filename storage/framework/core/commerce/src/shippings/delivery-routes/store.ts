@@ -1,5 +1,5 @@
 import type { RowOf } from '@stacksjs/database/runtime'
-import type {NewModelData} from '@stacksjs/orm'
+import type { DeliveryRoute, NewModelData } from '@stacksjs/orm'
 type DeliveryRouteJsonResponse = RowOf<'delivery_routes'>
 type NewDeliveryRoute = NewModelData<typeof DeliveryRoute>
 type DeliveryRouteInput = NewDeliveryRoute & Partial<{

@@ -352,9 +352,21 @@ export class AdyenDriver implements PaymentDriver {
     const lines = request.lines.map((line) => {
       if ('price' in line)
         throw new PaymentUnsupportedError('adyen', 'catalog prices', 'Adyen has no product catalog; price each line with name and unitAmount')
+      if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
+        throw new TypeError(`Checkout line "${line.name}" quantity must be a positive safe integer (>= 1).`)
+      if (!Number.isSafeInteger(line.unitAmount) || line.unitAmount < 0)
+        throw new TypeError(`Checkout line "${line.name}" unitAmount must be a non-negative safe integer (>= 0).`)
+      const lineTotal = line.unitAmount * line.quantity
+      if (!Number.isSafeInteger(lineTotal))
+        throw new RangeError(`Checkout line "${line.name}" total overflows safe integer range.`)
       return line
     })
-    const total = lines.reduce((sum, line) => sum + line.unitAmount * line.quantity, 0)
+    const total = lines.reduce((sum, line) => {
+      const next = sum + line.unitAmount * line.quantity
+      if (!Number.isSafeInteger(next))
+        throw new RangeError('Checkout total overflows safe integer range.')
+      return next
+    }, 0)
     const setup = request.mode === 'setup'
 
     const session = await this.request<{ id: string, url?: string, expiresAt?: string }>('POST', '/sessions', {

@@ -317,7 +317,14 @@ export class PaddleDriver implements PaymentDriver {
 
   /** A line priced in the request: a non-catalog price, tax included. */
   private pricedLine(name: string, amount: Money, quantity: number) {
-    assertMoney(amount)
+    if (!Number.isSafeInteger(quantity) || quantity < 1)
+      throw new TypeError(`Checkout line "${name}" quantity must be a positive safe integer (>= 1).`)
+    if (!Number.isSafeInteger(amount.amount) || amount.amount < 0)
+      throw new TypeError(`Checkout line "${name}" unitAmount must be a non-negative safe integer (>= 0).`)
+    if (amount.amount > 0)
+      assertMoney(amount)
+    else if (typeof amount.currency !== 'string' || !/^[a-z]{3}$/i.test(amount.currency))
+      throw new TypeError(`Checkout line "${name}" currency must be a 3-letter ISO code.`)
     return {
       quantity,
       price: {
@@ -462,12 +469,20 @@ export class PaddleDriver implements PaymentDriver {
     this.assertReturnUrl(request.successUrl, 'successUrl')
 
     const items = request.lines.map((line) => {
-      if ('price' in line)
-        return { price_id: line.price, quantity: line.quantity ?? 1 }
+      if ('price' in line) {
+        const quantity = line.quantity ?? 1
+        if (!Number.isSafeInteger(quantity) || quantity < 1)
+          throw new TypeError(`Checkout line "${line.price}" quantity must be a positive safe integer (>= 1).`)
+        return { price_id: line.price, quantity }
+      }
       if (request.mode === 'subscription')
         throw new TypeError('A Paddle subscription checkout needs catalog prices (pri_...) with a billing cycle: a line priced here has none.')
       if (!request.currency)
         throw new TypeError('A checkout line priced with unitAmount needs the checkout\'s currency.')
+      if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
+        throw new TypeError(`Checkout line "${line.name}" quantity must be a positive safe integer (>= 1).`)
+      if (!Number.isSafeInteger(line.unitAmount) || line.unitAmount < 0)
+        throw new TypeError(`Checkout line "${line.name}" unitAmount must be a non-negative safe integer (>= 0).`)
       return this.pricedLine(line.name, { amount: line.unitAmount, currency: request.currency }, line.quantity)
     })
 

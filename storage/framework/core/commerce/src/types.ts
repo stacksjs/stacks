@@ -1,4 +1,4 @@
-import type { Coupon, Customer, GiftCard, Manufacturer, ModelRow, Order, Review } from '@stacksjs/orm'
+import type { Coupon, Customer, GiftCard, Manufacturer, ModelRow, Order, OrderItem as OrderItemModel, Review } from '@stacksjs/orm'
 // Import the CustomerTable type from the ORM
 
 type CouponJsonResponse = ModelRow<typeof Coupon>
@@ -6,7 +6,7 @@ type CustomerJsonResponse = ModelRow<typeof Customer>
 type GiftCardJsonResponse = ModelRow<typeof GiftCard>
 type ManufacturerJsonResponse = ModelRow<typeof Manufacturer>
 type OrderJsonResponse = ModelRow<typeof Order>
-type OrderItemJsonResponse = ModelRow<typeof OrderItem>
+type OrderItemJsonResponse = ModelRow<typeof OrderItemModel>
 type ReviewJsonResponse = ModelRow<typeof Review>
 
 // Define the input for creating a customer

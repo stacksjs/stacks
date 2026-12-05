@@ -11,8 +11,9 @@
  */
 
 import type { OrderStatus } from './events'
-import { db } from '@stacksjs/database/runtime'
-import { formatDate } from '@stacksjs/orm'
+import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
+import { env } from '@stacksjs/env'
+import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 import { allocateRefund, refundTaxDelta } from '../refund-allocation'
 import { adjustInventoryOnConnection } from '../utils/inventory-adjustment'
 import { insertedId } from '../utils/inserted-id'
@@ -102,7 +103,8 @@ CREATE TABLE IF NOT EXISTS refunds (
   idempotency_key VARCHAR(255),
   status VARCHAR(32) NOT NULL DEFAULT 'succeeded',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP
+  updated_at TIMESTAMP,
+  UNIQUE (idempotency_key)
 )`
 
 function isMissingTableError(err: unknown): boolean {
@@ -152,101 +154,330 @@ async function resolveRestockPlan(
   }
 }
 
+interface ExistingRefundRow {
+  id: number
+  order_id: number
+  payment_id: number | null
+  amount: number
+  cash_amount: number
+  credit_amount: number
+  tax_amount: number
+  provider_refund_id: string | null
+  status: string
+}
+
+async function findRefundByIdempotencyKey(conn: any, idempotencyKey: string): Promise<ExistingRefundRow | null> {
+  try {
+    const row = await conn
+      .selectFrom('refunds')
+      .where('idempotency_key', '=', idempotencyKey)
+      .selectAll()
+      .executeTakeFirst() as ExistingRefundRow | undefined
+    if (!row || row.status === 'failed')
+      return null
+    return row
+  }
+  catch (err) {
+    if (isMissingTableError(err))
+      return null
+    throw err
+  }
+}
+
+async function buildIdempotentRefundResult(
+  conn: any,
+  existing: ExistingRefundRow,
+): Promise<RefundOrderResult> {
+  const order = await conn
+    .selectFrom('orders')
+    .where('id', '=', Number(existing.order_id))
+    .selectAll()
+    .executeTakeFirst() as Record<string, unknown> | undefined
+  const payment = existing.payment_id != null
+    ? await conn
+        .selectFrom('payments')
+        .where('id', '=', Number(existing.payment_id))
+        .selectAll()
+        .executeTakeFirst() as Record<string, unknown> | undefined
+    : await conn
+        .selectFrom('payments')
+        .where('order_id', '=', Number(existing.order_id))
+        .selectAll()
+        .executeTakeFirst() as Record<string, unknown> | undefined
+
+  const orderTotalCents = Math.round(Number(payment?.amount ?? order?.total_amount ?? existing.amount))
+  const totalRefundedCents = Math.round(Number(payment?.refund_amount ?? existing.amount))
+  const isFullRefund = totalRefundedCents >= orderTotalCents && orderTotalCents > 0
+  const orderStatus = String(order?.status ?? (isFullRefund ? 'REFUNDED' : 'PARTIALLY_REFUNDED')) as OrderStatus
+  const paymentStatus: 'refunded' | 'partiallyRefunded' | null = payment
+    ? (isFullRefund ? 'refunded' : 'partiallyRefunded')
+    : null
+
+  return {
+    orderId: Number(existing.order_id),
+    paymentId: existing.payment_id != null ? Number(existing.payment_id) : (payment ? Number(payment.id) : null),
+    refundRecordId: Number(existing.id),
+    persistedRefundRecord: true,
+    providerRefundId: existing.provider_refund_id ?? null,
+    refundAmountCents: Number(existing.amount),
+    totalRefundedCents,
+    remainingRefundableCents: Math.max(0, orderTotalCents - totalRefundedCents),
+    isFullRefund,
+    orderStatus,
+    paymentStatus,
+    allocation: {
+      cash: Number(existing.cash_amount ?? 0),
+      credit: Number(existing.credit_amount ?? 0),
+    },
+    taxDeltaCents: Number(existing.tax_amount ?? 0),
+    restocked: [],
+  }
+}
+
+class IdempotentRefundHit extends Error {
+  constructor(readonly result: RefundOrderResult) {
+    super('Idempotent refund already exists')
+  }
+}
+
 /**
- * Orchestrate a full or partial refund for an order.
+ * Orchestrate a full or partial refund for an order with atomic SQL balance
+ * reservation (preventing TOCTOU double-refund / double-restock) and
+ * idempotency-key deduplication.
  */
 export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderResult> {
   if (!Number.isSafeInteger(input.orderId) || input.orderId <= 0)
     throw new RangeError('orderId must be a positive integer')
 
-  const order = await db
-    .selectFrom('orders')
-    .where('id', '=', input.orderId)
-    .selectAll()
-    .executeTakeFirst() as Record<string, unknown> | undefined
+  const idempotencyKey = input.idempotencyKey?.trim() || undefined
 
-  if (!order)
-    throw new Error(`Order ${input.orderId} not found`)
+  // Fast-path idempotency check before reserving anything.
+  if (idempotencyKey) {
+    const existing = await findRefundByIdempotencyKey(db, idempotencyKey)
+    if (existing)
+      return await buildIdempotentRefundResult(db, existing)
+  }
 
-  const payment = await db
-    .selectFrom('payments')
-    .where('order_id', '=', input.orderId)
-    .selectAll()
-    .executeTakeFirst() as Record<string, unknown> | undefined
+  const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+  const p = dialect.param
 
-  const currentStatus = String(order.status ?? 'PENDING') as OrderStatus
-  const orderTotalCents = Math.round(Number(payment?.amount ?? order.total_amount ?? 0))
-  const alreadyRefundedCents = Math.round(Number(payment?.refund_amount ?? 0))
-  const remainingBeforeCents = Math.max(0, orderTotalCents - alreadyRefundedCents)
+  // Phase 1: Atomically validate, reserve refund_amount in SQL, and insert a
+  // `pending` refund row inside one transaction BEFORE calling the gateway.
+  interface ReservationState {
+    order: Record<string, unknown>
+    payment: Record<string, unknown> | undefined
+    orderTotalCents: number
+    refundAmountCents: number
+    totalRefundedCents: number
+    isFullRefund: boolean
+    nextOrderStatus: OrderStatus
+    paymentStatus: 'refunded' | 'partiallyRefunded' | null
+    allocation: { cash: number, credit: number }
+    taxDeltaCents: number
+    refundRecordId: number | null
+    persistedRefundRecord: boolean
+  }
 
-  if (remainingBeforeCents <= 0)
-    throw new Error(`Order ${input.orderId} has no remaining refundable balance`)
+  let reservation: ReservationState
+  try {
+    reservation = await db.transaction(async (trx: any): Promise<ReservationState> => {
+      if (idempotencyKey) {
+        const existing = await findRefundByIdempotencyKey(trx, idempotencyKey)
+        if (existing)
+          throw new IdempotentRefundHit(await buildIdempotentRefundResult(trx, existing))
+      }
 
-  const refundAmountCents = input.amountCents ?? remainingBeforeCents
-  if (!Number.isSafeInteger(refundAmountCents) || refundAmountCents <= 0)
-    throw new RangeError('Refund amount must be a positive integer in cents')
-  if (refundAmountCents > remainingBeforeCents)
-    throw new Error(`Refund amount (${refundAmountCents}) exceeds remaining refundable balance (${remainingBeforeCents})`)
+      const order = await trx
+        .selectFrom('orders')
+        .where('id', '=', input.orderId)
+        .selectAll()
+        .executeTakeFirst() as Record<string, unknown> | undefined
 
-  const totalRefundedCents = alreadyRefundedCents + refundAmountCents
-  const isFullRefund = totalRefundedCents === orderTotalCents
-  const nextOrderStatus: OrderStatus = isFullRefund ? 'REFUNDED' : 'PARTIALLY_REFUNDED'
+      if (!order)
+        throw new Error(`Order ${input.orderId} not found`)
 
-  if (!canTransition(currentStatus, nextOrderStatus))
-    throw new InvalidOrderTransitionError(currentStatus, nextOrderStatus)
+      const payment = await trx
+        .selectFrom('payments')
+        .where('order_id', '=', input.orderId)
+        .selectAll()
+        .executeTakeFirst() as Record<string, unknown> | undefined
 
-  const cashRemaining = input.cashRemainingCents ?? (remainingBeforeCents - (input.creditRemainingCents ?? 0))
-  const creditRemaining = input.creditRemainingCents ?? 0
-  const allocation = allocateRefund(refundAmountCents, cashRemaining, creditRemaining)
+      const currentStatus = String(order.status ?? 'PENDING') as OrderStatus
+      const orderTotalCents = Math.round(Number(payment?.amount ?? order.total_amount ?? 0))
+      const alreadyRefundedCents = Math.round(Number(payment?.refund_amount ?? 0))
+      const remainingBeforeCents = Math.max(0, orderTotalCents - alreadyRefundedCents)
 
-  const orderTaxCents = Math.max(0, Math.round(Number(input.orderTaxCents ?? order.tax_amount ?? 0)))
-  const taxDeltaCents = refundTaxDelta(alreadyRefundedCents, refundAmountCents, orderTotalCents, orderTaxCents)
+      if (remainingBeforeCents <= 0)
+        throw new Error(`Order ${input.orderId} has no remaining refundable balance`)
 
-  // Invoke payment gateway callback OUTSIDE the database transaction so
-  // network latency never holds DB locks and gateway failures abort cleanly.
+      const refundAmountCents = input.amountCents ?? remainingBeforeCents
+      if (!Number.isSafeInteger(refundAmountCents) || refundAmountCents <= 0)
+        throw new RangeError('Refund amount must be a positive integer in cents')
+      if (refundAmountCents > remainingBeforeCents)
+        throw new Error(`Refund amount (${refundAmountCents}) exceeds remaining refundable balance (${remainingBeforeCents})`)
+
+      const totalRefundedCents = alreadyRefundedCents + refundAmountCents
+      const isFullRefund = totalRefundedCents === orderTotalCents
+      const nextOrderStatus: OrderStatus = isFullRefund ? 'REFUNDED' : 'PARTIALLY_REFUNDED'
+
+      if (!canTransition(currentStatus, nextOrderStatus))
+        throw new InvalidOrderTransitionError(currentStatus, nextOrderStatus)
+
+      const cashRemaining = input.cashRemainingCents ?? (remainingBeforeCents - (input.creditRemainingCents ?? 0))
+      const creditRemaining = input.creditRemainingCents ?? 0
+      const allocation = allocateRefund(refundAmountCents, cashRemaining, creditRemaining)
+
+      const orderTaxCents = Math.max(0, Math.round(Number(input.orderTaxCents ?? order.tax_amount ?? 0)))
+      const taxDeltaCents = refundTaxDelta(alreadyRefundedCents, refundAmountCents, orderTotalCents, orderTaxCents)
+
+      const now = formatDate(new Date())
+
+      // Atomically reserve the refund amount in SQL so two concurrent refunds
+      // cannot both observe the same remaining balance and over-refund.
+      if (payment) {
+        const reserved = await trx.unsafe(
+          `UPDATE payments
+          SET refund_amount = COALESCE(refund_amount, 0) + ${p(1)}, updated_at = ${p(2)}
+          WHERE id = ${p(3)}
+            AND COALESCE(refund_amount, 0) + ${p(4)} <= amount`,
+          [refundAmountCents, now, Number(payment.id), refundAmountCents],
+        )
+        if (mutationCount(reserved) === 0)
+          throw new Error(`Refund amount (${refundAmountCents}) exceeds remaining refundable balance`)
+      }
+
+      let refundRecordId: number | null = null
+      let persistedRefundRecord = false
+      try {
+        const written = await trx
+          .insertInto('refunds')
+          .values({
+            order_id: input.orderId,
+            payment_id: payment ? Number(payment.id) : null,
+            amount: refundAmountCents,
+            cash_amount: allocation.cash,
+            credit_amount: allocation.credit,
+            tax_amount: taxDeltaCents,
+            reason: input.reason ?? null,
+            provider_refund_id: null,
+            idempotency_key: idempotencyKey ?? null,
+            status: 'pending',
+            created_at: now,
+            updated_at: now,
+          })
+          .executeTakeFirst()
+        const id = insertedId(written)
+        refundRecordId = id ?? null
+        persistedRefundRecord = true
+      }
+      catch (err) {
+        if (idempotencyKey && isUniqueViolation(err)) {
+          const existing = await findRefundByIdempotencyKey(trx, idempotencyKey)
+          if (existing)
+            throw new IdempotentRefundHit(await buildIdempotentRefundResult(trx, existing))
+        }
+        if (!isMissingTableError(err))
+          throw err
+      }
+
+      const paymentStatus: 'refunded' | 'partiallyRefunded' | null = payment
+        ? (isFullRefund ? 'refunded' : 'partiallyRefunded')
+        : null
+
+      return {
+        order,
+        payment,
+        orderTotalCents,
+        refundAmountCents,
+        totalRefundedCents,
+        isFullRefund,
+        nextOrderStatus,
+        paymentStatus,
+        allocation,
+        taxDeltaCents,
+        refundRecordId,
+        persistedRefundRecord,
+      }
+    })
+  }
+  catch (err) {
+    if (err instanceof IdempotentRefundHit)
+      return err.result
+    throw err
+  }
+
+  // Phase 2: Invoke payment gateway callback OUTSIDE the database lock.
+  // If the gateway rejects, atomically release the reserved `refund_amount`
+  // and mark the pending refund row as `failed`.
   let providerRefundId: string | null = null
   let providerStatus = 'succeeded'
   if (input.refundPayment) {
-    const gatewayResult = await input.refundPayment({
-      orderId: input.orderId,
-      paymentId: payment ? Number(payment.id) : null,
-      transactionId: payment?.transaction_id != null ? String(payment.transaction_id) : null,
-      amountCents: refundAmountCents,
-      cashAmountCents: allocation.cash,
-      creditAmountCents: allocation.credit,
-      taxDeltaCents,
-      reason: input.reason,
-      idempotencyKey: input.idempotencyKey,
-    })
-    if (gatewayResult) {
-      providerRefundId = gatewayResult.refundId ?? null
-      providerStatus = gatewayResult.status ?? 'succeeded'
+    try {
+      const gatewayResult = await input.refundPayment({
+        orderId: input.orderId,
+        paymentId: reservation.payment ? Number(reservation.payment.id) : null,
+        transactionId: reservation.payment?.transaction_id != null ? String(reservation.payment.transaction_id) : null,
+        amountCents: reservation.refundAmountCents,
+        cashAmountCents: reservation.allocation.cash,
+        creditAmountCents: reservation.allocation.credit,
+        taxDeltaCents: reservation.taxDeltaCents,
+        reason: input.reason,
+        idempotencyKey,
+      })
+      if (gatewayResult) {
+        providerRefundId = gatewayResult.refundId ?? null
+        providerStatus = gatewayResult.status ?? 'succeeded'
+      }
+    }
+    catch (gatewayError) {
+      await db.transaction(async (trx: any) => {
+        const now = formatDate(new Date())
+        if (reservation.payment) {
+          await trx.unsafe(
+            `UPDATE payments
+            SET refund_amount = CASE WHEN COALESCE(refund_amount, 0) >= ${p(1)} THEN COALESCE(refund_amount, 0) - ${p(2)} ELSE 0 END,
+                updated_at = ${p(3)}
+            WHERE id = ${p(4)}`,
+            [reservation.refundAmountCents, reservation.refundAmountCents, now, Number(reservation.payment.id)],
+          )
+        }
+        if (reservation.persistedRefundRecord && reservation.refundRecordId != null) {
+          try {
+            await trx
+              .updateTable('refunds')
+              .set({ status: 'failed', idempotency_key: null, updated_at: now })
+              .where('id', '=', reservation.refundRecordId)
+              .execute()
+          }
+          catch (err) {
+            if (!isMissingTableError(err))
+              throw err
+          }
+        }
+      })
+      throw gatewayError
     }
   }
 
-  const paymentStatus: 'refunded' | 'partiallyRefunded' | null = payment
-    ? (isFullRefund ? 'refunded' : 'partiallyRefunded')
-    : null
-
+  // Phase 3: Finalize payment status, order status, inventory restock, and refund record.
   const txResult = await db.transaction(async (trx: any) => {
     const now = formatDate(new Date())
 
-    if (payment) {
+    if (reservation.payment) {
       await trx
         .updateTable('payments')
         .set({
-          refund_amount: totalRefundedCents,
-          status: paymentStatus,
+          status: reservation.paymentStatus,
           updated_at: now,
         })
-        .where('id', '=', Number(payment.id))
+        .where('id', '=', Number(reservation.payment.id))
         .execute()
     }
 
     await trx
       .updateTable('orders')
       .set({
-        status: nextOrderStatus,
+        status: reservation.nextOrderStatus,
         updated_at: now,
       })
       .where('id', '=', input.orderId)
@@ -260,33 +491,22 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
         restocked.push(item)
     }
 
-    let refundRecordId: number | null = null
-    let persistedRefundRecord = false
-    try {
-      const written = await trx
-        .insertInto('refunds')
-        .values({
-          order_id: input.orderId,
-          payment_id: payment ? Number(payment.id) : null,
-          amount: refundAmountCents,
-          cash_amount: allocation.cash,
-          credit_amount: allocation.credit,
-          tax_amount: taxDeltaCents,
-          reason: input.reason ?? null,
-          provider_refund_id: providerRefundId,
-          idempotency_key: input.idempotencyKey ?? null,
-          status: providerStatus,
-          created_at: now,
-          updated_at: now,
-        })
-        .executeTakeFirst()
-      const id = insertedId(written)
-      refundRecordId = id ?? null
-      persistedRefundRecord = true
-    }
-    catch (err) {
-      if (!isMissingTableError(err))
-        throw err
+    if (reservation.persistedRefundRecord && reservation.refundRecordId != null) {
+      try {
+        await trx
+          .updateTable('refunds')
+          .set({
+            provider_refund_id: providerRefundId,
+            status: providerStatus,
+            updated_at: now,
+          })
+          .where('id', '=', reservation.refundRecordId)
+          .execute()
+      }
+      catch (err) {
+        if (!isMissingTableError(err))
+          throw err
+      }
     }
 
     const updatedOrder = await trx
@@ -296,32 +516,30 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
       .executeTakeFirst() as Record<string, unknown> | undefined
 
     return {
-      updatedOrder: updatedOrder ?? { ...order, status: nextOrderStatus },
+      updatedOrder: updatedOrder ?? { ...reservation.order, status: reservation.nextOrderStatus },
       restocked,
-      refundRecordId,
-      persistedRefundRecord,
     }
   })
 
-  if (isFullRefund)
-    await emitOrderRefunded(txResult.updatedOrder, refundAmountCents)
+  if (reservation.isFullRefund)
+    await emitOrderRefunded(txResult.updatedOrder, reservation.refundAmountCents)
   else
-    await emitOrderPartiallyRefunded(txResult.updatedOrder, refundAmountCents)
+    await emitOrderPartiallyRefunded(txResult.updatedOrder, reservation.refundAmountCents)
 
   return {
     orderId: input.orderId,
-    paymentId: payment ? Number(payment.id) : null,
-    refundRecordId: txResult.refundRecordId,
-    persistedRefundRecord: txResult.persistedRefundRecord,
+    paymentId: reservation.payment ? Number(reservation.payment.id) : null,
+    refundRecordId: reservation.refundRecordId,
+    persistedRefundRecord: reservation.persistedRefundRecord,
     providerRefundId,
-    refundAmountCents,
-    totalRefundedCents,
-    remainingRefundableCents: orderTotalCents - totalRefundedCents,
-    isFullRefund,
-    orderStatus: nextOrderStatus,
-    paymentStatus,
-    allocation,
-    taxDeltaCents,
+    refundAmountCents: reservation.refundAmountCents,
+    totalRefundedCents: reservation.totalRefundedCents,
+    remainingRefundableCents: reservation.orderTotalCents - reservation.totalRefundedCents,
+    isFullRefund: reservation.isFullRefund,
+    orderStatus: reservation.nextOrderStatus,
+    paymentStatus: reservation.paymentStatus,
+    allocation: reservation.allocation,
+    taxDeltaCents: reservation.taxDeltaCents,
     restocked: txResult.restocked,
   }
 }
