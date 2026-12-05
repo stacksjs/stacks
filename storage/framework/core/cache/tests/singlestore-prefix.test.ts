@@ -48,10 +48,11 @@ describe('SingleStoreCacheStore namespaces', () => {
     expect(left).toEqual(['tenant%1:item', 'tenantX1:item'])
   })
 
-  test('a pattern passed to keys() keeps its own escapes', async () => {
-    const store = storeOver(tableWith(['app:foo_1', 'app:fooX1']), 'app')
+  test('keys() escapes SQL LIKE wildcards (% and _) in patterns so only * acts as wildcard', async () => {
+    const store = storeOver(tableWith(['app:foo_1', 'app:fooX1', 'app:100%real', 'app:100Xreal']), 'app')
 
-    expect(await store.keys('foo\\_1')).toEqual(['foo_1'])
-    expect((await store.keys('foo_1')).sort()).toEqual(['fooX1', 'foo_1'])
+    expect(await store.keys('foo_1')).toEqual(['foo_1'])
+    expect(await store.keys('100%real')).toEqual(['100%real'])
+    expect((await store.keys('foo*')).sort()).toEqual(['fooX1', 'foo_1'])
   })
 })

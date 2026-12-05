@@ -29,10 +29,19 @@ export class HttpErrorHandler {
     config?: ErrorPageConfig
   }) {
     const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
-    this.isDevelopment = options?.isDevelopment ?? (env === 'development' || env === 'local')
+    const debugFlag = (process.env.APP_DEBUG ?? '').trim().toLowerCase()
+    const debugDisabled = debugFlag === 'false' || debugFlag === '0'
+    this.isDevelopment = options?.isDevelopment ?? ((env === 'development' || env === 'local') && !debugDisabled)
 
-    if (options?.config) {
-      this.handler = createErrorHandler(options.config)
+    const effectiveConfig: ErrorPageConfig | undefined = this.isDevelopment
+      ? {
+          ...options?.config,
+          ...(options?.config?.forceDebug === undefined ? { forceDebug: true } : {}),
+        }
+      : options?.config
+
+    if (effectiveConfig) {
+      this.handler = createErrorHandler(effectiveConfig)
     }
 
     // Set framework info

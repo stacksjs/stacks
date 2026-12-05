@@ -27,6 +27,12 @@ export interface ErrorPageConfig {
    * top of the trace. Toggle on when debugging the framework itself.
    */
   showFrameworkFrames?: boolean
+  /**
+   * Explicitly override the production / `APP_DEBUG=false` safety gate.
+   * Intended for tests or controlled local diagnostics; never enable in
+   * public production responses.
+   */
+  forceDebug?: boolean
 }
 
 export interface RequestContext {
@@ -265,6 +271,9 @@ export const HTTP_ERRORS: Record<HttpStatusCode, HttpError> = {
 import {
   buildErrorMarkdown,
   escapeHtml,
+  redactRequestContext,
+  redactSensitiveData,
+  renderContextTabs,
   renderErrorSolutions,
   renderExceptionTrace,
   wrapErrorPage,
@@ -492,6 +501,24 @@ export function renderHttpErrorHints(status: number): string {
 }
 
 /**
+ * Determine whether rendering detailed development error pages is allowed.
+ *
+ * Returns `false` in production (`APP_ENV=production` / `NODE_ENV=production`)
+ * or when `APP_DEBUG=false`, unless explicitly overridden via `config.forceDebug`.
+ */
+export function isDebugErrorPageAllowed(config?: ErrorPageConfig): boolean {
+  if (config?.forceDebug === true)
+    return true
+  const debugFlag = (process.env.APP_DEBUG ?? '').trim().toLowerCase()
+  if (debugFlag === 'false' || debugFlag === '0')
+    return false
+  const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
+  if (env === 'production' || env === 'prod')
+    return false
+  return true
+}
+
+/**
  * Error Page Handler class
  */
 export class ErrorPageHandler {
@@ -560,6 +587,10 @@ export class ErrorPageHandler {
    * Render error to HTML string
    */
   async render(error: Error, status: number = 500): Promise<string> {
+    if (!isDebugErrorPageAllowed(this.config)) {
+      return renderProductionErrorPage(status)
+    }
+
     try {
       const { renderDevErrorPage } = await import('./error-page-renderer')
       return await renderDevErrorPage({
@@ -589,6 +620,8 @@ export class ErrorPageHandler {
     const statusTitle = httpInfo?.title ?? 'Error'
     const topFrame = frames[0]
     const solutions = resolveErrorSolutions(error)
+    const safeRequest = this.request ? redactRequestContext(this.request) : undefined
+    const safeContext = this.context ? redactSensitiveData(this.context) as Record<string, unknown> : undefined
 
     const body = `
     <header class="header"><div class="header-title"><span class="header-dot"></span><span>${escapeHtml(statusTitle)}</span></div></header>
@@ -600,6 +633,14 @@ export class ErrorPageHandler {
     ${renderErrorSolutions(solutions)}
     ${renderHttpErrorHints(status)}
     ${renderExceptionTrace(frames, this.config.snippetLines ?? 8, this.config.editor)}
+    ${renderContextTabs({
+      request: this.config.showRequest !== false ? safeRequest : undefined,
+      routing: this.routing,
+      user: this.user,
+      queries: this.config.showQueries !== false ? this.queries : undefined,
+      context: safeContext,
+      showEnvironment: this.config.showEnvironment,
+    })}
     `
 
     const markdown = buildErrorMarkdown({
@@ -609,11 +650,11 @@ export class ErrorPageHandler {
       status,
       file: topFrame?.file,
       line: topFrame?.line,
-      request: this.request,
+      request: safeRequest,
       routing: this.routing,
       user: this.user,
       queries: this.queries,
-      context: this.context,
+      context: safeContext,
       solutions,
       framework: this.framework,
       frames,
@@ -642,24 +683,37 @@ export function createErrorHandler(config?: ErrorPageConfig): ErrorPageHandler {
 }
 
 /**
- * Render an error page (alias)
+ * Render an error page (alias).
+ * Returns a sanitized production error page when running in production or with
+ * `APP_DEBUG=false`, unless `config.forceDebug` is explicitly set.
  */
 export async function renderErrorPage(error: Error, status: number = 500, config?: ErrorPageConfig): Promise<string> {
+  if (!isDebugErrorPageAllowed(config)) {
+    return renderProductionErrorPage(status)
+  }
   const handler = createErrorHandler(config)
   return handler.render(error, status)
 }
 
 /**
- * Render error (alias)
+ * Render error (alias).
  */
-export async function renderError(error: Error, status: number = 500): Promise<string> {
-  return renderErrorPage(error, status)
+export async function renderError(error: Error, status: number = 500, config?: ErrorPageConfig): Promise<string> {
+  return renderErrorPage(error, status, config)
 }
 
 /**
- * Create an error response
+ * Create an error response.
+ * Returns a sanitized production error response in production or when
+ * `APP_DEBUG=false`, unless `config.forceDebug` is explicitly set.
  */
 export async function errorResponse(error: Error, status: number = 500, config?: ErrorPageConfig): Promise<Response> {
+  if (!isDebugErrorPageAllowed(config)) {
+    return new Response(renderProductionErrorPage(status), {
+      status,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    })
+  }
   const handler = createErrorHandler(config)
   return handler.handleError(error, status)
 }

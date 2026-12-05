@@ -26,7 +26,7 @@
 
 import { EventEmitter } from 'node:events'
 import { SQL } from 'bun'
-import { escapeLike } from '../sql-like'
+import { escapeLike, likePattern } from '../sql-like'
 
 export interface SingleStoreCacheOptions {
   /** SingleStore host (MySQL wire protocol). @default '127.0.0.1' */
@@ -293,10 +293,9 @@ export class SingleStoreCacheStore extends EventEmitter {
 
   async keys(pattern?: string): Promise<string[]> {
     await this.ensureReady()
-    // Translate a glob-ish `*` pattern into SQL LIKE. Always constrain to the
-    // active prefix, matched literally, so callers only see their own
-    // namespace's keys. The pattern keeps its own escapes.
-    const like = `${this.prefix ? `${escapeLike(this.prefix)}:` : ''}${pattern ? pattern.replace(/\*/g, '%') : '%'}`
+    // Translate a glob-ish `*` pattern into SQL LIKE, escaping LIKE wildcards
+    // (`%`, `_`, `\`) in both the prefix and pattern so only `*` acts as wildcard.
+    const like = `${this.prefix ? `${escapeLike(this.prefix)}:` : ''}${pattern === undefined ? '%' : likePattern(pattern)}`
     const rows = await this.sql.unsafe(
       `SELECT cache_key FROM ${this.qualified} WHERE cache_key LIKE ? AND (expires_at IS NULL OR expires_at > ?)`,
       [like, this.nowMs()],
@@ -372,20 +371,90 @@ export class SingleStoreCacheStore extends EventEmitter {
   }
 
   /**
-   * Add `amount` to an integer in one statement, creating it at `amount`
-   * (with the default TTL) when absent or expired; an existing key keeps its
-   * expiry.
+   * Atomically delete `key` only if its stored value matches `expectedOwner`
+   * and has not expired. Used by `CacheAtomicLock.release()`.
+   */
+  async compareAndDelete(key: string, expectedOwner: string): Promise<boolean> {
+    await this.ensureReady()
+    const result = await this.sql.unsafe(
+      `DELETE FROM ${this.qualified} WHERE cache_key = ? AND value = ? AND (expires_at IS NULL OR expires_at > ?)`,
+      [this.k(key), JSON.stringify(expectedOwner), this.nowMs()],
+    ) as { affectedRows?: number }
+    return (result.affectedRows ?? 0) > 0
+  }
+
+  /**
+   * Remove expired rows (scoped to `prefix` when configured).
+   */
+  async prune(): Promise<number> {
+    await this.ensureReady()
+    const now = this.nowMs()
+    const result = this.prefix
+      ? await this.sql.unsafe(
+          `DELETE FROM ${this.qualified} WHERE cache_key LIKE ? AND expires_at IS NOT NULL AND expires_at <= ?`,
+          [`${escapeLike(this.prefix)}:%`, now],
+        ) as { affectedRows?: number }
+      : await this.sql.unsafe(
+          `DELETE FROM ${this.qualified} WHERE expires_at IS NOT NULL AND expires_at <= ?`,
+          [now],
+        ) as { affectedRows?: number }
+    return result.affectedRows ?? 0
+  }
+
+  /** Alias for {@link prune}. */
+  async pruneExpired(): Promise<number> {
+    return await this.prune()
+  }
+
+  /**
+   * Add `amount` to an integer atomically (using a transaction with `FOR UPDATE`
+   * when supported by the SQL client), creating it at `amount` when absent or
+   * expired; an existing key keeps its expiry.
    */
   async increment(key: string, amount = 1): Promise<number> {
     if (!Number.isSafeInteger(amount))
       throw new TypeError(`Cannot increment cache key "${key}" by ${amount}: not an integer`)
     await this.ensureReady()
+    const fullKey = this.k(key)
+
+    const runStep = async (runner: { unsafe: (q: string, p?: unknown[]) => Promise<unknown> }): Promise<number> => {
+      const now = this.nowMs()
+      const existing = await runner.unsafe(
+        `SELECT value, expires_at FROM ${this.qualified} WHERE cache_key = ? LIMIT 1 FOR UPDATE`,
+        [fullKey],
+      ) as Array<{ value: string, expires_at: number | null }>
+      const current = existing[0]
+      if (!current || (current.expires_at != null && current.expires_at <= now)) {
+        await runner.unsafe(
+          `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
+          + ` ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`,
+          [fullKey, JSON.stringify(amount), this.expiryFor(undefined)],
+        )
+        return amount
+      }
+      if (!/^-?\d+$/.test(current.value.trim()) || !Number.isSafeInteger(Number(current.value)))
+        throw new TypeError(`Cannot increment cache key "${key}": its value is not an integer`)
+      const next = Number(current.value) + amount
+      if (!Number.isSafeInteger(next))
+        throw new RangeError(`Cannot increment cache key "${key}": the result is not a safe integer`)
+      await runner.unsafe(
+        `UPDATE ${this.qualified} SET value = ? WHERE cache_key = ?`,
+        [JSON.stringify(next), fullKey],
+      )
+      return next
+    }
+
+    const sqlAny = this.sql as unknown as { begin?: <T>(fn: (tx: { unsafe: (q: string, p?: unknown[]) => Promise<unknown> }) => Promise<T>) => Promise<T> }
+    if (typeof sqlAny.begin === 'function') {
+      return await sqlAny.begin(async tx => await runStep(tx))
+    }
+
+    // Fallback when running over a lightweight/mocked SQL client without `begin`:
+    // validate then perform the single-statement upsert + read.
     const now = this.nowMs()
-    // Reject non-integer live values before casting so MySQL/SingleStore
-    // does not silently coerce "hello" or "{}" to 0.
     const existing = await this.sql.unsafe(
       `SELECT value, expires_at FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`,
-      [this.k(key)],
+      [fullKey],
     ) as Array<{ value: string, expires_at: number | null }>
     const current = existing[0]
     if (current && (current.expires_at == null || current.expires_at > now)) {
@@ -397,9 +466,9 @@ export class SingleStoreCacheStore extends EventEmitter {
       `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
       + ` ON DUPLICATE KEY UPDATE value = IF(${expired}, VALUES(value), CAST(CAST(value AS SIGNED) + ? AS CHAR)),`
       + ` expires_at = IF(${expired}, VALUES(expires_at), expires_at)`,
-      [this.k(key), JSON.stringify(amount), this.expiryFor(undefined), amount],
+      [fullKey, JSON.stringify(amount), this.expiryFor(undefined), amount],
     )
-    const rows = await this.sql.unsafe(`SELECT value FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`, [this.k(key)]) as Array<{ value: string }>
+    const rows = await this.sql.unsafe(`SELECT value FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`, [fullKey]) as Array<{ value: string }>
     const next = Number(rows[0]?.value)
     if (!Number.isSafeInteger(next))
       throw new TypeError(`Cannot increment cache key "${key}": its value is not an integer`)
@@ -410,14 +479,33 @@ export class SingleStoreCacheStore extends EventEmitter {
     return this.increment(key, -amount)
   }
 
+  /**
+   * Atomically read and remove `key` using compare-and-delete so two concurrent
+   * callers cannot both claim the same value and a newer write is never clobbered.
+   */
   async take<T>(key: string): Promise<T | undefined> {
-    const value = await this.get<T>(key)
-    if (value !== undefined) {
-      const deleted = await this.del(key)
-      if (deleted === 0)
-        return undefined
+    await this.ensureReady()
+    const fullKey = this.k(key)
+    const now = this.nowMs()
+    const rows = await this.sql.unsafe(
+      `SELECT value, expires_at FROM ${this.qualified} WHERE cache_key = ? LIMIT 1`,
+      [fullKey],
+    ) as Array<{ value: string, expires_at: number | null }>
+    const row = rows[0]
+    if (!row || (row.expires_at != null && row.expires_at <= now)) {
+      this.misses++
+      return undefined
     }
-    return value
+    const deleted = await this.sql.unsafe(
+      `DELETE FROM ${this.qualified} WHERE cache_key = ? AND value = ? AND (expires_at IS NULL OR expires_at > ?)`,
+      [fullKey, row.value, now],
+    ) as { affectedRows?: number }
+    if ((deleted.affectedRows ?? 0) === 0) {
+      this.misses++
+      return undefined
+    }
+    this.hits++
+    return JSON.parse(row.value) as T
   }
 
   async getStats(): Promise<CacheStatsShape> {

@@ -291,6 +291,35 @@ export class SqliteCacheStore extends EventEmitter {
     return this.increment(key, -amount)
   }
 
+  /**
+   * Atomically delete `key` only if its stored value equals `expectedOwner` and
+   * has not expired. Used by `CacheAtomicLock.release()` for cross-process safety.
+   */
+  async compareAndDelete(key: string, expectedOwner: string): Promise<boolean> {
+    return this.db.query(`DELETE FROM ${this.qualified} WHERE cache_key = ? AND value = ? AND (expires_at IS NULL OR expires_at > ?)`)
+      .run(this.k(key), JSON.stringify(expectedOwner), Date.now()).changes > 0
+  }
+
+  /**
+   * Delete expired entries from the table (scoped to `prefix` when configured)
+   * and return the number of rows removed.
+   */
+  async prune(): Promise<number> {
+    const now = Date.now()
+    if (this.prefix) {
+      const prefix = `${this.prefix}:`
+      return this.db.query(`DELETE FROM ${this.qualified} WHERE substr(cache_key, 1, length(?)) = ? AND expires_at IS NOT NULL AND expires_at <= ?`)
+        .run(prefix, prefix, now).changes
+    }
+    return this.db.query(`DELETE FROM ${this.qualified} WHERE expires_at IS NOT NULL AND expires_at <= ?`)
+      .run(now).changes
+  }
+
+  /** Alias for {@link prune}. */
+  async pruneExpired(): Promise<number> {
+    return await this.prune()
+  }
+
   async take<T>(key: string): Promise<T | undefined> {
     const row = this.db.query(`DELETE FROM ${this.qualified} WHERE cache_key = ? RETURNING value, expires_at`)
       .get(this.k(key)) as { value: string, expires_at: number | null } | null

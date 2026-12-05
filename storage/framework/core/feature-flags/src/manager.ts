@@ -166,6 +166,7 @@ export class ScopedFeatureFlags<Scope = FeatureScope> {
 
 export class FeatureFlagManager {
   private readonly definitions = new Map<string, FeatureDefinition>()
+  private readonly overrides = new Map<string, FeatureValue>()
   private readonly pending = new Map<string, Promise<FeatureValue>>()
   private readonly listeners = new Set<EvaluationListener>()
   private readonly cacheStorage = new AsyncLocalStorage<Map<string, FeatureValue>>()
@@ -249,6 +250,43 @@ export class FeatureFlagManager {
     return this
   }
 
+  /**
+   * Non-destructive global kill-switch: immediately forces `name` to `false`
+   * across every scope without mutating or purging stored per-scope cohort rows.
+   */
+  forceOff(name: string): this {
+    this.overrides.set(featureName(name), false)
+    return this
+  }
+
+  /**
+   * Non-destructive global force-on override: immediately forces `name` to
+   * `value` (default `true`) across every scope without mutating stored rows.
+   */
+  forceOn(name: string, value: FeatureValue = true): this {
+    this.overrides.set(featureName(name), normalizeFeatureValue(value))
+    return this
+  }
+
+  /** Remove a global kill-switch/force-on override so normal evaluation & stored cohorts resume. */
+  clearOverride(name: string): this {
+    this.overrides.delete(featureName(name))
+    return this
+  }
+
+  /** Inspect the active global override for `name`, if any. */
+  getOverride(name: string): FeatureValue | undefined {
+    const normalized = featureName(name)
+    if (!this.overrides.has(normalized)) return undefined
+    return normalizeFeatureValue(this.overrides.get(normalized)!)
+  }
+
+  /** Clear all active global overrides. */
+  clearOverrides(): this {
+    this.overrides.clear()
+    return this
+  }
+
   for<Scope>(scope: Scope): ScopedFeatureFlags<Scope> {
     return new ScopedFeatureFlags(this, scope)
   }
@@ -256,6 +294,16 @@ export class FeatureFlagManager {
   async value(name: string, scope: FeatureScope = null): Promise<FeatureValue> {
     const normalizedName = featureName(name)
     const scopeKey = this.resolveScope(scope)
+
+    // Global kill-switch / force-on overrides take precedence BEFORE cache and
+    // per-scope DB rows so ops can toggle a flag instantly without destroying
+    // sticky cohort assignments.
+    if (this.overrides.has(normalizedName)) {
+      const overridden = normalizeFeatureValue(this.overrides.get(normalizedName)!)
+      await this.notify({ name: normalizedName, scope, scopeKey, value: overridden, source: 'override' })
+      return overridden
+    }
+
     const key = evaluationKey(normalizedName, scopeKey)
 
     const cache = this.activeCache()
@@ -370,15 +418,18 @@ export class FeatureFlagManager {
   ): Promise<void> {
     if (entries.length === 0) return
 
+    const entriesToFetch = entries.filter(entry => !this.overrides.has(entry.name))
+    if (entriesToFetch.length === 0) return
+
     const driver = await this.driver()
     const cache = this.activeCache()
     const fetched = await this.batchFetch(
       driver,
-      entries.map(entry => ({ name: entry.name, scope: entry.scopeKey })),
+      entriesToFetch.map(entry => ({ name: entry.name, scope: entry.scopeKey })),
     )
 
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i]!
+    for (let i = 0; i < entriesToFetch.length; i++) {
+      const entry = entriesToFetch[i]!
       const stored = fetched[i]?.value
 
       if (stored !== undefined) {
@@ -488,7 +539,7 @@ export class FeatureFlagManager {
 
     const cache = this.activeCache()
     const scopeKey = this.resolveScope(scope)
-    const uncached = unique.filter(name => !cache.has(evaluationKey(name, scopeKey)))
+    const uncached = unique.filter(name => !this.overrides.has(name) && !cache.has(evaluationKey(name, scopeKey)))
 
     if (uncached.length > 0) {
       const driver = await this.driver()
@@ -511,7 +562,14 @@ export class FeatureFlagManager {
     const scopeKey = this.resolveScope(scope)
     const stored = await (await this.driver()).stored(scopeKey)
     const result: Record<string, FeatureValue> = {}
-    for (const [name, value] of Object.entries(stored)) setResult(result, name, normalizeFeatureValue(value))
+    for (const [name, value] of Object.entries(stored)) {
+      setResult(result, name, this.overrides.has(name)
+        ? normalizeFeatureValue(this.overrides.get(name)!)
+        : normalizeFeatureValue(value))
+    }
+    for (const [name, value] of this.overrides.entries()) {
+      setResult(result, name, normalizeFeatureValue(value))
+    }
     for (const name of this.definitions.keys()) {
       if (!Object.hasOwn(result, name)) setResult(result, name, await this.value(name, scope))
     }

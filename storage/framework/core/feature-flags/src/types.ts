@@ -25,7 +25,49 @@ export type FeatureResolver<Scope = FeatureScope> = (
 
 export type FeatureDefinition<Scope = FeatureScope> = FeatureValue | FeatureResolver<Scope>
 
-export type FeatureEvaluationSource = 'stored' | 'resolver' | 'missing'
+export type FeatureEvaluationSource = 'stored' | 'resolver' | 'missing' | 'override'
+
+export interface FeatureRuleOperators {
+  eq?: unknown
+  neq?: unknown
+  in?: readonly unknown[]
+  notIn?: readonly unknown[]
+  startsWith?: string
+  endsWith?: string
+  contains?: unknown
+  gt?: number
+  gte?: number
+  lt?: number
+  lte?: number
+  matches?: RegExp | string
+}
+
+export type FeatureRuleLeaf = Record<string, FeatureRuleOperators | FeatureScalar>
+
+export type FeatureRuleCondition =
+  | FeatureRuleLeaf
+  | { all: readonly FeatureRuleCondition[] }
+  | { any: readonly FeatureRuleCondition[] }
+
+export interface FeatureTargetingRule {
+  when: FeatureRuleCondition
+  value?: FeatureValue
+  /** Optional percentage rollout [0, 100] applied only to scopes matching `when`. */
+  percentage?: number
+  /** Alias for `percentage`. */
+  rollout?: number
+}
+
+export type FeatureTargetingInput = FeatureRuleCondition | FeatureTargetingRule
+
+export interface FeatureTargetingOptions {
+  /** Optional fallback percentage rollout [0, 100] when no targeting rule matches. */
+  fallbackPercentage?: number
+  /** Optional fallback value returned when neither rules nor fallbackPercentage match (default `false`). */
+  fallbackValue?: FeatureValue
+  /** Value returned when a condition without an explicit `value` matches (default `true`). */
+  matchValue?: FeatureValue
+}
 
 export interface FeatureEvaluation<Scope = FeatureScope> extends FeatureContext<Scope> {
   value: FeatureValue

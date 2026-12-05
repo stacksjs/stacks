@@ -31,7 +31,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { frameworkPath } from '@stacksjs/path'
@@ -211,8 +211,11 @@ export async function acquireSchedulerLock(
       return null
     }
 
-    // Reclaim atomically: remove the stale file only if it hasn't already been
-    // replaced by another contender, then acquire exclusively with `wx`.
+    // Reclaim atomically: claim the stale lock via `renameSync` to a unique
+    // per-claimer path before unlinking so two racing reclaimers cannot both
+    // unlink the live lock path and clobber a winner's newly created lock.
+    const reclaimFile = `${lockFile}.reclaim.${randomUUID()}`
+    let reclaimed = false
     try {
       if (staleToken !== undefined) {
         try {
@@ -223,13 +226,49 @@ export async function acquireSchedulerLock(
           }
         }
         catch {
-          // Already removed or corrupt — fall through to unlink + wx.
+          // Already removed or corrupt — let renameSync resolve the race.
         }
       }
-      try { unlinkSync(lockFile) } catch { /* another reclaimer may have unlinked it */ }
+
+      renameSync(lockFile, reclaimFile)
+      reclaimed = true
+
+      // Confirm the file we just moved out of the way is actually stale (and
+      // not a fresh lock written in the narrow window before renameSync).
+      let confirmedStale = true
+      try {
+        const moved = JSON.parse(readFileSync(reclaimFile, 'utf8')) as Partial<LockFileBody> | null
+        if (moved && typeof moved === 'object' && typeof moved.acquiredAt === 'number' && Number.isFinite(moved.acquiredAt)) {
+          if (staleToken !== undefined && moved.token !== staleToken && safeLockAgeMs(moved as LockFileBody) < expiryMs) {
+            confirmedStale = false
+          }
+          else if (staleToken === undefined && safeLockAgeMs(moved as LockFileBody) < expiryMs) {
+            confirmedStale = false
+          }
+        }
+      }
+      catch {
+        // Corrupt lock file — safe to discard.
+      }
+
+      if (!confirmedStale) {
+        // Restore the fresh owner's lock without clobbering any newer lock.
+        try { linkSync(reclaimFile, lockFile) } catch { /* another lock exists */ }
+        try { unlinkSync(reclaimFile) } catch { /* ignore */ }
+        reclaimed = false
+        if (dbRelease) await dbRelease()
+        return null
+      }
+
+      try { unlinkSync(reclaimFile) } catch { /* ignore */ }
+      reclaimed = false
+
       writeFileSync(lockFile, JSON.stringify(fileBody), { flag: 'wx' })
     }
     catch {
+      if (reclaimed) {
+        try { unlinkSync(reclaimFile) } catch { /* ignore */ }
+      }
       if (dbRelease) await dbRelease()
       return null
     }
@@ -241,8 +280,30 @@ export async function acquireSchedulerLock(
       if (released) return
       released = true
       try {
-        const current = JSON.parse(readFileSync(lockFile, 'utf8')) as LockFileBody
-        if (current.token === fileBody.token) unlinkSync(lockFile)
+        const current = JSON.parse(readFileSync(lockFile, 'utf8')) as Partial<LockFileBody> | null
+        if (current?.token === fileBody.token) {
+          // Move to a unique release path first, then verify ownership before
+          // unlinking so we can never delete a newer owner's lock file.
+          const releaseFile = `${lockFile}.release.${randomUUID()}`
+          try {
+            renameSync(lockFile, releaseFile)
+            let owned = false
+            try {
+              const moved = JSON.parse(readFileSync(releaseFile, 'utf8')) as Partial<LockFileBody> | null
+              owned = moved?.token === fileBody.token
+            }
+            catch {
+              owned = false
+            }
+            if (!owned) {
+              try { linkSync(releaseFile, lockFile) } catch { /* another lock exists */ }
+            }
+            try { unlinkSync(releaseFile) } catch { /* ignore */ }
+          }
+          catch {
+            // Already removed or moved by another contender — fine.
+          }
+        }
       }
       catch {
         // Already gone — fine.

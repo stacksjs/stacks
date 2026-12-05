@@ -11,6 +11,8 @@ import { config, overridesReady } from '@stacksjs/config'
 import { CacheManager, createCache as createTsCache, MemoryDriver, RedisDriver } from '@stacksjs/ts-cache'
 import type { CacheOperation } from '../observer'
 import { cacheOperationChannel } from '../observer'
+import type { DatabaseCacheClient, DatabaseCacheDialect, DatabaseCacheOptions } from './database'
+import { DatabaseCacheStore } from './database'
 import { SingleStoreCacheStore } from './singlestore'
 import type { SqliteCacheOptions } from './sqlite'
 import { SqliteCacheStore } from './sqlite'
@@ -138,7 +140,11 @@ export interface RedisOptions {
  * see it until it ran.
  */
 export type CacheBackend = Pick<CacheManager,
-  'get' | 'mget' | 'set' | 'mset' | 'del' | 'has' | 'flush' | 'keys' | 'getTtl' | 'ttl' | 'take' | 'getStats' | 'close' | 'emit' | 'add' | 'increment' | 'decrement'>
+  'get' | 'mget' | 'set' | 'mset' | 'del' | 'has' | 'flush' | 'keys' | 'getTtl' | 'ttl' | 'take' | 'getStats' | 'close' | 'emit' | 'add' | 'increment' | 'decrement'> & {
+  compareAndDelete?: (key: string, expectedOwner: string) => Promise<boolean>
+  prune?: () => Promise<number>
+  pruneExpired?: () => Promise<number>
+}
 
 export class StacksCache implements CacheDriver {
   private manager: CacheBackend
@@ -331,6 +337,10 @@ export class StacksCache implements CacheDriver {
       throw new RangeError('[cache] flexible() staleSeconds must be a finite non-negative number')
 
     const effectiveStale = Math.max(freshSeconds, staleSeconds)
+    if (effectiveStale <= 0) {
+      // Zero stale window means do not cache — passing 0 to `set()` would store forever.
+      return await Promise.resolve().then(callback)
+    }
     const now = Date.now()
     const cached = await this.manager.get<FlexibleEnvelope<T>>(key)
 
@@ -486,6 +496,30 @@ export class StacksCache implements CacheDriver {
 
   async take<T>(key: string): Promise<T | undefined> {
     return await this.manager.take<T>(key)
+  }
+
+  /**
+   * Forward driver-native atomic compare-and-delete when supported by the
+   * underlying store (SQLite, Database, SingleStore), enabling cross-process
+   * safe lock release without check-then-delete races.
+   */
+  get compareAndDelete(): ((key: string, expectedOwner: string) => Promise<boolean>) | undefined {
+    const fn = this.manager.compareAndDelete
+    return typeof fn === 'function' ? (key: string, expectedOwner: string) => fn.call(this.manager, key, expectedOwner) : undefined
+  }
+
+  /** Delete expired entries when supported by the underlying store. */
+  async prune(): Promise<number> {
+    if (typeof this.manager.prune === 'function')
+      return await this.manager.prune()
+    if (typeof this.manager.pruneExpired === 'function')
+      return await this.manager.pruneExpired()
+    return 0
+  }
+
+  /** Alias for {@link prune}. */
+  async pruneExpired(): Promise<number> {
+    return await this.prune()
   }
 
   async getStats(): Promise<CacheStats> {
@@ -820,6 +854,14 @@ export function createLruCache(options: LruCacheOptions = {}): StacksCache {
 }
 
 /**
+ * Create a SQL database cache driver backed by `@stacksjs/database/runtime`
+ * (supports SQLite, PostgreSQL, and MySQL).
+ */
+export function createDatabaseCache(options: DatabaseCacheOptions = {}): StacksCache {
+  return new StacksCache(new DatabaseCacheStore(options))
+}
+
+/**
  * Create a failover cache driver that tries `stores` in order and seamlessly
  * falls over to the next store when an earlier store throws.
  */
@@ -830,7 +872,7 @@ export function createFailoverCache(
   return new StacksCache(new FailoverCacheStore(stores, options))
 }
 
-export type CacheDriverName = 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'lru' | 'failover'
+export type CacheDriverName = 'memory' | 'redis' | 'database' | 'singlestore' | 'sqlite' | 'lru' | 'failover'
 
 export interface FailoverDriverConfig extends FailoverCacheOptions {
   /** Ordered list of driver names or pre-constructed store instances. */
@@ -842,13 +884,14 @@ export interface FailoverDriverConfig extends FailoverCacheOptions {
  */
 export function createCache(driver: 'memory', options?: MemoryOptions): StacksCache
 export function createCache(driver: 'redis', options?: RedisOptions): StacksCache
+export function createCache(driver: 'database', options?: DatabaseCacheOptions): StacksCache
 export function createCache(driver: 'singlestore', options?: SingleStoreCacheOptions): StacksCache
 export function createCache(driver: 'sqlite', options?: SqliteCacheOptions): StacksCache
 export function createCache(driver: 'lru', options?: LruCacheOptions): StacksCache
 export function createCache(driver: 'failover', options: FailoverDriverConfig): StacksCache
 export function createCache(
   driver: CacheDriverName,
-  options?: MemoryOptions | RedisOptions | SingleStoreCacheOptions | SqliteCacheOptions | LruCacheOptions | FailoverDriverConfig,
+  options?: MemoryOptions | RedisOptions | DatabaseCacheOptions | SingleStoreCacheOptions | SqliteCacheOptions | LruCacheOptions | FailoverDriverConfig,
 ): StacksCache {
   if (driver === 'failover') {
     const cfg = options as FailoverDriverConfig | undefined
@@ -857,11 +900,15 @@ export function createCache(
         return store
       if (store === 'lru') return createLruCache()
       if (store === 'redis') return createRedisCache()
+      if (store === 'database') return createDatabaseCache()
       if (store === 'singlestore') return createSingleStoreCache()
       if (store === 'sqlite') return createSqliteCache()
       return createMemoryCache()
     })
     return createFailoverCache(resolvedStores, cfg)
+  }
+  if (driver === 'database') {
+    return createDatabaseCache(options as DatabaseCacheOptions)
   }
   if (driver === 'lru') {
     return createLruCache(options as LruCacheOptions)
@@ -875,7 +922,10 @@ export function createCache(
   if (driver === 'sqlite') {
     return createSqliteCache(options as SqliteCacheOptions)
   }
-  return createMemoryCache(options as MemoryOptions)
+  if (driver === 'memory') {
+    return createMemoryCache(options as MemoryOptions)
+  }
+  throw new Error(`[cache] Unsupported cache driver "${String(driver)}". Supported drivers: memory, redis, database, sqlite, singlestore, lru, failover.`)
 }
 
 // Default memory cache instance
@@ -902,6 +952,7 @@ export interface CacheSettings {
   drivers?: {
     memory?: MemoryOptions
     redis?: RedisOptions
+    database?: DatabaseCacheOptions
     singlestore?: SingleStoreCacheOptions
     sqlite?: SqliteCacheOptions
     lru?: LruCacheOptions
@@ -982,6 +1033,14 @@ export function cacheFromConfig(
         stdTTL: settings.ttl ?? own?.stdTTL,
       })
     }
+    case 'database': {
+      const own = settings.drivers?.database
+      return createDatabaseCache({
+        ...own,
+        prefix: settings.prefix ?? own?.prefix,
+        stdTTL: settings.ttl ?? own?.stdTTL,
+      })
+    }
     case 'singlestore': {
       const own = settings.drivers?.singlestore
       return createSingleStoreCache({
@@ -1023,7 +1082,20 @@ export function cacheFromConfig(
         useClones: settings.useClones ?? own?.useClones,
       })
     }
-    default: return memory
+    case undefined: {
+      const own = settings?.drivers?.memory
+      if (settings?.ttl === undefined && settings?.prefix === undefined && settings?.maxKeys === undefined && settings?.useClones === undefined && !own)
+        return memory
+      return createMemoryCache({
+        ...own,
+        stdTTL: settings?.ttl ?? own?.stdTTL,
+        prefix: settings?.prefix ?? own?.prefix,
+        maxKeys: settings?.maxKeys ?? own?.maxKeys,
+        useClones: settings?.useClones ?? own?.useClones,
+      })
+    }
+    default:
+      throw new Error(`[cache] Unsupported cache driver "${String(settings?.driver)}". Supported drivers: memory, redis, database, sqlite, singlestore, lru, failover.`)
   }
 }
 
@@ -1094,6 +1166,9 @@ export class ConfiguredCache implements CacheDriver {
   memo(store?: MemoizableStore): MemoizedCache { return configuredCache().memo(store) }
   getStats(): Promise<CacheStats> { return configuredCache().getStats() }
   stats(): Promise<CacheStats> { return configuredCache().stats() }
+  prune(): Promise<number> { return configuredCache().prune() }
+  pruneExpired(): Promise<number> { return configuredCache().pruneExpired() }
+  get compareAndDelete(): ((key: string, expectedOwner: string) => Promise<boolean>) | undefined { return configuredCache().compareAndDelete }
   close(): Promise<void> { return configuredCache().close() }
   disconnect(): Promise<void> { return configuredCache().disconnect() }
   tags(tags: readonly string[]): TaggedCache { return configuredCache().tags(tags) }
@@ -1101,7 +1176,9 @@ export class ConfiguredCache implements CacheDriver {
 
 export const cache: ConfiguredCache = new ConfiguredCache()
 
-// Re-export the SingleStore store + its options for advanced usage
+// Re-export the SQL / SingleStore / SQLite / LRU / Failover stores + options
+export type { DatabaseCacheClient, DatabaseCacheDialect, DatabaseCacheOptions } from './database'
+export { DatabaseCacheStore } from './database'
 export type { SingleStoreCacheOptions } from './singlestore'
 export { SingleStoreCacheStore } from './singlestore'
 export type { SqliteCacheOptions } from './sqlite'

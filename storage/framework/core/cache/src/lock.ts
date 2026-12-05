@@ -73,7 +73,12 @@ interface RedisDriverLike {
   client?: RedisEvalCapable
   redis?: RedisEvalCapable
   prefix?: string
+  getFullKey?: (key: string) => string
   serializer?: { serialize?: (value: unknown) => string }
+  options?: {
+    prefix?: string
+    serializer?: { serialize?: (value: unknown) => string }
+  }
 }
 
 function tryFindRedisDriver(store: LockStore): RedisDriverLike | undefined {
@@ -89,6 +94,16 @@ function tryFindRedisDriver(store: LockStore): RedisDriverLike | undefined {
   return undefined
 }
 
+function normalizeRedisPrefixedKey(driver: RedisDriverLike, lockKey: string): string {
+  if (typeof driver.getFullKey === 'function')
+    return driver.getFullKey(lockKey)
+  const rawPrefix = (driver.prefix ?? driver.options?.prefix ?? '').trim()
+  if (!rawPrefix)
+    return lockKey
+  const normalized = rawPrefix.replace(/:+$/, '')
+  return normalized ? `${normalized}:${lockKey}` : lockKey
+}
+
 async function tryRedisLuaRelease(store: LockStore, lockKey: string, owner: string): Promise<boolean | undefined> {
   const driver = tryFindRedisDriver(store)
   if (!driver)
@@ -98,9 +113,10 @@ async function tryRedisLuaRelease(store: LockStore, lockKey: string, owner: stri
   if (!client)
     return undefined
 
-  const prefixedKey = driver.prefix ? `${driver.prefix}:${lockKey}` : lockKey
-  const serializedOwner = typeof driver.serializer?.serialize === 'function'
-    ? driver.serializer.serialize(owner)
+  const prefixedKey = normalizeRedisPrefixedKey(driver, lockKey)
+  const serializer = driver.serializer ?? driver.options?.serializer
+  const serializedOwner = typeof serializer?.serialize === 'function'
+    ? serializer.serialize(owner)
     : JSON.stringify(owner)
 
   try {

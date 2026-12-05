@@ -14,6 +14,7 @@ function stripAnsi(str: string): string {
 }
 import * as path from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types/exit-code'
+import { redactSensitiveData, redactSensitiveUrl } from './error-page-template'
 import { captureError } from './reporters'
 
 /**
@@ -95,7 +96,7 @@ export class ErrorHandler {
     }
 
     const contextStr = context
-      ? ` | url=${context.url || 'N/A'} method=${context.method || 'N/A'} user=${context.userId || 'anonymous'}`
+      ? ` | url=${context.url ? redactSensitiveUrl(context.url) : 'N/A'} method=${context.method || 'N/A'} user=${context.userId || 'anonymous'}`
       : ''
     const stackLine = err.stack ? `\n${err.stack.split('\n').slice(1, 4).join('\n')}` : ''
     const formattedError = `[${new Date().toISOString()}] ${err.name}: ${err.message}${contextStr}${stackLine}\n`
@@ -203,6 +204,10 @@ function serializableContext(value: unknown, seen = new Set<unknown>()): unknown
   )
 }
 
+function redactAndSerializeContext(value: unknown): unknown {
+  return redactSensitiveData(serializableContext(value))
+}
+
 export function handleError(
   err: string | Error | object | unknown,
   options?: unknown,
@@ -244,10 +249,14 @@ export function handleError(
     errorMessage = errMsg
   }
 
-  // Build log message with context if available
+  // Build log message with context if available (always redacted so tokens,
+  // passwords, headers, query secrets, and payment fields never hit disk logs)
+  const redactedContext = contextData
+    ? redactAndSerializeContext(contextData) as Record<string, any>
+    : undefined
   let logMessage = `ERROR: ${stripAnsi(errorMessage)}`
-  if (contextData) {
-    logMessage += `\nContext: ${JSON.stringify(serializableContext(contextData), null, 2)}`
+  if (redactedContext) {
+    logMessage += `\nContext: ${JSON.stringify(redactedContext, null, 2)}`
   }
   if (cause?.stack) {
     logMessage += `\nCaused by: ${stripAnsi(cause.stack)}`
@@ -273,8 +282,8 @@ export function handleError(
   if (sourceStack)
     error.stack = `${error.name}: ${errorMessage}\n${sourceStack.split('\n').slice(1).join('\n')}`
 
-  if (contextData)
-    captureError(error, contextData)
+  if (redactedContext)
+    captureError(error, redactedContext)
 
   return ErrorHandler.handle(error, { ...errorOptions, skipFileWrite: true })
 }

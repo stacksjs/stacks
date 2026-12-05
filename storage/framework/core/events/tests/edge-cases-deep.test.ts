@@ -111,7 +111,7 @@ describe('@stacksjs/events deep edge cases', () => {
     bus.on('order:created', () => { trace.push('exact-low') }, { priority: 1 })
     bus.on('order:created', () => { trace.push('exact-high') }, { priority: 10 })
     bus.on('order:*', (type) => { trace.push(`glob-prefix:${String(type)}`) }, { priority: 5 })
-    bus.on('*.created', (type) => { trace.push(`glob-suffix:${String(type)}`) })
+    bus.on('*:created', (type) => { trace.push(`glob-suffix:${String(type)}`) })
     bus.on('*', (type) => { trace.push(`star-low:${String(type)}`) }, { priority: 0 })
     bus.on('*', (type) => { trace.push(`star-high:${String(type)}`) }, { priority: 20 })
 

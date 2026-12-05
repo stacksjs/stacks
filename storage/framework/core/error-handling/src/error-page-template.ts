@@ -51,9 +51,10 @@ export interface CodeSnippetResult {
 }
 
 const SENSITIVE_HEADER_PATTERN = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token|x-xsrf-token)$|secret|token|password|api[-_]?key/i
-const SENSITIVE_BODY_KEY_PATTERN = /passw(?:or)?d|secret|token|api[-_]?key|private[-_]?key|authorization|credit[-_]?card|card[-_]?number|cvv|cvc|ssn/i
+const SENSITIVE_BODY_KEY_PATTERN = /passw(?:or)?d|secret|token|api[-_]?key|private[-_]?key|access[-_]?key|authorization|cookie|credit[-_]?card|card[-_]?number|^card$|cvv|cvc|ssn/i
+const SENSITIVE_QUERY_KEY_PATTERN = /^(?:key|code|sig|signature|auth)$|passw(?:or)?d|secret|token|api[-_]?key|private[-_]?key|access[-_]?key|authorization/i
 
-function redactHeadersForMarkdown(headers: Record<string, string>): Record<string, string> {
+export function redactSensitiveHeaders(headers: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(headers)) {
     out[key] = SENSITIVE_HEADER_PATTERN.test(key) ? '[REDACTED]' : value
@@ -61,18 +62,80 @@ function redactHeadersForMarkdown(headers: Record<string, string>): Record<strin
   return out
 }
 
-function redactValueForMarkdown(value: unknown, depth = 0): unknown {
-  if (depth > 8 || value === null || typeof value !== 'object')
-    return value
-  if (Array.isArray(value))
-    return value.map(item => redactValueForMarkdown(item, depth + 1))
-  const out: Record<string, unknown> = {}
-  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    out[key] = SENSITIVE_BODY_KEY_PATTERN.test(key)
-      ? '[REDACTED]'
-      : redactValueForMarkdown(val, depth + 1)
+export function redactSensitiveQueryParams(params: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(params)) {
+    out[key] = SENSITIVE_QUERY_KEY_PATTERN.test(key) ? '[REDACTED]' : value
   }
   return out
+}
+
+export function redactSensitiveUrl(rawUrl: string): string {
+  if (!rawUrl || !rawUrl.includes('?'))
+    return rawUrl
+  try {
+    const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
+    const parsed = new URL(rawUrl, 'http://localhost')
+    let changed = false
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      if (SENSITIVE_QUERY_KEY_PATTERN.test(key)) {
+        parsed.searchParams.set(key, '[REDACTED]')
+        changed = true
+      }
+    }
+    if (!changed)
+      return rawUrl
+    return hasScheme ? parsed.toString() : `${parsed.pathname}${parsed.search}${parsed.hash}`
+  }
+  catch {
+    return rawUrl
+  }
+}
+
+export function redactSensitiveData(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+  if (typeof value === 'bigint')
+    return `${value}n`
+  if (depth > 8 || value === null || typeof value !== 'object')
+    return value
+  if (seen.has(value))
+    return '[Circular]'
+  seen.add(value)
+  if (Array.isArray(value)) {
+    const arr = value.map(item => redactSensitiveData(item, depth + 1, seen))
+    seen.delete(value)
+    return arr
+  }
+  const out: Record<string, unknown> = {}
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    let redactedVal: unknown
+    if (SENSITIVE_BODY_KEY_PATTERN.test(key) || SENSITIVE_HEADER_PATTERN.test(key)) {
+      redactedVal = '[REDACTED]'
+    }
+    else if (typeof val === 'string' && /^(?:url|requestUrl|href|uri)$/i.test(key) && val.includes('?')) {
+      redactedVal = redactSensitiveUrl(val)
+    }
+    else {
+      redactedVal = redactSensitiveData(val, depth + 1, seen)
+    }
+    Object.defineProperty(out, key, {
+      value: redactedVal,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  }
+  seen.delete(value)
+  return out
+}
+
+export function redactRequestContext(request: RequestContext): RequestContext {
+  return {
+    ...request,
+    url: redactSensitiveUrl(request.url),
+    headers: redactSensitiveHeaders(request.headers ?? {}),
+    ...(request.queryParams ? { queryParams: redactSensitiveQueryParams(request.queryParams) } : {}),
+    ...(request.body !== undefined ? { body: redactSensitiveData(request.body) } : {}),
+  }
 }
 
 /**
@@ -273,7 +336,8 @@ export function renderContextTabs(opts: {
   const tabs: Array<{ id: string, label: string, html: string }> = []
 
   if (opts.request) {
-    const headerRows = Object.entries(opts.request.headers)
+    const safeRequest = redactRequestContext(opts.request)
+    const headerRows = Object.entries(safeRequest.headers)
       .map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`)
       .join('')
 
@@ -285,8 +349,19 @@ export function renderContextTabs(opts: {
         : '<p style="color:var(--neutral-500);font-size:0.875rem">No headers</p>',
     })
 
-    const bodyContent = opts.request.body
-      ? `<div class="json-block">${escapeHtml(JSON.stringify(opts.request.body, null, 2))}</div>`
+    if (safeRequest.queryParams && Object.keys(safeRequest.queryParams).length > 0) {
+      const queryRows = Object.entries(safeRequest.queryParams)
+        .map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`)
+        .join('')
+      tabs.push({
+        id: 'query',
+        label: 'Query',
+        html: `<table class="kv-table">${queryRows}</table>`,
+      })
+    }
+
+    const bodyContent = safeRequest.body !== undefined
+      ? `<div class="json-block">${escapeHtml(JSON.stringify(safeRequest.body, null, 2))}</div>`
       : '<p style="color:var(--neutral-500);font-size:0.875rem">// No request body</p>'
 
     tabs.push({
@@ -331,7 +406,8 @@ export function renderContextTabs(opts: {
   }
 
   if (opts.context && Object.keys(opts.context).length > 0) {
-    const rows = Object.entries(opts.context)
+    const safeContext = redactSensitiveData(opts.context) as Record<string, unknown>
+    const rows = Object.entries(safeContext)
       .map(([k, v]) => {
         const display = typeof v === 'string' ? v : JSON.stringify(v)
         return `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(display ?? '')}</td></tr>`
@@ -421,10 +497,10 @@ export function buildErrorMarkdown(opts: {
   lines.push(`**${opts.status}**`, '')
 
   if (opts.request) {
-    lines.push(`\`${opts.request.method}\` ${opts.request.url}`, '')
+    const safeRequest = redactRequestContext(opts.request)
+    lines.push(`\`${safeRequest.method}\` ${safeRequest.url}`, '')
 
-    const redactedHeaders = redactHeadersForMarkdown(opts.request.headers ?? {})
-    const headerEntries = Object.entries(redactedHeaders)
+    const headerEntries = Object.entries(safeRequest.headers)
     if (headerEntries.length > 0) {
       lines.push('## Request headers', '')
       for (const [key, value] of headerEntries) {
@@ -433,9 +509,16 @@ export function buildErrorMarkdown(opts: {
       lines.push('')
     }
 
-    if (opts.request.body !== undefined) {
-      const redactedBody = redactValueForMarkdown(opts.request.body)
-      lines.push('## Request body', '', '```json', JSON.stringify(redactedBody, null, 2), '```', '')
+    if (safeRequest.queryParams && Object.keys(safeRequest.queryParams).length > 0) {
+      lines.push('## Query parameters', '')
+      for (const [key, value] of Object.entries(safeRequest.queryParams)) {
+        lines.push(`- **${key}**: \`${value}\``)
+      }
+      lines.push('')
+    }
+
+    if (safeRequest.body !== undefined) {
+      lines.push('## Request body', '', '```json', JSON.stringify(safeRequest.body, null, 2), '```', '')
     }
   }
 
@@ -456,7 +539,7 @@ export function buildErrorMarkdown(opts: {
   }
 
   if (opts.context && Object.keys(opts.context).length > 0) {
-    const redactedCtx = redactValueForMarkdown(opts.context) as Record<string, unknown>
+    const redactedCtx = redactSensitiveData(opts.context) as Record<string, unknown>
     lines.push('## Context', '')
     for (const [key, value] of Object.entries(redactedCtx)) {
       const rendered = typeof value === 'string' ? value : JSON.stringify(value)

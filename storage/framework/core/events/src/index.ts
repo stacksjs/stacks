@@ -275,14 +275,43 @@ function sortByPriority<T>(priorities: Priorities, bucket: T[]): T[] {
 }
 
 /**
- * A pattern key as a regular expression. `*` is any run of characters and,
- * as in mitt, `.` is any one character: `*.created` matches `user:created`.
- * Every other character is literal. It used to go into the expression
- * unescaped, so `cart+promo:*` never matched `cart+promo:applied`, and a
- * key like `report[*` made every `emit()` throw, whatever the event.
+ * Linear-time glob matcher for event pattern keys (`user:*`, `*.created`,
+ * `*:created`, etc.). `*` matches any sequence of zero or more characters;
+ * every other character — including `.` and regex metacharacters — is matched
+ * literally. Uses a two-pointer scan so pathological patterns like
+ * `*a*a*a*a*a*a*b` cannot cause catastrophic regex backtracking (ReDoS).
  */
-function patternExpression(key: string): RegExp {
-  return new RegExp(`^${key.replace(/[\\^$+?()[\]{}|]/g, '\\$&').replace(/\*/g, '.*')}$`)
+export function matchGlobPattern(pattern: string, value: string): boolean {
+  let p = 0
+  let v = 0
+  let starIdx = -1
+  let matchIdx = 0
+  const pLen = pattern.length
+  const vLen = value.length
+
+  while (v < vLen) {
+    if (p < pLen && pattern[p] === '*') {
+      while (p < pLen && pattern[p] === '*') p++
+      if (p === pLen) return true
+      starIdx = p - 1
+      matchIdx = v
+    }
+    else if (p < pLen && pattern[p] === value[v]) {
+      p++
+      v++
+    }
+    else if (starIdx !== -1) {
+      p = starIdx + 1
+      matchIdx++
+      v = matchIdx
+    }
+    else {
+      return false
+    }
+  }
+
+  while (p < pLen && pattern[p] === '*') p++
+  return p === pLen
 }
 
 function logAsyncError(label: string, type: EventType, err: unknown) {
@@ -306,20 +335,9 @@ export function createEmitter<Events extends EventMap>(
   const map = all ?? new Map<keyof Events | '*', any>()
   const priorities: Priorities = new WeakMap()
 
-  // Match a glob-pattern key (`user:*`, `*.created`) against a concrete event
-  // type. Weak ownership lets unreferenced buckets and their compiled patterns
-  // be collected after deletion or replacement through the public map.
-  const patternCache = new WeakMap<object, { key: string, re: RegExp }>()
-  const matchPattern = (key: string, type: string, handlers: object): boolean => {
-    const cached = patternCache.get(handlers)
-    // Public map entries can share one bucket under different pattern keys.
-    let re = cached?.key === key ? cached.re : undefined
-    if (!re) {
-      re = patternExpression(key)
-      patternCache.set(handlers, { key, re })
-    }
-    return re.test(type)
-  }
+  // Match a glob-pattern key (`user:*`, `*.created`, `*:created`) against a
+  // concrete event type in linear time (no RegExp compilation or backtracking).
+  const matchPattern = (key: string, type: string): boolean => matchGlobPattern(key, type)
 
   function on(type: any, handler: any, options?: { priority?: number }) {
     // The sort happens at emit-time, not register-time, so the bucket keeps
@@ -389,7 +407,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string') {
       map.forEach((patternHandlers, key) => {
         if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
-        if (matchPattern(key, type, patternHandlers)) {
+        if (matchPattern(key, type)) {
           patternBuckets.push({
             keyStr: key,
             handlers: sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]),
@@ -458,7 +476,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string') {
       map.forEach((patternHandlers, key) => {
         if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
-        if (matchPattern(key, type, patternHandlers))
+        if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
       })
     }
@@ -514,7 +532,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string') {
       map.forEach((patternHandlers, key) => {
         if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
-        if (matchPattern(key, type, patternHandlers))
+        if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
       })
     }
@@ -557,7 +575,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string') {
       map.forEach((patternHandlers, key) => {
         if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
-        if (matchPattern(key, type, patternHandlers)) queue(patternHandlers as WildcardHandler<any>[], true)
+        if (matchPattern(key, type)) queue(patternHandlers as WildcardHandler<any>[], true)
       })
     }
     queue(map.get('*') as WildcardHandler<any>[] | undefined, true)

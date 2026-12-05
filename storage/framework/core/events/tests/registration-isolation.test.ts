@@ -61,11 +61,26 @@ describe('pattern keys', () => {
     expect(seen).toEqual(['cart+promo:applied', 'user?:created'])
   })
 
-  test('. still matches any character, as *.created has always relied on', () => {
+  test('dot is literal and does not match arbitrary characters, and repeated * is ReDoS-free', () => {
     const emitter = createEmitter<Record<string, string>>()
     const seen: string[] = []
     emitter.on('*.created', (type) => { seen.push(String(type)) })
+    emitter.on('app.v1:*', (type) => { seen.push(String(type)) })
     emitter.emit('user:created', 'x')
-    expect(seen).toEqual(['user:created'])
+    emitter.emit('user.created', 'x')
+    emitter.emit('appXv1:ready', 'x')
+    emitter.emit('app.v1:ready', 'x')
+    expect(seen).toEqual(['user.created', 'app.v1:ready'])
+
+    // Pathological glob with many wildcards must complete in milliseconds
+    const pathological = `${'*a'.repeat(30)}*b`
+    const payload = 'a'.repeat(5000)
+    const matched: string[] = []
+    emitter.on(pathological, (type) => { matched.push(String(type)) })
+    const start = performance.now()
+    emitter.emit(payload, 'x')
+    const elapsedMs = performance.now() - start
+    expect(matched).toEqual([])
+    expect(elapsedMs).toBeLessThan(200)
   })
 })

@@ -67,8 +67,8 @@ describe('@stacksjs/events - wildcard pattern matching', () => {
     })
   })
 
-  describe('suffix patterns (e.g. *.created)', () => {
-    test('*.created catches user:created and post:created', () => {
+  describe('suffix patterns (e.g. *:created and *.created)', () => {
+    test('*:created catches user:created and post:created', () => {
       const em = mitt<{
         'user:created': { id: number }
         'post:created': { id: number }
@@ -76,7 +76,7 @@ describe('@stacksjs/events - wildcard pattern matching', () => {
       }>()
       const handler = mock(() => {})
 
-      em.on('*.created' as any, handler)
+      em.on('*:created' as any, handler)
       em.emit('user:created', { id: 1 })
       em.emit('post:created', { id: 2 })
       em.emit('user:updated', { id: 3 })
@@ -86,14 +86,21 @@ describe('@stacksjs/events - wildcard pattern matching', () => {
       expect(handler).toHaveBeenCalledWith('post:created', { id: 2 })
     })
 
-    test('*.created does not fire for user:deleted', () => {
-      const em = mitt<{ 'user:deleted': { id: number } }>()
+    test('*.created matches literal dot only (does not match user:created)', () => {
+      const em = mitt<{
+        'user.created': { id: number }
+        'user:created': { id: number }
+        'user.deleted': { id: number }
+      }>()
       const handler = mock(() => {})
 
       em.on('*.created' as any, handler)
-      em.emit('user:deleted', { id: 1 })
+      em.emit('user.created', { id: 1 })
+      em.emit('user:created', { id: 2 })
+      em.emit('user.deleted', { id: 3 })
 
-      expect(handler).not.toHaveBeenCalled()
+      expect(handler).toHaveBeenCalledTimes(1)
+      expect(handler).toHaveBeenCalledWith('user.created', { id: 1 })
     })
   })
 

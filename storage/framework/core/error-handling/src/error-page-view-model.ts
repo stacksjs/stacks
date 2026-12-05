@@ -9,7 +9,15 @@ import type {
 import type { ErrorSolution } from './solutions'
 import { HTTP_ERRORS as HTTP_ERROR_MAP, isFrameworkFrame, renderHttpErrorHints } from './error-page'
 import { highlightSnippet, languageForFile } from './error-page-highlighter'
-import { buildEditorUrl, buildErrorMarkdown, escapeHtml, readCodeSnippet, type ParsedFrame } from './error-page-template'
+import {
+  buildEditorUrl,
+  buildErrorMarkdown,
+  escapeHtml,
+  readCodeSnippet,
+  redactRequestContext,
+  redactSensitiveData,
+  type ParsedFrame,
+} from './error-page-template'
 import { resolveErrorSolutions } from './solutions'
 
 export interface FrameViewModel {
@@ -163,76 +171,6 @@ async function buildFrameView(frame: ParsedFrame, index: number, snippetLines: n
   }
 }
 
-const SENSITIVE_HEADER_PATTERN = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token|x-xsrf-token)$|secret|token|password|api[-_]?key/i
-const SENSITIVE_BODY_KEY_PATTERN = /passw(?:or)?d|secret|token|api[-_]?key|private[-_]?key|authorization|credit[-_]?card|card[-_]?number|cvv|cvc|ssn/i
-const SENSITIVE_QUERY_KEY_PATTERN = /^(?:key|code|sig|signature|auth)$|passw(?:or)?d|secret|token|api[-_]?key|private[-_]?key|access[-_]?key|authorization/i
-
-function redactSensitiveHeaders(headers: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const [key, value] of Object.entries(headers)) {
-    out[key] = SENSITIVE_HEADER_PATTERN.test(key) ? '[REDACTED]' : value
-  }
-  return out
-}
-
-function redactSensitiveQueryParams(params: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const [key, value] of Object.entries(params)) {
-    out[key] = SENSITIVE_QUERY_KEY_PATTERN.test(key) ? '[REDACTED]' : value
-  }
-  return out
-}
-
-function redactSensitiveUrl(rawUrl: string): string {
-  if (!rawUrl || !rawUrl.includes('?'))
-    return rawUrl
-  try {
-    const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
-    const parsed = new URL(rawUrl, 'http://localhost')
-    let changed = false
-    for (const key of Array.from(parsed.searchParams.keys())) {
-      if (SENSITIVE_QUERY_KEY_PATTERN.test(key)) {
-        parsed.searchParams.set(key, '[REDACTED]')
-        changed = true
-      }
-    }
-    if (!changed)
-      return rawUrl
-    return hasScheme ? parsed.toString() : `${parsed.pathname}${parsed.search}${parsed.hash}`
-  }
-  catch {
-    return rawUrl
-  }
-}
-
-function redactSensitiveBody(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
-  if (typeof value === 'bigint')
-    return `${value}n`
-  if (depth > 8 || value === null || typeof value !== 'object')
-    return value
-  if (seen.has(value))
-    return '[Circular]'
-  seen.add(value)
-  if (Array.isArray(value)) {
-    const arr = value.map(item => redactSensitiveBody(item, depth + 1, seen))
-    seen.delete(value)
-    return arr
-  }
-  const out: Record<string, unknown> = {}
-  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    Object.defineProperty(out, key, {
-      value: SENSITIVE_BODY_KEY_PATTERN.test(key)
-        ? '[REDACTED]'
-        : redactSensitiveBody(val, depth + 1, seen),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    })
-  }
-  seen.delete(value)
-  return out
-}
-
 /**
  * Read visible (non-hidden) keys from the `@stacksjs/utils` `Context` facade
  * via its process-global symbols (never reading `hidden` keys).
@@ -320,13 +258,7 @@ export async function buildErrorPageViewModel(opts: {
   }
 
   const redactedRequest: RequestContext | undefined = opts.request
-    ? {
-        ...opts.request,
-        url: redactSensitiveUrl(opts.request.url),
-        headers: redactSensitiveHeaders(opts.request.headers),
-        ...(opts.request.queryParams ? { queryParams: redactSensitiveQueryParams(opts.request.queryParams) } : {}),
-        ...(opts.request.body !== undefined ? { body: redactSensitiveBody(opts.request.body) } : {}),
-      }
+    ? redactRequestContext(opts.request)
     : undefined
 
   const headers: KeyValueRow[] = redactedRequest
@@ -345,7 +277,7 @@ export async function buildErrorPageViewModel(opts: {
   if (opts.user?.email) userRows.push({ key: 'email', value: opts.user.email })
   if (opts.user?.name) userRows.push({ key: 'name', value: opts.user.name })
 
-  const mergedContext = redactSensitiveBody({
+  const mergedContext = redactSensitiveData({
     ...readVisibleContext(),
     ...(opts.context ?? {}),
   }) as Record<string, unknown>

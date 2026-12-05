@@ -83,10 +83,38 @@ export function estimateSize(value: unknown): number {
   }
 }
 
-/** A `*` glob as an anchored regular expression; nothing else is a wildcard. */
-function globMatcher(pattern: string): RegExp {
-  const source = pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
-  return new RegExp(`^${source}$`)
+/** Linear-time `*` glob matcher; nothing else is a wildcard (ReDoS-free). */
+function globMatch(pattern: string, value: string): boolean {
+  let p = 0
+  let v = 0
+  let starIdx = -1
+  let matchIdx = 0
+  const pLen = pattern.length
+  const vLen = value.length
+
+  while (v < vLen) {
+    if (p < pLen && pattern[p] === '*') {
+      while (p < pLen && pattern[p] === '*') p++
+      if (p === pLen) return true
+      starIdx = p - 1
+      matchIdx = v
+    }
+    else if (p < pLen && pattern[p] === value[v]) {
+      p++
+      v++
+    }
+    else if (starIdx !== -1) {
+      p = starIdx + 1
+      matchIdx++
+      v = matchIdx
+    }
+    else {
+      return false
+    }
+  }
+
+  while (p < pLen && pattern[p] === '*') p++
+  return p === pLen
 }
 
 export class LruCacheStore extends EventEmitter {
@@ -172,8 +200,15 @@ export class LruCacheStore extends EventEmitter {
   private write(key: string, value: unknown, ttl?: number): boolean {
     const expiresAt = expiryForSeconds(ttl === undefined ? this.stdTTL : ttl)
     const fullKey = this.k(key)
-    const size = this.maxBytes > 0 ? Math.max(0, this.sizeOf(value) || 0) : 0
     const existing = this.entries.get(fullKey)
+    if (value === undefined) {
+      if (existing) {
+        this.remove(fullKey, existing)
+        this.emit('del', key, existing.value)
+      }
+      return true
+    }
+    const size = this.maxBytes > 0 ? Math.max(0, this.sizeOf(value) || 0) : 0
     if (existing)
       this.remove(fullKey, existing)
     // A value larger than the whole budget cannot be kept without evicting
@@ -257,13 +292,12 @@ export class LruCacheStore extends EventEmitter {
 
   async keys(pattern?: string): Promise<string[]> {
     const prefix = this.prefix ? `${this.prefix}:` : ''
-    const matcher = pattern === undefined ? undefined : globMatcher(pattern)
     const keys: string[] = []
     for (const fullKey of [...this.entries.keys()]) {
       if (!fullKey.startsWith(prefix) || !this.live(fullKey))
         continue
       const key = fullKey.slice(prefix.length)
-      if (!matcher || matcher.test(key))
+      if (pattern === undefined || globMatch(pattern, key))
         keys.push(key)
     }
     return keys
