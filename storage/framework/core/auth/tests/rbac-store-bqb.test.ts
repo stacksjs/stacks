@@ -51,8 +51,10 @@ describe('swallowDuplicate', () => {
     expect(() => swallowDuplicate({ code: 'SQLITE_CONSTRAINT_UNIQUE' })).not.toThrow()
   })
 
-  test('swallows generic SQLITE_CONSTRAINT errors', () => {
-    expect(() => swallowDuplicate({ code: 'SQLITE_CONSTRAINT' })).not.toThrow()
+  test('swallows a generic SQLITE_CONSTRAINT only when it names a unique key', () => {
+    expect(() => swallowDuplicate({ code: 'SQLITE_CONSTRAINT', message: 'UNIQUE constraint failed: roles.name' })).not.toThrow()
+    // The same code is a CHECK or FOREIGN KEY refusal too, which is not a duplicate.
+    expect(() => swallowDuplicate({ code: 'SQLITE_CONSTRAINT', message: 'FOREIGN KEY constraint failed' })).toThrow()
   })
 
   test('swallows MySQL ER_DUP_ENTRY (errno 1062)', () => {
@@ -84,7 +86,8 @@ describe('swallowDuplicate', () => {
 describe('isUniqueViolation', () => {
   test('true for the dialect-specific duplicate shapes', () => {
     expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT_UNIQUE' })).toBe(true)
-    expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT' })).toBe(true)
+    expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT', message: 'UNIQUE constraint failed: users.email' })).toBe(true)
+    expect(isUniqueViolation({ code: 'SQLITE_CONSTRAINT', message: 'CHECK constraint failed: age' })).toBe(false)
     expect(isUniqueViolation({ errno: 1062 })).toBe(true)
     expect(isUniqueViolation({ code: '23505' })).toBe(true)
   })

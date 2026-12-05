@@ -16,7 +16,7 @@ import type {
   TimelineResult,
 } from '../types'
 import { fetchPublicUrl, outboundUrlProblem } from '@stacksjs/security'
-import { readImageDimensions, validatePostVideo } from '../media'
+import { fetchPostImage, readImageDimensions, resolvePostImage, validatePostVideo } from '../media'
 import { exceedsLimit } from '../text'
 import { apiFailure, SocialApiError } from '../errors'
 
@@ -370,6 +370,8 @@ export function blueskyRecordKey(now: number = Date.now(), clockId: number = Mat
 export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDeletionDriver, SocialMetricsDriver {
   readonly provider: 'bluesky' = 'bluesky'
   characterLimit = 300
+  /** Downloads an image given by address. Guarded against private addresses; replace it in a test. */
+  fetchImage = fetchPostImage
 
   protected service: string
 
@@ -518,7 +520,7 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     // A record holds one embed. Attached images win over a link card: they are
     // what the author attached on purpose, and the link stays clickable
     // through its facet.
-    const imageMedia = (post.media || []).filter(item => item.bytes?.length).slice(0, BLUESKY_MAX_IMAGES)
+    const imageMedia = (post.media || []).filter(item => item.bytes?.length || item.url).slice(0, BLUESKY_MAX_IMAGES)
     if (post.video) {
       record.embed = {
         $type: 'app.bsky.embed.video',
@@ -532,13 +534,17 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
     else if (imageMedia.length) {
       const images = []
       for (const item of imageMedia) {
-        const blob = await this.uploadBlob(identity, item.bytes!, item.mimeType || 'image/jpeg')
-        const aspectRatio = readImageDimensions(item.bytes!)
+        const resolved = await resolvePostImage(item, url => this.fetchImage(url))
+        if (!resolved) continue
+        const blob = await this.uploadBlob(identity, resolved.bytes, resolved.mimeType)
+        const aspectRatio = readImageDimensions(resolved.bytes)
         images.push({ image: blob, alt: item.altText || '', ...(aspectRatio ? { aspectRatio } : {}) })
       }
-      record.embed = { $type: 'app.bsky.embed.images', images }
-      if (post.external)
-        warnings.push('A Bluesky post holds one attachment, so the images went out and the link card did not. The link in the text still works.')
+      if (images.length) {
+        record.embed = { $type: 'app.bsky.embed.images', images }
+        if (post.external)
+          warnings.push('A Bluesky post holds one attachment, so the images went out and the link card did not. The link in the text still works.')
+      }
     }
     else if (post.external) {
       const external: Record<string, unknown> = {
@@ -809,7 +815,10 @@ export class BlueskyPublishingDriver implements SocialPublishingDriver, SocialDe
 
       let status: { jobStatus?: BlueskyVideoJob }
       try {
-        status = await this.request<{ jobStatus?: BlueskyVideoJob }>(statusUrl, { signal })
+        status = await this.request<{ jobStatus?: BlueskyVideoJob }>(statusUrl, {
+          headers: { authorization: `Bearer ${token}` },
+          signal,
+        })
       }
       catch (error) {
         if (signal.aborted)

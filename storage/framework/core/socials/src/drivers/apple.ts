@@ -6,6 +6,7 @@ import { config } from '@stacksjs/config'
 import { AbstractProvider } from '../abstract'
 import { ConfigException } from '../exceptions'
 import { verifyIdToken } from '../id-token'
+import { assertSafePublicHttpsUrl } from '../url-guard'
 
 /**
  * Apple replaces the static client secret with a signed JWT, so its
@@ -138,6 +139,8 @@ export class AppleProvider extends AbstractProvider implements ProviderInterface
     const { clientId, redirectUrl } = this.getConfig()
     this.validateConfig()
 
+    assertSafePublicHttpsUrl(this.baseUrl, 'Apple base URL')
+
     // Apple's token endpoint only accepts application/x-www-form-urlencoded,
     // so this deliberately bypasses the JSON-bodied fetcher.
     const response = await fetch(`${this.baseUrl}/auth/token`, {
@@ -150,6 +153,8 @@ export class AppleProvider extends AbstractProvider implements ProviderInterface
         client_id: clientId,
         client_secret: this.generateClientSecret(),
       }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
     })
 
     const data = await response.json() as AppleTokenResponse
@@ -177,6 +182,8 @@ export class AppleProvider extends AbstractProvider implements ProviderInterface
    */
   public async getUserByToken(token: string, options: AppleIdentityOptions = {}): Promise<SocialUser> {
     const { clientId } = this.getConfig()
+
+    assertSafePublicHttpsUrl(this.baseUrl, 'Apple base URL')
 
     let claims: AppleIdTokenClaims
     try {

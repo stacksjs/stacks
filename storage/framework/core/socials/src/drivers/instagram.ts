@@ -344,8 +344,10 @@ export class InstagramPublishingDriver implements SocialPublishingDriver, Social
     const message = text.trim()
     if (!message) throw new Error('Instagram comment text is required.')
 
-    const result = await this.graph<{ id?: string }>(`/${id}/comments?${new URLSearchParams({ message })}`, {
+    const result = await this.graph<{ id?: string }>(`/${id}/comments`, {
       method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ message }).toString(),
       redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     }, token)
