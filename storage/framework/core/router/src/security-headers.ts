@@ -22,7 +22,10 @@
  * observe violations first) and the value is emitted verbatim.
  */
 
+import type { EnhancedRequest, MiddlewareHandler as BunMiddlewareHandler, NextFunction } from '@stacksjs/bun-router'
+import type { CspBuilderOptions } from './csp'
 import process from 'node:process'
+import { buildCspHeader, cspOptionsUseNonce, getCspNonce, runWithCspNonce, stampHtmlCspNonces } from './csp'
 
 let _isProductionCache: boolean | undefined
 let _isDisabledCache: boolean | undefined
@@ -247,4 +250,195 @@ export function __resetSecurityHeadersCache(): void {
   _jsonMetadataHeaderTemplates = undefined
   _jsonLengthHeaderTemplateCache = undefined
   _jsonUncachedLengthHeaderTemplates = undefined
+}
+
+export type CoopPolicy = 'unsafe-none' | 'same-origin-allow-popups' | 'same-origin' | 'noopener-allow-popups'
+export type CorpPolicy = 'same-site' | 'same-origin' | 'cross-origin'
+export type CoepPolicy = 'unsafe-none' | 'require-corp' | 'credentialless'
+
+export interface HstsOptions {
+  /** Max age in seconds. Default: `31536000` (1 year). */
+  maxAge?: number
+  /** Emit `; includeSubDomains`. Default: `true`. */
+  includeSubDomains?: boolean
+  /** Emit `; preload`. Default: `false`. */
+  preload?: boolean
+}
+
+export type PermissionsPolicyConfig = Record<string, readonly string[] | string | boolean | undefined>
+
+export interface SecurityHeadersMiddlewareOptions {
+  /** Structured CSP builder options (with presets & `'nonce'` support), raw header string, or `false` to disable. */
+  csp?: CspBuilderOptions | string | false
+  /** `Permissions-Policy` header map (e.g. `{ camera: [], geolocation: ['self'] }`) or raw string. */
+  permissionsPolicy?: PermissionsPolicyConfig | string
+  /** `Cross-Origin-Opener-Policy` header value. */
+  coop?: CoopPolicy
+  /** `Cross-Origin-Resource-Policy` header value. */
+  corp?: CorpPolicy
+  /** `Cross-Origin-Embedder-Policy` header value. */
+  coep?: CoepPolicy
+  /** `Strict-Transport-Security` header config (`true` for default 1-year `includeSubDomains`, `false` to omit). */
+  hsts?: boolean | HstsOptions
+  /** `Reporting-Endpoints` map (e.g. `{ csp: '/_csp-report' }`) or raw string. */
+  reportingEndpoints?: Record<string, string> | string
+  /** `Referrer-Policy` header value (default: `'strict-origin-when-cross-origin'`). */
+  referrerPolicy?: string | false
+  /** `X-Frame-Options` header value (default: `'SAMEORIGIN'`, `false` to omit). */
+  xFrameOptions?: string | false
+  /** `X-Content-Type-Options` header value (default: `'nosniff'`, `false` to omit). */
+  xContentTypeOptions?: 'nosniff' | false
+  /** Overwrite headers already set by downstream handlers. Default: `false`. */
+  override?: boolean
+}
+
+function formatPermissionsPolicy(input: PermissionsPolicyConfig | string): string {
+  if (typeof input === 'string')
+    return input.trim()
+  const parts: string[] = []
+  for (const [feature, raw] of Object.entries(input)) {
+    if (raw === undefined)
+      continue
+    const name = feature.trim()
+    if (!name)
+      continue
+    if (raw === false || (Array.isArray(raw) && raw.length === 0)) {
+      parts.push(`${name}=()`)
+    }
+    else if (raw === true || raw === '*') {
+      parts.push(`${name}=*`)
+    }
+    else if (typeof raw === 'string') {
+      const token = raw.trim()
+      if (!token)
+        parts.push(`${name}=()`)
+      else if (token === '*' || token === 'self' || token.startsWith('('))
+        parts.push(token.startsWith('(') ? `${name}=${token}` : token === '*' ? `${name}=*` : `${name}=(self)`)
+      else
+        parts.push(`${name}=("${token.replace(/"/g, '')}")`)
+    }
+    else if (Array.isArray(raw)) {
+      const formatted = raw
+        .map(v => String(v).trim())
+        .filter(Boolean)
+        .map(v => (v === 'self' || v === 'src' || v === '*' ? v : `"${v.replace(/"/g, '')}"`))
+      parts.push(`${name}=(${formatted.join(' ')})`)
+    }
+  }
+  return parts.join(', ')
+}
+
+function formatReportingEndpoints(input: Record<string, string> | string): string {
+  if (typeof input === 'string')
+    return input.trim()
+  const parts: string[] = []
+  for (const [name, url] of Object.entries(input)) {
+    const cleanName = name.trim()
+    const cleanUrl = url.trim().replace(/"/g, '')
+    if (cleanName && cleanUrl)
+      parts.push(`${cleanName}="${cleanUrl}"`)
+  }
+  return parts.join(', ')
+}
+
+function formatHsts(hsts: boolean | HstsOptions): string | null {
+  if (hsts === false)
+    return null
+  const opts = hsts === true ? {} : hsts
+  const maxAge = typeof opts.maxAge === 'number' && Number.isFinite(opts.maxAge) && opts.maxAge >= 0
+    ? Math.floor(opts.maxAge)
+    : 31_536_000
+  let header = `max-age=${maxAge}`
+  if (opts.includeSubDomains !== false)
+    header += '; includeSubDomains'
+  if (opts.preload === true)
+    header += '; preload'
+  return header
+}
+
+/**
+ * Fluent/typed browser security headers middleware supporting per-request
+ * 128-bit CSP nonces, composable CSP presets (`stx`, `stripe`, `turnstile`,
+ * `analytics`), Permissions-Policy, COOP/CORP/COEP browser isolation,
+ * HSTS, and Reporting-Endpoints.
+ */
+export function createSecurityHeadersMiddleware(
+  options: SecurityHeadersMiddlewareOptions = {},
+): BunMiddlewareHandler {
+  const override = options.override === true
+  const cspObj = options.csp && typeof options.csp === 'object' ? options.csp : null
+  const needsNonce = Boolean(cspObj && cspOptionsUseNonce(cspObj))
+  const shouldStampHtml = Boolean(needsNonce && cspObj?.stampHtmlNonces !== false)
+  const permissionsHeader = options.permissionsPolicy
+    ? formatPermissionsPolicy(options.permissionsPolicy)
+    : null
+  const reportingHeader = options.reportingEndpoints
+    ? formatReportingEndpoints(options.reportingEndpoints)
+    : null
+  const hstsHeader = options.hsts !== undefined ? formatHsts(options.hsts) : null
+
+  const setIfAllowed = (headers: Headers, name: string, value: string): void => {
+    if (override || headers.get(name) === null)
+      headers.set(name, value)
+  }
+
+  return async (_req: EnhancedRequest, next: NextFunction): Promise<Response | null> => {
+    const execute = async (): Promise<Response | null> => {
+      const response = await next()
+      if (!response)
+        return response
+
+      const activeNonce = needsNonce ? getCspNonce() : undefined
+      let bodyToSend: BodyInit | null | ReadableStream<Uint8Array> = response.body
+      const headers = new Headers(response.headers)
+
+      if (options.xContentTypeOptions !== false)
+        setIfAllowed(headers, 'X-Content-Type-Options', options.xContentTypeOptions ?? 'nosniff')
+      if (options.xFrameOptions !== false)
+        setIfAllowed(headers, 'X-Frame-Options', options.xFrameOptions ?? 'SAMEORIGIN')
+      if (options.referrerPolicy !== false)
+        setIfAllowed(headers, 'Referrer-Policy', options.referrerPolicy ?? 'strict-origin-when-cross-origin')
+
+      if (hstsHeader)
+        setIfAllowed(headers, 'Strict-Transport-Security', hstsHeader)
+      if (permissionsHeader)
+        setIfAllowed(headers, 'Permissions-Policy', permissionsHeader)
+      if (options.coop)
+        setIfAllowed(headers, 'Cross-Origin-Opener-Policy', options.coop)
+      if (options.corp)
+        setIfAllowed(headers, 'Cross-Origin-Resource-Policy', options.corp)
+      if (options.coep)
+        setIfAllowed(headers, 'Cross-Origin-Embedder-Policy', options.coep)
+      if (reportingHeader)
+        setIfAllowed(headers, 'Reporting-Endpoints', reportingHeader)
+
+      if (options.csp !== false && options.csp !== undefined) {
+        const headerName = cspObj?.reportOnly
+          ? 'Content-Security-Policy-Report-Only'
+          : 'Content-Security-Policy'
+        const cspValue = typeof options.csp === 'string'
+          ? options.csp
+          : buildCspHeader(options.csp, activeNonce)
+        if (cspValue)
+          setIfAllowed(headers, headerName, cspValue)
+      }
+
+      if (shouldStampHtml && activeNonce) {
+        const contentType = headers.get('content-type') ?? ''
+        if (contentType.toLowerCase().includes('text/html')) {
+          const html = await response.text()
+          bodyToSend = stampHtmlCspNonces(html, activeNonce)
+          headers.delete('content-length')
+        }
+      }
+
+      return new Response(bodyToSend, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      })
+    }
+
+    return needsNonce ? await runWithCspNonce(execute) : await execute()
+  }
 }

@@ -26,7 +26,10 @@ import { Buffer } from 'node:buffer'
 import { existsSync, lstatSync, statSync } from 'node:fs'
 import { isAbsolute, relative, sep } from 'node:path'
 import { log, report } from '@stacksjs/logging/runtime'
+import { formatTraceparent, isTracingExporterEnabled, parseTraceparent, runWithTraceContext, withSpan } from '@stacksjs/logging/tracing'
 import { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } from './defer'
+import type { ResolvedRouteDeprecation, RouteDeprecationOptions } from './versioning'
+import { normalizeDeprecation, normalizeVersionPrefix, withDeprecationHeaders } from './versioning'
 import type { BindableModelLike, RouteModelContext, RouteModelResolution, RouteModelResolver } from './route-model-binding'
 import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
 import { loadRegisteredActionResolver, resolveModulePath } from '@stacksjs/path/module-resolution'
@@ -809,6 +812,10 @@ interface GroupOptions {
    * `validationResponse` wins over both. See {@link ValidationResponder}.
    */
   validationResponse?: ValidationResponder
+  /** Deprecate every route registered inside this group (emits RFC 9745/8594 headers + OpenAPI metadata). */
+  deprecate?: RouteDeprecationOptions | true
+  /** API version label stamped onto `request.apiVersion` and `Context` for routes inside this group. */
+  version?: string
 }
 
 export type SingletonAction = 'show' | 'edit' | 'update' | 'create' | 'store' | 'destroy'
@@ -1033,6 +1040,8 @@ export interface ChainableRoute {
   maxBodySize: (bytes: number) => ChainableRoute
   /** Per-route handler execution deadline in milliseconds (returns 504 on timeout). */
   timeout: (ms: number) => ChainableRoute
+  /** Mark this route as deprecated (emits RFC 9745 `Deprecation`, RFC 8594 `Sunset`/`Link`, and OpenAPI `deprecated`). */
+  deprecate: (options?: RouteDeprecationOptions | true) => ChainableRoute
 }
 
 /** A route's own say in how it is monitored. `false` leaves it alone. */
@@ -1101,6 +1110,10 @@ interface RouteRuntimeState {
   domainRegex?: RegExp
   /** Domain parameter names in capture order. */
   domainParams?: string[]
+  /** RFC 9745/8594 deprecation metadata attached via `.deprecate()` or group `deprecate`. */
+  deprecation?: ResolvedRouteDeprecation
+  /** API version label attached via `route.version()` or group `version`. */
+  version?: string
 }
 
 export interface RouterCacheIntrospection {
@@ -1834,7 +1847,7 @@ export function listRedirectRoutes(): RedirectRoute[] {
  * taking no input at all. The registry has known the real answer the whole
  * time; it was simply not being reported.
  */
-export function listRegisteredRoutes(): Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption }> {
+export function listRegisteredRoutes(): Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption, deprecation?: ResolvedRouteDeprecation, version?: string }> {
   // Index once per snapshot, preserving the first alias in insertion order.
   // Rebuild on every call so assigning an existing name to a new path is live.
   const namesByPath = namedRouteRegistry ? new Map<string, string>() : undefined
@@ -1844,7 +1857,7 @@ export function listRegisteredRoutes(): Array<{ method: string, path: string, na
         namesByPath.set(named.path, name)
     }
   }
-  const out: Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption }> = []
+  const out: Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption, deprecation?: ResolvedRouteDeprecation, version?: string }> = []
   // Route-state keys look like 'METHOD:/path'. We intentionally walk them
   // (not bunRouter.routes) so this works before serve() is called.
   const seen = new Set<string>()
@@ -1858,6 +1871,7 @@ export function listRegisteredRoutes(): Array<{ method: string, path: string, na
       const method = rawMethod.includes('@') ? rawMethod.slice(0, rawMethod.indexOf('@')) : rawMethod
       const path = key.slice(idx + 1)
       const routeName = namesByPath?.get(path)
+      const state = registry.get(key)
       out.push({
         method,
         path,
@@ -1867,9 +1881,11 @@ export function listRegisteredRoutes(): Array<{ method: string, path: string, na
         // What guards the route, which is what a registration-time gate has
         // to be checked against: whether a route ended up with `auth` is not
         // visible from its path (stacksjs/stacks#1955 follow-up).
-        middleware: registry.get(key)?.middleware,
+        middleware: state?.middleware,
         // The route's own word on how it may be monitored (`.monitor()`).
-        monitor: registry.get(key)?.monitor,
+        monitor: state?.monitor,
+        ...(state?.deprecation ? { deprecation: state.deprecation } : {}),
+        ...(state?.version ? { version: state.version } : {}),
       })
     }
   }
@@ -2920,15 +2936,27 @@ function consumeRotatedRememberCookies(req: EnhancedRequest): string[] {
     }
   }
 
-  // Fallback for apps/tests that expose a global Auth facade with a custom rotatedRememberCookie() hook
-  const globalAuth = (globalThis as { Auth?: { rotatedRememberCookie?: () => string | undefined, clearRotatedRememberCookie?: () => void } }).Auth
-  if (globalAuth && typeof globalAuth.rotatedRememberCookie === 'function') {
+  // Fallback for apps/tests that expose a global Auth facade with rotatedRememberCookie()
+  const globalAuth = (globalThis as {
+    Auth?: {
+      consumeRotatedRememberCookie?: () => string | undefined
+      rotatedRememberCookie?: (options?: { consume?: boolean }) => string | undefined
+      clearRotatedRememberCookie?: () => void
+    }
+  }).Auth
+  if (globalAuth) {
     try {
-      const cookie = globalAuth.rotatedRememberCookie()
+      let cookie: string | undefined
+      if (typeof globalAuth.consumeRotatedRememberCookie === 'function') {
+        cookie = globalAuth.consumeRotatedRememberCookie()
+      }
+      else if (typeof globalAuth.rotatedRememberCookie === 'function') {
+        cookie = globalAuth.rotatedRememberCookie({ consume: true })
+        if (typeof globalAuth.clearRotatedRememberCookie === 'function')
+          globalAuth.clearRotatedRememberCookie()
+      }
       if (typeof cookie === 'string' && cookie.length > 0 && !cookies.includes(cookie))
         cookies.push(cookie)
-      if (typeof globalAuth.clearRotatedRememberCookie === 'function')
-        globalAuth.clearRotatedRememberCookie()
     }
     catch { /* ignore */ }
   }
@@ -2993,6 +3021,387 @@ function applyPendingFlashInputCookie(req: EnhancedRequest, response: Response):
   }
 }
 
+const DEFAULT_ENCRYPT_COOKIES_EXCEPT = ['X-CSRF-Token', 'csrf-token', 'stacks_form_flash']
+let routerSecurityCookiesModule: Promise<typeof import('@stacksjs/security')> | undefined
+
+function splitSetCookieHeader(header: string): { name: string, value: string, attributes: string } | null {
+  const semiIdx = header.indexOf(';')
+  const pair = semiIdx === -1 ? header : header.slice(0, semiIdx)
+  const attributes = semiIdx === -1 ? '' : header.slice(semiIdx)
+  const eqIdx = pair.indexOf('=')
+  if (eqIdx <= 0)
+    return null
+  const name = pair.slice(0, eqIdx).trim()
+  const value = pair.slice(eqIdx + 1).trim()
+  if (!name)
+    return null
+  return { name, value, attributes }
+}
+
+/**
+ * Consume `request._encryptCookiesOptions` (stamped by `encrypt.cookies`
+ * middleware) and encrypt/sign all non-exempt outgoing `Set-Cookie` headers.
+ */
+async function applyEncryptCookiesIfConfigured(req: EnhancedRequest, response: Response): Promise<Response> {
+  const options = req._encryptCookiesOptions
+  if (!options)
+    return response
+
+  const setCookies = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : []
+  if (setCookies.length === 0)
+    return response
+
+  const sec = await (routerSecurityCookiesModule ??= import('@stacksjs/security'))
+  const except = new Set(options.except ?? DEFAULT_ENCRYPT_COOKIES_EXCEPT)
+  const mode = options.mode ?? 'encrypt'
+  const newHeaders = new Headers(response.headers)
+  newHeaders.delete('set-cookie')
+
+  for (const rawSetCookie of setCookies) {
+    const parsed = splitSetCookieHeader(rawSetCookie)
+    if (!parsed) {
+      newHeaders.append('set-cookie', rawSetCookie)
+      continue
+    }
+
+    const isDeletion = parsed.value === ''
+      && /(?:^|;\s*)(?:max-age\s*=\s*0|expires\s*=\s*thu,\s*01\s+jan\s+1970)/i.test(parsed.attributes)
+    if (except.has(parsed.name) || isDeletion) {
+      newHeaders.append('set-cookie', rawSetCookie)
+      continue
+    }
+
+    const protectedValue = mode === 'sign'
+      ? await sec.signCookie(parsed.name, parsed.value, options)
+      : await sec.encryptCookie(parsed.name, parsed.value, options)
+    newHeaders.append('set-cookie', `${parsed.name}=${protectedValue}${parsed.attributes}`)
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: newHeaders,
+  })
+}
+
+function formatCacheHeadersDirective(options: NonNullable<EnhancedRequest['_cacheHeadersOptions']>): string | null {
+  const parts: string[] = []
+  if (options.noStore) {
+    parts.push('no-store')
+  }
+  else {
+    if (options.public)
+      parts.push('public')
+    else if (options.private)
+      parts.push('private')
+    if (options.noCache)
+      parts.push('no-cache')
+    if (options.maxAge !== undefined)
+      parts.push(`max-age=${options.maxAge}`)
+    if (options.sMaxAge !== undefined)
+      parts.push(`s-maxage=${options.sMaxAge}`)
+    if (options.staleWhileRevalidate !== undefined)
+      parts.push(`stale-while-revalidate=${options.staleWhileRevalidate}`)
+    if (options.staleIfError !== undefined)
+      parts.push(`stale-if-error=${options.staleIfError}`)
+    if (options.mustRevalidate)
+      parts.push('must-revalidate')
+    if (options.immutable)
+      parts.push('immutable')
+  }
+  return parts.length > 0 ? parts.join(', ') : null
+}
+
+function stripWeakTag(tag: string): string {
+  const trimmed = tag.trim()
+  return trimmed.startsWith('W/') || trimmed.startsWith('w/') ? trimmed.slice(2) : trimmed
+}
+
+function matchesEntityTagList(headerValue: string | null, currentEtag: string, weak: boolean): boolean {
+  if (!headerValue)
+    return false
+  const trimmed = headerValue.trim()
+  if (!trimmed)
+    return false
+  if (trimmed === '*')
+    return true
+
+  const candidates = trimmed.split(',').map(part => part.trim()).filter(Boolean)
+  const currentIsWeak = currentEtag.startsWith('W/') || currentEtag.startsWith('w/')
+  const currentOpaque = stripWeakTag(currentEtag)
+
+  for (const candidate of candidates) {
+    if (candidate === '*')
+      return true
+    if (weak) {
+      if (stripWeakTag(candidate) === currentOpaque)
+        return true
+    }
+    else {
+      const candidateIsWeak = candidate.startsWith('W/') || candidate.startsWith('w/')
+      if (!candidateIsWeak && !currentIsWeak && candidate === currentEtag)
+        return true
+    }
+  }
+  return false
+}
+
+/**
+ * Consume `request._cacheHeadersOptions` (stamped by `cache.headers:...`
+ * middleware) and apply `Cache-Control`, `ETag`, `Last-Modified`, and
+ * conditional `304 Not Modified` / `412 Precondition Failed` handling.
+ */
+async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, response: Response): Promise<Response> {
+  const options = req._cacheHeadersOptions
+  if (!options)
+    return response
+
+  const method = req.method.toUpperCase()
+  const headers = new Headers(response.headers)
+
+  const cacheControl = formatCacheHeadersDirective(options)
+  if (cacheControl)
+    headers.set('Cache-Control', cacheControl)
+
+  if (options.lastModified !== undefined && !headers.has('last-modified')) {
+    const lm = options.lastModified instanceof Date
+      ? options.lastModified.toUTCString()
+      : String(options.lastModified)
+    if (lm)
+      headers.set('Last-Modified', lm)
+  }
+
+  let bodyBytes: Uint8Array | null = null
+  let etag = headers.get('etag')
+  if (options.etag && !etag && response.status >= 200 && response.status < 300) {
+    bodyBytes = new Uint8Array(await response.arrayBuffer())
+    const digest = new Bun.CryptoHasher('sha256').update(bodyBytes).digest('base64url').slice(0, 27)
+    etag = options.strongEtag ? `"${digest}"` : `W/"${digest}"`
+    headers.set('ETag', etag)
+  }
+
+  const ifMatch = req.headers.get('if-match')
+  if (ifMatch !== null && etag && !matchesEntityTagList(ifMatch, etag, false)) {
+    headers.delete('content-length')
+    return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
+  }
+
+  const ifNoneMatch = req.headers.get('if-none-match')
+  if (ifNoneMatch !== null && etag && matchesEntityTagList(ifNoneMatch, etag, true)) {
+    if (method === 'GET' || method === 'HEAD') {
+      headers.delete('content-length')
+      headers.delete('content-type')
+      return new Response(null, { status: 304, statusText: 'Not Modified', headers })
+    }
+    headers.delete('content-length')
+    return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
+  }
+
+  const lastModified = headers.get('last-modified')
+  if (
+    response.status === 200
+    && (method === 'GET' || method === 'HEAD')
+    && ifNoneMatch === null
+    && lastModified
+  ) {
+    const ims = req.headers.get('if-modified-since')
+    if (ims) {
+      const imsMs = Date.parse(ims)
+      const lmMs = Date.parse(lastModified)
+      if (Number.isFinite(imsMs) && Number.isFinite(lmMs) && lmMs <= imsMs) {
+        headers.delete('content-length')
+        headers.delete('content-type')
+        return new Response(null, { status: 304, statusText: 'Not Modified', headers })
+      }
+    }
+  }
+
+  if (bodyBytes !== null) {
+    return new Response(bodyBytes as BodyInit, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
+interface RouterStoredIdempotentResponse {
+  status: number
+  statusText: string
+  headers: Array<[string, string]>
+  body: string
+  fingerprint: string
+  createdAt: number
+}
+
+interface RouterIdempotencyEntry {
+  state: 'pending' | 'completed'
+  fingerprint: string
+  expiresAt: number
+  response?: RouterStoredIdempotentResponse
+}
+
+const MAX_ROUTER_IDEMPOTENCY_ENTRIES = 10_000
+const routerIdempotencyEntries = new Map<string, RouterIdempotencyEntry>()
+
+function pruneRouterIdempotencyEntries(now: number): void {
+  for (const [k, rec] of routerIdempotencyEntries) {
+    if (rec.expiresAt <= now)
+      routerIdempotencyEntries.delete(k)
+  }
+  while (routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES) {
+    const oldest = routerIdempotencyEntries.keys().next().value
+    if (oldest === undefined)
+      break
+    routerIdempotencyEntries.delete(oldest)
+  }
+}
+
+const defaultRouterIdempotencyStore = {
+  get(key: string): RouterIdempotencyEntry | null {
+    const rec = routerIdempotencyEntries.get(key)
+    if (!rec)
+      return null
+    if (rec.expiresAt <= Date.now()) {
+      routerIdempotencyEntries.delete(key)
+      return null
+    }
+    return rec
+  },
+  set(key: string, record: RouterIdempotencyEntry): void {
+    const now = Date.now()
+    if (!routerIdempotencyEntries.has(key) && routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES)
+      pruneRouterIdempotencyEntries(now)
+    routerIdempotencyEntries.set(key, record)
+  },
+  delete(key: string): void {
+    routerIdempotencyEntries.delete(key)
+  },
+}
+
+/** Clear the router's built-in post-response idempotency store (for tests). */
+export function resetRouterIdempotencyStore(): void {
+  routerIdempotencyEntries.clear()
+}
+
+async function checkRouterIdempotencyBeforeHandler(req: EnhancedRequest): Promise<Response | null> {
+  const ctx = req._idempotencyContext
+  if (!ctx)
+    return null
+
+  const store = ctx.store ?? defaultRouterIdempotencyStore
+  const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
+
+  if (existing) {
+    if (existing.fingerprint !== ctx.fingerprint) {
+      return Response.json(
+        { error: 'Idempotency-Key was already used with a different request payload.' },
+        { status: 422, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+    if (existing.state === 'pending') {
+      return Response.json(
+        { error: 'A request with this Idempotency-Key is currently in progress.' },
+        { status: 409, headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+    if (existing.response) {
+      const headers = new Headers()
+      for (const [k, v] of existing.response.headers) {
+        if (k.toLowerCase() !== 'set-cookie')
+          headers.append(k, v)
+      }
+      headers.set('Idempotency-Key', ctx.key)
+      headers.set('Idempotency-Replayed', 'true')
+      const status = existing.response.status
+      if (status === 204 || status === 205 || status === 304)
+        return new Response(null, { status, statusText: existing.response.statusText, headers })
+      return new Response(existing.response.body, {
+        status,
+        statusText: existing.response.statusText,
+        headers,
+      })
+    }
+  }
+
+  await store.set(
+    ctx.storageKey,
+    {
+      state: 'pending',
+      fingerprint: ctx.fingerprint,
+      expiresAt: Date.now() + ctx.ttlSeconds * 1000,
+    },
+    ctx.ttlSeconds,
+  )
+  return null
+}
+
+async function releaseRouterIdempotencyOnError(req: EnhancedRequest): Promise<void> {
+  const ctx = req._idempotencyContext
+  if (!ctx)
+    return
+  const store = ctx.store ?? defaultRouterIdempotencyStore
+  try {
+    await store.delete(ctx.storageKey)
+  }
+  catch { /* ignore cleanup failure */ }
+}
+
+async function storeRouterIdempotencyResponse(req: EnhancedRequest, response: Response): Promise<Response> {
+  const ctx = req._idempotencyContext
+  if (!ctx)
+    return response
+
+  const store = ctx.store ?? defaultRouterIdempotencyStore
+  if (!ctx.cacheServerErrors && response.status >= 500) {
+    await store.delete(ctx.storageKey)
+    return response
+  }
+
+  const isBodyless = response.status === 204 || response.status === 205 || response.status === 304
+  const bodyText = isBodyless ? '' : await response.text()
+  const storedHeaders: Array<[string, string]> = []
+  response.headers.forEach((value, key) => {
+    // Never persist Set-Cookie into shared/replayed idempotency entries.
+    if (key.toLowerCase() !== 'set-cookie')
+      storedHeaders.push([key, value])
+  })
+
+  await store.set(
+    ctx.storageKey,
+    {
+      state: 'completed',
+      fingerprint: ctx.fingerprint,
+      expiresAt: Date.now() + ctx.ttlSeconds * 1000,
+      response: {
+        status: response.status,
+        statusText: response.statusText,
+        headers: storedHeaders,
+        body: bodyText,
+        fingerprint: ctx.fingerprint,
+        createdAt: Date.now(),
+      },
+    },
+    ctx.ttlSeconds,
+  )
+
+  const outHeaders = new Headers(response.headers)
+  outHeaders.set('Idempotency-Key', ctx.key)
+  return new Response(isBodyless ? null : bodyText, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: outHeaders,
+  })
+}
+
 /**
  * Create a wrapped handler with middleware support
  */
@@ -3040,6 +3449,12 @@ function createMiddlewareHandler(
   ): Promise<Response> => {
     if (routeState?.name)
       req._routeName = routeState.name
+    if (routeState?.version) {
+      req.apiVersion = routeState.version
+      const ctxStore = getSharedContextStorage().getStore()
+      if (ctxStore?.data)
+        ctxStore.data.apiVersion = routeState.version
+    }
     if (!matchDomainAndConstraints(req, routeState, globalParamPatterns))
       return await createNotFoundErrorResponse(new URL(req.url).pathname, req)
     if (routeMatchedChannel.hasSubscribers)
@@ -3198,6 +3613,8 @@ function createMiddlewareHandler(
       && !routeState?.middleware?.length
       && !routeState?.rateLimit
       && !routeState?.cache
+      && !routeState?.deprecation
+      && !routeState?.version
     ) {
       try {
         preparedBaseResult = runWithRequestArguments(
@@ -3542,6 +3959,14 @@ function createMiddlewareHandler(
         }
       }
 
+      // Pre-handler idempotency check when `.middleware('idempotent')` stamped `_idempotencyContext`.
+      if (enhancedReq._idempotencyContext) {
+        const replayedOrConflict = await checkRouterIdempotencyBeforeHandler(enhancedReq)
+        if (replayedOrConflict) {
+          return await applyCorsIfConfigured(enhancedReq, replayedOrConflict)
+        }
+      }
+
       // Call the actual handler with the enhanced request.
       // `let` (not `const`) because the post-action CORS wrapper below may
       // replace it with a header-mutated copy when the original Response's
@@ -3595,6 +4020,7 @@ function createMiddlewareHandler(
           : resolvedResult as Response
       }
       catch (error) {
+        await releaseRouterIdempotencyOnError(enhancedReq)
         response = await createHandlerErrorResponse(error, enhancedReq, handlerKey || routeKey, router)
       }
 
@@ -3775,9 +4201,25 @@ function createMiddlewareHandler(
       if (cachePolicy && response)
         response = await applyCachePolicy(enhancedReq as unknown as Request, response, cachePolicy)
 
+      // Post-response hook for `.middleware('cache.headers:...')`
+      if (response && enhancedReq._cacheHeadersOptions)
+        response = await applySetCacheHeadersIfConfigured(enhancedReq, response)
+
+      // RFC 9745 / RFC 8594 deprecation headers for `.deprecate()` routes/groups
+      if (response && routeState?.deprecation)
+        response = withDeprecationHeaders(response, routeState.deprecation)
+
       if (response && enhancedReq._pendingFlashInput) {
         response = applyPendingFlashInputCookie(enhancedReq, response)
       }
+
+      // Post-response hook for `.middleware('encrypt.cookies')`
+      if (response && enhancedReq._encryptCookiesOptions)
+        response = await applyEncryptCookiesIfConfigured(enhancedReq, response)
+
+      // Post-response hook for `.middleware('idempotent')` (strips Set-Cookie from cached entry)
+      if (response && enhancedReq._idempotencyContext)
+        response = await storeRouterIdempotencyResponse(enhancedReq, response)
 
       // Compression — runs as a post-action wrapper because the middleware
       // pipeline is pre-action only. The marker stamp (`_compress`) is
@@ -3808,6 +4250,12 @@ function createMiddlewareHandler(
   const handleSynchronous = (req: EnhancedRequest): Response | Promise<Response> => {
     if (routeState?.name)
       req._routeName = routeState.name
+    if (routeState?.version) {
+      req.apiVersion = routeState.version
+      const ctxStore = getSharedContextStorage().getStore()
+      if (ctxStore?.data)
+        ctxStore.data.apiVersion = routeState.version
+    }
     const needsModelBinding = hasRouteModelBindings()
       && ((routeState?.paramOrder && routeState.paramOrder.length > 0)
         || (req.params !== undefined && Object.keys(req.params).length > 0))
@@ -3817,7 +4265,7 @@ function createMiddlewareHandler(
       || routeState?.timeoutMs
       || (globalParamPatterns && globalParamPatterns.size > 0),
     )
-    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache || needsModelBinding || needsConstraintsOrTimeout)
+    if (routeState?.middleware?.length || routeState?.rateLimit || routeState?.cache || routeState?.deprecation || routeState?.version || needsModelBinding || needsConstraintsOrTimeout)
       return runWithRequestArgument(req, handleAsyncInContext, req)
 
     // Routes that reach the asynchronous handler publish there.
@@ -3901,6 +4349,7 @@ function createInertRoute(): ChainableRoute {
     whereIn: () => inert,
     maxBodySize: () => inert,
     timeout: () => inert,
+    deprecate: () => inert,
   }
 
   return inert
@@ -4136,6 +4585,13 @@ function createChainableRoute(
         throw new RangeError(`[Router] .timeout(): expected a positive finite millisecond duration, got ${String(ms)}`)
       for (const state of states)
         state.timeoutMs = ms
+      return chain
+    },
+
+    deprecate(options?: RouteDeprecationOptions | true) {
+      const normalized = normalizeDeprecation(options)
+      for (const state of states)
+        state.deprecation = normalized
       return chain
     },
   }
@@ -7421,6 +7877,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
   let currentGroupDomain: string | undefined
   let currentGroupNamePrefix = ''
   let currentGroupController: ControllerReference | undefined
+  let currentGroupDeprecation: ResolvedRouteDeprecation | undefined
+  let currentGroupVersion: string | undefined
 
   /** Mutable policy and duplicate detection for this router's routes. */
   const routeStates = new Map<string, RouteRuntimeState>()
@@ -7559,17 +8017,69 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
           }
         }))
 
+    const incomingTraceparent = req.headers.get('traceparent')
+    const shouldTrace = Boolean(incomingTraceparent) || isTracingExporterEnabled()
+
+    const executeMaybeTraced = (): Promise<Response> => {
+      if (!shouldTrace)
+        return executeRequest()
+
+      const parentTrace = parseTraceparent(incomingTraceparent, req.headers.get('tracestate'))
+      let pathname = '/'
+      try {
+        pathname = new URL(req.url).pathname
+      }
+      catch {
+        pathname = req.url
+      }
+
+      const runSpan = (): Promise<Response> => withSpan(
+        `HTTP ${req.method.toUpperCase()} ${pathname}`,
+        {
+          'kind': 'server',
+          'http.request.method': req.method.toUpperCase(),
+          'url.path': pathname,
+        },
+        async (span) => {
+          const res = await executeRequest()
+          span.setAttribute('http.response.status_code', res.status)
+          if (res.status >= 500)
+            span.setStatus('error', `HTTP ${res.status}`)
+
+          const traceparentHeader = formatTraceparent(span.context)
+          if (!res.headers.has('traceparent')) {
+            try {
+              res.headers.set('traceparent', traceparentHeader)
+              return res
+            }
+            catch {
+              const headers = new Headers(res.headers)
+              headers.set('traceparent', traceparentHeader)
+              return new Response(res.body, {
+                status: res.status,
+                statusText: res.statusText,
+                headers,
+              })
+            }
+          }
+          return res
+        },
+      )
+
+      return parentTrace ? runWithTraceContext(parentTrace, runSpan) : runSpan()
+    }
+
     if (hasQueryDurationBudgetListeners()) {
       const maybeBudget = getQueryDurationBudgetRunner()
       const budgetRunner = maybeBudget instanceof Promise ? await maybeBudget : maybeBudget
       if (budgetRunner) {
         return scopeRunner
-          ? scopeRunner(() => budgetRunner(executeRequest))
-          : budgetRunner(executeRequest)
+          ? scopeRunner(() => budgetRunner(executeMaybeTraced))
+          : budgetRunner(executeMaybeTraced)
       }
     }
 
-    return scopeRunner ? scopeRunner(executeRequest) : executeRequest()
+    return scopeRunner ? scopeRunner(executeMaybeTraced) : executeMaybeTraced()
   }
 
   // Helper to register a route with group middleware, domain, and controller applied
@@ -7612,6 +8122,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         routeState.domain = currentGroupDomain
         routeState.domainRegex = compiledDomain.regex
         routeState.domainParams = compiledDomain.params
+      }
+      if (currentGroupDeprecation) {
+        routeState.deprecation = currentGroupDeprecation
+      }
+      if (currentGroupVersion) {
+        routeState.version = currentGroupVersion
       }
       if (typeof _handler === 'string') {
         routeState.handlerKey = _handler
@@ -7871,6 +8387,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       const previousDomain = currentGroupDomain
       const previousNamePrefix = currentGroupNamePrefix
       const previousController = currentGroupController
+      const previousDeprecation = currentGroupDeprecation
+      const previousVersion = currentGroupVersion
       const restoreGroupState = () => {
         currentPrefix = previousPrefix
         currentGroupMiddleware = previousMiddleware
@@ -7879,6 +8397,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         currentGroupDomain = previousDomain
         currentGroupNamePrefix = previousNamePrefix
         currentGroupController = previousController
+        currentGroupDeprecation = previousDeprecation
+        currentGroupVersion = previousVersion
       }
 
       // Apply prefix
@@ -7914,6 +8434,10 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       }
       if (options.validationResponse)
         currentGroupValidationResponse = options.validationResponse
+      if (options.deprecate)
+        currentGroupDeprecation = normalizeDeprecation(options.deprecate)
+      if (options.version)
+        currentGroupVersion = options.version
 
       log.debug(`[router] Entering group: prefix=${options.prefix || '/'} middleware=[${middlewareList?.join(', ') || ''}]${currentGroupDomain ? ` domain=${currentGroupDomain}` : ''}${currentGroupNamePrefix ? ` as=${currentGroupNamePrefix}` : ''}${currentGroupApiResponse ? ' apiResponse=true' : ''}`)
 
@@ -7932,6 +8456,29 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
       restoreGroupState()
       return stacksRouter
+    },
+
+    // Versioned API route group: `route.version('v1', () => { ... })` or `route.version('v1', { deprecate: { sunset: '...' } }, () => { ... })`
+    version(
+      version: string,
+      optionsOrCallback: Omit<GroupOptions, 'version'> | (() => void | Promise<void>),
+      maybeCallback?: () => void | Promise<void>,
+    ): StacksRouterInstance | Promise<StacksRouterInstance> {
+      const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback!
+      const extraOptions = typeof optionsOrCallback === 'function' ? {} : optionsOrCallback
+      const versionPrefix = normalizeVersionPrefix(version)
+      const combinedPrefix = extraOptions.prefix
+        ? `${versionPrefix}${extraOptions.prefix.startsWith('/') ? extraOptions.prefix : `/${extraOptions.prefix}`}`
+        : versionPrefix
+
+      return stacksRouter.group(
+        {
+          ...extraOptions,
+          prefix: combinedPrefix,
+          version: version.trim(),
+        },
+        callback,
+      )
     },
 
     // Resource route helper - generates standard CRUD routes like Laravel's Route::resource()
@@ -8387,7 +8934,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
       const handleImageRequest = async (req: Request): Promise<Response> => {
         if (!cachedHandler) {
-          const secret = options.secret ?? process.env.IMAGE_TRANSFORM_SECRET ?? process.env.APP_KEY ?? ''
+          const secret = options.secret ?? process.env.IMAGE_SIGNING_SECRET ?? process.env.IMAGE_TRANSFORM_SECRET ?? process.env.APP_KEY ?? ''
           if (!secret)
             return new Response('Image transform signing secret is not configured', { status: 503 })
 
@@ -8421,6 +8968,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       }
 
       bunRouter.get(`${normalizedPrefix}/*`, handleImageRequest)
+      bunRouter.head(`${normalizedPrefix}/*`, handleImageRequest)
       return stacksRouter
     },
 
@@ -9065,6 +9613,14 @@ export interface StacksRouterInstance {
   /** `redirect(from, to, 301)`: Laravel's `Route::permanentRedirect`. */
   permanentRedirect: (from: string, to: string) => ChainableRoute
   group: (options: GroupOptions, callback: () => void | Promise<void>) => StacksRouterInstance | Promise<StacksRouterInstance>
+  /**
+   * Register a versioned API route group (e.g. `route.version('v1', () => { ... })`
+   * or `route.version('v1', { deprecate: { sunset: '2027-01-01', successor: '/v2' } }, () => { ... })`).
+   */
+  version: {
+    (version: string, callback: () => void | Promise<void>): StacksRouterInstance | Promise<StacksRouterInstance>
+    (version: string, options: Omit<GroupOptions, 'version'>, callback: () => void | Promise<void>): StacksRouterInstance | Promise<StacksRouterInstance>
+  }
   /*
    * Generic in the base AND in `only`/`except`, so the check can ask about the
    * exact set of files this call will register. `readonly TOnly[]` rather than

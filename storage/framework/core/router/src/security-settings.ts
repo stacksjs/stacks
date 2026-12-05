@@ -117,22 +117,117 @@ export function fallbackStorage(shared: StorageProvider, local: StorageProvider)
   }
 }
 
+interface RateLimitCacheStore {
+  get: <T = unknown>(key: string) => Promise<T | undefined | null> | T | undefined | null
+  set: (key: string, value: unknown, ttlSeconds?: number) => Promise<unknown> | unknown
+  del?: (key: string) => Promise<unknown> | unknown
+  delete?: (key: string) => Promise<unknown> | unknown
+}
+
+interface CacheRateLimitEntry {
+  count: number
+  resetTime: number
+}
+
+/**
+ * `ts-rate-limiter` `StorageProvider` adapter backed by any `@stacksjs/cache`
+ * store (such as `'database'`, `'sqlite'`, or `'singlestore'`) so rate limits
+ * are shared across worker processes even without Redis.
+ */
+export class CacheRateLimitStorage implements StorageProvider {
+  private readonly store: RateLimitCacheStore
+  private readonly keyPrefix: string
+
+  constructor(store: RateLimitCacheStore, options: { keyPrefix?: string } = {}) {
+    this.store = store
+    this.keyPrefix = options.keyPrefix ?? 'stacks:ratelimit:'
+  }
+
+  private fullKey(key: string): string {
+    return `${this.keyPrefix}${key}`
+  }
+
+  async increment(key: string, windowMs: number): Promise<{ count: number, resetTime: number }> {
+    const now = Date.now()
+    const storageKey = this.fullKey(key)
+    const raw = await this.store.get<CacheRateLimitEntry | string>(storageKey)
+    let existing: CacheRateLimitEntry | null = null
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw) as CacheRateLimitEntry
+        if (parsed && typeof parsed.count === 'number' && typeof parsed.resetTime === 'number')
+          existing = parsed
+      }
+      catch {
+        existing = null
+      }
+    }
+    else if (raw && typeof raw === 'object' && typeof raw.count === 'number' && typeof raw.resetTime === 'number') {
+      existing = raw
+    }
+
+    const next: CacheRateLimitEntry = existing && existing.resetTime > now
+      ? { count: existing.count + 1, resetTime: existing.resetTime }
+      : { count: 1, resetTime: now + windowMs }
+
+    const ttlSeconds = Math.max(1, Math.ceil((next.resetTime - now) / 1000))
+    await this.store.set(storageKey, next, ttlSeconds)
+    return next
+  }
+
+  async reset(key: string): Promise<void> {
+    const storageKey = this.fullKey(key)
+    if (typeof this.store.del === 'function')
+      await this.store.del(storageKey)
+    else if (typeof this.store.delete === 'function')
+      await this.store.delete(storageKey)
+  }
+
+  async getCount(key: string): Promise<number> {
+    const storageKey = this.fullKey(key)
+    const raw = await this.store.get<CacheRateLimitEntry | string>(storageKey)
+    if (!raw)
+      return 0
+    const entry = typeof raw === 'string'
+      ? (() => { try { return JSON.parse(raw) as CacheRateLimitEntry } catch { return null } })()
+      : raw
+    if (!entry || typeof entry.count !== 'number' || typeof entry.resetTime !== 'number')
+      return 0
+    return entry.resetTime > Date.now() ? entry.count : 0
+  }
+}
+
 let sharedStorage: Promise<StorageProvider | null> | undefined
+
+const SHARED_CACHE_DRIVERS = new Set(['database', 'sqlite', 'singlestore'])
 
 /**
  * The storage route and action rate limits count in: the configured Redis
- * cache when there is one (so a limit holds across every process and
- * instance), otherwise null for ts-rate-limiter's in-memory default.
+ * cache or shared cache driver (`database`, `sqlite`, `singlestore`) so a
+ * limit holds across every process and instance, otherwise null for
+ * ts-rate-limiter's in-memory default.
  */
 export function sharedRateLimitStorage(): Promise<StorageProvider | null> {
   return sharedStorage ??= (async () => {
-    const connection = cacheRedisConnection()
-    if (!connection)
-      return null
-    const [{ RedisClient }, { MemoryStorage, RedisStorage }] = await Promise.all([import('bun'), import('ts-rate-limiter')])
-    const client = new RedisClient(connection.url)
-    const shared = new RedisStorage({ client, keyPrefix: `${connection.prefix}:ratelimit:` })
-    return fallbackStorage(shared, new MemoryStorage())
+    const cacheCfg = (config as { cache?: CacheSettings }).cache
+    const connection = cacheRedisConnection(cacheCfg)
+    if (connection) {
+      const [{ RedisClient }, { MemoryStorage, RedisStorage }] = await Promise.all([import('bun'), import('ts-rate-limiter')])
+      const client = new RedisClient(connection.url)
+      const shared = new RedisStorage({ client, keyPrefix: `${connection.prefix}:ratelimit:` })
+      return fallbackStorage(shared, new MemoryStorage())
+    }
+
+    if (cacheCfg?.driver && SHARED_CACHE_DRIVERS.has(cacheCfg.driver)) {
+      const [{ cache }, { MemoryStorage }] = await Promise.all([import('@stacksjs/cache'), import('ts-rate-limiter')])
+      const prefix = cacheCfg.prefix ?? 'stacks'
+      const shared = new CacheRateLimitStorage(cache as unknown as RateLimitCacheStore, {
+        keyPrefix: `${prefix}:ratelimit:`,
+      })
+      return fallbackStorage(shared, new MemoryStorage())
+    }
+
+    return null
   })()
 }
 

@@ -21,7 +21,7 @@ export const primitiveModules = [
   ['@stacksjs/orm', ['defineModel', 'toAttrs']],
   ['@stacksjs/database/runtime', ['db', 'sql']],
   ['@stacksjs/email', ['mail', 'template']],
-  ['@stacksjs/queue', ['Job', 'Bus']],
+  ['@stacksjs/queue', ['Bus']],
   ['@stacksjs/scheduler', ['schedule']],
   ['@stacksjs/actions/runtime', ['Action']],
   ['@stacksjs/auth', ['Auth', 'register', 'sessionCheck']],

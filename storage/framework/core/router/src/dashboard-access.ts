@@ -30,6 +30,7 @@
  */
 
 import type { MiddlewareReference } from '@stacksjs/bun-router/runtime'
+import process from 'node:process'
 
 /**
  * Every group an app may gate, and the single source of truth for the
@@ -121,9 +122,27 @@ export function resolveDashboardAccess(configured: unknown): DashboardAccess {
   return { roles, unknown }
 }
 
+export interface DashboardGroupMiddlewareOptions {
+  /** Override environment detection (`APP_ENV` / `NODE_ENV`) for testing. */
+  env?: string
+  /** Default roles enforced outside local/dev/test when `config/dashboard.ts` omits `access`. Default: `['admin']`. */
+  defaultRoles?: readonly string[]
+}
+
+function isDeployedEnvironment(envOverride?: string): boolean {
+  const raw = (envOverride ?? process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
+  return raw === 'production' || raw === 'prod' || raw === 'staging' || raw === 'stage'
+}
+
 /**
  * The middleware list for one group: its base, plus the role gate if the app
  * declared one.
+ *
+ * Outside local development (production / staging), an omitted `access` entry
+ * defaults to requiring `role:admin` so dashboard routes fail closed rather
+ * than exposing administrative APIs to every signed-in user. An explicit
+ * `config.dashboard.access` entry always wins (and `'*'` explicitly allows any
+ * authenticated user). Local dev/test preserves `['auth']` for convenience.
  *
  * One `role:a,b` entry rather than one per role, because that is Role.ts's
  * any-of form and matches what a list of roles means everywhere else in the
@@ -134,14 +153,26 @@ export function dashboardGroupMiddleware(
   prefix: string,
   access: DashboardAccess,
   base: readonly MiddlewareReference[] = ['auth'],
+  options?: DashboardGroupMiddlewareOptions,
 ): MiddlewareReference[] {
   const names = access.roles.get(prefix)
+  if (names) {
+    if (names.includes('*'))
+      return [...base]
+    return [...base, `role:${names.join(',')}`]
+  }
+
+  if (isDeployedEnvironment(options?.env)) {
+    const defaultRoles = options?.defaultRoles ?? ['admin']
+    if (defaultRoles.length > 0)
+      return [...base, `role:${defaultRoles.join(',')}`]
+  }
 
   // `role` is an alias in `defaults/app/Middleware.ts`, so `role:${string}` is
   // a MiddlewareReference by construction and needs no cast. Typed rather than
   // `string[]` because `route.group` takes references, and a plain string array
   // would have to be cast at all 24 call sites.
-  return names ? [...base, `role:${names.join(',')}`] : [...base]
+  return [...base]
 }
 
 /**

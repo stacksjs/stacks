@@ -121,7 +121,7 @@ export interface RequestTypeRegistry {}
 
 // Export Stacks-specific action resolver and URL helper
 export { assertRouteMiddlewareResolvable,
-  clearUrlDefaults, configureViewDirectories, clearCsrfModuleCache, clearMiddlewareCache, createStacksRouter, disableViewRouting, enhanceRequest, findUnresolvableRouteMiddleware, getUrlDefaults, installMiddlewareHotReload, loadMiddlewareHandlers, resetBootHooks, resetShutdownHooks, route, runBootHooks, runShutdownHooks, serve, serverResponse, setUrlDefaults, url, bundleRouteUrl, warnOnMultipleRouterInstances } from './stacks-router'
+  clearUrlDefaults, configureViewDirectories, clearCsrfModuleCache, clearMiddlewareCache, createStacksRouter, disableViewRouting, enhanceRequest, findUnresolvableRouteMiddleware, getUrlDefaults, installMiddlewareHotReload, loadMiddlewareHandlers, resetBootHooks, resetRouterIdempotencyStore, resetShutdownHooks, route, runBootHooks, runShutdownHooks, serve, serverResponse, setUrlDefaults, url, bundleRouteUrl, warnOnMultipleRouterInstances } from './stacks-router'
 export type { BootHook, ControllerClass, ControllerReference, ImageTransformRouteOptions, OhDearHealthRouteOptions, ShutdownHook, SingletonAction, SingletonRouteOptions, StacksRouterConfig, TusRouteOptions, UrlParamValue, UrlRouteKeyObject } from './stacks-router'
 
 // Export request context helpers
@@ -161,7 +161,7 @@ export type { N1DetectionConfig, N1DetectionMode, N1Violation, ResolvedN1Detecti
 // Export route introspection helpers
 export { isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, listRegisteredRoutes, routeParams } from './stacks-router'
 export { DASHBOARD_ROUTE_GROUPS, dashboardGroupMiddleware, describeUnknownDashboardGroups, resolveDashboardAccess } from './dashboard-access'
-export type { DashboardAccess, DashboardRouteGroupPrefix } from './dashboard-access'
+export type { DashboardAccess, DashboardGroupMiddlewareOptions, DashboardRouteGroupPrefix } from './dashboard-access'
 export type { UrlParams } from './stacks-router'
 
 // Registering an action by import rather than by name: the seam that lets a
@@ -256,7 +256,7 @@ export { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
 export { rateLimit, rateLimitStatus, clearRateLimit, resetRateLimiters, getLimiterCacheSize, MAX_LIMITER_CACHE } from './rate-limit'
 // `clientAddress` here shadows bun-router's (re-exported above) with one that
 // reads `config.security.trustedProxies`.
-export { cacheRedisConnection, clientAddress, fallbackStorage, rateLimitScale, resetSharedRateLimitStorage, scaledLimit, sharedRateLimitStorage, trustedProxies, useRateLimitStorage } from './security-settings'
+export { CacheRateLimitStorage, cacheRedisConnection, clientAddress, fallbackStorage, rateLimitScale, resetSharedRateLimitStorage, scaledLimit, sharedRateLimitStorage, trustedProxies, useRateLimitStorage } from './security-settings'
 // `registerPeerSource` here shadows bun-router's with one that also records
 // the socket's port, for `peerSocket` (the web application firewall's REMOTE_PORT).
 export { peerSocket, registerPeerSource } from './peer-socket'
@@ -388,3 +388,55 @@ export type {
   SessionStore,
   StacksSessionConfig,
 } from './session-factory'
+
+// API Versioning & RFC 9745 / RFC 8594 Deprecation
+export {
+  applyDeprecationHeaders,
+  createApiVersionMiddleware,
+  extractApiVersion,
+  normalizeDeprecation,
+  normalizeVersionPrefix,
+  withDeprecationHeaders,
+} from './versioning'
+export type {
+  ApiVersionMiddlewareOptions,
+  ApiVersionStrategy,
+  ResolvedRouteDeprecation,
+  RouteDeprecationOptions,
+} from './versioning'
+
+// Per-request CSP Nonce Builder, Presets & Violation Report Handler
+export {
+  buildCspHeader,
+  createCspReportHandler,
+  CSP_NONCE_STORAGE_KEY,
+  CSP_PRESETS,
+  cspNonce,
+  cspOptionsUseNonce,
+  generateCspNonce,
+  getCspNonce,
+  runWithCspNonce,
+  stampHtmlCspNonces,
+} from './csp'
+export type {
+  CspBuilderOptions,
+  CspDirectives,
+  CspPresetName,
+  CspReportHandlerOptions,
+  CspViolationReport,
+} from './csp'
+
+// Typed Security Headers Middleware (CSP, Permissions-Policy, COOP/CORP/COEP, HSTS, Reporting-Endpoints)
+export {
+  applySecurityHeaders,
+  applySecurityHeadersToRecord,
+  createSecurityHeadersMiddleware,
+} from './security-headers'
+export type {
+  CoepPolicy,
+  CoopPolicy,
+  CorpPolicy,
+  HstsOptions,
+  PermissionsPolicyConfig,
+  SecurityHeadersMiddlewareOptions,
+} from './security-headers'

@@ -208,6 +208,48 @@ export interface StacksRequestMarkers {
   _forwardedProto?: string
   _forwardedHost?: string
   _forwardedPort?: number
+
+  /** Resolved API version stamped by `createApiVersionMiddleware()` or `route.version()`. */
+  apiVersion?: string
+
+  /** Options stamped by `encrypt.cookies` middleware for post-response `Set-Cookie` encryption. */
+  _encryptCookiesOptions?: {
+    except?: string[]
+    mode?: 'encrypt' | 'sign'
+    key?: string
+    previousKeys?: string[]
+  }
+
+  /** Options stamped by `cache.headers` middleware for post-response `Cache-Control`/`ETag`/`Last-Modified`. */
+  _cacheHeadersOptions?: {
+    public?: boolean
+    private?: boolean
+    noCache?: boolean
+    noStore?: boolean
+    mustRevalidate?: boolean
+    immutable?: boolean
+    maxAge?: number
+    sMaxAge?: number
+    staleWhileRevalidate?: number
+    staleIfError?: number
+    etag?: boolean
+    strongEtag?: boolean
+    lastModified?: string | Date
+  }
+
+  /** Context stamped by `idempotent` middleware for post-response caching and replay. */
+  _idempotencyContext?: {
+    key: string
+    storageKey: string
+    fingerprint: string
+    ttlSeconds: number
+    cacheServerErrors?: boolean
+    store?: {
+      get: (key: string) => unknown
+      set: (key: string, record: unknown, ttlSeconds: number) => unknown
+      delete: (key: string) => unknown
+    }
+  }
 }
 
 /**

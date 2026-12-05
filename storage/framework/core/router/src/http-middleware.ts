@@ -591,7 +591,8 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
 
       const storedHeaders: Array<[string, string]> = []
       response.headers.forEach((value, key) => {
-        storedHeaders.push([key, value])
+        if (key.toLowerCase() !== 'set-cookie')
+          storedHeaders.push([key, value])
       })
 
       await store.set(rawKey, {

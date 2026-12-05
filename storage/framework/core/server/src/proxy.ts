@@ -28,6 +28,7 @@ export const DEFAULT_API_METHODS: readonly string[] = ['POST', 'PUT', 'PATCH', '
  * them a page any app would serve, and always forwarded.
  */
 export const FRAMEWORK_API_PATHS: readonly string[] = [
+  '/up',
   '/me',
   '/me/data-export',
   '/two-factor',

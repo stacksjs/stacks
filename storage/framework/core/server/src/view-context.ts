@@ -62,10 +62,13 @@ export async function buildStxRequestContext(
   req: Request,
   options: BuildStxRequestContextOptions = {},
 ): Promise<StxRequestContext> {
-  const { FORM_FLASH_COOKIE, openFormFlash, parseCookieHeader } = await import('@stacksjs/config')
+  const configMod = await import('@stacksjs/config')
+  const { FORM_FLASH_COOKIE, openFormFlash, parseCookieHeader } = configMod
   const cookies = parseCookieHeader(req.headers.get('cookie'))
+  const reqWithMeta = req as Request & { _csrfToken?: string, _stxContext?: StxRequestContext }
 
-  // CSRF token: reuse existing double-submit cookie token or mint a fresh one.
+  // CSRF token: reuse existing double-submit cookie token, previously minted
+  // token on the request, or mint a fresh one.
   let csrf = ''
   for (const name of CSRF_COOKIE_NAMES) {
     if (cookies[name]) {
@@ -73,8 +76,11 @@ export async function buildStxRequestContext(
       break
     }
   }
+  if (!csrf && typeof reqWithMeta._csrfToken === 'string' && reqWithMeta._csrfToken)
+    csrf = reqWithMeta._csrfToken
   if (!csrf)
     csrf = mintCsrfToken()
+  reqWithMeta._csrfToken = csrf
 
   // Flash errors & old input from signed form-flash cookie.
   let pathname = '/'
@@ -110,7 +116,7 @@ export async function buildStxRequestContext(
     ?? (config as { app?: { env?: string } } | undefined)?.app?.env
     ?? 'development'
 
-  return {
+  const context: StxRequestContext = {
     auth: {
       user,
       check: user !== null,
@@ -124,6 +130,12 @@ export async function buildStxRequestContext(
     formError: flash?.formError ?? '',
     env,
   }
+
+  reqWithMeta._stxContext = context
+  if (typeof configMod.setScopedStxContext === 'function')
+    configMod.setScopedStxContext(context)
+
+  return context
 }
 
 export interface ViewScopeLoaders {
