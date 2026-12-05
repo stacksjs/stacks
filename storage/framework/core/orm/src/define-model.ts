@@ -1266,7 +1266,7 @@ function extractSqlWhereClause(sql: string): string | null {
 function extractSqlOrderClause(sql: string): Array<{ col: string, dir: 'asc' | 'desc' }> {
   const match = sql.match(/\bORDER\s+BY\s+([\s\S]+?)(?:\s+LIMIT|\s+OFFSET|$)/i)
   if (!match) return []
-  return match[1]!.split(',').map((part) => {
+  return match[1]!.split(',').map((part): { col: string, dir: 'asc' | 'desc' } => {
     const tokens = part.trim().split(/\s+/)
     const col = (tokens[0] ?? '').replace(/[`"]/g, '')
     const dir = tokens[1]?.toLowerCase() === 'desc' ? 'desc' : 'asc'
@@ -3510,7 +3510,18 @@ type QueryAttribute<TAttribute> = Omit<TAttribute, 'factory'>
 type QueryTraits<TDef extends ModelDefinition> = TDef extends { traits: infer TTraits }
   ? { traits: TTraits & NonNullable<BQBModelDefinition['traits']> }
   : { traits?: BQBModelDefinition['traits'] }
-type QueryDefinition<TDef extends ModelDefinition> = TDef
+/**
+ * Polymorphic relations Stacks resolves itself (`relations-runtime.ts`). The
+ * query builder's definition only knows their plain list form (`['Tag']`), so
+ * the record and object forms are kept out of the definition handed to it.
+ */
+type StacksMorphKey = 'morphTo' | 'morphToMany' | 'morphedByMany'
+type QueryMorphFields<TDef> = {
+  [TKey in StacksMorphKey as TKey extends keyof TDef ? (TDef[TKey] extends readonly string[] | undefined ? TKey : never) : never]: TDef[TKey & keyof TDef]
+}
+
+type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, StacksMorphKey>
+  & QueryMorphFields<TDef>
   & {
     attributes: { [TKey in keyof TDef['attributes']]: QueryAttribute<TDef['attributes'][TKey]> }
   }
@@ -3789,7 +3800,11 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   const auditTrailHooks = auditOpts ? auditHooks(definition.name, trailPrimaryKey, auditOpts, trailHidden) : undefined
   const activityTrailHooks = activityOptions ? activityLogHooks(definition.name, trailPrimaryKey, activityOptions, trailHidden) : undefined
 
-  const hooks = mergeModelHooks(observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
+  // The model's own declared hooks run first and are chained with the
+  // framework's, never replaced by them: with `observe`, `useSearch` or
+  // `touches` set, a plain spread dropped a model's own `beforeCreate`.
+  const declaredHooks = (definition as unknown as BQBModelDefinition).hooks
+  const hooks = mergeModelHooks(declaredHooks, observeHooks, searchHooks, touchesHooks, auditTrailHooks as BQBModelDefinition['hooks'], activityTrailHooks as BQBModelDefinition['hooks'])
 
   // Build trait methods based on model config. Computed early (before
   // `defWithHooks`/`createModel`) and stamped onto `definition` itself so
@@ -3829,7 +3844,7 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
 
   // Merge hooks into definition
   const defWithHooks = hooks
-    ? { ...definition, hooks: { ...(definition as unknown as BQBModelDefinition).hooks, ...hooks } }
+    ? { ...definition, hooks }
     : definition
 
   // Create the base model from bun-query-builder (provides all typed query methods)
