@@ -1027,7 +1027,11 @@ function getDb(): ReturnType<typeof createQueryBuilder> {
   const active = activeTransactionConnection()
   if (active) return active
   if (!_dbInstance) {
-    updateQueryBuilderConfig()
+    // The config is not set again here. Module load and every config reload
+    // (initializeDbConfig) already set it, so setting it here only replaced a
+    // query-builder config the application chose after that with the one
+    // DB_CONNECTION names: the generated routes then wrote to SQLite while the
+    // live connection was MySQL.
     // stacksjs/stacks#1951 — the wrapped createQueryBuilder applies the
     // sqlite bootstrap pragmas to the freshly captured connection, so every
     // instance recreation (config reload nulls `_dbInstance`, and a config

@@ -162,7 +162,9 @@ async function serverDatabase(dialect: 'postgres' | 'mysql'): Promise<{ target: 
   await admin.unsafe(`CREATE DATABASE ${name}`)
   const scoped = new URL(url)
   scoped.pathname = `/${name}`
-  const db = new SQL(scoped.toString())
+  // Named on its own too: Bun lets PGDATABASE / MYSQL_DATABASE (which CI's
+  // services export) override the database in the URL.
+  const db = new SQL({ url: scoped.toString(), database: name })
   return {
     target: {
       engine: dialect,
