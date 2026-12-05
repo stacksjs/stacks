@@ -450,7 +450,7 @@ async function generatePathIndex(
     try {
       for (const extension of extensions) {
         const pattern = recursive ? `${dir}/**/*${extension}` : `${dir}/*${extension}`
-        files.push(...globSync(pattern).sort())
+        files.push(...globSync(pattern).map(file => file.replaceAll('\\', '/')))
       }
     }
     catch {
@@ -488,7 +488,7 @@ async function generatePathIndex(
         continue
 
       const extension = extensions.find(candidate => file.endsWith(candidate)) ?? ''
-      const key = prefix + relative(dir, file).slice(0, extension.length ? -extension.length : undefined)
+      const key = prefix + relative(dir, file).replaceAll('\\', '/').slice(0, extension.length ? -extension.length : undefined)
       if (found.has(key))
         continue
       found.set(key, moduleSpecifier(file, outputPath) ?? relative(dirname(outputPath), file).replace(/\\/g, '/'))

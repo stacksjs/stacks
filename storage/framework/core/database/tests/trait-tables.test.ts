@@ -311,6 +311,7 @@ describe('taggable and categorizable tables are usable', () => {
     ).all(1, 'posts') as any[]
     expect(rows).toHaveLength(1)
     expect(rows[0].name).toBe('news')
+    expect(rows[0].order).toBe(0)
     db.close()
   })
 
@@ -559,6 +560,7 @@ describe('drifted catalogue tables', () => {
         'chat_messages.edited_at',
         'commentables.author_email',
         'commentables.author_name',
+        'taggables."order"',
         'taggables.taggable_id',
       ])
   })

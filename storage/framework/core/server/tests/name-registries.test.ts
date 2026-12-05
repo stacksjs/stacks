@@ -152,7 +152,7 @@ describe('the generated name registries', () => {
      * the committed map churned for no reason. A byte comparison is the same
      * everywhere.
      */
-    const before = await Bun.file(`${registryDir}/actions.ts`).text()
+    const before = (await Bun.file(`${registryDir}/actions.ts`).text()).replaceAll('\r\n', '\n')
     const { generateAutoImportFiles } = await import('../src/imports')
     await generateAutoImportFiles()
     const after = await Bun.file(`${registryDir}/actions.ts`).text()

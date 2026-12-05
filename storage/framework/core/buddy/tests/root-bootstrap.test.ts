@@ -155,7 +155,8 @@ async function acquisition(root: string, env: Record<string, string>, version = 
       exit 0
     fi
     printf 'extract\\n' >> "$CALLS"
-    if [ "$EXTRACT_NO_CLI" != 1 ]; then /bin/cp "$PAYLOAD" "$destination/pantry"; fi
+    case "$archive" in */pantry-windows-*) binary=pantry.exe ;; *) binary=pantry ;; esac
+    if [ "$EXTRACT_NO_CLI" != 1 ]; then /bin/cp "$PAYLOAD" "$destination/$binary"; fi
     exit "$EXTRACT_STATUS"
   `)
   return { ...env, PAYLOAD: payload, FIXTURE_OS: 'Darwin', FIXTURE_ARCH: 'arm64', CURL_STATUS: '0', EXTRACT_STATUS: '0', EXTRACT_NO_CLI: '0', SOURCE_CURL_STATUS: '0', BAD_SOURCE_LAYOUT: '0', FIXTURE_STACKS_RELEASE: '0.75.424', NEW_BUDDY: join(root, 'project/buddy') }
@@ -225,13 +226,13 @@ for (const kind of ['regular', 'directory', 'symlink']) {
 }
 
 test('approved missing acquisition selects official pinned platform assets, validates staging and rechecks the actual published command', async () => {
-  for (const [os, arch, asset] of [['Darwin', 'arm64', 'darwin-arm64'], ['Darwin', 'x86_64', 'darwin-x64'], ['Linux', 'aarch64', 'linux-arm64'], ['Linux', 'amd64', 'linux-x64']] as const) {
+  for (const [os, arch, asset] of [['Darwin', 'arm64', 'darwin-arm64'], ['Darwin', 'x86_64', 'darwin-x64'], ['Linux', 'aarch64', 'linux-arm64'], ['Linux', 'amd64', 'linux-x64'], ['MINGW64_NT-10.0', 'x86_64', 'windows-x64']] as const) {
     await fixture(async (root, project, env) => {
       const childEnv = await acquisition(root, env)
       const result = await shell(project, { ...childEnv, FIXTURE_OS: os, FIXTURE_ARCH: arch }, ['--yes'])
       expect(result.code, result.stdout + result.stderr).toBe(91)
       expect(await calls(root)).toBe(`curl|https://github.com/pantry-pm/pantry/releases/download/v${fixtureVersion}/pantry-${asset}.zip\nextract\npantry|--version\npantry|--version\nbuddy|setup --skip-aws\n`)
-      expect(await stagingFiles(root)).toEqual(['pantry'])
+      expect(await stagingFiles(root)).toEqual([asset === 'windows-x64' ? 'pantry.exe' : 'pantry'])
       expect(await readdir(join(root, 'downloads'))).toEqual([])
       expect(await readdir(join(root, 'home'))).toEqual(['.local'])
     })

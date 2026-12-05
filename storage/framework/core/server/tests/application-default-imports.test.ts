@@ -23,6 +23,9 @@ for (const withCore of [false, true]) {
       put(`${defaults}/functions/probe.ts`, 'export function defaultProbe() { return 42 }\n')
       put(`${defaults}/resources/emails/probe.html`, '<p>Published template</p>\n')
       put('app/Actions/Override.ts', 'export default { marker: 7 }\n')
+      put('app/Actions/Nested/Probe.ts', 'export default { marker: 7 }\n')
+      put('app/Actions/NestedProbe.ts', 'export default { marker: 7 }\n')
+      put('app/Jobs/Nested/ProbeJob.ts', 'export default { marker: 7 }\n')
       put(`${defaults}/app/Actions/Override.ts`, 'export default { marker: 42 }\n')
       const generator = resolve(import.meta.dir, '../src/imports.ts')
       const source = `
@@ -51,6 +54,10 @@ for (const withCore of [false, true]) {
       }
       const actions = readFileSync(join(root, 'storage/framework/auto-imports/actions.ts'), 'utf8')
       expect(actions).toContain('../../../app/Actions/Override.ts')
+      expect(actions).toContain("'Actions/Nested/Probe'")
+      expect(actions.indexOf("'Actions/Nested/Probe'")).toBeLessThan(actions.indexOf("'Actions/NestedProbe'"))
+      const jobs = readFileSync(join(root, 'storage/framework/auto-imports/jobs.ts'), 'utf8')
+      expect(jobs).toContain('export { default as ProbeJob }')
       expect(actions).not.toContain('@stacksjs/defaults/app/Actions/Override.ts')
       expect(readFileSync(join(root, 'storage/framework/types/server-auto-imports.d.ts'), 'utf8')).toContain(withCore ? '../defaults/app/Models/Probe' : '@stacksjs/defaults/app/Models/Probe.ts')
     }

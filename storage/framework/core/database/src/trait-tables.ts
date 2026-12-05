@@ -178,18 +178,23 @@ export function modelAuditsTableSql(sql: SqlHelpers): string {
  * scoped by both so neither collides with the other.
  */
 export function taggablesTableSql(sql: SqlHelpers): string {
-  const { pkColumn, boolTrue, utcNow } = sql
+  const { pkColumn, boolTrue } = sql
   return `CREATE TABLE IF NOT EXISTS taggables (
     ${pkColumn},
     name VARCHAR(255) NOT NULL,
     slug VARCHAR(255) NOT NULL,
     description TEXT,
+    ${taggableOrderColumn(sql)} INTEGER NOT NULL DEFAULT 0,
     is_active BOOLEAN NOT NULL DEFAULT ${boolTrue},
     taggable_id INTEGER NOT NULL DEFAULT ${UNSCOPED_OWNER_ID},
     taggable_type VARCHAR(255) NOT NULL,
     ${createdAt(sql)},
     ${updatedAt(sql)}
   )`
+}
+
+function taggableOrderColumn(sql: SqlHelpers): string {
+  return sql.isMysql ? '`order`' : '"order"'
 }
 
 /**
@@ -324,6 +329,7 @@ export interface TraitTableColumnGuarantee {
 
 export function traitTableColumnGuarantees(sql: SqlHelpers): TraitTableColumnGuarantee[] {
   return [
+    { table: 'taggables', column: taggableOrderColumn(sql), definition: 'INTEGER NOT NULL DEFAULT 0' },
     {
       // Messaging predates attachments, so a database created before them
       // has the table without the column. Nullable, so the rows already in

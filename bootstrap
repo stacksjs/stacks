@@ -136,9 +136,11 @@ ensure_pantry() {
 
   pantry_os=$(uname -s)
   pantry_arch=$(uname -m)
+  pantry_bin=pantry
   case "$pantry_os" in
     Darwin) pantry_os="darwin" ;;
     Linux) pantry_os="linux" ;;
+    MINGW*|MSYS*|CYGWIN*) pantry_os="windows"; pantry_bin=pantry.exe ;;
     *) printf 'Unsupported Pantry bootstrap OS: %s\n' "$pantry_os" >&2; exit 1 ;;
   esac
   case "$pantry_arch" in
@@ -146,10 +148,14 @@ ensure_pantry() {
     arm64|aarch64) pantry_arch="arm64" ;;
     *) printf 'Unsupported Pantry bootstrap architecture: %s\n' "$pantry_arch" >&2; exit 1 ;;
   esac
+  if [ "$pantry_os" = windows ] && [ "$pantry_arch" != x64 ]; then
+    printf 'Pantry publishes Windows builds for x64. Detected: %s\n' "$pantry_arch" >&2
+    exit 1
+  fi
 
   INSTALL_DIR="${HOME}/.local/bin"
-  if [ -e "${INSTALL_DIR}/pantry" ] || [ -L "${INSTALL_DIR}/pantry" ]; then
-    printf 'Pantry already exists at %s/pantry but is not selected on PATH. Put the required version first on PATH and retry; it has not been replaced.\n' "$INSTALL_DIR" >&2
+  if [ -e "${INSTALL_DIR}/${pantry_bin}" ] || [ -L "${INSTALL_DIR}/${pantry_bin}" ]; then
+    printf 'Pantry already exists at %s/%s but is not selected on PATH. Put the required version first on PATH and retry; it has not been replaced.\n' "$INSTALL_DIR" "$pantry_bin" >&2
     exit 1
   fi
   mkdir -p "$INSTALL_DIR"
@@ -160,18 +166,18 @@ ensure_pantry() {
   echo "Downloading Pantry from ${URL}..."
   TEMP_DIR=$(mktemp -d "${INSTALL_DIR}/.stacks-pantry.XXXXXX")
   run_owned curl -fsSL -o "${TEMP_DIR}/${ZIP}" "$URL"
-  extract_zip "${TEMP_DIR}/${ZIP}" "$TEMP_DIR" pantry
-  chmod +x "${TEMP_DIR}/pantry"
-  verify_pantry "${TEMP_DIR}/pantry"
+  extract_zip "${TEMP_DIR}/${ZIP}" "$TEMP_DIR" "$pantry_bin"
+  chmod +x "${TEMP_DIR}/${pantry_bin}"
+  verify_pantry "${TEMP_DIR}/${pantry_bin}"
   # Stage on the destination filesystem. A failed download, extraction or
   # identity check never publishes an unverified executable into the user bin.
-  if [ -e "${INSTALL_DIR}/pantry" ] || [ -L "${INSTALL_DIR}/pantry" ]; then
+  if [ -e "${INSTALL_DIR}/${pantry_bin}" ] || [ -L "${INSTALL_DIR}/${pantry_bin}" ]; then
     printf 'Pantry appeared at the installation destination; it has not been replaced. Retry with that command selected on PATH.\n' >&2
     exit 1
   fi
-  # The existing parent directory fixes the destination basename to pantry.
+  # The existing parent directory fixes the destination basename.
   # An exclusive hard link refuses any racing file, directory or symlink.
-  if ! run_owned ln "${TEMP_DIR}/pantry" "${INSTALL_DIR}/"; then
+  if ! run_owned ln "${TEMP_DIR}/${pantry_bin}" "${INSTALL_DIR}/"; then
     printf 'Could not publish Pantry without replacing an existing entry. No existing entry was replaced.\n' >&2
     exit 1
   fi
@@ -179,8 +185,8 @@ ensure_pantry() {
   TEMP_DIR=""
 
   export PATH="${INSTALL_DIR}:${PATH}"
-  verify_pantry pantry
-  echo "Pantry installed to ${INSTALL_DIR}/pantry"
+  verify_pantry "$pantry_bin"
+  echo "Pantry installed to ${INSTALL_DIR}/${pantry_bin}"
 }
 
 # An existing Pantry on PATH may be any release in the pinned series at or
