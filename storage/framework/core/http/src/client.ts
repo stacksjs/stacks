@@ -677,8 +677,7 @@ function toHttpResponse(value: unknown): HttpResponse {
 
 async function resolveFakeResponse(request: HttpRequest): Promise<HttpResponse | null> {
   // Check URL-keyed stubs in reverse order so later fakes override earlier ones
-  for (let i = fakeState.urlStubs.length - 1; i >= 0; i--) {
-    const { pattern, stub } = fakeState.urlStubs[i]
+  for (const { pattern, stub } of [...fakeState.urlStubs].reverse()) {
     if (!matchUrlPattern(pattern, request.url()))
       continue
 
@@ -694,8 +693,8 @@ async function resolveFakeResponse(request: HttpRequest): Promise<HttpResponse |
   }
 
   // Check global callbacks
-  for (let i = fakeState.globalCallbacks.length - 1; i >= 0; i--) {
-    const result = await fakeState.globalCallbacks[i](request)
+  for (const callback of [...fakeState.globalCallbacks].reverse()) {
+    const result = await callback(request)
     if (result !== undefined)
       return toHttpResponse(result)
   }
@@ -1302,10 +1301,11 @@ export class Pool {
       return values
 
     const keyed: Record<string, HttpResponse | Error> = {}
-    for (let i = 0; i < promises.length; i++) {
-      const alias = this.aliases.get(promises[i]) ?? String(i)
-      keyed[alias] = values[i]
-    }
+    promises.forEach((promise, i) => {
+      const value = values[i]
+      if (value !== undefined)
+        keyed[this.aliases.get(promise) ?? String(i)] = value
+    })
     return keyed
   }
 }
@@ -1441,9 +1441,9 @@ export class Http {
 
   static assertSentInOrder(predicates: RecordedPredicate[]): void {
     Http.assertSentCount(predicates.length)
-    for (let i = 0; i < predicates.length; i++) {
-      const [req, res] = fakeState.recorded[i]
-      if (!predicates[i](req, res))
+    for (const [i, predicate] of predicates.entries()) {
+      const [req, res] = fakeState.recorded[i]!
+      if (!predicate(req, res))
         throw new Error(`HTTP request at index ${i} (${req.method()} ${req.url()}) did not match expected predicate.`)
     }
   }

@@ -257,6 +257,8 @@ export type BuildOption =
   | 'ios'
   | 'docs'
   | 'views'
+  /** `--pages`, an alias for `--views`. */
+  | 'pages'
   | 'stacks'
   | 'all'
   | 'buddy'

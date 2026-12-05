@@ -308,7 +308,8 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
   if (typeof originalSelectFrom !== 'function')
     return qb
 
-  qb.selectFrom = function (this: unknown, table: string, ...rest: unknown[]) {
+  // T is any record; the builder's own type has no `selectFrom` to assign to.
+  ;(qb as Record<string, any>).selectFrom = function (this: unknown, table: string, ...rest: unknown[]) {
     const selectBuilder = originalSelectFrom.call(this, table, ...rest)
     if (!selectBuilder || typeof selectBuilder !== 'object')
       return selectBuilder

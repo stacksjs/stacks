@@ -2027,7 +2027,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       }
       catch (error) {
         if (error instanceof DestructiveCommandProhibitedError)
-          return err(error)
+          return err<string, Error>(error)
       }
     }
   }
@@ -2506,7 +2506,7 @@ const FRAMEWORK_TABLES = [
  */
 export async function resetDatabase(): Promise<Result<string, Error>> {
   if (isDestructiveCommandsProhibited())
-    return err(new DestructiveCommandProhibitedError('resetDatabase / migrate:fresh / migrate:reset / db:wipe'))
+    return err<string, Error>(new DestructiveCommandProhibitedError('resetDatabase / migrate:fresh / migrate:reset / db:wipe'))
 
   // The app's config/database.ts, before anything reads the connection (see `dbConfig`).
   await ensureDatabaseConfigLoaded()
@@ -3279,7 +3279,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
       const destructive = operations.find(operation => operation.destructive)
       if (destructive) {
         if (isDestructiveCommandsProhibited())
-          return err(new DestructiveCommandProhibitedError(`generateMigrations (${destructive.table})`))
+          return err<string, Error>(new DestructiveCommandProhibitedError(`generateMigrations (${destructive.table})`))
         return err(new Error(`Potentially destructive change to ${destructive.table}. Review it with buddy generate:migrations.`))
       }
     }

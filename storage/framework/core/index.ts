@@ -58,3 +58,13 @@ export * from './utils/src'
 export * from './validation/src'
 export * as support from './support/src'
 export * as telephony from './telephony/src'
+
+// Names two packages export. `export *` drops an ambiguous name from this
+// barrel entirely, so each is chosen here; the other stays importable from
+// its own package (e.g. `report` from `@stacksjs/error-handling`, `once`
+// from `@stacksjs/utils`).
+export { once } from './events/src'
+export { report } from './logging/src'
+export { assertNothingSent } from './testing/src'
+export { restoreNotifications } from './notifications/src'
+export { throwIf, throwUnless } from './utils/src'

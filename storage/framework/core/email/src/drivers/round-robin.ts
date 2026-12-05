@@ -86,6 +86,8 @@ export class RoundRobinEmailDriver extends BaseEmailDriver {
 
     for (let offset = 0; offset < count; offset++) {
       const driver = this.drivers[(startIndex + offset) % count]
+      if (!driver)
+        continue
       try {
         const result = await driver.send(message, options)
         if (result.success) {

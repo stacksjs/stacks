@@ -414,7 +414,7 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
     targets = applied.filter(row => row.batch === targetBatch)
   }
 
-  const migrationsDir = options.migrationsDir ?? resolveMigrationDirectory()
+  const migrationsDir = options.migrationsDir ?? resolveMigrationDirectory(getDatabaseDialect())
   const pretendMode = Boolean(options.pretend)
   const rolledBack: string[] = []
   const statements: RollbackStatement[] = []

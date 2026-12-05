@@ -121,7 +121,8 @@ export class CliSftpTransport implements SftpClientTransport {
 
   private async exec(remoteCommand: string, stdinData?: Uint8Array): Promise<{ stdout: Uint8Array, stderr: string, exitCode: number }> {
     const proc = Bun.spawn(this.buildSshArgs(remoteCommand), {
-      stdin: stdinData ? new Blob([stdinData]) : 'ignore',
+      // Copied: a Blob part must own an ArrayBuffer, and `stdinData` may be a view on a shared one.
+      stdin: stdinData ? new Blob([new Uint8Array(stdinData)]) : 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
     })

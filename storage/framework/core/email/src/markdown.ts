@@ -312,12 +312,14 @@ function renderMarkdownBlocks(
   theme: Required<MarkdownEmailTheme>,
 ): { html: string, text: string } {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+  /** The line at `n`, or '' past the end (every loop below stops on a blank line). */
+  const lineAt = (n: number): string => lines[n] ?? ''
   const htmlBlocks: string[] = []
   const textBlocks: string[] = []
   let i = 0
 
   while (i < lines.length) {
-    const line = lines[i]
+    const line = lineAt(i)
     const trimmed = line.trim()
 
     // Skip blank lines
@@ -338,8 +340,8 @@ function renderMarkdownBlocks(
     if (trimmed.startsWith('```')) {
       const codeLines: string[] = []
       i++
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i])
+      while (i < lines.length && !lineAt(i).trim().startsWith('```')) {
+        codeLines.push(lineAt(i))
         i++
       }
       if (i < lines.length) i++ // skip closing fence
@@ -362,8 +364,8 @@ function renderMarkdownBlocks(
     // Heading (# .. ######)
     const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/)
     if (headingMatch) {
-      const level = headingMatch[1].length
-      const content = headingMatch[2].replace(/\s+#+\s*$/, '')
+      const level = (headingMatch[1] ?? '').length
+      const content = (headingMatch[2] ?? '').replace(/\s+#+\s*$/, '')
       const sizes = ['24px', '20px', '18px', '16px', '15px', '14px']
       const fontSize = sizes[level - 1] || '16px'
       const marginTop = level === 1 ? '0' : '24px'
@@ -379,8 +381,8 @@ function renderMarkdownBlocks(
     // Blockquote (> ...)
     if (trimmed.startsWith('>')) {
       const quoteLines: string[] = []
-      while (i < lines.length && lines[i].trim().startsWith('>')) {
-        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''))
+      while (i < lines.length && lineAt(i).trim().startsWith('>')) {
+        quoteLines.push(lineAt(i).trim().replace(/^>\s?/, ''))
         i++
       }
       const inner = renderMarkdownBlocks(quoteLines.join('\n'), theme)
@@ -392,13 +394,13 @@ function renderMarkdownBlocks(
     }
 
     // GFM Table
-    if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+    if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lineAt(i + 1))) {
       const headers = splitTableRow(line)
-      const alignments = parseTableAlignments(lines[i + 1])
+      const alignments = parseTableAlignments(lineAt(i + 1))
       i += 2
       const rows: string[][] = []
-      while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim() !== '') {
-        rows.push(splitTableRow(lines[i]))
+      while (i < lines.length && lineAt(i).trim().includes('|') && lineAt(i).trim() !== '') {
+        rows.push(splitTableRow(lineAt(i)))
         i++
       }
 
@@ -429,8 +431,8 @@ function renderMarkdownBlocks(
     // Unordered list
     if (/^[-*+]\s+/.test(trimmed)) {
       const items: string[] = []
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^[-*+]\s+/, ''))
+      while (i < lines.length && /^[-*+]\s+/.test(lineAt(i).trim())) {
+        items.push(lineAt(i).trim().replace(/^[-*+]\s+/, ''))
         i++
       }
       const lis = items
@@ -444,8 +446,8 @@ function renderMarkdownBlocks(
     // Ordered list
     if (/^\d+\.\s+/.test(trimmed)) {
       const items: string[] = []
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^\d+\.\s+/, ''))
+      while (i < lines.length && /^\d+\.\s+/.test(lineAt(i).trim())) {
+        items.push(lineAt(i).trim().replace(/^\d+\.\s+/, ''))
         i++
       }
       const lis = items
@@ -460,19 +462,19 @@ function renderMarkdownBlocks(
     const paraLines: string[] = []
     while (
       i < lines.length
-      && lines[i].trim() !== ''
-      && !/^#{1,6}\s+/.test(lines[i].trim())
-      && !lines[i].trim().startsWith('```')
-      && !lines[i].trim().startsWith('>')
-      && !/^[-*+]\s+/.test(lines[i].trim())
-      && !/^\d+\.\s+/.test(lines[i].trim())
-      && !/^(?:[-*_]\s*){3,}$/.test(lines[i].trim())
-      && !/^@@MAILCOMPONENT\d+@@$/.test(lines[i].trim())
+      && lineAt(i).trim() !== ''
+      && !/^#{1,6}\s+/.test(lineAt(i).trim())
+      && !lineAt(i).trim().startsWith('```')
+      && !lineAt(i).trim().startsWith('>')
+      && !/^[-*+]\s+/.test(lineAt(i).trim())
+      && !/^\d+\.\s+/.test(lineAt(i).trim())
+      && !/^(?:[-*_]\s*){3,}$/.test(lineAt(i).trim())
+      && !/^@@MAILCOMPONENT\d+@@$/.test(lineAt(i).trim())
     ) {
-      if (lines[i].trim().includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      if (lineAt(i).trim().includes('|') && i + 1 < lines.length && isTableSeparator(lineAt(i + 1))) {
         break
       }
-      paraLines.push(lines[i].trim())
+      paraLines.push(lineAt(i).trim())
       i++
     }
     const paraText = paraLines.join(' ')

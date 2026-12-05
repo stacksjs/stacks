@@ -100,7 +100,7 @@ function dumpSqliteFromHandle(sqlite: BunSqlite): { ddlStatements: string[], tab
   if (hasMigrationsTable) {
     const cols = sqlite.query('PRAGMA table_info(migrations)').all() as Array<{ name: string }>
     const hasBatch = cols.some(c => c.name === 'batch')
-    const rows = hasBatch
+    const rows: Array<{ migration: string, batch?: number }> = hasBatch
       ? sqlite.query('SELECT migration, batch FROM migrations ORDER BY id ASC, migration ASC').all() as Array<{ migration: string, batch?: number }>
       : sqlite.query('SELECT migration FROM migrations ORDER BY id ASC, migration ASC').all() as Array<{ migration: string }>
     for (const row of rows) {

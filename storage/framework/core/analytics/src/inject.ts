@@ -59,10 +59,12 @@ function escapeAttribute(value: string): string {
 
 /** Whether the page already loads one of the tags' scripts (external or inline). */
 function alreadyCarries(html: string, tags: AnalyticsHeadTag[]): boolean {
-  return tags.some(([, attributes, content]) => {
+  return tags.some(([, attributes]) => {
     const src = attributes.src
     if (src)
       return html.includes(src) || html.includes(escapeAttribute(src))
+    // An inline script's body travels as `innerHTML` (see renderHeadTag).
+    const content = attributes.innerHTML
     if (typeof content === 'string' && content.trim().length > 0)
       return html.includes(content.trim())
     return false

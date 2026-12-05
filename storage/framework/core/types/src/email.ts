@@ -506,14 +506,31 @@ export interface EmailDriverConfig {
   retryTimeout?: number
 }
 
+/**
+ * A template variable: a scalar, or the lists and records an `.stx` template
+ * iterates over (the same shape as `TemplateVariableValue` in `@stacksjs/email`).
+ */
+export type EmailTemplateVariableValue =
+  | string
+  | number
+  | boolean
+  | undefined
+  | null
+  /** Pre-rendered HTML marked with `safe()`, spliced in unescaped. */
+  | { readonly __safeHtml: true, readonly value: string }
+  | readonly EmailTemplateVariableValue[]
+  | { readonly [key: string]: EmailTemplateVariableValue }
+
 /** Options for email template rendering */
 export interface EmailTemplateOptions {
   /** Template variables to replace */
-  variables?: Record<string, string | number | boolean | undefined | null>
+  variables?: Record<string, EmailTemplateVariableValue>
   /** Layout to wrap the template in */
   layout?: string | false
   /** Subject line for the email */
   subject?: string
+  /** Run the CSS inliner over the rendered HTML (defaults to on in production). */
+  inline?: boolean
 }
 
 // Email driver interface

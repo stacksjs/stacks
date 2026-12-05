@@ -300,7 +300,7 @@ class SimplePdfPage {
 /**
  * Assemble a valid PDF 1.4 binary document with accurate byte offsets and xref table.
  */
-function buildPdf14Document(contentStream: string): Uint8Array {
+function buildPdf14Document(contentStream: string): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder()
   const streamBytes = encoder.encode(contentStream)
 
@@ -358,7 +358,7 @@ function buildPdf14Document(contentStream: string): Uint8Array {
 export function renderInvoicePdfBuffer(
   invoice: RenderableInvoice,
   vendorDetails: InvoiceVendorDetails,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const page = new SimplePdfPage()
   const invoiceNo = invoice.number || invoice.id
   const invoiceDate = formatDateIso(invoice.date)

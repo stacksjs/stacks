@@ -246,6 +246,9 @@ function normalizeMetricsMap(
  *   to queue depth (`pending`) and wait time (`waitTimeSeconds`), smoothed by `balanceMaxShift`
  *   when `currentProcesses` is supplied.
  */
+/** A queue's count in a per-queue tally, 0 when it has none yet. */
+const count = (tally: Record<string, number>, queue: string): number => tally[queue] ?? 0
+
 export function computeBalancedProcesses(
   metrics: QueueDepthMetric[] | Record<string, Omit<QueueDepthMetric, 'queue'>>,
   config: BalanceConfig,
@@ -310,8 +313,8 @@ export function computeBalancedProcesses(
     const m = metricMap.get(q) ?? { pending: 0, waitTimeSeconds: 0, active: 0 }
     const depthWorkers = m.pending > 0 ? Math.ceil(m.pending / jobsPerProcess) : 0
     const waitWorkers = m.waitTimeSeconds > 0 ? Math.ceil(m.waitTimeSeconds / targetWaitSec) : 0
-    const neededTotal = Math.max(baselinePerQueue[q], depthWorkers, waitWorkers)
-    const extra = Math.max(0, neededTotal - baselinePerQueue[q])
+    const neededTotal = Math.max(count(baselinePerQueue, q), depthWorkers, waitWorkers)
+    const extra = Math.max(0, neededTotal - count(baselinePerQueue, q))
 
     // Weighted pressure combines backlog size and wait time urgency so congested
     // queues get proportionally larger shares when total demand exceeds maxProcesses.
@@ -320,7 +323,7 @@ export function computeBalancedProcesses(
     extraDemand[q] = extra
     pressureScore[q] = extra > 0 ? Math.max(score, extra) : 0
     totalExtraDemand += extra
-    totalPressure += pressureScore[q]
+    totalPressure += count(pressureScore, q)
   }
 
   const desired: Record<string, number> = { ...baselinePerQueue }
@@ -328,21 +331,21 @@ export function computeBalancedProcesses(
   if (remainingCapacity > 0 && totalExtraDemand > 0) {
     if (totalExtraDemand <= remainingCapacity) {
       for (const q of queues) {
-        desired[q] += extraDemand[q]
+        desired[q] = count(desired, q) + count(extraDemand, q)
       }
     }
     else {
       // Proportional allocation of `remainingCapacity` by pressure score,
       // using largest-remainder rounding so we utilize full capacity cleanly.
       const shares = queues.map((q) => {
-        const exact = totalPressure > 0 ? (pressureScore[q] / totalPressure) * remainingCapacity : 0
-        const whole = Math.min(extraDemand[q], Math.floor(exact))
+        const exact = totalPressure > 0 ? (count(pressureScore, q) / totalPressure) * remainingCapacity : 0
+        const whole = Math.min(count(extraDemand, q), Math.floor(exact))
         return { queue: q, whole, frac: exact - Math.floor(exact) }
       })
 
       let allocated = 0
       for (const item of shares) {
-        desired[item.queue] += item.whole
+        desired[item.queue] = count(desired, item.queue) + item.whole
         allocated += item.whole
       }
 
@@ -354,8 +357,8 @@ export function computeBalancedProcesses(
         for (const item of byRemainder) {
           if (leftover <= 0)
             break
-          if (desired[item.queue] < baselinePerQueue[item.queue] + extraDemand[item.queue] && pressureScore[item.queue] > 0) {
-            desired[item.queue]++
+          if (count(desired, item.queue) < count(baselinePerQueue, item.queue) + count(extraDemand, item.queue) && count(pressureScore, item.queue) > 0) {
+            desired[item.queue] = count(desired, item.queue) + 1
             leftover--
             progressed = true
           }
@@ -372,7 +375,7 @@ export function computeBalancedProcesses(
     const shifted: Record<string, number> = {}
     for (const q of queues) {
       const current = Math.max(0, Math.floor(config.currentProcesses[q] ?? 0))
-      const target = desired[q]
+      const target = count(desired, q)
       if (target > current) {
         shifted[q] = Math.min(target, current + maxShift)
       }
@@ -388,18 +391,18 @@ export function computeBalancedProcesses(
     let total = Object.values(shifted).reduce((sum, n) => sum + n, 0)
     while (total > maxProcesses) {
       // Trim from a queue that is above its desired target first, else highest count above baseline.
-      let candidate = queues.find(q => shifted[q] > desired[q] && shifted[q] > baselinePerQueue[q])
+      let candidate = queues.find(q => count(shifted, q) > count(desired, q) && count(shifted, q) > count(baselinePerQueue, q))
       if (!candidate) {
         candidate = [...queues]
-          .filter(q => shifted[q] > baselinePerQueue[q])
-          .sort((a, b) => shifted[b] - shifted[a])[0]
+          .filter(q => count(shifted, q) > count(baselinePerQueue, q))
+          .sort((a, b) => count(shifted, b) - count(shifted, a))[0]
       }
       if (!candidate) {
-        candidate = [...queues].sort((a, b) => shifted[b] - shifted[a])[0]
+        candidate = [...queues].sort((a, b) => count(shifted, b) - count(shifted, a))[0]
       }
-      if (!candidate || shifted[candidate] <= 0)
+      if (!candidate || count(shifted, candidate) <= 0)
         break
-      shifted[candidate]--
+      shifted[candidate] = count(shifted, candidate) - 1
       total--
     }
 
