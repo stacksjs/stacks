@@ -118,8 +118,15 @@ export async function isolateTestDatabase(): Promise<(() => Promise<void>) | und
     const { config, overridesReady } = await import('@stacksjs/config') as { config: { database?: { connections?: { sqlite?: { database?: string } } } }, overridesReady?: Promise<unknown> }
     await overridesReady
     const sqlite = config.database?.connections?.sqlite
-    if (sqlite)
+    if (sqlite) {
       sqlite.database = database.path!
+      // The database layer copied the old path into the query builder when
+      // it loaded; hand it the changed config so queries open the new file.
+      // Without this, every query still went to the configured file (the
+      // app's development database) while the reset guarded the new one.
+      const { initializeDbConfig } = await import('@stacksjs/database')
+      initializeDbConfig(config as Parameters<typeof initializeDbConfig>[0])
+    }
   }
   catch {
     // No config layer in this process: the environment is all there is.

@@ -57,6 +57,44 @@ describe('isolating a test run', () => {
     expect(existsSync(join(file, '..'))).toBe(false)
   })
 
+  test('sends queries to the throwaway file, not the database configured before it', async () => {
+    const { Database } = await import('bun:sqlite')
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { config } = await import('@stacksjs/config') as { config: { database: { connections: { sqlite: { database?: string } } } } }
+    const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, resolvedDatabaseConfig } = await import('@stacksjs/database')
+    const release = await acquireDbConfigLock()
+    await ensureDatabaseConfigLoaded()
+    const previous = resolvedDatabaseConfig()
+    const previousPath = config.database.connections.sqlite.database
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-isolation-dev-'))
+    const developmentFile = join(dir, 'stacks.sqlite')
+    let cleanup: (() => Promise<void>) | undefined
+    try {
+      // The database layer has loaded and copied this path, as it has by the
+      // time an app's tests/setup.ts imports anything from the framework.
+      config.database.connections.sqlite.database = developmentFile
+      initializeDbConfig(config as Parameters<typeof initializeDbConfig>[0])
+      process.env.DB_CONNECTION = 'sqlite'
+      cleanup = await isolateTestDatabase()
+      await db.unsafe('CREATE TABLE isolation_probe (id INTEGER PRIMARY KEY)').execute()
+
+      const tables = (file: string): string[] => {
+        const handle = new Database(file)
+        try { return (handle.query('SELECT name FROM sqlite_master WHERE type = \'table\'').all() as Array<{ name: string }>).map(row => row.name) }
+        finally { handle.close() }
+      }
+      expect(tables(process.env.STACKS_TEST_DATABASE_PATH!)).toContain('isolation_probe')
+      expect(existsSync(developmentFile) ? tables(developmentFile) : []).not.toContain('isolation_probe')
+    }
+    finally {
+      config.database.connections.sqlite.database = previousPath
+      initializeDbConfig({ database: { default: previous.driver, connections: previous.connections } })
+      await cleanup?.()
+      release()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('leaves a run that asked for its configured database alone', async () => {
     process.env.DB_CONNECTION = 'sqlite'
     process.env.DB_DATABASE_PATH = 'database/ci_test.sqlite'
