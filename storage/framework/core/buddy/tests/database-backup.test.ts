@@ -730,7 +730,9 @@ describe('an encrypted dump (stacksjs/stacks#3617)', () => {
 
   it('refuses to restore without its key, with another key, or once changed, before the tool starts', async () => {
     const destination = join(dir, name)
-    await writeDump(tool(`printf '%s' "${'x'.repeat(200_000)}"`), destination, undefined, { encrypt: key })
+    // Made by the shell: one 200 KB argument is past Linux's 128 KB limit on a
+    // single argv string, and the spawn failed with E2BIG there.
+    await writeDump(tool(`head -c 200000 /dev/zero | tr '\\0' x`), destination, undefined, { encrypt: key })
     const started = join(dir, 'tool-started')
     const restore = tool(`touch '${started}'; cat > /dev/null`)
 
