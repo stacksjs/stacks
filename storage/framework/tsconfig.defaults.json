@@ -231,6 +231,8 @@
       "@stacksjs/server": ["./core/server/src/index.ts"],
       "@stacksjs/server/*": ["./core/server/src/*.ts"],
       "@stacksjs/server/*.js": ["./core/server/src/*.ts"],
+      "@stacksjs/settings": ["./core/settings/src/index.ts"],
+      "@stacksjs/settings/*": ["./core/settings/src/*.ts"],
       "@stacksjs/shell": ["./core/shell/src/index.ts"],
       "@stacksjs/sites": ["./core/sites/src/index.ts"],
       "@stacksjs/sites/*": ["./core/sites/src/*.ts"],

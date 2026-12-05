@@ -219,6 +219,8 @@
       "@stacksjs/server": ["./server/src/index.ts"],
       "@stacksjs/server/*": ["./server/src/*.ts"],
       "@stacksjs/server/*.js": ["./server/src/*.ts"],
+      "@stacksjs/settings": ["./settings/src/index.ts"],
+      "@stacksjs/settings/*": ["./settings/src/*.ts"],
       "@stacksjs/shell": ["./shell/src/index.ts"],
       "@stacksjs/sites": ["./sites/src/index.ts"],
       "@stacksjs/sites/*": ["./sites/src/*.ts"],
