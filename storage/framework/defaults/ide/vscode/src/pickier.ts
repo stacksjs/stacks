@@ -42,8 +42,8 @@ export const PICKIER_COMMANDS = {
 /** The language ids of the files `buddy lint` covers (core/actions/src/lint/files.ts). */
 export const PICKIER_LANGUAGES = ['typescript', 'javascript', 'stx', 'json', 'jsonc', 'markdown', 'yaml'] as const
 
-/** Comment syntax for `pickier-disable-next-line`, where the language has line comments. */
-const LINE_COMMENT: Record<string, string> = { typescript: '//', javascript: '//', jsonc: '//' }
+/** Comment syntax for `pickier-disable-next-line`, where the language supports disable comments. */
+const LINE_COMMENT: Record<string, string> = { typescript: '//', javascript: '//', jsonc: '//', stx: '<!--' }
 
 /**
  * The Bun that runs pickier: the setting, then the project's pinned Bun
@@ -64,6 +64,8 @@ export function isPickierConfigPath(path: string): boolean {
 /** The comment that silences `ruleId` on the line below, indented to match it. */
 export function disableNextLineComment(lineText: string, ruleId: string, comment: string): string {
   const indent = lineText.match(/^\s*/)?.[0] ?? ''
+  if (comment === '<!--')
+    return `${indent}<!-- pickier-disable-next-line ${ruleId} -->\n`
   return `${indent}${comment} pickier-disable-next-line ${ruleId}\n`
 }
 

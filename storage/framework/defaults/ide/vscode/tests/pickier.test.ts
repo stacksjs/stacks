@@ -86,6 +86,7 @@ describe('helpers', () => {
 
   it('disables a rule for the next line at that line\'s indentation', () => {
     expect(disableNextLineComment('    let x = 1', 'prefer-const', '//')).toBe('    // pickier-disable-next-line prefer-const\n')
+    expect(disableNextLineComment('  <Card a="1" b="2" />', 'stx/max-attributes-per-line', '<!--')).toBe('  <!-- pickier-disable-next-line stx/max-attributes-per-line -->\n')
   })
 })
 
@@ -163,7 +164,7 @@ describe('diagnostics', () => {
 describe('fixing and formatting', () => {
   const FIXED = 'const x = 1\n'
 
-  it('offers fixes and formatting for STX without suggesting a JavaScript line comment', async () => {
+  it('offers fixes, formatting, and HTML disable comments for STX without suggesting a JavaScript line comment', async () => {
     const file = document(`${ROOT}/resources/views/index.stx`, '<div class="text-red-500 flex">Hello</div>\n', 'stx')
     const fixed = '<div class="flex text-red-500">Hello</div>\n'
     const { codeActionProviders, codeActionSelectors, formatters, formattingSelectors } = setup({
@@ -173,8 +174,9 @@ describe('fixing and formatting', () => {
     expect(formattingSelectors[0]).toContainEqual({ language: 'stx', scheme: 'file' })
     const diagnostic = { source: 'pickier', code: 'crosswind/class-order', range: { start: { line: 0, character: 5 } } }
     const actions = await codeActionProviders[0].provideCodeActions(file, undefined, { diagnostics: [diagnostic] })
-    expect(actions.map((action: any) => action.title)).toEqual(['Fix all pickier problems'])
+    expect(actions.map((action: any) => action.title)).toEqual(['Fix all pickier problems', 'Disable crosswind/class-order for this line'])
     expect(actions[0].edit.edits[0].text).toBe(fixed)
+    expect(actions[1].edit.edits[0].text).toBe('<!-- pickier-disable-next-line crosswind/class-order -->\n')
     expect((await formatters[0].provideDocumentFormattingEdits(file))[0].newText).toBe(fixed)
   })
 

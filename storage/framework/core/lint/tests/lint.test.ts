@@ -3,9 +3,18 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import codeStyleConfig from '../../../../../config/code-style'
 import { defaultConfig, formatCode } from '../src'
 
 describe('@stacksjs/lint', () => {
+  it('enforces STX component linting with one attribute per line in Stacks defaults', () => {
+    expect(codeStyleConfig.format?.extensions).toContain('stx')
+    expect(codeStyleConfig.pluginRules?.['stx/max-attributes-per-line']).toEqual(['warn', { singleline: 1, multiline: 1 }])
+    expect(codeStyleConfig.pluginRules?.['stx/element-newline']).toBe('warn')
+    expect(codeStyleConfig.pluginRules?.['stx/html-indent']).toBe('warn')
+    expect(codeStyleConfig.pluginRules?.['stx/require-for-key']).toBe('error')
+    expect(codeStyleConfig.pluginRules?.['stx/no-duplicate-attributes']).toBe('error')
+  })
   it('retains default and namespace type bindings through the public formatter', () => {
     const source = `import type Emitter from 'node:events'
 import type * as Events from 'node:events'

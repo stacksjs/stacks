@@ -71,6 +71,31 @@ const config: PickierOptions = {
     // user-typed sub-commands through to bun. Block it project-wide rather
     // than scattering per-file disables.
     'shell/no-eval': 'off',
+    // STX component & template rules — enforce clean multi-line formatting with
+    // one attribute/option per line on elements and components by default.
+    'stx/padding-line-between-blocks': 'warn',
+    'stx/element-newline': 'warn',
+    'stx/no-spaces-around-equal-signs-in-attribute': 'warn',
+    'stx/no-multi-spaces': 'warn',
+    'stx/attribute-quotes': 'warn',
+    'stx/max-attributes-per-line': ['warn', { singleline: 1, multiline: 1 }],
+    'stx/first-attribute-linebreak': 'warn',
+    'stx/html-closing-bracket-newline': 'warn',
+    'stx/html-closing-bracket-spacing': 'warn',
+    'stx/html-self-closing': 'warn',
+    'stx/mustache-interpolation-spacing': 'warn',
+    'stx/html-comment-content-spacing': 'warn',
+    'stx/html-indent': 'warn',
+    'stx/require-for-key': 'error',
+    'stx/no-duplicate-attributes': 'error',
+    'stx/no-use-if-with-for': 'warn',
+    'stx/no-empty-block': 'warn',
+    'stx/component-name-casing': 'warn',
+    'stx/no-lone-template': 'warn',
+    'stx/no-textarea-mustache': 'warn',
+    'stx/script-prefer-const': 'warn',
+    'stx/script-imports': 'error',
+    'stx/no-unused-script-imports': 'warn',
   },
 
   ignores: [
