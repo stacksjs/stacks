@@ -16,7 +16,22 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'product_id',
+      'productId',
+      'customer_id',
+      'customerId',
+      'order_id',
+      'orderId',
+      'rating',
+      'title',
+      'content',
+      'is_featured',
+      'isFeatured',
+      'purchase_date',
+      'purchaseDate',
+      'images',
+    ]))
     const model = await products.reviews.update(id, data)
     if (!model)
       return commerceNotFound('Review', id)

@@ -114,6 +114,7 @@ effect(() => {
     ref="dashboardModalDialog"
     :role="liveRole()"
     aria-modal="true"
+    tabindex="-1"
     :aria-label="liveAriaLabel() || liveTitle() || 'Dialog'"
     data-stx-if-transition="dashboard-modal"
     class="fixed inset-0 overflow-y-auto z-[55] m-0 p-0 h-dvh max-h-none max-w-none dashboard-modal-dialog dashboard-modal-layer"

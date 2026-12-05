@@ -483,7 +483,7 @@ function initializeIcons() {
         openWindow(section)
       }
       else if (type === 'link' && url) {
-        window.open(url, '_blank')
+        window.open(url, '_blank', 'noopener,noreferrer')
       }
     })
   })
@@ -825,11 +825,15 @@ function updateTaskbar() {
     const isActive = windowEl.classList.contains('active') || windowEl.classList.contains('restoring')
 
     const taskBtn = document.createElement('button')
+    taskBtn.type = 'button'
     taskBtn.className = `taskbar-task${isActive ? ' active' : ''}`
-    taskBtn.innerHTML = `
-      <div class="taskbar-task-icon">${icon}</div>
-      <div class="taskbar-task-label">${title}</div>
-    `
+    const iconEl = document.createElement('div')
+    iconEl.className = 'taskbar-task-icon'
+    iconEl.textContent = icon || ''
+    const labelEl = document.createElement('div')
+    labelEl.className = 'taskbar-task-label'
+    labelEl.textContent = title || ''
+    taskBtn.append(iconEl, labelEl)
 
     taskBtn.addEventListener('click', () => {
       if (windowEl.classList.contains('minimized')) {
@@ -1153,10 +1157,14 @@ function showFeature(section, featureId) {
     return
 
   const contentEl = document.getElementById(`${section}-feature-content`)
-  contentEl.innerHTML = `
-    <h3>${content.title}</h3>
-    <div class="code-display">${content.code}</div>
-  `
+  if (!contentEl)
+    return
+  const heading = document.createElement('h3')
+  heading.textContent = String(content.title ?? '')
+  const codeBlock = document.createElement('div')
+  codeBlock.className = 'code-display'
+  codeBlock.textContent = String(content.code ?? '')
+  contentEl.replaceChildren(heading, codeBlock)
 }
 
 // Start menu toggle
@@ -1346,13 +1354,13 @@ function shareVia(platform) {
 
   switch (platform) {
     case 'twitter':
-      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank')
+      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener,noreferrer')
       break
     case 'bluesky':
-      window.open(`https://bsky.app/intent/compose?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank')
+      window.open(`https://bsky.app/intent/compose?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener,noreferrer')
       break
     case 'linkedin':
-      window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, '_blank')
+      window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, '_blank', 'noopener,noreferrer')
       break
     case 'email':
       window.location.href = `mailto:?subject=${encodeURIComponent(text)}&body=${encodeURIComponent(url)}`
@@ -1445,7 +1453,7 @@ function openIconFromMenu() {
     openWindow(iconId)
   }
   else if (iconType === 'link' && iconUrl) {
-    window.open(iconUrl, '_blank')
+    window.open(iconUrl, '_blank', 'noopener,noreferrer')
   }
 }
 
@@ -1744,7 +1752,7 @@ function purchaseLicense() {
     // Fall back to sponsorship page
     const confirmed = confirm('This will open the Stacks.js sponsorship page in a new window. Continue?')
     if (confirmed) {
-      window.open('https://github.com/sponsors/chrisbbreuer', '_blank')
+      window.open('https://github.com/sponsors/chrisbbreuer', '_blank', 'noopener,noreferrer')
     }
   }
 }
@@ -2046,21 +2054,30 @@ function showTaskbarContextMenu(e: MouseEvent, windowId: string, windowEl: HTMLE
   const isMinimized = windowEl.classList.contains('minimized')
   const isMaximized = windowEl.classList.contains('maximized')
 
-  taskbarContextMenu.innerHTML = `
-    <button class="context-menu-item" onclick="taskbarContextRestore()">
-      <div class="context-menu-item-icon">🗗</div>
-      <div>${isMinimized ? 'Restore' : 'Minimize'}</div>
-    </button>
-    <button class="context-menu-item" onclick="taskbarContextMaximize()" ${isMinimized ? 'disabled' : ''}>
-      <div class="context-menu-item-icon">🗖</div>
-      <div>${isMaximized ? 'Restore Down' : 'Maximize'}</div>
-    </button>
-    <div style="height: 1px; background: #ccc; margin: 4px 0;"></div>
-    <button class="context-menu-item" onclick="taskbarContextClose()">
-      <div class="context-menu-item-icon">✕</div>
-      <div>Close</div>
-    </button>
-  `
+  const makeMenuItem = (iconText: string, labelText: string, onClick: () => void, disabled = false) => {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'context-menu-item'
+    item.disabled = disabled
+    const iconDiv = document.createElement('div')
+    iconDiv.className = 'context-menu-item-icon'
+    iconDiv.textContent = iconText
+    const textDiv = document.createElement('div')
+    textDiv.textContent = labelText
+    item.append(iconDiv, textDiv)
+    item.addEventListener('click', onClick)
+    return item
+  }
+  const divider = document.createElement('div')
+  divider.style.height = '1px'
+  divider.style.background = '#ccc'
+  divider.style.margin = '4px 0'
+  taskbarContextMenu.replaceChildren(
+    makeMenuItem('🗗', isMinimized ? 'Restore' : 'Minimize', () => taskbarContextRestore()),
+    makeMenuItem('🗖', isMaximized ? 'Restore Down' : 'Maximize', () => taskbarContextMaximize(), isMinimized),
+    divider,
+    makeMenuItem('✕', 'Close', () => taskbarContextClose()),
+  )
 
   document.body.appendChild(taskbarContextMenu)
 

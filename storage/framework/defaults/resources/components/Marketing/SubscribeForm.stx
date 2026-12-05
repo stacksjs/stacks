@@ -5,6 +5,7 @@
 // form post carries its source and return address.
 const props = defineProps()
 const initial = {
+  inputId: props.id || `subscribe-email-${Math.random().toString(36).slice(2, 9)}`,
   label: props.label || 'Subscribe',
   placeholder: props.placeholder || 'you@example.com',
   intro: props.intro || '',
@@ -97,6 +98,9 @@ const noticeText = derived(() => {
 const noticeClass = derived(() => !outcome() ? 'subscribe-form__notice--empty' : tonePositive() ? 'subscribe-form__notice--success' : 'subscribe-form__notice--error')
 const noticeIcon = derived(() => tonePositive() ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-alert-circle')
 const emailInput = useRef('emailInput')
+const customId = useReactiveProp<string>('id', '')
+const generatedEmailId = useId('subscribe-email')
+const emailInputId = derived(() => customId() || generatedEmailId)
 
 // Long enough to read as "working" rather than a flicker, short enough never
 // to be the slow part.
@@ -164,9 +168,9 @@ async function submit(): Promise<void> {
   <input type="hidden" name="list" value="{{ initial.list }}" :value="list()">
   <input type="hidden" name="return" value="{{ initial.returnTo }}" :value="returnTo()">
   <input class="subscribe-form__sr" type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" x-model="website">
-  <label class="subscribe-form__intro {{ initial.intro ? '' : 'subscribe-form__sr' }}" :class="intro() ? '' : 'subscribe-form__sr'" for="subscribe-email" :text="intro() || 'Email address'">{{ initial.intro || 'Email address' }}</label>
+  <label class="subscribe-form__intro {{ initial.intro ? '' : 'subscribe-form__sr' }}" :class="intro() ? '' : 'subscribe-form__sr'" for="{{ initial.inputId }}" :for="emailInputId()" :text="intro() || 'Email address'">{{ initial.intro || 'Email address' }}</label>
   <div class="subscribe-form__row">
-    <input id="subscribe-email" ref="emailInput" class="subscribe-form__field" type="email" name="email" placeholder="{{ initial.placeholder }}" :placeholder="placeholder()" autocomplete="email" required x-model.trim="email">
+    <input id="{{ initial.inputId }}" :id="emailInputId()" ref="emailInput" class="subscribe-form__field" type="email" name="email" placeholder="{{ initial.placeholder }}" :placeholder="placeholder()" autocomplete="email" required x-model.trim="email">
     <button type="submit" class="subscribe-form__button {{ initial.buttonClass }}" :class="(tone() === 'outline' ? 'subscribe-form__button--outline ' : '') + buttonClass()" :disabled="sending()">
       <span class="subscribe-form__spinner" aria-hidden="true"></span>
       <span :text="label()">{{ initial.label }}</span>

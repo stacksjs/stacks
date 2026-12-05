@@ -1,6 +1,8 @@
 @import('../UI/Button', '../UI/Table', '../UI/Select')
 
 <script client>
+import { dashboardApi } from '../../../../functions/dashboard-api'
+
 interface QuarantinedItem {
   id: string
   originalDisk: string
@@ -89,11 +91,11 @@ async function loadQuarantine(): Promise<void> {
     if (verdictFilter() !== 'all') params.set('verdict', verdictFilter())
     if (searchQuery().trim()) params.set('search', searchQuery().trim())
     const qs = params.toString()
-    const res = await fetch(`/api/dashboard/security/quarantine${qs ? `?${qs}` : ''}`)
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const data = await res.json() as { items?: QuarantinedItem[], retentionDays?: number }
-    items.set(Array.isArray(data.items) ? data.items : [])
-    if (typeof data.retentionDays === 'number') retentionDays.set(data.retentionDays)
+    const data = await dashboardApi<{ items?: QuarantinedItem[], retentionDays?: number }>(
+      `/api/dashboard/security/quarantine${qs ? `?${qs}` : ''}`,
+    )
+    items.set(Array.isArray(data?.items) ? data.items : [])
+    if (typeof data?.retentionDays === 'number') retentionDays.set(data.retentionDays)
   }
   catch (err) {
     errorMessage.set(err instanceof Error ? err.message : 'Unable to load quarantined files.')
@@ -108,17 +110,14 @@ async function restoreItem(id: string, force = false): Promise<void> {
   errorMessage.set('')
   noticeMessage.set('')
   try {
-    const res = await fetch(`/api/dashboard/security/quarantine/${encodeURIComponent(id)}/restore`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ force }),
-    })
-    const payload = await res.json() as { error?: string, path?: string }
-    if (!res.ok) {
-      errorMessage.set(payload.error || 'Restore refused.')
-      return
-    }
-    noticeMessage.set(`Restored ${payload.path || id}.`)
+    const payload = await dashboardApi<{ error?: string, path?: string }>(
+      `/api/dashboard/security/quarantine/${encodeURIComponent(id)}/restore`,
+      {
+        method: 'POST',
+        body: { force },
+      },
+    )
+    noticeMessage.set(`Restored ${payload?.path || id}.`)
     await loadQuarantine()
   }
   catch (err) {
@@ -134,14 +133,10 @@ async function deleteItem(id: string): Promise<void> {
   errorMessage.set('')
   noticeMessage.set('')
   try {
-    const res = await fetch(`/api/dashboard/security/quarantine/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    })
-    if (!res.ok) {
-      const payload = await res.json() as { error?: string }
-      errorMessage.set(payload.error || 'Delete failed.')
-      return
-    }
+    await dashboardApi(
+      `/api/dashboard/security/quarantine/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    )
     noticeMessage.set(`Deleted quarantined file ${id}.`)
     await loadQuarantine()
   }

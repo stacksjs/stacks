@@ -101,18 +101,20 @@ const formError = requestContext.formError()
 
           <form action="/api/checkout/contact" method="POST" class="mt-8 space-y-5">
             <div>
-              <label class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Email</label>
+              <label for="checkout-email" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Email</label>
               <input
+                id="checkout-email"
                 type="email"
                 name="email"
                 required
                 autocomplete="email"
                 value="{{ emailValue }}"
                 aria-invalid="{{ emailError ? 'true' : 'false' }}"
+                {{ emailError ? 'aria-describedby="checkout-email-error"' : '' }}
                 class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
               >
               @if (emailError)
-                <p role="alert" class="mt-2 text-red-700 text-sm">{{ emailError }}</p>
+                <p id="checkout-email-error" role="alert" class="mt-2 text-red-700 text-sm">{{ emailError }}</p>
               @endif
             </div>
             <div class="flex gap-4 items-center justify-between">

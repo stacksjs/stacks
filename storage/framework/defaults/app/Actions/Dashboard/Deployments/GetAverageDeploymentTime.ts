@@ -1,7 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Deployment } from '@stacksjs/orm'
+import { db } from '@stacksjs/database/runtime'
 import { dashboardOperationalError } from '../dashboard-response'
-import { averageRecordedDuration } from './deployment-input'
 
 export default new Action({
   name: 'GetAverageDeploymentTime',
@@ -11,8 +10,16 @@ export default new Action({
 
   async handle() {
     try {
-      const deployments = await Deployment.all()
-      return { average_seconds: averageRecordedDuration(deployments) }
+      const row = await db
+        .selectFrom('deployments')
+        .select(db.fn.avg('duration').as('avg_duration'))
+        .whereNotNull('duration')
+        .where('duration', '>=', 0)
+        .executeTakeFirst() as { avg_duration?: number | string | null } | undefined
+
+      const avg = row?.avg_duration
+      const numeric = avg !== null && avg !== undefined && avg !== '' ? Number(avg) : Number.NaN
+      return { average_seconds: Number.isFinite(numeric) && numeric >= 0 ? numeric : null }
     }
     catch (error) {
       return dashboardOperationalError(error, 'Average deployment time could not be loaded.', 'GetAverageDeploymentTime')

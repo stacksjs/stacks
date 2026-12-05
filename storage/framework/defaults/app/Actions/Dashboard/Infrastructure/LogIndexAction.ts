@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import type { DashboardLogQuery, DashboardLogRange } from './log-provider'
 import { Action } from '@stacksjs/actions/runtime'
 import { dashboardRequestValue } from '../dashboard-request'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { DASHBOARD_LOG_TYPES } from './log-dashboard'
 import { DASHBOARD_LOG_RANGES, readDashboardLogs } from './log-provider'
 
@@ -37,6 +37,10 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     try {
       return await readDashboardLogs(logQuery(request))
     }

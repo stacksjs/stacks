@@ -1,11 +1,18 @@
-<button
-    class="btn"
-    data-toggle-dark
-  >
-    <div class="i-hugeicons-outline-sun dark:i-hugeicons-outline-moon"></div>
-  </button>
 <script client>
-document.querySelector('[data-toggle-dark]')?.addEventListener('click', function() {
-  document.documentElement.classList.toggle('dark')
-})
+const isDark = useDark()
+
+function toggleDark(): void {
+  isDark.set(!isDark())
+}
 </script>
+
+<button
+  type="button"
+  class="btn"
+  data-toggle-dark
+  :aria-pressed="isDark() ? 'true' : 'false'"
+  aria-label="Toggle dark mode"
+  @click="toggleDark"
+>
+  <div class="i-hugeicons-outline-sun dark:i-hugeicons-outline-moon" aria-hidden="true"></div>
+</button>

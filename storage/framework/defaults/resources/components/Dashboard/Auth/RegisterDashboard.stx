@@ -21,8 +21,10 @@ function safeRedirect(): string {
 }
 
 async function handleRegister(credentials: RegisterCredentials): Promise<void> {
+  if (isLoading()) return
   isLoading.set(true)
   error.set('')
+  let handedOff = false
 
   try {
     const result = await register(credentials)
@@ -32,13 +34,14 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
       return
     }
 
-    navigate(safeRedirect())
+    navigate(safeRedirect(), { replace: true, reload: true })
+    handedOff = true
   }
   catch (err) {
     error.set(err instanceof Error ? err.message : 'An error occurred during registration')
   }
   finally {
-    isLoading.set(false)
+    if (!handedOff) isLoading.set(false)
   }
 }
 </script>

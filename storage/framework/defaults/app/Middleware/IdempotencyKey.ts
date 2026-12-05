@@ -107,7 +107,47 @@ export function resetIdempotencyStore(): void {
   defaultStore = new MemoryIdempotencyStore()
 }
 
-async function computeRequestFingerprint(request: Request): Promise<string> {
+async function resolvePrincipalScope(request: Request): Promise<string> {
+  const req = request as unknown as {
+    _user?: { id?: string | number } | null
+    user?: { id?: string | number } | (() => Promise<{ id?: string | number } | null | undefined> | { id?: string | number } | null | undefined)
+  }
+
+  let userId = req._user?.id
+  if (userId === undefined && req.user) {
+    if (typeof req.user === 'function') {
+      try {
+        const resolved = await req.user()
+        userId = resolved?.id
+      }
+      catch {
+        userId = undefined
+      }
+    }
+    else if (typeof req.user === 'object') {
+      userId = req.user.id
+    }
+  }
+
+  if (userId !== undefined && userId !== null && String(userId).length > 0)
+    return `user:${String(userId)}`
+
+  const authHeader = request.headers.get('authorization')
+  if (authHeader) {
+    const digest = createHash('sha256').update(authHeader).digest('hex').slice(0, 32)
+    return `auth:${digest}`
+  }
+
+  const cookieHeader = request.headers.get('cookie')
+  if (cookieHeader) {
+    const digest = createHash('sha256').update(cookieHeader).digest('hex').slice(0, 32)
+    return `cookie:${digest}`
+  }
+
+  return 'anon'
+}
+
+async function computeRequestFingerprint(request: Request, principalScope: string): Promise<string> {
   const url = new URL(request.url)
   let bodyText = ''
   if (request.method !== 'GET' && request.method !== 'HEAD' && request.body !== null) {
@@ -118,14 +158,18 @@ async function computeRequestFingerprint(request: Request): Promise<string> {
       bodyText = ''
     }
   }
-  const authScope = request.headers.get('authorization') ?? ''
   return createHash('sha256')
-    .update(`${request.method.toUpperCase()}:${url.pathname}${url.search}:${authScope}:${bodyText}`)
+    .update(`${principalScope}:${request.method.toUpperCase()}:${url.pathname}${url.search}:${bodyText}`)
     .digest('hex')
 }
 
 function replayStoredResponse(stored: StoredIdempotentResponse, idempotencyKey: string): Response {
-  const headers = new Headers(stored.headers)
+  const headers = new Headers()
+  for (const [name, value] of stored.headers) {
+    if (name.toLowerCase() === 'set-cookie')
+      continue
+    headers.append(name, value)
+  }
   headers.set('Idempotency-Key', idempotencyKey)
   headers.set('Idempotency-Replayed', 'true')
   return new Response(stored.body, {
@@ -178,8 +222,9 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
     }
 
     const store = options.store ?? defaultStore
-    const fingerprint = await computeRequestFingerprint(request)
-    const storageKey = `${method}:${new URL(request.url).pathname}:${key}`
+    const principalScope = await resolvePrincipalScope(request)
+    const fingerprint = await computeRequestFingerprint(request, principalScope)
+    const storageKey = `${principalScope}:${method}:${new URL(request.url).pathname}:${key}`
     const existing = await store.get(storageKey)
 
     if (existing) {
@@ -216,6 +261,8 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
       const bodyText = await cloned.text()
       const headersArray: Array<[string, string]> = []
       response.headers.forEach((value, name) => {
+        if (name.toLowerCase() === 'set-cookie')
+          return
         headersArray.push([name, value])
       })
 
@@ -295,8 +342,9 @@ export default new Middleware({
     if (!key || key.length > MAX_KEY_LENGTH)
       throw new HttpError(400, `Invalid Idempotency-Key header: must be 1-${MAX_KEY_LENGTH} non-empty characters.`)
 
-    const fingerprint = await computeRequestFingerprint(request as unknown as Request)
-    const storageKey = `${method}:${new URL(request.url).pathname}:${key}`
+    const principalScope = await resolvePrincipalScope(request as unknown as Request)
+    const fingerprint = await computeRequestFingerprint(request as unknown as Request, principalScope)
+    const storageKey = `${principalScope}:${method}:${new URL(request.url).pathname}:${key}`
     const existing = await defaultStore.get(storageKey)
 
     if (existing) {

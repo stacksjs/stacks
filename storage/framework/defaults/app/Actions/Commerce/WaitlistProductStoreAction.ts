@@ -11,7 +11,27 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'product_id',
+      'productId',
+      'customer_id',
+      'customerId',
+      'name',
+      'email',
+      'phone',
+      'quantity',
+      'notification_preference',
+      'notificationPreference',
+      'source',
+      'notes',
+      'status',
+      'notified_at',
+      'notifiedAt',
+      'purchased_at',
+      'purchasedAt',
+      'cancelled_at',
+      'cancelledAt',
+    ]))
     const model = await waitlists.products.store(data)
 
     return response.json(model)

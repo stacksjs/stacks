@@ -49,6 +49,9 @@ const sizeClasses: Record<InputSize, string> = {
 }
 
 const inputId = derived(() => liveId() || generatedId)
+const errorId = derived(() => `${inputId()}-error`)
+const hintId = derived(() => `${inputId()}-hint`)
+const describedBy = derived(() => liveError() ? errorId() : (liveHint() ? hintId() : null))
 const inputClass = derived(() => [
   'block w-full',
   'bg-white dark:bg-white/10',
@@ -122,6 +125,7 @@ function handleKeydown(event: KeyboardEvent): void {
       :placeholder="livePlaceholder()"
       :aria-label="liveAriaLabel() || liveLabel() || null"
       :aria-invalid="liveError() ? 'true' : null"
+      :aria-describedby="describedBy()"
       :autocomplete="liveAutocomplete() || null"
       :name="liveName() || null"
       :min="bound(liveMin())"
@@ -146,6 +150,6 @@ function handleKeydown(event: KeyboardEvent): void {
     >
   </div>
 
-  <p :if="liveError()" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
-  <p :if="!liveError() && liveHint()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
+  <p :if="liveError()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
+  <p :if="!liveError() && liveHint()" :id="hintId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
 </div>

@@ -5,11 +5,18 @@ const emit = defineEmits(['submit', 'restart'])
 const isLoading = useReactiveProp<boolean>('isLoading', false)
 const error = useReactiveProp<string>('error', '')
 const code = state('')
-const codeError = derived(() => code() && !/^\d{6}$/.test(code()) ? 'Enter the 6-digit code from your authenticator app' : '')
+function isValidTwoFactorInput(value: string): boolean {
+  const trimmed = value.trim()
+  return trimmed.length >= 6 && trimmed.length <= 64
+}
+const codeError = derived(() => code() && !isValidTwoFactorInput(code()) ? 'Enter a 6-digit authenticator code or a recovery code' : '')
 
 function submit(): void {
-  if (isLoading() || !/^\d{6}$/.test(code()))
+  const trimmed = code().trim()
+  if (isLoading() || !isValidTwoFactorInput(trimmed))
     return
+  if (trimmed !== code())
+    code.set(trimmed)
   emit('submit', code())
 }
 </script>
@@ -21,7 +28,7 @@ function submit(): void {
         <span class="h-7 w-7 text-white i-hugeicons-shield-key"></span>
       </div>
       <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">Two-factor authentication</h1>
-      <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Enter the code from your authenticator app.</p>
+      <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Enter a 6-digit code from your authenticator app or a recovery code.</p>
     </div>
 
     <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
@@ -33,8 +40,8 @@ function submit(): void {
         <Input
           type="text"
           name="code"
-          label="Authentication code"
-          placeholder="123456"
+          label="Authentication or recovery code"
+          placeholder="123456 or recovery code"
           autocomplete="one-time-code"
           v-model:value="code"
           :error="codeError()"
@@ -49,7 +56,7 @@ function submit(): void {
             size="lg"
             fullWidth
             :loading="isLoading()"
-            :disabled="isLoading() || !/^\d{6}$/.test(code())"
+            :disabled="isLoading() || !isValidTwoFactorInput(code())"
           >
             <span :if="isLoading()">Verifying…</span>
             <span :if="!isLoading()">Verify and sign in</span>

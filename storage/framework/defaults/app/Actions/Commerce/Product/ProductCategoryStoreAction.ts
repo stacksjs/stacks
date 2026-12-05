@@ -11,7 +11,19 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'name',
+      'description',
+      'slug',
+      'image_url',
+      'imageUrl',
+      'is_active',
+      'isActive',
+      'parent_category_id',
+      'parentCategoryId',
+      'display_order',
+      'displayOrder',
+    ]))
     const model = await products.categories.store(data)
 
     return response.json(model)

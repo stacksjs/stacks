@@ -11,7 +11,18 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'print_device_id',
+      'printDeviceId',
+      'printer',
+      'document',
+      'timestamp',
+      'status',
+      'size',
+      'pages',
+      'duration',
+      'metadata',
+    ]))
     const model = await receipts.store(data)
 
     return response.json(model)

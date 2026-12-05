@@ -11,7 +11,32 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'customer_id',
+      'customerId',
+      'name',
+      'email',
+      'phone',
+      'party_size',
+      'partySize',
+      'check_in_time',
+      'checkInTime',
+      'table_preference',
+      'tablePreference',
+      'status',
+      'quoted_wait_time',
+      'quotedWaitTime',
+      'actual_wait_time',
+      'actualWaitTime',
+      'queue_position',
+      'queuePosition',
+      'seated_at',
+      'seatedAt',
+      'no_show_at',
+      'noShowAt',
+      'cancelled_at',
+      'cancelledAt',
+    ]))
     const model = await waitlists.restaurant.store(data)
 
     return response.json(model)

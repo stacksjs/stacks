@@ -16,7 +16,18 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'print_device_id',
+      'printDeviceId',
+      'printer',
+      'document',
+      'timestamp',
+      'status',
+      'size',
+      'pages',
+      'duration',
+      'metadata',
+    ]))
     const result = await receipts.update(id, data)
     if (!result)
       return commerceNotFound('Receipt', id)

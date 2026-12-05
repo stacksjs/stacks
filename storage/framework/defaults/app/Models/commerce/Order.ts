@@ -30,6 +30,7 @@ export default defineModel({
     useApi: {
       uri: 'orders',
       middleware: ['auth'],
+      routes: ['index', 'show'],
     },
 
     observe: true,
@@ -172,7 +173,8 @@ export default defineModel({
     trackingToken: {
       order: 13,
       unique: true,
-      fillable: true,
+      hidden: true,
+      guarded: true,
       validation: { rule: schema.string().max(64) },
       factory: faker => faker.string.alphanumeric({ length: 32 }),
     },

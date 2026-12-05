@@ -17,7 +17,16 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'product_id',
+      'productId',
+      'name',
+      'abbreviation',
+      'type',
+      'description',
+      'is_default',
+      'isDefault',
+    ]))
     const model = await products.units.update(id, data)
     if (!model)
       return commerceNotFound('Product unit', id)

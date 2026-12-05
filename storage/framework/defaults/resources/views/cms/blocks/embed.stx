@@ -5,7 +5,7 @@
       src="{{ props.src }}"
       title="{{ props.title }}"
       class="absolute inset-0 h-full w-full"
-      sandbox="allow-scripts allow-same-origin allow-presentation"
+      sandbox="allow-scripts allow-presentation"
       referrerpolicy="no-referrer"
       loading="lazy"
       allowfullscreen

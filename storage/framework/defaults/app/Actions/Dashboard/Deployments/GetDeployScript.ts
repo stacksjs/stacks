@@ -1,8 +1,9 @@
+import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 
 export default new Action({
   name: 'GetDeployScript',
@@ -10,7 +11,11 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle() {
+  async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const filePath = join(process.cwd(), 'cloud', 'deploy-script.ts')
     try {
       return {

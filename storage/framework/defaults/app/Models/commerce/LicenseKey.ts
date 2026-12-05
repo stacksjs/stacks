@@ -39,6 +39,7 @@ export default defineModel({
     useApi: {
       uri: 'license-keys',
       middleware: ['auth'],
+      routes: ['index', 'show'],
     },
 
     observe: true,

@@ -82,7 +82,8 @@ export default new Middleware({
   priority: 6,
 
   handle(request) {
-    const param = request._middlewareParams?.['convert.empty.strings']
+    const param = request._middlewareParams?.['convert.empty.strings.to.null']
+      ?? request._middlewareParams?.['convert.empty.strings']
     const except = [...resolveExceptSet(undefined, param)]
     applyConvertEmptyStringsToNull(request as unknown as Record<string, unknown>, { except })
   },

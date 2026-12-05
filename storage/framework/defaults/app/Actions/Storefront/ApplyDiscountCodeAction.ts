@@ -45,9 +45,21 @@ export default new Action({
       return refuse(DISCOUNT_CODE_MESSAGES['not-found'], { field: 'code' })
 
     const items = await (db as any).selectFrom('cart_items').where('cart_id', '=', cart.id).selectAll().execute()
+    const uniqueSkus = [...new Set(items.map((item: any) => String(item.product_sku ?? '')).filter(Boolean))]
+    const productRows = uniqueSkus.length > 0
+      ? await (db as any)
+          .selectFrom('products')
+          .where('slug', 'in', uniqueSkus)
+          .selectAll()
+          .execute()
+      : []
+    const productsBySlug = new Map<string, any>()
+    for (const row of productRows)
+      productsBySlug.set(String(row.slug), row)
+
     const lines: StorefrontLine[] = []
     for (const item of items) {
-      const product = await (db as any).selectFrom('products').where('slug', '=', item.product_sku).selectAll().executeTakeFirst()
+      const product = productsBySlug.get(String(item.product_sku ?? ''))
       if (!product)
         continue
       lines.push({

@@ -111,7 +111,7 @@ try {
   assert.equal((await one('carts', 'id', added.cart_id)).status, 'converted', `${dialect}: the cart is closed`)
   assert(!jar.has('stacks_cart'), `${dialect}: placing the order clears the cart cookie`)
 
-  await run(SubmitReview, { order_id: order.id, product_slug: 'trail-runner', rating: 5, title: 'Light and quick', content: 'Ran a half marathon in them the first week.', email: 'ada@example.test' })
+  await run(SubmitReview, { order_id: order.id, key: placed.key, product_slug: 'trail-runner', rating: 5, title: 'Light and quick', content: 'Ran a half marathon in them the first week.', email: 'ada@example.test' })
   const review = await one('reviews', 'order_id', order.id)
   assert.equal(Number(review.rating), 5, `${dialect}: the review`)
   assert.equal(Boolean(review.is_verified_purchase), true, `${dialect}: a verified purchase`)

@@ -16,6 +16,7 @@
 
   const host = useRef<HTMLElement>('host')
   const definition = state<PublicFormDefinition | null>(null)
+  const loadError = state('')
   const values = state<Record<string, string | number | boolean>>({})
   const errors = state<FormErrors>({})
   const sending = state(false)
@@ -28,16 +29,39 @@
   // rather than only the storage path the server answered with.
   const attached = reactive<Record<string, string>>({})
 
+  function fieldInputId(name: string): string {
+    const uuid = host()?.dataset.formUuid || 'form'
+    return `cms-form-${uuid}-${name}`
+  }
+
+  function fieldErrorId(name: string): string {
+    return `${fieldInputId(name)}-error`
+  }
+
   onMount(() => {
     if (!host() || definition())
       return
     const uuid = host()?.dataset.formUuid
-    if (!uuid)
+    if (!uuid) {
+      loadError.set('This form could not be loaded.')
       return
-    fetch(`/api/forms/${uuid}`, { credentials: 'same-origin' })
-      .then(reply => reply.ok ? reply.json() : null)
-      .then((body) => { if (body) definition.set(body) })
-      .catch(() => {})
+    }
+    loadError.set('')
+    fetch(`/api/forms/${encodeURIComponent(uuid)}`, { credentials: 'same-origin' })
+      .then((reply) => {
+        if (!reply.ok)
+          throw new Error(`HTTP ${reply.status}`)
+        return reply.json()
+      })
+      .then((body) => {
+        if (body)
+          definition.set(body)
+        else
+          loadError.set('This form is currently unavailable.')
+      })
+      .catch(() => {
+        loadError.set('Unable to load this form. Please refresh and try again.')
+      })
   })
 
   function setFieldValue(name: string, value: string | number | boolean): void {
@@ -223,39 +247,39 @@
     <div :if="done()" class="px-5 py-4 text-[15px] text-green-900 bg-green-50 border border-green-200 rounded-lg">{{ done() }}</div>
     <form :else-if="definition()" @submit="submit" novalidate>
       <h2 class="font-semibold text-2xl tracking-tight">{{ definition()?.name }}</h2>
-      <p :if="errors()._form" class="mt-3 px-4 py-3 text-[14px] text-red-800 bg-red-50 border border-red-200 rounded-lg">{{ errors()._form }}</p>
+      <p :if="errors()._form" role="alert" class="mt-3 px-4 py-3 text-[14px] text-red-800 bg-red-50 border border-red-200 rounded-lg">{{ errors()._form }}</p>
 
       <div class="grid gap-5 grid-cols-1 sm:grid-cols-2 mt-6">
         <template :for="field in definition()?.fields ?? []">
           <div :if="fieldVisible(field)" :class="field.width === 'half' ? '' : 'sm:col-span-2'">
             <h3 :if="field.type === 'section_break'" class="mt-2 pt-4 font-medium text-lg border-gray-200 border-t">{{ field.label }}</h3>
             <template :else>
-              <label class="block font-medium text-[14px] text-gray-800">{{ field.label }}<span :if="field.required" aria-hidden="true" class="text-red-500"> *</span></label>
-              <textarea :if="field.type === 'textarea'" rows="4" :required="field.required" :placeholder="field.options.placeholder ?? ''" @input="setFieldValue(field.name, $event.target.value)" class="mt-1.5 px-3.5 py-2.5 w-full text-[15px] border border-gray-300 rounded-lg"></textarea>
-              <select :else-if="field.type === 'select'" :required="field.required" @change="setFieldValue(field.name, $event.target.value)" class="mt-1.5 px-3.5 py-2.5 w-full text-[15px] bg-white border border-gray-300 rounded-lg">
+              <label :for="fieldInputId(field.name)" class="block font-medium text-[14px] text-gray-800">{{ field.label }}<span :if="field.required" aria-hidden="true" class="text-red-500"> *</span></label>
+              <textarea :if="field.type === 'textarea'" :id="fieldInputId(field.name)" rows="4" :required="field.required" :aria-invalid="errors()[field.name] ? 'true' : null" :aria-describedby="errors()[field.name] ? fieldErrorId(field.name) : null" :placeholder="field.options.placeholder ?? ''" @input="setFieldValue(field.name, $event.target.value)" class="mt-1.5 px-3.5 py-2.5 w-full text-[15px] border border-gray-300 rounded-lg"></textarea>
+              <select :else-if="field.type === 'select'" :id="fieldInputId(field.name)" :required="field.required" :aria-invalid="errors()[field.name] ? 'true' : null" :aria-describedby="errors()[field.name] ? fieldErrorId(field.name) : null" @change="setFieldValue(field.name, $event.target.value)" class="mt-1.5 px-3.5 py-2.5 w-full text-[15px] bg-white border border-gray-300 rounded-lg">
                 <option value="">Choose...</option>
                 <option :for="choice in field.options.choices ?? []" :value="choice.value">{{ choice.label }}</option>
               </select>
-              <div :else-if="field.type === 'radio'" class="mt-2 space-y-2">
+              <div :else-if="field.type === 'radio'" :id="fieldInputId(field.name)" role="radiogroup" :aria-invalid="errors()[field.name] ? 'true' : null" class="mt-2 space-y-2">
                 <label :for="choice in field.options.choices ?? []" class="flex gap-2.5 items-center text-[15px]">
                   <input type="radio" :name="field.name" :value="choice.value" @change="setFieldValue(field.name, $event.target.value)" class="h-4 w-4">
                   {{ choice.label }}
                 </label>
               </div>
               <label :else-if="field.type === 'checkbox'" class="flex gap-2.5 items-center mt-2 text-[15px]">
-                <input type="checkbox" @change="setFieldValue(field.name, $event.target.checked)" class="h-4 w-4 rounded">
+                <input :id="fieldInputId(field.name)" type="checkbox" :aria-invalid="errors()[field.name] ? 'true' : null" @change="setFieldValue(field.name, $event.target.checked)" class="h-4 w-4 rounded">
                 {{ field.options.placeholder ?? 'Yes' }}
               </label>
               {{-- A file field used to fall through to the text input below, so
                    a person typed prose into what should have been a picker and
                    the submission could never satisfy it. --}}
               <div :else-if="field.type === 'file'" class="mt-1.5">
-                <input type="file" :required="field.required && !values()[field.name]" :disabled="uploading[field.name]" :accept="acceptAttr(field)" @change="uploadFile(field, $event)" class="block file:mr-3 file:px-3.5 file:py-2 w-full text-[15px] file:font-medium file:text-[14px] file:bg-gray-100 file:border-0 file:rounded-lg">
+                <input :id="fieldInputId(field.name)" type="file" :required="field.required && !values()[field.name]" :disabled="uploading[field.name]" :accept="acceptAttr(field)" :aria-invalid="errors()[field.name] ? 'true' : null" :aria-describedby="errors()[field.name] ? fieldErrorId(field.name) : null" @change="uploadFile(field, $event)" class="block file:mr-3 file:px-3.5 file:py-2 w-full text-[15px] file:font-medium file:text-[14px] file:bg-gray-100 file:border-0 file:rounded-lg">
                 <p :if="uploading[field.name]" class="mt-1.5 text-[13px] text-gray-500">Uploading...</p>
                 <p :else-if="attached[field.name]" class="mt-1.5 text-[13px] text-green-700">Attached {{ attached[field.name] }}</p>
               </div>
-              <input :else :type="field.type === 'email' ? 'email' : (field.type === 'phone' ? 'tel' : (field.type === 'date' ? 'date' : (field.type === 'currency' ? 'number' : 'text')))" :required="field.required" :placeholder="field.options.placeholder ?? ''" :step="field.type === 'currency' ? moneyInputStep(formCurrency()) : null" @input="setInput(field, $event.target.value)" class="mt-1.5 px-3.5 py-2.5 w-full text-[15px] border border-gray-300 rounded-lg">
-              <p :if="errors()[field.name]" class="mt-1.5 text-[13px] text-red-600">{{ errors()[field.name] }}</p>
+              <input :else :id="fieldInputId(field.name)" :type="field.type === 'email' ? 'email' : (field.type === 'phone' ? 'tel' : (field.type === 'date' ? 'date' : (field.type === 'currency' ? 'number' : 'text')))" :required="field.required" :aria-invalid="errors()[field.name] ? 'true' : null" :aria-describedby="errors()[field.name] ? fieldErrorId(field.name) : null" :placeholder="field.options.placeholder ?? ''" :step="field.type === 'currency' ? moneyInputStep(formCurrency()) : null" @input="setInput(field, $event.target.value)" class="mt-1.5 px-3.5 py-2.5 w-full text-[15px] border border-gray-300 rounded-lg">
+              <p :if="errors()[field.name]" :id="fieldErrorId(field.name)" role="alert" class="mt-1.5 text-[13px] text-red-600">{{ errors()[field.name] }}</p>
             </template>
           </div>
         </template>
@@ -267,6 +291,7 @@
         {{ sending() ? 'Sending...' : (definition()?.submitLabel ?? 'Submit') }}
       </button>
     </form>
+    <p :else-if="loadError()" role="alert" class="px-4 py-3 text-[14px] text-red-800 bg-red-50 border border-red-200 rounded-lg">{{ loadError() }}</p>
     <p :else class="text-[15px] text-gray-500">Loading form...</p>
   </div>
 </div>

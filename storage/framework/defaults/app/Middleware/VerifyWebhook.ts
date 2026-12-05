@@ -1,7 +1,7 @@
-import type { InboundWebhookMiddlewareOptions, WebhookProvider } from '@stacksjs/security'
+import type { InboundWebhookMiddleware, InboundWebhookMiddlewareOptions, WebhookIdempotencyStore, WebhookProvider } from '@stacksjs/security'
 import { config } from '@stacksjs/config'
 import { Middleware } from '@stacksjs/router'
-import { createInboundWebhookMiddleware } from '@stacksjs/security'
+import { createInboundWebhookMiddleware, MemoryWebhookIdempotencyStore } from '@stacksjs/security'
 
 const VALID_PROVIDERS: ReadonlySet<string> = new Set([
   'stripe',
@@ -60,6 +60,48 @@ function resolveWebhookConfig(param?: string): InboundWebhookMiddlewareOptions {
   }
 }
 
+const MAX_CACHED_MIDDLEWARES = 256
+const sharedIdempotencyStores = new Map<string, WebhookIdempotencyStore>()
+const cachedMiddlewares = new Map<string, InboundWebhookMiddleware>()
+
+function getOrCreateWebhookMiddleware(param?: string): InboundWebhookMiddleware {
+  const normalized = (param ?? '').trim()
+  const existing = cachedMiddlewares.get(normalized)
+  if (existing)
+    return existing
+
+  const options = resolveWebhookConfig(normalized)
+  const storeKey = `${options.provider}:${normalized}`
+  let store = sharedIdempotencyStores.get(storeKey)
+  if (!store) {
+    if (sharedIdempotencyStores.size >= MAX_CACHED_MIDDLEWARES) {
+      const oldest = sharedIdempotencyStores.keys().next().value
+      if (oldest !== undefined)
+        sharedIdempotencyStores.delete(oldest)
+    }
+    store = new MemoryWebhookIdempotencyStore()
+    sharedIdempotencyStores.set(storeKey, store)
+  }
+
+  const middleware = createInboundWebhookMiddleware({
+    ...options,
+    idempotencyStore: store,
+  })
+  if (cachedMiddlewares.size >= MAX_CACHED_MIDDLEWARES) {
+    const oldest = cachedMiddlewares.keys().next().value
+    if (oldest !== undefined)
+      cachedMiddlewares.delete(oldest)
+  }
+  cachedMiddlewares.set(normalized, middleware)
+  return middleware
+}
+
+/** Reset cached webhook verification middleware and replay stores (for tests). */
+export function resetVerifyWebhookCache(): void {
+  cachedMiddlewares.clear()
+  sharedIdempotencyStores.clear()
+}
+
 /**
  * Standard `(request, next) => Response` inbound webhook verification &
  * replay-deduplication middleware wrapping `@stacksjs/security`'s
@@ -84,8 +126,7 @@ export default new Middleware({
 
   async handle(request) {
     const param = request._middlewareParams?.webhook
-    const options = resolveWebhookConfig(param)
-    const verify = createInboundWebhookMiddleware(options)
+    const verify = getOrCreateWebhookMiddleware(param)
 
     let passed = false
     const result = await verify(request as unknown as Parameters<typeof verify>[0], () => {

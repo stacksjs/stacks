@@ -18,7 +18,27 @@ export default new Action({
     // The dashboard sends camelCase (`imageUrl`); the table is snake_case, as
     // ProductUpdateAction already accounts for. Without this every product
     // added from the dashboard failed with "no column named imageUrl".
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'category_id',
+      'categoryId',
+      'manufacturer_id',
+      'manufacturerId',
+      'name',
+      'slug',
+      'description',
+      'price',
+      'image_url',
+      'imageUrl',
+      'is_available',
+      'isAvailable',
+      'inventory_count',
+      'inventoryCount',
+      'preparation_time',
+      'preparationTime',
+      'allergens',
+      'nutritional_info',
+      'nutritionalInfo',
+    ]))
 
     const model = await products.items.store(data)
 

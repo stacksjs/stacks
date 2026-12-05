@@ -103,7 +103,7 @@ const codeValue = requestContext.old('code', '')
 @section('content')
   <div class="mx-auto px-6 py-12 max-w-5xl">
 
-    <p class="font-medium text-stone-500 text-xs tracking-wider uppercase">Your bowl</p>
+    <p class="font-medium text-stone-500 text-xs tracking-wider uppercase">Your cart</p>
     <h1 class="mt-2 font-bold text-4xl text-stone-900 tracking-tight">Cart</h1>
     <p class="mt-2 text-stone-600">{{ items.length }} item{{ items.length === 1 ? '' : 's' }}{{ items.length > 0 ? ' ready to ship' : '' }}.</p>
 
@@ -121,7 +121,7 @@ const codeValue = requestContext.old('code', '')
           <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7 text-stone-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c.51 0 .956-.343 1.087-.835l1.872-7.024A1.125 1.125 0 0019.797 5.25H5.106M7.5 14.25L5.106 5.25M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" /></svg>
         </div>
         <p class="mt-5 font-medium text-base text-stone-700">Your cart is empty.</p>
-        <p class="mt-1 text-sm text-stone-500">Pick a treat and we'll start your bowl.</p>
+        <p class="mt-1 text-sm text-stone-500">Add an item to get started.</p>
         <a href="/products" class="inline-flex gap-2 items-center mt-6 px-6 py-3 font-semibold text-sm text-stone-50 bg-stone-900 hover:bg-stone-800 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900 transition-colors">
           Browse the shop
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
@@ -201,7 +201,7 @@ const codeValue = requestContext.old('code', '')
             @else
               <label for="discount-code" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Discount code</label>
               <div class="flex gap-2 mt-2">
-                <input id="discount-code" name="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="64" value="{{ codeValue }}" placeholder="Enter code" class="flex-1 px-3 py-2 min-w-0 text-sm text-stone-900 border border-stone-300 rounded-xl focus:border-stone-900 focus:outline-none" aria-describedby="discount-code-error">
+                <input id="discount-code" name="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="64" value="{{ codeValue }}" placeholder="Enter code" aria-invalid="{{ codeError ? 'true' : 'false' }}" {{ codeError ? 'aria-describedby="discount-code-error"' : '' }} class="flex-1 px-3 py-2 min-w-0 text-sm text-stone-900 border border-stone-300 rounded-xl focus:border-stone-900 focus:outline-none">
                 <button type="submit" class="px-4 py-2 font-semibold text-sm text-stone-900 border border-stone-300 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors">Apply</button>
               </div>
               @if (codeError)

@@ -13,7 +13,33 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'customer_id',
+      'customerId',
+      'code',
+      'initial_balance',
+      'initialBalance',
+      'currency',
+      'status',
+      'purchaser_id',
+      'purchaserId',
+      'recipient_email',
+      'recipientEmail',
+      'recipient_name',
+      'recipientName',
+      'personal_message',
+      'personalMessage',
+      'is_digital',
+      'isDigital',
+      'is_reloadable',
+      'isReloadable',
+      'is_active',
+      'isActive',
+      'expiry_date',
+      'expiryDate',
+      'template_id',
+      'templateId',
+    ]))
 
     const model = await giftCards.store(data)
 

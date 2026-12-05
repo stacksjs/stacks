@@ -107,17 +107,17 @@ const formError = requestContext.formError()
               fields anyway so the experience matches a real store. -->
           <form action="/api/checkout/place" method="POST" class="mt-8 space-y-5">
             <div>
-              <label class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Card number</label>
-              <input type="text" inputmode="numeric" placeholder="4242 4242 4242 4242" autocomplete="cc-number" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <label for="checkout-card-number" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Card number</label>
+              <input id="checkout-card-number" type="text" inputmode="numeric" placeholder="4242 4242 4242 4242" autocomplete="cc-number" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
             </div>
             <div class="grid gap-4 grid-cols-2">
               <div>
-                <label class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Expiry</label>
-                <input type="text" inputmode="numeric" placeholder="MM / YY" autocomplete="cc-exp" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <label for="checkout-card-expiry" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Expiry</label>
+                <input id="checkout-card-expiry" type="text" inputmode="numeric" placeholder="MM / YY" autocomplete="cc-exp" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
               </div>
               <div>
-                <label class="font-semibold text-stone-500 text-xs tracking-wider uppercase">CVC</label>
-                <input type="text" inputmode="numeric" placeholder="123" autocomplete="cc-csc" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <label for="checkout-card-cvc" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">CVC</label>
+                <input id="checkout-card-cvc" type="text" inputmode="numeric" placeholder="123" autocomplete="cc-csc" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
               </div>
             </div>
 

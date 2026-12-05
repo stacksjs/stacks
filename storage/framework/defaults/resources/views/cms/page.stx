@@ -36,6 +36,14 @@ declare const page: {
 
 /** Pre-rendered, sanitized block HTML. */
 declare const content: string
+
+const appUrl = (() => {
+  const raw = String(process.env.APP_URL || '').trim().replace(/\/$/, '')
+  if (!raw) return ''
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+})()
+const normalizedPath = page.path ? (page.path.startsWith('/') ? page.path : `/${page.path}`) : '/'
+const canonicalUrl = appUrl ? `${appUrl}${normalizedPath}` : normalizedPath
 </script>
 
 <!DOCTYPE html>
@@ -46,6 +54,21 @@ declare const content: string
   <title>{{ page.title }}</title>
   @if (page.metaDescription)
     <meta name="description" content="{{ page.metaDescription }}">
+  @endif
+  <link rel="canonical" href="{{ canonicalUrl }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page.title }}">
+  @if (page.metaDescription)
+    <meta property="og:description" content="{{ page.metaDescription }}">
+  @endif
+  <meta property="og:url" content="{{ canonicalUrl }}">
+  @if (site?.name)
+    <meta property="og:site_name" content="{{ site.name }}">
+  @endif
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ page.title }}">
+  @if (page.metaDescription)
+    <meta name="twitter:description" content="{{ page.metaDescription }}">
   @endif
 </head>
 <body>

@@ -77,6 +77,7 @@ effect(() => {
   ref="dashboardDrawerDialog"
   role="dialog"
   aria-modal="true"
+  tabindex="-1"
   :aria-label="liveTitle() || 'Drawer'"
   class="fixed inset-0 z-[55] m-0 p-0 h-dvh max-h-none max-w-none bg-transparent dashboard-drawer-dialog dashboard-modal-layer"
   @cancel="handleCancel"

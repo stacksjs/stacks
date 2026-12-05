@@ -39,7 +39,8 @@ export default defineModel({
     token: {
       required: true,
       order: 2,
-      fillable: true,
+      hidden: true,
+      guarded: true,
       unique: true,
       validation: {
         rule: schema.string().min(64).max(64),

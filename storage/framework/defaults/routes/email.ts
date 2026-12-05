@@ -183,3 +183,4 @@ route.post('/api/email/unsubscribe', 'Actions/UnsubscribeAction').name('email.un
 route.post('/api/newsletter/webhooks/{provider}', 'Actions/Newsletter/NewsletterWebhookAction')
   .name('newsletter.webhooks')
   .skipCsrf()
+  .rateLimit(120, 'minute')

@@ -30,6 +30,7 @@ export default defineModel({
     useApi: {
       uri: 'payments',
       middleware: ['auth'],
+      routes: ['index', 'show'],
     },
 
     observe: true,

@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions/runtime'
 import {
   loadFormByUuid,
@@ -9,6 +10,9 @@ import {
 import { response } from '@stacksjs/router'
 import { requestHost, resolveSiteByHost, sitesOptions } from '@stacksjs/sites'
 import { getFormDraftStore } from './draft-store'
+
+export const MAX_FORM_DRAFT_TTL_MS = 7 * 86_400_000
+export const MAX_FORM_DRAFT_VALUES_BYTES = 64 * 1024
 
 async function siteIdForRequest(request: any): Promise<number | null | undefined> {
   const options = sitesOptions()
@@ -80,6 +84,20 @@ export default new Action({
       ? rawValues as Record<string, unknown>
       : {}
 
+    let serializedValuesBytes = 0
+    try {
+      serializedValuesBytes = Buffer.byteLength(JSON.stringify(values), 'utf8')
+    }
+    catch {
+      return response.json({ message: 'Draft values must be JSON-serializable.' }, { status: 400 })
+    }
+    if (serializedValuesBytes > MAX_FORM_DRAFT_VALUES_BYTES) {
+      return response.json(
+        { message: `Draft payload exceeds maximum size of ${MAX_FORM_DRAFT_VALUES_BYTES} bytes.` },
+        { status: 413 },
+      )
+    }
+
     let draftId: string | undefined
     const existingToken = typeof body.token === 'string' && body.token.trim() ? body.token.trim() : undefined
     if (existingToken) {
@@ -100,7 +118,7 @@ export default new Action({
     }
 
     const ttlMs = typeof body.ttlMs === 'number' && Number.isFinite(body.ttlMs) && body.ttlMs > 0
-      ? body.ttlMs
+      ? Math.min(Math.floor(body.ttlMs), MAX_FORM_DRAFT_TTL_MS)
       : undefined
 
     const saved = await saveFormDraft(getFormDraftStore(), {
@@ -108,6 +126,7 @@ export default new Action({
       stepIndex,
       values,
       draftId,
+      resumeToken: existingToken,
       ttlMs,
     })
 

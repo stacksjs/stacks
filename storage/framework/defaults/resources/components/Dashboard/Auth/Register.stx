@@ -118,9 +118,9 @@ function handleSubmit(): void {
   <!-- Register Form -->
   <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
     <!-- Error Message -->
-      <div :if="error()" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
+      <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
         <div class="flex gap-2 items-center">
-          <div class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></div>
+          <div class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle" aria-hidden="true"></div>
           <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
         </div>
       </div>
@@ -130,8 +130,10 @@ function handleSubmit(): void {
       <div class="mb-4">
         <Input
           type="text"
+          name="name"
           label="Full name"
           placeholder="John Doe"
+          autocomplete="name"
           v-model:value="name"
           :error="fieldError('name')"
           required
@@ -143,8 +145,10 @@ function handleSubmit(): void {
       <div class="mb-4">
         <Input
           type="email"
+          name="email"
           label="Email address"
           placeholder="you@example.com"
+          autocomplete="email"
           v-model:value="email"
           @blur="validateEmail()"
           :error="fieldError('email')"
@@ -157,8 +161,10 @@ function handleSubmit(): void {
       <div class="mb-4">
         <Input
           type="password"
+          name="password"
           label="Password"
           placeholder="At least 8 characters"
+          autocomplete="new-password"
           v-model:value="password"
           @input="validatePassword()"
           @blur="validatePassword()"
@@ -184,8 +190,10 @@ function handleSubmit(): void {
       <div class="mb-4">
         <Input
           type="password"
+          name="password_confirmation"
           label="Confirm password"
           placeholder="Confirm your password"
+          autocomplete="new-password"
           v-model:value="passwordConfirmation"
           @input="validateConfirmation()"
           :error="fieldError('passwordConfirmation')"
@@ -208,12 +216,12 @@ function handleSubmit(): void {
           />
           <span class="text-neutral-600 text-sm dark:text-neutral-400">
             I agree to the
-            <a :if="!termsUrl()" href="/terms" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a><a :if="termsUrl()" :href="termsUrl()" target="_blank" rel="noopener" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a>
+            <a :if="!termsUrl()" href="/terms" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a><a :if="termsUrl()" :href="termsUrl()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a>
             and
-            <a :if="!termsUrl()" href="/privacy" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a><a :if="termsUrl()" :href="privacyUrl() || termsUrl()" target="_blank" rel="noopener" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a>
+            <a :if="!privacyUrl() && !termsUrl()" href="/privacy" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a><a :if="privacyUrl() || termsUrl()" :href="privacyUrl() || '/privacy'" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a>
           </span>
         </label>
-          <p :if="fieldError('terms')" class="mt-1 text-red-600 text-sm dark:text-red-400">{{ fieldError('terms') }}</p>
+          <p :if="fieldError('terms')" role="alert" class="mt-1 text-red-600 text-sm dark:text-red-400">{{ fieldError('terms') }}</p>
       </div>
 
       <!-- Submit Button -->

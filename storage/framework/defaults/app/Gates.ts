@@ -1,5 +1,17 @@
 import type { GateUser } from '@stacksjs/auth'
 import { defineGates } from '@stacksjs/auth'
+import { hasAnyRole } from '@stacksjs/auth/rbac'
+
+const ADMIN_ROLES = ['admin', 'superadmin', 'super-admin', 'owner']
+
+async function hasAdminRole(user: GateUser | null): Promise<boolean> {
+  if (!user)
+    return false
+  const id = Number(user.id)
+  if (!Number.isInteger(id) || id <= 0)
+    return false
+  return await hasAnyRole(user as { id: number }, ADMIN_ROLES)
+}
 
 /**
  * Authorization Gates Configuration
@@ -29,14 +41,13 @@ export default defineGates({
    */
   gates: {
     /** Check if user can access admin area */
-    'access-admin': (user: GateUser | null) => {
-      return user?.email?.endsWith('@stacksjs.com') ?? false
+    'access-admin': async (user: GateUser | null) => {
+      return await hasAdminRole(user)
     },
 
     /** Check if user can edit application settings */
-    'edit-settings': (user: GateUser | null) => {
-      // Add your logic here
-      return user !== null
+    'edit-settings': async (user: GateUser | null) => {
+      return await hasAdminRole(user)
     },
 
     /** Check if user can view dashboard */
@@ -45,20 +56,8 @@ export default defineGates({
     },
 
     /** Check if user can review, restore, or delete quarantined malware files (Guardian P8.08) */
-    'manage-quarantine': (user: GateUser | null) => {
-      if (!user) return false
-      const rawUser = user as unknown as { roles?: unknown, role?: unknown }
-      const roles = Array.isArray(rawUser.roles)
-        ? rawUser.roles.map(String)
-        : []
-      const role = typeof rawUser.role === 'string'
-        ? rawUser.role
-        : ''
-      return role === 'admin'
-        || role === 'super-admin'
-        || roles.includes('admin')
-        || roles.includes('super-admin')
-        || (user.email?.endsWith('@stacksjs.com') ?? false)
+    'manage-quarantine': async (user: GateUser | null) => {
+      return await hasAdminRole(user)
     },
 
     // Add more gates here...

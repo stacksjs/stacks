@@ -55,8 +55,12 @@ const dashboardAccess = await (async () => {
 }
 
 /** One group's middleware: its `auth` base, plus any role the app declared. */
-function guarded(prefix: string, base?: Parameters<typeof dashboardGroupMiddleware>[2]) {
-  return dashboardGroupMiddleware(prefix, dashboardAccess, base)
+function guarded(
+  prefix: string,
+  base?: Parameters<typeof dashboardGroupMiddleware>[2],
+  options?: Parameters<typeof dashboardGroupMiddleware>[3],
+) {
+  return dashboardGroupMiddleware(prefix, dashboardAccess, base, options)
 }
 
 // ============================================================================
@@ -237,28 +241,28 @@ route.group({ prefix: '/dashboard', middleware: guarded('/dashboard') }, () => {
 // action must STILL scope to the authenticated user (derive the customer from
 // `await request.user()`, never trust the `{id}` path param) to prevent an
 // authenticated user from reaching another user's billing.
-route.group({ prefix: '/payments', middleware: guarded('/payments') }, () => {
-  route.get('/fetch-customer/{id}', 'Actions/Payment/FetchPaymentCustomerAction')
-  route.get('/fetch-transaction-history/{id}', 'Actions/Payment/FetchTransactionHistoryAction')
-  route.get('/fetch-user-subscriptions/{id}', 'Actions/Payment/FetchUserSubscriptionsAction')
-  route.get('/fetch-active-subscription/{id}', 'Actions/Payment/FetchActiveSubscriptionAction')
-  route.get('/default-payment-method/{id}', 'Actions/Payment/FetchDefaultPaymentMethodAction')
-  route.get('/payment-methods/{id}', 'Actions/Payment/FetchPaymentMethodsAction')
-  route.get('/create-setup-intent/{id}', 'Actions/Payment/CreateSetupIntentAction')
-  route.delete('/delete-payment-method/{id}', 'Actions/Payment/DeleteDefaultPaymentAction')
-  route.put('/update-default-payment-method/{id}', 'Actions/Payment/UpdateDefaultPaymentMethodAction')
-  route.post('/set-default-payment-method/{id}', 'Actions/Payment/SetDefaultPaymentAction')
-  route.post('/user-default-payment-method/{id}', 'Actions/Payment/SetUserDefaultPaymentAction')
-  route.post('/payment-method/{id}', 'Actions/Payment/StorePaymentMethodAction')
-  route.post('/create-payment-intent/{id}', 'Actions/Payment/CreatePaymentIntentAction')
-  route.post('/create-subscription/{id}', 'Actions/Payment/CreateSubscriptionAction')
-  route.post('/update-subscription/{id}', 'Actions/Payment/UpdateSubscriptionAction')
-  route.post('/cancel-subscription/{id}', 'Actions/Payment/CancelSubscriptionAction')
-  route.post('/create-invoice-subscription/{id}', 'Actions/Payment/CreateInvoiceSubscription')
-  route.patch('/update-customer/{id}', 'Actions/Payment/UpdateCustomerAction')
-  route.post('/checkout/{id}', 'Actions/Payment/CreateCheckoutAction')
-  route.get('/fetch-product/{id}', 'Actions/Payment/FetchProductAction')
-  route.post('/store-transaction/{id}', 'Actions/Payment/StoreTransactionAction')
+route.group({ prefix: '/payments', middleware: guarded('/payments', undefined, { defaultRoles: [] }) }, () => {
+  route.get('/fetch-customer/{id}', 'Actions/Payment/FetchPaymentCustomerAction').rateLimit(30, 'minute')
+  route.get('/fetch-transaction-history/{id}', 'Actions/Payment/FetchTransactionHistoryAction').rateLimit(30, 'minute')
+  route.get('/fetch-user-subscriptions/{id}', 'Actions/Payment/FetchUserSubscriptionsAction').rateLimit(30, 'minute')
+  route.get('/fetch-active-subscription/{id}', 'Actions/Payment/FetchActiveSubscriptionAction').rateLimit(30, 'minute')
+  route.get('/default-payment-method/{id}', 'Actions/Payment/FetchDefaultPaymentMethodAction').rateLimit(30, 'minute')
+  route.get('/payment-methods/{id}', 'Actions/Payment/FetchPaymentMethodsAction').rateLimit(30, 'minute')
+  route.get('/create-setup-intent/{id}', 'Actions/Payment/CreateSetupIntentAction').rateLimit(15, 'minute')
+  route.delete('/delete-payment-method/{id}', 'Actions/Payment/DeleteDefaultPaymentAction').rateLimit(15, 'minute')
+  route.put('/update-default-payment-method/{id}', 'Actions/Payment/UpdateDefaultPaymentMethodAction').rateLimit(15, 'minute')
+  route.post('/set-default-payment-method/{id}', 'Actions/Payment/SetDefaultPaymentAction').rateLimit(15, 'minute')
+  route.post('/user-default-payment-method/{id}', 'Actions/Payment/SetUserDefaultPaymentAction').rateLimit(15, 'minute')
+  route.post('/payment-method/{id}', 'Actions/Payment/StorePaymentMethodAction').rateLimit(15, 'minute')
+  route.post('/create-payment-intent/{id}', 'Actions/Payment/CreatePaymentIntentAction').rateLimit(15, 'minute')
+  route.post('/create-subscription/{id}', 'Actions/Payment/CreateSubscriptionAction').rateLimit(10, 'minute')
+  route.post('/update-subscription/{id}', 'Actions/Payment/UpdateSubscriptionAction').rateLimit(10, 'minute')
+  route.post('/cancel-subscription/{id}', 'Actions/Payment/CancelSubscriptionAction').rateLimit(10, 'minute')
+  route.post('/create-invoice-subscription/{id}', 'Actions/Payment/CreateInvoiceSubscription').rateLimit(10, 'minute')
+  route.patch('/update-customer/{id}', 'Actions/Payment/UpdateCustomerAction').rateLimit(15, 'minute')
+  route.post('/checkout/{id}', 'Actions/Payment/CreateCheckoutAction').rateLimit(15, 'minute')
+  route.get('/fetch-product/{id}', 'Actions/Payment/FetchProductAction').rateLimit(60, 'minute')
+  route.post('/store-transaction/{id}', 'Actions/Payment/StoreTransactionAction').rateLimit(15, 'minute')
 })
 
 // ============================================================================
@@ -286,9 +290,9 @@ route.group({ prefix: '/api/queries', middleware: guarded('/api/queries') }, () 
   route.get('/stats', 'Controllers/QueryController@getStats')
   route.get('/recent', 'Controllers/QueryController@getRecentQueries')
   route.get('/slow', 'Controllers/QueryController@getSlowQueries')
-  route.get('/:id', 'Controllers/QueryController@getQuery')
   route.get('/timeline', 'Controllers/QueryController@getQueryTimeline')
   route.get('/frequent', 'Controllers/QueryController@getFrequentQueries')
+  route.get('/{id}', 'Controllers/QueryController@getQuery')
   route.post('/prune', 'Controllers/QueryController@pruneQueryLogs')
 })
 
@@ -398,7 +402,10 @@ if (feature('commerce')) {
     route.delete('/products/units/{id}', 'Actions/Commerce/Product/ProductUnitDestroyAction')
 
     route.get('/product-categories', 'Actions/Commerce/Product/ProductCategoryIndexAction')
+    route.get('/product-categories/{id}', 'Actions/Commerce/Product/ProductCategoryShowAction')
     route.post('/product-categories', 'Actions/Commerce/Product/ProductCategoryStoreAction')
+    route.patch('/product-categories/{id}', 'Actions/Commerce/Product/ProductCategoryUpdateAction')
+    route.delete('/product-categories/{id}', 'Actions/Commerce/Product/ProductCategoryDestroyAction')
 
     // Manufacturers — frontend composable hits `/commerce/product-manufacturers`,
     // so the resource name is namespaced to disambiguate from any future
@@ -580,7 +587,21 @@ route.group({ prefix: '/jobs', middleware: guarded('/jobs') }, () => {
 route.group({ prefix: '/queue', middleware: guarded('/queue') }, () => {
   route.get('/stats', 'Actions/Dashboard/Queue/QueueStatsAction')
   route.get('/workers', 'Actions/Dashboard/Queue/QueueWorkersAction')
+  route.get('/metrics', 'Actions/Dashboard/Queue/QueueMetricsAction')
   route.post('/retry-failed', 'Actions/Dashboard/Queue/QueueRetryFailedAction')
+  route.post('/pause', 'Actions/Dashboard/Queue/QueuePauseAction')
+  route.post('/resume', 'Actions/Dashboard/Queue/QueueResumeAction')
+  route.delete('/failed/{id}', 'Actions/Dashboard/Queue/QueueForgetFailedAction')
+  route.delete('/failed', 'Actions/Dashboard/Queue/QueueFlushFailedAction')
+  route.get('/dlq', 'Actions/Dashboard/Queue/QueueDlqIndexAction')
+  route.post('/dlq/{id}/retry', 'Actions/Dashboard/Queue/QueueDlqRetryAction')
+  route.delete('/dlq', 'Actions/Dashboard/Queue/QueueDlqPurgeAction')
+  route.get('/quarantine', 'Actions/Dashboard/Queue/QueueQuarantineAction')
+  route.post('/quarantine', 'Actions/Dashboard/Queue/QueueQuarantineAction')
+  route.delete('/quarantine/{jobName}', 'Actions/Dashboard/Queue/QueueQuarantineAction')
+  route.get('/batches', 'Actions/Dashboard/Queue/BatchIndexAction')
+  route.get('/batches/{id}', 'Actions/Dashboard/Queue/BatchShowAction')
+  route.post('/batches/{id}/cancel', 'Actions/Dashboard/Queue/BatchCancelAction')
 })
 
 // ============================================================================

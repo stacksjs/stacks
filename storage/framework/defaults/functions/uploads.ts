@@ -39,6 +39,7 @@
  * of this writing.
  */
 
+import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { state } from '@stacksjs/stx'
 import { useAuth } from './auth'
 
@@ -138,12 +139,13 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
       'Content-Type': 'application/json',
     }
     if (token) headers.Authorization = `Bearer ${token}`
-    return headers
+    return withCsrfHeader(headers)
   }
 
   async function confirm(path: string): Promise<ConfirmResponse> {
     const res = await fetch(options.confirmEndpoint as string, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: jsonHeaders(),
       body: JSON.stringify({ path }),
     })
@@ -156,6 +158,7 @@ export function useDirectUpload(options: UseDirectUploadOptions): UseDirectUploa
 
     const res = await fetch(options.presignEndpoint, {
       method: 'POST',
+      credentials: 'same-origin',
       headers,
       body: JSON.stringify({
         contentType: file.type || 'application/octet-stream',

@@ -16,7 +16,21 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'product_id',
+      'productId',
+      'variant',
+      'type',
+      'description',
+      'options',
+      'status',
+      'sku',
+      'price',
+      'compare_at_price',
+      'compareAtPrice',
+      'inventory_count',
+      'inventoryCount',
+    ]))
     const result = await products.variants.update(id, data)
     if (!result)
       return commerceNotFound('Product variant', id)

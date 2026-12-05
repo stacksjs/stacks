@@ -750,6 +750,13 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
         else process.env.NEWSLETTER_WEBHOOK_SECRET = prevSecret
       }
 
+      const failClosedRes = await NewsletterWebhookAction.handle({
+        params: { provider: 'sendgrid' },
+        headers: new Headers(),
+        body: [{ event: 'bounce', email: 'bounced@example.test' }],
+      } as any)
+      expect(failClosedRes.status).toBe(401)
+
       const ingestSpy = spyOn(newsletterModule, 'ingestNewsletterWebhook').mockResolvedValue({
         provider: 'sendgrid',
         processed: 1,
@@ -758,10 +765,11 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
         unsubscribes: 0,
         events: [],
       })
+      process.env.NEWSLETTER_WEBHOOK_SECRET = 'top-secret'
       try {
         const okRes = await NewsletterWebhookAction.handle({
           params: { provider: 'sendgrid' },
-          headers: new Headers(),
+          headers: new Headers({ 'x-newsletter-webhook-secret': 'top-secret' }),
           body: [{ event: 'bounce', email: 'bounced@example.test' }],
         } as any)
         expect(okRes.status).toBe(200)
@@ -770,6 +778,8 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
       }
       finally {
         ingestSpy.mockRestore()
+        if (prevSecret === undefined) delete process.env.NEWSLETTER_WEBHOOK_SECRET
+        else process.env.NEWSLETTER_WEBHOOK_SECRET = prevSecret
       }
     })
 

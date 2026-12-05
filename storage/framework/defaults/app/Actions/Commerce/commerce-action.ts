@@ -66,3 +66,56 @@ export function commerceMinorAmountError(
 function minorAmountResponse(field: string, message: string): Response {
   return response.json({ message, errors: { [field]: [message] } }, 422)
 }
+
+export const DEFAULT_INDEX_LIMIT = 100
+export const MAX_INDEX_PER_PAGE = 100
+
+export function resolveIndexPagination(
+  request?: Partial<RequestInstance> | null,
+  defaultPerPage = DEFAULT_INDEX_LIMIT,
+): { page: number, perPage: number, offset: number } {
+  const read = (key: string): unknown => {
+    if (!request)
+      return undefined
+    if (typeof request.get === 'function')
+      return request.get(key)
+    try {
+      const url = (request as { url?: string }).url
+      return url ? new URL(url).searchParams.get(key) ?? undefined : undefined
+    }
+    catch {
+      return undefined
+    }
+  }
+
+  const rawPage = read('page')
+  const rawPerPage = read('perPage') ?? read('per_page') ?? read('limit')
+  const parsedPage = Number(rawPage)
+  const parsedPerPage = Number(rawPerPage)
+
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1
+  const perPage = Number.isFinite(parsedPerPage) && parsedPerPage >= 1
+    ? Math.min(MAX_INDEX_PER_PAGE, Math.floor(parsedPerPage))
+    : Math.min(MAX_INDEX_PER_PAGE, Math.max(1, defaultPerPage))
+
+  return {
+    page,
+    perPage,
+    offset: (page - 1) * perPage,
+  }
+}
+
+/**
+ * Bound and paginate an index result list while preserving the existing array
+ * response shape. Caps `perPage` at 100 and defaults to a safe 100-row cap.
+ */
+export function sliceCommercePage<T>(
+  request: Partial<RequestInstance> | undefined | null,
+  rows: T[],
+  defaultPerPage = DEFAULT_INDEX_LIMIT,
+): T[] {
+  if (!Array.isArray(rows))
+    return rows
+  const { perPage, offset } = resolveIndexPagination(request, defaultPerPage)
+  return rows.slice(offset, offset + perPage)
+}

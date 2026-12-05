@@ -36,6 +36,7 @@ export default defineModel({
     useApi: {
       uri: 'loyalty-points',
       middleware: ['auth'],
+      routes: ['index', 'show'],
     },
 
     observe: true,

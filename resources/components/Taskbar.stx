@@ -8,15 +8,33 @@ interface TaskbarProps {
 const { showStartMenu } = withDefaults(
   defineProps<TaskbarProps>(),
   {
-    showStartMenu: true
-  }
+    showStartMenu: true,
+  },
 )
+</script>
+
+<script client>
+const emit = defineEmits(['toggle-start-menu', 'toggle-notifications'])
+
+function handleStartMenu(): void {
+  emit('toggle-start-menu')
+  const fn = (globalThis as { toggleStartMenu?: () => void }).toggleStartMenu
+  if (typeof fn === 'function')
+    fn()
+}
+
+function handleNotifications(): void {
+  emit('toggle-notifications')
+  const fn = (globalThis as { toggleNotificationPopup?: () => void }).toggleNotificationPopup
+  if (typeof fn === 'function')
+    fn()
+}
 </script>
 
 <template>
   <div class="taskbar">
     @if (showStartMenu)
-    <button class="start-button" onclick="toggleStartMenu()">
+    <button type="button" class="start-button" @click="handleStartMenu">
       <div class="start-button-flag">
         <div class="flag-red"></div>
         <div class="flag-green"></div>
@@ -37,9 +55,9 @@ const { showStartMenu } = withDefaults(
 
     <div class="system-tray">
       <slot name="system-tray">
-        <button class="tray-icon" onclick="toggleNotificationPopup()">🔔</button>
-        <button class="tray-icon" onclick="window.open('https://github.com/stacksjs/stacks', '_blank')">💻</button>
-        <button class="tray-icon" onclick="window.open('https://stacksjs.com/discord', '_blank')">💬</button>
+        <button type="button" class="tray-icon" aria-label="Notifications" @click="handleNotifications">🔔</button>
+        <a class="tray-icon" href="https://github.com/stacksjs/stacks" target="_blank" rel="noopener noreferrer" aria-label="Stacks on GitHub">💻</a>
+        <a class="tray-icon" href="https://stacksjs.com/discord" target="_blank" rel="noopener noreferrer" aria-label="Stacks Discord">💬</a>
       </slot>
       <div class="clock" id="clock"></div>
     </div>

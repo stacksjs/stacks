@@ -16,12 +16,12 @@ interface FooterProps {
 const {
   brandName = 'Stacks Store',
   brandMark = 's.',
-  tagline = 'One ingredient. Nothing else. Real food for real animals.',
+  tagline = 'Thoughtfully crafted goods, powered by Stacks.',
   columns = [
     {
       title: 'Shop',
       links: [
-        { href: '/products', label: 'All treats' },
+        { href: '/products', label: 'All products' },
         { href: '/cart', label: 'Cart' },
       ],
     },

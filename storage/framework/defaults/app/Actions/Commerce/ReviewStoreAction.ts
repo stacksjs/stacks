@@ -11,7 +11,20 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'product_id',
+      'productId',
+      'customer_id',
+      'customerId',
+      'order_id',
+      'orderId',
+      'rating',
+      'title',
+      'content',
+      'purchase_date',
+      'purchaseDate',
+      'images',
+    ]))
     const model = await products.reviews.store(data)
 
     return response.json(model)

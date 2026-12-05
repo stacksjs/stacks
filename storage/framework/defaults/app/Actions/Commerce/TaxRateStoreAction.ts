@@ -11,7 +11,18 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'name',
+      'rate',
+      'type',
+      'country',
+      'region',
+      'status',
+      'is_default',
+      'isDefault',
+      'code',
+      'exemptible',
+    ]))
     const model = await tax.store(data)
 
     return response.json(model)

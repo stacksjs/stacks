@@ -13,7 +13,31 @@ export default new Action({
   async handle(request) {
     await request.validate()
 
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'product_id',
+      'productId',
+      'code',
+      'description',
+      'status',
+      'is_active',
+      'isActive',
+      'discount_type',
+      'discountType',
+      'discount_value',
+      'discountValue',
+      'min_order_amount',
+      'minOrderAmount',
+      'max_discount_amount',
+      'maxDiscountAmount',
+      'free_product_id',
+      'freeProductId',
+      'usage_limit',
+      'usageLimit',
+      'start_date',
+      'startDate',
+      'end_date',
+      'endDate',
+    ]))
 
     const model = await coupons.store(data)
 

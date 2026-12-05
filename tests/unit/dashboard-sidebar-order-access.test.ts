@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { Rbac, setRbacStore } from '@stacksjs/auth/rbac'
 
 /**
  * Sidebar order for a dashboard viewer who is not an administrator
@@ -17,10 +18,6 @@ import process from 'node:process'
  * viewer passes that guard, and the layout asks for the order, adds the
  * handles and shows the controls only when they do. The guard is unchanged.
  */
-mock.module('@stacksjs/auth', () => ({
-  getUserRoles: async (id: number) => id === 1 ? [{ name: 'admin' }] : [{ name: 'demo-operator' }],
-}))
-
 const { dashboardCapabilities } = await import('../../storage/framework/defaults/app/Actions/Dashboard/Auth/dashboard-capabilities')
 const { default: MeAction } = await import('../../storage/framework/defaults/app/Actions/Dashboard/Auth/MeAction')
 
@@ -29,11 +26,25 @@ function deployment(kind: 'hosted' | 'local'): void {
   process.env.APP_ENV = kind === 'hosted' ? 'production' : 'local'
   process.env.APP_URL = kind === 'hosted' ? 'https://marketplace.example.com' : 'http://127.0.0.1:3002'
 }
+beforeEach(() => {
+  setRbacStore({
+    getUserRoles: async (id: number) => id === 1
+      ? [{ id: 1, name: 'admin', guard_name: 'web' }]
+      : [{ id: 2, name: 'demo-operator', guard_name: 'web' }],
+    getUserDirectPermissions: async () => [],
+    getRolePermissions: async () => [],
+  } as any)
+  Rbac.flushCache()
+})
 afterEach(() => {
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
   }
+})
+afterAll(() => {
+  setRbacStore(null as any)
+  Rbac.flushCache()
 })
 
 const me = (user: Record<string, unknown> | null) => (MeAction as any).handle({ user: async () => user })

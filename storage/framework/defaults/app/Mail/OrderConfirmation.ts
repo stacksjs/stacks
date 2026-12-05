@@ -38,7 +38,7 @@ export interface OrderConfirmationOptions {
  * outage doesn't fail the order.
  */
 export async function sendOrderConfirmation(options: OrderConfirmationOptions): Promise<void> {
-  const appName = config.app.name || 'PetStore'
+  const appName = config.app.name || 'Stacks'
   const fromAddress = config.email.from?.address || 'hello@stacksjs.com'
 
   const currency = options.currency || 'USD'
@@ -77,11 +77,17 @@ export async function sendOrderConfirmation(options: OrderConfirmationOptions): 
   })
 }
 
+function escapeTemplateHtml(value: string): string {
+  return escapeHtml(value)
+    .replace(/\{\{/g, '&#123;&#123;')
+    .replace(/\}\}/g, '&#125;&#125;')
+}
+
 function renderItemRows(items: OrderConfirmationItem[], currency: string): string {
   return items
     .map(item => `<tr>
-      <td style="padding: 12px 0; color: #d4d4d4; font-size: 15px;">${escapeHtml(item.name)} &times; ${Number(item.qty) || 0}</td>
-      <td style="padding: 12px 0; color: #ececec; font-size: 15px; text-align: right;">${escapeHtml(formatCurrency(Number(item.lineTotal) || 0, currency))}</td>
+      <td style="padding: 12px 0; color: #d4d4d4; font-size: 15px;">${escapeTemplateHtml(item.name)} &times; ${Number(item.qty) || 0}</td>
+      <td style="padding: 12px 0; color: #ececec; font-size: 15px; text-align: right;">${escapeTemplateHtml(formatCurrency(Number(item.lineTotal) || 0, currency))}</td>
     </tr>`)
     .join('\n')
 }

@@ -83,7 +83,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: GiftCard')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(updateAction).toContain("method: 'PATCH'")
@@ -104,7 +105,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: Order')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(updateAction).toContain("method: 'PATCH'")
@@ -125,7 +127,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: Coupon')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
   })
 
@@ -146,7 +149,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: Category')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(store).not.toContain("categorizable_type: 'product'")
@@ -174,7 +178,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: Manufacturer')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(destroyAction).toContain('response.noContent()')
@@ -199,7 +204,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: ProductUnit')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(store).toContain('db.transaction')
@@ -224,7 +230,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: TaxRate')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(store).toContain('db.transaction')
@@ -249,7 +256,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: ProductVariant')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(variants).toContain('options: JSON.stringify(payload.options)')
@@ -274,7 +282,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: PrintDevice')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(devices).toContain('body: payload')
@@ -302,7 +311,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: Receipt')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(destroyAction).toContain("commerceIdentifier(request, 'Receipt')")
@@ -328,7 +338,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: Review')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(reviews).toContain('title: review.title')
@@ -357,7 +368,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: WaitlistProduct')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(destroyAction).toContain('response.noContent()')
@@ -382,7 +394,8 @@ describe('dashboard commerce route contract', () => {
     for (const action of [storeAction, updateAction]) {
       expect(action).toContain('model: WaitlistRestaurant')
       expect(action).toContain('await request.validate()')
-      expect(action).toContain('toSnakeCaseKeys(request.all())')
+      expect(action).toContain('toSnakeCaseKeys(request.only(')
+      expect(action).not.toContain('request.all()')
     }
 
     expect(destroyAction).toContain('response.noContent()')

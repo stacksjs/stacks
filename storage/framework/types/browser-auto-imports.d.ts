@@ -15,20 +15,22 @@ declare global {
   export type { AuthComposable } from '../defaults/functions/auth'
   import('../defaults/functions/auth')
   // @ts-ignore
-  export type { SingletonPromiseReturn, ControlledPromise } from '../core/browser/src/utils/promise'
-  import('../core/browser/src/utils/promise')
-  // @ts-ignore
-  export type { Flag, Input, MagicRegExp, MagicRegExpMatchArray, MapToStringCapturedBy, StringCapturedBy } from '../core/browser/src/utils/regex'
-  import('../core/browser/src/utils/regex')
-  // @ts-ignore
-  export type { RetryOptions } from '../core/browser/src/utils/retry'
-  import('../core/browser/src/utils/retry')
-  // @ts-ignore
-  export type { NonNegativeInteger, WaitOptions } from '../core/browser/src/utils/sleep'
-  import('../core/browser/src/utils/sleep')
-  // @ts-ignore
-  export type { HeadObject, HeadObjectPlain } from '../core/browser/src/utils/vendors'
-  import('../core/browser/src/utils/vendors')
+  export type {
+    SingletonPromiseReturn,
+    ControlledPromise,
+    Flag,
+    Input,
+    MagicRegExp,
+    MagicRegExpMatchArray,
+    MapToStringCapturedBy,
+    StringCapturedBy,
+    RetryOptions,
+    NonNegativeInteger,
+    WaitOptions,
+    HeadObject,
+    HeadObjectPlain,
+  } from '@stacksjs/browser'
+  import('@stacksjs/browser')
 }
 
 /*

@@ -16,7 +16,16 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'name',
+      'mac_address',
+      'macAddress',
+      'location',
+      'terminal',
+      'status',
+      'last_ping',
+      'lastPing',
+    ]))
     const model = await devices.update(id, data)
     if (!model)
       return commerceNotFound('Print device', id)

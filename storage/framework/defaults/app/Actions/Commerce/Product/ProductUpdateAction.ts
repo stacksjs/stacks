@@ -19,7 +19,27 @@ export default new Action({
     const priceError = commerceMinorAmountError(request, 'price', 'Price', { min: 1 })
     if (priceError)
       return priceError
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'category_id',
+      'categoryId',
+      'manufacturer_id',
+      'manufacturerId',
+      'name',
+      'slug',
+      'description',
+      'price',
+      'image_url',
+      'imageUrl',
+      'is_available',
+      'isAvailable',
+      'inventory_count',
+      'inventoryCount',
+      'preparation_time',
+      'preparationTime',
+      'allergens',
+      'nutritional_info',
+      'nutritionalInfo',
+    ]))
 
     const model = await products.items.update(id, data)
     if (!model)

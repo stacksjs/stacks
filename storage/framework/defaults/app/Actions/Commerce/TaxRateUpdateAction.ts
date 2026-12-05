@@ -16,7 +16,18 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
-    const data = toSnakeCaseKeys(request.all())
+    const data = toSnakeCaseKeys(request.only([
+      'name',
+      'rate',
+      'type',
+      'country',
+      'region',
+      'status',
+      'is_default',
+      'isDefault',
+      'code',
+      'exemptible',
+    ]))
     const model = await tax.update(id, data)
     if (!model)
       return commerceNotFound('Tax rate', id)

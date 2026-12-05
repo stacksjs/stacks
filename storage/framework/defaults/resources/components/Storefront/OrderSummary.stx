@@ -85,10 +85,11 @@ const {
     @if (taxLabel)
       <div class="flex justify-between"><dt class="text-stone-600">Tax</dt><dd class="font-semibold text-stone-900">{{ taxLabel }}</dd></div>
     @endif
-    @if (freeShippingNote)
-      <p class="px-3 py-2 text-emerald-700 text-xs bg-emerald-50 rounded-lg">{{ freeShippingNote }}</p>
-    @endif
   </dl>
+
+  @if (freeShippingNote)
+    <p class="mt-3 px-3 py-2 text-emerald-700 text-xs bg-emerald-50 rounded-lg">{{ freeShippingNote }}</p>
+  @endif
 
   <hr class="my-4 border-stone-200">
 

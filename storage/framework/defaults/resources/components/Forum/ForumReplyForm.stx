@@ -1,76 +1,129 @@
-<script>
+<script client>
 interface ForumReplyFormProps {
   replyContent?: string
   notifyOnReply?: boolean
 }
 
-const { replyContent = '', notifyOnReply = true } = defineProps<ForumReplyFormProps>()
+const emit = defineEmits(['submit'])
+const initialContent = useReactiveProp<string>('replyContent', '')
+const initialNotify = useReactiveProp<boolean>('notifyOnReply', true)
 
-function canSubmit(content: string) {
-  return content.trim().length > 0
+const content = state(initialContent())
+const notify = state(initialNotify())
+const showPreview = state(false)
+const showHelp = state(false)
+const textareaRef = useRef<HTMLTextAreaElement>('replyTextarea')
+
+const charCount = derived(() => content().length)
+const canSubmit = derived(() => content().trim().length > 0)
+
+function applyFormat(format: string): void {
+  const el = textareaRef()
+  const current = content()
+  const start = el?.selectionStart ?? current.length
+  const end = el?.selectionEnd ?? current.length
+  const selected = current.slice(start, end)
+  let replacement = selected
+
+  if (format === 'bold') replacement = `**${selected || 'bold text'}**`
+  else if (format === 'italic') replacement = `*${selected || 'italic text'}*`
+  else if (format === 'link') replacement = `[${selected || 'link text'}](https://example.com)`
+  else if (format === 'code') replacement = selected.includes('\n') ? `\n\`\`\`\n${selected}\n\`\`\`\n` : `\`${selected || 'code'}\``
+  else if (format === 'image') replacement = `![${selected || 'alt text'}](https://example.com/image.png)`
+  else if (format === 'quote') replacement = `> ${selected || 'quoted text'}`
+  else if (format === 'list') replacement = `- ${selected || 'list item'}`
+
+  const next = `${current.slice(0, start)}${replacement}${current.slice(end)}`
+  content.set(next)
+}
+
+function handleSubmit(): void {
+  if (!canSubmit())
+    return
+  emit('submit', {
+    replyContent: content(),
+    notifyOnReply: notify(),
+  })
 }
 </script>
-<div class="mb-6 border rounded-md">
-    <div class="flex items-center px-4 py-3 bg-gray-50 rounded-t-md">
-      <h3 class="font-medium">Post a Reply</h3>
-    </div>
+<form class="mb-6 border rounded-md" @submit.prevent="handleSubmit">
+  <div class="flex items-center px-4 py-3 bg-gray-50 rounded-t-md">
+    <h3 class="font-medium">Post a Reply</h3>
+  </div>
 
-    <div class="p-4">
-      <div class="mb-4">
-        <div class="flex gap-2 mb-2">
-          <button class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Bold" title="Bold" data-action="format" data-format="bold">B</button>
-          <button class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Italic" title="Italic" data-action="format" data-format="italic">I</button>
-          <button class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Link" title="Link" data-action="format" data-format="link">
-            <span class="i-hugeicons-link"></span>
-          </button>
-          <button class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Code" title="Code" data-action="format" data-format="code">
-            <span class="i-hugeicons-code"></span>
-          </button>
-          <button class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Image" title="Image" data-action="format" data-format="image">
-            <span class="i-hugeicons-image"></span>
-          </button>
-          <button class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Quote" title="Quote" data-action="format" data-format="quote">
-            <span class="i-hugeicons-quote"></span>
-          </button>
-          <button class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="List" title="List" data-action="format" data-format="list">
-            <span class="i-hugeicons-list"></span>
-          </button>
-        </div>
-        <textarea
-          name="replyContent"
-          class="p-3 min-h-32 w-full border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-          placeholder="Write your reply here..."
-        >{{ replyContent }}</textarea>
-        <div class="flex justify-between mt-1 text-gray-500 text-xs">
-          <span>Markdown formatting supported</span>
-          <span class="character-count">0 characters</span>
-        </div>
+  <div class="p-4">
+    <div class="mb-4">
+      <div class="flex gap-2 mb-2" role="toolbar" aria-label="Formatting toolbar">
+        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Bold" title="Bold" aria-label="Bold" data-action="format" data-format="bold" @click="applyFormat('bold')">B</button>
+        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Italic" title="Italic" aria-label="Italic" data-action="format" data-format="italic" @click="applyFormat('italic')">I</button>
+        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Link" title="Link" aria-label="Insert link" data-action="format" data-format="link" @click="applyFormat('link')">
+          <span class="i-hugeicons-link" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Code" title="Code" aria-label="Insert code" data-action="format" data-format="code" @click="applyFormat('code')">
+          <span class="i-hugeicons-code" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Image" title="Image" aria-label="Insert image" data-action="format" data-format="image" @click="applyFormat('image')">
+          <span class="i-hugeicons-image" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="Quote" title="Quote" aria-label="Insert quote" data-action="format" data-format="quote" @click="applyFormat('quote')">
+          <span class="i-hugeicons-quote" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="px-2 py-1 text-sm hover:bg-gray-100 border rounded" x-tooltip="List" title="List" aria-label="Insert list" data-action="format" data-format="list" @click="applyFormat('list')">
+          <span class="i-hugeicons-list" aria-hidden="true"></span>
+        </button>
       </div>
 
-      <div class="flex items-center justify-between">
-        <div class="flex gap-4 items-center">
-          <label class="flex items-center text-gray-600 text-sm">
-            <input type="checkbox" class="mr-2" name="notifyOnReply" {{ notifyOnReply ? 'checked' : '' }}>
-            Notify me of follow-up replies
-          </label>
+      <label for="forum-reply-content" class="sr-only">Reply message</label>
+      <textarea
+        :if="!showPreview()"
+        id="forum-reply-content"
+        ref="replyTextarea"
+        name="replyContent"
+        class="p-3 min-h-32 w-full border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+        placeholder="Write your reply here..."
+        :value="content()"
+        @input="content.set($event.target.value)"
+      ></textarea>
 
-          <button class="text-gray-600 text-sm hover:text-primary" data-action="formatting-help">
-            Formatting Help
-          </button>
-        </div>
+      <div :if="showPreview()" class="p-3 min-h-32 w-full text-sm bg-gray-50 border rounded-md whitespace-pre-wrap">
+        {{ content() || 'Nothing to preview yet.' }}
+      </div>
 
-        <div class="flex gap-2">
-          <button class="px-3 py-2 hover:bg-gray-100 border rounded-md" data-action="preview">
-            Preview
-          </button>
-          <button
-            class="px-4 py-2 bg-primary text-white rounded-md hover:opacity-90 {{ canSubmit(replyContent) ? '' : 'opacity-50 cursor-not-allowed' }}"
-            data-action="submit-reply"
-            {{ canSubmit(replyContent) ? '' : 'disabled' }}
-          >
-            Post Reply
-          </button>
-        </div>
+      <div :if="showHelp()" class="mt-2 p-3 text-gray-600 text-xs bg-gray-50 border rounded-md">
+        Use **bold**, *italic*, `code`, &gt; quote, - list, and [label](https://url) for links.
+      </div>
+
+      <div class="flex justify-between mt-1 text-gray-500 text-xs">
+        <span>Markdown formatting supported</span>
+        <span class="character-count" aria-live="polite">{{ charCount() }} {{ charCount() === 1 ? 'character' : 'characters' }}</span>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between">
+      <div class="flex gap-4 items-center">
+        <label class="flex items-center text-gray-600 text-sm">
+          <input type="checkbox" class="mr-2" name="notifyOnReply" :checked="notify()" @change="notify.set($event.target.checked)">
+          Notify me of follow-up replies
+        </label>
+
+        <button type="button" class="text-gray-600 text-sm hover:text-primary" data-action="formatting-help" @click="showHelp.set(!showHelp())">
+          Formatting Help
+        </button>
+      </div>
+
+      <div class="flex gap-2">
+        <button type="button" class="px-3 py-2 hover:bg-gray-100 border rounded-md" data-action="preview" @click="showPreview.set(!showPreview())">
+          {{ showPreview() ? 'Edit' : 'Preview' }}
+        </button>
+        <button
+          type="submit"
+          class="px-4 py-2 text-white bg-primary hover:opacity-90 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
+          data-action="submit-reply"
+          :disabled="!canSubmit()"
+        >
+          Post Reply
+        </button>
       </div>
     </div>
   </div>
+</form>

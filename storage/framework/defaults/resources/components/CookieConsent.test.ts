@@ -71,9 +71,33 @@ describe('CookieConsent', () => {
     expect(source).toContain(':href="policyUrl"')
   })
 
-  it('renders nothing once a decision exists', () => {
-    // The whole banner is behind `needsDecision`; a visitor who has decided
-    // must not see it again on every page.
-    expect(source).toMatch(/@if\(needsDecision\)/)
+  it('renders nothing once a decision exists via client-reactive :if directives', () => {
+    // The whole banner is behind client signal `needsDecision()`; a visitor who
+    // has decided must not see it again on every page, and `@if` must not be
+    // used on client signals or the banner fails to toggle reactively.
+    expect(source).toContain(':if="needsDecision()"')
+    expect(source).toContain(':if="showChoices()"')
+    expect(source).not.toContain('@if(needsDecision')
+    expect(source).not.toContain('@if(showChoices')
+  })
+
+  it('compiles cleanly with the STX template processor without server-side errors', async () => {
+    const { processDirectives } = await import('@stacksjs/stx/process')
+    const { defaultConfig } = await import('@stacksjs/stx/config')
+    const rendered = await processDirectives(
+      source,
+      {
+        title: 'Cookies',
+        message: 'We use necessary cookies.',
+        policyUrl: '/privacy',
+      },
+      join(import.meta.dir, 'CookieConsent.stx'),
+      { ...defaultConfig, cache: false },
+      new Set(),
+    )
+    expect(rendered).toContain('role="region"')
+    expect(rendered).toContain('aria-label="Cookie consent"')
+    expect(rendered).toContain('Accept all')
+    expect(rendered).toContain('Decline')
   })
 })

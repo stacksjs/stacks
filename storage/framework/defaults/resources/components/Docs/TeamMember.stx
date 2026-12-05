@@ -34,7 +34,7 @@ const { data = {
       {{ data.name }}
     </div>
     <div class="h-80px op60">
-      {!! data.description !!}
+      {{ data.description }}
     </div>
 
     <div class="flex inline gap-2 py-2 text-2xl">
@@ -64,7 +64,7 @@ const { data = {
           <div class="ma op50 i-carbon:function-math" x-tooltip="Functions" title="Functions"></div>
           <div class="flex flex-row flex-wrap gap-2 text-left text-sm">
             @foreach(data.functions as func)
-              <a href="/{{ func }}" target="_blank">
+              <a href="/{{ func }}" target="_blank" rel="noopener noreferrer">
                 <code>{{ func }}</code>
               </a>
             @endforeach

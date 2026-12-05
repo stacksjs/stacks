@@ -22,6 +22,18 @@ const {
 } = defineProps<HeaderProps>()
 </script>
 
+<script client>
+const mobileNavOpen = state(false)
+
+function toggleMobileNav(): void {
+  mobileNavOpen.set(!mobileNavOpen())
+}
+
+function closeMobileNav(): void {
+  mobileNavOpen.set(false)
+}
+</script>
+
 <header class="sticky top-0 z-30 bg-stone-50/95 border-b border-stone-200 backdrop-blur">
   <div class="flex gap-6 items-center justify-between mx-auto px-6 py-5 max-w-6xl">
     <a
@@ -47,6 +59,20 @@ const {
     </nav>
 
     <div class="flex gap-3 items-center">
+      <button
+        type="button"
+        class="inline-flex md:hidden items-center justify-center p-2 text-stone-700 hover:text-stone-900 border border-stone-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-stone-50 focus-visible:ring-stone-900"
+        aria-label="Toggle navigation menu"
+        :aria-expanded="mobileNavOpen() ? 'true' : 'false'"
+        aria-controls="storefront-mobile-nav"
+        @click="toggleMobileNav"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+          <path :if="!mobileNavOpen()" stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+          <path :if="mobileNavOpen()" stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
       <a
         href="/cart"
         data-stx-link
@@ -63,4 +89,21 @@ const {
       </a>
     </div>
   </div>
+
+  <nav
+    :if="mobileNavOpen()"
+    id="storefront-mobile-nav"
+    aria-label="Mobile navigation"
+    class="md:hidden px-6 pb-4 pt-2 space-y-2 border-stone-200 border-t"
+  >
+    @foreach (links as link)
+      <a
+        href="{{ link.href }}"
+        data-stx-link
+        data-stx-active-class="text-stone-900 font-semibold"
+        class="block py-2 font-medium text-sm text-stone-700 hover:text-stone-900"
+        @click="closeMobileNav"
+      >{{ link.label }}</a>
+    @endforeach
+  </nav>
 </header>

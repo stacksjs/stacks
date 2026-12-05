@@ -21,7 +21,7 @@ const nextSteps = [
   { icon: 'i-hugeicons-settings-02', title: 'Configure the app', path: 'config/app.ts' },
 ]
 </script>
-<main class="flex flex-col justify-center mx-auto px-6 py-16 max-w-2xl min-h-screen">
+<div class="flex flex-col justify-center mx-auto px-6 py-16 max-w-2xl min-h-screen">
   <p class="font-medium text-neutral-500 text-sm dark:text-neutral-400">Your app is running</p>
   <h1 class="mt-2 font-semibold text-4xl tracking-tight">{{ appName }}</h1>
   <p class="mt-4 text-neutral-600 dark:text-neutral-300">
@@ -37,5 +37,5 @@ const nextSteps = [
   <p class="mt-10 text-neutral-500 text-sm dark:text-neutral-400">
     <a class="underline underline-offset-4 hover:text-neutral-900 dark:hover:text-neutral-100" href="https://stacksjs.com/docs">Read the Stacks docs</a>
   </p>
-</main>
+</div>
 @endsection

@@ -1,9 +1,10 @@
+import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { logging } from '@stacksjs/config'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { tailLines } from './deployment-input'
 
 export default new Action({
@@ -12,7 +13,11 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle() {
+  async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const configuredPath = logging.deploymentsPath || 'storage/logs/deployments.log'
     const filePath = resolve(process.cwd(), configuredPath)
     const relativePath = relative(process.cwd(), filePath)
