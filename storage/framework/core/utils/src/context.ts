@@ -45,11 +45,54 @@ function getContextStorage(): AsyncLocalStorage<ContextStore> {
   return storage
 }
 
+const UNSAFE_CONTEXT_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function createNullRecord(): Record<string, unknown> {
+  return Object.create(null) as Record<string, unknown>
+}
+
+function assertSafeContextKey(key: string): void {
+  if (UNSAFE_CONTEXT_KEYS.has(key))
+    throw new TypeError(`Unsafe context key "${key}" is not allowed.`)
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object')
+    return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === null || proto === Object.prototype
+}
+
+function cloneValue(value: unknown, seen = new WeakSet<object>()): unknown {
+  if (Array.isArray(value)) {
+    if (seen.has(value))
+      return []
+    seen.add(value)
+    const out = value.map(item => cloneValue(item, seen))
+    seen.delete(value)
+    return out
+  }
+  if (isPlainObject(value)) {
+    if (seen.has(value))
+      return {}
+    seen.add(value)
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (UNSAFE_CONTEXT_KEYS.has(k))
+        continue
+      out[k] = cloneValue(v, seen)
+    }
+    seen.delete(value)
+    return out
+  }
+  return value
+}
+
 function getFallbackStore(): ContextStore {
   const g = getGlobalRegistry()
   let fallback = g[CONTEXT_FALLBACK_KEY] as ContextStore | undefined
   if (!fallback) {
-    fallback = { data: {}, hidden: {} }
+    fallback = { data: createNullRecord(), hidden: createNullRecord() }
     g[CONTEXT_FALLBACK_KEY] = fallback
   }
   return fallback
@@ -75,10 +118,12 @@ function getHydratedCallbacks(): ContextLifecycleCallback[] {
   return list
 }
 
-function cloneRecord(record: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
+function cloneRecord(record: Record<string, unknown>, nullProto = false): Record<string, unknown> {
+  const out: Record<string, unknown> = nullProto ? createNullRecord() : {}
   for (const [k, v] of Object.entries(record)) {
-    out[k] = Array.isArray(v) ? [...v] : v
+    if (UNSAFE_CONTEXT_KEYS.has(k))
+      continue
+    out[k] = cloneValue(v)
   }
   return out
 }
@@ -124,8 +169,8 @@ export class ContextRepository {
    */
   scope<T>(fn: () => T, initial?: Partial<ContextSnapshot>): T {
     const fresh: ContextStore = {
-      data: initial?.data ? cloneRecord(initial.data) : {},
-      hidden: initial?.hidden ? cloneRecord(initial.hidden) : {},
+      data: initial?.data ? cloneRecord(initial.data, true) : createNullRecord(),
+      hidden: initial?.hidden ? cloneRecord(initial.hidden, true) : createNullRecord(),
     }
     return getContextStorage().run(fresh, fn)
   }
@@ -139,10 +184,12 @@ export class ContextRepository {
   add(key: string | Record<string, unknown>, value?: unknown): this {
     const target = this.store().data
     if (typeof key === 'string') {
+      assertSafeContextKey(key)
       target[key] = value
     }
     else if (key && typeof key === 'object') {
       for (const [k, v] of Object.entries(key)) {
+        assertSafeContextKey(k)
         target[k] = v
       }
     }
@@ -151,6 +198,7 @@ export class ContextRepository {
 
   /** Add a visible context value only if the key does not already exist. */
   addIf(key: string, value: unknown): this {
+    assertSafeContextKey(key)
     if (!this.has(key)) {
       this.store().data[key] = value
     }
@@ -161,10 +209,12 @@ export class ContextRepository {
   addHidden(key: string | Record<string, unknown>, value?: unknown): this {
     const target = this.store().hidden
     if (typeof key === 'string') {
+      assertSafeContextKey(key)
       target[key] = value
     }
     else if (key && typeof key === 'object') {
       for (const [k, v] of Object.entries(key)) {
+        assertSafeContextKey(k)
         target[k] = v
       }
     }
@@ -173,6 +223,7 @@ export class ContextRepository {
 
   /** Add a hidden context value only if the hidden key does not already exist. */
   addHiddenIf(key: string, value: unknown): this {
+    assertSafeContextKey(key)
     if (!this.hasHidden(key)) {
       this.store().hidden[key] = value
     }
@@ -181,6 +232,7 @@ export class ContextRepository {
 
   /** Push one or more values onto a visible stack key. */
   push(key: string, ...values: unknown[]): this {
+    assertSafeContextKey(key)
     const target = this.store().data
     if (!hasOwn(target, key)) {
       target[key] = []
@@ -194,6 +246,7 @@ export class ContextRepository {
 
   /** Push one or more values onto a hidden stack key. */
   pushHidden(key: string, ...values: unknown[]): this {
+    assertSafeContextKey(key)
     const target = this.store().hidden
     if (!hasOwn(target, key)) {
       target[key] = []
@@ -376,8 +429,8 @@ export class ContextRepository {
   /** Clear all visible and hidden keys from the active context store. */
   flush(): this {
     const s = this.store()
-    s.data = {}
-    s.hidden = {}
+    s.data = createNullRecord()
+    s.hidden = createNullRecord()
     return this
   }
 
@@ -465,8 +518,8 @@ export class ContextRepository {
   dehydrate(): ContextSnapshot {
     const s = this.store()
     const clonedStore: ContextStore = {
-      data: cloneRecord(s.data),
-      hidden: cloneRecord(s.hidden),
+      data: cloneRecord(s.data, true),
+      hidden: cloneRecord(s.hidden, true),
     }
     const clone = new ContextRepository(clonedStore)
     for (const cb of [...getDehydratingCallbacks()]) {
@@ -484,8 +537,8 @@ export class ContextRepository {
    */
   hydrate(snapshot: ContextSnapshot | null | undefined): this {
     const s = this.store()
-    s.data = snapshot?.data ? cloneRecord(snapshot.data) : {}
-    s.hidden = snapshot?.hidden ? cloneRecord(snapshot.hidden) : {}
+    s.data = snapshot?.data ? cloneRecord(snapshot.data, true) : createNullRecord()
+    s.hidden = snapshot?.hidden ? cloneRecord(snapshot.hidden, true) : createNullRecord()
     for (const cb of [...getHydratedCallbacks()]) {
       cb(this)
     }

@@ -2,6 +2,7 @@ import type {
   HealthCheck,
   HealthCheckOutcome,
   HealthCheckResult,
+  HealthRegistryOptions,
   HealthReport,
   HealthRunOptions,
   HealthStatus,
@@ -27,14 +28,19 @@ async function runCheckWithTimeout(
   const startedAt = performance.now()
   const label = check.label || check.name
   let timer: ReturnType<typeof setTimeout> | undefined
+  const abortController = new AbortController()
 
   try {
-    const execution = Promise.resolve().then(() => check.run())
+    const execution = Promise.resolve().then(() => check.run({ timeoutMs, signal: abortController.signal }))
+    // Attach a noop rejection handler so a late rejection after timeout never triggers unhandledRejection
+    execution.catch(() => {})
+
     const outcome: HealthCheckOutcome = timeoutMs > 0
       ? await Promise.race([
           execution,
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
+              abortController.abort()
               reject(new Error(`Health check "${check.name}" timed out after ${timeoutMs}ms`))
             }, timeoutMs)
           }),
@@ -77,12 +83,30 @@ export class HealthRegistry {
   private readonly listeners = new Set<HealthStatusChangeListener>()
   private lastOverallStatus: HealthStatus | null = null
   private readonly lastCheckStatuses = new Map<string, HealthStatus>()
+  private defaultCacheTtlMs: number
+  private readonly reportCache = new Map<string, { report: HealthReport, expiresAt: number }>()
+  private readonly inFlight = new Map<string, Promise<HealthReport>>()
+
+  constructor(options: HealthRegistryOptions = {}) {
+    this.defaultCacheTtlMs = options.cacheTtlMs ?? 0
+  }
+
+  /**
+   * Configure the default cache TTL (ms) for `run()` results.
+   */
+  cacheTtl(ms: number): this {
+    this.defaultCacheTtlMs = Math.max(0, ms)
+    if (this.defaultCacheTtlMs === 0)
+      this.reportCache.clear()
+    return this
+  }
 
   /**
    * Set the full list of health checks to run (replaces any previously registered checks).
    */
   checks(list: readonly HealthCheck[]): this {
     this.registered = [...list]
+    this.reportCache.clear()
     return this
   }
 
@@ -98,6 +122,7 @@ export class HealthRegistry {
     else {
       this.registered.push(check)
     }
+    this.reportCache.clear()
     return this
   }
 
@@ -116,6 +141,8 @@ export class HealthRegistry {
     this.listeners.clear()
     this.lastOverallStatus = null
     this.lastCheckStatuses.clear()
+    this.reportCache.clear()
+    this.inFlight.clear()
     return this
   }
 
@@ -130,14 +157,11 @@ export class HealthRegistry {
     }
   }
 
-  /**
-   * Run all registered checks concurrently (with timeout and error isolation)
-   * and return a complete {@link HealthReport}.
-   */
-  async run(options: HealthRunOptions = {}): Promise<HealthReport> {
+  private async executeRun(options: HealthRunOptions): Promise<HealthReport> {
     const startedAt = performance.now()
     const defaultTimeout = options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS
     const onlySet = options.only ? new Set(options.only) : null
+    const isSubsetRun = onlySet !== null
     const selected = onlySet
       ? this.registered.filter(check => onlySet.has(check.name))
       : this.registered
@@ -171,12 +195,17 @@ export class HealthRegistry {
     }
 
     const previousOverall = this.lastOverallStatus
-    this.lastOverallStatus = status
+    // Only update `lastOverallStatus` on full runs so `{ only: [...] }` subset runs
+    // never overwrite overall health state or emit false recovery/degradation events.
+    if (!isSubsetRun) {
+      this.lastOverallStatus = status
+    }
 
-    if (previousOverall !== status || changedChecks.length > 0) {
+    const overallChanged = !isSubsetRun && previousOverall !== status
+    if (overallChanged || changedChecks.length > 0) {
       const event: HealthStatusChangeEvent = {
         previousStatus: previousOverall,
-        currentStatus: status,
+        currentStatus: isSubsetRun ? (this.lastOverallStatus ?? status) : status,
         changedChecks,
         report,
       }
@@ -187,11 +216,54 @@ export class HealthRegistry {
 
     return report
   }
+
+  /**
+   * Run all registered checks concurrently (with timeout, error isolation,
+   * optional TTL caching, and in-flight promise coalescing) and return a complete {@link HealthReport}.
+   */
+  async run(options: HealthRunOptions = {}): Promise<HealthReport> {
+    const cacheKey = options.only ? [...new Set(options.only)].sort().join('\0') : '*'
+    const cacheTtlMs = options.cacheTtlMs ?? this.defaultCacheTtlMs
+
+    if (!options.fresh && cacheTtlMs > 0) {
+      const cached = this.reportCache.get(cacheKey)
+      if (cached && Date.now() < cached.expiresAt) {
+        return cached.report
+      }
+    }
+
+    if (!options.fresh) {
+      const existing = this.inFlight.get(cacheKey)
+      if (existing) {
+        return existing
+      }
+    }
+
+    const runPromise = this.executeRun(options).then((report) => {
+      if (cacheTtlMs > 0) {
+        this.reportCache.set(cacheKey, {
+          report,
+          expiresAt: Date.now() + cacheTtlMs,
+        })
+      }
+      return report
+    }).finally(() => {
+      if (this.inFlight.get(cacheKey) === runPromise) {
+        this.inFlight.delete(cacheKey)
+      }
+    })
+
+    if (!options.fresh) {
+      this.inFlight.set(cacheKey, runPromise)
+    }
+
+    return runPromise
+  }
 }
 
 /** Create an isolated {@link HealthRegistry} instance. */
-export function createHealthRegistry(): HealthRegistry {
-  return new HealthRegistry()
+export function createHealthRegistry(options?: HealthRegistryOptions): HealthRegistry {
+  return new HealthRegistry(options)
 }
 
 /** Global default health check registry. */

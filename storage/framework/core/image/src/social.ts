@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import process from 'node:process'
 import { generateSocialCards, renderSocialCard } from 'ts-images'
 import { loadFonts } from './fonts'
-import { background, color, device, markPainter, projectFile, requireProjectFile, themed } from './theme'
+import { background, color, device, markPainter, projectFile, requireContainedProjectFile, requireProjectFile, themed } from './theme'
 
 /**
  * Generate the link-preview cards a site declares.
@@ -115,12 +115,20 @@ export function textSizes(
  * The foreground shot for one page, resolved against the device framing.
  * Shared for the same reason the theme is.
  */
-function cardForeground(shot: string | undefined, deviceOptions: ReturnType<typeof device>, root: string, label: string) {
+function cardForeground(
+  shot: string | undefined,
+  deviceOptions: ReturnType<typeof device>,
+  root: string,
+  label: string,
+  enforceContainment = false,
+) {
   if (!shot)
     return undefined
 
   return {
-    image: requireProjectFile(shot, root, label),
+    image: enforceContainment
+      ? requireContainedProjectFile(shot, root, label)
+      : requireProjectFile(shot, root, label),
     radius: deviceOptions?.radius,
     borderColor: deviceOptions?.borderColor,
     shadow: deviceOptions?.shadow,
@@ -260,7 +268,13 @@ export async function renderOnDemandSocialCard(
     title: card.title,
     eyebrow: card.eyebrow,
     subtitle: card.subtitle,
-    foreground: cardForeground(card.foreground ?? social.foreground, deviceOptions, root, 'On-demand product shot'),
+    foreground: cardForeground(
+      card.foreground ?? social.foreground,
+      deviceOptions,
+      root,
+      'On-demand product shot',
+      card.foreground !== undefined,
+    ),
   })
 
   return {

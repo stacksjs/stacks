@@ -1,10 +1,50 @@
-import type { HealthReport, HealthStatus } from './types'
+import process from 'node:process'
+import type { HealthCheckResult, HealthReport, HealthStatus } from './types'
 
 export interface HealthResponseOptions {
   /** Output format: `'json'` (default), `'html'`, or `'auto'` (negotiates via `request` Accept header). */
   format?: 'json' | 'html' | 'auto'
   /** Optional incoming request used when `format: 'auto'`. */
   request?: Request
+  /**
+   * Include full check `meta`, `notificationMessage`, and raw error/URL details.
+   * Defaults to `false` in production (`APP_ENV`/`NODE_ENV` === `'production'`)
+   * and `true` in non-production environments.
+   */
+  detailed?: boolean
+}
+
+function isProductionEnv(): boolean {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'production' || env === 'prod'
+}
+
+function redactCheckResult(check: HealthCheckResult): HealthCheckResult {
+  const safeLabel = /https?:\/\//i.test(check.label) ? check.name : check.label
+  const safeSummary = check.status === 'ok'
+    ? 'OK'
+    : check.status === 'warning'
+      ? 'Warning'
+      : 'Failed'
+
+  return {
+    name: check.name,
+    label: safeLabel,
+    status: check.status,
+    shortSummary: safeSummary,
+    durationMs: check.durationMs,
+    checkedAt: check.checkedAt,
+  }
+}
+
+function redactHealthReport(report: HealthReport): HealthReport {
+  return {
+    ok: report.ok,
+    status: report.status,
+    timestamp: report.timestamp,
+    durationMs: report.durationMs,
+    checks: report.checks.map(redactCheckResult),
+  }
 }
 
 export interface UpResponseOptions {
@@ -87,10 +127,12 @@ export function createHealthResponse(
 ): Response {
   const status = report.status === 'failed' ? 503 : 200
   const format = options.format ?? 'json'
+  const detailed = options.detailed ?? !isProductionEnv()
+  const payload = detailed ? report : redactHealthReport(report)
   const asHtml = format === 'html' || (format === 'auto' && prefersHtml(options.request))
 
   if (asHtml) {
-    return new Response(renderHealthHtml(report), {
+    return new Response(renderHealthHtml(payload), {
       status,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
@@ -99,7 +141,7 @@ export function createHealthResponse(
     })
   }
 
-  return Response.json(report, {
+  return Response.json(payload, {
     status,
     headers: {
       'Cache-Control': 'no-store, no-cache, must-revalidate',

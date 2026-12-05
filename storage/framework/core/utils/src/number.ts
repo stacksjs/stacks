@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 /**
  * Laravel 11/12 `Number` helper (exported as `NumberHelper` and `Num` so it
  * never shadows the global JavaScript `Number` constructor).
@@ -137,6 +139,11 @@ function buildNumberFormatOptions(
 }
 
 let currentLocale = 'en'
+const localeStorage = new AsyncLocalStorage<string>()
+
+function activeLocale(): string {
+  return localeStorage.getStore() ?? currentLocale
+}
 
 export class NumberHelper {
   /** Set the default locale used by `NumberHelper` formatting methods. */
@@ -146,31 +153,15 @@ export class NumberHelper {
 
   /** Get the currently active default locale. */
   static defaultLocale(): string {
-    return currentLocale
+    return activeLocale()
   }
 
   /**
-   * Execute `callback` using a temporary locale, restoring the previous locale
-   * afterward (supports both synchronous and async callbacks).
+   * Execute `callback` using a temporary locale isolated via `AsyncLocalStorage`,
+   * so concurrent async scopes never clobber one another.
    */
   static withLocale<T>(locale: string, callback: () => T): T {
-    const previous = currentLocale
-    currentLocale = locale
-
-    try {
-      const result = callback()
-      if (result && typeof (result as unknown as PromiseLike<unknown>).then === 'function') {
-        return (result as unknown as Promise<unknown>).finally(() => {
-          currentLocale = previous
-        }) as unknown as T
-      }
-      currentLocale = previous
-      return result
-    }
-    catch (error) {
-      currentLocale = previous
-      throw error
-    }
+    return localeStorage.run(locale, callback)
   }
 
   /** Format a number using `Intl.NumberFormat` with optional precision & locale. */
@@ -181,7 +172,7 @@ export class NumberHelper {
     locale?: string,
   ): string {
     const options = buildNumberFormatOptions(precision, maxPrecision)
-    return new Intl.NumberFormat(locale ?? currentLocale, options).format(number)
+    return new Intl.NumberFormat(locale ?? activeLocale(), options).format(number)
   }
 
   /** Format a number as a percentage (e.g. `10` -> `'10%'`, `10.123, 0, 2` -> `'10.12%'`). */
@@ -195,7 +186,7 @@ export class NumberHelper {
       style: 'percent',
       ...buildNumberFormatOptions(precision, maxPrecision),
     }
-    return new Intl.NumberFormat(locale ?? currentLocale, options).format(number / 100)
+    return new Intl.NumberFormat(locale ?? activeLocale(), options).format(number / 100)
   }
 
   /** Format a number as currency (default `'USD'`). */
@@ -213,7 +204,7 @@ export class NumberHelper {
       options.minimumFractionDigits = precision
       options.maximumFractionDigits = precision
     }
-    return new Intl.NumberFormat(locale ?? currentLocale, options).format(number)
+    return new Intl.NumberFormat(locale ?? activeLocale(), options).format(number)
   }
 
   /** Format a byte count into a human-readable file size (1024-based units). */
@@ -279,7 +270,7 @@ export class NumberHelper {
   static ordinal(number: number, locale?: string): string {
     if (!Number.isFinite(number))
       return String(number)
-    const loc = locale ?? currentLocale
+    const loc = locale ?? activeLocale()
     const intVal = Math.trunc(number)
     const rules = new Intl.PluralRules(loc, { type: 'ordinal' })
     const category = rules.select(Math.abs(intVal))
@@ -334,13 +325,19 @@ export class NumberHelper {
       throw new RangeError(`Step "by" must be a positive finite number, got ${by}.`)
     if (!Number.isFinite(to) || !Number.isFinite(start))
       throw new RangeError('Bounds "start" and "to" must be finite numbers.')
+    if (!Number.isFinite(offset))
+      throw new RangeError(`Offset must be a finite number, got ${offset}.`)
 
     const output: Array<[number, number]> = []
-    for (let lower = start; lower < to; lower += by) {
+    for (let lower = start; lower < to;) {
       let upper = lower + by - offset
       if (upper > to)
         upper = to
       output.push([lower, upper])
+      const nextLower = lower + by
+      if (nextLower <= lower)
+        break
+      lower = nextLower
     }
     return output
   }

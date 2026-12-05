@@ -53,7 +53,8 @@ describe('once() and Once', () => {
 
   it('respects Once.disable() and Once.enable()', () => {
     let n = 0
-    const get = () => once(() => ++n)
+    const compute = () => ++n
+    const get = () => once(compute)
 
     expect(get()).toBe(1)
     expect(get()).toBe(1)

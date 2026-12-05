@@ -1,21 +1,23 @@
 /**
  * Laravel 11/12 `once()` memoization utility.
  *
- * Memoizes a callback's return value per target object (WeakMap) and function
- * identity / source signature (or explicit key). Designed to work reliably in
- * Bun/JavaScriptCore even when callers invoke `once()` in tail position (where
- * ES6 Proper Tail Calls elide the enclosing method's stack frame).
+ * Memoizes a callback's return value by function identity (`WeakMap<Function, unknown>`)
+ * when called without a `target` or explicit `key`, or per `target` object (`WeakMap<object, ...>`)
+ * / explicit `key`. Distinct closures capturing different lexical variables never collide
+ * across calls and remain garbage-collectible.
  */
 
-const GLOBAL_TARGET: unique symbol = Symbol('stacks.once.global')
-
-type OnceCacheKey = Function | string | symbol
-type OnceCacheMap = Map<OnceCacheKey, unknown>
+interface TargetCache {
+  byKey: Map<string | symbol, unknown>
+  byFn: WeakMap<Function, unknown>
+  bySignature: Map<string, unknown>
+}
 
 class OnceManager {
   private enabled = true
-  private objectCache: WeakMap<object, OnceCacheMap> = new WeakMap()
-  private globalCache: OnceCacheMap = new Map()
+  private objectCache: WeakMap<object, TargetCache> = new WeakMap()
+  private globalFnCache: WeakMap<Function, unknown> = new WeakMap()
+  private globalKeyCache: Map<string | symbol, unknown> = new Map()
 
   /** Enable `once()` caching (default). */
   enable(): void {
@@ -35,49 +37,70 @@ class OnceManager {
   /** Evict all memoized `once()` values across both global and object caches. */
   flush(): void {
     this.objectCache = new WeakMap()
-    this.globalCache.clear()
+    this.globalFnCache = new WeakMap()
+    this.globalKeyCache.clear()
   }
 
-  private getMapForTarget(target?: object | typeof GLOBAL_TARGET): OnceCacheMap {
-    if (!target || target === GLOBAL_TARGET)
-      return this.globalCache
-
-    let map = this.objectCache.get(target)
-    if (!map) {
-      map = new Map()
-      this.objectCache.set(target, map)
+  private getTargetCache(target: object): TargetCache {
+    let entry = this.objectCache.get(target)
+    if (!entry) {
+      entry = {
+        byKey: new Map(),
+        byFn: new WeakMap(),
+        bySignature: new Map(),
+      }
+      this.objectCache.set(target, entry)
     }
-    return map
+    return entry
   }
 
   /**
-   * Execute `callback` once for the given target/callback signature and memoize
-   * its result (including falsy values such as `undefined`, `null`, `false`, `0`, `''`).
+   * Execute `callback` once for the given target/callback identity (or explicit key)
+   * and memoize its result (including falsy values such as `undefined`, `null`, `false`, `0`, `''`).
    */
   value<T>(callback: () => T, target?: object, key?: string | symbol): T {
     if (!this.enabled)
       return callback()
 
-    const map = this.getMapForTarget(target ?? GLOBAL_TARGET)
+    // Global scope (no target object): key strictly by explicit `key` or function identity
+    // (WeakMap) so distinct closures never collide across callers/tenants and are GC-able.
+    if (!target) {
+      if (key !== undefined) {
+        if (this.globalKeyCache.has(key))
+          return this.globalKeyCache.get(key) as T
+        const result = callback()
+        this.globalKeyCache.set(key, result)
+        return result
+      }
 
-    if (key !== undefined) {
-      if (map.has(key))
-        return map.get(key) as T
+      if (this.globalFnCache.has(callback))
+        return this.globalFnCache.get(callback) as T
       const result = callback()
-      map.set(key, result)
+      this.globalFnCache.set(callback, result)
       return result
     }
 
-    if (map.has(callback))
-      return map.get(callback) as T
+    // Object-scoped cache (GC-able when `target` is collected).
+    const cache = this.getTargetCache(target)
+
+    if (key !== undefined) {
+      if (cache.byKey.has(key))
+        return cache.byKey.get(key) as T
+      const result = callback()
+      cache.byKey.set(key, result)
+      return result
+    }
+
+    if (cache.byFn.has(callback))
+      return cache.byFn.get(callback) as T
 
     const signature = `${callback.name}::${callback.toString()}`
-    if (map.has(signature))
-      return map.get(signature) as T
+    if (cache.bySignature.has(signature))
+      return cache.bySignature.get(signature) as T
 
     const result = callback()
-    map.set(callback, result)
-    map.set(signature, result)
+    cache.byFn.set(callback, result)
+    cache.bySignature.set(signature, result)
     return result
   }
 }

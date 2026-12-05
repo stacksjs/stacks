@@ -82,7 +82,7 @@ export function formatOhDearHealthReport(report: HealthReport): OhDearHealthRepo
  * using constant-time comparison to prevent timing attacks.
  */
 export function verifyOhDearSecret(request: OhDearHeaderSource, secret: string): boolean {
-  if (!secret || typeof secret !== 'string')
+  if (!secret || typeof secret !== 'string' || secret.trim() === '')
     return false
 
   const provided = readHeaderValue(request, OHDEAR_SECRET_HEADER)
@@ -110,8 +110,11 @@ export function createOhDearHealthResponse(
     'Cache-Control': 'no-store',
   }
 
-  if (options.secret !== undefined && options.secret !== '') {
-    if (!options.request || !verifyOhDearSecret(options.request, options.secret)) {
+  // Fail closed whenever `secret` is provided in options — including empty string `''`
+  // or `undefined` when passed as `{ secret: process.env.OH_DEAR_SECRET }` — so an
+  // unset environment variable never silently opens the Oh Dear endpoint.
+  if ('secret' in options) {
+    if (!options.secret || !options.request || !verifyOhDearSecret(options.request, options.secret)) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
         headers,

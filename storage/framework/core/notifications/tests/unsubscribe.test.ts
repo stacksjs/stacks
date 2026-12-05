@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import process from 'node:process'
+import { config } from '@stacksjs/config'
 
 const { notificationUnsubscribeLinks, notificationUnsubscribeToken, parseNotificationUnsubscribeToken, unsubscribeTokenFromRequest } = await import('../src/unsubscribe')
 
@@ -38,10 +39,13 @@ describe('notification unsubscribe tokens', () => {
 
   test('refuse to sign without APP_KEY in production', () => {
     const env = process.env.APP_ENV
+    const savedConfigKey = config.app.key
     delete process.env.APP_KEY
+    config.app.key = ''
     process.env.APP_ENV = 'production'
     try { expect(() => notificationUnsubscribeToken(42, 'email')).toThrow('APP_KEY') }
     finally {
+      config.app.key = savedConfigKey
       if (env === undefined) delete process.env.APP_ENV
       else process.env.APP_ENV = env
     }

@@ -336,33 +336,60 @@ function createFakeInvokedProcess(
   }
 }
 
-async function readStreamChunks(
+interface ManagedStreamReader {
+  promise: Promise<void>
+  cancel: () => void
+}
+
+function readStreamChunks(
   stream: ReadableStream<Uint8Array> | number | undefined,
   onChunk: (text: string) => void,
-): Promise<void> {
+): ManagedStreamReader {
   if (!stream || typeof stream === 'number')
-    return
+    return { promise: Promise.resolve(), cancel: () => {} }
 
   const reader = stream.getReader()
+  let cancelled = false
+  const cancel = () => {
+    if (cancelled)
+      return
+    cancelled = true
+    void reader.cancel().catch(() => {})
+  }
+
   const decoder = new TextDecoder()
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done)
-        break
-      if (value) {
-        const text = decoder.decode(value, { stream: true })
-        if (text)
-          onChunk(text)
+  const promise = (async () => {
+    try {
+      while (!cancelled) {
+        const { done, value } = await reader.read()
+        if (done || cancelled)
+          break
+        if (value) {
+          const text = decoder.decode(value, { stream: true })
+          if (text)
+            onChunk(text)
+        }
+      }
+      if (!cancelled) {
+        const tail = decoder.decode()
+        if (tail)
+          onChunk(tail)
       }
     }
-    const tail = decoder.decode()
-    if (tail)
-      onChunk(tail)
-  }
-  finally {
-    reader.releaseLock()
-  }
+    catch {
+      // Stream may error when cancelled or process is forcefully terminated
+    }
+    finally {
+      try {
+        reader.releaseLock()
+      }
+      catch {
+        // Reader may already be released
+      }
+    }
+  })()
+
+  return { promise, cancel }
 }
 
 export class PendingProcess {
@@ -486,13 +513,32 @@ export class PendingProcess {
       ? new Blob([typeof this._input === 'string' ? this._input : new Uint8Array(this._input)])
       : 'ignore'
 
+    const ownProcessGroup = process.platform !== 'win32'
     const proc = Bun.spawn(argv, {
       cwd: this._cwd,
       env: mergedEnv,
       stdin: stdinOption,
       stdout: 'pipe',
       stderr: 'pipe',
+      ...(ownProcessGroup ? { detached: true } : {}),
     })
+
+    const signalTree = (sig: number | NodeJS.Signals = 'SIGTERM') => {
+      if (ownProcessGroup && typeof proc.pid === 'number' && proc.pid > 0) {
+        try {
+          process.kill(-proc.pid, sig)
+        }
+        catch {
+          // Process group may already have exited
+        }
+      }
+      try {
+        proc.kill(sig)
+      }
+      catch {
+        // Process may already have exited
+      }
+    }
 
     let stdoutBuffer = ''
     let stderrBuffer = ''
@@ -502,35 +548,44 @@ export class PendingProcess {
     let timedOut = false
     let liveOutputHandler: ProcessOutputHandler | undefined = onOutput
 
-    let timeoutTimer: ReturnType<typeof setTimeout> | undefined
-    if (this._timeoutSeconds !== null && this._timeoutSeconds > 0) {
-      timeoutTimer = setTimeout(() => {
-        timedOut = true
-        try {
-          proc.kill()
-        }
-        catch {
-          // Process may already have exited
-        }
-      }, this._timeoutSeconds * 1000)
-    }
-
-    const stdoutPromise = readStreamChunks(proc.stdout, (chunk) => {
+    const stdoutReader = readStreamChunks(proc.stdout, (chunk) => {
       stdoutBuffer += chunk
       if (!this._quiet && liveOutputHandler)
         liveOutputHandler('stdout', chunk)
     })
 
-    const stderrPromise = readStreamChunks(proc.stderr, (chunk) => {
+    const stderrReader = readStreamChunks(proc.stderr, (chunk) => {
       stderrBuffer += chunk
       if (!this._quiet && liveOutputHandler)
         liveOutputHandler('stderr', chunk)
     })
 
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined
+    let killTimer: ReturnType<typeof setTimeout> | undefined
+    if (this._timeoutSeconds !== null && this._timeoutSeconds > 0) {
+      timeoutTimer = setTimeout(() => {
+        timedOut = true
+        signalTree('SIGTERM')
+        killTimer = setTimeout(() => {
+          signalTree('SIGKILL')
+          stdoutReader.cancel()
+          stderrReader.cancel()
+        }, 200)
+        if (typeof killTimer.unref === 'function')
+          killTimer.unref()
+      }, this._timeoutSeconds * 1000)
+    }
+
     const completion = (async (): Promise<ProcessResult> => {
       try {
         const exitCode = await proc.exited
-        await Promise.all([stdoutPromise, stderrPromise])
+        if (timedOut) {
+          // Ensure any surviving grandchildren holding stdout/stderr pipes open are terminated
+          signalTree('SIGKILL')
+          stdoutReader.cancel()
+          stderrReader.cancel()
+        }
+        await Promise.all([stdoutReader.promise, stderrReader.promise])
         exited = true
 
         if (timedOut && this._timeoutSeconds !== null) {
@@ -543,14 +598,20 @@ export class PendingProcess {
           errorOutput: stderrBuffer,
           exitCode,
         })
-        recordedProcesses.push({ process: this, result })
+        if (faking)
+          recordedProcesses.push({ process: this, result })
         return result
       }
       finally {
         if (timeoutTimer)
           clearTimeout(timeoutTimer)
+        if (killTimer)
+          clearTimeout(killTimer)
       }
     })()
+
+    // Prevent unhandled rejection when `.start()` times out before `.wait()` is awaited
+    void completion.catch(() => {})
 
     return {
       id: proc.pid ?? null,
@@ -568,10 +629,10 @@ export class PendingProcess {
         return slice
       },
       signal: (sig?: number | NodeJS.Signals) => {
-        proc.kill(sig)
+        signalTree(sig)
       },
       stop: (sig?: number | NodeJS.Signals) => {
-        proc.kill(sig)
+        signalTree(sig)
       },
       wait: async (cb?: ProcessOutputHandler) => {
         if (cb)

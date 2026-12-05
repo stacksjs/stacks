@@ -14,11 +14,16 @@ export interface HealthCheckResult extends HealthCheckOutcome {
   checkedAt: string
 }
 
+export interface HealthCheckRunContext {
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
 export interface HealthCheck {
   name: string
   label?: string
   timeoutMs?: number
-  run: () => Promise<HealthCheckOutcome> | HealthCheckOutcome
+  run: (context?: HealthCheckRunContext) => Promise<HealthCheckOutcome> | HealthCheckOutcome
 }
 
 export interface HealthReport {
@@ -34,6 +39,19 @@ export interface HealthRunOptions {
   timeoutMs?: number
   /** Run only checks matching these names. */
   only?: readonly string[]
+  /**
+   * Optional cache TTL in milliseconds for reusing a recent report
+   * (prevents `/health` DoS amplification). Defaults to the registry's
+   * configured `cacheTtlMs` (0 / disabled).
+   */
+  cacheTtlMs?: number
+  /** Bypass any cached report and execute checks fresh. */
+  fresh?: boolean
+}
+
+export interface HealthRegistryOptions {
+  /** Default cache TTL in milliseconds for `run()` results (default: 0 / disabled). */
+  cacheTtlMs?: number
 }
 
 export interface HealthStatusChangeEvent {

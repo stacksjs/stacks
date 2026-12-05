@@ -13,6 +13,7 @@ interface ParsedUriParts {
   path: string
   query: Record<string, unknown>
   fragment: string | null
+  hasAuthority?: boolean
 }
 
 const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -167,6 +168,29 @@ function serializeQueryString(query: Record<string, unknown>): string {
   return serializeQueryEntries(query).join('&')
 }
 
+function parsePathQueryFragment(raw: string): { path: string, query: Record<string, unknown>, fragment: string | null } {
+  let rest = raw
+  let fragment: string | null = null
+  const hashIdx = rest.indexOf('#')
+  if (hashIdx !== -1) {
+    fragment = rest.slice(hashIdx + 1)
+    rest = rest.slice(0, hashIdx)
+  }
+
+  let queryStr = ''
+  const qIdx = rest.indexOf('?')
+  if (qIdx !== -1) {
+    queryStr = rest.slice(qIdx + 1)
+    rest = rest.slice(0, qIdx)
+  }
+
+  return {
+    path: rest,
+    query: parseQueryString(queryStr),
+    fragment,
+  }
+}
+
 function parseUriString(input: string): ParsedUriParts {
   const trimmed = input.trim()
   if (!trimmed) {
@@ -179,14 +203,15 @@ function parseUriString(input: string): ParsedUriParts {
       path: '',
       query: {},
       fragment: null,
+      hasAuthority: false,
     }
   }
 
-  // Full URI with scheme (e.g. `https://example.com:8080/path?a=1#frag`)
-  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)
-  if (hasScheme) {
+  // Full URI with scheme and authority (e.g. `https://example.com:8080/path?a=1#frag`, `file:///etc/hosts`)
+  const hasSchemeAuthority = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)
+  if (hasSchemeAuthority) {
     const parsed = new URL(trimmed)
-    const scheme = parsed.protocol.replace(/:$/, '')
+    const scheme = parsed.protocol.replace(/:$/, '').toLowerCase()
     const port = parsed.port ? Number(parsed.port) : null
     const fragment = parsed.hash ? parsed.hash.slice(1) : null
     // Preserve empty path when original had no trailing slash after authority
@@ -207,34 +232,73 @@ function parseUriString(input: string): ParsedUriParts {
       path,
       query: parseQueryString(parsed.search),
       fragment,
+      hasAuthority: true,
+    }
+  }
+
+  // Protocol-relative URI with authority (e.g. `//evil.com:8080/path?a=1#frag`, `//[::1]:8080/api`)
+  if (trimmed.startsWith('//')) {
+    const parsed = new URL(`http:${trimmed}`)
+    const afterSlashes = trimmed.slice(2)
+    const authorityEnd = afterSlashes.search(/[/?#]/)
+    const rawAuthority = authorityEnd === -1 ? afterSlashes : afterSlashes.slice(0, authorityEnd)
+    const hostPortPart = rawAuthority.includes('@') ? rawAuthority.slice(rawAuthority.lastIndexOf('@') + 1) : rawAuthority
+    let port: number | null = parsed.port ? Number(parsed.port) : null
+    // Preserve explicit `:80` when dummy `http:` scheme caused WHATWG URL to elide default port 80
+    if (port === null && /(?:^|\])?:80$/.test(hostPortPart) && !hostPortPart.endsWith(']')) {
+      port = 80
+    }
+    const fragment = parsed.hash ? parsed.hash.slice(1) : null
+    let path = parsed.pathname
+    if (authorityEnd === -1 || afterSlashes[authorityEnd] !== '/') {
+      if (path === '/')
+        path = ''
+    }
+
+    return {
+      scheme: null,
+      user: parsed.username ? safeDecodeUriComponent(parsed.username) : null,
+      password: parsed.password ? safeDecodeUriComponent(parsed.password) : null,
+      host: parsed.hostname || null,
+      port,
+      path,
+      query: parseQueryString(parsed.search),
+      fragment,
+      hasAuthority: true,
+    }
+  }
+
+  // RFC 3986 scheme-only URI without authority (e.g. `javascript:alert(1)`, `data:text/html,...`, `mailto:a@b.com`)
+  const schemeOnlyMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):([\s\S]*)$/.exec(trimmed)
+  if (schemeOnlyMatch) {
+    const scheme = schemeOnlyMatch[1]!.toLowerCase()
+    const rest = schemeOnlyMatch[2]!
+    const { path, query, fragment } = parsePathQueryFragment(rest)
+    return {
+      scheme,
+      user: null,
+      password: null,
+      host: null,
+      port: null,
+      path,
+      query,
+      fragment,
+      hasAuthority: false,
     }
   }
 
   // Relative URI (`/posts/1?sort=asc#top` or `posts/1?a=1`)
-  let rest = trimmed
-  let fragment: string | null = null
-  const hashIdx = rest.indexOf('#')
-  if (hashIdx !== -1) {
-    fragment = rest.slice(hashIdx + 1)
-    rest = rest.slice(0, hashIdx)
-  }
-
-  let queryStr = ''
-  const qIdx = rest.indexOf('?')
-  if (qIdx !== -1) {
-    queryStr = rest.slice(qIdx + 1)
-    rest = rest.slice(0, qIdx)
-  }
-
+  const { path, query, fragment } = parsePathQueryFragment(trimmed)
   return {
     scheme: null,
     user: null,
     password: null,
     host: null,
     port: null,
-    path: rest,
-    query: parseQueryString(queryStr),
+    path,
+    query,
     fragment,
+    hasAuthority: false,
   }
 }
 
@@ -381,7 +445,13 @@ export class Uri {
   }
 
   withScheme(scheme: string | null): Uri {
-    const normalized = scheme ? scheme.replace(/:(\/\/)?$/, '').toLowerCase() : null
+    if (scheme === null || scheme === '') {
+      return new Uri({ ...this.parts, scheme: null })
+    }
+    const normalized = scheme.replace(/:(?:\/\/)?$/, '').toLowerCase()
+    if (!/^[a-z][a-z0-9+.-]*$/.test(normalized)) {
+      throw new TypeError(`Invalid URI scheme: "${scheme}"`)
+    }
     return new Uri({ ...this.parts, scheme: normalized })
   }
 
@@ -390,14 +460,41 @@ export class Uri {
   }
 
   withHost(host: string | null): Uri {
-    return new Uri({ ...this.parts, host: host || null })
+    if (host === null || host === '') {
+      return new Uri({ ...this.parts, host: null, hasAuthority: false })
+    }
+    // Reject delimiters, whitespace, and control characters to prevent authority/query/fragment/CRLF injection
+    // eslint-disable-next-line no-control-regex
+    if (/[/?#\\@\s\u0000-\u001F\u007F]/.test(host)) {
+      throw new TypeError(`Invalid URI host: "${host}"`)
+    }
+    if (host.startsWith('[')) {
+      if (!/^\[[0-9a-fA-F:.]+\]$/.test(host)) {
+        throw new TypeError(`Invalid IPv6 URI host: "${host}"`)
+      }
+    }
+    else if (host.includes(':')) {
+      throw new TypeError(`Invalid URI host (use withPort for ports): "${host}"`)
+    }
+    return new Uri({ ...this.parts, host, hasAuthority: true })
   }
 
   withPort(port: number | null): Uri {
+    if (port !== null && (!Number.isInteger(port) || port < 0 || port > 65535)) {
+      throw new RangeError(`Invalid URI port: ${port}`)
+    }
     return new Uri({ ...this.parts, port: port ?? null })
   }
 
   withPath(path: string): Uri {
+    // Reject query/fragment delimiters and control characters (including CR/LF)
+    // eslint-disable-next-line no-control-regex
+    if (/[?#\u0000-\u001F\u007F]/.test(path)) {
+      throw new TypeError(`Invalid URI path: "${path}"`)
+    }
+    if (!this.parts.host && !this.parts.hasAuthority && path.startsWith('//')) {
+      throw new TypeError(`Relative URI path must not start with "//": "${path}"`)
+    }
     return new Uri({ ...this.parts, path })
   }
 
@@ -465,17 +562,30 @@ export class Uri {
   }
 
   withFragment(fragment: string | null): Uri {
-    const normalized = fragment === null ? null : fragment.replace(/^#/, '')
+    if (fragment === null) {
+      return new Uri({ ...this.parts, fragment: null })
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001F\u007F]/.test(fragment)) {
+      throw new TypeError(`Invalid URI fragment: "${fragment}"`)
+    }
+    const normalized = fragment.replace(/^#/, '')
     return new Uri({ ...this.parts, fragment: normalized })
   }
 
   toString(): string {
     let out = ''
+    const hasAuthority = Boolean(
+      this.parts.host
+      || this.parts.user
+      || this.parts.port !== null
+      || this.parts.hasAuthority,
+    )
 
     if (this.parts.scheme) {
-      out += `${this.parts.scheme}://`
+      out += hasAuthority ? `${this.parts.scheme}://` : `${this.parts.scheme}:`
     }
-    else if (this.parts.host) {
+    else if (hasAuthority) {
       out += '//'
     }
 

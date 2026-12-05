@@ -1,4 +1,10 @@
-import { readFile, stat } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
+
+const MAX_DIRECT_INSPECT_BYTES = 1 * 1024 * 1024 // 1 MiB
+const HEAD_INSPECT_BYTES = 256 * 1024 // 256 KiB
+const TAIL_OGG_BYTES = 65_536 // Max OGG page size is 65,307 bytes
+const MAX_MOOV_BYTES = 4 * 1024 * 1024 // Cap ISO BMFF `moov` box read to 4 MiB
 
 export type InspectedAudioFormat = 'mp3' | 'wav' | 'ogg' | 'opus' | 'flac' | 'm4a' | 'aac'
 
@@ -141,7 +147,7 @@ function readOggLastGranule(bytes: Uint8Array): number {
   return 0
 }
 
-function parseOgg(bytes: Uint8Array, totalBytes: number): AudioInspection | null {
+function parseOgg(bytes: Uint8Array, totalBytes: number, tailBytes: Uint8Array = bytes): AudioInspection | null {
   if (bytes.byteLength < 47 || ascii(bytes, 0, 4) !== 'OggS')
     return null
   const numSegments = bytes[26]!
@@ -157,7 +163,7 @@ function parseOgg(bytes: Uint8Array, totalBytes: number): AudioInspection | null
     const preSkip = view.getUint16(payloadOffset + 10, true)
     const inputSampleRate = view.getUint32(payloadOffset + 12, true)
     const sampleRate = inputSampleRate > 0 ? inputSampleRate : 48_000
-    const lastGranule = readOggLastGranule(bytes)
+    const lastGranule = readOggLastGranule(tailBytes) || (tailBytes !== bytes ? readOggLastGranule(bytes) : 0)
     const duration = lastGranule > preSkip ? (lastGranule - preSkip) / 48_000 : 0
     const bitrate = duration > 0 ? Math.round((totalBytes * 8) / duration) : undefined
     return {
@@ -177,7 +183,7 @@ function parseOgg(bytes: Uint8Array, totalBytes: number): AudioInspection | null
     if (channels <= 0 || sampleRate <= 0)
       return null
     const nominalBitrate = view.getInt32(payloadOffset + 20, true)
-    const lastGranule = readOggLastGranule(bytes)
+    const lastGranule = readOggLastGranule(tailBytes) || (tailBytes !== bytes ? readOggLastGranule(bytes) : 0)
     const duration = sampleRate > 0 && lastGranule > 0 ? lastGranule / sampleRate : 0
     const bitrate = nominalBitrate > 0
       ? nominalBitrate
@@ -363,7 +369,10 @@ function parseAdtsAac(bytes: Uint8Array, totalBytes: number): AudioInspection | 
     frames++
   }
 
-  const duration = frames > 0 ? (frames * 1024) / sampleRate : 0
+  const effectiveFrames = frames > 0 && offset > 0 && bytes.byteLength < totalBytes
+    ? frames * (totalBytes / offset)
+    : frames
+  const duration = effectiveFrames > 0 ? (effectiveFrames * 1024) / sampleRate : 0
   const bitrate = duration > 0 ? Math.round((totalBytes * 8) / duration) : undefined
   return {
     format: 'aac',
@@ -384,10 +393,10 @@ const MPEG_SAMPLE_RATES: Record<number, readonly number[]> = {
   0: [11025, 12000, 8000], // MPEG 2.5
 }
 
-function parseMp3(bytes: Uint8Array, totalBytes: number): AudioInspection | null {
+function parseMp3(bytes: Uint8Array, totalBytes: number, baseFileOffset = 0, hasId3v1Override?: boolean): AudioInspection | null {
   let offset = 0
-  // Skip ID3v2 header if present
-  if (bytes.byteLength >= 10 && ascii(bytes, 0, 3) === 'ID3') {
+  // Skip ID3v2 header if present at start of file
+  if (baseFileOffset === 0 && bytes.byteLength >= 10 && ascii(bytes, 0, 3) === 'ID3') {
     const tagSize = ((bytes[6]! & 0x7F) << 21)
       | ((bytes[7]! & 0x7F) << 14)
       | ((bytes[8]! & 0x7F) << 7)
@@ -421,8 +430,10 @@ function parseMp3(bytes: Uint8Array, totalBytes: number): AudioInspection | null
     const channels = channelMode === 3 ? 1 : 2
     const samplesPerFrame = layerBits === 3 ? 384 : (isMpeg1 || layerBits === 2 ? 1152 : 576)
 
-    const hasId3v1 = bytes.byteLength >= 128 && ascii(bytes, bytes.byteLength - 128, 3) === 'TAG'
-    const audioBytes = Math.max(0, totalBytes - i - (hasId3v1 ? 128 : 0))
+    const hasId3v1 = hasId3v1Override !== undefined
+      ? hasId3v1Override
+      : (bytes.byteLength >= 128 && ascii(bytes, bytes.byteLength - 128, 3) === 'TAG')
+    const audioBytes = Math.max(0, totalBytes - (baseFileOffset + i) - (hasId3v1 ? 128 : 0))
 
     // Check for Xing / Info VBR header inside the first frame
     const sideInfoSize = isMpeg1 ? (channels === 1 ? 17 : 32) : (channels === 1 ? 9 : 17)
@@ -466,30 +477,164 @@ function parseMp3(bytes: Uint8Array, totalBytes: number): AudioInspection | null
   return null
 }
 
+async function readSlice(handle: FileHandle, offset: number, length: number): Promise<Uint8Array> {
+  if (length <= 0)
+    return new Uint8Array(0)
+  const buf = new Uint8Array(length)
+  let totalRead = 0
+  while (totalRead < length) {
+    const { bytesRead } = await handle.read(buf, totalRead, length - totalRead, offset + totalRead)
+    if (bytesRead <= 0)
+      break
+    totalRead += bytesRead
+  }
+  return totalRead === length ? buf : buf.subarray(0, totalRead)
+}
+
+/**
+ * Walk top-level ISO BMFF boxes on disk via bounded header reads so large
+ * `mdat` payloads are skipped in O(1) without loading the file into RAM.
+ */
+async function readM4aFtypAndMoov(handle: FileHandle, totalBytes: number): Promise<Uint8Array | null> {
+  const headerBuf = new Uint8Array(16)
+  let offset = 0
+  let ftypSlice: Uint8Array | null = null
+  let moovSlice: Uint8Array | null = null
+  let boxesVisited = 0
+
+  while (offset + 8 <= totalBytes && boxesVisited < 64) {
+    boxesVisited++
+    const hdr = await readSlice(handle, offset, Math.min(16, totalBytes - offset))
+    if (hdr.byteLength < 8)
+      break
+    headerBuf.set(hdr)
+    const view = new DataView(headerBuf.buffer, headerBuf.byteOffset, hdr.byteLength)
+    let size = view.getUint32(0, false)
+    const type = ascii(headerBuf, 4, 4)
+    let headerSize = 8
+    if (size === 1) {
+      if (hdr.byteLength < 16)
+        break
+      size = Number(view.getBigUint64(8, false))
+      headerSize = 16
+    }
+    else if (size === 0) {
+      size = totalBytes - offset
+    }
+    if (!Number.isFinite(size) || size < headerSize || offset + size > totalBytes)
+      break
+
+    if (type === 'ftyp' && !ftypSlice && size <= 65_536) {
+      ftypSlice = await readSlice(handle, offset, size)
+    }
+    else if (type === 'moov') {
+      if (size > MAX_MOOV_BYTES)
+        return null
+      moovSlice = await readSlice(handle, offset, size)
+      if (ftypSlice)
+        break
+    }
+    offset += size
+  }
+
+  if (!ftypSlice || !moovSlice)
+    return null
+
+  const combined = new Uint8Array(ftypSlice.byteLength + moovSlice.byteLength)
+  combined.set(ftypSlice, 0)
+  combined.set(moovSlice, ftypSlice.byteLength)
+  return combined
+}
+
 /**
  * Inspect an audio file path or raw bytes without external binaries.
  * Supports MP3 (ID3/MPEG frames + Xing/VBRI VBR headers), WAV (RIFF/fmt/data),
  * OGG/Opus & OGG/Vorbis, FLAC, and M4A/AAC containers.
+ *
+ * File paths are inspected via bounded header/tail reads rather than loading
+ * the entire file into RAM, preventing OOM on large WAV/FLAC/M4A recordings.
  */
 export async function inspectAudio(filePathOrBytes: string | Uint8Array | ArrayBuffer): Promise<AudioInspection | null> {
-  let bytes: Uint8Array
-  let totalBytes: number
-
   if (typeof filePathOrBytes === 'string') {
+    let handle: FileHandle | undefined
     try {
       const info = await stat(filePathOrBytes)
-      totalBytes = info.size
-      bytes = new Uint8Array(await readFile(filePathOrBytes))
+      const totalBytes = info.size
+      if (totalBytes < 4)
+        return null
+
+      handle = await open(filePathOrBytes, 'r')
+
+      // Small files (<= 1 MiB) can be read directly in one bounded call
+      if (totalBytes <= MAX_DIRECT_INSPECT_BYTES) {
+        const bytes = await readSlice(handle, 0, totalBytes)
+        return (
+          parseWav(bytes, totalBytes)
+          ?? parseFlac(bytes, totalBytes)
+          ?? parseOgg(bytes, totalBytes)
+          ?? parseM4a(bytes, totalBytes)
+          ?? parseAdtsAac(bytes, totalBytes)
+          ?? parseMp3(bytes, totalBytes)
+        )
+      }
+
+      // Large files: read bounded header slice only (256 KiB)
+      const head = await readSlice(handle, 0, Math.min(HEAD_INSPECT_BYTES, totalBytes))
+      if (head.byteLength < 4)
+        return null
+
+      const magic = ascii(head, 0, 4)
+      if (magic === 'RIFF')
+        return parseWav(head, totalBytes)
+
+      if (magic === 'fLaC')
+        return parseFlac(head, totalBytes)
+
+      if (magic === 'OggS') {
+        const tailLen = Math.min(TAIL_OGG_BYTES, totalBytes)
+        const tail = await readSlice(handle, totalBytes - tailLen, tailLen)
+        return parseOgg(head, totalBytes, tail)
+      }
+
+      if (head.byteLength >= 12 && ascii(head, 4, 4) === 'ftyp') {
+        const inlineM4a = parseM4a(head, totalBytes)
+        if (inlineM4a)
+          return inlineM4a
+        const boxes = await readM4aFtypAndMoov(handle, totalBytes)
+        return boxes ? parseM4a(boxes, totalBytes) : null
+      }
+
+      const adts = parseAdtsAac(head, totalBytes)
+      if (adts)
+        return adts
+
+      // MP3: check ID3v1 tag at tail and seek past large ID3v2 headers if needed
+      const tail128 = totalBytes >= 128 ? await readSlice(handle, totalBytes - 128, 128) : new Uint8Array(0)
+      const hasId3v1 = tail128.byteLength >= 3 && ascii(tail128, 0, 3) === 'TAG'
+      if (head.byteLength >= 10 && ascii(head, 0, 3) === 'ID3') {
+        const tagSize = ((head[6]! & 0x7F) << 21)
+          | ((head[7]! & 0x7F) << 14)
+          | ((head[8]! & 0x7F) << 7)
+          | (head[9]! & 0x7F)
+        const hasFooter = (head[5]! & 0x10) !== 0
+        const id3End = 10 + tagSize + (hasFooter ? 10 : 0)
+        if (id3End >= head.byteLength - 4 && id3End < totalBytes) {
+          const frameSlice = await readSlice(handle, id3End, Math.min(65_536, totalBytes - id3End))
+          return parseMp3(frameSlice, totalBytes, id3End, hasId3v1)
+        }
+      }
+      return parseMp3(head, totalBytes, 0, hasId3v1)
     }
     catch {
       return null
     }
-  }
-  else {
-    bytes = filePathOrBytes instanceof Uint8Array ? filePathOrBytes : new Uint8Array(filePathOrBytes)
-    totalBytes = bytes.byteLength
+    finally {
+      await handle?.close().catch(() => {})
+    }
   }
 
+  const bytes = filePathOrBytes instanceof Uint8Array ? filePathOrBytes : new Uint8Array(filePathOrBytes)
+  const totalBytes = bytes.byteLength
   if (bytes.byteLength < 4)
     return null
 

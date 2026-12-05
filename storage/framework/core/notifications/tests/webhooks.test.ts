@@ -86,12 +86,12 @@ describe('fan-out', () => {
     expect(received.map(r => r.path).sort()).toEqual(['/a', '/b'])
     for (const request of received) {
       const secret = request.path === '/a' ? a.secret : b.secret
-      expect(verifySignedWebhook(secret, request.headers.get('x-signature')!, request.body)).toBe(true)
+      expect(verifySignedWebhook(secret, request.headers.get('x-signature')!, request.body, { now: clock })).toBe(true)
       expect(JSON.parse(request.body)).toMatchObject({ type: 'batch.completed', data: { batchId: 42 } })
       expect(request.headers.get('x-webhook-id')).toBe(deliveries[0]!.messageId)
     }
     // A tampered body fails verification.
-    expect(() => verifySignedWebhook(a.secret, received[0]!.headers.get('x-signature')!, received[0]!.body.replace('42', '43'))).toThrow(InvalidWebhookSignature)
+    expect(() => verifySignedWebhook(a.secret, received[0]!.headers.get('x-signature')!, received[0]!.body.replace('42', '43'), { now: clock })).toThrow(InvalidWebhookSignature)
 
     // The same idempotency key fans out once.
     expect(await dispatchWebhook(team, 'batch.completed', { batchId: 42 }, { idempotencyKey: 'batch:42' })).toEqual([])
@@ -224,15 +224,15 @@ describe('secrets, tests and redelivery', () => {
     await sendTestWebhook(endpoint.id)
     await drain()
     const during = received.at(-1)!
-    expect(verifySignedWebhook(oldSecret, during.headers.get('x-signature')!, during.body)).toBe(true)
-    expect(verifySignedWebhook(newSecret, during.headers.get('x-signature')!, during.body)).toBe(true)
+    expect(verifySignedWebhook(oldSecret, during.headers.get('x-signature')!, during.body, { now: clock })).toBe(true)
+    expect(verifySignedWebhook(newSecret, during.headers.get('x-signature')!, during.body, { now: clock })).toBe(true)
 
     clock += 3601_000
     await sendTestWebhook(endpoint.id)
     await drain()
     const after = received.at(-1)!
-    expect(verifySignedWebhook(newSecret, after.headers.get('x-signature')!, after.body, { toleranceSeconds: 1e9 })).toBe(true)
-    expect(() => verifySignedWebhook(oldSecret, after.headers.get('x-signature')!, after.body, { toleranceSeconds: 1e9 })).toThrow(InvalidWebhookSignature)
+    expect(verifySignedWebhook(newSecret, after.headers.get('x-signature')!, after.body, { now: clock })).toBe(true)
+    expect(() => verifySignedWebhook(oldSecret, after.headers.get('x-signature')!, after.body, { now: clock })).toThrow(InvalidWebhookSignature)
     expect(JSON.parse(after.body).type).toBe('webhook.test')
   })
 

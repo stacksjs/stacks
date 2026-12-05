@@ -58,34 +58,57 @@ self.onmessage = async () => {
   const worker = new Worker(url)
 
   return new Promise<T>((resolve, reject) => {
+    let settled = false
     const cleanup = () => {
+      worker.onmessage = null
+      worker.onerror = null
+      worker.onmessageerror = null
       try { worker.terminate() }
       catch { /* ignore termination errors */ }
       URL.revokeObjectURL(url)
     }
+    const finishResolve = (value: T) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(value)
+    }
+    const finishReject = (error: unknown) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
 
     worker.onmessage = (event: MessageEvent) => {
-      cleanup()
       const data = event.data as
         | { ok: true, value: T }
         | { ok: false, name: string, message: string, stack?: string }
       if (data && data.ok) {
-        resolve(data.value)
+        finishResolve(data.value)
       }
       else {
         const error = new Error(data?.message ?? 'Worker task failed')
         if (data?.name) error.name = data.name
         if (data?.stack) error.stack = data.stack
-        reject(error)
+        finishReject(error)
       }
     }
 
     worker.onerror = (event: ErrorEvent) => {
-      cleanup()
-      reject(event.error instanceof Error ? event.error : new Error(event.message || 'Worker execution error'))
+      finishReject(event.error instanceof Error ? event.error : new Error(event.message || 'Worker execution error'))
     }
 
-    worker.postMessage(null)
+    worker.onmessageerror = () => {
+      finishReject(new Error('Worker failed to deserialize message'))
+    }
+
+    try {
+      worker.postMessage(null)
+    }
+    catch (err) {
+      finishReject(err)
+    }
   })
 }
 
@@ -117,11 +140,18 @@ async function executeTaskList(
   // Bounded concurrency worker pool preserving result order
   const results: unknown[] = new Array(tasks.length)
   let nextIndex = 0
+  let aborted = false
 
   async function workerLoop(): Promise<void> {
-    while (nextIndex < tasks.length) {
+    while (!aborted && nextIndex < tasks.length) {
       const current = nextIndex++
-      results[current] = await executor(tasks[current]!)
+      try {
+        results[current] = await executor(tasks[current]!)
+      }
+      catch (err) {
+        aborted = true
+        throw err
+      }
     }
   }
 
@@ -196,11 +226,18 @@ async function map<T, U>(
 
   const results: U[] = new Array(list.length)
   let nextIndex = 0
+  let aborted = false
 
   async function workerLoop(): Promise<void> {
-    while (nextIndex < list.length) {
+    while (!aborted && nextIndex < list.length) {
       const current = nextIndex++
-      results[current] = await fn(list[current]!, current)
+      try {
+        results[current] = await fn(list[current]!, current)
+      }
+      catch (err) {
+        aborted = true
+        throw err
+      }
     }
   }
 

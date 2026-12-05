@@ -112,7 +112,7 @@ describe('@stacksjs/health Round 2 hardening', () => {
     expect(warnReport.ok).toBe(true)
     expect(warnReport.status).toBe('warning')
 
-    // Filter with `only` runs only requested check
+    // Filter with `only` runs only requested check and does NOT overwrite lastOverallStatus
     const cacheOnly = await registry.run({ only: ['cache'] })
     expect(cacheOnly.checks).toHaveLength(1)
     expect(cacheOnly.checks[0]?.name).toBe('cache')
@@ -123,7 +123,6 @@ describe('@stacksjs/health Round 2 hardening', () => {
     expect(seenTransitions).toEqual([
       'null->ok:db,cache',
       'ok->warning:db',
-      'warning->ok:',
     ])
   })
 

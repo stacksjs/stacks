@@ -1,8 +1,8 @@
 import type { ImageData, RGBA, SurfaceBackground } from 'ts-images'
 import type { ImageBackgroundConfig, ImageColor, ImageDeviceConfig, ImagesConfig } from '@stacksjs/types'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { parseSVG, rasterize } from '@stacksjs/ts-svg'
 import { createImageData, crop, decode, drawImage, parseColor } from 'ts-images'
@@ -36,6 +36,36 @@ export function requireProjectFile(path: string, root: string, describe: string)
     throw new Error(`[image] ${describe} not found: ${path}\nLooked in ${resolved}. Capture it before generating - \`buddy generate:images\` frames existing captures, it does not take them.`)
 
   return resolved
+}
+
+/**
+ * Resolve an asset path and enforce canonical containment strictly inside `root`
+ * (blocking `../` traversal, external absolute paths, null bytes, and symlinks
+ * escaping `root`).
+ */
+export function requireContainedProjectFile(path: string, root: string, describe: string): string {
+  if (!path || path.includes('\0'))
+    throw new Error(`[image] ${describe} path is invalid: ${path}`)
+
+  const resolvedRoot = resolve(root)
+  const resolved = isAbsolute(path) ? resolve(path) : resolve(resolvedRoot, path)
+  const rel = relative(resolvedRoot, resolved)
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+    throw new Error(`[image] ${describe} path must stay within project root: ${path}`)
+
+  if (!existsSync(resolved))
+    throw new Error(`[image] ${describe} not found: ${path}\nLooked in ${resolved}. Capture it before generating - \`buddy generate:images\` frames existing captures, it does not take them.`)
+
+  const canonicalRoot = existsSync(resolvedRoot) ? realpathSync(resolvedRoot) : resolvedRoot
+  const canonicalTarget = realpathSync(resolved)
+  const canonicalRel = relative(canonicalRoot, canonicalTarget)
+  if (!canonicalRel || canonicalRel === '..' || canonicalRel.startsWith(`..${sep}`) || isAbsolute(canonicalRel))
+    throw new Error(`[image] ${describe} resolves outside project root: ${path}`)
+
+  if (!statSync(canonicalTarget).isFile())
+    throw new Error(`[image] ${describe} must reference a regular file: ${path}`)
+
+  return canonicalTarget
 }
 
 export function color(value: ImageColor | undefined): RGBA | undefined {

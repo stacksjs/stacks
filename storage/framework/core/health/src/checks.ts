@@ -1,4 +1,4 @@
-import type { HealthCheck, HealthCheckOutcome } from './types'
+import type { HealthCheck, HealthCheckOutcome, HealthCheckRunContext } from './types'
 import { statfs } from 'node:fs/promises'
 import { HealthResult } from './types'
 
@@ -25,7 +25,7 @@ export abstract class BaseHealthCheck implements HealthCheck {
     return this
   }
 
-  abstract run(): Promise<HealthCheckOutcome> | HealthCheckOutcome
+  abstract run(context?: HealthCheckRunContext): Promise<HealthCheckOutcome> | HealthCheckOutcome
 }
 
 // =============================================================================
@@ -552,13 +552,16 @@ export interface PingCheckOptions {
 }
 
 export class PingCheck extends BaseHealthCheck {
+  private static readonly DEFAULT_TIMEOUT_MS = 3000
   private readonly url: string
   private readonly expectedStatuses: number[]
   private readonly headers?: Record<string, string>
   private readonly fetcher: typeof fetch
 
   constructor(options: PingCheckOptions) {
-    super(options.name ?? 'ping', options.label ?? `Ping ${options.url}`, options.timeoutMs ?? 3000)
+    // Leave `timeoutMs` undefined when not explicitly configured so
+    // `Health.run({ timeoutMs })` can override the default 3000ms timeout.
+    super(options.name ?? 'ping', options.label ?? `Ping ${options.url}`, options.timeoutMs)
     this.url = options.url
     this.expectedStatuses = Array.isArray(options.expectedStatus)
       ? [...options.expectedStatus]
@@ -571,18 +574,25 @@ export class PingCheck extends BaseHealthCheck {
     return new PingCheck(options)
   }
 
-  async run(): Promise<HealthCheckOutcome> {
+  async run(context?: HealthCheckRunContext): Promise<HealthCheckOutcome> {
     const controller = new AbortController()
-    const timer = this.timeoutMs && this.timeoutMs > 0
-      ? setTimeout(() => controller.abort(), this.timeoutMs)
+    const effectiveTimeoutMs = this.timeoutMs ?? context?.timeoutMs ?? PingCheck.DEFAULT_TIMEOUT_MS
+    const timer = effectiveTimeoutMs > 0
+      ? setTimeout(() => controller.abort(), effectiveTimeoutMs)
       : undefined
+    const signal = context?.signal
+      ? AbortSignal.any([controller.signal, context.signal])
+      : controller.signal
 
     try {
       const response = await this.fetcher(this.url, {
         method: 'GET',
         headers: this.headers,
-        signal: controller.signal,
+        signal,
       })
+
+      // Release response body immediately to avoid leaking sockets/connections
+      await response.body?.cancel().catch(() => {})
 
       const meta = { url: this.url, statusCode: response.status }
       if (!this.expectedStatuses.includes(response.status)) {

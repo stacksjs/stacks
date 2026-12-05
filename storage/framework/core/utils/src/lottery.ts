@@ -55,31 +55,53 @@ export class Lottery<TWin = boolean, TLose = boolean> {
     }
   }
 
-  /** Force all lotteries to win. If `callback` is provided, restores normal behavior afterward. */
-  static alwaysWin(callback?: () => void): void {
+  /** Force all lotteries to win. If `callback` is provided, restores normal behavior afterward (including async callbacks). */
+  static alwaysWin(): void
+  static alwaysWin<T>(callback: () => T): T
+  static alwaysWin<T>(callback?: () => T): T | void {
     const previous = forcedResultFactory
     forcedResultFactory = () => true
-    if (callback) {
-      try {
-        callback()
+    if (!callback)
+      return
+
+    try {
+      const result = callback()
+      if (result && typeof (result as unknown as PromiseLike<unknown>).then === 'function') {
+        return (result as unknown as Promise<unknown>).finally(() => {
+          forcedResultFactory = previous
+        }) as unknown as T
       }
-      finally {
-        forcedResultFactory = previous
-      }
+      forcedResultFactory = previous
+      return result
+    }
+    catch (error) {
+      forcedResultFactory = previous
+      throw error
     }
   }
 
-  /** Force all lotteries to lose. If `callback` is provided, restores normal behavior afterward. */
-  static alwaysLose(callback?: () => void): void {
+  /** Force all lotteries to lose. If `callback` is provided, restores normal behavior afterward (including async callbacks). */
+  static alwaysLose(): void
+  static alwaysLose<T>(callback: () => T): T
+  static alwaysLose<T>(callback?: () => T): T | void {
     const previous = forcedResultFactory
     forcedResultFactory = () => false
-    if (callback) {
-      try {
-        callback()
+    if (!callback)
+      return
+
+    try {
+      const result = callback()
+      if (result && typeof (result as unknown as PromiseLike<unknown>).then === 'function') {
+        return (result as unknown as Promise<unknown>).finally(() => {
+          forcedResultFactory = previous
+        }) as unknown as T
       }
-      finally {
-        forcedResultFactory = previous
-      }
+      forcedResultFactory = previous
+      return result
+    }
+    catch (error) {
+      forcedResultFactory = previous
+      throw error
     }
   }
 

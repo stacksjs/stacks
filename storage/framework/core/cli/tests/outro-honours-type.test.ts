@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import { log } from '@stacksjs/logging'
+import { outro } from '../src/helpers'
 
 /**
  * `outro` reports at the level its caller asked for.
@@ -12,30 +14,29 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
  */
 
 const levels: string[] = []
-
-function stubLogger() {
-  levels.length = 0
-  const record = (level: string) => (..._args: unknown[]) => { levels.push(level); return Promise.resolve() }
-  return {
-    info: record('info'),
-    warn: record('warn'),
-    error: record('error'),
-    success: record('success'),
-    debug: record('debug'),
-    flush: () => Promise.resolve(),
-  }
-}
+const spies: Array<{ mockRestore: () => void }> = []
 
 beforeEach(() => {
-  mock.module('@stacksjs/logging', () => ({ log: stubLogger() }))
+  levels.length = 0
+  for (const level of ['info', 'warn', 'error', 'success'] as const) {
+    spies.push(
+      spyOn(log, level).mockImplementation((() => {
+        levels.push(level)
+        return Promise.resolve()
+      }) as typeof log[typeof level]),
+    )
+  }
+  spies.push(spyOn(log, 'flush').mockResolvedValue(undefined))
 })
 
 afterEach(() => {
-  mock.restore()
+  for (const spy of spies) {
+    spy.mockRestore()
+  }
+  spies.length = 0
 })
 
 async function outroWith(options: Record<string, unknown>): Promise<string[]> {
-  const { outro } = await import('../src/helpers')
   levels.length = 0
   await outro('done', options as any)
   return [...levels]

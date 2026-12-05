@@ -26,8 +26,10 @@
 
 import type { OutboundWebhookConfig, WebhookEventDefinition } from '@stacksjs/types'
 import { createHash, randomUUID } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { config } from '@stacksjs/config'
-import { assertPublicOutboundUrl, decrypt, encrypt, fetchPublicUrl, generateWebhookSecret, OutboundUrlError, signWebhook } from '@stacksjs/security'
+import { assertPublicOutboundUrl, decrypt, encrypt, generateWebhookSecret, OutboundUrlError, signWebhook } from '@stacksjs/security'
 import type { OutboundUrlOptions } from '@stacksjs/security'
 
 /** Who an endpoint belongs to: a team, a user, an account. */
@@ -108,6 +110,18 @@ export interface WebhookStore {
   claimPendingDelivery?: (id: string) => Promise<boolean>
   /** Remove an unclaimed/un-enqueued attempt so retries are not silently suppressed. */
   deleteDelivery?: (id: string) => Promise<void>
+  /** Atomically reset consecutive failure count to 0 after a successful delivery. */
+  resetEndpointFailures?: (id: string) => Promise<void>
+  /**
+   * Atomically increment consecutive failure count and transition `active` -> `disabled`
+   * once `disableAfterFailures` is reached. Returns `disabled: true` only for the call
+   * that performed the transition.
+   */
+  recordEndpointFailure?: (
+    id: string,
+    disableAfterFailures: number,
+    disabledAt: number,
+  ) => Promise<{ failureCount: number, disabled: boolean, disabledReason: string | null } | null>
   /** An endpoint's attempts, newest first. */
   deliveriesOf: (endpointId: string, limit?: number) => Promise<WebhookDelivery[]>
   /** Whether a dispatch with this message id was already fanned out. */
@@ -149,6 +163,25 @@ export function memoryWebhookStore(): WebhookStore {
       return true
     },
     async deleteDelivery(id) { deliveries.delete(id) },
+    async resetEndpointFailures(id) {
+      const found = endpoints.get(id)
+      if (found && found.failureCount !== 0)
+        endpoints.set(id, { ...found, failureCount: 0 })
+    },
+    async recordEndpointFailure(id, disableAfterFailures, disabledAt) {
+      const found = endpoints.get(id)
+      if (!found)
+        return null
+      if (found.status !== 'active')
+        return { failureCount: found.failureCount, disabled: false, disabledReason: null }
+      const failureCount = found.failureCount + 1
+      const shouldDisable = failureCount >= disableAfterFailures
+      const disabledReason = shouldDisable ? `Disabled after ${failureCount} failed deliveries in a row.` : null
+      endpoints.set(id, shouldDisable
+        ? { ...found, failureCount, status: 'disabled', disabledAt, disabledReason }
+        : { ...found, failureCount })
+      return { failureCount, disabled: shouldDisable, disabledReason }
+    },
     async deliveriesOf(endpointId, limit = 100) { return [...deliveries.values()].filter(d => d.endpointId === endpointId).sort((a, b) => b.createdAt - a.createdAt || b.attempt - a.attempt).slice(0, limit).map(d => ({ ...d })) },
     async hasMessage(messageId) { return [...deliveries.values()].some(d => d.messageId === messageId) },
     async pruneDeliveries(before) {
@@ -208,20 +241,32 @@ const num = (value: unknown): number | null => (value === null || value === unde
  * Secrets are encrypted with the app key.
  */
 export function databaseWebhookStore(): WebhookStore {
-  let ready: Promise<any> | undefined
-  const database = (): Promise<any> => ready ??= (async () => {
-    const { db } = await import('@stacksjs/database/runtime')
+  interface WebhookDbContext {
+    db: any
+    mutationCount: (result: unknown) => number
+    getDatabaseDialect: () => string
+    sqlHelpers: (dialect: string) => { param: (index: number) => string }
+  }
+  let ready: Promise<WebhookDbContext> | undefined
+  const databaseCtx = (): Promise<WebhookDbContext> => ready ??= (async () => {
+    const runtime = await import('@stacksjs/database/runtime')
     // One schema, owned by the database package: `buddy migrate` creates the
     // same tables, and the `OutboundWebhookEndpoint`/`OutboundWebhookDelivery` models read them.
     const { migrateWebhookTables } = await import('@stacksjs/database/webhook-tables')
     const prepared = await migrateWebhookTables()
     if (!prepared.success)
       throw new Error(prepared.error || 'Failed to prepare the webhook tables')
-    return db
+    return {
+      db: runtime.db,
+      mutationCount: runtime.mutationCount,
+      getDatabaseDialect: runtime.getDatabaseDialect,
+      sqlHelpers: runtime.sqlHelpers,
+    }
   })().catch((error) => {
     ready = undefined
     throw error
   })
+  const database = async (): Promise<any> => (await databaseCtx()).db
 
   const toEndpointRow = async (patch: Partial<WebhookEndpoint>): Promise<Record<string, unknown>> => {
     const row: Record<string, unknown> = {}
@@ -315,22 +360,53 @@ export function databaseWebhookStore(): WebhookStore {
       await (await database()).updateTable(DELIVERIES).set(toDeliveryRow(patch)).where('id', '=', id).execute()
     },
     async claimPendingDelivery(id) {
-      const result = await (await database())
+      const { db, mutationCount } = await databaseCtx()
+      const result = await db
         .updateTable(DELIVERIES)
         .set({ status: 'delivering' })
         .where('id', '=', id)
         .where('status', '=', 'pending')
         .executeTakeFirst()
-      const updated = Number(
-        (result as { numUpdatedRows?: unknown, affectedRows?: unknown, changes?: unknown } | undefined)?.numUpdatedRows
-        ?? (result as { affectedRows?: unknown } | undefined)?.affectedRows
-        ?? (result as { changes?: unknown } | undefined)?.changes
-        ?? 0,
-      )
-      return updated > 0
+      return mutationCount(result) > 0
     },
     async deleteDelivery(id) {
       await (await database()).deleteFrom(DELIVERIES).where('id', '=', id).execute()
+    },
+    async resetEndpointFailures(id) {
+      const db = await database()
+      await db
+        .updateTable(ENDPOINTS)
+        .set({ failure_count: 0 })
+        .where('id', '=', id)
+        .where('failure_count', '>', 0)
+        .execute()
+    },
+    async recordEndpointFailure(id, disableAfterFailures, disabledAt) {
+      const { db, mutationCount, getDatabaseDialect, sqlHelpers } = await databaseCtx()
+      const p = sqlHelpers(getDatabaseDialect()).param
+      const incResult = await db.unsafe(
+        `UPDATE ${ENDPOINTS} SET failure_count = failure_count + 1 WHERE id = ${p(1)} AND status = ${p(2)}`,
+        [id, 'active'],
+      ).execute()
+      const row = await db.selectFrom(ENDPOINTS).where('id', '=', id).select(['failure_count', 'status']).executeTakeFirst()
+      if (!row)
+        return null
+      const failureCount = Number((row as Record<string, unknown>).failure_count ?? 0)
+      if (mutationCount(incResult) === 0 || (row as Record<string, unknown>).status !== 'active')
+        return { failureCount, disabled: false, disabledReason: null }
+      if (failureCount < disableAfterFailures)
+        return { failureCount, disabled: false, disabledReason: null }
+
+      const disabledReason = `Disabled after ${failureCount} failed deliveries in a row.`
+      const disableResult = await db
+        .updateTable(ENDPOINTS)
+        .set({ status: 'disabled', disabled_at: disabledAt, disabled_reason: disabledReason })
+        .where('id', '=', id)
+        .where('status', '=', 'active')
+        .where('failure_count', '>=', disableAfterFailures)
+        .executeTakeFirst()
+      const disabled = mutationCount(disableResult) > 0
+      return { failureCount, disabled, disabledReason: disabled ? disabledReason : null }
     },
     async deliveriesOf(endpointId, limit = 100) {
       const rows = await (await database()).selectFrom(DELIVERIES).where('endpoint_id', '=', endpointId).selectAll().orderBy('created_at', 'desc').orderBy('attempt', 'desc').limit(limit).execute()
@@ -340,8 +416,9 @@ export function databaseWebhookStore(): WebhookStore {
       return Boolean(await (await database()).selectFrom(DELIVERIES).where('message_id', '=', messageId).select(['id']).executeTakeFirst())
     },
     async pruneDeliveries(before) {
-      const result = await (await database()).deleteFrom(DELIVERIES).where('completed_at', '<', before).executeTakeFirst()
-      return Number((result as { numDeletedRows?: unknown } | undefined)?.numDeletedRows ?? 0)
+      const { db, mutationCount } = await databaseCtx()
+      const result = await db.deleteFrom(DELIVERIES).where('completed_at', '<', before).executeTakeFirst()
+      return mutationCount(result)
     },
   }
 }
@@ -522,9 +599,18 @@ async function endpointOrThrow(id: string): Promise<WebhookEndpoint> {
  */
 export async function rotateWebhookSecret(endpointId: string, options: { overlapSeconds?: number } = {}): Promise<{ secret: string, previousSecretExpiresAt: number }> {
   const { store, now } = current()
+  const overlapSeconds = options.overlapSeconds ?? 86_400
+  if (typeof overlapSeconds !== 'number' || !Number.isFinite(overlapSeconds) || overlapSeconds < 0)
+    throw new WebhookError(`Webhook secret overlapSeconds must be a finite non-negative number; got ${overlapSeconds}.`, 'invalid')
+
   const endpoint = await endpointOrThrow(endpointId)
   const secret = generateWebhookSecret()
-  const previousSecretExpiresAt = now() + Math.max(0, options.overlapSeconds ?? 86_400) * 1000
+  const currentTime = now()
+  if (overlapSeconds === 0) {
+    await store.updateEndpoint(endpointId, { secret, previousSecret: null, previousSecretExpiresAt: null })
+    return { secret, previousSecretExpiresAt: currentTime }
+  }
+  const previousSecretExpiresAt = currentTime + overlapSeconds * 1000
   await store.updateEndpoint(endpointId, { secret, previousSecret: endpoint.secret, previousSecretExpiresAt })
   return { secret, previousSecretExpiresAt }
 }
@@ -659,8 +745,11 @@ export interface DispatchWebhookOptions {
 export async function dispatchWebhook(owner: WebhookOwner, event: string, payload: unknown, options: DispatchWebhookOptions = {}): Promise<WebhookDelivery[]> {
   const { store, now, maxPayloadBytes } = current()
   validateDispatchEvent(event)
+  const idempotencyScope = options.endpointId
+    ? `${owner.type}:${owner.id}:${event}:${options.endpointId}:${options.idempotencyKey}`
+    : `${owner.type}:${owner.id}:${event}:${options.idempotencyKey}`
   const messageId = options.idempotencyKey
-    ? `msg_${createHash('sha256').update(`${owner.type}:${owner.id}:${event}:${options.idempotencyKey}`).digest('hex').slice(0, 32)}`
+    ? `msg_${createHash('sha256').update(idempotencyScope).digest('hex').slice(0, 32)}`
     : `msg_${randomUUID().replace(/-/g, '')}`
   if (options.idempotencyKey && await store.hasMessage(messageId))
     return []
@@ -705,14 +794,140 @@ export type WebhookAttemptOutcome =
   | { outcome: 'failed', statusCode: number | null, endpointDisabled: boolean }
   | { outcome: 'skipped', reason: string }
 
-async function excerpt(response: Response, bytes: number): Promise<string> {
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+async function systemResolve(hostname: string): Promise<string[]> {
+  const records = await lookup(hostname, { all: true, verbatim: true })
+  return records.map(record => record.address)
+}
+
+async function resolveWithAbort<T>(pending: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted()
+  let onAbort: () => void = () => {}
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
   try {
-    const text = await response.text()
-    return text.length > bytes ? `${text.slice(0, bytes)}…` : text
+    return await Promise.race([Promise.resolve().then(pending), aborted])
   }
-  catch {
+  finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+/**
+ * Send a webhook POST with full SSRF validation, DNS-rebinding IP pinning,
+ * `redirect: 'manual'` refusal, and bounded timeout, returning the raw streaming
+ * `Response` so the caller can read only the first `responseExcerptBytes` and
+ * cancel the remainder without ever failing a legitimate 2xx response on body size.
+ */
+async function postPublicWebhook(
+  url: string,
+  init: RequestInit,
+  outbound: OutboundUrlOptions,
+  timeoutMs: number,
+): Promise<Response> {
+  const signal = AbortSignal.timeout(timeoutMs)
+  let resolvedAddresses: string[] = []
+  const resolver = outbound.resolve ?? systemResolve
+  const parsed = await resolveWithAbort(
+    () => assertPublicOutboundUrl(url, {
+      ...outbound,
+      resolve: async (hostname) => {
+        const addresses = await resolver(hostname)
+        resolvedAddresses = addresses
+        return addresses
+      },
+    }),
+    signal,
+  )
+
+  let targetUrl = parsed.href
+  let requestInit: RequestInit & { tls?: { serverName: string } } = {
+    ...init,
+    signal,
+    redirect: 'manual',
+  }
+
+  const pinnedAddress = resolvedAddresses[0]
+  if (pinnedAddress) {
+    const pinned = new URL(parsed.href)
+    pinned.hostname = isIP(pinnedAddress) === 6 ? `[${pinnedAddress}]` : pinnedAddress
+    const headers = new Headers(init.headers)
+    headers.set('Host', parsed.host)
+    requestInit = { ...requestInit, headers }
+    if (parsed.protocol === 'https:')
+      requestInit.tls = { serverName: parsed.hostname.replace(/^\[|\]$/g, '') }
+    targetUrl = pinned.href
+  }
+
+  const response = await fetch(targetUrl, requestInit)
+  if (REDIRECT_STATUSES.has(response.status) && response.headers.get('location')) {
+    await response.body?.cancel().catch(() => {})
+    throw new OutboundUrlError('The URL redirected more than 0 times', 'redirects')
+  }
+  return response
+}
+
+/**
+ * Stream-read at most `maxBytes` from `response.body`, cancelling the rest
+ * immediately so arbitrarily large 2xx responses never buffer into RAM and
+ * never throw `too-large`.
+ */
+async function excerpt(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body)
+    return ''
+  if (maxBytes <= 0) {
+    await response.body.cancel().catch(() => {})
     return ''
   }
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let kept = 0
+  let truncated = false
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      if (!value || value.byteLength === 0)
+        continue
+      const remaining = maxBytes - kept
+      if (value.byteLength > remaining) {
+        if (remaining > 0) {
+          chunks.push(value.subarray(0, remaining))
+          kept += remaining
+        }
+        truncated = true
+        await reader.cancel().catch(() => {})
+        break
+      }
+      chunks.push(value)
+      kept += value.byteLength
+    }
+  }
+  catch {
+    // Preserve whatever excerpt bytes were captured before any stream error
+  }
+  finally {
+    try {
+      reader.releaseLock()
+    }
+    catch {
+      // ignore
+    }
+  }
+
+  const combined = new Uint8Array(kept)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  const text = new TextDecoder().decode(combined)
+  return truncated ? `${text}…` : text
 }
 
 /**
@@ -737,12 +952,14 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   }
 
   const started = now()
-  const signed = signWebhook(signingSecrets(endpoint, started), delivery.payload)
+  const signed = signWebhook(signingSecrets(endpoint, started), delivery.payload, {
+    timestamp: Math.floor(started / 1000),
+  })
   let statusCode: number | null = null
   let responseExcerpt: string
   let ok = false
   try {
-    const response = await fetchPublicUrl(endpoint.url, {
+    const response = await postPublicWebhook(endpoint.url, {
       method: 'POST',
       body: delivery.payload,
       headers: {
@@ -753,7 +970,7 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
         'X-Webhook-Event': delivery.event,
         'X-Webhook-Attempt': String(delivery.attempt),
       },
-    }, { ...outbound, maxRedirects: 0, timeoutMs, maxBytes: Math.max(responseExcerptBytes * 4, 64 * 1024) })
+    }, outbound, timeoutMs)
     statusCode = response.status
     ok = response.status >= 200 && response.status < 300
     responseExcerpt = await excerpt(response, responseExcerptBytes)
@@ -765,19 +982,37 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   await store.updateDelivery(delivery.id, { status: ok ? 'succeeded' : 'failed', statusCode, durationMs: finished - started, responseExcerpt, completedAt: finished })
 
   if (ok) {
-    if (endpoint.failureCount !== 0)
+    if (store.resetEndpointFailures) {
+      await store.resetEndpointFailures(endpoint.id)
+    }
+    else if (endpoint.failureCount !== 0) {
       await store.updateEndpoint(endpoint.id, { failureCount: 0 })
+    }
     return { outcome: 'succeeded', statusCode: statusCode! }
   }
 
-  const failureCount = endpoint.failureCount + 1
-  if (failureCount >= disableAfterFailures) {
-    const disabledReason = `Disabled after ${failureCount} failed deliveries in a row.`
-    await store.updateEndpoint(endpoint.id, { failureCount, status: 'disabled', disabledAt: finished, disabledReason })
-    await announceDisabled({ ...endpoint, failureCount, status: 'disabled', disabledAt: finished, disabledReason })
-    return { outcome: 'failed', statusCode, endpointDisabled: true }
+  if (store.recordEndpointFailure) {
+    const updated = await store.recordEndpointFailure(endpoint.id, disableAfterFailures, finished)
+    if (updated?.disabled) {
+      const disabledReason = updated.disabledReason ?? `Disabled after ${updated.failureCount} failed deliveries in a row.`
+      await announceDisabled({ ...endpoint, failureCount: updated.failureCount, status: 'disabled', disabledAt: finished, disabledReason })
+      return { outcome: 'failed', statusCode, endpointDisabled: true }
+    }
+    if (updated && updated.failureCount >= disableAfterFailures) {
+      return { outcome: 'failed', statusCode, endpointDisabled: true }
+    }
   }
-  await store.updateEndpoint(endpoint.id, { failureCount })
+  else {
+    const failureCount = endpoint.failureCount + 1
+    if (failureCount >= disableAfterFailures) {
+      const disabledReason = `Disabled after ${failureCount} failed deliveries in a row.`
+      await store.updateEndpoint(endpoint.id, { failureCount, status: 'disabled', disabledAt: finished, disabledReason })
+      await announceDisabled({ ...endpoint, failureCount, status: 'disabled', disabledAt: finished, disabledReason })
+      return { outcome: 'failed', statusCode, endpointDisabled: true }
+    }
+    await store.updateEndpoint(endpoint.id, { failureCount })
+  }
+
   if (delivery.attempt >= maxAttempts)
     return { outcome: 'failed', statusCode, endpointDisabled: false }
 

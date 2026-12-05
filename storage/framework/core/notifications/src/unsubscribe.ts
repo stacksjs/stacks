@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
 import type { NotificationUnsubscribe } from './email-body'
 import { setNotificationPreference } from './preferences'
@@ -32,20 +33,44 @@ const CHANNELS: readonly UnsubscribeChannel[] = ['email', 'sms']
 let ephemeralDevKey: string | null = null
 
 function appKey(): string {
-  const key = process.env.APP_KEY
-  if (key && key.length >= 16)
+  const key = process.env.APP_KEY || config?.app?.key
+  if (typeof key === 'string' && key.length >= 16)
     return key
-  const env = (process.env.APP_ENV || process.env.NODE_ENV || 'local').toLowerCase()
-  const isLocalOrTest = env === 'local' || env === 'development' || env === 'dev' || env === 'test'
-  if (!isLocalOrTest)
+  // Fail closed when APP_ENV/NODE_ENV is unset or production/staging — only allow
+  // an ephemeral dev key when the environment is explicitly local/development/test.
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  const isExplicitLocalOrTest = env === 'local' || env === 'development' || env === 'dev' || env === 'test' || env === 'testing'
+  if (!isExplicitLocalOrTest)
     throw new Error('[notifications/unsubscribe] APP_KEY is missing or too short (need at least 16 characters). Cannot sign unsubscribe links.')
   if (!ephemeralDevKey)
     ephemeralDevKey = randomBytes(32).toString('hex')
   return ephemeralDevKey
 }
 
+function previousAppKeys(): string[] {
+  const raw = process.env.APP_PREVIOUS_KEYS
+  if (raw !== undefined) {
+    return raw
+      .split(',')
+      .map(key => key.trim())
+      .filter(key => key.length >= 16)
+  }
+  const configured = (config?.app as { previousKeys?: string | string[] } | undefined)?.previousKeys
+  if (Array.isArray(configured)) {
+    return configured.map(key => String(key).trim()).filter(key => key.length >= 16)
+  }
+  if (typeof configured === 'string') {
+    return configured.split(',').map(key => key.trim()).filter(key => key.length >= 16)
+  }
+  return []
+}
+
+function signWithKey(payload: string, key: string): string {
+  return createHmac('sha256', key).update(payload).digest('hex')
+}
+
 function sign(payload: string): string {
-  return createHmac('sha256', appKey()).update(payload).digest('hex')
+  return signWithKey(payload, appKey())
 }
 
 /** A signed token that turns off `category` on `channel` for `userId`. */
@@ -78,8 +103,14 @@ export function parseNotificationUnsubscribeToken(token: string): ParsedUnsubscr
     const [rawUser, channel, category, supplied] = parts as [string, string, string, string]
     if (!rawUser || !category || !supplied || !CHANNELS.includes(channel as UnsubscribeChannel))
       return null
-    const expected = sign(`${rawUser}:${channel}:${category}`)
-    if (supplied.length !== expected.length || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected)))
+    const payload = `${rawUser}:${channel}:${category}`
+    const suppliedBuf = Buffer.from(supplied)
+    const keys = [appKey(), ...previousAppKeys()]
+    const verified = keys.some((candidateKey) => {
+      const expected = signWithKey(payload, candidateKey)
+      return supplied.length === expected.length && timingSafeEqual(suppliedBuf, Buffer.from(expected))
+    })
+    if (!verified)
       return null
     const userId = Number(rawUser)
     return Number.isSafeInteger(userId) && userId > 0 && String(userId) === rawUser

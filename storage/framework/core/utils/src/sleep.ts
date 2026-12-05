@@ -13,6 +13,14 @@ let virtualTimeOffsetMs = 0
 let recordedSleeps: number[] = []
 let fakeCallbacks: SleepFakeCallback[] = []
 
+const MAX_TIMEOUT_MS = 2_147_483_647
+
+function assertFiniteAmount(amount: number, label = 'Sleep duration'): number {
+  if (typeof amount !== 'number' || !Number.isFinite(amount))
+    throw new RangeError(`${label} must be a finite number, got ${amount}.`)
+  return amount
+}
+
 function currentTimestampMs(): number {
   if (fakeEnabled && syncWithTimeEnabled && fakeBaseTimeMs !== null) {
     return fakeBaseTimeMs + virtualTimeOffsetMs
@@ -35,6 +43,7 @@ export class Sleep implements PromiseLike<void> {
   private whileCondition?: () => boolean | Promise<boolean>
 
   private constructor(amount: number, alreadyMs = false) {
+    assertFiniteAmount(amount)
     if (alreadyMs) {
       this.pendingAmount = 0
       this.accumulatedMs = Math.max(0, amount)
@@ -47,6 +56,7 @@ export class Sleep implements PromiseLike<void> {
 
   /** Start building a sleep duration of `duration` units (chain `.seconds()`, `.milliseconds()`, etc.). */
   static for(duration: number): Sleep {
+    assertFiniteAmount(duration)
     return new Sleep(duration)
   }
 
@@ -64,6 +74,7 @@ export class Sleep implements PromiseLike<void> {
 
   /** Sleep for `microseconds` (converted to milliseconds). */
   static usleep(microseconds: number): Sleep {
+    assertFiniteAmount(microseconds, 'Sleep microseconds')
     return new Sleep(Math.max(0, microseconds) / 1000, true)
   }
 
@@ -225,11 +236,18 @@ export class Sleep implements PromiseLike<void> {
     return this.unitApplied ? this.accumulatedMs : Math.max(0, this.accumulatedMs + this.pendingAmount)
   }
 
-  microseconds(): this {
-    this.accumulatedMs += Math.max(0, this.pendingAmount) / 1000
+  private addScaled(multiplier: number): this {
+    const added = Math.max(0, this.pendingAmount) * multiplier
+    const next = this.accumulatedMs + added
+    assertFiniteAmount(next, 'Total sleep duration')
+    this.accumulatedMs = next
     this.pendingAmount = 0
     this.unitApplied = true
     return this
+  }
+
+  microseconds(): this {
+    return this.addScaled(1 / 1000)
   }
 
   microsecond(): this {
@@ -237,10 +255,7 @@ export class Sleep implements PromiseLike<void> {
   }
 
   milliseconds(): this {
-    this.accumulatedMs += Math.max(0, this.pendingAmount)
-    this.pendingAmount = 0
-    this.unitApplied = true
-    return this
+    return this.addScaled(1)
   }
 
   millisecond(): this {
@@ -252,10 +267,7 @@ export class Sleep implements PromiseLike<void> {
   }
 
   seconds(): this {
-    this.accumulatedMs += Math.max(0, this.pendingAmount) * 1000
-    this.pendingAmount = 0
-    this.unitApplied = true
-    return this
+    return this.addScaled(1000)
   }
 
   second(): this {
@@ -263,10 +275,7 @@ export class Sleep implements PromiseLike<void> {
   }
 
   minutes(): this {
-    this.accumulatedMs += Math.max(0, this.pendingAmount) * 60_000
-    this.pendingAmount = 0
-    this.unitApplied = true
-    return this
+    return this.addScaled(60_000)
   }
 
   minute(): this {
@@ -274,10 +283,7 @@ export class Sleep implements PromiseLike<void> {
   }
 
   hours(): this {
-    this.accumulatedMs += Math.max(0, this.pendingAmount) * 3_600_000
-    this.pendingAmount = 0
-    this.unitApplied = true
-    return this
+    return this.addScaled(3_600_000)
   }
 
   hour(): this {
@@ -286,6 +292,7 @@ export class Sleep implements PromiseLike<void> {
 
   /** Chain an additional duration segment, e.g. `Sleep.for(1).second().and(500).milliseconds()`. */
   and(duration: number): this {
+    assertFiniteAmount(duration)
     this.pendingAmount = duration
     this.unitApplied = false
     return this
@@ -324,7 +331,12 @@ export class Sleep implements PromiseLike<void> {
     if (ms <= 0)
       return
 
-    await new Promise<void>(resolve => setTimeout(resolve, ms))
+    let remaining = ms
+    while (remaining > 0) {
+      const chunk = Math.min(remaining, MAX_TIMEOUT_MS)
+      await new Promise<void>(resolve => setTimeout(resolve, chunk))
+      remaining -= chunk
+    }
   }
 
   private async execute(): Promise<void> {

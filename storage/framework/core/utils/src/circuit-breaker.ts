@@ -114,6 +114,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
   let openedAt: number | null = null
   let nextAttemptAt: number | null = null
   let failureTimestamps: number[] = []
+  let generation = 0
 
   function transition(to: CircuitState, reason: string, timestamp: number): void {
     if (currentState === to) return
@@ -139,6 +140,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
   function checkHalfOpenTransition(nowTs: number): void {
     if (currentState === 'open' && !forcedOpen && nextAttemptAt !== null && nowTs >= nextAttemptAt) {
+      generation++
       halfOpenSuccesses = 0
       halfOpenInFlight = 0
       transition('half-open', 'reset timeout elapsed', nowTs)
@@ -146,6 +148,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
   }
 
   function openCircuit(reason: string, nowTs: number): void {
+    generation++
     openedAt = nowTs
     nextAttemptAt = nowTs + computeResetDelay()
     halfOpenSuccesses = 0
@@ -154,6 +157,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
   }
 
   function closeCircuit(reason: string, nowTs: number): void {
+    generation++
     forcedOpen = false
     consecutiveFailures = 0
     failureTimestamps = []
@@ -200,6 +204,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
   function forceOpen(): void {
     const nowTs = clock()
+    generation++
     forcedOpen = true
     openedAt = nowTs
     nextAttemptAt = null
@@ -231,7 +236,7 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
 
     const isProbe = currentState === 'half-open'
     if (isProbe) {
-      if (halfOpenInFlight >= halfOpenMaxCalls) {
+      if (halfOpenInFlight + halfOpenSuccesses >= halfOpenMaxCalls) {
         rejected++
         const err = new CircuitOpenError(name, resetTimeoutMs, 'half-open')
         if (fallback) {
@@ -242,10 +247,15 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
       halfOpenInFlight++
     }
 
+    const callGeneration = generation
     totalCalls++
 
     try {
       const result = await fn()
+      if (callGeneration !== generation) {
+        return result
+      }
+
       const doneTs = clock()
       successes++
       lastSuccessTime = doneTs
@@ -259,36 +269,38 @@ export function createCircuitBreaker(options: CircuitBreakerOptions = {}): Circu
           }
         }
       }
-      else if (currentState === 'closed' && slidingWindowMs === undefined) {
+      else if (currentState === 'closed') {
         consecutiveFailures = 0
       }
 
       return result
     }
     catch (error: unknown) {
-      const doneTs = clock()
-      if (isProbe) {
-        halfOpenInFlight = Math.max(0, halfOpenInFlight - 1)
-      }
-
-      if (isFailure(error)) {
-        failures++
-        lastFailureTime = doneTs
-        consecutiveFailures++
-
-        if (isProbe && currentState === 'half-open') {
-          openCircuit('half-open probe failed', doneTs)
+      if (callGeneration === generation) {
+        const doneTs = clock()
+        if (isProbe) {
+          halfOpenInFlight = Math.max(0, halfOpenInFlight - 1)
         }
-        else if (currentState === 'closed') {
-          if (slidingWindowMs !== undefined) {
-            pruneWindow(doneTs)
-            failureTimestamps.push(doneTs)
-            if (failureTimestamps.length >= failureThreshold) {
-              openCircuit(`sliding window failure threshold (${failureThreshold}) reached`, doneTs)
-            }
+
+        if (isFailure(error)) {
+          failures++
+          lastFailureTime = doneTs
+          consecutiveFailures++
+
+          if (isProbe && currentState === 'half-open') {
+            openCircuit('half-open probe failed', doneTs)
           }
-          else if (consecutiveFailures >= failureThreshold) {
-            openCircuit(`failure threshold (${failureThreshold}) reached`, doneTs)
+          else if (currentState === 'closed') {
+            if (slidingWindowMs !== undefined) {
+              pruneWindow(doneTs)
+              failureTimestamps.push(doneTs)
+              if (failureTimestamps.length >= failureThreshold) {
+                openCircuit(`sliding window failure threshold (${failureThreshold}) reached`, doneTs)
+              }
+            }
+            else if (consecutiveFailures >= failureThreshold) {
+              openCircuit(`failure threshold (${failureThreshold}) reached`, doneTs)
+            }
           }
         }
       }

@@ -1,8 +1,8 @@
 import type { ResizeFit } from 'ts-images'
 import type { ImageFormat } from './index'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { decode, encode, resize } from 'ts-images'
+import { readFile, stat } from 'node:fs/promises'
+import { decode, encode, getMetadata, resize } from 'ts-images'
 
 export interface ImageTransformParams {
   w?: number
@@ -58,11 +58,19 @@ export interface ImageTransformHandlerOptions {
   cacheControl?: string
   maxWidth?: number
   maxHeight?: number
+  /** Maximum source image size in bytes before reading/decoding (default: 20 MiB). */
+  maxSourceBytes?: number
+  /** Maximum decoded source pixel count (width * height) before decoding (default: 40,000,000). */
+  maxSourcePixels?: number
   now?: () => number
 }
 
+const DEFAULT_MAX_SOURCE_BYTES = 20 * 1024 * 1024
+const DEFAULT_MAX_SOURCE_PIXELS = 40_000_000
 const VALID_FITS = new Set<ResizeFit>(['cover', 'contain', 'fill', 'inside', 'outside'])
 const VALID_FORMATS = new Set<ImageFormat>(['avif', 'webp', 'jpeg', 'png'])
+const ALLOWED_SOURCE_FORMATS = new Set<string>(['avif', 'webp', 'jpeg', 'jpg', 'png', 'gif'])
+const ALLOWED_RESPONSE_MIMES = new Set<string>(['image/avif', 'image/webp', 'image/jpeg', 'image/png', 'image/gif'])
 const FORMAT_MIME: Record<ImageFormat, string> = {
   avif: 'image/avif',
   webp: 'image/webp',
@@ -70,6 +78,13 @@ const FORMAT_MIME: Record<ImageFormat, string> = {
   png: 'image/png',
 }
 const CANONICAL_PARAM_KEYS: readonly (keyof ImageTransformParams)[] = ['dpr', 'fit', 'format', 'h', 'q', 'w']
+
+class ImageTransformRejection extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+    this.name = 'ImageTransformRejection'
+  }
+}
 
 function canonicalizeTransformParams(params?: ImageTransformParams): string {
   if (!params)
@@ -179,13 +194,16 @@ export function signedImageUrl(
 ): string {
   validateTransformParams(params)
 
-  const secret = options.secret ?? process.env.IMAGE_SIGNING_SECRET ?? process.env.APP_KEY
+  const secret = options.secret ?? process.env.IMAGE_SIGNING_SECRET ?? process.env.IMAGE_TRANSFORM_SECRET ?? process.env.APP_KEY
   if (!secret)
-    throw new Error('signedImageUrl requires a signing secret (pass options.secret or set IMAGE_SIGNING_SECRET / APP_KEY)')
+    throw new Error('signedImageUrl requires a signing secret (pass options.secret or set IMAGE_SIGNING_SECRET / IMAGE_TRANSFORM_SECRET / APP_KEY)')
 
   const normalizedPath = normalizeSigningPath(path)
   if (!normalizedPath)
     throw new TypeError('Image path must not be empty')
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F]/.test(normalizedPath))
+    throw new TypeError('Image path must not contain control characters')
 
   const now = options.now ?? Date.now()
   const expiresInSeconds = options.expiresInSeconds ?? 3600
@@ -244,7 +262,8 @@ function extractSafeImagePath(pathname: string, prefix: string): string | null {
   if (!pathname.startsWith(cleanPrefix))
     return null
   const rawRelative = pathname.slice(cleanPrefix.length)
-  if (!rawRelative || rawRelative.includes('\0') || rawRelative.includes('\\'))
+  // eslint-disable-next-line no-control-regex
+  if (!rawRelative || rawRelative.includes('\\') || /[\u0000-\u001F\u007F]/.test(rawRelative))
     return null
 
   const rawSegments = rawRelative.split('/')
@@ -265,7 +284,8 @@ function extractSafeImagePath(pathname: string, prefix: string): string | null {
       || decoded === '..'
       || decoded.includes('/')
       || decoded.includes('\\')
-      || decoded.includes('\0')
+      // eslint-disable-next-line no-control-regex
+      || /[\u0000-\u001F\u007F]/.test(decoded)
       || /(?:^|\/)(?:\.\.|%2e%2e)(?:\/|$)/i.test(decoded)
     ) {
       return null
@@ -279,7 +299,30 @@ function extractSafeImagePath(pathname: string, prefix: string): string | null {
 async function defaultTransformPipeline(
   source: Uint8Array,
   params: NormalizedImageTransformParams,
+  maxSourcePixels: number = DEFAULT_MAX_SOURCE_PIXELS,
 ): Promise<ImageTransformResult> {
+  let metadata: { width: number, height: number, format?: string }
+  try {
+    metadata = await getMetadata(source)
+  }
+  catch {
+    throw new ImageTransformRejection('Unsupported or invalid image source', 415)
+  }
+
+  const sourceFormat = String(metadata.format ?? '').toLowerCase()
+  if (!ALLOWED_SOURCE_FORMATS.has(sourceFormat))
+    throw new ImageTransformRejection('Unsupported image format', 415)
+
+  if (
+    !Number.isSafeInteger(metadata.width)
+    || !Number.isSafeInteger(metadata.height)
+    || metadata.width <= 0
+    || metadata.height <= 0
+    || metadata.width * metadata.height > maxSourcePixels
+  ) {
+    throw new ImageTransformRejection('Source image exceeds maximum pixel limit', 413)
+  }
+
   const decoded = await decode(source)
   const shouldResize = params.w !== undefined || params.h !== undefined
   const resized = shouldResize
@@ -300,11 +343,22 @@ async function defaultTransformPipeline(
   }
 }
 
+function errorResponse(body: string, status: number, extraHeaders?: Record<string, string>): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      'X-Content-Type-Options': 'nosniff',
+      ...extraHeaders,
+    },
+  })
+}
+
 /**
  * Create an HTTP Request handler for signed on-the-fly image transforms.
- * Verifies signature & expiry (403/410), guards path traversal (400),
+ * Verifies signature & expiry (403/410), guards path traversal & control chars (400),
+ * enforces maxSourceBytes & maxSourcePixels (413), restricts to raster MIME types (415),
  * clamps dimensions to maxWidth/maxHeight, runs the transform pipeline,
- * and returns the response with ETag & immutable Cache-Control headers.
+ * and returns the response with ETag, `X-Content-Type-Options: nosniff`, and immutable Cache-Control headers.
  */
 export function createImageTransformHandler(
   options: ImageTransformHandlerOptions,
@@ -316,29 +370,37 @@ export function createImageTransformHandler(
   const cacheControl = options.cacheControl ?? 'public, max-age=31536000, immutable'
   const maxWidth = options.maxWidth ?? 4096
   const maxHeight = options.maxHeight ?? 4096
+  const maxSourceBytes = options.maxSourceBytes ?? DEFAULT_MAX_SOURCE_BYTES
+  const maxSourcePixels = options.maxSourcePixels ?? DEFAULT_MAX_SOURCE_PIXELS
+  if (!Number.isFinite(maxSourceBytes) || maxSourceBytes <= 0)
+    throw new RangeError('maxSourceBytes must be a positive finite number')
+  if (!Number.isFinite(maxSourcePixels) || maxSourcePixels <= 0)
+    throw new RangeError('maxSourcePixels must be a positive finite number')
+
   const getNow = options.now ?? (() => Date.now())
-  const transformFn = options.transform ?? defaultTransformPipeline
+  const transformFn = options.transform
+    ?? ((source: Uint8Array, params: NormalizedImageTransformParams) => defaultTransformPipeline(source, params, maxSourcePixels))
 
   return async (request: Request): Promise<Response> => {
     if (request.method !== 'GET' && request.method !== 'HEAD')
-      return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })
+      return errorResponse('Method Not Allowed', 405, { Allow: 'GET, HEAD' })
 
     const url = new URL(request.url)
 
     // Guard path traversal on both raw URL path and decoded segments
     const rawPathname = url.pathname
     if (/(?:^|\/)(?:\.\.|%2e%2e)(?:\/|$)/i.test(rawPathname))
-      return new Response('Invalid image path', { status: 400 })
+      return errorResponse('Invalid image path', 400)
 
     const safePath = extractSafeImagePath(rawPathname, prefix)
     if (!safePath)
-      return new Response('Invalid image path', { status: 400 })
+      return errorResponse('Invalid image path', 400)
 
     const search = url.searchParams
     const sig = search.get('sig') ?? ''
     const rawExpires = search.get('expires')
     if (!sig || !rawExpires || !/^-?\d+$/.test(rawExpires))
-      return new Response('Forbidden', { status: 403 })
+      return errorResponse('Forbidden', 403)
     const expires = Number.parseInt(rawExpires, 10)
 
     let signedParams: ImageTransformParams
@@ -371,7 +433,7 @@ export function createImageTransformHandler(
         signedParams.dpr = dpr
     }
     catch {
-      return new Response('Invalid transform parameters', { status: 400 })
+      return errorResponse('Invalid transform parameters', 400)
     }
 
     const verification = verifyImageTransformDetailed(safePath, expires, sig, options.secret, {
@@ -381,8 +443,8 @@ export function createImageTransformHandler(
 
     if (!verification.valid) {
       if (verification.reason === 'expired')
-        return new Response('Transform URL expired', { status: 410 })
-      return new Response('Invalid transform signature', { status: 403 })
+        return errorResponse('Transform URL expired', 410)
+      return errorResponse('Invalid transform signature', 403)
     }
 
     const dpr = signedParams.dpr ?? 1
@@ -404,29 +466,47 @@ export function createImageTransformHandler(
 
     const resolved = await options.resolveSource(safePath, request)
     if (resolved === null || resolved === undefined)
-      return new Response('Image not found', { status: 404 })
+      return errorResponse('Image not found', 404)
 
     let sourceBytes: Uint8Array
     if (typeof resolved === 'string') {
       try {
+        const info = await stat(resolved)
+        if (info.size > maxSourceBytes)
+          return errorResponse('Source image exceeds maximum size', 413)
         sourceBytes = new Uint8Array(await readFile(resolved))
       }
       catch {
-        return new Response('Image not found', { status: 404 })
+        return errorResponse('Image not found', 404)
       }
     }
     else {
       sourceBytes = resolved
     }
 
-    const result = await transformFn(sourceBytes, normalizedParams, request)
+    if (sourceBytes.byteLength > maxSourceBytes)
+      return errorResponse('Source image exceeds maximum size', 413)
+
+    let result: ImageTransformResult
+    try {
+      result = await transformFn(sourceBytes, normalizedParams, request)
+    }
+    catch (err) {
+      if (err instanceof ImageTransformRejection)
+        return errorResponse(err.message, err.status)
+      throw err
+    }
+
+    const rawMimeType = result.mimeType
+      ?? (result.format ? FORMAT_MIME[result.format] : undefined)
+      ?? (normalizedParams.format ? FORMAT_MIME[normalizedParams.format] : undefined)
+    const mimeType = rawMimeType ? rawMimeType.split(';')[0]!.trim().toLowerCase() : ''
+    if (!ALLOWED_RESPONSE_MIMES.has(mimeType))
+      return errorResponse('Unsupported image media type', 415)
+
     const etag = result.etag
       ? (result.etag.startsWith('"') ? result.etag : `"${result.etag}"`)
       : `"${createHash('sha256').update(result.bytes).digest('hex').slice(0, 32)}"`
-
-    const mimeType = result.mimeType
-      ?? (result.format ? FORMAT_MIME[result.format] : undefined)
-      ?? (normalizedParams.format ? FORMAT_MIME[normalizedParams.format] : 'application/octet-stream')
 
     const headers = new Headers({
       'Content-Type': mimeType,
@@ -434,6 +514,7 @@ export function createImageTransformHandler(
       'Cache-Control': cacheControl,
       'ETag': etag,
       'Vary': 'Accept',
+      'X-Content-Type-Options': 'nosniff',
     })
     if (result.width !== undefined)
       headers.set('X-Image-Width', String(result.width))

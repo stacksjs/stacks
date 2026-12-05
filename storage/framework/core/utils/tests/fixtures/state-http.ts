@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { deserializeCursor } from '../../../pagination/src'
 import { startStateServer } from './state-server'
 const server = await startStateServer()
 try {
@@ -21,7 +22,7 @@ try {
   for (const path of ['/feed', '/composite']) {
     const first = await read(path)
     assert.deepEqual(first.data, [{ id: '9007199254740993' }])
-    assert.equal(first.next_cursor, path === '/feed' ? '9007199254740993' : '["a","9007199254740993"]')
+    assert.deepEqual(deserializeCursor(first.next_cursor), path === '/feed' ? 9007199254740993n : ['a', 9007199254740993n])
     const second = await read(first.next_page_url)
     assert.deepEqual(second.data, [{ id: '9007199254740994' }])
     const third = await read(second.next_page_url)

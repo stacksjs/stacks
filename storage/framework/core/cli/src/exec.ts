@@ -75,11 +75,90 @@ async function settleProcessTree(
   }
 }
 
-export async function exec(command: string | string[], options?: CliOptions): Promise<Result<Subprocess, Error>> {
-  const cmd = Array.isArray(command) ? command : command.match(/(?:[^\s"]|"[^"]*")+/g)
+/**
+ * Parse a command string into an argv array, stripping surrounding single and
+ * double quotes while preserving whitespace inside quotes and supporting
+ * standard escape sequences. Returns `null` for empty or unterminated input.
+ */
+export function parseCommandArgs(command: string): string[] | null {
+  const args: string[] = []
+  let current = ''
+  let hasToken = false
+  let quote: '"' | '\'' | null = null
 
-  if (!cmd)
-    return err(handleError(`Failed to parse command: ${cmd}`, options))
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!
+
+    if (quote === '\'') {
+      if (ch === '\'') {
+        quote = null
+      }
+      else {
+        current += ch
+      }
+      continue
+    }
+
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null
+      }
+      else if (ch === '\\' && i + 1 < command.length) {
+        const next = command[i + 1]!
+        if (next === '"' || next === '\\' || next === '$' || next === '`') {
+          current += next
+          i++
+        }
+        else {
+          current += ch
+        }
+      }
+      else {
+        current += ch
+      }
+      continue
+    }
+
+    if (/\s/.test(ch)) {
+      if (hasToken) {
+        args.push(current)
+        current = ''
+        hasToken = false
+      }
+      continue
+    }
+
+    if (ch === '\'' || ch === '"') {
+      quote = ch
+      hasToken = true
+      continue
+    }
+
+    if (ch === '\\' && i + 1 < command.length) {
+      current += command[i + 1]!
+      hasToken = true
+      i++
+      continue
+    }
+
+    current += ch
+    hasToken = true
+  }
+
+  if (quote !== null)
+    return null
+
+  if (hasToken)
+    args.push(current)
+
+  return args.length > 0 ? args : null
+}
+
+export async function exec(command: string | string[], options?: CliOptions): Promise<Result<Subprocess, Error>> {
+  const cmd = Array.isArray(command) ? command : parseCommandArgs(command)
+
+  if (!cmd || cmd.length === 0)
+    return err(handleError(`Failed to parse command: ${Array.isArray(command) ? command.join(' ') : command}`, options))
 
   const cwd = options?.cwd ?? process.cwd()
   const timeoutMs = options?.timeoutMs
@@ -223,11 +302,12 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
  * ```
  */
 export async function execSync(command: string | string[], options?: CliOptions): Promise<string> {
-  const cmd = Array.isArray(command) ? command : command.match(/(?:[^\s"]|"[^"]*")+/g)
+  const cmd = Array.isArray(command) ? command : parseCommandArgs(command)
 
-  if (!cmd) {
-    log.error(`Failed to parse command: ${cmd}`, options)
-    throw new Error(`Failed to parse command: ${cmd}`)
+  if (!cmd || cmd.length === 0) {
+    const raw = Array.isArray(command) ? command.join(' ') : command
+    log.error(`Failed to parse command: ${raw}`, options)
+    throw new Error(`Failed to parse command: ${raw}`)
   }
 
   const proc = Bun.spawnSync(cmd, {
