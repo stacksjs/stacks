@@ -140,6 +140,28 @@ path is gitignored. A declared `cloud.tenants` in the default wrapper remains av
 private forks. CI that runs these commands supplies `STACKS_CLOUD_TENANTS` from a protected secret,
 without printing its value or adding the roster to the workflow.
 
+### Deploy-only keys
+
+Every secret lives encrypted in `.env.<environment>`, including the ones only the deploy reads.
+`buddy deploy` uses those and leaves them out of each site's `.env` on the server: the SSH identity
+(`DEPLOY_SSH_KEY`), cloud provider tokens (`HCLOUD_TOKEN`, `HETZNER_API_TOKEN`, `FLY_API_TOKEN`),
+DNS provider keys (`PORKBUN_API_KEY`, `PORKBUN_SECRET_KEY`, `CLOUDFLARE_API_TOKEN`,
+`GODADDY_API_KEY`, `GODADDY_API_SECRET`) and `PANTRY_TOKEN`. Add your own, or keep a built-in one
+your running app reads, in the default export of `config/cloud.ts`:
+
+```ts
+const config: CloudConfig = {
+  deployOnlyEnv: {
+    keys: ['SENTRY_RELEASE_TOKEN'],
+    keep: ['CLOUDFLARE_API_TOKEN'],
+  },
+}
+```
+
+AWS credentials are not on the built-in list, because the running app sends mail and reads buckets
+with them. A key a site sets in its own `env` is shipped as written, and a site with a wildcard
+alias keeps the two Porkbun keys, which its certificate renewal reads on the server.
+
 ## A host you own (`provider: 'ssh'`)
 
 Deploy to a Linux box that already exists: a Raspberry Pi on your desk, a rented dedicated server,

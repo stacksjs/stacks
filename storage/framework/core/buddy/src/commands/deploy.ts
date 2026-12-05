@@ -28,6 +28,8 @@ import { dnsCredentialFix, envFileForEnvironment, resolveZoneNameservers } from 
 import { assertComputeResidency } from '@stacksjs/ts-cloud'
 import { resultFailed } from '../result'
 import { deploymentRetirements, explicitDeploymentEnvFile, validateDeploymentProviderInputs } from '../deployment-inputs'
+import type { DeployOnlyEnvOptions } from '../deploy-only-env'
+import { deployOnlyEnvOptions, partitionDeployOnlyEnv, siteRenewsWildcardCertificate, WILDCARD_RENEWAL_ENV_KEYS } from '../deploy-only-env'
 import { applyReleaseWriteCheck, releaseTreeStorageWarnings } from '../release-writes'
 import type { BackupPolicy } from '../database-backup'
 import { resolveBackupKey } from '../backup-encryption'
@@ -1298,19 +1300,54 @@ export function deployEnvFailureDetail(filePath: string, fileName: string): stri
  * so a leftover PORT in the shipped `.env` would otherwise silently win
  * over it once the app's own dotenv loading applies file values on top of
  * the process env).
+ *
+ * Deploy-only keys (the SSH identity, the cloud and DNS provider credentials,
+ * and whatever `cloud.deployOnlyEnv` adds - see deploy-only-env.ts) are left
+ * out: the deploy uses them from its own process and the running app never
+ * reads them. A site's own explicit `env` is the app's deliberate choice and
+ * is shipped as written.
  */
-export function mergeSiteDeployEnv(sites: Record<string, any>, resolvedDeployEnv: Record<string, string>): Record<string, any> {
+export function mergeSiteDeployEnv(
+  sites: Record<string, any>,
+  resolvedDeployEnv: Record<string, string>,
+  deployOnly: DeployOnlyEnvOptions = {},
+): Record<string, any> {
+  const { runtime } = partitionDeployOnlyEnv(resolvedDeployEnv, deployOnly)
   return Object.fromEntries(
     Object.entries(sites).map(([siteName, site]) => {
       if (!site)
         return [siteName, site]
 
-      const base = site.inheritEnv === false ? {} : { ...resolvedDeployEnv }
+      const base = site.inheritEnv === false ? {} : { ...runtime }
+      // The one runtime reader of a deploy-only key: the renewal unit of a
+      // wildcard certificate, which reads the DNS keys from this site's .env.
+      if (site.inheritEnv !== false && siteRenewsWildcardCertificate(site)) {
+        for (const key of WILDCARD_RENEWAL_ENV_KEYS) {
+          if (resolvedDeployEnv[key] !== undefined)
+            base[key] = resolvedDeployEnv[key]
+        }
+      }
       if (site.port !== undefined)
         delete base.PORT
       return [siteName, { ...site, env: { ...base, ...(site.env || {}) } }]
     }),
   )
+}
+
+/**
+ * `cloud.deployOnlyEnv` from `config/cloud.ts`: the keys this app adds to the
+ * built-in deploy-only list, and the built-in ones it keeps at run time.
+ */
+async function resolveDeployOnlyEnvOptions(): Promise<Required<DeployOnlyEnvOptions>> {
+  try {
+    const { config } = await import('@stacksjs/config')
+    return deployOnlyEnvOptions((config as { cloud?: unknown }).cloud)
+  }
+  catch {
+    // A cloud config that will not load is the deploy's problem to report. The
+    // built-in list still applies, so nothing more is shipped for the failure.
+    return deployOnlyEnvOptions(undefined)
+  }
 }
 
 /** A `DB_DATABASE` value that names a FILE (SQLite) rather than a database. */
@@ -3330,6 +3367,12 @@ async function runSshDeploy(args: {
   if (!holdPublicTls)
     await ensureMailboxPasswords(log, args.envFile ?? (environment === 'staging' ? '.env.staging' : '.env.production'))
   const resolvedDeployEnv = await resolveDeployEnvValues(environment, tsCloudConfig, args.envFile)
+  // The credentials the deploy itself runs on stay here: applied to this
+  // process further down, never written to a site's .env on the box.
+  const deployOnlyEnv = await resolveDeployOnlyEnvOptions()
+  const heldBack = partitionDeployOnlyEnv(resolvedDeployEnv, deployOnlyEnv).deployOnly
+  if (heldBack.length > 0)
+    log.info(`Keeping ${heldBack.length} deploy-only key(s) off the server: ${heldBack.join(', ')}`)
   // What the app, or its compliance profile, asks of backups: it decides
   // whether the scheduler runs, and refuses a release whose dumps would fail.
   const backupPolicy = await resolveBackupPolicy((stacksConfig as { database?: unknown }).database)
@@ -3353,7 +3396,7 @@ async function runSshDeploy(args: {
     applySharedBackupDir(
       applyScheduledWork(
         applyPersistentStatePaths(
-          applyAutomaticMigrations(mergeSiteDeployEnv(sites, resolvedDeployEnv)),
+          applyAutomaticMigrations(mergeSiteDeployEnv(sites, resolvedDeployEnv, deployOnlyEnv)),
           slug,
         ),
         p.projectPath('app/Scheduler.ts'),
@@ -6284,7 +6327,8 @@ async function deployToFlyProvider(tsCloudConfig: any, environment: string, verb
       environment: deployEnv,
       token: process.env.FLY_API_TOKEN,
       release,
-      envValues: await resolveDeployEnvValues(deployEnv, tsCloudConfig, envFile),
+      // Fly stores every value as an app secret: its own API token is not one.
+      envValues: partitionDeployOnlyEnv(await resolveDeployEnvValues(deployEnv, tsCloudConfig, envFile), await resolveDeployOnlyEnvOptions()).runtime,
       projectRoot: p.projectPath(),
     }, {
       api,

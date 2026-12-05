@@ -253,6 +253,19 @@ It needs `@stacksjs/ts-cloud` 0.16.126 or newer and says so on an older one.
 - `.env.<environment>` is decrypted at deploy time and shipped as every site's `.env`. Supply the
   shared-box roster through `STACKS_CLOUD_TENANTS` or private tenant files so other tenants' keys
   are stripped. See `stacks-env` for the private-source precedence.
+- Deploy-only keys are used by the deploy and never written to the server: the SSH identity
+  (`DEPLOY_SSH_KEY`, `TS_CLOUD_SSH_KEY`), cloud provider tokens (`HCLOUD_TOKEN`,
+  `HETZNER_API_TOKEN`, `FLY_API_TOKEN`), DNS provider keys (`PORKBUN_API_KEY`,
+  `PORKBUN_SECRET_KEY`, `CLOUDFLARE_API_TOKEN`, `GODADDY_API_KEY`, `GODADDY_API_SECRET`) and
+  `PANTRY_TOKEN`. Keep them encrypted in `.env.<environment>` as usual; the deploy reads them
+  from there and leaves them out of every site's `.env` (and out of Fly secrets). The list is
+  `DEPLOY_ONLY_ENV_KEYS` in `core/buddy/src/deploy-only-env.ts`. In the default export of
+  `config/cloud.ts`, `deployOnlyEnv: { keys: [...] }` adds an app's own and `keep: [...]` ships
+  a built-in one the running app does read. Three things to know: AWS credentials are not built
+  in (the app sends mail and reads buckets with them), a key a site sets in its own `env` is
+  shipped as written, and a site with a wildcard alias (`*.example.com`) keeps the two Porkbun
+  keys because its certificate renews on the box with them. A box deployed before this keeps
+  the old keys in `shared/.env` until its next deploy rewrites the file
 - A failover replica bucket (`infrastructure.storage.<name>.failover`) lives outside the stack, so
   `buddy cloud:remove` leaves it, and its data, behind on purpose
 - On Hetzner and SSH, each deploy is a new release directory, and only the database and
