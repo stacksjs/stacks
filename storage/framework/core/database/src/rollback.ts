@@ -281,53 +281,107 @@ export function extractDownStatements(sqlContent: string, dialect: string = getD
     })
 }
 
+interface MigrationsTableShape {
+  exists: boolean
+  hasId: boolean
+  nameColumn: 'migration' | 'name'
+  hasBatch: boolean
+  hasExecutedAt: boolean
+}
+
+async function inspectMigrationsTable(): Promise<MigrationsTableShape> {
+  const dialect = getDatabaseDialect()
+  let rows: Record<string, unknown>[]
+
+  if (dialect === 'postgres') {
+    rows = await runQuery(
+      `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'migrations'`,
+    )
+  }
+  else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
+    rows = await runQuery(
+      `SELECT COLUMN_NAME AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'migrations'`,
+    )
+  }
+  else {
+    rows = await runQuery('PRAGMA table_info(migrations)')
+  }
+
+  const colNames = new Set(
+    rows
+      .map(row => String(row.name ?? row.column_name ?? row.COLUMN_NAME ?? '').toLowerCase())
+      .filter(Boolean),
+  )
+
+  return {
+    exists: colNames.size > 0,
+    hasId: colNames.has('id'),
+    nameColumn: colNames.has('migration') ? 'migration' : colNames.has('name') ? 'name' : 'migration',
+    hasBatch: colNames.has('batch'),
+    hasExecutedAt: colNames.has('executed_at'),
+  }
+}
+
 /**
  * Ensure the `migrations` table exists and carries a `batch` column for
  * batch-level rollbacks.
+ *
+ * Supports both the standard Stacks `(id, migration, batch, executed_at)` schema
+ * and legacy / `bun-query-builder` `(name TEXT PRIMARY KEY)` tables without
+ * clobbering legacy tables during read-only / no-op migration checks.
  */
-export async function ensureMigrationBatchColumn(): Promise<void> {
+export async function ensureMigrationBatchColumn(options: { forceAddBatch?: boolean } = {}): Promise<void> {
   const dialect = getDatabaseDialect()
+  const shape = await inspectMigrationsTable()
+
+  if (!shape.exists) {
+    if (dialect === 'postgres') {
+      await runExec(`CREATE TABLE IF NOT EXISTS migrations (
+        id SERIAL PRIMARY KEY,
+        migration TEXT NOT NULL UNIQUE,
+        batch INTEGER NOT NULL DEFAULT 1,
+        executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`)
+    }
+    else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
+      await runExec(`CREATE TABLE IF NOT EXISTS migrations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        migration VARCHAR(255) NOT NULL UNIQUE,
+        batch INT NOT NULL DEFAULT 1,
+        executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )`)
+    }
+    else {
+      await runExec(`CREATE TABLE IF NOT EXISTS migrations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        migration TEXT NOT NULL UNIQUE,
+        batch INTEGER NOT NULL DEFAULT 1,
+        executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )`)
+    }
+    return
+  }
+
+  if (shape.hasBatch)
+    return
+
+  // Leave legacy `(name TEXT PRIMARY KEY)` tables untouched until a new batch
+  // is actually recorded, so no-op runs preserve pre-existing ledger schemas.
+  if (shape.nameColumn !== 'migration' && !options.forceAddBatch)
+    return
 
   if (dialect === 'postgres') {
-    await runExec(`CREATE TABLE IF NOT EXISTS migrations (
-      id SERIAL PRIMARY KEY,
-      migration TEXT NOT NULL UNIQUE,
-      batch INTEGER NOT NULL DEFAULT 1,
-      executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )`)
     try {
       await runExec('ALTER TABLE migrations ADD COLUMN IF NOT EXISTS batch INTEGER NOT NULL DEFAULT 1')
     }
     catch {
       // Column already exists
     }
-    return
   }
-
-  if (dialect === 'mysql') {
-    await runExec(`CREATE TABLE IF NOT EXISTS migrations (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      migration VARCHAR(255) NOT NULL UNIQUE,
-      batch INT NOT NULL DEFAULT 1,
-      executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )`)
-    const cols = await runQuery(`SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'migrations' AND column_name = 'batch'`)
-    if (cols.length === 0) {
-      await runExec('ALTER TABLE migrations ADD COLUMN batch INT NOT NULL DEFAULT 1')
-    }
-    return
+  else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
+    await runExec('ALTER TABLE migrations ADD COLUMN batch INT NOT NULL DEFAULT 1')
   }
-
-  // SQLite
-  await runExec(`CREATE TABLE IF NOT EXISTS migrations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    migration TEXT NOT NULL UNIQUE,
-    batch INTEGER NOT NULL DEFAULT 1,
-    executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  )`)
-  const pragmaRows = await runQuery('PRAGMA table_info(migrations)')
-  const hasBatch = pragmaRows.some(row => String(row.name ?? '').toLowerCase() === 'batch')
-  if (!hasBatch) {
+  else {
     await runExec('ALTER TABLE migrations ADD COLUMN batch INTEGER NOT NULL DEFAULT 1')
   }
 }
@@ -337,6 +391,13 @@ export async function ensureMigrationBatchColumn(): Promise<void> {
  */
 export async function getLastMigrationBatch(): Promise<number> {
   await ensureMigrationBatchColumn()
+  const shape = await inspectMigrationsTable()
+  if (!shape.exists)
+    return 0
+  if (!shape.hasBatch) {
+    const rows = await runQuery('SELECT COUNT(*) AS cnt FROM migrations')
+    return Number(rows[0]?.cnt ?? 0) > 0 ? 1 : 0
+  }
   const rows = await runQuery('SELECT MAX(batch) AS max_batch FROM migrations')
   return Number(rows[0]?.max_batch ?? 0)
 }
@@ -346,7 +407,20 @@ export async function getLastMigrationBatch(): Promise<number> {
  */
 export async function getAppliedMigrations(): Promise<AppliedMigrationRecord[]> {
   await ensureMigrationBatchColumn()
-  const rows = await runQuery('SELECT id, migration, batch, executed_at FROM migrations ORDER BY batch DESC, id DESC')
+  const shape = await inspectMigrationsTable()
+  if (!shape.exists)
+    return []
+
+  const dialect = getDatabaseDialect()
+  const isSqlite = dialect === 'sqlite'
+  const idExpr = shape.hasId ? 'id' : (isSqlite ? 'rowid AS id' : '0 AS id')
+  const nameCol = shape.nameColumn
+  const batchExpr = shape.hasBatch ? 'batch' : '1 AS batch'
+  const executedAtExpr = shape.hasExecutedAt ? 'executed_at' : 'NULL AS executed_at'
+  const secondaryOrder = shape.hasId ? 'id DESC' : (isSqlite ? 'rowid DESC' : `${nameCol} DESC`)
+  const orderBy = shape.hasBatch ? `batch DESC, ${secondaryOrder}` : secondaryOrder
+
+  const rows = await runQuery(`SELECT ${idExpr}, ${nameCol} AS migration, ${batchExpr}, ${executedAtExpr} FROM migrations ORDER BY ${orderBy}`)
   return rows.map(row => ({
     id: Number(row.id ?? 0),
     migration: String(row.migration ?? ''),
@@ -360,26 +434,31 @@ export async function getAppliedMigrations(): Promise<AppliedMigrationRecord[]> 
  * specified) batch number.
  */
 export async function recordMigrationBatch(migrations: string[], batch?: number): Promise<number> {
-  await ensureMigrationBatchColumn()
+  if (migrations.length === 0)
+    return batch ?? (await getLastMigrationBatch())
+
+  await ensureMigrationBatchColumn({ forceAddBatch: true })
+  const shape = await inspectMigrationsTable()
+  const nameCol = shape.nameColumn
   const targetBatch = batch ?? ((await getLastMigrationBatch()) + 1)
   const dialect = getDatabaseDialect()
 
   for (const migration of migrations) {
     if (dialect === 'postgres') {
       await runExec(
-        'INSERT INTO migrations (migration, batch) VALUES (?, ?) ON CONFLICT (migration) DO UPDATE SET batch = EXCLUDED.batch',
+        `INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?) ON CONFLICT (${nameCol}) DO UPDATE SET batch = EXCLUDED.batch`,
         [migration, targetBatch],
       )
     }
-    else if (dialect === 'mysql') {
+    else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
       await runExec(
-        'INSERT INTO migrations (migration, batch) VALUES (?, ?) ON DUPLICATE KEY UPDATE batch = VALUES(batch)',
+        `INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?) ON DUPLICATE KEY UPDATE batch = VALUES(batch)`,
         [migration, targetBatch],
       )
     }
     else {
       await runExec(
-        'INSERT OR REPLACE INTO migrations (migration, batch) VALUES (?, ?)',
+        `INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?) ON CONFLICT (${nameCol}) DO UPDATE SET batch = excluded.batch`,
         [migration, targetBatch],
       )
     }
@@ -441,6 +520,9 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
   const rolledBack: string[] = []
   const statements: RollbackStatement[] = []
 
+  const shape = await inspectMigrationsTable()
+  const nameCol = shape.nameColumn
+
   for (const record of targets) {
     const filePath = migrationsDir ? findMigrationFilePath(migrationsDir, record.migration) : null
     const downStatements = filePath && existsSync(filePath)
@@ -458,7 +540,7 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
     }
 
     if (!pretendMode) {
-      await runExec('DELETE FROM migrations WHERE migration = ?', [record.migration])
+      await runExec(`DELETE FROM migrations WHERE ${nameCol} = ?`, [record.migration])
     }
     rolledBack.push(record.migration)
   }

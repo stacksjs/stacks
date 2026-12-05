@@ -133,7 +133,10 @@ export { sealTwoFactorSecrets } from './two-factor-secrets'
 export type { SealTwoFactorSecretsResult } from './two-factor-secrets'
 
 // RBAC tables migration (stacksjs/stacks#1941 Phase A)
-export { migrateRbacTables } from './rbac-tables'
+export { ensureUserRolesScopeKey, migrateRbacTables } from './rbac-tables'
+
+// Framework feature tables migration (remember_tokens, workflows, outbox, holds, refunds, settings, cache)
+export * from './feature-tables'
 
 // Polymorphic trait tables (commentables/taggables/categorizables/upvotes).
 // Exported wholesale like auth-tables: the pure DDL builders are how tests and

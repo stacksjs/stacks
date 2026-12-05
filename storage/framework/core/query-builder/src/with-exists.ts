@@ -235,23 +235,38 @@ function resolveQbRelation(qb: any, table: string, relation: string): ResolvedQb
   }
 }
 
-function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation, alias: string): string {
+function quoteSqlIdentifier(ident: string, dialect?: string): string {
+  const active = (dialect ?? (bunQueryBuilder as { config?: { dialect?: string } }).config?.dialect ?? 'sqlite').toLowerCase()
+  if (active === 'mysql' || active === 'singlestore' || active === 'vitess')
+    return `\`${ident.replace(/`/g, '``')}\``
+  return `"${ident.replace(/"/g, '""')}"`
+}
+
+export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation, alias: string, dialect?: string): string {
   assertSafeIdentifier(table, { context: 'withExists table' })
   assertSafeIdentifier(rel.relatedTable, { context: 'withExists relatedTable' })
   assertSafeIdentifier(rel.foreignKey, { context: 'withExists foreignKey' })
   assertSafeIdentifier(rel.localKey, { context: 'withExists localKey' })
   assertSafeIdentifier(alias, { context: 'withExists alias' })
 
+  const qTable = quoteSqlIdentifier(table, dialect)
+  const qRelTable = quoteSqlIdentifier(rel.relatedTable, dialect)
+  const qForeignKey = quoteSqlIdentifier(rel.foreignKey, dialect)
+  const qLocalKey = quoteSqlIdentifier(rel.localKey, dialect)
+  const qAlias = quoteSqlIdentifier(alias, dialect)
+
   if (rel.type === 'belongsTo') {
-    return `EXISTS (SELECT 1 FROM ${rel.relatedTable} WHERE ${rel.relatedTable}.${rel.localKey} = ${table}.${rel.foreignKey}) AS ${alias}`
+    return `EXISTS (SELECT 1 FROM ${qRelTable} WHERE ${qRelTable}.${qLocalKey} = ${qTable}.${qForeignKey}) AS ${qAlias}`
   }
   if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
     assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
     assertSafeIdentifier(rel.pivotFkParent, { context: 'withExists pivotFkParent' })
     assertSafeIdentifier(rel.pivotFkRelated, { context: 'withExists pivotFkRelated' })
-    return `EXISTS (SELECT 1 FROM ${rel.pivotTable} WHERE ${rel.pivotTable}.${rel.pivotFkParent} = ${table}.${rel.localKey}) AS ${alias}`
+    const qPivotTable = quoteSqlIdentifier(rel.pivotTable, dialect)
+    const qPivotFkParent = quoteSqlIdentifier(rel.pivotFkParent, dialect)
+    return `EXISTS (SELECT 1 FROM ${qPivotTable} WHERE ${qPivotTable}.${qPivotFkParent} = ${qTable}.${qLocalKey}) AS ${qAlias}`
   }
-  return `EXISTS (SELECT 1 FROM ${rel.relatedTable} WHERE ${rel.relatedTable}.${rel.foreignKey} = ${table}.${rel.localKey}) AS ${alias}`
+  return `EXISTS (SELECT 1 FROM ${qRelTable} WHERE ${qRelTable}.${qForeignKey} = ${qTable}.${qLocalKey}) AS ${qAlias}`
 }
 
 async function applyConstrainedWithExists(
@@ -272,8 +287,10 @@ async function applyConstrainedWithExists(
     let sub: any
     let matchCol: string
     if (rel.type === 'belongsTo') {
-      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.localKey, parentKeys)
       matchCol = rel.localKey
+      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.localKey, parentKeys)
+      if (typeof sub.select === 'function')
+        sub = sub.select([matchCol])
     }
     else if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
       const relatedPk = rel.relatedKey || 'id'
@@ -289,9 +306,14 @@ async function applyConstrainedWithExists(
       matchCol = '__exists_parent_key'
     }
     else {
-      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.foreignKey, parentKeys)
       matchCol = rel.foreignKey
+      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.foreignKey, parentKeys)
+      if (typeof sub.select === 'function')
+        sub = sub.select([matchCol])
     }
+
+    if (typeof sub.distinct === 'function')
+      sub = sub.distinct()
 
     if (spec.constraint) {
       const constrained = spec.constraint(sub)
@@ -299,16 +321,17 @@ async function applyConstrainedWithExists(
     }
 
     const matchedRows = await sub.execute()
-    const present = new Set<unknown>()
+    const present = new Set<string>()
     if (Array.isArray(matchedRows)) {
       for (const matched of matchedRows) {
         if (matched && matched[matchCol] != null)
-          present.add(matched[matchCol])
+          present.add(String(matched[matchCol]))
       }
     }
 
     for (const row of rows) {
-      row[spec.alias] = present.has(row[parentKeyCol])
+      const keyVal = row[parentKeyCol]
+      row[spec.alias] = keyVal != null && present.has(String(keyVal))
     }
   }
 }
@@ -415,7 +438,8 @@ export function attachWithExistsToQueryBuilder<T extends Record<string, any>>(qb
           constrainedSpecs.push({ spec, rel })
         }
         else {
-          const expr = buildExistsSqlExpression(table, rel, spec.alias)
+          const dialect = typeof qb?.dialect === 'string' ? qb.dialect : undefined
+          const expr = buildExistsSqlExpression(table, rel, spec.alias, dialect)
           sqlExpressions.push(expr)
           sqlAliases.push(spec.alias)
         }

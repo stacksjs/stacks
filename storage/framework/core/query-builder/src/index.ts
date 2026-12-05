@@ -482,5 +482,5 @@ setConfig({ snapshotDir: 'storage/framework/database' })
 
 export { InvalidCursorError, keysetPage } from './keyset-pagination'
 export type { KeysetOrder, KeysetPage, KeysetValue } from './keyset-pagination'
-export { attachWithExistsToQueryBuilder } from './with-exists'
+export { attachWithExistsToQueryBuilder, buildExistsSqlExpression } from './with-exists'
 export type { WithExistsConstraint, WithExistsInput } from './with-exists'

@@ -57,10 +57,13 @@ describe('RBAC table DDL - cross-dialect (stacksjs/stacks#1941 Phase A)', () => 
   }
 
   describe('pivot tables (composite primary keys)', () => {
-    test('user_roles PK is (user_id, role_id)', () => {
-      const ddl = userRolesTableSql(sqlHelpers('sqlite'))
-      expect(ddl).toContain('CREATE TABLE IF NOT EXISTS user_roles')
-      expect(ddl).toContain('PRIMARY KEY (user_id, role_id)')
+    test('user_roles PK is (user_id, role_id, scope_key) with non-null default scope_key', () => {
+      for (const driver of ['sqlite', 'mysql', 'postgres'] as const) {
+        const ddl = userRolesTableSql(sqlHelpers(driver))
+        expect(ddl).toContain('CREATE TABLE IF NOT EXISTS user_roles')
+        expect(ddl).toContain(`scope_key VARCHAR(255) NOT NULL DEFAULT ''`)
+        expect(ddl).toContain('PRIMARY KEY (user_id, role_id, scope_key)')
+      }
     })
 
     test('user_permissions PK is (user_id, permission_id)', () => {

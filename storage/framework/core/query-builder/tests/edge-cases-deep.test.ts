@@ -391,13 +391,13 @@ describe('@stacksjs/query-builder deep edge cases', () => {
 
       const query = qb.selectFrom('users').withExists('posts')
       const sql1 = query.toSQL()
-      expect(sql1).toContain('EXISTS (SELECT 1 FROM posts WHERE posts.user_id = users.id) AS posts_exists')
+      expect(sql1).toContain('EXISTS (SELECT 1 FROM "posts" WHERE "posts"."user_id" = "users"."id") AS "posts_exists"')
 
       // Adding another withExists after toSQL() must still flush cleanly
       query.withExists('comments AS has_comments')
       const sql2 = query.toSQL()
-      expect(sql2).toContain('AS posts_exists')
-      expect(sql2).toContain('EXISTS (SELECT 1 FROM comments WHERE comments.user_id = users.id) AS has_comments')
+      expect(sql2).toContain('AS "posts_exists"')
+      expect(sql2).toContain('EXISTS (SELECT 1 FROM "comments" WHERE "comments"."user_id" = "users"."id") AS "has_comments"')
       expect(selectRawCalls).toHaveLength(2)
     })
 
@@ -411,9 +411,9 @@ describe('@stacksjs/query-builder deep edge cases', () => {
       attachWithExistsToQueryBuilder(qb)
 
       const sql = qb.selectFrom('articles').withExists(['writer', 'labels', 'notes as has_notes']).toSQL()
-      expect(sql).toContain('EXISTS (SELECT 1 FROM writers WHERE writers.id = articles.writer_id) AS writer_exists')
-      expect(sql).toContain('EXISTS (SELECT 1 FROM article_label WHERE article_label.article_id = articles.id) AS labels_exists')
-      expect(sql).toContain('EXISTS (SELECT 1 FROM notes WHERE notes.article_id = articles.id) AS has_notes')
+      expect(sql).toContain('EXISTS (SELECT 1 FROM "writers" WHERE "writers"."id" = "articles"."writer_id") AS "writer_exists"')
+      expect(sql).toContain('EXISTS (SELECT 1 FROM "article_label" WHERE "article_label"."article_id" = "articles"."id") AS "labels_exists"')
+      expect(sql).toContain('EXISTS (SELECT 1 FROM "notes" WHERE "notes"."article_id" = "articles"."id") AS "has_notes"')
 
       // Adversarial alias / relation / table names must throw
       expect(() => qb.selectFrom('users').withExists('posts as __proto__')).toThrow()

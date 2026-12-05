@@ -237,7 +237,7 @@ describe('@stacksjs/query-builder round-2 hardening edge cases', () => {
       // Unconstrained SQL uses legacy pivotTable and firstForeignKey + parent custom PK
       const sql = mockQb.selectFrom('hardening_articles').withExists('hardening_tags').toSQL()
       expect(sql).toBe(
-        'EXISTS (SELECT 1 FROM article_tag_links WHERE article_tag_links.src_article_uuid = hardening_articles.article_uuid) AS hardening_tags_exists',
+        'EXISTS (SELECT 1 FROM "article_tag_links" WHERE "article_tag_links"."src_article_uuid" = "hardening_articles"."article_uuid") AS "hardening_tags_exists"',
       )
 
       // String '0', 'false', 'f', and 0n must coerce to false (not JS Boolean('0') === true!)

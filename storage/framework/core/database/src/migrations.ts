@@ -64,6 +64,8 @@ import { ensureNotificationForeignKeys, migrateNotificationTables, notificationT
 import { traitTableNames, traitTablePrerequisiteSql } from './trait-tables'
 import { AUTH_TABLES } from './auth-tables'
 import { migrateWebhookTables, WEBHOOK_TABLES } from './webhook-tables'
+import { migrateFrameworkFeatureTables } from './feature-tables'
+import { ensureMigrationBatchColumn, getAppliedMigrations, getLastMigrationBatch, recordMigrationBatch } from './rollback'
 import { enumTypesCreatedBy, guardedBlockStatements, SQL_IDENTIFIER, sqlStatementsOf } from './sql-statements'
 import { indexShape } from './index-shape'
 import { corpusUniqueIndexes, hasIndex, restorableMissingUniqueIndexes, restoreDroppedUniqueIndexes, uniqueIndexIsRestorable } from './declared-unique-indexes'
@@ -1711,20 +1713,11 @@ export function idempotentSql(sql: string): string {
    */
   const header = /^(?:[^\S\n]*--[^\n]*\n)+/.exec(sql)?.[0] ?? ''
   /*
-   * A dollar-quoted body is one statement, whatever `;` it contains.
-   *
-   * The enum guard is `DO $stacks$ BEGIN CREATE TYPE …; EXCEPTION …; END
-   * $stacks$`, and splitting it on every `;` re-joined it across three lines.
-   * guardPostgresEnumTypes() writes it on one, so the file on disk flipped
-   * between the two shapes on alternate runs - a tracked file rewritten by
-   * every `buddy migrate`, on every machine. Masked here and restored per
-   * statement, so the transform is a no-op on its own output.
+   * Split with the quote-, comment-, and dollar-quote-aware parser so
+   * semicolons inside Postgres string literals (e.g. `DEFAULT 'a;b'`) and
+   * dollar-quoted bodies (`DO $stacks$ ... $stacks$`) are never torn apart.
    */
-  const bodies: string[] = []
-  const masked = sql.slice(header.length).replace(/\$([A-Za-z_]*)\$[\s\S]*?\$\1\$/g, body => `\u0000${bodies.push(body) - 1}\u0000`)
-  const stmts = masked.split(';')
-    .map(s => s.trim().replace(/\u0000(\d+)\u0000/g, (_m, index: string) => bodies[Number(index)]!))
-    .filter(Boolean)
+  const stmts = sqlStatementsOf(sql.slice(header.length))
   if (stmts.length === 0)
     return sql
   const out: string[] = []
@@ -2205,10 +2198,26 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     // rather than printed twice. Under --strict it stays on and strict: a
     // batch that leaves the schema short of the models fails here, with the
     // library's report as the error.
+    // Ensure the `migrations` table carries a `batch` column and capture
+    // already-applied filenames before executing pending migrations so each
+    // migration run gets its own incrementing batch number (`1, 2, 3...`)
+    // for targeted `buddy migrate:rollback`.
+    await ensureMigrationBatchColumn()
+    const appliedNamesBefore = new Set((await getAppliedMigrations()).map(row => row.migration))
+    const lastBatchBefore = await getLastMigrationBatch()
+
     const strict = process.env.STACKS_MIGRATE_STRICT === '1'
     const snapshot = strict && gated.length ? readStoredMigrationPlan(dialect) : undefined
     const plan = snapshot && migrationAuditPlan(snapshot, gated)
     await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
+
+    const appliedAfterRecords = await getAppliedMigrations()
+    const newlyApplied = appliedAfterRecords
+      .map(row => row.migration)
+      .filter(name => name && !appliedNamesBefore.has(name))
+    if (newlyApplied.length > 0) {
+      await recordMigrationBatch(newlyApplied, lastBatchBefore + 1)
+    }
 
     const appliedAfter = await countAppliedMigrations()
     // A fresh corpus may have just created the same quoted-index shape. Add
@@ -2262,6 +2271,12 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     const newsletterTables = await migrateNewsletterTables()
     if (!newsletterTables.success)
       throw new Error(newsletterTables.error || 'Failed to prepare the newsletter list tables')
+
+    if (process.env.STACKS_SKIP_FEATURE_TABLES !== '1') {
+      const featureTables = await migrateFrameworkFeatureTables()
+      if (!featureTables.success)
+        throw new Error(featureTables.error || 'Failed to prepare framework feature tables')
+    }
 
     const appliedCount = Math.max(0, appliedAfter - appliedBefore)
     await writeMigrateMarker(appliedCount)

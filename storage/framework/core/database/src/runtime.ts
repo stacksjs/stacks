@@ -18,6 +18,7 @@ export * from './destructive-commands'
 export * from './pretend'
 export * from './slow-query'
 export * from './outbox'
+export * from './feature-tables'
 export * from './row-lock'
 export * from './named-connections'
 

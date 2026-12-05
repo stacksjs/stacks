@@ -1,0 +1,295 @@
+/**
+ * Framework Feature Tables Migration
+ *
+ * Cross-dialect (SQLite / PostgreSQL / MySQL) idempotent DDL builders and
+ * executor for the runtime-backed framework features:
+ *
+ * - `remember_tokens`     (cookie-based persistent login tokens)
+ * - `workflow_executions` (durable workflow execution state)
+ * - `workflow_steps`      (per-step durable workflow checkpoints)
+ * - `outbox_messages`     (transactional outbox relay table)
+ * - `inventory_holds`     (commerce stock reservation holds with 64-bit timestamps)
+ * - `refunds`             (commerce refunds with UNIQUE idempotency_key)
+ * - `app_settings`        (tenant-aware runtime settings)
+ * - `cache_entries`       (SQL database cache driver entries)
+ */
+
+import { log } from '@stacksjs/logging'
+import { indexSqlForDialect, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
+import { sqlHelpers } from './sql-helpers'
+import { db } from './utils'
+
+type SqlHelpers = ReturnType<typeof sqlHelpers>
+
+export type FrameworkFeatureTable
+  = | 'remember_tokens'
+    | 'workflow_executions'
+    | 'workflow_steps'
+    | 'outbox_messages'
+    | 'inventory_holds'
+    | 'refunds'
+    | 'app_settings'
+    | 'cache_entries'
+
+/** Every table {@link migrateFrameworkFeatureTables} creates. */
+export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
+  'remember_tokens',
+  'workflow_executions',
+  'workflow_steps',
+  'outbox_messages',
+  'inventory_holds',
+  'refunds',
+  'app_settings',
+  'cache_entries',
+] as const
+
+function quoteIdent(ident: string, sql: SqlHelpers): string {
+  return sql.isMysql ? `\`${ident.replace(/`/g, '``')}\`` : `"${ident.replace(/"/g, '""')}"`
+}
+
+/** `remember_tokens` table for selector/validator persistent sessions. */
+export function rememberTokensTableSql(sql: SqlHelpers): string {
+  const { datetime, nullableTimestamp, utcNow } = sql
+  return `CREATE TABLE IF NOT EXISTS remember_tokens (
+    selector VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    validator_hash VARCHAR(128) NOT NULL,
+    expires_at ${datetime} NOT NULL,
+    created_at ${datetime} NOT NULL DEFAULT ${utcNow},
+    last_used_at ${nullableTimestamp}
+  )`
+}
+
+/** `workflow_executions` table for durable workflow orchestration. */
+export function workflowExecutionsTableSql(sql: SqlHelpers): string {
+  const longText = sql.isMysql ? 'LONGTEXT' : 'TEXT'
+  return `CREATE TABLE IF NOT EXISTS workflow_executions (
+    id VARCHAR(128) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    input ${longText},
+    output ${longText},
+    error TEXT,
+    error_name VARCHAR(128),
+    wake_at BIGINT,
+    waiting_for_signal VARCHAR(255),
+    signal_timeout_at BIGINT,
+    signals ${longText},
+    compensations ${longText},
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    completed_at BIGINT
+  )`
+}
+
+/** `workflow_steps` table for per-step durable workflow checkpoints. */
+export function workflowStepsTableSql(sql: SqlHelpers): string {
+  const longText = sql.isMysql ? 'LONGTEXT' : 'TEXT'
+  return `CREATE TABLE IF NOT EXISTS workflow_steps (
+    workflow_id VARCHAR(128) NOT NULL,
+    step_name VARCHAR(255) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    output ${longText},
+    error TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    wake_at BIGINT,
+    waiting_for_signal VARCHAR(255),
+    started_at BIGINT NOT NULL,
+    completed_at BIGINT,
+    PRIMARY KEY (workflow_id, step_name)
+  )`
+}
+
+/** `outbox_messages` table for transactional outbox delivery. */
+export function outboxMessagesTableSql(sql: SqlHelpers): string {
+  const longText = sql.isMysql ? 'LONGTEXT' : 'TEXT'
+  return `CREATE TABLE IF NOT EXISTS outbox_messages (
+    id VARCHAR(64) PRIMARY KEY,
+    topic VARCHAR(255) NOT NULL,
+    payload ${longText} NOT NULL,
+    idempotency_key VARCHAR(255) UNIQUE,
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 5,
+    available_at VARCHAR(64) NOT NULL,
+    published_at VARCHAR(64),
+    last_error TEXT,
+    created_at VARCHAR(64) NOT NULL
+  )`
+}
+
+/**
+ * `inventory_holds` table for commerce stock reservations.
+ * Uses 64-bit `BIGINT NOT NULL` for unix-millisecond timestamps so values
+ * never overflow 32-bit `INTEGER` on PostgreSQL or MySQL.
+ */
+// eslint-disable-next-line pickier/no-unused-vars
+export function inventoryHoldsTableSql(sql?: SqlHelpers): string {
+  return `CREATE TABLE IF NOT EXISTS inventory_holds (
+    id VARCHAR(64) PRIMARY KEY,
+    cart_id VARCHAR(128) NOT NULL,
+    product_id INTEGER NOT NULL,
+    quantity INTEGER NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    expires_at BIGINT NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+  )`
+}
+
+/** `refunds` table with cross-dialect auto-increment PK and `UNIQUE (idempotency_key)`. */
+export function refundsTableSql(sql: SqlHelpers): string {
+  const { pkColumn, datetime, nullableTimestamp, utcNow } = sql
+  return `CREATE TABLE IF NOT EXISTS refunds (
+    ${pkColumn},
+    order_id INTEGER NOT NULL,
+    payment_id INTEGER,
+    amount INTEGER NOT NULL,
+    cash_amount INTEGER NOT NULL DEFAULT 0,
+    credit_amount INTEGER NOT NULL DEFAULT 0,
+    tax_amount INTEGER NOT NULL DEFAULT 0,
+    reason TEXT,
+    provider_refund_id VARCHAR(255),
+    idempotency_key VARCHAR(255),
+    status VARCHAR(32) NOT NULL DEFAULT 'succeeded',
+    created_at ${datetime} DEFAULT ${utcNow},
+    updated_at ${nullableTimestamp},
+    UNIQUE (idempotency_key)
+  )`
+}
+
+/** `app_settings` table for grouped, tenant-scoped application settings. */
+export function appSettingsTableSql(sql: SqlHelpers): string {
+  const { pkColumn, datetime, utcNow, boolFalse } = sql
+  const groupCol = quoteIdent('group', sql)
+  const boolType = sql.isPostgres ? 'BOOLEAN' : 'INTEGER'
+  const longText = sql.isMysql ? 'LONGTEXT' : 'TEXT'
+  return `CREATE TABLE IF NOT EXISTS app_settings (
+    ${pkColumn},
+    ${groupCol} VARCHAR(128) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    payload ${longText} NOT NULL,
+    encrypted ${boolType} NOT NULL DEFAULT ${boolFalse},
+    tenant_id VARCHAR(128) NOT NULL DEFAULT '',
+    updated_by VARCHAR(128),
+    updated_at ${datetime} DEFAULT ${utcNow},
+    UNIQUE (${groupCol}, name, tenant_id)
+  )`
+}
+
+/** `cache_entries` table backing the SQL `database` cache driver. */
+export function cacheEntriesTableSql(sql: SqlHelpers): string {
+  const keyCol = quoteIdent('key', sql)
+  const longText = sql.isMysql ? 'LONGTEXT' : 'TEXT'
+  return `CREATE TABLE IF NOT EXISTS cache_entries (
+    ${keyCol} VARCHAR(255) PRIMARY KEY,
+    value ${longText} NOT NULL,
+    expires_at BIGINT
+  )`
+}
+
+export interface FeatureTableIndex {
+  table: FrameworkFeatureTable
+  sql: string
+}
+
+/** Secondary indexes supporting framework feature table queries. */
+export const FEATURE_TABLE_INDEXES: readonly FeatureTableIndex[] = [
+  {
+    table: 'remember_tokens',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_remember_tokens_user_id ON remember_tokens (user_id)',
+  },
+  {
+    table: 'workflow_executions',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_workflow_executions_status_wake ON workflow_executions (status, wake_at)',
+  },
+  {
+    table: 'outbox_messages',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_outbox_messages_status_available ON outbox_messages (status, available_at)',
+  },
+  {
+    table: 'inventory_holds',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_inventory_holds_product_status ON inventory_holds (product_id, status, expires_at)',
+  },
+  {
+    table: 'refunds',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_refunds_order_id ON refunds (order_id)',
+  },
+  {
+    table: 'cache_entries',
+    sql: 'CREATE INDEX IF NOT EXISTS idx_cache_entries_expires_at ON cache_entries (expires_at)',
+  },
+] as const
+
+const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => string> = {
+  remember_tokens: rememberTokensTableSql,
+  workflow_executions: workflowExecutionsTableSql,
+  workflow_steps: workflowStepsTableSql,
+  outbox_messages: outboxMessagesTableSql,
+  inventory_holds: inventoryHoldsTableSql,
+  refunds: refundsTableSql,
+  app_settings: appSettingsTableSql,
+  cache_entries: cacheEntriesTableSql,
+}
+
+export interface MigrateFrameworkFeatureTablesOptions {
+  verbose?: boolean
+  /** Restrict migration to a subset of feature tables (defaults to all). */
+  tables?: readonly FrameworkFeatureTable[]
+  /** Override detected database driver (useful in tests). */
+  driver?: string
+}
+
+export interface MigrateFrameworkFeatureTablesResult {
+  success: boolean
+  tables: FrameworkFeatureTable[]
+  error?: string
+}
+
+/**
+ * Create all (or selected) framework feature tables and their indexes
+ * idempotently across SQLite, PostgreSQL, and MySQL.
+ */
+export async function migrateFrameworkFeatureTables(
+  options: MigrateFrameworkFeatureTablesOptions = {},
+): Promise<MigrateFrameworkFeatureTablesResult> {
+  const dbDriver = options.driver ?? resolvedDatabaseDriver()
+  const sql = sqlHelpers(dbDriver)
+  const targetTables: readonly FrameworkFeatureTable[] = options.tables && options.tables.length > 0
+    ? options.tables
+    : FRAMEWORK_FEATURE_TABLES
+  const targetSet = new Set<FrameworkFeatureTable>(targetTables)
+  const migrated: FrameworkFeatureTable[] = []
+
+  if (options.verbose)
+    log.info(`Preparing framework feature tables for ${dbDriver}...`)
+
+  try {
+    for (const table of targetTables) {
+      const builder = TABLE_DDL_BUILDERS[table]
+      if (!builder) continue
+      if (options.verbose) log.info(`Creating ${table} table...`)
+      await db.unsafe(builder(sql)).execute()
+      migrated.push(table)
+    }
+
+    for (const index of FEATURE_TABLE_INDEXES) {
+      if (!targetSet.has(index.table)) continue
+      try {
+        await db.unsafe(indexSqlForDialect(index.sql, dbDriver)).execute()
+      }
+      catch (error) {
+        if (!isDuplicateIndexError(error))
+          throw error
+      }
+    }
+
+    if (options.verbose) log.success('Framework feature tables ready')
+    return { success: true, tables: migrated }
+  }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    log.error(`Failed to prepare framework feature tables: ${message}`)
+    return { success: false, tables: migrated, error: message }
+  }
+}
