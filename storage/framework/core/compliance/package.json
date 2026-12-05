@@ -2,7 +2,7 @@
   "name": "@stacksjs/compliance",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.795",
+  "version": "0.75.796",
   "description": "SOC 2 and HIPAA checks for Stacks apps: what an auditor would flag, mapped to the criteria it supports.",
   "author": "Chris Breuer",
   "contributors": [

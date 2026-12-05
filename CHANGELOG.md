@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.795...v0.75.796)
+
+## ✨ Features
+
+- **docs**: support multi-device viewports, color schemes, and BunPress screen gallery ([f15db08](https://github.com/stacksjs/stacks/commit/f15db08)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **database**: migrate:fresh drops the tables no model names ([9430874](https://github.com/stacksjs/stacks/commit/9430874)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.794...v0.75.795)
 
 ## 🐛 Bug Fixes
