@@ -42,6 +42,34 @@ import {
   setScrubbing,
 } from './scrub'
 
+import { currentTraceContext, flushTraces } from './tracing'
+export {
+  buildOtlpTracePayload,
+  configureTracing,
+  currentTraceContext,
+  flushTraces,
+  formatTraceparent,
+  generateSpanId,
+  generateTraceId,
+  isTracingExporterEnabled,
+  parseTraceparent,
+  resetTracing,
+  runWithTraceContext,
+  TRACE_CONTEXT_STORAGE_KEY,
+  withSpan,
+} from './tracing'
+export type {
+  RecordedSpan,
+  SpanAttributes,
+  SpanAttributeValue,
+  SpanEvent,
+  SpanHandle,
+  SpanKind,
+  SpanStatusCode,
+  TraceContext,
+  TracingExporterConfig,
+} from './tracing'
+
 export { DEFAULT_LOG_RETENTION_DAYS, pruneDailyLogs } from './retention'
 export {
   channel,
@@ -558,13 +586,16 @@ export function getLogContext(): LogContext | undefined {
   const shared = getSharedContext()
   const appCtx = activeAppContext()
   const store = logContextStorage.getStore()
+  const w3c = currentTraceContext()
   const trace = activeTraceId()
 
-  if (!shared && !appCtx && !store && !trace)
+  if (!shared && !appCtx && !store && !trace && !w3c)
     return undefined
 
+  const effectiveTraceId = w3c?.traceId ?? trace
   return {
-    ...(trace ? { trace_id: trace } : {}),
+    ...(effectiveTraceId ? { trace_id: effectiveTraceId } : {}),
+    ...(w3c ? { traceId: w3c.traceId, spanId: w3c.spanId } : {}),
     ...shared,
     ...appCtx,
     ...store,
@@ -1360,6 +1391,7 @@ export const log: Log = {
     // its chance on a natural shutdown without registering its own hook.
     await flushTransports()
     await flushErrorReporters()
+    await flushTraces()
 
     // If the logger never initialized there's nothing to flush — `getLogger`
     // would create one we don't need. Same for the init-in-flight case;
@@ -1525,10 +1557,12 @@ interface StructuredFields { [key: string]: unknown }
 
 function emit(level: 'debug' | 'info' | 'warn' | 'error', event: string, fields: StructuredFields): void {
   const ctx = getLogContext()
+  const w3c = currentTraceContext()
   const payload = {
     ...(ctx ?? {}),
     event,
-    traceId: ctx?.requestId ?? (typeof ctx?.trace_id === 'string' ? ctx.trace_id : undefined),
+    traceId: w3c?.traceId ?? ctx?.requestId ?? (typeof ctx?.trace_id === 'string' ? ctx.trace_id : undefined),
+    ...(w3c?.spanId ? { spanId: w3c.spanId } : {}),
     ...fields,
   }
   // The underlying logger handles the dev vs prod formatting; we just

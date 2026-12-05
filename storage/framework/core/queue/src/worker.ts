@@ -10,7 +10,7 @@ import { resolveQueueDriver } from './driver'
 
 import type { Result } from '@stacksjs/error-handling'
 import { err, ok } from '@stacksjs/error-handling'
-import { log } from '@stacksjs/logging'
+import { isTracingExporterEnabled, log, parseTraceparent, runWithTraceContext, withSpan } from '@stacksjs/logging'
 import process from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { UniqueLockClaim } from './unique-lock'
@@ -1259,6 +1259,29 @@ async function raceWithTimeout<T>(task: Promise<T>, timeoutMs: number, message: 
  * at the worker boundary). The branching shape lived inline; the
  * envelope module is the canonical place now.
  */
+function runWithEnvelopeTrace<T>(
+  envelope: JobEnvelope,
+  queueName: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const parent = parseTraceparent(envelope.traceparent, envelope.tracestate)
+  if (!parent && !isTracingExporterEnabled())
+    return fn()
+
+  const attrs = {
+    'kind': 'consumer' as const,
+    'messaging.system': 'stacks-queue',
+    'messaging.destination.name': queueName,
+    'messaging.operation': 'process',
+    'job.name': envelope.jobName,
+  }
+
+  if (parent) {
+    return runWithTraceContext(parent, () => withSpan(`queue.job ${envelope.jobName}`, attrs, () => fn()))
+  }
+  return withSpan(`queue.job ${envelope.jobName}`, attrs, () => fn())
+}
+
 async function executeJobPayload(
   payload: unknown,
   meta: { attempt?: number, maxTries?: number, queue?: string } = {},
@@ -1274,12 +1297,13 @@ async function executeJobPayload(
   // Transparently decrypt encrypted job payloads (supports APP_PREVIOUS_KEYS rotation).
   const envelope = await decryptEnvelopePayload(parsed.envelope)
   const { runJob } = await import('./job')
+  const resolvedQueue = meta.queue ?? envelope.options?.queue ?? 'default'
 
   /*
-   * The dispatcher's trace id and Context snapshot, carried through inside
-   * isolated per-job cache-memo and feature-flag scopes.
+   * The dispatcher's trace id, W3C traceparent child span, and Context snapshot,
+   * carried through inside isolated per-job cache-memo and feature-flag scopes.
    */
-  await runInJobScopes(() => runJob(envelope.jobName, {
+  await runWithEnvelopeTrace(envelope, resolvedQueue, () => runInJobScopes(() => runJob(envelope.jobName, {
     payload: envelope.payload,
     context: envelope.context,
     traceId: envelope.traceId,
@@ -1289,7 +1313,7 @@ async function executeJobPayload(
     maxTries: meta.maxTries ?? envelope.options?.tries,
     queue: meta.queue ?? envelope.options?.queue,
     throwOnRelease: true,
-  }))
+  })))
 
   return envelope
 }
@@ -1391,7 +1415,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       const decrypted = await decryptEnvelopePayload(data)
       const { runJob } = await import('./job')
       const redisLease = { heartbeat: async (): Promise<void> => { await bunJob.heartbeat?.(); await renewLock() } }
-      await runningLease.run(redisLease, () => runInJobScopes(() => runJob(decrypted.jobName, {
+      await runWithEnvelopeTrace(decrypted, queueName, () => runningLease.run(redisLease, () => runInJobScopes(() => runJob(decrypted.jobName, {
         payload: decrypted.payload,
         context: decrypted.context,
         traceId: decrypted.traceId,
@@ -1401,7 +1425,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
         maxTries: Number(bunJob.opts?.attempts ?? decrypted.options?.tries ?? 1),
         queue: queueName,
         throwOnRelease: true,
-      })))
+      }))))
       if (heldLock)
         await releaseLock()
 

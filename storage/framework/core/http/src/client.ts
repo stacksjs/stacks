@@ -386,6 +386,45 @@ function joinBaseUrl(baseUrl: string | undefined, url: string): string {
   return trimmedPath ? `${trimmedBase}/${trimmedPath}` : trimmedBase
 }
 
+const TRACE_CONTEXT_STORAGE_KEY = Symbol.for('stacks.logging.traceContext')
+
+interface ActiveTraceContext {
+  traceId?: string
+  spanId?: string
+  traceFlags?: string
+  sampled?: boolean
+  traceState?: string
+}
+
+/**
+ * Inject W3C Trace Context (`traceparent` and optional `tracestate`) headers
+ * onto outbound HTTP requests when a trace context is active in `AsyncLocalStorage`,
+ * preserving any explicit caller-supplied `traceparent` header.
+ */
+function injectActiveTraceHeaders(headers: Record<string, string>): void {
+  if ('traceparent' in headers)
+    return
+  try {
+    const storage = (globalThis as Record<symbol, unknown>)[TRACE_CONTEXT_STORAGE_KEY] as
+      | { getStore?: () => ActiveTraceContext | undefined }
+      | undefined
+    const active = storage?.getStore?.()
+    if (!active?.traceId || !active.spanId)
+      return
+    const flags = typeof active.traceFlags === 'string' && /^[0-9a-f]{2}$/.test(active.traceFlags)
+      ? active.traceFlags
+      : active.sampled === false
+        ? '00'
+        : '01'
+    headers.traceparent = `00-${active.traceId}-${active.spanId}-${flags}`
+    if (active.traceState && !('tracestate' in headers))
+      headers.tracestate = active.traceState
+  }
+  catch {
+    // Tracing propagation must never fail outbound HTTP calls.
+  }
+}
+
 function normalizeHeaders(headers: Headers | Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {}
   if (headers instanceof Headers) {
@@ -1466,6 +1505,7 @@ export class PendingRequest {
         ctx = updated
     }
     ctx.headers = normalizeHeaders(ctx.headers)
+    injectActiveTraceHeaders(ctx.headers)
 
     const finalUrl = appendQueryParams(ctx.url, ctx.query)
     const { serialized, data } = this.buildBody(ctx.method, ctx.body, ctx.headers)

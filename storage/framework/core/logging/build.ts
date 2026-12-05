@@ -1,4 +1,3 @@
-import { dts } from '@dtsx/bun'
 import { frameworkExternal, intro, outro, transpilePackage } from '../build/src'
 
 const { startTime } = await intro({
@@ -7,14 +6,7 @@ const { startTime } = await intro({
 
 await transpilePackage({
   dir: import.meta.dir,
-  minify: true,
   external: frameworkExternal(),
-  plugins: [
-    dts({
-      root: './src',
-      outdir: './dist',
-    }),
-  ],
 })
 
 await outro({

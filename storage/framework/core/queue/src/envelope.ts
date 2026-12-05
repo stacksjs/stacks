@@ -35,6 +35,7 @@
  */
 
 import type { ContextSnapshot } from '@stacksjs/utils'
+import { currentTraceContext, formatTraceparent } from '@stacksjs/logging'
 import { Context } from '@stacksjs/utils'
 
 /**
@@ -105,6 +106,8 @@ export interface JobEnvelopeExtra {
   contextSnapshot?: ContextSnapshot
   chain?: ChainEnvelopeState
   inlineJobKey?: string
+  traceparent?: string
+  tracestate?: string
 }
 
 export interface JobEnvelope {
@@ -142,6 +145,10 @@ export interface JobEnvelope {
   chain?: ChainEnvelopeState
   /** Process-local fallback key for inline `new Job(...)` handlers. */
   inlineJobKey?: string
+  /** W3C Trace Context `traceparent` captured at dispatch time for distributed tracing. */
+  traceparent?: string
+  /** Optional W3C Trace Context `tracestate` captured at dispatch time. */
+  tracestate?: string
 }
 
 /**
@@ -191,6 +198,21 @@ export function createEnvelope(
   extra?: JobEnvelopeExtra,
 ): JobEnvelope {
   const snapshot = extra?.contextSnapshot !== undefined ? extra.contextSnapshot : captureContextSnapshot()
+  let traceparent = extra?.traceparent
+  let tracestate = extra?.tracestate
+  if (!traceparent) {
+    try {
+      const activeTrace = currentTraceContext()
+      if (activeTrace) {
+        traceparent = formatTraceparent(activeTrace)
+        if (!tracestate && activeTrace.traceState)
+          tracestate = activeTrace.traceState
+      }
+    }
+    catch {
+      // Tracing must never block job dispatch.
+    }
+  }
   return {
     jobName,
     payload,
@@ -198,6 +220,8 @@ export function createEnvelope(
     envelopeVersion: JOB_ENVELOPE_VERSION,
     dispatchedAt: new Date().toISOString(),
     ...(traceId ? { traceId } : {}),
+    ...(traceparent ? { traceparent } : {}),
+    ...(tracestate ? { tracestate } : {}),
     ...(context !== undefined ? { context } : {}),
     ...(extra?.encrypted ? { encrypted: true } : {}),
     ...(snapshot ? { contextSnapshot: snapshot } : {}),
@@ -562,6 +586,8 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
       // name is silently dropped - which is what happened to the trace id, and
       // the symptom was every job logging under an id of its own.
       ...(typeof obj.traceId === 'string' && obj.traceId ? { traceId: obj.traceId } : {}),
+      ...(typeof obj.traceparent === 'string' && obj.traceparent ? { traceparent: obj.traceparent } : {}),
+      ...(typeof obj.tracestate === 'string' && obj.tracestate ? { tracestate: obj.tracestate } : {}),
       ...(obj.context !== undefined ? { context: obj.context } : {}),
       ...(obj.encrypted === true ? { encrypted: true } : {}),
       ...(isContextSnapshot(obj.contextSnapshot) ? { contextSnapshot: obj.contextSnapshot } : {}),
@@ -599,6 +625,8 @@ export function parseEnvelope(raw: unknown): ParsedEnvelope {
         envelopeVersion: JOB_ENVELOPE_VERSION,
         dispatchedAt: typeof obj.dispatchedAt === 'string' ? obj.dispatchedAt : new Date(0).toISOString(),
         ...(typeof obj.traceId === 'string' && obj.traceId ? { traceId: obj.traceId } : {}),
+        ...(typeof obj.traceparent === 'string' && obj.traceparent ? { traceparent: obj.traceparent } : {}),
+        ...(typeof obj.tracestate === 'string' && obj.tracestate ? { tracestate: obj.tracestate } : {}),
       },
       source: 'v0-implicit',
     }
