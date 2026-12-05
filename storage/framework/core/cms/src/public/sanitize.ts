@@ -16,7 +16,9 @@ import { safeUrl } from '../markdown'
 
 /** Elements removed together with everything between their tags. */
 const VOID_OF_CONTENT = /<(script|style|iframe|object|embed|noscript|template|svg|math|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
-const HTML_COMMENTS = /<!--[\s\S]*?-->/g
+// Strips standard HTML comments, HTML5 bogus `--!>` endings, empty `<!-->`/`<!--->`,
+// and unclosed trailing `<!--` comments so nothing hides payloads from sanitization.
+const HTML_COMMENTS = /<!--(?:>|->|[\s\S]*?(?:--!?>|$))/g
 
 const ALLOWED_TAGS = new Set([
   'p', 'br', 'hr', 'div', 'span',
@@ -169,6 +171,10 @@ function sanitizePass(html: string): string {
       const attrs = sanitizeAttributes(name, attrSource)
       return VOID_TAGS.has(name) && selfClosing ? `<${name}${attrs} />` : `<${name}${attrs}>`
     })
+    // Neutralize STX template delimiters (`{{` and `{!!`) inside sanitized rich text
+    // so stored block HTML can never trigger server-side template evaluation (SSTI).
+    .replace(/\{\{/g, '&#123;&#123;')
+    .replace(/\{!!/g, '&#123;!!')
 }
 
 export function sanitizeRichText(html: string): string {

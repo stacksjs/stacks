@@ -380,6 +380,10 @@ export function htmlToText(html: string): string {
     .replace(/&quot;/g, `"`)
     .replace(/&#39;|&apos;/g, `'`)
     .replace(/&copy;/g, '(c)')
+    .replace(/&times;/g, '×')
+    .replace(/&middot;/g, '·')
+    .replace(/&ndash;/g, '–')
+    .replace(/&mdash;/g, '—')
     .replace(/&#(\d+);/g, (_, code: string) => {
       const cp = Number(code)
       return Number.isInteger(cp) && cp >= 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : ''
@@ -614,15 +618,12 @@ export function templateExists(templateName: string): boolean {
  * List available templates (.stx and .html)
  */
 export function listTemplates(): string[] {
-  const emailsPath = resourcesPath('emails')
-
-  if (!fs.existsSync(emailsPath)) {
-    return []
-  }
-
   const templates: string[] = []
 
   function scanDir(dir: string, prefix: string = '') {
+    if (!fs.existsSync(dir))
+      return
+
     const entries = fs.readdirSync(dir, { withFileTypes: true })
 
     for (const entry of entries) {
@@ -638,6 +639,9 @@ export function listTemplates(): string[] {
     }
   }
 
-  scanDir(emailsPath)
+  for (const getRoot of templateRoots) {
+    scanDir(getRoot())
+  }
+
   return templates
 }

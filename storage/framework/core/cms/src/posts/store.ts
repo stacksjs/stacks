@@ -1,5 +1,6 @@
-type PostJsonResponse = ModelRow<typeof Post>
-type NewPost = NewModelData<typeof Post>
+import type { RowOf } from '@stacksjs/database/runtime'
+type PostJsonResponse = RowOf<'posts'>
+type NewPost = Partial<PostJsonResponse>
 import { randomUUIDv7 } from 'bun'
 import { getDb } from '../database'
 import { fetchById } from './fetch'

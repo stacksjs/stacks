@@ -1,5 +1,6 @@
-type PageJsonResponse = ModelRow<typeof Page>
-type NewPage = NewModelData<typeof Page>
+import type { RowOf } from '@stacksjs/database/runtime'
+type PageJsonResponse = RowOf<'pages'>
+type NewPage = Partial<PageJsonResponse>
 import { formatDate } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { resolveWrittenRow } from '../results'

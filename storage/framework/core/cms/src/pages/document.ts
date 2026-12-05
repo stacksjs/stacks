@@ -101,6 +101,61 @@ async function uniquePathFor(
  * surfaces, the site switcher for the dashboard); nothing in this layer
  * defaults it from ambient context.
  */
+async function assertUniqueRootPath(
+  db: any,
+  siteId: number,
+  excludePageId?: number,
+): Promise<void> {
+  let query = db
+    .selectFrom('pages')
+    .where('site_id', '=', siteId)
+    .where('path', '=', '/')
+    .select(['id'])
+  if (excludePageId !== undefined)
+    query = query.where('id', '!=', excludePageId)
+
+  const clash = await query.executeTakeFirst() as { id: number } | undefined
+  if (clash)
+    throw new PageDocumentError('A root page ("/") already exists on this site')
+}
+
+async function collectTreeDescendants(
+  db: any,
+  siteId: number,
+  rootPageId: number,
+): Promise<Array<{ id: number, path: string }>> {
+  const allSitePages = await db
+    .selectFrom('pages')
+    .where('site_id', '=', siteId)
+    .select(['id', 'parent_id', 'path'])
+    .execute() as Array<{ id: number, parent_id: number | null, path: string | null }>
+
+  const childrenByParent = new Map<number, Array<{ id: number, path: string }>>()
+  for (const row of allSitePages) {
+    if (row.parent_id == null || !row.path)
+      continue
+    const pid = Number(row.parent_id)
+    const list = childrenByParent.get(pid) ?? []
+    list.push({ id: Number(row.id), path: row.path })
+    childrenByParent.set(pid, list)
+  }
+
+  const descendants: Array<{ id: number, path: string }> = []
+  const visited = new Set<number>([rootPageId])
+  const queue: number[] = [rootPageId]
+  while (queue.length > 0) {
+    const currentId = queue.shift()!
+    for (const child of childrenByParent.get(currentId) ?? []) {
+      if (visited.has(child.id))
+        continue
+      visited.add(child.id)
+      descendants.push(child)
+      queue.push(child.id)
+    }
+  }
+  return descendants
+}
+
 export async function createPageDocument(siteId: number, input: SavePageDocumentInput): Promise<SavedPageDocument> {
   const db = await getDb()
 
@@ -109,6 +164,9 @@ export async function createPageDocument(siteId: number, input: SavePageDocument
     throw new PageDocumentError('Invalid page blocks', validated.errors)
 
   const isRoot = input.slug === '/'
+  if (isRoot)
+    await assertUniqueRootPath(db, siteId)
+
   const base = isRoot ? '' : await parentPath(db, siteId, input.parentId)
   const { slug, path } = isRoot
     ? { slug: '/', path: '/' }
@@ -163,101 +221,119 @@ export async function createPageDocument(siteId: number, input: SavePageDocument
 export async function updatePageDocument(siteId: number, pageId: number, input: SavePageDocumentInput): Promise<SavedPageDocument> {
   const db = await getDb()
 
-  const current = await db
-    .selectFrom('pages')
-    .where('id', '=', pageId)
-    .where('site_id', '=', siteId)
-    .select(['id', 'site_id', 'parent_id', 'title', 'slug', 'path', 'blocks', 'meta_description'])
-    .executeTakeFirst() as PageRow | undefined
-
-  if (!current)
-    throw new PageDocumentError(`Page ${pageId} not found on this site`)
-
   const validated = await validateBlocks(input.blocks ?? [])
   if (!validated.ok)
     throw new PageDocumentError('Invalid page blocks', validated.errors)
 
-  await storeRevision(pageId, {
-    title: current.title,
-    blocks: current.blocks,
-    metaDescription: current.meta_description,
-  }, { authorId: input.authorId, note: input.note ?? null })
-
-  const isRoot = (input.slug ?? current.slug) === '/'
-  const nextParentId = input.parentId !== undefined ? input.parentId : current.parent_id
-  if (!isRoot && nextParentId != null) {
-    let cursor: number | null = nextParentId
-    const visited = new Set<number>([pageId])
-    while (cursor != null) {
-      if (visited.has(cursor))
-        throw new PageDocumentError('A page cannot be its own ancestor')
-      visited.add(cursor)
-      const ancestor = await db
-        .selectFrom('pages')
-        .where('id', '=', cursor)
-        .where('site_id', '=', siteId)
-        .select(['parent_id'])
-        .executeTakeFirst() as { parent_id: number | null } | undefined
-      cursor = ancestor?.parent_id ?? null
-    }
-  }
-  const base = isRoot ? '' : await parentPath(db, siteId, nextParentId)
-  const requestedSlug = input.slug || current.slug || input.title
-  const { slug, path } = isRoot
-    ? { slug: '/', path: '/' }
-    : await uniquePathFor(db, siteId, base, requestedSlug, pageId)
-
-  const now = formatDate(new Date())
-  await db
-    .updateTable('pages')
-    .set({
-      title: input.title,
-      slug,
-      path,
-      parent_id: isRoot ? null : nextParentId ?? null,
-      ...(input.template !== undefined && { template: input.template }),
-      blocks: JSON.stringify(validated.blocks),
-      meta_description: input.metaDescription ?? null,
-      ...(input.status !== undefined && { status: input.status }),
-      ...(input.scheduledAt !== undefined && { scheduled_at: input.scheduledAt }),
-      ...(input.status === 'published' && { published_at: now }),
-      updated_at: now,
-    })
-    .where('id', '=', pageId)
-    .execute()
-
-  // The page moved: rewrite descendant paths and leave redirects behind for
-  // every path that changed, the page's own included.
-  if (current.path && current.path !== path) {
-    const moves = [{ fromPath: current.path, toPath: path }]
-    const prefix = current.path === '/' ? '/' : `${current.path}/`
-    const escapedPrefix = prefix.replace(/[\\%_]/g, ch => `\\${ch}`)
-
-    const candidates = await db
+  return await db.transaction(async (trx: any) => {
+    const current = await trx
       .selectFrom('pages')
+      .where('id', '=', pageId)
       .where('site_id', '=', siteId)
-      .where('path', 'like', `${escapedPrefix}%`)
-      .select(['id', 'path'])
-      .execute() as { id: number, path: string }[]
+      .select(['id', 'site_id', 'parent_id', 'title', 'slug', 'path', 'blocks', 'meta_description'])
+      .executeTakeFirst() as PageRow | undefined
 
-    // Filter in JS as well so SQL LIKE dialects without default '\' escape never rewrite unrelated siblings.
-    const descendants = candidates.filter(row => row.id !== pageId && row.path.startsWith(prefix))
+    if (!current)
+      throw new PageDocumentError(`Page ${pageId} not found on this site`)
 
-    for (const descendant of descendants) {
-      const suffix = descendant.path.slice(prefix.length)
-      const nextPath = path === '/' ? `/${suffix}` : `${path}/${suffix}`
-      await db
-        .updateTable('pages')
-        .set({ path: nextPath, updated_at: now })
-        .where('id', '=', descendant.id)
-        .execute()
-      moves.push({ fromPath: descendant.path, toPath: nextPath })
+    const isRoot = (input.slug ?? current.slug) === '/'
+    const nextParentId = input.parentId !== undefined ? input.parentId : current.parent_id
+    if (!isRoot && nextParentId != null) {
+      let cursor: number | null = nextParentId
+      const visited = new Set<number>([pageId])
+      while (cursor != null) {
+        if (visited.has(cursor))
+          throw new PageDocumentError('A page cannot be its own ancestor')
+        visited.add(cursor)
+        const ancestor = await trx
+          .selectFrom('pages')
+          .where('id', '=', cursor)
+          .where('site_id', '=', siteId)
+          .select(['parent_id'])
+          .executeTakeFirst() as { parent_id: number | null } | undefined
+        cursor = ancestor?.parent_id ?? null
+      }
     }
 
-    await recordSlugChangeRedirects(siteId, moves)
-  }
+    if (isRoot)
+      await assertUniqueRootPath(trx, siteId, pageId)
 
-  return { id: pageId, path, blocks: validated.blocks }
+    const base = isRoot ? '' : await parentPath(trx, siteId, nextParentId)
+    const requestedSlug = input.slug || current.slug || input.title
+    const { slug, path } = isRoot
+      ? { slug: '/', path: '/' }
+      : await uniquePathFor(trx, siteId, base, requestedSlug, pageId)
+
+    await storeRevision(pageId, {
+      title: current.title,
+      blocks: current.blocks,
+      metaDescription: current.meta_description,
+    }, { authorId: input.authorId, note: input.note ?? null, trx })
+
+    const now = formatDate(new Date())
+    await trx
+      .updateTable('pages')
+      .set({
+        title: input.title,
+        slug,
+        path,
+        parent_id: isRoot ? null : nextParentId ?? null,
+        ...(input.template !== undefined && { template: input.template }),
+        blocks: JSON.stringify(validated.blocks),
+        meta_description: input.metaDescription ?? null,
+        ...(input.status !== undefined && { status: input.status }),
+        ...(input.scheduledAt !== undefined && { scheduled_at: input.scheduledAt }),
+        ...(input.status === 'published' && { published_at: now }),
+        updated_at: now,
+      })
+      .where('id', '=', pageId)
+      .where('site_id', '=', siteId)
+      .execute()
+
+    // The page moved: rewrite descendant paths (strictly scoped to `site_id`)
+    // and leave redirects behind for every path that changed.
+    // When moving away from root `/`, ONLY pages whose `parent_id` chain
+    // descends from `pageId` are rewritten — unrelated top-level pages with
+    // `parent_id = null` (e.g. `/about`) are left untouched!
+    if (current.path && current.path !== path) {
+      const moves = [{ fromPath: current.path, toPath: path }]
+      const prefix = current.path === '/' ? '/' : `${current.path}/`
+
+      let descendants: Array<{ id: number, path: string }>
+      if (current.path === '/') {
+        descendants = (await collectTreeDescendants(trx, siteId, pageId))
+          .filter(row => row.path.startsWith('/'))
+      }
+      else {
+        const escapedPrefix = prefix.replace(/[\\%_]/g, ch => `\\${ch}`)
+        const candidates = await trx
+          .selectFrom('pages')
+          .where('site_id', '=', siteId)
+          .where('path', 'like', `${escapedPrefix}%`)
+          .select(['id', 'path'])
+          .execute() as { id: number, path: string }[]
+
+        // Filter in JS as well so SQL LIKE dialects without default '\' escape never rewrite unrelated siblings.
+        descendants = candidates.filter(row => row.id !== pageId && row.path.startsWith(prefix))
+      }
+
+      for (const descendant of descendants) {
+        const suffix = descendant.path.slice(prefix.length)
+        const nextPath = path === '/' ? `/${suffix}` : `${path}/${suffix}`
+        await trx
+          .updateTable('pages')
+          .set({ path: nextPath, updated_at: now })
+          .where('id', '=', descendant.id)
+          .where('site_id', '=', siteId)
+          .execute()
+        moves.push({ fromPath: descendant.path, toPath: nextPath })
+      }
+
+      await recordSlugChangeRedirects(siteId, moves, trx)
+    }
+
+    return { id: pageId, path, blocks: validated.blocks }
+  })
 }
 
 export { PageDocumentError }

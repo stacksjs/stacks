@@ -5,6 +5,8 @@
  * `@component('mail::table')`, `@component('mail::subcopy')`).
  */
 
+import { randomBytes } from 'node:crypto'
+
 export interface MarkdownEmailTheme {
   backgroundColor?: string
   contentBackgroundColor?: string
@@ -68,17 +70,29 @@ function escapeHtml(str: string): string {
 
 function sanitizeUrl(url: string): string {
   const trimmed = url.trim()
-  if (/^(?:https?:|mailto:|tel:|cid:|\/|#)/i.test(trimmed)) {
+  // Reject protocol-relative (`//evil.com`) and backslash-prefixed URLs
+  if (trimmed.startsWith('//') || trimmed.startsWith('\\\\')) {
+    return '#'
+  }
+  if (/^(?:https?:|mailto:|tel:|cid:|\/(?!\/)|#)/i.test(trimmed)) {
     return trimmed
   }
   return '#'
 }
 
+const FORBIDDEN_DATA_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function resolvePath(data: Record<string, unknown>, keyPath: string): unknown {
   const parts = keyPath.split('.')
   let current: unknown = data
   for (const part of parts) {
+    if (!part || FORBIDDEN_DATA_KEYS.has(part)) {
+      return undefined
+    }
     if (current === null || current === undefined || typeof current !== 'object') {
+      return undefined
+    }
+    if (!Object.hasOwn(current, part)) {
       return undefined
     }
     current = (current as Record<string, unknown>)[part]
@@ -132,14 +146,20 @@ interface ComponentPlaceholder {
 function extractComponents(
   source: string,
   theme: Required<MarkdownEmailTheme>,
+  nonce: string,
+  data?: Record<string, unknown>,
 ): { markdown: string, placeholders: ComponentPlaceholder[] } {
   const placeholders: ComponentPlaceholder[] = []
   const componentRegex = /@component\(\s*['"]([^'"]+)['"]\s*(?:,\s*(\[[\s\S]*?\]|\{[\s\S]*?\}))?\s*\)([\s\S]*?)@endcomponent/g
 
   const markdown = source.replace(componentRegex, (_full, name: string, rawParams: string | undefined, inner: string) => {
-    const params = parseComponentParams(rawParams)
-    const trimmedInner = inner.trim()
-    const token = `@@MAILCOMPONENT${placeholders.length}@@`
+    const rawParsedParams = parseComponentParams(rawParams)
+    const params: Record<string, string> = {}
+    for (const [k, v] of Object.entries(rawParsedParams)) {
+      params[k] = interpolateVariables(v, data)
+    }
+    const trimmedInner = interpolateVariables(inner.trim(), data)
+    const token = `@@MAILCOMPONENT:${nonce}:${placeholders.length}@@`
 
     if (name === 'mail::button') {
       const url = sanitizeUrl(params.url || '#')
@@ -149,7 +169,7 @@ function extractComponents(
         : colorKey === 'error' || colorKey === 'red'
           ? theme.errorColor
           : theme.primaryColor
-      const labelHtml = renderInlineMarkdown(trimmedInner, theme)
+      const labelHtml = renderInlineMarkdown(trimmedInner, theme, nonce)
       const html = [
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0;">`,
         `  <tr>`,
@@ -166,7 +186,7 @@ function extractComponents(
     }
 
     if (name === 'mail::panel') {
-      const rendered = renderMarkdownBlocks(trimmedInner, theme)
+      const rendered = renderMarkdownBlocks(trimmedInner, theme, nonce)
       const html = [
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 20px 0; background-color: ${theme.panelBackgroundColor}; border-left: 4px solid ${theme.panelBorderColor}; border-radius: 4px;">`,
         `  <tr>`,
@@ -185,7 +205,7 @@ function extractComponents(
     }
 
     if (name === 'mail::subcopy') {
-      const rendered = renderMarkdownBlocks(trimmedInner, theme)
+      const rendered = renderMarkdownBlocks(trimmedInner, theme, nonce)
       const html = [
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 24px; padding-top: 16px; border-top: 1px solid ${theme.borderColor};">`,
         `  <tr>`,
@@ -201,13 +221,13 @@ function extractComponents(
     }
 
     if (name === 'mail::table') {
-      const rendered = renderMarkdownBlocks(trimmedInner, theme)
+      const rendered = renderMarkdownBlocks(trimmedInner, theme, nonce)
       placeholders.push({ token, html: rendered.html, text: rendered.text })
       return `\n\n${token}\n\n`
     }
 
     // Unknown custom component: render inner body cleanly
-    const rendered = renderMarkdownBlocks(trimmedInner, theme)
+    const rendered = renderMarkdownBlocks(trimmedInner, theme, nonce)
     placeholders.push({ token, html: rendered.html, text: rendered.text })
     return `\n\n${token}\n\n`
   })
@@ -215,7 +235,7 @@ function extractComponents(
   return { markdown, placeholders }
 }
 
-function renderInlineMarkdown(text: string, theme: Required<MarkdownEmailTheme>): string {
+function renderInlineMarkdown(text: string, theme: Required<MarkdownEmailTheme>, nonce: string): string {
   // Preserve inline code spans first so formatting inside code isn't touched
   const codeSpans: string[] = []
   let out = text.replace(/`([^`]+)`/g, (_m, code: string) => {
@@ -223,7 +243,7 @@ function renderInlineMarkdown(text: string, theme: Required<MarkdownEmailTheme>)
     codeSpans.push(
       `<code style="background-color: #f3f4f6; color: #1f2937; padding: 2px 5px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.9em;">${escapeHtml(code)}</code>`,
     )
-    return `\u0000CODE${idx}\u0000`
+    return `\u0000CODE${nonce}:${idx}\u0000`
   })
 
   // Extract images and links before escaping HTML
@@ -234,7 +254,7 @@ function renderInlineMarkdown(text: string, theme: Required<MarkdownEmailTheme>)
     mediaSpans.push(
       `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}" style="max-width: 100%; height: auto; border: 0; display: inline-block;" />`,
     )
-    return `\u0000MEDIA${idx}\u0000`
+    return `\u0000MEDIA${nonce}:${idx}\u0000`
   })
 
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, href: string) => {
@@ -244,15 +264,17 @@ function renderInlineMarkdown(text: string, theme: Required<MarkdownEmailTheme>)
     mediaSpans.push(
       `<a href="${escapeHtml(safeHref)}" style="color: ${theme.linkColor}; text-decoration: underline;">${renderedLabel}</a>`,
     )
-    return `\u0000MEDIA${idx}\u0000`
+    return `\u0000MEDIA${nonce}:${idx}\u0000`
   })
 
   out = escapeHtml(out)
   out = formatEmphasis(out)
 
-  // Restore media and code spans
-  out = out.replace(/\u0000MEDIA(\d+)\u0000/g, (_m, idx: string) => mediaSpans[Number(idx)] ?? '')
-  out = out.replace(/\u0000CODE(\d+)\u0000/g, (_m, idx: string) => codeSpans[Number(idx)] ?? '')
+  // Restore media and code spans using the per-render nonce
+  const mediaTokenRe = new RegExp(`\\u0000MEDIA${nonce}:(\\d+)\\u0000`, 'g')
+  const codeTokenRe = new RegExp(`\\u0000CODE${nonce}:(\\d+)\\u0000`, 'g')
+  out = out.replace(mediaTokenRe, (_m, idx: string) => mediaSpans[Number(idx)] ?? '')
+  out = out.replace(codeTokenRe, (_m, idx: string) => codeSpans[Number(idx)] ?? '')
 
   return out
 }
@@ -310,7 +332,9 @@ function parseTableAlignments(line: string): Array<'left' | 'center' | 'right'> 
 function renderMarkdownBlocks(
   markdown: string,
   theme: Required<MarkdownEmailTheme>,
+  nonce: string,
 ): { html: string, text: string } {
+  const placeholderLineRe = new RegExp(`^@@MAILCOMPONENT:${nonce}:\\d+@@$`)
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
   const htmlBlocks: string[] = []
   const textBlocks: string[] = []
@@ -327,7 +351,7 @@ function renderMarkdownBlocks(
     }
 
     // Component placeholder token on its own line
-    if (/^@@MAILCOMPONENT\d+@@$/.test(trimmed)) {
+    if (placeholderLineRe.test(trimmed)) {
       htmlBlocks.push(trimmed)
       textBlocks.push(trimmed)
       i++
@@ -368,7 +392,7 @@ function renderMarkdownBlocks(
       const fontSize = sizes[level - 1] || '16px'
       const marginTop = level === 1 ? '0' : '24px'
       htmlBlocks.push(
-        `<h${level} style="margin: ${marginTop} 0 12px 0; color: ${theme.headingColor}; font-size: ${fontSize}; font-weight: 700; line-height: 1.3;">${renderInlineMarkdown(content, theme)}</h${level}>`,
+        `<h${level} style="margin: ${marginTop} 0 12px 0; color: ${theme.headingColor}; font-size: ${fontSize}; font-weight: 700; line-height: 1.3;">${renderInlineMarkdown(content, theme, nonce)}</h${level}>`,
       )
       const plainHeading = stripInlineMarkdown(content)
       textBlocks.push(level === 1 ? `${plainHeading}\n${'='.repeat(Math.min(plainHeading.length, 60))}` : plainHeading)
@@ -383,7 +407,7 @@ function renderMarkdownBlocks(
         quoteLines.push(lines[i]!.trim().replace(/^>\s?/, ''))
         i++
       }
-      const inner = renderMarkdownBlocks(quoteLines.join('\n'), theme)
+      const inner = renderMarkdownBlocks(quoteLines.join('\n'), theme, nonce)
       htmlBlocks.push(
         `<blockquote style="margin: 16px 0; padding: 12px 16px; border-left: 4px solid ${theme.panelBorderColor}; background-color: ${theme.panelBackgroundColor}; color: ${theme.mutedTextColor};">${inner.html}</blockquote>`,
       )
@@ -404,14 +428,14 @@ function renderMarkdownBlocks(
 
       const headerCells = headers.map((h, idx) => {
         const align = alignments[idx] || 'left'
-        return `<th align="${align}" style="padding: 10px 12px; text-align: ${align}; border-bottom: 2px solid ${theme.borderColor}; color: ${theme.headingColor}; font-weight: 600; font-size: 14px;">${renderInlineMarkdown(h, theme)}</th>`
+        return `<th align="${align}" style="padding: 10px 12px; text-align: ${align}; border-bottom: 2px solid ${theme.borderColor}; color: ${theme.headingColor}; font-weight: 600; font-size: 14px;">${renderInlineMarkdown(h, theme, nonce)}</th>`
       }).join('')
 
       const bodyRows = rows.map((row) => {
         const cells = headers.map((_h, idx) => {
           const align = alignments[idx] || 'left'
           const cellVal = row[idx] ?? ''
-          return `<td align="${align}" style="padding: 10px 12px; text-align: ${align}; border-bottom: 1px solid ${theme.borderColor}; color: ${theme.textColor}; font-size: 14px;">${renderInlineMarkdown(cellVal, theme)}</td>`
+          return `<td align="${align}" style="padding: 10px 12px; text-align: ${align}; border-bottom: 1px solid ${theme.borderColor}; color: ${theme.textColor}; font-size: 14px;">${renderInlineMarkdown(cellVal, theme, nonce)}</td>`
         }).join('')
         return `<tr>${cells}</tr>`
       }).join('\n')
@@ -434,7 +458,7 @@ function renderMarkdownBlocks(
         i++
       }
       const lis = items
-        .map(item => `<li style="margin: 4px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(item, theme)}</li>`)
+        .map(item => `<li style="margin: 4px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(item, theme, nonce)}</li>`)
         .join('\n')
       htmlBlocks.push(`<ul style="margin: 12px 0; padding-left: 24px;">\n${lis}\n</ul>`)
       textBlocks.push(items.map(item => `- ${stripInlineMarkdown(item)}`).join('\n'))
@@ -449,7 +473,7 @@ function renderMarkdownBlocks(
         i++
       }
       const lis = items
-        .map(item => `<li style="margin: 4px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(item, theme)}</li>`)
+        .map(item => `<li style="margin: 4px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(item, theme, nonce)}</li>`)
         .join('\n')
       htmlBlocks.push(`<ol style="margin: 12px 0; padding-left: 24px;">\n${lis}\n</ol>`)
       textBlocks.push(items.map((item, idx) => `${idx + 1}. ${stripInlineMarkdown(item)}`).join('\n'))
@@ -467,7 +491,7 @@ function renderMarkdownBlocks(
       && !/^[-*+]\s+/.test(lines[i]!.trim())
       && !/^\d+\.\s+/.test(lines[i]!.trim())
       && !/^(?:[-*_]\s*){3,}$/.test(lines[i]!.trim())
-      && !/^@@MAILCOMPONENT\d+@@$/.test(lines[i]!.trim())
+      && !placeholderLineRe.test(lines[i]!.trim())
     ) {
       if (lines[i]!.trim().includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1]!)) {
         break
@@ -477,7 +501,7 @@ function renderMarkdownBlocks(
     }
     const paraText = paraLines.join(' ')
     htmlBlocks.push(
-      `<p style="margin: 0 0 16px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(paraText, theme)}</p>`,
+      `<p style="margin: 0 0 16px 0; color: ${theme.textColor}; font-size: 15px; line-height: 1.6;">${renderInlineMarkdown(paraText, theme, nonce)}</p>`,
     )
     textBlocks.push(stripInlineMarkdown(paraText))
   }
@@ -553,9 +577,12 @@ export function renderMarkdownEmail(
     ...options.theme,
   }
 
-  const interpolated = interpolateVariables(source, data)
-  const { markdown, placeholders } = extractComponents(interpolated, theme)
-  const rendered = renderMarkdownBlocks(markdown, theme)
+  // Extract trusted template `@component(...)` blocks BEFORE interpolating
+  // user variables so untrusted variable values can never inject components.
+  const nonce = randomBytes(8).toString('hex')
+  const { markdown: withPlaceholders, placeholders } = extractComponents(source, theme, nonce, data)
+  const interpolated = interpolateVariables(withPlaceholders, data)
+  const rendered = renderMarkdownBlocks(interpolated, theme, nonce)
 
   let html = rendered.html
   let text = rendered.text

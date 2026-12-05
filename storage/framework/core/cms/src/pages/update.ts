@@ -1,6 +1,6 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type PageJsonResponse = RowOf<'pages'>
-type PageUpdate = UpdateModelData<typeof Page>
+type PageUpdate = Partial<PageJsonResponse>
 import { getDb } from '../database'
 import { fetchById } from './fetch'
 import { isRow } from '../results'

@@ -1,6 +1,6 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type AuthorJsonResponse = RowOf<'authors'>
-type NewAuthor = NewModelData<typeof Author>
+type NewAuthor = Partial<AuthorJsonResponse>
 import { randomUUIDv7 } from 'bun'
 import { getDb } from '../database'
 import { resolveWrittenRow } from '../results'

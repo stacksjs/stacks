@@ -1,5 +1,6 @@
 import type { PageBlock } from '../blocks/types'
 import type { PublishedPage } from './resolve'
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import process from 'node:process'
@@ -162,7 +163,12 @@ export async function renderCmsPage(site: CmsSiteContextLike, page: PublishedPag
   }
 
   const renderTemplate = await getRenderTemplate()
-  const html = await renderTemplate(template, {
+  // Inject pre-rendered block HTML AFTER `cms/page.stx` renders using a
+  // per-render randomized placeholder token so STX never double-evaluates
+  // block content (preventing SSTI and preserving client-side `{{ ... }}`
+  // bindings emitted by blocks like `form.stx`).
+  const contentToken = `__STACKS_CMS_CONTENT_${randomBytes(12).toString('hex')}__`
+  const renderedShell = await renderTemplate(template, {
     context: {
       site,
       page: {
@@ -173,11 +179,12 @@ export async function renderCmsPage(site: CmsSiteContextLike, page: PublishedPag
         metaDescription: page.metaDescription ?? '',
         isPreview,
       },
-      content,
+      content: contentToken,
     },
     injectCSS: true,
     title: page.title,
   })
+  const html = renderedShell.replace(contentToken, () => content)
 
   return new Response(html, {
     headers: {

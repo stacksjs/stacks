@@ -1,6 +1,6 @@
 import type { RowOf } from '@stacksjs/database/runtime'
 type AuthorJsonResponse = RowOf<'authors'>
-type NewAuthor = NewModelData<typeof Author>
+type NewAuthor = Partial<AuthorJsonResponse>
 import { getDb } from '../database'
 import { fetchById } from './fetch'
 import { isRow } from '../results'

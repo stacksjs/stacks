@@ -100,6 +100,34 @@ export interface UpdateCommentInput {
   status?: string
 }
 
+export const VALID_COMMENT_STATUSES = ['pending', 'approved', 'rejected', 'spam'] as const
+export type CommentStatus = (typeof VALID_COMMENT_STATUSES)[number]
+
+function assertValidCommentStatus(status: unknown): CommentStatus {
+  if (typeof status !== 'string' || !(VALID_COMMENT_STATUSES as readonly string[]).includes(status))
+    throw new Error(`Invalid comment status: ${String(status)}. Allowed: ${VALID_COMMENT_STATUSES.join(', ')}`)
+  return status as CommentStatus
+}
+
+async function assertParentBelongsToTarget(
+  db: any,
+  parentId: number,
+  commentablesId: number,
+  commentablesType: string,
+): Promise<void> {
+  const parent = await db
+    .selectFrom('commentables')
+    .where('id', '=', parentId)
+    .select(['id', 'commentables_id', 'commentables_type'])
+    .executeTakeFirst() as { id: number, commentables_id: number, commentables_type: string } | undefined
+
+  if (!parent)
+    throw new Error(`Parent comment ${parentId} not found`)
+
+  if (Number(parent.commentables_id) !== Number(commentablesId) || String(parent.commentables_type) !== String(commentablesType))
+    throw new Error(`Parent comment ${parentId} does not belong to (${commentablesId}, ${commentablesType})`)
+}
+
 export async function createComment(
   data: CreateCommentInput,
   options: CommentHookOptions = {},
@@ -107,6 +135,12 @@ export async function createComment(
   const db = await getDb()
   const now = new Date()
   const parentId = resolveParentId(data)
+
+  if (data.status !== undefined)
+    assertValidCommentStatus(data.status)
+
+  if (parentId !== null)
+    await assertParentBelongsToTarget(db, parentId, data.commentables_id, data.commentables_type)
 
   const hookResult = await runBeforeCommentHook({
     title: data.title,
@@ -118,12 +152,14 @@ export async function createComment(
     status: data.status ?? 'pending',
   }, options.onBeforeComment)
 
+  const finalStatus = assertValidCommentStatus(hookResult.statusOverride ?? data.status ?? 'pending')
+
   const commentData: Record<string, unknown> = {
     title: data.title,
     body: data.body,
     commentables_id: data.commentables_id,
     commentables_type: data.commentables_type,
-    status: hookResult.statusOverride ?? data.status ?? 'pending',
+    status: finalStatus,
     created_at: sqlDateTime(now),
     ...(parentId !== null && { parent_id: parentId }),
     ...(data.user_id !== undefined && data.user_id !== null && { user_id: data.user_id }),
@@ -148,12 +184,21 @@ export async function updateComment(
   input: UpdateCommentInput,
 ): Promise<CommentablesTable> {
   const db = await getDb()
+  // Allowlist mutable fields strictly so callers cannot overwrite ownership,
+  // target entity bindings, or moderation timestamps via extra properties.
+  const updates: Record<string, unknown> = {
+    updated_at: sqlDateTime(),
+  }
+  if (input.title !== undefined)
+    updates.title = input.title
+  if (input.body !== undefined)
+    updates.body = input.body
+  if (input.status !== undefined)
+    updates.status = assertValidCommentStatus(input.status)
+
   await db
     .updateTable('commentables')
-    .set({
-      ...input,
-      updated_at: sqlDateTime(),
-    })
+    .set(updates)
     .where('id', '=', id)
     .execute()
 
@@ -239,12 +284,14 @@ export async function store(
       throw new Error('Comment commentables_type is required')
     }
 
-    const validStatuses = ['pending', 'approved', 'rejected', 'spam']
-    if (data.status && !validStatuses.includes(data.status)) {
-      throw new Error(`Invalid comment status: ${data.status}`)
+    if (data.status !== undefined) {
+      assertValidCommentStatus(data.status)
     }
 
     const parentId = resolveParentId(data)
+    if (parentId !== null) {
+      await assertParentBelongsToTarget(db, parentId, data.commentables_id, data.commentables_type)
+    }
 
     const hookResult = await runBeforeCommentHook({
       title: data.title,
@@ -256,7 +303,9 @@ export async function store(
       status: data.status,
     }, options.onBeforeComment)
 
-    const resolvedStatus = hookResult.statusOverride ?? data.status
+    const resolvedStatus = hookResult.statusOverride !== undefined
+      ? assertValidCommentStatus(hookResult.statusOverride)
+      : data.status
 
     // An absent status or is_active is left out so the column defaults
     // ('pending', true) apply. Written as undefined it binds NULL, which

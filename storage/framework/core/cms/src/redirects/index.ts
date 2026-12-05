@@ -1,3 +1,4 @@
+import { isPostgresWire, mutationCount, resolvedDatabaseDriver } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { getDb } from '../database'
 
@@ -69,6 +70,57 @@ function normalizeRedirectPath(path: string): string {
   return rooted.length > 1 && rooted.endsWith('/') ? rooted.slice(0, -1) : rooted
 }
 
+function assertNoControlChars(value: string, field: string): void {
+  if (/[\r\n\0]/.test(value))
+    throw new Error(`Redirect ${field} contains forbidden CR/LF/NUL characters`)
+}
+
+function validateAndNormalizeFromPath(rawFromPath: string): string {
+  if (typeof rawFromPath !== 'string' || !rawFromPath.trim())
+    throw new Error('Redirect fromPath is required')
+  assertNoControlChars(rawFromPath, 'fromPath')
+  const trimmed = rawFromPath.trim()
+  return trimmed === '*' ? '*' : normalizeRedirectPath(trimmed)
+}
+
+function validateAndNormalizeToPath(rawToPath: string): string {
+  if (typeof rawToPath !== 'string' || !rawToPath.trim())
+    throw new Error('Redirect toPath is required for non-410 redirects')
+  assertNoControlChars(rawToPath, 'toPath')
+  const trimmed = rawToPath.trim()
+
+  // Reject protocol-relative cross-origin URLs (`//evil.com`) and backslash tricks (`\\evil.com`)
+  if (trimmed.startsWith('//') || trimmed.startsWith('\\'))
+    throw new Error(`Redirect toPath cannot be a protocol-relative URL: ${JSON.stringify(rawToPath)}`)
+
+  // Reject dangerous URI schemes (`javascript:`, `data:`, `vbscript:`, `file:`, etc.)
+  const schemeCandidate = trimmed.replace(/[\s\u0000-\u001F]+/g, '').toLowerCase()
+  if (/^(?:javascript|data|vbscript|file):/.test(schemeCandidate))
+    throw new Error(`Redirect toPath uses a forbidden URI scheme: ${JSON.stringify(rawToPath)}`)
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    let parsed: URL
+    try {
+      parsed = new URL(trimmed)
+    }
+    catch {
+      throw new Error(`Redirect toPath is not a valid URL: ${JSON.stringify(rawToPath)}`)
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+      throw new Error(`Redirect toPath uses an unsupported protocol: ${parsed.protocol}`)
+    return trimmed
+  }
+
+  // Reject unknown schemes before the first `/` (e.g. `ftp:foo`, `blob:https://...`)
+  const firstSlash = trimmed.indexOf('/')
+  const firstColon = trimmed.indexOf(':')
+  if (firstColon !== -1 && (firstSlash === -1 || firstColon < firstSlash))
+    throw new Error(`Redirect toPath uses an unsupported URI scheme: ${JSON.stringify(rawToPath)}`)
+
+  const { pathname, search } = splitPathAndQuery(trimmed)
+  return `${normalizeRedirectPath(pathname)}${search}`
+}
+
 /**
  * Match a wildcard redirect rule such as `/blog/*` -> `/articles/*` (or
  * `/articles/$1`). Returns the rewritten destination path when matched,
@@ -130,54 +182,50 @@ function isMissingColumnError(err: unknown): boolean {
 }
 
 /**
- * Increment the hit counter on a matched redirect row. Gracefully no-ops
- * when the `hits` column has not been migrated onto the `redirects` table.
+ * Atomically increment the hit counter on a matched redirect row in SQL
+ * (`hits = COALESCE(hits, 0) + 1`). Gracefully no-ops when the `hits` column
+ * has not been migrated onto the `redirects` table.
  */
 export async function recordRedirectHit(target: number | { siteId: number, fromPath: string }): Promise<boolean> {
   const db = await getDb()
   const now = formatDate(new Date())
+  const isPg = isPostgresWire(resolvedDatabaseDriver())
+  const ph = (index: number): string => (isPg ? `$${index}` : '?')
+
+  const runAtomicIncrement = async (withLastHitAt: boolean): Promise<boolean> => {
+    const setClause = withLastHitAt
+      ? `hits = COALESCE(hits, 0) + 1, last_hit_at = ${ph(1)}, updated_at = ${ph(2)}`
+      : `hits = COALESCE(hits, 0) + 1, updated_at = ${ph(1)}`
+    const setParams: unknown[] = withLastHitAt ? [now, now] : [now]
+
+    if (typeof target === 'number') {
+      const idIdx = setParams.length + 1
+      const result = await db.unsafe(
+        `UPDATE redirects SET ${setClause} WHERE id = ${ph(idIdx)}`,
+        [...setParams, target],
+      )
+      return mutationCount(result) > 0
+    }
+
+    const siteIdx = setParams.length + 1
+    const fromIdx = setParams.length + 2
+    const result = await db.unsafe(
+      `UPDATE redirects SET ${setClause} WHERE site_id = ${ph(siteIdx)} AND from_path = ${ph(fromIdx)}`,
+      [...setParams, target.siteId, target.fromPath],
+    )
+    return mutationCount(result) > 0
+  }
 
   try {
-    let row: { id: number, hits?: number | null } | undefined
-    if (typeof target === 'number') {
-      row = await db
-        .selectFrom('redirects')
-        .where('id', '=', target)
-        .select(['id', 'hits'])
-        .executeTakeFirst() as { id: number, hits?: number | null } | undefined
-    }
-    else {
-      row = await db
-        .selectFrom('redirects')
-        .where('site_id', '=', target.siteId)
-        .where('from_path', '=', target.fromPath)
-        .select(['id', 'hits'])
-        .executeTakeFirst() as { id: number, hits?: number | null } | undefined
-    }
-
-    if (!row)
-      return false
-
-    const nextHits = Number(row.hits ?? 0) + 1
     try {
-      await db
-        .updateTable('redirects')
-        .set({ hits: nextHits, last_hit_at: now, updated_at: now } as Record<string, unknown>)
-        .where('id', '=', row.id)
-        .execute()
+      return await runAtomicIncrement(true)
     }
     catch (err) {
       if (!isMissingColumnError(err))
         throw err
       // Fallback if `hits` exists without `last_hit_at`.
-      await db
-        .updateTable('redirects')
-        .set({ hits: nextHits, updated_at: now } as Record<string, unknown>)
-        .where('id', '=', row.id)
-        .execute()
+      return await runAtomicIncrement(false)
     }
-
-    return true
   }
   catch (err) {
     if (isMissingColumnError(err))
@@ -293,18 +341,54 @@ export async function createRedirect(siteId: number, input: CreateRedirectInput)
   if (!VALID_REDIRECT_STATUS_CODES.has(statusCode))
     throw new Error(`Invalid redirect status code: ${String(statusCode)}. Supported: 301, 302, 307, 308, 410`)
 
-  const fromPath = input.fromPath === '*' ? '*' : normalizeRedirectPath(input.fromPath)
+  const fromPath = validateAndNormalizeFromPath(input.fromPath)
   const toPath = statusCode === 410
     ? ''
-    : (input.toPath ?? '')
+    : validateAndNormalizeToPath(input.toPath ?? '')
 
-  if (statusCode !== 410 && !toPath)
-    throw new Error('Redirect toPath is required for non-410 redirects')
+  // Detect direct self-loop before touching the database.
+  const targetComparable = statusCode === 410 || /^https?:\/\//i.test(toPath)
+    ? null
+    : normalizeRedirectPath(splitPathAndQuery(toPath).pathname)
+
+  if (targetComparable !== null && targetComparable === fromPath)
+    throw new Error(`Redirect loop detected: "${fromPath}" cannot redirect to itself`)
 
   const db = await getDb()
   const now = formatDate(new Date())
 
   await db.transaction(async (trx: any) => {
+    // Detect cyclic redirect chains (e.g. /a -> /b, /b -> /c, creating /c -> /a).
+    if (targetComparable !== null) {
+      const existing = await trx
+        .selectFrom('redirects')
+        .where('site_id', '=', siteId)
+        .select(['from_path', 'to_path', 'status_code'])
+        .execute() as Array<{ from_path: string, to_path: string | null, status_code: number }>
+
+      const edges = new Map<string, string>()
+      for (const row of existing) {
+        if (row.status_code === 410 || !row.to_path || /^https?:\/\//i.test(row.to_path))
+          continue
+        edges.set(
+          row.from_path === '*' ? '*' : normalizeRedirectPath(row.from_path),
+          normalizeRedirectPath(splitPathAndQuery(row.to_path).pathname),
+        )
+      }
+      edges.set(fromPath, targetComparable)
+
+      let cursor: string | undefined = targetComparable
+      const visited = new Set<string>([fromPath])
+      let steps = 0
+      while (cursor !== undefined && steps < 64) {
+        if (visited.has(cursor))
+          throw new Error(`Redirect cycle detected: "${fromPath}" -> "${toPath}" creates a loop`)
+        visited.add(cursor)
+        cursor = edges.get(cursor)
+        steps++
+      }
+    }
+
     await trx
       .deleteFrom('redirects')
       .where('site_id', '=', siteId)
@@ -339,15 +423,21 @@ export interface PathMove {
  * would point at itself is skipped. Also drops any old redirect TO a path that
  * just became a source, so chains collapse instead of loop.
  */
-export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[]): Promise<void> {
-  const validMoves = moves.filter(move => move.fromPath && move.fromPath !== move.toPath)
+export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[], existingTrx?: any): Promise<void> {
+  const validMoves = moves
+    .filter(move => move.fromPath && move.toPath)
+    .map(move => ({
+      fromPath: validateAndNormalizeFromPath(move.fromPath),
+      toPath: validateAndNormalizeToPath(move.toPath),
+      statusCode: move.statusCode,
+    }))
+    .filter(move => move.fromPath !== move.toPath)
   if (validMoves.length === 0)
     return
 
-  const db = await getDb()
   const now = formatDate(new Date())
 
-  await db.transaction(async (trx: any) => {
+  const applyMoves = async (trx: any): Promise<void> => {
     for (const move of validMoves) {
       const statusCode = normalizeStatusCode(move.statusCode ?? 301)
 
@@ -387,5 +477,13 @@ export async function recordSlugChangeRedirects(siteId: number, moves: PathMove[
         })
         .execute()
     }
-  })
+  }
+
+  if (existingTrx) {
+    await applyMoves(existingTrx)
+    return
+  }
+
+  const db = await getDb()
+  await db.transaction(applyMoves)
 }

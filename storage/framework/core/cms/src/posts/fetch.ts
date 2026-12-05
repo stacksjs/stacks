@@ -1,4 +1,5 @@
-type PostJsonResponse = ModelRow<typeof Post>
+import type { RowOf } from '@stacksjs/database/runtime'
+type PostJsonResponse = RowOf<'posts'>
 import { getDb } from '../database'
 
 /**

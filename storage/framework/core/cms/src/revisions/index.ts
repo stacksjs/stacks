@@ -47,6 +47,8 @@ export interface StoreRevisionOptions {
   authorId?: number | null
   note?: string | null
   keep?: number
+  /** Optional active transaction handle to join instead of opening a nested transaction. */
+  trx?: any
 }
 
 export interface FieldDiff {
@@ -157,55 +159,61 @@ export async function storeRevision(
   snapshot: PageDocumentSnapshot,
   options: StoreRevisionOptions = {},
 ): Promise<number> {
-  const db = await getDb()
   const keep = Math.max(1, options.keep ?? 50)
 
-  return runAtomicRevisionWrite(`page:${pageId}`, async () => {
-    return await db.transaction(async (trx: any) => {
-      const latest = await trx
-        .selectFrom('page_revisions')
-        .where('page_id', '=', pageId)
-        .select(['revision'])
-        .orderBy('revision', 'desc')
-        .limit(1)
-        .executeTakeFirst() as { revision: number } | undefined
+  const writeRevision = async (trx: any): Promise<number> => {
+    const latest = await trx
+      .selectFrom('page_revisions')
+      .where('page_id', '=', pageId)
+      .select(['revision'])
+      .orderBy('revision', 'desc')
+      .limit(1)
+      .executeTakeFirst() as { revision: number } | undefined
 
-      const revision = Number(latest?.revision ?? 0) + 1
-      const now = formatDate(new Date())
+    const revision = Number(latest?.revision ?? 0) + 1
+    const now = formatDate(new Date())
 
+    await trx
+      .insertInto('page_revisions')
+      .values({
+        page_id: pageId,
+        author_id: options.authorId ?? null,
+        revision,
+        title: snapshot.title,
+        blocks: snapshot.blocks,
+        meta_description: snapshot.metaDescription,
+        note: options.note ?? null,
+        created_at: now,
+        updated_at: now,
+      })
+      .execute()
+
+    const stale = await trx
+      .selectFrom('page_revisions')
+      .where('page_id', '=', pageId)
+      .select(['id'])
+      .orderBy('revision', 'desc')
+      .offset(keep)
+      .limit(1000)
+      .execute() as { id: number }[]
+
+    if (stale.length > 0) {
       await trx
-        .insertInto('page_revisions')
-        .values({
-          page_id: pageId,
-          author_id: options.authorId ?? null,
-          revision,
-          title: snapshot.title,
-          blocks: snapshot.blocks,
-          meta_description: snapshot.metaDescription,
-          note: options.note ?? null,
-          created_at: now,
-          updated_at: now,
-        })
+        .deleteFrom('page_revisions')
+        .where('id', 'in', stale.map(row => row.id))
         .execute()
+    }
 
-      const stale = await trx
-        .selectFrom('page_revisions')
-        .where('page_id', '=', pageId)
-        .select(['id'])
-        .orderBy('revision', 'desc')
-        .offset(keep)
-        .limit(1000)
-        .execute() as { id: number }[]
+    return revision
+  }
 
-      if (stale.length > 0) {
-        await trx
-          .deleteFrom('page_revisions')
-          .where('id', 'in', stale.map(row => row.id))
-          .execute()
-      }
+  if (options.trx) {
+    return await writeRevision(options.trx)
+  }
 
-      return revision
-    })
+  const db = await getDb()
+  return runAtomicRevisionWrite(`page:${pageId}`, async () => {
+    return await db.transaction(writeRevision)
   })
 }
 

@@ -1,4 +1,5 @@
 import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
+import { isAbsolute, relative, resolve } from 'node:path'
 import { config } from '@stacksjs/config'
 import { mail } from './email'
 import type { MarkdownEmailOptions } from './markdown'
@@ -660,7 +661,18 @@ function normalizeCid(cid: string | undefined, filename: string): string {
   return `${safeBase}.${unique}@stacks.cid`
 }
 
-async function resolveMarkdownSource(sourceOrTemplate: string): Promise<string> {
+function resolveWithinRoot(baseDir: string, relativePath: string): string | null {
+  if (!relativePath || relativePath.includes('\0') || relativePath.includes('\\') || relativePath.includes('/') || relativePath.includes('..'))
+    return null
+  const rootDir = resolve(baseDir)
+  const fullPath = resolve(rootDir, relativePath)
+  const rel = relative(rootDir, fullPath)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel))
+    return null
+  return fullPath
+}
+
+export async function resolveMarkdownSource(sourceOrTemplate: string): Promise<string> {
   // If it contains newlines, markdown markers, or component tags, treat as inline markdown
   if (
     sourceOrTemplate.includes('\n')
@@ -673,15 +685,27 @@ async function resolveMarkdownSource(sourceOrTemplate: string): Promise<string> 
     return sourceOrTemplate
   }
 
-  // Try loading a `.md` template file if it exists on disk
+  // Reject path traversal / separator / NUL characters before touching disk
+  if (
+    sourceOrTemplate.includes('..')
+    || sourceOrTemplate.includes('\\')
+    || sourceOrTemplate.includes('/')
+    || sourceOrTemplate.includes('\0')
+  ) {
+    return sourceOrTemplate
+  }
+
+  // Try loading a `.md` template file safely within known email template roots
   try {
     const cleanName = sourceOrTemplate.replace(/\.md$/, '')
     const { path: p } = await import('@stacksjs/path')
-    const candidates = [
-      p.resourcesPath(`emails/${cleanName}.md`),
-      p.resourcesPath(`views/emails/${cleanName}.md`),
+    const roots = [
+      p.resourcesPath('emails'),
+      p.resourcesPath('views/emails'),
     ]
-    for (const candidate of candidates) {
+    for (const root of roots) {
+      const candidate = resolveWithinRoot(root, `${cleanName}.md`)
+      if (!candidate) continue
       const file = Bun.file(candidate)
       if (await file.exists()) {
         return await file.text()

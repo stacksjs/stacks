@@ -48,16 +48,38 @@ export function assertHeaderSafeSubject(subject: string): void {
 }
 
 /**
+ * RFC 5322 / MIME envelope & authentication headers that custom `message.headers`
+ * must never be allowed to override or inject.
+ */
+export const PROTECTED_MIME_HEADERS: ReadonlySet<string> = new Set([
+  'from',
+  'to',
+  'cc',
+  'bcc',
+  'reply-to',
+  'subject',
+  'mime-version',
+  'date',
+  'message-id',
+  'return-path',
+  'dkim-signature',
+  'content-type',
+  'content-transfer-encoding',
+])
+
+export function isProtectedMimeHeader(name: string): boolean {
+  return PROTECTED_MIME_HEADERS.has(name.trim().toLowerCase())
+}
+
+/**
  * Filter a `message.headers` map down to entries whose value is a
- * string and whose name/value contain no CR/LF (header injection
- * vector). Returns undefined when nothing usable remains so caller-
- * sites can spread the result without sending an empty `headers: {}`
- * payload field.
+ * string, whose name is not a protected MIME header, and whose name/value
+ * contain no CR/LF/NUL (header injection vector). Returns undefined when
+ * nothing usable remains so call sites can spread the result without sending
+ * an empty `headers: {}` payload field.
  *
  * Used by every driver that consumes {@link EmailMessage.headers}
- * (stacksjs/stacks#1871 M-5). Centralizing the CR/LF guard ensures
- * the SES `Headers` slot, the SendGrid `headers` field, and the
- * Mailtrap `headers` map all reject the same injection-shaped values.
+ * (stacksjs/stacks#1871 M-5).
  */
 export function filterStringHeaders(
   headers: Record<string, string> | undefined,
@@ -66,13 +88,31 @@ export function filterStringHeaders(
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(headers)) {
     if (typeof v !== 'string') continue
-    // CR / LF in either name or value would let a caller smuggle
-    // additional headers. Drop the entry rather than the whole
-    // message — most callers want best-effort passthrough.
-    if (!isHeaderName(k) || /[\r\n\0]/.test(v)) continue
+    // CR / LF / NUL or protected MIME headers would let a caller smuggle or
+    // override envelope/auth headers. Drop them defensively.
+    if (!isHeaderName(k) || isProtectedMimeHeader(k) || /[\r\n\0]/.test(v)) continue
     out[k] = v
   }
   return Object.keys(out).length > 0 ? out : undefined
+}
+
+/**
+ * Validate an attachment's `filename` and `contentType` against header
+ * injection (CR/LF/NUL) and path traversal (`/` / `\` / `..`).
+ */
+export function assertSafeAttachment(attachment: { filename?: unknown, contentType?: unknown }): void {
+  const { filename, contentType } = attachment
+  if (typeof filename !== 'string' || filename.trim().length === 0) {
+    throw new Error('Email attachment filename must be a non-empty string')
+  }
+  if (/[\r\n\0/\\]/.test(filename) || filename === '.' || filename === '..' || filename.includes('..')) {
+    throw new Error(`Email attachment filename contains forbidden characters or path separators: ${JSON.stringify(filename)}`)
+  }
+  if (contentType !== undefined) {
+    if (typeof contentType !== 'string' || /[\r\n\0]/.test(contentType)) {
+      throw new Error('Email attachment contentType contains forbidden header characters')
+    }
+  }
 }
 
 /** Validate one unfolded header value before any RFC 2047 encoding. */

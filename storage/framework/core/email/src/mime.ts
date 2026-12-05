@@ -18,7 +18,7 @@
 import type { EmailAttachment } from '@stacksjs/types'
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
-import { assertHeaderValue, isHeaderName } from './validation'
+import { assertHeaderValue, isHeaderName, PROTECTED_MIME_HEADERS } from './validation'
 
 /**
  * Encode an SMTP header value with RFC 2047 base64 encoding when it
@@ -78,22 +78,6 @@ export interface MimeMessageOptions {
  *     - multipart/mixed envelope wrapping the body (alternative or
  *       single-part) + one part per attachment
  */
-const PROTECTED_MIME_HEADERS = new Set([
-  'from',
-  'to',
-  'cc',
-  'bcc',
-  'reply-to',
-  'subject',
-  'mime-version',
-  'date',
-  'message-id',
-  'return-path',
-  'dkim-signature',
-  'content-type',
-  'content-transfer-encoding',
-])
-
 export function buildMimeMessage(options: MimeMessageOptions): string {
   const {
     from,

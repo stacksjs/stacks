@@ -10,11 +10,40 @@ const url = (): { validate: (value: unknown) => Promise<boolean> } => ({
   validate: async (value: unknown) => {
     if (typeof value !== 'string' || !value)
       return false
-    // Site-relative links are as valid as absolute ones.
-    if (value.startsWith('/'))
+    const trimmed = value.trim()
+    // Reject protocol-relative (`//evil.com`) and backslash-prefixed URLs.
+    if (trimmed.startsWith('//') || trimmed.startsWith('\\\\'))
+      return false
+    // Site-relative links (single leading `/`) are valid.
+    if (trimmed.startsWith('/'))
       return true
     try {
-      const result = await schema.string().url().validate(value)
+      const parsed = new URL(trimmed)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        return false
+      const result = await schema.string().url().validate(trimmed)
+      return typeof result === 'boolean' ? result : Boolean((result as { valid?: boolean }).valid)
+    }
+    catch {
+      return false
+    }
+  },
+})
+
+const httpsUrl = (): { validate: (value: unknown) => Promise<boolean> } => ({
+  validate: async (value: unknown) => {
+    if (typeof value !== 'string' || !value)
+      return false
+    const trimmed = value.trim()
+    // Embeds must use explicit absolute `https://` URLs — never relative `/`
+    // same-origin paths, protocol-relative `//`, `http://`, or `javascript:`.
+    if (trimmed.startsWith('/') || trimmed.startsWith('\\') || !/^https:\/\//i.test(trimmed))
+      return false
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol !== 'https:' || !parsed.hostname)
+        return false
+      const result = await schema.string().url().validate(trimmed)
       return typeof result === 'boolean' ? result : Boolean((result as { valid?: boolean }).valid)
     }
     catch {
@@ -112,7 +141,7 @@ export const defaultBlocks: BlockDefinition[] = [
     icon: 'i-hugeicons-embed',
     schema: {
       // Rendered inside a sandboxed iframe by the partial, never inline.
-      src: { rule: url(), required: true },
+      src: { rule: httpsUrl(), required: true },
       title: { rule: string(300), required: true },
       aspect: { rule: oneOf(['16:9', '4:3', '1:1']) },
     },

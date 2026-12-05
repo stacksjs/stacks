@@ -1,4 +1,4 @@
-import type { BlogConfig } from '../../../../config/blog'
+import type { BlogConfig } from '../../../../../config/blog'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { path as p } from '@stacksjs/path'

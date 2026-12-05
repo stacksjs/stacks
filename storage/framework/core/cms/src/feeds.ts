@@ -1,3 +1,4 @@
+import { isPostgresWire, resolvedDatabaseDriver } from '@stacksjs/database/runtime'
 import { getDb } from './database'
 import { normalizePath } from './public/resolve'
 
@@ -318,43 +319,45 @@ export function generateXmlSitemap(entries: ReadonlyArray<SitemapEntry>): string
 
 async function loadPublishedPostRows(siteId?: number, limit = 50): Promise<Record<string, unknown>[]> {
   const db = await getDb()
-  const nowMs = Date.now()
+  const nowDate = new Date()
+  const nowMs = nowDate.getTime()
+  const nowIso = nowDate.toISOString()
+  const nowSql = nowIso.slice(0, 19).replace('T', ' ')
+  const safeLimit = Math.max(1, Math.min(10_000, Math.floor(Number.isFinite(limit) ? limit : 50)))
+  const isPg = isPostgresWire(resolvedDatabaseDriver())
+  const ph = (index: number): string => (isPg ? `$${index}` : '?')
 
-  const runQuery = async (filterSite: boolean): Promise<Record<string, unknown>[]> => {
-    let query = db
-      .selectFrom('posts')
-      .where('status', '=', 'published')
-      .selectAll()
-      .orderBy('published_at', 'desc')
-      .limit(limit)
-
-    if (filterSite && siteId !== undefined)
-      query = query.where('site_id', '=', siteId)
-
-    return await query.execute() as Record<string, unknown>[]
+  const params: unknown[] = ['published', nowIso, nowSql]
+  const clauses: string[] = [
+    `status = ${ph(1)}`,
+    `(published_at IS NULL OR published_at <= ${ph(2)} OR published_at <= ${ph(3)})`,
+  ]
+  if (siteId !== undefined) {
+    params.push(siteId)
+    clauses.push(`site_id = ${ph(params.length)}`)
   }
+  params.push(safeLimit)
+  const limitPh = ph(params.length)
 
   let rows: Record<string, unknown>[] = []
   try {
-    rows = await runQuery(siteId !== undefined)
+    const result = await db.unsafe(
+      `SELECT * FROM posts WHERE ${clauses.join(' AND ')} ORDER BY published_at DESC LIMIT ${limitPh}`,
+      params,
+    )
+    rows = Array.isArray(result)
+      ? result as Record<string, unknown>[]
+      : (result && typeof result === 'object' && 'rows' in result && Array.isArray((result as { rows: unknown[] }).rows))
+          ? (result as { rows: Record<string, unknown>[] }).rows
+          : []
   }
   catch (err) {
-    if (siteId !== undefined && isMissingTableOrColumnError(err)) {
-      try {
-        rows = await runQuery(false)
-      }
-      catch (fallbackErr) {
-        if (isMissingTableOrColumnError(fallbackErr))
-          return []
-        throw fallbackErr
-      }
-    }
-    else if (isMissingTableOrColumnError(err)) {
+    // Never drop a caller-requested `siteId` filter on missing-column errors:
+    // failing closed prevents cross-tenant feed leakage when `site_id` is absent.
+    if (isMissingTableOrColumnError(err)) {
       return []
     }
-    else {
-      throw err
-    }
+    throw err
   }
 
   return rows.filter((row) => {

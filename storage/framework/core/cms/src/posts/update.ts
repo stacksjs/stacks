@@ -1,3 +1,4 @@
+import type { RowOf } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { getDb } from '../database'
 import { normalizePath } from '../public/resolve'
@@ -6,8 +7,8 @@ import { isRow } from '../results'
 import { storePostRevision } from '../revisions'
 import { fetchById } from './fetch'
 
-type PostJsonResponse = ModelRow<typeof Post>
-type PostUpdate = UpdateModelData<typeof Post>
+type PostJsonResponse = RowOf<'posts'>
+type PostUpdate = Partial<PostJsonResponse>
 
 export interface PostUpdateOptions {
   /** Author id recorded on the pre-update revision snapshot. */

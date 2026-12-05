@@ -2,7 +2,13 @@ import type { EmailAddress, EmailDriver, EmailDriverConfig, EmailMessage, EmailR
 import type { TemplateOptions } from '../template'
 import { config as appConfig } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
-import { assertEnvelopeAddress, assertHeaderSafeSubject, assertHeaderValue } from '../validation'
+import {
+  assertEnvelopeAddress,
+  assertHeaderSafeSubject,
+  assertHeaderValue,
+  assertSafeAttachment,
+  isProtectedMimeHeader,
+} from '../validation'
 
 export abstract class BaseEmailDriver implements EmailDriver {
   public abstract name: string
@@ -69,6 +75,20 @@ export abstract class BaseEmailDriver implements EmailDriver {
     checkAddresses(message.cc, 'cc')
     checkAddresses(message.bcc, 'bcc')
     checkAddresses(message.replyTo, 'replyTo')
+
+    if (message.headers) {
+      for (const name of Object.keys(message.headers)) {
+        if (isProtectedMimeHeader(name)) {
+          throw new Error(`Email custom header "${name}" cannot override a protected MIME header`)
+        }
+      }
+    }
+
+    if (Array.isArray(message.attachments)) {
+      for (const attachment of message.attachments) {
+        assertSafeAttachment(attachment)
+      }
+    }
 
     return true
   }
