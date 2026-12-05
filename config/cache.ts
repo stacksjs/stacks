@@ -14,7 +14,7 @@ export default {
    * 'singlestore', 'sqlite' (entries kept in a file, across restarts and
    * deploys), or 'failover'.
    */
-  driver: 'memory',
+  driver: (env.CACHE_DRIVER || 'memory') as CacheConfig['driver'],
 
   /**
    * Key prefix for cache namespacing

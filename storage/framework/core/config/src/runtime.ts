@@ -79,6 +79,44 @@ function overlay(base: Record<string, unknown>, over: Record<string, unknown>): 
   return out
 }
 
+function clonePlainValue(value: unknown): unknown {
+  if (Array.isArray(value))
+    return value.map(clonePlainValue)
+  if (isPlainObject(value)) {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value))
+      out[key] = clonePlainValue(value[key])
+    return out
+  }
+  return value
+}
+
+function applyDirectMutationDiff(
+  target: Record<string, unknown>,
+  baseline: Record<string, unknown>,
+  current: Record<string, unknown>,
+): void {
+  for (const key of Object.keys(current)) {
+    const cur = current[key]
+    const base = baseline[key]
+    if (Object.is(cur, base))
+      continue
+    if (isPlainObject(cur) && isPlainObject(base)) {
+      const childTarget = isPlainObject(target[key]) ? { ...(target[key] as Record<string, unknown>) } : {}
+      applyDirectMutationDiff(childTarget, base, cur)
+      if (Object.keys(childTarget).length > 0)
+        target[key] = childTarget
+    }
+    else {
+      target[key] = cur
+    }
+  }
+  for (const key of Object.keys(baseline)) {
+    if (!(key in current))
+      delete target[key]
+  }
+}
+
 /*
  * Per-section merge cache.
  *
@@ -87,8 +125,30 @@ function overlay(base: Record<string, unknown>, over: Record<string, unknown>): 
  * reused. Keyed on the override's identity: the loader ASSIGNS
  * `overrides[key] = mod.default`, so a new object means new content and a
  * stale entry can never be served.
+ *
+ * A snapshot (`baseline`) of the merged object is kept beside `merged` so
+ * `readOverrideForWrite()` can preserve any direct property mutations callers
+ * made on `config.x.y = ...` when `configSet()` subsequently replaces the
+ * override section.
  */
-const mergedSections = new Map<string, { from: unknown, merged: unknown }>()
+const mergedSections = new Map<string, { from: unknown, merged: Record<string, unknown>, baseline: Record<string, unknown> }>()
+
+/**
+ * Return the effective override object for `section`, folding in any direct
+ * mutations made to a previously cached merged section so `configSet()` never
+ * silently reverts them.
+ * @internal
+ */
+export function readOverrideForWrite(section: string): unknown {
+  const o = (overrides as unknown as Record<string, unknown>)[section]
+  const cached = mergedSections.get(section)
+  if (!cached || cached.from !== o || !isPlainObject(o))
+    return o
+
+  const reconciled: Record<string, unknown> = { ...o }
+  applyDirectMutationDiff(reconciled, cached.baseline, cached.merged)
+  return reconciled
+}
 
 function readMerged(prop: string): unknown {
   // `overrides` is initialized synchronously with empty objects in
@@ -123,7 +183,8 @@ function readMerged(prop: string): unknown {
     return cached.merged
 
   const merged = overlay(d, o)
-  mergedSections.set(prop, { from: o, merged })
+  const baseline = clonePlainValue(merged) as Record<string, unknown>
+  mergedSections.set(prop, { from: o, merged, baseline })
 
   return merged
 }

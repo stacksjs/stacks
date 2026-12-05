@@ -23,10 +23,13 @@ export {
   parseCookieHeader,
   scopedRequestSnapshot,
   scopeStxServeContext,
+  setScopedStxContext,
   useRequestEvent,
   type RequestContextSnapshot,
   type SiteSnapshot,
   type StacksRequestContext,
+  type StxAuthContext,
+  type StxRequestContext,
 } from './request-context'
 export { clearShownFormFlash, expiredFormFlashCookie, flashableField, flashableInput, FORM_FLASH_COOKIE, FORM_FLASH_MAX_BYTES, FORM_FLASH_SECONDS, formFlashCookie, openFormFlash, sealFormFlash, type FormFlash } from './form-flash'
 export {

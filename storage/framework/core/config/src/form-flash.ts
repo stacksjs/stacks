@@ -152,8 +152,8 @@ export function sealFormFlash(flash: FormFlash, key: string | undefined | null):
 
   const errors: Record<string, string[]> = Object.fromEntries(Object.entries(flash.errors).map(([field, messages]) => [field, [...messages]]))
   const old: Record<string, string | string[]> = { ...flash.old }
-  const notice = flash.notice ? flash.notice.slice(0, FORM_FLASH_NOTICE_LENGTH) : undefined
-  const formError = flash.formError ? flash.formError.slice(0, FORM_FLASH_NOTICE_LENGTH) : undefined
+  let notice = flash.notice ? flash.notice.slice(0, FORM_FLASH_NOTICE_LENGTH) : undefined
+  let formError = flash.formError ? flash.formError.slice(0, FORM_FLASH_NOTICE_LENGTH) : undefined
   const sealed = (): string => {
     const body = encode(JSON.stringify({ path: flash.path, errors, old, notice, formError, expires: flash.expires }))
     return `${body}.${signature(body, key)}`
@@ -172,6 +172,20 @@ export function sealFormFlash(flash: FormFlash, key: string | undefined | null):
   }
   while (value.length > FORM_FLASH_MAX_BYTES && Object.keys(errors).length > 1) {
     delete errors[Object.keys(errors).pop()!]
+    value = sealed()
+  }
+  while (value.length > FORM_FLASH_MAX_BYTES && (notice || formError)) {
+    if (notice && (!formError || notice.length >= formError.length)) {
+      notice = notice.length > 32 ? notice.slice(0, Math.floor(notice.length / 2)) : undefined
+    }
+    else if (formError) {
+      formError = formError.length > 32 ? formError.slice(0, Math.floor(formError.length / 2)) : undefined
+    }
+    value = sealed()
+  }
+  if (value.length > FORM_FLASH_MAX_BYTES && Object.keys(errors).length > 0) {
+    for (const field of Object.keys(errors))
+      delete errors[field]
     value = sealed()
   }
   return value
@@ -302,7 +316,8 @@ export function clearShownFormFlash(request: Request, response: Response, key: s
   if (!openFormFlash(flashCookieValue, key, path))
     return response
 
-  const secure = request.headers.get('x-forwarded-proto') === 'https' || request.url.startsWith('https:')
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+  const secure = forwardedProto === 'https' || request.url.startsWith('https:')
   const expired = expiredFormFlashCookie(secure)
   try {
     response.headers.append('set-cookie', expired)

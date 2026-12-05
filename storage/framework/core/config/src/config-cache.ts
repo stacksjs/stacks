@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
@@ -168,7 +169,7 @@ export function writeConfigCache(cfg?: Record<string, unknown>, filePath?: strin
   const payload = `${JSON.stringify(snapshot, null, 2)}\n`
 
   mkdirSync(dirname(target), { recursive: true })
-  const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`
+  const tempPath = `${target}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`
   try {
     writeFileSync(tempPath, payload, 'utf-8')
     renameSync(tempPath, target)

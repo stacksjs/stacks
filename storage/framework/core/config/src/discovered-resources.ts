@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { path } from '@stacksjs/path'
 
 /**
@@ -110,7 +110,11 @@ function resourceRoots(
     if (!root || typeof root !== 'string')
       continue
 
-    const base = isAbsolute(root) ? root : join(projectRoot, root)
+    const resolvedProjectRoot = resolve(projectRoot)
+    const base = isAbsolute(root) ? resolve(root) : resolve(resolvedProjectRoot, root)
+    const rel = relative(resolvedProjectRoot, base)
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+      continue
 
     for (const entry of Array.isArray(declared) ? declared : [declared]) {
       if (typeof entry !== 'string' || !entry)

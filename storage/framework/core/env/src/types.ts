@@ -204,6 +204,7 @@ export interface FrameworkEnv {
   DB_QUERY_LOGGING_SUGGESTIONS: boolean | undefined
   DB_MIGRATE_CONFIRM: boolean | undefined
   DB_MIGRATE_FRESH: 'allow' | 'confirm' | 'disabled' | undefined
+  DB_BACKUP_DESTINATION: string | undefined
   DATABASE_URL: string | undefined
 
   // AWS
@@ -239,6 +240,13 @@ export interface FrameworkEnv {
   MAIL_DRIVER: string | undefined
   MAIL_SERVER_MODE: string | undefined
   MAIL_SERVER_PATH: string | undefined
+
+  // Cache
+  CACHE_DRIVER: 'memory' | 'redis' | 'singlestore' | 'sqlite' | 'database' | 'lru' | 'failover' | undefined
+
+  // OpenTelemetry OTLP tracing (@stacksjs/logging/tracing)
+  OTEL_EXPORTER_OTLP_ENDPOINT: string | undefined
+  OTEL_SERVICE_NAME: string | undefined
 
   // Malware scanning (config/malware.ts)
   MALWARE_DRIVER: string | undefined

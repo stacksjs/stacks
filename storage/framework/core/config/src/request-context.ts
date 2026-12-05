@@ -36,8 +36,26 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
+import process from 'node:process'
 import { config } from './config'
 import { FORM_FLASH_COOKIE, type FormFlash, openFormFlash } from './form-flash'
+
+export interface StxAuthContext {
+  user: Record<string, unknown> | null
+  check: boolean
+  guest: boolean
+  id: string | number | null
+}
+
+export interface StxRequestContext {
+  auth: StxAuthContext
+  csrf: string
+  errors: Record<string, string[]>
+  old: Record<string, string | string[]>
+  notice: string
+  formError: string
+  env: string
+}
 
 /**
  * What a server knows about the request in flight.
@@ -63,6 +81,8 @@ export interface RequestContextSnapshot {
    */
   siteHost?: string
   site?: SiteSnapshot | null
+  /** Per-request STX view context (`auth`, `csrf`, `errors`, `old`, `notice`, `formError`, `env`). */
+  stxContext?: StxRequestContext
 }
 
 /**
@@ -149,6 +169,14 @@ export interface StacksRequestContext {
    * (stacksjs/stacks#3312). Shown once, like {@link errors}.
    */
   notice: () => string
+  /** Full per-request STX view context if populated by the view server, else null. */
+  stxContext: () => StxRequestContext | null
+  /** Authenticated user state from the request's STX context (defaults to guest). */
+  auth: () => StxAuthContext
+  /** Active CSRF token from STX context or double-submit cookies, or ''. */
+  csrf: () => string
+  /** Active application environment name. */
+  env: () => string
 }
 
 /**
@@ -160,7 +188,7 @@ export interface StacksRequestContext {
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 export function parseCookieHeader(header: string | null | undefined): Record<string, string> {
-  const out: Record<string, string> = {}
+  const out: Record<string, string> = Object.create(null)
   if (!header)
     return out
 
@@ -241,10 +269,12 @@ export function createRequestContext(
 
   return {
     cookie: (name: string) => {
+      if (FORBIDDEN_KEYS.has(name))
+        return null
       const cookies = snapshot().cookies
       return cookies && Object.hasOwn(cookies, name) ? cookies[name]! : null
     },
-    cookies: () => snapshot().cookies ?? {},
+    cookies: () => snapshot().cookies ?? Object.create(null),
 
     // The FULL url. Production used to return the query string here, which is
     // why `new URL(requestContext.url())` threw on the box and nowhere else.
@@ -255,7 +285,7 @@ export function createRequestContext(
     search: searchOf,
 
     query: () => {
-      const out: Record<string, string> = {}
+      const out: Record<string, string> = Object.create(null)
       const search = searchOf()
       if (!search)
         return out
@@ -282,12 +312,16 @@ export function createRequestContext(
 
     errors: () => flash()?.errors ?? {},
     error: (field: string) => {
+      if (FORBIDDEN_KEYS.has(field))
+        return ''
       const errs = flash()?.errors
       return errs && Object.hasOwn(errs, field) ? (errs[field]?.[0] ?? '') : ''
     },
     hasErrors: () => Boolean(flash()?.formError) || Object.keys(flash()?.errors ?? {}).length > 0,
     formError: () => flash()?.formError ?? '',
     old: (field: string, fallback: string = '') => {
+      if (FORBIDDEN_KEYS.has(field))
+        return fallback
       const oldMap = flash()?.old
       const value = oldMap && Object.hasOwn(oldMap, field) ? oldMap[field] : undefined
       if (value === undefined)
@@ -295,11 +329,33 @@ export function createRequestContext(
       return typeof value === 'string' ? value : value[0] ?? fallback
     },
     oldValues: (field: string) => {
+      if (FORBIDDEN_KEYS.has(field))
+        return []
       const oldMap = flash()?.old
       const value = oldMap && Object.hasOwn(oldMap, field) ? oldMap[field] : undefined
       return value === undefined ? [] : typeof value === 'string' ? [value] : value
     },
     notice: () => flash()?.notice ?? '',
+    stxContext: () => snapshot().stxContext ?? null,
+    auth: () => snapshot().stxContext?.auth ?? { user: null, check: false, guest: true, id: null },
+    csrf: () => {
+      const fromStx = snapshot().stxContext?.csrf
+      if (fromStx)
+        return fromStx
+      const cookies = snapshot().cookies
+      if (cookies) {
+        if (Object.hasOwn(cookies, 'X-CSRF-Token') && cookies['X-CSRF-Token'])
+          return cookies['X-CSRF-Token']!
+        if (Object.hasOwn(cookies, 'csrf-token') && cookies['csrf-token'])
+          return cookies['csrf-token']!
+      }
+      return ''
+    },
+    env: () =>
+      snapshot().stxContext?.env
+      ?? process.env.APP_ENV
+      ?? (config as { app?: { env?: string } }).app?.env
+      ?? 'development',
   }
 }
 
@@ -383,6 +439,12 @@ export function enterRequestScope(request: Request): RequestContextSnapshot {
  * answers with its empty value. Nothing here falls back to a process-wide
  * value: that fallback is how one visitor saw another's cart.
  */
+export function setScopedStxContext(stxContext: StxRequestContext): void {
+  const scope = scopeStorage.getStore()
+  if (scope)
+    scope.own.stxContext = stxContext
+}
+
 export function scopedRequestSnapshot(): RequestContextSnapshot | undefined {
   const scope = scopeStorage.getStore()
   if (!scope)
@@ -392,7 +454,12 @@ export function scopedRequestSnapshot(): RequestContextSnapshot | undefined {
   if (!published)
     return own.siteHost ? { ...own, host: own.siteHost } : own
 
-  const merged = { ...own, ...published, site: own.site ?? published.site ?? null }
+  const merged = {
+    ...own,
+    ...published,
+    site: own.site ?? published.site ?? null,
+    ...(published.stxContext || own.stxContext ? { stxContext: published.stxContext ?? own.stxContext } : {}),
+  }
   return own.siteHost ? { ...merged, host: own.siteHost } : merged
 }
 

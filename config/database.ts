@@ -74,6 +74,16 @@ export default {
       username: env.DB_USERNAME || 'root',
       password: env.DB_PASSWORD || '',
       prefix: '',
+
+      pool: {
+        max: env.DB_POOL_MAX || 10,
+        idleTimeoutMs: env.DB_POOL_IDLE_TIMEOUT_MS || 30_000,
+        acquireTimeoutMs: env.DB_POOL_ACQUIRE_TIMEOUT_MS || 10_000,
+      },
+
+      replicas: env.DB_READ_HOSTS
+        ? env.DB_READ_HOSTS.split(',').map((host: string) => ({ host: host.trim() }))
+        : [],
     },
 
     /**
@@ -93,6 +103,16 @@ export default {
       password: env.DB_PASSWORD || '',
       prefix: '',
       sharded: !['0', 'false', 'no', 'off'].includes(String(env.DB_VITESS_SHARDED ?? 'true').toLowerCase()),
+
+      pool: {
+        max: env.DB_POOL_MAX || 10,
+        idleTimeoutMs: env.DB_POOL_IDLE_TIMEOUT_MS || 30_000,
+        acquireTimeoutMs: env.DB_POOL_ACQUIRE_TIMEOUT_MS || 10_000,
+      },
+
+      replicas: env.DB_READ_HOSTS
+        ? env.DB_READ_HOSTS.split(',').map((host: string) => ({ host: host.trim() }))
+        : [],
     },
 
     /**
@@ -113,6 +133,16 @@ export default {
       username: env.DB_USERNAME || '',
       password: env.DB_PASSWORD || '',
       prefix: '',
+
+      pool: {
+        max: env.DB_POOL_MAX || 10,
+        idleTimeoutMs: env.DB_POOL_IDLE_TIMEOUT_MS || 30_000,
+        acquireTimeoutMs: env.DB_POOL_ACQUIRE_TIMEOUT_MS || 10_000,
+      },
+
+      replicas: env.DB_READ_HOSTS
+        ? env.DB_READ_HOSTS.split(',').map((host: string) => ({ host: host.trim() }))
+        : [],
     },
   },
 

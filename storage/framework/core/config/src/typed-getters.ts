@@ -1,5 +1,4 @@
-import { overrides } from './overrides'
-import { config } from './runtime'
+import { config, readOverrideForWrite } from './runtime'
 
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
 const MISSING = Symbol('@stacksjs/config:missing')
@@ -165,7 +164,7 @@ export function configSet(path: string, value: unknown): void {
     return
   }
 
-  const existingOverride = (overrides as unknown as Record<string, unknown>)[section]
+  const existingOverride = readOverrideForWrite(section)
   root[section] = cloneAndSet(existingOverride, segments, 1, value)
 }
 

@@ -49,7 +49,12 @@ export async function localUrl(options: {
   localhost?: boolean
   https?: boolean
 } = {}): Promise<string> {
-  const domain = options.domain ?? config.app.url ?? 'stacks'
+  const rawDomain = (options.domain ?? config.app.url ?? 'stacks').trim()
+  const domain = rawDomain
+    .replace(/^[a-z][a-z\d+\-.]*:\/\//i, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/:\d+$/, '')
+    || 'stacks'
   const type: LocalUrlType = options.type ?? 'frontend'
   const localhost = options.localhost ?? false
   const https = options.https
@@ -68,60 +73,67 @@ export async function localUrl(options: {
       if (network)
         return await tunnel(config.ports?.frontend || 3000)
       if (localhost)
-        return `http://localhost:${config.ports?.frontend}`
+        return `http://localhost:${config.ports?.frontend || 3000}`
       break
     case 'backend':
       if (network)
         return await tunnel(config.ports?.backend || 3001)
       if (localhost)
-        return `http://localhost:${config.ports?.backend}`
+        return `http://localhost:${config.ports?.backend || 3001}`
+      url = `api.${url}`
+      break
+    case 'api':
+      if (network)
+        return await tunnel(config.ports?.api || 3008)
+      if (localhost)
+        return `http://localhost:${config.ports?.api || 3008}`
       url = `api.${url}`
       break
     case 'admin':
       if (network)
         return await tunnel(config.ports?.admin || 3002)
       if (localhost)
-        return `http://localhost:${config.ports?.admin}`
+        return `http://localhost:${config.ports?.admin || 3002}`
       url = `admin.${url}`
       break
     case 'library':
       if (network)
         return await tunnel(config.ports?.library || 3003)
       if (localhost)
-        return `http://localhost:${config.ports?.library}`
+        return `http://localhost:${config.ports?.library || 3003}`
       url = `libs.${url}`
       break
     case 'email':
       if (network)
         return await tunnel(config.ports?.email || 3005)
       if (localhost)
-        return `http://localhost:${config.ports?.email}`
+        return `http://localhost:${config.ports?.email || 3005}`
       url = `email.${url}`
       break
     case 'desktop':
       if (network)
         return await tunnel(config.ports?.desktop || 3004)
       if (localhost)
-        return `http://localhost:${config.ports?.desktop}`
+        return `http://localhost:${config.ports?.desktop || 3004}`
       url = `desktop.${url}`
       break
     case 'docs':
       if (network)
         return await tunnel(config.ports?.docs || 3006)
       if (localhost)
-        return `http://localhost:${config.ports?.docs}`
+        return `http://localhost:${config.ports?.docs || 3006}`
       url = `docs.${url}`
       break
     case 'inspect':
       if (network)
         return await tunnel(config.ports?.inspect || 3007)
       if (localhost)
-        return `http://localhost:${config.ports?.inspect}`
+        return `http://localhost:${config.ports?.inspect || 3007}`
       url = `inspect.${url}`
       break
     default:
       if (localhost)
-        return `http://localhost:${config.ports?.frontend}`
+        return `http://localhost:${config.ports?.frontend || 3000}`
   }
 
   if (https)
