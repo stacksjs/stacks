@@ -1,6 +1,7 @@
 import type { Collector } from '../collectors'
 import type { CacheEntry } from '../types'
 import { subscribe, unsubscribe } from 'node:diagnostics_channel'
+import { looksLikeSecret, REDACTED, redactString } from '../redact'
 
 // `CACHE_OPERATION_CHANNEL` in @stacksjs/cache. Named here instead of
 // imported so a process that never touches the cache does not load it.
@@ -22,9 +23,13 @@ export const cacheCollector: Collector = {
       const operation = message as CacheOperation
       if (!collection || typeof operation?.key !== 'string')
         return
+      const safeKey = operation.key
+        .split(/([:/])/)
+        .map(segment => (segment === ':' || segment === '/' || !looksLikeSecret(segment)) ? segment : REDACTED)
+        .join('')
       collection.push<CacheEntry>('cache', {
         type: operation.type,
-        key: operation.key.slice(0, 500),
+        key: redactString(safeKey).slice(0, 500),
         ttl: operation.ttl,
         duration: operation.durationMs,
         at: collection.elapsed(),

@@ -1,6 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import { type MaybeRef, unref, noop } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseDropZoneReturn {
   isOverDropZone: Ref<boolean>
@@ -11,25 +12,20 @@ export interface UseDropZoneReturn {
  * Drop zone for drag and drop files.
  * Tracks when files are dragged over the target element and captures dropped files.
  *
- * @param target - The drop zone element (or a Ref to one)
+ * @param target - The drop zone element (raw element, Ref, or getter)
  * @param onDrop - Optional callback called when files are dropped
  * @returns Reactive isOverDropZone state and dropped files
  */
 export function useDropZone(
-  target: MaybeRef<HTMLElement | null>,
+  target: ElementTarget<HTMLElement>,
   onDrop?: (files: File[] | null) => void,
 ): UseDropZoneReturn {
   const isOverDropZone = ref(false)
   const files = ref<File[] | null>(null)
 
-  let cleanup = noop
-  let dragCounter = 0
-
   if (typeof window !== 'undefined') {
-    const el = unref(target)
-
-    if (el) {
-      const cleanups: Array<() => void> = []
+    watchElementTarget(target, (el) => {
+      let dragCounter = 0
 
       const onDragEnter = (event: DragEvent): void => {
         event.preventDefault()
@@ -39,7 +35,6 @@ export function useDropZone(
 
       const onDragOver = (event: DragEvent): void => {
         event.preventDefault()
-        // Keep isOverDropZone true during drag over
         isOverDropZone.value = true
       }
 
@@ -58,16 +53,13 @@ export function useDropZone(
         isOverDropZone.value = false
 
         const droppedFiles = event.dataTransfer?.files
-        if (droppedFiles && droppedFiles.length > 0) {
+        if (droppedFiles && droppedFiles.length > 0)
           files.value = Array.from(droppedFiles)
-        }
-        else {
+        else
           files.value = null
-        }
 
-        if (onDrop) {
+        if (onDrop)
           onDrop(files.value)
-        }
       }
 
       el.addEventListener('dragenter', onDragEnter)
@@ -75,26 +67,15 @@ export function useDropZone(
       el.addEventListener('dragleave', onDragLeave)
       el.addEventListener('drop', onDropHandler)
 
-      cleanups.push(
-        () => el.removeEventListener('dragenter', onDragEnter),
-        () => el.removeEventListener('dragover', onDragOver),
-        () => el.removeEventListener('dragleave', onDragLeave),
-        () => el.removeEventListener('drop', onDropHandler),
-      )
-
-      cleanup = () => {
-        for (const fn of cleanups) fn()
-        cleanups.length = 0
-        cleanup = noop
+      return () => {
+        el.removeEventListener('dragenter', onDragEnter)
+        el.removeEventListener('dragover', onDragOver)
+        el.removeEventListener('dragleave', onDragLeave)
+        el.removeEventListener('drop', onDropHandler)
+        dragCounter = 0
+        isOverDropZone.value = false
       }
-    }
-  }
-
-  try {
-    onUnmounted(() => cleanup())
-  }
-  catch {
-    // Not in a component context
+    })
   }
 
   return { isOverDropZone, files }

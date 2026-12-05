@@ -3,16 +3,24 @@ import { onUnmounted, ref, watch } from '@stacksjs/stx'
 import type { MaybeRef } from './_shared'
 import { unref } from './_shared'
 
+interface ScrollLockEntry {
+  count: number
+  originalOverflow: string
+}
+
+const lockRegistry = new WeakMap<HTMLElement, ScrollLockEntry>()
+
 /**
  * Reactive scroll lock.
  * Returns a writable ref: set to true to lock scrolling, false to unlock.
- * Sets `overflow: hidden` on the target element.
+ * Uses a shared reference count per element so nested overlays restore the
+ * original `overflow` style only when the last lock releases.
  *
  * @param element - Target element to lock (defaults to document.body)
  */
 export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boolean> {
   const isLocked = ref(false)
-  let originalOverflow = ''
+  let lockedEl: HTMLElement | null = null
 
   function getElement(): HTMLElement | null {
     if (element) {
@@ -26,17 +34,40 @@ export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boole
 
   function lock(): void {
     const el = getElement()
-    if (!el)
+    if (!el || lockedEl === el)
       return
-    originalOverflow = el.style.overflow
-    el.style.overflow = 'hidden'
+
+    if (lockedEl && lockedEl !== el)
+      unlock()
+
+    const existing = lockRegistry.get(el)
+    if (existing) {
+      existing.count += 1
+    }
+    else {
+      lockRegistry.set(el, {
+        count: 1,
+        originalOverflow: el.style.overflow,
+      })
+      el.style.overflow = 'hidden'
+    }
+    lockedEl = el
   }
 
   function unlock(): void {
-    const el = getElement()
+    const el = lockedEl
     if (!el)
       return
-    el.style.overflow = originalOverflow
+    lockedEl = null
+
+    const entry = lockRegistry.get(el)
+    if (!entry)
+      return
+    entry.count -= 1
+    if (entry.count <= 0) {
+      el.style.overflow = entry.originalOverflow
+      lockRegistry.delete(el)
+    }
   }
 
   watch(isLocked, (val) => {
@@ -46,13 +77,11 @@ export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boole
     else {
       unlock()
     }
-  })
+  }, { flush: 'sync' })
 
   try {
     onUnmounted(() => {
-      if (isLocked.value) {
-        unlock()
-      }
+      unlock()
     })
   }
   catch {

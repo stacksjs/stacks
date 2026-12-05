@@ -1,5 +1,6 @@
 import type { Ref } from '@stacksjs/stx'
 import { ref } from '@stacksjs/stx'
+import { cloneSnapshot } from './_shared'
 
 /**
  * useForm (stacksjs/stacks#1940 — Phase 1).
@@ -8,40 +9,6 @@ import { ref } from '@stacksjs/stx'
  * Builds on `@stacksjs/validation`'s ts-validation surface — pass any
  * field-keyed bag of `schema.string()...` etc. and the composable
  * runs `.validate(value)` to surface the first message.
- *
- * Phase 1 deliberately ships the primitive only; the `<Field>` /
- * `<SubmitButton>` / `<ErrorMessage>` companion components, field
- * arrays, server-error auto-surfacing on 422, and progressive HTML
- * fallback are scoped to Phases 2-5 of the issue.
- *
- * ---
- *
- * THERE IS A SECOND `useForm`, in stx
- * (packages/stx/src/composables/use-form.ts, called `defineForm` before
- * stacksjs/stx#1843). It is not this one, and the two are not interchangeable —
- * they were written independently because neither side could find the other's,
- * which is stx#1843's adoption problem happening to the framework itself.
- *
- *   this one                        stx
- *   useForm({ initialValues,        useForm(schema, initialValues)
- *             onSubmit })
- *   form.values.value.email         form.values.email
- *   form.field('email')             form.getFieldState('email')
- *   schema.string().email()         v.required().email()  (stx's own builder)
- *   validate() -> { valid, errors } validate() -> Promise<string[]>
- *   has: isSubmitting, isValid,     has: validating, validateField
- *        isDirty, setErrors (422),
- *        clearErrors,
- *        submitButtonProps,
- *        firstErrorField,
- *        aria inputProps
- *
- * stx's is the one that reaches a `<script client>` block via the demand
- * bundler; this one is delivered through the browser vendors re-export.
- *
- * Before adding a feature here, check whether it exists there — and say so in
- * the PR either way. Unifying them is a breaking change to one side's public
- * API, not a re-export, so it needs a deliberate decision rather than drift.
  */
 
 /** Minimal Validator surface this composable depends on. */
@@ -78,17 +45,10 @@ export interface UseFormOptions<TValues extends Record<string, unknown>> {
   validateOn?: ValidationMode
 }
 
-/**
- * A ready-to-spread bag of input attributes + handlers for one field
- * (stacksjs/stacks#1940 Phase 2). Encodes the a11y wiring a `<Field>`
- * component would otherwise re-derive by hand: `aria-invalid` flips on a
- * surfaced error, and `aria-describedby` points at the error element's
- * stable id so screen readers announce the message.
- */
 export interface FieldInputProps<T> {
   name: string
   value: T
-  /** Accepts a raw value OR a DOM-event-like `{ target: { value } }`. */
+  /** Accepts a raw value OR a DOM-event-like `{ target: { value } }` (and `{ target: { type: 'checkbox', checked } }`). */
   onInput: (eventOrValue: unknown) => void
   onBlur: () => void
   'aria-invalid': boolean
@@ -123,7 +83,7 @@ export interface UseFormResult<TValues extends Record<string, unknown>> {
   dirty: Ref<Record<string, boolean>>
   isSubmitting: Ref<boolean>
   isValid: Ref<boolean>
-  /** True once any field has been touched or any value changed. */
+  /** True when any field value differs from its initial value. */
   isDirty: Ref<boolean>
   /** Reactive accessor for one field (use in templates). */
   field: <K extends keyof TValues>(name: K) => FormFieldAccessor<TValues[K]>
@@ -131,13 +91,7 @@ export interface UseFormResult<TValues extends Record<string, unknown>> {
   setValue: <K extends keyof TValues>(name: K, value: TValues[K]) => void
   /** Set or clear a single field's error message. */
   setError: (name: keyof TValues | 'form', message: string) => void
-  /**
-   * Bulk-set field errors from a server error map (stacksjs/stacks#1940
-   * Phase 3 foundation). Accepts the canonical 422 shape an Action validator
-   * returns — `{ email: ['Already taken'], password: 'Too short' }` — taking
-   * the first message of an array. The client wiring that calls this on a 422
-   * response is the remaining Phase 3 work.
-   */
+  /** Bulk-set field errors from a server error map. */
   setErrors: (errorMap: Partial<Record<keyof TValues | 'form', string | string[]>>) => void
   /** Clear errors — either a single field or all of them. */
   clearErrors: (name?: keyof TValues | 'form') => void
@@ -147,47 +101,53 @@ export interface UseFormResult<TValues extends Record<string, unknown>> {
   validate: () => boolean
   /** Validate, then call onSubmit if valid. */
   handleSubmit: () => Promise<void>
-  /** Reset every field to its initialValue. */
+  /** Reset every field to a deep clone of its initialValue. */
   reset: () => void
-  /**
-   * A spreadable prop bag for a submit button (stacksjs/stacks#1940 Phase 2):
-   * `disabled` + `aria-busy` while submitting, plus `type: 'submit'`. Closes
-   * the "I forgot to disable the submit button" footgun.
-   */
+  /** Spreadable prop bag for a submit button. */
   submitButtonProps: () => { type: 'submit', disabled: boolean, 'aria-busy': boolean }
-  /**
-   * The first field (in `initialValues` order) that currently has an error,
-   * or null. For focus-the-first-error-on-failed-submit — the component reads
-   * this and calls `.focus()` on the matching input.
-   */
+  /** The first field (in `initialValues` order) that currently has an error, or null. */
   firstErrorField: () => keyof TValues | null
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b))
+    return true
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object')
+    return false
+  if (a instanceof Date && b instanceof Date)
+    return a.getTime() === b.getTime()
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
+      return false
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i]))
+        return false
+    }
+    return true
+  }
+  const keysA = Object.keys(a as Record<string, unknown>)
+  const keysB = Object.keys(b as Record<string, unknown>)
+  if (keysA.length !== keysB.length)
+    return false
+  for (const k of keysA) {
+    if (!Object.hasOwn(b, k))
+      return false
+    if (!deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+      return false
+  }
+  return true
 }
 
 /**
  * Reactive form primitive with schema validation + submit orchestration.
- *
- * @example
- * ```ts
- * const form = useForm({
- *   initialValues: { email: '', password: '' },
- *   schema: {
- *     email: schema.string().email().required(),
- *     password: schema.string().min(6).required(),
- *   },
- *   onSubmit: async (values) => {
- *     const r = await authStore.login(values)
- *     if (!r.ok) form.setError('form', r.error)
- *   },
- * })
- * ```
  */
 export function useForm<TValues extends Record<string, unknown>>(
   opts: UseFormOptions<TValues>,
 ): UseFormResult<TValues> {
   const validateOn: ValidationMode = opts.validateOn ?? 'submit'
-  const initial = { ...opts.initialValues }
+  const initial = cloneSnapshot(opts.initialValues)
 
-  const values = ref<TValues>({ ...initial }) as Ref<TValues>
+  const values = ref<TValues>(cloneSnapshot(initial)) as Ref<TValues>
   const errors = ref<Record<string, string>>({}) as Ref<Record<string, string>>
   const touched = ref<Record<string, boolean>>({}) as Ref<Record<string, boolean>>
   const dirty = ref<Record<string, boolean>>({}) as Ref<Record<string, boolean>>
@@ -195,12 +155,15 @@ export function useForm<TValues extends Record<string, unknown>>(
   const isValid = ref<boolean>(true)
   const isDirty = ref<boolean>(false)
 
+  function recomputeIsDirty(nextDirty: Record<string, boolean>): void {
+    isDirty.value = Object.values(nextDirty).some(Boolean)
+  }
+
   function firstMessage(result: ReturnType<FormValidator['validate']>): string {
     if (result.valid) return ''
     if (Array.isArray(result.errors)) {
       return result.errors[0]?.message ?? 'Invalid'
     }
-    // Object-validator shape (per-field map) — surface the first message we find.
     for (const list of Object.values(result.errors)) {
       if (list.length > 0) return list[0]?.message ?? 'Invalid'
     }
@@ -218,7 +181,8 @@ export function useForm<TValues extends Record<string, unknown>>(
       return false
     }
     if (errors.value[name as string]) {
-      const { [name as string]: _, ...rest } = errors.value
+      const rest = { ...errors.value }
+      delete rest[name as string]
       errors.value = rest
     }
     isValid.value = Object.keys(errors.value).length === 0
@@ -227,14 +191,14 @@ export function useForm<TValues extends Record<string, unknown>>(
 
   function setFieldValue<K extends keyof TValues>(name: K, value: TValues[K]): void {
     values.value = { ...values.value, [name]: value }
-    dirty.value = { ...dirty.value, [name as string]: value !== initial[name] }
-    isDirty.value = true
+    const nextDirty = { ...dirty.value, [name as string]: !deepEqual(value, initial[name]) }
+    dirty.value = nextDirty
+    recomputeIsDirty(nextDirty)
     if (validateOn === 'change') validateField(name)
   }
 
   function setFieldTouched(name: keyof TValues, isTouched: boolean = true): void {
     touched.value = { ...touched.value, [name as string]: isTouched }
-    if (isTouched) isDirty.value = true
   }
 
   function field<K extends keyof TValues>(name: K): FormFieldAccessor<TValues[K]> {
@@ -259,12 +223,12 @@ export function useForm<TValues extends Record<string, unknown>>(
           name: key,
           value: values.value[name],
           onInput: (eventOrValue: unknown) => {
-            // Accept a raw value OR a DOM-event-like `{ target: { value } }`.
-            const next = (eventOrValue
-              && typeof eventOrValue === 'object'
-              && 'target' in eventOrValue)
-              ? (eventOrValue as { target: { value: unknown } }).target.value
-              : eventOrValue
+            let next: unknown = eventOrValue
+            if (eventOrValue && typeof eventOrValue === 'object' && 'target' in eventOrValue) {
+              const target = (eventOrValue as { target: { type?: string, checked?: boolean, value: unknown } | null }).target
+              if (target)
+                next = target.type === 'checkbox' ? Boolean(target.checked) : target.value
+            }
             setFieldValue(name, next as TValues[K])
           },
           onBlur,
@@ -291,9 +255,6 @@ export function useForm<TValues extends Record<string, unknown>>(
   function setErrors(errorMap: Partial<Record<keyof TValues | 'form', string | string[]>>): void {
     const next = { ...errors.value }
     let changed = false
-    // Explicit entry type: a generic-keyed `Partial<Record>` loses the precise
-    // value type through `Object.entries`, so annotate it for `Array.isArray`
-    // to narrow `string[]` → first message.
     const list = Object.entries(errorMap) as Array<[string, string | string[] | undefined]>
     for (const [key, msg] of list) {
       if (msg == null) continue
@@ -312,12 +273,19 @@ export function useForm<TValues extends Record<string, unknown>>(
       isValid.value = true
       return
     }
-    const { [name as string]: _, ...rest } = errors.value
+    const rest = { ...errors.value }
+    delete rest[name as string]
     errors.value = rest
     isValid.value = Object.keys(errors.value).length === 0
   }
 
   async function handleSubmit(): Promise<void> {
+    if (isSubmitting.value)
+      return
+
+    if (errors.value.form)
+      clearErrors('form')
+
     // Mark every field touched so error messages show on first submit
     const allTouched: Record<string, boolean> = {}
     for (const k of Object.keys(values.value)) allTouched[k] = true
@@ -343,7 +311,7 @@ export function useForm<TValues extends Record<string, unknown>>(
   }
 
   function reset(): void {
-    values.value = { ...initial }
+    values.value = cloneSnapshot(initial)
     errors.value = {}
     touched.value = {}
     dirty.value = {}
@@ -361,7 +329,6 @@ export function useForm<TValues extends Record<string, unknown>>(
   }
 
   function firstErrorField(): keyof TValues | null {
-    // initialValues order is the field order; surface the first that errors.
     for (const k of Object.keys(initial) as Array<keyof TValues>) {
       if (errors.value[k as string]) return k
     }

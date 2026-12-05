@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 import type { SwipeDirection } from './useSwipe'
 
 export interface UsePointerSwipeOptions {
@@ -23,7 +23,7 @@ export interface UsePointerSwipeReturn {
  * Reactive pointer-based swipe detection.
  */
 export function usePointerSwipe(
-  target: MaybeRef<HTMLElement | null | undefined>,
+  target: ElementTarget<HTMLElement>,
   options: UsePointerSwipeOptions = {},
 ): UsePointerSwipeReturn {
   const { threshold = 50, onSwipe, onSwipeEnd } = options
@@ -38,64 +38,60 @@ export function usePointerSwipe(
   if (typeof window === 'undefined')
     return { isSwiping, direction, distanceX, distanceY, posStart, posEnd }
 
-  const el = unref(target) as HTMLElement | null
-  if (!el)
-    return { isSwiping, direction, distanceX, distanceY, posStart, posEnd }
-
-  const onPointerDown = (e: PointerEvent): void => {
-    isSwiping.value = true
-    direction.value = 'none'
-    posStart.value = { x: e.clientX, y: e.clientY }
-    posEnd.value = { x: e.clientX, y: e.clientY }
-    distanceX.value = 0
-    distanceY.value = 0
-    el.setPointerCapture(e.pointerId)
-  }
-
-  const onPointerMove = (e: PointerEvent): void => {
-    if (!isSwiping.value) return
-    posEnd.value = { x: e.clientX, y: e.clientY }
-    distanceX.value = posEnd.value.x - posStart.value.x
-    distanceY.value = posEnd.value.y - posStart.value.y
-
-    const absX = Math.abs(distanceX.value)
-    const absY = Math.abs(distanceY.value)
-
-    if (absX > absY)
-      direction.value = distanceX.value > 0 ? 'right' : 'left'
-    else if (absY > absX)
-      direction.value = distanceY.value > 0 ? 'down' : 'up'
-  }
-
-  const onPointerUp = (e: PointerEvent): void => {
-    if (!isSwiping.value) return
-    isSwiping.value = false
-
-    const maxDist = Math.max(Math.abs(distanceX.value), Math.abs(distanceY.value))
-    if (maxDist >= threshold) {
-      onSwipe?.(direction.value)
-      onSwipeEnd?.(e, direction.value)
-    }
-    else {
+  watchElementTarget(target, (el) => {
+    const onPointerDown = (e: PointerEvent): void => {
+      isSwiping.value = true
       direction.value = 'none'
-      onSwipeEnd?.(e, 'none')
+      posStart.value = { x: e.clientX, y: e.clientY }
+      posEnd.value = { x: e.clientX, y: e.clientY }
+      distanceX.value = 0
+      distanceY.value = 0
+      el.setPointerCapture?.(e.pointerId)
     }
-  }
 
-  el.addEventListener('pointerdown', onPointerDown)
-  el.addEventListener('pointermove', onPointerMove)
-  el.addEventListener('pointerup', onPointerUp)
+    const onPointerMove = (e: PointerEvent): void => {
+      if (!isSwiping.value)
+        return
+      posEnd.value = { x: e.clientX, y: e.clientY }
+      distanceX.value = posEnd.value.x - posStart.value.x
+      distanceY.value = posEnd.value.y - posStart.value.y
 
-  try {
-    onUnmounted(() => {
+      const absX = Math.abs(distanceX.value)
+      const absY = Math.abs(distanceY.value)
+
+      if (absX > absY)
+        direction.value = distanceX.value > 0 ? 'right' : 'left'
+      else if (absY > absX)
+        direction.value = distanceY.value > 0 ? 'down' : 'up'
+    }
+
+    const onPointerUp = (e: PointerEvent): void => {
+      if (!isSwiping.value)
+        return
+      isSwiping.value = false
+
+      const maxDist = Math.max(Math.abs(distanceX.value), Math.abs(distanceY.value))
+      if (maxDist >= threshold) {
+        onSwipe?.(direction.value)
+        onSwipeEnd?.(e, direction.value)
+      }
+      else {
+        direction.value = 'none'
+        onSwipeEnd?.(e, 'none')
+      }
+    }
+
+    el.addEventListener('pointerdown', onPointerDown)
+    el.addEventListener('pointermove', onPointerMove)
+    el.addEventListener('pointerup', onPointerUp)
+
+    return () => {
       el.removeEventListener('pointerdown', onPointerDown)
       el.removeEventListener('pointermove', onPointerMove)
       el.removeEventListener('pointerup', onPointerUp)
-    })
-  }
-  catch {
-    // Not in a component context
-  }
+      isSwiping.value = false
+    }
+  })
 
   return { isSwiping, direction, distanceX, distanceY, posStart, posEnd }
 }

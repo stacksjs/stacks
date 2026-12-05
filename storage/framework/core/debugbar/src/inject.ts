@@ -7,10 +7,20 @@
  * in its body.
  */
 
-import { brotliCompressSync, brotliDecompressSync, deflateSync, gunzipSync, gzipSync, inflateSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { brotliCompress, brotliDecompress, deflate, gunzip, gzip, inflate } from 'node:zlib'
+
+const gunzipAsync = promisify(gunzip)
+const gzipAsync = promisify(gzip)
+const brotliDecompressAsync = promisify(brotliDecompress)
+const brotliCompressAsync = promisify(brotliCompress)
+const inflateAsync = promisify(inflate)
+const deflateAsync = promisify(deflate)
 
 export const DEBUGBAR_ID_HEADER = 'X-Debugbar-Id'
 export const DEBUGBAR_ASSET_PATH = '/__debugbar/assets/debugbar.js'
+/** Maximum compressed or decompressed HTML size buffered for debugbar injection (5 MiB). */
+export const MAX_COMPRESSED_HTML_BYTES: number = 5 * 1024 * 1024
 
 export interface InjectOptions {
   id: string
@@ -96,10 +106,6 @@ function isCompressedHtmlDocument(response: Response): boolean {
 /**
  * The response with the bar's script appended to its `<body>`, or undefined
  * when it is not a document the script belongs in.
- *
- * Streamed through `HTMLRewriter`, so the page is not buffered, and an HTML
- * response with no `<body>` (a partial some handler returned as `text/html`)
- * passes through untouched.
  */
 export function injectDebugbar(response: Response, options: InjectOptions): Response | undefined {
   if (!isInjectableDocument(response))
@@ -121,8 +127,8 @@ export function injectDebugbar(response: Response, options: InjectOptions): Resp
 
 /**
  * Inject the debugbar into either an uncompressed HTML document (synchronously)
- * or a `gzip`/`br`/`deflate`-compressed HTML document (decompressing, injecting,
- * and recompressing with the same `Content-Encoding`).
+ * or a `gzip`/`br`/`deflate`-compressed HTML document using async zlib, capped
+ * at `MAX_COMPRESSED_HTML_BYTES` (5 MiB) to avoid memory spikes / zip bombs.
  */
 export function injectDebugbarResponse(response: Response, options: InjectOptions): Response | Promise<Response> | undefined {
   const sync = injectDebugbar(response, options)
@@ -131,28 +137,40 @@ export function injectDebugbarResponse(response: Response, options: InjectOption
   if (!isCompressedHtmlDocument(response))
     return undefined
 
+  // Skip buffering when Content-Length already exceeds our 5 MiB cap.
+  const declaredLen = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_COMPRESSED_HTML_BYTES)
+    return undefined
+
   const encoding = supportedEncoding(response)!
   const nonce = options.nonce ?? extractCspScriptNonce(response.headers)
   const script = debugbarScriptTag(nonce ? { ...options, nonce } : options)
 
   return (async () => {
     const rawBytes = new Uint8Array(await response.arrayBuffer())
+    const passthrough = (): Response => new Response(rawBytes, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: new Headers(response.headers),
+    })
+
+    if (rawBytes.byteLength > MAX_COMPRESSED_HTML_BYTES)
+      return passthrough()
+
     let htmlText: string
     try {
       const decoded = encoding === 'gzip'
-        ? gunzipSync(rawBytes)
+        ? await gunzipAsync(rawBytes, { maxOutputLength: MAX_COMPRESSED_HTML_BYTES })
         : encoding === 'br'
-          ? brotliDecompressSync(rawBytes)
-          : inflateSync(rawBytes)
+          ? await brotliDecompressAsync(rawBytes, { maxOutputLength: MAX_COMPRESSED_HTML_BYTES })
+          : await inflateAsync(rawBytes, { maxOutputLength: MAX_COMPRESSED_HTML_BYTES })
+      if (decoded.byteLength > MAX_COMPRESSED_HTML_BYTES)
+        return passthrough()
       htmlText = new TextDecoder().decode(decoded)
     }
     catch {
-      // Corrupt or mismatched payload: return original bytes untouched.
-      return new Response(rawBytes, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: new Headers(response.headers),
-      })
+      // Corrupt, oversized, or mismatched payload: return original bytes untouched.
+      return passthrough()
     }
 
     const closingBody = /<\/body>/i
@@ -161,10 +179,10 @@ export function injectDebugbarResponse(response: Response, options: InjectOption
       : htmlText
     const updatedBytes = new TextEncoder().encode(updatedHtml)
     const recompressed = encoding === 'gzip'
-      ? gzipSync(updatedBytes)
+      ? await gzipAsync(updatedBytes)
       : encoding === 'br'
-        ? brotliCompressSync(updatedBytes)
-        : deflateSync(updatedBytes)
+        ? await brotliCompressAsync(updatedBytes)
+        : await deflateAsync(updatedBytes)
 
     const headers = new Headers(response.headers)
     headers.delete('content-length')
@@ -179,11 +197,6 @@ export function injectDebugbarResponse(response: Response, options: InjectOption
 /**
  * `response` carrying the record id, as `X-Debugbar-Id` and as a
  * `Server-Timing` entry.
- *
- * The second is for requests a page makes before the bar's script has run:
- * the bar cannot have been watching them, but the browser keeps each
- * response's `Server-Timing` on its resource timing entry, where the bar
- * finds the id afterwards.
  */
 export function withRecordId(response: Response, id: string): Response {
   const stamped = withHeader(response, DEBUGBAR_ID_HEADER, id)

@@ -1,48 +1,45 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 /**
  * Reactive state of whether focus is contained within the target element.
  *
- * @param target - The target element or a ref to one
+ * @param target - The target element (raw element, Ref, or getter)
  * @returns focused - true when focus is within the element or its descendants
  */
-export function useFocusWithin(target: MaybeRef<HTMLElement | null | undefined>): { focused: Ref<boolean> } {
+export function useFocusWithin(target: ElementTarget<HTMLElement>): { focused: Ref<boolean> } {
   const focused = ref(false)
 
-  let cleanup = (): void => {}
+  watchElementTarget(
+    target,
+    (el) => {
+      const onFocusIn = (): void => { focused.value = true }
+      const onFocusOut = (e: FocusEvent): void => {
+        // Only set false if the new focus target is outside the element
+        if (!el.contains(e.relatedTarget as Node))
+          focused.value = false
+      }
 
-  function setup(el: HTMLElement | null | undefined): void {
-    cleanup()
-    if (!el) return
+      el.addEventListener('focusin', onFocusIn, { passive: true })
+      el.addEventListener('focusout', onFocusOut)
 
-    const onFocusIn = (): void => { focused.value = true }
-    const onFocusOut = (e: FocusEvent): void => {
-      // Only set false if the new focus target is outside the element
-      if (!el.contains(e.relatedTarget as Node))
+      if (typeof document !== 'undefined' && document.activeElement && el.contains(document.activeElement))
+        focused.value = true
+
+      return () => {
+        el.removeEventListener('focusin', onFocusIn)
+        el.removeEventListener('focusout', onFocusOut as EventListener)
         focused.value = false
-    }
-
-    el.addEventListener('focusin', onFocusIn, { passive: true })
-    el.addEventListener('focusout', onFocusOut)
-
-    cleanup = () => {
-      el.removeEventListener('focusin', onFocusIn)
-      el.removeEventListener('focusout', onFocusOut as EventListener)
-      cleanup = () => {}
-    }
-  }
-
-  setup(unref(target) as HTMLElement | null | undefined)
-
-  try {
-    onUnmounted(() => cleanup())
-  }
-  catch {
-    // Not in a component context
-  }
+      }
+    },
+    {
+      onNull: () => {
+        focused.value = false
+      },
+    },
+  )
 
   return { focused }
 }

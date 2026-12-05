@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref, watch } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref, watch } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { resolveElementTarget, watchElementTarget } from './_dom-target'
 
 export interface UseFocusOptions {
   /** Focus the element on creation. Default: false */
@@ -11,62 +11,97 @@ export interface UseFocusOptions {
 export interface UseFocusReturn {
   /** Whether the element is focused */
   focused: Ref<boolean>
+  /** Programmatically focus the target element */
+  focus: () => void
+  /** Programmatically blur the target element */
+  blur: () => void
 }
 
 /**
  * Reactive element focus state.
- * Setting `focused.value = true` will focus the element, and vice versa.
+ * Setting `focused.value = true` (or calling `focus()`) focuses the element,
+ * and setting `focused.value = false` (or calling `blur()`) blurs it.
  */
-export function useFocus(target: MaybeRef<HTMLElement | null | undefined>, options: UseFocusOptions = {}): UseFocusReturn {
+export function useFocus(
+  target: ElementTarget<HTMLElement>,
+  options: UseFocusOptions = {},
+): UseFocusReturn {
   const { initialValue = false } = options
   const focused = ref(initialValue)
+  let syncingFromEvent = false
 
-  let cleanup = (): void => {}
+  watchElementTarget(
+    target,
+    (el) => {
+      const onFocus = (): void => {
+        syncingFromEvent = true
+        focused.value = true
+        syncingFromEvent = false
+      }
+      const onBlur = (): void => {
+        syncingFromEvent = true
+        focused.value = false
+        syncingFromEvent = false
+      }
 
-  function setup(el: HTMLElement | null | undefined): void {
-    cleanup()
-    if (!el) return
+      el.addEventListener('focus', onFocus, { passive: true })
+      el.addEventListener('blur', onBlur, { passive: true })
 
-    const onFocus = (): void => { focused.value = true }
-    const onBlur = (): void => { focused.value = false }
+      // Check if already focused (SSR-guarded)
+      if (typeof document !== 'undefined' && document.activeElement === el) {
+        syncingFromEvent = true
+        focused.value = true
+        syncingFromEvent = false
+      }
 
-    el.addEventListener('focus', onFocus, { passive: true })
-    el.addEventListener('blur', onBlur, { passive: true })
+      // Apply initial focus or pending focused state when element mounts
+      if (initialValue || focused.value)
+        el.focus()
 
-    cleanup = () => {
-      el.removeEventListener('focus', onFocus)
-      el.removeEventListener('blur', onBlur)
-      cleanup = () => {}
-    }
-
-    // Check if already focused
-    if (document.activeElement === el)
-      focused.value = true
-
-    // Apply initial focus
-    if (initialValue)
-      el.focus()
-  }
-
-  const el = unref(target) as HTMLElement | null | undefined
-  setup(el)
+      return () => {
+        el.removeEventListener('focus', onFocus)
+        el.removeEventListener('blur', onBlur)
+      }
+    },
+    {
+      onNull: () => {
+        syncingFromEvent = true
+        focused.value = false
+        syncingFromEvent = false
+      },
+    },
+  )
 
   // Watch focused to programmatically focus/blur
   watch(focused, (val) => {
-    const element = unref(target) as HTMLElement | null | undefined
-    if (!element) return
+    if (syncingFromEvent)
+      return
+    const element = resolveElementTarget(target)
+    if (!element)
+      return
     if (val)
       element.focus()
     else
       element.blur()
-  })
+  }, { flush: 'sync' })
 
-  try {
-    onUnmounted(() => cleanup())
-  }
-  catch {
-    // Not in a component context
+  function focus(): void {
+    if (focused.value) {
+      resolveElementTarget(target)?.focus()
+    }
+    else {
+      focused.value = true
+    }
   }
 
-  return { focused }
+  function blur(): void {
+    if (!focused.value) {
+      resolveElementTarget(target)?.blur()
+    }
+    else {
+      focused.value = false
+    }
+  }
+
+  return { focused, focus, blur }
 }

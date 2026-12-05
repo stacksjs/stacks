@@ -1,3 +1,4 @@
+import { onUnmounted } from '@stacksjs/stx'
 import type { MaybeRef } from './_shared'
 import { defaultWindow, unref } from './_shared'
 
@@ -14,7 +15,8 @@ export interface OnKeyStrokeOptions {
   target?: MaybeRef<EventTarget | null>
 }
 
-type KeyFilter = string | string[] | ((_event: KeyboardEvent) => boolean)
+// eslint-disable-next-line no-unused-vars
+type KeyFilter = string | string[] | ((event: KeyboardEvent) => boolean)
 
 /**
  * Listen for specific key strokes.
@@ -64,6 +66,13 @@ export function onKeyStroke(
 
   const cleanup = (): void => {
     eventTarget.removeEventListener(eventName, listener)
+  }
+
+  try {
+    onUnmounted(cleanup)
+  }
+  catch {
+    // Not in a component context
   }
 
   return cleanup

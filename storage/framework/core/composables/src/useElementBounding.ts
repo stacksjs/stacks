@@ -1,6 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import { type MaybeRef, unref, noop } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { resolveElementTarget, watchElementTarget } from './_dom-target'
 
 export interface UseElementBoundingReturn {
   x: Ref<number>
@@ -18,11 +19,11 @@ export interface UseElementBoundingReturn {
  * Reactive element bounding rect.
  * Tracks the element's position and size, updating on resize, scroll, and mutations.
  *
- * @param target - The element to observe (or a Ref to one)
+ * @param target - The element to observe (raw element, Ref, or getter)
  * @returns Reactive bounding rect properties and update function
  */
 export function useElementBounding(
-  target: MaybeRef<HTMLElement | null>,
+  target: ElementTarget<HTMLElement>,
 ): UseElementBoundingReturn {
   const x = ref(0)
   const y = ref(0)
@@ -33,12 +34,10 @@ export function useElementBounding(
   const width = ref(0)
   const height = ref(0)
 
-  const cleanups: Array<() => void> = []
-  let cleanup = noop
-
   const update = (): void => {
-    const el = unref(target)
-    if (!el) return
+    const el = resolveElementTarget(target)
+    if (!el)
+      return
 
     const rect = el.getBoundingClientRect()
     x.value = rect.x
@@ -52,33 +51,26 @@ export function useElementBounding(
   }
 
   if (typeof window !== 'undefined') {
-    // Initial update
-    update()
+    watchElementTarget(target, (el) => {
+      const cleanups: Array<() => void> = []
 
-    // Listen for resize events
-    const onResize = (): void => update()
-    window.addEventListener('resize', onResize, { passive: true })
-    cleanups.push(() => window.removeEventListener('resize', onResize))
+      update()
 
-    // Listen for scroll events
-    const onScroll = (): void => update()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    cleanups.push(() => window.removeEventListener('scroll', onScroll))
+      const onResize = (): void => update()
+      window.addEventListener('resize', onResize, { passive: true })
+      cleanups.push(() => window.removeEventListener('resize', onResize))
 
-    // Use ResizeObserver if available
-    if ('ResizeObserver' in window) {
-      const el = unref(target)
-      if (el) {
+      const onScroll = (): void => update()
+      window.addEventListener('scroll', onScroll, { passive: true })
+      cleanups.push(() => window.removeEventListener('scroll', onScroll))
+
+      if ('ResizeObserver' in window && typeof window.ResizeObserver === 'function') {
         const resizeObserver = new ResizeObserver(update)
         resizeObserver.observe(el)
         cleanups.push(() => resizeObserver.disconnect())
       }
-    }
 
-    // Use MutationObserver if available
-    if ('MutationObserver' in window) {
-      const el = unref(target)
-      if (el) {
+      if ('MutationObserver' in window && typeof window.MutationObserver === 'function') {
         const mutationObserver = new MutationObserver(update)
         mutationObserver.observe(el, {
           childList: true,
@@ -87,20 +79,12 @@ export function useElementBounding(
         })
         cleanups.push(() => mutationObserver.disconnect())
       }
-    }
 
-    cleanup = () => {
-      for (const fn of cleanups) fn()
-      cleanups.length = 0
-      cleanup = noop
-    }
-  }
-
-  try {
-    onUnmounted(() => cleanup())
-  }
-  catch {
-    // Not in a component context
+      return () => {
+        for (const fn of cleanups)
+          fn()
+      }
+    })
   }
 
   return { x, y, top, right, bottom, left, width, height, update }

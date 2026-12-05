@@ -11,7 +11,7 @@ import type { DebugbarConfig } from '@stacksjs/types'
 import type { ResponseSnapshot } from './collectors'
 import type { EnvironmentInputs } from './state'
 import type { DebugbarStore } from './storage'
-import type { DebugbarEntryStatus, DebugbarProcess, DebugbarRecord, DebugbarRequestKind, DebugbarSummary, QueriesSection, ResolvedDebugbarConfig, RouteSection, ViewSection } from './types'
+import type { DebugbarEntryStatus, DebugbarProcess, DebugbarRecord, DebugbarRequestKind, DebugbarSecurityOptions, DebugbarSummary, QueriesSection, ResolvedDebugbarConfig, RouteSection, ViewSection } from './types'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,7 +37,7 @@ export interface DebugbarRuntime {
 
 export interface BootOptions extends EnvironmentInputs {
   /** Use this instead of `config.debugbar`. */
-  config?: DebugbarConfig
+  config?: DebugbarConfig & DebugbarSecurityOptions
   /** The project root, for telling application frames from framework ones. */
   root?: string
 }
@@ -215,31 +215,46 @@ export function finishCollection(active: DebugbarRuntime, collection: Collection
 
 let token: string | undefined
 
+const bootTokens = new WeakMap<DebugbarRuntime, string>()
+
 /**
- * The secret a page must echo to use "Sign in as".
+ * The secret a page must echo to use state-changing debugbar endpoints.
  *
- * Kept in the storage directory so it survives the dev server restarting
- * under a page that is still open, and readable only by the user who runs it.
+ * Rotated per server boot by default (`rotateOnBoot: true`) so a stolen token
+ * from a prior session expires on restart; set `rotateOnBoot: false` to reuse
+ * the persisted `.token` across restarts. Always written with mode `0o600`.
  */
 export function debugbarToken(active: DebugbarRuntime): string {
-  if (token)
-    return token
+  const existing = bootTokens.get(active)
+  if (existing)
+    return existing
+
   const file = join(active.config.storage.path, '.token')
+  const shouldRotate = active.config.rotateOnBoot !== false
+
   try {
-    if (existsSync(file)) {
+    if (!shouldRotate && existsSync(file)) {
       const stored = readFileSync(file, 'utf8').trim()
-      if (/^[a-f0-9]{48}$/.test(stored))
-        return token = stored
+      if (/^[a-f0-9]{48}$/.test(stored)) {
+        bootTokens.set(active, stored)
+        token = stored
+        return stored
+      }
     }
     const fresh = randomBytes(24).toString('hex')
     ensureStorageDirectory(active.config.storage.path)
     writeFileSync(file, fresh, { mode: 0o600 })
     chmodSync(file, 0o600)
-    return token = fresh
+    bootTokens.set(active, fresh)
+    token = fresh
+    return fresh
   }
   catch {
     // No writable storage: a token for this process only.
-    return token = randomBytes(24).toString('hex')
+    const fresh = randomBytes(24).toString('hex')
+    bootTokens.set(active, fresh)
+    token = fresh
+    return fresh
   }
 }
 

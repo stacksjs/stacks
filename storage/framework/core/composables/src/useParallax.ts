@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseParallaxReturn {
   /** Horizontal tilt from -0.5 to 0.5 */
@@ -21,7 +21,7 @@ export interface UseParallaxOptions {
  * Reactive parallax effect based on mouse position or device orientation.
  */
 export function useParallax(
-  target: MaybeRef<HTMLElement | null | undefined>,
+  target: ElementTarget<HTMLElement>,
   options: UseParallaxOptions = {},
 ): UseParallaxReturn {
   const tilt = ref(0)
@@ -31,43 +31,35 @@ export function useParallax(
   if (typeof window === 'undefined')
     return { tilt, roll, source }
 
-  const mouseHandler = (e: MouseEvent): void => {
-    const el = unref(target) as HTMLElement | null
-    if (!el) return
+  watchElementTarget(target, (el) => {
+    const mouseHandler = (e: MouseEvent): void => {
+      const rect = el.getBoundingClientRect()
+      const centerX = rect.left + rect.width / 2
+      const centerY = rect.top + rect.height / 2
 
-    const rect = el.getBoundingClientRect()
-    const centerX = rect.left + rect.width / 2
-    const centerY = rect.top + rect.height / 2
-
-    tilt.value = (e.clientX - centerX) / (rect.width / 2) * 0.5
-    roll.value = (e.clientY - centerY) / (rect.height / 2) * 0.5
-    source.value = 'mouse'
-  }
-
-  window.addEventListener('mousemove', mouseHandler, { passive: true })
-
-  // Device orientation fallback
-  const orientationHandler = (e: DeviceOrientationEvent): void => {
-    if (e.gamma !== null && e.beta !== null) {
-      const tiltVal = e.gamma / 90 // -1 to 1
-      const rollVal = (e.beta - 45) / 90 // adjust for holding
-      tilt.value = options.deviceOrientationTiltAdjust?.(tiltVal) ?? tiltVal * 0.5
-      roll.value = options.deviceOrientationRollAdjust?.(rollVal) ?? rollVal * 0.5
-      source.value = 'deviceOrientation'
+      tilt.value = rect.width > 0 ? ((e.clientX - centerX) / (rect.width / 2)) * 0.5 : 0
+      roll.value = rect.height > 0 ? ((e.clientY - centerY) / (rect.height / 2)) * 0.5 : 0
+      source.value = 'mouse'
     }
-  }
 
-  window.addEventListener('deviceorientation', orientationHandler, { passive: true })
+    const orientationHandler = (e: DeviceOrientationEvent): void => {
+      if (e.gamma !== null && e.beta !== null) {
+        const tiltVal = e.gamma / 90
+        const rollVal = (e.beta - 45) / 90
+        tilt.value = options.deviceOrientationTiltAdjust?.(tiltVal) ?? tiltVal * 0.5
+        roll.value = options.deviceOrientationRollAdjust?.(rollVal) ?? rollVal * 0.5
+        source.value = 'deviceOrientation'
+      }
+    }
 
-  try {
-    onUnmounted(() => {
+    window.addEventListener('mousemove', mouseHandler, { passive: true })
+    window.addEventListener('deviceorientation', orientationHandler, { passive: true })
+
+    return () => {
       window.removeEventListener('mousemove', mouseHandler)
       window.removeEventListener('deviceorientation', orientationHandler)
-    })
-  }
-  catch {
-    // Not in a component context
-  }
+    }
+  })
 
   return { tilt, roll, source }
 }

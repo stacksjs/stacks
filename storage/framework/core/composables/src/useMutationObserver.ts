@@ -1,6 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import { type MaybeRef, unref, noop } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseMutationObserverReturn {
   isSupported: Ref<boolean>
@@ -11,48 +12,29 @@ export interface UseMutationObserverReturn {
  * Reactive MutationObserver.
  * Observes the target element and calls the callback when mutations occur.
  *
- * @param target - The element to observe (or a Ref to one)
+ * @param target - The element to observe (raw element, Ref, or getter)
  * @param callback - MutationCallback
  * @param options - MutationObserverInit options
  * @returns isSupported ref and stop function
  */
 export function useMutationObserver(
-  target: MaybeRef<HTMLElement | null>,
+  target: ElementTarget<HTMLElement>,
   callback: MutationCallback,
   options?: MutationObserverInit,
 ): UseMutationObserverReturn {
   const isSupported = ref(typeof window !== 'undefined' && 'MutationObserver' in window)
-  let cleanup = noop
 
-  const observe = (): void => {
-    cleanup()
-
-    if (!isSupported.value) return
-
-    const el = unref(target)
-    if (!el) return
+  const stop = watchElementTarget(target, (el) => {
+    if (!isSupported.value)
+      return
 
     const observer = new MutationObserver(callback)
     observer.observe(el, options ?? { childList: true, subtree: true })
 
-    cleanup = () => {
+    return () => {
       observer.disconnect()
-      cleanup = noop
     }
-  }
-
-  observe()
-
-  const stop = (): void => {
-    cleanup()
-  }
-
-  try {
-    onUnmounted(stop)
-  }
-  catch {
-    // Not in a component context
-  }
+  })
 
   return { isSupported, stop }
 }

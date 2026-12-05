@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseAnimateReturn {
   isSupported: Ref<boolean>
@@ -20,7 +20,7 @@ export interface UseAnimateReturn {
  * Reactive Web Animations API.
  */
 export function useAnimate(
-  target: MaybeRef<HTMLElement | null | undefined>,
+  target: ElementTarget<HTMLElement>,
   keyframes: Keyframe[] | PropertyIndexedKeyframes,
   options?: number | KeyframeAnimationOptions,
 ): UseAnimateReturn {
@@ -36,34 +36,49 @@ export function useAnimate(
       playState.value = animate.value.playState
       currentTime.value = animate.value.currentTime as number | null
     }
+    else {
+      pending.value = false
+      playState.value = 'idle'
+      currentTime.value = null
+    }
   }
 
-  function init(): void {
-    const el = unref(target) as HTMLElement | null
-    if (!el || !isSupported.value) return
+  watchElementTarget(
+    target,
+    (el) => {
+      if (!isSupported.value || typeof el.animate !== 'function')
+        return
 
-    animate.value = el.animate(keyframes, options)
-    animate.value.addEventListener('finish', syncState)
-    animate.value.addEventListener('cancel', syncState)
-    syncState()
-  }
+      const anim = el.animate(keyframes, options)
+      animate.value = anim
+      anim.addEventListener?.('finish', syncState)
+      anim.addEventListener?.('cancel', syncState)
+      syncState()
+
+      return () => {
+        anim.removeEventListener?.('finish', syncState)
+        anim.removeEventListener?.('cancel', syncState)
+        anim.cancel?.()
+        const current = animate.value as (Animation & { __v_raw?: Animation }) | undefined
+        if (current === anim || current?.__v_raw === anim) {
+          animate.value = undefined
+          syncState()
+        }
+      }
+    },
+    {
+      onNull: () => {
+        animate.value = undefined
+        syncState()
+      },
+    },
+  )
 
   function play(): void { animate.value?.play(); syncState() }
   function pause(): void { animate.value?.pause(); syncState() }
   function reverse(): void { animate.value?.reverse(); syncState() }
   function finish(): void { animate.value?.finish(); syncState() }
   function cancel(): void { animate.value?.cancel(); syncState() }
-
-  init()
-
-  try {
-    onUnmounted(() => {
-      animate.value?.cancel()
-    })
-  }
-  catch {
-    // Not in a component context
-  }
 
   return { isSupported, animate, play, pause, reverse, finish, cancel, pending, playState, currentTime }
 }

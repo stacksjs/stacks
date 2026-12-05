@@ -1,5 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
-import { ref } from '@stacksjs/stx'
+import { onUnmounted, ref } from '@stacksjs/stx'
 
 export interface UseAsyncStateOptions<T> {
   immediate?: boolean
@@ -41,7 +41,29 @@ export function useAsyncState<T>(
   const isLoading = ref<boolean>(false)
   const error = ref<unknown>(undefined)
 
+  let generation = 0
+  let disposed = false
+  let delayTimer: ReturnType<typeof setTimeout> | null = null
+  let resolvePendingDelay: (() => void) | null = null
+
+  function clearPendingDelay(): void {
+    if (delayTimer !== null) {
+      clearTimeout(delayTimer)
+      delayTimer = null
+    }
+    if (resolvePendingDelay !== null) {
+      const resolve = resolvePendingDelay
+      resolvePendingDelay = null
+      resolve()
+    }
+  }
+
   async function execute(executeDelay?: number): Promise<T> {
+    if (disposed)
+      return state.value
+
+    clearPendingDelay()
+    const currentGen = ++generation
     const delayMs = executeDelay ?? delay
 
     if (resetOnExecute) {
@@ -53,16 +75,29 @@ export function useAsyncState<T>(
     isLoading.value = true
 
     if (delayMs > 0) {
-      await new Promise<void>(resolve => setTimeout(resolve, delayMs))
+      await new Promise<void>((resolve) => {
+        resolvePendingDelay = resolve
+        delayTimer = setTimeout(() => {
+          delayTimer = null
+          resolvePendingDelay = null
+          resolve()
+        }, delayMs)
+      })
+      if (disposed || currentGen !== generation)
+        return state.value
     }
 
     try {
       const result = typeof promise === 'function' ? await promise() : await promise
+      if (disposed || currentGen !== generation)
+        return state.value
       state.value = result
       isReady.value = true
       return result
     }
     catch (e) {
+      if (disposed || currentGen !== generation)
+        return state.value
       error.value = e
       if (onError) {
         onError(e)
@@ -70,12 +105,25 @@ export function useAsyncState<T>(
       return state.value
     }
     finally {
-      isLoading.value = false
+      if (!disposed && currentGen === generation) {
+        isLoading.value = false
+      }
     }
   }
 
+  try {
+    onUnmounted(() => {
+      disposed = true
+      generation += 1
+      clearPendingDelay()
+    })
+  }
+  catch {
+    // Not in a component context
+  }
+
   if (immediate) {
-    execute()
+    void execute()
   }
 
   return { state, isReady, isLoading, error, execute }

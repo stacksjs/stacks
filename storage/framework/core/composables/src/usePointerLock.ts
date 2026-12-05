@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
 import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import type { ElementTarget } from './_dom-target'
+import { resolveElementTarget, watchElementTarget } from './_dom-target'
 
 export interface UsePointerLockReturn {
   isSupported: Ref<boolean>
@@ -15,7 +15,7 @@ export interface UsePointerLockReturn {
  * Reactive Pointer Lock API.
  */
 export function usePointerLock(
-  target?: MaybeRef<HTMLElement | null | undefined>,
+  target?: ElementTarget<HTMLElement>,
 ): UsePointerLockReturn {
   const isSupported = ref(typeof document !== 'undefined' && 'pointerLockElement' in document)
   const isLocked = ref(false)
@@ -39,17 +39,28 @@ export function usePointerLock(
     catch {
       // Not in a component context
     }
+
+    if (target !== undefined) {
+      watchElementTarget(target, (el) => {
+        return () => {
+          if (typeof document !== 'undefined' && document.pointerLockElement === el)
+            document.exitPointerLock()
+        }
+      })
+    }
   }
 
   async function lock(el?: HTMLElement): Promise<void> {
-    if (!isSupported.value) return
-    const targetEl = el ?? unref(target) as HTMLElement | null
+    if (!isSupported.value || typeof document === 'undefined')
+      return
+    const targetEl = el ?? resolveElementTarget(target)
     if (targetEl)
       await targetEl.requestPointerLock()
   }
 
   function unlock(): void {
-    if (!isSupported.value) return
+    if (!isSupported.value || typeof document === 'undefined')
+      return
     if (document.pointerLockElement)
       document.exitPointerLock()
   }

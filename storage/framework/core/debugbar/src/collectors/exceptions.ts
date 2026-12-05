@@ -2,7 +2,7 @@ import type { Collector } from '../collectors'
 import type { Collection } from '../context'
 import type { ExceptionEntry } from '../types'
 import { parseStack, sourceExcerpt } from '../frames'
-import { redact } from '../redact'
+import { redact, redactString } from '../redact'
 
 const recorded = new WeakMap<Collection, WeakSet<object>>()
 
@@ -19,7 +19,7 @@ export function recordException(collection: Collection, thrown: unknown, context
   seen.add(error)
   collection.push<ExceptionEntry>('exceptions', {
     name: error.name || 'Error',
-    message: String(error.message ?? '').slice(0, 4000),
+    message: redactString(String(error.message ?? '')).slice(0, 4000),
     at: collection.elapsed(),
     frames: parseStack(error.stack),
     context: context === undefined ? undefined : redact(context, { maxDepth: 4 }),

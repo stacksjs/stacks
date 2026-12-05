@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export type SwipeDirection = 'up' | 'down' | 'left' | 'right' | 'none'
 
@@ -29,7 +29,7 @@ export interface UseSwipeReturn {
  * Reactive swipe detection.
  */
 export function useSwipe(
-  target: MaybeRef<HTMLElement | Window | null | undefined>,
+  target?: ElementTarget<HTMLElement | Window>,
   options: UseSwipeOptions = {},
 ): UseSwipeReturn {
   const { threshold = 50, onSwipe, onSwipeStart, onSwipeEnd, passive = true } = options
@@ -39,76 +39,78 @@ export function useSwipe(
   const lengthX = ref(0)
   const lengthY = ref(0)
 
-  let startX = 0
-  let startY = 0
-
   if (typeof window === 'undefined')
     return { isSwiping, direction, lengthX, lengthY }
 
-  const el = (unref(target) ?? window) as EventTarget
+  const resolvedTarget: ElementTarget<HTMLElement | Window> = target === undefined ? window : target
 
-  const onTouchStart = (e: Event): void => {
-    const touch = (e as TouchEvent).touches[0]
-    if (!touch) return
-    startX = touch.clientX
-    startY = touch.clientY
-    isSwiping.value = true
-    direction.value = 'none'
-    lengthX.value = 0
-    lengthY.value = 0
-    onSwipeStart?.(e as TouchEvent)
-  }
+  watchElementTarget(resolvedTarget, (el) => {
+    let startX = 0
+    let startY = 0
 
-  const onTouchMove = (e: Event): void => {
-    if (!isSwiping.value) return
-    const touch = (e as TouchEvent).touches[0]
-    if (!touch) return
-    lengthX.value = touch.clientX - startX
-    lengthY.value = touch.clientY - startY
-
-    const absX = Math.abs(lengthX.value)
-    const absY = Math.abs(lengthY.value)
-
-    if (absX > absY)
-      direction.value = lengthX.value > 0 ? 'right' : 'left'
-    else if (absY > absX)
-      direction.value = lengthY.value > 0 ? 'down' : 'up'
-  }
-
-  const onTouchEnd = (e: Event): void => {
-    if (!isSwiping.value) return
-    isSwiping.value = false
-
-    const absX = Math.abs(lengthX.value)
-    const absY = Math.abs(lengthY.value)
-    const maxLength = Math.max(absX, absY)
-
-    if (maxLength >= threshold) {
-      onSwipe?.(direction.value)
-      onSwipeEnd?.(e as TouchEvent, direction.value)
-    }
-    else {
+    const onTouchStart = (e: Event): void => {
+      const touch = (e as TouchEvent).touches[0]
+      if (!touch)
+        return
+      startX = touch.clientX
+      startY = touch.clientY
+      isSwiping.value = true
       direction.value = 'none'
-      onSwipeEnd?.(e as TouchEvent, 'none')
+      lengthX.value = 0
+      lengthY.value = 0
+      onSwipeStart?.(e as TouchEvent)
     }
-  }
 
-  el.addEventListener('touchstart', onTouchStart, { passive })
-  el.addEventListener('touchmove', onTouchMove, { passive })
-  el.addEventListener('touchend', onTouchEnd, { passive })
-  el.addEventListener('touchcancel', onTouchEnd, { passive })
+    const onTouchMove = (e: Event): void => {
+      if (!isSwiping.value)
+        return
+      const touch = (e as TouchEvent).touches[0]
+      if (!touch)
+        return
+      lengthX.value = touch.clientX - startX
+      lengthY.value = touch.clientY - startY
 
-  try {
-    onUnmounted(() => {
+      const absX = Math.abs(lengthX.value)
+      const absY = Math.abs(lengthY.value)
+
+      if (absX > absY)
+        direction.value = lengthX.value > 0 ? 'right' : 'left'
+      else if (absY > absX)
+        direction.value = lengthY.value > 0 ? 'down' : 'up'
+    }
+
+    const onTouchEnd = (e: Event): void => {
+      if (!isSwiping.value)
+        return
+      isSwiping.value = false
+
+      const absX = Math.abs(lengthX.value)
+      const absY = Math.abs(lengthY.value)
+      const maxLength = Math.max(absX, absY)
+
+      if (maxLength >= threshold) {
+        onSwipe?.(direction.value)
+        onSwipeEnd?.(e as TouchEvent, direction.value)
+      }
+      else {
+        direction.value = 'none'
+        onSwipeEnd?.(e as TouchEvent, 'none')
+      }
+    }
+
+    el.addEventListener('touchstart', onTouchStart, { passive })
+    el.addEventListener('touchmove', onTouchMove, { passive })
+    el.addEventListener('touchend', onTouchEnd, { passive })
+    el.addEventListener('touchcancel', onTouchEnd, { passive })
+
+    return () => {
       el.removeEventListener('touchstart', onTouchStart)
       el.removeEventListener('touchmove', onTouchMove)
       el.removeEventListener('touchend', onTouchEnd)
       el.removeEventListener('touchcancel', onTouchEnd)
-    })
-  }
-  catch {
-    // Not in a component context
-  }
+      isSwiping.value = false
+    }
+  })
 
   return { isSwiping, direction, lengthX, lengthY }
 }

@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseScrollOptions {
   /**
@@ -43,11 +43,11 @@ export interface UseScrollReturn {
  * Reactive scroll position tracking.
  * Tracks scroll position, scrolling state, arrived edges, and scroll directions.
  *
- * @param target - Scroll target element or window
+ * @param target - Scroll target element, window, document, ref, or getter
  * @param options - Configuration options
  */
 export function useScroll(
-  target?: MaybeRef<HTMLElement | Window | Document | null>,
+  target?: ElementTarget<HTMLElement | Window | Document>,
   options?: UseScrollOptions,
 ): UseScrollReturn {
   const { throttle = 0, offset = {} } = options ?? {}
@@ -68,20 +68,21 @@ export function useScroll(
   const dirLeft = ref(false)
   const dirRight = ref(false)
 
-  let scrollingTimer: ReturnType<typeof setTimeout> | undefined
-  let lastX = 0
-  let lastY = 0
-  let throttleTimer: ReturnType<typeof setTimeout> | undefined
-  let isThrottled = false
-
-  function getScrollPosition(el: HTMLElement | Window | Document): { scrollLeft: number, scrollTop: number, scrollHeight: number, scrollWidth: number, clientHeight: number, clientWidth: number } {
+  function getScrollPosition(el: HTMLElement | Window | Document): {
+    scrollLeft: number
+    scrollTop: number
+    scrollHeight: number
+    scrollWidth: number
+    clientHeight: number
+    clientWidth: number
+  } {
     // Check for Window-like object (SSR-safe, no instanceof)
-    if (typeof window !== 'undefined' && el === window || 'innerHeight' in el && 'scrollX' in el) {
+    if ((typeof window !== 'undefined' && el === window) || ('innerHeight' in el && 'scrollX' in el)) {
       const win = el as Window
       const doc = typeof document !== 'undefined' ? document : undefined
       return {
-        scrollLeft: win.scrollX ?? (win).pageXOffset ?? 0,
-        scrollTop: win.scrollY ?? (win).pageYOffset ?? 0,
+        scrollLeft: win.scrollX ?? win.pageXOffset ?? 0,
+        scrollTop: win.scrollY ?? win.pageYOffset ?? 0,
         scrollHeight: doc?.documentElement?.scrollHeight ?? 0,
         scrollWidth: doc?.documentElement?.scrollWidth ?? 0,
         clientHeight: win.innerHeight,
@@ -90,7 +91,7 @@ export function useScroll(
     }
 
     // Check for Document-like object (SSR-safe, no instanceof)
-    if (typeof document !== 'undefined' && el === document || 'documentElement' in el) {
+    if ((typeof document !== 'undefined' && el === document) || 'documentElement' in el) {
       const docEl = (el as Document).documentElement
       return {
         scrollLeft: docEl.scrollLeft,
@@ -113,84 +114,85 @@ export function useScroll(
     }
   }
 
-  function update(): void {
-    const el = target ? unref(target) : (typeof window !== 'undefined' ? window : null)
-    if (!el)
-      return
-
-    const pos = getScrollPosition(el)
-
-    // Update directions
-    dirTop.value = pos.scrollTop < lastY
-    dirBottom.value = pos.scrollTop > lastY
-    dirLeft.value = pos.scrollLeft < lastX
-    dirRight.value = pos.scrollLeft > lastX
-
-    lastX = pos.scrollLeft
-    lastY = pos.scrollTop
-
-    x.value = pos.scrollLeft
-    y.value = pos.scrollTop
-
-    // Update arrived state
-    arrivedTop.value = pos.scrollTop <= offsetTop
-    arrivedLeft.value = pos.scrollLeft <= offsetLeft
-    arrivedBottom.value = pos.scrollTop + pos.clientHeight >= pos.scrollHeight - offsetBottom
-    arrivedRight.value = pos.scrollLeft + pos.clientWidth >= pos.scrollWidth - offsetRight
-
-    // Mark scrolling
-    isScrolling.value = true
-    if (scrollingTimer)
-      clearTimeout(scrollingTimer)
-    scrollingTimer = setTimeout(() => {
-      isScrolling.value = false
-    }, 150)
-  }
-
-  function onScroll(): void {
-    if (throttle > 0) {
-      if (!isThrottled) {
-        update()
-        isThrottled = true
-        throttleTimer = setTimeout(() => {
-          isThrottled = false
-        }, throttle)
-      }
-    }
-    else {
-      update()
-    }
-  }
-
   if (typeof window !== 'undefined') {
-    const el = target ? unref(target) : window
-    if (el) {
+    const resolvedTarget: ElementTarget<HTMLElement | Window | Document> = target === undefined
+      ? window
+      : target
+
+    watchElementTarget(resolvedTarget, (el) => {
+      let scrollingTimer: ReturnType<typeof setTimeout> | undefined
+      let throttleTimer: ReturnType<typeof setTimeout> | undefined
+      let isThrottled = false
+      let lastX = 0
+      let lastY = 0
+
       // Read initial position
-      const pos = getScrollPosition(el)
-      x.value = pos.scrollLeft
-      y.value = pos.scrollTop
-      lastX = pos.scrollLeft
-      lastY = pos.scrollTop
-      arrivedTop.value = pos.scrollTop <= offsetTop
-      arrivedLeft.value = pos.scrollLeft <= offsetLeft
-      arrivedBottom.value = pos.scrollTop + pos.clientHeight >= pos.scrollHeight - offsetBottom
-      arrivedRight.value = pos.scrollLeft + pos.clientWidth >= pos.scrollWidth - offsetRight
+      const initial = getScrollPosition(el)
+      x.value = initial.scrollLeft
+      y.value = initial.scrollTop
+      lastX = initial.scrollLeft
+      lastY = initial.scrollTop
+      arrivedTop.value = initial.scrollTop <= offsetTop
+      arrivedLeft.value = initial.scrollLeft <= offsetLeft
+      arrivedBottom.value = initial.scrollTop + initial.clientHeight >= initial.scrollHeight - offsetBottom
+      arrivedRight.value = initial.scrollLeft + initial.clientWidth >= initial.scrollWidth - offsetRight
+
+      const update = (): void => {
+        const pos = getScrollPosition(el)
+
+        // Update directions
+        dirTop.value = pos.scrollTop < lastY
+        dirBottom.value = pos.scrollTop > lastY
+        dirLeft.value = pos.scrollLeft < lastX
+        dirRight.value = pos.scrollLeft > lastX
+
+        lastX = pos.scrollLeft
+        lastY = pos.scrollTop
+
+        x.value = pos.scrollLeft
+        y.value = pos.scrollTop
+
+        // Update arrived state
+        arrivedTop.value = pos.scrollTop <= offsetTop
+        arrivedLeft.value = pos.scrollLeft <= offsetLeft
+        arrivedBottom.value = pos.scrollTop + pos.clientHeight >= pos.scrollHeight - offsetBottom
+        arrivedRight.value = pos.scrollLeft + pos.clientWidth >= pos.scrollWidth - offsetRight
+
+        // Mark scrolling
+        isScrolling.value = true
+        if (scrollingTimer)
+          clearTimeout(scrollingTimer)
+        scrollingTimer = setTimeout(() => {
+          isScrolling.value = false
+        }, 150)
+      }
+
+      const onScroll = (): void => {
+        if (throttle > 0) {
+          if (!isThrottled) {
+            update()
+            isThrottled = true
+            throttleTimer = setTimeout(() => {
+              isThrottled = false
+            }, throttle)
+          }
+        }
+        else {
+          update()
+        }
+      }
 
       el.addEventListener('scroll', onScroll, { passive: true })
 
-      try {
-        onUnmounted(() => {
-          el.removeEventListener('scroll', onScroll)
-          if (scrollingTimer)
-            clearTimeout(scrollingTimer)
-          if (throttleTimer)
-            clearTimeout(throttleTimer)
-        })
+      return () => {
+        el.removeEventListener('scroll', onScroll)
+        if (scrollingTimer)
+          clearTimeout(scrollingTimer)
+        if (throttleTimer)
+          clearTimeout(throttleTimer)
+        isScrolling.value = false
       }
-      catch {
-        // Not in a component context
-      }
-    }
+    })
   }
 
   return {

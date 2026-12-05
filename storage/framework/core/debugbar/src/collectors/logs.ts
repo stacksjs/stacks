@@ -1,6 +1,6 @@
 import type { Collector } from '../collectors'
 import type { LogEntry } from '../types'
-import { redact } from '../redact'
+import { redact, redactString } from '../redact'
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001B\[[0-9;]*[A-Za-z]/g
@@ -18,7 +18,7 @@ export const logsCollector: Collector = {
           return
         collection.push<LogEntry>('logs', {
           level: record.level,
-          message: String(record.message ?? '').replace(ANSI, '').slice(0, 4000),
+          message: redactString(String(record.message ?? '').replace(ANSI, '')).slice(0, 4000),
           at: collection.elapsed(),
           context: record.args.length > 1 ? redact(record.args.slice(1), { maxDepth: 4 }) : undefined,
         })

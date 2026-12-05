@@ -1,6 +1,7 @@
 import type { Collector } from '../collectors'
 import type { MailEntry } from '../types'
 import { subscribe, unsubscribe } from 'node:diagnostics_channel'
+import { redactString } from '../redact'
 
 // `MAIL_SENT_CHANNEL` in @stacksjs/email. Named here instead of imported so
 // a process that sends no mail does not load the mail drivers.
@@ -35,10 +36,10 @@ export const mailCollector: Collector = {
       collection.push<MailEntry>('mail', {
         to: addresses(sent.message.to),
         from: addresses(sent.message.from)[0],
-        subject: String(sent.message.subject ?? '').slice(0, 500),
+        subject: redactString(String(sent.message.subject ?? '')).slice(0, 500),
         driver: String(sent.driver ?? ''),
         success: sent.result?.success === true,
-        message: typeof sent.result?.message === 'string' ? sent.result.message.slice(0, 500) : undefined,
+        message: typeof sent.result?.message === 'string' ? redactString(sent.result.message).slice(0, 500) : undefined,
         duration: Number(sent.durationMs) || 0,
         at: collection.elapsed(),
       }, 200)

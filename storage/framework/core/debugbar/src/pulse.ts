@@ -7,9 +7,11 @@
  * persistence.
  */
 import { Database } from 'bun:sqlite'
+import { mkdirSync } from 'node:fs'
 import os from 'node:os'
+import { dirname } from 'node:path'
 import process from 'node:process'
-import { isSensitiveName, looksLikeSecret, REDACTED } from './redact'
+import { isSensitiveName, looksLikeSecret, REDACTED, redactString } from './redact'
 import { normalizeSql } from './sql'
 
 export interface PulseOptions {
@@ -27,6 +29,8 @@ export interface PulseOptions {
   enabled?: boolean
   /** Optional SQLite file path (or `:memory:`) for durable persistence across restarts. */
   sqlitePath?: string
+  /** Async batch flush interval in milliseconds for SQLite persistence. Default: 250. */
+  flushIntervalMs?: number
 }
 
 export interface PulseRequestInput {
@@ -210,6 +214,8 @@ export interface PulseRecorder {
   topUsers: (limit?: number) => PulseUserStat[]
   systemVitals: () => PulseSystemVitals
   snapshot: (limit?: number) => PulseSnapshot
+  /** Immediately flush any buffered SQLite writes to disk. */
+  flush: () => void
   reset: () => void
   close: () => void
 }
@@ -267,22 +273,18 @@ class RingBuffer<T> {
 }
 
 const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
-const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
-const KV_SECRET_RE = /\b(password|passwd|secret|token|api[_-]?key|authorization|dsn|cookie)\s*([=:])\s*([^\s,;]+)/gi
+const ALL_PERSISTED_BUCKETS = ['slow_request', 'slow_query', 'slow_outbound', 'slow_job', 'exception'] as const
 
 /** Sanitize arbitrary error text or message to strip PII/credentials. */
 export function sanitizePulseText(text: string, maxLength = 500): string {
-  const cleaned = text
-    .replace(BEARER_RE, `Bearer ${REDACTED}`)
-    .replace(EMAIL_RE, REDACTED)
-    .replace(KV_SECRET_RE, `$1$2${REDACTED}`)
+  const cleaned = redactString(text).replace(EMAIL_RE, REDACTED)
   return cleaned.length > maxLength ? `${cleaned.slice(0, maxLength)}...` : cleaned
 }
 
 /** Normalize SQL and redact literals/PII for production-safe APM storage. */
 export function sanitizePulseSql(sql: string): string {
   const base = normalizeSql(sql)
-  return base
+  return redactString(base)
     .replace(EMAIL_RE, '?')
     .replace(/=\s*"[^"]*"/g, '= ?')
     .slice(0, 2000)
@@ -292,14 +294,14 @@ export function sanitizePulseSql(sql: string): string {
 export function sanitizePulsePath(path: string): string {
   try {
     const parsed = new URL(path, 'http://pulse.local')
-    const pathname = parsed.pathname.replace(EMAIL_RE, REDACTED)
+    const pathname = redactString(parsed.pathname).replace(EMAIL_RE, REDACTED)
     if (!parsed.search)
       return pathname
     const parts: string[] = []
     for (const [key, value] of parsed.searchParams) {
       const safeVal = isSensitiveName(key) || looksLikeSecret(value) || EMAIL_RE.test(value)
         ? REDACTED
-        : value.slice(0, 120)
+        : redactString(value).slice(0, 120)
       EMAIL_RE.lastIndex = 0
       parts.push(`${encodeURIComponent(key)}=${safeVal === REDACTED ? REDACTED : encodeURIComponent(safeVal)}`)
     }
@@ -315,7 +317,7 @@ export function sanitizePulseUrl(rawUrl: string): { url: string, host: string } 
   try {
     const parsed = new URL(rawUrl)
     const host = parsed.host
-    const base = `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(EMAIL_RE, REDACTED)}`
+    const base = `${parsed.protocol}//${parsed.host}${redactString(parsed.pathname).replace(EMAIL_RE, REDACTED)}`
     if (!parsed.search)
       return { url: base, host }
     const keys = [...new Set(parsed.searchParams.keys())]
@@ -328,7 +330,20 @@ export function sanitizePulseUrl(rawUrl: string): { url: string, host: string } 
 }
 
 function sanitizeCacheKey(key: string): string {
-  return key.replace(EMAIL_RE, REDACTED).slice(0, 200)
+  const scrubbedSegments = key
+    .split(/([:/=?&])/)
+    .map(segment => (segment.length <= 1 || !looksLikeSecret(segment)) ? segment : REDACTED)
+    .join('')
+  return redactString(scrubbedSegments).replace(EMAIL_RE, REDACTED).slice(0, 200)
+}
+
+function sanitizeUserId(userId: string | number): string {
+  const raw = String(userId).trim()
+  if (!raw)
+    return ''
+  if (looksLikeSecret(raw))
+    return REDACTED
+  return redactString(raw).replace(EMAIL_RE, REDACTED).slice(0, 128)
 }
 
 function round(value: number, decimals = 2): number {
@@ -362,6 +377,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
   let slowJobMs = positiveThreshold(options.slowJobMs, 1000)
   let maxEntriesPerBucket = positiveCap(options.maxEntriesPerBucket, 200)
   let enabled = options.enabled !== false
+  let flushIntervalMs = positiveCap(options.flushIntervalMs, 250)
 
   const slowReqBuf = new RingBuffer<PulseSlowRequest>(maxEntriesPerBucket)
   const slowQueryBuf = new RingBuffer<PulseSlowQuery>(maxEntriesPerBucket)
@@ -387,20 +403,107 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
 
   let db: Database | null = null
   let dbWrites = 0
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
+  const pendingRows: Array<{ bucket: string, payload: string, createdAt: number }> = []
+  const pendingExceptions = new Map<string, { payload: string, createdAt: number }>()
+
+  function trimMapToCap<K, V>(map: Map<K, V>, cap: number): void {
+    while (map.size > cap) {
+      const oldestKey = map.keys().next().value
+      if (oldestKey === undefined)
+        break
+      map.delete(oldestKey)
+    }
+  }
+
+  function evictIfNeeded<K, V>(map: Map<K, V>): void {
+    trimMapToCap(map, Math.max(0, maxEntriesPerBucket - 1))
+  }
+
+  function pruneAllBuckets(database: Database): void {
+    const pruneStmt = database.query(`
+      DELETE FROM pulse_events
+      WHERE bucket = ? AND id NOT IN (
+        SELECT id FROM pulse_events WHERE bucket = ? ORDER BY id DESC LIMIT ?
+      )
+    `)
+    for (const bucket of ALL_PERSISTED_BUCKETS)
+      pruneStmt.run(bucket, bucket, maxEntriesPerBucket)
+  }
+
+  function flushNow(): void {
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+    if (!db || (pendingRows.length === 0 && pendingExceptions.size === 0))
+      return
+
+    const rowsBatch = pendingRows.splice(0, pendingRows.length)
+    const exBatch = [...pendingExceptions.entries()]
+    pendingExceptions.clear()
+
+    const database = db
+    try {
+      const insertRow = database.query('INSERT INTO pulse_events (bucket, payload, created_at) VALUES (?, ?, ?)')
+      const upsertException = database.query(`
+        INSERT INTO pulse_events (bucket, signature, payload, created_at)
+        VALUES ('exception', ?, ?, ?)
+        ON CONFLICT(bucket, signature) WHERE signature IS NOT NULL
+        DO UPDATE SET payload = excluded.payload, created_at = excluded.created_at
+      `)
+      const runBatch = database.transaction(() => {
+        for (const row of rowsBatch)
+          insertRow.run(row.bucket, row.payload, row.createdAt)
+        for (const [sig, item] of exBatch)
+          upsertException.run(sig, item.payload, item.createdAt)
+        dbWrites += rowsBatch.length + exBatch.length
+        if (dbWrites >= 50) {
+          dbWrites = 0
+          pruneAllBuckets(database)
+        }
+      })
+      runBatch()
+    }
+    catch {
+      // Persistence errors must never impact production traffic.
+    }
+  }
+
+  function scheduleFlush(): void {
+    if (!db || flushTimer !== null)
+      return
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      flushNow()
+    }, flushIntervalMs)
+    ;(flushTimer as { unref?: () => void }).unref?.()
+  }
 
   function initSqlite(sqlitePath: string): void {
     try {
+      if (sqlitePath !== ':memory:')
+        mkdirSync(dirname(sqlitePath), { recursive: true })
       db = new Database(sqlitePath, { create: true })
       db.exec('PRAGMA journal_mode = WAL;')
       db.exec(`
         CREATE TABLE IF NOT EXISTS pulse_events (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           bucket TEXT NOT NULL,
+          signature TEXT,
           payload TEXT NOT NULL,
           created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_pulse_events_bucket_id ON pulse_events (bucket, id);
       `)
+      try {
+        db.exec('ALTER TABLE pulse_events ADD COLUMN signature TEXT;')
+      }
+      catch {
+        // Column already exists on newer schemas.
+      }
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_pulse_events_bucket_sig ON pulse_events (bucket, signature) WHERE signature IS NOT NULL;')
+
       // Hydrate recent persisted slow events from SQLite
       const rows = db.query('SELECT bucket, payload FROM pulse_events ORDER BY id ASC').all() as Array<{ bucket: string, payload: string }>
       for (const row of rows) {
@@ -417,55 +520,43 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
           else if (row.bucket === 'exception') {
             const ex = parsed as PulseExceptionRecord
             const key = `${ex.name}|${ex.file ?? ''}|${ex.line ?? ''}|${ex.message}`
+            exceptionMap.delete(key)
             exceptionMap.set(key, ex)
           }
         }
         catch { /* ignore malformed historical row */ }
       }
+      // Enforce maxEntriesPerBucket cap after hydration
+      trimMapToCap(exceptionMap, maxEntriesPerBucket)
     }
     catch {
       db = null
     }
   }
 
-  function persistEvent(bucket: string, payload: unknown): void {
+  function persistEvent(bucket: string, payload: unknown, signature?: string): void {
     if (!db)
       return
-    try {
-      db.query('INSERT INTO pulse_events (bucket, payload, created_at) VALUES (?, ?, ?)').run(
-        bucket,
-        JSON.stringify(payload),
-        Date.now(),
-      )
-      if (++dbWrites >= 50) {
-        dbWrites = 0
-        db.query(`
-          DELETE FROM pulse_events
-          WHERE bucket = ? AND id NOT IN (
-            SELECT id FROM pulse_events WHERE bucket = ? ORDER BY id DESC LIMIT ?
-          )
-        `).run(bucket, bucket, maxEntriesPerBucket)
-      }
+    const now = Date.now()
+    const serialized = JSON.stringify(payload)
+    if (bucket === 'exception' && signature) {
+      pendingExceptions.set(signature, { payload: serialized, createdAt: now })
     }
-    catch {
-      // Persistence errors must never impact production traffic.
+    else {
+      pendingRows.push({ bucket, payload: serialized, createdAt: now })
+      // Bound pending buffer if disk writes stall under extreme load
+      const maxPending = Math.max(200, maxEntriesPerBucket * 8)
+      if (pendingRows.length > maxPending)
+        pendingRows.splice(0, pendingRows.length - Math.floor(maxPending / 2))
     }
+    scheduleFlush()
   }
 
   if (options.sqlitePath)
     initSqlite(options.sqlitePath)
 
-  function evictIfNeeded<K, V>(map: Map<K, V>): void {
-    while (map.size >= maxEntriesPerBucket) {
-      const oldestKey = map.keys().next().value
-      if (oldestKey === undefined)
-        break
-      map.delete(oldestKey)
-    }
-  }
-
   function recordUserRequestInternal(userId: string | number): void {
-    const id = String(userId).trim().slice(0, 128)
+    const id = sanitizeUserId(userId)
     if (!id)
       return
     const now = new Date().toISOString()
@@ -496,16 +587,22 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         slowOutboundMs = positiveThreshold(next.slowOutboundMs, slowOutboundMs)
       if (next.slowJobMs !== undefined)
         slowJobMs = positiveThreshold(next.slowJobMs, slowJobMs)
+      if (next.flushIntervalMs !== undefined)
+        flushIntervalMs = positiveCap(next.flushIntervalMs, flushIntervalMs)
       if (next.maxEntriesPerBucket !== undefined) {
         maxEntriesPerBucket = positiveCap(next.maxEntriesPerBucket, maxEntriesPerBucket)
         slowReqBuf.resize(maxEntriesPerBucket)
         slowQueryBuf.resize(maxEntriesPerBucket)
         slowOutBuf.resize(maxEntriesPerBucket)
         slowJobBuf.resize(maxEntriesPerBucket)
+        trimMapToCap(exceptionMap, maxEntriesPerBucket)
+        trimMapToCap(cacheKeyMap, maxEntriesPerBucket)
+        trimMapToCap(userMap, maxEntriesPerBucket)
       }
       if (next.enabled !== undefined)
         enabled = Boolean(next.enabled)
       if (next.sqlitePath) {
+        flushNow()
         if (db) {
           try { db.close() }
           catch { /* ignore */ }
@@ -520,8 +617,11 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         return
       totalRequests++
       const durationMs = Math.max(0, Number.isFinite(input.durationMs) ? input.durationMs : 0)
-      if (input.userId !== undefined && input.userId !== null && String(input.userId).trim() !== '')
-        recordUserRequestInternal(input.userId)
+      const safeUserId = input.userId !== undefined && input.userId !== null
+        ? sanitizeUserId(input.userId)
+        : ''
+      if (safeUserId)
+        recordUserRequestInternal(safeUserId)
       if (durationMs < slowRequestMs)
         return
       const entry: PulseSlowRequest = {
@@ -529,7 +629,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         path: sanitizePulsePath(input.path || '/'),
         status: Number.isFinite(input.status) ? Math.floor(input.status) : 200,
         durationMs: round(durationMs),
-        ...(input.userId !== undefined && input.userId !== null ? { userId: String(input.userId).slice(0, 128) } : {}),
+        ...(safeUserId ? { userId: safeUserId } : {}),
         recordedAt: new Date().toISOString(),
       }
       slowReqBuf.push(entry)
@@ -645,7 +745,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         existing.lastSeenAt = now
         exceptionMap.delete(key)
         exceptionMap.set(key, existing)
-        persistEvent('exception', existing)
+        persistEvent('exception', existing, key)
         return
       }
       evictIfNeeded(exceptionMap)
@@ -659,7 +759,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
         lastSeenAt: now,
       }
       exceptionMap.set(key, created)
-      persistEvent('exception', created)
+      persistEvent('exception', created, key)
     },
 
     recordUserRequest(userId: string | number): void {
@@ -787,7 +887,18 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
       }
     },
 
+    flush(): void {
+      flushNow()
+    },
+
     reset(): void {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer)
+        flushTimer = null
+      }
+      pendingRows.length = 0
+      pendingExceptions.clear()
+      dbWrites = 0
       slowReqBuf.clear()
       slowQueryBuf.clear()
       slowOutBuf.clear()
@@ -814,6 +925,7 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
     },
 
     close(): void {
+      flushNow()
       if (db) {
         try {
           db.close()
@@ -839,10 +951,39 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;')
 }
 
+export interface PulseDashboardOptions {
+  /** Optional auto-refresh interval in seconds (5..300) rendered via CSP-safe `<meta http-equiv="refresh">`. */
+  refreshSeconds?: number
+  /** Base URL for auto-refresh toggle links (defaults to current path). */
+  baseUrl?: string
+  /** Optional current `?limit=` parameter to preserve across auto-refresh toggles. */
+  limit?: number
+}
+
 /** Render a clean, self-hosted HTML APM dashboard for a Pulse snapshot. */
-export function renderPulseDashboardHtml(snapshot: PulseSnapshot): string {
+export function renderPulseDashboardHtml(snapshot: PulseSnapshot, options: PulseDashboardOptions = {}): string {
   const vitals = snapshot.systemVitals
   const cachePct = `${(snapshot.cacheStats.hitRate * 100).toFixed(1)}%`
+  const refreshSeconds = typeof options.refreshSeconds === 'number' && Number.isFinite(options.refreshSeconds) && options.refreshSeconds > 0
+    ? Math.max(5, Math.min(300, Math.floor(options.refreshSeconds)))
+    : 0
+  const baseUrl = options.baseUrl ?? ''
+
+  const refreshHref = (seconds: number): string => {
+    const params = new URLSearchParams()
+    if (options.limit && Number.isFinite(options.limit))
+      params.set('limit', String(options.limit))
+    if (seconds > 0)
+      params.set('refresh', String(seconds))
+    const qs = params.toString()
+    return qs ? `${baseUrl}?${qs}` : (baseUrl || '?')
+  }
+
+  const refreshLinks = [0, 5, 15, 30].map((sec) => {
+    const label = sec === 0 ? 'Off' : `${sec}s`
+    const active = refreshSeconds === sec
+    return `<a class="refresh-link${active ? ' active' : ''}" href="${escapeHtml(refreshHref(sec))}">${escapeHtml(label)}</a>`
+  }).join('')
 
   const tableRows = (rows: string[], cols: number, emptyMsg: string): string =>
     rows.length === 0
@@ -873,14 +1014,19 @@ export function renderPulseDashboardHtml(snapshot: PulseSnapshot): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  ${refreshSeconds > 0 ? `<meta http-equiv="refresh" content="${escapeHtml(refreshSeconds)}" />` : ''}
   <title>Stacks Pulse APM</title>
   <style>
     :root { color-scheme: dark; --bg: #0b1120; --panel: #111827; --border: #1f2937; --text: #f3f4f6; --muted: #9ca3af; --accent: #6366f1; --ok: #10b981; --err: #ef4444; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
-    header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--panel); }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--panel); }
     h1 { margin: 0; font-size: 1.15rem; }
+    .header-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
     .ts { font-size: 0.8rem; color: var(--muted); }
+    .refresh-ctrl { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; color: var(--muted); }
+    .refresh-link { text-decoration: none; color: var(--muted); padding: 0.15rem 0.45rem; border-radius: 4px; border: 1px solid var(--border); }
+    .refresh-link.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
     main { max-width: 1400px; margin: 0 auto; padding: 1.25rem 1.5rem; display: grid; gap: 1.25rem; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
@@ -902,7 +1048,10 @@ export function renderPulseDashboardHtml(snapshot: PulseSnapshot): string {
 <body>
   <header>
     <h1>Stacks Pulse APM</h1>
-    <span class="ts">Snapshot: ${escapeHtml(snapshot.timestamp)} &middot; Bun ${escapeHtml(vitals.bunVersion)}</span>
+    <div class="header-meta">
+      <span class="refresh-ctrl">Auto-refresh: ${refreshLinks}</span>
+      <span class="ts">Snapshot: ${escapeHtml(snapshot.timestamp)} &middot; Bun ${escapeHtml(vitals.bunVersion)}</span>
+    </div>
   </header>
   <main>
     <div class="cards">

@@ -16,12 +16,13 @@ import type {
   QueriesSection,
   QueryEntry,
 } from './types'
+import type { DebugbarStore } from './storage'
 import { readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { storagePath } from '@stacksjs/path'
 import { createRecordId, isRecordId } from './context'
-import { redact, redactBindings } from './redact'
+import { redact, redactBindings, redactString } from './redact'
 import { debugbarRuntime } from './runtime'
 import { analyzeQueries } from './sql'
 import { isProductionEnvironment } from './state'
@@ -31,6 +32,24 @@ const RECORD_FILE = /^([0-9a-z]{20,32})\.json$/
 const DEFAULT_MAX_REQUESTS = 500
 const DEFAULT_SLOW_QUERY_MS = 100
 const DEFAULT_N_PLUS_ONE = 5
+const MAX_CACHED_STORES = 64
+
+const storeCache = new Map<string, DebugbarStore>()
+
+function getCachedStore(directory: string, maxRequests: number): DebugbarStore {
+  const key = `${directory}::${maxRequests}`
+  const existing = storeCache.get(key)
+  if (existing)
+    return existing
+  if (storeCache.size >= MAX_CACHED_STORES) {
+    const oldestKey = storeCache.keys().next().value
+    if (oldestKey !== undefined)
+      storeCache.delete(oldestKey)
+  }
+  const store = createStore({ directory, maxRequests })
+  storeCache.set(key, store)
+  return store
+}
 
 export interface ExecutionQueryInput {
   sql: string
@@ -120,6 +139,7 @@ export interface DebugbarQueryOptions {
   type?: DebugbarEntryType | DebugbarEntryType[]
   tag?: string | string[]
   status?: DebugbarEntryStatus | DebugbarEntryStatus[]
+  hasExceptions?: boolean
   search?: string
   since?: string | number | Date
   until?: string | number | Date
@@ -153,7 +173,12 @@ export interface TelescopeDashboardFilters {
   tag?: string
   search?: string
   baseUrl?: string
+  detailBaseUrl?: string
   title?: string
+  offset?: number
+  limit?: number
+  hasMore?: boolean
+  total?: number
 }
 
 function defaultStorageDirectory(): string {
@@ -213,11 +238,11 @@ function normalizeError(error?: string | Error): { name: string, message: string
   if (error instanceof Error) {
     return {
       name: error.name || 'Error',
-      message: error.message || String(error),
-      ...(error.stack ? { stack: error.stack.slice(0, 4000) } : {}),
+      message: redactString(error.message || String(error)).slice(0, 2000),
+      ...(error.stack ? { stack: redactString(error.stack).slice(0, 4000) } : {}),
     }
   }
-  const text = String(error)
+  const text = redactString(String(error))
   return { name: 'Error', message: text.slice(0, 2000) }
 }
 
@@ -229,14 +254,14 @@ function buildQueriesSection(queries?: ExecutionQueryInput[]): QueriesSection | 
   if (!Array.isArray(queries) || queries.length === 0)
     return undefined
   const statements: QueryEntry[] = queries.map((query, index) => ({
-    sql: query.sql,
+    sql: redactString(query.sql),
     params: redactBindings(query.params),
     start: query.start ?? index,
     duration: Number.isFinite(query.durationMs ?? query.duration) ? Number(query.durationMs ?? query.duration) : 0,
     ...(query.rows !== undefined ? { rows: query.rows } : {}),
     ...(query.kind ? { kind: query.kind } : {}),
     ...(query.source ? { source: query.source } : {}),
-    ...(query.error ? { error: query.error } : {}),
+    ...(query.error ? { error: redactString(query.error) } : {}),
   }))
   return analyzeQueries(statements, {
     slowThresholdMs: DEFAULT_SLOW_QUERY_MS,
@@ -249,7 +274,7 @@ function buildLogsSection(logs?: ExecutionLogInput[]): LogEntry[] | undefined {
     return undefined
   return logs.map((entry, index) => ({
     level: entry.level || 'info',
-    message: typeof entry.message === 'string' ? entry.message.slice(0, 2000) : String(entry.message),
+    message: redactString(typeof entry.message === 'string' ? entry.message : String(entry.message)).slice(0, 2000),
     at: entry.at ?? index,
     ...(entry.context !== undefined ? { context: redact(entry.context) } : {}),
   }))
@@ -264,10 +289,8 @@ async function persistRecord(record: DebugbarRecord, storageDir?: string, maxReq
   const directory = resolveWriteDirectory(storageDir)
   if (!directory)
     return null
-  const store = createStore({
-    directory,
-    maxRequests: maxRequests ?? active?.config.storage.maxRequests ?? DEFAULT_MAX_REQUESTS,
-  })
+  const resolvedMax = maxRequests ?? active?.config.storage.maxRequests ?? DEFAULT_MAX_REQUESTS
+  const store = getCachedStore(directory, resolvedMax)
   await store.write(record)
   return record
 }
@@ -780,14 +803,55 @@ export async function queryDebugbarEntries(options: DebugbarQueryOptions = {}): 
     ? (Array.isArray(options.tag) ? options.tag : [options.tag]).map(t => t.trim().toLowerCase()).filter(Boolean)
     : undefined
   const search = options.search?.trim().toLowerCase() || undefined
+  const hasExceptionsOnly = options.hasExceptions === true
   const sinceMs = toTimestampMs(options.since)
   const untilMs = toTimestampMs(options.until)
   const offset = Math.max(0, Math.floor(options.offset ?? 0))
   const limit = Math.max(1, Math.min(1000, Math.floor(options.limit ?? 50)))
+  const targetMatches = offset + limit + 1
+
+  const unfiltered = !types
+    && !statuses
+    && (!wantedTags || wantedTags.length === 0)
+    && !search
+    && !hasExceptionsOnly
+    && sinceMs === undefined
+    && untilMs === undefined
+
+  if (unfiltered) {
+    // Fast path: IDs are already newest-first; only open files for the requested slice.
+    const sliceIds = ids.slice(offset, offset + limit + 1)
+    const loaded: DebugbarRecord[] = []
+    for (const id of sliceIds) {
+      const record = await getDebugbarEntry(id, directory)
+      if (!record)
+        continue
+      loaded.push({
+        ...record,
+        type: resolveEntryType(record),
+        status: resolveEntryStatus(record),
+        tags: resolveEntryTags(record),
+      })
+    }
+    const entries = loaded.slice(0, limit)
+    const hasMore = loaded.length > limit || (offset + sliceIds.length < ids.length)
+    return { entries, total: ids.length, hasMore }
+  }
 
   const matched: DebugbarRecord[] = []
 
   for (const id of ids) {
+    // Cheap timestamp pre-filter using fixed-width base-36 ID prefix before reading disk.
+    if (sinceMs !== undefined || untilMs !== undefined) {
+      const idTs = parseIdTimestamp(id)
+      if (idTs > 0) {
+        if (untilMs !== undefined && idTs > untilMs)
+          continue
+        if (sinceMs !== undefined && idTs < sinceMs)
+          break
+      }
+    }
+
     const record = await getDebugbarEntry(id, directory)
     if (!record)
       continue
@@ -799,6 +863,12 @@ export async function queryDebugbarEntries(options: DebugbarQueryOptions = {}): 
     const entryStatus = resolveEntryStatus(record)
     if (statuses && !statuses.has(entryStatus))
       continue
+
+    if (hasExceptionsOnly) {
+      const exCount = record.summary?.exceptions ?? (Array.isArray(record.collectors?.exceptions) ? (record.collectors.exceptions as unknown[]).length : 0)
+      if (exCount === 0 && entryStatus !== 'error')
+        continue
+    }
 
     if (wantedTags && wantedTags.length > 0) {
       const recordTags = resolveEntryTags(record).map(t => t.toLowerCase())
@@ -824,11 +894,15 @@ export async function queryDebugbarEntries(options: DebugbarQueryOptions = {}): 
       status: entryStatus,
       tags: resolveEntryTags(record),
     })
+
+    // Short-circuit disk scan once we have enough matches to fill this page and detect `hasMore`.
+    if (matched.length >= targetMatches)
+      break
   }
 
-  const total = matched.length
+  const hasMore = matched.length > offset + limit
   const entries = matched.slice(offset, offset + limit)
-  const hasMore = offset + entries.length < total
+  const total = hasMore ? matched.length : matched.length
 
   return { entries, total, hasMore }
 }
@@ -850,8 +924,12 @@ export async function pruneDebugbarEntries(options: DebugbarPruneOptions = {}): 
   if (options.maxAgeHours !== undefined && Number.isFinite(options.maxAgeHours)) {
     const cutoff = now - Math.max(0, options.maxAgeHours) * 3_600_000
     for (const id of ids) {
-      const record = await getDebugbarEntry(id, directory)
-      const ts = record ? (toTimestampMs(record.startedAt) ?? parseIdTimestamp(id)) : parseIdTimestamp(id)
+      // Derive timestamp directly from the fixed-width base-36 ID prefix without reading every file.
+      let ts = parseIdTimestamp(id)
+      if (ts <= 0) {
+        const record = await getDebugbarEntry(id, directory)
+        ts = record ? (toTimestampMs(record.startedAt) ?? 0) : 0
+      }
       if (ts < cutoff)
         toDelete.add(id)
     }
@@ -912,6 +990,10 @@ export function renderTelescopeDashboardHtml(
   const activeTag = filters.tag ?? ''
   const title = filters.title ?? 'Stacks Telescope'
   const baseUrl = filters.baseUrl ?? ''
+  const detailBaseUrl = filters.detailBaseUrl ?? '/__debugbar/requests'
+  const offset = Math.max(0, Math.floor(filters.offset ?? 0))
+  const limit = Math.max(1, Math.min(200, Math.floor(filters.limit ?? 50)))
+  const hasMore = filters.hasMore === true
 
   const counts = {
     all: entries.length,
@@ -967,6 +1049,24 @@ export function renderTelescopeDashboardHtml(
     return `<a class="tab${isActive ? ' active' : ''}" data-tab="${escapeHtml(key)}" href="${escapeHtml(href)}">${escapeHtml(label)} <span class="badge">${count}</span></a>`
   }
 
+  const buildPageHref = (nextOffset: number): string => {
+    const params = new URLSearchParams()
+    if (activeTab !== 'all')
+      params.set('type', activeTab)
+    if (searchQuery)
+      params.set('search', searchQuery)
+    if (activeStatus !== 'all')
+      params.set('status', activeStatus)
+    if (activeTag)
+      params.set('tag', activeTag)
+    if (limit !== 50)
+      params.set('limit', String(limit))
+    if (nextOffset > 0)
+      params.set('offset', String(nextOffset))
+    const qs = params.toString()
+    return qs ? `${baseUrl}?${qs}` : (baseUrl || '?')
+  }
+
   const rowsHtml = visibleEntries.length === 0
     ? '<div class="empty">No entries match the current filters.</div>'
     : visibleEntries.map((entry) => {
@@ -974,11 +1074,19 @@ export function renderTelescopeDashboardHtml(
         const status = resolveEntryStatus(entry)
         const tags = resolveEntryTags(entry)
         const display = entryDisplayName(entry)
-        const duration = `${(entry.summary?.duration ?? 0).toFixed(1)} ms`
+        const duration = `${(Number(entry.summary?.duration) || 0).toFixed(1)} ms`
         const errorText = entry.error ?? entry.summary?.error
         const queries = entry.collectors?.queries as QueriesSection | undefined
+        const qCount = Number(queries?.count) || 0
+        const qDuration = (Number(queries?.duration) || 0).toFixed(1)
+        const qSlow = Number(queries?.slow) || 0
+        const qDuplicates = Number(queries?.duplicates) || 0
         const tagsHtml = tags.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')
-        const detailsJson = escapeHtml(JSON.stringify(entry.collectors, null, 2))
+        const collectorKeys = Object.keys(entry.collectors ?? {})
+        const sectionsSummary = collectorKeys.length > 0
+          ? `<div class="meta-line"><strong>Collectors:</strong> ${collectorKeys.map(k => `<code>${escapeHtml(k)}</code>`).join(' ')}</div>`
+          : ''
+        const detailHref = `${detailBaseUrl}/${encodeURIComponent(entry.id)}`
         return `<details class="entry" data-type="${escapeHtml(type)}" data-status="${escapeHtml(status)}">
   <summary class="entry-row">
     <span class="pill type-${escapeHtml(type)}">${escapeHtml(type)}</span>
@@ -990,12 +1098,23 @@ export function renderTelescopeDashboardHtml(
   </summary>
   <div class="entry-detail">
     ${errorText ? `<div class="error-box"><strong>Error:</strong> ${escapeHtml(errorText)}</div>` : ''}
-    ${queries && queries.count > 0 ? `<div class="meta-line"><strong>Queries:</strong> ${queries.count} (${queries.duration.toFixed(1)} ms, ${queries.slow} slow, ${queries.duplicates} dup)</div>` : ''}
-    <div class="meta-line"><strong>ID:</strong> <code>${escapeHtml(entry.id)}</code> &middot; <strong>Memory:</strong> ${escapeHtml(entry.summary?.memory ?? 0)} MB</div>
-    <pre class="json">${detailsJson}</pre>
+    ${qCount > 0 ? `<div class="meta-line"><strong>Queries:</strong> ${escapeHtml(qCount)} (${escapeHtml(qDuration)} ms, ${escapeHtml(qSlow)} slow, ${escapeHtml(qDuplicates)} dup)</div>` : ''}
+    ${sectionsSummary}
+    <div class="meta-line"><strong>ID:</strong> <code>${escapeHtml(entry.id)}</code> &middot; <strong>Memory:</strong> ${escapeHtml(Number(entry.summary?.memory) || 0)} MB &middot; <a class="inspect-link" href="${escapeHtml(detailHref)}">Inspect full JSON</a></div>
   </div>
 </details>`
       }).join('\n')
+
+  const showPagination = offset > 0 || hasMore
+  const prevOffset = Math.max(0, offset - limit)
+  const nextOffset = offset + limit
+  const paginationHtml = showPagination
+    ? `<nav class="pagination" aria-label="Pagination">
+      ${offset > 0 ? `<a class="page-link" rel="prev" href="${escapeHtml(buildPageHref(prevOffset))}">&larr; Prev</a>` : '<span class="disabled page-link">&larr; Prev</span>'}
+      <span class="page-info">Showing ${escapeHtml(offset + 1)}&ndash;${escapeHtml(offset + visibleEntries.length)}</span>
+      ${hasMore ? `<a class="page-link" rel="next" href="${escapeHtml(buildPageHref(nextOffset))}">Next &rarr;</a>` : '<span class="disabled page-link">Next &rarr;</span>'}
+    </nav>`
+    : ''
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -1035,7 +1154,12 @@ export function renderTelescopeDashboardHtml(
     .entry-detail { padding: 0.75rem 1rem 1rem; border-top: 1px solid var(--border); background: #0b1220; border-radius: 0 0 8px 8px; }
     .error-box { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 0.5rem; font-size: 0.85rem; }
     .meta-line { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.5rem; }
-    pre.json { margin: 0; padding: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; font-size: 0.78rem; max-height: 360px; }
+    .inspect-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .inspect-link:hover { text-decoration: underline; }
+    .pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border); font-size: 0.85rem; }
+    .page-link { color: var(--accent); text-decoration: none; padding: 0.35rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; }
+    .page-link.disabled { color: var(--muted); opacity: 0.5; pointer-events: none; }
+    .page-info { color: var(--muted); }
     .empty { text-align: center; color: var(--muted); padding: 3rem 1rem; border: 1px dashed var(--border); border-radius: 8px; }
   </style>
 </head>
@@ -1064,6 +1188,7 @@ export function renderTelescopeDashboardHtml(
   </nav>
   <main>
     ${rowsHtml}
+    ${paginationHtml}
   </main>
 </body>
 </html>`

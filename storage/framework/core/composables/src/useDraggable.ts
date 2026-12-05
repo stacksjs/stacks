@@ -1,6 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import { type MaybeRef, unref, noop } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseDraggableOptions {
   /** Initial position */
@@ -24,12 +25,12 @@ export interface UseDraggableReturn {
  * Make an element draggable.
  * Handles pointer events to enable drag-and-drop positioning.
  *
- * @param target - The element to make draggable (or a Ref to one)
+ * @param target - The element to make draggable (raw element, Ref, or getter)
  * @param options - Configuration for initial position and drag callbacks
  * @returns Reactive x, y position, dragging state, and computed style string
  */
 export function useDraggable(
-  target: MaybeRef<HTMLElement | null>,
+  target: ElementTarget<HTMLElement>,
   options?: UseDraggableOptions,
 ): UseDraggableReturn {
   const initialX = options?.initialValue?.x ?? 0
@@ -40,10 +41,7 @@ export function useDraggable(
   const isDragging = ref(false)
   const style = ref(`left: ${initialX}px; top: ${initialY}px;`)
 
-  let cleanup = noop
-
   if (typeof window !== 'undefined') {
-    const cleanups: Array<() => void> = []
     let startX = 0
     let startY = 0
     let offsetX = 0
@@ -54,25 +52,25 @@ export function useDraggable(
     }
 
     const onPointerMove = (event: PointerEvent): void => {
-      if (!isDragging.value) return
+      if (!isDragging.value)
+        return
 
       x.value = event.clientX - offsetX
       y.value = event.clientY - offsetY
       updateStyle()
 
-      if (options?.onMove) {
+      if (options?.onMove)
         options.onMove({ x: x.value, y: y.value }, event)
-      }
     }
 
     const onPointerUp = (event: PointerEvent): void => {
-      if (!isDragging.value) return
+      if (!isDragging.value)
+        return
 
       isDragging.value = false
 
-      if (options?.onEnd) {
+      if (options?.onEnd)
         options.onEnd({ x: x.value, y: y.value }, event)
-      }
 
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
@@ -83,7 +81,8 @@ export function useDraggable(
 
       if (options?.onStart) {
         const result = options.onStart(pos, event)
-        if (result === false) return
+        if (result === false)
+          return
       }
 
       startX = event.clientX
@@ -97,26 +96,15 @@ export function useDraggable(
       window.addEventListener('pointerup', onPointerUp)
     }
 
-    const el = unref(target)
-    if (el) {
+    watchElementTarget(target, (el) => {
       el.addEventListener('pointerdown', onPointerDown)
-      cleanups.push(() => el.removeEventListener('pointerdown', onPointerDown))
-    }
-
-    cleanup = () => {
-      for (const fn of cleanups) fn()
-      cleanups.length = 0
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerup', onPointerUp)
-      cleanup = noop
-    }
-  }
-
-  try {
-    onUnmounted(() => cleanup())
-  }
-  catch {
-    // Not in a component context
+      return () => {
+        el.removeEventListener('pointerdown', onPointerDown)
+        window.removeEventListener('pointermove', onPointerMove)
+        window.removeEventListener('pointerup', onPointerUp)
+        isDragging.value = false
+      }
+    })
   }
 
   return { x, y, isDragging, style }

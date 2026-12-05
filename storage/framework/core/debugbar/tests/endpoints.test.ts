@@ -47,10 +47,12 @@ describe('who counts as local', () => {
     expect(isLocalRequest(request({}, 'http://192.168.1.20:3000/__debugbar/requests'), { peer: '127.0.0.1' })).toBe(false)
   })
 
-  it('lets everyone in only when asked to', () => {
+  it('fails closed when allowRemote is set without allowedIps or authorize, and allows explicitly permitted remote clients', () => {
     const remote = new Request('http://192.168.1.20:3000/__debugbar/requests', { headers: { 'x-forwarded-for': '203.0.113.9' } })
     expect(isLocalRequest(remote, { peer: '203.0.113.9' })).toBe(false)
-    expect(isLocalRequest(remote, { peer: '203.0.113.9', allowRemote: true })).toBe(true)
+    expect(isLocalRequest(remote, { peer: '203.0.113.9', allowRemote: true })).toBe(false)
+    expect(isLocalRequest(remote, { peer: '203.0.113.9', allowRemote: true, allowedIps: ['203.0.113.9'] })).toBe(true)
+    expect(isLocalRequest(remote, { peer: '203.0.113.10', allowRemote: true, allowedIps: ['203.0.113.9'] })).toBe(false)
   })
 
   it('judges the headers alone when the caller cannot know the peer', () => {
@@ -62,10 +64,16 @@ describe('who counts as local', () => {
 describe('same-origin checks', () => {
   const post = (headers: Record<string, string>): Request => new Request('http://localhost:3000/__debugbar/sign-in-as', { method: 'POST', headers })
 
-  it('accepts a same-origin page and a non-browser client', () => {
+  it('accepts a same-origin page and a non-browser client, honoring X-Forwarded-Host only for trusted proxies', () => {
     expect(isSameOriginRequest(post({ 'origin': 'http://localhost:3000', 'sec-fetch-site': 'same-origin' }))).toBe(true)
     expect(isSameOriginRequest(post({}))).toBe(true)
-    expect(isSameOriginRequest(post({ 'origin': 'https://app.localhost', 'x-forwarded-host': 'app.localhost' }))).toBe(true)
+    // Untrusted X-Forwarded-Host is ignored even when it names a local host
+    expect(isSameOriginRequest(post({ 'origin': 'https://app.localhost', 'x-forwarded-host': 'app.localhost' }))).toBe(false)
+    // Honored when the peer is an explicitly configured trusted proxy
+    expect(isSameOriginRequest(post({ 'origin': 'https://app.localhost', 'x-forwarded-host': 'app.localhost' }), {
+      peer: '127.0.0.1',
+      trustedProxies: ['127.0.0.1'],
+    })).toBe(true)
   })
 
   it('refuses another site, another port, and a navigation', () => {
@@ -96,9 +104,22 @@ describe('the endpoints', () => {
     expect((await call(runtime, 'requests', {}, local, 'http://attacker.example')).status).toBe(403)
   })
 
-  it('answer a remote client once allowRemote is set', async () => {
-    const runtime = bootLocal('views', { allowRemote: true })
-    expect((await call(runtime, 'requests', {}, { peer: '192.168.1.20' }, 'http://192.168.1.5:3000')).status).toBe(200)
+  it('fails closed for allowRemote without authorize/allowedIps and answers when authorized', async () => {
+    const unguarded = bootLocal('views', { allowRemote: true })
+    expect((await call(unguarded, 'requests', {}, { peer: '192.168.1.20' }, 'http://192.168.1.5:3000')).status).toBe(403)
+    teardown()
+
+    const byIp = bootLocal('views', { allowRemote: true, allowedIps: ['192.168.1.20'] } as any)
+    expect((await call(byIp, 'requests', {}, { peer: '192.168.1.20' }, 'http://192.168.1.5:3000')).status).toBe(200)
+    expect((await call(byIp, 'requests', {}, { peer: '192.168.1.99' }, 'http://192.168.1.5:3000')).status).toBe(403)
+    teardown()
+
+    const byCallback = bootLocal('views', {
+      allowRemote: true,
+      authorize: (req: Request) => req.headers.get('x-admin-secret') === 'ok',
+    } as any)
+    expect((await call(byCallback, 'requests', {}, { peer: '192.168.1.20' }, 'http://192.168.1.5:3000')).status).toBe(403)
+    expect((await call(byCallback, 'requests', { headers: { 'x-admin-secret': 'ok' } }, { peer: '192.168.1.20' }, 'http://192.168.1.5:3000')).status).toBe(200)
   })
 
   it('serve a stored record by id, and the recent list', async () => {

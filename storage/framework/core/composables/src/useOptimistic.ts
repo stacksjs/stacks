@@ -56,21 +56,6 @@ export interface UseOptimisticReturn<T, TAction> {
 
 /**
  * Declarative optimistic UI state composable.
- *
- * Applies optimistic updates immediately during async mutations, supports
- * concurrent overlapping actions independently, commits authoritative state on
- * success, and automatically rolls back failed actions without clobbering
- * other in-flight updates.
- *
- * @example
- * ```ts
- * const todos = ref([{ id: 1, title: 'Ship v1', done: false }])
- * const optimistic = useOptimistic(todos, (list, id: number) =>
- *   list.map(t => (t.id === id ? { ...t, done: !t.done } : t)),
- * )
- *
- * await optimistic.mutate(1, () => api.toggleTodo(1))
- * ```
  */
 export function useOptimistic<T, TAction = Partial<T>>(
   source: MaybeRefOrGetter<T>,
@@ -145,7 +130,8 @@ export function useOptimistic<T, TAction = Partial<T>>(
       commit(nextAuthoritative?: T): void {
         if (settled) return
         settled = true
-        removePending(id)
+        if (!removePending(id))
+          return
         if (nextAuthoritative !== undefined)
           writeBase(nextAuthoritative)
         else
@@ -172,7 +158,10 @@ export function useOptimistic<T, TAction = Partial<T>>(
 
     try {
       const result = await mutationFn()
-      removePending(id)
+      if (!removePending(id)) {
+        // Already rolled back (e.g. via `rollbackAll()`); do not write base state or fire `onSuccess`.
+        return result
+      }
 
       if (options.commit) {
         writeBase(options.commit(readBase(), result, action))

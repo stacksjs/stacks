@@ -86,9 +86,10 @@ export function useUrlSearchParams<T extends Record<string, string> = Record<str
       win.location.hash = query ? `${basePath}?${query}` : basePath
     }
     else {
+      const hash = win.location.hash || ''
       const url = query
-        ? `${win.location.pathname}?${query}`
-        : win.location.pathname
+        ? `${win.location.pathname}?${query}${hash}`
+        : `${win.location.pathname}${hash}`
       win.history.replaceState(win.history.state, '', url)
     }
   }

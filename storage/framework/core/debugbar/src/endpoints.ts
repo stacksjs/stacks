@@ -1,19 +1,25 @@
 /**
- * Everything under `/__debugbar/`.
+ * Everything under `/__debugbar/`, `/__telescope`, and `/__pulse`.
  *
  * Served by the process that renders pages, since that is the origin the
  * browser is on. Each request is checked the same way before it is routed:
- * the debugbar must be running, and the client must be local.
+ * the debugbar must be running, and the client must be local (or explicitly
+ * authorized via `authorize` / `allowedIps` when `allowRemote: true`).
+ *
+ * For production Pulse APM dashboards, use the standalone `handlePulseRequest`
+ * handler which is decoupled from `bootDebugbar` and requires an explicit
+ * `authorize` callback in production.
  */
 import type { DebugbarUser } from '@stacksjs/types'
-import type { PulseSnapshot } from './pulse'
+import type { PulseRecorder, PulseSnapshot } from './pulse'
 import type { DebugbarRuntime } from './runtime'
-import type { DebugbarEntryStatus, DebugbarEntryType, SignInAsListing } from './types'
+import type { DebugbarAuthorizeFn, DebugbarEntryStatus, DebugbarEntryType, SignInAsListing } from './types'
 import { clientBundle } from './assets'
 import { isRecordId, withoutCollection } from './context'
-import { isLocalRequest, isSameOriginRequest, tokensMatch } from './guard'
+import { authorizeDebugbarRequest, isLocalRequest, isSameOriginRequest, tokensMatch } from './guard'
 import { Pulse, renderPulseDashboardHtml } from './pulse'
 import { debugbarToken } from './runtime'
+import { isProductionEnvironment } from './state'
 import { pruneDebugbarEntries, queryDebugbarEntries, renderTelescopeDashboardHtml } from './telescope'
 import { describeUser, forgetResolvedUsers, resolveRequestUser } from './user'
 
@@ -21,6 +27,8 @@ export const DEBUGBAR_PREFIX = '/__debugbar/'
 export const TELESCOPE_PREFIX = '/__telescope'
 export const PULSE_PREFIX = '/__pulse'
 export const DEBUGBAR_TOKEN_HEADER = 'x-debugbar-token'
+
+export const DASHBOARD_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
 
 /** The three things "Sign in as" needs from `@stacksjs/auth`. */
 export interface SignInAuth {
@@ -35,7 +43,25 @@ export interface EndpointContext {
   /** Stands in for `@stacksjs/auth`. For tests. */
   auth?: () => Promise<SignInAuth>
   /** Optional Pulse recorder stand-in for tests or isolated instances. */
-  pulse?: { snapshot: () => PulseSnapshot }
+  pulse?: { snapshot: (limit?: number) => PulseSnapshot }
+}
+
+export interface HandlePulseRequestOptions {
+  /**
+   * Explicit authorization gate for `/__pulse` and `/__pulse/snapshot`.
+   * REQUIRED in production — fails closed with 403 if omitted in production.
+   */
+  authorize?: DebugbarAuthorizeFn
+  /** Pulse recorder instance to read snapshots from (defaults to the `Pulse` singleton). */
+  pulse?: Pick<PulseRecorder, 'snapshot'>
+  /** Socket peer address used for loopback checks in non-production when `authorize` is not set. */
+  peer?: string | null
+  /** Mount path prefix (default: `'/__pulse'`). */
+  prefix?: string
+  /** Environment override for testing production gating. */
+  env?: Record<string, string | undefined>
+  /** App environment override for testing production gating. */
+  appEnv?: string
 }
 
 function loadAuth(context: EndpointContext): Promise<SignInAuth> {
@@ -50,10 +76,24 @@ const BASE_HEADERS: Record<string, string> = {
   'X-Robots-Tag': 'noindex',
 }
 
+const DASHBOARD_HTML_HEADERS: Record<string, string> = {
+  ...BASE_HEADERS,
+  'Content-Type': 'text/html; charset=utf-8',
+  'Content-Security-Policy': DASHBOARD_CSP,
+  'X-Frame-Options': 'DENY',
+}
+
 function json(body: unknown, status: number = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...BASE_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...headers },
+  })
+}
+
+function htmlResponse(html: string, status: number = 200): Response {
+  return new Response(html, {
+    status,
+    headers: DASHBOARD_HTML_HEADERS,
   })
 }
 
@@ -107,14 +147,8 @@ function signInAsEnabled(runtime: DebugbarRuntime): boolean {
   return runtime.config.signInAs?.enabled !== false
 }
 
-/**
- * A state-changing debugbar request must come from a page of this origin
- * that was served the token. A page on another site can make a browser send
- * a POST here, but it cannot read the token out of our HTML, and it cannot
- * set a custom header without a preflight this server never answers.
- */
-function authorizeMutation(request: Request, runtime: DebugbarRuntime): Response | undefined {
-  if (!isSameOriginRequest(request))
+function authorizeMutation(request: Request, runtime: DebugbarRuntime, context: EndpointContext): Response | undefined {
+  if (!isSameOriginRequest(request, { peer: context.peer, trustedProxies: runtime.config.trustedProxies }))
     return refused(403, 'Cross-origin requests are not accepted.')
   if (!tokensMatch(request.headers.get(DEBUGBAR_TOKEN_HEADER), debugbarToken(runtime)))
     return refused(403, 'Missing or invalid debugbar token. Reload the page.')
@@ -129,7 +163,7 @@ function secureCookie(request: Request): boolean {
 async function signInAs(request: Request, runtime: DebugbarRuntime, context: EndpointContext): Promise<Response> {
   if (!signInAsEnabled(runtime))
     return refused(404, 'Sign in as is disabled.')
-  const denied = authorizeMutation(request, runtime)
+  const denied = authorizeMutation(request, runtime, context)
   if (denied)
     return denied
 
@@ -143,30 +177,28 @@ async function signInAs(request: Request, runtime: DebugbarRuntime, context: End
   if (typeof wanted !== 'number' && typeof wanted !== 'string')
     return refused(400, 'Expected a JSON body with an id.')
 
-  // Only somebody the resolver offers. The list is the app's statement of
-  // who may be impersonated, so an id typed by hand is held to it too.
   const offered = (await signInAsUsers(runtime)).find(user => String(user.id) === String(wanted))
   if (!offered)
     return refused(404, 'That user is not offered for sign in.')
 
   const auth = await loadAuth(context)
-  // A developer acting as the user is not the user signing in, so this does
-  // not move users.last_login_at, which access reviews read.
   const result = await withoutCollection(() => auth.Auth.loginUsingId(offered.id as number, { recordSignIn: false }))
   if (!result)
     return refused(404, 'That user no longer exists.')
 
   forgetResolvedUsers()
   const issued = String(result.token)
+  const tokenStorageKey = runtime.config.signInAs?.tokenStorageKey
+  // Omit the raw bearer token from the JSON body unless the app explicitly
+  // configured `tokenStorageKey` for localStorage-backed auth clients.
   return json({
-    token: issued,
+    ...(tokenStorageKey ? { token: issued, tokenStorageKey } : {}),
     user: describeUser(result.user) ?? offered,
-    tokenStorageKey: runtime.config.signInAs?.tokenStorageKey,
   }, 200, { 'Set-Cookie': auth.authCookie(issued, { secure: secureCookie(request) }) })
 }
 
 async function signOut(request: Request, runtime: DebugbarRuntime, context: EndpointContext): Promise<Response> {
-  const denied = authorizeMutation(request, runtime)
+  const denied = authorizeMutation(request, runtime, context)
   if (denied)
     return denied
   const auth = await loadAuth(context)
@@ -197,12 +229,149 @@ async function asset(request: Request): Promise<Response> {
     ...BASE_HEADERS,
     'Content-Type': 'text/javascript; charset=utf-8',
     'ETag': etag,
-    // The URL carries the version, so a matching one never changes.
     'Cache-Control': new URL(request.url).searchParams.get('v') === bundle.version ? 'private, max-age=31536000, immutable' : 'no-cache',
   }
   if (request.headers.get('if-none-match') === etag)
     return new Response(null, { status: 304, headers })
   return new Response(bundle.body, { headers })
+}
+
+function parsePositiveInt(raw: string | null, fallback?: number): number | undefined {
+  if (!raw)
+    return fallback
+  const n = Number(raw)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
+}
+
+function servePulseRoute(
+  url: URL,
+  method: string,
+  subPath: string,
+  recorder: { snapshot: (limit?: number) => PulseSnapshot },
+  baseUrl: string,
+): Response {
+  const limitParam = parsePositiveInt(url.searchParams.get('limit'))
+  const snapshotLimit = limitParam && limitParam >= 1 ? limitParam : undefined
+
+  if (subPath === '') {
+    if (method !== 'GET')
+      return refused(405, 'Method not allowed.')
+    const refreshParam = parsePositiveInt(url.searchParams.get('refresh'))
+    const html = renderPulseDashboardHtml(recorder.snapshot(snapshotLimit), {
+      refreshSeconds: refreshParam,
+      baseUrl,
+      limit: snapshotLimit,
+    })
+    return htmlResponse(html)
+  }
+
+  if (subPath === 'snapshot') {
+    if (method !== 'GET')
+      return refused(405, 'Method not allowed.')
+    return json(recorder.snapshot(snapshotLimit))
+  }
+
+  return refused(404, 'Not found.')
+}
+
+async function serveTelescopeHtml(
+  url: URL,
+  storageDir: string,
+  baseUrl: string,
+): Promise<Response> {
+  const typeParam = url.searchParams.get('type')
+  const statusParam = url.searchParams.get('status')
+  const tagParam = url.searchParams.get('tag') ?? undefined
+  const searchParam = url.searchParams.get('search') ?? undefined
+  const limitRaw = parsePositiveInt(url.searchParams.get('limit'), 50) ?? 50
+  const limit = Math.max(1, Math.min(200, limitRaw))
+  const offset = parsePositiveInt(url.searchParams.get('offset'), 0) ?? 0
+
+  const validTab = (typeParam && ['all', 'request', 'job', 'schedule', 'command', 'exceptions'].includes(typeParam)
+    ? typeParam
+    : 'all') as 'all' | 'exceptions' | DebugbarEntryType
+  const validStatus = (statusParam && ['all', 'ok', 'error', 'failed'].includes(statusParam)
+    ? statusParam
+    : 'all') as 'all' | DebugbarEntryStatus
+
+  const queryResult = await queryDebugbarEntries({
+    storageDir,
+    ...(validTab === 'exceptions'
+      ? { hasExceptions: true }
+      : validTab !== 'all'
+        ? { type: validTab }
+        : {}),
+    ...(validStatus !== 'all' ? { status: validStatus } : {}),
+    ...(tagParam ? { tag: tagParam } : {}),
+    ...(searchParam ? { search: searchParam } : {}),
+    limit,
+    offset,
+  })
+
+  const html = renderTelescopeDashboardHtml(queryResult.entries, {
+    type: validTab,
+    status: validStatus,
+    tag: tagParam,
+    search: searchParam,
+    baseUrl,
+    offset,
+    limit,
+    hasMore: queryResult.hasMore,
+    total: queryResult.total,
+  })
+  return htmlResponse(html)
+}
+
+/**
+ * Standalone, production-safe handler for `/__pulse` and `/__pulse/snapshot`.
+ *
+ * Decoupled from `bootDebugbar` so production apps can mount Pulse safely
+ * behind an explicit admin `authorize` callback. In production environments,
+ * omitting `authorize` fails closed with HTTP 403.
+ */
+export async function handlePulseRequest(
+  request: Request,
+  options: HandlePulseRequestOptions = {},
+): Promise<Response> {
+  const isProd = isProductionEnvironment({ env: options.env, appEnv: options.appEnv })
+  if (isProd) {
+    if (typeof options.authorize !== 'function')
+      return refused(403, 'Pulse requires an explicit authorize callback in production.')
+    let allowed = false
+    try {
+      allowed = Boolean(await options.authorize(request))
+    }
+    catch {
+      allowed = false
+    }
+    if (!allowed)
+      return refused(403, 'Unauthorized.')
+  }
+  else if (typeof options.authorize === 'function') {
+    let allowed = false
+    try {
+      allowed = Boolean(await options.authorize(request))
+    }
+    catch {
+      allowed = false
+    }
+    if (!allowed)
+      return refused(403, 'Unauthorized.')
+  }
+  else if (!isLocalRequest(request, { peer: options.peer })) {
+    return refused(403, 'Pulse only answers local requests unless an authorize callback is configured.')
+  }
+
+  const url = new URL(request.url)
+  const prefix = (options.prefix ?? PULSE_PREFIX).replace(/\/+$/, '') || PULSE_PREFIX
+  const pathname = url.pathname
+  if (pathname !== prefix && !pathname.startsWith(`${prefix}/`))
+    return refused(404, 'Not found.')
+
+  const subPath = pathname.slice(prefix.length).replace(/^\/+|\/+$/g, '')
+  const method = request.method.toUpperCase()
+  const recorder = options.pulse ?? Pulse
+  return servePulseRoute(url, method, subPath, recorder, prefix)
 }
 
 /**
@@ -214,8 +383,23 @@ async function asset(request: Request): Promise<Response> {
 export async function handleDebugbarRequest(request: Request, runtime: DebugbarRuntime | undefined, context: EndpointContext = {}): Promise<Response> {
   if (!runtime)
     return new Response('Not Found', { status: 404 })
-  if (!isLocalRequest(request, { allowRemote: runtime.config.allowRemote, appUrl: runtime.appUrl, peer: context.peer }))
-    return refused(403, 'The debugbar only answers requests from this machine. Set debugbar.allowRemote to change that.')
+
+  const authorized = await authorizeDebugbarRequest(request, {
+    allowRemote: runtime.config.allowRemote,
+    authorize: runtime.config.authorize,
+    allowedIps: runtime.config.allowedIps,
+    trustedProxies: runtime.config.trustedProxies,
+    appUrl: runtime.appUrl,
+    peer: context.peer,
+  })
+  if (!authorized) {
+    return refused(
+      403,
+      runtime.config.allowRemote === true
+        ? 'Remote debugbar access requires an explicit authorize callback or allowedIps configuration.'
+        : 'The debugbar only answers requests from this machine. Set debugbar.allowRemote with authorize or allowedIps to change that.',
+    )
+  }
 
   const url = new URL(request.url)
   const pathname = url.pathname
@@ -229,25 +413,7 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
       if (subPath === '' || subPath === 'history') {
         if (method !== 'GET')
           return refused(405, 'Method not allowed.')
-        const typeParam = url.searchParams.get('type')
-        const statusParam = url.searchParams.get('status')
-        const tagParam = url.searchParams.get('tag') ?? undefined
-        const searchParam = url.searchParams.get('search') ?? undefined
-        const { entries } = await queryDebugbarEntries({
-          storageDir: runtime.store.directory,
-          limit: Number(url.searchParams.get('limit')) || 200,
-        })
-        const html = renderTelescopeDashboardHtml(entries, {
-          type: (typeParam && ['all', 'request', 'job', 'schedule', 'command', 'exceptions'].includes(typeParam) ? typeParam : 'all') as 'all' | 'exceptions' | DebugbarEntryType,
-          status: (statusParam && ['all', 'ok', 'error', 'failed'].includes(statusParam) ? statusParam : 'all') as 'all' | DebugbarEntryStatus,
-          tag: tagParam,
-          search: searchParam,
-          baseUrl: TELESCOPE_PREFIX,
-        })
-        return new Response(html, {
-          status: 200,
-          headers: { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' },
-        })
+        return await serveTelescopeHtml(url, runtime.store.directory, TELESCOPE_PREFIX)
       }
 
       if (subPath === 'entries') {
@@ -274,7 +440,7 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
       if (subPath === 'prune') {
         if (method !== 'POST')
           return refused(405, 'Method not allowed.')
-        const denied = authorizeMutation(request, runtime)
+        const denied = authorizeMutation(request, runtime, context)
         if (denied)
           return denied
         const body = await request.json().catch(() => ({})) as { maxAgeHours?: number, keepLatest?: number }
@@ -293,24 +459,7 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
     if (pathname === PULSE_PREFIX || pathname.startsWith(`${PULSE_PREFIX}/`)) {
       const subPath = pathname.slice(PULSE_PREFIX.length).replace(/^\/+|\/+$/g, '')
       const recorder = context.pulse ?? Pulse
-
-      if (subPath === '') {
-        if (method !== 'GET')
-          return refused(405, 'Method not allowed.')
-        const html = renderPulseDashboardHtml(recorder.snapshot())
-        return new Response(html, {
-          status: 200,
-          headers: { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' },
-        })
-      }
-
-      if (subPath === 'snapshot') {
-        if (method !== 'GET')
-          return refused(405, 'Method not allowed.')
-        return json(recorder.snapshot())
-      }
-
-      return refused(404, 'Not found.')
+      return servePulseRoute(url, method, subPath, recorder, PULSE_PREFIX)
     }
 
     if (!pathname.startsWith(DEBUGBAR_PREFIX))
@@ -324,7 +473,7 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
       if (method === 'GET')
         return json({ requests: await runtime.store.list(Number(url.searchParams.get('limit')) || 50) })
       if (method === 'DELETE') {
-        const denied = authorizeMutation(request, runtime)
+        const denied = authorizeMutation(request, runtime, context)
         if (denied)
           return denied
         await runtime.store.clear()
@@ -365,30 +514,11 @@ export async function handleDebugbarRequest(request: Request, runtime: DebugbarR
       return json(result)
     }
 
-    if (path === 'history' && method === 'GET') {
-      const typeParam = url.searchParams.get('type')
-      const statusParam = url.searchParams.get('status')
-      const tagParam = url.searchParams.get('tag') ?? undefined
-      const searchParam = url.searchParams.get('search') ?? undefined
-      const { entries } = await queryDebugbarEntries({
-        storageDir: runtime.store.directory,
-        limit: Number(url.searchParams.get('limit')) || 200,
-      })
-      const html = renderTelescopeDashboardHtml(entries, {
-        type: (typeParam && ['all', 'request', 'job', 'schedule', 'command', 'exceptions'].includes(typeParam) ? typeParam : 'all') as 'all' | 'exceptions' | DebugbarEntryType,
-        status: (statusParam && ['all', 'ok', 'error', 'failed'].includes(statusParam) ? statusParam : 'all') as 'all' | DebugbarEntryStatus,
-        tag: tagParam,
-        search: searchParam,
-        baseUrl: '/__debugbar/history',
-      })
-      return new Response(html, {
-        status: 200,
-        headers: { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8' },
-      })
-    }
+    if (path === 'history' && method === 'GET')
+      return await serveTelescopeHtml(url, runtime.store.directory, '/__debugbar/history')
 
     if (path === 'prune' && method === 'POST') {
-      const denied = authorizeMutation(request, runtime)
+      const denied = authorizeMutation(request, runtime, context)
       if (denied)
         return denied
       const body = await request.json().catch(() => ({})) as { maxAgeHours?: number, keepLatest?: number }

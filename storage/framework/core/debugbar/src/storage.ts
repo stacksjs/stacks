@@ -12,7 +12,7 @@
  */
 import type { DebugbarRecord, DebugbarSummary } from './types'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { isRecordId } from './context'
@@ -48,6 +48,7 @@ export function ensureStorageDirectory(directory: string): void {
 }
 
 const RECORD_FILE = /^([0-9a-z]{20,32})\.json$/
+const STALE_TMP_MS = 60_000
 
 export function createStore(options: { directory: string, maxRequests: number }): DebugbarStore {
   const { directory } = options
@@ -79,6 +80,29 @@ export function createStore(options: { directory: string, maxRequests: number })
     }
   }
 
+  async function sweepTempFiles(maxAgeMs: number): Promise<void> {
+    try {
+      const now = Date.now()
+      const names = await readdir(directory)
+      await Promise.all(names.map(async (name) => {
+        if (!name.endsWith('.tmp'))
+          return
+        const full = join(directory, name)
+        if (maxAgeMs <= 0) {
+          await unlink(full).catch(() => {})
+          return
+        }
+        try {
+          const info = await stat(full)
+          if (now - info.mtimeMs >= maxAgeMs)
+            await unlink(full).catch(() => {})
+        }
+        catch { /* already removed */ }
+      }))
+    }
+    catch { /* directory absent */ }
+  }
+
   async function prune(): Promise<number> {
     const ids = await recordIds()
     const excess = ids.slice(0, Math.max(0, ids.length - max))
@@ -86,6 +110,7 @@ export function createStore(options: { directory: string, maxRequests: number })
     await Promise.all(excess.map(id => unlink(join(directory, `${id}.json`)).catch(() => {})))
     for (const id of excess)
       summaries.delete(id)
+    await sweepTempFiles(STALE_TMP_MS)
     return excess.length
   }
 
@@ -93,14 +118,16 @@ export function createStore(options: { directory: string, maxRequests: number })
     if (!isRecordId(record.id))
       return
     const run = (async () => {
+      let temporary: string | undefined
       try {
         await prepare()
         const path = join(directory, `${record.id}.json`)
         // Written beside the target and renamed, so a reader in the other
         // process sees the whole record or none of it.
-        const temporary = `${path}.${process.pid}.tmp`
+        temporary = `${path}.${process.pid}.tmp`
         await writeFile(temporary, JSON.stringify(record))
         await rename(temporary, path)
+        temporary = undefined
         summaries.set(record.id, { startedAt: record.startedAt, summary: record.summary })
         if (++writesSincePrune >= 20 || summaries.size > max) {
           writesSincePrune = 0
@@ -108,8 +135,9 @@ export function createStore(options: { directory: string, maxRequests: number })
         }
       }
       catch {
-        // A full disk or a removed directory loses a debugging record. It
-        // must never reach the request that produced it.
+        // Clean up any partial `.tmp` file left behind by a failed write/rename.
+        if (temporary)
+          await unlink(temporary).catch(() => {})
       }
     })()
     inFlight.add(run)
@@ -159,6 +187,7 @@ export function createStore(options: { directory: string, maxRequests: number })
     summaries.clear()
     const ids = await recordIds()
     await Promise.all(ids.map(id => rm(join(directory, `${id}.json`), { force: true }).catch(() => {})))
+    await sweepTempFiles(0)
   }
 
   return {

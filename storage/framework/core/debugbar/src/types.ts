@@ -220,9 +220,26 @@ export interface SignInAsListing {
   tokenStorageKey?: string
 }
 
+/** Explicit authorization gate for remote debugbar or production Pulse access. */
+// eslint-disable-next-line pickier/no-unused-vars
+export type DebugbarAuthorizeFn = (request: Request) => boolean | Promise<boolean>
+
+/** Security options extending `@stacksjs/types`'s `DebugbarConfig`. */
+export interface DebugbarSecurityOptions {
+  /** Authorization callback required when `allowRemote: true` (unless `allowedIps` is set). */
+  authorize?: DebugbarAuthorizeFn
+  /** Explicit IP allow-list permitted when `allowRemote: true`. */
+  allowedIps?: string[]
+  /** Reverse-proxy peer IPs whose `X-Forwarded-Host` header may be trusted. */
+  trustedProxies?: string[]
+  /** Rotate `.token` on every server boot (default: `true`). */
+  rotateOnBoot?: boolean
+}
+
 /** The resolved settings every part of the package reads. */
-export interface ResolvedDebugbarConfig extends DebugbarConfig {
+export interface ResolvedDebugbarConfig extends DebugbarConfig, DebugbarSecurityOptions {
   storage: { path: string, maxRequests: number }
   except: string[]
   queries: { slowThresholdMs: number, nPlusOneThreshold: number, backtrace: boolean, maxQueries: number }
+  rotateOnBoot: boolean
 }

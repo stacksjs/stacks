@@ -1,7 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseMouseInElementReturn {
   x: Ref<number>
@@ -18,7 +18,7 @@ export interface UseMouseInElementReturn {
 /**
  * Reactive mouse position relative to an element.
  */
-export function useMouseInElement(target: MaybeRef<HTMLElement | null | undefined>): UseMouseInElementReturn {
+export function useMouseInElement(target: ElementTarget<HTMLElement>): UseMouseInElementReturn {
   const x = ref(0)
   const y = ref(0)
   const elementX = ref(0)
@@ -32,41 +32,41 @@ export function useMouseInElement(target: MaybeRef<HTMLElement | null | undefine
   if (typeof window === 'undefined')
     return { x, y, elementX, elementY, elementPositionX, elementPositionY, elementHeight, elementWidth, isOutside }
 
-  const handler = (event: MouseEvent): void => {
-    x.value = event.pageX
-    y.value = event.pageY
+  watchElementTarget(
+    target,
+    (el) => {
+      const handler = (event: MouseEvent): void => {
+        x.value = event.pageX
+        y.value = event.pageY
 
-    const el = unref(target) as HTMLElement | null | undefined
-    if (!el) {
-      isOutside.value = true
-      return
-    }
+        const rect = el.getBoundingClientRect()
+        elementPositionX.value = rect.left + (window.scrollX ?? 0)
+        elementPositionY.value = rect.top + (window.scrollY ?? 0)
+        elementHeight.value = rect.height
+        elementWidth.value = rect.width
 
-    const rect = el.getBoundingClientRect()
-    elementPositionX.value = rect.left + window.scrollX
-    elementPositionY.value = rect.top + window.scrollY
-    elementHeight.value = rect.height
-    elementWidth.value = rect.width
+        elementX.value = event.pageX - elementPositionX.value
+        elementY.value = event.pageY - elementPositionY.value
 
-    elementX.value = event.pageX - elementPositionX.value
-    elementY.value = event.pageY - elementPositionY.value
+        isOutside.value = elementX.value < 0
+          || elementY.value < 0
+          || elementX.value > elementWidth.value
+          || elementY.value > elementHeight.value
+      }
 
-    isOutside.value = elementX.value < 0
-      || elementY.value < 0
-      || elementX.value > elementWidth.value
-      || elementY.value > elementHeight.value
-  }
+      window.addEventListener('mousemove', handler, { passive: true })
 
-  window.addEventListener('mousemove', handler, { passive: true })
-
-  try {
-    onUnmounted(() => {
-      window.removeEventListener('mousemove', handler)
-    })
-  }
-  catch {
-    // Not in a component context
-  }
+      return () => {
+        window.removeEventListener('mousemove', handler)
+        isOutside.value = true
+      }
+    },
+    {
+      onNull: () => {
+        isOutside.value = true
+      },
+    },
+  )
 
   return { x, y, elementX, elementY, elementPositionX, elementPositionY, elementHeight, elementWidth, isOutside }
 }

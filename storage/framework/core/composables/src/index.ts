@@ -282,7 +282,7 @@ export { useWebNotification } from './useWebNotification'
 export { useVibrate } from './useVibrate'
 export { useWakeLock } from './useWakeLock'
 export { useReadAloud, type UseReadAloudOptions, type UseReadAloudReturn } from './useReadAloud'
-export { dispatchToast, useToast, type ToastItem, type ToastTone } from './useToast'
+export { dispatchToast, useToast, type ToastItem, type ToastTone, type UseToastReturn } from './useToast'
 
 // Workers
 export { useWebWorker, useWebWorkerFn } from './useWebWorker'

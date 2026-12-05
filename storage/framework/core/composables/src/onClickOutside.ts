@@ -1,3 +1,4 @@
+import { onUnmounted } from '@stacksjs/stx'
 import type { MaybeRef } from './_shared'
 import { defaultWindow, unref } from './_shared'
 
@@ -57,6 +58,13 @@ export function onClickOutside(
 
   const cleanup = (): void => {
     win.removeEventListener('pointerdown', listener)
+  }
+
+  try {
+    onUnmounted(cleanup)
+  }
+  catch {
+    // Not in a component context
   }
 
   return cleanup

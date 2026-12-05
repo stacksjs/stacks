@@ -32,7 +32,13 @@ function exposeIdHeader(response: Response): void {
 }
 
 export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarMiddleware {
-  const local = { allowRemote: runtime.config.allowRemote, appUrl: runtime.appUrl }
+  const local = {
+    allowRemote: runtime.config.allowRemote,
+    allowedIps: runtime.config.allowedIps,
+    hasAuthorize: typeof runtime.config.authorize === 'function',
+    trustedProxies: runtime.config.trustedProxies,
+    appUrl: runtime.appUrl,
+  }
 
   return async (request, next) => {
     let path: string

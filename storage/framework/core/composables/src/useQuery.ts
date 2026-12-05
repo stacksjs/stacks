@@ -5,12 +5,7 @@ import { onUnmounted, ref } from '@stacksjs/stx'
  * useQuery / useMutation / queryClient (stacksjs/stacks#1939 — Phase A).
  *
  * Cache + dedup + invalidation primitives. Mirrors TanStack Query shape
- * so adopters transfer immediately. Phase A intentionally omits:
- *   - `refetchOnFocus` / `refetchOnReconnect` (DOM listener coupling)
- *   - automatic GC of unsubscribed cache entries
- *   - query key partial-match invalidation via predicate functions
- * Those land in Phase B. Prefix-match invalidation IS supported
- * (`invalidate(['judges'])` matches `['judges', filterObj]` etc).
+ * so adopters transfer immediately.
  */
 
 export type QueryKey = readonly unknown[]
@@ -42,6 +37,8 @@ interface CacheEntry<T = unknown> {
   controller: AbortController | null
   /** Set by invalidate() — subscribers refetch on next notify when true. */
   invalidated: boolean
+  /** Monotonic counter bumped by invalidate() so stale in-flight fetches don't overwrite cache. */
+  invalidationVersion: number
   subscribers: Set<() => unknown>
 }
 
@@ -141,7 +138,6 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
       return
     }
     const t = setTimeout(() => removeIfCollectable(hash), gcTime)
-    // Don't keep the process alive just for a cache sweep (Node/Bun).
     ;(t as { unref?: () => void }).unref?.()
     gcTimers.set(hash, t)
   }
@@ -165,6 +161,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         inflight: null,
         controller: null,
         invalidated: false,
+        invalidationVersion: 0,
         subscribers: new Set(),
       }
       entries.set(hash, e as CacheEntry)
@@ -204,8 +201,6 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
     },
 
     async invalidate(matcher: QueryMatcher): Promise<void> {
-      // `Array.isArray` doesn't narrow a `readonly unknown[]` union member, so
-      // guard explicitly: a non-array matcher is the `{ predicate }` form.
       const matches: (key: QueryKey) => boolean = Array.isArray(matcher)
         ? (key: QueryKey) => prefixMatches(matcher as QueryKey, key)
         : (matcher as { predicate: (key: QueryKey) => boolean }).predicate
@@ -214,9 +209,36 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         if (!matches(e.key)) continue
         e.updatedAt = 0
         e.invalidated = true
+        e.invalidationVersion += 1
+
+        if (e.inflight) {
+          // A fetch is currently in flight with stale pre-invalidation data.
+          // Wait for it to settle, then await the fresh refetch kicked off by
+          // its `.finally()` notification (or trigger subscribers if none started).
+          const staleInflight = e.inflight
+          const followUp = staleInflight
+            .catch(() => {})
+            .then(async () => {
+              if (e.inflight && e.inflight !== staleInflight) {
+                await e.inflight.catch(() => {})
+                return
+              }
+              if (e.invalidated && e.status !== 'fetching') {
+                const retryPromises: Promise<void>[] = []
+                for (const fn of e.subscribers) {
+                  const res: unknown = fn()
+                  if (res && typeof (res as { then?: unknown }).then === 'function')
+                    retryPromises.push(res as Promise<void>)
+                }
+                if (retryPromises.length > 0)
+                  await Promise.all(retryPromises)
+              }
+            })
+          refetches.push(followUp)
+          continue
+        }
+
         for (const fn of e.subscribers) {
-          // Subscribers return `unknown`: a refetching observer returns its
-          // refetch Promise so `invalidate()` can await it; others return void.
           const result: unknown = fn()
           if (result && typeof (result as { then?: unknown }).then === 'function') {
             refetches.push(result as Promise<void>)
@@ -245,6 +267,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
 
       cancelGc(e.hash)
       const controller = new AbortController()
+      const startVersion = e.invalidationVersion
       e.controller = controller
       e.status = 'fetching'
 
@@ -252,6 +275,11 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         .then((result) => {
           if (controller.signal.aborted || e.controller !== controller)
             return result
+          if (e.invalidationVersion !== startVersion) {
+            // Invalidated mid-flight: do not write stale data or clear `invalidated`.
+            e.status = e.data !== undefined ? 'success' : 'idle'
+            return result
+          }
           e.data = result
           e.error = null
           e.updatedAt = Date.now()
@@ -262,6 +290,10 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
         .catch((err: unknown) => {
           if (controller.signal.aborted || e.controller !== controller)
             return undefined as T
+          if (e.invalidationVersion !== startVersion) {
+            e.status = e.data !== undefined ? 'success' : 'idle'
+            return undefined as T
+          }
           e.error = err instanceof Error ? err : new Error(String(err))
           e.status = 'error'
           e.invalidated = false
@@ -331,7 +363,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
     _subscribe(hash: string, fn: () => unknown): () => void {
       const e = entries.get(hash)
       if (!e) return () => {}
-      cancelGc(hash) // a fresh observer cancels any pending collection
+      cancelGc(hash)
       e.subscribers.add(fn)
       return () => {
         e.subscribers.delete(fn)
@@ -402,18 +434,6 @@ export interface UseQueryResult<T> {
 
 /**
  * Reactive query with cache + dedup + stale-while-revalidate.
- *
- * @example
- * ```ts
- * const judges = useQuery({
- *   queryKey: ['judges', { practiceArea: filter() }],
- *   queryFn: async ({ signal }) => {
- *     const res = await fetch('/api/judges', { signal })
- *     return res.json() as Promise<Judge[]>
- *   },
- *   staleTime: 30_000,
- * })
- * ```
  */
 export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
   const client = opts.client ?? queryClient
@@ -431,7 +451,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     data.value = e.data
     error.value = e.error
     isFetching.value = e.status === 'fetching'
-    if (e.data !== undefined || e.error !== null) {
+    if (e.data !== undefined || e.error !== null || e.status !== 'fetching') {
       isLoading.value = false
     }
   }
@@ -453,6 +473,7 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     }
 
     const controller = new AbortController()
+    const startVersion = e.invalidationVersion
     e.controller = controller
     e.status = 'fetching'
     isFetching.value = true
@@ -462,6 +483,12 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       .then((result) => {
         if (controller.signal.aborted || e.controller !== controller)
           return result
+        if (e.invalidationVersion !== startVersion) {
+          // Invalidated while in-flight: do not overwrite cache with stale data
+          // and keep `invalidated = true` so `.finally()` triggers a fresh refetch.
+          e.status = e.data !== undefined ? 'success' : 'idle'
+          return result
+        }
         e.data = result
         e.error = null
         e.updatedAt = Date.now()
@@ -472,6 +499,10 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
       .catch((err: unknown) => {
         if (controller.signal.aborted || e.controller !== controller)
           return undefined as T
+        if (e.invalidationVersion !== startVersion) {
+          e.status = e.data !== undefined ? 'success' : 'idle'
+          return undefined as T
+        }
         e.error = err instanceof Error ? err : new Error(String(err))
         e.status = 'error'
         e.invalidated = false
@@ -500,8 +531,6 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     return undefined
   })
 
-  // Refetch-on-focus / -reconnect (Phase B). A stale-only refetch: respects
-  // staleTime, so a focus event right after a fetch is a cheap no-op.
   const target: EventTarget | undefined = opts.window
     ?? (typeof window !== 'undefined' ? window : undefined)
   const winListeners: Array<[string, () => void]> = []
@@ -512,7 +541,6 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
     for (const [evt, fn] of winListeners) target.addEventListener(evt, fn)
   }
 
-  // Polling via `refetchInterval` (visibility-aware unless `refetchIntervalInBackground: true`).
   const docTarget: QueryDocumentLike | undefined = opts.document
     ?? (typeof document !== 'undefined' ? document : undefined)
   let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -627,8 +655,10 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
   const data = ref<TData | undefined>(undefined) as Ref<TData | undefined>
   const error = ref<Error | null>(null) as Ref<Error | null>
   const isPending = ref<boolean>(false)
+  let inFlightCount = 0
 
   async function run(vars: TVars): Promise<TData> {
+    inFlightCount += 1
     isPending.value = true
     error.value = null
     let ctx: TCtx | undefined
@@ -648,7 +678,9 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
       throw e
     }
     finally {
-      isPending.value = false
+      inFlightCount = Math.max(0, inFlightCount - 1)
+      if (inFlightCount === 0)
+        isPending.value = false
     }
   }
 
@@ -661,6 +693,7 @@ export function useMutation<TData, TVars = void, TCtx = unknown>(
     },
     mutateAsync: run,
     reset(): void {
+      inFlightCount = 0
       data.value = undefined
       error.value = null
       isPending.value = false

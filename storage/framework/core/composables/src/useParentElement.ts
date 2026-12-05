@@ -1,17 +1,25 @@
 import type { Ref } from '@stacksjs/stx'
 import { ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 /**
- * Get the parent element of a given element.
+ * Get the parent element of a given element reactively.
  */
-export function useParentElement(element?: MaybeRef<HTMLElement | null | undefined>): Ref<HTMLElement | null> {
+export function useParentElement(element?: ElementTarget<HTMLElement>): Ref<HTMLElement | null> {
   const parent = ref<HTMLElement | null>(null) as Ref<HTMLElement | null>
 
-  const el = unref(element) as HTMLElement | null | undefined
-  if (el)
-    parent.value = el.parentElement
+  watchElementTarget(
+    element,
+    (el) => {
+      parent.value = el.parentElement ?? null
+    },
+    {
+      onNull: () => {
+        parent.value = null
+      },
+    },
+  )
 
   return parent
 }

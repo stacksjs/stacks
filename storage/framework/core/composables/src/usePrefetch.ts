@@ -122,21 +122,29 @@ export function usePrefetch<T = unknown>(
         }
       }
 
+      let ctrl: AbortController | null = null
+      if (force) {
+        if (controller)
+          controller.abort()
+        ctrl = new AbortController()
+        controller = ctrl
+      }
+
       isPrefetching.value = true
       error.value = null
-      const p = (async (): Promise<T | undefined> => {
+
+      let p: Promise<T | undefined> | null = null
+      p = (async (): Promise<T | undefined> => {
         try {
-          if (force) {
-            const ctrl = new AbortController()
-            controller = ctrl
+          if (force && ctrl) {
             const result = await executeFetch({ signal: ctrl.signal })
-            if (!ctrl.signal.aborted) {
-              client.set<T>(queryKey, result)
-              data.value = result
-              isPrefetched.value = true
-              prefetchedAt = Date.now()
-              onSuccess?.(result)
-            }
+            if (ctrl.signal.aborted)
+              return undefined
+            client.set<T>(queryKey, result)
+            data.value = result
+            isPrefetched.value = true
+            prefetchedAt = Date.now()
+            onSuccess?.(result)
             return result
           }
 
@@ -156,15 +164,26 @@ export function usePrefetch<T = unknown>(
           return entry.data
         }
         catch (err) {
+          if (ctrl?.signal.aborted)
+            return undefined
           const e = err instanceof Error ? err : new Error(String(err))
           error.value = e
           onError?.(e)
           return undefined
         }
         finally {
-          isPrefetching.value = false
-          inflight = null
-          controller = null
+          if (ctrl) {
+            if (controller === ctrl) {
+              controller = null
+              isPrefetching.value = false
+              if (inflight === p)
+                inflight = null
+            }
+          }
+          else if (inflight === p) {
+            isPrefetching.value = false
+            inflight = null
+          }
         }
       })()
 
@@ -172,12 +191,15 @@ export function usePrefetch<T = unknown>(
       return p
     }
 
+    if (controller)
+      controller.abort()
     const ctrl = new AbortController()
     controller = ctrl
     isPrefetching.value = true
     error.value = null
 
-    const p = (async (): Promise<T | undefined> => {
+    let p: Promise<T | undefined> | null = null
+    p = (async (): Promise<T | undefined> => {
       try {
         const result = await executeFetch({ signal: ctrl.signal })
         if (ctrl.signal.aborted)
@@ -200,7 +222,8 @@ export function usePrefetch<T = unknown>(
         if (controller === ctrl) {
           controller = null
           isPrefetching.value = false
-          inflight = null
+          if (inflight === p)
+            inflight = null
         }
       }
     })()

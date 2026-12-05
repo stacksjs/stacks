@@ -114,6 +114,7 @@ class App implements PanelHost {
   serverEntries: Entry[] | undefined
   private readonly nativeFetch: typeof fetch
   private readonly list: Entry[] = []
+  private readonly loading = new Map<string, Promise<void>>()
   private current: string | undefined
   private pageId: string
   private readonly host: HTMLElement
@@ -288,36 +289,47 @@ class App implements PanelHost {
     }
   }
 
-  private async load(id: string): Promise<void> {
+  private load(id: string): Promise<void> {
     const entry = this.list.find(candidate => candidate.id === id)
     if (!entry || entry.record)
-      return
-    // The record is written after the response is sent, so the first read
-    // can be early. Back off briefly before giving up.
-    for (const wait of [0, 60, 140, 300, 600, 1200]) {
-      if (wait > 0)
-        await new Promise(resolve => setTimeout(resolve, wait))
-      try {
-        const response = await this.request(`requests/${id}`)
-        if (response.ok) {
-          entry.record = await response.json() as DebugbarRecord
-          entry.status = entry.record.summary.status
-          entry.method = entry.record.summary.method
-          entry.url = entry.record.summary.url
-          entry.kind = entry.record.summary.kind
+      return Promise.resolve()
+    const existing = this.loading.get(id)
+    if (existing)
+      return existing
+
+    const run = (async () => {
+      // The record is written after the response is sent, so the first read
+      // can be early. Back off briefly before giving up.
+      for (const wait of [0, 60, 140, 300, 600, 1200]) {
+        if (wait > 0)
+          await new Promise(resolve => setTimeout(resolve, wait))
+        try {
+          const response = await this.request(`requests/${id}`)
+          if (response.ok) {
+            entry.record = await response.json() as DebugbarRecord
+            entry.status = entry.record.summary.status
+            entry.method = entry.record.summary.method
+            entry.url = entry.record.summary.url
+            entry.kind = entry.record.summary.kind
+            break
+          }
+          if (response.status !== 404)
+            break
+        }
+        catch {
           break
         }
-        if (response.status !== 404)
-          break
       }
-      catch {
-        break
-      }
-    }
-    if (!entry.record)
-      entry.missing = true
-    this.listVersion++
-    this.render()
+      if (!entry.record)
+        entry.missing = true
+      this.listVersion++
+      this.render()
+    })().finally(() => {
+      this.loading.delete(id)
+    })
+
+    this.loading.set(id, run)
+    return run
   }
 
   // State -------------------------------------------------------------------

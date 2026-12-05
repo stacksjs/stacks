@@ -1,6 +1,6 @@
 import type { Collector } from '../collectors'
 import type { JobEntry } from '../types'
-import { redact } from '../redact'
+import { redact, redactString } from '../redact'
 
 interface QueuePayload {
   jobName?: string
@@ -25,7 +25,7 @@ export const jobsCollector: Collector = {
         queue: payload?.queueName ?? 'default',
         at: collection.elapsed(),
         payload: payload?.data === undefined ? undefined : redact(payload.data, { maxDepth: 4, maxKeys: 30 }),
-        error: payload?.error ? String(payload.error.message ?? payload.error) : undefined,
+        error: payload?.error ? redactString(String(payload.error.message ?? payload.error)) : undefined,
       }, 200)
     })
   },

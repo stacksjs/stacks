@@ -2,7 +2,7 @@ import type { Collector, CollectorContext } from '../collectors'
 import type { Collection } from '../context'
 import type { QueryEntry } from '../types'
 import { callerSource } from '../frames'
-import { redactBindings } from '../redact'
+import { redactBindings, redactString } from '../redact'
 import { analyzeQueries, isBookkeepingSql } from '../sql'
 
 export interface QueryEvent {
@@ -67,15 +67,16 @@ export function createQueryHooks({ current, config }: Pick<CollectorContext, 'cu
     if (!collection || typeof event?.sql !== 'string' || isBookkeepingSql(event.sql))
       return
     const duration = typeof event.durationMs === 'number' ? event.durationMs : 0
+    const safeSql = redactString(event.sql)
     collection.push<QueryEntry>('queries', {
-      sql: event.sql.length > 8000 ? `${event.sql.slice(0, 8000)} ...` : event.sql,
+      sql: safeSql.length > 8000 ? `${safeSql.slice(0, 8000)} ...` : safeSql,
       params: redactBindings(event.params),
       start: Math.max(0, collection.elapsed() - duration),
       duration,
       rows: typeof event.rowCount === 'number' ? event.rowCount : undefined,
       kind: event.kind,
       source: source ? source() : takeSource(collection, event.sql),
-      error: failed ? (event.error instanceof Error ? event.error.message : String(event.error ?? 'failed')) : undefined,
+      error: failed ? redactString(event.error instanceof Error ? event.error.message : String(event.error ?? 'failed')) : undefined,
     }, limit)
   }
 

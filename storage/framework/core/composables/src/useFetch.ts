@@ -1,5 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
-import { ref } from '@stacksjs/stx'
+import { onUnmounted, ref } from '@stacksjs/stx'
 
 /**
  * Result of a terminal `.json()` call. Generic over the success body
@@ -11,6 +11,7 @@ export interface UseFetchResult<T = unknown> {
   data: Ref<T | null>
   error: Ref<unknown>
   isFetching: Ref<boolean>
+  abort: () => void
   then: (resolve: (value: { data: Ref<T | null>, error: Ref<unknown> }) => void) => Promise<void>
 }
 
@@ -23,18 +24,15 @@ export interface FetchBuilder<T = unknown> {
   json: () => UseFetchResult<T>
 }
 
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object')
+    return false
+  return (err as { name?: unknown }).name === 'AbortError'
+}
+
 /**
  * Chainable reactive fetch composable. Pass the expected success body
  * shape as the type argument to get a typed `data.value`.
- *
- * @example
- * ```ts
- * interface Post { id: number, title: string }
- * const { error, data } = await useFetch<Post[]>('/api/posts').get().json()
- * //      data: Ref<Post[] | null>
- * const { data } = await useFetch<Post>('/api/posts').post(JSON.stringify(body)).json()
- * const { error } = await useFetch('/api/posts/1').delete().json()
- * ```
  */
 export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit): FetchBuilder<T> {
   let method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET'
@@ -71,6 +69,30 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
       const error = ref<unknown>(null)
       const isFetching = ref(true)
 
+      const controller = new AbortController()
+      const externalSignal = defaultOptions?.signal
+      const onExternalAbort = (): void => {
+        controller.abort()
+      }
+      if (externalSignal) {
+        if (externalSignal.aborted)
+          controller.abort()
+        else
+          externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+      }
+
+      const abort = (): void => {
+        if (!controller.signal.aborted)
+          controller.abort()
+      }
+
+      try {
+        onUnmounted(abort)
+      }
+      catch {
+        // Not in a component context
+      }
+
       const mergedHeaders = new Headers(defaultOptions?.headers)
       if (!mergedHeaders.has('Accept'))
         mergedHeaders.set('Accept', 'application/json')
@@ -79,6 +101,7 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
         ...defaultOptions,
         method,
         headers: mergedHeaders,
+        signal: controller.signal,
       }
 
       if (body && method !== 'GET' && method !== 'DELETE') {
@@ -90,18 +113,60 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
       const result = { data, error }
       const fetchPromise = fetch(url, init)
         .then(async (response) => {
-          const json = await response.json()
+          if (controller.signal.aborted)
+            return
+
+          // 204 No Content, 205 Reset Content, 304 Not Modified have no body
+          if (response.status === 204 || response.status === 205 || response.status === 304) {
+            if (response.ok)
+              data.value = null
+            else
+              error.value = new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`)
+            return
+          }
+
+          const rawText = await response.text()
+          if (controller.signal.aborted)
+            return
+
+          if (rawText.trim() === '') {
+            if (response.ok)
+              data.value = null
+            else
+              error.value = new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`)
+            return
+          }
+
+          let parsed: unknown
+          let parsedOk = false
+          try {
+            parsed = JSON.parse(rawText)
+            parsedOk = true
+          }
+          catch {
+            parsedOk = false
+          }
+
           if (response.ok) {
-            data.value = json
+            if (parsedOk) {
+              data.value = parsed as T
+            }
+            else {
+              error.value = new Error(`Invalid JSON response (HTTP ${response.status})`)
+            }
           }
           else {
-            error.value = json
+            error.value = parsedOk ? parsed : rawText
           }
         })
         .catch((e) => {
+          if (controller.signal.aborted || isAbortError(e))
+            return
           error.value = e
         })
         .finally(() => {
+          if (externalSignal)
+            externalSignal.removeEventListener('abort', onExternalAbort)
           isFetching.value = false
         })
 
@@ -109,6 +174,7 @@ export function useFetch<T = unknown>(url: string, defaultOptions?: RequestInit)
         data,
         error,
         isFetching,
+        abort,
         then(resolve) {
           return fetchPromise.then(() => resolve(result))
         },

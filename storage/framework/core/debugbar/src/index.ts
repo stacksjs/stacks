@@ -28,10 +28,11 @@ export { collectors, registerCollector } from './collectors'
 export type { Collector, CollectorContext, ResponseSnapshot } from './collectors'
 export { BUILT_IN_COLLECTOR_NAMES } from './collectors/index'
 export { Collection, createRecordId, currentCollection, isRecordId, runWithCollection, withoutCollection } from './context'
-export { DEBUGBAR_PREFIX, handleDebugbarRequest, isDebugbarPath, signInAsUsers } from './endpoints'
-export type { EndpointContext, SignInAuth } from './endpoints'
-export { isLocalHostname, isLocalRequest, isLoopbackAddress, isSameOriginRequest } from './guard'
-export { DEBUGBAR_ASSET_PATH, DEBUGBAR_ID_HEADER, debugbarScriptTag, extractCspScriptNonce, injectDebugbar, injectDebugbarResponse, isInjectableDocument, withRecordId } from './inject'
+export { DASHBOARD_CSP, DEBUGBAR_PREFIX, handleDebugbarRequest, handlePulseRequest, isDebugbarPath, PULSE_PREFIX, signInAsUsers, TELESCOPE_PREFIX } from './endpoints'
+export type { EndpointContext, HandlePulseRequestOptions, SignInAuth } from './endpoints'
+export { authorizeDebugbarRequest, isIpAllowed, isLocalHostname, isLocalRequest, isLoopbackAddress, isSameOriginRequest } from './guard'
+export type { AuthorizeRequestOptions, LocalRequestOptions, SameOriginOptions } from './guard'
+export { DEBUGBAR_ASSET_PATH, DEBUGBAR_ID_HEADER, debugbarScriptTag, extractCspScriptNonce, injectDebugbar, injectDebugbarResponse, isInjectableDocument, MAX_COMPRESSED_HTML_BYTES, withRecordId } from './inject'
 export type { InjectOptions } from './inject'
 export { createApiDebugbarMiddleware, installApiDebugbar } from './middleware'
 export type { DebugbarMiddleware } from './middleware'
@@ -40,6 +41,7 @@ export type {
   PulseCacheInput,
   PulseCacheKeyStat,
   PulseCacheStats,
+  PulseDashboardOptions,
   PulseExceptionInput,
   PulseExceptionRecord,
   PulseJobInput,
@@ -58,7 +60,7 @@ export type {
   PulseSystemVitals,
   PulseUserStat,
 } from './pulse'
-export { isSensitiveName, redact, redactBindings, redactHeaders, redactQuery, redactUrl, REDACTED } from './redact'
+export { isLuhnValid, isSensitiveName, looksLikeSecret, redact, redactBindings, redactHeaders, redactQuery, redactString, redactUrl, REDACTED } from './redact'
 export { bootDebugbar, debugbarEnabled, debugbarRuntime, shutdownDebugbar } from './runtime'
 export type { BootOptions, DebugbarRuntime } from './runtime'
 export { analyzeQueries, normalizeSql } from './sql'

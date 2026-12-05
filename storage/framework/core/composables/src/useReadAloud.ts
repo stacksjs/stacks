@@ -1,5 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
-import { ref } from '@stacksjs/stx'
+import { onUnmounted, ref } from '@stacksjs/stx'
 
 export interface UseReadAloudOptions {
   /** Locale code such as `'en'`, `'de'`, `'nl'`, or full BCP-47 tag like `'de-DE'`. */
@@ -37,19 +37,71 @@ function resolveLang(locale?: string): string {
   return BCP47_MAP[raw.slice(0, 2).toLowerCase()] ?? 'en-US'
 }
 
+function splitLongSentence(sentence: string, maxLen: number): string[] {
+  const parts: string[] = []
+  const words = sentence.split(/\s+/).filter(Boolean)
+  let current = ''
+
+  for (const word of words) {
+    if (word.length > maxLen) {
+      if (current) {
+        parts.push(current)
+        current = ''
+      }
+      for (let i = 0; i < word.length; i += maxLen) {
+        const piece = word.slice(i, i + maxLen)
+        if (piece.length === maxLen)
+          parts.push(piece)
+        else
+          current = piece
+      }
+      continue
+    }
+
+    const candidate = current ? `${current} ${word}` : word
+    if (candidate.length <= maxLen) {
+      current = candidate
+    }
+    else {
+      if (current)
+        parts.push(current)
+      current = word
+    }
+  }
+
+  if (current)
+    parts.push(current)
+
+  return parts
+}
+
 function chunkSpeechText(text: string, maxLen = 220): string[] {
+  const limit = Math.max(1, Math.floor(maxLen))
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean)
   const chunks: string[] = []
   let current = ''
 
   for (const sentence of sentences) {
-    if ((current.length + sentence.length + 1) <= maxLen) {
-      current = current ? `${current} ${sentence}` : sentence
+    if (sentence.length > limit) {
+      if (current) {
+        chunks.push(current)
+        current = ''
+      }
+      const pieces = splitLongSentence(sentence, limit)
+      for (let i = 0; i < pieces.length - 1; i++)
+        chunks.push(pieces[i]!)
+      current = pieces[pieces.length - 1] ?? ''
+      continue
+    }
+
+    const candidate = current ? `${current} ${sentence}` : sentence
+    if (candidate.length <= limit) {
+      current = candidate
     }
     else {
       if (current)
         chunks.push(current)
-      current = sentence.length > maxLen ? sentence.slice(0, maxLen) : sentence
+      current = sentence
     }
   }
   if (current)
@@ -59,7 +111,7 @@ function chunkSpeechText(text: string, maxLen = 220): string[] {
 
 /**
  * Accessible "Read Aloud" composable backed by the browser's Web Speech API
- * with chunked utterance playback and automatic cleanup on `stx:navigate`.
+ * with chunked utterance playback and automatic cleanup on `stx:navigate` and unmount.
  */
 export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudReturn {
   const synth = typeof globalThis !== 'undefined'
@@ -76,6 +128,8 @@ export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudRet
 
   function stop(): void {
     cancelled = true
+    if (typeof globalThis !== 'undefined' && typeof globalThis.removeEventListener === 'function')
+      globalThis.removeEventListener('stx:navigate', stop)
     if (synth) {
       try {
         synth.cancel()
@@ -140,6 +194,13 @@ export function useReadAloud(options: UseReadAloudOptions = {}): UseReadAloudRet
     const clone = root.cloneNode(true) as HTMLElement
     clone.querySelectorAll('script, style, noscript, svg, nav, [aria-hidden="true"], .sr-only').forEach(el => el.remove())
     return speak(clone.textContent ?? '', overrides)
+  }
+
+  try {
+    onUnmounted(stop)
+  }
+  catch {
+    // Not in a component context
   }
 
   return { isSupported, isSpeaking, rate, speak, speakElement, stop }

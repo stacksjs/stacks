@@ -1,6 +1,7 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import { type MaybeRef, unref, noop } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 export interface UseElementSizeOptions {
   initialSize?: { width: number, height: number }
@@ -16,59 +17,45 @@ export interface UseElementSizeReturn {
  * Reactive element dimensions.
  * Uses ResizeObserver to track the width and height of an element.
  *
- * @param target - The element to observe (or a Ref to one)
+ * @param target - The element to observe (raw element, Ref, or getter)
  * @param options - Configuration with optional initial size
  * @returns Reactive width, height, and a stop function
  */
 export function useElementSize(
-  target: MaybeRef<HTMLElement | null>,
+  target: ElementTarget<HTMLElement>,
   options?: UseElementSizeOptions,
 ): UseElementSizeReturn {
   const width = ref(options?.initialSize?.width ?? 0)
   const height = ref(options?.initialSize?.height ?? 0)
 
   const isSupported = typeof window !== 'undefined' && 'ResizeObserver' in window
-  let cleanup = noop
 
-  if (isSupported) {
-    const el = unref(target)
+  const stop = watchElementTarget(target, (el) => {
+    if (!isSupported)
+      return
 
-    if (el) {
-      const observer = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          if (entry.contentBoxSize) {
-            const boxSize = (Array.isArray(entry.contentBoxSize)
-              ? entry.contentBoxSize[0]
-              : entry.contentBoxSize) as ResizeObserverSize
-            width.value = boxSize.inlineSize
-            height.value = boxSize.blockSize
-          }
-          else {
-            width.value = entry.contentRect.width
-            height.value = entry.contentRect.height
-          }
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentBoxSize) {
+          const boxSize = (Array.isArray(entry.contentBoxSize)
+            ? entry.contentBoxSize[0]
+            : entry.contentBoxSize) as ResizeObserverSize
+          width.value = boxSize.inlineSize
+          height.value = boxSize.blockSize
         }
-      })
-
-      observer.observe(el)
-
-      cleanup = () => {
-        observer.disconnect()
-        cleanup = noop
+        else {
+          width.value = entry.contentRect.width
+          height.value = entry.contentRect.height
+        }
       }
+    })
+
+    observer.observe(el)
+
+    return () => {
+      observer.disconnect()
     }
-  }
-
-  const stop = (): void => {
-    cleanup()
-  }
-
-  try {
-    onUnmounted(stop)
-  }
-  catch {
-    // Not in a component context
-  }
+  })
 
   return { width, height, stop }
 }

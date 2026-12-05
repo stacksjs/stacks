@@ -8,7 +8,7 @@
  * returns before the config is looked at.
  */
 import type { DebugbarConfig } from '@stacksjs/types'
-import type { ResolvedDebugbarConfig } from './types'
+import type { DebugbarSecurityOptions, ResolvedDebugbarConfig } from './types'
 import process from 'node:process'
 
 export interface EnvironmentInputs {
@@ -75,7 +75,7 @@ export function isDebugbarEnabled(config: DebugbarConfig | undefined, inputs: En
   return DEVELOPMENT_NAMES.has(environmentName(inputs)) && !debugDisabled(inputs)
 }
 
-export function resolveDebugbarConfig(config: DebugbarConfig | undefined, defaultStoragePath: string): ResolvedDebugbarConfig {
+export function resolveDebugbarConfig(config: (DebugbarConfig & DebugbarSecurityOptions) | undefined, defaultStoragePath: string): ResolvedDebugbarConfig {
   const queries = config?.queries ?? {}
   return {
     ...config,
@@ -90,6 +90,10 @@ export function resolveDebugbarConfig(config: DebugbarConfig | undefined, defaul
       backtrace: queries.backtrace !== false,
       maxQueries: positive(queries.maxQueries, 500),
     },
+    ...(typeof config?.authorize === 'function' ? { authorize: config.authorize } : {}),
+    ...(Array.isArray(config?.allowedIps) ? { allowedIps: config.allowedIps.filter(ip => typeof ip === 'string') } : {}),
+    ...(Array.isArray(config?.trustedProxies) ? { trustedProxies: config.trustedProxies.filter(ip => typeof ip === 'string') } : {}),
+    rotateOnBoot: config?.rotateOnBoot !== false,
   }
 }
 

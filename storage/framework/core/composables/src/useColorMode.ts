@@ -54,12 +54,17 @@ export function useColorMode(options: UseColorModeOptions = {}): UseColorModeRet
     }
   }
 
-  // Restore from storage
+  // Restore from storage (guarded against blocked/private-mode storage)
   let stored: ColorMode = initialValue
   if (typeof localStorage !== 'undefined') {
-    const val = localStorage.getItem(storageKey)
-    if (val)
-      stored = val as ColorMode
+    try {
+      const val = localStorage.getItem(storageKey)
+      if (val)
+        stored = val as ColorMode
+    }
+    catch {
+      // Storage unavailable or blocked
+    }
   }
 
   const store = ref<ColorMode>(stored) as Ref<ColorMode>
@@ -73,12 +78,16 @@ export function useColorMode(options: UseColorModeOptions = {}): UseColorModeRet
     const value = modes[m] ?? m
 
     if (attribute === 'class') {
-      // Remove all known mode classes
+      // Remove all known non-empty mode classes
       const allModes = ['dark', 'light', ...Object.keys(modes), ...Object.values(modes)]
-      for (const cls of allModes)
-        el.classList.remove(cls)
-      if (value)
-        el.classList.add(value)
+      for (const cls of allModes) {
+        const trimmed = cls?.trim()
+        if (trimmed)
+          el.classList.remove(trimmed)
+      }
+      const trimmedValue = value?.trim()
+      if (trimmedValue)
+        el.classList.add(trimmedValue)
     }
     else {
       el.setAttribute(attribute, value)
@@ -87,21 +96,27 @@ export function useColorMode(options: UseColorModeOptions = {}): UseColorModeRet
 
   // Watch store for changes
   watch(store, (val) => {
-    if (typeof localStorage !== 'undefined')
-      localStorage.setItem(storageKey, val)
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(storageKey, val)
+      }
+      catch {
+        // Storage unavailable or quota exceeded
+      }
+    }
     mode.value = val === 'auto' ? system.value : val
-  })
+  }, { flush: 'sync' })
 
   // Watch system changes (for auto mode)
   watch(system, (val) => {
     if (store.value === 'auto')
       mode.value = val
-  })
+  }, { flush: 'sync' })
 
   // Watch mode for applying
   watch(mode, (val) => {
     applyMode(val)
-  })
+  }, { flush: 'sync' })
 
   // Apply initial mode
   applyMode(mode.value)

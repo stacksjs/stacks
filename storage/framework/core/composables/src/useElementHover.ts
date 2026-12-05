@@ -1,44 +1,38 @@
 import type { Ref } from '@stacksjs/stx'
-import { onUnmounted, ref } from '@stacksjs/stx'
-import type { MaybeRef } from './_shared'
-import { unref } from './_shared'
+import { ref } from '@stacksjs/stx'
+import type { ElementTarget } from './_dom-target'
+import { watchElementTarget } from './_dom-target'
 
 /**
  * Reactive element hover state.
  *
- * @param target - The target element or a ref to one
+ * @param target - The target element (raw element, Ref, or getter)
  * @returns A ref that is true when the element is being hovered
  */
-export function useElementHover(target: MaybeRef<HTMLElement | null | undefined>): Ref<boolean> {
+export function useElementHover(target: ElementTarget<HTMLElement>): Ref<boolean> {
   const isHovered = ref(false)
 
-  let cleanup = (): void => {}
+  watchElementTarget(
+    target,
+    (el) => {
+      const onEnter = (): void => { isHovered.value = true }
+      const onLeave = (): void => { isHovered.value = false }
 
-  function setup(el: HTMLElement | null | undefined): void {
-    cleanup()
-    if (!el) return
+      el.addEventListener('mouseenter', onEnter, { passive: true })
+      el.addEventListener('mouseleave', onLeave, { passive: true })
 
-    const onEnter = (): void => { isHovered.value = true }
-    const onLeave = (): void => { isHovered.value = false }
-
-    el.addEventListener('mouseenter', onEnter, { passive: true })
-    el.addEventListener('mouseleave', onLeave, { passive: true })
-
-    cleanup = () => {
-      el.removeEventListener('mouseenter', onEnter)
-      el.removeEventListener('mouseleave', onLeave)
-      cleanup = () => {}
-    }
-  }
-
-  setup(unref(target) as HTMLElement | null | undefined)
-
-  try {
-    onUnmounted(() => cleanup())
-  }
-  catch {
-    // Not in a component context
-  }
+      return () => {
+        el.removeEventListener('mouseenter', onEnter)
+        el.removeEventListener('mouseleave', onLeave)
+        isHovered.value = false
+      }
+    },
+    {
+      onNull: () => {
+        isHovered.value = false
+      },
+    },
+  )
 
   return isHovered
 }

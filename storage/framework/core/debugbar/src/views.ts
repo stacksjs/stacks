@@ -103,7 +103,14 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
         return handleDebugbarRequest(request, runtime, { peer: peerOf(request, server) })
       if (!shouldCollect(runtime, path))
         return undefined
-      if (!isLocalRequest(request, { allowRemote: runtime.config.allowRemote, appUrl: runtime.appUrl, peer: peerOf(request, server) }))
+      if (!isLocalRequest(request, {
+        allowRemote: runtime.config.allowRemote,
+        allowedIps: runtime.config.allowedIps,
+        hasAuthorize: typeof runtime.config.authorize === 'function',
+        trustedProxies: runtime.config.trustedProxies,
+        appUrl: runtime.appUrl,
+        peer: peerOf(request, server),
+      }))
         return undefined
 
       const collection = beginCollection(runtime, request)
@@ -118,43 +125,59 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
         return undefined
       collections.delete(request)
 
-      // Answered by the API process through the proxy, which collected it
-      // and stamped its own id. That record is the request's; this process
-      // only carried it.
-      if (response.headers.has(DEBUGBAR_ID_HEADER)) {
+      try {
+        // Answered by the API process through the proxy, which collected it
+        // and stamped its own id. That record is the request's; this process
+        // only carried it.
+        if (response.headers.has(DEBUGBAR_ID_HEADER)) {
+          collection.finished = true
+          return undefined
+        }
+
+        const type = response.headers.get('content-type')?.toLowerCase() ?? ''
+        const html = type.startsWith('text/html')
+        const redirect = response.status >= 300 && response.status < 400 && response.headers.has('location')
+        // A static file that slipped past the path filter.
+        if (!html && !type.includes('json') && !redirect) {
+          collection.finished = true
+          return undefined
+        }
+
+        const fragment = response.headers.get('x-stx-fragment') === 'true'
+        const kind = fragment ? 'fragment' : (html || redirect) ? 'page' : 'api'
+        const finalize = (candidate: Response): Response => {
+          try {
+            const stamped = withRecordId(candidate, collection.id)
+            void finishCollection(runtime, collection, stamped, kind)
+            return stamped
+          }
+          catch {
+            collection.finished = true
+            return candidate
+          }
+        }
+
+        if (kind === 'page' && html) {
+          const injected = injectDebugbarResponse(response, {
+            id: collection.id,
+            token: debugbarToken(runtime),
+            version: clientVersion(),
+            client,
+          })
+          if (injected instanceof Promise) {
+            return injected.then(finalize, () => {
+              collection.finished = true
+              return response
+            })
+          }
+          return finalize(injected ?? response)
+        }
+        return finalize(response)
+      }
+      catch {
         collection.finished = true
         return undefined
       }
-
-      const type = response.headers.get('content-type')?.toLowerCase() ?? ''
-      const html = type.startsWith('text/html')
-      const redirect = response.status >= 300 && response.status < 400 && response.headers.has('location')
-      // A static file that slipped past the path filter.
-      if (!html && !type.includes('json') && !redirect) {
-        collection.finished = true
-        return undefined
-      }
-
-      const fragment = response.headers.get('x-stx-fragment') === 'true'
-      const kind = fragment ? 'fragment' : (html || redirect) ? 'page' : 'api'
-      const finalize = (candidate: Response): Response => {
-        const stamped = withRecordId(candidate, collection.id)
-        void finishCollection(runtime, collection, stamped, kind)
-        return stamped
-      }
-
-      if (kind === 'page' && html) {
-        const injected = injectDebugbarResponse(response, {
-          id: collection.id,
-          token: debugbarToken(runtime),
-          version: clientVersion(),
-          client,
-        })
-        if (injected instanceof Promise)
-          return injected.then(finalize)
-        return finalize(injected ?? response)
-      }
-      return finalize(response)
     },
   }
 }
