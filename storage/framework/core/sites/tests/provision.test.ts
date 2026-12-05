@@ -112,4 +112,56 @@ describe('provisionSite', () => {
     const rows = await db.selectFrom('pages').select(['id']).where('site_id', '=', result.siteId).execute()
     expect(rows).toHaveLength(0)
   })
+
+  it('stores team_id, merges existing settings without clobbering, and normalizes leading/double slashes in page paths', async () => {
+    const first = await provisionSite({
+      name: 'Owned Site',
+      subdomain: SUBDOMAIN,
+      teamId: 42,
+      settings: {
+        analyticsId: 'G-KEEPME',
+        theme: { primaryColor: '#2b5c8a', font: 'Inter' },
+      },
+      pages: [
+        { title: 'Home', slug: '///' },
+        { title: 'About', slug: '/about' },
+        { title: 'Team', slug: '//team//leaders/' },
+      ],
+    })
+
+    expect(first.pagesCreated).toEqual(['/', '/about', '/team/leaders'])
+
+    const createdRow = await db.selectFrom('sites').selectAll().where('id', '=', first.siteId).executeTakeFirst() as any
+    expect(Number(createdRow.team_id)).toBe(42)
+
+    // Refresh with partial settings + updated teamId: existing settings must merge, NOT clobber!
+    const second = await provisionSite({
+      name: 'Owned Site',
+      subdomain: SUBDOMAIN,
+      teamId: 99,
+      settings: {
+        theme: { primaryColor: '#000000' },
+      },
+      pages: [
+        { title: 'About', slug: 'about' },
+      ],
+    })
+    expect(second.created).toBe(false)
+    expect(second.pagesCreated).toEqual([])
+    expect(second.pagesKept).toEqual(['/about'])
+
+    const updatedRow = await db.selectFrom('sites').selectAll().where('id', '=', first.siteId).executeTakeFirst() as any
+    expect(Number(updatedRow.team_id)).toBe(99)
+    const settings = typeof updatedRow.settings === 'string' ? JSON.parse(updatedRow.settings) : updatedRow.settings
+    expect(settings).toEqual({
+      analyticsId: 'G-KEEPME',
+      theme: { primaryColor: '#000000', font: 'Inter' },
+    })
+
+    // Refresh with no settings at all must keep existing settings intact
+    await provisionSite({ name: 'Owned Site', subdomain: SUBDOMAIN })
+    const keptRow = await db.selectFrom('sites').selectAll().where('id', '=', first.siteId).executeTakeFirst() as any
+    const keptSettings = typeof keptRow.settings === 'string' ? JSON.parse(keptRow.settings) : keptRow.settings
+    expect(keptSettings.analyticsId).toBe('G-KEEPME')
+  })
 })

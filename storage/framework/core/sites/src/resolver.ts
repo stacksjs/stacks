@@ -43,6 +43,8 @@ export function sitesOptions(): ResolvedSitesOptions {
     // Fail closed by default: only trust X-Forwarded-Host when explicitly opted in
     // behind a reverse proxy that strips/overwrites client-supplied headers.
     trustProxyHost: raw.trustProxyHost ?? false,
+    trustedProxies: raw.trustedProxies ?? [],
+    trustedProxyHops: raw.trustedProxyHops ?? 1,
     cacheTtlSeconds: raw.cacheTtlSeconds ?? 60,
   }
 }
@@ -72,16 +74,87 @@ export function classifyHost(host: string, options: Pick<ResolvedSitesOptions, '
   return { kind: 'custom', domain: host }
 }
 
+function normalizeIp(ip: string): string {
+  const trimmed = ip.trim().toLowerCase()
+  if (trimmed.startsWith('::ffff:'))
+    return trimmed.slice(7)
+  return trimmed
+}
+
+function parseIpv4(ip: string): number | null {
+  const parts = ip.split('.')
+  if (parts.length !== 4)
+    return null
+  let value = 0
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part))
+      return null
+    const octet = Number(part)
+    if (octet < 0 || octet > 255)
+      return null
+    value = ((value << 8) | octet) >>> 0
+  }
+  return value
+}
+
+function matchesTrustedProxy(remoteAddress: string, entry: string): boolean {
+  const peer = normalizeIp(remoteAddress)
+  const target = normalizeIp(entry)
+  if (!peer || !target)
+    return false
+  if (peer === target)
+    return true
+
+  const slash = target.indexOf('/')
+  if (slash !== -1) {
+    const netIp = parseIpv4(target.slice(0, slash))
+    const peerIp = parseIpv4(peer)
+    const prefix = Number(target.slice(slash + 1))
+    if (netIp !== null && peerIp !== null && Number.isInteger(prefix) && prefix >= 0 && prefix <= 32) {
+      const mask = prefix === 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) >>> 0
+      return (peerIp & mask) === (netIp & mask)
+    }
+  }
+
+  return false
+}
+
 /**
- * The Host header this request should be judged by. Prefers the proxy's
- * `X-Forwarded-Host` when configured to (both the stx views proxy and the rpx
- * gateway forward it); otherwise the connection's own Host.
+ * The Host header this request should be judged by.
+ *
+ * Only honors `X-Forwarded-Host` when `trustProxyHost` is enabled AND (if
+ * `trustedProxies` is configured) `remoteAddress` matches a trusted proxy.
+ * When a comma-separated proxy chain is present, selects the rightmost trusted
+ * hop (`hops.length - trustedProxyHops`) instead of blindly trusting hop `[0]`
+ * which an attacker can prepend.
  */
-export function requestHost(headers: Headers, options: Pick<ResolvedSitesOptions, 'trustProxyHost'>): string {
-  const forwarded = options.trustProxyHost ? headers.get('x-forwarded-host') : null
-  // A proxy chain may append hops comma-separated; the first is the client-facing one.
-  const first = forwarded?.split(',')[0]
-  return normalizeHost(first || headers.get('host'))
+export function requestHost(
+  headers: Headers,
+  options: Pick<ResolvedSitesOptions, 'trustProxyHost' | 'trustedProxies' | 'trustedProxyHops'>,
+  remoteAddress?: string | null,
+): string {
+  let allowForwarded = Boolean(options.trustProxyHost)
+  if (allowForwarded && options.trustedProxies && options.trustedProxies.length > 0) {
+    allowForwarded = Boolean(
+      remoteAddress && options.trustedProxies.some(proxy => matchesTrustedProxy(remoteAddress, proxy)),
+    )
+  }
+
+  if (allowForwarded) {
+    const forwarded = headers.get('x-forwarded-host')
+    if (forwarded) {
+      const hops = forwarded.split(',').map(part => part.trim()).filter(Boolean)
+      if (hops.length > 0) {
+        const trustedHops = Math.max(1, Math.floor(options.trustedProxyHops ?? 1))
+        const index = Math.max(0, hops.length - trustedHops)
+        const picked = normalizeHost(hops[index])
+        if (picked)
+          return picked
+      }
+    }
+  }
+
+  return normalizeHost(headers.get('host'))
 }
 
 function rowToContext(row: Record<string, unknown>, host: string): SiteContext {
@@ -148,34 +221,80 @@ export const databaseSiteStore: SiteStore = {
   },
 }
 
-// host -> { site, expiresAt }. In-process rather than the cache driver: the
-// lookup sits on EVERY request, misses must stay cheap, and a 60s TTL bounds
-// staleness tightly enough that cross-process invalidation isn't worth a
-// network hop. `clearSiteCache()` is wired to Site/SiteDomain observe events
-// for the common single-process case.
-const CACHE_KEY = Symbol.for('stacks.sites.hostCache')
-const MAX_HOST_CACHE_ENTRIES = 1000
-const hostCache = ((globalThis as Record<symbol, unknown>)[CACHE_KEY]
-  ??= new Map<string, { site: SiteContext | null, expiresAt: number }>()) as Map<string, { site: SiteContext | null, expiresAt: number }>
+// Isolated positive and negative in-process LRU caches keyed by
+// `(store, baseDomain, platformHosts, host)`. Keeping negative misses in a
+// separate bounded map prevents random-host floods from evicting legitimate
+// tenant sites (negative-cache DoS).
+const POSITIVE_CACHE_KEY = Symbol.for('stacks.sites.positiveHostCache')
+const NEGATIVE_CACHE_KEY = Symbol.for('stacks.sites.negativeHostCache')
+const MAX_POSITIVE_CACHE_ENTRIES = 1000
+const MAX_NEGATIVE_CACHE_ENTRIES = 500
+const MAX_NEGATIVE_TTL_SECONDS = 30
 
-export function clearSiteCache(): void {
-  hostCache.clear()
+interface PositiveCacheEntry {
+  site: SiteContext
+  expiresAt: number
 }
 
-function setHostCache(host: string, site: SiteContext | null, ttlSeconds: number): void {
-  const now = Date.now()
-  if (hostCache.size >= MAX_HOST_CACHE_ENTRIES) {
-    for (const [key, entry] of hostCache) {
-      if (entry.expiresAt <= now)
-        hostCache.delete(key)
-    }
-    while (hostCache.size >= MAX_HOST_CACHE_ENTRIES) {
-      const oldest = hostCache.keys().next().value
-      if (oldest === undefined) break
-      hostCache.delete(oldest)
-    }
+interface NegativeCacheEntry {
+  expiresAt: number
+}
+
+const positiveCache = ((globalThis as Record<symbol, unknown>)[POSITIVE_CACHE_KEY]
+  ??= new Map<string, PositiveCacheEntry>()) as Map<string, PositiveCacheEntry>
+const negativeCache = ((globalThis as Record<symbol, unknown>)[NEGATIVE_CACHE_KEY]
+  ??= new Map<string, NegativeCacheEntry>()) as Map<string, NegativeCacheEntry>
+
+const storeIds = new WeakMap<SiteStore, number>()
+let nextStoreId = 1
+
+function storeIdentity(store: SiteStore): number {
+  let id = storeIds.get(store)
+  if (id === undefined) {
+    id = nextStoreId++
+    storeIds.set(store, id)
   }
-  hostCache.set(host, { site, expiresAt: now + Math.max(1, ttlSeconds) * 1000 })
+  return id
+}
+
+function buildCacheKey(host: string, store: SiteStore, options: Pick<ResolvedSitesOptions, 'baseDomain' | 'platformHosts'>): string {
+  const platform = options.platformHosts.length > 0 ? [...options.platformHosts].sort().join(',') : ''
+  return `${storeIdentity(store)}\0${options.baseDomain}\0${platform}\0${host}`
+}
+
+export function clearSiteCache(): void {
+  positiveCache.clear()
+  negativeCache.clear()
+}
+
+function evictIfNeeded<V extends { expiresAt: number }>(map: Map<string, V>, maxEntries: number, now: number): void {
+  if (map.size < maxEntries)
+    return
+  for (const [key, entry] of map) {
+    if (entry.expiresAt <= now)
+      map.delete(key)
+  }
+  while (map.size >= maxEntries) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined)
+      break
+    map.delete(oldest)
+  }
+}
+
+function setPositiveCache(cacheKey: string, site: SiteContext, ttlSeconds: number): void {
+  const now = Date.now()
+  negativeCache.delete(cacheKey)
+  evictIfNeeded(positiveCache, MAX_POSITIVE_CACHE_ENTRIES, now)
+  positiveCache.set(cacheKey, { site, expiresAt: now + Math.max(1, ttlSeconds) * 1000 })
+}
+
+function setNegativeCache(cacheKey: string, ttlSeconds: number): void {
+  const now = Date.now()
+  positiveCache.delete(cacheKey)
+  evictIfNeeded(negativeCache, MAX_NEGATIVE_CACHE_ENTRIES, now)
+  const effectiveTtl = Math.min(Math.max(1, ttlSeconds), MAX_NEGATIVE_TTL_SECONDS)
+  negativeCache.set(cacheKey, { expiresAt: now + effectiveTtl * 1000 })
 }
 
 /**
@@ -195,15 +314,28 @@ export async function resolveSiteByHost(
   if (!host)
     return null
 
-  const cached = hostCache.get(host)
-  if (cached) {
-    if (cached.expiresAt > Date.now()) {
+  const cacheKey = buildCacheKey(host, store, options)
+  const now = Date.now()
+
+  const pos = positiveCache.get(cacheKey)
+  if (pos) {
+    if (pos.expiresAt > now) {
       // Refresh LRU recency on hit.
-      hostCache.delete(host)
-      hostCache.set(host, cached)
-      return cached.site
+      positiveCache.delete(cacheKey)
+      positiveCache.set(cacheKey, pos)
+      return pos.site
     }
-    hostCache.delete(host)
+    positiveCache.delete(cacheKey)
+  }
+
+  const neg = negativeCache.get(cacheKey)
+  if (neg) {
+    if (neg.expiresAt > now) {
+      negativeCache.delete(cacheKey)
+      negativeCache.set(cacheKey, neg)
+      return null
+    }
+    negativeCache.delete(cacheKey)
   }
 
   const kind = classifyHost(host, options)
@@ -213,7 +345,11 @@ export async function resolveSiteByHost(
   else if (kind.kind === 'subdomain')
     site = await store.bySubdomain(kind.subdomain)
 
-  setHostCache(host, site, options.cacheTtlSeconds)
+  if (site)
+    setPositiveCache(cacheKey, site, options.cacheTtlSeconds)
+  else
+    setNegativeCache(cacheKey, options.cacheTtlSeconds)
+
   return site
 }
 

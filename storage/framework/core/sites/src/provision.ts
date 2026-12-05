@@ -34,6 +34,8 @@ export interface SiteProvisionInput {
   name: string
   /** The host label: `{subdomain}.{baseDomain}` resolves to this site. */
   subdomain: string
+  /** Owning team id stored in `sites.team_id` so `siteOwnership()` grants access. */
+  teamId?: number | null
   timezone?: string
   /** Render-time knobs stored as JSON - theme tokens, locale, analytics id. */
   settings?: Record<string, unknown>
@@ -58,6 +60,48 @@ export interface SiteProvisionResult {
   pagesKept: string[]
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseSettings(raw: unknown): Record<string, unknown> {
+  if (typeof raw === 'string' && raw) {
+    try {
+      const parsed = JSON.parse(raw)
+      return isPlainObject(parsed) ? parsed : {}
+    }
+    catch {
+      return {}
+    }
+  }
+  return isPlainObject(raw) ? raw : {}
+}
+
+function mergeSettings(
+  existing: Record<string, unknown>,
+  incoming?: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!incoming)
+    return { ...existing }
+  const merged: Record<string, unknown> = { ...existing }
+  for (const [key, value] of Object.entries(incoming)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype')
+      continue
+    if (isPlainObject(value) && isPlainObject(merged[key]))
+      merged[key] = mergeSettings(merged[key] as Record<string, unknown>, value)
+    else
+      merged[key] = value
+  }
+  return merged
+}
+
+function normalizeRoutePath(slug: string): { path: string, normalizedSlug: string } {
+  const collapsed = slug.trim().replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '')
+  if (!collapsed)
+    return { path: '/', normalizedSlug: '/' }
+  return { path: `/${collapsed}`, normalizedSlug: collapsed }
+}
+
 /**
  * Create or refresh a site, then seed any missing pages.
  *
@@ -66,8 +110,6 @@ export interface SiteProvisionResult {
  * pages never touches it at all.
  */
 export async function provisionSite(input: SiteProvisionInput): Promise<SiteProvisionResult> {
-  const settings = JSON.stringify(input.settings ?? {})
-
   const { siteId, created } = await db.transaction(async (trx: any) => {
     const existing = input.siteId
       ? await trx.selectFrom('sites').selectAll().where('id', '=', input.siteId).executeTakeFirst()
@@ -75,9 +117,18 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
 
     if (existing) {
       const id = Number((existing as { id: number }).id)
+      const mergedSettings = mergeSettings(parseSettings((existing as { settings?: unknown }).settings), input.settings)
+      const updates: Record<string, unknown> = {
+        settings: JSON.stringify(mergedSettings),
+      }
+      if (input.timezone)
+        updates.timezone = input.timezone
+      if (input.teamId !== undefined)
+        updates.team_id = input.teamId
+
       await trx
         .updateTable('sites')
-        .set({ settings, ...(input.timezone ? { timezone: input.timezone } : {}) })
+        .set(updates)
         .where('id', '=', id)
         .execute()
       return { siteId: id, created: false }
@@ -91,7 +142,8 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
         name: input.name,
         subdomain: input.subdomain,
         status: 'active',
-        settings,
+        settings: JSON.stringify(input.settings ?? {}),
+        ...(input.teamId !== undefined ? { team_id: input.teamId } : {}),
         ...(input.timezone ? { timezone: input.timezone } : {}),
       })
       .executeTakeFirst()
@@ -121,7 +173,7 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
     registerDefaultBlocks()
 
     for (const page of input.pages) {
-      const path = page.slug === '/' ? '/' : `/${page.slug}`
+      const { path, normalizedSlug } = normalizeRoutePath(page.slug)
       const already = await db
         .selectFrom('pages')
         .select('id')
@@ -136,7 +188,7 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
 
       await createPageDocument(siteId, {
         title: page.title,
-        slug: page.slug,
+        slug: normalizedSlug,
         status: page.status ?? 'published',
         blocks: page.blocks ?? [],
         parentId: page.parentId,

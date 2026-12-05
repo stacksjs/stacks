@@ -90,6 +90,7 @@ test('server failure, timeout and malformed successful writes all require reconc
     await expect(provider.createCall({ from: call.from, to: call.to, url: 'https://app.example/voice' }, { operationKey: 'unsafe' })).rejects.toMatchObject({ code: 'write_uncertain' })
   }
   const provider = new TwilioTelephony({ accountSid, authToken: 'test-only', journal: new MemoryOperationJournal(), timeoutMs: 1, fetch: async (url, init) => {
+    // eslint-disable-next-line pickier/no-unused-vars
     await new Promise((resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
     return Response.json(call)
   } })

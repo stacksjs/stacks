@@ -68,7 +68,7 @@ describe('sites multi-tenant resolution & context deep edge cases', () => {
   it('respects trustProxyHost fail-closed default and parses comma-separated X-Forwarded-Host hops', () => {
     const headers = new Headers({
       'host': 'internal.service:8080',
-      'x-forwarded-host': 'Tenant.Example.com:443, proxy.internal',
+      'x-forwarded-host': 'spoofed.attacker.com, Tenant.Example.com:443',
     })
     expect(requestHost(headers, { trustProxyHost: false })).toBe('internal.service')
     expect(requestHost(headers, { trustProxyHost: true })).toBe('tenant.example.com')

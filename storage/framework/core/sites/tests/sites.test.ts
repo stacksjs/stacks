@@ -68,9 +68,37 @@ describe('classifyHost', () => {
 })
 
 describe('requestHost', () => {
-  it('prefers x-forwarded-host when trusted, first hop only', () => {
-    const headers = new Headers({ 'host': 'localhost:3008', 'x-forwarded-host': 'stmarks.campushq.com, localhost:3000' })
+  it('picks the rightmost trusted hop from x-forwarded-host to block client-prepended host spoofing', () => {
+    // Attacker prepends victim.campushq.com; trusted proxy appends real host stmarks.campushq.com.
+    const headers = new Headers({
+      'host': 'localhost:3008',
+      'x-forwarded-host': 'victim.campushq.com, stmarks.campushq.com',
+    })
     expect(requestHost(headers, { trustProxyHost: true })).toBe('stmarks.campushq.com')
+
+    // With 2 trusted proxy hops (e.g. CDN -> internal gateway), pick the hop 2 from the right.
+    const multiHop = new Headers({
+      'host': 'localhost:3008',
+      'x-forwarded-host': 'spoofed.example, stmarks.campushq.com, localhost:3000',
+    })
+    expect(requestHost(multiHop, { trustProxyHost: true, trustedProxyHops: 2 })).toBe('stmarks.campushq.com')
+  })
+
+  it('only honors x-forwarded-host when remoteAddress matches configured trustedProxies', () => {
+    const headers = new Headers({
+      'host': 'fallback.campushq.com',
+      'x-forwarded-host': 'stmarks.campushq.com',
+    })
+    const opts = { trustProxyHost: true, trustedProxies: ['127.0.0.1', '10.0.0.0/8'] }
+
+    // Untrusted peer IP or missing peer IP -> must ignore x-forwarded-host
+    expect(requestHost(headers, opts, '203.0.113.42')).toBe('fallback.campushq.com')
+    expect(requestHost(headers, opts)).toBe('fallback.campushq.com')
+
+    // Trusted exact IP, IPv4-mapped IPv6, and CIDR match -> honors x-forwarded-host
+    expect(requestHost(headers, opts, '127.0.0.1')).toBe('stmarks.campushq.com')
+    expect(requestHost(headers, opts, '::ffff:127.0.0.1')).toBe('stmarks.campushq.com')
+    expect(requestHost(headers, opts, '10.42.5.9')).toBe('stmarks.campushq.com')
   })
 
   it('ignores x-forwarded-host when not trusted', () => {
@@ -137,6 +165,44 @@ describe('resolveSiteByHost', () => {
     await resolveSiteByHost('unknown.stmarks.org', store, options)
     await resolveSiteByHost('unknown.stmarks.org', store, options)
     expect(counters.dom).toBe(1)
+  })
+
+  it('isolates negative cache from positive cache so random-host probes cannot evict valid sites', async () => {
+    clearSiteCache()
+    const counters = { sub: 0, dom: 0 }
+    const store = storeReturning(site(), null, counters)
+
+    // Populate positive cache with a legitimate tenant site.
+    const first = await resolveSiteByHost('stmarks.campushq.com', store, options)
+    expect(first?.id).toBe(7)
+    expect(counters.sub).toBe(1)
+
+    // Flood with 600 unknown hosts (> negative cache capacity of 500).
+    for (let i = 0; i < 600; i++)
+      await resolveSiteByHost(`probe-${i}.attacker.invalid`, store, options)
+
+    // Legitimate site MUST still be served from positive cache without hitting store again!
+    const afterFlood = await resolveSiteByHost('stmarks.campushq.com', store, options)
+    expect(afterFlood?.id).toBe(7)
+    expect(counters.sub).toBe(1)
+  })
+
+  it('keys cache entries by store and options so distinct stores/domains do not collide', async () => {
+    clearSiteCache()
+    const storeA = storeReturning(site({ id: 10, name: 'Store A' }), null)
+    const storeB = storeReturning(site({ id: 20, name: 'Store B' }), null)
+
+    const a = await resolveSiteByHost('stmarks.campushq.com', storeA, options)
+    const b = await resolveSiteByHost('stmarks.campushq.com', storeB, options)
+    expect(a?.id).toBe(10)
+    expect(b?.id).toBe(20)
+
+    // Same store, different options (platformHosts marks stmarks.campushq.com as platform)
+    const asPlatform = await resolveSiteByHost('stmarks.campushq.com', storeA, {
+      ...options,
+      platformHosts: [...options.platformHosts, 'stmarks.campushq.com'],
+    })
+    expect(asPlatform).toBeNull()
   })
 })
 

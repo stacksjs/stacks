@@ -48,45 +48,131 @@ export interface RenderedRules {
 /** Ids for the generated rules, kept out of the CRS range (900000+), as ts-cloud does. */
 const IDS = { setup: 99_000, bypass: 100_000, exclusion: 101_000 }
 
+function validateParanoiaLevel(value: number | undefined): number {
+  const level = value ?? 1
+  if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 4)
+    throw new RangeError(`security.waf.paranoiaLevel must be an integer between 1 and 4, got ${String(value)}.`)
+  return level
+}
+
+function validateThreshold(name: 'inboundThreshold' | 'outboundThreshold', value: number | undefined, fallback: number): number {
+  const threshold = value ?? fallback
+  if (typeof threshold !== 'number' || !Number.isInteger(threshold) || !Number.isFinite(threshold) || threshold < 1)
+    throw new RangeError(`security.waf.${name} must be a positive integer, got ${String(value)}.`)
+  return threshold
+}
+
+/**
+ * Canonicalize a configured bypass path: strip query strings and fragments,
+ * collapse repeated slashes, resolve `.` and `..` segments, and ensure a
+ * leading `/`. Returns `null` if the path is empty/whitespace.
+ */
+export function normalizeBypassPath(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return null
+
+  // Strip query string and fragment before canonicalizing path segments.
+  const withoutQuery = trimmed.split(/[?#]/, 1)[0] ?? ''
+  if (!withoutQuery)
+    return null
+
+  const rawSegments = withoutQuery.split('/')
+  const resolved: string[] = []
+  for (const seg of rawSegments) {
+    if (!seg || seg === '.')
+      continue
+    if (seg === '..') {
+      resolved.pop()
+      continue
+    }
+    resolved.push(seg)
+  }
+
+  return `/${resolved.join('/')}`
+}
+
+function collectRuleIds(ruleSources: string[]): Set<number> {
+  const used = new Set<number>()
+  const idPattern = /\bid\s*:\s*(\d+)\b/g
+  for (const src of ruleSources) {
+    for (const match of src.matchAll(idPattern)) {
+      const id = Number(match[1])
+      if (Number.isSafeInteger(id) && id > 0)
+        used.add(id)
+    }
+  }
+  return used
+}
+
+function createIdAllocator(usedIds: Set<number>): (preferredStart: number) => number {
+  const cursors = new Map<number, number>()
+  return (preferredStart: number): number => {
+    let candidate = cursors.get(preferredStart) ?? preferredStart
+    while (usedIds.has(candidate))
+      candidate++
+    usedIds.add(candidate)
+    cursors.set(preferredStart, candidate + 1)
+    return candidate
+  }
+}
+
 export function renderWafRules(settings: WafRuleSettings, read: (path: string) => string = path => readFileSync(path, 'utf8')): RenderedRules {
   const files = settings.rules ?? []
   if (files.length === 0)
     throw new Error('security.waf.rules names no rule files. zig-waf ships no rules, so the in-process WAF would match nothing. Point it at an OWASP CRS checkout (crs-setup.conf, then rules/*.conf) or your own SecLang files.')
 
+  const paranoiaLevel = validateParanoiaLevel(settings.paranoiaLevel)
+  const inboundThreshold = validateThreshold('inboundThreshold', settings.inboundThreshold, 5)
+  const outboundThreshold = validateThreshold('outboundThreshold', settings.outboundThreshold, 4)
+
+  // Read rule files up-front so we can discover existing rule IDs and guarantee
+  // collision-free deterministic ID allocation for generated rules.
+  const loadedFiles = files.map(file => ({ file, content: read(file) }))
+  const usedIds = collectRuleIds(loadedFiles.map(entry => entry.content))
+  const nextId = createIdAllocator(usedIds)
+
   const warnings: string[] = []
   const lines: string[] = [
     'SecRuleEngine On',
     'SecRequestBodyAccess On',
-    `SecAction "id:${IDS.setup},phase:1,pass,nolog,t:none,setvar:tx.blocking_paranoia_level=${settings.paranoiaLevel ?? 1},setvar:tx.paranoia_level=${settings.paranoiaLevel ?? 1}"`,
-    `SecAction "id:${IDS.setup + 1},phase:1,pass,nolog,t:none,setvar:tx.inbound_anomaly_score_threshold=${settings.inboundThreshold ?? 5},setvar:tx.outbound_anomaly_score_threshold=${settings.outboundThreshold ?? 4}"`,
+    `SecAction "id:${nextId(IDS.setup)},phase:1,pass,nolog,t:none,setvar:tx.blocking_paranoia_level=${paranoiaLevel},setvar:tx.paranoia_level=${paranoiaLevel}"`,
+    `SecAction "id:${nextId(IDS.setup)},phase:1,pass,nolog,t:none,setvar:tx.inbound_anomaly_score_threshold=${inboundThreshold},setvar:tx.outbound_anomaly_score_threshold=${outboundThreshold}"`,
     // CRS sets allowed_methods only when nothing did before it (REQUEST-901),
     // so this, ahead of the rule files, is what rule 911100 checks against.
-    `SecAction "id:${IDS.setup + 2},phase:1,pass,nolog,t:none,setvar:'tx.allowed_methods=${methods(settings.allowedMethods, warnings)}'"`,
+    `SecAction "id:${nextId(IDS.setup)},phase:1,pass,nolog,t:none,setvar:'tx.allowed_methods=${methods(settings.allowedMethods, warnings)}'"`,
   ]
 
-  let bypassId = IDS.bypass
-  for (const path of settings.bypassPaths ?? []) {
-    lines.push(`SecRule REQUEST_FILENAME "@beginsWith ${escape(path)}" "id:${bypassId++},phase:1,pass,nolog,ctl:ruleEngine=Off"`)
+  const seenBypassPaths = new Set<string>()
+  for (const rawPath of settings.bypassPaths ?? []) {
+    const normalized = normalizeBypassPath(rawPath)
+    if (!normalized) {
+      warnings.push(`Bypass path "${rawPath}" was dropped: empty after normalization.`)
+      continue
+    }
+    if (seenBypassPaths.has(normalized))
+      continue
+    seenBypassPaths.add(normalized)
+    lines.push(`SecRule REQUEST_FILENAME "@beginsWith ${escape(normalized)}" "id:${nextId(IDS.bypass)},phase:1,pass,nolog,ctl:ruleEngine=Off"`)
   }
 
   // A path-scoped exclusion is a runtime ctl, so it has to run before the
   // rule it removes; an unscoped one is SecRuleRemoveById, which only removes
   // rules already defined, so it goes after the rule files.
   const removeAfter: number[] = []
-  let exclusionId = IDS.exclusion
   for (const exclusion of settings.exclusions ?? []) {
     if (!Number.isInteger(exclusion.ruleId) || exclusion.ruleId <= 0) {
       warnings.push(`Exclusion for rule "${exclusion.ruleId}" was dropped: the id is not a positive integer.`)
       continue
     }
     if (exclusion.pathPattern)
-      lines.push(`SecRule REQUEST_FILENAME "@rx ${escape(exclusion.pathPattern)}" "id:${exclusionId++},phase:1,pass,nolog,ctl:ruleRemoveById=${exclusion.ruleId}"`)
+      lines.push(`SecRule REQUEST_FILENAME "@rx ${escape(exclusion.pathPattern)}" "id:${nextId(IDS.exclusion)},phase:1,pass,nolog,ctl:ruleRemoveById=${exclusion.ruleId}"`)
     else
       removeAfter.push(exclusion.ruleId)
   }
 
-  for (const file of files)
-    lines.push(`# ${file}`, read(file))
+  for (const { file, content } of loadedFiles)
+    lines.push(`# ${file}`, content)
 
   for (const id of removeAfter)
     lines.push(`SecRuleRemoveById ${id}`)
@@ -105,7 +191,19 @@ function methods(configured: string[] | undefined, warnings: string[]): string {
   return valid.join(' ')
 }
 
-/** A value inside a double-quoted SecLang argument: no quote or newline may end it early. */
-function escape(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, ' ')
+/**
+ * Escape a value placed inside a SecLang argument: escape backslashes, double
+ * and single quotes, neutralize ModSecurity macro expansions (`%{...}`), strip
+ * NUL bytes, and flatten CR/LF so no input can break out of the directive.
+ */
+export function escapeSecLang(value: string): string {
+  return value
+    .replace(/\0/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/'/g, '\\\'')
+    .replace(/%\{/g, '\\%{')
+    .replace(/[\r\n]/g, ' ')
 }
+
+const escape = escapeSecLang

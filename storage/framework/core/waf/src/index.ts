@@ -16,10 +16,17 @@ import { findWafLibrary } from './library'
 import { renderWafRules } from './rules'
 
 export { findWafLibrary, libraryFileName } from './library'
-export { renderWafRules } from './rules'
+export { escapeSecLang, normalizeBypassPath, renderWafRules } from './rules'
 export type { RenderedRules, WafRuleSettings } from './rules'
 
 export type WafMode = 'off' | 'detection' | 'blocking'
+
+export interface BodyTruncationEvent {
+  method: string
+  uri: string
+  originalBodyBytes: number
+  inspectedBodyBytes: number
+}
 
 export interface WafOptions extends WafRuleSettings {
   /** @default 'detection' */
@@ -29,6 +36,15 @@ export interface WafOptions extends WafRuleSettings {
   maxHeaderCount?: number
   maxHeaderBytes?: number
   maxRequestTargetBytes?: number
+  /**
+   * Called when a request body exceeds `maxBodyBytes` in detection mode and is
+   * truncated before inspection. Defaults to logging a warning via `console.warn`.
+   */
+  onBodyTruncated?: (event: BodyTruncationEvent) => void
+  /** @internal Injectable FFI library implementation for unit testing without the native binary. */
+  libraryImpl?: ZigWafLibrary
+  /** @internal Injectable rule file reader for unit testing. */
+  readRuleFile?: (path: string) => string
 }
 
 export interface WafRequest {
@@ -54,6 +70,12 @@ export interface WafDecision {
   status?: number
   /** The rule that made the decision, e.g. 949110 for CRS's inbound anomaly score. */
   ruleId?: number
+  /** True when the request body exceeded `maxBodyBytes` in detection mode and was truncated. */
+  bodyTruncated?: boolean
+  /** Original body byte length when `bodyTruncated` is true. */
+  originalBodyBytes?: number
+  /** Inspected body byte length when `bodyTruncated` is true. */
+  inspectedBodyBytes?: number
 }
 
 export class Waf {
@@ -62,13 +84,19 @@ export class Waf {
   readonly maxBodyBytes: number
   private handle: bigint
   private readonly lib: ZigWafLibrary
+  private readonly onBodyTruncated: (event: BodyTruncationEvent) => void
 
   constructor(options: WafOptions) {
     this.mode = options.mode ?? 'detection'
     this.maxBodyBytes = options.maxBodyBytes ?? 131_072
-    this.lib = openLibrary(findWafLibrary(options.library))
+    this.onBodyTruncated = options.onBodyTruncated ?? ((event) => {
+      console.warn(
+        `[waf] request body truncated in detection mode for ${event.method} ${event.uri}: inspected ${event.inspectedBodyBytes} of ${event.originalBodyBytes} bytes`,
+      )
+    })
+    this.lib = options.libraryImpl ?? openLibrary(findWafLibrary(options.library))
 
-    const rules = renderWafRules(options)
+    const rules = renderWafRules(options, options.readRuleFile)
     this.warnings = rules.warnings
 
     const config = new DataView(new ArrayBuffer(CONFIG_SIZE))
@@ -117,13 +145,31 @@ export class Waf {
         return decided
 
       const body = request.body === undefined ? undefined : bytes(request.body)
-      if (body && body.length > this.maxBodyBytes && this.mode === 'blocking')
+      const bodyTruncated = Boolean(body && body.length > this.maxBodyBytes)
+      if (bodyTruncated && this.mode === 'blocking')
         return { matched: true, enforced: true, status: 413 }
+      if (bodyTruncated && body) {
+        this.onBodyTruncated({
+          method: request.method.toUpperCase(),
+          uri: request.uri,
+          originalBodyBytes: body.length,
+          inspectedBodyBytes: this.maxBodyBytes,
+        })
+      }
       if (body && body.length > 0)
         this.check(this.lib.zig_waf_transaction_write_request_body(tx, ptr(body), Math.min(body.length, this.maxBodyBytes)), 'read the body')
       this.check(this.lib.zig_waf_transaction_process_request_body(tx), 'process the body')
       this.check(this.lib.zig_waf_transaction_evaluate_phase(tx, Phase.REQUEST_BODY), 'evaluate the body')
-      return this.decision(tx)
+      const result = this.decision(tx)
+      if (bodyTruncated && body) {
+        return {
+          ...result,
+          bodyTruncated: true,
+          originalBodyBytes: body.length,
+          inspectedBodyBytes: this.maxBodyBytes,
+        }
+      }
+      return result
     }
     finally {
       this.lib.zig_waf_transaction_destroy(tx)

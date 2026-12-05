@@ -26,7 +26,15 @@ export default new Middleware({
       ? request.headers
       : new Headers(request.headers ?? {})
 
-    const host = requestHost(headers, options)
+    const remoteAddress = typeof request.remoteAddress === 'string'
+      ? request.remoteAddress
+      : typeof request.ip === 'string'
+        ? request.ip
+        : typeof request.socket?.remoteAddress === 'string'
+          ? request.socket.remoteAddress
+          : undefined
+
+    const host = requestHost(headers, options, remoteAddress)
     const site = await resolveSiteByHost(host, undefined, options)
 
     request.site = site

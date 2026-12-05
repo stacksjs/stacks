@@ -23,6 +23,17 @@ export interface ResolvedSitesOptions {
   platformHosts: string[]
   strict: boolean
   trustProxyHost: boolean
+  /**
+   * Optional list of trusted reverse-proxy IPs or IPv4 CIDRs. When non-empty,
+   * `X-Forwarded-Host` is only honored if the connection's peer address matches.
+   */
+  trustedProxies?: string[]
+  /**
+   * Number of trusted proxy hops in front of this server (defaults to 1).
+   * Picks the rightmost trusted hop in a comma-separated `X-Forwarded-Host`
+   * header so client-supplied prefixes cannot spoof hosts.
+   */
+  trustedProxyHops?: number
   cacheTtlSeconds: number
 }
 

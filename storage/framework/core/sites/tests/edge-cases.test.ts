@@ -22,7 +22,7 @@ describe('@stacksjs/sites multi-tenant host resolution & spoofing edge cases', (
   test('requestHost ignores spoofed X-Forwarded-Host when trustProxyHost is false (fail-closed default)', () => {
     const headers = new Headers({
       'host': 'app.example.com',
-      'x-forwarded-host': 'victim.example.com, proxy.internal',
+      'x-forwarded-host': 'spoofed.example.com, victim.example.com',
     })
     expect(requestHost(headers, { trustProxyHost: false })).toBe('app.example.com')
     expect(requestHost(headers, { trustProxyHost: true })).toBe('victim.example.com')
