@@ -24,6 +24,20 @@ export class MultipleItemsFoundError extends Error {
   }
 }
 
+class AsyncTransition<T = unknown> {
+  readonly stream: AsyncIterable<T>
+
+  constructor(stream: AsyncIterable<T>) {
+    this.stream = stream
+  }
+}
+
+function isPromiseLike<V = unknown>(value: unknown): value is PromiseLike<V> {
+  return value !== null
+    && (typeof value === 'object' || typeof value === 'function')
+    && typeof (value as PromiseLike<V>).then === 'function'
+}
+
 function isAsyncIterable<T>(value: unknown): value is AsyncIterable<T> {
   return value !== null
     && typeof value === 'object'
@@ -56,6 +70,30 @@ function toPredicate<T>(valueOrPredicate: T | ((item: T, index: number) => boole
   return (item: T) => Object.is(item, valueOrPredicate)
 }
 
+function remainingToAsync<T>(iter: Iterator<T>): AsyncIterable<T> {
+  return {
+    async *[Symbol.asyncIterator]() {
+      while (true) {
+        let step: IteratorResult<T>
+        try {
+          step = iter.next()
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            for await (const item of err.stream as AsyncIterable<T>) {
+              yield item
+            }
+            return
+          }
+          throw err
+        }
+        if (step.done) return
+        yield step.value
+      }
+    },
+  }
+}
+
 /**
  * A true streaming LazyCollection supporting both synchronous `Iterable`/`Generator`
  * and asynchronous `AsyncIterable`/`AsyncGenerator` sources.
@@ -67,10 +105,12 @@ function toPredicate<T>(valueOrPredicate: T | ((item: T, index: number) => boole
 export class LazyCollection<T, IsAsync extends boolean = false>
 implements Iterable<T>, AsyncIterable<T> {
   private readonly source: LazySource<T>
+  private readonly asyncSource?: () => AsyncIterable<T>
   readonly isAsync: boolean
 
-  constructor(source: LazySource<T>, isAsync?: boolean) {
+  constructor(source: LazySource<T>, isAsync?: boolean, asyncSource?: () => AsyncIterable<T>) {
     this.source = source
+    this.asyncSource = asyncSource
     if (isAsync !== undefined) {
       this.isAsync = isAsync
     }
@@ -102,6 +142,9 @@ implements Iterable<T>, AsyncIterable<T> {
   }
 
   static range(start: number, end: number, step?: number): LazyCollection<number, false> {
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      throw new RangeError('LazyCollection.range start and end must be finite numbers')
+    }
     const resolvedStep = step ?? (start <= end ? 1 : -1)
     if (resolvedStep === 0 || !Number.isFinite(resolvedStep)) {
       throw new RangeError('LazyCollection.range step must be a non-zero finite number')
@@ -141,6 +184,33 @@ implements Iterable<T>, AsyncIterable<T> {
 
   // ── Iterators ────────────────────────────────────────
 
+  /**
+   * Internal sync iterator that propagates `AsyncTransition` when a non-`async`
+   * callback or factory returns a PromiseLike / AsyncIterable.
+   */
+  private rawSyncIterator(): Iterator<T> {
+    if (this.isAsync) {
+      throw new AsyncTransition<T>(this)
+    }
+    const iterable = resolveIterable(this.source)
+    if (isSyncIterable<T>(iterable)) {
+      return iterable[Symbol.iterator]()
+    }
+    if (isAsyncIterable<T>(iterable)) {
+      throw new AsyncTransition<T>(iterable)
+    }
+    throw new TypeError('LazyCollection source is not synchronously iterable; use for-await-of.')
+  }
+
+  private rawSyncIterable(): Iterable<T> {
+    const self = this
+    return {
+      [Symbol.iterator](): Iterator<T> {
+        return self.rawSyncIterator()
+      },
+    }
+  }
+
   [Symbol.iterator](): Iterator<T> {
     if (this.isAsync) {
       throw new TypeError('Cannot synchronously iterate an asynchronous LazyCollection; use for-await-of or async terminal methods.')
@@ -149,10 +219,36 @@ implements Iterable<T>, AsyncIterable<T> {
     if (!isSyncIterable<T>(iterable)) {
       throw new TypeError('LazyCollection source is not synchronously iterable; use for-await-of.')
     }
-    return iterable[Symbol.iterator]()
+    const inner = iterable[Symbol.iterator]()
+    return {
+      next(): IteratorResult<T> {
+        try {
+          return inner.next()
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new TypeError('Cannot synchronously iterate a LazyCollection whose callback returned a Promise or AsyncIterable; use for-await-of or async terminal methods.')
+          }
+          throw err
+        }
+      },
+      return(value?: unknown): IteratorResult<T> {
+        return inner.return ? inner.return(value) : { done: true, value: undefined }
+      },
+      throw(e?: unknown): IteratorResult<T> {
+        if (inner.throw) return inner.throw(e)
+        throw e
+      },
+    }
   }
 
   async *[Symbol.asyncIterator](): AsyncGenerator<T, void, undefined> {
+    if (this.asyncSource) {
+      for await (const item of this.asyncSource()) {
+        yield item
+      }
+      return
+    }
     const iterable = resolveIterable(this.source)
     if (isAsyncIterable<T>(iterable)) {
       for await (const item of iterable) {
@@ -180,7 +276,7 @@ implements Iterable<T>, AsyncIterable<T> {
     if (nextAsync) {
       return new LazyCollection<U, NextAsync>(asyncGen, true)
     }
-    return new LazyCollection<U, NextAsync>(syncGen, false)
+    return new LazyCollection<U, NextAsync>(syncGen, false, asyncGen)
   }
 
   // ── Streaming transformations ────────────────────────
@@ -199,8 +295,48 @@ implements Iterable<T>, AsyncIterable<T> {
     return this.createDerived<U, any>(
       function* () {
         let index = 0
-        for (const item of self) {
-          yield callback(item, index++) as U
+        let iter: Iterator<T>
+        try {
+          iter = self.rawSyncIterator()
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<U>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                yield await callback(item, index++)
+              }
+            })())
+          }
+          throw err
+        }
+        while (true) {
+          let step: IteratorResult<T>
+          try {
+            step = iter.next()
+          }
+          catch (err) {
+            if (err instanceof AsyncTransition) {
+              throw new AsyncTransition<U>((async function* () {
+                for await (const item of err.stream as AsyncIterable<T>) {
+                  yield await callback(item, index++)
+                }
+              })())
+            }
+            throw err
+          }
+          if (step.done) return
+          const mapped = callback(step.value, index++)
+          if (isPromiseLike<U>(mapped)) {
+            const firstPromise = mapped
+            const rest = remainingToAsync(iter)
+            throw new AsyncTransition<U>((async function* () {
+              yield await firstPromise
+              for await (const item of rest) {
+                yield await callback(item, index++)
+              }
+            })())
+          }
+          yield mapped as U
         }
       },
       async function* () {
@@ -213,11 +349,14 @@ implements Iterable<T>, AsyncIterable<T> {
     )
   }
 
+  filter(
+    predicate: (item: T, index: number) => Promise<boolean>,
+  ): LazyCollection<T, true>
   filter<S extends T>(
     predicate: (item: T, index: number) => item is S,
   ): LazyCollection<S, IsAsync>
   filter(
-    predicate?: (item: T, index: number) => boolean | Promise<boolean>,
+    predicate?: (item: T, index: number) => boolean,
   ): LazyCollection<T, IsAsync>
   filter(
     predicate?: (item: T, index: number) => unknown,
@@ -228,9 +367,50 @@ implements Iterable<T>, AsyncIterable<T> {
     return this.createDerived<T, any>(
       function* () {
         let index = 0
-        for (const item of self) {
-          if (fn(item, index++)) {
-            yield item
+        let iter: Iterator<T>
+        try {
+          iter = self.rawSyncIterator()
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (await fn(item, index++)) yield item
+              }
+            })())
+          }
+          throw err
+        }
+        while (true) {
+          let step: IteratorResult<T>
+          try {
+            step = iter.next()
+          }
+          catch (err) {
+            if (err instanceof AsyncTransition) {
+              throw new AsyncTransition<T>((async function* () {
+                for await (const item of err.stream as AsyncIterable<T>) {
+                  if (await fn(item, index++)) yield item
+                }
+              })())
+            }
+            throw err
+          }
+          if (step.done) return
+          const matched = fn(step.value, index++)
+          if (isPromiseLike(matched)) {
+            const firstItem = step.value
+            const firstPromise = matched
+            const rest = remainingToAsync(iter)
+            throw new AsyncTransition<T>((async function* () {
+              if (await firstPromise) yield firstItem
+              for await (const item of rest) {
+                if (await fn(item, index++)) yield item
+              }
+            })())
+          }
+          if (matched) {
+            yield step.value
           }
         }
       },
@@ -247,16 +427,63 @@ implements Iterable<T>, AsyncIterable<T> {
   }
 
   reject(
+    predicate: (item: T, index: number) => Promise<boolean>,
+  ): LazyCollection<T, true>
+  reject(
+    predicate: (item: T, index: number) => boolean,
+  ): LazyCollection<T, IsAsync>
+  reject(
     predicate: (item: T, index: number) => boolean | Promise<boolean>,
-  ): LazyCollection<T, IsAsync> {
+  ): LazyCollection<T, any> {
     const self = this
     const asyncCallback = isAsyncFunction(predicate)
     return this.createDerived<T, any>(
       function* () {
         let index = 0
-        for (const item of self) {
-          if (!predicate(item, index++)) {
-            yield item
+        let iter: Iterator<T>
+        try {
+          iter = self.rawSyncIterator()
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (!(await predicate(item, index++))) yield item
+              }
+            })())
+          }
+          throw err
+        }
+        while (true) {
+          let step: IteratorResult<T>
+          try {
+            step = iter.next()
+          }
+          catch (err) {
+            if (err instanceof AsyncTransition) {
+              throw new AsyncTransition<T>((async function* () {
+                for await (const item of err.stream as AsyncIterable<T>) {
+                  if (!(await predicate(item, index++))) yield item
+                }
+              })())
+            }
+            throw err
+          }
+          if (step.done) return
+          const rejected = predicate(step.value, index++)
+          if (isPromiseLike(rejected)) {
+            const firstItem = step.value
+            const firstPromise = rejected
+            const rest = remainingToAsync(iter)
+            throw new AsyncTransition<T>((async function* () {
+              if (!(await firstPromise)) yield firstItem
+              for await (const item of rest) {
+                if (!(await predicate(item, index++))) yield item
+              }
+            })())
+          }
+          if (!rejected) {
+            yield step.value
           }
         }
       },
@@ -283,28 +510,72 @@ implements Iterable<T>, AsyncIterable<T> {
   ): LazyCollection<U, any> {
     const self = this
     const asyncCallback = isAsyncFunction(callback)
+    const yieldMapped = async function* (
+      mapped: Iterable<U> | AsyncIterable<U> | Promise<Iterable<U> | AsyncIterable<U>>,
+    ): AsyncGenerator<U, void, undefined> {
+      const resolved = await mapped
+      if (isAsyncIterable<U>(resolved)) {
+        for await (const inner of resolved) {
+          yield inner
+        }
+      }
+      else {
+        for (const inner of resolved) {
+          yield inner
+        }
+      }
+    }
     return this.createDerived<U, any>(
       function* () {
         let index = 0
-        for (const item of self) {
-          const mapped = callback(item, index++) as Iterable<U>
-          yield* mapped
+        let iter: Iterator<T>
+        try {
+          iter = self.rawSyncIterator()
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<U>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                yield* yieldMapped(callback(item, index++))
+              }
+            })())
+          }
+          throw err
+        }
+        while (true) {
+          let step: IteratorResult<T>
+          try {
+            step = iter.next()
+          }
+          catch (err) {
+            if (err instanceof AsyncTransition) {
+              throw new AsyncTransition<U>((async function* () {
+                for await (const item of err.stream as AsyncIterable<T>) {
+                  yield* yieldMapped(callback(item, index++))
+                }
+              })())
+            }
+            throw err
+          }
+          if (step.done) return
+          const mapped = callback(step.value, index++)
+          if (isPromiseLike(mapped) || (isAsyncIterable<U>(mapped) && !isSyncIterable<U>(mapped))) {
+            const firstMapped = mapped
+            const rest = remainingToAsync(iter)
+            throw new AsyncTransition<U>((async function* () {
+              yield* yieldMapped(firstMapped)
+              for await (const item of rest) {
+                yield* yieldMapped(callback(item, index++))
+              }
+            })())
+          }
+          yield* mapped as Iterable<U>
         }
       },
       async function* () {
         let index = 0
         for await (const item of self) {
-          const mapped = await callback(item, index++)
-          if (isAsyncIterable<U>(mapped)) {
-            for await (const inner of mapped) {
-              yield inner
-            }
-          }
-          else {
-            for (const inner of mapped) {
-              yield inner
-            }
-          }
+          yield* yieldMapped(callback(item, index++))
         }
       },
       asyncCallback,
@@ -319,19 +590,59 @@ implements Iterable<T>, AsyncIterable<T> {
         if (Number.isNaN(count) || count === 0) return
         if (count > 0) {
           let taken = 0
-          for (const item of self) {
-            yield item
-            if (++taken >= count) return
+          try {
+            for (const item of self.rawSyncIterable()) {
+              yield item
+              if (++taken >= count) return
+            }
+          }
+          catch (err) {
+            if (err instanceof AsyncTransition) {
+              throw new AsyncTransition<T>((async function* () {
+                if (taken >= count) return
+                for await (const item of err.stream as AsyncIterable<T>) {
+                  yield item
+                  if (++taken >= count) return
+                }
+              })())
+            }
+            throw err
           }
         }
         else {
           const keep = Math.abs(count)
-          const ring: T[] = []
-          for (const item of self) {
-            ring.push(item)
-            if (ring.length > keep) ring.shift()
+          const ring = new Array<T>(keep)
+          let writeIdx = 0
+          let seen = 0
+          try {
+            for (const item of self.rawSyncIterable()) {
+              ring[writeIdx] = item
+              writeIdx = (writeIdx + 1) % keep
+              seen++
+            }
           }
-          yield* ring
+          catch (err) {
+            if (err instanceof AsyncTransition) {
+              throw new AsyncTransition<T>((async function* () {
+                for await (const item of err.stream as AsyncIterable<T>) {
+                  ring[writeIdx] = item
+                  writeIdx = (writeIdx + 1) % keep
+                  seen++
+                }
+                const total = Math.min(seen, keep)
+                const startIdx = seen >= keep ? writeIdx : 0
+                for (let i = 0; i < total; i++) {
+                  yield ring[(startIdx + i) % keep]!
+                }
+              })())
+            }
+            throw err
+          }
+          const total = Math.min(seen, keep)
+          const startIdx = seen >= keep ? writeIdx : 0
+          for (let i = 0; i < total; i++) {
+            yield ring[(startIdx + i) % keep]!
+          }
         }
       },
       async function* () {
@@ -345,13 +656,18 @@ implements Iterable<T>, AsyncIterable<T> {
         }
         else {
           const keep = Math.abs(count)
-          const ring: T[] = []
+          const ring = new Array<T>(keep)
+          let writeIdx = 0
+          let seen = 0
           for await (const item of self) {
-            ring.push(item)
-            if (ring.length > keep) ring.shift()
+            ring[writeIdx] = item
+            writeIdx = (writeIdx + 1) % keep
+            seen++
           }
-          for (const item of ring) {
-            yield item
+          const total = Math.min(seen, keep)
+          const startIdx = seen >= keep ? writeIdx : 0
+          for (let i = 0; i < total; i++) {
+            yield ring[(startIdx + i) % keep]!
           }
         }
       },
@@ -364,12 +680,28 @@ implements Iterable<T>, AsyncIterable<T> {
     return this.createDerived<T, IsAsync>(
       function* () {
         let skipped = 0
-        for (const item of self) {
-          if (skipped < toSkip) {
-            skipped++
-            continue
+        try {
+          for (const item of self.rawSyncIterable()) {
+            if (skipped < toSkip) {
+              skipped++
+              continue
+            }
+            yield item
           }
-          yield item
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (skipped < toSkip) {
+                  skipped++
+                  continue
+                }
+                yield item
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -391,9 +723,22 @@ implements Iterable<T>, AsyncIterable<T> {
     return this.createDerived<T, IsAsync>(
       function* () {
         let index = 0
-        for (const item of self) {
-          if (!pred(item, index++)) return
-          yield item
+        try {
+          for (const item of self.rawSyncIterable()) {
+            if (!pred(item, index++)) return
+            yield item
+          }
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (!pred(item, index++)) return
+                yield item
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -412,9 +757,22 @@ implements Iterable<T>, AsyncIterable<T> {
     return this.createDerived<T, IsAsync>(
       function* () {
         let index = 0
-        for (const item of self) {
-          if (pred(item, index++)) return
-          yield item
+        try {
+          for (const item of self.rawSyncIterable()) {
+            if (pred(item, index++)) return
+            yield item
+          }
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (pred(item, index++)) return
+                yield item
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -434,12 +792,28 @@ implements Iterable<T>, AsyncIterable<T> {
       function* () {
         let skipping = true
         let index = 0
-        for (const item of self) {
-          if (skipping && pred(item, index++)) {
-            continue
+        try {
+          for (const item of self.rawSyncIterable()) {
+            if (skipping && pred(item, index++)) {
+              continue
+            }
+            skipping = false
+            yield item
           }
-          skipping = false
-          yield item
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (skipping && pred(item, index++)) {
+                  continue
+                }
+                skipping = false
+                yield item
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -463,12 +837,28 @@ implements Iterable<T>, AsyncIterable<T> {
       function* () {
         let skipping = true
         let index = 0
-        for (const item of self) {
-          if (skipping) {
-            if (!pred(item, index++)) continue
-            skipping = false
+        try {
+          for (const item of self.rawSyncIterable()) {
+            if (skipping) {
+              if (!pred(item, index++)) continue
+              skipping = false
+            }
+            yield item
           }
-          yield item
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (skipping) {
+                  if (!pred(item, index++)) continue
+                  skipping = false
+                }
+                yield item
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -499,12 +889,28 @@ implements Iterable<T>, AsyncIterable<T> {
       function* () {
         const seen = new Set<unknown>()
         let index = 0
-        for (const item of self) {
-          const k = getKey(item, index++)
-          if (!seen.has(k)) {
-            seen.add(k)
-            yield item
+        try {
+          for (const item of self.rawSyncIterable()) {
+            const k = getKey(item, index++)
+            if (!seen.has(k)) {
+              seen.add(k)
+              yield item
+            }
           }
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                const k = getKey(item, index++)
+                if (!seen.has(k)) {
+                  seen.add(k)
+                  yield item
+                }
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -530,12 +936,31 @@ implements Iterable<T>, AsyncIterable<T> {
     return this.createDerived<T[], IsAsync>(
       function* () {
         let buffer: T[] = []
-        for (const item of self) {
-          buffer.push(item)
-          if (buffer.length === chunkSize) {
-            yield buffer
-            buffer = []
+        try {
+          for (const item of self.rawSyncIterable()) {
+            buffer.push(item)
+            if (buffer.length === chunkSize) {
+              yield buffer
+              buffer = []
+            }
           }
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T[]>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                buffer.push(item)
+                if (buffer.length === chunkSize) {
+                  yield buffer
+                  buffer = []
+                }
+              }
+              if (buffer.length > 0) {
+                yield buffer
+              }
+            })())
+          }
+          throw err
         }
         if (buffer.length > 0) {
           yield buffer
@@ -563,18 +988,43 @@ implements Iterable<T>, AsyncIterable<T> {
       function* () {
         let current: T[] = []
         let index = 0
-        for (const item of self) {
-          if (current.length === 0) {
-            current.push(item)
+        try {
+          for (const item of self.rawSyncIterable()) {
+            if (current.length === 0) {
+              current.push(item)
+            }
+            else if (predicate(item, index, current)) {
+              current.push(item)
+            }
+            else {
+              yield current
+              current = [item]
+            }
+            index++
           }
-          else if (predicate(item, index, current)) {
-            current.push(item)
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T[]>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (current.length === 0) {
+                  current.push(item)
+                }
+                else if (predicate(item, index, current)) {
+                  current.push(item)
+                }
+                else {
+                  yield current
+                  current = [item]
+                }
+                index++
+              }
+              if (current.length > 0) {
+                yield current
+              }
+            })())
           }
-          else {
-            yield current
-            current = [item]
-          }
-          index++
+          throw err
         }
         if (current.length > 0) {
           yield current
@@ -618,22 +1068,48 @@ implements Iterable<T>, AsyncIterable<T> {
       function* () {
         const buffer: T[] = []
         let skipCount = 0
-        for (const item of self) {
-          if (skipCount > 0) {
-            skipCount--
-            continue
-          }
-          buffer.push(item)
-          if (buffer.length === windowSize) {
-            yield [...buffer]
-            if (windowStep >= windowSize) {
-              skipCount = windowStep - windowSize
-              buffer.length = 0
+        try {
+          for (const item of self.rawSyncIterable()) {
+            if (skipCount > 0) {
+              skipCount--
+              continue
             }
-            else {
-              buffer.splice(0, windowStep)
+            buffer.push(item)
+            if (buffer.length === windowSize) {
+              yield [...buffer]
+              if (windowStep >= windowSize) {
+                skipCount = windowStep - windowSize
+                buffer.length = 0
+              }
+              else {
+                buffer.splice(0, windowStep)
+              }
             }
           }
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T[]>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                if (skipCount > 0) {
+                  skipCount--
+                  continue
+                }
+                buffer.push(item)
+                if (buffer.length === windowSize) {
+                  yield [...buffer]
+                  if (windowStep >= windowSize) {
+                    skipCount = windowStep - windowSize
+                    buffer.length = 0
+                  }
+                  else {
+                    buffer.splice(0, windowStep)
+                  }
+                }
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -665,9 +1141,22 @@ implements Iterable<T>, AsyncIterable<T> {
     return this.createDerived<T, IsAsync>(
       function* () {
         let index = 0
-        for (const item of self) {
-          callback(item, index++)
-          yield item
+        try {
+          for (const item of self.rawSyncIterable()) {
+            callback(item, index++)
+            yield item
+          }
+        }
+        catch (err) {
+          if (err instanceof AsyncTransition) {
+            throw new AsyncTransition<T>((async function* () {
+              for await (const item of err.stream as AsyncIterable<T>) {
+                callback(item, index++)
+                yield item
+              }
+            })())
+          }
+          throw err
         }
       },
       async function* () {
@@ -690,7 +1179,46 @@ implements Iterable<T>, AsyncIterable<T> {
     const cache: T[] = []
     let syncIterator: Iterator<T> | null = null
     let asyncIterator: AsyncIterator<T> | null = null
+    let pendingNext: Promise<IteratorResult<T>> | null = null
     let exhausted = false
+
+    const pullNextAsync = (): Promise<IteratorResult<T>> => {
+      if (pendingNext) return pendingNext
+      if (!asyncIterator) {
+        asyncIterator = self[Symbol.asyncIterator]()
+      }
+      const iter = asyncIterator
+      pendingNext = iter.next().then(
+        (res) => {
+          pendingNext = null
+          if (res.done) {
+            exhausted = true
+          }
+          else {
+            cache.push(res.value)
+          }
+          return res
+        },
+        (err) => {
+          pendingNext = null
+          asyncIterator = null
+          throw err
+        },
+      )
+      return pendingNext
+    }
+
+    const iterateAsyncFrom = async function* (startIndex: number): AsyncGenerator<T, void, undefined> {
+      let index = startIndex
+      while (true) {
+        if (index < cache.length) {
+          yield cache[index++]!
+          continue
+        }
+        if (exhausted) return
+        await pullNextAsync()
+      }
+    }
 
     return this.createDerived<T, IsAsync>(
       function* () {
@@ -702,9 +1230,29 @@ implements Iterable<T>, AsyncIterable<T> {
           }
           if (exhausted) return
           if (!syncIterator) {
-            syncIterator = self[Symbol.iterator]()
+            try {
+              syncIterator = self.rawSyncIterator()
+            }
+            catch (err) {
+              if (err instanceof AsyncTransition) {
+                asyncIterator = (err.stream as AsyncIterable<T>)[Symbol.asyncIterator]()
+                throw new AsyncTransition<T>(iterateAsyncFrom(index))
+              }
+              throw err
+            }
           }
-          const next = syncIterator.next()
+          let next: IteratorResult<T>
+          try {
+            next = syncIterator.next()
+          }
+          catch (err) {
+            syncIterator = null
+            if (err instanceof AsyncTransition) {
+              asyncIterator = (err.stream as AsyncIterable<T>)[Symbol.asyncIterator]()
+              throw new AsyncTransition<T>(iterateAsyncFrom(index))
+            }
+            throw err
+          }
           if (next.done) {
             exhausted = true
             return
@@ -715,25 +1263,7 @@ implements Iterable<T>, AsyncIterable<T> {
         }
       },
       async function* () {
-        let index = 0
-        while (true) {
-          if (index < cache.length) {
-            yield cache[index++]!
-            continue
-          }
-          if (exhausted) return
-          if (!asyncIterator) {
-            asyncIterator = self[Symbol.asyncIterator]()
-          }
-          const next = await asyncIterator.next()
-          if (next.done) {
-            exhausted = true
-            return
-          }
-          cache.push(next.value)
-          index++
-          yield next.value
-        }
+        yield* iterateAsyncFrom(0)
       },
     )
   }
@@ -760,8 +1290,21 @@ implements Iterable<T>, AsyncIterable<T> {
     }
 
     const result: T[] = []
-    for (const item of this) {
-      result.push(item)
+    try {
+      for (const item of this.rawSyncIterable()) {
+        result.push(item)
+      }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            result.push(item)
+          }
+          return result
+        })() as MaybePromise<T[], IsAsync>
+      }
+      throw err
     }
     return result as MaybePromise<T[], IsAsync>
   }
@@ -775,13 +1318,11 @@ implements Iterable<T>, AsyncIterable<T> {
   }
 
   collect(): MaybePromise<ExtendedCollection<T>, IsAsync> {
-    if (this.isAsync) {
-      return (async () => {
-        const items = await (this.toArray() as Promise<T[]>)
-        return collect(items)
-      })() as MaybePromise<ExtendedCollection<T>, IsAsync>
+    const items = this.toArray()
+    if (isPromiseLike<T[]>(items)) {
+      return (async () => collect(await items))() as MaybePromise<ExtendedCollection<T>, IsAsync>
     }
-    return collect(this.toArray() as T[]) as MaybePromise<ExtendedCollection<T>, IsAsync>
+    return collect(items as T[]) as MaybePromise<ExtendedCollection<T>, IsAsync>
   }
 
   forEach(callback: (item: T, index: number) => void | Promise<void>): MaybePromise<void, IsAsync> {
@@ -795,8 +1336,20 @@ implements Iterable<T>, AsyncIterable<T> {
     }
 
     let index = 0
-    for (const item of this) {
-      callback(item, index++)
+    try {
+      for (const item of this.rawSyncIterable()) {
+        callback(item, index++)
+      }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            await callback(item, index++)
+          }
+        })() as MaybePromise<void, IsAsync>
+      }
+      throw err
     }
     return undefined as MaybePromise<void, IsAsync>
   }
@@ -818,8 +1371,21 @@ implements Iterable<T>, AsyncIterable<T> {
 
     let acc = initial
     let index = 0
-    for (const item of this) {
-      acc = callback(acc, item, index++)
+    try {
+      for (const item of this.rawSyncIterable()) {
+        acc = callback(acc, item, index++)
+      }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            acc = callback(acc, item, index++)
+          }
+          return acc
+        })() as MaybePromise<U, IsAsync>
+      }
+      throw err
     }
     return acc as MaybePromise<U, IsAsync>
   }
@@ -828,7 +1394,7 @@ implements Iterable<T>, AsyncIterable<T> {
     if (this.isAsync) {
       return (async () => {
         let total = 0
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        // eslint-disable-next-line pickier/no-unused-vars
         for await (const item of this) {
           total++
         }
@@ -837,9 +1403,23 @@ implements Iterable<T>, AsyncIterable<T> {
     }
 
     let total = 0
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    for (const item of this) {
-      total++
+    try {
+      // eslint-disable-next-line pickier/no-unused-vars
+      for (const item of this.rawSyncIterable()) {
+        total++
+      }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          // eslint-disable-next-line pickier/no-unused-vars
+          for await (const item of err.stream as AsyncIterable<T>) {
+            total++
+          }
+          return total
+        })() as MaybePromise<number, IsAsync>
+      }
+      throw err
     }
     return total as MaybePromise<number, IsAsync>
   }
@@ -861,10 +1441,25 @@ implements Iterable<T>, AsyncIterable<T> {
     }
 
     let index = 0
-    for (const item of this) {
-      if (!predicate || predicate(item, index++)) {
-        return item as MaybePromise<T | undefined, IsAsync>
+    try {
+      for (const item of this.rawSyncIterable()) {
+        if (!predicate || predicate(item, index++)) {
+          return item as MaybePromise<T | undefined, IsAsync>
+        }
       }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            if (!predicate || predicate(item, index++)) {
+              return item
+            }
+          }
+          return defaultValue
+        })() as MaybePromise<T | undefined, IsAsync>
+      }
+      throw err
     }
     return defaultValue as MaybePromise<T | undefined, IsAsync>
   }
@@ -891,11 +1486,27 @@ implements Iterable<T>, AsyncIterable<T> {
     let found = false
     let lastItem: T | undefined
     let index = 0
-    for (const item of this) {
-      if (!predicate || predicate(item, index++)) {
-        found = true
-        lastItem = item
+    try {
+      for (const item of this.rawSyncIterable()) {
+        if (!predicate || predicate(item, index++)) {
+          found = true
+          lastItem = item
+        }
       }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            if (!predicate || predicate(item, index++)) {
+              found = true
+              lastItem = item
+            }
+          }
+          return found ? lastItem : defaultValue
+        })() as MaybePromise<T | undefined, IsAsync>
+      }
+      throw err
     }
     return (found ? lastItem : defaultValue) as MaybePromise<T | undefined, IsAsync>
   }
@@ -925,14 +1536,36 @@ implements Iterable<T>, AsyncIterable<T> {
     let matchCount = 0
     let matched: T | undefined
     let index = 0
-    for (const item of this) {
-      if (!predicate || predicate(item, index++)) {
-        matchCount++
-        if (matchCount > 1) {
-          throw new MultipleItemsFoundError(matchCount)
+    try {
+      for (const item of this.rawSyncIterable()) {
+        if (!predicate || predicate(item, index++)) {
+          matchCount++
+          if (matchCount > 1) {
+            throw new MultipleItemsFoundError(matchCount)
+          }
+          matched = item
         }
-        matched = item
       }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            if (!predicate || predicate(item, index++)) {
+              matchCount++
+              if (matchCount > 1) {
+                throw new MultipleItemsFoundError(matchCount)
+              }
+              matched = item
+            }
+          }
+          if (matchCount === 0) {
+            throw new ItemNotFoundError()
+          }
+          return matched as T
+        })() as MaybePromise<T, IsAsync>
+      }
+      throw err
     }
     if (matchCount === 0) {
       throw new ItemNotFoundError()
@@ -973,8 +1606,21 @@ implements Iterable<T>, AsyncIterable<T> {
     }
 
     let index = 0
-    for (const item of this) {
-      if (matches(item, index++)) return true as MaybePromise<boolean, IsAsync>
+    try {
+      for (const item of this.rawSyncIterable()) {
+        if (matches(item, index++)) return true as MaybePromise<boolean, IsAsync>
+      }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            if (matches(item, index++)) return true
+          }
+          return false
+        })() as MaybePromise<boolean, IsAsync>
+      }
+      throw err
     }
     return false as MaybePromise<boolean, IsAsync>
   }
@@ -1001,8 +1647,21 @@ implements Iterable<T>, AsyncIterable<T> {
     }
 
     let total = 0
-    for (const item of this) {
-      total += extract(item)
+    try {
+      for (const item of this.rawSyncIterable()) {
+        total += extract(item)
+      }
+    }
+    catch (err) {
+      if (err instanceof AsyncTransition) {
+        return (async () => {
+          for await (const item of err.stream as AsyncIterable<T>) {
+            total += extract(item)
+          }
+          return total
+        })() as MaybePromise<number, IsAsync>
+      }
+      throw err
     }
     return total as MaybePromise<number, IsAsync>
   }

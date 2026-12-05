@@ -114,7 +114,7 @@ describe('@stacksjs/cron deep edge cases', () => {
       '0 0 * * 8',
       '0 0 * FOOBAR *',
       '0 0 * * FUNDAY',
-      '0 0 * * FRI-SUN', // 5-0 inverted
+      '0 0 * * FRI-MON', // 5-1 inverted
       '0/0 * * * *',
       '1-5/0 * * * *',
       '1,,2 * * * *',

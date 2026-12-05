@@ -1,8 +1,14 @@
 import { useEventListener } from '@stacksjs/stx/composables/use-event-listener'
 
-type SendPresence = (path: string, options: RequestInit) => Promise<unknown>
+export type SendPresence = (path: string, options: RequestInit) => Promise<unknown>
 
-export function createCustomerTyping(send: SendPresence) {
+export interface CustomerTypingController {
+  input: (conversation: string, hasDraft: boolean) => void
+  listen: () => () => void
+  stop: () => void
+}
+
+export function createCustomerTyping(send: SendPresence): CustomerTypingController {
   let target = '', tabId = '', sequence = 0, lastSent = 0
   let idle: ReturnType<typeof setTimeout> | undefined
 

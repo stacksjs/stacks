@@ -393,7 +393,7 @@ interface PendingLiteral {
   command: string
   args: string
   size: number
-  data: Buffer
+  chunks: Buffer[]
   collected: number
   mailbox?: string
   flags?: string[]
@@ -407,12 +407,14 @@ interface ImapSession {
   username?: string
   email?: string
   selectedMailbox?: string
+  readOnly?: boolean
   tag?: string
   idling?: boolean
   idleTag?: string
   pendingLiteral?: PendingLiteral
   buffer: string
   tlsUpgraded?: boolean
+  processing?: Promise<void>
 }
 
 interface EmailMessage {
@@ -442,8 +444,10 @@ export class ImapServer {
   private uidMappingCache: Map<string, Record<string, number>> = new Map() // email -> {s3Key: uid}
   private nextUidCache: Map<string, number> = new Map() // email -> nextUid
   private cacheTimestamp: Map<string, number> = new Map()
+  private cacheOrder: Map<string, { email: string, folder: string }> = new Map()
   private uidCounter: Map<string, Map<string, number>> = new Map() // email -> folder -> uidCounter
   private readonly CACHE_TTL_MS = 10000 // 10 seconds cache TTL
+  private readonly MAX_CACHED_FOLDERS = 64
 
   constructor(config: ImapServerConfig) {
     this.config = {
@@ -538,62 +542,15 @@ export class ImapServer {
       }
     })
 
-    socket.on('data', async (data) => {
+    socket.on('data', (data) => {
       const chunk = typeof data === 'string' ? Buffer.from(data) : data
-
-      // If we're collecting literal data for APPEND
-      if (session.pendingLiteral) {
-        const pending = session.pendingLiteral
-        const bytesToRead = Math.min(chunk.length, pending.size - pending.collected)
-
-        // Copy bytes to the literal data buffer
-        chunk.copy(pending.data, pending.collected, 0, bytesToRead)
-        pending.collected += bytesToRead
-
-        // Check if we have all the literal data
-        if (pending.collected >= pending.size) {
-          // Process the completed APPEND
-          try {
-            await this.completeAppend(session, pending)
-          }
-          catch (err) {
-            console.error(`Error completing APPEND: ${err}`)
-            this.send(session, `${pending.tag} NO APPEND failed: ${err}`)
-          }
-          session.pendingLiteral = undefined
-
-          // Any remaining data after the literal goes back to the buffer
-          if (bytesToRead < chunk.length) {
-            session.buffer += chunk.subarray(bytesToRead).toString()
-          }
-        }
-        return
-      }
-
-      session.buffer += chunk.toString()
-      if (session.buffer.length > this.MAX_COMMAND_LINE_BYTES) {
-        this.send(session, '* BAD Command line too long')
-        socket.destroy()
-        return
-      }
-
-      // Process complete lines
-      let lineEnd: number
-      while ((lineEnd = session.buffer.indexOf('\r\n')) !== -1) {
-        const line = session.buffer.substring(0, lineEnd)
-        session.buffer = session.buffer.substring(lineEnd + 2)
-
-        try {
-          await this.processCommand(session, line)
-        }
-        catch (err) {
-          console.error(`Error processing command: ${err}`)
-          this.send(session, `* BAD Internal server error`)
-        }
-        // If STARTTLS upgraded the socket, stop processing any pipelined plaintext lines
-        if (session.socket !== socket)
-          break
-      }
+      session.processing = (session.processing ?? Promise.resolve())
+        .then(() => this.handleSocketData(session, socket, chunk))
+        .catch((err) => {
+          console.error(`Error processing socket data: ${err}`)
+          if (session.socket === socket && !socket.destroyed)
+            this.send(session, '* BAD Internal server error')
+        })
     })
 
     socket.on('close', () => {
@@ -606,6 +563,88 @@ export class ImapServer {
       if (session.socket === socket)
         this.sessions.delete(session.id)
     })
+  }
+
+  /**
+   * Process incoming socket data serially, draining both literal payloads and
+   * any pipelined post-literal command bytes.
+   */
+  private async handleSocketData(session: ImapSession, socket: net.Socket, initialChunk: Buffer): Promise<void> {
+    if (session.socket !== socket || socket.destroyed)
+      return
+
+    let remaining: Buffer = initialChunk
+
+    while (remaining.length > 0 || session.buffer.includes('\r\n')) {
+      if (session.socket !== socket || socket.destroyed)
+        return
+
+      if (session.pendingLiteral) {
+        if (remaining.length === 0)
+          return
+        const pending = session.pendingLiteral
+        const bytesToRead = Math.min(remaining.length, pending.size - pending.collected)
+        if (bytesToRead > 0) {
+          pending.chunks.push(Buffer.from(remaining.subarray(0, bytesToRead)))
+          pending.collected += bytesToRead
+          remaining = remaining.subarray(bytesToRead)
+        }
+
+        if (pending.collected >= pending.size) {
+          session.pendingLiteral = undefined
+          // Consume the command-terminating CRLF immediately following the literal if present
+          if (remaining.length >= 2 && remaining[0] === 0x0D && remaining[1] === 0x0A) {
+            remaining = remaining.subarray(2)
+          }
+          try {
+            await this.completeAppend(session, pending)
+          }
+          catch (err) {
+            console.error(`Error completing APPEND: ${err}`)
+            this.send(session, `${pending.tag} NO APPEND failed: ${err}`)
+          }
+          // Loop continues so any post-literal pipelined bytes in `remaining` are drained
+          continue
+        }
+        return
+      }
+
+      if (remaining.length > 0) {
+        session.buffer += remaining.toString()
+        remaining = Buffer.alloc(0)
+      }
+
+      if (session.buffer.length > this.MAX_COMMAND_LINE_BYTES) {
+        this.send(session, '* BAD Command line too long')
+        socket.destroy()
+        return
+      }
+
+      const lineEnd = session.buffer.indexOf('\r\n')
+      if (lineEnd === -1)
+        return
+
+      const line = session.buffer.substring(0, lineEnd)
+      session.buffer = session.buffer.substring(lineEnd + 2)
+
+      try {
+        await this.processCommand(session, line)
+      }
+      catch (err) {
+        console.error(`Error processing command: ${err}`)
+        this.send(session, `* BAD Internal server error`)
+      }
+
+      if (session.socket !== socket)
+        return
+
+      // If APPEND activated pendingLiteral and bytes were already pipelined after the header line,
+      // feed those bytes directly into the literal collector on the next iteration.
+      if (session.pendingLiteral && session.buffer.length > 0) {
+        remaining = Buffer.from(session.buffer)
+        session.buffer = ''
+      }
+    }
   }
 
   /**
@@ -650,7 +689,7 @@ export class ImapServer {
         await this.handleCapability(session, tag)
         break
       case 'NOOP':
-        this.send(session, `${tag} OK NOOP completed`)
+        await this.handleNoop(session, tag)
         break
       case 'LOGOUT':
         await this.handleLogout(session, tag)
@@ -839,6 +878,17 @@ export class ImapServer {
    * Handle SELECT command
    */
   private async handleSelect(session: ImapSession, tag: string, args: string): Promise<void> {
+    await this.selectMailbox(session, tag, args, false)
+  }
+
+  /**
+   * Handle EXAMINE command (read-only SELECT)
+   */
+  private async handleExamine(session: ImapSession, tag: string, args: string): Promise<void> {
+    await this.selectMailbox(session, tag, args, true)
+  }
+
+  private async selectMailbox(session: ImapSession, tag: string, args: string, readOnly: boolean): Promise<void> {
     if (session.state === 'not_authenticated') {
       this.send(session, `${tag} NO Must authenticate first`)
       return
@@ -848,40 +898,36 @@ export class ImapServer {
     const mailbox = args.replace(/^"(.*)"$/, '$1').toUpperCase()
 
     session.selectedMailbox = mailbox
+    session.readOnly = readOnly
     session.state = 'selected'
 
-    // Load messages from S3 for this folder (force refresh on SELECT)
+    // Load messages from S3 for this folder (force refresh on SELECT/EXAMINE)
     await this.loadMessages(session, true)
     const messages = this.getMessagesForFolder(session.email || '', mailbox)
 
     const exists = messages.length
-    // Per IMAP RFC 3501, \Recent is a session-level flag that indicates messages
-    // that arrived since the last time this mailbox was selected by ANY session.
-    // Since we don't track this properly across sessions, we return 0.
-    // Mail.app uses \Seen flag (not \Recent) to determine unread messages.
     const recent = 0
     const unseenIdx = messages.findIndex((m: any) => !m.flags.includes('\\Seen'))
     const unseen = unseenIdx >= 0 ? unseenIdx + 1 : 0
     const uidnext = this.getUidCounterForFolder(session.email || '', mailbox) + 1
-
     const uidvalidity = this.getUidValidity(session.email || '')
 
     this.send(session, `* ${exists} EXISTS`)
     this.send(session, `* ${recent} RECENT`)
-    this.send(session, `* OK [UNSEEN ${unseen || 1}] First unseen message`)
+    if (unseen > 0) {
+      this.send(session, `* OK [UNSEEN ${unseen}] First unseen message`)
+    }
     this.send(session, `* OK [UIDVALIDITY ${uidvalidity}]`)
     this.send(session, `* OK [UIDNEXT ${uidnext}]`)
     this.send(session, `* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)`)
-    this.send(session, `* OK [PERMANENTFLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft \\*)]`)
-    this.send(session, `${tag} OK [READ-WRITE] SELECT completed`)
-  }
-
-  /**
-   * Handle EXAMINE command (read-only SELECT)
-   */
-  private async handleExamine(session: ImapSession, tag: string, args: string): Promise<void> {
-    // Same as SELECT but read-only
-    await this.handleSelect(session, tag, args)
+    if (readOnly) {
+      this.send(session, `* OK [PERMANENTFLAGS ()]`)
+      this.send(session, `${tag} OK [READ-ONLY] EXAMINE completed`)
+    }
+    else {
+      this.send(session, `* OK [PERMANENTFLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft \\*)]`)
+      this.send(session, `${tag} OK [READ-WRITE] SELECT completed`)
+    }
   }
 
   /**
@@ -1164,9 +1210,10 @@ export class ImapServer {
     const folder = session.selectedMailbox || 'INBOX'
     const messages = this.getMessagesForFolder(session.email || '', folder)
 
-    // Parse UID set
-    const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
-    const uids = this.parseSequenceSet(uidSet, maxUid)
+    // Parse UID set against existing message UIDs (never allocate 1..maxUid)
+    const existingUids = messages.map(m => m.uid)
+    const maxUid = existingUids.length > 0 ? existingUids[existingUids.length - 1]! : 0
+    const uids = this.parseSequenceSet(uidSet, maxUid, existingUids)
 
     for (const uid of uids) {
       const idx = messages.findIndex((m: any) => m.uid === uid)
@@ -1231,6 +1278,10 @@ export class ImapServer {
   private async handleStore(session: ImapSession, tag: string, args: string): Promise<void> {
     if (session.state !== 'selected') {
       this.send(session, `${tag} NO Must select mailbox first`)
+      return
+    }
+    if (session.readOnly) {
+      this.send(session, `${tag} NO Mailbox is read-only`)
       return
     }
 
@@ -1298,6 +1349,10 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+    if (session.readOnly) {
+      this.send(session, `${tag} NO Mailbox is read-only`)
+      return
+    }
 
     // Parse: uid-set flags-operation flags
     const match = args.match(/^(\S+)\s+([+-]?FLAGS(?:\.SILENT)?)\s+\(([^)]*)\)/i)
@@ -1309,8 +1364,9 @@ export class ImapServer {
     const [, uidSet = '', operation = '', flagsStr = ''] = match
     const folder = session.selectedMailbox || 'INBOX'
     const messages = this.getMessagesForFolder(session.email || '', folder)
-    const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
-    const uids = this.parseSequenceSet(uidSet, maxUid)
+    const existingUids = messages.map(m => m.uid)
+    const maxUid = existingUids.length > 0 ? existingUids[existingUids.length - 1]! : 0
+    const uids = this.parseSequenceSet(uidSet, maxUid, existingUids)
     const silent = operation.toUpperCase().includes('.SILENT')
     const flags = flagsStr.split(/\s+/).filter((f: any) => f)
 
@@ -1431,8 +1487,9 @@ export class ImapServer {
     const [, uidSet = '', destMailbox = ''] = match
     const sourceFolder = session.selectedMailbox || 'INBOX'
     const messages = this.getMessagesForFolder(session.email || '', sourceFolder)
-    const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
-    const uids = this.parseSequenceSet(uidSet, maxUid)
+    const existingUids = messages.map(m => m.uid)
+    const maxUid = existingUids.length > 0 ? existingUids[existingUids.length - 1]! : 0
+    const uids = this.parseSequenceSet(uidSet, maxUid, existingUids)
 
     // Get destination folder S3 prefix
     const destPrefix = this.getFolderPrefix(destMailbox, session.email)
@@ -1474,6 +1531,10 @@ export class ImapServer {
   private async handleMove(session: ImapSession, tag: string, args: string): Promise<void> {
     if (session.state !== 'selected') {
       this.send(session, `${tag} NO Must select mailbox first`)
+      return
+    }
+    if (session.readOnly) {
+      this.send(session, `${tag} NO Mailbox is read-only`)
       return
     }
 
@@ -1544,6 +1605,10 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+    if (session.readOnly) {
+      this.send(session, `${tag} NO Mailbox is read-only`)
+      return
+    }
 
     // Parse UID set and destination mailbox
     const match = args.match(/^(\S+)\s+"?([^"]+)"?$/i)
@@ -1555,8 +1620,9 @@ export class ImapServer {
     const [, uidSet = '', destMailbox = ''] = match
     const sourceFolder = session.selectedMailbox || 'INBOX'
     const messages = this.getMessagesForFolder(session.email || '', sourceFolder)
-    const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
-    const uids = this.parseSequenceSet(uidSet, maxUid)
+    const existingUids = messages.map(m => m.uid)
+    const maxUid = existingUids.length > 0 ? existingUids[existingUids.length - 1]! : 0
+    const uids = this.parseSequenceSet(uidSet, maxUid, existingUids)
     const destPrefix = this.getFolderPrefix(destMailbox, session.email)
 
     const movedIndices: number[] = []
@@ -1616,14 +1682,19 @@ export class ImapServer {
       this.send(session, `${tag} NO Must select mailbox first`)
       return
     }
+    if (session.readOnly) {
+      this.send(session, `${tag} NO Mailbox is read-only`)
+      return
+    }
 
     const folder = session.selectedMailbox || 'INBOX'
     const messages = this.getMessagesForFolder(session.email || '', folder)
 
-    // Parse UID set from args
+    // Parse UID set from args against existing UIDs
     const uidSet = args.trim()
-    const maxUid = messages.length > 0 ? Math.max(...messages.map((m: any) => m.uid)) : 0
-    const uids = this.parseSequenceSet(uidSet, maxUid)
+    const existingUids = messages.map(m => m.uid)
+    const maxUid = existingUids.length > 0 ? existingUids[existingUids.length - 1]! : 0
+    const uids = this.parseSequenceSet(uidSet, maxUid, existingUids)
 
     const indicesToExpunge: number[] = []
     const keysToDelete: string[] = []
@@ -1672,6 +1743,7 @@ export class ImapServer {
   private async handleClose(session: ImapSession, tag: string): Promise<void> {
     session.state = 'authenticated'
     session.selectedMailbox = undefined
+    session.readOnly = false
     this.send(session, `${tag} OK CLOSE completed`)
   }
 
@@ -1682,6 +1754,10 @@ export class ImapServer {
   private async handleExpunge(session: ImapSession, tag: string): Promise<void> {
     if (session.state !== 'selected') {
       this.send(session, `${tag} NO Must select mailbox first`)
+      return
+    }
+    if (session.readOnly) {
+      this.send(session, `${tag} NO Mailbox is read-only`)
       return
     }
 
@@ -1925,14 +2001,15 @@ export class ImapServer {
     // Load UID mapping for persistent UIDs
     await this.loadUidMapping(email)
 
-    // All folder prefixes to aggregate
+    // All tenant-scoped folder prefixes to aggregate
+    const userScope = `users/${encodeURIComponent(email.toLowerCase())}/`
     const allPrefixes = [
-      this.config.prefix || 'incoming/', // INBOX
-      'sent/',
-      'trash/',
-      'drafts/',
-      'junk/',
-      'archive/',
+      this.config.prefix || 'incoming/', // INBOX (filtered per recipient)
+      `${userScope}sent/`,
+      `${userScope}trash/`,
+      `${userScope}drafts/`,
+      `${userScope}junk/`,
+      `${userScope}archive/`,
     ]
 
     const allMessages: EmailMessage[] = []
@@ -2026,18 +2103,19 @@ export class ImapServer {
     // Load UID mapping for persistent UIDs
     await this.loadUidMapping(email)
 
-    // All folder prefixes to search through
+    // All tenant-scoped folder prefixes to search through
+    const userScope = `users/${encodeURIComponent(email.toLowerCase())}/`
     const allPrefixes = [
-      this.config.prefix || 'incoming/', // INBOX
-      'sent/',
-      'trash/',
-      'drafts/',
-      'junk/',
-      'archive/',
-      'categories/social/',
-      'categories/forums/',
-      'categories/updates/',
-      'categories/promotions/',
+      this.config.prefix || 'incoming/', // INBOX (filtered per recipient)
+      `${userScope}sent/`,
+      `${userScope}trash/`,
+      `${userScope}drafts/`,
+      `${userScope}junk/`,
+      `${userScope}archive/`,
+      `${userScope}categories/social/`,
+      `${userScope}categories/forums/`,
+      `${userScope}categories/updates/`,
+      `${userScope}categories/promotions/`,
     ]
 
     const starredMessages: EmailMessage[] = []
@@ -2133,18 +2211,19 @@ export class ImapServer {
     // Load UID mapping for persistent UIDs
     await this.loadUidMapping(email)
 
-    // All folder prefixes to search through
+    // All tenant-scoped folder prefixes to search through
+    const userScope = `users/${encodeURIComponent(email.toLowerCase())}/`
     const allPrefixes = [
-      this.config.prefix || 'incoming/', // INBOX
-      'sent/',
-      'trash/',
-      'drafts/',
-      'junk/',
-      'archive/',
-      'categories/social/',
-      'categories/forums/',
-      'categories/updates/',
-      'categories/promotions/',
+      this.config.prefix || 'incoming/', // INBOX (filtered per recipient)
+      `${userScope}sent/`,
+      `${userScope}trash/`,
+      `${userScope}drafts/`,
+      `${userScope}junk/`,
+      `${userScope}archive/`,
+      `${userScope}categories/social/`,
+      `${userScope}categories/forums/`,
+      `${userScope}categories/updates/`,
+      `${userScope}categories/promotions/`,
     ]
 
     const importantMessages: EmailMessage[] = []
@@ -2436,7 +2515,7 @@ export class ImapServer {
       results.push(`BODYSTRUCTURE ("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "7BIT" ${msg.size} ${Math.ceil(msg.size / 80)} NIL NIL NIL)`)
     }
 
-    if (items.includes('BODY[]') || items.includes('BODY.PEEK[]') || items.includes('RFC822')) {
+    if (items.includes('BODY[]') || items.includes('BODY.PEEK[]') || /\bRFC822\b(?!\.)/.test(items)) {
       const raw = msg.raw || await this.s3.getObject(this.config.bucket, msg.key)
       results.push(`BODY[] {${Buffer.byteLength(raw, 'utf8')}}\r\n${raw}`)
     }
@@ -2507,35 +2586,58 @@ export class ImapServer {
   }
 
   /**
-   * Parse IMAP sequence set (e.g., '1:*', '1,3,5', '1:10')
+   * Parse IMAP sequence set (e.g., '1:*', '1,3,5', '1:10').
+   * When `existingValues` is provided (e.g. sparse UIDs), evaluates ranges directly
+   * against those values instead of materializing a dense `1..max` array.
    */
-  private parseSequenceSet(set: string, max: number): number[] {
+  private parseSequenceSet(set: string, max: number, existingValues?: readonly number[]): number[] {
     if (max <= 0)
       return []
-    const results: number[] = []
+
+    const ranges: Array<{ lo: number, hi: number }> = []
 
     for (const part of set.split(',')) {
-      if (part.includes(':')) {
-        const [start = '', end = ''] = part.split(':')
+      const trimmed = part.trim()
+      if (!trimmed) continue
+      if (trimmed.includes(':')) {
+        const [start = '', end = ''] = trimmed.split(':')
         const s = start === '*' ? max : Number.parseInt(start, 10)
         const e = end === '*' ? max : Number.parseInt(end, 10)
         if (!Number.isFinite(s) || !Number.isFinite(e))
           continue
         const lo = Math.max(1, Math.min(s, e))
         const hi = Math.min(max, Math.max(s, e))
-        for (let i = lo; i <= hi; i++) {
-          results.push(i)
-        }
+        if (lo <= hi)
+          ranges.push({ lo, hi })
       }
       else {
-        const n = part === '*' ? max : Number.parseInt(part, 10)
+        const n = trimmed === '*' ? max : Number.parseInt(trimmed, 10)
         if (Number.isFinite(n) && n > 0 && n <= max) {
-          results.push(n)
+          ranges.push({ lo: n, hi: n })
         }
       }
     }
 
-    return [...new Set(results)].sort((a: any, b: any) => a - b)
+    if (ranges.length === 0)
+      return []
+
+    if (existingValues) {
+      const matched = new Set<number>()
+      for (const val of existingValues) {
+        if (ranges.some(r => val >= r.lo && val <= r.hi))
+          matched.add(val)
+      }
+      return [...matched].sort((a, b) => a - b)
+    }
+
+    const results = new Set<number>()
+    for (const { lo, hi } of ranges) {
+      for (let i = lo; i <= hi; i++) {
+        results.add(i)
+      }
+    }
+
+    return [...results].sort((a, b) => a - b)
   }
 
   /**
@@ -2667,9 +2769,9 @@ export class ImapServer {
     // Categorize the email using config-provided patterns
     const category = categorizeEmail(from, headers, this.config.categorization)
 
-    // If it's a category folder, copy the email there
+    // If it's a category folder, copy the email there (tenant-scoped per user)
     if (category !== 'primary') {
-      const destPrefix = this.getCategoryPrefix(category)
+      const destPrefix = this.getCategoryPrefix(email, category)
       const filename = s3Key.split('/').pop() || `${Date.now()}`
       const newKey = `${destPrefix}${filename}`
 
@@ -2695,18 +2797,19 @@ export class ImapServer {
   }
 
   /**
-   * Get the S3 prefix for a category folder
+   * Get the tenant-scoped S3 prefix for a category folder
    */
-  private getCategoryPrefix(category: EmailCategory): string {
+  private getCategoryPrefix(email: string, category: EmailCategory): string {
+    const userScope = email ? `users/${encodeURIComponent(email.toLowerCase())}/` : ''
     switch (category) {
       case 'social':
-        return 'categories/social/'
+        return `${userScope}categories/social/`
       case 'forums':
-        return 'categories/forums/'
+        return `${userScope}categories/forums/`
       case 'updates':
-        return 'categories/updates/'
+        return `${userScope}categories/updates/`
       case 'promotions':
-        return 'categories/promotions/'
+        return `${userScope}categories/promotions/`
       default:
         return this.config.prefix || 'incoming/'
     }
@@ -2880,15 +2983,36 @@ export class ImapServer {
   }
 
   /**
-   * Set messages for a specific folder
+   * Set messages for a specific folder, enforcing bounded LRU cache eviction.
    */
   private setMessagesForFolder(email: string, folder: string, messages: EmailMessage[]): void {
+    const normalizedFolder = folder.toUpperCase()
+    const key = `${email}:${normalizedFolder}`
     let userCache = this.messageCache.get(email)
     if (!userCache) {
       userCache = new Map()
       this.messageCache.set(email, userCache)
     }
-    userCache.set(folder.toUpperCase(), messages)
+    userCache.set(normalizedFolder, messages)
+
+    // Refresh LRU order
+    this.cacheOrder.delete(key)
+    this.cacheOrder.set(key, { email, folder: normalizedFolder })
+
+    // Evict oldest cached folders beyond MAX_CACHED_FOLDERS
+    while (this.cacheOrder.size > this.MAX_CACHED_FOLDERS) {
+      const oldest = this.cacheOrder.entries().next().value
+      if (!oldest) break
+      const [oldestKey, oldestEntry] = oldest
+      this.cacheOrder.delete(oldestKey)
+      this.cacheTimestamp.delete(oldestKey)
+      const targetUserCache = this.messageCache.get(oldestEntry.email)
+      if (targetUserCache) {
+        targetUserCache.delete(oldestEntry.folder)
+        if (targetUserCache.size === 0)
+          this.messageCache.delete(oldestEntry.email)
+      }
+    }
   }
 
   /**
@@ -3104,13 +3228,13 @@ export class ImapServer {
 
     console.log(`IMAP APPEND [${session.username}]: mailbox=${mailbox}, flags=[${flags.join(', ')}], date=${date}, size=${literalSize}`)
 
-    // Set up pending literal state
+    // Set up pending literal state (stream chunks incrementally instead of pre-allocating literalSize)
     session.pendingLiteral = {
       tag,
       command: 'APPEND',
       args,
       size: literalSize,
-      data: Buffer.alloc(literalSize),
+      chunks: [],
       collected: 0,
       mailbox,
       flags,
@@ -3125,7 +3249,8 @@ export class ImapServer {
    * Complete the APPEND command after literal data is collected
    */
   private async completeAppend(session: ImapSession, pending: PendingLiteral): Promise<void> {
-    const { tag, mailbox, flags, data } = pending
+    const { tag, mailbox, flags, chunks, size } = pending
+    const data = Buffer.concat(chunks, size)
 
     if (!mailbox) {
       this.send(session, `${tag} NO APPEND failed: no mailbox specified`)
@@ -3155,23 +3280,22 @@ export class ImapServer {
 
     console.log(`IMAP APPEND [${session.username}]: Saved message to s3://${this.config.bucket}/${s3Key}`)
 
-    // Get or assign UID for this message
-    const userKey = session.email?.replace('@', '_at_') || session.username || 'unknown'
-    const uidMapping = await this.loadUidMapping(userKey)
+    // Get or assign UID for this message using raw email so cache keys stay aligned
+    const email = session.email || session.username || 'unknown'
+    const uidMapping = await this.loadUidMapping(email)
     const uid = uidMapping.nextUid++
     uidMapping.mapping[s3Key] = uid
-    this.nextUidCache.set(userKey, uidMapping.nextUid)
-    await this.saveUidMapping(userKey)
+    this.nextUidCache.set(email, uidMapping.nextUid)
+    await this.saveUidMapping(email)
 
     // Save flags if any (including \Seen which Mail.app often sets)
     if (flags && flags.length > 0) {
-      const allFlags = await this.loadFlags(userKey)
+      const allFlags = await this.loadFlags(email)
       allFlags[s3Key] = flags
-      await this.saveFlags(userKey)
+      await this.saveFlags(email)
     }
 
-    // Get UIDVALIDITY (use a fixed value for consistency)
-    const uidValidity = 1
+    const uidValidity = this.getUidValidity(email)
 
     console.log(`IMAP APPEND [${session.username}]: Assigned UID ${uid} to message`)
 

@@ -10,9 +10,10 @@ import { COMPLIANCE_CHECKS, complianceExitCode, formatComplianceReport, runCompl
 
 /** An app with every check satisfied, so each test changes one thing. */
 function clean(): ComplianceInputs {
+  const highEntropyKey = Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 7 + 13) & 0xFF)).toString('base64')
   return {
-    app: { key: `base64:${'k'.repeat(44)}`, url: 'https://app.example.com' },
-    headers: { hsts: 'max-age=31536000; includeSubDomains', hstsTurnedOff: false, crossOriginOpenerPolicy: 'same-origin-allow-popups', permissionsPolicy: 'usb=()', csp: 'off' },
+    app: { key: `base64:${highEntropyKey}`, url: 'https://app.example.com' },
+    headers: { hsts: 'max-age=31536000; includeSubDomains', hstsTurnedOff: false, crossOriginOpenerPolicy: 'same-origin-allow-popups', permissionsPolicy: 'usb=()', csp: 'enforced' },
     database: { driver: 'postgres', host: 'db.internal.example.com', ssl: true },
     auth: { idleTimeoutMs: 15 * 60_000 },
     identityModels: [{ name: 'User', audit: true, activityLog: false }],

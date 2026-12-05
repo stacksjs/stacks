@@ -30,6 +30,8 @@ export interface SmtpServerConfig {
   // Optional: S3 bucket for storing sent emails
   sentBucket?: string
   sentPrefix?: string
+  /** Maximum number of RCPT TO recipients allowed per message (default: 100). */
+  maxRecipients?: number
 }
 
 interface SmtpSession {
@@ -44,9 +46,11 @@ interface SmtpSession {
   mailFrom?: string
   rcptTo: string[]
   dataBuffer: string
+  dataBytes: number
   dataOverflow?: boolean
   buffer: string
   tlsUpgraded: boolean
+  processing?: Promise<void>
 }
 
 /**
@@ -120,7 +124,9 @@ export class SmtpServer {
   }
 
   private readonly MAX_COMMAND_LINE_BYTES = 16 * 1024 // 16 KiB
+  private readonly MAX_DATA_LINE_BYTES = 64 * 1024 // 64 KiB max single DATA line
   private readonly MAX_MESSAGE_BYTES = 26_214_400 // 25 MiB (matches advertised SIZE)
+  private readonly DEFAULT_MAX_RECIPIENTS = 100
 
   /**
    * Handle a new connection
@@ -135,6 +141,7 @@ export class SmtpServer {
       authenticated: false,
       rcptTo: [],
       dataBuffer: '',
+      dataBytes: 0,
       buffer: '',
       tlsUpgraded: secure,
     }
@@ -158,46 +165,15 @@ export class SmtpServer {
       }
     })
 
-    socket.on('data', async (data) => {
-      session.buffer += data.toString()
-      if (session.state !== 'data' && session.buffer.length > this.MAX_COMMAND_LINE_BYTES) {
-        this.send(session, '500 Command line too long')
-        socket.destroy()
-        return
-      }
-
-      // Process complete lines
-      let lineEnd: number
-      while ((lineEnd = session.buffer.indexOf('\r\n')) !== -1) {
-        const line = session.buffer.slice(0, lineEnd)
-        session.buffer = session.buffer.slice(lineEnd + 2)
-
-        if (session.state === 'data') {
-          await this.handleDataLine(session, line)
-        }
-        else if (session.state === 'auth_plain') {
-          session.state = 'ready'
-          await this.handleAuthPlain(session, line.trim())
-        }
-        else if (session.state === 'auth_login_user') {
-          session.authUsername = Buffer.from(line.trim(), 'base64').toString('utf-8')
-          session.state = 'auth_login_pass'
-          this.send(session, '334 UGFzc3dvcmQ6') // "Password:" in base64
-        }
-        else if (session.state === 'auth_login_pass') {
-          const username = session.authUsername ?? ''
-          session.authUsername = undefined
-          session.state = 'ready'
-          const password = Buffer.from(line.trim(), 'base64').toString('utf-8')
-          await this.authenticateUser(session, username, password)
-        }
-        else {
-          await this.handleCommand(session, line)
-        }
-        // Stop processing pipelined plaintext lines after STARTTLS upgrade
-        if (session.socket !== socket)
-          break
-      }
+    socket.on('data', (data) => {
+      const text = data.toString()
+      session.processing = (session.processing ?? Promise.resolve())
+        .then(() => this.handleSocketData(session, socket, text))
+        .catch((err) => {
+          console.error(`SMTP session ${session.id.slice(0, 8)} processing error:`, err)
+          if (session.socket === socket && !socket.destroyed)
+            this.send(session, '451 Internal server error')
+        })
     })
 
     socket.on('close', () => {
@@ -212,6 +188,65 @@ export class SmtpServer {
       if (session.socket === socket)
         this.sessions.delete(session.id)
     })
+  }
+
+  /**
+   * Process incoming socket chunks serially with bounded line/buffer caps in every state.
+   */
+  private async handleSocketData(session: SmtpSession, socket: net.Socket, chunk: string): Promise<void> {
+    if (session.socket !== socket || socket.destroyed)
+      return
+
+    session.buffer += chunk
+
+    // Process complete lines while enforcing per-state line length caps
+    while (true) {
+      const maxLineBytes = session.state === 'data' ? this.MAX_DATA_LINE_BYTES : this.MAX_COMMAND_LINE_BYTES
+      const lineEnd = session.buffer.indexOf('\r\n')
+      if (lineEnd === -1) {
+        if (Buffer.byteLength(session.buffer, 'utf8') > maxLineBytes) {
+          this.send(session, session.state === 'data' ? '500 Line too long' : '500 Command line too long')
+          socket.destroy()
+        }
+        return
+      }
+
+      if (lineEnd > maxLineBytes) {
+        this.send(session, session.state === 'data' ? '500 Line too long' : '500 Command line too long')
+        socket.destroy()
+        return
+      }
+
+      const line = session.buffer.slice(0, lineEnd)
+      session.buffer = session.buffer.slice(lineEnd + 2)
+
+      if (session.state === 'data') {
+        await this.handleDataLine(session, line)
+      }
+      else if (session.state === 'auth_plain') {
+        session.state = 'ready'
+        await this.handleAuthPlain(session, line.trim())
+      }
+      else if (session.state === 'auth_login_user') {
+        session.authUsername = Buffer.from(line.trim(), 'base64').toString('utf-8')
+        session.state = 'auth_login_pass'
+        this.send(session, '334 UGFzc3dvcmQ6') // "Password:" in base64
+      }
+      else if (session.state === 'auth_login_pass') {
+        const username = session.authUsername ?? ''
+        session.authUsername = undefined
+        session.state = 'ready'
+        const password = Buffer.from(line.trim(), 'base64').toString('utf-8')
+        await this.authenticateUser(session, username, password)
+      }
+      else {
+        await this.handleCommand(session, line)
+      }
+
+      // Stop processing pipelined plaintext lines after STARTTLS upgrade or socket close
+      if (session.socket !== socket || socket.destroyed)
+        return
+    }
   }
 
   /**
@@ -415,8 +450,19 @@ export class SmtpServer {
    * Authenticate a user
    */
   private async authenticateUser(session: SmtpSession, username: string, password: string): Promise<void> {
-    // Strip domain from username if present (chris@stacksjs.com -> chris)
-    const cleanUsername = username.includes('@') ? username.split('@')[0] ?? '' : username
+    // Strip domain from username if present, but validate it matches this.config.domain
+    let cleanUsername = username
+    if (username.includes('@')) {
+      const atIdx = username.indexOf('@')
+      const local = username.slice(0, atIdx)
+      const domain = username.slice(atIdx + 1)
+      if (!local || domain.toLowerCase() !== this.config.domain.toLowerCase()) {
+        this.send(session, '535 Authentication failed')
+        console.log(`SMTP AUTH failed: ${username}`)
+        return
+      }
+      cleanUsername = local
+    }
 
     const user = Object.hasOwn(this.config.users, cleanUsername) ? this.config.users[cleanUsername] : undefined
 
@@ -512,14 +558,33 @@ export class SmtpServer {
       return
     }
 
-    const recipient = match[1]
-    if (!recipient) {
+    const recipient = match[1]?.trim()
+    if (!recipient || !this.isValidRecipientAddress(recipient)) {
       this.send(session, '501 Syntax error in RCPT TO')
       return
     }
+
+    const maxRecipients = this.config.maxRecipients ?? this.DEFAULT_MAX_RECIPIENTS
+    if (session.rcptTo.length >= maxRecipients) {
+      this.send(session, '452 Too many recipients')
+      return
+    }
+
     session.rcptTo.push(recipient)
     session.state = 'rcpt'
     this.send(session, '250 OK')
+  }
+
+  private isValidRecipientAddress(address: string): boolean {
+    if (address.length === 0 || address.length > 254) return false
+    if (/[\s\u0000-\u001F\u007F<>,"\\]/.test(address)) return false
+    const atIdx = address.indexOf('@')
+    if (atIdx <= 0 || atIdx !== address.lastIndexOf('@')) return false
+    const local = address.slice(0, atIdx)
+    const domain = address.slice(atIdx + 1)
+    if (local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false
+    if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)) return false
+    return /^(?=.{1,253}$)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]{2,59}(?<!-))$/i.test(domain)
   }
 
   /**
@@ -538,6 +603,7 @@ export class SmtpServer {
 
     session.state = 'data'
     session.dataBuffer = ''
+    session.dataBytes = 0
     session.dataOverflow = false
     this.send(session, '354 Start mail input; end with <CRLF>.<CRLF>')
   }
@@ -562,11 +628,14 @@ export class SmtpServer {
     else {
       // Handle dot-stuffing (lines starting with . have the dot removed)
       const actualLine = line.startsWith('.') ? line.slice(1) : line
-      if (Buffer.byteLength(session.dataBuffer, 'utf8') + Buffer.byteLength(actualLine, 'utf8') + 2 > this.MAX_MESSAGE_BYTES) {
+      const lineBytes = Buffer.byteLength(actualLine, 'utf8') + 2
+      if (session.dataBytes + lineBytes > this.MAX_MESSAGE_BYTES) {
         session.dataOverflow = true
         session.dataBuffer = ''
+        session.dataBytes = 0
         return
       }
+      session.dataBytes += lineBytes
       session.dataBuffer += `${actualLine}\r\n`
     }
   }
@@ -624,6 +693,7 @@ export class SmtpServer {
     session.mailFrom = undefined
     session.rcptTo = []
     session.dataBuffer = ''
+    session.dataBytes = 0
     session.dataOverflow = false
   }
 }

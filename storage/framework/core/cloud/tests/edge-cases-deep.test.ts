@@ -139,8 +139,8 @@ describe('cdn-purge edge cases', () => {
     }))
     const empty = await purgeCdn({})
     expect(empty.provider).toBe('cloudflare')
-    expect(empty.ok).toBe(true)
-    expect(empty.results).toEqual([])
+    expect(empty.ok).toBe(false)
+    expect(empty.results[0]?.ok).toBe(false)
 
     const failed = await purgeCdn({ everything: true })
     expect(failed.ok).toBe(false)

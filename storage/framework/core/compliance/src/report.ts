@@ -49,7 +49,9 @@ const LABELS: Record<ComplianceStatus, string> = { pass: 'pass', fail: 'FAIL', m
 /** The report as `buddy compliance:check` prints it. */
 export function formatComplianceReport(report: ComplianceReport): string {
   const why = report.configured === false
-    ? 'config/compliance.ts sets no profile, so this is the SOC 2 baseline'
+    ? report.profile === 'soc2'
+      ? 'config/compliance.ts sets no profile, so this is the SOC 2 baseline'
+      : `config/compliance.ts sets no profile, checking ${STANDARD_NAMES[report.profile]} explicitly`
     : report.configured === report.profile
       ? `the profile in config/compliance.ts`
       : `config/compliance.ts sets ${STANDARD_NAMES[report.configured]}`

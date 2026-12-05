@@ -805,26 +805,183 @@ function escapeHtml(text: string): string {
 }
 
 function stripHtmlTags(text: string): string {
-  return text.replace(/<\/?[a-z][^>]*>/gi, '')
+  let current = text
+  for (let pass = 0; pass < 16; pass++) {
+    const next = current
+      // Remove complete HTML comments and unclosed comment tails
+      .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+      // Remove complete tags (including declarations/instructions)
+      .replace(/<\/?[a-z!?][^>]*>/gi, '')
+      // Remove unclosed opening/closing tags at the end of a string
+      .replace(/<\/?[a-z!?][^>]*$/gi, '')
+    if (next === current) break
+    current = next
+  }
+  return current
 }
+
+const SAFE_RASTER_DATA_URI = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif)(?:;[^,]*)?,/i
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
 function sanitizeUrl(rawUrl: string, allowUnsafeLinks: boolean): string {
   const trimmed = rawUrl.trim()
   if (allowUnsafeLinks) return trimmed
-  const lower = trimmed.replace(/[\s\u0000-\u001F]+/g, '').toLowerCase()
-  if (
-    lower.startsWith('javascript:')
-    || lower.startsWith('vbscript:')
-    || (lower.startsWith('data:') && !lower.startsWith('data:image/'))
-  ) {
+  const normalized = trimmed.replace(/[\s\u0000-\u001F\u007F]+/g, '')
+  const lower = normalized.toLowerCase()
+  if (URL_SCHEME.test(lower)) {
+    if (
+      lower.startsWith('http:')
+      || lower.startsWith('https:')
+      || lower.startsWith('mailto:')
+      || lower.startsWith('tel:')
+      || SAFE_RASTER_DATA_URI.test(lower)
+    ) {
+      return trimmed
+    }
     return ''
   }
   return trimmed
 }
 
+let markdownRenderSeq = 0
+
+function makeRenderSentinel(text: string): string {
+  let sentinel = `\u0000MD${(++markdownRenderSeq).toString(36)}X`
+  while (text.includes(sentinel)) {
+    sentinel += 'X'
+  }
+  return sentinel
+}
+
+const MAX_URL_PAREN_DEPTH = 8
+
+/**
+ * Linear-time parser for Markdown link/image destination `(url "optional title")`
+ * starting at the index of `(`. Returns `null` if not a valid destination.
+ * Bounding paren nesting guarantees O(1) bailout on adversarial `((...` input.
+ */
+function parseMarkdownDestination(
+  text: string,
+  openParenIdx: number,
+  lastCloseParen: number,
+): { url: string, title?: string, closeIdx: number } | null {
+  if (openParenIdx >= lastCloseParen || text.charCodeAt(openParenIdx) !== 40) return null
+  const len = text.length
+  let i = openParenIdx + 1
+  let depth = 1
+  const urlStart = i
+
+  while (i < len && i <= lastCloseParen) {
+    const ch = text.charCodeAt(i)
+    // Newline or control char aborts destination
+    if (ch === 10 || ch === 13) return null
+    // Whitespace at depth 1 terminates URL and may precede an optional "title"
+    if ((ch === 32 || ch === 9) && depth === 1) break
+    if (ch === 40) { // '('
+      depth++
+      if (depth > MAX_URL_PAREN_DEPTH) return null
+    }
+    else if (ch === 41) { // ')'
+      depth--
+      if (depth === 0) {
+        const url = text.slice(urlStart, i)
+        if (!url) return null
+        return { url, closeIdx: i }
+      }
+    }
+    i++
+  }
+
+  if (depth !== 1 || i <= urlStart) return null
+  const url = text.slice(urlStart, i)
+
+  // Skip whitespace between URL and optional "title"
+  while (i < len && (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9)) i++
+
+  if (i < len && text.charCodeAt(i) === 41) {
+    return { url, closeIdx: i }
+  }
+
+  if (i < len && text.charCodeAt(i) === 34) { // '"'
+    const titleStart = i + 1
+    const titleEnd = text.indexOf('"', titleStart)
+    if (titleEnd === -1) return null
+    const title = text.slice(titleStart, titleEnd)
+    if (title.includes('\n') || title.includes('\r')) return null
+    let afterTitle = titleEnd + 1
+    while (afterTitle < len && (text.charCodeAt(afterTitle) === 32 || text.charCodeAt(afterTitle) === 9)) afterTitle++
+    if (afterTitle < len && text.charCodeAt(afterTitle) === 41) {
+      return { url, title, closeIdx: afterTitle }
+    }
+  }
+
+  return null
+}
+
+function replaceMarkdownConstructs(
+  text: string,
+  isImage: boolean,
+  onMatch: (label: string, url: string, title?: string) => string,
+): string {
+  const lastCloseParen = text.lastIndexOf(')')
+  if (lastCloseParen === -1) return text
+
+  let out = ''
+  let cursor = 0
+  const len = text.length
+
+  while (cursor < len) {
+    const startIdx = isImage ? text.indexOf('![', cursor) : text.indexOf('[', cursor)
+    if (startIdx === -1 || startIdx >= lastCloseParen) {
+      out += text.slice(cursor)
+      break
+    }
+
+    const labelStart = isImage ? startIdx + 2 : startIdx + 1
+    const closeBracket = text.indexOf(']', labelStart)
+    if (closeBracket === -1 || closeBracket >= lastCloseParen) {
+      out += text.slice(cursor)
+      break
+    }
+
+    // If another unclosed '[' appears before ']', skip forward to it so nested brackets don't mispair
+    const nestedOpen = text.indexOf('[', labelStart)
+    if (nestedOpen !== -1 && nestedOpen < closeBracket) {
+      const nextPos = isImage && nestedOpen > 0 && text.charCodeAt(nestedOpen - 1) === 33
+        ? nestedOpen - 1
+        : nestedOpen
+      out += text.slice(cursor, nextPos)
+      cursor = nextPos
+      continue
+    }
+
+    const label = text.slice(labelStart, closeBracket)
+    const openParenIdx = closeBracket + 1
+    if ((!isImage && label.length === 0) || openParenIdx >= len || text.charCodeAt(openParenIdx) !== 40) {
+      out += text.slice(cursor, labelStart)
+      cursor = labelStart
+      continue
+    }
+
+    const dest = parseMarkdownDestination(text, openParenIdx, lastCloseParen)
+    if (!dest) {
+      out += text.slice(cursor, labelStart)
+      cursor = labelStart
+      continue
+    }
+
+    out += text.slice(cursor, startIdx)
+    out += onMatch(label, dest.url, dest.title)
+    cursor = dest.closeIdx + 1
+  }
+
+  return out
+}
+
 function renderInline(text: string, options: MarkdownOptions): string {
   const htmlInput = options.htmlInput ?? 'escape'
   const allowUnsafeLinks = options.allowUnsafeLinks ?? false
+  const sentinel = makeRenderSentinel(text)
 
   // Extract inline code spans first so their contents are protected from formatting
   const codePlaceholders: string[] = []
@@ -832,22 +989,22 @@ function renderInline(text: string, options: MarkdownOptions): string {
   let processed = text.replace(/`([^`]+)`/g, (match, code: string) => {
     const idx = codePlaceholders.length
     codePlaceholders.push(`<code>${escapeHtml(code)}</code>`)
-    return `\u0000CODE${idx}\u0000`
+    return `${sentinel}CODE${idx}\u0000`
   })
 
-  // Extract images and links before escaping so URLs stay intact
-  const linkPlaceholders: string[] = []
-  // eslint-disable-next-line pickier/no-unused-vars
-  processed = processed.replace(/!\[([^\]]*)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (match, alt: string, url: string, title?: string) => {
+  // Extract images first (linear scan, no ReDoS) so linked images `[![badge](img)](url)` resolve cleanly
+  const imagePlaceholders: string[] = []
+  processed = replaceMarkdownConstructs(processed, true, (alt, url, title) => {
     const safeUrl = sanitizeUrl(url, allowUnsafeLinks)
-    const idx = linkPlaceholders.length
+    const idx = imagePlaceholders.length
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
-    linkPlaceholders.push(`<img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(alt)}"${titleAttr} />`)
-    return `\u0000LINK${idx}\u0000`
+    imagePlaceholders.push(`<img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(alt)}"${titleAttr} />`)
+    return `${sentinel}IMG${idx}\u0000`
   })
 
-  // eslint-disable-next-line pickier/no-unused-vars
-  processed = processed.replace(/\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (match, label: string, url: string, title?: string) => {
+  // Extract links second (linear scan, no ReDoS)
+  const linkPlaceholders: string[] = []
+  processed = replaceMarkdownConstructs(processed, false, (label, url, title) => {
     const safeUrl = sanitizeUrl(url, allowUnsafeLinks)
     const idx = linkPlaceholders.length
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
@@ -855,7 +1012,7 @@ function renderInline(text: string, options: MarkdownOptions): string {
       htmlInput === 'escape' ? escapeHtml(label) : (htmlInput === 'strip' ? stripHtmlTags(label) : label),
     )
     linkPlaceholders.push(`<a href="${escapeHtml(safeUrl)}"${titleAttr}>${safeLabel}</a>`)
-    return `\u0000LINK${idx}\u0000`
+    return `${sentinel}LINK${idx}\u0000`
   })
 
   if (htmlInput === 'escape') {
@@ -867,11 +1024,14 @@ function renderInline(text: string, options: MarkdownOptions): string {
 
   processed = renderInlineFormatting(processed)
 
-  // Restore links and inline code
+  // Restore links first, then images (including images nested inside link labels), then inline code
+  const escapedSentinel = sentinel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // eslint-disable-next-line pickier/no-unused-vars
-  processed = processed.replace(/\u0000LINK(\d+)\u0000/g, (match, idx: string) => linkPlaceholders[Number(idx)] ?? '')
+  processed = processed.replace(new RegExp(`${escapedSentinel}LINK(\\d+)\\u0000`, 'g'), (match, idx: string) => linkPlaceholders[Number(idx)] ?? '')
   // eslint-disable-next-line pickier/no-unused-vars
-  processed = processed.replace(/\u0000CODE(\d+)\u0000/g, (match, idx: string) => codePlaceholders[Number(idx)] ?? '')
+  processed = processed.replace(new RegExp(`${escapedSentinel}IMG(\\d+)\\u0000`, 'g'), (match, idx: string) => imagePlaceholders[Number(idx)] ?? '')
+  // eslint-disable-next-line pickier/no-unused-vars
+  processed = processed.replace(new RegExp(`${escapedSentinel}CODE(\\d+)\\u0000`, 'g'), (match, idx: string) => codePlaceholders[Number(idx)] ?? '')
 
   return processed
 }
@@ -915,10 +1075,11 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
       continue
     }
 
-    // Fenced code block
-    const fenceMatch = /^```([a-zA-Z0-9_-]*)\s*$/.exec(line.trim())
+    // Fenced code block (accepts arbitrary info strings like ```c++, ```ts title="x", ```.env)
+    const fenceMatch = /^```([^\n]*)$/.exec(line.trim())
     if (fenceMatch) {
-      const lang = fenceMatch[1]
+      const firstWord = (fenceMatch[1] ?? '').trim().split(/\s+/)[0] ?? ''
+      const lang = firstWord.replace(/^[^a-zA-Z0-9]+/, '').replace(/[^a-zA-Z0-9_+-]/g, '')
       const codeLines: string[] = []
       i++
       while (i < lines.length && !/^```\s*$/.test(lines[i]!.trim())) {
@@ -980,8 +1141,9 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
       continue
     }
 
-    // Paragraph (collect consecutive plain lines)
+    // Paragraph (collect consecutive plain lines, guaranteed to advance by >= 1 line)
     const paraLines: string[] = []
+    const startI = i
     while (
       i < lines.length
       && !/^\s*$/.test(lines[i]!)
@@ -992,6 +1154,10 @@ export function markdown(str: string, options: MarkdownOptions = {}): string {
       && !/^\s*\d+\.\s+/.test(lines[i]!)
       && !/^(?:[-*_]\s*){3,}$/.test(lines[i]!.trim())
     ) {
+      paraLines.push(lines[i]!)
+      i++
+    }
+    if (i === startI) {
       paraLines.push(lines[i]!)
       i++
     }

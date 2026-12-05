@@ -563,27 +563,121 @@ export async function deleteJumpBox(options: JumpBoxOptions = {}): Promise<Resul
   return ok(report(false, state, `${where(state)} still has a jump box, ${state.instanceId}, though config/cloud.ts no longer declares one. Run \`buddy deploy\` to remove it.`))
 }
 
-export async function deleteIamUsers(): Promise<Result<string, string>> {
-  const teamName = slug(config.team.name || '').trim()
-  if (!teamName)
+/**
+ * Resolve the target stack's normalized project name and stack name for
+ * strictly scoping destructive AWS cleanup operations.
+ */
+async function resolveStackScope(cloud?: CloudStackConfig): Promise<{ projectName: string, stackName: string }> {
+  const resolved = cloud ?? await loadCloudStackConfig()
+  const projectName = (resolved.project?.name || config.app.name || 'stacks').trim().toLowerCase()
+  const stackName = `${projectName}-cloud`
+  return { projectName, stackName }
+}
+
+/**
+ * Strict stack-prefix matcher for S3 buckets and Lambda functions.
+ * Prevents destructive helpers from touching unrelated resources in the same
+ * AWS account that happen to contain the substring "stacks".
+ */
+export function matchesStackResourceName(name: string | undefined, projectName: string, stackName: string): boolean {
+  if (!name) return false
+  const lower = name.toLowerCase()
+  const proj = projectName.toLowerCase()
+  const stack = stackName.toLowerCase()
+  return (
+    lower === stack
+    || lower.startsWith(`${stack}-`)
+    || lower.startsWith(`${stack}_`)
+    || lower === proj
+    || lower.startsWith(`${proj}-`)
+    || lower.startsWith(`${proj}_`)
+  )
+}
+
+function matchesLogGroupName(logGroupName: string | undefined, projectName: string, stackName: string): boolean {
+  if (!logGroupName) return false
+  const lower = logGroupName.toLowerCase()
+  const proj = projectName.toLowerCase()
+  const stack = stackName.toLowerCase()
+  if (matchesStackResourceName(lower, proj, stack)) return true
+  if (lower.startsWith(`/${proj}/`) || lower.startsWith(`/${stack}/`)) return true
+  // Standard AWS service log groups: /aws/lambda/<project>-..., /aws/ecs/<stack>-..., etc.
+  const awsServiceMatch = /^\/aws\/[a-z0-9-]+\/(.+)$/i.exec(lower)
+  if (awsServiceMatch && matchesStackResourceName(awsServiceMatch[1], proj, stack))
+    return true
+  return false
+}
+
+function matchesParameterName(paramName: string | undefined, projectName: string, stackName: string): boolean {
+  if (!paramName) return false
+  const lower = paramName.toLowerCase()
+  const proj = projectName.toLowerCase()
+  const stack = stackName.toLowerCase()
+  return (
+    lower === `/${proj}`
+    || lower.startsWith(`/${proj}/`)
+    || lower === `/${stack}`
+    || lower.startsWith(`/${stack}/`)
+    || matchesStackResourceName(lower, proj, stack)
+  )
+}
+
+function isParameterNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const err = error as { name?: unknown, code?: unknown, message?: unknown }
+  const name = typeof err.name === 'string' ? err.name : ''
+  const code = typeof err.code === 'string' ? err.code : ''
+  const message = typeof err.message === 'string' ? err.message : ''
+  return (
+    name === 'ParameterNotFound'
+    || code === 'ParameterNotFound'
+    || /ParameterNotFound/i.test(message)
+  )
+}
+
+export interface IamCleanupOptions {
+  client?: () => Pick<
+    IAMClient,
+    'listUsers' | 'listAttachedUserPolicies' | 'detachUserPolicy' | 'listAccessKeys' | 'deleteAccessKey' | 'deleteUser'
+  >
+}
+
+export interface LogGroupCleanupOptions extends RegionalOptions<Pick<CloudWatchLogsClient, 'describeLogGroups'>> {
+  regions?: string[]
+  deleteLogGroup?: (region: string, logGroupName: string) => Promise<unknown>
+}
+
+export async function deleteIamUsers(teamName?: string, options: IamCleanupOptions = {}): Promise<Result<string, string>> {
+  const resolvedTeam = slug(teamName || config.team.name || '').trim()
+  if (!resolvedTeam)
     return err('Cannot delete IAM users: team name is not configured')
 
   // IAM is global; its endpoint is us-east-1 whatever region the stack is in.
-  const iam = new IAMClient('us-east-1')
-  const data = await iam.listUsers()
-  const users
-    = data.Users?.filter((user: unknown) => {
-      const u = user as Record<string, unknown>
-      const userNameLower = (u.UserName as string | undefined)?.toLowerCase()
-      return (
-        userNameLower !== 'stacks'
-        && userNameLower !== teamName.toLowerCase()
-        && userNameLower?.includes(teamName.toLowerCase())
-      )
-    }) || []
+  const iam = options.client ? options.client() : new IAMClient('us-east-1')
+  const allUsers: unknown[] = []
+  let marker: string | undefined
+  do {
+    const data = await iam.listUsers(marker ? { Marker: marker } as never : undefined) as {
+      Users?: unknown[]
+      IsTruncated?: boolean
+      Marker?: string
+    }
+    if (data.Users?.length)
+      allUsers.push(...data.Users)
+    marker = data.IsTruncated ? data.Marker : undefined
+  } while (marker)
 
-  if (!users || users.length === 0)
-    return ok(`No Stacks IAM users found for team ${teamName}`)
+  const teamLower = resolvedTeam.toLowerCase()
+  const users = allUsers.filter((user: unknown) => {
+    const u = user as Record<string, unknown>
+    const userNameLower = (u.UserName as string | undefined)?.toLowerCase()
+    if (!userNameLower || userNameLower === 'stacks' || userNameLower === teamLower)
+      return false
+    return userNameLower.startsWith(`${teamLower}-`) || userNameLower.startsWith(`${teamLower}_`)
+  })
+
+  if (users.length === 0)
+    return ok(`No Stacks IAM users found for team ${resolvedTeam}`)
 
   const promises = users.map(async (user: unknown) => {
     const u = user as Record<string, unknown>
@@ -631,17 +725,21 @@ export async function deleteIamUsers(): Promise<Result<string, string>> {
     return err(handleError('Error deleting Stacks IAM users').message)
   }
 
-  return ok(`Stacks IAM users deleted for team ${teamName}`)
+  return ok(`Stacks IAM users deleted for team ${resolvedTeam}`)
 }
 
 export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {}): Promise<Result<string, string | Error>> {
   try {
+    const { projectName, stackName } = await resolveStackScope(options.config)
     const s3 = (options.client ?? (r => new S3Client(r)))(await stacksCloudRegion(options.config))
     const data = await s3.listBuckets()
-    const stacksBuckets = data.Buckets?.filter(bucket => bucket.Name?.includes('stacks'))
 
-    if (!stacksBuckets)
+    if (!data.Buckets)
       return err('No stacks buckets found') as unknown as Result<string, string | Error>
+
+    const stacksBuckets = data.Buckets.filter(bucket => matchesStackResourceName(bucket.Name, projectName, stackName))
+    if (stacksBuckets.length === 0)
+      return ok('No stacks buckets found')
 
     const promises = stacksBuckets.map(async (bucket) => {
       const bucketName = bucket.Name || ''
@@ -687,6 +785,27 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
         let versionIdMarker: string | undefined
         let hasMore = true
 
+        const deleteVersionBatch = async (items: Array<{ Key: string, VersionId?: string }>): Promise<void> => {
+          if (items.length === 0) return
+          for (let i = 0; i < items.length; i += 1000) {
+            const chunk = items.slice(i, i + 1000)
+            if (typeof s3.deleteObjectVersions === 'function') {
+              await s3.deleteObjectVersions(bucketName, chunk)
+            }
+            else {
+              await Promise.all(
+                chunk.map(item =>
+                  (s3.deleteObject as unknown as (b: string, k: string, v?: string) => Promise<unknown>)(
+                    bucketName,
+                    item.Key,
+                    item.VersionId,
+                  ),
+                ),
+              )
+            }
+          }
+        }
+
         while (hasMore) {
           const versions = await s3.listObjectVersions({
             bucket: bucketName,
@@ -704,14 +823,7 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
                 return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
               })
               .filter((item): item is { Key: string, VersionId?: string } => item !== null)
-            if (versionItems.length > 0) {
-              if (typeof s3.deleteObjectVersions === 'function') {
-                await s3.deleteObjectVersions(bucketName, versionItems)
-              }
-              else {
-                await Promise.all(versionItems.map(item => s3.deleteObject(bucketName, item.Key)))
-              }
-            }
+            await deleteVersionBatch(versionItems)
             log.info(`Deleted ${versions.versions.length} versions from bucket ${bucketName}`)
           }
 
@@ -725,14 +837,7 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
                 return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
               })
               .filter((item): item is { Key: string, VersionId?: string } => item !== null)
-            if (markerItems.length > 0) {
-              if (typeof s3.deleteObjectVersions === 'function') {
-                await s3.deleteObjectVersions(bucketName, markerItems)
-              }
-              else {
-                await Promise.all(markerItems.map(item => s3.deleteObject(bucketName, item.Key)))
-              }
-            }
+            await deleteVersionBatch(markerItems)
             log.info(`Deleted ${versions.deleteMarkers.length} delete markers from bucket ${bucketName}`)
           }
 
@@ -789,18 +894,26 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
  * us-east-1, so an app deployed anywhere else kept its regional functions.
  */
 export async function deleteStacksFunctions(options: RegionalOptions<Pick<LambdaClient, 'listFunctions' | 'deleteFunction'>> = {}): Promise<Result<string, string>> {
+  const { projectName, stackName } = await resolveStackScope(options.config)
   const client = options.client ?? (r => new LambdaClient(r))
   const regions = [...new Set([await stacksCloudRegion(options.config), 'us-east-1'])]
 
   const targets: Array<{ lambda: ReturnType<typeof client>, name: string }> = []
   for (const region of regions) {
     const lambda = client(region)
-    const data = await lambda.listFunctions()
-    for (const func of data.Functions ?? []) {
-      const name = (func as Record<string, unknown>).FunctionName as string | undefined
-      if (name?.includes('stacks'))
-        targets.push({ lambda, name })
-    }
+    let marker: string | undefined
+    do {
+      const data = await lambda.listFunctions(marker ? { Marker: marker } as never : undefined) as {
+        Functions?: unknown[]
+        NextMarker?: string
+      }
+      for (const func of data.Functions ?? []) {
+        const name = (func as Record<string, unknown>).FunctionName as string | undefined
+        if (name && matchesStackResourceName(name, projectName, stackName))
+          targets.push({ lambda, name })
+      }
+      marker = data.NextMarker
+    } while (marker)
   }
 
   if (targets.length === 0)
@@ -821,35 +934,48 @@ export async function deleteStacksFunctions(options: RegionalOptions<Pick<Lambda
   return ok('Stacks functions deleted')
 }
 
-export async function deleteLogGroups(): Promise<Result<string, Error>> {
+export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Promise<Result<string, Error>> {
   try {
-    // Use raw EC2 API call for describeRegions since EC2Client doesn't expose it
-    const regionsResult = await ec2Request(await stacksCloudRegion(), 'DescribeRegions')
-    const regionSet = regionsResult.regionInfo as unknown as Record<string, unknown>
-    const regionItems = (regionSet?.item ?? regionsResult.Regions ?? regionsResult.regionSet ?? []) as unknown as Array<Record<string, unknown>>
-    // Extract region names - the XML response structure may vary
+    const { projectName, stackName } = await resolveStackScope(options.config)
     const regions: string[] = []
-    if (Array.isArray(regionItems)) {
-      for (const r of regionItems) {
-        const name = (r.regionName ?? r.RegionName) as string | undefined
-        if (name)
-          regions.push(name)
+    if (options.regions) {
+      regions.push(...options.regions)
+    }
+    else {
+      // Use raw EC2 API call for describeRegions since EC2Client doesn't expose it
+      const regionsResult = await ec2Request(await stacksCloudRegion(options.config), 'DescribeRegions')
+      const regionSet = regionsResult.regionInfo as unknown as Record<string, unknown>
+      const regionItems = (regionSet?.item ?? regionsResult.Regions ?? regionsResult.regionSet ?? []) as unknown as Array<Record<string, unknown>>
+      if (Array.isArray(regionItems)) {
+        for (const r of regionItems) {
+          const name = (r.regionName ?? r.RegionName) as string | undefined
+          if (name)
+            regions.push(name)
+        }
       }
     }
 
-    for (const region of regions) {
-      const client = new CloudWatchLogsClient(region)
-      const logGroups = await client.describeLogGroups()
+    const clientFactory = options.client ?? (r => new CloudWatchLogsClient(r))
+    const deleteGroup = options.deleteLogGroup ?? ((region, logGroupName) => cwlRequest(region, 'DeleteLogGroup', { logGroupName }))
 
-      if (logGroups?.logGroups) {
-        for (const group of logGroups.logGroups) {
-          const appName = config.app.name?.toLocaleLowerCase() || 'stacks'
-          if (group.logGroupName?.includes(appName)) {
-            // Use raw CloudWatch Logs API call for deleteLogGroup since CloudWatchLogsClient doesn't expose it
-            await cwlRequest(region, 'DeleteLogGroup', { logGroupName: group.logGroupName })
+    for (const region of regions) {
+      const client = clientFactory(region)
+      let nextToken: string | undefined
+      do {
+        const logGroups = await client.describeLogGroups(nextToken ? { nextToken } as never : undefined) as {
+          logGroups?: Array<{ logGroupName?: string }>
+          nextToken?: string
+        }
+
+        if (logGroups?.logGroups) {
+          for (const group of logGroups.logGroups) {
+            if (group.logGroupName && matchesLogGroupName(group.logGroupName, projectName, stackName)) {
+              await deleteGroup(region, group.logGroupName)
+            }
           }
         }
-      }
+        nextToken = logGroups?.nextToken
+      } while (nextToken)
     }
 
     return ok('Log groups deleted in all regions')
@@ -860,19 +986,30 @@ export async function deleteLogGroups(): Promise<Result<string, Error>> {
 }
 
 export async function deleteParameterStore(options: RegionalOptions<Pick<SSMClient, 'describeParameters' | 'deleteParameter'>> = {}): Promise<Result<string, string>> {
+  const { projectName, stackName } = await resolveStackScope(options.config)
   const ssm = (options.client ?? (r => new SSMClient(r)))(await stacksCloudRegion(options.config))
-  const data = await ssm.describeParameters()
 
-  if (!data.Parameters)
+  const allParameters: unknown[] = []
+  let nextToken: string | undefined
+  do {
+    const data = await ssm.describeParameters(nextToken ? { NextToken: nextToken } as never : undefined) as {
+      Parameters?: unknown[]
+      NextToken?: string
+    }
+    if (data.Parameters?.length)
+      allParameters.push(...data.Parameters)
+    nextToken = data.NextToken
+  } while (nextToken)
+
+  if (allParameters.length === 0)
     return ok('No parameters found')
 
-  const appName = config.app.name?.toLocaleLowerCase() || 'stacks'
-  const stacksParameters = data.Parameters.filter((param: unknown) => {
+  const stacksParameters = allParameters.filter((param: unknown) => {
     const p = param as Record<string, unknown>
-    return (p.Name as string | undefined)?.includes(appName)
-  }) || []
+    return matchesParameterName(p.Name as string | undefined, projectName, stackName)
+  })
 
-  if (!stacksParameters || stacksParameters.length === 0)
+  if (stacksParameters.length === 0)
     return ok('No stacks parameters found')
 
   const promises = stacksParameters.map((param: unknown) => {
@@ -1041,15 +1178,30 @@ export async function hasBeenDeployed(options: RegionalOptions<Pick<S3Client, 'l
   }
 }
 
-export async function isFirstDeployment(): Promise<boolean> {
-  const cloud = await loadCloudStackConfig()
+async function listAllStacks(
+  cloudFormation: Pick<CloudFormationClient, 'listStacks'>,
+  statuses: string[],
+): Promise<Array<Record<string, unknown>>> {
+  const summaries: Array<Record<string, unknown>> = []
+  let nextToken: string | undefined
+  do {
+    const data = await (cloudFormation.listStacks as unknown as (s: string[], token?: string) => Promise<{
+      StackSummaries?: Array<Record<string, unknown>>
+      NextToken?: string
+    }>)(statuses, nextToken)
+    if (data.StackSummaries?.length)
+      summaries.push(...data.StackSummaries)
+    nextToken = data.NextToken
+  } while (nextToken)
+  return summaries
+}
+
+export async function isFirstDeployment(options: RegionalOptions<Pick<CloudFormationClient, 'listStacks'>> = {}): Promise<boolean> {
+  const cloud = options.config ?? await loadCloudStackConfig()
   const stackName = await stacksCloudName(cloud)
-  const cloudFormation = new CloudFormationClient(await stacksCloudRegion(cloud))
-  const data = await cloudFormation.listStacks(['CREATE_COMPLETE', 'UPDATE_COMPLETE'])
-  const isStacksCloudPresent = data.StackSummaries?.some((stack: unknown) => {
-    const s = stack as Record<string, unknown>
-    return s.StackName === stackName
-  })
+  const cloudFormation = (options.client ?? (r => new CloudFormationClient(r)))(await stacksCloudRegion(cloud))
+  const summaries = await listAllStacks(cloudFormation, ['CREATE_COMPLETE', 'UPDATE_COMPLETE'])
+  const isStacksCloudPresent = summaries.some(s => s.StackName === stackName)
 
   return !isStacksCloudPresent
 }
@@ -1061,12 +1213,12 @@ export async function isFirstDeployment(): Promise<boolean> {
  * negation - "not among the failed stacks" - so a failed stack read as
  * healthy and a healthy one as failed.
  */
-export async function isFailedState(): Promise<boolean> {
-  const cloud = await loadCloudStackConfig()
+export async function isFailedState(options: RegionalOptions<Pick<CloudFormationClient, 'listStacks'>> = {}): Promise<boolean> {
+  const cloud = options.config ?? await loadCloudStackConfig()
   const stackName = await stacksCloudName(cloud)
-  const cloudFormation = new CloudFormationClient(await stacksCloudRegion(cloud))
-  const data = await cloudFormation.listStacks(['CREATE_FAILED', 'UPDATE_FAILED', 'ROLLBACK_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE'])
-  return Boolean(data.StackSummaries?.some((stack: unknown) => (stack as Record<string, unknown>).StackName === stackName))
+  const cloudFormation = (options.client ?? (r => new CloudFormationClient(r)))(await stacksCloudRegion(cloud))
+  const summaries = await listAllStacks(cloudFormation, ['CREATE_FAILED', 'UPDATE_FAILED', 'ROLLBACK_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE'])
+  return summaries.some(s => s.StackName === stackName)
 }
 
 /** The CloudFormation call `buddy cloud --diff` makes. */
@@ -1138,18 +1290,23 @@ export async function getOrCreateTimestamp(options: RegionalOptions<Pick<SSMClie
   const parameterName = `/stacks/timestamp`
   const ssm = (options.client ?? (r => new SSMClient(r)))(await stacksCloudRegion(options.config))
 
+  let needsCreate = false
   try {
     const response = await ssm.getParameter({ Name: parameterName })
     const timestamp = response.Parameter ? response.Parameter.Value : undefined
-
-    if (!timestamp)
-      throw new Error('Timestamp parameter not found')
-
-    return timestamp
+    if (timestamp)
+      return timestamp
+    needsCreate = true
   }
   catch (error: unknown) {
+    if (!isParameterNotFoundError(error))
+      throw error
+    needsCreate = true
+  }
+
+  if (needsCreate) {
     const timestamp = new Date().getTime().toString()
-    log.debug(`Creating timestamp parameter ${parameterName} with value ${timestamp}`, error)
+    log.debug(`Creating timestamp parameter ${parameterName} with value ${timestamp}`)
 
     await ssm.putParameter({
       Name: parameterName,
@@ -1159,6 +1316,8 @@ export async function getOrCreateTimestamp(options: RegionalOptions<Pick<SSMClie
 
     return timestamp
   }
+
+  throw new Error('Unable to resolve timestamp parameter')
 }
 
 // get the CloudFront distribution ID of the current stack

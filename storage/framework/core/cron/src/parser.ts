@@ -39,17 +39,49 @@ const DAY_NAMES: Record<string, number> = {
 /** One comma-separated part of a field once names are numbers: `*`, `5`, `1-5`, each with an optional `/step`. */
 const PART = /^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/
 
-function resolveNames(value: string, names: Record<string, number>): string {
-  return value.replace(/[a-z]+/gi, match => {
-    const num = names[match.toLowerCase()]
-    if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
-    return String(num)
-  })
+function resolveNames(value: string, names: Record<string, number>, isDow = false): string {
+  const parts = value.split(',')
+  return parts.map((rawPart) => {
+    const slashIdx = rawPart.indexOf('/')
+    const rangePart = slashIdx === -1 ? rawPart : rawPart.slice(0, slashIdx)
+    const stepSuffix = slashIdx === -1 ? '' : rawPart.slice(slashIdx)
+
+    if (rangePart.includes('-')) {
+      const dashIdx = rangePart.indexOf('-')
+      const rawStart = rangePart.slice(0, dashIdx)
+      const rawEnd = rangePart.slice(dashIdx + 1)
+      const resolvedStart = rawStart.replace(/[a-z]+/gi, (match) => {
+        const num = names[match.toLowerCase()]
+        if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
+        return String(num)
+      })
+      const resolvedEnd = rawEnd.replace(/[a-z]+/gi, (match) => {
+        const lower = match.toLowerCase()
+        const num = names[lower]
+        if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
+        if (isDow && num === 0 && /^\d+$/.test(resolvedStart) && Number(resolvedStart) > 0)
+          return '7'
+        return String(num)
+      })
+      return `${resolvedStart}-${resolvedEnd}${stepSuffix}`
+    }
+
+    const resolvedSingle = rangePart.replace(/[a-z]+/gi, (match) => {
+      const num = names[match.toLowerCase()]
+      if (num === undefined) throw new Error(`Invalid cron value: ${match}`)
+      return String(num)
+    })
+    return `${resolvedSingle}${stepSuffix}`
+  }).join(',')
 }
 
-function parseField(field: string, min: number, max: number, names?: Record<string, number>): Set<number> {
-  const resolved = names ? resolveNames(field, names) : field
+function parseField(field: string, min: number, max: number, names?: Record<string, number>, isDow = false): Set<number> {
+  const resolved = names ? resolveNames(field, names, isDow) : field
   const values = new Set<number>()
+  // For day-of-week, 7 is an alias for Sunday (0) accepted as an explicit single
+  // value or range endpoint (e.g. `5-7`, `FRI-SUN`), while `*` and `start/step`
+  // expand across 0..6 so `1/2` yields Mon/Wed/Fri rather than adding Sunday.
+  const stepMax = isDow ? 6 : max
 
   for (const part of resolved.split(',')) {
     // The whole part, not a prefix of it. parseInt reads `1W` and `1#2` as
@@ -63,7 +95,7 @@ function parseField(field: string, min: number, max: number, names?: Record<stri
     if (step <= 0) throw new Error(`Invalid step: ${step}`)
 
     if (range === '*') {
-      for (let i = min; i <= max; i += step) values.add(i)
+      for (let i = min; i <= stepMax; i += step) values.add(i)
     }
     else if (range.includes('-')) {
       const [start, end] = range.split('-').map(Number) as [number, number]
@@ -78,12 +110,35 @@ function parseField(field: string, min: number, max: number, names?: Record<stri
       if (num < min || num > max) throw new Error(`Value out of range: ${num} (${min}-${max})`)
       // `5/15` is "from 5, every 15", as Bun and cronie read it. It used to be
       // the single value 5, with the step thrown away.
-      if (stepText === undefined) values.add(num)
-      else for (let i = num; i <= max; i += step) values.add(i)
+      if (stepText === undefined) {
+        values.add(num)
+      }
+      else {
+        const startNum = isDow && num === 7 ? 0 : num
+        for (let i = startNum; i <= stepMax; i += step) values.add(i)
+      }
     }
   }
 
   return values
+}
+
+const MAX_DAYS_PER_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function daysInCalendarMonth(year: number, month: number): number {
+  if (month === 2)
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+  return MAX_DAYS_PER_MONTH[month] ?? 31
+}
+
+function hasPossibleMonthDay(months: Set<number>, daysOfMonth: Set<number>): boolean {
+  for (const m of months) {
+    const maxDay = MAX_DAYS_PER_MONTH[m] ?? 31
+    for (const day of daysOfMonth) {
+      if (day <= maxDay) return true
+    }
+  }
+  return false
 }
 
 /**
@@ -142,7 +197,7 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
   const hours = parseField(hourField, 0, 23)
   const daysOfMonth = parseField(domField, 1, 31)
   const months = parseField(monthField, 1, 12, MONTH_NAMES)
-  const daysOfWeek = parseField(dowField, 0, 7, DAY_NAMES)
+  const daysOfWeek = parseField(dowField, 0, 7, DAY_NAMES, true)
 
   // Normalize Sunday: 7 → 0
   if (daysOfWeek.has(7)) {
@@ -165,12 +220,13 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
     throw new Error('Invalid date')
   }
 
+  // Reject explicit empty/blank timezone string rather than silently falling back to UTC.
+  if (options.tz !== undefined && (typeof options.tz !== 'string' || !options.tz.trim())) {
+    throw new RangeError('Invalid timezone: timezone must be a non-empty IANA timezone name')
+  }
+
   // When a timezone is configured, build a part-extractor that reads
   // local time in that zone instead of UTC (stacksjs/stacks#1877 Cr-5).
-  // The search loop still advances in UTC milliseconds, but field
-  // comparisons happen against the TZ-local view. The extra cost is
-  // an Intl.DateTimeFormat per iteration — measurable on a fast loop
-  // but negligible for the once-per-tick cron path.
   const tz = options.tz
   const getParts = tz
     ? makeTzPartsExtractor(tz)
@@ -183,6 +239,12 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
         dow: date.getUTCDay(),
       })
 
+  // Static calendar impossibility check (e.g. Feb 30/31, Apr 31) when day-of-week
+  // is unrestricted so day-of-month is strictly required.
+  if (dowWild && !domWild && !hasPossibleMonthDay(months, daysOfMonth)) {
+    return null
+  }
+
   // Begin search from the next minute
   const d = new Date(base)
   d.setUTCSeconds(0, 0)
@@ -194,16 +256,16 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
   while (d.getTime() < maxTime) {
     const parts = getParts(d)
 
-    // In a timezone, skip in local units. The skips below move in UTC ones -
-    // to 00:00 UTC on the next day or month, to the next UTC hour - and a
-    // zone's local boundaries are not there. West of UTC a day skip landed at
-    // 17:00 local, past the hour it was looking for, so `0 9 1 * *` in Los
-    // Angeles never fired; in a half-hour zone every hour skip landed on :30,
-    // so `0 9 * * *` in India never fired; east of UTC a month skip landed
-    // after local midnight, so `0 0 1 3 *` in Tokyo slipped a year. Stepping
-    // to the next local hour while the date or hour is wrong, then minute by
-    // minute, is exact in wall-clock terms and safe across DST.
+    // In a timezone, skip in local units with a 2-hour DST safety margin so we
+    // never overshoot local midnight on a spring-forward day, while jumping
+    // across mismatched months and days in O(1) iterations instead of hourly.
     if (tz) {
+      if (!months.has(parts.month)) {
+        const dim = daysInCalendarMonth(parts.year, parts.month)
+        const monthJumpMs = ((dim - parts.day) * 24 + (21 - parts.hour)) * 3_600_000 - parts.minute * 60_000
+        d.setTime(d.getTime() + (monthJumpMs > 3_600_000 ? monthJumpMs : (60 - parts.minute) * 60_000))
+        continue
+      }
       const dayMatches = domWild && dowWild
         ? true
         : domWild
@@ -211,7 +273,12 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
           : dowWild
             ? daysOfMonth.has(parts.day)
             : daysOfMonth.has(parts.day) || daysOfWeek.has(parts.dow)
-      if (!months.has(parts.month) || !dayMatches || !hours.has(parts.hour)) {
+      if (!dayMatches) {
+        const dayJumpMs = (22 - parts.hour) * 3_600_000 - parts.minute * 60_000
+        d.setTime(d.getTime() + (dayJumpMs > 3_600_000 ? dayJumpMs : (60 - parts.minute) * 60_000))
+        continue
+      }
+      if (!hours.has(parts.hour)) {
         d.setTime(d.getTime() + (60 - parts.minute) * 60_000)
         continue
       }

@@ -22,7 +22,13 @@ describe('parseCron reads every part of a field, not a prefix of it', () => {
   test('refuses a range that runs backwards, which would never run', () => {
     expect(() => next('0 22-2 * * *')).toThrow('Range must be ascending')
     expect(() => next('5-3 * * * *')).toThrow('Range must be ascending')
-    expect(() => next('0 0 * * SAT-SUN')).toThrow('Range must be ascending')
+    expect(() => next('0 0 * * FRI-MON')).toThrow('Range must be ascending')
+  })
+
+  test('resolves SUN as 7 when used as a range end (SAT-SUN, FRI-SUN)', () => {
+    // 2026-10-30 is Friday 12:34 UTC; next midnight on SAT-SUN is Saturday Oct 31.
+    expect(next('0 0 * * SAT-SUN')).toBe('2026-10-31T00:00:00.000Z')
+    expect(next('0 0 * * FRI-SUN')).toBe('2026-10-31T00:00:00.000Z')
   })
 
   test('reads a value with a step as "from there, every step"', () => {

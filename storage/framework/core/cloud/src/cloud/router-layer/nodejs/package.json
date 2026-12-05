@@ -1,15 +1,18 @@
 {
   "name": "stacks-router-layer",
-  "version": "0.70.52",
-  "description": "",
-  "author": "",
+  "version": "0.75.792",
+  "private": true,
+  "type": "module",
+  "description": "Lambda layer dependencies for Stacks router",
+  "author": "Chris Breuer",
   "license": "MIT",
-  "keywords": [],
+  "keywords": [
+    "stacks",
+    "router",
+    "lambda-layer"
+  ],
   "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
   "dependencies": {
-    "@stacksjs/router": "workspace:*"
+    "@stacksjs/router": "^0.75.792"
   }
 }

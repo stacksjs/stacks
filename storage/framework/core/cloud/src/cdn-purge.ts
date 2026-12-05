@@ -69,12 +69,14 @@ function message(error: unknown): string {
 
 /** Space calls to stay under a provider's rate limit. */
 function pacer(minIntervalMs: number, sleep: (ms: number) => Promise<void>): () => Promise<void> {
-  let last = 0
+  let nextAllowedAt = 0
   return async () => {
-    const wait = last + minIntervalMs - Date.now()
-    if (last > 0 && wait > 0)
+    const now = Date.now()
+    const scheduledAt = Math.max(now, nextAllowedAt)
+    nextAllowedAt = scheduledAt + minIntervalMs
+    const wait = scheduledAt - now
+    if (wait > 0)
       await sleep(wait)
-    last = Date.now()
   }
 }
 
@@ -241,5 +243,12 @@ export async function purgeCdn(request: CdnPurgeRequest): Promise<CdnPurgeResult
     return { provider: 'none', ok: false, results: [{ kind, items, ok: false, error: 'No CDN is configured: set up the Cloudflare proxy CDN in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.' }] }
   }
   const results = await purger.purge(request)
+  if (results.length === 0) {
+    return {
+      provider: purger.name,
+      ok: false,
+      results: [{ kind: 'url', items: [], ok: false, error: 'Empty purge request: specify everything, urls, tags, or prefixes.' }],
+    }
+  }
   return { provider: purger.name, ok: results.every(result => result.ok), results }
 }

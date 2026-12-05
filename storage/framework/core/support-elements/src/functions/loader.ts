@@ -18,6 +18,17 @@ export interface SupportBootOptions {
 }
 export interface SupportUpdateOptions { sessionToken?: string, locale?: string }
 export interface SupportControllerOptions { container?: HTMLElement, inline?: boolean }
+export interface SupportController {
+  boot: (options: SupportBootOptions) => Promise<void>
+  open: (trigger?: HTMLElement) => void
+  close: () => void
+  update: (options: SupportUpdateOptions) => Promise<void>
+  track: (event: string, attributes?: Record<string, unknown>) => Promise<{ id: string, accepted: boolean }>
+  shutdown: () => void
+  on: (name: string, listener: EventListener) => () => void
+  addEventListener: EventTarget['addEventListener']
+  removeEventListener: EventTarget['removeEventListener']
+}
 interface MessengerElement extends HTMLElement {
   sessionToken: string
   readonly updateComplete: Promise<void>
@@ -34,7 +45,7 @@ interface LauncherElement extends HTMLElement { unread: number, expanded: boolea
 declare const SUPPORT_ELEMENT_MODULE: string
 
 /** Each controller owns its DOM, session and event subscriptions. */
-export function createSupport(controllerOptions: SupportControllerOptions = {}) {
+export function createSupport(controllerOptions: SupportControllerOptions = {}): SupportController {
   const events = new EventTarget()
   let host: HTMLElement | undefined
   let messenger: MessengerElement | undefined
@@ -120,7 +131,7 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}) 
       opener = undefined
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !opener) return
+      if (event.key !== 'Escape' || !panel.hasAttribute('data-open')) return
       event.stopPropagation()
       instance.close()
     }
@@ -184,5 +195,5 @@ export function createSupport(controllerOptions: SupportControllerOptions = {}) 
   function on(name: string, listener: EventListener) { events.addEventListener(name, listener); return () => events.removeEventListener(name, listener) }
   return { boot, open, close, update, track, shutdown, on, addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) }
 }
-export const support = createSupport()
+export const support: SupportController = createSupport()
 export default support

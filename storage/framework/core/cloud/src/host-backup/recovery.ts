@@ -1,20 +1,46 @@
 import { chmodSync, copyFileSync, existsSync } from 'node:fs'
+import * as net from 'node:net'
 import { dirname, join } from 'node:path'
 import { command, withScratch } from './io'
 import { databaseName, postgresCommand } from './inventory'
 
+function findFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.unref()
+    server.on('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      const port = typeof address === 'object' && address ? address.port : 0
+      server.close((err) => {
+        if (err) reject(err)
+        else if (port > 0) resolve(port)
+        else reject(new Error('Failed to allocate ephemeral port for recovery drill'))
+      })
+    })
+  })
+}
+
+export function sanitizePostgresSocketDir(scratch: string): string {
+  if (!scratch || /['"\r\n\0\\`]/.test(scratch))
+    throw new Error(`Unsafe PostgreSQL recovery scratch path: ${JSON.stringify(scratch)}`)
+  return scratch
+}
+
 export async function postgresRecovery(dump: string, workspace: string): Promise<void> {
   await withScratch(join(workspace, 'pg-drill-'), async (scratch) => {
-    const restored = join(scratch, 'database.dump')
+    const safeScratch = sanitizePostgresSocketDir(scratch)
+    const port = await findFreePort()
+    const restored = join(safeScratch, 'database.dump')
     copyFileSync(dump, restored)
     chmodSync(restored, 0o600)
-    await command(['chown', 'postgres', scratch, restored])
-    const data = join(scratch, 'data')
+    await command(['chown', 'postgres', safeScratch, restored])
+    const data = join(safeScratch, 'data')
     const pgCtl = [...postgresCommand, '/usr/local/bin/pg_ctl', '-D', data]
     await command([...postgresCommand, '/usr/local/bin/initdb', '-D', data, '-U', 'backupcheck', '--auth=trust', '--no-locale'])
-    await command([...pgCtl, '-l', join(scratch, 'postgres.log'), '-o', `-F -c listen_addresses='' -c unix_socket_directories='${scratch}' -p 55432`, '-w', 'start'])
+    await command([...pgCtl, '-l', join(safeScratch, 'postgres.log'), '-o', `-F -c listen_addresses='' -c unix_socket_directories='${safeScratch}' -p ${port}`, '-w', 'start'])
     try {
-      const connection = ['--host', scratch, '--port', '55432', '--username', 'backupcheck', '--dbname', 'postgres']
+      const connection = ['--host', safeScratch, '--port', String(port), '--username', 'backupcheck', '--dbname', 'postgres']
       await command([...postgresCommand, '/usr/local/bin/pg_restore', '--no-owner', '--no-privileges', '--exit-on-error', ...connection, restored], { timeoutMs: 3_600_000 })
       await command([...postgresCommand, '/usr/local/bin/psql', ...connection, '-v', 'ON_ERROR_STOP=1', '-Atc', "SELECT count(*) FROM pg_class WHERE relkind='r'"])
     }

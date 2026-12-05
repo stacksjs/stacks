@@ -15,9 +15,15 @@ export function isEmail(email: string): boolean {
   if (at <= 0 || at !== email.lastIndexOf('@')) return false
   const local = email.slice(0, at)
   const domain = email.slice(at + 1)
-  if (!local || !domain || domain.includes('..') || domain.startsWith('.') || domain.endsWith('.')) return false
-  const dot = domain.lastIndexOf('.')
-  return dot > 0 && dot < domain.length - 1
+  if (!local || local.length > 64 || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false
+  if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)) return false
+  if (!domain || domain.length > 253) return false
+  const labels = domain.split('.')
+  if (labels.length < 2) return false
+  const labelPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/
+  if (!labels.every(label => labelPattern.test(label))) return false
+  const tld = labels[labels.length - 1]!
+  return /^[A-Za-z]+$/.test(tld) || /^xn--[A-Za-z0-9-]{2,59}(?<!-)$/i.test(tld)
 }
 
 /**
@@ -189,7 +195,7 @@ export function isISBN(isbn: string): boolean {
       if (isNaN(digit)) return false
       sum += digit * (10 - i)
     }
-    const checkChar = cleaned.charAt(9)
+    const checkChar = cleaned.charAt(9).toUpperCase()
     const checkDigit = checkChar === 'X' ? 10 : parseInt(checkChar, 10)
     if (isNaN(checkDigit) && checkChar !== 'X') return false
     sum += checkDigit
@@ -216,12 +222,15 @@ export function isISBN(isbn: string): boolean {
  * IP address validation (IPv4 and IPv6)
  */
 export function isIP(ip: string): boolean {
-  // IPv4
-  const ipv4Regex = /^(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/
+  // IPv4 (no leading-zero octets such as 0177.0.0.1 which can bypass SSRF checks)
+  const octet = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)'
+  const ipv4Regex = new RegExp(`^${octet}\\.${octet}\\.${octet}\\.${octet}$`)
   if (ipv4Regex.test(ip)) return true
 
-  // IPv6 (simplified)
-  const ipv6Regex = /^(?:(?:[0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?:(?::[0-9a-fA-F]{1,4}){1,6})|:(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(?::[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(?:ffff(?::0{1,4}){0,1}:){0,1}(?:(?:25[0-5]|(?:2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(?:25[0-5]|(?:2[0-4]|1{0,1}[0-9]){0,1}[0-9])|(?:[0-9a-fA-F]{1,4}:){1,4}:(?:(?:25[0-5]|(?:2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(?:25[0-5]|(?:2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/
+  // IPv6 (with non-leading-zero embedded IPv4 octets)
+  const ipv6Regex = new RegExp(
+    `^(?:(?:[0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?:(?::[0-9a-fA-F]{1,4}){1,6})|:(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(?::[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(?:ffff(?::0{1,4}){0,1}:){0,1}(?:${octet}\\.){3,3}${octet}|(?:[0-9a-fA-F]{1,4}:){1,4}:(?:${octet}\\.){3,3}${octet})$`,
+  )
   return ipv6Regex.test(ip)
 }
 
@@ -283,7 +292,7 @@ export function isLatLong(latlong: string): boolean {
  * Currency validation
  */
 export function isCurrency(currency: string): boolean {
-  const currencyRegex = /^[$£€¥]?\d{1,3}(?:,?\d{3})*(?:\.\d{2})?$/
+  const currencyRegex = /^(?:-[$£€¥]?|[$£€¥]-?)?(?:(?:\d{1,3}(?:,\d{3})+)|\d+)(?:\.\d{2})?$/
   return currencyRegex.test(currency.trim())
 }
 
@@ -348,10 +357,11 @@ export function isAscii(ascii: string): boolean {
 }
 
 /**
- * Base32 validation
+ * Base32 validation (RFC 4648 length and padding rules)
  */
 export function isBase32(base32: string): boolean {
-  return /^[A-Z2-7]+=*$/.test(base32.toUpperCase())
+  if (!base32 || base32.length % 8 !== 0) return false
+  return /^(?:[A-Z2-7]{8})*(?:[A-Z2-7]{2}={6}|[A-Z2-7]{4}={4}|[A-Z2-7]{5}={3}|[A-Z2-7]{7}=|[A-Z2-7]{8})$/.test(base32.toUpperCase())
 }
 
 /**
@@ -368,7 +378,7 @@ export function isByteLength(str: string, options?: { min?: number, max?: number
  * FQDN validation (Fully Qualified Domain Name)
  */
 export function isFQDN(fqdn: string): boolean {
-  const fqdnRegex = /^(?=.{1,253}$)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+[A-Za-z]{2,}$/
+  const fqdnRegex = /^(?=.{1,253}$)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]{2,59}(?<!-))$/i
   return fqdnRegex.test(fqdn)
 }
 
@@ -416,8 +426,12 @@ export function isHash(hash: string, algorithm: HashAlgorithm): boolean {
  * required, so every real colour failed and `hsl:120, 100%, 50%)` passed.
  */
 export function isHSL(hsl: string): boolean {
-  const hslRegex = /^hsl\(\s*\d+\s*,\s*\d+(?:\.\d+)?%\s*,\s*\d+(?:\.\d+)?%\s*\)$/
-  return hslRegex.test(hsl)
+  const match = /^hsl\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)%\s*,\s*(\d+(?:\.\d+)?)%\s*\)$/i.exec(hsl)
+  if (!match) return false
+  const hue = Number(match[1])
+  const saturation = Number(match[2])
+  const lightness = Number(match[3])
+  return hue >= 0 && hue <= 360 && saturation >= 0 && saturation <= 100 && lightness >= 0 && lightness <= 100
 }
 
 /**

@@ -6,7 +6,7 @@
  * later slice of stacksjs/stacks#3595 adds its own check here, and its row to
  * `docs/guide/buddy/compliance.md`.
  */
-import type { ComplianceCheck, ComplianceFinding, ComplianceInputs } from './types'
+import type { ComplianceCheck, ComplianceFinding, ComplianceInputs, ComplianceStandard } from './types'
 import { COMPLIANCE_PROFILES } from '@stacksjs/config'
 
 const PLACEHOLDER_KEYS = new Set(['changeme', 'secret', 'your-app-key', 'base64:'])
@@ -44,6 +44,24 @@ const BACKUP_MAX_AGE_HOURS = 26
 /** A monthly restore test, with a day to spare for the longest month. */
 const RESTORE_TEST_MAX_AGE_DAYS = 32
 
+/** Maximum acceptable idle session timeout per compliance standard. */
+const MAX_IDLE_TIMEOUT_MS: Record<ComplianceStandard, number> = {
+  hipaa: 30 * 60_000,
+  soc2: 60 * 60_000,
+}
+
+/** Minimum distinct byte/character count required for a non-trivial encryption key. */
+const MIN_KEY_UNIQUE_BYTES = 8
+
+function hasSufficientEntropy(bytes: Uint8Array): boolean {
+  const unique = new Set<number>()
+  for (const byte of bytes) {
+    unique.add(byte)
+    if (unique.size >= MIN_KEY_UNIQUE_BYTES) return true
+  }
+  return false
+}
+
 function minutes(ms: number): string {
   const value = Math.round(ms / 60_000)
   return value === 1 ? '1 minute' : `${value} minutes`
@@ -51,28 +69,29 @@ function minutes(ms: number): string {
 
 function databaseTls(database: ComplianceInputs['database']): ComplianceFinding {
   const fix = 'Set DB_SSL=true in the production env, so the connection uses TLS.'
-  switch (database.driver) {
+  const driver = (database.driver ?? '').trim().toLowerCase()
+  switch (driver) {
     case 'sqlite':
       return pass('SQLite is a file on this host, so no connection crosses the network.')
     case 'postgres':
     case 'mysql':
     case 'singlestore':
     case 'vitess':
-      if (database.ssl) return pass(`The ${database.driver} connection uses TLS (DB_SSL).`)
-      if (isLocalHost(database.host)) return pass(`The ${database.driver} server is on this host (${database.host}), so the connection does not cross the network.`)
-      return fail(`The ${database.driver} connection to ${database.host ?? 'its host'} does not use TLS: DB_SSL is not set.`, fix)
+      if (database.ssl) return pass(`The ${driver} connection uses TLS (DB_SSL).`)
+      if (isLocalHost(database.host)) return pass(`The ${driver} server is on this host (${database.host}), so the connection does not cross the network.`)
+      return fail(`The ${driver} connection to ${database.host ?? 'its host'} does not use TLS: DB_SSL is not set.`, fix)
     case 'turso':
     case 'dynamodb': {
       const url = database.url ?? ''
-      const name = database.driver === 'turso' ? 'Turso' : 'DynamoDB'
-      if (database.driver === 'dynamodb' && !url) return pass('DynamoDB is reached over the AWS SDK, which uses HTTPS.')
+      const name = driver === 'turso' ? 'Turso' : 'DynamoDB'
+      if (driver === 'dynamodb' && !url) return pass('DynamoDB is reached over the AWS SDK, which uses HTTPS.')
       let parsed: URL | undefined
       try { parsed = new URL(url) }
       catch { parsed = undefined }
       const scheme = parsed?.protocol.replace(/:$/, '').toLowerCase()
       if (parsed && parsed.hostname && (scheme === 'https' || scheme === 'wss' || scheme === 'libsql')) return pass(`${name} is reached over TLS (${scheme}://).`)
       if (isLocalHost(parsed?.hostname)) return pass(`${name} is on this host (${url}), so the connection does not cross the network.`)
-      return fail(`${name} is reached at ${url || 'an unset address'}, which is not TLS.`, `Point ${database.driver === 'turso' ? 'TURSO_DATABASE_URL' : 'the DynamoDB endpoint'} at an https:// (or libsql://) address.`)
+      return fail(`${name} is reached at ${url || 'an unset address'}, which is not TLS.`, `Point ${driver === 'turso' ? 'TURSO_DATABASE_URL' : 'the DynamoDB endpoint'} at an https:// (or libsql://) address.`)
     }
     default:
       return manual(`compliance:check does not know how the ${database.driver} driver connects.`, 'Confirm the connection uses TLS and keep the evidence.')
@@ -88,11 +107,32 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     hipaa: ['164.312(a)(2)(iv)'],
     run: ({ app }) => {
       const key = app.key.trim()
-      const body = /^base64:/i.test(key) ? key.slice(7).trim() : key
+      const isBase64 = /^base64:/i.test(key)
+      const body = isBase64 ? key.slice(7).trim() : key
+      const fix = 'Run `buddy key:generate` and set APP_KEY in the production env.'
       // The key is never quoted: this output goes to terminals and CI logs.
-      if (!key) return fail('APP_KEY is not set, so encryption, sealed secrets and signed cookies have no key.', 'Run `buddy key:generate` and set APP_KEY in the production env.')
-      if (PLACEHOLDER_KEYS.has(key.toLowerCase()) || PLACEHOLDER_KEYS.has(body.toLowerCase()) || body.length < 32) return fail('APP_KEY is a placeholder or shorter than 32 characters.', 'Run `buddy key:generate` and set APP_KEY in the production env.')
-      return pass('APP_KEY is set and at least 32 characters long.')
+      if (!key) return fail('APP_KEY is not set, so encryption, sealed secrets and signed cookies have no key.', fix)
+      if (PLACEHOLDER_KEYS.has(key.toLowerCase()) || PLACEHOLDER_KEYS.has(body.toLowerCase()))
+        return fail('APP_KEY is a placeholder value.', fix)
+
+      let rawBytes: Uint8Array
+      if (isBase64) {
+        if (!body || !/^[A-Za-z0-9+/]+={0,2}$/.test(body) || body.length % 4 !== 0)
+          return fail('APP_KEY has a base64: prefix but is not valid base64.', fix)
+        rawBytes = Buffer.from(body, 'base64')
+        if (rawBytes.length < 32)
+          return fail('APP_KEY decodes to fewer than 32 bytes.', fix)
+      }
+      else {
+        rawBytes = Buffer.from(body, 'utf8')
+        if (rawBytes.length < 32)
+          return fail('APP_KEY is a placeholder or shorter than 32 bytes.', fix)
+      }
+
+      if (!hasSufficientEntropy(rawBytes))
+        return fail('APP_KEY has insufficient entropy (repeated or constant bytes).', fix)
+
+      return pass('APP_KEY is set and provides at least 32 bytes of key material.')
     },
   },
   {
@@ -123,6 +163,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const off = (['crossOriginOpenerPolicy', 'permissionsPolicy'] as const).filter(name => headers[name] === null)
       const csp = headers.csp === 'off' ? 'Content-Security-Policy is off' : headers.csp === 'report-only' ? 'Content-Security-Policy only reports' : 'Content-Security-Policy is enforced'
       if (off.length) return fail(`${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} turned off. ${csp}.`, `Remove \`${off.join(': false` and `')}: false\` from \`server.security\`.`)
+      if (headers.csp === 'off') return fail('Content-Security-Policy is turned off, leaving pages without script and framing restrictions.', 'Enable `contentSecurityPolicy` in `config/server.ts` (`server.security`).')
       return pass(`X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Opener-Policy and Permissions-Policy are sent. ${csp}.`)
     },
   },
@@ -149,9 +190,14 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Idle sessions sign out automatically',
     soc2: ['CC6.1'],
     hipaa: ['164.312(a)(2)(iii)'],
-    run: ({ auth }) => Number.isFinite(auth.idleTimeoutMs) && auth.idleTimeoutMs > 0
-      ? pass(`A session unused for ${minutes(auth.idleTimeoutMs)} stops working.`)
-      : fail('`auth.idleTimeout` is not set, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds: `15 * 60_000` is 15 minutes.'),
+    run: ({ auth }, profile) => {
+      if (!Number.isFinite(auth.idleTimeoutMs) || auth.idleTimeoutMs <= 0)
+        return fail('`auth.idleTimeout` is not set, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds: `15 * 60_000` is 15 minutes.')
+      const maxMs = MAX_IDLE_TIMEOUT_MS[profile]
+      if (auth.idleTimeoutMs > maxMs)
+        return fail(`Idle session timeout is ${minutes(auth.idleTimeoutMs)}; ${STANDARD_NAMES[profile]} requires ${minutes(maxMs)} or less.`, `Lower \`idleTimeout\` in config/auth.ts to ${minutes(maxMs)} (${maxMs} ms) or less.`)
+      return pass(`A session unused for ${minutes(auth.idleTimeoutMs)} stops working.`)
+    },
   },
   {
     id: 'mfa',
@@ -223,11 +269,18 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         )
       }
       const what = `${last.file}, ${last.tables} tables and ${last.rows} rows${last.encrypted ? ', encrypted' : ''}`
-      if (!Number.isFinite(last.ageHours) || last.ageHours > BACKUP_MAX_AGE_HOURS) {
+      if (!Number.isFinite(last.ageHours) || last.ageHours < 0) {
         return fail(
-          Number.isFinite(last.ageHours)
-            ? `The newest dump is ${Math.floor(last.ageHours / 24)} days and ${Math.round(last.ageHours % 24)} hours old: ${what}.`
-            : `The newest dump has an invalid age: ${what}.`,
+          `The newest dump has an invalid age: ${what}.`,
+          'Check server clocks and the backup manifest, then take a fresh dump with `buddy db:backup`.',
+        )
+      }
+      if (last.ageHours > BACKUP_MAX_AGE_HOURS) {
+        const totalHours = Math.round(last.ageHours)
+        const days = Math.floor(totalHours / 24)
+        const remHours = totalHours % 24
+        return fail(
+          `The newest dump is ${days} days and ${remHours} hours old: ${what}.`,
           'Check that the scheduler runs on this server, and take one now with `buddy db:backup`.',
         )
       }
@@ -243,15 +296,12 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const test = backup.lastRestoreTest
       const fix = 'Run `buddy db:restore-test` on the server that keeps the backups. A compliance profile schedules it monthly.'
       if (!test) return manual(`No restore-test receipt is in ${backup.dir}/receipts.`, fix)
+      if (!Number.isFinite(test.ageDays) || test.ageDays < 0)
+        return fail('The last restore test has an invalid age.', fix)
       if (!test.passed)
         return fail(`The last restore test, ${test.ageDays} days ago, failed: ${test.problems[0] ?? 'see its receipt'}`, `Read receipts/${test.file}, fix what it names, and run \`buddy db:restore-test\` again.`)
-      if (!Number.isFinite(test.ageDays) || test.ageDays > RESTORE_TEST_MAX_AGE_DAYS)
-        return fail(
-          Number.isFinite(test.ageDays)
-            ? `The last restore test passed ${test.ageDays} days ago, more than a month.`
-            : 'The last restore test has an invalid age.',
-          fix,
-        )
+      if (test.ageDays > RESTORE_TEST_MAX_AGE_DAYS)
+        return fail(`The last restore test passed ${test.ageDays} days ago, more than a month.`, fix)
       return pass(`The last restore test, ${test.ageDays} days ago, restored a backup into a scratch database and matched every table's row count.`)
     },
   },

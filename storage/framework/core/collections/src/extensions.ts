@@ -25,6 +25,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null
 }
 
+function hasUnsafeSegment(key: string): boolean {
+  if (!key) return false
+  return key.split('.').some(seg => UNSAFE_KEYS.has(seg))
+}
+
 /**
  * Flatten a multi-dimensional object or array into a single-level record with
  * dot-separated keys (Laravel `Arr::dot` / `Collection::dot`).
@@ -34,6 +39,7 @@ export function dot(
   prepend = '',
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
+  if (hasUnsafeSegment(prepend)) return result
   const active = new WeakSet<object>()
 
   const walk = (value: unknown, prefix: string): void => {
@@ -375,6 +381,7 @@ export function enhanceCollection<T>(base: CollectionOperations<T>): ExtendedCol
   const extensions: CollectionExtensions<T> = {
     dot(prepend = ''): ExtendedCollection<Record<string, unknown>> {
       const dotted = base.items.map((item) => {
+        if (hasUnsafeSegment(prepend)) return {}
         if (isPlainObject(item) || Array.isArray(item)) {
           return dot(item as Record<string, unknown> | readonly unknown[], prepend)
         }

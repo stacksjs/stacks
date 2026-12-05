@@ -3,8 +3,16 @@ import ar from '../locales/ar.yml'
 import de from '../locales/de.yml'
 import en from '../locales/en.yml'
 
-const messages = { en: en.messenger, de: de.messenger, ar: ar.messenger }
-export type MessengerLocale = keyof typeof messages
+interface MessengerMessages {
+  [key: string]: string | MessengerMessages
+}
+
+export type MessengerLocale = 'en' | 'de' | 'ar'
+const messages: Record<MessengerLocale, MessengerMessages> = {
+  en: en.messenger as MessengerMessages,
+  de: de.messenger as MessengerMessages,
+  ar: ar.messenger as MessengerMessages,
+}
 const translations = new Map<MessengerLocale, ReturnType<typeof createI18n>>()
 
 export function messengerLocale(locale?: string): MessengerLocale {

@@ -8,8 +8,9 @@ import {
 import type { ComplianceInputs } from '../src/index'
 
 function makePassingInputs(overrides: Partial<ComplianceInputs> = {}): ComplianceInputs {
+  const highEntropyKey = Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 17 + 3) & 0xFF)).toString('base64')
   return {
-    app: { key: `base64:${'a'.repeat(44)}`, url: 'https://app.example.com' },
+    app: { key: `base64:${highEntropyKey}`, url: 'https://app.example.com' },
     committedEnv: [],
     headers: {
       hsts: 'max-age=31536000; includeSubDomains',

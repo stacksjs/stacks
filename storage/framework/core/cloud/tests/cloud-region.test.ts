@@ -56,7 +56,7 @@ describe('cleanup helpers use the stack\'s region', () => {
   it('deleteParameterStore lists and deletes there', async () => {
     const deleted: string[] = []
     const { regions, client } = recording(() => ({
-      describeParameters: async () => ({ Parameters: [{ Name: `/${appName}/key` }, { Name: '/other/key' }] }),
+      describeParameters: async () => ({ Parameters: [{ Name: '/acme/key' }, { Name: '/other/key' }] }),
       deleteParameter: async ({ Name }: { Name: string }) => { deleted.push(Name) },
     }))
 
@@ -64,7 +64,7 @@ describe('cleanup helpers use the stack\'s region', () => {
 
     expect(result.isOk).toBe(true)
     expect(regions).toEqual(['eu-west-2'])
-    expect(deleted).toEqual([`/${appName}/key`])
+    expect(deleted).toEqual(['/acme/key'])
   })
 
   it('deleteVpcs lists and deletes in the same region', async () => {
@@ -108,14 +108,14 @@ describe('cleanup helpers use the stack\'s region', () => {
     const client = (region: string) => {
       regions.push(region)
       return {
-        listFunctions: async () => ({ Functions: [{ FunctionName: `stacks-${region}` }, { FunctionName: 'unrelated' }] }),
+        listFunctions: async () => ({ Functions: [{ FunctionName: `acme-${region}` }, { FunctionName: 'stacks-unrelated' }, { FunctionName: 'unrelated' }] }),
         deleteFunction: async (name: string) => { deleted.push(name) },
       }
     }
 
     expect((await deleteStacksFunctions({ config: cloud, client: client as never })).isOk).toBe(true)
     expect(regions).toEqual(['eu-west-2', 'us-east-1'])
-    expect(deleted.sort()).toEqual(['stacks-eu-west-2', 'stacks-us-east-1'])
+    expect(deleted.sort()).toEqual(['acme-eu-west-2', 'acme-us-east-1'])
   })
 
   it('deleteStacksFunctions asks us-east-1 once when the stack is there', async () => {
