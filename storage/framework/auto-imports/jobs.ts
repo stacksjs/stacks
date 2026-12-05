@@ -16,6 +16,7 @@ export { default as ScanStagedUploadJob } from '../defaults/app/Jobs/ScanStagedU
 export { default as ScanStorageFileJob } from '../defaults/app/Jobs/ScanStorageFileJob'
 export { default as SendCampaignJob } from '../defaults/app/Jobs/SendCampaignJob'
 export { default as SendEmailJob } from '../defaults/app/Jobs/SendEmailJob'
+export { default as SendNotificationJob } from '../defaults/app/Jobs/SendNotificationJob'
 export { default as SendPasswordResetEmailJob } from '../defaults/app/Jobs/SendPasswordResetEmailJob'
 export { default as SyncSearchIndexJob } from '../defaults/app/Jobs/SyncSearchIndexJob'
 export { default as TagStorageMediaJob } from '../defaults/app/Jobs/TagStorageMediaJob'
