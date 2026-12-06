@@ -42,7 +42,7 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
   // userland navigation icons before the client renders the link cards.
   async function buildIconCss(): Promise<string> {
     const { generateCss } = await import('@stacksjs/stx')
-    const dirs = [
+    const dirs = [...new Set([
       join(defaultsRoot, 'views/dashboard'),
       join(projectRoot, 'resources/views/dashboard'),
       join(defaultsRoot, 'resources/components/Dashboard'),
@@ -52,7 +52,7 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
       join(defaultsRoot, 'functions'),
       join(defaultsRoot, 'resources/functions'),
       join(projectRoot, 'config'),
-    ]
+    ])]
     const icons = new Set<string>()
     const glob = new Bun.Glob('**/*.{stx,ts}')
     for (const dir of dirs) {

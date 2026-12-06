@@ -121,6 +121,15 @@ const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   join(defaultsRoot, 'resources/functions/dashboard/page-availability.ts')
 )
 
+const isProduction = (process.env.NODE_ENV || '').toLowerCase() === 'production'
+  || ['production', 'prod', 'staging'].includes((process.env.APP_ENV || '').toLowerCase())
+const reusePort = process.env.DASHBOARD_REUSE_PORT === 'true'
+  || process.env.PORT_REUSE === 'true'
+  || (process.env.DASHBOARD_REUSE_PORT !== 'false' && process.env.PORT_REUSE !== 'false' && isProduction)
+const autoIncrementPort = process.env.DASHBOARD_AUTO_INCREMENT_PORT === 'true'
+  ? true
+  : (isProduction ? false : undefined)
+
 await serve({
   ...dashboardRenderOptions,
   ...(dashboardLocale && { renderCacheVary: 'request', renderCachePersist: false }),
@@ -130,6 +139,8 @@ await serve({
   // A feature that is off has no pages, as in the dev server.
   exclude: dashboardViewExclusions(frameworkDashboard, readDashboardPageAvailability()),
   port,
+  autoIncrementPort,
+  reusePort,
 
   // The dashboard's own chrome and components, NOT the site's.
   // Both are the `layouts` directories: stx looks `layouts/default` up as
