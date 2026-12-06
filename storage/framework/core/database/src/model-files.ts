@@ -1,6 +1,6 @@
 import type { Model } from '@stacksjs/types'
 import { path } from '@stacksjs/path'
-import { fs } from '@stacksjs/storage'
+import * as fs from 'node:fs'
 
 /**
  * Walk a models directory (recursively — both userland `app/Models` and
