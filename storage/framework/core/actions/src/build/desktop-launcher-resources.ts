@@ -17,7 +17,18 @@ export async function stageLauncherViews(source: string, destination: string, ro
     !prefix || file === `${prefix}.html` || file.startsWith(`${prefix}/`)))
   if (!pages.length) throw new Error('The desktop build rendered no pages for the declared routes')
 
-  const pending = [...pages, ...files.filter(file => /\.(?:css|m?js|json|woff2?|ttf)$/.test(file))]
+  // Seed only the selected pages and lazy STX chunks so marketing-only
+  // stylesheets, runtimes, routers, and unhashed duplicate scripts stay out of
+  // the desktop bundle unless a selected page actually references them.
+  const pending = [
+    ...pages,
+    ...files.filter(file =>
+      file.startsWith('_stx/')
+      && !file.startsWith('_stx/runtime.')
+      && !file.startsWith('_stx/router.')
+      && file.endsWith('.js'),
+    ),
+  ]
   const copied = new Set<string>()
 
   function include(reference: string, parent: string): void {
