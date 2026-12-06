@@ -82,6 +82,23 @@ if (response.status >= 400)
   counter.release(admission)
 ```
 
+Work whose size is known before it runs, such as a batch of rows, is admitted
+whole: `admitShared(owner, meter, limit, 'hard-request', rows.length)` takes
+every unit with one atomic increment or refuses them all, so a batch cannot
+start and then run past the limit. `release(admission, n)` gives back the `n`
+units that never ran, and a later call can give back more, never past what was
+taken. `admission.counted` is plain data. A queue worker that finishes the work
+in another process can store it with the job and release from that.
+
+```ts
+const admission = await counter.admitShared(team.id, 'requests', limits.requests, 'hard-request', rows.length)
+if (!admission.accept)
+  return quotaExceededResponse(admission, { upgradeUrl })
+await BatchJob.dispatch({ rows, counted: admission.counted })
+// later, in the worker, for the rows that never ran:
+counter.release({ meter: 'requests', accept: true, counted }, unprocessed)
+```
+
 `counter.buffered(ownerPrefix?)` lists the units counted in this process and not
 yet stored. A report that reads stored rows straight from the database adds
 them, so it matches `read` without a query per owner.

@@ -59,7 +59,10 @@ N processes can each spend a limit. Three modes:
   then `await admitShared(...)` - one atomic `INCRBY` per `leaseSize` units, leases
   cut at the ceiling so the processes together never admit past it, primed from
   the durable total so a restart cannot re-admit an account already over.
-  Unreachable store: refused, or the per-process view with `sharedFailure: 'open'`;
+  Unreachable store: refused, or the per-process view with `sharedFailure: 'open'`.
+  A trailing `quantity` (`admitShared(owner, meter, limit, policy, rows.length)`)
+  admits a known-size job whole or not at all; `release(admission, n)` gives back
+  the `n` units that never ran, from `admission.counted` stored with the job;
 - `reserveUsage` - exact, one round trip per unit.
 
 **Reservation, for sends.** `reserveUsage(store, meter, quantity)` and

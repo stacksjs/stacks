@@ -92,11 +92,15 @@ export interface Admission extends UsageEvaluation {
   /** Whether to keep the event. Equal to `allowed`, named for the call site. */
   accept: boolean
   /**
-   * The periods the unit was counted in, when one was: what `release` gives
-   * it back from. `shared` marks a unit taken from the shared store's lease,
-   * which is where it goes back to.
+   * The periods the units were counted in, when they were: what `release`
+   * gives back from. `shared` marks units taken from the shared store, which
+   * is where they go back to. `quantity` is how many are still held when the
+   * admission took more than one (absent means one); `block` marks units taken
+   * from the shared total directly rather than from this process's lease.
+   * Plain data, so a process other than the one that admitted (a queue
+   * worker finishing the work) can store it and release what went unspent.
    */
-  counted?: { owner: string, periods: string[], shared?: true }
+  counted?: { owner: string, periods: string[], shared?: true, quantity?: number, block?: true }
 }
 
 export interface UsageCounter {
@@ -114,7 +118,7 @@ export interface UsageCounter {
    * `droppedMeter(meter)`, so `used` stays "what we stored" while the 1-in-10
    * sequence still advances on every event received.
    */
-  admit: (owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName) => Admission
+  admit: (owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName, quantity?: number) => Admission
   /**
    * `admit`, against totals every process shares (`sharedStore`). A process
    * takes `leaseSize` units at a time with one atomic increment and spends them
@@ -123,8 +127,14 @@ export interface UsageCounter {
    * account starts from the durable total, so a fresh process cannot re-admit
    * an account already over. Leased units not yet spent count as used until
    * `flush` hands them back.
+   *
+   * `quantity` admits that many units at once, all or none: for work whose
+   * size is known before it runs (a batch of rows), so it cannot start and
+   * then run past the limit. More than one unit is taken from the shared
+   * total with one atomic increment, not from the lease, and handed straight
+   * back when it would cross the ceiling.
    */
-  admitShared: (owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName) => Promise<Admission>
+  admitShared: (owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName, quantity?: number) => Promise<Admission>
   /**
    * Give back the unit an admission counted, for work that then did not
    * happen: a request API admits before it runs, and a request that fails or
@@ -133,8 +143,12 @@ export interface UsageCounter {
    * store it is returned to this process's lease (or to the shared total once
    * the lease is gone), so other processes may spend it. A refused admission,
    * or one released already, gives back nothing.
+   *
+   * `quantity` gives back only that many of the units an admission of more
+   * than one took (the part of a batch that never ran); the rest stay counted
+   * and a later call may give back more, never past what was taken.
    */
-  release: (admission: Admission) => void
+  release: (admission: Admission, quantity?: number) => void
   /** Load the durable total so the first decisions after a restart are not made from zero. */
   prime: (owner: string | number, meter: string) => Promise<void>
   /** Fold buffered deltas into the store. Safe to call while `record` runs. */
@@ -164,6 +178,14 @@ export function droppedMeter(meter: string): string {
 }
 
 const SEPARATOR = '\u0000'
+
+/** How many units an admission takes: a positive whole number, one unless said otherwise. */
+function admissionUnits(quantity: number | undefined): number {
+  const units = quantity ?? 1
+  if (!Number.isSafeInteger(units) || units < 1)
+    throw new RangeError(`[hq:meter] An admission takes a positive whole number of units, not ${String(quantity)}.`)
+  return units
+}
 
 function ownerId(owner: string | number | null | undefined): string | null {
   if (owner === null || owner === undefined)
@@ -304,7 +326,8 @@ export function createCounter(options: CounterOptions): UsageCounter {
     return running
   }
 
-  function admit(owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName): Admission {
+  function admit(owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName, quantity = 1): Admission {
+    const units = admissionUnits(quantity)
     const id = ownerId(owner)
     // An event with no owner to bill is not metered, and never dropped for it.
     if (id === null)
@@ -323,39 +346,46 @@ export function createCounter(options: CounterOptions): UsageCounter {
       void prime(id, droppedMeter(meter))
     }
     const dropped = local(keyOf({ owner: id, meter: droppedMeter(meter), period: primaryPeriod })) ?? 0
-    const candidate = (kept ?? 0) + 1
+    const candidate = (kept ?? 0) + units
     const ceiling = graceCeiling(limit, policy)
     const sequence = ceiling === null ? undefined : candidate + dropped - ceiling
     const evaluation = evaluate(candidate, limit, policy, sequence)
 
-    recordForPeriods(id, evaluation.allowed ? meter : droppedMeter(meter), periods)
+    recordForPeriods(id, evaluation.allowed ? meter : droppedMeter(meter), periods, units)
     return {
       ...evaluation,
-      used: evaluation.allowed ? candidate : candidate - 1,
+      used: evaluation.allowed ? candidate : candidate - units,
       meter,
       accept: evaluation.allowed,
-      ...(evaluation.allowed ? { counted: { owner: id, periods } } : {}),
+      ...(evaluation.allowed ? { counted: { owner: id, periods, ...(units > 1 ? { quantity: units } : {}) } } : {}),
     }
   }
 
-  function release(admission: Admission): void {
+  function release(admission: Admission, quantity?: number): void {
     const counted = admission.counted
     if (!admission.accept || !counted)
       return
-    // Once: a second call on the same admission finds nothing to give back.
-    delete admission.counted
+    const held = counted.quantity ?? 1
+    const giveBack = quantity === undefined ? held : Math.min(held, Math.max(0, Math.floor(quantity)))
+    if (!Number.isFinite(giveBack) || giveBack <= 0)
+      return
+    // Never more than was taken: once all of it is back, the admission holds nothing.
+    if (giveBack === held)
+      delete admission.counted
+    else
+      counted.quantity = held - giveBack
     for (const period of counted.periods)
-      bump(pending, keyOf({ owner: counted.owner, meter: admission.meter, period }), -1)
-    // A unit decided in this process alone never touched the shared total.
+      bump(pending, keyOf({ owner: counted.owner, meter: admission.meter, period }), -giveBack)
+    // Units decided in this process alone never touched the shared total.
     if (!shared || !counted.shared)
       return
     const key: CounterKey = { owner: counted.owner, meter: admission.meter, period: counted.periods[0]! }
-    const lease = leases.get(keyOf(key))
+    const lease = counted.block ? undefined : leases.get(keyOf(key))
     if (lease) {
-      lease.remaining++
+      lease.remaining += giveBack
       return
     }
-    shared.incrBy(sharedKey(key), -1, sharedTtl()).catch(error => onError(error, key))
+    shared.incrBy(sharedKey(key), -giveBack, sharedTtl()).catch(error => onError(error, key))
   }
 
   /* ---------------------------------------------------------------------- */
@@ -400,17 +430,22 @@ export function createCounter(options: CounterOptions): UsageCounter {
     return end ? Math.max(60, Math.ceil((end.getTime() - at.getTime()) / 1000) + 86_400) : 40 * 86_400
   }
 
+  async function primeShared(key: CounterKey, ttl: number): Promise<void> {
+    const keyId = keyOf(key)
+    if (sharedPrimed.has(keyId))
+      return
+    // Start the shared total from the durable one, so a process (or a Redis)
+    // that restarts mid-period does not begin again from zero.
+    const durable = await store.read(key) + (inFlight.get(keyId) ?? 0) + (pending.get(keyId) ?? 0)
+    await shared!.setIfAbsent(sharedKey(key), durable, ttl)
+    markSharedPrimed(keyId)
+  }
+
   async function takeLease(key: CounterKey, ceiling: number | null): Promise<void> {
     const keyId = keyOf(key)
     const skey = sharedKey(key)
     const ttl = sharedTtl()
-    if (!sharedPrimed.has(keyId)) {
-      // Start the shared total from the durable one, so a process (or a Redis)
-      // that restarts mid-period does not begin again from zero.
-      const durable = await store.read(key) + (inFlight.get(keyId) ?? 0) + (pending.get(keyId) ?? 0)
-      await shared!.setIfAbsent(skey, durable, ttl)
-      markSharedPrimed(keyId)
-    }
+    await primeShared(key, ttl)
     const total = await shared!.incrBy(skey, leaseSize, ttl)
     const start = total - leaseSize
     // Cut at the ceiling: units past it are handed straight back.
@@ -423,19 +458,51 @@ export function createCounter(options: CounterOptions): UsageCounter {
     leases.set(keyId, lease)
   }
 
-  async function admitShared(owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName): Promise<Admission> {
+  /** Several units at once against the shared total: one increment, handed back whole when it crosses the ceiling. */
+  async function admitBlock(id: string, meter: string, limit: number, resolved: MeterPolicy, units: number, periods: string[]): Promise<Admission> {
+    const key: CounterKey = { owner: id, meter, period: periods[0]! }
+    const keyId = keyOf(key)
+    const ceiling = graceCeiling(limit, resolved)
+    const ttl = sharedTtl()
+    let total: number
+    try {
+      await primeShared(key, ttl)
+      total = await shared!.incrBy(sharedKey(key), units, ttl)
+      if (ceiling !== null && total > ceiling)
+        await shared!.incrBy(sharedKey(key), -units, ttl)
+    }
+    catch (error) {
+      onError(error, key)
+      if ((options.sharedFailure ?? 'closed') === 'open')
+        return admit(id, meter, limit, resolved, units)
+      const known = local(keyId) ?? 0
+      return { ...evaluate(known + units, limit, resolved), used: known, allowed: false, accept: false, state: 'over', meter }
+    }
+    if (ceiling !== null && total > ceiling) {
+      const used = total - units
+      recordForPeriods(id, droppedMeter(meter), periods, units)
+      return { ...evaluate(total, limit, resolved), used, allowed: false, accept: false, meter }
+    }
+    recordForPeriods(id, meter, periods, units)
+    return { ...evaluate(total, limit, resolved), allowed: true, used: total, meter, accept: true, counted: { owner: id, periods, shared: true, quantity: units, block: true } }
+  }
+
+  async function admitShared(owner: string | number | null | undefined, meter: string, limit: number | null, policy?: MeterPolicy | MeterPolicyName, quantity = 1): Promise<Admission> {
+    const units = admissionUnits(quantity)
     const id = ownerId(owner)
     if (!shared || id === null)
-      return admit(owner, meter, limit, policy)
+      return admit(owner, meter, limit, policy, units)
     const resolved = resolvePolicy(policy)
     // Policies that never refuse gain nothing from coordination.
     if (resolved.kind === 'soft-ingest' || resolved.kind === 'overage' || limit === null || limit === undefined)
-      return admit(owner, meter, limit, policy)
+      return admit(owner, meter, limit, policy, units)
 
     // Snapshot periods once so the lease key, recorded delta, and counted.periods
     // stay consistent even if an async lease round-trip crosses a period boundary.
     const at = now()
     const periods = currentPeriods(at)
+    if (units > 1)
+      return admitBlock(id, meter, limit, resolved, units, periods)
     const key: CounterKey = { owner: id, meter, period: periods[0]! }
     const keyId = keyOf(key)
     const ceiling = graceCeiling(limit, resolved)
