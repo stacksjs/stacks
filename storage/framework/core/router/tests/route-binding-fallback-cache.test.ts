@@ -236,8 +236,14 @@ describe('Route manifest cache (route-cache.ts)', () => {
       await writeRouteCache(router, cacheFile)
       expect(hasRouteCache(cacheFile)).toBe(true)
 
+      // writeRouteCache serializes the router again, so only generatedAt can
+      // differ from the manifest built above, and it can only move forward.
       const loaded = await readRouteCache(cacheFile)
-      expect(loaded).toEqual(manifest)
+      expect(loaded).not.toBeNull()
+      const { generatedAt: loadedAt, ...loadedRest } = loaded!
+      const { generatedAt: builtAt, ...builtRest } = manifest
+      expect(loadedRest).toEqual(builtRest)
+      expect(Date.parse(loadedAt)).toBeGreaterThanOrEqual(Date.parse(builtAt))
 
       expect(await clearRouteCache(cacheFile)).toBe(true)
       expect(hasRouteCache(cacheFile)).toBe(false)
