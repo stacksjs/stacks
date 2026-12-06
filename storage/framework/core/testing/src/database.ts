@@ -733,6 +733,250 @@ export function useTransaction(): void {
 }
 
 // =============================================================================
+// Refresh Database Handle (`useRefreshDatabase`)
+// =============================================================================
+
+export interface UseRefreshDatabaseOptions {
+  /**
+   * Ensure Stacks auth/oauth tables are migrated alongside application tables.
+   * Defaults to `true`.
+   */
+  auth?: boolean
+  /**
+   * Whether to automatically register a `beforeEach` refresh hook in `bun:test`.
+   * Defaults to `true`.
+   */
+  registerHooks?: boolean
+  /** Custom refresh implementation. Defaults to {@link refreshDatabase}. */
+  refresh?: () => Promise<void>
+}
+
+export interface SeedOptions {
+  /** Use `INSERT OR IGNORE` / `ON CONFLICT DO NOTHING` (handy for composite-key pivot tables). */
+  onConflictIgnore?: boolean
+}
+
+export interface RefreshDatabaseHandle {
+  /** The active `@stacksjs/database` query builder connection. */
+  connection: typeof db
+  /** Run a full refresh (plus auth table migration when `auth: true`). */
+  refresh: () => Promise<void>
+  /**
+   * Insert one or more rows into `table` (including composite-key pivot tables
+   * without an `id` column), normalizing JS booleans to `0`/`1` on SQLite.
+   */
+  seed: <T extends Record<string, unknown> = Record<string, unknown>>(
+    table: string,
+    rows: T | readonly T[],
+    options?: SeedOptions,
+  ) => Promise<T[]>
+  /**
+   * Truncate the listed tables, or every user table in the active database
+   * (excluding `migrations` and internal SQLite tables).
+   */
+  truncate: (tables?: readonly string[]) => Promise<void>
+}
+
+const SAFE_SQL_IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+function assertSafeIdentifier(name: string, kind: 'table' | 'column'): string {
+  if (!SAFE_SQL_IDENT_RE.test(name))
+    throw new TypeError(`[testing] Invalid SQL ${kind} identifier: "${name}"`)
+  return name
+}
+
+function normalizeSeedValue(value: unknown, driver: string): unknown {
+  if (value === undefined)
+    return null
+  if (typeof value === 'boolean')
+    return driver === 'sqlite' ? (value ? 1 : 0) : value
+  if (value instanceof Date)
+    return value.toISOString()
+  if (value !== null && typeof value === 'object' && !(value instanceof Uint8Array))
+    return JSON.stringify(value)
+  return value
+}
+
+/**
+ * Ergonomic test-database lifecycle helper returning `{ seed, truncate, refresh, connection }`.
+ *
+ * - Normalizes boolean values to `0`/`1` for SQLite bindings in `seed()`.
+ * - Supports pivot tables without an `id` primary key (and `onConflictIgnore`).
+ * - Optionally ensures auth tables (`migrateAuthTables()`) when `auth: true` (default).
+ */
+export function useRefreshDatabase(options: UseRefreshDatabaseOptions = {}): RefreshDatabaseHandle {
+  const includeAuth = options.auth !== false
+  const registerHooks = options.registerHooks !== false
+  const refreshFn = options.refresh ?? refreshDatabase
+
+  async function refresh(): Promise<void> {
+    await refreshFn()
+    if (includeAuth) {
+      const authResult = await migrateAuthTables()
+      if (!authResult.success)
+        throw new Error(`[testing] Failed to migrate auth tables: ${authResult.error ?? 'unknown error'}`)
+    }
+  }
+
+  async function truncate(tables?: readonly string[]): Promise<void> {
+    const driver = currentDriver() || 'sqlite'
+    let targetTables: string[]
+    if (tables && tables.length > 0) {
+      targetTables = tables.map(name => assertSafeIdentifier(name, 'table'))
+    }
+    else if (driver === 'postgres') {
+      await truncatePostgres()
+      return
+    }
+    else if (driver === 'mysql') {
+      await truncateMysql()
+      return
+    }
+    else {
+      const rows = await sqliteRows<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'migrations' ORDER BY name`,
+      )
+      targetTables = rows.map(row => row.name)
+    }
+
+    if (targetTables.length === 0)
+      return
+
+    if (driver === 'postgres') {
+      const quoted = targetTables.map(quotePostgresIdentifier).join(', ')
+      await db.unsafe(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE`).execute()
+      return
+    }
+
+    if (driver === 'mysql') {
+      await db.unsafe('SET FOREIGN_KEY_CHECKS = 0').execute()
+      try {
+        for (const table of targetTables)
+          await db.unsafe(`TRUNCATE TABLE ${quoteMysqlIdentifier(table)}`).execute()
+      }
+      finally {
+        await db.unsafe('SET FOREIGN_KEY_CHECKS = 1').execute()
+      }
+      return
+    }
+
+    const [fkRow] = await sqliteRows<{ foreign_keys: number }>('PRAGMA foreign_keys')
+    await sqliteRun('PRAGMA foreign_keys = OFF')
+    try {
+      const hasSeq = (await sqliteRows<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'`,
+      )).length > 0
+      for (const table of targetTables) {
+        await sqliteRun(`DELETE FROM ${quoteSqliteIdentifier(table)}`)
+        if (hasSeq)
+          await db.unsafe('DELETE FROM sqlite_sequence WHERE name = ?', [table]).execute()
+      }
+    }
+    finally {
+      if (fkRow?.foreign_keys)
+        await sqliteRun('PRAGMA foreign_keys = ON')
+    }
+  }
+
+  async function seed<T extends Record<string, unknown> = Record<string, unknown>>(
+    table: string,
+    rows: T | readonly T[],
+    seedOptions: SeedOptions = {},
+  ): Promise<T[]> {
+    const safeTable = assertSafeIdentifier(table, 'table')
+    const list = (Array.isArray(rows) ? rows : [rows]) as T[]
+    if (list.length === 0)
+      return []
+
+    const driver = currentDriver() || 'sqlite'
+    const inserted: T[] = []
+
+    for (const row of list) {
+      const entries = Object.entries(row).filter(([, value]) => value !== undefined)
+      const columns = entries.map(([col]) => assertSafeIdentifier(col, 'column'))
+      const values = entries.map(([, val]) => normalizeSeedValue(val, driver))
+
+      if (columns.length === 0) {
+        const sql = driver === 'mysql'
+          ? `INSERT ${seedOptions.onConflictIgnore ? 'IGNORE ' : ''}INTO ${quoteMysqlIdentifier(safeTable)} () VALUES ()`
+          : `INSERT ${seedOptions.onConflictIgnore && driver === 'sqlite' ? 'OR IGNORE ' : ''}INTO ${quoteSqliteIdentifier(safeTable)} DEFAULT VALUES${seedOptions.onConflictIgnore && driver === 'postgres' ? ' ON CONFLICT DO NOTHING' : ''}`
+        await db.unsafe(sql).execute()
+        inserted.push({ ...row })
+        continue
+      }
+
+      if (driver === 'postgres') {
+        const quotedCols = columns.map(quotePostgresIdentifier).join(', ')
+        const placeholders = columns.map((_, idx) => `$${idx + 1}`).join(', ')
+        const conflict = seedOptions.onConflictIgnore ? ' ON CONFLICT DO NOTHING' : ''
+        await db.unsafe(
+          `INSERT INTO ${quotePostgresIdentifier(safeTable)} (${quotedCols}) VALUES (${placeholders})${conflict}`,
+          values,
+        ).execute()
+        inserted.push({ ...row })
+        continue
+      }
+
+      if (driver === 'mysql') {
+        const quotedCols = columns.map(quoteMysqlIdentifier).join(', ')
+        const placeholders = columns.map(() => '?').join(', ')
+        const ignore = seedOptions.onConflictIgnore ? 'IGNORE ' : ''
+        await db.unsafe(
+          `INSERT ${ignore}INTO ${quoteMysqlIdentifier(safeTable)} (${quotedCols}) VALUES (${placeholders})`,
+          values,
+        ).execute()
+        inserted.push({ ...row })
+        continue
+      }
+
+      const quotedCols = columns.map(quoteSqliteIdentifier).join(', ')
+      const placeholders = columns.map(() => '?').join(', ')
+      const ignore = seedOptions.onConflictIgnore ? 'OR IGNORE ' : ''
+      await db.unsafe(
+        `INSERT ${ignore}INTO ${quoteSqliteIdentifier(safeTable)} (${quotedCols}) VALUES (${placeholders})`,
+        values,
+      ).execute()
+
+      // Attach auto-increment id when the table declares an integer `id` column
+      // and the caller did not pass one (leaving pivot tables untouched).
+      if (!('id' in row)) {
+        const colInfo = await sqliteRows<{ name: string, pk: number }>(`PRAGMA table_info(${quoteSqliteIdentifier(safeTable)})`)
+        const hasSingleIdPk = colInfo.some(col => col.name === 'id' && col.pk === 1)
+          && colInfo.filter(col => col.pk > 0).length === 1
+        if (hasSingleIdPk) {
+          const [rowidRow] = await sqliteRows<{ id: number }>('SELECT last_insert_rowid() AS id')
+          if (rowidRow && typeof rowidRow.id === 'number' && rowidRow.id > 0) {
+            inserted.push({ ...row, id: rowidRow.id } as T)
+            continue
+          }
+        }
+      }
+      inserted.push({ ...row })
+    }
+
+    return inserted
+  }
+
+  if (registerHooks) {
+    try {
+      beforeEach(async () => {
+        await refresh()
+      })
+    }
+    catch {
+      // Called outside `bun test` - caller can invoke `refresh()` manually.
+    }
+  }
+
+  return {
+    connection: db,
+    refresh,
+    seed,
+    truncate,
+  }
+}
+
+// =============================================================================
 // Lazily Refresh Database
 // =============================================================================
 
