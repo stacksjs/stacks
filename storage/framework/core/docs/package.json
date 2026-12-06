@@ -65,12 +65,12 @@
     "@stacksjs/stx": "^0.2.983",
     "@stacksjs/testing": "workspace:*",
     "@ts-videos/mp4": "^0.5.0",
-    "craft-native": ">=0.0.499",
+    "craft-native": ">=0.0.585",
     "ts-videos": "^0.5.0"
   },
   "devDependencies": {
     "@stacksjs/alias": "workspace:*",
     "@stacksjs/server": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   }
 }

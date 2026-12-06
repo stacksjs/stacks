@@ -105,7 +105,7 @@
     "@stacksjs/auth": "0.75.797",
     "@stacksjs/browser-extension": "0.75.797",
     "@stacksjs/build": "0.75.797",
-    "@stacksjs/bumpx": "^0.2.32",
+    "@stacksjs/bumpx": "^0.2.36",
     "@stacksjs/cache": "0.75.797",
     "@stacksjs/chat": "0.75.797",
     "@stacksjs/clapp": "^0.2.17",
@@ -145,7 +145,7 @@
     "@stacksjs/queue": "0.75.797",
     "@stacksjs/realtime": "0.75.797",
     "@stacksjs/router": "0.75.797",
-    "@stacksjs/rpx": "^0.11.54",
+    "@stacksjs/rpx": "^0.11.65",
     "@stacksjs/scheduler": "0.75.797",
     "@stacksjs/search-engine": "0.75.797",
     "@stacksjs/security": "0.75.797",
@@ -159,7 +159,7 @@
     "@stacksjs/testing": "0.75.797",
     "@stacksjs/tinker": "0.75.797",
     "@stacksjs/tlsx": "^0.13.19",
-    "@stacksjs/ts-cloud": "^0.16.158",
+    "@stacksjs/ts-cloud": "^0.16.161",
     "@stacksjs/tunnel": "0.75.797",
     "@stacksjs/types": "0.75.797",
     "@stacksjs/ui": "0.75.797",
@@ -168,10 +168,10 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "bun-plugin-stx": "^0.2.983",
-    "ts-pantry": "^0.11.205"
+    "ts-pantry": "^0.11.231"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   },
   "web-types": "./web-types.json"
 }

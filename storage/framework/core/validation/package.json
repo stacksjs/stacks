@@ -74,7 +74,7 @@
     "@stacksjs/utils": "workspace:*"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   },
   "peerDependencies": {
     "@stacksjs/database": "workspace:*"

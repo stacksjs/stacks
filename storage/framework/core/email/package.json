@@ -65,20 +65,20 @@
     "@stacksjs/database": "workspace:*",
     "@stacksjs/events": "workspace:*",
     "@stacksjs/logging": "workspace:*",
-    "@stacksjs/mail": "^0.3.11",
+    "@stacksjs/mail": "^0.3.26",
     "@stacksjs/malware": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/stx": "^0.2.983",
-    "@stacksjs/ts-cloud": "^0.16.158",
+    "@stacksjs/ts-cloud": "^0.16.161",
     "@stacksjs/utils": "workspace:*"
   },
   "devDependencies": {
     "@stacksjs/cli": "workspace:*",
     "@stacksjs/error-handling": "workspace:*",
     "@stacksjs/types": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.44"
   },
   "peerDependencies": {
     "@stacksjs/queue": "workspace:*"
