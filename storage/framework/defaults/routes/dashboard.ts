@@ -54,13 +54,18 @@ const dashboardAccess = await (async () => {
     log.warn(report)
 }
 
-/** One group's middleware: its `auth` base, plus any role the app declared. */
+// Same rule as dashboard-api.ts: a deployment is local when its URL says so.
+// The environment name alone left operational groups open in any app whose
+// `.env` still carried the `APP_ENV=development` that `.env.example` ships.
+const IS_LOCAL_ENV = isLocalDeployment()
+
+/** One group's middleware: its `auth` base, plus any role the app declared (or admin outside local deployments). */
 function guarded(
   prefix: string,
   base?: Parameters<typeof dashboardGroupMiddleware>[2],
   options?: Parameters<typeof dashboardGroupMiddleware>[3],
 ) {
-  return dashboardGroupMiddleware(prefix, dashboardAccess, base, options)
+  return dashboardGroupMiddleware(prefix, dashboardAccess, base, { isLocal: IS_LOCAL_ENV, ...options })
 }
 
 // ============================================================================
@@ -143,11 +148,6 @@ route.health()
 // Apps that intentionally want either route in production can
 // re-register the path in `routes/api.ts` — user routes load first,
 // so their copy wins.
-// Same rule as dashboard-api.ts: a deployment is local when its URL says so.
-// The environment name alone sent these two to production in any app whose
-// `.env` still carried the `APP_ENV=development` that `.env.example` ships.
-const IS_LOCAL_ENV = isLocalDeployment()
-
 if (IS_LOCAL_ENV) {
   route.get('/install', 'Actions/InstallAction')
   route.get('/test-error', 'Actions/TestErrorAction')

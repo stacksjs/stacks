@@ -127,6 +127,34 @@ describe('dashboardGroupMiddleware', () => {
 
     expect(dashboardGroupMiddleware('/cms', access, base)).not.toBe(base)
   })
+
+  it('fails closed to role:admin outside local deployments when access is omitted', () => {
+    const access = resolveDashboardAccess({})
+
+    expect(dashboardGroupMiddleware('/api/commerce', access, ['auth'], { env: 'production' })).toEqual(['auth', 'role:admin'])
+    expect(dashboardGroupMiddleware('/api/data', access, ['auth'], { env: 'staging' })).toEqual(['auth', 'role:admin'])
+    expect(dashboardGroupMiddleware('/infrastructure', access, ['auth'], { env: 'development', url: 'https://shop.example.com' })).toEqual(['auth', 'role:admin'])
+    expect(dashboardGroupMiddleware('/jobs', access, ['auth'], { isLocal: false })).toEqual(['auth', 'role:admin'])
+  })
+
+  it('stays on auth alone on loopback URLs or explicit local environments', () => {
+    const access = resolveDashboardAccess({})
+
+    expect(dashboardGroupMiddleware('/api/commerce', access, ['auth'], { env: 'development', url: 'http://localhost:3000' })).toEqual(['auth'])
+    expect(dashboardGroupMiddleware('/api/commerce', access, ['auth'], { env: 'local', url: '' })).toEqual(['auth'])
+    expect(dashboardGroupMiddleware('/api/commerce', access, ['auth'], { isLocal: true })).toEqual(['auth'])
+  })
+
+  it('lets explicit config/dashboard.ts access or wildcard override the deployed default', () => {
+    const access = resolveDashboardAccess({
+      '/cms': ['editor'],
+      '/ai': ['*'],
+    })
+
+    expect(dashboardGroupMiddleware('/cms', access, ['auth'], { isLocal: false })).toEqual(['auth', 'role:editor'])
+    expect(dashboardGroupMiddleware('/ai', access, ['auth'], { isLocal: false })).toEqual(['auth'])
+    expect(dashboardGroupMiddleware('/payments', access, ['auth'], { isLocal: false, defaultRoles: [] })).toEqual(['auth'])
+  })
 })
 
 describe('describeUnknownDashboardGroups', () => {
@@ -156,8 +184,8 @@ describe('the registered dashboard groups', () => {
   const projectRoot = join(import.meta.dir, '../../../../..')
   const fixture = join(import.meta.dir, 'fixtures/print-dashboard-guards.ts')
 
-  async function registered(): Promise<Array<{ route: string, middleware: string[] }>> {
-    const proc = Bun.spawn(['bun', fixture], { cwd: projectRoot, env: { ...process.env }, stdout: 'pipe', stderr: 'pipe' })
+  async function registered(envOverrides?: Record<string, string>): Promise<Array<{ route: string, middleware: string[] }>> {
+    const proc = Bun.spawn(['bun', fixture], { cwd: projectRoot, env: { ...process.env, ...envOverrides }, stdout: 'pipe', stderr: 'pipe' })
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
@@ -191,9 +219,26 @@ describe('the registered dashboard groups', () => {
       expect(row.middleware, row.route).toContain('auth')
   }, 60_000)
 
-  it('carries no role gate until an app asks for one', async () => {
+  it('carries no role gate until an app asks for one in local development', async () => {
     const rows = await registered()
 
     expect(rows.filter(row => row.middleware.some(name => name.startsWith('role:'))).map(row => row.route)).toEqual([])
+  }, 60_000)
+
+  it('defaults operational groups to role:admin outside local deployments while leaving /payments on auth', async () => {
+    const rows = await registered({ APP_ENV: 'development', APP_URL: 'https://shop.example.com' })
+    const commerce = rows.filter(row => row.route.includes(' /api/commerce/'))
+    const infra = rows.filter(row => row.route.includes(' /infrastructure/'))
+    const payments = rows.filter(row => row.route.includes(' /payments/'))
+
+    expect(commerce.length).toBeGreaterThan(0)
+    expect(infra.length).toBeGreaterThan(0)
+    expect(payments.length).toBeGreaterThan(0)
+
+    for (const row of [...commerce, ...infra])
+      expect(row.middleware, row.route).toEqual(['auth', 'role:admin'])
+
+    for (const row of payments)
+      expect(row.middleware, row.route).toEqual(['auth'])
   }, 60_000)
 })

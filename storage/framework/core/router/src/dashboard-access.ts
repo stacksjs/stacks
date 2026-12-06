@@ -125,24 +125,57 @@ export function resolveDashboardAccess(configured: unknown): DashboardAccess {
 export interface DashboardGroupMiddlewareOptions {
   /** Override environment detection (`APP_ENV` / `NODE_ENV`) for testing. */
   env?: string
-  /** Default roles enforced outside local/dev/test when `config/dashboard.ts` omits `access`. Default: `['admin']`. */
+  /** Override deployment URL (`APP_URL`) for testing. */
+  url?: string
+  /** Override deployment locality directly (matching `isLocalDeployment()`). */
+  isLocal?: boolean
+  /** Default roles enforced outside local deployments when `config/dashboard.ts` omits `access`. Default: `['admin']`. */
   defaultRoles?: readonly string[]
 }
 
-function isDeployedEnvironment(envOverride?: string): boolean {
-  const raw = (envOverride ?? process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
-  return raw === 'production' || raw === 'prod' || raw === 'staging' || raw === 'stage'
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return host === 'localhost'
+    || host.endsWith('.localhost')
+    || host === '127.0.0.1'
+    || host === '0.0.0.0'
+    || host === '::1'
+    || host === '[::1]'
+}
+
+function isDeployedEnvironment(options?: DashboardGroupMiddlewareOptions): boolean {
+  if (typeof options?.isLocal === 'boolean')
+    return !options.isLocal
+
+  const appEnv = (options?.env !== undefined ? options.env : process.env.APP_ENV ?? '').trim().toLowerCase()
+  const nodeEnv = (options?.env !== undefined ? '' : process.env.NODE_ENV ?? '').trim().toLowerCase()
+  const name = appEnv || nodeEnv
+  if (name === 'production' || name === 'prod' || name === 'staging' || name === 'stage')
+    return true
+
+  const url = (options?.url !== undefined ? options.url : process.env.APP_URL ?? '').trim()
+  if (url) {
+    try {
+      return !isLoopbackHost(new URL(url.includes('://') ? url : `https://${url}`).hostname)
+    }
+    catch {
+      // Unparseable URL: fall through to the environment name check.
+    }
+  }
+
+  return !(name === '' || name === 'local' || name === 'dev' || name === 'test' || name === 'testing')
 }
 
 /**
  * The middleware list for one group: its base, plus the role gate if the app
  * declared one.
  *
- * Outside local development (production / staging), an omitted `access` entry
- * defaults to requiring `role:admin` so dashboard routes fail closed rather
- * than exposing administrative APIs to every signed-in user. An explicit
- * `config.dashboard.access` entry always wins (and `'*'` explicitly allows any
- * authenticated user). Local dev/test preserves `['auth']` for convenience.
+ * Outside local deployments (production, staging, or a non-loopback `APP_URL`),
+ * an omitted `access` entry defaults to requiring `role:admin` so dashboard
+ * routes fail closed rather than exposing administrative APIs to every
+ * signed-in user. An explicit `config.dashboard.access` entry always wins (and
+ * `'*'` explicitly allows any authenticated user). Local dev/test preserves
+ * `['auth']` for convenience.
  *
  * One `role:a,b` entry rather than one per role, because that is Role.ts's
  * any-of form and matches what a list of roles means everywhere else in the
@@ -162,7 +195,7 @@ export function dashboardGroupMiddleware(
     return [...base, `role:${names.join(',')}`]
   }
 
-  if (isDeployedEnvironment(options?.env)) {
+  if (isDeployedEnvironment(options)) {
     const defaultRoles = options?.defaultRoles ?? ['admin']
     if (defaultRoles.length > 0)
       return [...base, `role:${defaultRoles.join(',')}`]
