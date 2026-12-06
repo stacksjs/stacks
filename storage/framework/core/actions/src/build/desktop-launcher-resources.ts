@@ -63,6 +63,42 @@ export async function stageLauncherViews(source: string, destination: string, ro
     for (const match of content.matchAll(/url\(\s*['"]?([^'"\s)]+)['"]?\s*\)/g))
       include(match[1]!, file)
   }
+
+  // Deduplicate per-page STX generated utility/icon CSS (`_stx/css.*.css`).
+  // Every route emits its own copy of shared layout/icon rules (~95% identical),
+  // so merging unique rules into a single `_stx/generated.css` shrinks the web
+  // payload and gives WKWebView a single cached stylesheet across navigations.
+  const generatedCssFiles = [...copied].filter(file => /^_stx\/css\.[^/]+\.css$/.test(file)).sort()
+  if (generatedCssFiles.length > 1) {
+    const seenRules = new Set<string>()
+    const mergedRules: string[] = []
+    for (const cssFile of generatedCssFiles) {
+      const cssPath = join(destination, cssFile)
+      const text = await Bun.file(cssPath).text()
+      for (const block of text.split(/\n{2,}/)) {
+        const trimmed = block.trim()
+        if (!trimmed || seenRules.has(trimmed)) continue
+        seenRules.add(trimmed)
+        mergedRules.push(trimmed)
+      }
+      rmSync(cssPath, { force: true })
+    }
+    const mergedFile = '_stx/generated.css'
+    await Bun.write(join(destination, mergedFile), `${mergedRules.join('\n\n')}\n`)
+    for (const htmlFile of copied) {
+      if (!htmlFile.endsWith('.html')) continue
+      const htmlPath = join(destination, htmlFile)
+      const html = await Bun.file(htmlPath).text()
+      let replaced = false
+      const updated = html.replace(/<link\b[^>]*\bhref=["']\/_stx\/css\.[^"']+\.css["'][^>]*>/g, (tag) => {
+        if (replaced) return ''
+        replaced = true
+        return tag.replace(/\/_stx\/css\.[^"']+\.css/, `/${mergedFile}`)
+      })
+      if (updated !== html)
+        await Bun.write(htmlPath, updated)
+    }
+  }
 }
 
 export async function stageLauncherResources(root: string, destination: string, config: DesktopLauncherConfig): Promise<void> {

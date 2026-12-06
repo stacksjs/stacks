@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { corePath, projectPath, storagePath } from '@stacksjs/path'
@@ -33,7 +33,21 @@ if (!appUrl && !ownsLauncher) {
 const url = appUrl
   ? new URL(/^https?:\/\//.test(appUrl) ? appUrl : `https://${appUrl}`)
   : null
-const craftBinary = resolveCraftExecutable()
+const resolvedCraft = resolveCraftExecutable()
+// Prefer the dedicated webview-only Craft binary (~2 MB vs ~15 MB full Craft)
+// when it sits beside `craft` and the caller did not pin an explicit CRAFT_BIN.
+// Launcher apps host a WKWebView window and never evaluate JS via Craft's
+// embedded JS runtime, so shipping the full binary wastes ~13 MB uncompressed.
+const craftBinary = (() => {
+  if (process.env.CRAFT_BIN) return resolvedCraft
+  const siblingName = process.platform === 'win32' ? 'craft-webview.exe' : 'craft-webview'
+  if (basename(resolvedCraft).toLowerCase() !== siblingName) {
+    const webviewSibling = join(dirname(resolvedCraft), siblingName)
+    if (existsSync(webviewSibling) && !isCraftActivationScript(webviewSibling))
+      return webviewSibling
+  }
+  return resolvedCraft
+})()
 
 // The runtime is copied verbatim into the bundle, so it has to be the native
 // executable. A dev wrapper script points at a path outside the bundle and
