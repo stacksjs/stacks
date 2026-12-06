@@ -15,17 +15,25 @@
  * `security.api` in `config/security.ts` (stacksjs/stacks#2375), which this
  * script caught within minutes of the field landing.
  *
- * A red run here is not a false alarm on main when the vendored version IS
- * published: then it says `buddy new` produces a broken app right now.
+ * This script scaffolds from THIS commit (`--ref <HEAD>`), not from the tag a
+ * user's `buddy new` picks (`templateRef()` scaffolds from `v<latest>`, so a
+ * user's template and framework agree by construction). Pairing this commit's
+ * template with the published framework is therefore only the user's app when
+ * this commit IS the published release - the commit `v<vendored>` tags. Then
+ * the app is typechecked against the published packages, and a red run says
+ * `buddy new` produces a broken app right now.
  *
- * In the publish window (the vendored version is not on npm yet) the pinned
- * framework is by definition the PREVIOUS release, so the app can never agree
- * with a template that uses something this release adds, and the release that
- * would publish it waits on this job being green: the check could only ever
- * fail. Then the app is typechecked against THIS commit's core packages
- * (built and linked into the app's node_modules, the way the attached-site
- * deploy links the framework it is about to publish), which still catches the
- * template disagreeing with the framework it ships with.
+ * Every other commit is ahead of the published framework: in the publish
+ * window (the vendored version is not on npm yet) the pinned framework is by
+ * definition the PREVIOUS release, and on any commit after a release the
+ * template can use something the next release adds (`CACHE_DRIVER` in
+ * `config/cache.ts`, typed in `@stacksjs/env` minutes after v0.75.797). Either
+ * way the app can never agree with that template, and the release that would
+ * publish it waits on this job being green: the check could only ever fail.
+ * Then the app is typechecked against THIS commit's core packages (built and
+ * linked into the app's node_modules, the way the attached-site deploy links
+ * the framework it is about to publish), which still catches the template
+ * disagreeing with the framework it ships with.
  *
  * Deliberately runs `tsc` directly rather than `./buddy typecheck`: the action
  * wraps it in a subprocess whose failure surfaces as a stack through the CLI's
@@ -116,9 +124,15 @@ async function main(): Promise<void> {
 
   const packument = await fetch('https://registry.npmjs.org/stacks').then(r => r.ok ? r.json() : null).catch(() => null)
   const publishWindow = Boolean(packument && vendored && !(vendored in (packument.versions ?? {})))
+  // The template came from this commit, so the published framework is only the
+  // one it was written against when this commit is the release it was cut from.
+  const releaseCommit = publishWindow ? null : taggedCommit(repoRoot, `v${vendored}`)
+  const aheadOfRelease = !publishWindow && releaseCommit !== sourceRef
 
-  if (publishWindow) {
-    console.log(`stacks@${vendored} is not on npm yet: typechecking against this commit's built core packages.`)
+  if (publishWindow || aheadOfRelease) {
+    console.log(publishWindow
+      ? `stacks@${vendored} is not on npm yet: typechecking against this commit's built core packages.`
+      : `This commit is not v${vendored}${releaseCommit ? ` (${releaseCommit.slice(0, 10)})` : ''}, so its template is ahead of the published framework: typechecking against this commit's built core packages.`)
     // Config types import declarations from other framework packages. Linking
     // only @stacksjs/types still parses the previous release's queue/database
     // declarations, so an already-fixed declaration could block its own release.
@@ -167,7 +181,9 @@ async function main(): Promise<void> {
   if (code === 0) {
     console.log(publishWindow
       ? '✓ the scaffolded app typechecks against this commit\'s built core packages (the release is not published yet)'
-      : '✓ the scaffolded app typechecks against the framework version it pinned')
+      : aheadOfRelease
+        ? '✓ the scaffolded app typechecks against this commit\'s built core packages (this commit is ahead of the published release)'
+        : '✓ the scaffolded app typechecks against the framework version it pinned')
     return
   }
 
@@ -207,9 +223,9 @@ async function main(): Promise<void> {
    * finishes, and this file argues above that relaxing it would be wrong. But
    * red should say which of the two failures it is.
    */
-  if (publishWindow) {
+  if (publishWindow || aheadOfRelease) {
     console.error(
-      `\nstacks@${vendored} is not on npm yet, so this app was typechecked against the types built from this commit, `
+      `\n${publishWindow ? `stacks@${vendored} is not on npm yet` : `This commit is ahead of the published v${vendored}`}, so this app was typechecked against the types built from this commit, `
       + `and the errors above are real disagreements between the template and the framework it ships with.\n`,
     )
   }
@@ -221,7 +237,7 @@ async function main(): Promise<void> {
       + `Check its output at the top of this log first.\n`,
     )
   }
-  else if (looksLikeResolution) {
+  else if (looksLikeResolution && !aheadOfRelease) {
     console.error(
       `\nEach error names a file the template wrote. If this checkout's framework (${vendored}) is ahead `
       + `of the published one, publishing is the fix — until then \`buddy new\` produces this app.\n`,
@@ -235,6 +251,25 @@ async function main(): Promise<void> {
   }
 
   process.exit(1)
+}
+
+/**
+ * The commit a release tag names on origin, or `null` when it cannot be read.
+ *
+ * Asked of the remote rather than the checkout: CI clones one commit and no
+ * tags. `null` reads as "not this commit", which typechecks against this
+ * commit's own packages - the template is this commit's either way.
+ */
+function taggedCommit(repoRoot: string, tag: string): string | null {
+  const lsRemote = Bun.spawnSync(['git', 'ls-remote', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`], { cwd: repoRoot, stdout: 'pipe', stderr: 'pipe' })
+  if (lsRemote.exitCode !== 0)
+    return null
+  const refs = new Map(lsRemote.stdout.toString().trim().split('\n').filter(Boolean).map((line) => {
+    const [sha, ref] = line.split('\t')
+    return [ref, sha] as const
+  }))
+  // An annotated tag's own sha names the tag object; `^{}` is the commit.
+  return refs.get(`refs/tags/${tag}^{}`) ?? refs.get(`refs/tags/${tag}`) ?? null
 }
 
 if (import.meta.main)
