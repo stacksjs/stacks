@@ -35,8 +35,8 @@ compiler-delivered client surface.
 `useDark`, `useDebounce`, `useDebouncedValue`, `useEventListener`, `useFetch`,
 `useFocus`, `useHead`, `useInterval`, `useLocalStorage`, `useMutation`,
 `useQuery`, `useRef`, `useRoute`, `useSearchParams`, `useSeoMeta`,
-`useSessionStorage`, `useStore`, `useThrottle`, `useTimeout`, `useToggle`,
-`useWebSocket`.
+`useSessionStorage`, `useStore`, `useThrottle`, `useTimeout`, `useToast`,
+`useToggle`, `useWebSocket`.
 
 <!-- auto-imported:end -->
 

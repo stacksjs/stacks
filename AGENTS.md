@@ -252,7 +252,7 @@ delivery. Inspect the installed stx runtime, compiler and demand registry;
   `useEventListener`, `useFetch`, `useFocus`, `useHead`, `useInterval`,
   `useLocalStorage`, `useMutation`, `useQuery`, `useRef`, `useRoute`,
   `useSearchParams`, `useSeoMeta`, `useSessionStorage`, `useStore`,
-  `useThrottle`, `useTimeout`, `useToggle`, `useWebSocket`.
+  `useThrottle`, `useTimeout`, `useToast`, `useToggle`, `useWebSocket`.
 - Signals and lifecycle: `state`, `derived`, `effect`, `batch`, `memo`, `nextTick`,
   `onMount`, `onDestroy`, `provide`, `defineStore`, `stx`.
 - Shared asynchronous work: `sharedRequest`.
