@@ -90,10 +90,23 @@ if (existsSync(join(desktopSource, 'package.json')) && existsSync(join(desktopSo
 // without waiting on a framework release.
 const minify = process.env.DESKTOP_MINIFY !== 'false'
 const launcherEntry = resolveDesktopLauncher(projectPath())
-await runBuildStep(
-  ['bun', ...desktopLauncherCompileArgs({ entry: launcherEntry, outfile: join(outputDir, launcherName), minify, runtimeExecutable: process.env.DESKTOP_BUN_EXECUTABLE })],
-  { cwd: projectPath(), describe: 'Compiling the desktop launcher' },
-)
+const launcherOutfile = join(outputDir, launcherName)
+if (process.env.DESKTOP_RUNTIME === 'zig-js') {
+  const { compileWithZigJsRuntime } = await import('./zig-js-compile')
+  const built = await compileWithZigJsRuntime({
+    entry: launcherEntry,
+    outfile: launcherOutfile,
+    cwd: projectPath(),
+    minify,
+  })
+  log.info(`Compiled desktop launcher with slim zig-js-runtime (${(built.executableBytes / 1024 / 1024).toFixed(2)} MB vs ~86 MB Bun)`)
+}
+else {
+  await runBuildStep(
+    ['bun', ...desktopLauncherCompileArgs({ entry: launcherEntry, outfile: launcherOutfile, minify, runtimeExecutable: process.env.DESKTOP_BUN_EXECUTABLE })],
+    { cwd: projectPath(), describe: 'Compiling the desktop launcher' },
+  )
+}
 
 copyFileSync(craftBinary, join(outputDir, runtimeName))
 if (process.platform !== 'win32') {
