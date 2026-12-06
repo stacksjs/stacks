@@ -144,14 +144,25 @@ function isMissingTableOrColumnError(err: unknown): boolean {
     || (msg.includes('column') && msg.includes('does not exist'))
 }
 
+/** Text for a CDATA section: a `]]>` inside it is split across two sections. */
+function cdata(value: string): string {
+  return `<![CDATA[${value.replace(/\]\]>/g, ']]]]><![CDATA[>')}]]>`
+}
+
 /**
  * Generate a standards-compliant RSS 2.0 XML document with RFC 822 dates,
  * `<atom:link rel="self">` support, and proper XML escaping.
+ *
+ * An item's `content` is its full body as HTML, sent as `<content:encoded>`
+ * beside the `description` summary, so a reader shows the whole entry.
  */
 export function generateRssFeed(options: RssFeedOptions): string {
+  const hasContent = options.items.some(item => Boolean(item.content))
   const lines: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+    hasContent
+      ? '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">'
+      : '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
     '  <channel>',
     `    <title>${escapeXml(options.title)}</title>`,
     `    <link>${escapeXml(options.link)}</link>`,
@@ -179,6 +190,9 @@ export function generateRssFeed(options: RssFeedOptions): string {
     lines.push(`      <title>${escapeXml(item.title)}</title>`)
     lines.push(`      <link>${escapeXml(item.link)}</link>`)
     lines.push(`      <description>${escapeXml(item.description ?? item.content ?? '')}</description>`)
+
+    if (item.content)
+      lines.push(`      <content:encoded>${cdata(item.content)}</content:encoded>`)
 
     const guid = item.guid ?? item.link
     const isPermaLink = item.isPermaLink ?? (guid === item.link && /^https?:\/\//i.test(guid))

@@ -654,6 +654,24 @@ describe('CMS RSS 2.0, Atom 1.0 & XML Sitemap generators (feeds.ts)', () => {
     expect(rss).toContain(`<pubDate>${pubDate.toUTCString()}</pubDate>`)
     expect(rss).toContain('<category>Releases</category>')
     expect(rss).toContain('<enclosure url="https://example.com/audio.mp3" length="12345" type="audio/mpeg" />')
+    // No item has a body: no content namespace, no content:encoded.
+    expect(rss).not.toContain('content:encoded')
+
+    const full = generateRssFeed({
+      title: 'Stacks',
+      link: 'https://example.com',
+      description: 'Updates',
+      items: [{
+        title: 'Release 1.0',
+        link: 'https://example.com/posts/release-1',
+        description: 'Summary',
+        content: '<p>Hello</p><pre>a]]>b</pre>',
+      }],
+    })
+    expect(full).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">')
+    expect(full).toContain('<description>Summary</description>')
+    // The body whole, with a `]]>` in it split so the CDATA section does not end early.
+    expect(full).toContain('<content:encoded><![CDATA[<p>Hello</p><pre>a]]]]><![CDATA[>b</pre>]]></content:encoded>')
 
     const atom = generateAtomFeed({
       title: 'Stacks & News',
