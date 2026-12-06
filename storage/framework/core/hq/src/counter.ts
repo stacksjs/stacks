@@ -530,6 +530,22 @@ export function createCounter(options: CounterOptions): UsageCounter {
         return admitShared(owner, meter, limit, policy)
     }
 
+    // A lease is cut at the ceiling in force when it was taken. The limit can
+    // fall since (a plan downgrade, a temporary quota increase ending): units
+    // past the new ceiling go back to the shared total instead of being
+    // spent, or a process would keep admitting up to the old limit.
+    if (lease && lease.remaining > 0 && ceiling !== null && lease.total > ceiling) {
+      const over = Math.min(lease.remaining, lease.total - ceiling)
+      lease.remaining -= over
+      lease.total -= over
+      try {
+        await shared.incrBy(sharedKey(key), -over, sharedTtl())
+      }
+      catch (error) {
+        onError(error, key)
+      }
+    }
+
     if (!lease || lease.remaining === 0) {
       const used = Math.max(lease?.total ?? 0, local(keyId) ?? 0)
       const evaluation = evaluate(used + 1, limit, resolved)

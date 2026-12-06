@@ -202,6 +202,25 @@ describe('release', () => {
     expect((await b.admitShared('acct', 'requests', 1, 'hard-request')).accept).toBe(true)
   })
 
+  test('a limit that falls below a held lease stops admitting at the new limit, and hands the excess back', async () => {
+    // A plan downgrade, or a temporary quota increase ending: the lease was
+    // cut at the old ceiling, and spending it would pass the new one.
+    const durable = createMemoryCounterStore()
+    const sharedStore = createMemoryAdmissionStore()
+    const counter = createCounter({ store: durable, flushMs: 0, sharedStore, leaseSize: 10 })
+    for (let i = 0; i < 4; i++)
+      expect((await counter.admitShared('acct', 'requests', 8, 'hard-request')).accept).toBe(true)
+    const refused = await counter.admitShared('acct', 'requests', 3, 'hard-request')
+    expect(refused).toMatchObject({ accept: false, used: 4 })
+    // The four spent stay counted; the four leased but unspent went back.
+    expect(sharedStore.value('hq:admit:' + dayPeriod().slice(0, 7) + ':acct:requests')).toBe(4)
+    // Raised again, it admits up to the new limit and no further.
+    const again = []
+    for (let i = 0; i < 4; i++)
+      again.push((await counter.admitShared('acct', 'requests', 6, 'hard-request')).accept)
+    expect(again).toEqual([true, true, false, false])
+  })
+
   test('a unit admitted without the shared store is never given back to it', async () => {
     const durable = createMemoryCounterStore()
     const sharedStore = createMemoryAdmissionStore()
