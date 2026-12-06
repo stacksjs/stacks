@@ -13,7 +13,7 @@ import {
   socialHandoffFailureRedirect,
   socialProvider,
 } from '@stacksjs/socials'
-import { safeSocialReturnPath, socialFlowCookieOptions, socialFlowPurpose } from './social-flow'
+import { configuredSocialReturnSchemes, safeHandoffChallenge, safeSocialReturnPath, socialFlowCookieOptions, socialFlowPurpose } from './social-flow'
 
 /**
  * `GET|POST /auth/{provider}/callback` — complete a social sign-in
@@ -109,13 +109,18 @@ export default new Action({
 
       const linkUserId = typeof flow.data?.linkUserId === 'number' ? flow.data.linkUserId : undefined
       if (linkUserId !== undefined)
-        return await withClearedFlow(await linkFromSettings(request, provider, identity, linkUserId, safeSocialReturnPath(flow.data?.redirectTo) ?? '/'))
+        return await withClearedFlow(await linkFromSettings(request, provider, identity, linkUserId, safeSocialReturnPath(flow.data?.redirectTo, { allowedSchemes: [] }) ?? '/'))
 
       const { userId } = await resolveSocialSignIn(provider, identity)
 
-      const handoff = await createSessionHandoff(userId, { bindTo: 'cookie' })
-      const redirectTo = safeSocialReturnPath(flow.data?.redirectTo) ?? '/'
-      const redirect = socialHandoffCodeRedirect(handoff.code, { redirectTo })
+      const handoffChallenge = safeHandoffChallenge(flow.data?.handoffChallenge)
+      const handoff = await createSessionHandoff(
+        userId,
+        handoffChallenge ? { bindTo: { challenge: handoffChallenge } } : { bindTo: 'cookie' },
+      )
+      const allowedSchemes = configuredSocialReturnSchemes()
+      const redirectTo = safeSocialReturnPath(flow.data?.redirectTo, { allowedSchemes }) ?? '/'
+      const redirect = socialHandoffCodeRedirect(handoff.code, { redirectTo, allowedSchemes })
       if (handoff.cookie)
         redirect.headers.append('Set-Cookie', handoff.cookie)
       return await withClearedFlow(redirect)

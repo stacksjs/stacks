@@ -26,6 +26,8 @@ let linkRefusal: SocialAccountError | null = null
 const linked: unknown[] = []
 const signedIn: unknown[] = []
 const logged: string[] = []
+const handoffCalls: unknown[] = []
+const codeRedirectCalls: unknown[] = []
 
 const driver = {
   withState: () => driver,
@@ -46,7 +48,10 @@ mock.module('@stacksjs/socials', () => ({
   readOAuthFlowCookie: () => 'secret',
   clearOAuthFlowCookie: async () => 'flow=; Max-Age=0',
   socialHandoffFailureRedirect: (reason: string) => new Response(null, { status: 303, headers: { location: `/login?social_error=${encodeURIComponent(reason)}` } }),
-  socialHandoffCodeRedirect: () => new Response(null, { status: 303, headers: { location: '/#code' } }),
+  socialHandoffCodeRedirect: (code: string, options?: Record<string, unknown>) => {
+    codeRedirectCalls.push({ code, options })
+    return new Response(null, { status: 303, headers: { location: `${options?.redirectTo ?? '/'}#code` } })
+  },
 }))
 mock.module('@stacksjs/auth', () => ({
   ...realAuth,
@@ -58,12 +63,16 @@ mock.module('@stacksjs/auth', () => ({
     linked.push(args)
   },
   resolveSocialSignIn: async (...args: unknown[]) => { signedIn.push(args); return { userId: 99 } },
-  createSessionHandoff: async () => ({ code: 'c' }),
+  createSessionHandoff: async (...args: unknown[]) => {
+    handoffCalls.push(args)
+    return { code: 'c', cookie: null }
+  },
 }))
 mock.module('@stacksjs/orm', () => ({ ...realOrm, logActivity: async (entry: { type: string }) => { logged.push(entry.type) } }))
 
 const redirectAction = (await import('./SocialRedirectAction')).default as unknown as { handle: (r: unknown) => Promise<Response> }
 const callbackAction = (await import('./SocialCallbackAction')).default as unknown as { handle: (r: unknown) => Promise<Response> }
+const { configuredSocialReturnSchemes, safeHandoffChallenge, safeSocialReturnPath } = await import('./social-flow')
 
 const request = (query: Record<string, string>, headers: Record<string, string> = {}) => ({
   method: 'GET',
@@ -80,6 +89,8 @@ beforeEach(() => {
   linked.length = 0
   signedIn.length = 0
   logged.length = 0
+  handoffCalls.length = 0
+  codeRedirectCalls.length = 0
 })
 
 describe('starting a connect', () => {
@@ -138,5 +149,54 @@ describe('finishing a connect', () => {
     expect(response.headers.get('location')).toBe('/#code')
     expect(signedIn).toHaveLength(1)
     expect(linked).toEqual([])
+    expect(handoffCalls).toEqual([[99, { bindTo: 'cookie' }]])
+  })
+})
+
+describe('native custom-scheme return path and PKCE handoff_challenge', () => {
+  const validChallenge = '0123456789abcdef'.repeat(4)
+
+  it('collects configured schemes from mobile, desktop, and auth config while blocking dangerous schemes', () => {
+    const schemes = configuredSocialReturnSchemes({
+      auth: { socials: { allowedReturnSchemes: ['myapp', 'javascript', 'https'] } },
+      mobile: {
+        ios: { scheme: 'tipami-ios', urlSchemes: ['tipami'] },
+        android: { scheme: 'tipami-android', urlSchemes: ['tipami', 'data'] },
+      },
+      desktop: { macos: { urlSchemes: ['tipami-mac'] } },
+    })
+
+    expect(schemes).toEqual(['myapp', 'tipami-ios', 'tipami', 'tipami-android', 'tipami-mac'])
+  })
+
+  it('accepts configured custom schemes and rejects unconfigured or unsafe schemes in safeSocialReturnPath', () => {
+    expect(safeSocialReturnPath('tipami://auth/callback', { allowedSchemes: ['tipami'] })).toBe('tipami://auth/callback')
+    expect(safeSocialReturnPath('tipami://auth/callback', { allowedSchemes: [] })).toBeNull()
+    expect(safeSocialReturnPath('https://evil.example/cb', { allowedSchemes: ['https'] })).toBeNull()
+    expect(safeSocialReturnPath('javascript:alert(1)', { allowedSchemes: ['javascript'] })).toBeNull()
+    expect(safeSocialReturnPath('tipami://user:pass@auth/cb', { allowedSchemes: ['tipami'] })).toBeNull()
+  })
+
+  it('validates handoff_challenge as 64 lowercase hex characters', () => {
+    expect(safeHandoffChallenge(validChallenge)).toBe(validChallenge)
+    expect(safeHandoffChallenge('not-hex')).toBeNull()
+    expect(safeHandoffChallenge('A'.repeat(64))).toBeNull()
+  })
+
+  it('stores handoff_challenge in OAuth state and rejects malformed challenges on redirect', async () => {
+    const ok = await redirectAction.handle(request({ handoff_challenge: validChallenge }))
+    expect(ok.status).toBe(302)
+    expect(issued).toEqual({ handoffChallenge: validChallenge })
+
+    issued = undefined
+    const bad = await redirectAction.handle(request({ handoff_challenge: 'too-short' }))
+    expect(bad.status).toBe(400)
+    expect(issued).toBeUndefined()
+  })
+
+  it('mints a challenge-bound session handoff when handoffChallenge is present in flow state', async () => {
+    flowData = { handoffChallenge: validChallenge }
+    await callbackAction.handle(request({ state: 's', code: 'code' }))
+    expect(handoffCalls).toEqual([[99, { bindTo: { challenge: validChallenge } }]])
   })
 })

@@ -611,6 +611,11 @@ export interface AuthOptions {
      * @default 'link'
      */
     matching?: 'link' | 'create' | 'refuse'
+    /**
+     * Custom URI schemes a native app may pass as `?redirect_to=myapp://...`
+     * during social sign-in (beyond `config.mobile.{ios,android}.urlSchemes`).
+     */
+    allowedReturnSchemes?: string[]
   }
 
   /**

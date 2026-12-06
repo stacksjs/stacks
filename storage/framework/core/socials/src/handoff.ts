@@ -22,23 +22,33 @@ export interface SocialHandoffOptions {
   /**
    * Hosts an absolute `redirectTo` may point at, beyond the current one.
    *
-   * A redirect target that reaches this function from user input — the `state`
-   * blob, a `?next=` parameter — is an open redirect, and this one carries a
+   * A redirect target that reaches this function from user input - the `state`
+   * blob, a `?next=` parameter - is an open redirect, and this one carries a
    * token pack in its fragment. An absolute URL is therefore rejected unless
    * its host is named here.
    */
   allowedHosts?: string[]
+  /**
+   * Custom URI schemes a native app may receive a handoff redirect on
+   * (for example `['myapp']` for `myapp://auth/callback`).
+   */
+  allowedSchemes?: string[]
 }
 
+const BLOCKED_HANDOFF_SCHEMES = new Set(['http', 'https', 'javascript', 'data', 'vbscript', 'file', 'blob', 'about'])
+
 /**
- * Whether `redirectTo` is safe to send a token pack to.
+ * Whether `redirectTo` is safe to send a token pack or handoff code to.
  *
- * Relative paths are fine. Absolute URLs must match an allowed host. Anything
- * that fails to parse, or uses a scheme other than http(s), is refused —
- * `javascript:` and `data:` targets are how a redirect becomes script
- * execution.
+ * Relative paths are fine. Absolute http(s) URLs must match an allowed host.
+ * Custom URI schemes must be explicitly listed in `allowedSchemes` and can
+ * never be dangerous schemes such as `javascript:` or `data:`.
  */
-export function isSafeHandoffTarget(redirectTo: string, allowedHosts: string[] = []): boolean {
+export function isSafeHandoffTarget(
+  redirectTo: string,
+  allowedHosts: string[] = [],
+  allowedSchemes: string[] = [],
+): boolean {
   if (!redirectTo)
     return false
 
@@ -50,7 +60,7 @@ export function isSafeHandoffTarget(redirectTo: string, allowedHosts: string[] =
     return false
 
   // A protocol-relative `//evil.example` is an absolute URL wearing a relative
-  // costume — the single most missed case in redirect validation.
+  // costume - the single most missed case in redirect validation.
   if (redirectTo.startsWith('//'))
     return false
 
@@ -65,12 +75,17 @@ export function isSafeHandoffTarget(redirectTo: string, allowedHosts: string[] =
 
   try {
     const url = new URL(redirectTo)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:')
-      return false
     if (url.username || url.password)
       return false
 
-    return allowedHosts.some(host => host.toLowerCase() === url.host)
+    if (url.protocol === 'http:' || url.protocol === 'https:')
+      return allowedHosts.some(host => host.toLowerCase() === url.host)
+
+    const scheme = url.protocol.replace(/:$/, '').toLowerCase()
+    if (!/^[a-z][a-z0-9+.-]*$/.test(scheme) || BLOCKED_HANDOFF_SCHEMES.has(scheme))
+      return false
+
+    return allowedSchemes.some(allowed => allowed.trim().replace(/:$/, '').toLowerCase() === scheme)
   }
   catch {
     return false
@@ -103,7 +118,7 @@ export function socialHandoffRedirect(
 ): Response {
   const redirectTo = options.redirectTo ?? '/'
 
-  if (!isSafeHandoffTarget(redirectTo, options.allowedHosts ?? [])) {
+  if (!isSafeHandoffTarget(redirectTo, options.allowedHosts ?? [], options.allowedSchemes ?? [])) {
     throw new Error(
       `[socials] refusing to hand a session to ${redirectTo}: `
       + 'relative paths are always allowed; an absolute URL needs its host in allowedHosts.',
@@ -137,7 +152,7 @@ export function socialHandoffCodeRedirect(
 ): Response {
   const redirectTo = options.redirectTo ?? '/'
 
-  if (!isSafeHandoffTarget(redirectTo, options.allowedHosts ?? [])) {
+  if (!isSafeHandoffTarget(redirectTo, options.allowedHosts ?? [], options.allowedSchemes ?? [])) {
     throw new Error(
       `[socials] refusing to hand a session to ${redirectTo}: `
       + 'relative paths are always allowed; an absolute URL needs its host in allowedHosts.',
@@ -171,7 +186,7 @@ export function socialHandoffFailureRedirect(
 ): Response {
   const redirectTo = options.redirectTo ?? '/login'
 
-  if (!isSafeHandoffTarget(redirectTo, options.allowedHosts ?? []))
+  if (!isSafeHandoffTarget(redirectTo, options.allowedHosts ?? [], options.allowedSchemes ?? []))
     throw new Error(`[socials] refusing to redirect to ${redirectTo}`)
 
   const hashIndex = redirectTo.indexOf('#')

@@ -26,7 +26,7 @@ import {
   readSessionHandoff,
   stripSessionHandoff,
 } from '../../composables/src/session-handoff'
-import { isSafeHandoffTarget, socialHandoffFailureRedirect, socialHandoffRedirect } from '../src/handoff'
+import { isSafeHandoffTarget, socialHandoffCodeRedirect, socialHandoffFailureRedirect, socialHandoffRedirect } from '../src/handoff'
 
 const PACK = {
   token: 'access-abc',
@@ -217,6 +217,27 @@ describe('the failure path is shipped too (#2236)', () => {
 
   it('carries no token pack', () => {
     expect(socialHandoffFailureRedirect('nope').headers.get('Location')).not.toContain('stx_auth')
+  })
+})
+
+describe('native custom-scheme handoff redirects', () => {
+  const code = 'a'.repeat(64)
+
+  it('allows explicitly configured custom URI schemes', () => {
+    expect(isSafeHandoffTarget('tipami://auth/callback', [], ['tipami'])).toBeTrue()
+    expect(isSafeHandoffTarget('tipami://auth/callback', [], ['other'])).toBeFalse()
+    expect(isSafeHandoffTarget('javascript:alert(1)', [], ['javascript'])).toBeFalse()
+    expect(isSafeHandoffTarget('data:text/html,hi', [], ['data'])).toBeFalse()
+    expect(isSafeHandoffTarget('tipami://user:pass@auth/callback', [], ['tipami'])).toBeFalse()
+  })
+
+  it('redirects with the handoff code in the fragment for an allowed custom scheme', () => {
+    const res = socialHandoffCodeRedirect(code, {
+      redirectTo: 'tipami://auth/callback',
+      allowedSchemes: ['tipami'],
+    })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('Location')).toBe(`tipami://auth/callback#stx_handoff=${code}`)
   })
 })
 

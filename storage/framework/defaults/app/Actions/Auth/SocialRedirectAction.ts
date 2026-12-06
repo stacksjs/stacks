@@ -4,7 +4,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { optionalRequestUser } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { isSocialProviderConfigured, issueOAuthFlow, SOCIAL_PROVIDERS, socialProvider } from '@stacksjs/socials'
-import { safeSocialReturnPath, SOCIAL_FLOW_TTL_MS, socialFlowCookieOptions, socialFlowPurpose } from './social-flow'
+import { safeHandoffChallenge, safeSocialReturnPath, SOCIAL_FLOW_TTL_MS, socialFlowCookieOptions, socialFlowPurpose } from './social-flow'
 
 /**
  * `GET /auth/{provider}` — send the browser to the provider's consent page
@@ -47,6 +47,10 @@ export default new Action({
     const descriptor = SOCIAL_PROVIDERS[provider as keyof typeof SOCIAL_PROVIDERS]
     const verifier = descriptor.pkce ? Buffer.from(randomBytes(32)).toString('base64url') : undefined
     const redirectTo = safeSocialReturnPath(request.get('redirect_to'))
+    const rawHandoffChallenge = request.get('handoff_challenge')
+    const handoffChallenge = safeHandoffChallenge(rawHandoffChallenge)
+    if (rawHandoffChallenge !== undefined && rawHandoffChallenge !== null && rawHandoffChallenge !== '' && !handoffChallenge)
+      return response.badRequest('Invalid handoff_challenge: expected 64 lowercase hex characters (SHA-256).')
     let linkUserId: number | undefined
     if (request.get('intent') === 'link') {
       // Started from this app's settings page, never from another site: a
@@ -67,6 +71,7 @@ export default new Action({
         ...(redirectTo && { redirectTo }),
         ...(verifier && { verifier }),
         ...(linkUserId !== undefined && { linkUserId }),
+        ...(handoffChallenge && { handoffChallenge }),
       },
       cookie: socialFlowCookieOptions(descriptor.postCallback),
     })
