@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **449 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **450 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -53,6 +53,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `inspire` | 1 |
 | `integrations` | 1 |
 | `key` | 1 |
+| `lang` | 1 |
 | `libs` | 2 |
 | `license` | 1 |
 | `link` | 1 |
@@ -3830,6 +3831,24 @@ Generate and set the application key
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `lang:check`
+
+Audit translation files for missing keys, extra keys, empty strings, and placeholder mismatches
+
+- Usage: `$ buddy lang:check`
+- Namespace: `lang`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--strict` | Exit with a non-zero status code when any translation parity issue is found | boolean, optional | `false` |
+| `--base` | Base locale to compare other locales against (default: en) | value, required | `"en"` |
+| `--dir` | Directory containing translation files (default: locales/) | value, required | - |
+| `--json` | Emit the audit report as JSON | boolean, optional | `false` |
+| `-q`, `--quiet` | Suppress non-essential output | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
 ### `launch`

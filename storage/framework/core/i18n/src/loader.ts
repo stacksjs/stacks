@@ -4,7 +4,7 @@
  * Load translations from JSON, YAML, or TypeScript/JavaScript files.
  */
 
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { log } from '@stacksjs/logging'
@@ -41,6 +41,12 @@ export interface LoaderOptions {
    * code execution from untrusted locale filenames.
    */
   allowCodeExecution?: boolean
+
+  /**
+   * Whether to register loaded translations with the global translator.
+   * @default true
+   */
+  register?: boolean
 }
 
 export interface LoadFileOptions {
@@ -108,9 +114,153 @@ export async function loadFromDirectory(options: LoaderOptions): Promise<Transla
   await loadDirectory(directory, translations, extensions, recursive, namespaceSeparator, '')
 
   // Also register with global i18n
-  loadTranslations(translations)
+  if (options.register !== false)
+    loadTranslations(translations)
 
   return translations
+}
+
+/**
+ * Synchronously load JSON/YAML translations from a directory.
+ *
+ * Useful for build steps, CLI audits (`buddy lang:check`), and synchronous boot
+ * paths where top-level await is unavailable. `.ts`/`.js` modules require the
+ * async `loadFromDirectory()` loader.
+ */
+export function loadFromDirectorySync(options: LoaderOptions): Translations {
+  const {
+    directory,
+    extensions = ['.json', '.yaml', '.yml'],
+    recursive = false,
+    namespaceSeparator = '.',
+  } = options
+
+  const translations: Translations = {}
+
+  if (!existsSync(directory)) {
+    log.warn(`[i18n] Translation directory not found: ${directory}`)
+    return translations
+  }
+
+  loadDirectorySync(directory, translations, extensions, recursive, namespaceSeparator, '')
+
+  if (options.register !== false)
+    loadTranslations(translations)
+
+  return translations
+}
+
+function loadDirectorySync(
+  dir: string,
+  translations: Translations,
+  extensions: string[],
+  recursive: boolean,
+  namespaceSeparator: string,
+  namespace: string,
+): void {
+  const entries = readdirSync(dir, { withFileTypes: true })
+
+  for (const entry of entries) {
+    const fullPath = join(dir, entry.name)
+
+    if (entry.isDirectory()) {
+      const locale = entry.name
+      if (isLocaleCode(locale)) {
+        loadLocaleDirectorySync(fullPath, locale, translations, extensions)
+      }
+      else if (recursive) {
+        const newNamespace = namespace
+          ? `${namespace}${namespaceSeparator}${entry.name}`
+          : entry.name
+        loadDirectorySync(fullPath, translations, extensions, recursive, namespaceSeparator, newNamespace)
+      }
+    }
+    else if (entry.isFile()) {
+      const ext = extname(entry.name)
+      if (extensions.includes(ext)) {
+        const locale = basename(entry.name, ext)
+        if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
+          continue
+        if (!Object.hasOwn(translations, locale))
+          translations[locale] = {}
+
+        const messages = loadFileSync(fullPath)
+        if (namespace)
+          setNested(translations[locale]!, namespace, messages, namespaceSeparator)
+        else
+          translations[locale] = deepMerge(translations[locale]!, messages)
+      }
+    }
+  }
+}
+
+function loadLocaleDirectorySync(
+  dir: string,
+  locale: string,
+  translations: Translations,
+  extensions: string[],
+): void {
+  if (!locale || FORBIDDEN_NESTED_KEYS.has(locale))
+    return
+  if (!Object.hasOwn(translations, locale))
+    translations[locale] = {}
+
+  const entries = readdirSync(dir, { withFileTypes: true })
+  for (const entry of entries) {
+    if (!entry.isFile()) continue
+    const ext = extname(entry.name)
+    if (!extensions.includes(ext)) continue
+
+    const fullPath = join(dir, entry.name)
+    const namespace = basename(entry.name, ext)
+    if (!namespace || FORBIDDEN_NESTED_KEYS.has(namespace))
+      continue
+
+    const messages = loadFileSync(fullPath)
+    if (namespace === locale)
+      translations[locale] = deepMerge(translations[locale]!, messages)
+    else
+      translations[locale]![namespace] = messages
+  }
+}
+
+/**
+ * Synchronously load a single JSON or YAML translation file.
+ */
+export function loadFileSync(filePath: string, options: LoadFileOptions = {}): TranslationMessages {
+  if (!filePath || filePath.includes('\0'))
+    throw new Error('[i18n] Invalid translation file path')
+
+  const resolvedPath = options.rootDir
+    ? (() => {
+        const root = resolve(options.rootDir)
+        const target = resolve(root, filePath)
+        const rel = relative(root, target)
+        if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel))
+          throw new Error(`[i18n] Path traversal rejected: "${filePath}" escapes "${root}"`)
+        return target
+      })()
+    : filePath
+
+  const ext = extname(resolvedPath).toLowerCase()
+  switch (ext) {
+    case '.json': {
+      const content = readFileSync(resolvedPath, 'utf8')
+      try {
+        return JSON.parse(content) as TranslationMessages
+      }
+      catch {
+        throw new Error(`Invalid JSON in translation file: ${resolvedPath}`)
+      }
+    }
+    case '.yaml':
+    case '.yml': {
+      const content = readFileSync(resolvedPath, 'utf8')
+      return parseYaml(content)
+    }
+    default:
+      throw new Error(`Unsupported file type for synchronous loading: ${ext}`)
+  }
 }
 
 /**

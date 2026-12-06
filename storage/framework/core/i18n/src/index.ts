@@ -37,6 +37,7 @@ export * from './translator'
 export * from './formatter'
 export * from './pluralization'
 export * from './loader'
+export * from './audit'
 export * from './types'
 export { useI18n } from './stx'
 

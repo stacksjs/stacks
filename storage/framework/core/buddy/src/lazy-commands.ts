@@ -165,6 +165,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   'http': { path: './commands/http.ts', load: () => import('./commands/http.ts'), exportName: 'http' },
   'install': { path: './commands/install.ts', load: () => import('./commands/install.ts'), exportName: 'install' },
   'key': { path: './commands/key.ts', load: () => import('./commands/key.ts'), exportName: 'key' },
+  'lang:check': { path: './commands/lang.ts', load: () => import('./commands/lang.ts'), exportName: 'lang' },
   'license': { path: './commands/license.ts', load: () => import('./commands/license.ts'), exportName: 'license' },
   'license:keygen': { path: './commands/license.ts', load: () => import('./commands/license.ts'), exportName: 'license' },
   'lint': { path: './commands/lint.ts', load: () => import('./commands/lint.ts'), exportName: 'lint' },
