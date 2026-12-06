@@ -32,7 +32,8 @@ export interface Payer {
   name?: string | null
   /** The Stripe customer id, when the user model has the column. */
   stripe_id?: string | null
-  update?: (values: Record<string, unknown>) => Promise<unknown>
+  /** Persists `stripe_id`. A model record's `update` returns the record, a plain object's may return a promise: both are awaited. */
+  update?: (values: Record<string, unknown>) => unknown
 }
 
 export type PaymentOperation =
