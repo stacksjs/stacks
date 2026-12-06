@@ -4,6 +4,7 @@
  * and then run past the limit nor be split between processes.
  */
 
+import type { Admission } from '../src/meter'
 import { describe, expect, test } from 'bun:test'
 import { createCounter, createMemoryAdmissionStore, createMemoryCounterStore, dayPeriod } from '../src/meter'
 
@@ -111,7 +112,7 @@ describe('release with a quantity', () => {
     const admission = await api.admitShared('acct', 'requests', 100, 'hard-request', 40)
     await api.flush()
     // The worker has only what was stored with the job.
-    const stored = JSON.parse(JSON.stringify({ meter: admission.meter, accept: admission.accept, counted: admission.counted }))
+    const stored: Pick<Admission, 'meter' | 'accept' | 'counted'> = JSON.parse(JSON.stringify({ meter: admission.meter, accept: admission.accept, counted: admission.counted }))
     worker.release(stored, 15)
     await worker.flush()
     await new Promise(resolve => setTimeout(resolve, 0))

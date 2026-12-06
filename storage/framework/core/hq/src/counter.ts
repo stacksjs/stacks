@@ -148,7 +148,7 @@ export interface UsageCounter {
    * than one took (the part of a batch that never ran); the rest stay counted
    * and a later call may give back more, never past what was taken.
    */
-  release: (admission: Admission, quantity?: number) => void
+  release: (admission: Pick<Admission, 'meter' | 'accept' | 'counted'>, quantity?: number) => void
   /** Load the durable total so the first decisions after a restart are not made from zero. */
   prime: (owner: string | number, meter: string) => Promise<void>
   /** Fold buffered deltas into the store. Safe to call while `record` runs. */
@@ -361,7 +361,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
     }
   }
 
-  function release(admission: Admission, quantity?: number): void {
+  function release(admission: Pick<Admission, 'meter' | 'accept' | 'counted'>, quantity?: number): void {
     const counted = admission.counted
     if (!admission.accept || !counted)
       return
