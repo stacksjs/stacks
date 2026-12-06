@@ -53,8 +53,16 @@ const SECRET = 'test-preview-signing-secret-32bytes!'
 beforeAll(async () => {
   const db = await getDb()
 
+  // This file owns the posts, post_revisions and commentables schema it
+  // asserts against. Every file in this directory shares one SQLite database
+  // per process, and another (security-and-integrity-hardening) recreates
+  // these tables with fewer columns - posts without scheduled_at - so
+  // `IF NOT EXISTS` would keep whichever shape ran first.
+  for (const table of ['posts', 'post_revisions', 'commentables'])
+    await db.unsafe(`DROP TABLE IF EXISTS ${table}`).execute()
+
   await db.unsafe(`
-    CREATE TABLE IF NOT EXISTS posts (
+    CREATE TABLE posts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       uuid VARCHAR(255),
       site_id INTEGER DEFAULT 1,
@@ -76,7 +84,7 @@ beforeAll(async () => {
   `).execute()
 
   await db.unsafe(`
-    CREATE TABLE IF NOT EXISTS post_revisions (
+    CREATE TABLE post_revisions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       post_id INTEGER NOT NULL,
       author_id INTEGER,
@@ -93,7 +101,7 @@ beforeAll(async () => {
   `).execute()
 
   await db.unsafe(`
-    CREATE TABLE IF NOT EXISTS commentables (
+    CREATE TABLE commentables (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title VARCHAR(255) NOT NULL,
       body TEXT NOT NULL,
