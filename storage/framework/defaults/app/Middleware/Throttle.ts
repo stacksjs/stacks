@@ -1,6 +1,6 @@
 import type { EnhancedRequest } from '@stacksjs/router'
 import { config } from '@stacksjs/config'
-import { clientAddress, createRateLimitMiddleware, Middleware, parseThrottleString, scaledLimit, sharedRateLimitStorage } from '@stacksjs/router'
+import { clientAddress, createRateLimitMiddleware, Middleware, parseBearerToken, parseThrottleString, scaledLimit, sharedRateLimitStorage } from '@stacksjs/router'
 
 // Cache for rate limiters to avoid creating new instances for each request
 const limiterCache = new Map<string, ReturnType<typeof createRateLimitMiddleware>>()
@@ -213,6 +213,25 @@ async function sharedLimit(storage: SharedStorage, key: string, max: number, win
  *   - X-RateLimit-Reset: Unix timestamp when the limit resets
  *   - Retry-After: Seconds until limit resets (only on 429)
  */
+async function attachOptionalBearerUser(request: EnhancedRequest): Promise<void> {
+  if (request._authenticatedUser?.id !== undefined || request._apiKey?.id !== undefined)
+    return
+  const token = parseBearerToken(request.headers?.get?.('authorization'))
+  if (!token)
+    return
+  try {
+    const authMod = await import('@stacksjs/auth') as {
+      Auth?: { getUserFromToken?: (bearer: string) => Promise<{ id: number | string } | null | undefined> }
+    }
+    const user = await authMod.Auth?.getUserFromToken?.(token)
+    if (user && ((typeof user.id === 'number' && Number.isFinite(user.id)) || (typeof user.id === 'string' && user.id !== '')))
+      request._authenticatedUser = user as EnhancedRequest['_authenticatedUser']
+  }
+  catch {
+    // Best-effort optional identity: invalid/unresolvable tokens fall back to client IP.
+  }
+}
+
 export default new Middleware({
   name: 'throttle',
   // After Auth (1), so an authenticated request is keyed on its user rather
@@ -220,6 +239,7 @@ export default new Middleware({
   priority: 2,
 
   async handle(request) {
+    await attachOptionalBearerUser(request)
     // Get throttle params from middleware params (e.g., '60,1' from 'throttle:60,1')
     const params = request._middlewareParams?.throttle || '60,1'
 

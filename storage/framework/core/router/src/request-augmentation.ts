@@ -269,6 +269,8 @@ export interface StacksRequestMacros {
   get?: <T = unknown>(key: string, defaultValue?: T) => T
   /** Read all input merged from query / body / form / params. */
   all?: () => Record<string, unknown>
+  /** Read parsed JSON body fields only (never merged with route path params or query strings). */
+  getJsonBody?: <T = Record<string, unknown>>() => T
   /** Read only the listed keys. */
   only?: <T extends Record<string, unknown>>(keys: string[]) => T
   /** Read everything except the listed keys. */

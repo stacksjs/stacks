@@ -6657,6 +6657,11 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
   isValue(key: string, value: unknown) {
     return getAllInputFor(this)[key] === value
   },
+  getJsonBody<T = Record<string, unknown>>(): T {
+    if (this.jsonBody && typeof this.jsonBody === 'object' && !Array.isArray(this.jsonBody))
+      return { ...(this.jsonBody as Record<string, unknown>) } as T
+    return {} as T
+  },
   async validate(rules?: Record<string, any>, messages: Record<string, string> = {}) {
     const selectedRules = rules ?? (this)._requestValidationRules
     if (!selectedRules || Object.keys(selectedRules).length === 0) {

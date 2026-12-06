@@ -1,7 +1,10 @@
 import { timingSafeEqual } from 'node:crypto'
 import { HttpError } from '@stacksjs/error-handling/http-error'
 import type { EnhancedRequest } from '@stacksjs/router'
+import { createCsrfCookie, CSRF_COOKIE_NAME, csrfCookieToken, generateCsrfToken, isSecureCsrfOrigin } from '@stacksjs/router/csrf'
 import { Middleware, parseBearerToken } from '@stacksjs/router/middleware'
+
+export { createCsrfCookie, CSRF_COOKIE_NAME, csrfCookieToken, generateCsrfToken, isSecureCsrfOrigin }
 
 /**
  * CSRF Protection Middleware (default-on for unsafe methods)
@@ -58,8 +61,6 @@ import { Middleware, parseBearerToken } from '@stacksjs/router/middleware'
  * ```
  */
 
-export const CSRF_COOKIE_NAME = 'X-CSRF-Token'
-const CSRF_SECURE_TRANSPORT = Symbol.for('@stacksjs/router:csrf-secure-transport')
 const CSRF_HEADER_NAME = 'x-csrf-token'
 /** `FORM_REFUSAL` in @stacksjs/router, by its registered name: this module does not load the router. */
 const CSRF_FORM_REFUSAL = Symbol.for('stacks.formRefusal')
@@ -68,28 +69,11 @@ const CSRF_COOKIE_PREFIX = `${CSRF_COOKIE_NAME}=`
 const LEGACY_CSRF_COOKIE_PREFIX = 'csrf-token='
 const JOINED_CSRF_COOKIE_PREFIX = `, ${CSRF_COOKIE_PREFIX}`
 const JOINED_LEGACY_CSRF_COOKIE_PREFIX = `, ${LEGACY_CSRF_COOKIE_PREFIX}`
-const CSRF_COOKIE_SUFFIX = '; Path=/; SameSite=Lax; Max-Age=7200'
-const CSRF_COOKIE_SECURE_SUFFIX = `${CSRF_COOKIE_SUFFIX}; Secure`
 const TOKEN_BYTES = 32
 const TOKEN_HEX_LENGTH = TOKEN_BYTES * 2
-const TOKEN_RANDOM_BYTES = Buffer.allocUnsafe(TOKEN_BYTES)
 const TOKEN_ENCODER = new TextEncoder()
 const LEFT_TOKEN_BYTES = new Uint8Array(TOKEN_HEX_LENGTH)
 const RIGHT_TOKEN_BYTES = new Uint8Array(TOKEN_HEX_LENGTH)
-
-/**
- * Generate a fresh CSRF token (hex-encoded, 32 random bytes → 64 chars).
- *
- * @example
- * ```ts
- * const token = generateCsrfToken()
- * // → 'a3f1...cd9e'
- * ```
- */
-export function generateCsrfToken(): string {
-  crypto.getRandomValues(TOKEN_RANDOM_BYTES)
-  return TOKEN_RANDOM_BYTES.toHex()
-}
 
 /**
  * Seed the CSRF cookie on the outgoing response if the incoming request
@@ -136,72 +120,6 @@ function responseAlreadySeeds(response: Response): boolean {
     ) return true
   }
   return false
-}
-
-function isLoopbackHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower.endsWith('.localhost')
-}
-
-function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostname: string }> {
-  const origins: Array<{ origin: string, host: string, hostname: string }> = []
-  for (const raw of [process.env.APP_URL, process.env.FRONTEND_APP_URL]) {
-    if (!raw)
-      continue
-    try {
-      const parsed = new URL(raw.trim())
-      if (parsed.protocol !== 'https:' || isLoopbackHost(parsed.hostname))
-        continue
-      origins.push({
-        origin: parsed.origin.toLowerCase(),
-        host: parsed.host.toLowerCase(),
-        hostname: parsed.hostname.toLowerCase(),
-      })
-    }
-    catch {
-      // Ignore malformed env values
-    }
-  }
-  return origins
-}
-
-/**
- * Determine whether a request came over HTTPS — either directly via TLS or
- * through a TLS-terminating gateway serving a verified configured HTTPS origin
- * (`APP_URL` / `FRONTEND_APP_URL`). Never trusts arbitrary `X-Forwarded-Proto`
- * headers, and preserves plain HTTP on localhost development.
- */
-export function isSecureCsrfOrigin(req: Request, checkUrl = true): boolean {
-  if (checkUrl && req.url.startsWith('https://'))
-    return true
-
-  const configured = configuredHttpsOrigins()
-  if (configured.length === 0)
-    return false
-
-  const rawOrigin = req.headers.get('origin')?.trim().toLowerCase()
-  if (rawOrigin && configured.some(entry => entry.origin === rawOrigin))
-    return true
-
-  const rawHost = req.headers.get('host')?.trim().toLowerCase()
-  if (rawHost) {
-    const hostWithoutPort = rawHost.startsWith('[')
-      ? rawHost.slice(0, rawHost.indexOf(']') + 1)
-      : (rawHost.split(':')[0] ?? '')
-    if (hostWithoutPort && !isLoopbackHost(hostWithoutPort) && configured.some(entry => entry.host === rawHost || entry.hostname === hostWithoutPort))
-      return true
-  }
-
-  return false
-}
-
-export function createCsrfCookie(req: Request, minted?: string): string {
-  const token = minted || generateCsrfToken()
-  const knownSecureTransport = (req as unknown as Record<symbol, unknown>)[CSRF_SECURE_TRANSPORT]
-  // Never read `req.url` when the native server already supplied the transport hint.
-  const isSecure = knownSecureTransport === true || isSecureCsrfOrigin(req, knownSecureTransport === undefined)
-  const suffix = isSecure ? CSRF_COOKIE_SECURE_SUFFIX : CSRF_COOKIE_SUFFIX
-  return `${CSRF_COOKIE_PREFIX}${token}${suffix}`
 }
 
 /**
@@ -297,53 +215,8 @@ export function seedCsrfCookieIfMissing(req: Request, response: Response, minted
 }
 
 /**
- * Read just the CSRF cookies without building a map of unrelated cookies.
- * Last duplicate wins; the canonical name takes precedence over the legacy
- * name unless its final value is empty. Malformed pairs are skipped.
- */
-export function csrfCookieToken(req: Request): string {
-  const header = req.headers.get('cookie')
-  if (!header) return ''
-  // The cookie this framework emits has one exact, whitespace-free shape.
-  // Recognize it before scanning for separators or trimming; browsers send
-  // this common single-cookie form on every authenticated unsafe request.
-  if (header.length === CSRF_COOKIE_PREFIX.length + TOKEN_HEX_LENGTH && header.startsWith(CSRF_COOKIE_PREFIX) && !header.includes(';'))
-    return header.slice(CSRF_COOKIE_PREFIX.length)
-  if (!header.includes(';')) {
-    if (header.startsWith(CSRF_COOKIE_PREFIX))
-      return header.slice(CSRF_COOKIE_PREFIX.length).trim()
-    if (header.startsWith(LEGACY_CSRF_COOKIE_PREFIX))
-      return header.slice(LEGACY_CSRF_COOKIE_PREFIX.length).trim()
-  }
-  let canonical = ''
-  let legacy = ''
-  let start = 0
-  while (start < header.length) {
-    // Scan each name only once, stopping at '=' or a malformed pair's ';'.
-    let equals = start
-    while (equals < header.length && header.charCodeAt(equals) !== 61 && header.charCodeAt(equals) !== 59)
-      equals++
-    if (equals === header.length)
-      break
-    if (header.charCodeAt(equals) === 59) {
-      start = equals + 1
-      continue
-    }
-    const separator = header.indexOf(';', equals + 1)
-    const end = separator === -1 ? header.length : separator
-    const name = header.slice(start, equals).trim()
-    if (name === CSRF_COOKIE_NAME)
-      canonical = header.slice(equals + 1, end).trim()
-    else if (name === 'csrf-token')
-      legacy = header.slice(equals + 1, end).trim()
-    start = end + 1
-  }
-  return canonical || legacy
-}
-
-/**
  * Constant-time string compare. `===` leaks token length & match-prefix
- * length via timing — `timingSafeEqual` does not.
+ * length via timing - `timingSafeEqual` does not.
  */
 function safeEqual(a: string, b: string): boolean {
   if (typeof a !== 'string' || typeof b !== 'string') return false
