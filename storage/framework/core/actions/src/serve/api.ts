@@ -25,7 +25,6 @@ import { disableViewRouting, registerPeerSource, route } from '@stacksjs/router'
 import { serverRequestBodyOptions } from '@stacksjs/server/request-body'
 import { ensureDiscoveredPackages } from '../discover-packages'
 import { reportApiReady, resolveApiHost } from '../helpers/api-host'
-import { shutDownApiServer } from '../helpers/api-shutdown'
 import { installServeRelayWorker, serveRelayPort } from '../helpers/serve-relay-worker'
 
 /**
@@ -118,7 +117,7 @@ reportStripeAvailability()
 // Safe to call unconditionally. It is idempotent, it collects failures and
 // warns rather than throwing, and it puts a per-package timeout on every import
 // so one slow module cannot hold up a boot.
-const { autoImportsAreStale, generateAutoImportFiles, injectGlobalAutoImports, installProcessLifecycle, registerServerPulseQueryBridge, resolveServerTimeouts, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
+const { autoImportsAreStale, ensureUpLivenessRoute, generateAutoImportFiles, injectGlobalAutoImports, installProcessLifecycle, registerServerPulseQueryBridge, resolveServerTimeouts, warnShadowedSecurityDefaults } = await import('@stacksjs/server')
 
 // Rebuild the barrels when the installed package set moved since they were
 // written (stacksjs/stacks#2445).
@@ -200,6 +199,9 @@ catch (error) {
 // routing itself keeps it (#2314).
 disableViewRouting(route.bunRouter)
 
+// Ensure `/up` liveness probe is mounted without clobbering any user-defined `/up`.
+ensureUpLivenessRoute(route)
+
 // Bridge database queries into Pulse query recording when Pulse is enabled.
 await registerServerPulseQueryBridge()
 
@@ -222,30 +224,15 @@ const server = await route.serve({
 
 // Graceful drain for the zero-downtime cutover: when systemd stops the
 // old release's instance (SIGTERM), stop accepting new connections, let
-// in-flight requests finish and run the shutdown hooks (`route.stopping`);
-// hard-exit after a grace window so a stuck keep-alive can't ride into
-// systemd's SIGKILL mid-request.
-let drainPromise: Promise<void> | null = null
-function drain(): Promise<void> {
-  if (!drainPromise) {
-    drainPromise = shutDownApiServer(server, {
-      graceMs: Number(process.env.SHUTDOWN_GRACE_MS) || 15_000,
-      exit: code => process.exit(code),
-    })
-  }
-  return drainPromise
-}
-installProcessLifecycle({
+// in-flight requests finish, drain deferred callbacks, run shutdown hooks,
+// close push connection pools, and flush logs within the grace window.
+const lifecycle = installProcessLifecycle({
+  server: server as { stop?: (closeActiveConnections?: boolean) => unknown },
   name: 'api',
   shutdownTimeoutMs: Number(process.env.SHUTDOWN_GRACE_MS) || 15_000,
-  onShutdown: () => drain(),
-  exit: (code) => {
-    if (code !== 0 || !drainPromise)
-      process.exit(code)
-  },
 })
 if (relayPort)
-  registerPeerSource(installServeRelayWorker(() => { void drain() }).wrap(server))
+  registerPeerSource(installServeRelayWorker(() => { void lifecycle.shutdown('SIGTERM') }).wrap(server))
 
 reportApiReady(server, false)
 log.info(`[Stacks API] Server running at http://${hostname}:${port}`)
