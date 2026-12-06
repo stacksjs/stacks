@@ -22,6 +22,14 @@ export class InvalidFeatureScopeError extends FeatureFlagError {
   override name = 'InvalidFeatureScopeError'
 }
 
+export class FeatureRolloutRefusedError extends FeatureFlagError {
+  override name = 'FeatureRolloutRefusedError'
+
+  constructor(feature: string) {
+    super(`Feature flag '${feature}' is defined with rollout: false and cannot be rolled out to a percentage.`)
+  }
+}
+
 export class FeatureFlagStoreError extends FeatureFlagError {
   override name = 'FeatureFlagStoreError'
 

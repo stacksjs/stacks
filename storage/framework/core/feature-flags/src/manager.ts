@@ -3,11 +3,13 @@ import type {
   FeatureAssignment,
   FeatureAssignmentOptions,
   FeatureDefinition,
+  FeatureDefinitionOptions,
   FeatureDriver,
   FeatureDriverFactory,
   FeatureEvaluation,
   FeatureEvaluationSource,
   FeatureFlagManagerOptions,
+  FeatureInfo,
   FeatureLoadInput,
   FeatureLookupPair,
   FeatureLookupResult,
@@ -31,7 +33,7 @@ import {
   ROLLOUT_SCOPE,
 } from './assignment'
 import { MemoryFeatureFlagDriver } from './drivers/memory'
-import { FeatureFlagStoreError, FeatureNotDefinedError } from './errors'
+import { FeatureFlagStoreError, FeatureNotDefinedError, FeatureRolloutRefusedError } from './errors'
 import { featureScopeKey } from './scope'
 import { featureBucket } from './strategies'
 import { normalizeFeatureValue } from './value'
@@ -105,6 +107,13 @@ function evaluationKey(name: string, scopeKey: string): string {
 
 function prepareDefinition(name: string, definition: FeatureDefinition): FeatureDefinition {
   return typeof definition === 'function' ? definition : assertPlainFeatureValue(name, normalizeFeatureValue(definition))
+}
+
+function definitionOptions(options: FeatureDefinitionOptions): FeatureDefinitionOptions {
+  const result: FeatureDefinitionOptions = {}
+  if (typeof options.description === 'string' && options.description.trim()) result.description = options.description.trim()
+  if (typeof options.rollout === 'boolean') result.rollout = options.rollout
+  return result
 }
 
 interface Settled {
@@ -195,6 +204,7 @@ export class ScopedFeatureFlags<Scope = FeatureScope> {
 
 export class FeatureFlagManager {
   private readonly definitions = new Map<string, FeatureDefinition>()
+  private readonly details = new Map<string, FeatureDefinitionOptions>()
   private readonly overrides = new Map<string, FeatureValue>()
   private readonly pending = new Map<string, Promise<FeatureValue>>()
   private readonly listeners = new Set<EvaluationListener>()
@@ -205,12 +215,36 @@ export class FeatureFlagManager {
   private driverPromise?: Promise<FeatureDriver>
   private missingBehavior: 'false' | 'throw'
   private readonly now: () => number
+  private readonly discoverDir?: string
+  private discovered = false
+  private discovering?: Promise<void>
 
   constructor(options: FeatureFlagManagerOptions = {}) {
     this.driverSource = options.driver ?? new MemoryFeatureFlagDriver()
     this.missingBehavior = options.missing ?? 'false'
     this.resolveScope = options.scopeResolver ?? featureScopeKey
     this.now = options.now ?? Date.now
+    if (options.discover)
+      this.discoverDir = typeof options.discover === 'string' ? options.discover : join(process.cwd(), 'app/Features')
+  }
+
+  /**
+   * Run the configured discovery once. Every read waits for it, so a flag
+   * defined in `app/Features` is known before it is first evaluated. A file
+   * that fails to import fails the read, and the next read tries again.
+   */
+  async ready(): Promise<void> {
+    if (this.discovered || !this.discoverDir) return
+    if (!this.discovering) {
+      const run = this.discover(this.discoverDir).then(() => {
+        this.discovered = true
+      })
+      this.discovering = run
+      run.catch(() => {
+        if (this.discovering === run) this.discovering = undefined
+      })
+    }
+    await this.discovering
   }
 
   private scopeKeyOf(scope: FeatureScope): string {
@@ -257,25 +291,42 @@ export class FeatureFlagManager {
     return this
   }
 
-  define<Scope = FeatureScope>(name: string, definition: FeatureDefinition<Scope>): this
+  define<Scope = FeatureScope>(name: string, definition: FeatureDefinition<Scope>, options?: FeatureDefinitionOptions): this
   define(definitions: Record<string, FeatureDefinition>): this
   define<Scope = FeatureScope>(
     nameOrDefinitions: string | Record<string, FeatureDefinition>,
     definition?: FeatureDefinition<Scope>,
+    options: FeatureDefinitionOptions = {},
   ): this {
     if (typeof nameOrDefinitions === 'string') {
       if (definition === undefined)
         throw new TypeError(`A definition is required for feature '${nameOrDefinitions}'.`)
       const name = featureName(nameOrDefinitions)
       this.definitions.set(name, prepareDefinition(name, definition as FeatureDefinition))
+      this.details.set(name, definitionOptions(options))
       return this
     }
 
     for (const [rawName, value] of Object.entries(nameOrDefinitions)) {
       const name = featureName(rawName)
       this.definitions.set(name, prepareDefinition(name, value))
+      this.details.set(name, {})
     }
     return this
+  }
+
+  /** A defined flag's name, description and whether it may be rolled out; undefined when not defined. */
+  info(name: string): FeatureInfo | undefined {
+    const normalized = featureName(name)
+    if (!this.definitions.has(normalized)) return undefined
+    const details = this.details.get(normalized) ?? {}
+    return { name: normalized, description: details.description ?? null, rollout: details.rollout !== false }
+  }
+
+  /** Every defined flag, after discovery, by name. */
+  async flags(): Promise<FeatureInfo[]> {
+    await this.ready()
+    return this.definedNames().sort().map(name => this.info(name)!)
   }
 
   defined(name: string): boolean {
@@ -288,6 +339,7 @@ export class FeatureFlagManager {
 
   clearDefinitions(): this {
     this.definitions.clear()
+    this.details.clear()
     return this
   }
 
@@ -333,6 +385,7 @@ export class FeatureFlagManager {
   }
 
   async value(name: string, scope: FeatureScope = null): Promise<FeatureValue> {
+    if (this.discoverDir && !this.discovered) await this.ready()
     const normalizedName = featureName(name)
     const scopeKey = this.scopeKeyOf(scope)
 
@@ -579,6 +632,7 @@ export class FeatureFlagManager {
    * and `{ 'flag-a': [user1, user2], 'flag-b': [user1, user2] }` multi-scope maps.
    */
   async load(features: FeatureLoadInput, scope: FeatureScope = null): Promise<void> {
+    await this.ready()
     const entries = this.normalizeLoadEntries(features, scope)
     await this.preloadEntries(entries)
   }
@@ -588,6 +642,7 @@ export class FeatureFlagManager {
    * memoization cache.
    */
   async loadMissing(features: FeatureLoadInput, scope: FeatureScope = null): Promise<void> {
+    await this.ready()
     const cache = this.activeCache()
     const entries = this.normalizeLoadEntries(features, scope)
       .filter(entry => !cache.has(entry.key))
@@ -615,7 +670,10 @@ export class FeatureFlagManager {
               ? candidate.featureName.trim()
               : toKebabCase(candidate.name || fallbackName)
         const name = featureName(rawName)
-        this.define(name, (scope, context) => instance.resolve(scope, context))
+        this.define(name, (scope, context) => instance.resolve(scope, context), {
+          description: instance.description ?? (candidate as { description?: string }).description,
+          rollout: instance.rollout ?? (candidate as { rollout?: boolean }).rollout,
+        })
         registered.push(name)
         return
       }
@@ -625,7 +683,10 @@ export class FeatureFlagManager {
           ? candidate.name.trim()
           : toKebabCase(fallbackName)
         const name = featureName(rawName)
-        this.define(name, (scope, context) => candidate.resolve(scope, context))
+        this.define(name, (scope, context) => candidate.resolve(scope, context), {
+          description: candidate.description,
+          rollout: candidate.rollout,
+        })
         registered.push(name)
       }
     }
@@ -649,6 +710,7 @@ export class FeatureFlagManager {
   }
 
   async values(names: readonly string[], scope: FeatureScope = null): Promise<Record<string, FeatureValue>> {
+    await this.ready()
     const unique = [...new Set(names.map(featureName))]
     if (unique.length === 0) return {}
 
@@ -670,6 +732,7 @@ export class FeatureFlagManager {
   }
 
   async all(scope: FeatureScope = null): Promise<Record<string, FeatureValue>> {
+    await this.ready()
     const scopeKey = this.scopeKeyOf(scope)
     const stored = await (await this.driver()).stored(scopeKey)
     const cache = this.activeCache()
@@ -762,6 +825,9 @@ export class FeatureFlagManager {
    */
   async rollout(name: string, percentage: number, options: FeatureRolloutOptions = {}): Promise<void> {
     const normalizedName = featureName(name)
+    await this.ready()
+    if (this.details.get(normalizedName)?.rollout === false)
+      throw new FeatureRolloutRefusedError(normalizedName)
     if (typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100)
       throw new RangeError(`Percentage must be between 0 and 100. Received ${percentage}.`)
     const stored = encodeAssignment(

@@ -113,9 +113,26 @@ export type FeatureLoadInput =
   | readonly string[]
   | Record<string, FeatureScope | readonly FeatureScope[]>
 
-export interface DiscoverableFeature {
+export interface DiscoverableFeature extends FeatureDefinitionOptions {
   name?: string
   resolve: (scope: any, context?: FeatureContext<any>) => FeatureValue | Promise<FeatureValue>
+}
+
+export interface FeatureDefinitionOptions {
+  /** What the flag changes, for people reading a list of flags. */
+  description?: string
+  /**
+   * Whether `rollout()` may turn it on for a share of scopes (default true).
+   * False for a flag that should only ever be decided scope by scope.
+   */
+  rollout?: boolean
+}
+
+/** A defined flag, as `flags()` lists it. */
+export interface FeatureInfo {
+  name: string
+  description: string | null
+  rollout: boolean
 }
 
 export interface FeatureDriver {
@@ -152,6 +169,12 @@ export interface FeatureFlagManagerOptions {
   scopeResolver?: (scope: FeatureScope) => string
   /** The clock expiries are read against, in epoch milliseconds (default `Date.now`). */
   now?: () => number
+  /**
+   * Discover feature classes and objects in a directory before the first
+   * read: `true` for `app/Features` under the working directory, or a path.
+   * The global `Feature` facade discovers `app/Features`.
+   */
+  discover?: boolean | string
 }
 
 export interface DatabaseFeatureFlagDriverOptions {

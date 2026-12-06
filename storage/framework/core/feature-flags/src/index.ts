@@ -43,6 +43,8 @@ async function configuredDriver(
  * boot cannot create a config/database module cycle.
  */
 export const Feature = new FeatureFlagManager({
+  // Flags defined as classes or objects in app/Features are registered before the first read.
+  discover: true,
   driver: async () => {
     const { awaitConfig } = await import('@stacksjs/config')
     const config = await awaitConfig()

@@ -115,6 +115,23 @@ Feature.define('priority-support', async (account, context) => {
 
 Resolvers may return booleans, strings, numbers, `null`, arrays, or JSON-safe objects. Functions, symbols, `undefined`, circular objects, and non-finite numbers are rejected.
 
+### Flags in `app/Features`
+
+The global `Feature` facade discovers `app/Features` before its first read, so a flag defined there is known wherever it is first checked. Each file exports a class or an object with a `resolve(scope)` method; the flag is named after its `name`, or the export in kebab case:
+
+```typescript
+// app/Features/InternalAccount.ts
+export default {
+  name: 'internal-account',
+  description: 'Our own apps: metered, never billed.',
+  // Decided team by team only: Feature.rollout() refuses it.
+  rollout: false,
+  resolve: () => false,
+}
+```
+
+The same options can be given in code, `Feature.define('beta', false, { description, rollout })`. `await Feature.flags()` lists every defined flag with its description and whether it may be rolled out, and `createFeatureFlags({ discover: true })` (or a directory) gives an isolated manager the same behaviour.
+
 ### Checking Definitions
 
 ```typescript
@@ -444,7 +461,9 @@ Drivers must preserve JSON-safe values and isolate values by both feature name a
 | `Feature.deactivate(name, scope?, { expiresAt? })` | Stores a `false` decision. |
 | `Feature.assignment(name, scope?)` | Returns the decision in force for a scope, or null. |
 | `Feature.assignments(name)` | Lists every scope with a decision in force. |
-| `Feature.rollout(name, percent, { value?, expiresAt? })` | Turns a flag on for a share of scopes at run time. |
+| `Feature.rollout(name, percent, { value?, expiresAt? })` | Turns a flag on for a share of scopes at run time; refused for a flag defined with `rollout: false`. |
+| `Feature.flags()` | Lists every defined flag (after discovery) with its description and rollout policy. |
+| `Feature.info(name)` | Returns one defined flag's description and rollout policy. |
 | `Feature.rolloutOf(name)` | Returns the running rollout, or null. |
 | `Feature.clearRollout(name)` | Stops a rollout. |
 | `Feature.forget(name, scope?)` | Removes one scope's stored value. |
