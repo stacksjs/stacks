@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { freshIdempotencyKey, stacksIdempotencyKey } from '../src/idempotency'
+import { billableKeyParts, freshIdempotencyKey, stacksIdempotencyKey } from '../src/idempotency'
 
 describe('stacksIdempotencyKey (stacksjs/stacks#1876 X-1)', () => {
   test('produces a deterministic key for the same inputs', () => {
@@ -71,5 +71,18 @@ describe('freshIdempotencyKey (one-shot variant)', () => {
   test('respects the 255-char cap', () => {
     const key = freshIdempotencyKey('intent.create', 'x'.repeat(500))
     expect(key.length).toBeLessThanOrEqual(255)
+  })
+})
+
+describe('billableKeyParts', () => {
+  test('keeps a user\'s keys as they were', () => {
+    expect(stacksIdempotencyKey('customer.create', ...billableKeyParts({ id: 5, _definition: { table: 'users' } }))).toBe(stacksIdempotencyKey('customer.create', 5))
+    expect(stacksIdempotencyKey('customer.create', ...billableKeyParts({ id: 5 }))).toBe(stacksIdempotencyKey('customer.create', 5))
+  })
+
+  test('gives a team its own key, never the same-id user\'s', () => {
+    const team = stacksIdempotencyKey('customer.create', ...billableKeyParts({ id: 5, _definition: { table: 'teams' } }))
+    expect(team).not.toBe(stacksIdempotencyKey('customer.create', 5))
+    expect(team).toBe(stacksIdempotencyKey('customer.create', ...billableKeyParts({ id: 5, billableType: 'teams' })))
   })
 })

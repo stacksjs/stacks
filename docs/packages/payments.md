@@ -232,6 +232,23 @@ await reportOverageSlice({
 
 The third argument takes `{ report }`, a function with `reportUsage`'s signature, to send the meter event some other way (a test double, for one). Concurrent runs that report the same slice both record it in the ledger without error.
 
+A meter event is billed only while its period's invoice is still open. Stripe accepts an event for a period that was already invoiced, or for a subscription that has ended, but puts it on no invoice. Stripe holds a closing invoice for one hour by default, and at most 72 hours. Overage for the last day of a cancelled subscription is a common case: the day closes after the subscription has ended. Bill such a slice with `invoiceOverageSlice` instead:
+
+```ts
+await invoiceOverageSlice(slice, { price: 'pro_requests_overage', sliceStart: new Date(`${day}T00:00:00Z`) })
+await invoicePendingOverage(team, { automaticTax: true })
+```
+
+`invoiceOverageSlice` charges the slice's units as invoice items at the metered price's rate.
+
+- **Accepted prices:** a price, its id, or its lookup key.
+- **Ledger:** it uses the same ledger id as `reportOverageSlice`. Each slice is billed one way or the other, never both.
+- **Rates:** per-unit prices, including decimal amounts, and graduated tiers. For graduated tiers it counts the units already billed in the period. It refuses volume tiers and package (`transform_quantity`) prices, because those price the period as a whole.
+
+`invoicePendingOverage` puts the waiting items on one invoice, charged to the customer's default payment method. It returns `null` when nothing is pending. Re-running it is safe: the invoice's idempotency key is the set of items it bills.
+
+A model other than `User` can be the billable, for example a `Team` with `traits: { billable: true }`. It then has a Stripe customer of its own. Its deterministic idempotency keys include its table (`billableKeyParts`), so team 5 and user 5 never share a key.
+
 `onInvoice({ upcoming, finalized })` and `meteredInvoiceLines(event, meteredPriceIds)` read the metered lines off invoice webhooks. In Stripe test mode: run `buddy stripe:setup`, subscribe a test customer to the plan's prices, report usage, and preview the upcoming invoice in the dashboard. Paddle, Lemon Squeezy and Adyen do not bill on usage here; every usage call refuses with a `PaymentUnsupportedError` naming the driver.
 
 ## Configure Stripe

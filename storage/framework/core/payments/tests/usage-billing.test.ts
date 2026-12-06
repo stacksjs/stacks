@@ -11,6 +11,9 @@ const account = {
   events: new Map<string, { event_name: string, payload: { stripe_customer_id: string, value: string }, timestamp: number }>(),
   prices: [] as any[],
   products: [] as any[],
+  // Invoice items by idempotency key, as Stripe answers a repeated create with the first item.
+  items: new Map<string, any>(),
+  invoices: new Map<string, any>(),
 }
 
 const stripe = {
@@ -40,6 +43,30 @@ const stripe = {
       const product = { id: `prod_${account.products.length + 1}`, name: params.name, active: true }
       account.products.push(product)
       return product
+    },
+  },
+  invoiceItems: {
+    async create(params: any, options: { idempotencyKey: string }) {
+      if (!account.items.has(options.idempotencyKey))
+        account.items.set(options.idempotencyKey, { id: `ii_${account.items.size + 1}`, invoice: null, ...params })
+      return account.items.get(options.idempotencyKey)
+    },
+    list(params: { customer: string, pending?: boolean }) {
+      const found = [...account.items.values()].filter(item => item.customer === params.customer && (!params.pending || item.invoice === null))
+      return { async* [Symbol.asyncIterator]() { yield* found } }
+    },
+  },
+  invoices: {
+    async create(params: any, options: { idempotencyKey: string }) {
+      if (!account.invoices.has(options.idempotencyKey)) {
+        const invoice = { id: `in_${account.invoices.size + 1}`, ...params }
+        for (const item of account.items.values()) {
+          if (item.customer === params.customer && item.invoice === null)
+            item.invoice = invoice.id
+        }
+        account.invoices.set(options.idempotencyKey, invoice)
+      }
+      return account.invoices.get(options.idempotencyKey)
     },
   },
   prices: {
@@ -87,6 +114,8 @@ beforeEach(() => {
   account.events = new Map()
   account.prices = []
   account.products = []
+  account.items = new Map()
+  account.invoices = new Map()
 })
 
 describe('metered prices from config', () => {
@@ -189,6 +218,71 @@ describe('reportOverageSlice() with its own reporter', () => {
     expect(await usage.reportOverageSlice(slice, usage.memoryUsageReportLedger(), { report })).toEqual({ reported: 15, skipped: false })
     expect(sent).toEqual([{ customer: 'cus_2', meter: 'api_requests', quantity: 15, identifier: expect.any(String) }])
     expect([...account.events.values()].some(event => event.payload.stripe_customer_id === 'cus_2')).toBe(false)
+  })
+})
+
+describe('invoiceOverageSlice()', () => {
+  const perUnit = { id: 'price_sessions', product: 'prod_1', currency: 'usd', billing_scheme: 'per_unit', unit_amount: null, unit_amount_decimal: '0.15', tax_behavior: 'exclusive', transform_quantity: null } as any
+  const slice = (usedBefore: number, usedThrough: number, name: string) => ({
+    customer: 'cus_1', meter: 'sessions', limit: 100_000, usedBefore, usedThrough, slice: name, sliceEnd: new Date('2026-12-05T23:59:59Z'),
+  })
+
+  it('bills the units past the limit as an invoice item at the price, instead of a meter event Stripe would not invoice', async () => {
+    const ledger = usage.memoryUsageReportLedger()
+    const result = await usage.invoiceOverageSlice(slice(99_000, 101_500, '2026-12-05'), { price: perUnit, sliceStart: new Date('2026-12-05T00:00:00Z'), metadata: { team_id: '7' } }, ledger)
+    expect(result).toMatchObject({ reported: 1_500, skipped: false, items: ['ii_1'] })
+    const [item] = [...account.items.values()]
+    expect(item).toMatchObject({ customer: 'cus_1', currency: 'usd', quantity: 1_500, period: { start: Date.parse('2026-12-05T00:00:00Z') / 1000, end: Date.parse('2026-12-05T23:59:59Z') / 1000 }, metadata: { team_id: '7', stacks_overage: expect.any(String) } })
+    expect(item.price_data).toMatchObject({ currency: 'usd', product: 'prod_1', tax_behavior: 'exclusive' })
+    expect(String(item.price_data.unit_amount_decimal)).toBe('0.15')
+    expect(account.events.size).toBe(0)
+  })
+
+  it('shares the slice ledger with reportOverageSlice, so a slice is billed one way only, and is safe to re-run', async () => {
+    const ledger = usage.memoryUsageReportLedger()
+    await usage.reportOverageSlice(slice(99_000, 101_500, '2026-12-05'), ledger)
+    expect(await usage.invoiceOverageSlice(slice(99_000, 101_500, '2026-12-05'), { price: perUnit }, ledger)).toEqual({ reported: 0, skipped: true, items: [] })
+    expect(account.items.size).toBe(0)
+
+    // A lost ledger write: the item's idempotency key is the slice, so Stripe answers with the first item.
+    await usage.invoiceOverageSlice(slice(101_500, 102_000, '2026-12-06'), { price: perUnit }, usage.memoryUsageReportLedger())
+    await usage.invoiceOverageSlice(slice(101_500, 102_000, '2026-12-06'), { price: perUnit }, usage.memoryUsageReportLedger())
+    expect(account.items.size).toBe(1)
+  })
+
+  it('records a slice within the allowance without billing it, and finds a price by its lookup key', async () => {
+    const ledger = usage.memoryUsageReportLedger()
+    expect(await usage.invoiceOverageSlice(slice(10, 20, '2026-12-01'), { price: 'pro_sessions_overage' }, ledger)).toEqual({ reported: 0, skipped: false, items: [] })
+    expect(ledger.entries()).toHaveLength(1)
+    await createStripeProduct()
+    expect((await usage.invoiceOverageSlice(slice(99_999, 100_003, '2026-12-02'), { price: 'pro_sessions_overage' }, ledger)).reported).toBe(3)
+    await expect(usage.invoiceOverageSlice(slice(99_999, 100_003, '2026-12-03'), { price: 'no_such_price' }, ledger)).rejects.toThrow('lookup key')
+  })
+
+  it('splits graduated tiers by the units already billed in the period, with a flat amount once', () => {
+    const graduated = { id: 'price_t', billing_scheme: 'tiered', tiers_mode: 'graduated', tiers: [{ up_to: 1_000, unit_amount: 2, flat_amount: null }, { up_to: null, unit_amount: 1, flat_amount: 500 }] } as any
+    expect(usage.meteredLines(graduated, 900, 300)).toEqual([{ quantity: 100, unitAmount: '2' }, { quantity: 200, unitAmount: '1' }, { quantity: 1, unitAmount: '500', description: 'flat' }])
+    expect(usage.meteredLines(graduated, 1_200, 50)).toEqual([{ quantity: 50, unitAmount: '1' }])
+    expect(usage.meteredLines(graduated, 0, 0)).toEqual([])
+    expect(() => usage.meteredLines({ ...graduated, tiers_mode: 'volume' }, 0, 1)).toThrow('volume')
+    expect(() => usage.meteredLines({ ...perUnit, transform_quantity: { divide_by: 1000, round: 'up' } }, 0, 1)).toThrow('packages')
+  })
+})
+
+describe('invoicePendingOverage()', () => {
+  const perUnit = { id: 'price_sessions', product: 'prod_1', currency: 'usd', billing_scheme: 'per_unit', unit_amount_decimal: '0.15' } as any
+
+  it('puts the pending overage items on one invoice, once, and does nothing without any', async () => {
+    expect(await usage.invoicePendingOverage('cus_1')).toBeNull()
+    const ledger = usage.memoryUsageReportLedger()
+    const day = (name: string) => ({ customer: 'cus_1', meter: 'sessions', limit: 0, usedBefore: 0, usedThrough: 10, slice: name, sliceEnd: new Date('2026-12-05T23:59:59Z') })
+    await usage.invoiceOverageSlice(day('a'), { price: perUnit }, ledger)
+    await usage.invoiceOverageSlice(day('b'), { price: perUnit }, ledger)
+    const invoice = await usage.invoicePendingOverage('cus_1', { automaticTax: true, metadata: { team_id: '7' } })
+    expect(invoice).toMatchObject({ customer: 'cus_1', collection_method: 'charge_automatically', auto_advance: true, pending_invoice_items_behavior: 'include', automatic_tax: { enabled: true }, metadata: { team_id: '7' } })
+    expect([...account.items.values()].every(item => item.invoice === invoice!.id)).toBe(true)
+    expect(await usage.invoicePendingOverage('cus_1')).toBeNull()
+    expect(account.invoices.size).toBe(1)
   })
 })
 

@@ -11,7 +11,7 @@ import { stripe } from '../drivers/stripe'
 import { manageCustomer } from './customer'
 import { managePrice } from './price'
 import { subscriptionPeriodEnd } from '../driver/stripe'
-import { freshIdempotencyKey, stacksIdempotencyKey } from '../idempotency'
+import { billableKeyParts, freshIdempotencyKey, stacksIdempotencyKey } from '../idempotency'
 import { invalidateEntitlements } from '../entitlements'
 import {
   addPrice,
@@ -159,7 +159,7 @@ export const manageSubscription: SubscriptionManager = (() => {
     // key per (user, type, lookupKey), Stripe returns the original
     // subscription on retry and we re-attempt the local insert.
     const subscription = await stripe.subscriptions.create(mergedParams, {
-      idempotencyKey: stacksIdempotencyKey('subscription.create', user.id, type, lookupKey),
+      idempotencyKey: stacksIdempotencyKey('subscription.create', ...billableKeyParts(user), type, lookupKey),
     })
 
     await storeSubscription(user, type, lookupKey, subscription, options.owner)

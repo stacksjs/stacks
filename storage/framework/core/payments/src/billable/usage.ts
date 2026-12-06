@@ -1,4 +1,4 @@
-import type Stripe from 'stripe'
+import Stripe from 'stripe'
 import { db } from '@stacksjs/database/runtime'
 import { assertStripeDriver } from '../driver'
 import { stripe } from '@stacksjs/payments'
@@ -189,6 +189,172 @@ export async function reportOverageSlice(slice: OverageSlice, ledger: UsageRepor
     await (options.report ?? reportUsage)(slice.customer, slice.meter, quantity, { timestamp: slice.sliceEnd, idempotencyKey: id })
   await ledger.add(id, quantity)
   return { reported: quantity, skipped: false }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Overage Stripe can no longer meter                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Units of a metered price as invoice item lines: `quantity` units following
+ * `before` units already billed in the period. A per-unit price is one line;
+ * a graduated tiered price is a line per tier the units fall in, plus a tier's
+ * flat amount when the units enter it. Volume tiers price every unit of the
+ * period by its total and package (`transform_quantity`) prices round per
+ * period, so neither can be billed a slice at a time and both are refused.
+ */
+export function meteredLines(price: Stripe.Price, before: number, quantity: number): Array<{ quantity: number, unitAmount: string, description?: string }> {
+  if (quantity <= 0)
+    return []
+  if (price.transform_quantity)
+    throw new Error(`[payments] Price ${price.id} bills packages of units (transform_quantity), which cannot be invoiced a slice at a time.`)
+  const amount = (whole: number | null | undefined, decimal: unknown): string | null => {
+    if (decimal !== undefined && decimal !== null)
+      return String(decimal)
+    return typeof whole === 'number' ? String(whole) : null
+  }
+  if (price.billing_scheme !== 'tiered') {
+    const unit = amount(price.unit_amount, price.unit_amount_decimal)
+    if (unit === null)
+      throw new Error(`[payments] Price ${price.id} has no unit amount.`)
+    return [{ quantity, unitAmount: unit }]
+  }
+  if (price.tiers_mode !== 'graduated')
+    throw new Error(`[payments] Price ${price.id} uses volume tiers, which price every unit of the period by its total and cannot be invoiced a slice at a time.`)
+  if (!price.tiers?.length)
+    throw new Error(`[payments] Price ${price.id} is tiered but its tiers were not loaded (expand \`tiers\`).`)
+  const lines: Array<{ quantity: number, unitAmount: string, description?: string }> = []
+  const first = before + 1
+  const last = before + quantity
+  let floor = 0
+  for (const tier of price.tiers) {
+    const ceiling = tier.up_to ?? Number.POSITIVE_INFINITY
+    const from = Math.max(first, floor + 1)
+    const to = Math.min(last, ceiling)
+    if (from <= to) {
+      const unit = amount(tier.unit_amount, tier.unit_amount_decimal)
+      if (unit !== null && Number(unit) !== 0)
+        lines.push({ quantity: to - from + 1, unitAmount: unit })
+      const flat = amount(tier.flat_amount, tier.flat_amount_decimal)
+      // A graduated tier's flat amount is charged once, by the unit that enters it.
+      if (from === floor + 1 && flat !== null && Number(flat) !== 0)
+        lines.push({ quantity: 1, unitAmount: flat, description: 'flat' })
+    }
+    if (ceiling >= last)
+      break
+    floor = ceiling
+  }
+  return lines
+}
+
+/** A metered price by id or lookup key (a `config/saas.ts` pricing key), with its tiers. */
+async function meteredPrice(price: Stripe.Price | string): Promise<Stripe.Price> {
+  if (typeof price !== 'string')
+    return price
+  if (price.startsWith('price_'))
+    return await stripe.prices.retrieve(price, { expand: ['tiers'] })
+  const found = (await stripe.prices.list({ lookup_keys: [price], expand: ['data.tiers'] })).data[0]
+  if (!found)
+    throw new Error(`[payments] Stripe has no price with lookup key "${price}"; run \`buddy stripe:setup\`.`)
+  return found
+}
+
+export interface InvoiceOverageSliceOptions {
+  /** The metered price the units are charged at: a price, its id, or its lookup key. */
+  price: Stripe.Price | string
+  /** When the slice started; the invoice line's period runs from here to `sliceEnd`. @default sliceEnd */
+  sliceStart?: Date
+  /** The invoice line's text. @default "<n> units of <meter> over the allowance (<slice>)" */
+  description?: string
+  /** Kept on each invoice item, beside `stacks_overage` (the slice's ledger id). */
+  metadata?: Record<string, string>
+}
+
+const OVERAGE_ITEM_KEY = 'stacks_overage'
+
+/**
+ * Bill one slice of a period's overage as invoice items, once, for usage Stripe
+ * no longer takes as a meter event: the subscription ended, or the period the
+ * slice belongs to was already invoiced. Stripe accepts such an event but
+ * bills it on no invoice, so `reportOverageSlice` would record it as billed
+ * while nothing is charged.
+ *
+ * The slice's ledger id is the one `reportOverageSlice` uses, so a slice is
+ * billed one way or the other, never both. The items wait on the customer
+ * until `invoicePendingOverage` puts them on an invoice (or the next invoice
+ * Stripe makes takes them).
+ */
+export async function invoiceOverageSlice(slice: OverageSlice, options: InvoiceOverageSliceOptions, ledger: UsageReportLedger = databaseUsageReportLedger()): Promise<{ reported: number, skipped: boolean, items: string[] }> {
+  assertStripeDriver('usage-based billing')
+  const customer = customerId(slice.customer)
+  const id = stacksIdempotencyKey('overage', customer, slice.meter, slice.slice)
+  if (await ledger.has(id))
+    return { reported: 0, skipped: true, items: [] }
+  const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
+  const items: string[] = []
+  if (quantity > 0) {
+    const price = await meteredPrice(options.price)
+    const product = typeof price.product === 'string' ? price.product : price.product.id
+    const before = Math.max(0, slice.usedBefore - (slice.limit ?? 0))
+    const end = Math.floor(slice.sliceEnd.getTime() / 1000)
+    const start = Math.min(end, Math.floor((options.sliceStart ?? slice.sliceEnd).getTime() / 1000))
+    const description = options.description ?? `${quantity} units of ${slice.meter} over the allowance (${slice.slice})`
+    const lines = meteredLines(price, before, quantity)
+    for (const [index, line] of lines.entries()) {
+      const item = await stripe.invoiceItems.create({
+        customer,
+        currency: price.currency,
+        quantity: line.quantity,
+        price_data: {
+          currency: price.currency,
+          product,
+          unit_amount_decimal: Stripe.Decimal.from(line.unitAmount),
+          ...(price.tax_behavior && price.tax_behavior !== 'unspecified' ? { tax_behavior: price.tax_behavior } : {}),
+        },
+        description: line.description ? `${description}, ${line.description}` : description,
+        period: { start, end },
+        metadata: { ...options.metadata, [OVERAGE_ITEM_KEY]: id },
+      }, { idempotencyKey: stacksIdempotencyKey('overage.item', id, index) })
+      items.push(item.id)
+    }
+  }
+  await ledger.add(id, quantity)
+  return { reported: quantity, skipped: false, items }
+}
+
+export interface InvoicePendingOverageOptions {
+  /** Let Stripe Tax compute the invoice's tax, as the subscription's invoices did. */
+  automaticTax?: boolean
+  description?: string
+  metadata?: Record<string, string>
+}
+
+/**
+ * Put the overage items `invoiceOverageSlice` left on a customer on an invoice
+ * of their own, charged to the customer's default payment method. Returns
+ * `null` when there are none. Safe to re-run: the invoice's idempotency key
+ * is the set of items it bills, and an item already invoiced is no longer
+ * pending.
+ */
+export async function invoicePendingOverage(customer: UsageCustomer, options: InvoicePendingOverageOptions = {}): Promise<Stripe.Invoice | null> {
+  assertStripeDriver('usage-based billing')
+  const id = customerId(customer)
+  const pending: string[] = []
+  for await (const item of stripe.invoiceItems.list({ customer: id, pending: true, limit: 100 })) {
+    if (item.metadata?.[OVERAGE_ITEM_KEY])
+      pending.push(item.id)
+  }
+  if (pending.length === 0)
+    return null
+  return await stripe.invoices.create({
+    customer: id,
+    collection_method: 'charge_automatically',
+    auto_advance: true,
+    pending_invoice_items_behavior: 'include',
+    ...(options.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+    ...(options.description ? { description: options.description } : {}),
+    ...(options.metadata ? { metadata: options.metadata } : {}),
+  }, { idempotencyKey: stacksIdempotencyKey('overage.invoice', id, ...pending.sort()) })
 }
 
 /* -------------------------------------------------------------------------- */

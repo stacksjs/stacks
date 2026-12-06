@@ -27,7 +27,8 @@ export type { default as Stripe } from 'stripe'
 
 // Idempotency-key helpers — passed to every Stripe create/update so
 // retries don't produce duplicate objects (stacksjs/stacks#1876 X-1).
-export { freshIdempotencyKey, stacksIdempotencyKey } from './idempotency'
+export { billableKeyParts, freshIdempotencyKey, stacksIdempotencyKey } from './idempotency'
+export type { BillableIdentity } from './idempotency'
 
 export { subscriptionGrantsAccess, subscriptionPeriod } from './subscription-state'
 

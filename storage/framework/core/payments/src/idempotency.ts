@@ -44,6 +44,29 @@ const KEY_PREFIX = 'stacks'
 const KEY_VERSION = 'v1'
 const MAX_KEY_LENGTH = 255
 
+/** Anything billable: a user, or another model with the `billable` trait (a team). */
+export interface BillableIdentity {
+  id?: string | number | null
+  /** Set by models: their definition names their table. */
+  _definition?: { table?: string } | null
+  /** For a plain object standing in for a billable that is not a user. */
+  billableType?: string | null
+}
+
+/**
+ * The parts that name a billable in a deterministic idempotency key: its id,
+ * after its table when it is not a user. A team and a user with the same id
+ * are different Stripe customers, so their keys must differ too; otherwise a
+ * team's `customer.create` within a day of the same-id user's would be
+ * answered with the user's customer, or refused. Users keep the keys they
+ * always had.
+ */
+export function billableKeyParts(billable: BillableIdentity): Array<string | number | null | undefined> {
+  const type = billable.billableType ?? billable._definition?.table ?? null
+  const id = billable.id ?? null
+  return type && type !== 'users' && type !== 'user' ? [type, id] : [id]
+}
+
 /**
  * Build a deterministic Stripe idempotency key for an operation.
  * The `scope` should be a stable string identifying the call site

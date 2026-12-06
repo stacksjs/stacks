@@ -3,7 +3,7 @@ import type { UserModel } from '@stacksjs/orm'
 import type { StripeCustomerOptions } from '@stacksjs/types'
 import type Stripe from 'stripe'
 import { stripe } from '../drivers/stripe'
-import { stacksIdempotencyKey } from '../idempotency'
+import { billableKeyParts, stacksIdempotencyKey } from '../idempotency'
 
 export interface ManageCustomer {
   stripeId: (user: UserModel) => string
@@ -69,7 +69,7 @@ export const manageCustomer: ManageCustomer = (() => {
     // deterministic per-user; Stripe caches the response for 24h, so
     // the retry gets back the original customer object.
     const customer = await stripe.customers.create(options, {
-      idempotencyKey: stacksIdempotencyKey('customer.create', user.id),
+      idempotencyKey: stacksIdempotencyKey('customer.create', ...billableKeyParts(user)),
     })
 
     await user.update({ stripe_id: customer.id })
