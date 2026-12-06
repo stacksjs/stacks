@@ -406,6 +406,7 @@
         "@stacksjs/health": "0.75.797",
         "@stacksjs/hq": "0.75.797",
         "@stacksjs/httx": "^0.1.10",
+        "@stacksjs/i18n": "0.75.797",
         "@stacksjs/image": "0.75.797",
         "@stacksjs/lint": "0.75.797",
         "@stacksjs/logging": "0.75.797",

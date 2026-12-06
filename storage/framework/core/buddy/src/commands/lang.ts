@@ -40,7 +40,7 @@ export function lang(buddy: CLI): void {
           console.log(JSON.stringify({ ok: !options.strict, error: message, directory }, null, 2))
         }
         else {
-          log.warn(message)
+          await log.warn(message)
         }
         process.exit(options.strict ? ExitCode.FatalError : ExitCode.Success)
       }
@@ -55,7 +55,7 @@ export function lang(buddy: CLI): void {
       }
 
       if (report.locales.length === 0) {
-        log.warn(`No translation files found in ${directory}`)
+        await log.warn(`No translation files found in ${directory}`)
         if (perf !== undefined)
           await outro('No translation files found', { startTime: perf, useSeconds: true })
         process.exit(ExitCode.Success)
