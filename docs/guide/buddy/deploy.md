@@ -300,6 +300,10 @@ buddy deploy:rollback docs --to <release>
 The command delegates to ts-cloud, which owns the preserved releases and their ids. Run it with
 `--dry-run` first to see which release ids exist on the server.
 
+A rollback authenticates the way the deploy did: it decrypts `.env.<environment>` and hands
+ts-cloud the provider credentials in it, with `DEPLOY_SSH_KEY` as a temporary identity file. In
+CI that makes `DOTENV_PRIVATE_KEY_<ENVIRONMENT>` the only secret the rollback step needs.
+
 On the AWS path there are no preserved release directories. Tear the stack down with
 `buddy cloud:remove` and redeploy from the commit you want.
 

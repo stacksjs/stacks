@@ -266,6 +266,15 @@ It needs `@stacksjs/ts-cloud` 0.16.126 or newer and says so on an older one.
   shipped as written, and a site with a wildcard alias (`*.example.com`) keeps the two Porkbun
   keys because its certificate renews on the box with them. A box deployed before this keeps
   the old keys in `shared/.env` until its next deploy rewrites the file
+- `buddy deploy:rollback` and `buddy deploy:preview` (deploy and `--remove`) read the same
+  encrypted file the deploy does, through `loadDeploymentEnvironment` in
+  `core/buddy/src/deploy-environment.ts`: `.env.<environment>` for a rollback, `.env.preview` for
+  a preview. The provider credentials and `DEPLOY_SSH_KEY` in it reach ts-cloud decrypted, the
+  key as a temporary identity file, so `DOTENV_PRIVATE_KEY_<ENVIRONMENT>` is the only secret the
+  generated workflow's rollback step needs. The rollback has no `--env-file`; a deploy made
+  with one is rolled back with its credentials exported in the shell. A key path declared in
+  `config/cloud.ts` (`hetzner.sshPrivateKeyPath`, `ssh.hosts[].privateKeyPath`) still wins over
+  `DEPLOY_SSH_KEY` inside ts-cloud's rollback
 - A failover replica bucket (`infrastructure.storage.<name>.failover`) lives outside the stack, so
   `buddy cloud:remove` leaves it, and its data, behind on purpose
 - On Hetzner and SSH, each deploy is a new release directory, and only the database and

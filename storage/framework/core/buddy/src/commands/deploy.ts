@@ -21,7 +21,8 @@ import { path as p } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { getErrorMessage } from '@stacksjs/utils'
 import { withDeployNotification } from '../deploy-notify'
-import { deploymentIdentityConfig, withDeploymentIdentity } from '../deploy-identity'
+import { loadDeploymentEnvironment } from '../deploy-environment'
+import { deploymentIdentityConfig, deploymentIdentityEnv, withDeploymentIdentity } from '../deploy-identity'
 import type { DeploymentRevisionCheck } from '../deployment-revision'
 import { assertCurrentDeploymentRevision, assertNotBehindLiveRelease, automatedDeploymentRevision, liveReleasesCommand, SupersededDeploymentError } from '../deployment-revision'
 import { dnsCredentialFix, envFileForEnvironment, resolveZoneNameservers } from '../dns-credentials'
@@ -116,13 +117,22 @@ export function resolveTsCloudCliPath(tsCloudEntry?: string, projectRoot = p.pro
   return resolve(dirname(bundledModule), 'bin/cli.js')
 }
 
+/**
+ * Roll a deployed environment back through ts-cloud.
+ *
+ * ts-cloud is a child process that knows nothing of `.env.<environment>` or
+ * its encryption, so it is given what the deploy itself runs with: that file,
+ * decrypted, and the deploy SSH key as an identity file. Without them the
+ * rollback of a failed CI deploy stopped at "AWS credentials not found" on a
+ * project whose only secret is the environment's private key.
+ */
 export async function runDeployRollback(
   site: string | undefined,
   options: DeployRollbackOptions,
-  execute: (command: string[]) => Promise<number> = async (command) => {
+  execute: (command: string[], env: Record<string, string | undefined>) => Promise<number> = async (command, env) => {
     const child = Bun.spawn(command, {
       cwd: p.projectPath(),
-      env: process.env,
+      env,
       stdin: 'inherit',
       stdout: 'inherit',
       stderr: 'inherit',
@@ -131,6 +141,7 @@ export async function runDeployRollback(
     return await child.exited
   },
   tsCloudVersion: string | null = installedTsCloudVersion(),
+  projectRoot: string = p.projectPath(),
 ): Promise<number> {
   const environment = resolveDeploymentEnvironment({ option: options.env })
   const command = [process.execPath, resolveTsCloudCliPath(), 'deploy:rollback']
@@ -152,7 +163,14 @@ export async function runDeployRollback(
   if (options.onlyIfLive) command.push('--only-if-live', options.onlyIfLive)
   if (options.verbose) command.push('--verbose')
 
-  return await execute(command)
+  try {
+    await loadDeploymentEnvironment(environment, { projectRoot })
+  }
+  catch (error) {
+    log.warn(`Could not load the ${environment} environment file: ${getErrorMessage(error)}`)
+  }
+
+  return await withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, identity => execute(command, deploymentIdentityEnv(process.env, identity)))
 }
 
 function collectMatchingFiles(root: string, names: string[], maxDepth = 8): string[] {
@@ -6298,11 +6316,14 @@ export async function runPreviewCommand(name: string, options: { base?: string, 
     log.info(`Create it with its own database, mail and API credentials (never production's): buddy env:set --file ${envFile} APP_KEY ...`)
     process.exit(ExitCode.FatalError)
   }
-  if (existsSync(p.projectPath(envFile))) {
-    const { loadEnv } = await import('@stacksjs/env')
-    loadEnv({ path: envFile, env: 'preview', keysFile: '.env.keys', overload: true, quiet: true })
-  }
+  await loadDeploymentEnvironment('preview', { projectRoot: p.projectPath(), file: envFile })
 
+  // The port lookup and the removal reach the box before, or without, the
+  // deploy itself, so the deploy key is an identity for the whole command.
+  await withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, () => runPreviewOnBox(name, options, action, base, envFile))
+}
+
+async function runPreviewOnBox(name: string, options: { verbose?: boolean }, action: 'deploy' | 'remove', base: 'production' | 'staging' | 'development', envFile: string): Promise<void> {
   const appConfig = await loadTsCloudConfig(base)
   if (!appConfig) {
     log.error('Previews need config/cloud.ts.')
@@ -6619,14 +6640,12 @@ const deployToEnvironment = withDeployNotification(
         // exits before prerequisites, builds, packaging, hooks, providers,
         // persistence, DNS, or TLS can mutate anything.
         process.env.APP_ENV = deployEnvName
-        const envFile = selectedEnvFile ?? (deployEnvName === 'production' ? '.env.production' : `.env.${deployEnvName}`)
-        if (!selectedEnvFile && existsSync(p.projectPath(envFile))) {
+        if (!selectedEnvFile) {
           try {
-            const { loadEnv } = await import('@stacksjs/env')
-            loadEnv({ path: envFile, env: deployEnvName, keysFile: '.env.keys', overload: true, quiet: true })
+            await loadDeploymentEnvironment(deployEnvName, { projectRoot: p.projectPath() })
           }
           catch (error) {
-            log.debug(`Could not load ${envFile} for preview: ${getErrorMessage(error)}`)
+            log.debug(`Could not load the ${deployEnvName} environment file for preview: ${getErrorMessage(error)}`)
           }
         }
 
@@ -6698,16 +6717,12 @@ const deployToEnvironment = withDeployNotification(
       // crucially, keeps a plain `buddy deploy` pinned to `.env.production`
       // regardless of which .env* files exist locally.
       process.env.APP_ENV = deployEnvName
-      {
-        const envFile = selectedEnvFile ?? (deployEnvName === 'production' ? '.env.production' : `.env.${deployEnvName}`)
-        if (!selectedEnvFile && existsSync(p.projectPath(envFile))) {
-          try {
-            const { loadEnv } = await import('@stacksjs/env')
-            loadEnv({ path: envFile, env: deployEnvName, keysFile: '.env.keys', overload: true, quiet: true })
-          }
-          catch (err) {
-            log.warn(`Could not load ${envFile}: ${getErrorMessage(err)}`)
-          }
+      if (!selectedEnvFile) {
+        try {
+          await loadDeploymentEnvironment(deployEnvName, { projectRoot: p.projectPath() })
+        }
+        catch (err) {
+          log.warn(`Could not load the ${deployEnvName} environment file: ${getErrorMessage(err)}`)
         }
       }
 

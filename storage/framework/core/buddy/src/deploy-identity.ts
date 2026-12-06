@@ -57,3 +57,12 @@ export async function withDeploymentIdentity<T>(key: string | undefined, run: (i
 export function deploymentIdentityConfig<T extends { hetzner?: Record<string, unknown> }>(config: T, identity?: DeploymentIdentity): T {
   return identity ? { ...config, hetzner: { ...config.hetzner, sshPrivateKeyPath: identity.privateKeyPath, sshPublicKeyPath: identity.publicKeyPath } } : config
 }
+
+/**
+ * The same identity for a ts-cloud child process, which loads the project's
+ * config itself and so cannot be handed `deploymentIdentityConfig`. The ssh
+ * driver reads `TS_CLOUD_SSH_KEY` and the Hetzner driver `HCLOUD_SSH_KEY`.
+ */
+export function deploymentIdentityEnv(env: Record<string, string | undefined>, identity?: DeploymentIdentity): Record<string, string | undefined> {
+  return identity ? { ...env, TS_CLOUD_SSH_KEY: identity.privateKeyPath, HCLOUD_SSH_KEY: identity.privateKeyPath } : { ...env }
+}
