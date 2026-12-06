@@ -403,8 +403,26 @@ Users belong to teams through `TeamMember` (a role and a status per membership) 
 | `POST /api/team-invitations/{token}/accept` | Join with an invitation sent to the signed-in user's email |
 | `POST /api/teams/{id}/leave` | Leave a team. The last owner cannot leave (409) |
 | `POST /api/teams/{id}/transfer-ownership` | Make another active member the owner. Needs the owner's re-authentication |
+| `GET /api/me/teams` | The signed-in user's teams, their role in each, and which is current (the switcher's list) |
+| `POST /api/teams/{id}/switch` | Make a team current for this browser |
+| `PATCH /api/teams/{id}` `{ name }` | Rename the team. Managers only |
+| `DELETE /api/teams/{id}` `{ name, password }` | Delete the team for good. Owner only, who types its name and confirms their password |
 
-The managers are `teams.managers` in `config/auth.ts`, `['owner', 'admin']` by default; `owner` always manages. Someone outside the team gets 404 and a member whose role does not manage it gets 403. Nobody grants or takes `owner` through these routes: that is a transfer. The `TeamMember`, `TeamInvitation` and `Team` model APIs (`/api/team-members`, `/api/team-invitations`, `/api/teams`) are read-only, because their row scoping knows which team a caller is in but not what their role allows. The dashboard's team pages, for the app's own administrators, use the same actions under `/api/dashboard/teams/...`.
+Deleting a team removes its invitations, memberships and row together, files `team.deleted`, dispatches the `team:deleted` event with the team's row, and clears the switcher's cookie. Before any of that, `teams.beforeDelete(teamId)` in `config/auth.ts` runs, so the application can revoke what it keeps for the team or refuse. An `HttpError` it throws becomes the response:
+
+```ts
+import { HttpError } from '@stacksjs/error-handling'
+
+teams: {
+  beforeDelete: async (teamId) => {
+    if (await hasActiveSubscription(teamId))
+      throw new HttpError(409, 'Cancel the subscription before deleting the team.')
+    await revokeApiKeys(teamId)
+  },
+},
+```
+
+The managers are `teams.managers` in `config/auth.ts`, `['owner', 'admin']` by default; `owner` always manages. Someone outside the team gets 404 and a member whose role does not manage it gets 403. Nobody grants or takes `owner` through these routes: that is a transfer. The `TeamMember`, `TeamInvitation` and `Team` model APIs (`/api/team-members`, `/api/team-invitations`, `GET /api/teams`) are read-only, because their row scoping knows which team a caller is in but not what their role allows. The dashboard's team pages, for the app's own administrators, use the same actions under `/api/dashboard/teams/...`.
 
 ### Roles
 
@@ -463,8 +481,29 @@ Each change to a team's people is filed in the `activities` feed with the team's
 | `team.member_removed` | A manager removes a member |
 | `team.member_left` | A member leaves |
 | `team.ownership_transferred` | The owner hands the team over |
+| `team.renamed` | A manager renames the team, with `changes` |
+| `team.deleted` | The owner deletes the team (with its name) |
 
-The account's own security changes are filed without a team, in the person's own feed: `account.two_factor_enabled`, `account.two_factor_disabled`, `account.passkey_added`, `account.passkey_removed` and `account.oauth_app_disconnected`. Refusals file nothing, and no row carries a token, its hash or a password.
+The account's own changes are filed without a team, in the person's own feed: `account.two_factor_enabled`, `account.two_factor_disabled`, `account.passkey_added`, `account.passkey_removed`, `account.oauth_app_disconnected`, `account.profile_updated`, `account.password_changed`, `account.email_change_requested`, `account.email_changed`, `account.session_revoked`, `account.social_linked` and `account.social_unlinked`. Refusals file nothing, and no row carries a token, its hash or a password.
+
+## Account settings
+
+A signed-in person manages their own account through these routes. Each refuses a scoped API token, so only a full sign-in (a browser session or an unscoped token) can change the account.
+
+| Route | What it does |
+|---|---|
+| `PATCH /api/me` `{ name }` | Change the display name, under the registration rules |
+| `PUT /api/me/password` `{ current_password, password, password_confirmation }` | Change the password. Every other session and token is signed out; this one stays. The person is emailed, and `user:password-changed` is dispatched |
+| `POST /api/me/email` `{ email, password }` | Send a confirmation link to a new address (202). Nothing changes until it is followed |
+| `GET /email/change/{token}` | The link itself. Applies the change, marks the new address verified, and tells the old address |
+| `GET /api/me/sessions` | Signed-in browsers, with this one marked `current` |
+| `DELETE /api/me/sessions/{id}` | Sign another browser out. Not this one (422) |
+| `GET /api/me/social-accounts` | Connected provider accounts, and which providers can be connected |
+| `DELETE /api/me/social-accounts/{id}` | Disconnect one, unless it is the only way left to sign in |
+
+An email-change link is signed with `APP_KEY`, names the account and both addresses, and expires after `auth.emailChange.expire` minutes (else `auth.emailVerification.expire`, else 60). Using any link changes the address, which spends every other link sent for it. Opened in a browser, the link lands on `auth.emailChange.redirectTo` (default `/`) with `?email_changed=1`, or `?email_changed=0&reason=` saying why it did not work. `requestEmailChange(userId, email)` and `confirmEmailChange(token)` in `@stacksjs/auth` do the same from your own actions, and the `user:email-changed` event carries `{ id, email, previousEmail }`.
+
+To connect a provider account, send the signed-in browser to `/auth/{provider}?intent=link&redirect_to=/settings`. The provider's callback links that identity to the same person who started it (an identity linked to another account is refused, not moved) and lands back on `redirect_to` with `?social_linked=<provider>` or `?social_error=<message>`. Disconnecting is refused when it would leave no way back in: no other provider, no passkey, and an unverified email address that a password reset could not reach.
 
 ## Passkeys and two-factor authentication
 

@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions/runtime'
+import { optionalRequestUser } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { isSocialProviderConfigured, issueOAuthFlow, SOCIAL_PROVIDERS, socialProvider } from '@stacksjs/socials'
 import { safeSocialReturnPath, SOCIAL_FLOW_TTL_MS, socialFlowCookieOptions, socialFlowPurpose } from './social-flow'
@@ -22,6 +23,11 @@ import { safeSocialReturnPath, SOCIAL_FLOW_TTL_MS, socialFlowCookieOptions, soci
  *
  * `?redirect_to=/path` picks where the browser lands afterwards. Only a
  * same-origin relative path is kept; anything else lands on `/`.
+ *
+ * `?intent=link` connects the provider account to the signed-in user instead
+ * of signing in (account settings). The route is public, so the signed-in
+ * user is read from the session cookie the navigation carries; the flow records
+ * who asked, and the callback links only for that same signed-in user.
  */
 export default new Action({
   name: 'SocialRedirectAction',
@@ -41,6 +47,17 @@ export default new Action({
     const descriptor = SOCIAL_PROVIDERS[provider as keyof typeof SOCIAL_PROVIDERS]
     const verifier = descriptor.pkce ? Buffer.from(randomBytes(32)).toString('base64url') : undefined
     const redirectTo = safeSocialReturnPath(request.get('redirect_to'))
+    let linkUserId: number | undefined
+    if (request.get('intent') === 'link') {
+      // Started from this app's settings page, never from another site: a
+      // cross-site page must not be able to start a connect for the visitor.
+      if (request.headers.get('sec-fetch-site') === 'cross-site')
+        return response.forbidden('Connect accounts from your account settings.')
+      const user = await optionalRequestUser(request)
+      if (!user?.id)
+        return response.unauthorized('Sign in to connect an account.')
+      linkUserId = Number(user.id)
+    }
 
     const flow = await issueOAuthFlow({
       purpose: socialFlowPurpose(provider),
@@ -49,6 +66,7 @@ export default new Action({
       data: {
         ...(redirectTo && { redirectTo }),
         ...(verifier && { verifier }),
+        ...(linkUserId !== undefined && { linkUserId }),
       },
       cookie: socialFlowCookieOptions(descriptor.postCallback),
     })

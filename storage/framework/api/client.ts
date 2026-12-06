@@ -802,6 +802,27 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/commerce/product-categories/{id}
+   */
+  getCommerceProductCategoriesId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/commerce/product-categories/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/commerce/product-categories/{id}
+   */
+  deleteCommerceProductCategoriesId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/commerce/product-categories/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * PATCH /api/commerce/product-categories/{id}
+   */
+  patchCommerceProductCategoriesId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/api/commerce/product-categories/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/commerce/product-manufacturers
    */
   getCommerceProductManufacturers(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -4190,6 +4211,20 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * DELETE /api/teams/{id}
+   */
+  deleteTeamsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/teams/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * PATCH /api/teams/{id}
+   */
+  patchTeamsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/api/teams/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/teams/{id}/invitations
    */
   postTeamsIdInvitations(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -4904,6 +4939,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * email.change
+   */
+  emailChange(input: { "token": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/email/change/{token}", input ?? {}, [{"name":"token","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * email.resend
    */
   emailResend(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -5135,10 +5177,66 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * PATCH /me
+   */
+  patchMe(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/me", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /me/data-export
    */
   getMeDataExport(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/me/data-export", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /me/email
+   */
+  postMeEmail(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/me/email", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * PUT /me/password
+   */
+  putMePassword(input: { body: { "current_password": string; "password": string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PUT", "/me/password", input ?? {}, [], {"required":true,"content":["application/json"]}, "application/json", [], options)
+  },
+
+  /**
+   * GET /me/sessions
+   */
+  getMeSessions(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/me/sessions", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /me/sessions/{id}
+   */
+  deleteMeSessionsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/me/sessions/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /me/social-accounts
+   */
+  getMeSocialAccounts(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/me/social-accounts", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /me/social-accounts/{id}
+   */
+  deleteMeSocialAccountsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/me/social-accounts/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /me/teams
+   */
+  getMeTeams(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/me/teams", {}, [], null, "application/json", [], options)
   },
 
   /**
@@ -5363,6 +5461,104 @@ export function createClient(config: ClientConfig) {
    */
   postPaymentsUserDefaultPaymentMethodId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "POST", "/payments/user-default-payment-method/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /queue/batches
+   */
+  getQueueBatches(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/queue/batches", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /queue/batches/{id}
+   */
+  getQueueBatchesId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/queue/batches/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /queue/batches/{id}/cancel
+   */
+  postQueueBatchesIdCancel(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/queue/batches/{id}/cancel", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /queue/dlq
+   */
+  getQueueDlq(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/queue/dlq", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /queue/dlq
+   */
+  deleteQueueDlq(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/queue/dlq", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /queue/dlq/{id}/retry
+   */
+  postQueueDlqIdRetry(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/queue/dlq/{id}/retry", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /queue/failed
+   */
+  deleteQueueFailed(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/queue/failed", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /queue/failed/{id}
+   */
+  deleteQueueFailedId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/queue/failed/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /queue/metrics
+   */
+  getQueueMetrics(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/queue/metrics", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /queue/pause
+   */
+  postQueuePause(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/queue/pause", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /queue/quarantine
+   */
+  getQueueQuarantine(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/queue/quarantine", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /queue/quarantine
+   */
+  postQueueQuarantine(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/queue/quarantine", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /queue/quarantine/{jobName}
+   */
+  deleteQueueQuarantineJobName(input: { "jobName": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/queue/quarantine/{jobName}", input ?? {}, [{"name":"jobName","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /queue/resume
+   */
+  postQueueResume(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/queue/resume", {}, [], null, "application/json", [], options)
   },
 
   /**

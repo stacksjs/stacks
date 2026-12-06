@@ -386,6 +386,32 @@ export interface AuthOptions {
   }
 
   /**
+   * Changing a signed-in account's email address (`POST /api/me/email`): the
+   * confirmation link sent to the new address.
+   */
+  emailChange?: {
+    /**
+     * How long the link works, in minutes. Falls back to
+     * `emailVerification.expire`, then 60.
+     */
+    expire?: number
+
+    /**
+     * Link URL template with a `{token}` placeholder. Absolute templates are
+     * used as-is; path templates are prefixed with the app URL.
+     * @default '/email/change/{token}'
+     */
+    url?: string
+
+    /**
+     * Where a browser lands after following the link, with `?email_changed=1`
+     * or `?email_changed=0&reason=...` appended.
+     * @default '/'
+     */
+    redirectTo?: string
+  }
+
+  /**
    * Email verification configuration
    */
   emailVerification?: {
@@ -557,6 +583,15 @@ export interface AuthOptions {
      * team's plan.
      */
     seatLimit?: (teamId: number) => number | null | undefined | Promise<number | null | undefined>
+
+    /**
+     * Runs when an owner deletes a team (`DELETE /api/teams/{id}`), before its
+     * members, invitations and row are removed: revoke what the application
+     * keeps for the team (API keys, webhooks), or throw an `HttpError` to
+     * refuse (for example while a paid subscription is still running). The
+     * team is deleted only if this resolves.
+     */
+    beforeDelete?: (teamId: number) => void | Promise<void>
   }
 
   /**

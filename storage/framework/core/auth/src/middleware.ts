@@ -101,6 +101,31 @@ export async function authenticatedUser(request: any): Promise<any | undefined> 
 }
 
 /**
+ * The signed-in user on a route that does not run the auth middleware, or
+ * `undefined`. For public routes that behave differently for a signed-in
+ * visitor, such as connecting a social account from settings, where the
+ * browser arrives by a top-level navigation and so carries only its cookies.
+ *
+ * Resolution matches `authMiddleware`: a bearer token (header or auth cookie)
+ * first, then the database session. A missing, expired or invalid credential
+ * is simply nobody; it never throws, and an invalid explicit token does not
+ * fall through to the session.
+ */
+export async function optionalRequestUser(request: any): Promise<any | undefined> {
+  const known = await authenticatedUser(request)
+  if (known)
+    return known
+  const bearerToken = requestToken(request)
+  const sessionId = !bearerToken
+    ? request?.headers ? authCookieToken(request, { name: 'session_id' }) : request?.cookie?.('session_id')
+    : undefined
+  if (!bearerToken && !sessionId)
+    return undefined
+  const user = bearerToken ? await Auth.getUserFromToken(bearerToken) : await sessionUser(sessionId!)
+  return isUserLike(user) ? user : undefined
+}
+
+/**
  * Whether a resolved value can stand in for the signed-in user.
  *
  * The id is what every authorization path goes on to key off, so a value

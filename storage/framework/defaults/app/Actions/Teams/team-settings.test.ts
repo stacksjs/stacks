@@ -1,0 +1,174 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { existsSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+
+/**
+ * A user's team list, renaming a team and deleting one, against a real SQLite
+ * database. Deleting is the owner's alone, behind their password and the
+ * team's name typed back, and `auth.teams.beforeDelete` may refuse it.
+ */
+
+const DB_PATH = join(tmpdir(), `stacks-team-settings-${process.pid}.sqlite`)
+process.env.DB_CONNECTION = 'sqlite'
+process.env.DB_DATABASE_PATH = DB_PATH
+process.env.APP_ENV = 'test'
+
+const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, migrateAuthTables } = await import('@stacksjs/database')
+const { config } = await import('@stacksjs/config')
+const { makeHash } = await import('@stacksjs/security')
+const { HttpError } = await import('@stacksjs/error-handling')
+const { default: ListTeamsAction } = await import('./ListTeamsAction')
+const { default: UpdateTeamAction, teamName } = await import('./UpdateTeamAction')
+const { default: DeleteTeamAction } = await import('./DeleteTeamAction')
+
+const OWNER = 1
+const ADMIN = 2
+const VIEWER = 3
+const auth = config.auth as Record<string, any>
+const teamsBefore = auth.teams
+let refuseDelete = false
+const beforeDeleteCalls: number[] = []
+
+function request(userId: number | undefined, teamId: number, body: Record<string, unknown> = {}, cookie?: number): any {
+  return {
+    _authenticatedUser: userId ? { id: userId } : undefined,
+    getParam: (name: string) => (name === 'id' ? String(teamId) : undefined),
+    get: (name: string) => body[name],
+    all: () => body,
+    user: async () => (userId ? { id: userId } : undefined),
+    cookies: { get: (name: string) => (name === 'active_team' && cookie ? String(cookie) : null) },
+    headers: new Headers(),
+    url: 'http://localhost/',
+  }
+}
+const run = async (action: { handle: (r: any) => Promise<unknown> }, r: any): Promise<{ status: number, body: any }> => {
+  const result = await action.handle(r)
+  if (result instanceof Response)
+    return { status: result.status, body: await result.json() }
+  return { status: 200, body: result }
+}
+const count = async (sql: string) => ((await db.unsafe(sql).execute() as unknown as Array<{ n: number }>)[0]!.n)
+
+beforeAll(async () => {
+  for (const suffix of ['', '-wal', '-shm']) {
+    if (existsSync(`${DB_PATH}${suffix}`))
+      unlinkSync(`${DB_PATH}${suffix}`)
+  }
+  const release = await acquireDbConfigLock()
+  try {
+    await ensureDatabaseConfigLoaded()
+    initializeDbConfig({ app: { env: 'test' }, database: { default: 'sqlite', connections: { sqlite: { database: DB_PATH, prefix: '' } } } })
+  }
+  finally {
+    release()
+  }
+  auth.teams = {
+    roles: ['owner', 'admin', 'member', 'viewer'],
+    beforeDelete: async (teamId: number) => {
+      beforeDeleteCalls.push(teamId)
+      if (refuseDelete)
+        throw new HttpError(409, 'Cancel the paid plan before deleting the team.')
+    },
+  }
+  const hash = await makeHash('correct horse battery', { algorithm: 'bcrypt' })
+  await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password TEXT)').execute()
+  await db.unsafe(`INSERT INTO users (id, email, password) VALUES (${OWNER}, 'owner@example.com', '${hash}'), (${ADMIN}, 'admin@example.com', '${hash}'), (${VIEWER}, 'viewer@example.com', '${hash}')`).execute()
+  const migrated = await migrateAuthTables()
+  if (!migrated.success)
+    throw new Error(`auth tables failed to migrate: ${migrated.error}`)
+  await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT, member_count INTEGER, updated_at TEXT)').execute()
+  await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TEXT, updated_at TEXT)').execute()
+  await db.unsafe('CREATE TABLE team_invitations (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, email TEXT, role TEXT, token_hash TEXT, pending_key TEXT, invited_by_user_id INTEGER, status TEXT, delivery_status TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)').execute()
+  await db.unsafe('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, description TEXT, subject_type TEXT, subject_id INTEGER, properties TEXT, causer TEXT, user_id INTEGER, ip_address TEXT, team_id INTEGER, request_id TEXT, changes TEXT, created_at TEXT, updated_at TEXT)').execute()
+})
+
+beforeEach(async () => {
+  refuseDelete = false
+  beforeDeleteCalls.length = 0
+  for (const table of ['teams', 'team_members', 'team_invitations', 'activities'])
+    await db.unsafe(`DELETE FROM ${table}`).execute()
+  await db.unsafe(`INSERT INTO teams (id, name, member_count) VALUES (1, 'Maps', 3), (2, 'Atlas', 1)`).execute()
+  await db.unsafe(`INSERT INTO team_members (team_id, user_id, role, status) VALUES (1, ${OWNER}, 'owner', 'active'), (1, ${ADMIN}, 'admin', 'active'), (1, ${VIEWER}, 'viewer', 'active'), (2, ${VIEWER}, 'owner', 'active')`).execute()
+  await db.unsafe(`INSERT INTO team_invitations (team_id, email, role, status) VALUES (1, 'new@example.com', 'member', 'pending')`).execute()
+})
+
+afterAll(() => {
+  auth.teams = teamsBefore
+  for (const suffix of ['', '-wal', '-shm']) {
+    try {
+      if (existsSync(`${DB_PATH}${suffix}`))
+        unlinkSync(`${DB_PATH}${suffix}`)
+    }
+    catch {
+      // best effort
+    }
+  }
+})
+
+describe('the team list', () => {
+  test('lists the user\'s teams by name with their role, and marks the current one', async () => {
+    const listed = await run(ListTeamsAction, request(VIEWER, 0))
+    expect(listed.body.data).toEqual([
+      { id: 2, name: 'Atlas', role: 'owner', current: true },
+      { id: 1, name: 'Maps', role: 'viewer', current: false },
+    ])
+    // The switcher's cookie decides which is current.
+    const switched = await run(ListTeamsAction, request(VIEWER, 0, {}, 1))
+    expect(switched.body.current).toBe(1)
+    expect((await run(ListTeamsAction, request(undefined, 0))).status).toBe(401)
+  })
+})
+
+describe('renaming a team', () => {
+  test('a manager renames it and the change is filed', async () => {
+    const renamed = await run(UpdateTeamAction, request(ADMIN, 1, { name: '  Maps   HQ ' }))
+    expect(renamed).toEqual({ status: 200, body: { id: 1, name: 'Maps HQ' } })
+    const feed = await db.unsafe('SELECT type, changes FROM activities WHERE team_id = 1').execute() as unknown as Array<{ type: string, changes: string }>
+    expect(feed.map(row => row.type)).toEqual(['team.renamed'])
+    expect(JSON.parse(feed[0]!.changes)).toEqual({ name: { from: 'Maps', to: 'Maps HQ' } })
+  })
+
+  test('a viewer cannot, a stranger learns nothing, and a bad name is a field error', async () => {
+    expect((await run(UpdateTeamAction, request(VIEWER, 1, { name: 'Mine' }))).status).toBe(403)
+    expect((await run(UpdateTeamAction, request(ADMIN, 2, { name: 'Mine' }))).status).toBe(404)
+    expect((await run(UpdateTeamAction, request(ADMIN, 1, { name: '' }))).status).toBe(422)
+    expect(teamName('x'.repeat(101))).toBeNull()
+    expect(teamName('<script>')).toBeNull()
+  })
+})
+
+describe('deleting a team', () => {
+  const confirm = { name: 'Maps', password: 'correct horse battery' }
+
+  test('only the owner, with their password and the name typed back', async () => {
+    expect((await run(DeleteTeamAction, request(ADMIN, 1, confirm))).status).toBe(403)
+    expect((await run(DeleteTeamAction, request(OWNER, 2, confirm))).status).toBe(404)
+    expect((await run(DeleteTeamAction, request(OWNER, 1, { ...confirm, name: 'maps' }))).status).toBe(422)
+    expect((await run(DeleteTeamAction, request(OWNER, 1, { ...confirm, password: 'wrong' }))).status).toBe(403)
+    expect(beforeDeleteCalls).toEqual([])
+    expect(await count('SELECT COUNT(*) AS n FROM teams WHERE id = 1')).toBe(1)
+  })
+
+  test('the application may refuse, and nothing is removed', async () => {
+    refuseDelete = true
+    expect(await run(DeleteTeamAction, request(OWNER, 1, confirm))).toEqual({ status: 409, body: { message: 'Cancel the paid plan before deleting the team.' } })
+    expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 1')).toBe(3)
+  })
+
+  test('removes the team, its members and invitations, files it and clears the switcher', async () => {
+    const result = await DeleteTeamAction.handle(request(OWNER, 1, confirm)) as Response
+    expect(result.status).toBe(200)
+    expect(result.headers.get('set-cookie')).toContain('active_team=;')
+    expect(beforeDeleteCalls).toEqual([1])
+    expect(await count('SELECT COUNT(*) AS n FROM teams WHERE id = 1')).toBe(0)
+    expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 1')).toBe(0)
+    expect(await count('SELECT COUNT(*) AS n FROM team_invitations WHERE team_id = 1')).toBe(0)
+    // Another team is untouched.
+    expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 2')).toBe(1)
+    const feed = await db.unsafe('SELECT type, properties FROM activities WHERE team_id = 1').execute() as unknown as Array<{ type: string, properties: string }>
+    expect(feed.map(row => row.type)).toEqual(['team.deleted'])
+    expect(JSON.parse(feed[0]!.properties)).toMatchObject({ name: 'Maps' })
+  })
+})

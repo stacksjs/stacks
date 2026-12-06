@@ -66,6 +66,7 @@ export type { SeedDefaultRolesResult } from './rbac-seed'
 
 // Email Verification
 export * from './email-verification'
+export * from './email-change'
 
 // Session-based Authentication (SPA Cookie Auth)
 export * from './session-auth'
@@ -81,6 +82,7 @@ export * from './page-gate'
 
 // Social sign-in: which local user a provider identity resolves to.
 export * from './socials'
+export * from './social-accounts'
 
 // One-use, browser-bound codes that move a redirect flow's sign-in into a page.
 export * from './session-handoff'

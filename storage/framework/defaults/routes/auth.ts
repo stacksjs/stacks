@@ -142,7 +142,25 @@ route.group({ middleware: 'auth' }, () => {
   // Sign out everywhere: revoke every access/refresh token AND destroy
   // every session for the authenticated user (stacksjs/stacks#1957).
   route.post('/logout-all', 'Actions/Auth/LogoutAllAction')
+
+  // Account settings: the signed-in person's own name, password, email
+  // address, sessions and connected provider accounts. A scoped token is
+  // refused by each action; changes are filed in the activity feed.
+  route.patch('/me', 'Actions/Account/UpdateProfileAction').rateLimit(20, 'minute')
+  route.put('/me/password', 'Actions/Account/UpdatePasswordAction').rateLimit(5, 'minute')
+  route.post('/me/email', 'Actions/Account/RequestEmailChangeAction').rateLimit(3, 'minute')
+  route.get('/me/sessions', 'Actions/Account/ListSessionsAction').rateLimit(60, 'minute')
+  route.delete('/me/sessions/{id}', 'Actions/Account/RevokeSessionAction').rateLimit(30, 'minute')
+  route.get('/me/social-accounts', 'Actions/Account/ListSocialAccountsAction').rateLimit(60, 'minute')
+  route.delete('/me/social-accounts/{id}', 'Actions/Account/UnlinkSocialAccountAction').rateLimit(10, 'minute')
+  // The signed-in person's teams, their role in each and which is current:
+  // the team switcher's list. Switching is POST /api/teams/{id}/switch.
+  route.get('/me/teams', 'Actions/Teams/ListTeamsAction').rateLimit(60, 'minute')
 })
+
+// The link sent to a new email address (POST /me/email). Opened in a mail
+// client's browser, which may not be signed in: the token names the account.
+route.get('/email/change/{token}', 'Actions/Account/ConfirmEmailChangeAction').name('email.change').rateLimit(10, 'minute')
 
 // Password Reset. `/forgot` triggers a mailer hop so it's the most
 // abuse-prone — keep that tighter than the verification endpoints.

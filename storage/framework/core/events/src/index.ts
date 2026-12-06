@@ -760,6 +760,16 @@ export interface UserSecurityEvent {
 }
 
 /**
+ * The account's email address changed, after the new address confirmed it.
+ * `email` is the new address; the previous one has already been told.
+ */
+export interface UserEmailChangedEvent {
+  id: number | string
+  email: string
+  previousEmail: string
+}
+
+/**
  * What an application declares about its own events.
  *
  * Model events are the bulk of them and their payloads are the model rows,
@@ -797,6 +807,7 @@ export interface AuthEvents {
   'user:logged-out': UserLoggedOutEvent
   'user:password-reset': UserPasswordEvent
   'user:password-changed': UserPasswordEvent
+  'user:email-changed': UserEmailChangedEvent
   'user:two-factor-enabled': UserSecurityEvent
   'user:two-factor-disabled': UserSecurityEvent
   'user:recovery-codes-regenerated': UserSecurityEvent
