@@ -89,7 +89,7 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 | --- | --- | --- | --- |
 | `app-key` | `APP_KEY` is set, is not a placeholder and is at least 32 characters. The key itself is never printed. | CC6.1 | 164.312(a)(2)(iv) |
 | `env-encrypted` | No env file committed to git holds a secret-shaped value in plaintext. The rule is the one `buddy env:check` uses: a value equal to its `.env.example` counterpart counts as a placeholder. Only key names are reported. `manual` outside a git repository. | CC6.1 | 164.312(a)(2)(iv) |
-| `security-headers` | `Cross-Origin-Opener-Policy` and `Permissions-Policy` are not turned off in `server.security`. The frame, MIME and referrer headers are always sent. The detail also says whether a Content-Security-Policy is off, report-only or enforced. | CC6.6 | 164.312(c)(1) |
+| `security-headers` | `Cross-Origin-Opener-Policy` and `Permissions-Policy` are not turned off in `server.security`, and pages send a Content-Security-Policy: `csp` there is `'report-only'` or `true`. The frame, MIME and referrer headers are always sent. | CC6.6 | 164.312(c)(1) |
 | `hsts` | Pages send `Strict-Transport-Security`: `APP_URL` is https on a public host and `server.security.hsts` is not `false`. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
 | `database-tls` | The default connection is encrypted in transit. SQLite passes (it is a local file), as does a server on the same host. Postgres and MySQL need `DB_SSL=true`. Turso and DynamoDB need an `https://`, `wss://` or `libsql://` address. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
 | `idle-timeout` | `auth.idleTimeout` is set, so an unused session stops working. The detail gives the value. | CC6.1 | 164.312(a)(2)(iii) |

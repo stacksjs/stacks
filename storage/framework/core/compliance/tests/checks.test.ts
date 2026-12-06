@@ -103,6 +103,10 @@ describe('each check', () => {
       expect(result.status).toBe('fail')
       expect(result.fix).toContain(off)
     }
+    // The fix names the setting config/server.ts reads.
+    const noCsp = clean()
+    noCsp.headers.csp = 'off'
+    expect(statusOf(noCsp, 'security-headers')).toMatchObject({ status: 'fail', fix: expect.stringContaining('`security: { csp: true }` in `config/server.ts`') })
     const enforced = clean()
     enforced.headers.csp = 'enforced'
     expect(statusOf(enforced, 'security-headers').detail).toContain('Content-Security-Policy is enforced')
