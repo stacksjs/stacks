@@ -16,6 +16,8 @@ export interface BoundingBox {
   maxLatitude: number
   minLongitude: number
   maxLongitude: number
+  /** True when the box spans the +/-180 degree antimeridian (minLongitude > maxLongitude). */
+  crossesAntimeridian: boolean
 }
 
 function toRadians(degrees: number): number {
@@ -37,18 +39,56 @@ export function distanceInMeters(from: Coordinates, to: Coordinates): number {
 
 /**
  * Indexable latitude/longitude bounding box containing a circle of `radiusMeters`
- * around `center`, accounting for longitude compression away from the equator.
+ * around `center`, accounting for longitude compression away from the equator,
+ * pole clamping to [-90, 90], and antimeridian wrapping across +/-180 degrees.
  */
 export function boundingBox(center: Coordinates, radiusMeters: number): BoundingBox {
   const latitudeDelta = radiusMeters / METERS_PER_DEGREE_LATITUDE
+  const minLatitude = Math.max(-90, center.latitude - latitudeDelta)
+  const maxLatitude = Math.min(90, center.latitude + latitudeDelta)
+
   const cosLatitude = Math.max(Math.cos(toRadians(center.latitude)), 0.000_001)
   const longitudeDelta = radiusMeters / (METERS_PER_DEGREE_LATITUDE * cosLatitude)
 
+  if (minLatitude <= -90 || maxLatitude >= 90 || longitudeDelta >= 180) {
+    return {
+      minLatitude,
+      maxLatitude,
+      minLongitude: -180,
+      maxLongitude: 180,
+      crossesAntimeridian: false,
+    }
+  }
+
+  const rawMinLon = center.longitude - longitudeDelta
+  const rawMaxLon = center.longitude + longitudeDelta
+
+  if (rawMinLon < -180) {
+    return {
+      minLatitude,
+      maxLatitude,
+      minLongitude: rawMinLon + 360,
+      maxLongitude: rawMaxLon,
+      crossesAntimeridian: true,
+    }
+  }
+
+  if (rawMaxLon > 180) {
+    return {
+      minLatitude,
+      maxLatitude,
+      minLongitude: rawMinLon,
+      maxLongitude: rawMaxLon - 360,
+      crossesAntimeridian: true,
+    }
+  }
+
   return {
-    minLatitude: center.latitude - latitudeDelta,
-    maxLatitude: center.latitude + latitudeDelta,
-    minLongitude: center.longitude - longitudeDelta,
-    maxLongitude: center.longitude + longitudeDelta,
+    minLatitude,
+    maxLatitude,
+    minLongitude: rawMinLon,
+    maxLongitude: rawMaxLon,
+    crossesAntimeridian: false,
   }
 }
 

@@ -42,6 +42,8 @@ export interface CourierPingInput extends Coordinates {
   accuracy?: number | null
   /** Device clock, ISO 8601. Defaults to now when the device does not say. */
   recordedAt?: string
+  /** Optional fallback speed (m/s) used for ETA when the device reports zero/missing speed. */
+  fallbackSpeedMetersPerSecond?: number
 }
 
 export interface CourierPingResult {
@@ -181,7 +183,9 @@ async function recordCourierPingSerialized(input: CourierPingInput): Promise<Cou
 
   if (trusted && stop && stopPosition) {
     distanceToStopMeters = Math.round(distanceInMeters(input, stopPosition))
-    etaSeconds = estimateSecondsRemaining(distanceToStopMeters, input.speed ?? 0)
+    etaSeconds = estimateSecondsRemaining(distanceToStopMeters, input.speed ?? 0, {
+      fallbackSpeedMetersPerSecond: input.fallbackSpeedMetersPerSecond,
+    })
 
     // Thresholds fire once. `arrived_at` and the `en_route` → `arrived`
     // transition are the latches: without them every subsequent ping inside
@@ -233,9 +237,11 @@ async function recordCourierPingSerialized(input: CourierPingInput): Promise<Cou
   }
 
   if (stop && (distanceToStopMeters != null || etaSeconds != null)) {
+    const nowMs = Date.now()
+    const etaBaseMs = Math.max(Number.isFinite(recordedMs) ? recordedMs : nowMs, nowMs)
     await db
       .updateTable('delivery_stops')
-      .set({ eta_at: etaSeconds == null ? stop.eta_at : new Date(Date.now() + etaSeconds * 1000).toISOString() })
+      .set({ eta_at: etaSeconds == null ? stop.eta_at : new Date(etaBaseMs + etaSeconds * 1000).toISOString() })
       .where('id', '=', stop.id)
       .execute()
   }

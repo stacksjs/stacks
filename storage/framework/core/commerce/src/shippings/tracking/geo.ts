@@ -29,7 +29,7 @@ export function distanceInMeters(from: Coordinates, to: Coordinates): number {
 
   const a = Math.sin(dLat / 2) ** 2 + Math.sin(dLon / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2)
 
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a))
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)))
 }
 
 /**
@@ -66,15 +66,23 @@ export function bearingInDegrees(from: Coordinates, to: Coordinates): number {
 export function estimateSecondsRemaining(
   distanceMeters: number,
   speedMetersPerSecond: number,
-  options: { detourFactor?: number, minimumSeconds?: number } = {},
+  options: { detourFactor?: number, minimumSeconds?: number, fallbackSpeedMetersPerSecond?: number } = {},
 ): number | null {
   const detourFactor = options.detourFactor ?? 1.35
   const minimumSeconds = options.minimumSeconds ?? 30
 
-  if (!Number.isFinite(speedMetersPerSecond) || speedMetersPerSecond <= 0.5)
+  const effectiveSpeed = (Number.isFinite(speedMetersPerSecond) && speedMetersPerSecond > 0.5)
+    ? speedMetersPerSecond
+    : (options.fallbackSpeedMetersPerSecond !== undefined
+        && Number.isFinite(options.fallbackSpeedMetersPerSecond)
+        && options.fallbackSpeedMetersPerSecond > 0.5
+        ? options.fallbackSpeedMetersPerSecond
+        : null)
+
+  if (effectiveSpeed === null)
     return null
 
-  const seconds = (distanceMeters * detourFactor) / speedMetersPerSecond
+  const seconds = (distanceMeters * detourFactor) / effectiveSpeed
 
   return Math.max(minimumSeconds, Math.round(seconds))
 }

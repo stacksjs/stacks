@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { boundingBox } from '../src/geo'
 import { canTransition } from '../src/orders/events'
 import {
   bearingInDegrees,
@@ -41,6 +42,15 @@ describe('distanceInMeters', () => {
 
     expect(meters).toBeLessThan(25_000)
   })
+
+  it('handles antipodal coordinates without returning NaN', () => {
+    const meters = distanceInMeters(
+      { latitude: 0, longitude: 0 },
+      { latitude: 0, longitude: 180 },
+    )
+    expect(Number.isFinite(meters)).toBe(true)
+    expect(meters).toBeGreaterThan(20_000_000)
+  })
 })
 
 describe('bearingInDegrees', () => {
@@ -73,6 +83,38 @@ describe('estimateSecondsRemaining', () => {
 
   it('never promises an arrival sooner than the floor', () => {
     expect(estimateSecondsRemaining(5, 25)).toBe(30)
+  })
+
+  it('uses fallbackSpeedMetersPerSecond when speed is zero or missing', () => {
+    expect(estimateSecondsRemaining(1000, 0, { fallbackSpeedMetersPerSecond: 10 })).toBe(135)
+    expect(estimateSecondsRemaining(1000, Number.NaN, { fallbackSpeedMetersPerSecond: 10 })).toBe(135)
+    expect(estimateSecondsRemaining(1000, 20, { fallbackSpeedMetersPerSecond: 10 })).toBe(68)
+  })
+})
+
+describe('boundingBox pole clamping and antimeridian wrapping', () => {
+  it('clamps latitude to [-90, 90] and widens longitude near the poles', () => {
+    const north = boundingBox({ latitude: 89.5, longitude: 10 }, 200_000)
+    expect(north.maxLatitude).toBe(90)
+    expect(north.minLatitude).toBeGreaterThanOrEqual(-90)
+    expect(north.minLongitude).toBe(-180)
+    expect(north.maxLongitude).toBe(180)
+    expect(north.crossesAntimeridian).toBe(false)
+  })
+
+  it('wraps longitudes and sets crossesAntimeridian when crossing +/-180', () => {
+    const east = boundingBox({ latitude: 0, longitude: 179.9 }, 50_000)
+    expect(east.crossesAntimeridian).toBe(true)
+    expect(east.minLongitude).toBeGreaterThan(179)
+    expect(east.maxLongitude).toBeLessThan(-179)
+
+    const west = boundingBox({ latitude: 0, longitude: -179.9 }, 50_000)
+    expect(west.crossesAntimeridian).toBe(true)
+    expect(west.minLongitude).toBeGreaterThan(179)
+    expect(west.maxLongitude).toBeLessThan(-179)
+
+    const normal = boundingBox(SAWTELLE, 5_000)
+    expect(normal.crossesAntimeridian).toBe(false)
   })
 })
 
