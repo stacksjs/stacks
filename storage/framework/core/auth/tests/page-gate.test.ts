@@ -64,6 +64,27 @@ describe('stxPageAuthMiddleware', () => {
     expect(await auth(req, ctxWith({ 'auth-token': 'real' }))).toBeNull()
   })
 
+  it('auth hands the signed-in user to the middleware after it, as the route Auth middleware does', async () => {
+    // `['auth', 'can:access-admin']` on a page: `can` reads the user off the
+    // request. Unstamped, it saw nobody and refused every signed-in user.
+    const { auth } = stxPageAuthMiddleware({ validate: validatorAccepting('real') })
+    const request = new Request('https://example.com/admin') as Request & { _authenticatedUser?: unknown }
+
+    expect(await auth(request, ctxWith({ 'auth-token': 'real' }))).toBeNull()
+    expect(request._authenticatedUser).toEqual({ id: 1 })
+
+    const { authenticatedUser } = await import('../src/middleware')
+    expect(await authenticatedUser(request)).toEqual({ id: 1 })
+  })
+
+  it('auth stamps nobody when it redirects', async () => {
+    const { auth } = stxPageAuthMiddleware({ validate: validatorAccepting('real') })
+    const request = new Request('https://example.com/admin') as Request & { _authenticatedUser?: unknown }
+
+    expect(await auth(request, ctxWith({ 'auth-token': 'forged' }))).toBeInstanceOf(Response)
+    expect(request._authenticatedUser).toBeUndefined()
+  })
+
   it('auth fails closed when validation itself throws', async () => {
     const { auth } = stxPageAuthMiddleware({
       validate: async () => {

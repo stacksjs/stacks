@@ -83,9 +83,19 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
     return undefined
   }
 
-  const auth = Object.assign(async (_req: Request, ctx: StxPageContext) => {
-      if (await signedInUser(ctx))
+  const auth = Object.assign(async (req: Request, ctx: StxPageContext) => {
+      const user = await signedInUser(ctx)
+      if (user) {
+        // Stamped as the route `Auth` middleware stamps it. This gate replaces
+        // that middleware on pages, and what runs after it reads the user from
+        // the request: `can:ability` (`authenticatedUser()`), `request.user()`
+        // and `request.can()`. Without it a page behind
+        // `['auth', 'can:access-admin']` refused every signed-in user, the
+        // gate seeing nobody.
+        if (req && typeof req === 'object')
+          (req as Request & { _authenticatedUser?: unknown })._authenticatedUser = user
         return null
+      }
 
       return ctx.redirect(redirectTo)
   }, { priority: 1 })
