@@ -80,7 +80,13 @@ export async function compileWithZigJsRuntime(options: ZigJsCompileOptions): Pro
     throw new Error(`Bundling ${entry} for zig-js-runtime failed`, { cause: result.logs })
   }
 
-  const rawCode = await result.outputs[0].text()
+  // One entrypoint, no splitting: a successful build yields exactly one
+  // artifact. Fail loudly rather than compile an empty bundle if it does not.
+  const bundle = result.outputs[0]
+  if (!bundle)
+    throw new Error(`Bundling ${entry} for zig-js-runtime produced no output`)
+
+  const rawCode = await bundle.text()
   const wrapped = `(async () => {\n${rawCode}\n})().catch(e => { console.error(e && e.stack || String(e)); process.exit(1); });\n`
 
   const workDir = mkdtempSync(join(tmpdir(), 'stacks-zigjs-'))
