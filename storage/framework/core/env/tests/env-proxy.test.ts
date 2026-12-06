@@ -102,6 +102,25 @@ describe('@stacksjs/env proxy', () => {
     const errors = validateEnv(env)
     expect(Array.isArray(errors)).toBe(true)
   })
+
+  it('unsets a variable assigned undefined or null instead of storing the string "undefined"', async () => {
+    const { env } = await import('../src/index')
+    const bag = env as unknown as Record<string, unknown>
+
+    bag.SOME_STRING = undefined
+    expect('SOME_STRING' in process.env).toBe(false)
+    expect(bag.SOME_STRING).toBeUndefined()
+
+    bag.SOME_STRING = 'again'
+    expect(process.env.SOME_STRING).toBe('again')
+    bag.SOME_STRING = null
+    expect('SOME_STRING' in process.env).toBe(false)
+
+    // A child spawned with the environment does not inherit "undefined".
+    bag.SOME_STRING = undefined
+    const child = Bun.spawnSync([process.execPath, '-e', 'process.stdout.write(String(\'SOME_STRING\' in process.env))'], { env: { ...process.env } })
+    expect(child.stdout.toString()).toBe('false')
+  })
 })
 
 // The env proxy is the chokepoint every `config/*.ts` reads secrets through

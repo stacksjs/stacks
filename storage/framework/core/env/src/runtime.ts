@@ -97,6 +97,12 @@ const handler: ProxyHandler<StacksEnv> = {
     return value
   },
   set: (target: StacksEnv, key: string, value: unknown) => {
+    // An environment variable holds a string or nothing. Writing `undefined`
+    // or `null` (restoring a saved value that was never set, say) unsets it;
+    // the environment would otherwise store the string "undefined", which is
+    // truthy and is passed on to every child process spawned with it.
+    if (value === undefined || value === null)
+      return Reflect.deleteProperty(target, key)
     // Bun 1.4.1 rejects the partial property descriptor produced when the
     // proxy's default [[Set]] path forwards a write to Bun.env. Using the
     // environment object as the receiver preserves its native assignment
