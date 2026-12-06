@@ -55,13 +55,13 @@ function readShipField(html: string, field: string): { value: string | null, inv
   return {
     value: /value="([^"]*)"/.exec(input)?.[1] ?? null,
     invalid: /aria-invalid="([^"]*)"/.exec(input)?.[1] ?? null,
-    alert: /<p role="alert"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(after)?.[1] ?? null,
+    alert: /<p\b[^>]*\brole="alert"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(after)?.[1] ?? null,
   }
 }
 
 /** The message a page shows for its whole form, before any field. */
 function readFormError(html: string): string | null {
-  return /<p role="alert" class="mb-6[^"]*"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null
+  return /<p\b[^>]*\brole="alert" class="mb-6[^"]*"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null
 }
 
 /** A form posted by a browser from one of this server's pages. */
@@ -133,7 +133,7 @@ function readField(html: string): { value: string | null, invalid: string | null
   return {
     value: /value="([^"]*)"/.exec(input)?.[1] ?? null,
     invalid: /aria-invalid="([^"]*)"/.exec(input)?.[1] ?? null,
-    alert: /<p role="alert"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null,
+    alert: /<p\b[^>]*\brole="alert"[^>]*>\s*([^<]*?)\s*<\/p>/.exec(html)?.[1] ?? null,
   }
 }
 
@@ -336,7 +336,7 @@ for (const server of servers) {
         const sealed = sealFormFlash({ path, errors: {}, old: {}, formError: 'Your cart is empty.', expires: Date.now() + 60_000 }, APP_KEY)!
         const html = await (await get(path, [cartCookie(), `${FORM_FLASH_COOKIE}=${sealed}`])).text()
         expect(html, path).toContain('Your cart is empty.</p>')
-        expect(/<p role="alert"[^>]*>\s*Your cart is empty\.\s*<\/p>/.test(html), path).toBe(true)
+        expect(/<p\b[^>]*\brole="alert"[^>]*>\s*Your cart is empty\.\s*<\/p>/.test(html), path).toBe(true)
       }
     }, 60_000)
 

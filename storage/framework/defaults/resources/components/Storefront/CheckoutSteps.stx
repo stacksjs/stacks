@@ -37,9 +37,9 @@ const currentIndex = steps.findIndex(s => s.key === current)
           @endif
         </span>
         @if (step.href && i <= currentIndex)
-          <a href="{{ step.href }}" {{ i === currentIndex ? 'aria-current="step"' : '' }} class="font-semibold text-stone-900 truncate hover:underline">{{ step.label }}</a>
+          <a href="{{ step.href }}" aria-current="{{ i === currentIndex ? 'step' : 'false' }}" class="font-semibold text-stone-900 truncate hover:underline">{{ step.label }}</a>
         @else
-          <span {{ i === currentIndex ? 'aria-current="step"' : '' }} class="{{ i === currentIndex ? 'text-stone-900 font-semibold' : 'text-stone-500' }} truncate">{{ step.label }}</span>
+          <span aria-current="{{ i === currentIndex ? 'step' : 'false' }}" class="{{ i === currentIndex ? 'text-stone-900 font-semibold' : 'text-stone-500' }} truncate">{{ step.label }}</span>
         @endif
         @if (i < steps.length - 1)
           <span class="hidden md:block flex-1 h-px bg-stone-200"></span>

@@ -113,7 +113,10 @@ describe('Native components', () => {
 
   it('names the screen the back button returns to, and gives way to the title', () => {
     const bar = read('NativeNavBar')
-    expect(bar).toContain('enterNavTrail(navTrail(), window.location.pathname + window.location.search)')
+    // The router's own path, so a screen entered by client navigation records
+    // where it is, query included.
+    expect(bar).toContain('const currentUrl = route.fullPath || route.path || \'/\'')
+    expect(bar).toContain('enterNavTrail(navTrail(), currentUrl)')
     expect(bar).toContain('@container (max-width: 6.5rem)')
     expect(bar).toContain("useReactiveProp<boolean>('titleOnScroll', false)")
   })

@@ -510,7 +510,22 @@ describe('default middleware classes and aliases', () => {
       return new Response('processed')
     })
     expect(duplicate.status).toBe(200)
-    expect(await duplicate.json()).toEqual({ duplicate: true, deliveryId: 'signed:deliv-1' })
+    // The dedupe key is derived from what the signature covers (timestamp and
+    // body), never from the unsigned x-delivery-id header.
+    const replay = await duplicate.json() as { duplicate: boolean, deliveryId: string }
+    expect(replay.duplicate).toBe(true)
+    expect(replay.deliveryId).toMatch(/^signed:sha256:[0-9a-f]{64}$/)
+
+    // So a replay with a different unsigned delivery id is still a replay.
+    const renamed = await mw(new Request('http://localhost/webhooks/test', {
+      method: 'POST',
+      headers: { 'x-signature': sig, 'x-delivery-id': 'deliv-2' },
+      body: payload,
+    }), () => {
+      handled++
+      return new Response('processed')
+    })
+    expect(await renamed.json()).toEqual({ duplicate: true, deliveryId: replay.deliveryId })
     expect(handled).toBe(1)
   })
 })

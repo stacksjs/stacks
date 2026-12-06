@@ -163,7 +163,7 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       const off = (['crossOriginOpenerPolicy', 'permissionsPolicy'] as const).filter(name => headers[name] === null)
       const csp = headers.csp === 'off' ? 'Content-Security-Policy is off' : headers.csp === 'report-only' ? 'Content-Security-Policy only reports' : 'Content-Security-Policy is enforced'
       if (off.length) return fail(`${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} turned off. ${csp}.`, `Remove \`${off.join(': false` and `')}: false\` from \`server.security\`.`)
-      if (headers.csp === 'off') return fail('Content-Security-Policy is turned off, leaving pages without script and framing restrictions.', 'Enable `contentSecurityPolicy` in `config/server.ts` (`server.security`).')
+      if (headers.csp === 'off') return fail('Content-Security-Policy is turned off, leaving pages without script and framing restrictions.', 'Set `security: { csp: true }` in `config/server.ts`, or `csp: \'report-only\'` while you tune it.')
       return pass(`X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Opener-Policy and Permissions-Policy are sent. ${csp}.`)
     },
   },

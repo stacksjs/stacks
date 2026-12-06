@@ -110,7 +110,7 @@ const formError = requestContext.formError()
                 autocomplete="email"
                 value="{{ emailValue }}"
                 aria-invalid="{{ emailError ? 'true' : 'false' }}"
-                {{ emailError ? 'aria-describedby="checkout-email-error"' : '' }}
+                aria-describedby="{{ emailError ? 'checkout-email-error' : '' }}"
                 class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none"
               >
               @if (emailError)

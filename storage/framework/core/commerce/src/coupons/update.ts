@@ -5,6 +5,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 type CouponJsonResponse = ModelRow<typeof Coupon>
 type CouponUpdate = UpdateModelData<typeof Coupon>
+import { asModelRow } from '../utils/model-row'
 import { fetchById } from './fetch'
 
 /**
@@ -101,7 +102,7 @@ export async function redeem(id: number, conn: any = db): Promise<CouponRedempti
   if (mutationCount(statement) > 0) {
     const refreshed = conn === db
       ? await fetchById(id)
-      : await conn.selectFrom('coupons').where('id', '=', id).selectAll().executeTakeFirst() as CouponJsonResponse | undefined
+      : asModelRow<CouponJsonResponse>(await conn.selectFrom('coupons').where('id', '=', id).selectAll().executeTakeFirst(), true)
     if (refreshed)
       return { ok: true, coupon: refreshed }
     return { ok: false, reason: 'not-found' }

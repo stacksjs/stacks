@@ -201,7 +201,7 @@ const codeValue = requestContext.old('code', '')
             @else
               <label for="discount-code" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Discount code</label>
               <div class="flex gap-2 mt-2">
-                <input id="discount-code" name="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="64" value="{{ codeValue }}" placeholder="Enter code" aria-invalid="{{ codeError ? 'true' : 'false' }}" {{ codeError ? 'aria-describedby="discount-code-error"' : '' }} class="flex-1 px-3 py-2 min-w-0 text-sm text-stone-900 border border-stone-300 rounded-xl focus:border-stone-900 focus:outline-none">
+                <input id="discount-code" name="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="64" value="{{ codeValue }}" placeholder="Enter code" aria-invalid="{{ codeError ? 'true' : 'false' }}" aria-describedby="{{ codeError ? 'discount-code-error' : '' }}" class="flex-1 px-3 py-2 min-w-0 text-sm text-stone-900 border border-stone-300 rounded-xl focus:border-stone-900 focus:outline-none">
                 <button type="submit" class="px-4 py-2 font-semibold text-sm text-stone-900 border border-stone-300 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 hover:border-stone-900 transition-colors">Apply</button>
               </div>
               @if (codeError)

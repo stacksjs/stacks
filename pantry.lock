@@ -398,6 +398,7 @@
         "@stacksjs/env": "0.75.797",
         "@stacksjs/error-handling": "0.75.797",
         "@stacksjs/events": "0.75.797",
+        "@stacksjs/feature-flags": "0.75.797",
         "@stacksjs/features": "0.75.797",
         "@stacksjs/git": "0.75.797",
         "@stacksjs/github": "0.75.797",
@@ -463,6 +464,7 @@
       "version": "0.75.797",
       "dependencies": {
         "@stacksjs/config": "workspace:*",
+        "@stacksjs/database": "workspace:*",
         "@stacksjs/ts-cache": "^0.1.10"
       }
     },
@@ -918,7 +920,8 @@
         "@stacksjs/database": "workspace:*",
         "@stacksjs/datetime": "workspace:*",
         "@stacksjs/logging": "workspace:*",
-        "@stacksjs/notifications": "workspace:*"
+        "@stacksjs/notifications": "workspace:*",
+        "@stacksjs/security": "workspace:*"
       },
       "devDependencies": {
         "@stacksjs/storage": "workspace:*",
@@ -1400,6 +1403,18 @@
         "@stacksjs/validation": "workspace:*",
         "better-dx": "^0.2.42"
       }
+    },
+    "storage/framework/core/settings": {
+      "name": "@stacksjs/settings",
+      "version": "0.75.792",
+      "devDependencies": {
+        "@stacksjs/events": "workspace:*",
+        "better-dx": "^0.2.42"
+      },
+      "peerDependencies": {
+        "@stacksjs/events": "workspace:*"
+      },
+      "optionalPeers": ["@stacksjs/events"]
     },
     "storage/framework/core/shell": {
       "name": "@stacksjs/shell",

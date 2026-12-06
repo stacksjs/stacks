@@ -16,7 +16,8 @@ import process from 'node:process'
 
 const root = resolve(import.meta.dir, '../../../../..')
 const CLI = join(root, 'storage/framework/core/buddy/src/cli.ts')
-const KEY = `base64:${'k'.repeat(44)}`
+// 32 distinct bytes: the app-key check refuses a key of repeated bytes.
+const KEY = 'base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
 const BACKUP_KEY = `base64:${'b'.repeat(43)}=`
 const made: string[] = []
 
@@ -34,6 +35,7 @@ function project(files: Record<string, string> = {}): string {
     '.gitignore': 'node_modules\nstorage/framework/core/buddy\n',
     'config/app.ts': `export default { name: 'Fixture', key: '${KEY}', url: 'https://app.example.com' }\n`,
     'config/compliance.ts': `export default { profile: 'soc2' }\n`,
+    'config/server.ts': 'export default { security: { csp: true } }\n',
     'config/auth.ts': 'export default { idleTimeout: 15 * 60_000 }\n',
     'config/database.ts': `export default { default: 'sqlite', backups: { destination: 's3://fixture-backups/db', key: '${BACKUP_KEY}' }, connections: { sqlite: { database: 'database/stacks.sqlite' } } }\n`,
     'config/logging.ts': 'export default { retentionDays: 400 }\n',

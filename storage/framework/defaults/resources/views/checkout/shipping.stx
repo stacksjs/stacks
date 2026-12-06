@@ -122,7 +122,7 @@ const formError = requestContext.formError()
           <form action="/api/checkout/shipping" method="POST" class="mt-8 space-y-5">
             <div>
               <label for="shipping-name" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Full name</label>
-              <input id="shipping-name" type="text" name="shipping_name" required autocomplete="name" value="{{ shipName.value }}" aria-invalid="{{ shipName.error ? 'true' : 'false' }}" {{ shipName.error ? 'aria-describedby="shipping-name-error"' : '' }} class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <input id="shipping-name" type="text" name="shipping_name" required autocomplete="name" value="{{ shipName.value }}" aria-invalid="{{ shipName.error ? 'true' : 'false' }}" aria-describedby="{{ shipName.error ? 'shipping-name-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
               @if (shipName.error)
                 <p id="shipping-name-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipName.error }}</p>
               @endif
@@ -130,7 +130,7 @@ const formError = requestContext.formError()
 
             <div>
               <label for="shipping-address" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">Street address</label>
-              <input id="shipping-address" type="text" name="shipping_address" required autocomplete="street-address" value="{{ shipAddress.value }}" aria-invalid="{{ shipAddress.error ? 'true' : 'false' }}" {{ shipAddress.error ? 'aria-describedby="shipping-address-error"' : '' }} class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <input id="shipping-address" type="text" name="shipping_address" required autocomplete="street-address" value="{{ shipAddress.value }}" aria-invalid="{{ shipAddress.error ? 'true' : 'false' }}" aria-describedby="{{ shipAddress.error ? 'shipping-address-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
               @if (shipAddress.error)
                 <p id="shipping-address-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipAddress.error }}</p>
               @endif
@@ -139,14 +139,14 @@ const formError = requestContext.formError()
             <div class="grid gap-4 grid-cols-2">
               <div>
                 <label for="shipping-city" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">City</label>
-                <input id="shipping-city" type="text" name="shipping_city" required autocomplete="address-level2" value="{{ shipCity.value }}" aria-invalid="{{ shipCity.error ? 'true' : 'false' }}" {{ shipCity.error ? 'aria-describedby="shipping-city-error"' : '' }} class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <input id="shipping-city" type="text" name="shipping_city" required autocomplete="address-level2" value="{{ shipCity.value }}" aria-invalid="{{ shipCity.error ? 'true' : 'false' }}" aria-describedby="{{ shipCity.error ? 'shipping-city-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
                 @if (shipCity.error)
                   <p id="shipping-city-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipCity.error }}</p>
                 @endif
               </div>
               <div>
                 <label for="shipping-state" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">State</label>
-                <input id="shipping-state" type="text" name="shipping_state" required autocomplete="address-level1" value="{{ shipState.value }}" aria-invalid="{{ shipState.error ? 'true' : 'false' }}" {{ shipState.error ? 'aria-describedby="shipping-state-error"' : '' }} class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+                <input id="shipping-state" type="text" name="shipping_state" required autocomplete="address-level1" value="{{ shipState.value }}" aria-invalid="{{ shipState.error ? 'true' : 'false' }}" aria-describedby="{{ shipState.error ? 'shipping-state-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
                 @if (shipState.error)
                   <p id="shipping-state-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipState.error }}</p>
                 @endif
@@ -155,7 +155,7 @@ const formError = requestContext.formError()
 
             <div class="max-w-[200px]">
               <label for="shipping-zip" class="font-semibold text-stone-500 text-xs tracking-wider uppercase">ZIP / Postal</label>
-              <input id="shipping-zip" type="text" name="shipping_zip" required autocomplete="postal-code" value="{{ shipZip.value }}" aria-invalid="{{ shipZip.error ? 'true' : 'false' }}" {{ shipZip.error ? 'aria-describedby="shipping-zip-error"' : '' }} class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
+              <input id="shipping-zip" type="text" name="shipping_zip" required autocomplete="postal-code" value="{{ shipZip.value }}" aria-invalid="{{ shipZip.error ? 'true' : 'false' }}" aria-describedby="{{ shipZip.error ? 'shipping-zip-error' : '' }}" class="mt-1 px-4 py-3 w-full text-sm border border-stone-300 rounded-2xl focus:border-stone-900 focus:outline-none">
               @if (shipZip.error)
                 <p id="shipping-zip-error" role="alert" class="mt-2 text-red-700 text-sm">{{ shipZip.error }}</p>
               @endif

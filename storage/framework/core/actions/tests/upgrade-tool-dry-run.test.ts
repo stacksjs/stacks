@@ -80,7 +80,7 @@ export const path = { ...native,
               return { contents: `
 import * as native from 'node:fs'
 const record = name => native.appendFileSync(${JSON.stringify(join(app, 'file-operations'))}, name + '\\n')
-const promises = Object.fromEntries(['mkdir', 'copyFile', 'unlink'].map(name => [name, (...args) => { record(name); return native.promises[name](...args) }]))
+const promises = Object.fromEntries(['mkdir', 'copyFile', 'chmod', 'rename', 'rm', 'unlink'].map(name => [name, (...args) => { record(name); return native.promises[name](...args) }]))
 export const fs = { promises }
 export const storage = { exists: async value => native.existsSync(value) }
 export const writeFile = (path, data) => { record('writeFile'); return native.promises.writeFile(path, data) }
@@ -176,7 +176,9 @@ test('a normal real binary stage compiles, copies, and unlinks its fixture sourc
   const result = await campaign([], { direct: 'binary' })
   expect(result.code, result.stderr).toBe(0)
   expect(result.commands).toContain('bun compile.ts')
-  expect(result.operations.trim().split('\n')).toEqual(['mkdir', 'copyFile', 'unlink'])
+  // Copied beside the destination, made executable, renamed into place (so
+  // a half-copied binary is never on PATH), then the build output removed.
+  expect(result.operations.trim().split('\n')).toEqual(['mkdir', 'copyFile', 'chmod', 'rename', 'unlink'])
   expect(result.installed).toBe(true)
   expect(result.compiled).toBe(false)
 })
