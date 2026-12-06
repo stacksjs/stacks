@@ -1,4 +1,4 @@
-<main class="flex flex-col items-center justify-center px-6 py-16 min-h-screen text-center text-neutral-950 bg-neutral-50 dark:text-white dark:bg-neutral-900">
+<main class="flex flex-col items-center justify-center px-6 py-16 min-h-screen text-center text-neutral-950 dark:text-white bg-neutral-50 dark:bg-neutral-900">
   <h1 class="font-bold text-4xl tracking-tight sm:text-6xl">
     Maintenance
   </h1>

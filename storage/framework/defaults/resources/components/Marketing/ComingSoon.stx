@@ -37,7 +37,7 @@ const { appName, description } = withDefaults(
       @endif
 
       <div class="mt-24 sm:mt-32 lg:mt-16">
-        <span class="inline-block px-3 py-1 font-semibold leading-6 text-blue-600 text-sm dark:text-blue-300 bg-blue-600/10 dark:bg-blue-400/10 ring-1 ring-blue-600/10 dark:ring-blue-400/20 ring-inset rounded-full">Coming soon</span>
+        <span class="inline-block px-3 py-1 font-semibold leading-6 text-blue-600 text-sm dark:text-blue-300 bg-blue-600/10 dark:bg-blue-400/10 ring-1 ring-blue-600/10 ring-inset rounded-full dark:ring-blue-400/20">Coming soon</span>
       </div>
 
       <h1 class="mt-10 font-bold text-4xl text-gray-900 tracking-tight sm:text-6xl dark:text-white">
@@ -53,7 +53,7 @@ const { appName, description } = withDefaults(
       </p>
 
       <div class="flex gap-x-6 items-center mt-10">
-        <div class="w-full max-w-[380px]">
+        <div class="max-w-[380px] w-full">
           <SubscribeForm source="coming-soon" label="Stay in touch" placeholder="may-we-ask@your-email.org" successText="Thanks, we will be in touch." />
         </div>
       </div>

@@ -13,7 +13,7 @@ const supportEmail = props.supportEmail || ''
     <div class="max-w-xl w-full">
       @if(appName)
       <div class="flex items-center justify-between mb-12">
-        <p class="font-semibold text-slate-900 text-lg dark:text-white">{{ appName }}</p>
+        <p class="font-semibold text-lg text-slate-900 dark:text-white">{{ appName }}</p>
       </div>
       @endif
 
@@ -25,13 +25,13 @@ const supportEmail = props.supportEmail || ''
         <h1 class="mb-4 font-bold text-3xl text-slate-900 sm:text-4xl dark:text-white">
           Access Denied
         </h1>
-        <p class="mb-8 text-slate-600 text-lg dark:text-neutral-300">
+        <p class="mb-8 text-lg text-slate-600 dark:text-neutral-300">
           Sorry, you don't have permission to access this page.
         </p>
 
         <a
           href="/"
-          class="inline-flex items-center justify-center px-6 py-3 font-medium text-white dark:text-neutral-900 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-neutral-200 rounded-lg duration-200 transition-colors"
+          class="inline-flex items-center justify-center px-6 py-3 font-medium text-white dark:text-neutral-900 bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-neutral-200 rounded-lg duration-200 transition-colors"
         >
           <i class="mr-2 h-5 w-5 i-hugeicons-home-03" aria-hidden="true"></i>
           Back to Home
@@ -42,7 +42,7 @@ const supportEmail = props.supportEmail || ''
       <div class="mt-16 pt-8 border-slate-200 border-t dark:border-neutral-800">
         <p class="text-slate-600 dark:text-neutral-400">
           Need help? Contact us at
-          <a href="mailto:{{ supportEmail }}" class="font-medium text-slate-900 underline underline-offset-4 hover:text-slate-700 dark:text-white dark:hover:text-neutral-300">
+          <a href="mailto:{{ supportEmail }}" class="font-medium text-slate-900 underline underline-offset-4 dark:text-white hover:text-slate-700 dark:hover:text-neutral-300">
             {{ supportEmail }}
           </a>
         </p>
