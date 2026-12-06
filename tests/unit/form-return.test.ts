@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { formReturnLocation, wantsFormRedirect } from '../../storage/framework/defaults/app/Actions/form-return'
+import { formReturnLocation, sameSitePath, wantsFormRedirect } from '../../storage/framework/defaults/app/Actions/form-return'
 
 describe('wantsFormRedirect', () => {
   const headers = (accept: string, type: string) => new Headers({ 'accept': accept, 'content-type': type })
@@ -48,3 +48,15 @@ describe('formReturnLocation', () => {
   })
 })
 
+
+describe('sameSitePath', () => {
+  test('accepts a path on this site, with its query and fragment', () => {
+    expect(sameSitePath('/dashboard/billing?tab=invoices#latest')).toBe('/dashboard/billing?tab=invoices#latest')
+    expect(sameSitePath('  /account  ')).toBe('/account')
+  })
+
+  test('refuses anything a browser could read as another origin', () => {
+    for (const value of ['//evil.example', '/\\evil.example', '\\\\evil.example', 'https://evil.example/', 'javascript:alert(1)', '/ok\u0000', '/a\nb', 'relative/path', '', 42, null, undefined])
+      expect(sameSitePath(value)).toBeNull()
+  })
+})

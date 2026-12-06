@@ -20,9 +20,10 @@ export function wantsFormRedirect(headers: Headers): boolean {
 /**
  * A same-site path, or null. Only a path is ever accepted, never a host: a
  * return address that could name another site would make this endpoint an
- * open redirect for anyone who can link to it.
+ * open redirect for anyone who can link to it. Pages that send the browser on
+ * to a `return` or `next` they were given check it with this too.
  */
-function sitePath(value: unknown): string | null {
+export function sameSitePath(value: unknown): string | null {
   if (typeof value !== 'string')
     return null
 
@@ -58,7 +59,7 @@ function refererPath(referer: string | null): string | null {
  * with two forms can bring the reader back to the one they used.
  */
 export function formReturnLocation(options: { target?: unknown, referer?: string | null, param: string, outcome: string }): string {
-  const path = sitePath(options.target) ?? sitePath(refererPath(options.referer ?? null)) ?? '/'
+  const path = sameSitePath(options.target) ?? sameSitePath(refererPath(options.referer ?? null)) ?? '/'
   const url = new URL(path, 'http://return.invalid')
   url.searchParams.set(options.param, options.outcome)
   return `${url.pathname}${url.search}${url.hash}`
