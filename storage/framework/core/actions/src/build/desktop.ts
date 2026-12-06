@@ -91,15 +91,18 @@ if (existsSync(join(desktopSource, 'package.json')) && existsSync(join(desktopSo
 const minify = process.env.DESKTOP_MINIFY !== 'false'
 const launcherEntry = resolveDesktopLauncher(projectPath())
 const launcherOutfile = join(outputDir, launcherName)
-if (process.env.DESKTOP_RUNTIME === 'zig-js') {
+const useZigJs = process.env.DESKTOP_RUNTIME === 'zig-js'
+  || (process.platform === 'darwin' && process.env.DESKTOP_RUNTIME !== 'bun' && !process.env.DESKTOP_BUN_EXECUTABLE && Boolean(process.env.ZIG_JS_RUNTIME))
+if (useZigJs) {
   const { compileWithZigJsRuntime } = await import('./zig-js-compile')
   const built = await compileWithZigJsRuntime({
     entry: launcherEntry,
     outfile: launcherOutfile,
+    bundleOutfile: process.platform === 'darwin' ? join(outputDir, 'resources', 'launcher.bundle.js') : undefined,
     cwd: projectPath(),
     minify,
   })
-  log.info(`Compiled desktop launcher with slim zig-js-runtime (${(built.executableBytes / 1024 / 1024).toFixed(2)} MB vs ~86 MB Bun)`)
+  log.info(`Packaged desktop launcher with slim zig-js-runtime (${(built.executableBytes / 1024 / 1024).toFixed(2)} MB binary + ${(built.bundleBytes / 1024).toFixed(1)} KB bundle)`)
 }
 else {
   await runBuildStep(

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import process from 'node:process'
@@ -10,6 +10,13 @@ export interface ZigJsCompileOptions {
   entry: string
   /** Output standalone native executable path. */
   outfile: string
+  /**
+   * Optional sibling JS bundle path (e.g. `resources/launcher.bundle.js` inside
+   * a macOS `.app` bundle). When set, copies the untouched Mach-O
+   * `zig-js-runtime` to `outfile` and writes the bundle to `bundleOutfile` so
+   * Apple `codesign --options runtime` and notarization seal both cleanly.
+   */
+  bundleOutfile?: string
   /** Path to `zig-js-runtime` binary (defaults to `ZIG_JS_RUNTIME` env var or `Bun.which('zig-js-runtime')`). */
   runtimePath?: string
   /** Working directory for resolution. */
@@ -88,6 +95,16 @@ export async function compileWithZigJsRuntime(options: ZigJsCompileOptions): Pro
 
   const rawCode = await bundle.text()
   const wrapped = `(async () => {\n${rawCode}\n})().catch(e => { console.error(e && e.stack || String(e)); process.exit(1); });\n`
+
+  if (options.bundleOutfile) {
+    const bundleOut = resolve(options.cwd ?? process.cwd(), options.bundleOutfile)
+    mkdirSync(dirname(bundleOut), { recursive: true })
+    writeFileSync(bundleOut, wrapped)
+    mkdirSync(dirname(outfile), { recursive: true })
+    copyFileSync(runtimePath, outfile)
+    const stat = Bun.file(outfile).size
+    return { bundleBytes: Buffer.byteLength(wrapped), executableBytes: stat, runtimePath }
+  }
 
   const workDir = mkdtempSync(join(tmpdir(), 'stacks-zigjs-'))
   try {
