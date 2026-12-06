@@ -58,7 +58,7 @@ export async function loadMacosDesktop(root: string, packageVersion = '0.0.0'): 
   return config?.macos ? resolveMacosDesktop(config.macos, packageVersion) : null
 }
 
-function isRouteMapNativeScreens(nativeScreens: MacosDesktopConfig['nativeScreens']): nativeScreens is Record<string, string> {
+function isRouteMapNativeScreens(nativeScreens: MacosDesktopConfig['nativeScreens']): boolean {
   if (Array.isArray(nativeScreens) || !nativeScreens || typeof nativeScreens !== 'object')
     return false
   const keys = Object.keys(nativeScreens)
@@ -191,16 +191,17 @@ export function macosSelfUpdates(config: Pick<MacosDesktopConfig, 'updates'>, di
 export function macosScreens(config: Pick<MacosDesktopConfig, 'nativeScreens' | 'nativeScreensDir'>): Record<string, string> {
   const dir = config.nativeScreensDir ?? MACOS_DEFAULTS.nativeScreensDir
   if (Array.isArray(config.nativeScreens)) return Object.fromEntries(config.nativeScreens.map(name => [name, `${dir}/${name}.stx`]))
-  if (isRouteMapNativeScreens(config.nativeScreens)) {
+  const screenMap: Record<string, string> = config.nativeScreens
+  if (isRouteMapNativeScreens(screenMap)) {
     const screens: Record<string, string> = {}
-    for (const target of Object.values(config.nativeScreens)) {
+    for (const target of Object.values(screenMap)) {
       const name = screenNameFromTarget(target)
       const path = target.trim().endsWith('.stx') ? target.trim() : `${dir}/${name}.stx`
       screens[name] ??= path
     }
     return screens
   }
-  return { ...config.nativeScreens }
+  return { ...screenMap }
 }
 
 /** Modifiers an accelerator may name, as the AppKit host reads them. */
