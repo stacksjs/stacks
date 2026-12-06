@@ -312,7 +312,11 @@ describe('csrf, upgrade, lint, serve, migrate:fresh, deploy & build fixes', () =
     const serveApiSrc = readFileSync(join(import.meta.dir, '../src/serve/api.ts'), 'utf-8')
     expect(serveApiSrc).toContain('await registerServerPulseQueryBridge()')
     expect(serveApiSrc).not.toContain("process.on('SIGTERM', drain)")
-    expect(serveApiSrc).toContain('onShutdown: () => drain()')
+    // One shutdown path: the process lifecycle stops the server itself, and the
+    // relay worker's restart reuses it rather than racing a second drain.
+    expect(serveApiSrc).toContain('const lifecycle = installProcessLifecycle({')
+    expect(serveApiSrc).toContain('installServeRelayWorker(() => { void lifecycle.shutdown(\'SIGTERM\') })')
+    expect(serveApiSrc).not.toContain('function drain(')
 
     const migrateFreshSrc = readFileSync(join(import.meta.dir, '../src/migrate/fresh.ts'), 'utf-8')
     expect(migrateFreshSrc).toContain('migrateFrameworkFeatureTables')
