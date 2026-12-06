@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **444 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **449 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -18,7 +18,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `audit-log` | 3 |
 | `auth` | 4 |
 | `build` | 17 |
-| `cache` | 2 |
+| `cache` | 3 |
 | `cdn` | 1 |
 | `cloud` | 14 |
 | `cms` | 2 |
@@ -42,6 +42,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `env` | 8 |
 | `event` | 1 |
 | `extension` | 7 |
+| `feature` | 2 |
 | `feedback` | 3 |
 | `format` | 1 |
 | `forms` | 2 |
@@ -68,7 +69,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `ports` | 2 |
 | `projects` | 5 |
 | `publish` | 8 |
-| `queue` | 23 |
+| `queue` | 25 |
 | `realtime` | 2 |
 | `release` | 12 |
 | `route` | 3 |
@@ -718,6 +719,28 @@ Examples:
 ```bash
 buddy cache:forget homepage:hero
 buddy cache:forget user:42 --store redis
+```
+
+### `cache:prune`
+
+Prune expired entries from the application cache (sqlite, database, singlestore)
+
+- Usage: `$ buddy cache:prune`
+- Namespace: `cache`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--store` | Target a specific cache store driver (memory, sqlite, database, lru, redis, singlestore, failover) | value, required | - |
+| `--json` | Output prune result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy cache:prune
+buddy cache:prune --store sqlite
+buddy cache:prune --store database --json
 ```
 
 ### `cd`
@@ -1575,11 +1598,13 @@ List the database dumps that have been taken
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--out` | Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
+| `--destination` | List backups stored at an offsite destination (s3://bucket/prefix or disk://name/prefix) | value, optional | - |
 
 Examples:
 
 ```bash
 buddy db:backups
+buddy db:backups --destination disk://backups/daily
 ```
 
 ### `db:monitor`
@@ -1616,6 +1641,7 @@ Restore the application database from a dump
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--out` | Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
+| `--from` | Stream and restore a dump from offsite storage (s3://bucket/prefix or disk://name/prefix, supports .../latest) | value, optional | - |
 | `--force` | Skip the confirmation prompt | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 
@@ -1624,6 +1650,7 @@ Examples:
 ```bash
 buddy db:restore
 buddy db:restore 2026-08-13T09-00-00-000.sqlite.sqlite --force
+buddy db:restore --from disk://backups/daily/latest --force
 ```
 
 ### `db:restore-test`
@@ -1638,12 +1665,14 @@ Restore the newest dump into a scratch database and check its row counts
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--out` | Where dumps are kept (default: DB_BACKUP_DIR, backups.dir, or storage/backups/database) | value, optional | - |
+| `--from` | Stream and verify a dump from offsite storage (s3://bucket/prefix or disk://name/prefix, supports .../latest) | value, optional | - |
 | `--json` | Print the receipt as JSON | boolean, optional | `false` |
 
 Examples:
 
 ```bash
 buddy db:restore-test
+buddy db:restore-test --from disk://backups/daily/latest
 ```
 
 ### `db:show`
@@ -3009,6 +3038,46 @@ Examples:
 
 ```bash
 buddy extension:status
+```
+
+### `feature:kill`
+
+Force a feature flag off globally without mutating stored per-scope cohorts
+
+- Usage: `$ buddy feature:kill <name>`
+- Namespace: `feature`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy feature:kill checkout-v2
+buddy feature:kill checkout-v2 --json
+```
+
+### `feature:unkill`
+
+Clear a global kill-switch override so normal feature flag evaluation resumes
+
+- Usage: `$ buddy feature:unkill <name>`
+- Namespace: `feature`
+- Aliases: none
+- Arguments: `<name>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy feature:unkill checkout-v2
+buddy feature:unkill checkout-v2 --json
 ```
 
 ### `features`
@@ -5615,6 +5684,47 @@ Examples:
 ```bash
 buddy publish:view login
 buddy publish:view dashboard/commerce/orders
+```
+
+### `queue:batch-cancel`
+
+Cancel a running or pending job batch by ID
+
+- Usage: `$ buddy queue:batch-cancel <id>`
+- Namespace: `queue`
+- Aliases: none
+- Arguments: `<id>`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--json` | Output cancellation result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy queue:batch-cancel 550e8400-e29b-41d4-a716-446655440000
+```
+
+### `queue:batches`
+
+List job batches with progress and status
+
+- Usage: `$ buddy queue:batches`
+- Namespace: `queue`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--status` | Filter by status (pending \| processing \| completed \| failed \| cancelled) | value, required | - |
+| `--limit` | Maximum number of batches to display | value, required | - |
+| `--json` | Output batch list as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy queue:batches
+buddy queue:batches --status processing --json
 ```
 
 ### `queue:clear`

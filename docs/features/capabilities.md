@@ -85,6 +85,7 @@ is a driver you cannot select.
 | `memory` | **supported** | in-process | - | `Memory.test.ts`<br>`ttl.test.ts` |
 | `lru` | **supported** | in-process | - | `lru.test.ts` |
 | `sqlite` | **supported** | embedded | - | `sqlite-cache.test.ts`<br>`sqlite-concurrent-open.test.ts`<br>`tag-index-processes.test.ts` |
+| `database` | **supported** | worker-and-embedded-sqlite | - | `database-and-hardening.test.ts` |
 | `redis` | **supported** | client-server | redis 8.8.0 | `redis-contract.test.ts`<br>`redis-config-connection.test.ts`<br>`redis-namespaces.test.ts` |
 | `singlestore` | **experimental** | client-server | - | none retained |
 | `failover` | **supported** | in-process | - | `flexible-memo-failover.test.ts` |
@@ -94,6 +95,7 @@ is a driver you cannot select.
 - **`memory`** - Not shared across processes.
 - **`lru`** - Not shared across processes. Bounded by maxKeys: the least recently used key is evicted.
 - **`sqlite`** - Values must be JSON-serializable. Retain the SQLite file across deploys. Stampede protection is process-local; this is not a distributed cache.
+- **`database`** - Values must be JSON-serializable. Shared across workers via the configured SQL database.
 - **`redis`** - The retained contract covers core cache and TTL operations, a connection built from host and port, and namespace isolation from the queue and realtime; TLS/authenticated deployments require separate provider evidence.
 - **`singlestore`** - No dedicated CI service matrix.
 - **`failover`** - Durability and cross-process sharing depend on the underlying configured stores.
