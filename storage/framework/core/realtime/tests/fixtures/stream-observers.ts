@@ -137,16 +137,21 @@ try {
     assert(captured.every(item => item === 'subscriber'), 'all native callbacks must retain subscriber context')
   }
   else if (scenario === 'heartbeat') {
-    const response = await createBroadcastResponse(options({ heartbeatMs: 5 }))
+    let initialChecks = 0
+    const response = await createBroadcastResponse(options({
+      heartbeatMs: 5,
+      authorize: () => { initialChecks++; return true },
+    }))
     reader = response.body!.getReader()
     await reader.read()
     const heartbeat = await reader.read()
     assert.equal(new TextDecoder().decode(heartbeat.value), ': heartbeat\n\n')
     assert.equal(observed[1]!.chunk, heartbeat.value)
     assert.equal(observed[1]!.metadata, null)
+    assert.equal(initialChecks, 1, 'heartbeat must not re-run authorize before reauthorizeIntervalMs')
     await reader.cancel()
     let checks = 0
-    const revoked = await createBroadcastResponse(options({ heartbeatMs: 5, authorize: () => ++checks === 1 }))
+    const revoked = await createBroadcastResponse(options({ heartbeatMs: 5, reauthorizeIntervalMs: 5, authorize: () => ++checks === 1 }))
     reader = revoked.body!.getReader()
     await reader.read()
     assert.equal((await reader.read()).done, true)

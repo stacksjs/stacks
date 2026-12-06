@@ -11,10 +11,16 @@ export interface BroadcastStreamMetadata {
 export interface BroadcastStreamOptions {
   /** Server-selected channel names. Never take these directly from a query. */
   channels: readonly string[]
-  /** Checked in the subscriber's async context before subscription, events and heartbeats. */
+  /** Checked in the subscriber's async context on initial subscribe, data delivery, and reauthorize intervals. */
   authorize: () => boolean | Promise<boolean>
   signal?: AbortSignal
   heartbeatMs?: number
+  /**
+   * Minimum milliseconds between re-running `authorize()` on idle heartbeat ticks.
+   * Default: 60_000 ms (avoids per-heartbeat DB authorization queries while still
+   * revoking idle streams on a coarse cadence). Data events always authorize.
+   */
+  reauthorizeIntervalMs?: number
   maxPending?: number
   /** Opt-in metadata-only cross-worker hints; local-only callers remain unchanged. */
   invalidations?: InvalidationBus
@@ -22,6 +28,70 @@ export interface BroadcastStreamOptions {
   onEnqueue?: (chunk: Uint8Array, broadcast: BroadcastStreamMetadata | null) => void
   /** Called once after native subscription cleanup. */
   onClose?: () => void
+}
+
+type ChannelBroadcastListener = (payload: BroadcastStreamMetadata) => void
+
+interface ServerChannelDispatcher {
+  subscribersByChannel: Map<string, Set<ChannelBroadcastListener>>
+  detachHook: (() => void) | null
+}
+
+const serverDispatchers = new WeakMap<object, ServerChannelDispatcher>()
+
+function subscribeChannels(
+  server: NonNullable<ReturnType<typeof getServer>>,
+  channels: ReadonlySet<string>,
+  listener: ChannelBroadcastListener,
+): () => void {
+  let dispatcher = serverDispatchers.get(server)
+  if (!dispatcher) {
+    dispatcher = {
+      subscribersByChannel: new Map(),
+      detachHook: null,
+    }
+    serverDispatchers.set(server, dispatcher)
+  }
+
+  if (!dispatcher.detachHook) {
+    const active = dispatcher
+    active.detachHook = server.addBroadcastHook(({ channel, event, data }) => {
+      const listeners = active.subscribersByChannel.get(channel)
+      if (!listeners || listeners.size === 0)
+        return
+      for (const subscriber of [...listeners])
+        subscriber({ channel, event, data })
+    })
+  }
+
+  for (const channel of channels) {
+    let listeners = dispatcher.subscribersByChannel.get(channel)
+    if (!listeners) {
+      listeners = new Set()
+      dispatcher.subscribersByChannel.set(channel, listeners)
+    }
+    listeners.add(listener)
+  }
+
+  let removed = false
+  return () => {
+    if (removed)
+      return
+    removed = true
+    for (const channel of channels) {
+      const listeners = dispatcher!.subscribersByChannel.get(channel)
+      if (!listeners)
+        continue
+      listeners.delete(listener)
+      if (listeners.size === 0)
+        dispatcher!.subscribersByChannel.delete(channel)
+    }
+    if (dispatcher!.subscribersByChannel.size === 0 && dispatcher!.detachHook) {
+      const detach = dispatcher!.detachHook
+      dispatcher!.detachHook = null
+      detach()
+    }
+  }
 }
 
 /** Authenticated SSE transport for the same engine used by emit(), channels and model broadcasts. */
@@ -33,11 +103,21 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
   const enqueueObserver = options.onEnqueue ? AsyncResource.bind(options.onEnqueue, undefined, options) : undefined
   const closeObserver = options.onClose ? AsyncResource.bind(options.onClose, undefined, options) : undefined
   if (!await authorize()) return new Response('Unauthorized', { status: 401 })
+  let lastAuthorizedAt = Date.now()
   const server = getServer()
   if (!server) throw new Error('Broadcast server not initialized')
   const encoder = new TextEncoder()
   const maxPending = options.maxPending ?? 64
-  if (!Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 1024 || (options.heartbeatMs !== undefined && (!Number.isFinite(options.heartbeatMs) || options.heartbeatMs < 1))) throw new Error('Invalid broadcast stream configuration')
+  const reauthorizeIntervalMs = options.reauthorizeIntervalMs ?? 60_000
+  if (
+    !Number.isSafeInteger(maxPending)
+    || maxPending < 1
+    || maxPending > 1024
+    || (options.heartbeatMs !== undefined && (!Number.isFinite(options.heartbeatMs) || options.heartbeatMs < 1))
+    || (options.reauthorizeIntervalMs !== undefined && (Number.isNaN(options.reauthorizeIntervalMs) || options.reauthorizeIntervalMs < 0))
+  ) {
+    throw new Error('Invalid broadcast stream configuration')
+  }
   let cleanup = () => {}
   let releaseInvalidations: (() => void) | undefined
   let hintDelivery: ((notice: InvalidationNotice) => void) | undefined
@@ -50,6 +130,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
         onClose() { invalidationsClosed = true; cleanup() },
       })
       if (!await authorize()) { releaseInvalidations(); return new Response('Unauthorized', { status: 401 }) }
+      lastAuthorizedAt = Date.now()
       if (invalidationsClosed) { releaseInvalidations(); return new Response('Invalidation transport unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }) }
     }
     catch { releaseInvalidations?.(); return new Response('Invalidation transport unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }) }
@@ -82,26 +163,32 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
         }
         catch { close() }
       }
-      function deliver(frame: string, broadcast: BroadcastStreamMetadata | null = null) {
+      function deliver(frame: string, broadcast: BroadcastStreamMetadata | null = null, checkAuth = true) {
         if (closed) return
         if (++pending > maxPending) { close(); return }
         chain = chain.then(async () => {
           if (closed) return
-          if (!await authorize()) { close(); return }
+          if (checkAuth) {
+            if (!await authorize()) { close(); return }
+            lastAuthorizedAt = Date.now()
+          }
           enqueue(frame, broadcast)
         }).catch(close).finally(() => { pending-- })
       }
       cleanup = close
-      remove = server!.addBroadcastHook(({ channel, event, data }) => {
-        if (channels.has(channel)) deliver(`data: ${JSON.stringify({ channel, event, data })}\n\n`, { channel, event, data })
+      remove = subscribeChannels(server, channels, ({ channel, event, data }) => {
+        deliver(`data: ${JSON.stringify({ channel, event, data })}\n\n`, { channel, event, data }, true)
       })
       hintDelivery = (notice) => {
-        for (const channel of notice.channels) if (channels.has(channel)) deliver(`data: ${JSON.stringify({ channel, event: 'invalidated', data: null })}\n\n`, { channel, event: 'invalidated', data: null })
+        for (const channel of notice.channels) if (channels.has(channel)) deliver(`data: ${JSON.stringify({ channel, event: 'invalidated', data: null })}\n\n`, { channel, event: 'invalidated', data: null }, true)
       }
       enqueue(': connected\n\n')
       if (pendingResync) hintDelivery({ channels: [...channels], reason: 'resync' })
       if (!closed) {
-        timer = setInterval(() => deliver(': heartbeat\n\n'), options.heartbeatMs ?? 15000)
+        timer = setInterval(() => {
+          const shouldReauthorize = Date.now() - lastAuthorizedAt >= reauthorizeIntervalMs
+          deliver(': heartbeat\n\n', null, shouldReauthorize)
+        }, options.heartbeatMs ?? 15000)
         options.signal?.addEventListener('abort', close, { once: true })
         if (options.signal?.aborted) close()
       }

@@ -83,4 +83,40 @@ describe('native authenticated broadcast streams', () => {
     await slowReader.read()
     expect((await slowReader.read()).done).toBe(true)
   })
+
+  it('dispatches per channel without invoking unrelated subscribers and skips per-heartbeat authorize calls', async () => {
+    createBroadcastHub()
+    let otherChecks = 0
+    let targetChecks = 0
+    const other = await createBroadcastResponse({
+      channels: ['private-other'],
+      heartbeatMs: 10,
+      authorize: () => { otherChecks++; return true },
+    })
+    const target = await createBroadcastResponse({
+      channels: ['private-target'],
+      heartbeatMs: 10,
+      authorize: () => { targetChecks++; return true },
+    })
+    const otherReader = other.body!.getReader()
+    const targetReader = target.body!.getReader()
+    try {
+      await Promise.all([otherReader.read(), targetReader.read()])
+      expect(otherChecks).toBe(1)
+      expect(targetChecks).toBe(1)
+
+      emit('private-target', 'ping', { ok: true })
+      const frame = new TextDecoder().decode((await targetReader.read()).value)
+      expect(frame).toContain('"ok":true')
+      expect(targetChecks).toBe(2)
+      expect(otherChecks).toBe(1)
+
+      const hb = new TextDecoder().decode((await otherReader.read()).value)
+      expect(hb).toBe(': heartbeat\n\n')
+      expect(otherChecks).toBe(1)
+    }
+    finally {
+      await Promise.all([otherReader.cancel(), targetReader.cancel()])
+    }
+  })
 })
