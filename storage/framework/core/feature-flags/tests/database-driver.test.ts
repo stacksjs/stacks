@@ -111,3 +111,35 @@ describe('DatabaseFeatureFlagDriver', () => {
     await expect(manual.get('flag', 'global')).rejects.toThrow(/no such table/i)
   })
 })
+
+describe('DatabaseFeatureFlagDriver with decisions and rollouts', () => {
+  it('lists every stored scope of one feature', async () => {
+    await driver.set('listed', 'model:Team:1', true)
+    await driver.set('listed', 'model:Team:2', { $feature: { value: false, expiresAt: null } })
+    await driver.set('unrelated', 'model:Team:3', true)
+    expect(await driver.scopes('listed')).toEqual({
+      'model:Team:1': true,
+      'model:Team:2': { $feature: { value: false, expiresAt: null } },
+    })
+    expect(await driver.scopes('nothing-stored')).toEqual({})
+  })
+
+  it('round-trips an expiring decision and a rollout through the manager', async () => {
+    const { createFeatureFlags } = await import('../src/manager')
+    const clock = { now: Date.UTC(2026, 0, 1) }
+    const flags = createFeatureFlags({ driver, now: () => clock.now })
+    flags.define('db-beta', false)
+
+    await flags.activate('db-beta', true, { id: 5, featureFlagType: 'Team' }, { expiresAt: clock.now + 1000 })
+    await flags.rollout('db-beta', 0)
+    expect(await flags.runWithFeatureCache(() => flags.active('db-beta', { id: 5, featureFlagType: 'Team' }))).toBe(true)
+    expect(await flags.assignments('db-beta')).toEqual([
+      { scopeKey: 'model:Team:5', value: true, expiresAt: new Date(clock.now + 1000) },
+    ])
+    expect(await flags.rolloutOf('db-beta')).toEqual({ percentage: 0, value: true, expiresAt: null })
+
+    clock.now += 1000
+    expect(await flags.runWithFeatureCache(() => flags.active('db-beta', { id: 5, featureFlagType: 'Team' }))).toBe(false)
+    expect(await flags.assignments('db-beta')).toEqual([])
+  })
+})

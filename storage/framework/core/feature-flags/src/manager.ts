@@ -1,24 +1,39 @@
 import type {
   DiscoverableFeature,
+  FeatureAssignment,
+  FeatureAssignmentOptions,
   FeatureDefinition,
   FeatureDriver,
   FeatureDriverFactory,
   FeatureEvaluation,
+  FeatureEvaluationSource,
   FeatureFlagManagerOptions,
   FeatureLoadInput,
   FeatureLookupPair,
   FeatureLookupResult,
   FeatureResolver,
+  FeatureRollout,
+  FeatureRolloutOptions,
   FeatureScope,
   FeatureValue,
 } from './types'
+import type { StoredFeature } from './assignment'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { readdir } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import {
+  assertPlainFeatureValue,
+  decodeStored,
+  encodeAssignment,
+  expiryTime,
+  hasLapsed,
+  ROLLOUT_SCOPE,
+} from './assignment'
 import { MemoryFeatureFlagDriver } from './drivers/memory'
-import { FeatureNotDefinedError } from './errors'
+import { FeatureFlagStoreError, FeatureNotDefinedError } from './errors'
 import { featureScopeKey } from './scope'
+import { featureBucket } from './strategies'
 import { normalizeFeatureValue } from './value'
 
 type EvaluationListener = (evaluation: FeatureEvaluation) => void | Promise<void>
@@ -88,8 +103,17 @@ function evaluationKey(name: string, scopeKey: string): string {
   return JSON.stringify([name, scopeKey])
 }
 
-function prepareDefinition(definition: FeatureDefinition): FeatureDefinition {
-  return typeof definition === 'function' ? definition : normalizeFeatureValue(definition)
+function prepareDefinition(name: string, definition: FeatureDefinition): FeatureDefinition {
+  return typeof definition === 'function' ? definition : assertPlainFeatureValue(name, normalizeFeatureValue(definition))
+}
+
+interface Settled {
+  value: FeatureValue
+  source: FeatureEvaluationSource
+}
+
+function toAssignment(scopeKey: string, record: StoredFeature): FeatureAssignment {
+  return { scopeKey, value: record.value, expiresAt: record.expiresAt === null ? null : new Date(record.expiresAt) }
 }
 
 function setResult(result: Record<string, FeatureValue>, name: string, value: FeatureValue): void {
@@ -127,12 +151,17 @@ export class ScopedFeatureFlags<Scope = FeatureScope> {
     return this.manager.inactive(name, this.scope)
   }
 
-  activate(name: string, value: FeatureValue = true): Promise<void> {
-    return this.manager.activate(name, value, this.scope)
+  activate(name: string, value: FeatureValue = true, options?: FeatureAssignmentOptions): Promise<void> {
+    return this.manager.activate(name, value, this.scope, options)
   }
 
-  deactivate(name: string): Promise<void> {
-    return this.manager.deactivate(name, this.scope)
+  deactivate(name: string, options?: FeatureAssignmentOptions): Promise<void> {
+    return this.manager.deactivate(name, this.scope, options)
+  }
+
+  /** The decision stored for this scope, or null when its value comes from a rollout or the definition. */
+  assignment(name: string): Promise<FeatureAssignment | null> {
+    return this.manager.assignment(name, this.scope)
   }
 
   forget(name: string): Promise<void> {
@@ -175,11 +204,20 @@ export class FeatureFlagManager {
   private driverSource: FeatureDriver | FeatureDriverFactory
   private driverPromise?: Promise<FeatureDriver>
   private missingBehavior: 'false' | 'throw'
+  private readonly now: () => number
 
   constructor(options: FeatureFlagManagerOptions = {}) {
     this.driverSource = options.driver ?? new MemoryFeatureFlagDriver()
     this.missingBehavior = options.missing ?? 'false'
     this.resolveScope = options.scopeResolver ?? featureScopeKey
+    this.now = options.now ?? Date.now
+  }
+
+  private scopeKeyOf(scope: FeatureScope): string {
+    const scopeKey = this.resolveScope(scope)
+    if (scopeKey === ROLLOUT_SCOPE)
+      throw new TypeError('That scope key is reserved for rollouts.')
+    return scopeKey
   }
 
   private activeCache(): Map<string, FeatureValue> {
@@ -228,12 +266,15 @@ export class FeatureFlagManager {
     if (typeof nameOrDefinitions === 'string') {
       if (definition === undefined)
         throw new TypeError(`A definition is required for feature '${nameOrDefinitions}'.`)
-      this.definitions.set(featureName(nameOrDefinitions), prepareDefinition(definition as FeatureDefinition))
+      const name = featureName(nameOrDefinitions)
+      this.definitions.set(name, prepareDefinition(name, definition as FeatureDefinition))
       return this
     }
 
-    for (const [name, value] of Object.entries(nameOrDefinitions))
-      this.definitions.set(featureName(name), prepareDefinition(value))
+    for (const [rawName, value] of Object.entries(nameOrDefinitions)) {
+      const name = featureName(rawName)
+      this.definitions.set(name, prepareDefinition(name, value))
+    }
     return this
   }
 
@@ -293,7 +334,7 @@ export class FeatureFlagManager {
 
   async value(name: string, scope: FeatureScope = null): Promise<FeatureValue> {
     const normalizedName = featureName(name)
-    const scopeKey = this.resolveScope(scope)
+    const scopeKey = this.scopeKeyOf(scope)
 
     // Global kill-switch / force-on overrides take precedence BEFORE cache and
     // per-scope DB rows so ops can toggle a flag instantly without destroying
@@ -308,9 +349,11 @@ export class FeatureFlagManager {
 
     const cache = this.activeCache()
     if (cache.has(key)) {
-      const cached = normalizeFeatureValue(cache.get(key)!)
-      await this.notify({ name: normalizedName, scope, scopeKey, value: cached, source: 'stored' })
-      return cached
+      const settled = await this.settle(normalizedName, scopeKey, cache.get(key)!)
+      if (settled) {
+        await this.notify({ name: normalizedName, scope, scopeKey, value: settled.value, source: settled.source })
+        return settled.value
+      }
     }
 
     const inFlight = this.pending.get(key)
@@ -328,19 +371,91 @@ export class FeatureFlagManager {
 
   private async evaluate(name: string, scope: FeatureScope, scopeKey: string, key: string): Promise<FeatureValue> {
     const driver = await this.driver()
-    const stored = await driver.get(name, scopeKey)
-    if (stored !== undefined) {
-      const value = normalizeFeatureValue(stored)
-      this.activeCache().set(key, value)
-      await this.notify({ name, scope, scopeKey, value, source: 'stored' })
-      return normalizeFeatureValue(value)
+    let stored: FeatureValue | undefined
+    if (driver.getMany && !this.activeCache().has(evaluationKey(name, ROLLOUT_SCOPE))) {
+      // The scope's row and the flag's rollout in one read.
+      const fetched = await driver.getMany([{ name, scope: scopeKey }, { name, scope: ROLLOUT_SCOPE }])
+      this.cacheFetched(fetched)
+      stored = fetched[0]?.value
     }
+    else {
+      stored = await driver.get(name, scopeKey)
+      if (stored !== undefined) this.activeCache().set(key, normalizeFeatureValue(stored))
+    }
+    const settled = await this.settle(name, scopeKey, stored)
+    if (settled) {
+      await this.notify({ name, scope, scopeKey, value: settled.value, source: settled.source })
+      return settled.value
+    }
+    return await this.resolveDefinition(driver, name, scope, scopeKey, key, true)
+  }
 
+  /**
+   * What a scope's stored row and the flag's rollout make of it, or undefined
+   * when the definition decides. A decision for the scope comes first, then
+   * the rollout, then a value the definition resolved earlier. A decision or
+   * rollout past its date is dropped on the way.
+   */
+  private async settle(name: string, scopeKey: string, raw: FeatureValue | undefined): Promise<Settled | undefined> {
+    let record = raw === undefined ? undefined : decodeStored(raw)
+    if (record?.assigned) {
+      if (!hasLapsed(record, this.now())) return { value: record.value, source: 'stored' }
+      await this.dropLapsed(name, scopeKey, raw!)
+      record = undefined
+    }
+    const rollout = await this.activeRollout(name)
+    if (rollout && featureBucket(`${name}\0${scopeKey}`) < rollout.percentage!)
+      return { value: rollout.value, source: 'rollout' }
+    return record ? { value: record.value, source: 'stored' } : undefined
+  }
+
+  /** The flag's rollout when one is stored and still running; read once per cache scope. */
+  private async activeRollout(name: string): Promise<StoredFeature | undefined> {
+    const key = evaluationKey(name, ROLLOUT_SCOPE)
+    const cache = this.activeCache()
+    let raw: FeatureValue
+    if (cache.has(key)) {
+      raw = cache.get(key)!
+    }
+    else {
+      raw = normalizeFeatureValue((await (await this.driver()).get(name, ROLLOUT_SCOPE)) ?? null)
+      cache.set(key, raw)
+    }
+    if (raw === null) return undefined
+    const record = decodeStored(raw)
+    if (!record.assigned || record.percentage === undefined) return undefined
+    if (hasLapsed(record, this.now())) {
+      await this.dropLapsed(name, ROLLOUT_SCOPE, raw)
+      return undefined
+    }
+    return record
+  }
+
+  /**
+   * Delete a decision whose date has passed, unless it was replaced since it
+   * was read: a fresh decision another process stored in the meantime stays.
+   */
+  private async dropLapsed(name: string, scopeKey: string, lapsed: FeatureValue): Promise<void> {
+    this.activeCache().delete(evaluationKey(name, scopeKey))
+    const driver = await this.driver()
+    const current = await driver.get(name, scopeKey)
+    if (current !== undefined && JSON.stringify(current) === JSON.stringify(lapsed))
+      await driver.delete(name, scopeKey)
+  }
+
+  private async resolveDefinition(
+    driver: FeatureDriver,
+    name: string,
+    scope: FeatureScope,
+    scopeKey: string,
+    key: string,
+    announce: boolean,
+  ): Promise<FeatureValue> {
     const definition = this.definitions.get(name)
     if (definition === undefined) {
       if (this.missingBehavior === 'throw') throw new FeatureNotDefinedError(name)
       const value = false
-      await this.notify({ name, scope, scopeKey, value, source: 'missing' })
+      if (announce) await this.notify({ name, scope, scopeKey, value, source: 'missing' })
       return value
     }
 
@@ -349,13 +464,19 @@ export class FeatureFlagManager {
       : definition
     // Through add() when the driver has it: another process may have stored
     // this scope's value since the read above, and the first one stored is
-    // the one every caller keeps.
-    let value = normalizeFeatureValue(resolved)
-    if (driver.add) value = normalizeFeatureValue(await driver.add(name, scopeKey, value))
-    else await driver.set(name, scopeKey, value)
-    this.activeCache().set(key, value)
-    await this.notify({ name, scope, scopeKey, value, source: 'resolver' })
-    return normalizeFeatureValue(value)
+    // the one every caller keeps (a decision, if that is what was stored).
+    let value = assertPlainFeatureValue(name, normalizeFeatureValue(resolved))
+    if (driver.add) {
+      const kept = normalizeFeatureValue(await driver.add(name, scopeKey, value))
+      this.activeCache().set(key, kept)
+      value = decodeStored(kept).value
+    }
+    else {
+      await driver.set(name, scopeKey, value)
+      this.activeCache().set(key, value)
+    }
+    if (announce) await this.notify({ name, scope, scopeKey, value, source: 'resolver' })
+    return value
   }
 
   private normalizeLoadEntries(
@@ -367,7 +488,7 @@ export class FeatureFlagManager {
 
     const push = (rawName: string, scope: FeatureScope): void => {
       const name = featureName(rawName)
-      const scopeKey = this.resolveScope(scope)
+      const scopeKey = this.scopeKeyOf(scope)
       const key = evaluationKey(name, scopeKey)
       if (!seen.has(key)) {
         seen.add(key)
@@ -413,6 +534,25 @@ export class FeatureFlagManager {
     )
   }
 
+  /** Pairs for the rollouts of `names` not yet in the cache, to fetch alongside their values. */
+  private rolloutPairs(names: Iterable<string>): FeatureLookupPair[] {
+    const cache = this.activeCache()
+    return [...new Set(names)]
+      .filter(name => !cache.has(evaluationKey(name, ROLLOUT_SCOPE)))
+      .map(name => ({ name, scope: ROLLOUT_SCOPE }))
+  }
+
+  /** Cache fetched rows; a rollout that is not stored is cached as null so it is not fetched again. */
+  private cacheFetched(fetched: readonly FeatureLookupResult[]): void {
+    const cache = this.activeCache()
+    for (const item of fetched) {
+      if (item.value !== undefined)
+        cache.set(evaluationKey(item.name, item.scope), normalizeFeatureValue(item.value))
+      else if (item.scope === ROLLOUT_SCOPE)
+        cache.set(evaluationKey(item.name, item.scope), null)
+    }
+  }
+
   private async preloadEntries(
     entries: Array<{ name: string, scope: FeatureScope, scopeKey: string, key: string }>,
   ): Promise<void> {
@@ -422,39 +562,14 @@ export class FeatureFlagManager {
     if (entriesToFetch.length === 0) return
 
     const driver = await this.driver()
-    const cache = this.activeCache()
-    const fetched = await this.batchFetch(
-      driver,
-      entriesToFetch.map(entry => ({ name: entry.name, scope: entry.scopeKey })),
-    )
+    const pairs = entriesToFetch.map(entry => ({ name: entry.name, scope: entry.scopeKey }))
+    const fetched = await this.batchFetch(driver, [...pairs, ...this.rolloutPairs(entriesToFetch.map(entry => entry.name))])
+    this.cacheFetched(fetched)
 
     for (let i = 0; i < entriesToFetch.length; i++) {
       const entry = entriesToFetch[i]!
-      const stored = fetched[i]?.value
-
-      if (stored !== undefined) {
-        cache.set(entry.key, normalizeFeatureValue(stored))
-        continue
-      }
-
-      const definition = this.definitions.get(entry.name)
-      if (definition === undefined) {
-        if (this.missingBehavior === 'throw') throw new FeatureNotDefinedError(entry.name)
-        continue
-      }
-
-      const resolved = typeof definition === 'function'
-        ? await (definition as FeatureResolver)(entry.scope, {
-            name: entry.name,
-            scope: entry.scope,
-            scopeKey: entry.scopeKey,
-          })
-        : definition
-
-      let value = normalizeFeatureValue(resolved)
-      if (driver.add) value = normalizeFeatureValue(await driver.add(entry.name, entry.scopeKey, value))
-      else await driver.set(entry.name, entry.scopeKey, value)
-      cache.set(entry.key, value)
+      if (await this.settle(entry.name, entry.scopeKey, fetched[i]?.value)) continue
+      await this.resolveDefinition(driver, entry.name, entry.scope, entry.scopeKey, entry.key, false)
     }
   }
 
@@ -538,20 +653,16 @@ export class FeatureFlagManager {
     if (unique.length === 0) return {}
 
     const cache = this.activeCache()
-    const scopeKey = this.resolveScope(scope)
+    const scopeKey = this.scopeKeyOf(scope)
     const uncached = unique.filter(name => !this.overrides.has(name) && !cache.has(evaluationKey(name, scopeKey)))
 
     if (uncached.length > 0) {
       const driver = await this.driver()
-      const fetched = await this.batchFetch(
-        driver,
-        uncached.map(name => ({ name, scope: scopeKey })),
-      )
-      for (const item of fetched) {
-        if (item.value !== undefined) {
-          cache.set(evaluationKey(item.name, item.scope), normalizeFeatureValue(item.value))
-        }
-      }
+      const fetched = await this.batchFetch(driver, [
+        ...uncached.map(name => ({ name, scope: scopeKey })),
+        ...this.rolloutPairs(unique.filter(name => !this.overrides.has(name))),
+      ])
+      this.cacheFetched(fetched)
     }
 
     const pairs = await Promise.all(unique.map(async name => [name, await this.value(name, scope)] as const))
@@ -559,20 +670,23 @@ export class FeatureFlagManager {
   }
 
   async all(scope: FeatureScope = null): Promise<Record<string, FeatureValue>> {
-    const scopeKey = this.resolveScope(scope)
+    const scopeKey = this.scopeKeyOf(scope)
     const stored = await (await this.driver()).stored(scopeKey)
+    const cache = this.activeCache()
+    const now = this.now()
+    const names = new Set<string>()
+    for (const [name, raw] of Object.entries(stored)) {
+      // A lapsed decision on a flag nothing defines any more is gone, not false.
+      const record = decodeStored(raw)
+      if (record.assigned && hasLapsed(record, now) && !this.definitions.has(name) && !this.overrides.has(name)) continue
+      cache.set(evaluationKey(name, scopeKey), normalizeFeatureValue(raw))
+      names.add(name)
+    }
+    for (const name of this.overrides.keys()) names.add(name)
+    for (const name of this.definitions.keys()) names.add(name)
+
     const result: Record<string, FeatureValue> = {}
-    for (const [name, value] of Object.entries(stored)) {
-      setResult(result, name, this.overrides.has(name)
-        ? normalizeFeatureValue(this.overrides.get(name)!)
-        : normalizeFeatureValue(value))
-    }
-    for (const [name, value] of this.overrides.entries()) {
-      setResult(result, name, normalizeFeatureValue(value))
-    }
-    for (const name of this.definitions.keys()) {
-      if (!Object.hasOwn(result, name)) setResult(result, name, await this.value(name, scope))
-    }
+    for (const name of names) setResult(result, name, await this.value(name, scope))
     return result
   }
 
@@ -584,22 +698,101 @@ export class FeatureFlagManager {
     return !(await this.active(name, scope))
   }
 
-  async activate(name: string, value: FeatureValue = true, scope: FeatureScope = null): Promise<void> {
+  /**
+   * Decide `name` for `scope`. The decision outranks a rollout and the
+   * definition until it is forgotten or, with `expiresAt`, until that date.
+   */
+  async activate(
+    name: string,
+    value: FeatureValue = true,
+    scope: FeatureScope = null,
+    options: FeatureAssignmentOptions = {},
+  ): Promise<void> {
     const normalizedName = featureName(name)
-    const scopeKey = this.resolveScope(scope)
-    const normalizedValue = normalizeFeatureValue(value)
+    const scopeKey = this.scopeKeyOf(scope)
+    const stored = encodeAssignment(
+      assertPlainFeatureValue(normalizedName, normalizeFeatureValue(value)),
+      expiryTime(options.expiresAt, this.now()),
+    )
     await this.awaitPending(normalizedName, scopeKey)
-    await (await this.driver()).set(normalizedName, scopeKey, normalizedValue)
-    this.activeCache().set(evaluationKey(normalizedName, scopeKey), normalizedValue)
+    await (await this.driver()).set(normalizedName, scopeKey, stored)
+    this.activeCache().set(evaluationKey(normalizedName, scopeKey), stored)
   }
 
-  deactivate(name: string, scope: FeatureScope = null): Promise<void> {
-    return this.activate(name, false, scope)
+  deactivate(name: string, scope: FeatureScope = null, options: FeatureAssignmentOptions = {}): Promise<void> {
+    return this.activate(name, false, scope, options)
+  }
+
+  /** The decision stored for `scope`, read from the driver; null when none is in force. */
+  async assignment(name: string, scope: FeatureScope = null): Promise<FeatureAssignment | null> {
+    const normalizedName = featureName(name)
+    const scopeKey = this.scopeKeyOf(scope)
+    const raw = await (await this.driver()).get(normalizedName, scopeKey)
+    if (raw === undefined) return null
+    const record = decodeStored(raw)
+    return record.assigned && !hasLapsed(record, this.now()) ? toAssignment(scopeKey, record) : null
+  }
+
+  /**
+   * Every scope with a decision in force for `name`, by scope key. Needs a
+   * driver with `scopes()`; the memory and database drivers have it.
+   */
+  async assignments(name: string): Promise<FeatureAssignment[]> {
+    const normalizedName = featureName(name)
+    const driver = await this.driver()
+    if (!driver.scopes)
+      throw new FeatureFlagStoreError('This feature flag driver cannot list the scopes of a feature.')
+    const now = this.now()
+    const result: FeatureAssignment[] = []
+    for (const [scopeKey, raw] of Object.entries(await driver.scopes(normalizedName))) {
+      if (scopeKey === ROLLOUT_SCOPE) continue
+      const record = decodeStored(raw)
+      if (record.assigned && !hasLapsed(record, now)) result.push(toAssignment(scopeKey, record))
+    }
+    return result.sort((a, b) => a.scopeKey.localeCompare(b.scopeKey))
+  }
+
+  /**
+   * Turn `name` on for `percentage` of scopes, chosen by the same stable
+   * bucket `percentage()` uses, until it is cleared or `expiresAt` passes.
+   * Scopes inside it get `value`; a decision for a scope still outranks it,
+   * and scopes outside it keep whatever the definition gives them. Raising
+   * the share keeps every scope already in. Nothing is stored per scope, so
+   * lowering it or clearing it takes scopes out again.
+   */
+  async rollout(name: string, percentage: number, options: FeatureRolloutOptions = {}): Promise<void> {
+    const normalizedName = featureName(name)
+    if (typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100)
+      throw new RangeError(`Percentage must be between 0 and 100. Received ${percentage}.`)
+    const stored = encodeAssignment(
+      assertPlainFeatureValue(normalizedName, normalizeFeatureValue(options.value ?? true)),
+      expiryTime(options.expiresAt, this.now()),
+      percentage,
+    )
+    await (await this.driver()).set(normalizedName, ROLLOUT_SCOPE, stored)
+    this.activeCache().set(evaluationKey(normalizedName, ROLLOUT_SCOPE), stored)
+  }
+
+  /** The rollout running for `name`, read from the driver; null when none is. */
+  async rolloutOf(name: string): Promise<FeatureRollout | null> {
+    const normalizedName = featureName(name)
+    const raw = await (await this.driver()).get(normalizedName, ROLLOUT_SCOPE)
+    if (raw === undefined) return null
+    const record = decodeStored(raw)
+    if (!record.assigned || record.percentage === undefined || hasLapsed(record, this.now())) return null
+    return { percentage: record.percentage, value: record.value, expiresAt: record.expiresAt === null ? null : new Date(record.expiresAt) }
+  }
+
+  /** Stop the rollout of `name`; scopes outside a decision go back to the definition. */
+  async clearRollout(name: string): Promise<void> {
+    const normalizedName = featureName(name)
+    await (await this.driver()).delete(normalizedName, ROLLOUT_SCOPE)
+    this.activeCache().set(evaluationKey(normalizedName, ROLLOUT_SCOPE), null)
   }
 
   async forget(name: string, scope: FeatureScope = null): Promise<void> {
     const normalizedName = featureName(name)
-    const scopeKey = this.resolveScope(scope)
+    const scopeKey = this.scopeKeyOf(scope)
     await this.awaitPending(normalizedName, scopeKey)
     await (await this.driver()).delete(normalizedName, scopeKey)
     this.activeCache().delete(evaluationKey(normalizedName, scopeKey))

@@ -5,6 +5,7 @@ import { MemoryFeatureFlagDriver } from './drivers/memory'
 import { FeatureFlagStoreError } from './errors'
 import { FeatureFlagManager } from './manager'
 
+export * from './assignment'
 export * from './directive'
 export * from './drivers'
 export * from './errors'

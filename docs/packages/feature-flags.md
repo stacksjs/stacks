@@ -221,6 +221,24 @@ await Feature.flush()
 
 Changing a resolver, percentage, or variant distribution does not replace values that have already been stored. Purge the affected flag when all scopes must be evaluated against the new definition.
 
+### Decisions That Expire
+
+An `activate` or `deactivate` is a decision for that scope. Give it a date and it lapses then, after which the scope gets its rollout or definition again:
+
+```typescript
+await Feature.for(team).activate('beta-ranking', true, { expiresAt: '2027-03-01' })
+await Feature.for(team).deactivate('new-tiles', { expiresAt: new Date('2027-01-31') })
+```
+
+Read decisions back for an admin page:
+
+```typescript
+await Feature.for(team).assignment('beta-ranking') // { scopeKey, value, expiresAt } or null
+await Feature.assignments('beta-ranking') // every scope with a decision in force
+```
+
+Decisions are stored as `{ "$feature": { value, expiresAt } }`, which is how they are told apart from values a definition resolved, so a flag's value cannot be an object whose only key is `$feature`. Rows stored before decisions were tracked read as resolved values.
+
 ## Percentage Rollouts
 
 `percentage()` deterministically activates a percentage of scopes:
@@ -232,6 +250,21 @@ Feature.define('new-checkout', percentage(15))
 ```
 
 The bucket is based on the feature name and normalized scope key. The same scope receives the same result, independent of process restarts or request order.
+
+### Rollouts at Run Time
+
+`Feature.rollout()` turns a flag on for a share of scopes without a deploy, using the same bucket as `percentage()`:
+
+```typescript
+await Feature.rollout('new-tiles', 25, { expiresAt: '2027-01-31' })
+await Feature.rollout('search-layout', 10, { value: 'compact' })
+await Feature.rolloutOf('new-tiles') // { percentage, value, expiresAt } or null
+await Feature.clearRollout('new-tiles')
+```
+
+Raising the share keeps every scope already in, and moving a rollout into code with `percentage()` later keeps the same cohort. Nothing is stored per scope, so lowering or clearing a rollout takes scopes out again. Scopes outside it keep whatever the definition gives them.
+
+For each scope the order is: a global `forceOn`/`forceOff`, a decision for the scope, the rollout, a value the definition resolved earlier, then the definition. `Feature.purge()` forgets a flag's rollout along with its stored values.
 
 ## Variants
 
@@ -338,7 +371,7 @@ const stopListening = Feature.onEvaluated((evaluation) => {
 stopListening()
 ```
 
-The source is `stored`, `resolver`, or `missing`. Listener failures are isolated from feature evaluation.
+The source is `stored`, `rollout`, `resolver`, `missing`, or `override`. Listener failures are isolated from feature evaluation.
 
 ## Testing
 
@@ -384,6 +417,10 @@ const driver: FeatureDriver = {
   async stored(scopeKey) {
     return {}
   },
+  // Optional: lets Feature.assignments(name) list decisions.
+  async scopes(name) {
+    return {}
+  },
 }
 
 const flags = createFeatureFlags({ driver })
@@ -403,8 +440,13 @@ Drivers must preserve JSON-safe values and isolate values by both feature name a
 | `Feature.all(scope?)` | Returns all stored and defined values for a scope. |
 | `Feature.active(name, scope?)` | Tests the truthiness of a value. |
 | `Feature.inactive(name, scope?)` | Tests whether a value is inactive. |
-| `Feature.activate(name, value?, scope?)` | Stores an explicit value. |
-| `Feature.deactivate(name, scope?)` | Stores `false`. |
+| `Feature.activate(name, value?, scope?, { expiresAt? })` | Stores a decision for a scope, optionally until a date. |
+| `Feature.deactivate(name, scope?, { expiresAt? })` | Stores a `false` decision. |
+| `Feature.assignment(name, scope?)` | Returns the decision in force for a scope, or null. |
+| `Feature.assignments(name)` | Lists every scope with a decision in force. |
+| `Feature.rollout(name, percent, { value?, expiresAt? })` | Turns a flag on for a share of scopes at run time. |
+| `Feature.rolloutOf(name)` | Returns the running rollout, or null. |
+| `Feature.clearRollout(name)` | Stops a rollout. |
 | `Feature.forget(name, scope?)` | Removes one scope's stored value. |
 | `Feature.purge(names?)` | Removes selected flags across all scopes. |
 | `Feature.flush()` | Removes all stored feature values. |

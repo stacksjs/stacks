@@ -181,6 +181,25 @@ export class DatabaseFeatureFlagDriver implements FeatureDriver {
     await this.database.deleteFrom(this.table).execute()
   }
 
+  async scopes(name: string): Promise<Record<string, FeatureValue>> {
+    await this.ready
+    const rows = await this.database
+      .selectFrom(this.table)
+      .where('name', '=', name)
+      .select(['name', 'scope', 'value'])
+      .execute() as FeatureFlagRow[]
+    const result: Record<string, FeatureValue> = {}
+    for (const row of rows) {
+      Object.defineProperty(result, row.scope, {
+        value: deserialize(row),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      })
+    }
+    return result
+  }
+
   async stored(scopeKey: string): Promise<Record<string, FeatureValue>> {
     await this.ready
     const rows = await this.database

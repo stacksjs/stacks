@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { cache, createMemoizedCache } from '@stacksjs/cache'
 import { bootDebugbar, Pulse, queryDebugbarEntries, shutdownDebugbar } from '@stacksjs/debugbar'
-import { Feature, MemoryFeatureFlagDriver } from '@stacksjs/feature-flags'
+import { Feature, MemoryFeatureFlagDriver, ROLLOUT_SCOPE } from '@stacksjs/feature-flags'
 import {
   Batch,
   clearInlineJobs,
@@ -585,7 +585,9 @@ describe('Per-job scopes & observability wiring in worker.ts', () => {
 
     // Backing feature driver that counts reads and reflects external flag flips between jobs
     Feature.use({
-      get: async () => {
+      // The flag has no rollout; only reads of the flag's own row are counted.
+      get: async (_name: string, scope: string) => {
+        if (scope === ROLLOUT_SCOPE) return undefined
         featureDriverReads++
         return featureBackingValue
       },

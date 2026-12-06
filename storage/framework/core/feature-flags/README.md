@@ -31,6 +31,28 @@ await Feature.for(user).forget('new-checkout') // evaluate its definition again
 await Feature.purge('new-checkout') // forget it for every scope
 ```
 
+## Decisions, expiry and rollouts
+
+`activate` and `deactivate` store a decision for one scope. A decision outranks everything but `forceOn`/`forceOff`, and it can lapse on a date, after which the scope gets its rollout or definition again:
+
+```ts
+await Feature.for(team).activate('beta-ranking', true, { expiresAt: '2027-03-01' })
+await Feature.for(team).assignment('beta-ranking') // { scopeKey, value, expiresAt } or null
+await Feature.assignments('beta-ranking') // every scope with a decision in force
+```
+
+A rollout turns a flag on for a share of scopes at run time, without a deploy. Scopes are picked by the same stable bucket `percentage()` uses, so raising the share keeps everyone already in, and moving a rollout into code later keeps the same cohort. Nothing is stored per scope, so lowering or clearing it takes scopes out again:
+
+```ts
+await Feature.rollout('new-tiles', 25, { expiresAt: new Date('2027-01-31') })
+await Feature.rolloutOf('new-tiles') // { percentage, value, expiresAt } or null
+await Feature.clearRollout('new-tiles')
+```
+
+For each scope the order is: a global `forceOn`/`forceOff`, then a decision for the scope, then the rollout, then a value the definition resolved earlier, then the definition. `purge` forgets the rollout along with every scope's value. Rows stored before decisions were tracked read as resolved values.
+
+Decisions are stored as `{ "$feature": { value, expiresAt } }`, which is how the manager tells them from resolved values, so a flag value cannot be an object whose only key is `$feature`. Listing decisions needs a driver with `scopes(name)`; the memory and database drivers have it.
+
 ## Configuration
 
 `config/feature-flags.ts` selects the global facade's driver:

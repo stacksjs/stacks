@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cache, createMemoizedCache } from '@stacksjs/cache'
 import { bootDebugbar, Pulse, queryDebugbarEntries, shutdownDebugbar } from '@stacksjs/debugbar'
-import { Feature, MemoryFeatureFlagDriver } from '@stacksjs/feature-flags'
+import { Feature, MemoryFeatureFlagDriver, ROLLOUT_SCOPE } from '@stacksjs/feature-flags'
 import { getScheduleHeartbeat, resetScheduleHeartbeat, ScheduleCheck } from '@stacksjs/health'
 import { Context } from '@stacksjs/utils'
 import {
@@ -215,7 +215,9 @@ describe('Per-task scopes, health heartbeat & observability wiring (schedule.ts)
     } as unknown as typeof cache
 
     Feature.use({
-      get: async () => {
+      // The flag has no rollout; only reads of the flag's own row are counted.
+      get: async (_name: string, scope: string) => {
+        if (scope === ROLLOUT_SCOPE) return undefined
         featureDriverReads++
         return featureBackingValue
       },

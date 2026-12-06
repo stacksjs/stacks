@@ -62,12 +62,13 @@ describe('Per-request memoization & cache coherence', () => {
     expect(await flags.active('dark-mode', 'u1')).toBe(true)
     expect(await flags.active('dark-mode', 'u1')).toBe(true)
     expect(await flags.value('dark-mode', 'u1')).toBe(true)
-    expect(counts.get).toBe(1)
+    // One read: the scope's row and the flag's rollout come back together.
+    expect(counts.get + counts.getMany).toBe(1)
 
     // Flushing cache forces the next read to hit the driver again
     flags.flushCache()
     expect(await flags.active('dark-mode', 'u1')).toBe(true)
-    expect(counts.get).toBe(2)
+    expect(counts.get + counts.getMany).toBe(2)
   })
 
   test('runWithFeatureCache isolates concurrent requests via AsyncLocalStorage', async () => {
@@ -96,7 +97,7 @@ describe('Per-request memoization & cache coherence', () => {
     expect(req1Results).toEqual(['v1', 'v1'])
     expect(req2Results).toEqual(['v2', 'v2'])
     // Only 1 driver read per request (2 total instead of 4)
-    expect(counts.get).toBe(2)
+    expect(counts.get + counts.getMany).toBe(2)
   })
 
   test('mutations (activate, deactivate, forget, purge, flush) keep cache coherent immediately', async () => {

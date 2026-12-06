@@ -25,7 +25,31 @@ export type FeatureResolver<Scope = FeatureScope> = (
 
 export type FeatureDefinition<Scope = FeatureScope> = FeatureValue | FeatureResolver<Scope>
 
-export type FeatureEvaluationSource = 'stored' | 'resolver' | 'missing' | 'override'
+export type FeatureEvaluationSource = 'stored' | 'resolver' | 'missing' | 'override' | 'rollout'
+
+export interface FeatureAssignmentOptions {
+  /** When the decision lapses; the scope's definition (or rollout) applies again after it. Must be in the future. */
+  expiresAt?: Date | string | number | null
+}
+
+export interface FeatureRolloutOptions extends FeatureAssignmentOptions {
+  /** The value scopes inside the rollout get (default `true`). */
+  value?: FeatureValue
+}
+
+/** An operator's decision for one scope, as `activate`/`deactivate` stored it. */
+export interface FeatureAssignment {
+  scopeKey: string
+  value: FeatureValue
+  expiresAt: Date | null
+}
+
+/** A flag's runtime rollout, as `rollout()` stored it. */
+export interface FeatureRollout {
+  percentage: number
+  value: FeatureValue
+  expiresAt: Date | null
+}
 
 export interface FeatureRuleOperators {
   eq?: unknown
@@ -113,6 +137,11 @@ export interface FeatureDriver {
   deleteForAllScopes: (names?: readonly string[]) => Promise<void>
   clear: () => Promise<void>
   stored: (scopeKey: string) => Promise<Record<string, FeatureValue>>
+  /**
+   * Every stored value of one feature, keyed by scope. Optional: without it
+   * `assignments()` cannot list which scopes an operator decided for.
+   */
+  scopes?: (name: string) => Promise<Record<string, FeatureValue>>
 }
 
 export type FeatureDriverFactory = () => FeatureDriver | Promise<FeatureDriver>
@@ -121,6 +150,8 @@ export interface FeatureFlagManagerOptions {
   driver?: FeatureDriver | FeatureDriverFactory
   missing?: 'false' | 'throw'
   scopeResolver?: (scope: FeatureScope) => string
+  /** The clock expiries are read against, in epoch milliseconds (default `Date.now`). */
+  now?: () => number
 }
 
 export interface DatabaseFeatureFlagDriverOptions {

@@ -71,6 +71,21 @@ export class MemoryFeatureFlagDriver implements FeatureDriver {
     this.values.clear()
   }
 
+  async scopes(name: string): Promise<Record<string, FeatureValue>> {
+    const result: Record<string, FeatureValue> = {}
+    for (const [scopeKey, scoped] of this.values) {
+      const value = scoped.get(name)
+      if (value === undefined) continue
+      Object.defineProperty(result, scopeKey, {
+        value: this.clone(value),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      })
+    }
+    return result
+  }
+
   async stored(scopeKey: string): Promise<Record<string, FeatureValue>> {
     const result: Record<string, FeatureValue> = {}
     for (const [name, value] of this.values.get(scopeKey) ?? []) {
