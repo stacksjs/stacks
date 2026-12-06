@@ -7,11 +7,12 @@
  * so every runtime consumes these same helpers.
  */
 
-// Lives in @stacksjs/error-handling, where the queue and other packages that
-// cannot depend on the ORM can use it too. Re-exported for existing callers.
-export { isNotNullViolation, isUniqueViolation } from '@stacksjs/error-handling'
+// Lives in @stacksjs/error-handling/unique-violation, where the queue and other
+// packages that cannot depend on the ORM (or pull in the HTML error-page renderer)
+// can use it too. Re-exported for existing callers.
+export { isNotNullViolation, isUniqueViolation } from '@stacksjs/error-handling/unique-violation'
 import { isDateTimeColumnRule, parseSqlDateTime, sqlDateTime, sqlDateTimeInput } from '@stacksjs/database/runtime'
-import { isNotNullViolation, isUniqueViolation } from '@stacksjs/error-handling'
+import { isNotNullViolation, isUniqueViolation } from '@stacksjs/error-handling/unique-violation'
 import { fieldErrorMessages, validateRule } from '@stacksjs/validation/messages'
 import { applyConditionals } from '@stacksjs/validation/conditional'
 

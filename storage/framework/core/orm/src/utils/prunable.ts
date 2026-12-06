@@ -1,4 +1,4 @@
-import { log } from '@stacksjs/cli'
+import { log } from '@stacksjs/logging/runtime'
 import { db, mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
 import { assertSafeIdentifier, getModelRegistry } from '@stacksjs/query-builder'
 import { executeOrmSql, executeOrmWrite } from '../relations-runtime'

@@ -5,7 +5,7 @@
  * Outside a request, each call performs an independent single-ID lookup.
  */
 
-import { getCurrentRequest } from '@stacksjs/router'
+import { getCurrentRequest } from '@stacksjs/router/request-context'
 
 interface BatchModel<TKey, TValue> {
   name?: string

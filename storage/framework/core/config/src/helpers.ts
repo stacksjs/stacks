@@ -61,10 +61,12 @@ export async function localUrl(options: {
   const network = options.network
   let url = domain.replace(/\.[^.]+$/, '.localhost')
 
-  // Dynamically import tunnel only when network mode is requested
-  // to avoid eagerly loading localtunnels in all modules
+  // Dynamically import tunnel only when network mode is requested.
+  // Keep the specifier non-literal so `bun build --minify` does not statically
+  // bundle `localtunnels` into every module that imports `@stacksjs/config`.
   async function tunnel(port: number): Promise<string> {
-    const { createLocalTunnel } = await import('@stacksjs/tunnel')
+    const tunnelPkg = ['@stacksjs', 'tunnel'].join('/')
+    const { createLocalTunnel } = await import(tunnelPkg) as typeof import('@stacksjs/tunnel')
     return createLocalTunnel(port)
   }
 

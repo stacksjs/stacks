@@ -49,6 +49,7 @@ import {
   type StateTransitionHistoryEntry,
 } from './state-machine'
 import { inStaticTrailWrite } from './traits/trail-scope'
+import { loadOptionalPackage } from './utils/optional-import'
 import {
   applyMultiAttributeSet,
   builtInCasters,
@@ -3704,7 +3705,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (!Number.isSafeInteger(chunkSize) || chunkSize < 1)
           throw new RangeError('[ORM] Search indexing chunk size must be a positive integer')
 
-        const { useSearchEngine } = await import('@stacksjs/search-engine')
+        const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
         const engine = useSearchEngine()
         await ensureSearchIndex(engine, target, searchConfig)
         let total = 0
@@ -3786,7 +3787,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           throw new TypeError(`[ORM] ${definition.name}.scopedSearchKey needs the fields to scope by, e.g. { tenantId }`)
         const { parentKey, ...rest } = options ?? ({} as typeof options)
         const filter = Object.fromEntries(Object.entries(scope).map(([key, value]) => [snakeCase(key), value]))
-        const { searchEngineReady } = await import('@stacksjs/search-engine')
+        const { searchEngineReady } = await loadOptionalPackage('@stacksjs/search-engine')
         const engine = await searchEngineReady()
         return await engine.createScopedSearchKey(parentKey, { indexes: [indexName], ...rest, filter })
       }
@@ -3804,7 +3805,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
     // contract requires it, so there is nothing to guess.
     if (typeof baseModel.removeAllFromSearch !== 'function') {
       baseModel.removeAllFromSearch = async function (): Promise<void> {
-        const { searchEngineReady } = await import('@stacksjs/search-engine')
+        const { searchEngineReady } = await loadOptionalPackage('@stacksjs/search-engine')
         const engine = await searchEngineReady()
         await engine.deleteAllDocuments(indexName)
       }
@@ -4102,7 +4103,7 @@ function createSearchQueryBuilder(
       return builder
     },
     async get(): Promise<unknown[]> {
-      const { useSearchEngine } = await import('@stacksjs/search-engine')
+      const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
       const engine = useSearchEngine()
       const result = await engine.search(indexName, effectiveParams())
       return (result as { hits?: unknown[] })?.hits ?? []
@@ -4112,7 +4113,7 @@ function createSearchQueryBuilder(
         throw new TypeError(`[orm/search] paginate() needs a positive integer page size, got ${perPage}`)
       if (!Number.isInteger(page) || page < 1)
         throw new TypeError(`[orm/search] paginate() pages are 1-based, got ${page}`)
-      const { useSearchEngine } = await import('@stacksjs/search-engine')
+      const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
       const engine = useSearchEngine()
       const result = await engine.search(indexName, effectiveParams({
         limit: perPage,
@@ -4126,7 +4127,7 @@ function createSearchQueryBuilder(
       }
     },
     async raw(): Promise<unknown> {
-      const { useSearchEngine } = await import('@stacksjs/search-engine')
+      const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
       return await useSearchEngine().search(indexName, effectiveParams())
     },
   }
@@ -5555,7 +5556,7 @@ function buildEventHooks(definition: BQBModelDefinition): BQBModelDefinition['ho
       const channelsRaw = broadcastOnFn!(model)
       const channels = Array.isArray(channelsRaw) ? channelsRaw : [channelsRaw]
       const payload = broadcastWithFn!(model)
-      const realtime = await import('@stacksjs/realtime').catch(() => null) as { broadcast?: (channel: string, event: string, data: unknown) => Promise<void> | void } | null
+      const realtime = await loadOptionalPackage('@stacksjs/realtime').catch(() => null) as { broadcast?: (channel: string, event: string, data: unknown) => Promise<void> | void } | null
       const broadcast = realtime?.broadcast
       if (typeof broadcast !== 'function') return
       for (const channel of channels) {
@@ -5891,7 +5892,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
 
     if (config.queueable) {
       try {
-        const { Jobs } = await import('@stacksjs/queue')
+        const { Jobs } = await loadOptionalPackage('@stacksjs/queue')
         await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'upsert', doc, ...(config.schema ? { schema: config.schema } : {}) })
       }
       catch (err) {
@@ -5912,7 +5913,7 @@ function buildSearchHooks(definition: BQBModelDefinition): BQBModelDefinition['h
 
     if (config.queueable) {
       try {
-        const { Jobs } = await import('@stacksjs/queue')
+        const { Jobs } = await loadOptionalPackage('@stacksjs/queue')
         await Jobs.dispatch('SyncSearchIndexJob', { index: indexName, op: 'delete', id: docId })
       }
       catch (err) {
@@ -6003,7 +6004,7 @@ export function resetDeclaredSearchIndexes(): void {
 
 async function indexInline(indexName: string, doc: Record<string, unknown>, modelName: string, config?: SearchableTraitConfig): Promise<void> {
   try {
-    const { useSearchEngine } = await import('@stacksjs/search-engine')
+    const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
     const engine = useSearchEngine()
     if (config) await ensureSearchIndex(engine, indexName, config)
     await engine.addDocument(indexName, doc)
@@ -6031,7 +6032,7 @@ export function normalizeSearchDocumentId(id: unknown): string | number {
 
 async function removeInline(indexName: string, id: string | number, modelName: string): Promise<void> {
   try {
-    const { useSearchEngine } = await import('@stacksjs/search-engine')
+    const { useSearchEngine } = await loadOptionalPackage('@stacksjs/search-engine')
     await useSearchEngine().deleteDocument(indexName, id as number)
   }
   catch (err) {

@@ -8,6 +8,7 @@
  * `remember_token` is a secret, so there is one.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { getCurrentRequest } from '@stacksjs/router/request-context'
 import { log } from '@stacksjs/logging'
 
 /**
@@ -84,14 +85,6 @@ export async function resolveTrailActorId(): Promise<number | string | null> {
 /** Resolve only the request identity, independently of CLI/job overrides. */
 export async function resolveRequestTrailActorId(): Promise<number | string | null> {
   try {
-    const mod = await import('@stacksjs/router').catch(() => null)
-    if (!mod)
-      return null
-
-    const getCurrentRequest = (mod as { getCurrentRequest?: () => unknown }).getCurrentRequest
-    if (typeof getCurrentRequest !== 'function')
-      return null
-
     // Middleware sets the user under slightly different names; try the common
     // ones rather than forcing every caller into one shape.
     const request = getCurrentRequest() as { _authenticatedUser?: { id?: number | string }, user?: { id?: number | string }, _user?: { id?: number | string } } | null | undefined
@@ -110,10 +103,6 @@ export async function resolveRequestTrailActorId(): Promise<number | string | nu
  */
 export async function resolveTrailRequestId(): Promise<string | null> {
   try {
-    const mod = await import('@stacksjs/router').catch(() => null)
-    const getCurrentRequest = (mod as { getCurrentRequest?: () => unknown } | null)?.getCurrentRequest
-    if (typeof getCurrentRequest !== 'function')
-      return null
     const id = (getCurrentRequest() as { _requestId?: unknown } | null | undefined)?._requestId
     return typeof id === 'string' && id !== '' ? id.slice(0, 100) : null
   }
@@ -130,11 +119,6 @@ export async function resolveTrailRequestId(): Promise<string | null> {
  */
 export async function resolveTrailIp(): Promise<string | null> {
   try {
-    const mod = await import('@stacksjs/router').catch(() => null)
-    const getCurrentRequest = (mod as { getCurrentRequest?: () => unknown } | null)?.getCurrentRequest
-    if (typeof getCurrentRequest !== 'function')
-      return null
-
     const request = getCurrentRequest() as { ip?: () => string | null } | null | undefined
     return typeof request?.ip === 'function' ? (request.ip() ?? null) : null
   }

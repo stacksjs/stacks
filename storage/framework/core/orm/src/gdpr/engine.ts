@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { transaction } from '../transaction'
 import { decryptValue, isEncrypted } from '../utils/encrypted'
+import { loadOptionalPackage } from '../utils/optional-import'
 import { assertGdprPlan, GDPR_SUBJECT_MODEL, resolveGdprPlan } from './plan'
 
 /**
@@ -511,7 +512,7 @@ export async function eraseSubject(reference: number | string, options: GdprEras
 async function revokeCredentials(subjectId: number | string): Promise<boolean> {
   let auth: { revokeAllTokens?: (id: number) => Promise<void>, sessionDestroyAll?: (id: number) => Promise<void> }
   try {
-    auth = await import('@stacksjs/auth') as typeof auth
+    auth = await loadOptionalPackage<typeof auth>('@stacksjs/auth')
   }
   catch {
     return false

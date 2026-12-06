@@ -1,3 +1,5 @@
+import { loadOptionalPackage } from '../utils/optional-import'
+
 // A code is valid for at most (2 * window + 1) time-steps. With the ts-auth
 // defaults (step=30s, window=1) that's three 30s steps → ~90s of validity.
 // The replay marker only needs to outlive that window.
@@ -6,7 +8,7 @@ const TWO_FACTOR_CODE_VALIDITY_SECONDS = 90
 export function createTwoFactorMethods() {
   return {
     async generateTwoFactorForModel(model: any): Promise<void> {
-      const { generateTwoFactorSecret, sealTwoFactorSecret } = await import('@stacksjs/auth')
+      const { generateTwoFactorSecret, sealTwoFactorSecret } = await loadOptionalPackage<typeof import('@stacksjs/auth')>('@stacksjs/auth')
       // Sealed at rest like every other path that stores one (stacksjs/stacks#3598).
       await model.update({ two_factor_secret: await sealTwoFactorSecret(generateTwoFactorSecret()) })
     },
@@ -37,17 +39,15 @@ export function createTwoFactorMethods() {
       if (typeof storedTwoFactorSecret !== 'string')
         return false
       // A sealed secret that does not open throws rather than failing quietly.
-      const { openTwoFactorSecret } = await import('@stacksjs/auth')
+      const { openTwoFactorSecret, verifyTwoFactorCode, RateLimiter } = await loadOptionalPackage<typeof import('@stacksjs/auth')>('@stacksjs/auth')
       const modelTwoFactorSecret = await openTwoFactorSecret(storedTwoFactorSecret)
-
-      const { verifyTwoFactorCode, RateLimiter } = await import('@stacksjs/auth')
 
       // Stable per-identity key, distinct from the password-login limiter.
       const identity = String(model.id ?? model.get?.('id') ?? model.get?.('email') ?? storedTwoFactorSecret)
       const rlKey = `2fa:${identity}`
 
       if (await RateLimiter.isRateLimited(rlKey)) {
-        const { HttpError } = await import('@stacksjs/error-handling')
+        const { HttpError } = await import('@stacksjs/error-handling/http-error')
         throw new HttpError(429, 'Too many verification attempts. Please try again later.')
       }
 
@@ -60,7 +60,7 @@ export function createTwoFactorMethods() {
       // Replay guard: atomically claim the code for its validity window so
       // concurrent requests cannot pass a has()-then-set() TOCTOU race.
       try {
-        const { cache } = await import('@stacksjs/cache')
+        const { cache } = await loadOptionalPackage<typeof import('@stacksjs/cache')>('@stacksjs/cache')
         const replayKey = `2fa:used:${identity}:${code}`
         const claimed = typeof (cache as any).add === 'function'
           ? await (cache as any).add(replayKey, '1', TWO_FACTOR_CODE_VALIDITY_SECONDS)

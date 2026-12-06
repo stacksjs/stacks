@@ -20,7 +20,7 @@ import type { Attribute, Model } from '@stacksjs/types'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
-import { fs } from '@stacksjs/storage'
+import * as fs from 'node:fs'
 import { deriveMigrationTables } from './migration-tables'
 
 /**

@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { db as _db } from '@stacksjs/database/runtime'
+import { loadOptionalPackage } from '../utils/optional-import'
 import type {
   ChargeOptions,
   CheckoutRequest,
@@ -63,7 +64,7 @@ export interface ActiveSubscriptionResult {
 
 /** The configured payment driver - Stripe unless `config.payment.driver` says otherwise. */
 async function driver(): Promise<PaymentDriver> {
-  const { paymentDriver } = await import('@stacksjs/payments')
+  const { paymentDriver } = await loadOptionalPackage('@stacksjs/payments')
   return paymentDriver()
 }
 
@@ -73,7 +74,7 @@ async function driver(): Promise<PaymentDriver> {
  * Payment facade, so both answer the same question the same way.
  */
 async function requireStripe(operation: string): Promise<void> {
-  const { assertStripeDriver } = await import('@stacksjs/payments')
+  const { assertStripeDriver } = await loadOptionalPackage('@stacksjs/payments')
   assertStripeDriver(operation)
 }
 
@@ -158,43 +159,43 @@ export function createBillableMethods(_tableName: string) {
 
     async syncStripeCustomerDetails(model: any, options: StripeCustomerOptions): Promise<Stripe.Response<Stripe.Customer>> {
       await requireStripe('syncStripeCustomerDetails')
-      const { manageCustomer } = await import('@stacksjs/payments')
+      const { manageCustomer } = await loadOptionalPackage('@stacksjs/payments')
       return await manageCustomer.syncStripeCustomerDetails(model, options)
     },
 
     async createStripeUser(model: any, options: Stripe.CustomerCreateParams): Promise<Stripe.Response<Stripe.Customer>> {
       await requireStripe('createStripeUser')
-      const { manageCustomer } = await import('@stacksjs/payments')
+      const { manageCustomer } = await loadOptionalPackage('@stacksjs/payments')
       return await manageCustomer.createStripeCustomer(model, options)
     },
 
     async updateStripeUser(model: any, options: Stripe.CustomerUpdateParams): Promise<Stripe.Response<Stripe.Customer>> {
       await requireStripe('updateStripeUser')
-      const { manageCustomer } = await import('@stacksjs/payments')
+      const { manageCustomer } = await loadOptionalPackage('@stacksjs/payments')
       return await manageCustomer.updateStripeCustomer(model, options)
     },
 
     async deleteStripeUser(model: any): Promise<Stripe.Response<Stripe.DeletedCustomer>> {
       await requireStripe('deleteStripeUser')
-      const { manageCustomer } = await import('@stacksjs/payments')
+      const { manageCustomer } = await loadOptionalPackage('@stacksjs/payments')
       return await manageCustomer.deleteStripeUser(model)
     },
 
     async createOrGetStripeUser(model: any, options: Stripe.CustomerCreateParams): Promise<Stripe.Response<Stripe.Customer>> {
       await requireStripe('createOrGetStripeUser')
-      const { manageCustomer } = await import('@stacksjs/payments')
+      const { manageCustomer } = await loadOptionalPackage('@stacksjs/payments')
       return await manageCustomer.createOrGetStripeUser(model, options)
     },
 
     async retrieveStripeUser(model: any): Promise<Stripe.Response<Stripe.Customer> | undefined> {
       await requireStripe('retrieveStripeUser')
-      const { manageCustomer } = await import('@stacksjs/payments')
+      const { manageCustomer } = await loadOptionalPackage('@stacksjs/payments')
       return await manageCustomer.retrieveStripeUser(model)
     },
 
     /** The local `payment_methods` row marked default, which Stripe card setup maintains. */
     async defaultPaymentMethod(model: any) {
-      const { managePaymentMethod } = await import('@stacksjs/payments')
+      const { managePaymentMethod } = await loadOptionalPackage('@stacksjs/payments')
       return await managePaymentMethod.retrieveDefaultPaymentMethod(model)
     },
 
@@ -204,7 +205,7 @@ export function createBillableMethods(_tableName: string) {
      */
     async setDefaultPaymentMethod(model: any, paymentMethod: number | string): Promise<void> {
       await requireStripe('setDefaultPaymentMethod')
-      const { managePaymentMethod } = await import('@stacksjs/payments')
+      const { managePaymentMethod } = await loadOptionalPackage('@stacksjs/payments')
       if (typeof paymentMethod === 'string')
         await managePaymentMethod.setUserDefaultPayment(model, paymentMethod)
       else
@@ -214,21 +215,21 @@ export function createBillableMethods(_tableName: string) {
     /** Attach a card the browser collected with a Stripe SetupIntent, and record it locally. */
     async addPaymentMethod(model: any, paymentMethodId: string): Promise<StoredPaymentMethod> {
       await requireStripe('addPaymentMethod')
-      const { managePaymentMethod, toStoredPaymentMethod } = await import('@stacksjs/payments')
+      const { managePaymentMethod, toStoredPaymentMethod } = await loadOptionalPackage('@stacksjs/payments')
       return toStoredPaymentMethod(await managePaymentMethod.addPaymentMethod(model, paymentMethodId))
     },
 
     /** Switch the active subscription to another price, prorated. */
     async updateSubscription(model: any, type: string, price: string): Promise<SubscriptionSummary> {
       await requireStripe('updateSubscription')
-      const { manageSubscription, summarizeSubscription } = await import('@stacksjs/payments')
+      const { manageSubscription, summarizeSubscription } = await loadOptionalPackage('@stacksjs/payments')
       return summarizeSubscription(await manageSubscription.update(model, type, price, {}))
     },
 
     /** A Stripe SetupIntent, for collecting a card in the browser without charging it. */
     async createSetupIntent(model: any, options: Stripe.SetupIntentCreateParams = {}): Promise<{ id: string, clientConfirmation: ClientConfirmation }> {
       await requireStripe('createSetupIntent')
-      const { manageSetupIntent } = await import('@stacksjs/payments')
+      const { manageSetupIntent } = await loadOptionalPackage('@stacksjs/payments')
       const intent = await manageSetupIntent.create(model, options)
       if (!intent.client_secret)
         throw new Error('Stripe returned a SetupIntent without a client secret.')
@@ -236,18 +237,18 @@ export function createBillableMethods(_tableName: string) {
     },
 
     async storeTransaction(model: any, productId: number, options: StoreTransactionOptions): ReturnType<ManageTransaction['store']> {
-      const { manageTransaction } = await import('@stacksjs/payments')
+      const { manageTransaction } = await loadOptionalPackage('@stacksjs/payments')
       return await manageTransaction.store(model, productId, options)
     },
 
     async subscriptionHistory(model: any): Promise<Stripe.ApiList<Stripe.Invoice>> {
       await requireStripe('subscriptionHistory')
-      const { manageInvoice } = await import('@stacksjs/payments')
+      const { manageInvoice } = await loadOptionalPackage('@stacksjs/payments')
       return await manageInvoice.list(model)
     },
 
     async transactionHistory(model: any) {
-      const { manageTransaction } = await import('@stacksjs/payments')
+      const { manageTransaction } = await loadOptionalPackage('@stacksjs/payments')
       return await manageTransaction.list(model)
     },
 
@@ -294,7 +295,7 @@ export function createBillableMethods(_tableName: string) {
         // for the same user — orphaned in Stripe with no link to the
         // local model. The key is deterministic per-(model, table)
         // so retries return the original account.
-        const { stacksIdempotencyKey } = await import('@stacksjs/payments')
+        const { stacksIdempotencyKey } = await loadOptionalPackage('@stacksjs/payments')
         const tableName = options.modelTable || _tableName
         const account = await stripe.accounts.create({
           type: options.type ?? 'express',
@@ -404,7 +405,7 @@ export function createBillableMethods(_tableName: string) {
       // (stacksjs/stacks#1876 X-1). For deterministic retries across
       // separate invocations, callers should pass their own
       // `metadata.requestId` and key off it.
-      const { freshIdempotencyKey } = await import('@stacksjs/payments')
+      const { freshIdempotencyKey } = await loadOptionalPackage('@stacksjs/payments')
       return await stripe.paymentIntents.create(params, {
         idempotencyKey: freshIdempotencyKey('payment_intent.create', attrs.id, options.amountCents),
       })

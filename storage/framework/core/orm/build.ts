@@ -11,23 +11,28 @@ await rm('./dist', { recursive: true, force: true })
 // including routes, model-registry, and traits, with matching declarations.
 await transpilePackage({ dir: import.meta.dir, external: frameworkExternal() })
 
-// Optional runtime peers must stay invisible to a downstream Bun bundle.
-// A literal `import('stripe')` looks lazy at runtime, but Bun still resolves it
-// while bundling an application and fails before the billable trait is used.
-// Intercept resolution here so every ORM build enforces the package contract.
+// Optional runtime peers and heavy framework barrels must stay invisible to a
+// downstream Bun bundle. A literal `import('stripe')` or `import('@stacksjs/payments')`
+// looks lazy at runtime, but Bun still resolves and bundles it into every compiled
+// binary before the trait is ever used. Intercept resolution here so every ORM
+// build enforces the lean-bundle contract.
 const staticallyResolvedOptionalPeers = new Set<string>()
 const optionalPeerProbe = await Bun.build({
   entrypoints: ['./dist/index.js'],
   format: 'esm',
   target: 'bun',
+  minify: true,
   external: frameworkExternal(),
   plugins: [{
     name: 'optional-peer-probe',
     setup(build) {
-      build.onResolve({ filter: /^stripe$/ }, ({ path }) => {
-        staticallyResolvedOptionalPeers.add(path)
-        return { path, external: true }
-      })
+      build.onResolve(
+        { filter: /^(?:stripe|localtunnels|@stacksjs\/(?:payments|auth|queue|search-engine|realtime|storage|router|stx|ts-cloud|cli|cache|tunnel|error-handling))$/ },
+        ({ path }) => {
+          staticallyResolvedOptionalPeers.add(path)
+          return { path, external: true }
+        },
+      )
     },
   }],
 })

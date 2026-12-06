@@ -198,7 +198,11 @@ async function dispatchQueuedListener(
 
   let queueMod: typeof import('@stacksjs/queue')
   try {
-    queueMod = await import('@stacksjs/queue')
+    // Keep the optional peer specifier non-literal so `bun build --minify`
+    // does not statically bundle `@stacksjs/queue` (and its email/cloud deps)
+    // into apps that only use in-process events or the ORM.
+    const queuePkg = ['@stacksjs', 'queue'].join('/')
+    queueMod = await import(queuePkg) as typeof import('@stacksjs/queue')
   }
   catch {
     // Graceful fallback if `@stacksjs/queue` is unavailable in a minimal runtime

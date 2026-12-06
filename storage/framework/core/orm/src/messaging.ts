@@ -1,8 +1,20 @@
 import { createHash } from 'node:crypto'
 import { raw } from 'bun-query-builder'
 import { db, enqueueAfterCommit, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
-import { log } from '@stacksjs/logging'
-import { emit, getServer } from '@stacksjs/realtime'
+import { log } from '@stacksjs/logging/runtime'
+import { loadOptionalPackage } from './utils/optional-import'
+
+interface RealtimeBroadcast {
+  emit: (channel: string, event: string, data?: unknown) => void
+  getServer: () => unknown
+}
+let _realtimeCache: Promise<RealtimeBroadcast | null> | undefined
+function getRealtime(): Promise<RealtimeBroadcast | null> {
+  if (!_realtimeCache) {
+    _realtimeCache = loadOptionalPackage<RealtimeBroadcast>('@stacksjs/realtime').catch(() => null)
+  }
+  return _realtimeCache
+}
 
 export class MessagingError extends Error {
   constructor(message: string, public status: number) { super(message) }
@@ -272,7 +284,7 @@ export function createMessenger(options: MessagingOptions): Messenger {
     const saved = message(row)
     if (inserted) {
       const deliver = async () => {
-        notify(recipientId, id, 'messaging.sent')
+        await notify(recipientId, id, 'messaging.sent')
         try { await options.onMessageSent?.({ message: saved, actorId, recipientId, scope: options.scope, participantType }) }
         catch (error) { log.warn(`Messaging notification failed: ${error instanceof Error ? error.message : 'Unknown error'}`) }
       }
@@ -309,7 +321,7 @@ export function createMessenger(options: MessagingOptions): Messenger {
     if (text === String(row.body)) return message(row)
     await db.updateTable('chat_messages').set({ body: text, edited_at: sqlDateTime() }).where('id', '=', Number(row.id)).execute()
     const saved = await db.selectFrom('chat_messages').selectAll().where('id', '=', Number(row.id)).executeTakeFirst()
-    notify(recipientId, id, 'messaging.changed')
+    await notify(recipientId, id, 'messaging.changed')
     return message(saved ?? row)
   }
   async function unsend(id: string, messageId: number): Promise<DirectMessage> {
@@ -320,7 +332,7 @@ export function createMessenger(options: MessagingOptions): Messenger {
     // what taking a message back has to mean.
     await db.updateTable('chat_messages').set({ body: '', attachments: null, deleted_at: sqlDateTime() }).where('id', '=', Number(row.id)).execute()
     const saved = await db.selectFrom('chat_messages').selectAll().where('id', '=', Number(row.id)).executeTakeFirst()
-    notify(recipientId, id, 'messaging.changed')
+    await notify(recipientId, id, 'messaging.changed')
     return message(saved ?? row)
   }
   async function markRead(id: string, throughId: number) {
@@ -330,12 +342,14 @@ export function createMessenger(options: MessagingOptions): Messenger {
     if (!seen) throw new MessagingError('Message not found', 404)
     const unread = await db.selectFrom('chat_messages').select('id').where('conversation_id', '=', id).where('sender_id', '=', recipientId).where('id', '<=', throughId).whereNull('read_at').limit(1).executeTakeFirst()
     await db.updateTable('chat_messages').set({ read_at: sqlDateTime() }).where('conversation_id', '=', id).where('sender_id', '=', recipientId).where('id', '<=', throughId).whereNull('read_at').execute()
-    if (unread) notify(recipientId, id, 'messaging.read')
+    if (unread) await notify(recipientId, id, 'messaging.read')
   }
-  function notify(recipientId: number, id: string, event: string) {
-    if (options.broadcast === false || !getServer()) return
+  async function notify(recipientId: number, id: string, event: string) {
+    if (options.broadcast === false) return
+    const rt = await getRealtime()
+    if (!rt || !rt.getServer()) return
     // No message text or identity data goes on the wire. Consumers re-read through their current policy.
-    for (const userId of [actorId, recipientId]) emit(messagingChannel(participantType, userId), event, { conversation_id: id })
+    for (const userId of [actorId, recipientId]) rt.emit(messagingChannel(participantType, userId), event, { conversation_id: id })
   }
   return { direct, list, messages, send, edit, unsend, markRead }
 }

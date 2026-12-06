@@ -15,6 +15,7 @@
  */
 
 import { teamOwnershipField, userOwnershipField } from './auto-crud'
+import { loadOptionalPackage } from './utils/optional-import'
 
 // The ownership config actually enforced for a model. An explicit
 // `model.ownership` always wins. Otherwise any model with a `team_id`
@@ -39,7 +40,7 @@ export function effectiveOwnershipConfig(model: any): any | null {
     return {
       field: teamCol,
       resolve: async (_user: any, req: any) => {
-        const { resolveAuthenticatedTeamId } = await import('@stacksjs/auth')
+        const { resolveAuthenticatedTeamId } = await loadOptionalPackage('@stacksjs/auth')
         return resolveAuthenticatedTeamId(teamAuthRequest(req))
       },
     }
@@ -163,7 +164,7 @@ export function siteOwnership(field = 'site_id'): {
     resolve: async (_user: any, req: any) => {
       try {
         const [{ resolveAuthenticatedTeamId }, { Site }] = await Promise.all([
-          import('@stacksjs/auth'),
+          loadOptionalPackage('@stacksjs/auth'),
           import('@stacksjs/orm'),
         ])
 
@@ -198,7 +199,7 @@ export function teamMembershipOwnership(field = 'id'): {
     field,
     resolve: async (_user: any, req: any) => {
       try {
-        const { resolveAuthenticatedTeamId } = await import('@stacksjs/auth')
+        const { resolveAuthenticatedTeamId } = await loadOptionalPackage('@stacksjs/auth')
         return await resolveAuthenticatedTeamId(teamAuthRequest(req))
       }
       catch {

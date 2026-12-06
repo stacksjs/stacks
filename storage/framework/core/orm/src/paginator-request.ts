@@ -19,6 +19,7 @@ import {
   type Paginator,
   type SimplePaginator,
 } from '@stacksjs/pagination'
+import { getCurrentRequest } from '@stacksjs/router/request-context'
 
 /**
  * Cap `per_page` to this value when the user supplies a larger one via
@@ -211,34 +212,16 @@ function buildUrl(base: URL, overrides: Record<string, string | number>): string
 }
 
 /**
- * Lazy-import `getCurrentRequest()` from `@stacksjs/router`. Cached
- * after first successful resolution so the dynamic import overhead
- * is paid once per process. Returns `undefined` cleanly when the
- * router module isn't available (CLI / migration context) or no
- * request is active.
+ * Resolve the current HTTP request via `@stacksjs/router/request-context`.
+ * Returns `undefined` cleanly outside a request scope (CLI / migrations).
  */
-let _getCurrentRequestCache: (() => unknown) | null | undefined
 function lazyGetCurrentRequest(): { url: string, query?: Record<string, string | string[] | undefined> } | undefined {
-  if (_getCurrentRequestCache === null) return undefined
-  if (_getCurrentRequestCache === undefined) {
-    try {
-      // eslint-disable-next-line ts/no-require-imports
-      const mod = require('@stacksjs/router') as { getCurrentRequest?: () => unknown }
-      if (typeof mod.getCurrentRequest === 'function') {
-        _getCurrentRequestCache = mod.getCurrentRequest as () => unknown
-      }
-      else {
-        _getCurrentRequestCache = null
-        return undefined
-      }
-    }
-    catch {
-      _getCurrentRequestCache = null
-      return undefined
-    }
+  try {
+    return getCurrentRequest() as { url: string, query?: Record<string, string | string[] | undefined> } | undefined
   }
-  const req = _getCurrentRequestCache!() as { url: string, query?: Record<string, string | string[] | undefined> } | undefined
-  return req
+  catch {
+    return undefined
+  }
 }
 
 function readNumericQuery(request: { query?: Record<string, string | string[] | undefined> }, key: string): number | undefined {
@@ -254,8 +237,7 @@ function readStringQuery(request: { query?: Record<string, string | string[] | u
   return Array.isArray(value) ? value[0] : value
 }
 
-/** Test helper — reset the lazy-import cache (for tests that mock the
- *  router module after first access). */
+/** Test helper — kept for backward compatibility (request-context is imported directly). */
 export function __resetRequestContextCache(): void {
-  _getCurrentRequestCache = undefined
+  // No-op: `@stacksjs/router/request-context` is imported directly without a cache.
 }
