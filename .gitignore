@@ -25,7 +25,8 @@ node_modules
 
 # QA
 test-results
-tests/unit/coverage
+# `bun test --coverage` writes its report here (Bun's default coverageDir).
+/coverage
 dist*
 
 # IDE files
