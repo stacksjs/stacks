@@ -42,15 +42,39 @@ export function androidIconTable(root: string, lucideToSf: Record<string, string
   if (!Number.isFinite(strokeWidth) || strokeWidth <= 0)
     throw new Error('android.nativeIcons.strokeWidth must be a positive number')
 
-  const bodyOf = (name: string): string | undefined => {
-    const icon = collection.icons?.[name]
+  const bodyOf = (name: string, source: IconifyCollection = collection): string | undefined => {
+    const icon = source.icons?.[name]
     if (icon?.body) return icon.body
-    const parent = collection.aliases?.[name]?.parent
-    return parent ? collection.icons?.[parent]?.body : undefined
+    const parent = source.aliases?.[name]?.parent
+    return parent ? source.icons?.[parent]?.body : undefined
   }
 
   if (config) {
     const icons = new Map<string, string>()
+
+    // Seed default fallback mappings first so custom config.symbols extends
+    // rather than wipes standard SF Symbol / Lucide icons.
+    if (Object.keys(lucideToSf).length > 0) {
+      let fallbackCollection: IconifyCollection | null = prefix === 'lucide' ? collection : null
+      if (!fallbackCollection) {
+        try {
+          const fallbackFile = createRequire(join(root, 'package.json')).resolve('@iconify-json/lucide/icons.json')
+          fallbackCollection = JSON.parse(readFileSync(fallbackFile, 'utf8')) as IconifyCollection
+        }
+        catch {
+          fallbackCollection = null
+        }
+      }
+      if (fallbackCollection) {
+        for (const [name, symbol] of Object.entries(lucideToSf)) {
+          const body = bodyOf(name, fallbackCollection)
+          if (!body) continue
+          if (!icons.has(name)) icons.set(name, body)
+          if (!icons.has(symbol)) icons.set(symbol, body)
+        }
+      }
+    }
+
     const symbols = Object.entries(config.symbols)
     if (!symbols.length)
       throw new Error('android.nativeIcons.symbols must map at least one SF Symbol to an icon')
@@ -76,6 +100,23 @@ export function androidIconTable(root: string, lucideToSf: Record<string, string
     icons[symbol] ??= body
   }
   return { viewBox, strokeWidth, icons }
+}
+
+/**
+ * Scan compiled native screen source(s) for `symbol="..."` / `symbol: "..."`
+ * references that are missing from the generated Android `craft-icons.json` table.
+ */
+export function findMissingAndroidSymbols(sources: string | readonly string[], table: AndroidIconTable | null): string[] {
+  const inputs = Array.isArray(sources) ? sources : [sources]
+  const referenced = new Set<string>()
+  for (const source of inputs) {
+    for (const match of source.matchAll(/\bsymbol\s*(?:=|:)\s*(['"])([A-Za-z0-9._:-]+)\1/g)) {
+      const name = match[2]
+      if (name) referenced.add(name)
+    }
+  }
+  const available = table?.icons ?? {}
+  return [...referenced].filter(name => !(name in available)).sort()
 }
 
 /** Writes the table next to the generated project and answers its path, or null. */

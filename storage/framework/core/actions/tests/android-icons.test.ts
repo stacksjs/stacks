@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
-import { androidIconTable, writeAndroidIconTable } from '../src/build/android-icons'
+import { androidIconTable, findMissingAndroidSymbols, writeAndroidIconTable } from '../src/build/android-icons'
 
 let root = ''
 afterEach(() => {
@@ -68,5 +68,20 @@ describe('Android icon table', () => {
     const dir = app({ favourite: { body: '<circle cx="12" cy="12" r="4"/>' } }, {}, 'hugeicons')
     expect(() => androidIconTable(dir, {}, { collection: 'unknown', symbols: { 'heart.fill': 'favourite' } })).toThrow('@iconify-json/unknown')
     expect(() => androidIconTable(dir, {}, { collection: 'hugeicons', symbols: { 'heart.fill': 'missing' } })).toThrow('hugeicons:missing')
+  })
+
+  it('merges default lucide fallbacks when custom nativeIcons is configured and detects missing symbols', () => {
+    const sun = '<circle cx="12" cy="12" r="4"/>'
+    const star = '<polygon points="12,2 15,9 22,9"/>'
+    const dir = app({ sun: { body: sun }, star: { body: star } }, {}, 'lucide')
+    const table = androidIconTable(dir, { sun: 'sun.max' }, {
+      collection: 'lucide',
+      symbols: { 'star.fill': 'star' },
+    })!
+    expect(table.icons['sun.max']).toBe(sun)
+    expect(table.icons['star.fill']).toBe(star)
+
+    const compiled = 'h("Icon", { symbol: "sun.max" }); <Icon symbol="star.fill" /><Icon symbol="bolt.slash" />'
+    expect(findMissingAndroidSymbols(compiled, table)).toEqual(['bolt.slash'])
   })
 })
