@@ -27,6 +27,8 @@ const { default: InviteTeamMemberAction } = await import('./InviteTeamMemberActi
 const { default: UpdateTeamMemberAction } = await import('./UpdateTeamMemberAction')
 const { default: RemoveTeamMemberAction } = await import('./RemoveTeamMemberAction')
 const { default: RevokeTeamInvitationAction } = await import('./RevokeTeamInvitationAction')
+const { default: ResendTeamInvitationAction } = await import('./ResendTeamInvitationAction')
+const { default: TeamPeopleAction } = await import('./TeamPeopleAction')
 const { teamManagerRoles } = await import('@stacksjs/auth/team-roles')
 
 const TEAM = 1
@@ -70,7 +72,7 @@ beforeAll(async () => {
   }
   auth.teams = { roles: ['owner', 'admin', 'developer', 'billing', 'viewer'], seatLimit: () => seats }
   const hash = await makeHash('correct horse battery', { algorithm: 'bcrypt' })
-  await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, password TEXT)').execute()
+  await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, password TEXT)').execute()
   await db.unsafe(`INSERT INTO users (id, email, password) VALUES (${OWNER}, 'owner@example.com', '${hash}'), (${DEV}, 'dev@example.com', '${hash}'), (${VIEWER}, 'viewer@example.com', '${hash}')`).execute()
   // The runtime-owned auth tables (passkey ceremonies among them), as `buddy migrate` creates them.
   const migrated = await migrateAuthTables()
@@ -79,7 +81,7 @@ beforeAll(async () => {
   await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT, member_count INTEGER, updated_at TEXT)').execute()
   await db.unsafe(`INSERT INTO teams (id, name, member_count) VALUES (${TEAM}, 'Maps', 3)`).execute()
   await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TEXT, updated_at TEXT)').execute()
-  await db.unsafe('CREATE TABLE team_invitations (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, email TEXT, role TEXT, token_hash TEXT, pending_key TEXT, invited_by_user_id INTEGER, status TEXT, delivery_status TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)').execute()
+  await db.unsafe('CREATE TABLE team_invitations (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, email TEXT, role TEXT, token_hash TEXT, pending_key TEXT, invited_by_user_id INTEGER, status TEXT, delivery_status TEXT, delivery_error TEXT, delivered_at TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)').execute()
   // The Activity model's table, where each change to the team's people is filed.
   await db.unsafe('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, description TEXT, subject_type TEXT, subject_id INTEGER, properties TEXT, causer TEXT, user_id INTEGER, ip_address TEXT, team_id INTEGER, request_id TEXT, changes TEXT, created_at TEXT, updated_at TEXT)').execute()
 })
@@ -308,6 +310,38 @@ describe('managing the team\'s people', () => {
     expect(JSON.parse(rows[1]!.properties!)).toEqual({ user_id: VIEWER, role: 'viewer' })
     expect(JSON.parse(rows[2]!.properties!)).toEqual({ email: 'b@example.com', role: 'viewer' })
     expect(rows.map(row => `${row.properties} ${row.changes}`).join(' ')).not.toContain('hash')
+  })
+
+  test('files a resent invitation, whose old link stops working, in the team\'s feed', async () => {
+    await db.unsafe(`INSERT INTO team_invitations (team_id, email, role, status, token_hash, expires_at) VALUES (${TEAM}, 'c@example.com', 'viewer', 'pending', 'hash-c', '2999-01-01 00:00:00')`).execute()
+    const [invitation] = await db.unsafe('SELECT id FROM team_invitations WHERE email = \'c@example.com\'').execute() as unknown as Array<{ id: number }>
+
+    const refused = await lastFeedId()
+    expect(((await ResendTeamInvitationAction.handle(on(VIEWER, { id: TEAM, invitationId: invitation!.id }))) as Response).status).toBe(403)
+    expect(await feed(refused)).toEqual([])
+
+    const start = await lastFeedId()
+    // Delivery may fail without a mail driver (502): the token rotated all the same.
+    await ResendTeamInvitationAction.handle(on(OWNER, { id: TEAM, invitationId: invitation!.id }))
+    const [rotated] = await db.unsafe(`SELECT token_hash FROM team_invitations WHERE id = ${invitation!.id}`).execute() as unknown as Array<{ token_hash: string }>
+    expect(rotated?.token_hash).not.toBe('hash-c')
+
+    const rows = await feed(start)
+    expect(rows.map(row => row.type)).toEqual(['team.invitation_resent'])
+    expect(JSON.parse(rows[0]!.properties!)).toEqual({ email: 'c@example.com', role: 'viewer' })
+    expect(rows.map(row => `${row.properties} ${row.changes}`).join(' ')).not.toContain('hash')
+  })
+
+  test('lists each member with when they last signed in', async () => {
+    await db.unsafe(`UPDATE users SET last_login_at = '2026-12-01T09:30:00.000' WHERE id = ${DEV}`).execute()
+    await db.unsafe(`UPDATE users SET last_login_at = NULL WHERE id <> ${DEV}`).execute()
+
+    const people = await TeamPeopleAction.handle(on(OWNER, { id: TEAM })) as { members: Array<{ userId: number, lastActiveAt: string | null }> }
+    const byUser = Object.fromEntries(people.members.map(member => [member.userId, member.lastActiveAt]))
+    // Stored without an offset, read as the UTC the framework wrote.
+    expect(byUser[DEV]).toBe('2026-12-01T09:30:00.000Z')
+    expect(byUser[OWNER]).toBeNull()
+    expect(byUser[VIEWER]).toBeNull()
   })
 
   test('files an ownership transfer and a member leaving', async () => {

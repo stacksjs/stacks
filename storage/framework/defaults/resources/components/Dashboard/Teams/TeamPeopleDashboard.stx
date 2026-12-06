@@ -16,6 +16,7 @@ interface TeamMember {
   role: string
   status: string
   joinedAt: string | null
+  lastActiveAt: string | null
 }
 
 interface TeamInvitation {

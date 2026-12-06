@@ -1,6 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, parseSqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import { teamOperationalError } from '../../Teams/team-response'
 import { invitationStatus, parsePositiveId } from './team-records'
@@ -30,6 +30,15 @@ export default new Action({
     if (!team)
       return response.json({ message: 'Team not found.' }, 404)
 
+    // When each member last signed in (stacksjs/stacks#3606). The column comes
+    // from `buddy migrate`; an app that has not migrated since upgrading still
+    // lists its people, without it.
+    let hasLastLogin = false
+    try {
+      hasLastLogin = await tableHasColumn('users', 'last_login_at')
+    }
+    catch {}
+
     try {
       const [members, invitations] = await Promise.all([
         db
@@ -44,7 +53,8 @@ export default new Action({
             'team_members.created_at as created_at',
             'users.name as name',
             'users.email as email',
-          ])
+            ...(hasLastLogin ? ['users.last_login_at as last_login_at'] : []),
+          ] as any)
           .orderBy('users.name', 'asc')
           .execute(),
         db
@@ -77,6 +87,7 @@ export default new Action({
           role: String(member.role || 'member'),
           status: String(member.status || 'active'),
           joinedAt: member.created_at ? String(member.created_at) : null,
+          lastActiveAt: parseSqlDateTime(member.last_login_at)?.toISOString() ?? null,
         })),
         invitations: invitations.map((invitation: any) => ({
           id: Number(invitation.id),

@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
-import { isUniqueViolation } from '@stacksjs/orm'
+import { isUniqueViolation, logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { teamOperationalError } from '../../Teams/team-response'
 import { deliverTeamInvitation } from './team-invitation-delivery'
@@ -79,6 +79,16 @@ export default new Action({
         return response.json({ message: 'Another pending invitation already exists for this email.' }, 409)
       return teamOperationalError(error, 'Invitation could not be refreshed.', 'TeamInvitationResendAction.update', 500)
     }
+
+    // The old link stops working here, whether or not the new email arrives,
+    // so the rotation is what the audit log records.
+    await logActivity({
+      type: 'team.invitation_resent',
+      description: `Resent the invitation for ${String(invitation.email)}`,
+      subject: { type: 'TeamInvitation', id: invitationId },
+      teamId,
+      properties: { email: invitation.email, role: invitation.role },
+    })
 
     try {
       await deliverTeamInvitation({
