@@ -27,7 +27,7 @@ import type { QueryBuilderOptions } from '@stacksjs/query-builder'
 import { config as queryBuilderConfig, setConfig } from '@stacksjs/query-builder'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging/runtime'
-import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, getWritableFields, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
+import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
 import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
 import { effectiveOwnershipConfig } from './ownership'
@@ -725,6 +725,12 @@ const unscopedMutatingModels: string[] = []
  */
 const contradictoryRoleGates: Array<{ model: string, abilities: string[] }> = []
 
+/**
+ * Models registering mutating routes guarded only by `auth` with no row-level
+ * ownership and no role/permission middleware. Reported once at boot.
+ */
+const unrestrictedAuthWriteModels: Array<{ model: string, abilities: string[] }> = []
+
 // Register CRUD routes for each selected model with a useApi trait
 for (const [modelName, model] of Object.entries(apiModels)) {
   const useApi = model.traits?.useApi
@@ -831,6 +837,16 @@ for (const [modelName, model] of Object.entries(apiModels)) {
     log.debug(`[orm] ${modelName}: registering unscoped mutating routes at ${basePath} (declared \`ownership: false\`)`)
 
   const skipMutatingRoutes = writesAreUnscoped && rowScopingPolicy === 'deny'
+
+  if (hasMutating && !rowScoped && !skipMutatingRoutes) {
+    const authOnlyWrites = (['store', 'update', 'destroy'] as const).filter(ability =>
+      enabledRoutes.includes(ability)
+      && abilities[ability].includes('auth')
+      && !hasRoleOrAuthorizationMiddleware(abilities[ability]),
+    )
+    if (authOnlyWrites.length > 0)
+      unrestrictedAuthWriteModels.push({ model: modelName, abilities: authOnlyWrites })
+  }
 
   // Local helper: chain `.middleware()` for every entry in `names`.
   // The chainable return value from `route.get/post/...` accepts one
@@ -1543,6 +1559,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   const contradictions = describeContradictoryRoleGates(contradictoryRoleGates)
   if (contradictions)
     log.warn(contradictions)
+
+  const unrestricted = describeUnrestrictedAuthWrites(unrestrictedAuthWriteModels)
+  if (unrestricted)
+    log.warn(unrestricted)
 }
 
 export default route

@@ -1365,7 +1365,43 @@ export function describeUnscopedMutatingModels(
       + `with no row-level scoping — ${names}. Give a model an \`ownership\` config or a \`team_id\` column to restore its writes.`
   }
 
-  return `[orm] ${modelNames.length} model(s) publish mutating routes with no row-level scoping, so an authenticated caller can write any row — `
+  return `[orm] ${modelNames.length} model(s) publish mutating routes with no row-level scoping, so an authenticated caller can write any row - `
     + `${names}. Scope one with an \`ownership\` config or a \`team_id\` column; intended for public catalog tables. `
     + `Set \`security.api.rowScoping: 'deny'\` (config/security.ts) to stop generating these routes instead.`
+}
+
+/** Whether a middleware list includes an explicit role, permission, or ability gate. */
+export function hasRoleOrAuthorizationMiddleware(names: readonly string[]): boolean {
+  return names.some((entry) => {
+    const normalized = entry.trim().toLowerCase()
+    return normalized === 'role'
+      || normalized.startsWith('role:')
+      || normalized === 'permission'
+      || normalized.startsWith('permission:')
+      || normalized.startsWith('can:')
+      || normalized.startsWith('ability:')
+      || normalized === 'admin'
+  })
+}
+
+/**
+ * One-line startup warning for mutating `useApi` models guarded only by `auth`
+ * with neither row ownership nor a role/permission middleware.
+ *
+ * Returns null when there is nothing to report.
+ */
+export function describeUnrestrictedAuthWrites(
+  entries: ReadonlyArray<{ model: string, abilities: readonly string[] }>,
+): string | null {
+  if (entries.length === 0)
+    return null
+
+  const summary = [...entries]
+    .sort((a, b) => a.model.localeCompare(b.model))
+    .map(entry => `${entry.model} (${entry.abilities.join(', ')})`)
+    .join(', ')
+
+  return `[orm] WARNING: ${entries.length} model(s) publish mutating \`useApi\` routes with \`auth\` middleware alone `
+    + `(no \`ownership\` scoping and no role/permission middleware), allowing any signed-in user to mutate any row: ${summary}. `
+    + `Add \`ownership\`, a \`role:*\` / \`can:*\` middleware, or \`dashboard: { roles: ['admin'] }\`.`
 }

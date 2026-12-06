@@ -1313,3 +1313,28 @@ describe('policyDecision', () => {
     expect(seen).toEqual([[{ id: 1, ownerId: 7 }], []])
   })
 })
+
+describe('unrestricted auth-only write warnings', () => {
+  it('detects role and permission middleware entries', async () => {
+    const { hasRoleOrAuthorizationMiddleware } = await import('../src/auto-crud')
+    expect(hasRoleOrAuthorizationMiddleware(['auth'])).toBe(false)
+    expect(hasRoleOrAuthorizationMiddleware(['auth', 'throttle:60,1'])).toBe(false)
+    expect(hasRoleOrAuthorizationMiddleware(['auth', 'role:admin'])).toBe(true)
+    expect(hasRoleOrAuthorizationMiddleware(['auth', 'permission:products.write'])).toBe(true)
+    expect(hasRoleOrAuthorizationMiddleware(['auth', 'can:manage-catalog'])).toBe(true)
+  })
+
+  it('formats one startup warning naming affected models and abilities', async () => {
+    const { describeUnrestrictedAuthWrites } = await import('../src/auto-crud')
+    expect(describeUnrestrictedAuthWrites([])).toBeNull()
+
+    const report = describeUnrestrictedAuthWrites([
+      { model: 'Store', abilities: ['store', 'update', 'destroy'] },
+      { model: 'Coupon', abilities: ['store'] },
+    ])
+    expect(report).toContain('WARNING: 2 model(s)')
+    expect(report).toContain('Coupon (store)')
+    expect(report).toContain('Store (store, update, destroy)')
+    expect(report).toContain('role:*')
+  })
+})
