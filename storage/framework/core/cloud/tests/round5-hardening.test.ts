@@ -1,5 +1,5 @@
 import type { CloudStackConfig } from '../src/helpers'
-import { describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { cloudflarePurger, purgeCdn, useCdnPurger } from '../src/cdn-purge'
 import {
   deleteIamUsers,
@@ -17,6 +17,19 @@ import { SmtpServer } from '../src/imap/smtp-server'
 const ACME_CLOUD: CloudStackConfig = { project: { name: 'acme', region: 'us-west-2' } }
 
 describe('@stacksjs/cloud Round 5 AWS cleanup scoping & pagination', () => {
+  // AWS_REGION outranks the config's region by design (as it does for buddy
+  // deploy); a runner that sets it, as CI's pantry services do, would decide
+  // the regions these cases assert instead of ACME_CLOUD's us-west-2.
+  let awsRegion: string | undefined
+  beforeEach(() => {
+    awsRegion = process.env.AWS_REGION
+    delete process.env.AWS_REGION
+  })
+  afterEach(() => {
+    if (awsRegion === undefined) delete process.env.AWS_REGION
+    else process.env.AWS_REGION = awsRegion
+  })
+
   it('matchesStackResourceName strictly matches stack/project prefixes, never unrelated stacks resources', () => {
     expect(matchesStackResourceName('acme-assets', 'acme', 'acme-cloud')).toBe(true)
     expect(matchesStackResourceName('acme-cloud-bucket', 'acme', 'acme-cloud')).toBe(true)
