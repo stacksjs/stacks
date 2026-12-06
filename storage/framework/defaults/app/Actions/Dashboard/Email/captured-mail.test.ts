@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,14 @@ async function temporaryDirectory(): Promise<string> {
   temporaryDirectories.push(directory)
   return directory
 }
+
+// The log driver's in-memory capture is process-wide, and `bun test` runs many
+// files in one process: any earlier file that sent mail through the default
+// driver (the team invitation resend, for one) leaves its messages here.
+// Start every case from an empty capture rather than assume nobody sent any.
+beforeEach(() => {
+  LogEmailDriver.reset()
+})
 
 afterEach(async () => {
   LogEmailDriver.reset()
