@@ -325,10 +325,11 @@ export interface MacosDesktopConfig {
    */
   url?: string
   /**
-   * The native screens, by name: each `<name>.stx` in `nativeScreensDir`, or
-   * a map of name to `.stx` path from the project root. The first (or
-   * `initialScreen`) opens in the main window; the others are windows the
-   * app opens by name (Settings).
+   * The native screens:
+   * - an array of screen names (`['Main', 'Settings']`, resolved as `<nativeScreensDir>/<name>.stx`)
+   * - a screen-to-file map (`{ Main: 'resources/native/Main.stx' }`)
+   * - or a route-to-screen map (`{ '/': 'Main', '/places/:slug': 'Place' }`), which
+   *   populates both the compiled screens and `routes` automatically.
    */
   nativeScreens: string[] | Record<string, string>
   /** Optional URL path-to-screen map for in-window macOS navigation (e.g. `{ '/places/:slug': 'Place' }`). */

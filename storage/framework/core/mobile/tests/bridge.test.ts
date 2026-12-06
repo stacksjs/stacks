@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { deepLinks, getNativeMobileBridge, isNativeMobile, mobile, onMobileReady, whenBridgeReady } from '../src'
+import { craftRoot, deepLinks, getNativeMobileBridge, hasNativeHost, isNativeMobile, mobile, onMobileReady, whenBridgeReady } from '../src'
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
 
@@ -162,5 +162,28 @@ describe('deep links before the bridge', () => {
     setHost()
     expect(await whenBridgeReady()).toBe(false)
     expect(await deepLinks.getInitialURL()).toBeNull()
+  })
+})
+
+describe('non-DOM globalThis fallback and macos native host detection', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, 'craft')
+  })
+
+  it('reads craft from globalThis when window is undefined and recognizes ios, android, and macos in hasNativeHost()', () => {
+    Reflect.deleteProperty(globalThis, 'window')
+    ;(globalThis as Record<string, unknown>).craft = { platform: 'macos', capabilities: { secureStorage: true } }
+    expect(craftRoot()).toEqual({ platform: 'macos', capabilities: { secureStorage: true } })
+    expect(hasNativeHost()).toBe(true)
+    expect(isNativeMobile()).toBe(false)
+
+    ;(globalThis as Record<string, unknown>).craft = { platform: 'ios' }
+    expect(hasNativeHost()).toBe(true)
+
+    ;(globalThis as Record<string, unknown>).craft = { platform: 'android' }
+    expect(hasNativeHost()).toBe(true)
+
+    Reflect.deleteProperty(globalThis, 'craft')
+    expect(hasNativeHost()).toBe(false)
   })
 })

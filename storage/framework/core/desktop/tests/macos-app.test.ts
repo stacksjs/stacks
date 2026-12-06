@@ -74,6 +74,28 @@ describe('macosScreens', () => {
     expect(macosScreens({ nativeScreens: ['Main'], nativeScreensDir: 'ui' })).toEqual({ Main: 'ui/Main.stx' })
     expect(macosScreens({ nativeScreens: { Main: 'resources/views/app.stx' } })).toEqual({ Main: 'resources/views/app.stx' })
   })
+
+  test('auto-detects route-map nativeScreens and populates both screens and routes', () => {
+    const resolved = resolveMacosDesktop({
+      ...base,
+      nativeScreens: { '/': 'Home', '/places/:slug': 'Place', '/settings': 'Settings' },
+      nativeApp: 'resources/native/app.ts',
+    }, '1.0.0')
+
+    expect(macosScreens(resolved)).toEqual({
+      Home: 'resources/native/Home.stx',
+      Place: 'resources/native/Place.stx',
+      Settings: 'resources/native/Settings.stx',
+    })
+    expect(resolved.initialScreen).toBe('Home')
+    expect(resolved.routes).toEqual({ '/': 'Home', '/places/:slug': 'Place', '/settings': 'Settings' })
+    expect(validateMacosDesktop(resolved)).toEqual([])
+
+    const hostCfg = JSON.parse(renderHostConfig(resolved))
+    expect(hostCfg.route).toBe('Home')
+    expect(hostCfg.routes).toEqual({ '/': 'Home', '/places/:slug': 'Place', '/settings': 'Settings' })
+    expect(hostCfg.nativeApp).toBe(true)
+  })
 })
 
 describe('host settings', () => {

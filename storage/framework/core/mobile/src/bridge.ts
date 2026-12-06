@@ -21,10 +21,14 @@ export interface CraftHost extends EventTarget {
   navigator?: Navigator
 }
 
-/** The page's window, when there is one. */
+/** The active host object (`window` in browsers/webviews, or `globalThis` in non-DOM native runtimes). */
 export function craftHost(): CraftHost | undefined {
-  if (typeof window === 'undefined') return undefined
-  return window as unknown as CraftHost
+  if (typeof window !== 'undefined')
+    return window as unknown as CraftHost
+  const g = globalThis as unknown as CraftHost
+  if (g && (g.craft !== undefined || g.CraftAndroid !== undefined || g.webkit?.messageHandlers?.craft !== undefined))
+    return g
+  return undefined
 }
 
 /** `window.craft`, the bridge object, once installed. */
@@ -58,6 +62,16 @@ export function hasNativeMobileHost(): boolean {
   return Boolean(host.webkit?.messageHandlers?.craft) && isIosUserAgent(host.navigator, host)
 }
 
+/** Whether this runtime runs inside any Craft native host (`ios`, `android`, or `macos`). */
+export function hasNativeHost(): boolean {
+  const host = craftHost()
+  if (!host) return false
+  if (host.CraftAndroid) return true
+  const platform = (craftRoot() as { platform?: unknown } | undefined)?.platform
+  if (platform === 'ios' || platform === 'android' || platform === 'macos') return true
+  return Boolean(host.webkit?.messageHandlers?.craft)
+}
+
 /** A native host whose bridge object is not installed yet: worth waiting for. */
 export function bridgePending(): boolean {
   const host = craftHost()
@@ -76,7 +90,7 @@ export function bridgePending(): boolean {
 export function whenBridgeReady(timeoutMs = 15_000): Promise<boolean> {
   const current = craftHost()
   if (current?.craft) return Promise.resolve(true)
-  if (!current || !bridgePending()) return Promise.resolve(false)
+  if (!current || !bridgePending() || typeof current.addEventListener !== 'function') return Promise.resolve(false)
 
   return new Promise<boolean>((resolve) => {
     const done = (): void => {
@@ -195,11 +209,11 @@ export function subscribeWhenReady(subscribe: () => (() => void) | void, timeout
   }
 }
 
-/** Listens for a Craft DOM event on the window; the detail is passed through. */
+/** Listens for a Craft DOM event on the host; the detail is passed through. */
 export function onCraftEvent<T = Record<string, unknown>>(name: string, callback: (detail: T) => void): () => void {
   const host = craftHost()
-  if (!host) return () => {}
+  if (!host || typeof host.addEventListener !== 'function') return () => {}
   const listener = (event: Event): void => callback(((event as CustomEvent).detail ?? {}) as T)
   host.addEventListener(name, listener)
-  return () => host.removeEventListener(name, listener)
+  return () => host.removeEventListener?.(name, listener)
 }

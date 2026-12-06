@@ -58,11 +58,39 @@ export async function loadMacosDesktop(root: string, packageVersion = '0.0.0'): 
   return config?.macos ? resolveMacosDesktop(config.macos, packageVersion) : null
 }
 
+function isRouteMapNativeScreens(nativeScreens: MacosDesktopConfig['nativeScreens']): nativeScreens is Record<string, string> {
+  if (Array.isArray(nativeScreens) || !nativeScreens || typeof nativeScreens !== 'object')
+    return false
+  const keys = Object.keys(nativeScreens)
+  return keys.length > 0 && keys.every(key => key.startsWith('/'))
+}
+
+function screenNameFromTarget(target: string): string {
+  const trimmed = target.trim()
+  if (trimmed.endsWith('.stx')) {
+    const base = trimmed.split('/').pop() ?? trimmed
+    return base.slice(0, -4)
+  }
+  return trimmed
+}
+
 export function resolveMacosDesktop(config: MacosDesktopConfig, packageVersion = '0.0.0'): ResolvedMacosDesktop {
   const version = config.version ?? packageVersion
   const agent = config.agent ? (config.agent === true ? {} : { ...config.agent }) : null
+  const routeMap = isRouteMapNativeScreens(config.nativeScreens)
+  const derivedRoutes = routeMap
+    ? Object.fromEntries(Object.entries(config.nativeScreens).map(([pattern, target]) => [pattern, screenNameFromTarget(target)]))
+    : undefined
+  const routes = derivedRoutes || config.routes
+    ? { ...(derivedRoutes ?? {}), ...(config.routes ?? {}) }
+    : undefined
+  const screenNames = Object.keys(macosScreens(config))
+  const defaultInitial = (routeMap ? derivedRoutes?.['/'] : undefined)
+    ?? (screenNames.includes('Main') ? 'Main' : screenNames[0])
+    ?? MACOS_DEFAULTS.initialScreen
   return {
     ...config,
+    ...(routes ? { routes } : {}),
     agent,
     url: agent ? 'http://127.0.0.1' : config.url ?? '',
     version,
@@ -70,7 +98,7 @@ export function resolveMacosDesktop(config: MacosDesktopConfig, packageVersion =
     minimumSystemVersion: config.minimumSystemVersion ?? MACOS_DEFAULTS.minimumSystemVersion,
     category: config.category ?? MACOS_DEFAULTS.category,
     nativeScreensDir: config.nativeScreensDir ?? MACOS_DEFAULTS.nativeScreensDir,
-    initialScreen: config.initialScreen ?? (Array.isArray(config.nativeScreens) ? config.nativeScreens.includes('Main') ? 'Main' : config.nativeScreens[0] : Object.keys(config.nativeScreens).includes('Main') ? 'Main' : Object.keys(config.nativeScreens)[0]) ?? MACOS_DEFAULTS.initialScreen,
+    initialScreen: config.initialScreen ?? defaultInitial,
     sandbox: config.sandbox !== false,
     executable: config.appName,
   }
@@ -163,6 +191,15 @@ export function macosSelfUpdates(config: Pick<MacosDesktopConfig, 'updates'>, di
 export function macosScreens(config: Pick<MacosDesktopConfig, 'nativeScreens' | 'nativeScreensDir'>): Record<string, string> {
   const dir = config.nativeScreensDir ?? MACOS_DEFAULTS.nativeScreensDir
   if (Array.isArray(config.nativeScreens)) return Object.fromEntries(config.nativeScreens.map(name => [name, `${dir}/${name}.stx`]))
+  if (isRouteMapNativeScreens(config.nativeScreens)) {
+    const screens: Record<string, string> = {}
+    for (const target of Object.values(config.nativeScreens)) {
+      const name = screenNameFromTarget(target)
+      const path = target.trim().endsWith('.stx') ? target.trim() : `${dir}/${name}.stx`
+      screens[name] ??= path
+    }
+    return screens
+  }
   return { ...config.nativeScreens }
 }
 
@@ -234,6 +271,7 @@ export function renderHostConfig(config: ResolvedMacosDesktop, distribution?: Ma
     title: config.appName,
     route: config.initialScreen,
     ...(config.routes && Object.keys(config.routes).length ? { routes: { ...config.routes } } : {}),
+    ...(config.nativeApp ? { nativeApp: true } : {}),
     // The agent issues the session cookie at /native/session; a hosted API has no such endpoint.
     session: Boolean(config.agent),
     titlebarStyle: window.titlebarStyle ?? 'standard',
