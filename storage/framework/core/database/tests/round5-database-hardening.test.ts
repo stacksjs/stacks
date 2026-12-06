@@ -6,6 +6,7 @@ import { setConfig } from '@stacksjs/query-builder'
 import {
   appSettingsTableSql,
   cacheEntriesTableSql,
+  featureFlagsTableSql,
   FRAMEWORK_FEATURE_TABLES,
   inventoryHoldsTableSql,
   migrateFrameworkFeatureTables,
@@ -15,6 +16,10 @@ import {
   workflowExecutionsTableSql,
   workflowStepsTableSql,
 } from '../src/feature-tables'
+// Imported up front: loaded lazily inside a test, the module graph repoints the
+// shared query builder away from the test's database.
+import { DatabaseFeatureFlagDriver } from '../../feature-flags/src/drivers/database'
+import { featureFlagMigrationSql } from '../../feature-flags/src/schema'
 import { idempotentSql } from '../src/migrations'
 import { ensureUserRolesScopeKey, migrateRbacTables } from '../src/rbac-tables'
 import {
@@ -150,6 +155,11 @@ describe('@stacksjs/database Round 5+6 hardening', () => {
         const qKey = driver === 'mysql' ? '`key`' : '"key"'
         expect(cacheDdl).toContain(`${qKey} VARCHAR(255) PRIMARY KEY`)
         expect(cacheDdl).toContain('expires_at BIGINT')
+
+        const flagsDdl = featureFlagsTableSql(sql)
+        expect(flagsDdl).toContain('UNIQUE (name, scope)')
+        expect(flagsDdl).toContain('scope VARCHAR(512) NOT NULL')
+        expect(flagsDdl).toContain(driver === 'postgres' ? 'TIMESTAMPTZ' : driver === 'mysql' ? 'ON UPDATE CURRENT_TIMESTAMP' : 'DATETIME')
       })
     }
 
@@ -201,6 +211,25 @@ describe('@stacksjs/database Round 5+6 hardening', () => {
       ).execute()
       const cached = await db.unsafe(`SELECT "key", value, expires_at FROM cache_entries WHERE "key" = ?`, ['k1']).execute() as Array<Record<string, unknown>>
       expect(cached[0]?.value).toBe('{"ok":true}')
+    })
+
+    test('builds the feature_flags table the feature flag database driver uses', async () => {
+      setupTempSqliteDb()
+      const result = await migrateFrameworkFeatureTables({ tables: ['feature_flags'] })
+      expect(result.success).toBe(true)
+
+      // The driver without autoCreate: it only works if the table here has the shape it expects.
+      const driver = new DatabaseFeatureFlagDriver(db as never, { dialect: 'sqlite' })
+      await driver.set('beta', 'model:Team:1', { $feature: { value: true, expiresAt: null } })
+      expect(await driver.add('beta', 'model:Team:1', false)).toEqual({ $feature: { value: true, expiresAt: null } })
+      expect(await driver.scopes('beta')).toEqual({ 'model:Team:1': { $feature: { value: true, expiresAt: null } } })
+      expect(() => db.unsafe(`INSERT INTO feature_flags (name, scope, value) VALUES ('beta', 'model:Team:1', 'true')`).execute()).toThrow()
+
+      // Provisioning it the package's own way afterwards is a no-op, index included.
+      for (const statement of featureFlagMigrationSql({ dialect: 'sqlite' }))
+        await db.unsafe(statement).execute()
+      const indexes = await db.unsafe(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'feature_flags' AND name NOT LIKE 'sqlite_autoindex%'`).execute() as Array<{ name: string }>
+      expect(indexes.map(index => index.name)).toEqual(['feature_flags_scope_index'])
     })
   })
 

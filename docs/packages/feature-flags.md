@@ -305,7 +305,7 @@ Weights are relative and do not need to add up to 100. Every weight must be posi
 
 The feature flag schema belongs to the framework package. Stacks does not implicitly create a migration inside the application's `database/migrations` directory.
 
-There are three explicit ways to provision the table.
+`buddy migrate` creates the table under its default name, `feature_flags`, with the framework's other tables, so an app using the `database` driver with the default table needs nothing more. An app that renames the table provisions it one of three explicit ways.
 
 ### Runtime Creation
 
@@ -352,7 +352,7 @@ const statements = featureFlagMigrationSql({
 
 `featureFlagMigrationSql()` supports `sqlite`, `mysql`, and `postgres`. SingleStore uses the MySQL schema. Table names are validated as SQL identifiers before any SQL is generated.
 
-For production applications, the recommended setup is `autoCreate: false` with schema SQL applied explicitly during deployment. This keeps runtime database credentials free of DDL permissions.
+For production applications, the recommended setup is `autoCreate: false`, with the table created by `buddy migrate` during deployment. This keeps runtime database credentials free of DDL permissions.
 
 ## Missing Flags
 

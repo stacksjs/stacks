@@ -12,6 +12,7 @@
  * - `refunds`             (commerce refunds with UNIQUE idempotency_key)
  * - `app_settings`        (tenant-aware runtime settings)
  * - `cache_entries`       (SQL database cache driver entries)
+ * - `feature_flags`       (`@stacksjs/feature-flags` database driver values)
  */
 
 import { log } from '@stacksjs/logging'
@@ -30,6 +31,7 @@ export type FrameworkFeatureTable
     | 'refunds'
     | 'app_settings'
     | 'cache_entries'
+    | 'feature_flags'
 
 /** Every table {@link migrateFrameworkFeatureTables} creates. */
 export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
@@ -41,6 +43,7 @@ export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
   'refunds',
   'app_settings',
   'cache_entries',
+  'feature_flags',
 ] as const
 
 function quoteIdent(ident: string, sql: SqlHelpers): string {
@@ -188,6 +191,26 @@ export function cacheEntriesTableSql(sql: SqlHelpers): string {
   )`
 }
 
+/**
+ * `feature_flags` table for the `@stacksjs/feature-flags` database driver,
+ * under its default name. The same shape as that package's
+ * `featureFlagMigrationSql()`; a test in this package holds the two together
+ * by running the driver against the table built here. An app that renames
+ * the table in config/feature-flags.ts provisions it itself.
+ */
+export function featureFlagsTableSql(sql: SqlHelpers): string {
+  const timestamp = sql.isPostgres ? 'TIMESTAMPTZ' : sql.isMysql ? 'TIMESTAMP' : 'DATETIME'
+  const onUpdate = sql.isMysql ? ' ON UPDATE CURRENT_TIMESTAMP' : ''
+  return `CREATE TABLE IF NOT EXISTS feature_flags (
+    name VARCHAR(191) NOT NULL,
+    scope VARCHAR(512) NOT NULL,
+    value TEXT NOT NULL,
+    created_at ${timestamp} DEFAULT CURRENT_TIMESTAMP,
+    updated_at ${timestamp} DEFAULT CURRENT_TIMESTAMP${onUpdate},
+    UNIQUE (name, scope)
+  )`
+}
+
 export interface FeatureTableIndex {
   table: FrameworkFeatureTable
   sql: string
@@ -219,6 +242,11 @@ export const FEATURE_TABLE_INDEXES: readonly FeatureTableIndex[] = [
     table: 'cache_entries',
     sql: 'CREATE INDEX IF NOT EXISTS idx_cache_entries_expires_at ON cache_entries (expires_at)',
   },
+  {
+    table: 'feature_flags',
+    // The name featureFlagMigrationSql() gives it, so a table provisioned either way gets one index.
+    sql: 'CREATE INDEX IF NOT EXISTS feature_flags_scope_index ON feature_flags (scope)',
+  },
 ] as const
 
 const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => string> = {
@@ -230,6 +258,7 @@ const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => str
   refunds: refundsTableSql,
   app_settings: appSettingsTableSql,
   cache_entries: cacheEntriesTableSql,
+  feature_flags: featureFlagsTableSql,
 }
 
 export interface MigrateFrameworkFeatureTablesOptions {

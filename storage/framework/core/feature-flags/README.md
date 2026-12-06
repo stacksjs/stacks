@@ -74,7 +74,7 @@ export default defineFeatureFlags({
 })
 ```
 
-The schema belongs to this package. It never writes into an application's `database/migrations` directory implicitly. Applications can explicitly provision it, opt into lazy creation, or publish the generated SQL through their own migration workflow:
+The schema belongs to this package. It never writes into an application's `database/migrations` directory. `buddy migrate` creates the default `feature_flags` table with the framework's other tables; an app that renames it can provision it explicitly, opt into lazy creation, or publish the generated SQL through its own migration workflow:
 
 ```ts
 import { db } from '@stacksjs/database'
@@ -84,7 +84,7 @@ await ensureFeatureFlagTable(db, { dialect: 'sqlite', table: 'feature_flags' })
 const statements = featureFlagMigrationSql({ dialect: 'postgres' })
 ```
 
-Set `autoCreate: true` only when runtime DDL is appropriate for the application. Production applications will usually publish `featureFlagMigrationSql()` into their migration workflow and leave automatic creation disabled.
+Set `autoCreate: true` only when runtime DDL is appropriate for the application. Production applications will usually leave it disabled and let `buddy migrate` create the table.
 
 Use an isolated manager in tests:
 
