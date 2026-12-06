@@ -444,6 +444,7 @@ export {
 } from './drivers/apns'
 export type {
   APNSConfig,
+  APNSDeliveryResult,
   APNSInterruptionLevel,
   APNSLiveActivityUpdate,
   APNSMessage,

@@ -317,6 +317,12 @@ async function credentialsFor(override?: FCMConfig): Promise<FCMConfig> {
   return resolveConfig()
 }
 
+/** Whether FCM v1 has a configured projectId and service account. */
+export async function isConfigured(override?: FCMConfig): Promise<boolean> {
+  const resolved = await credentialsFor(override)
+  return Boolean(resolved.projectId && resolved.serviceAccount?.clientEmail && resolved.serviceAccount?.privateKey)
+}
+
 /**
  * Send push notification via FCM v1 API (using service account)
  *
@@ -569,4 +575,6 @@ export default {
   subscribeToTopic,
   unsubscribeFromTopic,
   configure,
+  resolveConfig,
+  isConfigured,
 }

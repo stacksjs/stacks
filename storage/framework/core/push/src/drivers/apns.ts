@@ -1,6 +1,8 @@
 import type { PushResult } from '@stacksjs/types'
 import { createHash, createPrivateKey, sign } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import http2, { constants } from 'node:http2'
+import process from 'node:process'
 import { appServices, present } from '../app-config'
 
 export interface APNSConfig {
@@ -377,7 +379,8 @@ export function craftActivityState(state: CraftActivityState): Record<string, un
   return complete
 }
 
-interface Delivery { success: boolean, status: number, reason?: string, messageId?: string }
+export interface APNSDeliveryResult { success: boolean, status: number, reason?: string, messageId?: string }
+type Delivery = APNSDeliveryResult
 
 const MAX_APNS_CONCURRENT_STREAMS = 50
 const MAX_CACHED_PROVIDER_TOKENS = 256
@@ -558,22 +561,65 @@ async function deliver(
   return results
 }
 
-/** The signing identity and topic for one send: its own, then `configure()`, then `config/services.ts`. */
-async function resolveCredentials(credentials: APNSConfig): Promise<{ teamId?: string, keyId?: string, privateKey?: string, topic?: string, sandbox?: boolean }> {
-  const service = (await appServices()).apns
-  return {
-    teamId: present(credentials.teamId) ?? present(configured.teamId) ?? present(service?.teamId),
-    keyId: present(credentials.keyId) ?? present(configured.keyId) ?? present(service?.keyId),
-    privateKey: present(credentials.privateKey) ?? present(configured.privateKey) ?? present(service?.privateKey),
-    topic: present(credentials.topic) ?? present(configured.topic) ?? present(service?.topic),
-    sandbox: credentials.sandbox ?? configured.sandbox ?? service?.sandbox,
+function readKeyFile(path: string | undefined): string | undefined {
+  const resolved = present(path)
+  if (!resolved || !existsSync(resolved))
+    return undefined
+  try {
+    return present(readFileSync(resolved, 'utf8'))
   }
+  catch {
+    return undefined
+  }
+}
+
+function parseOptionalBoolean(value: string | undefined): boolean | undefined {
+  const normalized = present(value)?.toLowerCase()
+  if (normalized === 'true' || normalized === '1')
+    return true
+  if (normalized === 'false' || normalized === '0')
+    return false
+  return undefined
+}
+
+/**
+ * The signing identity and topic for one send: explicit override, then `configure()`,
+ * then `config/services.ts`, then `APNS_*` environment variables (checking
+ * `APNS_PRIVATE_KEY` with fallback to `APNS_KEY` and `APNS_KEY_PATH`).
+ */
+export async function resolveConfig(credentials: APNSConfig = {}): Promise<APNSConfig> {
+  let service: { teamId?: string, keyId?: string, privateKey?: string, topic?: string, sandbox?: boolean } | undefined
+  try {
+    service = (await appServices()).apns
+  }
+  catch {
+    // config/services unavailable in standalone scripts/tests
+  }
+
+  return {
+    teamId: present(credentials.teamId) ?? present(configured.teamId) ?? present(service?.teamId) ?? present(process.env.APNS_TEAM_ID),
+    keyId: present(credentials.keyId) ?? present(configured.keyId) ?? present(service?.keyId) ?? present(process.env.APNS_KEY_ID),
+    privateKey: present(credentials.privateKey)
+      ?? present(configured.privateKey)
+      ?? present(service?.privateKey)
+      ?? present(process.env.APNS_PRIVATE_KEY)
+      ?? present(process.env.APNS_KEY)
+      ?? readKeyFile(process.env.APNS_KEY_PATH),
+    topic: present(credentials.topic) ?? present(configured.topic) ?? present(service?.topic) ?? present(process.env.APNS_TOPIC) ?? present(process.env.APNS_BUNDLE_ID),
+    sandbox: credentials.sandbox ?? configured.sandbox ?? parseOptionalBoolean(process.env.APNS_SANDBOX) ?? service?.sandbox,
+  }
+}
+
+/** Whether APNs has all required credentials (`teamId`, `keyId`, `privateKey`, `topic`). */
+export async function isConfigured(credentials: APNSConfig = {}): Promise<boolean> {
+  const resolved = await resolveConfig(credentials)
+  return Boolean(resolved.teamId && resolved.keyId && resolved.privateKey && resolved.topic)
 }
 
 /**
  * Apple device tokens come from the native bridge, independently of Firebase.
  */
-export async function send(to: string | string[], message: APNSMessage, credentials: APNSConfig = {}): Promise<PushResult> {
+export async function send(to: string | string[], message: APNSMessage, credentials: APNSConfig = {}): Promise<PushResult<{ results: APNSDeliveryResult[] }>> {
   const tokens = Array.isArray(to) ? to : [to]
   const isValid = (token: string) => typeof token === 'string' && /^[a-f\d]{64}$/i.test(token)
   const validIndices: number[] = []
@@ -586,7 +632,7 @@ export async function send(to: string | string[], message: APNSMessage, credenti
   })
   if (!validTokens.length)
     return { success: false, provider: 'apns', message: 'A valid Apple device token is required' }
-  const { teamId, keyId, privateKey, topic, sandbox } = await resolveCredentials(credentials)
+  const { teamId, keyId, privateKey, topic, sandbox } = await resolveConfig(credentials)
   if (!teamId || !keyId || !privateKey || !topic)
     return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
   try {
@@ -632,7 +678,7 @@ const LIVE_ACTIVITY_TOPIC = '.push-type.liveactivity'
 /**
  * Update or end Live Activities through APNs, while their app is suspended.
  */
-export async function sendLiveActivity(to: string | string[], update: APNSLiveActivityUpdate, credentials: APNSConfig = {}): Promise<PushResult> {
+export async function sendLiveActivity(to: string | string[], update: APNSLiveActivityUpdate, credentials: APNSConfig = {}): Promise<PushResult<{ results: APNSDeliveryResult[] }>> {
   const tokens = Array.isArray(to) ? to : [to]
   const isValid = (token: string) => typeof token === 'string' && token.length % 2 === 0 && /^[a-f\d]{64,512}$/i.test(token)
   const validIndices: number[] = []
@@ -645,7 +691,7 @@ export async function sendLiveActivity(to: string | string[], update: APNSLiveAc
   })
   if (!validTokens.length)
     return { success: false, provider: 'apns', message: 'A valid Live Activity push token is required' }
-  const { teamId, keyId, privateKey, topic, sandbox } = await resolveCredentials(credentials)
+  const { teamId, keyId, privateKey, topic, sandbox } = await resolveConfig(credentials)
   if (!teamId || !keyId || !privateKey || !topic)
     return { success: false, provider: 'apns', message: 'APNs requires teamId, keyId, privateKey and topic' }
   try {
