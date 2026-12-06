@@ -13,6 +13,7 @@ import {
   migrateNotificationTables,
   migrateRbacTables,
   migrateTraitTables,
+  ensureBillableColumns,
   ensureUtcDatetimeColumns,
   ensureUtcTimestampDefaults,
   registerBeforeQueryHook,
@@ -85,6 +86,7 @@ function guaranteesAfter(): Guarantee[] {
     ['trait', migrateTraitTables],
     // After the trait tables, which create model_audits (stacksjs/stacks#3611).
     ['audit chain', migrateAuditChains],
+    ['billable', ensureBillableColumns],
     ['utc-datetime', ensureUtcDatetimeColumns],
     ['utc-defaults', ensureUtcTimestampDefaults],
   ]

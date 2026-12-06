@@ -1153,6 +1153,19 @@ export function migrate(buddy: CLI): void {
         log.error('Failed to ensure uuid columns post-migration:', error)
       }
 
+      // stripe_id on every billable model's table besides `users` (a Team
+      // that is its own Stripe customer): nothing in codegen creates it,
+      // see billable-columns.ts.
+      try {
+        const { ensureBillableColumns } = await import('@stacksjs/database')
+        const billable = await ensureBillableColumns({ verbose: options.verbose })
+        if (!billable.success)
+          log.error('Failed to ensure billable columns post-migration:', billable.error)
+      }
+      catch (error) {
+        log.error('Failed to ensure billable columns post-migration:', error)
+      }
+
       await addMissingEnumLabels()
 
       // Post-migrate FK integrity check (stacksjs/stacks#1915 D-5).
@@ -1408,6 +1421,19 @@ export function migrate(buddy: CLI): void {
       }
       catch (error) {
         log.error('Failed to ensure uuid columns post-migration:', error)
+      }
+
+      // stripe_id on every billable model's table besides `users` (a Team
+      // that is its own Stripe customer): nothing in codegen creates it,
+      // see billable-columns.ts.
+      try {
+        const { ensureBillableColumns } = await import('@stacksjs/database')
+        const billable = await ensureBillableColumns({ verbose: options.verbose })
+        if (!billable.success)
+          log.error('Failed to ensure billable columns post-migration:', billable.error)
+      }
+      catch (error) {
+        log.error('Failed to ensure billable columns post-migration:', error)
       }
 
       // Surface the model-migration failure only after the guarantee

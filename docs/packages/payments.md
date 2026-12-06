@@ -247,7 +247,7 @@ await invoicePendingOverage(team, { automaticTax: true })
 
 `invoicePendingOverage` puts the waiting items on one invoice, charged to the customer's default payment method. It returns `null` when nothing is pending. Re-running it is safe: the invoice's idempotency key is the set of items it bills.
 
-A model other than `User` can be the billable, for example a `Team` with `traits: { billable: true }`. It then has a Stripe customer of its own. Its deterministic idempotency keys include its table (`billableKeyParts`), so team 5 and user 5 never share a key.
+A model other than `User` can be the billable, for example a `Team` with `traits: { billable: true }`. It then has a Stripe customer of its own. `buddy migrate`, and the test database setup, add its `stripe_id` column (`ensureBillableColumns`). Its deterministic idempotency keys include its table (`billableKeyParts`), so team 5 and user 5 never share a key.
 
 `onInvoice({ upcoming, finalized })` and `meteredInvoiceLines(event, meteredPriceIds)` read the metered lines off invoice webhooks. In Stripe test mode: run `buddy stripe:setup`, subscribe a test customer to the plan's prices, report usage, and preview the upcoming invoice in the dashboard. Paddle, Lemon Squeezy and Adyen do not bill on usage here; every usage call refuses with a `PaymentUnsupportedError` naming the driver.
 

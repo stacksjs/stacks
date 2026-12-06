@@ -3,7 +3,8 @@
  *
  * Some columns are added at runtime by the framework's guarantee-ALTERs
  * (`ensureUsersAuthColumns` for `users.two_factor_*` / `email_verified_at` /
- * `password_changed_at` / `last_login_at` / `stripe_id`, `ensureUuidColumns` for `uuid` on every
+ * `password_changed_at` / `last_login_at` / `stripe_id`, `ensureBillableColumns` for `stripe_id` on
+ * every other `billable` table, `ensureUuidColumns` for `uuid` on every
  * `useUuid` table) rather than declared in a model's `attributes`. The
  * model-first schema differ (bun-query-builder) builds each table's expected
  * column set from `attributes` only, so those columns look like "in the DB but
@@ -74,6 +75,15 @@ export async function frameworkManagedColumns(): Promise<Map<string, Set<string>
   }
   catch {
     // Model-file resolution failed; keep the users guard rather than none.
+  }
+
+  try {
+    const { findBillableTables } = await import('./billable-columns')
+    for (const table of await findBillableTables())
+      add(table, 'stripe_id')
+  }
+  catch {
+    // Same tolerance: partial protection beats none.
   }
 
   try {

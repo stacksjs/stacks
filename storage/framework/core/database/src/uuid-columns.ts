@@ -26,11 +26,10 @@
  * without a regenerated migration (stacksjs/status#1 Phase 9).
  */
 
-import type { Model } from '@stacksjs/types'
 import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import { getTableName } from '@stacksjs/model-meta'
-import { fs } from '@stacksjs/storage'
+import { loadModelsFrom } from './model-files'
 import { db } from './utils'
 import { resolvedDatabaseDriver } from './dialect'
 import { sqlHelpers } from './sql-helpers'
@@ -53,40 +52,6 @@ function uuidColumnType(sql: SqlHelpers): string {
 /** Pure builder so tests can assert per-dialect DDL without a live DB. */
 export function uuidColumnSql(table: string, sql: SqlHelpers): string {
   return `ALTER TABLE ${table} ADD COLUMN uuid ${uuidColumnType(sql)}`
-}
-
-/**
- * Walk a models directory (recursively — both userland `app/Models` and
- * framework-default `defaults/app/Models` nest models in subdirectories,
- * e.g. `commerce/`, `Content/`) and load each model's default export.
- * Mirrors generate-database-schema.ts's `loadModelsFrom` — per-file import
- * failures are swallowed since a broken model file elsewhere shouldn't stop
- * this guarantee from covering the rest.
- */
-async function loadModelsFrom(dir: string): Promise<Array<{ filePath: string, model: Model }>> {
-  const out: Array<{ filePath: string, model: Model }> = []
-  if (!fs.existsSync(dir)) return out
-
-  const entries = fs.readdirSync(dir, { withFileTypes: true })
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      out.push(...(await loadModelsFrom(fullPath)))
-      continue
-    }
-    if (!entry.name.endsWith('.ts')) continue
-    if (entry.name.startsWith('_') || entry.name.startsWith('index')) continue
-
-    try {
-      const imported = (await import(fullPath)).default as Model
-      if (imported?.name || imported?.table)
-        out.push({ filePath: fullPath, model: imported })
-    }
-    catch {
-      // Per-file failure is non-fatal — same tolerance as the schema codegen.
-    }
-  }
-  return out
 }
 
 /**

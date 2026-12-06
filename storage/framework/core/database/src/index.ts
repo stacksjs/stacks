@@ -115,6 +115,7 @@ export * from './utc-defaults'
 
 // uuid column guarantee for `useUuid` models (stacksjs/status#1 Phase 9)
 export * from './uuid-columns'
+export * from './billable-columns'
 
 // Schema-diff guards so trait-managed columns aren't proposed for dropping (stacksjs/stacks#2075)
 export * from './held-back-changes'
