@@ -462,7 +462,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       bounded.save({ draftId: 'd4', formUuid: 'f1', stepIndex: 0, values: {}, createdAt: now, updatedAt: now, expiresAt: now + 60_000 })
       expect(bounded.get('d1')).toBeNull()
       expect(bounded.get('d4')).not.toBeNull()
-      expect(bounded.trackedSize).toBe(3)
+      expect(bounded.size).toBe(3)
 
       // FormDraftSaveAction rejects >64 KiB payload (413) and clamps TTL to 7 days
       resetFormDraftStore()
@@ -795,7 +795,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       const cart = readRepoFile('storage/framework/defaults/resources/views/cart.stx')
       expect(cart).not.toContain('Your bowl')
       expect(cart).not.toContain('Pick a treat')
-      expect(cart).toContain("codeError ? 'aria-describedby=\"discount-code-error\"' : ''")
+      expect(cart).toContain("aria-describedby=\"{{ codeError ? 'discount-code-error' : '' }}\"")
 
       const footer = readRepoFile('storage/framework/defaults/resources/components/Storefront/Footer.stx')
       expect(footer).not.toContain('real animals')
@@ -812,7 +812,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       expect(dlMatch![0]).not.toContain('<p ')
 
       const steps = readRepoFile('storage/framework/defaults/resources/components/Storefront/CheckoutSteps.stx')
-      expect(steps).toContain('aria-current="step"')
+      expect(steps).toContain("aria-current=\"{{ i === currentIndex ? 'step' : 'false' }}\"")
 
       const subscribe = readRepoFile('storage/framework/defaults/resources/components/Marketing/SubscribeForm.stx')
       expect(subscribe).toContain("useId('subscribe-email')")
