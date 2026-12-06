@@ -14,7 +14,8 @@ import { sqliteFilePath } from './sqlite-path'
 // we go around the orm barrel.
 import { fetchOtherModelRelations, getModelName, getPivotTables, getTableName } from '@stacksjs/model-meta'
 import { path } from '@stacksjs/path'
-import { fs, globSync } from '@stacksjs/storage'
+import * as fs from 'node:fs'
+import { globSync } from '@stacksjs/storage/glob'
 import { snakeCase } from '@stacksjs/strings'
 // Import from `./helpers` (not `.`) to avoid re-entering the drivers
 // barrel — see `./helpers.ts` for the cycle-deadlock rationale.

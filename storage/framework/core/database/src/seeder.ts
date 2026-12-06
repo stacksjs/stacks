@@ -18,7 +18,7 @@ import { isDateTimeColumnRule, sqlDateTimeInput } from './sql-helpers'
 import { faker } from '@stacksjs/faker'
 import { path } from '@stacksjs/path'
 import { hashMake } from '@stacksjs/security'
-import { fs } from '@stacksjs/storage'
+import * as fs from 'node:fs'
 
 /**
  * Base contract for application seeders stored in `database/seeders`.

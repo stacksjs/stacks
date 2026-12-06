@@ -26,7 +26,7 @@
 import type { Model } from '@stacksjs/types'
 import { getTableName } from '@stacksjs/model-meta'
 import { path } from '@stacksjs/path'
-import { fs } from '@stacksjs/storage'
+import * as fs from 'node:fs'
 
 /** Local rather than imported from `@stacksjs/strings`, to match the identical helper the type codegen uses to derive these same column names. */
 function snakeCase(str: string): string {

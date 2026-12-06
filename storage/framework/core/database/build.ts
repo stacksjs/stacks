@@ -26,6 +26,40 @@ await transpilePackage({
   ]),
 })
 
+// Keep `@stacksjs/database` and `@stacksjs/database/runtime` free of heavy
+// framework barrels (`@stacksjs/storage`, `@stacksjs/router`, `@stacksjs/stx`,
+// `@stacksjs/ts-cloud`, `@stacksjs/cli`, `@stacksjs/tunnel`) so compiled apps
+// and CLIs importing `db` stay lean.
+const forbiddenDatabaseDeps = new Set<string>()
+const bundleProbe = await Bun.build({
+  entrypoints: ['./dist/index.js', './dist/runtime.js'],
+  format: 'esm',
+  target: 'bun',
+  minify: true,
+  external: frameworkExternal(),
+  plugins: [{
+    name: 'database-lean-bundle-probe',
+    setup(build) {
+      build.onResolve(
+        { filter: /^(?:stripe|localtunnels|@stacksjs\/(?:storage|router|stx|ts-cloud|cli|tunnel|payments|auth|queue|realtime))$/ },
+        ({ path }) => {
+          forbiddenDatabaseDeps.add(path)
+          return { path, external: true }
+        },
+      )
+    },
+  }],
+})
+
+if (!bundleProbe.success)
+  throw new Error('The published @stacksjs/database entry points cannot be bundled.')
+
+if (forbiddenDatabaseDeps.size) {
+  throw new Error(
+    `Heavy or optional barrels were statically resolved by @stacksjs/database: ${[...forbiddenDatabaseDeps].join(', ')}`,
+  )
+}
+
 await outro({
   dir: import.meta.dir,
   startTime,

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { plural, snakeCase } from '@stacksjs/strings'
 import { path } from '@stacksjs/path'
-import { globSync } from '@stacksjs/storage'
+import { globSync } from '@stacksjs/storage/glob'
 import { dialectCapabilities, isKnownDialect, resolvedDatabaseDriver, toSqlIntrospectionDialect } from './dialect'
 
 /**

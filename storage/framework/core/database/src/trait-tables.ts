@@ -427,7 +427,7 @@ export function traitTableIndexSql(): string[] {
  */
 export async function likeableTargets(): Promise<Array<{ table: string, foreignKey: string }>> {
   const { path } = await import('@stacksjs/path')
-  const { globSync } = await import('@stacksjs/storage')
+  const { globSync } = await import('@stacksjs/storage/glob')
   const { getTableName } = await import('@stacksjs/model-meta')
   const { getLikeableForeignKey, getUpvoteTableName } = await import('./drivers/helpers')
 

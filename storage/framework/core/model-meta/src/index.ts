@@ -13,10 +13,14 @@ import type {
   RelationConfig,
   TableNames,
 } from '@stacksjs/types'
+import * as fs from 'node:fs'
 import { path } from '@stacksjs/path'
-import { fs, globSync } from '@stacksjs/storage'
+import { globSync } from '@stacksjs/storage/glob'
 import { plural, singular, snakeCase } from '@stacksjs/strings'
-import { isString } from '@stacksjs/validation'
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string'
+}
 
 type ModelPath = string
 type LegacyBelongsToMany = ModelNames | BaseBelongsToMany<ModelNames>
