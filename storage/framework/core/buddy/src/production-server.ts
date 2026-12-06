@@ -220,7 +220,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   const { ensureDiscoveredPackages } = await import('@stacksjs/actions')
   await ensureDiscoveredPackages()
 
-  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   // The one copy of this. It used to be duplicated here verbatim — the shared
   // module was extracted precisely so the dev and production servers could not
   // drift, and then this half kept its own.
@@ -368,6 +368,12 @@ export async function startProductionServer(options?: { port?: string | number, 
       const redirectRules = resolveRedirectRules({ ...await loadRouteRedirects(), ...config.server?.redirects })
       if (redirectRules.size > 0)
         log.info(`Redirects: ${describeRedirectRules(redirectRules)}`)
+
+      // One URL per page: `app.redirectUrls` hosts and `server.trailingSlash`.
+      const canonicalRules = resolveCanonicalUrlRules({ appUrl: config.app?.url, redirectUrls: config.app?.redirectUrls, trailingSlash: config.server?.trailingSlash })
+      const canonicalSummary = describeCanonicalUrlRules(canonicalRules)
+      if (canonicalSummary)
+        log.info(`Canonical URLs: ${canonicalSummary}`)
 
       const rewriteRules = resolveRewriteRules(config.server?.rewrites)
       if (rewriteRules.size > 0)
@@ -557,12 +563,18 @@ export async function startProductionServer(options?: { port?: string | number, 
             registerPeerSource(relay ? relay.wrap(server) : server)
 
           return await runWithViewRequestScopes(req, async () => {
-            const { maintenanceGate, isApiBoundRequest: isApiBound, proxyToBackend, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
+            const { maintenanceGate, isApiBoundRequest: isApiBound, proxyToBackend, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
             const gated = await maintenanceGate(req)
             if (gated)
               return gated
 
             const url = new URL(req.url)
+
+            // One URL per page (a redirect host, a trailing slash), before the
+            // declared redirects. Identical placement to the dev views server.
+            const canonical = resolveCanonicalUrl(req, canonicalRules)
+            if (canonical)
+              return canonical
 
             // Declared redirects from `config/server.ts`. After the maintenance
             // gate (a site being down outranks a URL having moved) and before

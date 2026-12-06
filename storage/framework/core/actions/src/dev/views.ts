@@ -72,7 +72,7 @@ async function startDefaultServer() {
   const readyToken = await beginDevWorkerReadiness()
   await overridesReady
 
-  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   const { applyRequestLocale } = await import('@stacksjs/i18n')
   await injectGlobalAutoImports()
 
@@ -127,6 +127,8 @@ async function startDefaultServer() {
   // `route.redirect()` page paths from routes/, then config/server.ts, which wins a clash.
   const redirectRules = resolveRedirectRules({ ...await loadRouteRedirects(), ...config.server?.redirects })
   const rewriteRules = resolveRewriteRules(config.server?.rewrites)
+  // One URL per page: `app.redirectUrls` hosts and `server.trailingSlash`.
+  const canonicalRules = resolveCanonicalUrlRules({ appUrl: config.app?.url, redirectUrls: config.app?.redirectUrls, trailingSlash: config.server?.trailingSlash })
   const embeddableRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
 
   // Announce the rules only when the app has widened them. A route that
@@ -150,6 +152,11 @@ async function startDefaultServer() {
   if (redirectRules.size > 0) {
     // eslint-disable-next-line no-console
     console.log(`  Redirects: ${describeRedirectRules(redirectRules)}`)
+  }
+  const canonicalSummary = describeCanonicalUrlRules(canonicalRules)
+  if (canonicalSummary) {
+    // eslint-disable-next-line no-console
+    console.log(`  Canonical URLs: ${canonicalSummary}`)
   }
   if (rewriteRules.size > 0) {
     // eslint-disable-next-line no-console
@@ -296,6 +303,12 @@ async function startDefaultServer() {
         const gated = await maintenanceGate(req)
         if (gated)
           return gated
+
+        // One URL per page (a redirect host, a trailing slash), before the
+        // declared redirects. Same position as in `buddy serve`.
+        const canonical = resolveCanonicalUrl(req, canonicalRules)
+        if (canonical)
+          return canonical
 
         // Declared redirects from `config/server.ts`. After the maintenance gate
         // (a site being down outranks a URL having moved) and before everything

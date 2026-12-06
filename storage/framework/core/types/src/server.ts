@@ -218,6 +218,19 @@ export interface ServerConfig {
   /** Old URLs and where they go now. See {@link RedirectsOptions}. */
   redirects?: RedirectsOptions
 
+  /**
+   * Whether a page's URL ends in a slash, so each page has one URL.
+   *
+   * `'never'` answers `/pricing/` with a 301 to `/pricing`; `'always'` answers
+   * `/pricing` with a 301 to `/pricing/` (paths ending in a file name, such as
+   * `/feed.xml`, are left alone). `'ignore'` serves both. Only GET and HEAD
+   * are redirected, and never under `/api/`. Hosts that should redirect to
+   * the app's own are `app.redirectUrls`.
+   *
+   * @default 'ignore'
+   */
+  trailingSlash?: 'never' | 'always' | 'ignore'
+
   /** Root paths the API serves under another path. See {@link RewritesOptions}. */
   rewrites?: RewritesOptions
 
