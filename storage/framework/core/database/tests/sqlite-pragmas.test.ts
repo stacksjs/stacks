@@ -172,3 +172,62 @@ describe('the bootstrap pragmas enforce FKs on any connection (#1951, #2262)', (
     expect(SQLITE_BOOTSTRAP_PRAGMAS).toContain('PRAGMA foreign_keys = ON')
   })
 })
+
+describe('queryBuilder config sync and typed unsafe<TRow>', () => {
+  it('merges sqlite pragmas from queryBuilder and database config and respects verbose', async () => {
+    const { config: qbConfig } = await import('@stacksjs/query-builder')
+    const prevDbVerbose = process.env.DB_VERBOSE
+    try {
+      delete process.env.DB_VERBOSE
+      initializeDbConfig({
+        app: { env: 'development' },
+        database: {
+          default: 'sqlite',
+          connections: {
+            sqlite: { database: ':memory:', pragmas: ['PRAGMA cache_size = -16000'] } as any,
+          },
+        },
+        queryBuilder: {
+          verbose: false,
+          sqlite: { pragmas: ['PRAGMA synchronous = NORMAL'] },
+        },
+      })
+
+      expect(qbConfig.verbose).toBe(false)
+      expect((qbConfig as { sqlite?: { pragmas?: string[] } }).sqlite?.pragmas).toEqual([
+        'PRAGMA synchronous = NORMAL',
+        'PRAGMA cache_size = -16000',
+      ])
+
+      process.env.DB_VERBOSE = 'true'
+      initializeDbConfig({
+        app: { env: 'development' },
+        database: {
+          default: 'sqlite',
+          connections: { sqlite: { database: ':memory:' } },
+        },
+        queryBuilder: {},
+      })
+      expect(qbConfig.verbose).toBe(true)
+
+      delete process.env.DB_VERBOSE
+      initializeDbConfig({
+        app: { env: 'development' },
+        database: {
+          default: 'sqlite',
+          connections: { sqlite: { database: ':memory:' } },
+        },
+        queryBuilder: {},
+      })
+      expect(qbConfig.verbose).toBe(false)
+
+      const rows = await db.unsafe<{ ok: number }>('SELECT 1 AS ok').execute()
+      const ok: number = rows[0].ok
+      expect(ok).toBe(1)
+    }
+    finally {
+      if (prevDbVerbose === undefined) delete process.env.DB_VERBOSE
+      else process.env.DB_VERBOSE = prevDbVerbose
+    }
+  })
+})

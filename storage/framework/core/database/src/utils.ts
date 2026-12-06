@@ -6,6 +6,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
+import process from 'node:process'
 import { isPromise, isProxy } from 'node:util/types'
 import type { QueryHooks } from '@stacksjs/query-builder'
 import { config as queryBuilderConfig, createQueryBuilder, registerPersistentQueryHooks, resetConnection as resetQueryBuilderConnection, setConfig, settle, standingFor, wait } from '@stacksjs/query-builder'
@@ -93,6 +94,7 @@ const envDbConfig = (): DbConfig => ({
 })
 
 let dbConfig: DbConfig = envDbConfig()
+let queryBuilderSettings: { verbose?: boolean, sqlite?: { pragmas?: string[] } } = {}
 
 // Named connections (`db.connection('addresses')`) read the same resolved
 // config, so a connection declared in `config/database.ts` is found here.
@@ -192,6 +194,12 @@ export interface DbConfigSource {
     reads?: DbConfig['reads']
     queryLogging?: { enabled?: boolean }
   }
+  queryBuilder?: {
+    verbose?: boolean
+    sqlite?: {
+      pragmas?: string[]
+    }
+  }
 }
 
 export function initializeDbConfig(config: DbConfigSource | null | undefined): void {
@@ -221,6 +229,13 @@ export function initializeDbConfig(config: DbConfigSource | null | undefined): v
         connections[name] = { ...(connections[name] ?? {}), ...connection }
     }
     dbConfig = { ...(config.database as DbConfig), connections: connections as DbConfig['connections'] }
+  }
+
+  if (config?.queryBuilder) {
+    queryBuilderSettings = {
+      ...(config.queryBuilder.verbose !== undefined ? { verbose: config.queryBuilder.verbose } : {}),
+      ...(config.queryBuilder.sqlite ? { sqlite: { ...config.queryBuilder.sqlite } } : {}),
+    }
   }
 
   configureDatabaseRoutingContext(getReplicas().length > 0)
@@ -622,11 +637,18 @@ function updateQueryBuilderConfig(): void {
   const dbConfigForQb = getDbConfig()
   const pool = getPoolConfig()
 
-  const sqlitePragmas = (dbConfig.connections.sqlite as { pragmas?: string[] } | undefined)?.pragmas
+  const dbSqlitePragmas = (dbConfig.connections.sqlite as { pragmas?: string[] } | undefined)?.pragmas
+  const qbSqlitePragmas = queryBuilderSettings.sqlite?.pragmas
+  const sqlitePragmas = (Array.isArray(qbSqlitePragmas) || Array.isArray(dbSqlitePragmas))
+    ? [...new Set([...(Array.isArray(qbSqlitePragmas) ? qbSqlitePragmas : []), ...(Array.isArray(dbSqlitePragmas) ? dbSqlitePragmas : [])])]
+    : undefined
+  const verbose = queryBuilderSettings.verbose !== undefined
+    ? Boolean(queryBuilderSettings.verbose)
+    : process.env.DB_VERBOSE === 'true'
 
   setConfig({
     dialect: dialect as Parameters<typeof setConfig>[0]['dialect'],
-    ...(Array.isArray(sqlitePragmas) ? { sqlite: { pragmas: sqlitePragmas } } : {}),
+    ...(sqlitePragmas ? { sqlite: { pragmas: sqlitePragmas } } : {}),
     vitess: {
       sharded: isVitessSharded(dbConfig.connections.vitess?.sharded),
     },
@@ -635,7 +657,7 @@ function updateQueryBuilderConfig(): void {
     // rather than pre-translated here. `toBunPoolOptions` exists for the
     // replica connections below, which are constructed directly.
     database: (pool ? { ...dbConfigForQb, pool } : dbConfigForQb),
-    verbose: getEnv() !== 'production',
+    verbose,
     // Must match the value migrations.ts sets. setConfig replaces the config
     // wholesale, so omitting this here silently reverts the snapshot to the
     // library default and writes a second copy to `.qb` in the project root -
@@ -1250,10 +1272,10 @@ ensureConfigLoaded()
  * any at every call site, which is the error `noImplicitAny` exists to raise.
  */
 type UnsafeRow = Record<string, unknown>
-type UnsafeReturn = Promise<UnsafeRow[]> & {
+type UnsafeReturn<TRow = UnsafeRow> = Promise<TRow[]> & {
   /** The rows, where the connection answers in place; a promise of them where it cannot. */
-  execute: () => UnsafeRow[]
-  executeSync: () => UnsafeRow[]
+  execute: () => Promise<TRow[]>
+  executeSync: () => TRow[]
 }
 
 /**
@@ -1540,13 +1562,13 @@ export interface BaseFluentChain<TRow = Record<string, unknown>, TKind extends C
    * framework and in applications on top of it read `numUpdatedRows` off a
    * value that might be a number - the type never told them which they had.
    */
-  execute: () => ResultOf<TRow, TKind>
+  execute: () => Promise<ResultOf<TRow, TKind>>
   /** SQLite fast path only. The same answer as `execute()`, kept for code written when that was a promise. */
   executeSync?: () => ResultOf<TRow, TKind>
   /** SQLite fast path only. Executes and returns the first row without an array. */
   executeTakeFirstSync?: () => FirstOf<TRow, TKind>
-  executeTakeFirst: () => FirstOf<TRow, TKind>
-  executeTakeFirstOrThrow: () => NonNullable<FirstOf<TRow, TKind>>
+  executeTakeFirst: () => Promise<FirstOf<TRow, TKind>>
+  executeTakeFirstOrThrow: () => Promise<NonNullable<FirstOf<TRow, TKind>>>
   pluck: (...args: unknown[]) => unknown[]
   count: (...args: unknown[]) => number
   sum: (...args: unknown[]) => number
@@ -1807,7 +1829,7 @@ interface Db extends Pick<Required<RawQueryBuilder>, GenericPassthroughKeys> {
    */
   selectFromSub: (sub: unknown, alias: string) => FluentChain<Record<string, unknown>>
   select: <T extends TableName>(table: T, ...columns: string[]) => FluentChain<Record<string, unknown>>
-  unsafe: (query: string, params?: unknown[]) => UnsafeReturn
+  unsafe: <TRow = UnsafeRow>(query: string, params?: unknown[]) => UnsafeReturn<TRow>
   /**
    * Replica-routed handle. Reads issued through it go to a read replica
    * when one is configured, accepting replication lag in exchange for
@@ -3169,16 +3191,16 @@ function selectFromExplicitReadDatabase(table: string): unknown {
   return wrapDbBuilder(instance.selectFrom(table))
 }
 
-function unsafeDatabase(query: string, params?: unknown[]): UnsafeReturn {
+function unsafeDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
   if (isPretending())
-    return createPretendUnsafeHandle(query, params)
-  return wrapBeforeQueryBuilder(guardTransactionQuery(getDb().unsafe(query, params))) as unknown as UnsafeReturn
+    return createPretendUnsafeHandle(query, params) as unknown as UnsafeReturn<TRow>
+  return wrapBeforeQueryBuilder(guardTransactionQuery(getDb().unsafe(query, params))) as unknown as UnsafeReturn<TRow>
 }
 
-function unsafeExplicitReadDatabase(query: string, params?: unknown[]): UnsafeReturn {
+function unsafeExplicitReadDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
   if (isPretending())
-    return createPretendUnsafeHandle(query, params)
-  return wrapBeforeQueryBuilder(guardTransactionQuery(getExplicitReadDb().unsafe(query, params))) as unknown as UnsafeReturn
+    return createPretendUnsafeHandle(query, params) as unknown as UnsafeReturn<TRow>
+  return wrapBeforeQueryBuilder(guardTransactionQuery(getExplicitReadDb().unsafe(query, params))) as unknown as UnsafeReturn<TRow>
 }
 
 function insertIntoDatabase(table: string): unknown {
