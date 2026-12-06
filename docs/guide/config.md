@@ -391,6 +391,35 @@ registered in the API process, which is a separate process under `buddy dev`
 and potentially a separate host in production, so the views server cannot
 consult it.
 
+### One URL per page
+
+A page reachable at `www.example.com/pricing`, `example.com/pricing` and
+`example.com/pricing/` is three pages to a search engine. The views server
+(`buddy dev` and `buddy serve`) answers the extra spellings with a permanent
+redirect, before it looks for a page:
+
+```typescript
+// config/app.ts
+export default {
+  url: 'example.com',
+  // Hosts that answer with a 301 to the same path and query on `url`.
+  redirectUrls: ['www.example.com'],
+} satisfies AppConfig
+
+// config/server.ts
+export default {
+  // 'never': /pricing/ → /pricing. 'always': /pricing → /pricing/
+  // (a path ending in a file name, such as /feed.xml, is left alone).
+  // 'ignore', the default, serves both.
+  trailingSlash: 'never',
+} satisfies ServerConfig
+```
+
+Only `GET` and `HEAD` are redirected, and nothing under `/api/`. The host is
+read from the `Host` header your TLS front (rpx, a CDN) forwards; the host
+still has to resolve to the server and be covered by its certificate. Both
+rules are printed at boot.
+
 ### Security headers on pages
 
 The views server applies these headers to the selected response, including published CMS pages.
