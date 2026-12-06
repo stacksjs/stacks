@@ -1,63 +1,16 @@
-import type { FormDraftStore, StoredFormDraft } from '@stacksjs/forms'
+import type { FormDraftStore } from '@stacksjs/forms'
 import { InMemoryFormDraftStore } from '@stacksjs/forms'
 
 export const MAX_IN_MEMORY_FORM_DRAFTS = 5_000
 
 /**
- * Bounded in-memory `FormDraftStore` that prunes expired entries and evicts
- * the oldest draft once `maxEntries` is reached to prevent unbounded memory growth.
+ * The default routes' in-memory `FormDraftStore`, capped at `maxEntries`.
+ * `InMemoryFormDraftStore` itself prunes expired drafts and evicts the oldest
+ * once full, so this only fixes the default cap.
  */
 export class BoundedInMemoryFormDraftStore extends InMemoryFormDraftStore {
-  private readonly maxEntries: number
-  private readonly keyOrder = new Map<string, number>()
-
   constructor(maxEntries: number = MAX_IN_MEMORY_FORM_DRAFTS) {
-    super()
-    this.maxEntries = Math.max(1, Math.floor(maxEntries))
-  }
-
-  override save(draft: StoredFormDraft): void {
-    const nowMs = Date.now()
-    if (this.keyOrder.has(draft.draftId)) {
-      this.keyOrder.delete(draft.draftId)
-    }
-    else if (this.keyOrder.size >= this.maxEntries) {
-      this.pruneExpired(nowMs)
-      while (this.keyOrder.size >= this.maxEntries) {
-        const oldestKey = this.keyOrder.keys().next().value
-        if (oldestKey === undefined)
-          break
-        this.keyOrder.delete(oldestKey)
-        super.delete(oldestKey)
-      }
-    }
-
-    this.keyOrder.set(draft.draftId, draft.expiresAt)
-    super.save(draft)
-  }
-
-  override get(draftId: string, nowMs: number = Date.now()): StoredFormDraft | null {
-    const result = super.get(draftId, nowMs)
-    if (!result)
-      this.keyOrder.delete(draftId)
-    return result
-  }
-
-  override delete(draftId: string): void {
-    this.keyOrder.delete(draftId)
-    super.delete(draftId)
-  }
-
-  override pruneExpired(nowMs: number = Date.now()): number {
-    for (const [id, expiresAt] of this.keyOrder) {
-      if (nowMs > expiresAt)
-        this.keyOrder.delete(id)
-    }
-    return super.pruneExpired(nowMs)
-  }
-
-  get trackedSize(): number {
-    return this.keyOrder.size
+    super({ maxEntries: Math.max(1, Math.floor(maxEntries)) })
   }
 }
 

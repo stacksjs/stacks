@@ -183,11 +183,10 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
       } as never)
       .execute()
 
-    const row = await tx
+    const [row] = await tx
       .selectFrom('form_submissions')
       .where('uuid', '=', uuid)
-      .select(['id'])
-      .executeTakeFirst() as { id: number } | undefined
+      .execute() as Array<{ id: number }>
 
     return { ok: true, submissionId: Number(row?.id ?? 0) }
   })
