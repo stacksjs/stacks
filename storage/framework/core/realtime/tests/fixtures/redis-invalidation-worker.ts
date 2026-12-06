@@ -21,7 +21,7 @@ if (mode === 'api') {
     if (path !== '/events') return new Response('Not found', { status: 404 })
     const token = request.headers.get('authorization')?.replace('Bearer ', '') ?? ''
     const alpha = token === 'alpha-fixture', channel = alpha ? 'private-project.1' : 'private-project.2'
-    return await createBroadcastResponse({ channels: [channel], invalidations: bus, signal: request.signal, heartbeatMs: 30, authorize: () => grants.get(token) === true, onEnqueue(chunk, metadata) { if (chunk.byteLength && metadata?.event === 'invalidated') counts[alpha ? 'alpha' : 'beta']++ }, onClose() { counts.closed++ } })
+    return await createBroadcastResponse({ channels: [channel], invalidations: bus, signal: request.signal, heartbeatMs: 30, reauthorizeIntervalMs: 30, authorize: () => grants.get(token) === true, onEnqueue(chunk, metadata) { if (chunk.byteLength && metadata?.event === 'invalidated') counts[alpha ? 'alpha' : 'beta']++ }, onClose() { counts.closed++ } })
   } })
   const stopped = Promise.withResolvers<void>()
   const stop = () => stopped.resolve()
