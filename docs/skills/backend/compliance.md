@@ -1,17 +1,18 @@
 ---
 title: "Compliance skill"
-description: "Use for SOC 2/HIPAA readiness - buddy compliance:check, its checks and criteria mapping, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance."
+description: "Use for SOC 2/HIPAA readiness - buddy compliance:check, the compliance:evidence bundle, the criteria each maps to, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance."
 ---
 # Compliance
 
 `stacks-compliance` · Native Stacks · model-invoked
 
-Use for SOC 2/HIPAA readiness - buddy compliance:check, its checks and criteria mapping, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance.
+Use for SOC 2/HIPAA readiness - buddy compliance:check, the compliance:evidence bundle, the criteria each maps to, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance.
 
 Read the skill for the implementation workflow and its current signatures. The
 [Native capabilities](/skills/platform/native) catalog maps the package to
 source and retained evidence. Operators running the check should read
 [Compliance Check](/guide/buddy/compliance),
+[Compliance Evidence](/compliance/evidence),
 [Compliance Profile](/compliance/profile),
 [Access Reviews](/compliance/access-reviews),
 [Audit Logging](/compliance/audit-logging) and
@@ -20,6 +21,7 @@ source and retained evidence. Operators running the check should read
 ## Inside the skill
 
 - Running the check
+- Collecting evidence
 - The library
 - The checks
 - Adding a check

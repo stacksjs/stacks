@@ -1,6 +1,6 @@
 ---
 name: stacks-compliance
-description: Use for SOC 2/HIPAA readiness - buddy compliance:check, its checks and criteria mapping, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance.
+description: Use for SOC 2/HIPAA readiness - buddy compliance:check, the compliance:evidence bundle, the criteria each maps to, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -31,6 +31,40 @@ NODE_ENV=production buddy compliance:check --json
 - `--json` prints only the report: `{ version: 1, profile, configured,
   generatedAt, summary, checks: [{ id, title, status, soc2, hipaa, detail,
   fix }] }`. Ids are stable; `fix` is null on a pass.
+
+## Collecting evidence
+
+```bash
+buddy compliance:evidence                         # storage/compliance/evidence/<UTC time>
+buddy compliance:evidence --url https://app.example.com --out evidence-2030-q1
+NODE_ENV=production buddy compliance:evidence --json
+```
+
+It writes the uploads a compliance platform keeps manual, one JSON file per
+`EVIDENCE_ITEMS` entry (`src/evidence.ts`) plus a README: `compliance-check`,
+`authentication`, `transport`, `access-review`, `backups`, `audit-log`,
+`retention`. Each file is `{ evidence: { id, title, supports, collectedAt,
+collectedBy, app }, status, reason?, data }`.
+
+- `supports` is `evidenceCriteria(item)`: the criteria of the checks the item
+  names, plus its `also` extras. Never list criteria by hand in a file.
+- Buddy collects in `core/buddy/src/compliance-evidence.ts`, each value from
+  the code that acts on it: `resolveBrowserSessionPolicy` and `authCookie`
+  (sessions), the user model's own `set.password` hook on a throwaway value
+  (hashing), a live `fetch` and TLS handshake that accept a bad certificate and
+  record it (transport), `accessReview()`, `newestBackupRecords()`,
+  `verifyAuditChains()` and `resolveProfileRetentionDays` with the app's own
+  profile, not `--profile`.
+- A collector that throws makes its file `unavailable` with the reason; the
+  rest is still written. Exit `1` when any file is unavailable, `9` for a bad
+  `--profile` or an `--out` that already holds files.
+- The folder is `0700` and each file `0600`: `access-review.json` lists every
+  email. `storage/compliance/` is gitignored. No secret is written; the backup
+  key appears as its id.
+
+To add a file, add an `EvidenceItem` naming its checks, a collector in
+`collectEvidence`, its row in `docs/compliance/evidence.md`, and the changed
+setting it must reflect in `core/buddy/tests/compliance-evidence.test.ts`.
 
 ## The library
 
@@ -108,6 +142,6 @@ A setting a profile changes goes through `complianceDefault()` from
 The command reads the app. It cannot see the AWS account, GitHub settings,
 policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant. `docs/compliance/`
-covers the profile, access reviews, audit logging (the hash-chained audit
+covers the profile, evidence bundles, access reviews, audit logging (the hash-chained audit
 tables and `buddy audit-log:*`), backups (encrypted dumps, the offsite copy,
 the restore test and its receipts) and the secure development settings.
