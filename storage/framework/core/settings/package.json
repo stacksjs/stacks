@@ -2,7 +2,7 @@
   "name": "@stacksjs/settings",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.799",
+  "version": "0.75.800",
   "description": "Typed runtime application settings for Stacks with schema validation, transparent AES-GCM encryption at rest, cache-aside invalidation, tenant scoping, and redacted audit events.",
   "author": "Chris Breuer",
   "contributors": [

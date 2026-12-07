@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.799...v0.75.800)
+
+## ✨ Features
+
+- **logging**: name the LogHQ channel of an app's entries ([967f108](https://github.com/stacksjs/stacks/commit/967f108)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.798...v0.75.799)
 
 ## ✨ Features

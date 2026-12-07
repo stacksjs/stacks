@@ -2,7 +2,7 @@
   "name": "@stacksjs/validation",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.799",
+  "version": "0.75.800",
   "description": "The Stacks Validation ways.",
   "author": "Chris Breuer",
   "contributors": [
