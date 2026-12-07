@@ -127,6 +127,9 @@ describe('the Secureframe client', () => {
     expect((await client().findTest(TESTS[1]!.id)).key).toBe('encryption_in_transit_web_app')
     expect(fake!.requests.at(-1)!.path).toBe(`/tests/${TESTS[1]!.id}`)
 
+    const refused = await failureOf(client({ secret: 'wrong' }).findTest('session_timeout'))
+    expect(refused.message).toStartWith('Secureframe did not accept the API key and secret while trying to find the test session_timeout (401).')
+
     const unknown = await failureOf(client().findTest('no_such_test'))
     expect(unknown.message).toBe('Secureframe has no test with the key "no_such_test". Use the key shown on the test\'s page, or its id.')
   })

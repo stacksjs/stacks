@@ -152,8 +152,8 @@ async function detailOf(response: Response): Promise<string> {
 export interface SecureframeClient {
   /** Push the current state of resources to a custom connection. */
   publish: (connectionId: string, schemaSlug: string, resources: object[], options?: { partial?: boolean }) => Promise<number>
-  /** Every record of a listing, page by page. */
-  list: <A = Record<string, unknown>>(path: string, query?: Record<string, string>) => Promise<SecureframeListing<A>>
+  /** Every record of a listing, page by page. `what` names the listing in an error. */
+  list: <A = Record<string, unknown>>(path: string, query?: Record<string, string>, what?: string) => Promise<SecureframeListing<A>>
   /** A test by its id, or by its key. */
   findTest: (reference: string) => Promise<SecureframeTest>
   /** Stage a file, send its bytes, and attach it to a test; the evidence's id. */
@@ -217,11 +217,10 @@ export function secureframeClient(options: SecureframeClientOptions): Securefram
       return requests
     },
 
-    async list<A>(path: string, query: Record<string, string> = {}) {
+    async list<A>(path: string, query: Record<string, string> = {}, what = `list ${path}`) {
       const records: Array<SecureframeRecord<A>> = []
       let total = 0
       for (let page = 1; page * SECUREFRAME_PAGE_SIZE <= SECUREFRAME_LISTING_LIMIT; page++) {
-        const what = `list ${path}`
         const body = await json<{ data?: Array<SecureframeRecord<A>>, meta?: { total?: number } }>(
           await request('GET', path, what, { query: { ...query, page: String(page), per_page: String(SECUREFRAME_PAGE_SIZE) } }),
           what,
@@ -247,7 +246,7 @@ export function secureframeClient(options: SecureframeClientOptions): Securefram
         return shape(body.data)
       }
       // A search can match more than the exact key; only an exact one counts.
-      const listing = await client.list('/tests', { q: `key:${lucenePhrase(reference)}` })
+      const listing = await client.list('/tests', { q: `key:${lucenePhrase(reference)}` }, what)
       const exact = listing.records.filter(record => record.attributes?.key === reference)
       if (exact.length === 1) return shape(exact[0]!)
       if (exact.length === 0) throw new SecureframeError(`Secureframe has no test with the key "${reference}". Use the key shown on the test's page, or its id.`, 404)
