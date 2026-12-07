@@ -12,7 +12,7 @@
 export { COMPLIANCE_CHECKS } from './checks'
 export { complianceExitCode, formatComplianceReport, runComplianceChecks, type RunComplianceOptions } from './report'
 export { EVIDENCE_ITEMS, evidenceCriteria, evidenceFile, evidenceReadme } from './evidence'
-export type { EvidenceContext, EvidenceFile, EvidenceId, EvidenceItem } from './evidence'
+export type { EvidenceCollector, EvidenceContext, EvidenceFile, EvidenceId, EvidenceItem } from './evidence'
 export {
   lucenePhrase,
   retryDelay,

@@ -101,12 +101,17 @@ export function evidenceCriteria(item: EvidenceItem): Record<ComplianceStandard,
   return { soc2: collect('soc2'), hipaa: collect('hipaa') }
 }
 
+/** The commands that collect a bundle. */
+export type EvidenceCollector = 'buddy compliance:evidence' | 'buddy compliance:sync secureframe'
+
 /** Who the bundle is about and when it was collected. Every file repeats it. */
 export interface EvidenceContext {
   collectedAt: string
   app: { name: string, url: string, env: string }
   /** The standard the bundle was collected against. */
   profile: ComplianceStandard
+  /** The command that collected it. Default `buddy compliance:evidence`. */
+  collectedBy?: EvidenceCollector
 }
 
 /** One file in the bundle. */
@@ -116,7 +121,7 @@ export interface EvidenceFile<T = unknown> {
     title: string
     supports: Record<ComplianceStandard, string[]>
     collectedAt: string
-    collectedBy: 'buddy compliance:evidence'
+    collectedBy: EvidenceCollector
     app: EvidenceContext['app']
   }
   /** `unavailable` when it could not be collected; `reason` says why. */
@@ -132,7 +137,7 @@ export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, re
       title: item.title,
       supports: evidenceCriteria(item),
       collectedAt: context.collectedAt,
-      collectedBy: 'buddy compliance:evidence',
+      collectedBy: context.collectedBy ?? 'buddy compliance:evidence',
       app: context.app,
     },
     ...('data' in result ? { status: 'collected' as const, data: result.data } : { status: 'unavailable' as const, reason: result.reason, data: null }),
@@ -151,7 +156,7 @@ export function evidenceReadme(context: EvidenceContext, files: ReadonlyArray<Ev
   const lines = [
     `# Compliance evidence, ${context.collectedAt}`,
     '',
-    `Collected by \`buddy compliance:evidence\` from ${context.app.name || 'the app'} (${context.app.url || 'no APP_URL'}, APP_ENV=${context.app.env || 'unset'}), against ${STANDARD_NAMES[context.profile]}.`,
+    `Collected by \`${context.collectedBy ?? 'buddy compliance:evidence'}\` from ${context.app.name || 'the app'} (${context.app.url || 'no APP_URL'}, APP_ENV=${context.app.env || 'unset'}), against ${STANDARD_NAMES[context.profile]}.`,
     '',
     '| File | What it shows | SOC 2 | HIPAA |',
     '| --- | --- | --- | --- |',
