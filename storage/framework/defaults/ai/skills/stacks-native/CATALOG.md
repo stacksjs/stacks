@@ -335,7 +335,7 @@ Evidence directory: [21 retained tests](https://github.com/stacksjs/stacks/blob/
 
 Guidance: [`stacks-compliance`](../stacks-compliance/SKILL.md). Source: [storage/framework/core/compliance/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts).
 
-Declared runtime exports: `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `SECUREFRAME_API_URLS`, `SECUREFRAME_LISTING_LIMIT`, `SECUREFRAME_PAGE_SIZE`, `SECUREFRAME_PUBLISH_BATCH`, `SECUREFRAME_UPLOAD_LIMIT_BYTES`, `SecureframeError`, `complianceExitCode`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `lucenePhrase`, `retryDelay`, `runComplianceChecks`, `secureframeAccounts`, `secureframeClient`, `secureframeRemovedAccounts`.
+Declared runtime exports: `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `SECUREFRAME_API_URLS`, `SECUREFRAME_DEFAULT_SCHEMA`, `SECUREFRAME_LISTING_LIMIT`, `SECUREFRAME_PAGE_SIZE`, `SECUREFRAME_PUBLISH_BATCH`, `SECUREFRAME_UPLOAD_LIMIT_BYTES`, `SecureframeError`, `complianceExitCode`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `lucenePhrase`, `retryDelay`, `runComplianceChecks`, `secureframeAccounts`, `secureframeClient`, `secureframeRemovedAccounts`, `secureframeSettings`.
 
 Local source modules: [src/checks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/checks.ts), [src/evidence.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/evidence.ts), [src/report.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/report.ts), [src/secureframe.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/secureframe.ts).
 

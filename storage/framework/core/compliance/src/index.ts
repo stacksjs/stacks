@@ -17,6 +17,7 @@ export {
   lucenePhrase,
   retryDelay,
   SECUREFRAME_API_URLS,
+  SECUREFRAME_DEFAULT_SCHEMA,
   SECUREFRAME_LISTING_LIMIT,
   SECUREFRAME_PAGE_SIZE,
   SECUREFRAME_PUBLISH_BATCH,
@@ -25,6 +26,7 @@ export {
   secureframeClient,
   SecureframeError,
   secureframeRemovedAccounts,
+  secureframeSettings,
 } from './secureframe'
 export type {
   SecureframeClient,
@@ -35,6 +37,7 @@ export type {
   SecureframeRecord,
   SecureframeRegion,
   SecureframeReviewInput,
+  SecureframeSettings,
   SecureframeTest,
 } from './secureframe'
 export type {

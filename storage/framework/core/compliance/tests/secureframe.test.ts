@@ -9,6 +9,7 @@ import {
   secureframeClient,
   SecureframeError,
   secureframeRemovedAccounts,
+  secureframeSettings,
 } from '../src/secureframe'
 import { fakeSecureframe } from './fixtures/secureframe-fake'
 
@@ -212,3 +213,55 @@ describe('the accounts the sync sends', () => {
     expect(lucenePhrase('Stacks "App"\\1')).toBe('"Stacks \\"App\\"\\\\1"')
   })
 })
+
+describe('compliance.secureframe', () => {
+  it('is off until the key and secret are set, and a dry run until something is mapped', () => {
+    for (const unset of [undefined, {}, { apiKey: '', apiSecret: '  ', connectionId: '', tests: { authentication: '' } }]) {
+      expect(secureframeSettings(unset)).toEqual({
+        apiKey: null,
+        apiSecret: null,
+        baseUrl: 'https://api.secureframe.com',
+        connectionId: null,
+        schemaSlug: 'stacks_users',
+        vendorName: null,
+        tests: [],
+        schedule: true,
+        credentials: false,
+        mapped: false,
+      })
+    }
+    expect(secureframeSettings({ apiKey: 'k', apiSecret: 's' })).toMatchObject({ credentials: true, mapped: false })
+    expect(secureframeSettings({ apiKey: 'k', apiSecret: 's', connectionId: CONNECTION })).toMatchObject({ credentials: true, mapped: true })
+    expect(secureframeSettings({ apiKey: 'k', apiSecret: 's', tests: { retention: 'log_retention' } })).toMatchObject({ credentials: true, mapped: true })
+  })
+
+  it('maps evidence files to tests in the bundle\'s order, and refuses a name that is not a file', () => {
+    expect(secureframeSettings({ tests: { 'retention': 'log_retention', 'authentication': 'session_timeout', 'audit-log': ' ' } }).tests).toEqual([
+      { evidence: 'authentication', test: 'session_timeout' },
+      { evidence: 'retention', test: 'log_retention' },
+    ])
+    expect(() => secureframeSettings({ tests: { authentications: 'session_timeout' } }))
+      .toThrow('compliance.secureframe.tests has "authentications", which is not a file of the evidence bundle. Use one of: compliance-check, authentication, transport, access-review, backups, audit-log, retention.')
+  })
+
+  it('needs the key and the secret together, and sends them only over HTTPS', () => {
+    expect(() => secureframeSettings({ apiKey: 'k' })).toThrow('compliance.secureframe sets apiKey but not apiSecret: Secureframe needs both, from SECUREFRAME_API_KEY and SECUREFRAME_API_SECRET.')
+    expect(() => secureframeSettings({ apiSecret: 's' })).toThrow('sets apiSecret but not apiKey')
+    expect(secureframeSettings({ region: 'uk' }).baseUrl).toBe('https://api-uk.secureframe.com')
+    expect(() => secureframeSettings({ region: 'eu' })).toThrow('compliance.secureframe.region must be \'us\' or \'uk\', got "eu".')
+    expect(secureframeSettings({ apiUrl: 'https://proxy.example.com/secureframe/' }).baseUrl).toBe('https://proxy.example.com/secureframe')
+    expect(secureframeSettings({ apiUrl: 'http://127.0.0.1:8123' }).baseUrl).toBe('http://127.0.0.1:8123')
+    expect(secureframeSettings({ apiUrl: 'http://[::1]:8123/' }).baseUrl).toBe('http://[::1]:8123')
+    expect(() => secureframeSettings({ apiUrl: 'http://proxy.example.com' })).toThrow('compliance.secureframe.apiUrl must use HTTPS, since the API key and secret go with every request: got http://proxy.example.com.')
+    expect(() => secureframeSettings({ apiUrl: 'not a url' })).toThrow('compliance.secureframe.apiUrl "not a url" is not a URL.')
+  })
+
+  it('refuses a value of the wrong kind rather than reading it as unset', () => {
+    expect(() => secureframeSettings({ connectionId: 42 })).toThrow('compliance.secureframe.connectionId must be a string, got 42.')
+    expect(() => secureframeSettings({ schedule: 'daily' })).toThrow('compliance.secureframe.schedule must be true or false, got "daily".')
+    expect(() => secureframeSettings({ tests: ['authentication'] })).toThrow('compliance.secureframe.tests must map evidence files to Secureframe tests.')
+    expect(() => secureframeSettings('on')).toThrow('compliance.secureframe must be an object.')
+    expect(secureframeSettings({ schedule: false, schemaSlug: 'app_users', vendorName: 'Stacks App' })).toMatchObject({ schedule: false, schemaSlug: 'app_users', vendorName: 'Stacks App' })
+  })
+})
+

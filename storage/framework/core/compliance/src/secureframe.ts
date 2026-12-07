@@ -13,7 +13,9 @@
  * most 100 that stop at 10,000 records, and the limit of 500 requests a minute,
  * answered with a 429 that this client waits out and retries.
  */
+import type { EvidenceId } from './evidence'
 import { createHash } from 'node:crypto'
+import { EVIDENCE_ITEMS } from './evidence'
 
 export type SecureframeRegion = 'us' | 'uk'
 
@@ -345,4 +347,99 @@ export function secureframeRemovedAccounts(
     if (id && account.active !== false && !present.has(id)) removed.add(id)
   }
   return [...removed].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(id => ({ id, active: false as const }))
+}
+
+/** `compliance.secureframe`, checked and with its defaults filled in. */
+export interface SecureframeSettings {
+  apiKey: string | null
+  apiSecret: string | null
+  /** The API every request goes to: the region's, or `apiUrl`. */
+  baseUrl: string
+  connectionId: string | null
+  schemaSlug: string
+  vendorName: string | null
+  /** Each evidence file mapped to a test, in the bundle's order. */
+  tests: Array<{ evidence: EvidenceId, test: string }>
+  schedule: boolean
+  /** The key and secret are both set. */
+  credentials: boolean
+  /** There is something to send: a connection, or a file mapped to a test. */
+  mapped: boolean
+}
+
+export const SECUREFRAME_DEFAULT_SCHEMA = 'stacks_users'
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+/** A string setting, where blank is unset: an env variable that is not there reads as undefined or ''. */
+function text(value: unknown, name: string): string | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string') throw new Error(`compliance.secureframe.${name} must be a string, got ${JSON.stringify(value)}.`)
+  return value.trim() || null
+}
+
+/**
+ * Check `compliance.secureframe` and fill in its defaults. A setting that
+ * cannot be what was meant throws, naming it: an app that set up a sync
+ * must not quietly send nothing, or send its key somewhere unencrypted.
+ */
+export function secureframeSettings(raw: unknown): SecureframeSettings {
+  const given = raw ?? {}
+  if (typeof given !== 'object' || Array.isArray(given)) throw new Error('compliance.secureframe must be an object.')
+  const config = given as Record<string, unknown>
+
+  const apiKey = text(config.apiKey, 'apiKey')
+  const apiSecret = text(config.apiSecret, 'apiSecret')
+  if ((apiKey === null) !== (apiSecret === null)) {
+    const [set, missing] = apiKey === null ? ['apiSecret', 'apiKey'] : ['apiKey', 'apiSecret']
+    throw new Error(`compliance.secureframe sets ${set} but not ${missing}: Secureframe needs both, from SECUREFRAME_API_KEY and SECUREFRAME_API_SECRET.`)
+  }
+
+  const region = config.region ?? 'us'
+  if (region !== 'us' && region !== 'uk') throw new Error(`compliance.secureframe.region must be 'us' or 'uk', got ${JSON.stringify(region)}.`)
+
+  let baseUrl: string = SECUREFRAME_API_URLS[region]
+  const apiUrl = text(config.apiUrl, 'apiUrl')
+  if (apiUrl !== null) {
+    let url: URL
+    try {
+      url = new URL(apiUrl)
+    }
+    catch {
+      throw new Error(`compliance.secureframe.apiUrl "${apiUrl}" is not a URL.`)
+    }
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname)))
+      throw new Error(`compliance.secureframe.apiUrl must use HTTPS, since the API key and secret go with every request: got ${url.protocol}//${url.host}.`)
+    baseUrl = url.href.replace(/\/+$/, '')
+  }
+
+  const mapping = config.tests ?? {}
+  if (typeof mapping !== 'object' || Array.isArray(mapping)) throw new Error('compliance.secureframe.tests must map evidence files to Secureframe tests.')
+  const ids = EVIDENCE_ITEMS.map(item => item.id)
+  for (const key of Object.keys(mapping)) {
+    if (!ids.includes(key as EvidenceId))
+      throw new Error(`compliance.secureframe.tests has "${key}", which is not a file of the evidence bundle. Use one of: ${ids.join(', ')}.`)
+  }
+  const tests: SecureframeSettings['tests'] = []
+  for (const id of ids) {
+    const test = text((mapping as Record<string, unknown>)[id], `tests.${id}`)
+    if (test !== null) tests.push({ evidence: id, test })
+  }
+
+  const schedule = config.schedule ?? true
+  if (typeof schedule !== 'boolean') throw new Error(`compliance.secureframe.schedule must be true or false, got ${JSON.stringify(schedule)}.`)
+
+  const connectionId = text(config.connectionId, 'connectionId')
+  return {
+    apiKey,
+    apiSecret,
+    baseUrl,
+    connectionId,
+    schemaSlug: text(config.schemaSlug, 'schemaSlug') ?? SECUREFRAME_DEFAULT_SCHEMA,
+    vendorName: text(config.vendorName, 'vendorName'),
+    tests,
+    schedule,
+    credentials: apiKey !== null,
+    mapped: connectionId !== null || tests.length > 0,
+  }
 }
