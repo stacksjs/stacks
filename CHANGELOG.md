@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.798...v0.75.799)
+
+## ✨ Features
+
+- **payments**: preview a plan change before making it ([2749e26](https://github.com/stacksjs/stacks/commit/2749e26)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **testing**: keep the content type a feature test names for its body ([b6368c8](https://github.com/stacksjs/stacks/commit/b6368c8)) _(by Chris)_
+- **hq**: count a process's own unspent lease as free when admitting a block ([588e88e](https://github.com/stacksjs/stacks/commit/588e88e)) _(by Chris)_
+- **email**: capture mail in test runs instead of sending through the configured mailer ([8e7c377](https://github.com/stacksjs/stacks/commit/8e7c377)) _(by Chris)_
+- **release**: check npm presence against the install document ([0464fd9](https://github.com/stacksjs/stacks/commit/0464fd9)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **queue**: release the memory job at its own instant so a clock tick cannot reorder the FIFO check ([e61a512](https://github.com/stacksjs/stacks/commit/e61a512)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.797...v0.75.798)
 
 ## ✨ Features
