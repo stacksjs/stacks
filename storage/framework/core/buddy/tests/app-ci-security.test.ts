@@ -1,8 +1,8 @@
-// Secureframe's GitHub tests look for named CI checks on merged pull requests,
-// SAST in CI and dependency alerts (stacksjs/stacks#3628). These hold the app
-// CI template (`defaults/vcs/github`, what `buddy new` installs as `.github/`)
-// and this repository's own CI to that, and prove on a real run that the scan
-// they gate on fails a build.
+// A compliance platform's GitHub tests look for named CI checks on merged pull
+// requests, SAST in CI and dependency alerts (stacksjs/stacks#3628). These hold
+// the app CI template (`defaults/vcs/github`, what `buddy new` installs as
+// `.github/`) and this repository's own CI to that, and prove on a real run
+// that the scan they gate on fails a build.
 
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -3,8 +3,7 @@ import { getUserDirectPermissions, getUserRoles } from './rbac'
 
 /**
  * Who can sign in to the app and with what access, for a periodic access
- * review (SOC 2 CC6.2/CC6.3, HIPAA 164.308(a)(4)(ii)(C)) and for the
- * Secureframe sync (stacksjs/stacks#3606, #3627).
+ * review (SOC 2 CC6.2/CC6.3, HIPAA 164.308(a)(4)(ii)(C)), stacksjs/stacks#3606.
  */
 
 /** A role or a permission, and the guard it belongs to. */
