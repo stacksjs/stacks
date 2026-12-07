@@ -137,7 +137,7 @@ export default new Action({
         return response.json({ message: sized.message }, 400)
 
       const bytes = await screenshot.bytes()
-      const verdict = acceptAttachment({ size, head: bytes.subarray(0, SNIFF_BYTES) })
+      const verdict = acceptAttachment({ size: bytes.byteLength, head: bytes.subarray(0, SNIFF_BYTES) })
       if (!verdict.ok)
         return response.json({ message: verdict.message }, 400)
 
@@ -184,31 +184,35 @@ export default new Action({
         return response.json({ message: refusalMessage() }, 404)
       }
 
-      const maxRow = await db.unsafe(
-        `SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ${param(1)}`,
-        [columnId],
-      ).execute() as Array<{ m: number }>
-      const nextPosition = (Number(maxRow?.[0]?.m ?? -1) + 1) || 0
-
       const { Card } = await import('@stacksjs/orm')
-      const card = await Card.create({
-        columnId,
-        boardId: verdict.boardId,
-        title,
-        description,
-        position: nextPosition,
-        // No user. A feedback link authenticates nobody, which is the point
-        // of it, so the card is attributed by its board and its label rather
-        // than by an account that does not exist.
-        createdByUserId: null,
-        dueDate: null,
-        archived: false,
-      })
+      const card = await db.transaction(async () => {
+        const maxRow = await db.unsafe(
+          `SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ${param(1)}`,
+          [columnId],
+        ).execute() as Array<{ m: number }>
+        const nextPosition = (Number(maxRow?.[0]?.m ?? -1) + 1) || 0
 
-      await db.unsafe(
-        `UPDATE feedback_tokens SET last_used_at = ${param(1)} WHERE id = ${param(2)}`,
-        [new Date().toISOString().slice(0, 19).replace('T', ' '), Number(token.id)],
-      ).execute()
+        const created = await Card.create({
+          columnId,
+          boardId: verdict.boardId,
+          title,
+          description,
+          position: nextPosition,
+          // No user. A feedback link authenticates nobody, which is the point
+          // of it, so the card is attributed by its board and its label rather
+          // than by an account that does not exist.
+          createdByUserId: null,
+          dueDate: null,
+          archived: false,
+        })
+
+        await db.unsafe(
+          `UPDATE feedback_tokens SET last_used_at = ${param(1)} WHERE id = ${param(2)}`,
+          [new Date().toISOString().slice(0, 19).replace('T', ' '), Number(token.id)],
+        ).execute()
+
+        return created
+      })
 
       const cardId = Number(card.get('id'))
 

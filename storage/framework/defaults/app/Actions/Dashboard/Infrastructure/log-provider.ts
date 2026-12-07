@@ -1,6 +1,7 @@
 import type { HqClient } from '@stacksjs/hq/client'
 import type { DashboardProviderUnavailable } from '../dashboard-provider'
 import type { DashboardLogRecord, DashboardLogSummary } from './log-dashboard'
+import { containsPattern } from '../Content/content-list'
 import { db } from '@stacksjs/database/runtime'
 import { dashboardHqClient, hqUnavailableReason, readThroughProvider, resolveDashboardDriver } from '../dashboard-provider'
 import { DASHBOARD_LOG_TYPES, normalizeDashboardLog, summarizeDashboardLogTypes } from './log-dashboard'
@@ -103,11 +104,11 @@ function isLogPayload(payload: unknown): boolean {
 export const localLogsProvider: DashboardLogsProvider = {
   async logs(query: DashboardLogQuery): Promise<DashboardLogPayload> {
     const cutoff = query.range === 'all' ? 0 : Date.now() - Number(query.range) * 86400000
-    const searchPattern = `%${query.search}%`
+    const searchPattern = query.search ? containsPattern(query.search) : ''
 
     const applyFilters = <T extends {
       where: (...args: any[]) => T
-      whereAny: (columns: string[], operator: string, value: unknown) => T
+      whereGroup: (fn: (group: any) => any) => T
     }>(builder: T): T => {
       let filtered = builder
       if (cutoff)
@@ -118,8 +119,13 @@ export const localLogsProvider: DashboardLogsProvider = {
         filtered = filtered.where('source', '=', query.source)
       if (query.project)
         filtered = filtered.where('project', '=', query.project)
-      if (query.search)
-        filtered = filtered.whereAny(['message', 'project', 'file', 'stacktrace'], 'like', searchPattern)
+      if (searchPattern) {
+        filtered = filtered.whereGroup((group: any) => group
+          .whereRaw(`LOWER(message) LIKE ? ESCAPE '!'`, [searchPattern])
+          .orWhereRaw(`LOWER(project) LIKE ? ESCAPE '!'`, [searchPattern])
+          .orWhereRaw(`LOWER(file) LIKE ? ESCAPE '!'`, [searchPattern])
+          .orWhereRaw(`LOWER(stacktrace) LIKE ? ESCAPE '!'`, [searchPattern]))
+      }
       return filtered
     }
 

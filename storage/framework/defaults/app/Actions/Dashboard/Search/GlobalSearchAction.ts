@@ -4,6 +4,7 @@ import { getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { overridesReady } from '@stacksjs/config'
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
 import { dashboardModelSources, resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
+import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError, dashboardOperationalIssue } from '../dashboard-response'
 
 interface SearchableModel {
@@ -165,12 +166,13 @@ export async function searchModelRows(Model: any, fields: string[], primaryKey: 
   if (fields.length === 0) return []
   const dialect = sqlHelpers(getDatabaseDialect())
   const quote = (column: string) => dialect.isMysql ? `\`${column}\`` : `"${column}"`
+  const pattern = containsPattern(term)
   const rows = await Model.query()
     .select(...new Set([primaryKey, ...fields]))
     .whereGroup((group: any) => {
       for (const [index, column] of fields.entries()) {
-        const match = `LOWER(CAST(${quote(column)} AS ${dialect.isMysql ? 'CHAR' : 'TEXT'})) LIKE LOWER(?)`
-        group = index === 0 ? group.whereRaw(match, `%${term}%`) : group.orWhereRaw(match, `%${term}%`)
+        const match = `LOWER(CAST(${quote(column)} AS ${dialect.isMysql ? 'CHAR' : 'TEXT'})) LIKE ? ESCAPE '!'`
+        group = index === 0 ? group.whereRaw(match, pattern) : group.orWhereRaw(match, pattern)
       }
       return group
     })

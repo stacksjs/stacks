@@ -4,6 +4,7 @@ import { response as routerResponse } from '@stacksjs/router'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
+import { containsPattern } from '../Content/content-list'
 import { escapeCsvCell } from '../dashboard-csv'
 import { dashboardOperationalError } from '../dashboard-response'
 import { applyModelFilters, type ModelFilterValue, modelFilters, parseFilters, withStoredChoices } from './model-filters'
@@ -160,12 +161,13 @@ export default new Action({
       if (!(q && searchColumns.length === 0)) {
         let chain = applyModelFilters(Model.query() as any, filters, offered.filters).query as any
         if (q && searchColumns.length > 0) {
+          const pattern = containsPattern(q)
           chain = chain.whereGroup((group: any) => {
             for (const [index, column] of searchColumns.entries()) {
-              const match = `LOWER(${column}) LIKE LOWER(?)`
+              const match = `LOWER(${column}) LIKE ? ESCAPE '!'`
               group = index === 0
-                ? group.whereRaw(match, `%${q}%`)
-                : group.orWhereRaw(match, `%${q}%`)
+                ? group.whereRaw(match, pattern)
+                : group.orWhereRaw(match, pattern)
             }
             return group
           })

@@ -12,6 +12,7 @@ import {
   generateInvitationToken,
   hashInvitationToken,
   invitationExpiresAt,
+  invitationStatus,
   normalizeInvitationEmail,
   normalizeInvitationRole,
   parsePositiveId,
@@ -89,7 +90,7 @@ export default new Action({
             return response.json({ message: 'This person is already a member of the team.' }, 409)
         }
 
-        if (pending && new Date(String(pending.expires_at).replace(' ', 'T')).getTime() > Date.now()) {
+        if (pending && invitationStatus('pending', pending.expires_at) === 'pending') {
           return response.json({ message: 'A pending invitation already exists. Resend or revoke it from the invitation list.' }, 409)
         }
         // A new invitation takes a seat until it is accepted or revoked, so it

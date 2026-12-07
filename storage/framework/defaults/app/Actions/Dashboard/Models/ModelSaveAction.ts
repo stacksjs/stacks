@@ -63,12 +63,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * The related changes the form sent, checked for shape before anything is
  * read or written. A string is what is wrong with them.
  */
+const MAX_RELATED_PANELS = 25
+const MAX_RELATED_CHANGES = 200
+
 function readRelatedChanges(raw: unknown): PanelChanges[] | string {
   if (raw === undefined || raw === null)
     return []
   if (!Array.isArray(raw))
     return '`related` must be a list of panels.'
+  if (raw.length > MAX_RELATED_PANELS)
+    return `At most ${MAX_RELATED_PANELS} related panels can be saved at once.`
   const panels: PanelChanges[] = []
+  let totalChanges = 0
   for (const entry of raw) {
     if (!isRecord(entry) || typeof entry.slug !== 'string' || !isValidModelSlug(entry.slug))
       return 'Each related panel needs the related model\'s slug.'
@@ -103,6 +109,9 @@ function readRelatedChanges(raw: unknown): PanelChanges[] | string {
       if (!destroy.some(other => String(other) === String(id)))
         destroy.push(id)
     }
+    totalChanges += create.length + update.length + destroy.length
+    if (totalChanges > MAX_RELATED_CHANGES)
+      return `At most ${MAX_RELATED_CHANGES} related row changes can be saved in a single request.`
     panels.push({ slug: entry.slug, create, update, destroy })
   }
   return panels

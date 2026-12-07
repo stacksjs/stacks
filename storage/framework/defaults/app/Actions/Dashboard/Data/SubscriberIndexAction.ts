@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Subscriber } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { dashboardOperationalError } from '../dashboard-response'
-import { dateValue, daysAgoIso, numberValue, statsOnly, textValue } from './data-records'
+import { dateValue, daysAgoSql, numberValue, statsOnly, textValue } from './data-records'
 
 export default new Action({
   name: 'SubscriberIndexAction',
@@ -28,7 +28,7 @@ export default new Action({
         Subscriber.count(),
         Subscriber.where('status', 'subscribed').count(),
         Subscriber.where('status', 'unsubscribed').count(),
-        Subscriber.where('created_at', '>=', daysAgoIso(30)).count(),
+        Subscriber.where('created_at', '>=', daysAgoSql(30)).count(),
       ])
 
       return {

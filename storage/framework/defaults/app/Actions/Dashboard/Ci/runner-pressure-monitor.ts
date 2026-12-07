@@ -93,7 +93,7 @@ async function loadAlertStates(): Promise<Map<string, RunnerAlertState>> {
   for (const r of rows ?? []) {
     map.set(r.org, {
       org: r.org,
-      alerting: Number(r.alerting) === 1,
+      alerting: r.alerting === true || Number(r.alerting) === 1,
       lastAlertedAt: r.last_alerted_at,
       lastClearedAt: r.last_cleared_at,
     })
@@ -109,7 +109,9 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
   //
   // That portability covers the upsert, not the placeholder, which has
   // to be rendered per dialect (stacksjs/stacks#2846).
-  const { param } = sqlHelpers(getDatabaseDialect())
+  const dialect = sqlHelpers(getDatabaseDialect())
+  const { param } = dialect
+  const alertingValue = dialect.isPostgres ? alerting : (alerting ? 1 : 0)
   const existing = await db.unsafe(
     `SELECT org FROM ci_runner_alert_states WHERE org = ${param(1)} LIMIT 1`,
     [org],
@@ -117,7 +119,7 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
 
   if (existing?.length) {
     const set: Record<string, unknown> = {
-      alerting: alerting ? 1 : 0,
+      alerting: alertingValue,
       updated_at: nowIso,
     }
     if (alerting) set.last_alerted_at = nowIso
@@ -127,7 +129,7 @@ async function upsertAlertState(org: string, alerting: boolean, nowIso: string):
   else {
     await db.insertInto('ci_runner_alert_states').values({
       org,
-      alerting: alerting ? 1 : 0,
+      alerting: alertingValue,
       last_alerted_at: alerting ? nowIso : null,
       last_cleared_at: alerting ? null : nowIso,
       updated_at: nowIso,

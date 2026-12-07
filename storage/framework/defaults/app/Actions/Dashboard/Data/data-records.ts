@@ -1,3 +1,5 @@
+import { sqlDateTime } from '@stacksjs/database/runtime'
+
 export function textValue(value: unknown, fallback = ''): string {
   if (value === null || value === undefined)
     return fallback
@@ -25,6 +27,10 @@ export function createdWithinDays(value: string, days: number, now = Date.now())
 
 export function daysAgoIso(days: number, now = Date.now()): string {
   return new Date(now - days * 24 * 60 * 60 * 1000).toISOString()
+}
+
+export function daysAgoSql(days: number, now = Date.now()): string {
+  return sqlDateTime(new Date(now - days * 24 * 60 * 60 * 1000))
 }
 
 /**

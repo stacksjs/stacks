@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { anonymizedRows, GDPR_SUBJECT_MODEL, User } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { dashboardOperationalError } from '../dashboard-response'
-import { dateValue, daysAgoIso, numberValue, statsOnly, textValue } from './data-records'
+import { dateValue, daysAgoSql, numberValue, statsOnly, textValue } from './data-records'
 
 export default new Action({
   name: 'UserIndexAction',
@@ -44,7 +44,7 @@ export default new Action({
 
       const [total, newThisWeek, verified] = await Promise.all([
         User.count(),
-        User.where('created_at', '>=', daysAgoIso(7)).count(),
+        User.where('created_at', '>=', daysAgoSql(7)).count(),
         User.whereNotNull('email_verified_at' as never).count(),
       ])
 

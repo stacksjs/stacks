@@ -5,6 +5,7 @@ import { anonymizedRows, personalColumns } from '@stacksjs/orm'
 import { response as routerResponse } from '@stacksjs/router'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
+import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError } from '../dashboard-response'
 import { type ModelCustomAction, modelActionApplies, modelActions, publicModelAction } from './model-actions'
 import { applyModelFilters, type ModelFilter, type ModelFilterValue, modelFilters, modelSortableColumns, parseFilters, withStoredChoices } from './model-filters'
@@ -307,12 +308,13 @@ export default new Action({
           // case-sensitive on PostgreSQL: "donald" did not find "Donald"
           // there (stacksjs/stacks#3202). The column is one of the model's
           // own (isSafeColumn), and the term is bound.
+          const pattern = containsPattern(q)
           chain = chain.whereGroup((group: any) => {
             for (const [index, column] of searchColumns.entries()) {
-              const match = `LOWER(${column}) LIKE LOWER(?)`
+              const match = `LOWER(${column}) LIKE ? ESCAPE '!'`
               group = index === 0
-                ? group.whereRaw(match, `%${q}%`)
-                : group.orWhereRaw(match, `%${q}%`)
+                ? group.whereRaw(match, pattern)
+                : group.orWhereRaw(match, pattern)
             }
             return group
           })

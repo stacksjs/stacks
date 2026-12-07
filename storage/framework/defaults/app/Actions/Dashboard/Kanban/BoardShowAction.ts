@@ -77,8 +77,9 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
   async handle(request: RequestInstance) {
-    const id = Number(request.getParam('id'))
-    if (!Number.isFinite(id) || id <= 0) {
+    const rawId = request.getParam('id')
+    const id = Number(rawId)
+    if (!/^\d+$/.test(String(rawId ?? '')) || !Number.isSafeInteger(id) || id <= 0) {
       return kanbanError('Invalid board id', 400)
     }
 

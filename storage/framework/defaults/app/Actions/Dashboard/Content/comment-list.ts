@@ -2,7 +2,7 @@ import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import type { CommentableRow, CommentStatus, DashboardComment } from './comment-input'
 import { COMMENT_STATUSES, commentableRecord, dashboardStatusForCommentable, isMissingTableError, isSafeTableName, newestFirst, normalizeCommentStatus, parseCommentableRow } from './comment-input'
 import type { ListQuery, QueryReader } from './content-list'
-import { countOf, pageWithin, parseListQuery, queryText } from './content-list'
+import { containsPattern, countOf, pageWithin, parseListQuery, queryText } from './content-list'
 
 /**
  * One page of the dashboard's comments, read by the database.
@@ -95,13 +95,13 @@ function legacyFiltered(query: CommentListQuery): any {
   if (query.status !== 'all')
     chain = chain.where('status', '=', query.status)
   if (query.search) {
-    const term = `%${query.search}%`
+    const term = containsPattern(query.search)
     chain = chain.whereGroup((group: any) => group
-      .whereLike('content', term)
-      .orWhereLike('body', term)
-      .orWhereLike('author_name', term)
-      .orWhereLike('author_email', term)
-      .orWhereLike('post_title', term))
+      .whereRaw(`LOWER(content) LIKE ? ESCAPE '!'`, [term])
+      .orWhereRaw(`LOWER(body) LIKE ? ESCAPE '!'`, [term])
+      .orWhereRaw(`LOWER(author_name) LIKE ? ESCAPE '!'`, [term])
+      .orWhereRaw(`LOWER(author_email) LIKE ? ESCAPE '!'`, [term])
+      .orWhereRaw(`LOWER(post_title) LIKE ? ESCAPE '!'`, [term]))
   }
   return chain
 }
@@ -233,11 +233,11 @@ function commentableWhere(query: CommentListQuery, columns: Map<string, 'title' 
     clauses.push(COMMENTABLE_STATUS_SQL[query.status])
 
   if (query.search) {
-    const term = `%${query.search}%`
+    const term = containsPattern(query.search)
     const searched = guestAuthors ? ['title', 'body', 'author_name', 'author_email'] : ['title', 'body']
-    const matches = searched.map(column => `LOWER(${column}) LIKE LOWER(${bind(term)})`)
+    const matches = searched.map(column => `LOWER(${column}) LIKE ${bind(term)} ESCAPE '!'`)
     for (const [type, column] of columns)
-      matches.push(`(commentables_type = '${type}' AND commentables_id IN (SELECT id FROM ${type} WHERE LOWER(${column}) LIKE LOWER(${bind(term)})))`)
+      matches.push(`(commentables_type = '${type}' AND commentables_id IN (SELECT id FROM ${type} WHERE LOWER(${column}) LIKE ${bind(term)} ESCAPE '!'))`)
     clauses.push(`(${matches.join(' OR ')})`)
   }
 
@@ -314,7 +314,8 @@ export async function readCommentPage(query: CommentListQuery): Promise<CommentP
   // row is read.
   const [commentTotal, trait, legacyStatusRows] = await Promise.all([legacyTotal(query), prepareCommentables(query), legacyCounts()])
   const total = commentTotal + (trait?.total ?? 0)
-  const page = pageWithin(query.page, total, query.perPage)
+  const maxPage = Math.max(1, Math.floor(5_000 / Math.max(1, query.perPage)))
+  const page = Math.min(pageWithin(query.page, total, query.perPage), maxPage)
   const limit = page * query.perPage
 
   const [legacy, traitRows] = await Promise.all([

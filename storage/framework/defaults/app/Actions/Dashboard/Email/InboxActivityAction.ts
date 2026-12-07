@@ -1,6 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { emailSDK } from '@stacksjs/email'
 import { response } from '@stacksjs/router'
 import { dashboardRequestValue } from '../dashboard-request'
@@ -165,7 +165,7 @@ export default new Action({
           .selectFrom('notification_deliveries')
           .select(['id', 'recipient', 'subject', 'status', 'sent_at', 'created_at'])
           .where('channel', '=', 'email')
-          .where('created_at', '>=', previousStart.toISOString())
+          .where('created_at', '>=', sqlDateTime(previousStart))
           .orderBy('created_at', 'desc')
           .execute() as unknown as Promise<DeliveryRow[]>,
       ])

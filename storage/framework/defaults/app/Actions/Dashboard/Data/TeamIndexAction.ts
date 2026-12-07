@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Team } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { dashboardOperationalError } from '../dashboard-response'
-import { dateValue, daysAgoIso, numberValue, statsOnly, textValue } from './data-records'
+import { dateValue, daysAgoSql, numberValue, statsOnly, textValue } from './data-records'
 
 export default new Action({
   name: 'TeamIndexAction',
@@ -29,7 +29,7 @@ export default new Action({
         Team.count(),
         Team.where('status', 'active').count(),
         Team.sum('memberCount'),
-        Team.where('created_at', '>=', daysAgoIso(30)).count(),
+        Team.where('created_at', '>=', daysAgoSql(30)).count(),
       ])
 
       return {

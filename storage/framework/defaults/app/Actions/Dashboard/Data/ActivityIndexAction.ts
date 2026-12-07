@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Activity } from '@stacksjs/orm'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { dashboardOperationalError } from '../dashboard-response'
-import { dateValue, daysAgoIso, numberValue, textValue } from './data-records'
+import { dateValue, daysAgoSql, numberValue, textValue } from './data-records'
 
 export default new Action({
   name: 'ActivityIndexAction',
@@ -24,8 +24,8 @@ export default new Action({
 
       const [total, last24Hours, last7Days] = await Promise.all([
         Activity.count(),
-        Activity.where('created_at', '>=', daysAgoIso(1)).count(),
-        Activity.where('created_at', '>=', daysAgoIso(7)).count(),
+        Activity.where('created_at', '>=', daysAgoSql(1)).count(),
+        Activity.where('created_at', '>=', daysAgoSql(7)).count(),
       ])
 
       return {

@@ -274,6 +274,9 @@ export async function updateMailSettings(
   if (!validEmail(fromAddress))
     fields.fromAddress = 'Enter a valid sender email address.'
 
+  if (fields.revision)
+    return { validation: { fields } }
+
   const currentLayers = await readEnvironmentLayers(options)
   if (currentLayers.revision !== revision)
     return { conflict: true }
