@@ -1,4 +1,4 @@
-import { resolveApiBaseUrl } from './api-url'
+import { dashboardApi } from './dashboard-api'
 
 export interface SearchResultItem {
   id: string | number
@@ -27,20 +27,13 @@ export interface LoadedGlobalSearch {
   unavailable: SearchUnavailable[]
 }
 
-const baseUrl = resolveApiBaseUrl()
-
 export async function fetchGlobalSearch(query: string, signal?: AbortSignal): Promise<LoadedGlobalSearch> {
-  const response = await fetch(`${baseUrl}/dashboard/search?q=${encodeURIComponent(query)}`, {
-    headers: { 'Accept': 'application/json' },
-    signal,
-  })
-
-  if (!response.ok)
-    throw new Error(`Dashboard search failed with status ${response.status}`)
-
-  const data = await response.json() as GlobalSearchResponse
+  const data = await dashboardApi<GlobalSearchResponse>(
+    `/api/dashboard/search?q=${encodeURIComponent(query)}`,
+    { signal },
+  )
   return {
-    results: data.results && typeof data.results === 'object' ? data.results : {},
-    unavailable: Array.isArray(data.unavailable) ? data.unavailable : [],
+    results: data?.results && typeof data.results === 'object' ? data.results : {},
+    unavailable: Array.isArray(data?.unavailable) ? data.unavailable : [],
   }
 }

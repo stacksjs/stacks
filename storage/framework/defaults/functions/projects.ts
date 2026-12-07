@@ -61,7 +61,10 @@ function reportAlive(): void {
  * on: a record, a setting or a whole section here may not exist there.
  */
 export function goToProject(url: string): void {
-  window.location.assign(new URL('/', url).href)
+  const parsed = new URL('/', url)
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw new Error('Project dashboard URL must use http or https.')
+  window.location.assign(parsed.href)
 }
 
 /**

@@ -35,7 +35,9 @@ describe('dashboard global search', () => {
 
     expect(apiRoutes).toContain("guard(route.get('/search', 'Actions/Dashboard/Search/GlobalSearchAction'))")
     expect(viewRoutes).not.toContain("'Actions/Dashboard/Search/GlobalSearchAction'")
-    expect(client).toContain('`${baseUrl}/dashboard/search?q=${encodeURIComponent(query)}`')
+    expect(client).toContain('`/api/dashboard/search?q=${encodeURIComponent(query)}`')
+    expect(client).toContain('dashboardApi<GlobalSearchResponse>')
+    expect(client).not.toContain('fetch(')
   })
 
   test('mounts the command palette through the canonical native modal', () => {

@@ -97,8 +97,8 @@ export function applyMarkdown(mark: MarkdownMark, text: string, start: number, e
 }
 
 /** How the Markdown reads, as sanitized HTML from the server. Nothing is stored. */
-export async function fetchMarkdownPreview(text: string): Promise<string> {
-  const answer = await dashboardApi<{ html?: string }>('/api/dashboard/markdown', { method: 'POST', body: { text } })
+export async function fetchMarkdownPreview(text: string, signal?: AbortSignal): Promise<string> {
+  const answer = await dashboardApi<{ html?: string }>('/api/dashboard/markdown', { method: 'POST', body: { text }, signal })
   return typeof answer?.html === 'string' ? answer.html : ''
 }
 

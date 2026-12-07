@@ -141,7 +141,11 @@ function linkTarget(text: string): string {
 
 /** A web address or a path on this site an image may be drawn from. */
 function imageSource(text: string): string {
-  return /^https?:\/\/\S+$/i.test(text) || /^\/(?!\/)\S*$/.test(text) ? text : ''
+  if (/^https?:\/\/\S+$/i.test(text))
+    return text
+  if (/^\/(?!\/|\\)\S*$/.test(text) && !text.includes('\\'))
+    return text
+  return ''
 }
 
 /**

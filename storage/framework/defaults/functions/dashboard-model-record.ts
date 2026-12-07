@@ -313,7 +313,7 @@ function detail(record: ModelRecord, column: ModelColumn, names: ModelRelationNa
   if (stored === null || stored === undefined || stored === '')
     return { ...base, value: emptyText(column, label), empty: true, kind: 'text' }
   if (isDate(column)) {
-    const date = new Date(stored as string | number)
+    const date = parseDashboardDate(stored)
     const value = Number.isNaN(date.getTime()) ? String(stored) : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
     return { ...base, value, empty: false, kind: 'text' }
   }
@@ -716,13 +716,24 @@ export function modelActionInput(fields: ModelCreateField[], values: ModelFormVa
  * `input` is what the action was told (see {@link modelActionInput}), sent
  * as the body its own route would receive.
  */
+function isSafeSameOriginPath(candidate: string): boolean {
+  if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.includes('\\'))
+    return false
+  try {
+    return new URL(candidate, 'https://stacks.invalid').origin === 'https://stacks.invalid'
+  }
+  catch {
+    return false
+  }
+}
+
 export async function runModelAction(slug: string, id: string | number, name: string, input: Record<string, unknown> = {}): Promise<ModelActionResult> {
   try {
     const result = await dashboardApi<{ ok?: boolean, message?: string, redirect?: string }>(
       `${modelPath(slug)}/${encodeURIComponent(String(id))}/actions/${encodeURIComponent(name)}`,
       { method: 'POST', body: input },
     )
-    const redirect = typeof result?.redirect === 'string' && /^\/(?!\/)/.test(result.redirect) ? result.redirect : ''
+    const redirect = typeof result?.redirect === 'string' && isSafeSameOriginPath(result.redirect) ? result.redirect : ''
     return { ok: true, message: typeof result?.message === 'string' ? result.message : '', redirect }
   }
   catch (reason) {

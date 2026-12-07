@@ -92,6 +92,18 @@ function notifyAuthSession(phase: 'changing' | 'changed'): void {
   if (typeof globalThis.dispatchEvent === 'function') globalThis.dispatchEvent(new Event(`stacks:auth-${phase}`))
 }
 
+async function parseJsonResponse<T>(response: Response, fallback: T): Promise<T> {
+  const text = await response.text().catch(() => '')
+  if (!text)
+    return fallback
+  try {
+    return JSON.parse(text) as T
+  }
+  catch {
+    return fallback
+  }
+}
+
 export function useAuth(): AuthComposable {
   function storeLogin(data: LoginResponse): void {
     notifyAuthSession('changing')
@@ -113,6 +125,10 @@ export function useAuth(): AuthComposable {
       })
 
       if (!response.ok) {
+        if (response.status === 401 && token.value) {
+          token.value = ''
+          notifyAuthSession('changed')
+        }
         isAuthenticated.value = false
         user.value = null
         return null
@@ -155,7 +171,10 @@ export function useAuth(): AuthComposable {
       body: JSON.stringify(credentials),
     })
 
-    const data = await response.json() as RegisterResponse | RegisterError
+    const data = await parseJsonResponse<RegisterResponse | RegisterError>(
+      response,
+      { error: `Registration failed with status ${response.status}.` } as RegisterError,
+    )
 
     if (!response.ok || isRegisterError(data))
       return data
@@ -190,7 +209,10 @@ export function useAuth(): AuthComposable {
       }),
       body: JSON.stringify(credentials),
     })
-    const data = await response.json() as LoginResult | LoginError
+    const data = await parseJsonResponse<LoginResult | LoginError>(
+      response,
+      { error: `Sign-in failed with status ${response.status}.` } as LoginError,
+    )
 
     if (!response.ok || isTwoFactorChallenge(data))
       return data
@@ -209,7 +231,10 @@ export function useAuth(): AuthComposable {
       headers: withCsrfHeader({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ challenge_token: challengeToken, code }),
     })
-    const data = await response.json() as LoginResponse | LoginError
+    const data = await parseJsonResponse<LoginResponse | LoginError>(
+      response,
+      { error: `Verification failed with status ${response.status}.` } as LoginError,
+    )
     if (!response.ok || !isLoginResponse(data))
       return data
 
@@ -221,20 +246,20 @@ export function useAuth(): AuthComposable {
     const begun = await fetch(`${baseUrl}/auth/passkeys/authentication/options`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
+      headers: withCsrfHeader({ Accept: 'application/json' }),
     })
     if (!begun.ok)
-      return await begun.json().catch(() => ({ error: 'Passkey sign-in is not available.' })) as LoginError
+      return await parseJsonResponse<LoginError>(begun, { error: 'Passkey sign-in is not available.' } as LoginError)
     const { ceremony, options } = await begun.json() as { ceremony: string, options: Parameters<typeof startAuthentication>[0] }
 
     const credential = await startAuthentication(options)
     const response = await fetch(`${baseUrl}/auth/passkeys/authentication`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      headers: withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
       body: JSON.stringify({ ceremony, credential, remember }),
     })
-    const data = await response.json().catch(() => ({ error: 'That passkey was not recognised.' })) as LoginResponse | LoginError
+    const data = await parseJsonResponse<LoginResponse | LoginError>(response, { error: 'That passkey was not recognised.' } as LoginError)
     if (!response.ok || !isLoginResponse(data))
       return data
 
@@ -245,21 +270,24 @@ export function useAuth(): AuthComposable {
   async function logout() {
     notifyAuthSession('changing')
     const currentToken = token.value
-    const response = await fetch(`${baseUrl}/logout`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: withCsrfHeader({
-        ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
-        Accept: 'application/json',
-      }),
-    })
-    if (!response.ok)
-      throw new Error(`Logout failed with status ${response.status}`)
-
-    token.value = ''
-    user.value = null
-    isAuthenticated.value = false
-    notifyAuthSession('changed')
+    try {
+      const response = await fetch(`${baseUrl}/logout`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: withCsrfHeader({
+          ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
+          Accept: 'application/json',
+        }),
+      })
+      if (!response.ok && response.status !== 401 && response.status !== 403 && response.status !== 419)
+        throw new Error(`Logout failed with status ${response.status}`)
+    }
+    finally {
+      token.value = ''
+      user.value = null
+      isAuthenticated.value = false
+      notifyAuthSession('changed')
+    }
   }
 
   return {
@@ -307,23 +335,23 @@ function responseErrorMessage(error: ResponseError | undefined): string {
 // Strict auth guard middleware
 // Usage: call in setup() of page/component, or in router beforeEach
 // Pass { guest: true } for guest-only pages
-export function authGuard(options: { guest?: boolean } = {}): void {
+export async function authGuard(options: { guest?: boolean } = {}): Promise<void> {
   const guest = options.guest ?? false
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, checkAuthentication } = useAuth()
 
   // Guard against SSR — window is only available in the browser
   if (typeof window === 'undefined') return
 
+  const authed = isAuthenticated.value || await checkAuthentication()
+
   if (guest) {
-    // Guest-only page: block if authenticated
-    if (isAuthenticated.value) {
+    if (authed) {
       window.location.replace('/')
     }
     return
   }
 
-  // Auth-only page: block if not authenticated
-  if (!isAuthenticated.value) {
+  if (!authed) {
     window.location.replace('/login')
   }
 }

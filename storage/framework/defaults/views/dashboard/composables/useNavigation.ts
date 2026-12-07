@@ -76,9 +76,9 @@ export function useNavigation(): NavigationSnapshot {
     urlIdParam: () => {
       if (typeof window === 'undefined') return null
       const last = window.location.pathname.split('/').filter(Boolean).pop()
-      if (!last) return null
+      if (!last || !/^\d+$/.test(last)) return null
       const n = Number(last)
-      return Number.isFinite(n) && n > 0 ? n : null
+      return Number.isSafeInteger(n) && n > 0 ? n : null
     },
 
     urlQuery: (name: string) => {
@@ -93,7 +93,15 @@ export function useNavigation(): NavigationSnapshot {
 
     openExternal: (url: string) => {
       if (typeof window === 'undefined') return
-      window.open(url, '_blank', 'noopener,noreferrer')
+      try {
+        const parsed = new URL(url, window.location.href)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+          return
+        window.open(parsed.href, '_blank', 'noopener,noreferrer')
+      }
+      catch {
+        // Ignore invalid URLs.
+      }
     },
   }
 }

@@ -81,12 +81,8 @@ export async function fetchErrorGroupPage(query: URLSearchParams): Promise<Error
  */
 async function fetchErrorById(id: number): Promise<ErrorRecord | null> {
   try {
-    const response = await fetch(`${baseURL}/errors/${id}`)
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-    const { data } = await response.json() as { data: ErrorRecord }
-    return data
+    const res = await dashboardApi<{ data?: ErrorRecord }>(`${baseURL}/errors/${id}`)
+    return res?.data ?? null
   }
   catch (error) {
     console.error('Error fetching error by ID:', error)
@@ -99,12 +95,8 @@ async function fetchErrorById(id: number): Promise<ErrorRecord | null> {
  */
 async function fetchErrorGroup(type: string, message: string): Promise<ErrorRecord[]> {
   try {
-    const response = await fetch(`${baseURL}/errors/group?${errorGroupParams(type, message)}`)
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-    const { data } = await response.json() as { data: ErrorRecord[] }
-    return data || []
+    const res = await dashboardApi<{ data?: ErrorRecord[] }>(`${baseURL}/errors/group?${errorGroupParams(type, message)}`)
+    return res?.data || []
   }
   catch (error) {
     console.error('Error fetching error group:', error)
@@ -117,17 +109,14 @@ async function fetchErrorGroup(type: string, message: string): Promise<ErrorReco
  */
 async function fetchErrorStats(): Promise<ErrorStats | null> {
   try {
-    const response = await fetch(`${baseURL}/errors/stats`)
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-    const { data } = await response.json() as { data: ErrorStats }
-    errorStats.value = data
-    return data
+    const res = await dashboardApi<{ data?: ErrorStats }>(`${baseURL}/errors/stats`)
+    if (res?.data)
+      errorStats.value = res.data
+    return res?.data ?? null
   }
   catch (error) {
     console.error('Error fetching error stats:', error)
-    return errorStats.value
+    return null
   }
 }
 
@@ -136,17 +125,14 @@ async function fetchErrorStats(): Promise<ErrorStats | null> {
  */
 async function fetchErrorTimeline(): Promise<ErrorTimelinePoint[]> {
   try {
-    const response = await fetch(`${baseURL}/errors/timeline`)
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-    const { data } = await response.json() as { data: ErrorTimelinePoint[] }
+    const res = await dashboardApi<{ data?: ErrorTimelinePoint[] }>(`${baseURL}/errors/timeline`)
+    const data = res?.data ?? []
     errorTimeline.value = data
     return data
   }
   catch (error) {
     console.error('Error fetching error timeline:', error)
-    return errorTimeline.value
+    return []
   }
 }
 
