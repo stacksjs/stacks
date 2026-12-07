@@ -32,6 +32,7 @@ const modelRequirements = {
   '/notifications': ['Notification'],
   '/settings/billing': ['PaymentTransaction'],
   '/management/permissions': ['Role', 'Permission'],
+  '/security/quarantine': ['QuarantinedFile'],
   '/kanban': ['Board', 'Card', 'Column'],
   '/inbox/settings': ['MailPreference'],
 }
@@ -44,7 +45,7 @@ const sectionPages = {
   commerce: ['/commerce', '/analytics/commerce', '/marketing/abandoned-carts', '/marketing/reviews'],
   marketing: ['/marketing'],
   analytics: ['/analytics'],
-  management: ['/management', '/cloud', '/servers', '/remote', '/serverless', '/dns', '/mailboxes', '/logs', '/health', '/insights', '/kanban'],
+  management: ['/management', '/security', '/cloud', '/servers', '/remote', '/serverless', '/dns', '/mailboxes', '/logs', '/health', '/insights', '/kanban'],
   // Settings is also opened by the native application menu and the browser account menu.
   utilities: ['/buddy', '/access-tokens'],
   ci: ['/ci'],

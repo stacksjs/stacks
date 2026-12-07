@@ -1,0 +1,591 @@
+@import('../UI/Button', '../UI/Table', '../UI/Modal', '../UI/Drawer', '../UI/ConfirmDialog', '../UI/Input', '../UI/Select', '../UI/Badge', '../UI/CopyButton', '../UI/ErrorBanner')
+<script client>
+import { dashboardApi } from '../../../../functions/dashboard-api'
+import { pushToast } from '../../../../functions/toasts'
+
+interface WebhookEndpointRecord {
+  id: string
+  owner_type: string
+  owner_id: string
+  url: string
+  events: string[]
+  status: 'active' | 'disabled'
+  failure_count: number
+  disabled_at: number | null
+  disabled_reason: string | null
+  previous_secret_expires_at: number | null
+  created_at: number
+}
+
+interface WebhookDeliveryRecord {
+  id: string
+  endpoint_id: string
+  event: string
+  message_id: string
+  attempt: number
+  status: string
+  status_code: number | null
+  duration_ms: number | null
+  response_excerpt: string | null
+  payload: string
+  payload_hash: string
+  scheduled_at: number | null
+  completed_at: number | null
+  created_at: number
+}
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'active', label: 'Active' },
+  { value: 'disabled', label: 'Disabled' },
+]
+
+const STATUS_BADGE_CLASSES: Record<string, string> = {
+  active: 'bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-300',
+  disabled: 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300',
+}
+
+const COLUMNS = [
+  { key: 'url', label: 'Endpoint URL', subtitleKey: 'ownerLabel', sortable: true, class: 'font-mono text-xs text-neutral-900 dark:text-white' },
+  { key: 'status', label: 'Status', type: 'badge' as const, badgeClasses: STATUS_BADGE_CLASSES, sortable: true },
+  { key: 'eventsLabel', label: 'Events', sortable: false, class: 'text-xs text-neutral-600 dark:text-neutral-300' },
+  { key: 'failure_count', label: 'Failures', type: 'number' as const, align: 'right' as const, sortable: true },
+  { key: 'createdAtDate', label: 'Created', type: 'datetime' as const, align: 'right' as const, sortable: true },
+]
+
+const ROW_ACTIONS = [
+  { action: 'view', label: 'Deliveries' },
+  { action: 'test', label: 'Send test event', icon: 'i-hugeicons-sent' },
+  { action: 'edit', label: 'Edit' },
+  { action: 'rotate', label: 'Rotate secret', icon: 'i-hugeicons-key-01' },
+  { action: 'toggle', label: 'Toggle status', icon: 'i-hugeicons-power-socket-01' },
+  { action: 'delete', label: 'Delete' },
+]
+
+const endpoints = state<WebhookEndpointRecord[]>([])
+const availableEvents = state<string[]>([])
+const loading = state(true)
+const loadError = state('')
+const statusFilter = state('all')
+const busyId = state('')
+
+const editorOpen = state(false)
+const editingEndpoint = state<WebhookEndpointRecord | null>(null)
+const formOwnerType = state('app')
+const formOwnerId = state('default')
+const formUrl = state('')
+const formEventsText = state('')
+const formStatus = state<'active' | 'disabled'>('active')
+const saving = state(false)
+const formError = state('')
+
+const revealedSecret = state<{ secret: string, heading: string, note: string } | null>(null)
+const pendingRotate = state<WebhookEndpointRecord | null>(null)
+const rotating = state(false)
+const pendingDelete = state<WebhookEndpointRecord | null>(null)
+const deleting = state(false)
+
+const deliveriesEndpoint = state<WebhookEndpointRecord | null>(null)
+const deliveries = state<WebhookDeliveryRecord[]>([])
+const loadingDeliveries = state(false)
+const deliveriesError = state('')
+const redeliveringId = state('')
+
+const tableRows = derived(() => endpoints().map(endpoint => ({
+  ...endpoint,
+  ownerLabel: `${endpoint.owner_type}:${endpoint.owner_id}`,
+  eventsLabel: endpoint.events.length > 0 ? endpoint.events.join(', ') : 'All events',
+  createdAtDate: new Date(endpoint.created_at).toISOString(),
+})))
+
+function formatEpoch(value: number | null | undefined): string {
+  if (!value || !Number.isFinite(value))
+    return 'Not recorded'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleString()
+}
+
+function deliveryStatusVariant(status: string): 'success' | 'danger' | 'warning' | 'default' {
+  if (status === 'delivered' || status === 'succeeded')
+    return 'success'
+  if (status === 'failed' || status === 'dead')
+    return 'danger'
+  if (status === 'pending' || status === 'queued' || status === 'retrying')
+    return 'warning'
+  return 'default'
+}
+
+async function loadCatalogue(): Promise<void> {
+  try {
+    const data = await dashboardApi<{ events?: string[] }>('/api/dashboard/webhooks/events')
+    availableEvents.set(Array.isArray(data?.events) ? data.events : [])
+  }
+  catch {
+    availableEvents.set([])
+  }
+}
+
+async function loadEndpoints(): Promise<void> {
+  loading.set(true)
+  loadError.set('')
+  try {
+    const params = new URLSearchParams({ per_page: '100' })
+    if (statusFilter() !== 'all')
+      params.set('status', statusFilter())
+    const data = await dashboardApi<{ endpoints?: WebhookEndpointRecord[] }>(
+      `/api/dashboard/webhooks/endpoints?${params.toString()}`,
+    )
+    endpoints.set(Array.isArray(data?.endpoints) ? data.endpoints : [])
+  }
+  catch (err) {
+    loadError.set(err instanceof Error ? err.message : 'Unable to load webhook endpoints.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function openCreate(): void {
+  editingEndpoint.set(null)
+  formOwnerType.set('app')
+  formOwnerId.set('default')
+  formUrl.set('')
+  formEventsText.set(availableEvents().join(', '))
+  formStatus.set('active')
+  formError.set('')
+  editorOpen.set(true)
+}
+
+function openEdit(endpoint: WebhookEndpointRecord): void {
+  editingEndpoint.set(endpoint)
+  formOwnerType.set(endpoint.owner_type)
+  formOwnerId.set(endpoint.owner_id)
+  formUrl.set(endpoint.url)
+  formEventsText.set(endpoint.events.join(', '))
+  formStatus.set(endpoint.status)
+  formError.set('')
+  editorOpen.set(true)
+}
+
+function closeEditor(): void {
+  if (saving())
+    return
+  editorOpen.set(false)
+  editingEndpoint.set(null)
+  formError.set('')
+}
+
+function parsedEvents(): string[] {
+  return formEventsText()
+    .split(',')
+    .map(entry => entry.trim())
+    .filter(Boolean)
+}
+
+async function saveEndpoint(): Promise<void> {
+  if (saving())
+    return
+  const url = formUrl().trim()
+  if (!url) {
+    formError.set('Endpoint URL is required.')
+    return
+  }
+
+  saving.set(true)
+  formError.set('')
+  const current = editingEndpoint()
+  try {
+    if (current) {
+      await dashboardApi(`/api/dashboard/webhooks/endpoints/${encodeURIComponent(current.id)}`, {
+        method: 'PATCH',
+        body: {
+          url,
+          events: parsedEvents(),
+          status: formStatus(),
+        },
+      })
+      editorOpen.set(false)
+      editingEndpoint.set(null)
+      pushToast('success', 'Webhook endpoint updated')
+    }
+    else {
+      const created = await dashboardApi<{ endpoint: WebhookEndpointRecord, secret?: string }>(
+        '/api/dashboard/webhooks/endpoints',
+        {
+          method: 'POST',
+          body: {
+            owner_type: formOwnerType().trim() || 'app',
+            owner_id: formOwnerId().trim() || 'default',
+            url,
+            events: parsedEvents(),
+          },
+        },
+      )
+      editorOpen.set(false)
+      pushToast('success', 'Webhook endpoint created')
+      if (created?.secret) {
+        revealedSecret.set({
+          secret: created.secret,
+          heading: 'Copy your signing secret',
+          note: 'This secret is shown once and never stored in plaintext. Store it in your receiver to verify webhook signatures.',
+        })
+      }
+    }
+    await loadEndpoints()
+  }
+  catch (err) {
+    formError.set(err instanceof Error ? err.message : 'Unable to save webhook endpoint.')
+  }
+  finally {
+    saving.set(false)
+  }
+}
+
+async function sendTest(endpoint: WebhookEndpointRecord): Promise<void> {
+  busyId.set(endpoint.id)
+  try {
+    await dashboardApi(`/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}/test`, {
+      method: 'POST',
+    })
+    pushToast('success', 'Test event queued', { detail: endpoint.url })
+    if (deliveriesEndpoint()?.id === endpoint.id)
+      await loadDeliveries(endpoint)
+  }
+  catch (err) {
+    pushToast('error', 'Could not queue test event', {
+      detail: err instanceof Error ? err.message : String(err),
+    })
+  }
+  finally {
+    busyId.set('')
+  }
+}
+
+async function toggleStatus(endpoint: WebhookEndpointRecord): Promise<void> {
+  const nextStatus = endpoint.status === 'active' ? 'disabled' : 'active'
+  busyId.set(endpoint.id)
+  try {
+    await dashboardApi(`/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}`, {
+      method: 'PATCH',
+      body: { status: nextStatus },
+    })
+    pushToast('success', nextStatus === 'active' ? 'Endpoint enabled' : 'Endpoint disabled', { detail: endpoint.url })
+    await loadEndpoints()
+  }
+  catch (err) {
+    pushToast('error', 'Could not update endpoint status', {
+      detail: err instanceof Error ? err.message : String(err),
+    })
+  }
+  finally {
+    busyId.set('')
+  }
+}
+
+async function confirmRotate(): Promise<void> {
+  const endpoint = pendingRotate()
+  if (!endpoint || rotating())
+    return
+  rotating.set(true)
+  busyId.set(endpoint.id)
+  try {
+    const result = await dashboardApi<{ secret: string, previous_secret_expires_at?: number | null }>(
+      `/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}/rotate`,
+      { method: 'POST', body: {} },
+    )
+    pendingRotate.set(null)
+    revealedSecret.set({
+      secret: result.secret,
+      heading: 'New signing secret issued',
+      note: result.previous_secret_expires_at
+        ? `Previous secret remains valid until ${formatEpoch(result.previous_secret_expires_at)}. Save this new secret now — it will not be shown again.`
+        : 'Save this new secret now — it will not be shown again.',
+    })
+    await loadEndpoints()
+  }
+  catch (err) {
+    pushToast('error', 'Could not rotate secret', {
+      detail: err instanceof Error ? err.message : String(err),
+    })
+  }
+  finally {
+    rotating.set(false)
+    busyId.set('')
+  }
+}
+
+async function confirmDelete(): Promise<void> {
+  const endpoint = pendingDelete()
+  if (!endpoint || deleting())
+    return
+  deleting.set(true)
+  busyId.set(endpoint.id)
+  try {
+    await dashboardApi(`/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}`, {
+      method: 'DELETE',
+    })
+    pendingDelete.set(null)
+    if (deliveriesEndpoint()?.id === endpoint.id)
+      deliveriesEndpoint.set(null)
+    pushToast('success', 'Webhook endpoint deleted', { detail: endpoint.url })
+    await loadEndpoints()
+  }
+  catch (err) {
+    pushToast('error', 'Could not delete endpoint', {
+      detail: err instanceof Error ? err.message : String(err),
+    })
+  }
+  finally {
+    deleting.set(false)
+    busyId.set('')
+  }
+}
+
+async function loadDeliveries(endpoint: WebhookEndpointRecord): Promise<void> {
+  deliveriesEndpoint.set(endpoint)
+  loadingDeliveries.set(true)
+  deliveriesError.set('')
+  try {
+    const data = await dashboardApi<{ deliveries?: WebhookDeliveryRecord[] }>(
+      `/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}/deliveries?limit=100`,
+    )
+    deliveries.set(Array.isArray(data?.deliveries) ? data.deliveries : [])
+  }
+  catch (err) {
+    deliveriesError.set(err instanceof Error ? err.message : 'Unable to load deliveries.')
+  }
+  finally {
+    loadingDeliveries.set(false)
+  }
+}
+
+async function redeliver(delivery: WebhookDeliveryRecord): Promise<void> {
+  if (redeliveringId())
+    return
+  redeliveringId.set(delivery.id)
+  try {
+    await dashboardApi(`/api/dashboard/webhooks/deliveries/${encodeURIComponent(delivery.id)}/redeliver`, {
+      method: 'POST',
+    })
+    pushToast('success', 'Delivery queued for redelivery', { detail: delivery.event })
+    const endpoint = deliveriesEndpoint()
+    if (endpoint)
+      await loadDeliveries(endpoint)
+  }
+  catch (err) {
+    pushToast('error', 'Could not redeliver webhook', {
+      detail: err instanceof Error ? err.message : String(err),
+    })
+  }
+  finally {
+    redeliveringId.set('')
+  }
+}
+
+function handleRowAction(payload: { action: string, row: WebhookEndpointRecord }): void {
+  if (payload.action === 'view')
+    void loadDeliveries(payload.row)
+  else if (payload.action === 'test')
+    void sendTest(payload.row)
+  else if (payload.action === 'edit')
+    openEdit(payload.row)
+  else if (payload.action === 'rotate')
+    pendingRotate.set(payload.row)
+  else if (payload.action === 'toggle')
+    void toggleStatus(payload.row)
+  else if (payload.action === 'delete')
+    pendingDelete.set(payload.row)
+}
+
+onMount(() => {
+  void loadCatalogue()
+  void loadEndpoints()
+})
+</script>
+
+<div class="flex flex-col gap-6">
+  <PageHeader title="Outbound Webhooks" description="Register signed webhook endpoints, rotate secrets, send test events, and redeliver failed attempts.">
+    <div class="flex flex-wrap gap-2">
+      <Button variant="secondary" :loading="loading()" @click="loadEndpoints()">
+        <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
+        Refresh
+      </Button>
+      <Button @click="openCreate()">
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
+        Add endpoint
+      </Button>
+    </div>
+  </PageHeader>
+
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadEndpoints()" />
+
+  <div class="flex flex-wrap gap-3 items-center justify-between">
+    <p class="text-neutral-500 text-sm dark:text-neutral-400">
+      {{ endpoints().length }} configured endpoint{{ endpoints().length === 1 ? '' : 's' }}
+    </p>
+    <div class="w-44">
+      <Select v-model:value="statusFilter" ariaLabel="Filter endpoints by status" placeholder="" :options="STATUS_FILTER_OPTIONS" @change="loadEndpoints()" />
+    </div>
+  </div>
+
+  <Table
+    :columns="COLUMNS"
+    :data="tableRows()"
+    :loading="loading()"
+    row-key="id"
+    :row-actions="ROW_ACTIONS"
+    action-label-key="url"
+    busy-key="id"
+    :busy-value="busyId()"
+    searchable
+    search-placeholder="Search endpoints..."
+    paginated
+    :page-size="25"
+    empty-title="No webhook endpoints"
+    empty-description="Add an HTTPS endpoint to start receiving signed outbound webhook events."
+    @row-action="handleRowAction"
+  />
+
+  <Modal
+    :isOpen="editorOpen()"
+    :title="editingEndpoint() ? 'Edit webhook endpoint' : 'Add webhook endpoint'"
+    description="Webhooks are signed with HMAC-SHA256. Private and non-HTTPS URLs are rejected outside local development."
+    :closable="!saving()"
+    @close="closeEditor"
+  >
+    <form id="webhook-endpoint-form" class="flex flex-col gap-4" @submit.prevent="saveEndpoint">
+      <div :if="!editingEndpoint()" class="grid gap-3 grid-cols-1 sm:grid-cols-2">
+        <Input v-model:value="formOwnerType" name="owner_type" label="Owner type" placeholder="app" :required="true" />
+        <Input v-model:value="formOwnerId" name="owner_id" label="Owner ID" placeholder="default" :required="true" />
+      </div>
+      <Input v-model:value="formUrl" type="url" name="url" label="Endpoint URL" placeholder="https://example.com/webhooks/stacks" :required="true" :spellcheck="false" />
+      <Input
+        v-model:value="formEventsText"
+        name="events"
+        label="Subscribed events"
+        placeholder="order.created, invoice.paid (leave empty for all)"
+        :hint="availableEvents().length > 0 ? 'Catalogue: ' + availableEvents().join(', ') : 'Comma-separated event names, or leave blank to subscribe to all events.'"
+      />
+      <div :if="editingEndpoint()">
+        <Select
+          v-model:value="formStatus"
+          name="status"
+          label="Status"
+          placeholder=""
+          :options="[{ value: 'active', label: 'Active' }, { value: 'disabled', label: 'Disabled' }]"
+        />
+      </div>
+      <div :if="formError()" role="alert" class="p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
+        {{ formError() }}
+      </div>
+    </form>
+    <template #footer>
+      <div class="flex gap-2 justify-end w-full">
+        <Button variant="secondary" :disabled="saving()" @click="closeEditor">Cancel</Button>
+        <Button type="submit" form="webhook-endpoint-form" :loading="saving()">
+          {{ editingEndpoint() ? 'Save changes' : 'Create endpoint' }}
+        </Button>
+      </div>
+    </template>
+  </Modal>
+
+  <Modal
+    :isOpen="Boolean(revealedSecret())"
+    :title="revealedSecret()?.heading || 'Signing secret'"
+    size="md"
+    @close="revealedSecret.set(null)"
+  >
+    <div :if="revealedSecret()" class="flex flex-col gap-4">
+      <p class="text-neutral-600 text-sm dark:text-neutral-300">{{ revealedSecret()?.note }}</p>
+      <div class="flex gap-2 items-center p-3 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700">
+        <span class="flex-1">{{ revealedSecret()?.secret }}</span>
+        <CopyButton :value="revealedSecret()?.secret || ''" label="Copy" ariaLabel="Copy signing secret" />
+      </div>
+    </div>
+    <template #footer>
+      <div class="flex justify-end w-full">
+        <Button @click="revealedSecret.set(null)">Done</Button>
+      </div>
+    </template>
+  </Modal>
+
+  <Drawer
+    :isOpen="Boolean(deliveriesEndpoint())"
+    title="Webhook deliveries"
+    :description="deliveriesEndpoint()?.url || ''"
+    size="lg"
+    @close="deliveriesEndpoint.set(null)"
+  >
+    <div class="flex flex-col gap-4 p-5">
+      <div class="flex flex-wrap gap-2 items-center justify-between">
+        <span class="text-neutral-500 text-xs dark:text-neutral-400">Showing up to 100 most recent attempts</span>
+        <div class="flex gap-2">
+          <Button :if="deliveriesEndpoint()" variant="secondary" size="sm" :loading="loadingDeliveries()" @click="deliveriesEndpoint() && loadDeliveries(deliveriesEndpoint()!)">Refresh</Button>
+          <Button :if="deliveriesEndpoint()" size="sm" @click="deliveriesEndpoint() && sendTest(deliveriesEndpoint()!)">Send test event</Button>
+        </div>
+      </div>
+
+      <ErrorBanner :message="deliveriesError()" :loading="loadingDeliveries()" @retry="deliveriesEndpoint() && loadDeliveries(deliveriesEndpoint()!)" />
+
+      <div :if="loadingDeliveries() && deliveries().length === 0">
+        <SkeletonList label="Loading deliveries" :rows="4" :framed="false" />
+      </div>
+
+      <p :if="!loadingDeliveries() && !deliveriesError() && deliveries().length === 0" class="py-10 text-center text-neutral-500 text-sm dark:text-neutral-400">
+        No deliveries have been recorded for this endpoint yet.
+      </p>
+
+      <div :for="delivery in deliveries()" :key="delivery.id" class="flex flex-col gap-2 p-4 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-800">
+        <div class="flex flex-wrap gap-2 items-center justify-between">
+          <div class="flex flex-wrap gap-2 items-center">
+            <Badge :variant="deliveryStatusVariant(delivery.status)">{{ delivery.status }}</Badge>
+            <span class="font-mono font-medium text-neutral-900 text-xs dark:text-white">{{ delivery.event }}</span>
+            <span :if="delivery.status_code" class="font-mono text-neutral-500 text-xs dark:text-neutral-400">HTTP {{ delivery.status_code }}</span>
+            <span :if="delivery.duration_ms !== null" class="font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ delivery.duration_ms }} ms</span>
+          </div>
+          <Button
+            variant="secondary"
+            size="xs"
+            :loading="redeliveringId() === delivery.id"
+            :disabled="redeliveringId() !== ''"
+            @click="redeliver(delivery)"
+          >
+            Redeliver
+          </Button>
+        </div>
+        <p class="text-neutral-500 text-xs dark:text-neutral-400">
+          Attempt #{{ delivery.attempt }} · {{ formatEpoch(delivery.completed_at || delivery.created_at) }}
+        </p>
+        <p :if="delivery.response_excerpt" class="font-mono text-neutral-700 text-xs break-words dark:text-neutral-300">
+          {{ delivery.response_excerpt }}
+        </p>
+        <details class="text-xs">
+          <summary class="text-blue-600 dark:text-blue-400 cursor-pointer">Payload</summary>
+          <pre class="overflow-x-auto mt-2 p-3 max-h-48 font-mono text-neutral-100 text-xs bg-neutral-950 rounded-lg">{{ delivery.payload }}</pre>
+        </details>
+      </div>
+    </div>
+  </Drawer>
+
+  <ConfirmDialog
+    :isOpen="Boolean(pendingRotate())"
+    variant="warning"
+    title="Rotate signing secret?"
+    :description="'Issue a new signing secret for ' + (pendingRotate()?.url || 'this endpoint') + '. The previous secret stays valid during the overlap window.'"
+    confirmLabel="Rotate secret"
+    :busy="rotating()"
+    @close="pendingRotate.set(null)"
+    @confirm="confirmRotate"
+  />
+
+  <ConfirmDialog
+    :isOpen="Boolean(pendingDelete())"
+    variant="danger"
+    title="Delete webhook endpoint?"
+    :description="'Permanently remove ' + (pendingDelete()?.url || 'this endpoint') + ' and its delivery history. This action cannot be undone.'"
+    confirmLabel="Delete endpoint"
+    :busy="deleting()"
+    @close="pendingDelete.set(null)"
+    @confirm="confirmDelete"
+  />
+</div>

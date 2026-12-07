@@ -638,6 +638,7 @@ export function buildNavSections(
     },
     { to: '/errors', icon: 'log', text: 'Errors' },
     { to: '/notifications/dashboard', icon: 'bell', text: 'Notifications' },
+    { to: '/webhooks', icon: 'link', text: 'Webhooks', roles: ['admin', 'dev'] },
     {
       to: '/inbox',
       icon: 'mail',
@@ -884,6 +885,7 @@ export function buildNavSections(
       { to: '/serverless', icon: 'zap', text: 'Serverless' },
       { to: '/dns', icon: 'globe-search', text: 'DNS' },
       { to: '/management/permissions', icon: 'lock', text: 'Permissions' },
+      { to: '/security/quarantine', icon: 'lock', text: 'Quarantine', roles: ['admin'] },
       { to: '/mailboxes', icon: 'mailbox', text: 'Mailboxes' },
       { to: '/logs', icon: 'log', text: 'Logs' },
       { to: '/health', icon: 'activity', text: 'Health' },
