@@ -104,7 +104,7 @@ package coverage and stale references.
 | Caching (memory/Redis, cache-aside) | `stacks-cache` |
 | File storage / uploads (local/S3) | `stacks-storage` |
 | Malware scanning: uploads, quarantine, zavd/clamd drivers (`config/malware.ts`) | `stacks-malware` |
-| SOC 2 / HIPAA readiness: `buddy compliance:check`, evidence bundles (`buddy compliance:evidence`), the Secureframe sync (`buddy compliance:sync secureframe`), the compliance profile (`config/compliance.ts`) | `stacks-compliance` |
+| SOC 2 / HIPAA readiness: `buddy compliance:check`, evidence bundles (`buddy compliance:evidence`), the compliance profile (`config/compliance.ts`) | `stacks-compliance` |
 | Realtime / WebSockets / channels | `stacks-realtime` |
 | Full-text search (Meilisearch/Algolia, `useSearch` trait) | `stacks-search-engine` |
 | Validation, error handling (Result type, error pages) | `stacks-validation`, `stacks-error-handling` |

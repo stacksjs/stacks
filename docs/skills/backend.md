@@ -18,7 +18,7 @@ background work, events, caching and storage.
 | [API](/skills/backend/api) | Everything about the API surface: defining endpoints, handling requests and responses, API middleware, the outbound HTTP client, API resources, and OpenAPI generation. |
 | [Auth](/skills/backend/auth) | Authentication and authorization end to end: passkeys, TOTP and 2FA, RBAC, gates in `app/Gates.ts`, policies, sessions, tokens, email verification, password resets and rate limiting. |
 | [Cache](/skills/backend/cache) | Memory and Redis caching behind one interface, the cache-aside `getOrSet` pattern, TTL management and cache statistics. |
-| [Compliance](/skills/backend/compliance) | SOC 2 and HIPAA readiness: `buddy compliance:check`, what each check reads and the criteria it supports, the `buddy compliance:evidence` bundle, syncing accounts and evidence to Secureframe, the compliance profile, and how to add a check. |
+| [Compliance](/skills/backend/compliance) | SOC 2 and HIPAA readiness: `buddy compliance:check`, what each check reads and the criteria it supports, the `buddy compliance:evidence` bundle, the compliance profile, and how to add a check. |
 | [Cron](/skills/backend/cron) | Cron expression parsing and OS-level job registration. The layer under [Scheduler](/skills/backend/scheduler), and rarely what you want directly. |
 | [Error handling](/skills/backend/error-handling) | The `Result` type, the central error handler, and how errors render: stack traces in development, friendly pages in production. |
 | [Events](/skills/backend/events) | Dispatching and listening: the event emitter, model events that fire on their own when a model sets `observe: true`, wildcard listeners, and the `app/Events.ts` registry. |

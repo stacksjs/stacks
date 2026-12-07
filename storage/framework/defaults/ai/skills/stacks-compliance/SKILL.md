@@ -1,6 +1,6 @@
 ---
 name: stacks-compliance
-description: Use for SOC 2/HIPAA readiness - buddy compliance:check, the compliance:evidence bundle, compliance:sync to Secureframe, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance.
+description: Use for SOC 2/HIPAA readiness - buddy compliance:check, the compliance:evidence bundle, the criteria each maps to, the config/compliance.ts profile, and adding a check. Covers @stacksjs/compliance.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -65,44 +65,6 @@ collectedBy, app }, status, reason?, data }`.
 To add a file, add an `EvidenceItem` naming its checks, a collector in
 `collectEvidence`, its row in `docs/compliance/evidence.md`, and the changed
 setting it must reflect in `core/buddy/tests/compliance-evidence.test.ts`.
-
-## Syncing to Secureframe
-
-```bash
-buddy compliance:sync secureframe --dry-run   # what it would send; no request
-buddy compliance:sync secureframe             # accounts, removed accounts, mapped files
-buddy compliance:sync secureframe --json      # the SyncReport
-```
-
-- Configured by `config/compliance.ts`'s `secureframe` (`SecureframeConfig`
-  in `@stacksjs/types`, key and secret from `SECUREFRAME_API_KEY` and
-  `SECUREFRAME_API_SECRET`) and resolved by `secureframeSettings()` in
-  `src/secureframe.ts`. It throws on a key without a secret, a region other
-  than `us` or `uk`, a non-HTTPS `apiUrl` off loopback, or a `tests` key that
-  is not an evidence id; the command exits `9` on those.
-- A dry run until `connectionId` or `tests` maps something, or with
-  `--dry-run`. A dry run makes no request and collects no bundle.
-- The run is `syncSecureframe` in `core/buddy/src/compliance-sync.ts`, one
-  step per thing sent: `accounts` (`secureframeAccounts` over `accessReview()`
-  and `auth.adminRole`, published to the custom connection), `removed accounts` (with
-  `vendorName`: the vendor's active `/user_accounts` the app no longer has,
-  deactivated with a partial publish; refused when the app has none), and one
-  per mapped file (a fresh bundle from `collectEvidence` with `collectedBy:
-  'buddy compliance:sync secureframe'`, kept where `compliance:evidence` keeps
-  one, each file staged, PUT to storage and attached to the test found by key
-  or id). A failed step exits `1` and the others still run.
-- `secureframeClient()` sends `Authorization: <key> <secret>`, waits out a
-  `429` with `retryDelay`, and pages listings 100 at a time up to
-  Secureframe's 10,000-record cap. It is tested against
-  `core/compliance/tests/fixtures/secureframe-fake.ts`, a stand-in built from
-  Secureframe's OpenAPI reference, not a live account: never say otherwise.
-- The scheduler runs it daily at 05:30 where the app is deployed and the key
-  and secret are set, unless `schedule: false` (`secureframeSyncDaily` in
-  `core/scheduler/src/maintenance.ts`).
-
-To send a new account field or file, change `secureframeAccounts` or the
-evidence items, the fake, `core/compliance/tests/secureframe.test.ts`,
-`core/buddy/tests/compliance-sync.test.ts` and `docs/compliance/secureframe.md`.
 
 ## The library
 
@@ -180,6 +142,6 @@ A setting a profile changes goes through `complianceDefault()` from
 The command reads the app. It cannot see the AWS account, GitHub settings,
 policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant. `docs/compliance/`
-covers the profile, evidence bundles, the Secureframe sync, access reviews, audit logging (the hash-chained audit
+covers the profile, evidence bundles, access reviews, audit logging (the hash-chained audit
 tables and `buddy audit-log:*`), backups (encrypted dumps, the offsite copy,
 the restore test and its receipts) and the secure development settings.
