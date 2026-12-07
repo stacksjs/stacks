@@ -83,6 +83,25 @@ const RESTORE_TEST_TIME = '05:00'
 const BACKUP_COMMAND = /\bdb:backup(?![\w:-])/
 const RESTORE_TEST_COMMAND = /\bdb:restore-test(?![\w:-])/
 
+/**
+ * The Secureframe sync, daily once its key and secret are set
+ * (stacksjs/stacks#3627), run as the buddy command so a scheduled sync is
+ * exactly `buddy compliance:sync secureframe` by hand, dry run included.
+ */
+export const SECUREFRAME_SYNC_TASK = 'compliance:sync secureframe'
+
+/** After the night's backup and restore test, so the bundle it sends names them. */
+const SECUREFRAME_SYNC_TIME = '05:30'
+
+const SECUREFRAME_SYNC_COMMAND = /\bcompliance:sync\s+secureframe\b/
+
+interface MaintenanceSecureframeConfig {
+  /** Sync every day. */
+  daily: boolean
+  /** The buddy executable to run, such as `<app>/buddy`. */
+  buddy: string
+}
+
 interface MaintenanceBackupConfig {
   /** Take a backup every day. */
   daily: boolean
@@ -100,6 +119,18 @@ interface MaintenanceBackupConfig {
 export function isDeployedEnvironment(appEnv: string | undefined): boolean {
   const env = (appEnv ?? '').trim().toLowerCase() || 'local'
   return !['local', 'dev', 'development', 'test', 'testing'].includes(env)
+}
+
+/**
+ * Does the Secureframe sync run daily here? Only where the app is deployed,
+ * so a developer's scheduler never pushes its accounts to Secureframe, and
+ * only once the key and secret are set, unless `schedule: false`. The rest
+ * of the config is the command's to check: it says what is wrong when it
+ * runs, where a throw here would stop every other task.
+ */
+export function secureframeSyncDaily(appEnv: string | undefined, secureframe: { apiKey?: unknown, apiSecret?: unknown, schedule?: unknown } | undefined): boolean {
+  const filled = (value: unknown): boolean => typeof value === 'string' && value.trim() !== ''
+  return isDeployedEnvironment(appEnv) && filled(secureframe?.apiKey) && filled(secureframe?.apiSecret) && secureframe?.schedule !== false
 }
 
 /** A path as one word of a shell command. */
@@ -134,6 +165,7 @@ export function frameworkMaintenancePlan(input: {
   webhooks?: MaintenanceWebhookConfig
   audit?: MaintenanceAuditConfig
   backups?: MaintenanceBackupConfig
+  secureframe?: MaintenanceSecureframeConfig
   isScheduled: (name: string) => boolean
   /** Every task name scheduled so far, to find a command the app runs itself. */
   scheduledNames?: string[]
@@ -153,6 +185,8 @@ export function frameworkMaintenancePlan(input: {
     tasks.push(BACKUP_TASK)
   if (input.backups?.restoreTest && !runsItself(RESTORE_TEST_COMMAND))
     tasks.push(RESTORE_TEST_TASK)
+  if (input.secureframe?.daily && !runsItself(SECUREFRAME_SYNC_COMMAND))
+    tasks.push(SECUREFRAME_SYNC_TASK)
 
   const warnings: string[] = []
   if (auth.tokenRotation !== undefined) {
@@ -166,12 +200,13 @@ export function frameworkMaintenancePlan(input: {
  * `runScheduler()` after the app has registered its own tasks, so an app that
  * schedules `auth/prune` itself keeps its own timing.
  */
-export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthConfig, webhooks?: MaintenanceWebhookConfig, audit?: MaintenanceAuditConfig, backups?: MaintenanceBackupConfig }): void {
+export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthConfig, webhooks?: MaintenanceWebhookConfig, audit?: MaintenanceAuditConfig, backups?: MaintenanceBackupConfig, secureframe?: MaintenanceSecureframeConfig }): void {
   const plan = frameworkMaintenancePlan({
     auth: config.auth,
     webhooks: config.webhooks,
     audit: config.audit,
     backups: config.backups,
+    secureframe: config.secureframe,
     isScheduled: name => Schedule.isScheduled(name),
     scheduledNames: Schedule.listJobs().map(job => job.name),
   })
@@ -189,4 +224,6 @@ export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthCon
     Schedule.command(`${shellWord(config.backups.buddy)} db:backup`).dailyAt(BACKUP_TIME)
   if (config.backups && plan.tasks.includes(RESTORE_TEST_TASK))
     Schedule.command(`${shellWord(config.backups.buddy)} db:restore-test`).monthly().at(RESTORE_TEST_TIME)
+  if (config.secureframe && plan.tasks.includes(SECUREFRAME_SYNC_TASK))
+    Schedule.command(`${shellWord(config.secureframe.buddy)} ${SECUREFRAME_SYNC_TASK}`).dailyAt(SECUREFRAME_SYNC_TIME)
 }

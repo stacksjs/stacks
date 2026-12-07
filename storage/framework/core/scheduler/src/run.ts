@@ -9,7 +9,7 @@ import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import { schedule } from '@stacksjs/scheduler'
 import { globSync } from '@stacksjs/storage'
-import { isDeployedEnvironment, scheduleFrameworkMaintenance } from './maintenance'
+import { isDeployedEnvironment, scheduleFrameworkMaintenance, secureframeSyncDaily } from './maintenance'
 import { emitScheduleHeartbeat } from './observability'
 
 export interface RunSchedulerOptions {
@@ -107,6 +107,10 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
         daily: complianceDefault('scheduledBackups', flag(backups?.schedule), false, profile),
         restoreTest: complianceDefault('restoreTests', flag(backups?.restoreTest), false, profile),
         // The same buddy the scheduler runs its background tasks with.
+        buddy: join(process.cwd(), 'buddy'),
+      },
+      secureframe: {
+        daily: secureframeSyncDaily(process.env.APP_ENV, (config.compliance as { secureframe?: Record<string, unknown> } | undefined)?.secureframe),
         buddy: join(process.cwd(), 'buddy'),
       },
     })
