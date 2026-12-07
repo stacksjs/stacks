@@ -1,5 +1,6 @@
 import type { QueryBuilderDialect } from '@stacksjs/database/runtime'
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { escapeCsvCell } from '../dashboard-csv'
 import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import type { CommerceProductRecord, CommerceProductSummary, ProductOption } from './commerce-product-records'
@@ -254,7 +255,7 @@ const CSV_HEADER = ['Product ID', 'Name', 'Description', 'Price', 'Currency', 'A
 
 /** The CSV "Export filtered" downloads: the page's columns, for every matching product. */
 export function productsCsv(records: CommerceProductRecord[], currency: string, minor: (amount: number, currency: string) => string): string {
-  const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`
+  const escape = (value: string): string => escapeCsvCell(value, { alwaysQuote: true })
   const lines = records.map(record => [
     record.id,
     record.name,

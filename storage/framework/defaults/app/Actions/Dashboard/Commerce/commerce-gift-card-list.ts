@@ -1,5 +1,6 @@
 import type { QueryBuilderDialect } from '@stacksjs/database/runtime'
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { escapeCsvCell } from '../dashboard-csv'
 import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import { commerceCurrency, commerceIdentifier, commerceValue, referencedIds } from './commerce-record'
@@ -240,7 +241,7 @@ const CSV_HEADER = ['Code', 'Recipient', 'Email', 'Status', 'Availability', 'Del
 
 /** The CSV "Export filtered" downloads: the page's columns, for every matching card. */
 export function giftCardsCsv(records: GiftCardRecord[], minor: (amount: number, currency: string) => string): string {
-  const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`
+  const escape = (value: string): string => escapeCsvCell(value, { alwaysQuote: true })
   const lines = records.map(record => [
     record.code,
     record.recipientName,

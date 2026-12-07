@@ -1,5 +1,6 @@
 import type { QueryBuilderDialect } from '@stacksjs/database/runtime'
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { escapeCsvCell } from '../dashboard-csv'
 import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import type { CommerceCustomerRecord, CommerceCustomerStatus, CommerceCustomerSummary } from './commerce-customer-records'
@@ -171,7 +172,7 @@ const BOM = String.fromCharCode(0xFEFF)
 
 /** The CSV "Export filtered" downloads: the page's columns, for every matching customer. */
 export function customersCsv(records: CommerceCustomerRecord[], currency: string, minor: (amount: number, currency: string) => string): string {
-  const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`
+  const escape = (value: string): string => escapeCsvCell(value, { alwaysQuote: true })
   const header = ['Name', 'Email', 'Phone', 'Status', `Total spent (${currency})`, 'Last order', 'Avatar URL']
   const lines = records.map(record => [
     record.name,

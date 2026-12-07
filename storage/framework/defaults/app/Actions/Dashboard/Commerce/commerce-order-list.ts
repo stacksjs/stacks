@@ -1,5 +1,6 @@
 import type { QueryBuilderDialect } from '@stacksjs/database/runtime'
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { escapeCsvCell } from '../dashboard-csv'
 import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import type { CommerceOrderRecord, CommerceOrderSummary } from './commerce-order-records'
@@ -257,7 +258,7 @@ const CSV_HEADER = ['Order ID', 'Customer', 'Customer email', 'Status', 'Order t
  * byte-order mark tells spreadsheet apps it is UTF-8.
  */
 export function ordersCsv(records: CommerceOrderRecord[], minor: (amount: number, currency: string) => string): string {
-  const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`
+  const escape = (value: string): string => escapeCsvCell(value, { alwaysQuote: true })
   const lines = records.map(record => [
     record.id,
     record.customerName,

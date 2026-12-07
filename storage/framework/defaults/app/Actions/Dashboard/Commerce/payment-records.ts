@@ -1,3 +1,4 @@
+import { escapeCsvCell } from '../dashboard-csv'
 import {
   commerceCurrency,
   commerceEnum,
@@ -190,8 +191,7 @@ export function summarizePayments(records: PaymentRecord[]): PaymentSummary {
 }
 
 function csvCell(value: unknown): string {
-  const textValue = String(value ?? '')
-  return /[",\n]/.test(textValue) ? `"${textValue.replaceAll('"', '""')}"` : textValue
+  return escapeCsvCell(value)
 }
 
 export function paymentsToCsv(records: PaymentRecord[]): string {

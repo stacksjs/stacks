@@ -4,6 +4,7 @@ import { response as routerResponse } from '@stacksjs/router'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
+import { escapeCsvCell } from '../dashboard-csv'
 import { dashboardOperationalError } from '../dashboard-response'
 import { applyModelFilters, type ModelFilterValue, modelFilters, parseFilters, withStoredChoices } from './model-filters'
 import { isUnmigratedTable } from './model-migration'
@@ -14,7 +15,6 @@ export type ModelExportFormat = 'csv' | 'ndjson'
 
 const DEFAULT_EXPORT_LIMIT = 1000
 const MAX_EXPORT_LIMIT = 10_000
-const FORMULA_PREFIX = /^[\t\r ]*[=+\-@\t\r]/
 
 function pascalToSnake(str: string): string {
   return str.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase()
@@ -37,42 +37,7 @@ function queryValue(request: RequestInstance, key: string, fallback = ''): strin
   return value == null ? fallback : String(value)
 }
 
-/**
- * Neutralize spreadsheet formula-injection payloads (OWASP CSV Injection) and
- * apply RFC 4180 CSV quoting.
- */
-export function escapeCsvCell(value: unknown): string {
-  if (value === null || value === undefined)
-    return ''
-
-  let raw: string
-  if (value instanceof Date) {
-    raw = value.toISOString()
-  }
-  else if (typeof value === 'object') {
-    try {
-      raw = JSON.stringify(value)
-    }
-    catch {
-      raw = String(value)
-    }
-  }
-  else {
-    raw = String(value)
-  }
-
-  // Neutralize values that spreadsheet engines evaluate as formulas (`=`, `+`, `-`, `@`, tab, CR).
-  // Allow plain negative finite numbers (e.g. `-42`, `-12.50`) so numeric columns stay intact.
-  const isPlainNegativeNumber = /^-\d+(?:\.\d+)?$/.test(raw.trim())
-  const safe = !isPlainNegativeNumber && FORMULA_PREFIX.test(raw)
-    ? `'${raw}`
-    : raw
-
-  if (/[",\r\n]/.test(safe))
-    return `"${safe.replaceAll('"', '""')}"`
-
-  return safe
-}
+export { escapeCsvCell }
 
 /**
  * Serialize table rows into RFC 4180 CSV (`\r\n` line endings) with formula

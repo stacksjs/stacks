@@ -1,5 +1,6 @@
 import type { QueryBuilderDialect } from '@stacksjs/database/runtime'
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { escapeCsvCell } from '../dashboard-csv'
 import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import { commerceIdentifier, commerceRequiredString, commerceValue, referencedIds } from './commerce-record'
@@ -230,7 +231,7 @@ const BOM = String.fromCharCode(0xFEFF)
  * it as US dollars whatever the store used.
  */
 export function couponsCsv(records: CouponRecord[], currency: string, minor: (amount: number, currency: string) => string): string {
-  const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`
+  const escape = (value: string): string => escapeCsvCell(value, { alwaysQuote: true })
   const header = ['Code', 'Description', 'Status', 'Availability', 'Discount type', 'Discount value', 'Usage count', 'Usage limit', 'Start date', 'End date']
   const lines = records.map(record => [
     record.code,

@@ -126,9 +126,10 @@ async function exercise(runner: CommerceSqlRunner, dialect: Dialect) {
   const csv = customersCsv(exported.slice(0, 1), 'EUR', (amount, currency) => `${amount} ${currency}`)
   const top = ordered(inactive, 'spend', 'desc')[0]!
   expect(csv.charCodeAt(0)).toBe(0xFEFF)
+  const phoneCell = top.phone?.startsWith('+') ? `'${top.phone}` : (top.phone ?? '')
   expect(csv.slice(1).split('\n')).toEqual([
     '"Name","Email","Phone","Status","Total spent (EUR)","Last order","Avatar URL"',
-    `"${top.name}","${top.email}","${top.phone ?? ''}","Inactive","${top.spent} EUR","${exported[0]!.lastOrder}","https://example.test/${top.id}.jpg"`,
+    `"${top.name}","${top.email}","${phoneCell}","Inactive","${top.spent} EUR","${exported[0]!.lastOrder}","https://example.test/${top.id}.jpg"`,
   ])
 }
 
