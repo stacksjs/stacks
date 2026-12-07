@@ -1,4 +1,4 @@
-@import('../UI/Badge', '../UI/Button', '../UI/Card', '../UI/Select')
+@import('../UI/Badge', '../UI/Button', '../UI/Card', '../UI/Select', '../UI/CopyButton')
 <div class="flex flex-col gap-6 p-6">
 
   <PageHeader title="Error Tracking" description="Monitor and manage application errors. Similar errors are grouped together." />
@@ -13,8 +13,8 @@
     <StatsCard title="Last 24 Hours" trendLabel="vs previous period" icon="i-hugeicons-time-02" iconBg="warning">
       <template #value>{{ last24hLabel() }}</template>
       <template #trend>
-        <span :class="'inline-flex items-center font-medium text-[12px] ' + (trendValue() > 0 ? 'text-green-500 dark:text-green-400' : trendValue() < 0 ? 'text-red-500 dark:text-red-400' : 'text-neutral-500 dark:text-neutral-400')">
-          <span :if="trendValue() !== 0" :class="'mr-0.5 h-3.5 w-3.5 ' + (trendValue() > 0 ? 'i-hugeicons-arrow-up-02' : 'i-hugeicons-arrow-down-02')"></span>
+        <span :class="'inline-flex items-center font-medium text-[12px] ' + (trendValue() > 0 ? 'text-red-500 dark:text-red-400' : trendValue() < 0 ? 'text-green-500 dark:text-green-400' : 'text-neutral-500 dark:text-neutral-400')">
+          <span :if="trendValue() !== 0" aria-hidden="true" :class="'mr-0.5 h-3.5 w-3.5 ' + (trendValue() > 0 ? 'i-hugeicons-arrow-up-02' : 'i-hugeicons-arrow-down-02')"></span>
           {{ Math.abs(trendValue()) }}%
         </span>
       </template>
@@ -90,8 +90,11 @@
       </div>
 
       <div :show="hasStackTrace">
-        <h3 class="mb-2 font-medium text-neutral-500 text-sm dark:text-neutral-400">Stack Trace</h3>
-        <pre class="overflow-x-auto p-4 max-h-64 text-neutral-700 text-xs dark:text-neutral-300 bg-neutral-900 dark:bg-black rounded-lg">{{ selectedStackTrace() }}</pre>
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-medium text-neutral-500 text-sm dark:text-neutral-400">Stack Trace</h3>
+          <CopyButton :value="selectedStackTrace()" label="Copy" ariaLabel="Copy stack trace" />
+        </div>
+        <pre class="overflow-x-auto p-4 max-h-64 font-mono text-neutral-100 text-xs bg-neutral-900 dark:bg-black rounded-lg">{{ selectedStackTrace() }}</pre>
       </div>
 
       <div class="flex gap-2 items-center">
@@ -148,8 +151,8 @@
 
     <template #footer>
       <div class="flex gap-3 items-center justify-end w-full">
-        <Button variant="ghost" @click="closeDeleteModal()">Cancel</Button>
-        <Button variant="danger" @click="confirmDelete()">Delete All</Button>
+        <Button variant="ghost" :disabled="deleting()" @click="closeDeleteModal()">Cancel</Button>
+        <Button variant="danger" :loading="deleting()" :disabled="deleting()" @click="confirmDelete()">Delete All</Button>
       </div>
     </template>
   </Modal>
@@ -218,6 +221,7 @@ const selectedError = state<ErrorGroup | null>(null)
 const isDetailModalOpen = state(false)
 const showDeleteModal = state(false)
 const errorToDelete = state<ErrorGroup | null>(null)
+const deleting = state(false)
 
 const statusOptions = [
   { value: '', label: 'All Statuses' },
@@ -367,21 +371,30 @@ function openDeleteModal(value: ErrorGroup | CustomEvent<ErrorGroup>): void {
 }
 
 function closeDeleteModal(): void {
+  if (deleting())
+    return
   showDeleteModal.set(false)
   errorToDelete.set(null)
 }
 
 async function confirmDelete(): Promise<void> {
   const target = errorToDelete()
-  if (!target)
+  if (!target || deleting())
     return
-  if (!await deleteErrorGroup(target.type, target.message)) {
-    pushToast('error', 'Could not delete this error')
-    return
+  deleting.set(true)
+  try {
+    if (!await deleteErrorGroup(target.type, target.message)) {
+      pushToast('error', 'Could not delete this error')
+      return
+    }
+    // Reread the groups too: the table does not see a status changed in place.
+    await Promise.all([loadGroups(), fetchErrorStats()])
+    showDeleteModal.set(false)
+    errorToDelete.set(null)
   }
-  // Reread the groups too: the table does not see a status changed in place.
-  await Promise.all([loadGroups(), fetchErrorStats()])
-  closeDeleteModal()
+  finally {
+    deleting.set(false)
+  }
 }
 
 function getStatusVariant(status: string): BadgeVariant {

@@ -131,6 +131,7 @@ const COLUMNS_BY_MODE = {
     NAME_COLUMN,
     {
       key: 'methodTone',
+      sortKey: 'methodLabel',
       label: 'Method',
       type: 'badge' as const,
       sortable: true,

@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Tabs')
+@import('../UI/Button', '../UI/Tabs', '../UI/ErrorBanner')
 <script client>
   // RBAC management surface (stacksjs/stacks#1845).
   //
@@ -323,10 +323,9 @@
     return d.toLocaleDateString()
   }
 
-  // Top-level load runs on every page entry (hard reload + SPA swap).
-  // The store dedupes its own loading flag so back-to-back calls don't
-  // double-fire.
-  rbac.load()
+  onMount(() => {
+    void rbac.load()
+  })
 </script>
 
 <template>
@@ -341,14 +340,20 @@
   </div>
 
   <div :if="canManage">
-    <header class="mb-6">
-      <h1 class="font-bold text-2xl text-zinc-900 dark:text-zinc-100">Permissions Management</h1>
-      <p class="mt-1 text-sm text-zinc-500">Manage roles, permissions, and user assignments. Backed by the live <code class="text-xs">user_roles</code> / <code class="text-xs">role_permissions</code> pivots.</p>
+    <header class="flex flex-wrap gap-4 items-start justify-between mb-6">
+      <div>
+        <h1 class="font-bold text-2xl text-zinc-900 dark:text-zinc-100">Permissions Management</h1>
+        <p class="mt-1 text-sm text-zinc-500">Manage roles, permissions, and user assignments. Backed by the live <code class="text-xs">user_roles</code> / <code class="text-xs">role_permissions</code> pivots.</p>
+      </div>
+      <Button variant="secondary" size="sm" :loading="loading()" @click="rbac.load()">
+        <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
+        Refresh
+      </Button>
     </header>
 
     <!-- Error banner (initial load + transient mutation failures) -->
-    <div :if="error" class="mb-4 px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950 border border-red-300 rounded-md dark:border-red-800">
-      <span :text="error"></span>
+    <div :if="error" class="mb-4">
+      <ErrorBanner :message="error() || ''" :loading="loading()" @retry="rbac.load()" />
     </div>
 
     <!-- Loading state -->

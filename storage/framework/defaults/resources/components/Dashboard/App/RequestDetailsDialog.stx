@@ -1,3 +1,4 @@
+@import('../UI/CopyButton')
 <script client>
 interface RequestRow {
   id: number
@@ -29,7 +30,10 @@ function formatDate(value: string | undefined): string {
   size="lg"
   @close="emit('close')"
 >
-  <p class="mb-5 break-all font-mono text-neutral-500 text-sm dark:text-neutral-400">{{ request()?.method }} {{ request()?.path }}</p>
+  <div class="flex gap-2 items-start justify-between mb-5">
+    <p class="break-all font-mono text-neutral-500 text-sm dark:text-neutral-400">{{ request()?.method }} {{ request()?.path }}</p>
+    <CopyButton :value="(request()?.method || '') + ' ' + (request()?.path || '')" label="Copy" ariaLabel="Copy request path" />
+  </div>
   <dl class="grid gap-4 grid-cols-1 sm:grid-cols-2 text-sm">
     <div><dt class="text-neutral-500 dark:text-neutral-400">Status</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ request()?.status }}</dd></div>
     <div><dt class="text-neutral-500 dark:text-neutral-400">Duration</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ request()?.durationMs?.toFixed(1) || '0.0' }} ms</dd></div>

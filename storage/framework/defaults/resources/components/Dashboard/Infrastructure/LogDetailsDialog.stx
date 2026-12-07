@@ -1,3 +1,4 @@
+@import('../UI/CopyButton')
 <script client>
 import type { DashboardLogRecord } from '../../../../app/Actions/Dashboard/Infrastructure/log-dashboard'
 
@@ -24,7 +25,10 @@ function formatDate(value: string | undefined): string {
       <div><dt class="text-neutral-500 dark:text-neutral-400">Project</dt><dd class="mt-1 text-neutral-900 dark:text-white">{{ record()?.project || 'Not recorded' }}</dd></div>
       <div class="sm:col-span-2"><dt class="text-neutral-500 dark:text-neutral-400">File</dt><dd class="mt-1 break-all font-mono text-neutral-900 text-xs dark:text-white">{{ record()?.file || 'Not recorded' }}</dd></div>
       <div :if="record()?.stacktrace" class="sm:col-span-2">
-        <dt class="text-neutral-500 dark:text-neutral-400">Stack trace</dt>
+        <div class="flex items-center justify-between">
+          <dt class="text-neutral-500 dark:text-neutral-400">Stack trace</dt>
+          <CopyButton :value="record()?.stacktrace || ''" label="Copy" ariaLabel="Copy stack trace" />
+        </div>
         <dd><pre class="overflow-x-auto mt-2 p-4 font-mono text-neutral-800 text-xs whitespace-pre-wrap dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 rounded-lg dark:border-neutral-800">{{ record()?.stacktrace }}</pre></dd>
       </div>
     </dl>

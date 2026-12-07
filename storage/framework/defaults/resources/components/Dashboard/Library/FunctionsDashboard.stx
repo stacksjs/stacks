@@ -27,7 +27,7 @@ const COLUMNS = [
   { key: 'name', label: 'Function', sortable: true, class: 'font-medium text-gray-900 dark:text-white' },
   { key: 'path', label: 'Path', sortable: true, class: 'font-mono text-xs text-gray-500 dark:text-neutral-400' },
   // `bytes` so it sorts numerically; `sizeLabel` is what the cell shows.
-  { key: 'sizeLabel', label: 'Size', sortable: true, class: 'text-gray-500 dark:text-neutral-400' },
+  { key: 'sizeLabel', sortKey: 'bytes', label: 'Size', type: 'number' as const, sortable: true, class: 'text-gray-500 dark:text-neutral-400' },
   { key: 'updatedAt', label: 'Updated', type: 'datetime' as const, sortable: true, class: 'text-gray-500 dark:text-neutral-400' },
 ]
 

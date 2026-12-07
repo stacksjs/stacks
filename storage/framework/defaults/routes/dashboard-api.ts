@@ -303,10 +303,12 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
 
     guard(route.get('/categories', 'Actions/Dashboard/Content/CategoryIndexAction'))
     guard(route.post('/categories', 'Actions/Dashboard/Content/CategoryStoreAction'))
+    guard(route.patch('/categories/{id}', 'Actions/Dashboard/Content/CategoryUpdateAction'))
     guard(route.delete('/categories/{id}', 'Actions/Dashboard/Content/CategoryDestroyAction'))
 
     guard(route.get('/tags', 'Actions/Dashboard/Content/TagIndexAction'))
     guard(route.post('/tags', 'Actions/Dashboard/Content/TagStoreAction'))
+    guard(route.patch('/tags/{id}', 'Actions/Dashboard/Content/TagUpdateAction'))
     guard(route.delete('/tags/{id}', 'Actions/Dashboard/Content/TagDestroyAction'))
 
     guard(route.get('/pages', 'Actions/Dashboard/Content/PageIndexAction'))

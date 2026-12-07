@@ -39,7 +39,7 @@ const COLUMNS = [
   { key: 'path', label: 'Path', sortable: true, class: 'font-mono text-xs text-gray-500 dark:text-neutral-400' },
   // `sizeLabel` is what the cell shows; `bytes` stays on the row so a future
   // numeric sort has something to read.
-  { key: 'sizeLabel', label: 'Size', sortable: true, class: 'text-gray-500 dark:text-neutral-400' },
+  { key: 'sizeLabel', sortKey: 'bytes', label: 'Size', type: 'number' as const, sortable: true, class: 'text-gray-500 dark:text-neutral-400' },
   { key: 'updatedAt', label: 'Updated', type: 'datetime' as const, sortable: true, class: 'text-gray-500 dark:text-neutral-400' },
 ]
 

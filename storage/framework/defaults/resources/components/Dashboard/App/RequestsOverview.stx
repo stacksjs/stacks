@@ -95,6 +95,7 @@ function methodTone(method: string): string {
 const COLUMNS = [
   {
     key: 'methodTone',
+    sortKey: 'method',
     label: 'Method',
     type: 'badge' as const,
     sortable: true,
@@ -108,6 +109,7 @@ const COLUMNS = [
   { key: 'path', label: 'Path', sortable: true, class: 'max-w-md font-mono text-neutral-800 text-xs truncate dark:text-neutral-200' },
   {
     key: 'statusTone',
+    sortKey: 'status',
     label: 'Status',
     type: 'badge' as const,
     sortable: true,

@@ -1,4 +1,4 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/ErrorBanner')
 <script client>
 import type {
   NotificationDelivery,
@@ -25,6 +25,7 @@ const overview = state<NotificationDeliveryOverview>({
   recent: [],
 })
 const isLoading = state(true)
+const loadError = state('')
 const selectedDelivery = state<NotificationDelivery | null>(null)
 const showDetails = state(false)
 
@@ -62,10 +63,21 @@ function closeDelivery(): void {
 
 async function loadOverview(): Promise<void> {
   isLoading.set(true)
-  const result = await fetchNotificationDeliveryOverview()
-  if (result)
+  loadError.set('')
+  try {
+    const result = await fetchNotificationDeliveryOverview()
+    if (!result) {
+      loadError.set('Notification delivery overview could not be loaded.')
+      return
+    }
     overview.set(result)
-  isLoading.set(false)
+  }
+  catch (error) {
+    loadError.set(error instanceof Error ? error.message : 'Notification delivery overview could not be loaded.')
+  }
+  finally {
+    isLoading.set(false)
+  }
 }
 
 onMount(loadOverview)
@@ -85,6 +97,10 @@ onMount(loadOverview)
         View History
         <span class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
       </Button>
+    </div>
+
+    <div :if="loadError()" class="mt-4">
+      <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadOverview" />
     </div>
 
     <dl class="grid gap-3 grid-cols-2 lg:grid-cols-5 mt-6">

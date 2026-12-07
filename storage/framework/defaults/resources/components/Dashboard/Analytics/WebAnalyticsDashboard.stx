@@ -1,3 +1,4 @@
+@import('../UI/ErrorBanner')
 <template>
 <PageLayout>
       <AnalyticsPageHeader
@@ -10,12 +11,16 @@
         @refresh="loadAnalytics"
       />
 
+      <div :if="loadError()" class="mt-4">
+        <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadAnalytics" />
+      </div>
+
       <div class="my-6"><AnalyticsMetricCharts :analytics="analytics()" :loading="isLoading()" /></div>
 
       <div class="grid gap-8 grid-cols-1 lg:grid-cols-2">
         <div>
           <div class="mb-4"><h3 class="font-medium text-gray-900 text-lg dark:text-white">Pages</h3></div>
-          <div class="overflow-hidden border border-gray-200 rounded-lg dark:border-neutral-700">
+          <div class="overflow-x-auto border border-gray-200 rounded-lg dark:border-neutral-700">
             <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
               <thead class="bg-gray-50 dark:bg-neutral-700/50">
                 <tr>
@@ -27,15 +32,18 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :for="page in pagesData" class="relative hover:bg-gray-50 dark:hover:bg-neutral-700/50">
-                  <td class="px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
-                    <div class="absolute inset-0 bg-blue-100/50 dark:bg-blue-900/50" :style="'width: ' + page.percentage + '%'"></div>
+                <tr :if="!isLoading() && pagesData.length === 0">
+                  <td colspan="5" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No page views recorded for this period.</td>
+                </tr>
+                <tr :for="page in pagesData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                  <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
+                    <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-blue-100/50 dark:bg-blue-900/40 pointer-events-none" :style="'width: ' + page.percentage + '%'"></div>
                     <span class="relative z-10">{{ page.path }}</span>
                   </td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ page.entries }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ page.visitors }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ page.views }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ page.percentage }}%</span></td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ page.entries }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ page.visitors }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ page.views }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ page.percentage }}%</td>
                 </tr>
               </tbody>
             </table>
@@ -45,7 +53,7 @@
 
         <div>
           <div class="mb-4"><h3 class="font-medium text-gray-900 text-lg dark:text-white">Referrers</h3></div>
-          <div class="overflow-hidden border border-gray-200 rounded-lg dark:border-neutral-700">
+          <div class="overflow-x-auto border border-gray-200 rounded-lg dark:border-neutral-700">
             <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
               <thead class="bg-gray-50 dark:bg-neutral-700/50">
                 <tr>
@@ -56,19 +64,19 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :for="referrer in referrersData" class="relative hover:bg-gray-50 dark:hover:bg-neutral-700/50">
-                  <td class="px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
-                    <div class="absolute inset-0 bg-green-100/50 dark:bg-green-900/50" :style="'width: ' + referrer.percentage + '%'"></div>
+                <tr :for="referrer in referrersData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                  <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
+                    <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-green-100/50 dark:bg-green-900/40 pointer-events-none" :style="'width: ' + referrer.percentage + '%'"></div>
                     <span class="relative z-10">{{ referrer.name }}</span>
                   </td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ referrer.visitors }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ referrer.views }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ referrer.percentage }}%</span></td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ referrer.visitors }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ referrer.views }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ referrer.percentage }}%</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p :if="referrersData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Referrers require an analytics provider that records source headers.</p>
+          <p :if="!isLoading() && referrersData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Referrers require an analytics provider that records source headers.</p>
           <div class="flex justify-end mt-2"><StxLink to="/analytics/referrers" class="text-blue-600 text-sm dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">View all referrers</StxLink></div>
         </div>
       </div>
@@ -76,7 +84,7 @@
       <div class="grid gap-8 grid-cols-1 lg:grid-cols-3 mt-8">
         <div>
           <div class="mb-4"><h3 class="font-medium text-gray-900 text-lg dark:text-white">Device Types</h3></div>
-          <div class="overflow-hidden border border-gray-200 rounded-lg dark:border-neutral-700">
+          <div class="overflow-x-auto border border-gray-200 rounded-lg dark:border-neutral-700">
             <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
               <thead class="bg-gray-50 dark:bg-neutral-700/50">
                 <tr>
@@ -86,13 +94,16 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :for="device in deviceData" class="relative hover:bg-gray-50 dark:hover:bg-neutral-700/50">
-                  <td class="px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
-                    <div class="absolute inset-0 bg-purple-100/50 dark:bg-purple-900/50" :style="'width: ' + device.percentage + '%'"></div>
+                <tr :if="!isLoading() && deviceData.length === 0">
+                  <td colspan="3" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No device breakdown yet.</td>
+                </tr>
+                <tr :for="device in deviceData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                  <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
+                    <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-purple-100/50 dark:bg-purple-900/40 pointer-events-none" :style="'width: ' + device.percentage + '%'"></div>
                     <span class="relative z-10">{{ device.name }}</span>
                   </td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ device.visitors }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ device.percentage }}%</span></td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ device.visitors }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ device.percentage }}%</td>
                 </tr>
               </tbody>
             </table>
@@ -102,7 +113,7 @@
 
         <div>
           <div class="mb-4"><h3 class="font-medium text-gray-900 text-lg dark:text-white">Browsers</h3></div>
-          <div class="overflow-hidden border border-gray-200 rounded-lg dark:border-neutral-700">
+          <div class="overflow-x-auto border border-gray-200 rounded-lg dark:border-neutral-700">
             <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
               <thead class="bg-gray-50 dark:bg-neutral-700/50">
                 <tr>
@@ -112,13 +123,16 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :for="browser in browserData" class="relative hover:bg-gray-50 dark:hover:bg-neutral-700/50">
-                  <td class="px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
-                    <div class="absolute inset-0 bg-amber-100/50 dark:bg-amber-900/50" :style="'width: ' + browser.percentage + '%'"></div>
+                <tr :if="!isLoading() && browserData.length === 0">
+                  <td colspan="3" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No browser breakdown yet.</td>
+                </tr>
+                <tr :for="browser in browserData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                  <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
+                    <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-amber-100/50 dark:bg-amber-900/40 pointer-events-none" :style="'width: ' + browser.percentage + '%'"></div>
                     <span class="relative z-10">{{ browser.name }}</span>
                   </td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ browser.visitors }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ browser.percentage }}%</span></td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ browser.visitors }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ browser.percentage }}%</td>
                 </tr>
               </tbody>
             </table>
@@ -128,7 +142,7 @@
 
         <div>
           <div class="mb-4"><h3 class="font-medium text-gray-900 text-lg dark:text-white">Countries</h3></div>
-          <div class="overflow-hidden border border-gray-200 rounded-lg dark:border-neutral-700">
+          <div class="overflow-x-auto border border-gray-200 rounded-lg dark:border-neutral-700">
             <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
               <thead class="bg-gray-50 dark:bg-neutral-700/50">
                 <tr>
@@ -138,18 +152,18 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :for="country in countriesData" class="relative hover:bg-gray-50 dark:hover:bg-neutral-700/50">
-                  <td class="px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
-                    <div class="absolute inset-0 bg-rose-100/50 dark:bg-rose-900/50" :style="'width: ' + country.percentage + '%'"></div>
+                <tr :for="country in countriesData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
+                  <td class="relative px-4 py-3 text-gray-900 text-sm whitespace-nowrap dark:text-white">
+                    <div aria-hidden="true" class="absolute inset-y-0 left-0 bg-rose-100/50 dark:bg-rose-900/40 pointer-events-none" :style="'width: ' + country.percentage + '%'"></div>
                     <span class="relative z-10"><span class="mr-2">{{ country.flag }}</span>{{ country.name }}</span>
                   </td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ country.visitors }}</span></td>
-                  <td class="relative px-4 py-3 text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300"><span class="relative z-10">{{ country.percentage }}%</span></td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ country.visitors }}</td>
+                  <td class="px-4 py-3 tabular-nums text-gray-500 text-right text-sm whitespace-nowrap dark:text-neutral-300">{{ country.percentage }}%</td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p :if="countriesData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Country data requires geolocation tracking in your analytics provider.</p>
+          <p :if="!isLoading() && countriesData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Country data requires geolocation tracking in your analytics provider.</p>
           <div class="flex justify-end mt-2"><StxLink to="/analytics/countries" class="text-blue-600 text-sm dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">View all countries</StxLink></div>
         </div>
       </div>
@@ -177,6 +191,7 @@ const deviceData = state<DeviceData[]>([])
 const browserData = state<BrowserData[]>([])
 const countriesData = state<CountryData[]>([])
 const isLoading = state(true)
+const loadError = state('')
 
 let request = 0
 
@@ -194,6 +209,7 @@ function setAnalyticsRange(value: string | CustomEvent<string>): void {
 async function loadAnalytics(): Promise<void> {
   const current = ++request
   isLoading.set(true)
+  loadError.set('')
   try {
     const data = await fetchWebAnalytics(analyticsRange())
     if (current !== request)
@@ -207,8 +223,11 @@ async function loadAnalytics(): Promise<void> {
     dateRangeDisplay.set(formatDateRange(data.dateRange.start, data.dateRange.end))
   }
   catch (error) {
-    if (current === request)
-      pushToast('error', 'Could not load web analytics', { detail: String(error) })
+    if (current === request) {
+      const detail = error instanceof Error ? error.message : String(error)
+      loadError.set(detail || 'Web analytics could not be loaded.')
+      pushToast('error', 'Could not load web analytics', { detail })
+    }
   }
   finally {
     if (current === request)

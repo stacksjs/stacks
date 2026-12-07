@@ -1,18 +1,11 @@
+@import('../UI/ErrorBanner')
 <script client>
 import type { InboxActivity, InboxActivityRange } from '../../../../functions/inbox'
 import { fetchInboxActivity } from '../../../../functions/inbox'
 import type { ChartCtor, ChartLike, ChartOptions } from '../../../../views/dashboard/composables/useChart'
 import { useChart } from '../../../../views/dashboard/composables/useChart'
 
-const folders = [
-  { id: 'inbox', name: 'Inbox', icon: 'inbox' },
-  { id: 'starred', name: 'Starred', icon: 'star' },
-  { id: 'sent', name: 'Sent', icon: 'mail-send-01' },
-  { id: 'drafts', name: 'Drafts', icon: 'license-draft' },
-  { id: 'archive', name: 'Archive', icon: 'archive' },
-  { id: 'spam', name: 'Spam', icon: 'spam' },
-  { id: 'trash', name: 'Trash', icon: 'waste' },
-]
+const folders = [{ id: 'inbox', name: 'Inbox', icon: 'inbox' }]
 
 const activity = state<InboxActivity>({
   mailbox: '',
@@ -44,6 +37,7 @@ const timeRange = state<InboxActivityRange>('week')
 const activeFolder = state('inbox')
 const isLoading = state(true)
 const hasLoaded = state(false)
+const loadError = state('')
 
 let volumeChart: ChartLike | null = null
 let chartConstructor: ChartCtor | null = null
@@ -202,13 +196,23 @@ function renderChart(data: InboxActivity): void {
 
 async function loadActivity(range: InboxActivityRange): Promise<void> {
   isLoading.set(true)
-  const result = await fetchInboxActivity(range)
-  if (result) {
+  loadError.set('')
+  try {
+    const result = await fetchInboxActivity(range)
+    if (!result) {
+      loadError.set('Mail activity could not be loaded.')
+      return
+    }
     activity.set(result)
     renderChart(result)
   }
-  hasLoaded.set(true)
-  isLoading.set(false)
+  catch (error) {
+    loadError.set(error instanceof Error ? error.message : 'Mail activity could not be loaded.')
+  }
+  finally {
+    hasLoaded.set(true)
+    isLoading.set(false)
+  }
 }
 
 async function changeTimeRange(range: InboxActivityRange): Promise<void> {
@@ -277,6 +281,10 @@ onDestroy(() => {
             <button :aria-pressed="String(timeRange() === 'year')" @click="changeTimeRange('year')" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + rangeClass('year')">Year</button>
           </div>
         </header>
+
+        <div :if="loadError()" class="mt-4">
+          <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadActivity(timeRange())" />
+        </div>
 
         <dl class="grid gap-3 grid-cols-2 xl:grid-cols-4 mt-6">
           <div :for="stat in statCards" class="px-4 py-3 bg-white dark:bg-neutral-700 ring-1 ring-gray-200 rounded-lg dark:ring-neutral-600">

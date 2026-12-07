@@ -1,5 +1,6 @@
-@import('../UI/Button', '../UI/Pagination', '../UI/Select')
+@import('../UI/Button', '../UI/Pagination', '../UI/Select', '../UI/ErrorBanner')
 <script client>
+import { useDocumentVisibility } from '@stacksjs/composables'
 import { dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
 
 interface Issue {
@@ -91,9 +92,10 @@ async function load(mode: 'initial' | 'refresh' | 'poll' = 'initial'): Promise<v
   }
 }
 
+const visibility = useDocumentVisibility()
 let polling = false
 useInterval(async () => {
-  if (!snapshot()?.loading || requesting() || polling)
+  if (!snapshot()?.loading || requesting() || polling || visibility.value === 'hidden')
     return
   polling = true
   try {
@@ -114,7 +116,7 @@ onMount(() => { void load() })
     </Button>
   </PageHeader>
 
-  <p :if="error()" role="alert" class="px-4 py-3 text-red-800 text-sm dark:text-red-200 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900" :text="error()"></p>
+  <ErrorBanner :message="error()" :loading="loading()" @retry="load('refresh')" />
   <aside :if="failures().length" role="status" class="px-4 py-3 text-amber-900 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
     <p class="font-medium">Some repositories could only be loaded partially or were unavailable.</p>
     <ul class="mt-1 space-y-1">

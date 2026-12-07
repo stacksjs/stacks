@@ -64,7 +64,7 @@ const pageStart = derived(() => pagination().total === 0 ? 0 : (pagination().pag
 const pageEnd = derived(() => Math.min(pagination().total, pagination().page * pagination().perPage))
 
 function countWidth(count: number): string {
-  if (summary().total <= 0)
+  if (count <= 0 || summary().total <= 0)
     return '0%'
   return `${Math.max(2, Math.round((count / summary().total) * 100))}%`
 }
@@ -272,7 +272,7 @@ onDestroy(() => {
 
     <div class="p-5 bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div><h2 class="font-semibold text-neutral-900 dark:text-white">Query logs</h2><p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Search message, project, file, and stack trace.</p></div>
+        <div><h2 class="font-semibold text-neutral-900 dark:text-white">Filter logs</h2><p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Search message, project, file, and stack trace.</p></div>
         <p :if="generatedAt()" class="text-neutral-500 text-xs dark:text-neutral-500">Snapshot {{ formatDate(generatedAt()) }}</p>
       </div>
       <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 mt-5">

@@ -1,4 +1,4 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/ErrorBanner')
 <template>
 <div class="min-h-screen dark:bg-neutral-800">
   <div class="flex h-screen">
@@ -12,12 +12,16 @@
             <EmailNavigation active="settings" />
           </div>
           <div>
-            <Button :loading="isLoading()" @click="saveSettings">
+            <Button :loading="isLoading()" :disabled="isLoading() || !loadedPreference()" @click="saveSettings">
               <i :if="!isLoading()" class="h-4 w-4 i-hugeicons-checkmark-circle-02"></i>
               Save Changes
             </Button>
           </div>
         </div>
+      </div>
+
+      <div :if="loadError()" class="px-6 pt-4">
+        <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadPreferences" />
       </div>
 
       <div class="flex overflow-hidden flex-1">
@@ -254,15 +258,7 @@ interface SettingsSection {
   icon: string
 }
 
-const folders = [
-  { id: 'inbox', name: 'Inbox', icon: 'inbox' },
-  { id: 'starred', name: 'Starred', icon: 'star' },
-  { id: 'sent', name: 'Sent', icon: 'mail-send-01' },
-  { id: 'drafts', name: 'Drafts', icon: 'license-draft' },
-  { id: 'archive', name: 'Archive', icon: 'archive' },
-  { id: 'spam', name: 'Spam', icon: 'spam' },
-  { id: 'trash', name: 'Trash', icon: 'waste' },
-]
+const folders = [{ id: 'inbox', name: 'Inbox', icon: 'inbox' }]
 
 const mailbox = state('')
 
@@ -278,6 +274,8 @@ const settingsSections: SettingsSection[] = [
 const activeFolder = state('inbox')
 const activeSection = state('general')
 const isLoading = state(true)
+const loadError = state('')
+const loadedPreference = state(false)
 
 const displayDensity = state<DisplayDensity>('default')
 const defaultReplyBehavior = state<ReplyBehavior>('replyAll')
@@ -386,7 +384,10 @@ function applyPreference(preference: MailPreference): void {
 }
 
 async function saveSettings(): Promise<void> {
+  if (!loadedPreference())
+    return
   isLoading.set(true)
+  loadError.set('')
   try {
     const saved = await saveMailPreference({
       mailbox: accountEmail(),
@@ -414,22 +415,40 @@ async function saveSettings(): Promise<void> {
     })
     if (saved)
       applyPreference(saved)
+    else
+      loadError.set('Mail preferences could not be saved.')
+  }
+  catch (error) {
+    loadError.set(error instanceof Error ? error.message : 'Mail preferences could not be saved.')
   }
   finally {
     isLoading.set(false)
   }
 }
 
-onMount(async () => {
+async function loadPreferences(): Promise<void> {
+  isLoading.set(true)
+  loadError.set('')
   try {
     // Settings come from the configured mailbox's persisted preferences.
     // Reading them must not require an available inbound storage provider.
     const preference = await fetchMailPreference()
-    if (preference)
-      applyPreference(preference)
+    if (!preference) {
+      loadError.set('Mail preferences could not be loaded.')
+      return
+    }
+    applyPreference(preference)
+    loadedPreference.set(true)
+  }
+  catch (error) {
+    loadError.set(error instanceof Error ? error.message : 'Mail preferences could not be loaded.')
   }
   finally {
     isLoading.set(false)
   }
+}
+
+onMount(() => {
+  void loadPreferences()
 })
 </script>

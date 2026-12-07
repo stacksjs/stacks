@@ -26,6 +26,7 @@ const records = state<TaxonomyRecord[]>([])
 const loading = state(true)
 const loadError = state('')
 const dialogOpen = state(false)
+const editingRecord = state<TaxonomyRecord | null>(null)
 const saving = state(false)
 const saveError = state('')
 const deletingRecord = state<TaxonomyRecord | null>(null)
@@ -59,6 +60,8 @@ function columns() {
     { key: 'description', label: 'Description', emptyText: 'No description', class: 'max-w-md truncate text-gray-500 dark:text-neutral-400' },
     {
       key: 'stateLabel',
+      sortKey: resource() === 'tags' ? 'postCount' : 'stateLabel',
+      type: resource() === 'tags' ? 'number' as const : 'text' as const,
       label: resource() === 'tags' ? 'Posts' : 'Status',
       sortable: true,
       class: 'text-gray-500 dark:text-neutral-400',
@@ -67,6 +70,7 @@ function columns() {
 }
 
 const ROW_ACTIONS = [
+  { action: 'edit', label: 'Edit' },
   { action: 'delete', label: 'Delete' },
 ]
 
@@ -81,7 +85,10 @@ function visibleRecords(): TaxonomyRecord[] {
 }
 
 function handleRowAction(payload: { action: string, row: TaxonomyRecord }): void {
-  openDelete(payload.row)
+  if (payload.action === 'edit')
+    openEdit(payload.row)
+  else
+    openDelete(payload.row)
 }
 
 function secondaryMetricLabel(): string {
@@ -114,25 +121,39 @@ async function loadRecords(): Promise<void> {
 }
 
 function openCreate(): void {
+  editingRecord.set(null)
+  saveError.set('')
+  dialogOpen.set(true)
+}
+
+function openEdit(record: TaxonomyRecord): void {
+  editingRecord.set(record)
   saveError.set('')
   dialogOpen.set(true)
 }
 
 function closeCreate(): void {
-  if (!saving())
+  if (!saving()) {
     dialogOpen.set(false)
+    editingRecord.set(null)
+  }
 }
 
-async function createRecord(draft: TaxonomyDraft): Promise<void> {
+async function saveRecord(draft: TaxonomyDraft): Promise<void> {
+  const editing = editingRecord()
   saving.set(true)
   saveError.set('')
   try {
-    await dashboardApi(`/api/dashboard/${resource()}`, {
-      method: 'POST',
-      body: draft,
-    })
+    await dashboardApi(
+      editing ? `/api/dashboard/${resource()}/${editing.id}` : `/api/dashboard/${resource()}`,
+      {
+        method: editing ? 'PATCH' : 'POST',
+        body: draft,
+      },
+    )
     dialogOpen.set(false)
-    pushToast('success', `${singular().replace(/^\w/, letter => letter.toUpperCase())} created`)
+    editingRecord.set(null)
+    pushToast('success', `${singular().replace(/^\w/, letter => letter.toUpperCase())} ${editing ? 'updated' : 'created'}`)
     await loadRecords()
   }
   catch (error) {
@@ -233,10 +254,11 @@ onMount(() => {
 <TaxonomyEditorDialog
   :open="dialogOpen()"
   :kind="singular()"
+  :record="editingRecord()"
   :busy="saving()"
   :error="saveError()"
   @close="closeCreate"
-  @submit="createRecord"
+  @submit="saveRecord"
 />
 
 <ConfirmDialog
