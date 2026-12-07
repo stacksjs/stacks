@@ -15,6 +15,11 @@ export interface ComplianceEvidenceOptions extends ComplianceCheckOptions {
   readonly url?: string
 }
 
+export interface ComplianceSyncOptions extends ComplianceCheckOptions {
+  readonly url?: string
+  readonly dryRun?: boolean
+}
+
 type Standard = 'soc2' | 'hipaa'
 
 /**
@@ -52,6 +57,9 @@ export function compliance(buddy: CLI): void {
     evidenceJson: 'Print where the bundle went and what each file holds, as JSON',
     out: 'Write the bundle to this new or empty directory instead of storage/compliance/evidence/<time>',
     url: 'Probe this address for TLS and security headers instead of APP_URL',
+    sync: 'Send a compliance platform the accounts that can sign in and the evidence bundle: secureframe',
+    dryRun: 'Say what would be sent, and send nothing',
+    syncJson: 'Print what was sent, step by step, as JSON',
   }
 
   buddy
@@ -127,6 +135,42 @@ export function compliance(buddy: CLI): void {
         console.log(lines.join('\n'))
       }
       process.exit(missing.length ? ExitCode.FatalError : ExitCode.Success)
+    })
+
+  buddy
+    .command('compliance:sync <platform>', descriptions.sync)
+    .option('--dry-run', descriptions.dryRun, { default: false })
+    .option('--url <url>', descriptions.url)
+    .option('--profile <profile>', descriptions.profile)
+    .option('--json', descriptions.syncJson, { default: false })
+    .example('buddy compliance:sync secureframe --dry-run')
+    .example('buddy compliance:sync secureframe')
+    .action(async (platform: string, options: ComplianceSyncOptions) => {
+      log.debug('Running `buddy compliance:sync` ...', platform, options)
+      if (String(platform).toLowerCase() !== 'secureframe') {
+        await log.error(`buddy compliance:sync sends to secureframe, the one platform it knows; got "${platform}".`)
+        process.exit(ExitCode.InvalidArgument)
+      }
+      const { profile, configured } = await resolveProfiles(options.profile)
+
+      const { config } = await import('@stacksjs/config')
+      const { secureframeSettings } = await import('@stacksjs/compliance')
+      const { formatSyncReport, syncSecureframe } = await import('../compliance-sync')
+      const root = projectPath()
+      let report: Awaited<ReturnType<typeof syncSecureframe>>
+      try {
+        const settings = secureframeSettings((config as { compliance?: { secureframe?: unknown } }).compliance?.secureframe)
+        report = await syncSecureframe(root, { settings, dryRun: options.dryRun === true, profile, configured, url: options.url ? String(options.url) : undefined })
+      }
+      catch (error) {
+        await log.error(error instanceof Error ? error.message : String(error))
+        process.exit(ExitCode.InvalidArgument)
+      }
+
+      const shown = (directory: string): string => isAbsolute(directory) && !relative(root, directory).startsWith('..') ? relative(root, directory) : directory
+      // eslint-disable-next-line no-console
+      console.log(options.json ? JSON.stringify(report, null, 2) : formatSyncReport(report, shown))
+      process.exit(report.steps.some(step => step.status === 'failed') ? ExitCode.FatalError : ExitCode.Success)
     })
 
   onUnknownSubcommand(buddy, 'compliance')
