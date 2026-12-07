@@ -21,7 +21,7 @@ Browser runtime bindings are documented separately in `stacks-auto-imports`.
 | `@stacksjs/auth` | [`stacks-auth`](../stacks-auth/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/auth/src/index.ts) | 156 |
 | `@stacksjs/browser` | [`stacks-browser`](../stacks-browser/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser/src/index.ts) | 13 |
 | `@stacksjs/browser-extension` | [`stacks-browser-extension`](../stacks-browser-extension/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/browser-extension/src/index.ts) | 11 |
-| `@stacksjs/buddy` | [`stacks-buddy`](../stacks-buddy/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/index.ts) | 262 |
+| `@stacksjs/buddy` | [`stacks-buddy`](../stacks-buddy/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/index.ts) | 261 |
 | `@stacksjs/build` | [`stacks-build`](../stacks-build/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/build/src/index.ts) | 9 |
 | `@stacksjs/cache` | [`stacks-cache`](../stacks-cache/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cache/src/index.ts) | 33 |
 | `@stacksjs/calendar-api` | [`stacks-calendar`](../stacks-calendar/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/calendar-api/src/index.ts) | 8 |
@@ -32,7 +32,7 @@ Browser runtime bindings are documented separately in `stacks-auto-imports`.
 | `@stacksjs/cms` | [`stacks-cms`](../stacks-cms/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/src/index.ts) | 10 |
 | `@stacksjs/collections` | [`stacks-collections`](../stacks-collections/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/src/index.ts) | 7 |
 | `@stacksjs/commerce` | [`stacks-commerce`](../stacks-commerce/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/src/index.ts) | 21 |
-| `@stacksjs/compliance` | [`stacks-compliance`](../stacks-compliance/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts) | 6 |
+| `@stacksjs/compliance` | [`stacks-compliance`](../stacks-compliance/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts) | 5 |
 | `@stacksjs/composables` | [`stacks-composables`](../stacks-composables/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/src/index.ts) | 22 |
 | `@stacksjs/config` | [`stacks-config`](../stacks-config/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/src/index.ts) | 25 |
 | `@stacksjs/cron` | [`stacks-cron`](../stacks-cron/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/src/index.ts) | 10 |
@@ -229,7 +229,7 @@ Declared runtime exports: `checkAppKeyEntropy`, `checkConfigValidity`, `checkDis
 
 Local source modules: [src/commands/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/commands/index.ts), [src/container-templates.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/container-templates.ts), [src/database-backup.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/database-backup.ts), [src/doctor-checks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/doctor-checks.ts), [src/production-server.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/src/production-server.ts).
 
-Evidence directory: [262 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [261 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/buddy/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/build
 
@@ -335,11 +335,11 @@ Evidence directory: [21 retained tests](https://github.com/stacksjs/stacks/blob/
 
 Guidance: [`stacks-compliance`](../stacks-compliance/SKILL.md). Source: [storage/framework/core/compliance/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts).
 
-Declared runtime exports: `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `SECUREFRAME_API_URLS`, `SECUREFRAME_DEFAULT_SCHEMA`, `SECUREFRAME_LISTING_LIMIT`, `SECUREFRAME_PAGE_SIZE`, `SECUREFRAME_PUBLISH_BATCH`, `SECUREFRAME_UPLOAD_LIMIT_BYTES`, `SecureframeError`, `complianceExitCode`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `lucenePhrase`, `retryDelay`, `runComplianceChecks`, `secureframeAccounts`, `secureframeClient`, `secureframeRemovedAccounts`, `secureframeSettings`.
+Declared runtime exports: `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `complianceExitCode`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `runComplianceChecks`.
 
-Local source modules: [src/checks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/checks.ts), [src/evidence.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/evidence.ts), [src/report.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/report.ts), [src/secureframe.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/secureframe.ts).
+Local source modules: [src/checks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/checks.ts), [src/evidence.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/evidence.ts), [src/report.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/report.ts).
 
-Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/composables
 
