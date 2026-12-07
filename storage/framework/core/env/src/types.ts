@@ -438,6 +438,9 @@ export interface FrameworkEnv {
   QUEUE_WORKER_CONCURRENCY: string | undefined
   REDIS_DB: string | undefined
   REDIS_URL: string | undefined
+  SECUREFRAME_API_KEY: string | undefined
+  SECUREFRAME_API_SECRET: string | undefined
+  SECUREFRAME_CONNECTION_ID: string | undefined
   SENDGRID_API_KEY: string | undefined
   SENDGRID_MAX_RETRIES: string | undefined
   SENDGRID_RETRY_TIMEOUT: string | undefined

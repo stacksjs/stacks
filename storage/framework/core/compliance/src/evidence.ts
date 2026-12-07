@@ -10,10 +10,12 @@
  * it is evidence for, so a file and the check that reports on the same
  * setting cannot disagree about what it supports.
  */
+import type { ComplianceEvidenceId } from '@stacksjs/types'
 import type { ComplianceStandard } from './types'
 import { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
 
-export type EvidenceId = 'compliance-check' | 'authentication' | 'transport' | 'access-review' | 'backups' | 'audit-log' | 'retention'
+/** Declared in @stacksjs/types, so config/compliance.ts can map a file to a Secureframe test. */
+export type EvidenceId = ComplianceEvidenceId
 
 export interface EvidenceItem {
   id: EvidenceId
