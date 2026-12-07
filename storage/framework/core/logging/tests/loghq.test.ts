@@ -77,6 +77,30 @@ describe('LogHQ transport', () => {
     expect(bodies[1]).toMatchObject({ logs: [{ message: 'third' }] })
   })
 
+  test('labels entries with the configured channel unless a struct event names its own', async () => {
+    const bodies: Array<{ logs: Array<{ message: string, channel?: string, context?: Record<string, unknown> }> }> = []
+    globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return Response.json({ ok: true, stored: 2, dropped: 0, skipped: 0 }, { status: 201 })
+    }, originalFetch)
+
+    const transport = createLogHqTransport({ key: 'loghq_test', environment: 'production', channel: ' checkout ', flushInterval: 0, maxRetries: 1 })!
+    transport.log({ ...record('info', 'GET /orders 200'), args: ['GET /orders 200', { status: 200, duration_ms: 12 }] })
+    transport.log({ ...record('info', 'order.paid'), args: [{ event: 'order.paid', order: 7 }] })
+    await transport.flush?.()
+
+    expect(bodies[0]!.logs).toMatchObject([
+      { message: 'GET /orders 200', channel: 'checkout', context: { status: 200, duration_ms: 12 } },
+      { message: 'order.paid', channel: 'order.paid', context: { order: 7 } },
+    ])
+
+    // No channel configured: entries carry none.
+    const plain = createLogHqTransport({ key: 'loghq_test', environment: 'production', channel: '  ', flushInterval: 0, maxRetries: 1 })!
+    plain.log(record('info', 'unlabelled'))
+    await plain.flush?.()
+    expect(bodies[1]!.logs[0]!.channel).toBeUndefined()
+  })
+
   test('contains a rejected delivery without throwing or logging recursively', async () => {
     let requests = 0
     globalThis.fetch = Object.assign(async () => {

@@ -37,6 +37,8 @@ const loghq = {
   key: services.loghq.key,
   baseUrl: services.loghq.url,
   project: env.LOGHQ_PROJECT || env.APP_NAME,
+  // Optional: the channel of every entry that names none (a `struct` event names its own).
+  channel: 'checkout',
   level: 'info',
   environments: REMOTE_TELEMETRY_ENVIRONMENTS,
 } satisfies LogHqLoggingOptions

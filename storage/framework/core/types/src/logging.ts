@@ -109,6 +109,12 @@ export interface LogHqLoggingOptions {
   baseUrl?: string
   /** Searchable project label attached to every entry. */
   project?: string
+  /**
+   * The LogHQ channel of every entry that does not name its own (a `struct`
+   * event names its own), so one app's lines can be told from another's:
+   * `channel:checkout`.
+   */
+  channel?: string
   /** Minimum severity delivered to LogHQ. */
   level?: LogLevel
   /** Master switch. The environment allowlist still applies when true. */

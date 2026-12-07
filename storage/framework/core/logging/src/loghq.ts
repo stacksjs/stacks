@@ -28,6 +28,7 @@ export function createLogHqTransport(options: CreateLogHqTransportOptions): LogT
     key,
     host: options.baseUrl?.trim() || undefined,
     environment: options.environment,
+    channel: options.channel?.trim() || undefined,
     minLevel: level,
     enabled: options.enabled,
     batchSize: options.batchSize,
