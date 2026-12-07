@@ -120,6 +120,7 @@ async function runtimeFor(target: DesktopTargetName): Promise<string> {
   const fetched = await fetchCraftRuntime({
     target,
     version,
+    profile: 'webview',
     directory: join(root, 'storage/framework/desktop/runtimes', target),
     onFetch: (url) => { void log.info(`Fetching ${url}`) },
   })

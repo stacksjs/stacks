@@ -88,6 +88,31 @@ describe('counter', () => {
     expect(counter.usageOf(1, 'errors')).toBeNull()
   })
 
+  test('maxFlushRetries re-queues failed deltas up to the retry cap and flushes when the store recovers', async () => {
+    let calls = 0
+    const inner = createMemoryCounterStore()
+    const store: CounterStore = {
+      read: key => inner.read(key),
+      add: async (key, by) => {
+        calls++
+        if (calls <= 2)
+          throw new Error('transient lock timeout')
+        return inner.add(key, by)
+      },
+    }
+    const errors: unknown[] = []
+    const counter = createCounter({ store, flushMs: 0, maxFlushRetries: 3, onError: error => errors.push(error) })
+    counter.record(1, 'requests', 7)
+    await counter.flush()
+    expect(errors).toHaveLength(1)
+    expect(counter.usageOf(1, 'requests')).toBe(7)
+    await counter.flush()
+    expect(errors).toHaveLength(2)
+    expect(counter.usageOf(1, 'requests')).toBe(7)
+    await counter.flush()
+    expect(await inner.read({ owner: '1', meter: 'requests', period: periodOf() })).toBe(7)
+  })
+
   test('a new month starts a new row and forgets the old total', async () => {
     const store = createMemoryCounterStore()
     let now = '2026-01-31T23:59:59.000Z'

@@ -86,8 +86,13 @@ export function summarizeInvoice(invoice: Stripe.Invoice): InvoiceSummary {
  * id as `startingAfter` for the next page. Drafts are left out; they are not
  * the customer's to see until finalized.
  */
-export async function listInvoices(customer: string, options: { limit?: number, startingAfter?: string } = {}): Promise<{ data: InvoiceSummary[], hasMore: boolean }> {
+export async function listInvoices(customer: string, options: { limit?: number, startingAfter?: string, subscription?: string } = {}): Promise<{ data: InvoiceSummary[], hasMore: boolean }> {
   const limit = Math.min(Math.max(Math.floor(options.limit ?? 24), 1), 100)
-  const page = await stripe.invoices.list({ customer, limit, ...(options.startingAfter ? { starting_after: options.startingAfter } : {}) })
+  const page = await stripe.invoices.list({
+    customer,
+    limit,
+    ...(options.startingAfter ? { starting_after: options.startingAfter } : {}),
+    ...(options.subscription ? { subscription: options.subscription } : {}),
+  })
   return { data: page.data.filter(invoice => invoice.status !== 'draft').map(summarizeInvoice), hasMore: page.has_more }
 }

@@ -160,6 +160,13 @@ export function isWrapperScript(file: string): boolean {
 export function nativeHostRuntime(hostRuntime: () => string): string {
   const found = hostRuntime()
   if (isWrapperScript(found)) throw new Error(`The Craft on this machine is a wrapper script, not a native binary: ${found}. Name the native binary in CRAFT_BIN, or let the build fetch the published runtime.`)
+  // Prefer the dedicated webview-only Craft binary (~2 MB vs ~15 MB full Craft) when it sits beside `craft`.
+  const siblingName = process.platform === 'win32' ? 'craft-webview.exe' : 'craft-webview'
+  if (basename(found).toLowerCase() !== siblingName) {
+    const webviewSibling = join(dirname(found), siblingName)
+    if (existsSync(webviewSibling) && !isWrapperScript(webviewSibling))
+      return webviewSibling
+  }
   return found
 }
 

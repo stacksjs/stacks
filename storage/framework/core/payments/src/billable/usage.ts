@@ -153,6 +153,8 @@ export interface OverageSlice {
   usedThrough: number
   /** A stable name for the slice, e.g. `2026-12-01` for a day, or `acct:2026-12@15:day-3`. */
   slice: string
+  /** Optional customer-independent ledger key so changing the paying customer never double-reports a slice. */
+  ledgerKey?: string
   /** When the slice ended: the meter event's timestamp. */
   sliceEnd: Date
 }
@@ -181,7 +183,9 @@ export interface ReportOverageSliceOptions {
  * report and the ledger write is not billed twice either.
  */
 export async function reportOverageSlice(slice: OverageSlice, ledger: UsageReportLedger = databaseUsageReportLedger(), options: ReportOverageSliceOptions = {}): Promise<{ reported: number, skipped: boolean }> {
-  const id = stacksIdempotencyKey('overage', customerId(slice.customer), slice.meter, slice.slice)
+  const id = slice.ledgerKey
+    ? stacksIdempotencyKey('overage', slice.meter, slice.ledgerKey)
+    : stacksIdempotencyKey('overage', customerId(slice.customer), slice.meter, slice.slice)
   if (await ledger.has(id))
     return { reported: 0, skipped: true }
   const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)

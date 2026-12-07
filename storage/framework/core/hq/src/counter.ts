@@ -74,6 +74,11 @@ export interface CounterOptions {
    * never refuse (soft-ingest, overage), closed for the ones that do.
    */
   sharedFailure?: 'open' | 'closed'
+  /**
+   * How many consecutive failed flushes to re-queue a key's delta before
+   * dropping it to keep memory bounded. Defaults to `0` (drop immediately).
+   */
+  maxFlushRetries?: number
 }
 
 /**
@@ -594,6 +599,10 @@ export function createCounter(options: CounterOptions): UsageCounter {
     }
   }
 
+  const flushRetries = new Map<string, number>()
+  const MAX_FLUSH_RETRIES = Math.max(0, Math.floor(options.maxFlushRetries ?? 0))
+  const MAX_REQUEUE_KEYS = 100_000
+
   async function flush(): Promise<void> {
     await releaseLeases()
     const periods = currentPeriods()
@@ -601,10 +610,9 @@ export function createCounter(options: CounterOptions): UsageCounter {
       pruneExpiredPeriods(periods)
       return
     }
-    // Snapshot and clear first. If a write then fails, those counts are gone,
-    // deliberately: re-queueing them would let a sustained outage grow the
-    // buffer without bound on the hottest path in the app, and one interval of
-    // counts is a far cheaper loss than unbounded memory.
+    // Snapshot and clear first, then re-queue failed deltas up to a bounded
+    // retry budget so transient DB errors/lock timeouts do not drop billable
+    // usage while sustained outages still keep memory strictly bounded.
     const batch = [...pending.entries()]
     pending.clear()
     for (const [id, delta] of batch)
@@ -614,6 +622,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
       const key = parseKey(id)
       try {
         const total = await store.add({ ...key, delta })
+        flushRetries.delete(id)
         if (typeof total === 'number' && Number.isFinite(total))
           known.set(id, total)
         else
@@ -621,6 +630,14 @@ export function createCounter(options: CounterOptions): UsageCounter {
       }
       catch (error) {
         onError(error, key)
+        const attempts = (flushRetries.get(id) ?? 0) + 1
+        if (attempts <= MAX_FLUSH_RETRIES && (pending.has(id) || pending.size < MAX_REQUEUE_KEYS)) {
+          flushRetries.set(id, attempts)
+          bump(pending, id, delta)
+        }
+        else {
+          flushRetries.delete(id)
+        }
       }
       finally {
         bump(inFlight, id, -delta)

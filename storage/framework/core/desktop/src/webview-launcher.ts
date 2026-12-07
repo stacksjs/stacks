@@ -241,7 +241,10 @@ export function craftWindowCommand(manifest: Pick<WebviewAppManifest, 'appName' 
 export function resolveWebviewRuntime(manifest: Pick<WebviewAppManifest, 'runtime'>, options: { execPath?: string, embedded?: string, dataDir: string, platform?: string }): string {
   const platform = options.platform ?? process.platform
   const name = platform === 'win32' ? `${WEBVIEW_RUNTIME_NAME}.exe` : WEBVIEW_RUNTIME_NAME
-  if (manifest.runtime === 'beside') return join(dirname(options.execPath ?? process.execPath), name)
+  if (manifest.runtime === 'beside') {
+    const baseExec = options.execPath ?? process.env.STACKS_DESKTOP_EXECUTABLE ?? process.execPath
+    return join(dirname(baseExec), name)
+  }
   if (manifest.runtime !== 'embedded') return manifest.runtime
   if (!options.embedded) throw new Error('This app was built with an embedded Craft runtime, but none was compiled in.')
   const bytes = readFileSync(options.embedded)

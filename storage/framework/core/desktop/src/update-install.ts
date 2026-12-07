@@ -32,6 +32,13 @@ export function detectInstallation(options: { platform?: string, execPath?: stri
   const platform = options.platform ?? process.platform
   const execPath = options.execPath ?? process.execPath
   const env = options.env ?? process.env
+  // Thin native macOS launchers execv system/Pantry `bun` with the bundle's agent script
+  // and pass the signed `.app` path in STACKS_DESKTOP_BUNDLE so self-updates still verify and swap it.
+  if (platform === 'darwin') {
+    const bundleEnv = env.STACKS_DESKTOP_BUNDLE?.trim()
+    if (bundleEnv && bundleEnv.endsWith('.app'))
+      return { kind: 'macos-bundle', path: bundleEnv, executable: env.STACKS_DESKTOP_EXECUTABLE?.trim() || execPath }
+  }
   const name = basename(execPath).toLowerCase()
   // `bun app.ts`: a run from source, with nothing installed to replace.
   if (name === 'bun' || name === 'bun.exe') return { kind: 'unmanaged', executable: execPath }
