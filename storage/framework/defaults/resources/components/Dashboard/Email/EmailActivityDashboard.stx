@@ -317,7 +317,7 @@ onDestroy(() => {
                   <span class="font-mono text-gray-900 dark:text-white">{{ activity.mailbox_state.read }} · {{ percent(activity.mailbox_state.read, mailboxTotal) }}%</span>
                 </div>
                 <div class="overflow-hidden mt-2 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-                  <div class="h-full bg-green-500 rounded-full" style="width: {{ percent(activity.mailbox_state.read, mailboxTotal) }}%"></div>
+                  <div class="h-full bg-green-500 rounded-full" :style="'width: ' + percent(activity.mailbox_state.read, mailboxTotal) + '%'"></div>
                 </div>
               </div>
               <div>
@@ -326,7 +326,7 @@ onDestroy(() => {
                   <span class="font-mono text-gray-900 dark:text-white">{{ activity.mailbox_state.unread }} · {{ percent(activity.mailbox_state.unread, mailboxTotal) }}%</span>
                 </div>
                 <div class="overflow-hidden mt-2 h-2 bg-gray-100 dark:bg-neutral-600 rounded-full">
-                  <div class="h-full bg-amber-500 rounded-full" style="width: {{ percent(activity.mailbox_state.unread, mailboxTotal) }}%"></div>
+                  <div class="h-full bg-amber-500 rounded-full" :style="'width: ' + percent(activity.mailbox_state.unread, mailboxTotal) + '%'"></div>
                 </div>
               </div>
             </div>

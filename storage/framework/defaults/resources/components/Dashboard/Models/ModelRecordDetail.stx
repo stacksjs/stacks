@@ -196,10 +196,12 @@ onDestroy(() => {
       <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white">View {{ modelName() }}</h1>
     </div>
     <div :if="record()" class="flex flex-wrap gap-2 items-center sm:justify-end">
-      <Button :for="action in actions()" variant="outline" :disabled="running() !== ''" @click="startAction(action)">
-        <span aria-hidden="true" :class="running() === action.name ? 'h-4 w-4 animate-spin i-hugeicons-loading-03' : modelActionIconClass(action)"></span>
-        {{ action.label }}
-      </Button>
+      <span :for="action in actions()" class="contents">
+        <Button variant="outline" :disabled="running() !== ''" @click="startAction(action)">
+          <span aria-hidden="true" :class="running() === action.name ? 'h-4 w-4 animate-spin i-hugeicons-loading-03' : modelActionIconClass(action)"></span>
+          {{ action.label }}
+        </Button>
+      </span>
       <Button :if="canDelete()" variant="outline" @click="confirmingDelete.set(true)">
         <span aria-hidden="true" class="h-4 w-4 text-red-500 i-hugeicons-delete-02"></span>
         Delete

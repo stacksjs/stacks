@@ -167,6 +167,10 @@ function another() {
   clear()
   status.set('ready')
 }
+
+onDestroy(() => {
+  releasePreview()
+})
 </script>
 
 <template>

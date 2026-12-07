@@ -2,6 +2,7 @@
 <script client>
 import { dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
 import { useAuth } from '@stacksjs/defaults/functions/auth'
+import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 
 interface Invitation {
   teamId: number
@@ -31,7 +32,7 @@ const error = state('')
 const acceptedTeamId = state<number | null>(null)
 
 const token = derived(() => String(route.params.token || ''))
-const isAuthenticated = derived(() => Boolean(auth.getToken()))
+const isAuthenticated = derived(() => Boolean(auth.getToken()) || Boolean(authStore.user()))
 const canAccept = derived(() => invitation()?.status === 'pending' && isAuthenticated() && !acceptedTeamId())
 const returnPath = derived(() => `/team-invitations/${encodeURIComponent(token())}`)
 const loginHref = derived(() => `/login?redirect=${encodeURIComponent(returnPath())}`)
@@ -72,7 +73,8 @@ async function acceptInvitation(): Promise<void> {
 }
 
 onMount(() => {
-  loadInvitation()
+  void authStore.load()
+  void loadInvitation()
 })
 </script>
 

@@ -12,7 +12,7 @@
 // (Users, Teams, Subscribers) hosts it: it says which model, what the page is
 // called and where it lives, and puts its own summary above the table.
 import { useNavigation } from '@stacksjs/defaults/views/dashboard/composables/useNavigation'
-import { dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
+import { dashboardApi, dashboardDownload } from '@stacksjs/defaults/functions/dashboard-api'
 import type { ModelCustomAction, ModelRelationTarget, ModelWriteCapabilities } from '@stacksjs/defaults/functions/dashboard-model-record'
 import { deleteModelRecord, modelActionAsks, modelActionIconClass, modelActionNotice, modelActionsFor, modelDeleteNotice, modelDeleteWarning, modelListColumnNames, modelListFilters, modelRecordCreateHref, modelRecordEditHref, modelRecordHref, modelRelationCell, NO_WRITES, runModelAction, userInviteHref } from '@stacksjs/defaults/functions/dashboard-model-record'
 import type { ModelBulkResult } from '@stacksjs/defaults/functions/dashboard-model-bulk'
@@ -200,6 +200,8 @@ const filterLabel = derived(() => {
   return n === 0 ? 'Filter' : `Filter (${n})`
 })
 
+const exportingFormat = state<'' | 'csv' | 'ndjson'>('')
+
 function exportHref(format: 'csv' | 'ndjson'): string {
   const params = new URLSearchParams({ format, dir: dir() })
   if (sort()) params.set('sort', sort())
@@ -207,6 +209,23 @@ function exportHref(format: 'csv' | 'ndjson'): string {
   const active = activeFilters()
   if (Object.keys(active).length > 0) params.set('filters', JSON.stringify(active))
   return `/api/dashboard/models/${encodeURIComponent(slug())}/export?${params.toString()}`
+}
+
+async function downloadExport(format: 'csv' | 'ndjson'): Promise<void> {
+  if (exportingFormat())
+    return
+  exportingFormat.set(format)
+  try {
+    await dashboardDownload(exportHref(format), `${slug()}-export.${format}`)
+  }
+  catch (cause) {
+    pushToast('error', `Could not export ${format.toUpperCase()}`, {
+      detail: cause instanceof Error ? cause.message : String(cause),
+    })
+  }
+  finally {
+    exportingFormat.set('')
+  }
 }
 
 // Not hidden while a query is in flight: what is on the page stays until the
@@ -700,24 +719,28 @@ onDestroy(() => {
         <span aria-hidden="true" class="h-4 w-4 i-hugeicons-mail-send-01"></span>
         <span :text="'Invite ' + oneRecord()"></span>
       </Button>
-      <a
+      <Button
         :if="migrated() && totalCount() > 0"
-        :href="exportHref('csv')"
-        :download="slug() + '-export.csv'"
-        class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 border border-neutral-200 rounded-lg dark:border-neutral-700 transition-colors"
+        variant="secondary"
+        size="sm"
+        :loading="exportingFormat() === 'csv'"
+        :disabled="exportingFormat() !== ''"
+        @click="downloadExport('csv')"
       >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-01"></span>
+        <span :if="exportingFormat() !== 'csv'" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-01"></span>
         <span>Export CSV</span>
-      </a>
-      <a
+      </Button>
+      <Button
         :if="migrated() && totalCount() > 0"
-        :href="exportHref('ndjson')"
-        :download="slug() + '-export.ndjson'"
-        class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-neutral-700 text-xs dark:text-neutral-200 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 border border-neutral-200 rounded-lg dark:border-neutral-700 transition-colors"
+        variant="secondary"
+        size="sm"
+        :loading="exportingFormat() === 'ndjson'"
+        :disabled="exportingFormat() !== ''"
+        @click="downloadExport('ndjson')"
       >
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-file-download"></span>
+        <span :if="exportingFormat() !== 'ndjson'" aria-hidden="true" class="h-4 w-4 i-hugeicons-file-download"></span>
         <span>Export NDJSON</span>
-      </a>
+      </Button>
       <Button
         :if="migrated() && (filterable().length > 0 || activeFilterCount() > 0)"
         variant="secondary"

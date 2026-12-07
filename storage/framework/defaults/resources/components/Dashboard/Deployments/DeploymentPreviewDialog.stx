@@ -79,7 +79,7 @@ function icon(operation: DeploymentPreviewOperation): string {
         <ol class="mt-4 space-y-3">
           <li :for="operation, index in plan()?.operations || []" class="flex gap-4 items-start p-4 bg-neutral-50 dark:bg-neutral-800/70 border border-neutral-200 rounded-xl dark:border-neutral-700">
             <div class="flex items-center justify-center shrink-0 h-9 w-9 text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-950/60 rounded-lg">
-              <span aria-hidden="true" class="h-5 w-5 {{ icon(operation) }}"></span>
+              <span aria-hidden="true" :class="'h-5 w-5 ' + icon(operation)"></span>
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex gap-2 items-center">

@@ -2,7 +2,7 @@
 <script client>
 import type { PaymentBreakdown } from '../../../../app/Actions/Dashboard/Commerce/commerce-payment-list'
 import type { PaymentRecord, PaymentSummary } from '../../../../app/Actions/Dashboard/Commerce/payment-records'
-import { dashboardApi } from '../../../../functions/dashboard-api'
+import { dashboardApi, dashboardDownload } from '../../../../functions/dashboard-api'
 import { useServerList } from '../../../../functions/dashboard-list'
 import { pushToast } from '../../../../functions/toasts'
 
@@ -109,9 +109,28 @@ function metricCards(): Array<{ label: string, value: string, detail: string }> 
   ]
 }
 
+const exporting = state(false)
+
 /** Every matching payment as CSV, built by the server, not just the page shown. */
 function exportHref(): string {
   return `/api/dashboard/commerce/payments/export?${params()}`
+}
+
+async function exportFiltered(): Promise<void> {
+  if (exporting())
+    return
+  exporting.set(true)
+  try {
+    await dashboardDownload(exportHref(), `payments-${new Date().toISOString().slice(0, 10)}.csv`)
+  }
+  catch (error) {
+    pushToast('error', 'Could not export payments', {
+      detail: error instanceof Error ? error.message : String(error),
+    })
+  }
+  finally {
+    exporting.set(false)
+  }
 }
 
 function loadPayments(): Promise<void> {
@@ -174,11 +193,11 @@ onMount(() => {
   <PageHeader title="Payments" description="Inspect native Payment records, export the current view, and record confirmed refunds.">
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadPayments"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button tag="a" :href="exportHref()" download><span class="h-4 w-4 i-hugeicons-download-04"></span>Export current view</Button>
+    <Button :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export current view</Button>
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <div :if="loadError()" role="alert" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
 
   <MetricCards label="Payment metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
 

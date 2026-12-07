@@ -6,6 +6,7 @@ import type {
   PrintDeviceStatus,
 } from '../../../../app/Actions/Dashboard/Commerce/print-device-records'
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { escapeDashboardCsvCell, triggerCsvBlobDownload } from '../../../../functions/dashboard-browser-utils'
 import { pushToast } from '../../../../functions/toasts'
 
 interface PrintDevicesResponse {
@@ -85,26 +86,28 @@ function metricCards(): Array<{ label: string, value: string, detail: string }> 
   ]
 }
 
-function exportHref(): string {
+function formatHeartbeatIso(lastPing: number | null | undefined): string {
+  if (typeof lastPing !== 'number' || !Number.isFinite(lastPing) || lastPing <= 0)
+    return ''
+  const parsed = new Date(lastPing)
+  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString()
+}
+
+function exportFiltered(): void {
   const rows = filteredRecords().map(record => [
     record.name,
     record.macAddress,
     record.location,
     record.terminal,
     record.status,
-    new Date(record.lastPing).toISOString(),
+    formatHeartbeatIso(record.lastPing),
     String(record.printCount),
   ])
-  const escape = (value: string): string => `"${value.replaceAll('"', '""')}"`
-  const csv = [
+  const lines = [
     ['Name', 'MAC address', 'Location', 'Terminal', 'Status', 'Last heartbeat', 'Print count'],
     ...rows,
-  ].map(row => row.map(escape).join(',')).join('\n')
-  return `data:text/csv;charset=utf-8,${encodeURIComponent(`\uFEFF${csv}`)}`
-}
-
-function exportFilename(): string {
-  return `print-devices-${new Date().toISOString().slice(0, 10)}.csv`
+  ].map(row => row.map(escapeDashboardCsvCell).join(','))
+  triggerCsvBlobDownload(lines, `print-devices-${new Date().toISOString().slice(0, 10)}.csv`)
 }
 
 /**
@@ -232,12 +235,12 @@ onMount(() => {
   <PageHeader title="Receipt printers" description="Manage native PrintDevice records and inspect their persisted operational state.">
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadPrintDevices"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button tag="a" variant="secondary" :href="exportHref()" :download="exportFilename()"><span class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
-    <Button @click="openAdd()"><span class="h-4 w-4 i-hugeicons-add-01"></span>Add printer</Button>
+    <Button variant="secondary" @click="exportFiltered()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
+    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add printer</Button>
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <div :if="loadError()" role="alert" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
 
   <MetricCards label="Print device metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
 
