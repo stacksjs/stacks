@@ -467,6 +467,17 @@ export function createCounter(options: CounterOptions): UsageCounter {
     let total: number
     try {
       await primeShared(key, ttl)
+      // Units this process leased and has not spent are reserved, not used:
+      // hand them back first, or they count against the block. A request
+      // that admitted its own unit, gave it back and then asked for its
+      // batch whole was refused a block that exactly fit what was left.
+      const lease = leases.get(keyId)
+      if (lease && lease.remaining > 0 && !leasing.has(keyId)) {
+        const unspent = lease.remaining
+        lease.remaining = 0
+        lease.total -= unspent
+        await shared!.incrBy(sharedKey(key), -unspent, ttl)
+      }
       total = await shared!.incrBy(sharedKey(key), units, ttl)
       if (ceiling !== null && total > ceiling)
         await shared!.incrBy(sharedKey(key), -units, ttl)

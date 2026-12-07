@@ -55,6 +55,21 @@ describe('admitShared with a quantity', () => {
     expect((await a.admitShared('acct', 'requests', 100, 'hard-request', 1)).accept).toBe(false)
   })
 
+  test('does not count this process\'s own unspent lease against a block', async () => {
+    const sharedStore = createMemoryAdmissionStore()
+    const counter = createCounter({ store: createMemoryCounterStore(), flushMs: 0, sharedStore, leaseSize: 10 })
+    // One unit admitted takes a lease cut at the ceiling, then is given back.
+    const unit = await counter.admitShared('acct', 'requests', 5, 'hard-request')
+    expect(unit.accept).toBe(true)
+    counter.release(unit)
+    expect(sharedStore.value(sharedKey('acct', 'requests'))).toBe(5)
+    // A block of exactly what is left is admitted; one more is not.
+    expect(await counter.admitShared('acct', 'requests', 5, 'hard-request', 6)).toMatchObject({ accept: false, used: 0 })
+    expect(await counter.admitShared('acct', 'requests', 5, 'hard-request', 5)).toMatchObject({ accept: true, used: 5 })
+    expect((await counter.admitShared('acct', 'requests', 5, 'hard-request')).accept).toBe(false)
+    expect(sharedStore.value(sharedKey('acct', 'requests'))).toBe(5)
+  })
+
   test('counts the units leased to other processes as used', async () => {
     const durable = createMemoryCounterStore()
     const sharedStore = createMemoryAdmissionStore()
