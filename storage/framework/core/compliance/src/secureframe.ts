@@ -265,6 +265,7 @@ export function secureframeClient(options: SecureframeClientOptions): Securefram
           query: {
             filename: file.filename,
             byte_size: String(size),
+            // security-ignore: code/weak-hash Secureframe's file_uploads asks for the base64 MD5 of the bytes, to check the transfer, not to secure it.
             checksum: createHash('md5').update(file.bytes).digest('base64'),
             content_type: file.contentType,
           },
