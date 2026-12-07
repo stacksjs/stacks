@@ -4,10 +4,13 @@
  * `buddy compliance:check` gathers {@link ComplianceInputs} from the app and
  * runs {@link COMPLIANCE_CHECKS} over them. The checks are pure, so anything
  * else that has the inputs (a dashboard page, an evidence bundle) gets the
- * same answer.
+ * same answer. `buddy compliance:evidence` writes {@link EVIDENCE_ITEMS},
+ * one file per control a platform such as Secureframe wants uploaded.
  */
 export { COMPLIANCE_CHECKS } from './checks'
 export { complianceExitCode, formatComplianceReport, runComplianceChecks, type RunComplianceOptions } from './report'
+export { EVIDENCE_ITEMS, evidenceCriteria, evidenceFile, evidenceReadme } from './evidence'
+export type { EvidenceContext, EvidenceFile, EvidenceId, EvidenceItem } from './evidence'
 export type {
   ComplianceCheck,
   ComplianceCheckResult,
