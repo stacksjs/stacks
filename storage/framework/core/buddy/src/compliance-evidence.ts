@@ -155,16 +155,25 @@ function probeUrl(raw: string): URL {
   }
 }
 
-/** The TLS session and certificate the host presents, whether or not it validates. */
+/** How Node and Bun name a certificate that does not validate, as against a host that cannot be reached. */
+const CERTIFICATE_ERROR = /CERT|SELF_SIGNED|VERIFY|ALTNAME|ISSUER/
+
+function certificateError(error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && CERTIFICATE_ERROR.test(code) ? code : null
+}
+
+/**
+ * The TLS session and certificate the host presents. Verification stays on,
+ * as it is for every client of the app: a certificate that does not validate
+ * ends the handshake, and the reason it gave is what gets recorded.
+ */
 function tlsSession(url: URL, now: Date): Promise<Loose> {
   return new Promise((resolve, reject) => {
     const socket = connect({
       host: url.hostname,
       port: Number(url.port || 443),
       servername: isIP(url.hostname) ? undefined : url.hostname,
-      // Accepted so an expired or self-signed certificate is recorded, not
-      // an error: `authorized` and `authorizationError` say whether it validates.
-      rejectUnauthorized: false,
       timeout: PROBE_TIMEOUT_MS,
     }, () => {
       const certificate = socket.getPeerCertificate()
@@ -192,32 +201,49 @@ function tlsSession(url: URL, now: Date): Promise<Loose> {
       socket.destroy()
       reject(new Error(`the TLS handshake took longer than ${PROBE_TIMEOUT_MS / 1000} seconds`))
     })
-    socket.on('error', reject)
+    socket.on('error', (error) => {
+      // A certificate that does not validate is evidence, not a failure to collect it.
+      const reason = certificateError(error)
+      if (reason) resolve({ protocol: null, cipher: null, authorized: false, authorizationError: reason, certificate: null })
+      else reject(error)
+    })
   })
 }
 
 async function ask(url: string): Promise<Response> {
-  return await fetch(url, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    // As for the TLS session: a certificate problem is evidence, not a reason to stop.
-    tls: { rejectUnauthorized: false },
-  } as RequestInit)
+  return await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
 }
 
 async function transport(settings: Loose, options: EvidenceOptions, now: Date): Promise<Loose> {
   const url = probeUrl(options.url ?? String(settings.app?.url ?? ''))
-  let response: Response
-  try {
-    response = await ask(url.href)
-  }
-  catch (error) {
-    throw new Error(`Could not reach ${url.href}: ${message(error)}`)
-  }
-  const headers: Record<string, string | null> = {}
-  for (const name of SECURITY_HEADERS) headers[name] = response.headers.get(name)
-
   const encrypted = url.protocol === 'https:'
+  let tls: Loose | null = null
+  if (encrypted) {
+    try {
+      tls = await tlsSession(url, now)
+    }
+    catch (error) {
+      throw new Error(`Could not reach ${url.href}: ${message(error)}`)
+    }
+  }
+
+  // Behind a certificate that does not validate, the answer could have come
+  // from anyone in between, so it is not read: the certificate is the finding.
+  let response: Loose | null = null
+  let headers: Record<string, string | null> | null = null
+  if (tls?.authorized !== false) {
+    let answer: Response
+    try {
+      answer = await ask(url.href)
+    }
+    catch (error) {
+      throw new Error(`Could not reach ${url.href}: ${message(error)}`)
+    }
+    response = { status: answer.status, location: answer.headers.get('location') }
+    headers = {}
+    for (const name of SECURITY_HEADERS) headers[name] = answer.headers.get(name)
+  }
+
   let plainHttp: Loose | null = null
   // Only where plain HTTP would land on the default port: on another port
   // there is no plain-HTTP twin to ask.
@@ -236,9 +262,9 @@ async function transport(settings: Loose, options: EvidenceOptions, now: Date): 
   return {
     url: url.href,
     encrypted,
-    response: { status: response.status, location: response.headers.get('location') },
+    response,
     headers,
-    tls: encrypted ? await tlsSession(url, now) : null,
+    tls,
     plainHttp,
   }
 }

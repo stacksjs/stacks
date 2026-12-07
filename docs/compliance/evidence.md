@@ -49,7 +49,7 @@ Every value comes from the code that acts on it, not a second reading of config:
 
 - The session lifetimes are the ones sign-in uses, and the cookie flags are those of the cookie it sets.
 - The password hash settings come from running the user model's own `set.password` hook on a throwaway value, so they show what a real password gets. A model without that hook says so instead.
-- The headers and certificate are what the URL actually sends. A certificate that does not validate, such as an expired or self-signed one, is still recorded, with `authorized: false` and the reason, rather than stopping the run.
+- The headers and certificate are what the URL actually sends, over a connection verified the way any client verifies it. A certificate that does not validate, such as an expired or self-signed one, is recorded with `authorized: false` and the reason (`CERT_HAS_EXPIRED`, `DEPTH_ZERO_SELF_SIGNED_CERT`, ...) rather than stopping the run, and the headers are then left out: behind an unverified certificate, anyone in between could have answered. To probe a server whose certificate comes from a private CA, trust that CA with `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
 - The access review and audit chains are read from the database the app is using.
 - The retention numbers are the ones the daily prunes use.
 

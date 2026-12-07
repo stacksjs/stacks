@@ -246,29 +246,45 @@ describe('buddy compliance:evidence', () => {
     })
   }, 120_000)
 
-  it.skipIf(!Bun.which('openssl'))('records the TLS session and certificate an HTTPS URL presents, even one that does not validate', async () => {
+  it.skipIf(!Bun.which('openssl'))('records the TLS session and certificate an HTTPS URL presents, and why one does not validate', async () => {
     const keys = mkdtempSync(join(tmpdir(), 'buddy-evidence-tls-'))
     made.push(keys)
-    const openssl = Bun.spawnSync(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'),
+    const cert = join(keys, 'cert.pem')
+    const openssl = Bun.spawnSync(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', cert,
       '-days', '30', '-subj', '/CN=evidence.test', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdout: 'pipe', stderr: 'pipe' })
     expect(openssl.exitCode, openssl.stderr.toString()).toBe(0)
     const secure = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
-      tls: { cert: readFileSync(join(keys, 'cert.pem'), 'utf8'), key: readFileSync(join(keys, 'key.pem'), 'utf8') },
+      tls: { cert: readFileSync(cert, 'utf8'), key: readFileSync(join(keys, 'key.pem'), 'utf8') },
       fetch: () => new Response('ok', { headers: { 'strict-transport-security': 'max-age=63072000; includeSubDomains' } }),
     })
     try {
       const url = `https://127.0.0.1:${secure.port}/`
-      const out = join(directory, 'bundle-tls')
-      const run = await evidence(['--json', '--url', url, '--out', out])
+
+      // Self-signed and not trusted: the reason is recorded, and nothing
+      // behind the certificate is read, since anyone could have answered.
+      const untrusted = join(directory, 'bundle-tls-untrusted')
+      const refused = await evidence(['--json', '--url', url, '--out', untrusted])
+      expect(summary(refused).files.find(file => file.file === 'transport.json')?.status).toBe('collected')
+      expect(bundle(untrusted).transport.data).toEqual({
+        url,
+        encrypted: true,
+        response: null,
+        headers: null,
+        tls: { protocol: null, cipher: null, authorized: false, authorizationError: 'DEPTH_ZERO_SELF_SIGNED_CERT', certificate: null },
+        plainHttp: null,
+      })
+
+      // Trusted the way a private CA would be: the session, certificate and headers.
+      const trusted = join(directory, 'bundle-tls-trusted')
+      const run = await evidence(['--json', '--url', url, '--out', trusted], { NODE_EXTRA_CA_CERTS: cert })
       expect(summary(run).files.find(file => file.file === 'transport.json')?.status).toBe('collected')
-      const transport = bundle(out).transport.data
+      const transport = bundle(trusted).transport.data
       expect(transport).toMatchObject({ url, encrypted: true, response: { status: 200 }, plainHttp: null })
       expect(transport.headers['strict-transport-security']).toBe('max-age=63072000; includeSubDomains')
       expect(transport.tls.protocol).toMatch(/^TLSv1\.[23]$/)
-      // Self-signed: recorded as not validating, never a reason to stop.
-      expect([transport.tls.authorized, transport.tls.authorizationError]).toEqual([false, 'DEPTH_ZERO_SELF_SIGNED_CERT'])
+      expect([transport.tls.authorized, transport.tls.authorizationError]).toEqual([true, null])
       expect(transport.tls.certificate).toMatchObject({ subject: 'evidence.test', altNames: 'IP Address:127.0.0.1' })
       expect(transport.tls.certificate.daysLeft).toBeGreaterThanOrEqual(28)
       expect(transport.tls.certificate.daysLeft).toBeLessThanOrEqual(30)
