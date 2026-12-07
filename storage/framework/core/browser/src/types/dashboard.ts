@@ -12,7 +12,10 @@ export type ResponseError = {
 } | ValidationError
 
 export function isGeneralError(error: ResponseError): error is { error: string } {
-  return 'error' in error
+  return typeof error === 'object'
+    && error !== null
+    && 'error' in error
+    && typeof (error as { error?: unknown }).error === 'string'
 }
 
 export interface RegisterError {
@@ -29,6 +32,10 @@ export type LoginError = RegisterError
 // `response.success()` or a JsonResource. These types mirror the actual
 // flat wire shape.
 export interface RegisterResponse {
+  access_token?: string
+  refresh_token?: string
+  token_type?: string
+  expires_in?: number
   token: string
   user: {
     id: number
@@ -59,15 +66,33 @@ export interface TwoFactorLoginChallenge {
 
 export type LoginResult = LoginResponse | TwoFactorLoginChallenge
 
-export interface Response<T> {
+export interface ApiEnvelope<T> {
   errors: ResponseError
   data: T
 }
+
+/** @deprecated Use `ApiEnvelope<T>` to avoid shadowing DOM `Response`. */
+export type Response<T> = ApiEnvelope<T>
 
 export interface AuthUser {
   email: string
   password: string
   remember?: boolean
+}
+
+export interface RegisterCredentials extends AuthUser {
+  name: string
+  password_confirmation: string
+  /** The hidden honeypot input's value (`createHoneypot().fields()`). */
+  _hp?: string
+  /** Milliseconds the form was open before it was sent. */
+  _renderedMs?: number
+  /** Whether the terms checkbox was ticked; sent only when `auth.registration.terms` is set. */
+  terms_accepted?: boolean
+  /** The terms version the form showed, checked against the one in force. */
+  terms_version?: string
+  /** Optional referral code attributed during registration. */
+  referralCode?: string
 }
 
 export interface ErrorResponse {
@@ -81,6 +106,19 @@ export interface UserData {
 }
 
 export type MeResponse = UserData
+
+export interface DashboardMeResponse {
+  user: {
+    id: number
+    name: string | null
+    email: string | null
+  } | null
+  roles: string[]
+  unauthenticated?: true
+  capabilities?: {
+    sidebarOrder?: boolean
+  }
+}
 
 /**
  * Why `useAuth` ended a session on its own, as passed to `onSessionExpired`

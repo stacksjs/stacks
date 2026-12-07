@@ -28,7 +28,6 @@ const range = state<QueryRange>(mode() === 'history' ? 'week' : 'day')
 const connection = state('all')
 const type = state<QueryType>('all')
 const status = state<QueryStatus>('all')
-const sqlSearch = state('')
 // One page of the log, chosen by the server (stacksjs/stacks#3204): the range,
 // filters and paging are all its work, and useServerList keeps the request
 // order and paging this page used to keep itself. The log has no order to
@@ -37,6 +36,7 @@ const {
   records: queries,
   page: currentPage,
   perPage: itemsPerPage,
+  search,
   loading,
   loadError,
   load,
@@ -46,6 +46,7 @@ const {
     const result = await fetchDashboardQueries(query)
     return { ...result, records: result.queries }
   },
+  searchParam: 'search',
   filters: () => ({
     range: range(),
     // The slow page lists slow queries whatever the status select last held.
@@ -61,17 +62,6 @@ const {
     // whatever rows it has.
     loadError.set(page.error || '')
   },
-})
-
-const visibleQueries = derived(() => {
-  const needle = sqlSearch().trim().toLowerCase()
-  if (!needle)
-    return queries()
-  return queries().filter(entry =>
-    entry.query.toLowerCase().includes(needle)
-    || entry.connection.toLowerCase().includes(needle)
-    || entry.type.toLowerCase().includes(needle),
-  )
 })
 
 const counts = derived(() => data().counts)
@@ -190,7 +180,7 @@ onMount(() => {
         </div>
         <div class="flex flex-wrap gap-2 items-center">
           <div class="w-full sm:w-56">
-            <SearchFilter v-model:searchValue="sqlSearch" placeholder="Filter SQL..." ariaLabel="Filter SQL queries" />
+            <SearchFilter v-model:searchValue="search" placeholder="Filter SQL..." ariaLabel="Filter SQL queries" />
           </div>
           <Select v-model:value="connection" id="query-connection" ariaLabel="Connection" placeholder="" :options="[{ value: 'all', label: 'All connections' }, ...connections().map(item => ({ value: item, label: item }))]" />
           <Select v-model:value="type" id="query-type" ariaLabel="Query type" placeholder="" :options="[{ value: 'all', label: 'All types' }, { value: 'SELECT', label: 'SELECT' }, { value: 'INSERT', label: 'INSERT' }, { value: 'UPDATE', label: 'UPDATE' }, { value: 'DELETE', label: 'DELETE' }, { value: 'OTHER', label: 'OTHER' }]" />
@@ -201,13 +191,13 @@ onMount(() => {
 
     <div :if="loading()"><SkeletonTable label="Loading query logs" :framed="false" :rows="6" :columns="4" /></div>
     <div :if="loadError() && !loading()" role="alert" class="p-10 text-center text-red-600 text-sm dark:text-red-300">{{ loadError() }}</div>
-    <div :if="!loading() && !loadError() && visibleQueries().length === 0" class="p-10 text-center">
+    <div :if="!loading() && !loadError() && queries().length === 0" class="p-10 text-center">
       <span class="block mb-3 mx-auto h-8 w-8 text-neutral-400 i-hugeicons-database-02"></span>
-      <p class="font-medium text-neutral-900 dark:text-white">{{ sqlSearch().trim() ? 'No matching queries on this page' : emptyTitle() }}</p>
-      <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ sqlSearch().trim() ? 'Try clearing or shortening the SQL filter.' : (data().enabled ? (mode() === 'slow' ? 'Queries appear here after they exceed the configured threshold.' : 'Queries will appear as the application executes them.') : 'Enable database.queryLogging in config/database.ts to record queries.') }}</p>
+      <p class="font-medium text-neutral-900 dark:text-white">{{ search().trim() ? 'No matching queries in this range' : emptyTitle() }}</p>
+      <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ search().trim() ? 'Try clearing or shortening the SQL filter.' : (data().enabled ? (mode() === 'slow' ? 'Queries appear here after they exceed the configured threshold.' : 'Queries will appear as the application executes them.') : 'Enable database.queryLogging in config/database.ts to record queries.') }}</p>
     </div>
 
-    <div :if="!loading() && !loadError() && visibleQueries().length > 0" class="overflow-x-auto">
+    <div :if="!loading() && !loadError() && queries().length > 0" class="overflow-x-auto">
       <table class="w-full">
         <thead class="bg-neutral-50 dark:bg-neutral-800/50">
           <tr>
@@ -220,7 +210,7 @@ onMount(() => {
           </tr>
         </thead>
         <tbody class="divide-neutral-100 divide-y dark:divide-neutral-700">
-          <tr :for="query in visibleQueries()">
+          <tr :for="query in queries">
             <td class="pl-5 pr-4 py-3.5 max-w-2xl">
               <div class="flex gap-2 items-start">
                 <span :class="'inline-flex flex-none items-center px-2 py-0.5 font-semibold text-[10px] rounded ' + typeClass(query.type)">{{ query.type }}</span>

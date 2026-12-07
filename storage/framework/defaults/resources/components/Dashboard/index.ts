@@ -8,24 +8,37 @@
  */
 
 // UI Components
+export { default as ActivityTable } from './UI/ActivityTable.stx'
+export { default as Avatar } from './UI/Avatar.stx'
 export { default as Badge } from './UI/Badge.stx'
 export { default as Button } from './UI/Button.stx'
 export { default as Card } from './UI/Card.stx'
-export { default as Input } from './UI/Input.stx'
-export { default as Select } from './UI/Select.stx'
-export { default as Modal } from './UI/Modal.stx'
-export { default as Tabs } from './UI/Tabs.stx'
-export { default as Table } from './UI/Table.stx'
-export { default as Pagination } from './UI/Pagination.stx'
-export { default as StatsCard } from './UI/StatsCard.stx'
-export { default as PageHeader } from './UI/PageHeader.stx'
-export { default as EmptyState } from './UI/EmptyState.stx'
-export { default as FilterBar } from './UI/FilterBar.stx'
 export { default as ChartCard } from './UI/ChartCard.stx'
+export { default as Checkbox } from './UI/Checkbox.stx'
 export { default as ConfirmDialog } from './UI/ConfirmDialog.stx'
-export { default as ActivityTable } from './UI/ActivityTable.stx'
-export { default as ServiceHealth } from './UI/ServiceHealth.stx'
+export { default as CopyButton } from './UI/CopyButton.stx'
+export { default as DashboardNavigationCards } from './UI/DashboardNavigationCards.stx'
+export { default as Drawer } from './UI/Drawer.stx'
+export { default as Dropdown } from './UI/Dropdown.stx'
+export { default as DropdownItem } from './UI/DropdownItem.stx'
+export { default as EmptyState } from './UI/EmptyState.stx'
+export { default as ErrorBanner } from './UI/ErrorBanner.stx'
+export { default as Input } from './UI/Input.stx'
+export { default as MetricCards } from './UI/MetricCards.stx'
+export { default as Modal } from './UI/Modal.stx'
+export { default as PageHeader } from './UI/PageHeader.stx'
+export { default as PageLayout } from './UI/PageLayout.stx'
+export { default as Pagination } from './UI/Pagination.stx'
 export { default as QuickLinks } from './UI/QuickLinks.stx'
+export { default as SearchFilter } from './UI/SearchFilter.stx'
+export { default as Select } from './UI/Select.stx'
+export { default as ServiceHealth } from './UI/ServiceHealth.stx'
+export { default as StatsCard } from './UI/StatsCard.stx'
+export { default as Table } from './UI/Table.stx'
+export { default as Tabs } from './UI/Tabs.stx'
+export { default as Textarea } from './UI/Textarea.stx'
+export { default as Toggle } from './UI/Toggle.stx'
+export { default as WindowControls } from './UI/WindowControls.stx'
 
 // Re-export types
 export interface CardProps {
@@ -41,15 +54,68 @@ export interface CardProps {
 export interface TableColumn {
   key: string
   label: string
+  description?: string
   align?: 'left' | 'center' | 'right'
-  render?: (value: any, row: any) => string
+  sortable?: boolean
+  sortKey?: string
+  filterable?: boolean
+  filterOptions?: string[]
+  searchable?: boolean
+  type?: 'text' | 'number' | 'currency' | 'date' | 'datetime' | 'boolean' | 'badge'
+  badgeClasses?: Record<string, string>
+  badgeLabels?: Record<string, string>
+  badgeLabelKey?: string
+  subtitleKey?: string
+  emptyText?: string
+  currency?: string
+  currencyKey?: string
+  width?: string
+  class?: string
+  hidden?: boolean
+  slotted?: boolean
+}
+
+export interface TableRowAction {
+  action: string
+  label: string
+  icon?: string
+  class?: string
+  when?: { key: string, equals: unknown }
 }
 
 export interface TableProps {
   columns: TableColumn[]
-  data: any[]
+  data: Record<string, any>[]
+  loading?: boolean
+  selectable?: boolean
   striped?: boolean
+  bordered?: boolean
+  compact?: boolean
+  stickyHeader?: boolean
+  emptyTitle?: string
+  emptyDescription?: string
+  rowKey?: string
   hoverable?: boolean
+  framed?: boolean
+  searchable?: boolean
+  searchPlaceholder?: string
+  filterable?: boolean
+  paginated?: boolean
+  pageSize?: number
+  pageSizeOptions?: number[]
+  manualSort?: boolean
+  manualPagination?: boolean
+  manualSearch?: boolean
+  total?: number
+  currentPage?: number
+  columnToggle?: boolean
+  exportable?: boolean
+  exportFilename?: string
+  stickyFirstColumn?: boolean
+  rowActions?: TableRowAction[]
+  actionLabelKey?: string
+  busyKey?: string
+  busyValue?: unknown
 }
 
 export interface StatsCardProps {
@@ -69,15 +135,6 @@ export interface BadgeProps {
   rounded?: 'default' | 'full'
   outline?: boolean
   dot?: boolean
-  text?: string
-}
-
-export interface FilterBarProps {
-  searchPlaceholder?: string
-  searchValue?: string
-  showItemsPerPage?: boolean
-  itemsPerPage?: number
-  itemsPerPageOptions?: number[]
 }
 
 export interface ConfirmDialogProps {
@@ -87,4 +144,8 @@ export interface ConfirmDialogProps {
   confirmLabel?: string
   cancelLabel?: string
   variant?: 'danger' | 'warning'
+  busy?: boolean
+  disabled?: boolean
+  warning?: string
+  error?: string
 }

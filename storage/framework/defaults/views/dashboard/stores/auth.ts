@@ -1,3 +1,4 @@
+import type { DashboardMeResponse } from '../../../types/dashboard'
 import { defineStore, derived, registerStoresClient, state } from '@stacksjs/stx'
 import { dashboardApi } from '../../../functions/dashboard-api'
 
@@ -62,12 +63,7 @@ export const authStore = defineStore('auth', () => {
     loading.set(true)
     error.set(null)
     try {
-      const data = await dashboardApi<{
-        user: { id: number, name: string | null, email: string | null } | null
-        roles: string[]
-        unauthenticated?: true
-        capabilities?: { sidebarOrder?: boolean }
-      }>('/api/dashboard/auth/me')
+      const data = await dashboardApi<DashboardMeResponse>('/api/dashboard/auth/me')
       if (data.user) {
         userId.set(data.user.id)
         userName.set(data.user.name)

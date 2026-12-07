@@ -1,6 +1,6 @@
 import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 import type { QueryReader } from '../Content/content-list'
-import { countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
+import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import type { DashboardQueryLog } from './query-dashboard'
 import { dashboardQueryColumns, mapDashboardQueryLog, QUERY_TYPES, queryTypeSql } from './query-dashboard'
 
@@ -24,6 +24,7 @@ export interface QueryListQuery {
   status: QueryStatus | 'all'
   type: DashboardQueryLog['type'] | 'all'
   connection: string
+  search?: string
   page: number
   perPage: number
 }
@@ -66,6 +67,10 @@ export function parseQueryListQuery(read: QueryReader): QueryListQuery | { error
   if (connection.length > 200)
     return { error: 'connection must be 200 characters or fewer.' }
 
+  const search = queryText(read, 'search')
+  if (search.length > 200)
+    return { error: 'search must be 200 characters or fewer.' }
+
   const pageText = queryText(read, 'page')
   const page = pageText === '' ? 1 : Number(pageText)
   if (!Number.isInteger(page) || page < 1)
@@ -81,6 +86,7 @@ export function parseQueryListQuery(read: QueryReader): QueryListQuery | { error
     status: status as QueryListQuery['status'],
     type: type as QueryListQuery['type'],
     connection,
+    ...(search ? { search } : {}),
     page,
     perPage,
   }
@@ -112,6 +118,10 @@ function where(query: QueryListQuery, now: number): { range: { sql: string, valu
     clauses.push(`${queryTypeSql(dialect)} = ${bind(query.type)}`)
   if (query.connection)
     clauses.push(`connection = ${bind(query.connection)}`)
+  if (query.search) {
+    const pattern = containsPattern(query.search)
+    clauses.push(`(LOWER(query) LIKE ${bind(pattern)} ESCAPE '!' OR LOWER(COALESCE(connection, '')) LIKE ${bind(pattern)} ESCAPE '!')`)
+  }
 
   return { range, all: { sql: `WHERE ${clauses.join(' AND ')}`, values } }
 }
