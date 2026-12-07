@@ -70,8 +70,11 @@ route.post(oauthIntrospectionPath, 'Actions/Auth/OAuthIntrospectionAction').rate
 route.get(oauthAuthorizationPath, 'Actions/Auth/OAuthAuthorizationAction').rateLimit(60, 'minute')
 route.post(oauthAuthorizationPath, 'Actions/Auth/OAuthConsentAction').middleware('auth').rateLimit(30, 'minute')
 route.get(oauthMetadataPath, 'Actions/Auth/OAuthMetadataAction')
-route.get(openidMetadataPath, 'Actions/Auth/OpenIdConfigurationAction')
-route.get(jwksPath, 'Actions/Auth/JwksAction')
+// Discovery documents answer 404 while the provider is off, so StatusHQ only
+// checks them when it is on, and then they must be served.
+const discoveryMonitor = oauthProvider ? { expect: ['2xx'] } : false
+route.get(openidMetadataPath, 'Actions/Auth/OpenIdConfigurationAction').monitor(discoveryMonitor)
+route.get(jwksPath, 'Actions/Auth/JwksAction').monitor(discoveryMonitor)
 if (oauthProvider?.dynamicRegistration) {
   route.post(new URL(oauthProvider.dynamicRegistration.endpoint).pathname, async (request) => {
     try { return await handleDynamicOAuthRegistration(oauthProvider, await readJsonBody(request, 16_384)) }
@@ -98,8 +101,9 @@ route.post('/auth/magic-link/consume', 'Actions/Auth/MagicLinkConsumeAction').ra
 route.get('/generate-registration-options', 'Actions/Auth/GenerateRegistrationAction').middleware('auth').rateLimit(10, 'minute')
 route.post('/verify-registration', 'Actions/Auth/VerifyRegistrationAction').middleware('auth').rateLimit(5, 'minute')
 // Passkey AUTHENTICATION (logging in) is correctly unauthenticated —
-// the caller doesn't have a session yet, that's the point.
-route.get('/generate-authentication-options', 'Actions/Auth/GenerateAuthenticationAction').rateLimit(10, 'minute')
+// the caller doesn't have a session yet, that's the point. A monitor probe
+// sends no email, which the action refuses with 422: that is the route alive.
+route.get('/generate-authentication-options', 'Actions/Auth/GenerateAuthenticationAction').rateLimit(10, 'minute').monitor({ expect: [422] })
 route.post('/verify-authentication', 'Actions/Auth/VerifyAuthenticationAction').rateLimit(10, 'minute')
 
 // TOTP 2FA. Setup/enable/disable act on the caller's own authenticated

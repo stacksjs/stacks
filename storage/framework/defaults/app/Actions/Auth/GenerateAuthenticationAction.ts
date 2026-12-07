@@ -12,7 +12,7 @@ import { config } from '@stacksjs/config'
 export default new Action({
   name: 'PasskeyAuthenticationAction',
   description: 'Generate Passkey Authentication Options',
-  method: 'POST',
+  method: 'GET',
   async handle(request: RequestInstance) {
     const email = request.get('email')
 
