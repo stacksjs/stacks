@@ -354,6 +354,7 @@ Reprocessing refreshes existing messages instead of skipping them, preserves the
 
 ## Gotchas
 - Default driver is `ses` - requires AWS credentials
+- A test run (`APP_ENV=test`) captures every message in memory whatever `MAIL_MAILER` says, so a suite never sends real mail; `mailFake()` and `sentEmails()` read it. `STACKS_TEST_MAIL=configured` keeps the configured mailer for a run that deliberately sends
 - Template rendering supports both `.stx` and `.html` files
 - Variable interpolation uses `{{ }}` double-brace syntax
 - The mail singleton registers smtp, ses, sendgrid, mailgun, mailtrap, log and capture; provider selection comes from config

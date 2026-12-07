@@ -22,6 +22,15 @@ describe('which mailer an app sends with', () => {
     expect(resolveDefaultMailDriver({ configured: 'log', explicit: false, commshqKey: 'key' })).toBe('log')
   })
 
+  test('a test run captures its mail, whatever the app or .env names', () => {
+    for (const environment of ['test', 'testing']) {
+      expect(resolveDefaultMailDriver({ explicit: false, environment })).toBe('capture')
+      expect(resolveDefaultMailDriver({ configured: 'smtp', explicit: true, commshqKey: 'key', environment })).toBe('capture')
+    }
+    expect(resolveDefaultMailDriver({ configured: 'smtp', explicit: true, environment: 'test', testMail: 'configured' })).toBe('smtp')
+    expect(resolveDefaultMailDriver({ explicit: false, environment: 'test', testMail: 'configured' })).toBe('ses')
+  })
+
   test('an app that is not connected is as it was', () => {
     expect(resolveDefaultMailDriver({ configured: 'log', explicit: false, environment: 'production' })).toBe('log')
     expect(resolveDefaultMailDriver({ explicit: false, environment: 'production' })).toBe('ses')

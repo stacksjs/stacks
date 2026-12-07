@@ -31,7 +31,18 @@ export function resolveDefaultMailDriver(input: {
   /** `config.services.commshq.mail`: `false` keeps the app's own mailer. */
   commshqMail?: boolean
   environment?: string
+  /** `STACKS_TEST_MAIL`: `configured` lets a test run send with the configured mailer. */
+  testMail?: string
 }): string {
+  // A test run never sends real mail, whatever `.env` names: it is captured
+  // in memory, where `mailFake()` and `sentEmails()` read it (Laravel's
+  // `MAIL_MAILER=array` in phpunit.xml). Without this a listener that mails
+  // outside a `mailFake()` sent through SES, the unconfigured default, with
+  // whatever AWS credentials the machine had. `STACKS_TEST_MAIL=configured`
+  // keeps the configured mailer for a run that deliberately sends, as
+  // `STACKS_TEST_DATABASE=configured` keeps the configured database.
+  if (['test', 'testing'].includes(String(input.environment || '')) && input.testMail !== 'configured')
+    return 'capture'
   if (input.explicit && input.configured)
     return input.configured
   if (input.commshqMail === false)

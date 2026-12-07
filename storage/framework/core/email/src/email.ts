@@ -602,6 +602,7 @@ function getMail(): Mail {
       commshqKey: (config)?.services?.commshq?.key || process.env.COMMSHQ_KEY,
       commshqMail: (config)?.services?.commshq?.mail,
       environment: process.env.APP_ENV || (config)?.app?.env,
+      testMail: process.env.STACKS_TEST_MAIL,
     })
     _mail = new Mail({ defaultDriver: driver })
   }
