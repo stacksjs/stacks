@@ -166,6 +166,67 @@ export async function changePlan(
   return { at, effectiveAt: new Date(end * 1000), subscription }
 }
 
+/** What a plan change would come to, before it is made: Stripe's own preview of the next invoice. */
+export interface PlanChangePreview {
+  at: 'now' | 'period_end'
+  /** When the new plan would apply. */
+  effectiveAt: Date
+  /** When the next invoice, the one the preview is of, is drawn: the end of the current period. */
+  invoiceAt: Date
+  currency: string
+  /** The prorations the change adds to that invoice, in minor units: credit for the unused time on the old price, the charge for the rest on the new one. 0 at the period's end. */
+  prorated: number
+  /** That invoice's total with the change, in minor units: the prorations plus the next period at the new price. */
+  total: number
+  /** What is due on it after credit and balance, in minor units. */
+  amountDue: number
+  lines: Array<{ description: string | null, amount: number, proration: boolean }>
+}
+
+/**
+ * Preview moving a subscription to the plan of `pricingKey`, with the same
+ * items and the same `at` as {@link changePlan} would use, changing nothing.
+ * `now` previews the swap with prorations as of `options.now` (default: now);
+ * `period_end` previews the first invoice at the new price, which has none.
+ * Every amount is Stripe's, from `invoices.createPreview`.
+ */
+export async function previewPlanChange(
+  providerId: string,
+  pricingKey: string,
+  options: { at?: 'now' | 'period_end', proration?: Stripe.SubscriptionUpdateParams.ProrationBehavior, now?: Date } = {},
+): Promise<PlanChangePreview> {
+  const at = options.at ?? 'now'
+  const prices = await planPrices(pricingKey)
+  const subscription = await stripe.subscriptions.retrieve(providerId)
+  const end = periodEndOf(subscription)
+  const customer = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id
+  const invoice = await stripe.invoices.createPreview({
+    customer,
+    subscription: providerId,
+    subscription_details: {
+      items: itemsForPlan(subscription.items.data, prices),
+      proration_behavior: at === 'now' ? (options.proration ?? 'create_prorations') : 'none',
+      ...(at === 'now' ? { proration_date: Math.floor((options.now ?? new Date()).getTime() / 1000) } : {}),
+    },
+  })
+  const lines = (invoice.lines?.data ?? []).map((line) => {
+    // A line says it is a proration in its parent's details (API 2025-03-31), or on itself (earlier).
+    const shaped = line as unknown as { proration?: boolean, parent?: { subscription_item_details?: { proration?: boolean } | null } | null }
+    const proration = Boolean(shaped.parent?.subscription_item_details?.proration ?? shaped.proration)
+    return { description: line.description ?? null, amount: Number(line.amount ?? 0), proration }
+  })
+  return {
+    at,
+    effectiveAt: at === 'now' ? (options.now ?? new Date()) : new Date(end * 1000),
+    invoiceAt: new Date(end * 1000),
+    currency: invoice.currency,
+    prorated: lines.filter(line => line.proration).reduce((sum, line) => sum + line.amount, 0),
+    total: Number(invoice.total ?? 0),
+    amountDue: Number(invoice.amount_due ?? invoice.total ?? 0),
+    lines,
+  }
+}
+
 /** The plan change scheduled for the end of the period, if any: the new pricing key and when it applies. */
 export async function pendingPlanChange(providerId: string): Promise<{ pricingKey: string | null, at: Date } | null> {
   const subscription = await stripe.subscriptions.retrieve(providerId)

@@ -31,6 +31,7 @@ const price = (id: string, lookup: string, metered = false, meter?: string) => {
 const PRO = price('price_pro', 'pro_monthly')
 const PRO_OVER = price('price_pro_over', 'pro_overage', true, 'mtr_requests')
 const BIZ = price('price_biz', 'biz_monthly')
+BIZ.unit_amount = 9900
 const BIZ_OVER = price('price_biz_over', 'biz_overage', true, 'mtr_requests')
 
 function stripeSubscription(id: string, fields: Record<string, unknown> = {}): any {
@@ -110,6 +111,26 @@ const fakeStripe = {
   prices: {
     list: async (params: { lookup_keys: string[] }) => ({ data: params.lookup_keys.map(key => account.prices.get(key)).filter(Boolean) }),
   },
+  invoices: {
+    // Credit for the old licensed price's unused time and a charge for the new one's, when prorating; then the next period.
+    createPreview: async (params: any) => {
+      account.calls.push(['invoices.createPreview', params])
+      const sub = account.subscriptions.get(params.subscription)
+      const byId = (priceId: string) => [...account.prices.values()].find(p => p.id === priceId)
+      const licensed = params.subscription_details.items.find((i: any) => !i.deleted && byId(i.price)?.recurring.usage_type === 'licensed')
+      const next = byId(licensed.price).unit_amount
+      const old = sub.items.data.find((i: any) => i.price.recurring.usage_type === 'licensed').price.unit_amount
+      const lines: any[] = params.subscription_details.proration_behavior === 'none'
+        ? []
+        : [
+            { description: 'Unused time', amount: -Math.round(old / 2), parent: { subscription_item_details: { proration: true } } },
+            { description: 'Remaining time', amount: Math.round(next / 2), parent: { subscription_item_details: { proration: true } } },
+          ]
+      lines.push({ description: '1 × plan', amount: next, parent: { subscription_item_details: { proration: false } } })
+      const total = lines.reduce((sum, line) => sum + line.amount, 0)
+      return { currency: 'usd', total, amount_due: total, lines: { data: lines } }
+    },
+  },
 }
 
 const realStripeModule = { ...await import('../src/drivers/stripe') }
@@ -124,7 +145,7 @@ const { entitlements, invalidateEntitlements } = await import('../src/entitlemen
 const { onSubscriptionSynced, reconcileStripeSubscriptions, subscriptionIdOfEvent, syncStripeSubscription } = await import('../src/billable/subscription-sync')
 const { handleWebhookEvent } = await import('../src/billable/webhook')
 const { memoryWebhookEventStore } = await import('../src/billable/webhook-events')
-const { cancelPendingPlanChange, changePlan, itemsForPlan, pendingPlanChange, planPrices } = await import('../src/billable/plan-change')
+const { cancelPendingPlanChange, changePlan, itemsForPlan, pendingPlanChange, planPrices, previewPlanChange } = await import('../src/billable/plan-change')
 
 const saas = config as unknown as { saas: Record<string, unknown> }
 const saasBefore = saas.saas
@@ -340,6 +361,24 @@ describe('plans', () => {
     expect(await cancelPendingPlanChange('sub_12')).toBe(true)
     expect(await pendingPlanChange('sub_12')).toBeNull()
     expect(await cancelPendingPlanChange('sub_12')).toBe(false)
+  })
+
+  test('a change is previewed with the items and timing it would use, changing nothing', async () => {
+    account.subscriptions.set('sub_14', stripeSubscription('sub_14'))
+    account.calls.length = 0
+    const now = new Date(1_799_000_000_000)
+    const upgrade = await previewPlanChange('sub_14', 'biz_monthly', { now })
+    const params = account.calls.find(c => c[0] === 'invoices.createPreview')![1] as any
+    expect(params).toMatchObject({ customer: 'cus_payer', subscription: 'sub_14', subscription_details: { proration_behavior: 'create_prorations', proration_date: 1_799_000_000 } })
+    expect(params.subscription_details.items).toEqual([{ id: 'sub_14_li', price: 'price_biz', quantity: 1 }, { id: 'sub_14_mi', price: 'price_biz_over' }])
+    expect(upgrade).toMatchObject({ at: 'now', effectiveAt: now, invoiceAt: new Date(1_800_000_000_000), currency: 'usd', prorated: 4950 - 1450, total: 4950 - 1450 + 9900, amountDue: 4950 - 1450 + 9900 })
+    expect(upgrade.lines.map(line => line.proration)).toEqual([true, true, false])
+
+    const later = await previewPlanChange('sub_14', 'biz_monthly', { at: 'period_end' })
+    expect(later).toMatchObject({ at: 'period_end', effectiveAt: new Date(1_800_000_000_000), prorated: 0, total: 9900 })
+    expect((account.calls.filter(c => c[0] === 'invoices.createPreview')[1]![1] as any).subscription_details).not.toHaveProperty('proration_date')
+    // A preview writes nothing to Stripe.
+    expect(account.calls.map(c => c[0])).toEqual(['invoices.createPreview', 'invoices.createPreview'])
   })
 
   test('an upgrade releases a scheduled downgrade first', async () => {
