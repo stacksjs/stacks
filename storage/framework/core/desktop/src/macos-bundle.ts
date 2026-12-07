@@ -1,6 +1,6 @@
 import type { DesktopAgentManifest } from './agent-launcher'
 import type { MacosDistribution, ResolvedMacosDesktop } from './macos-app'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { AGENT_MANIFEST } from './agent-launcher'
 import { ICONSET_SIZES, renderHostConfig, renderMacosEntitlements, renderMacosHostEntitlements, renderMacosInfoPlist, renderPrivacyManifest } from './macos-app'
@@ -62,6 +62,24 @@ export interface AssembledMacosApp {
   notes: string[]
 }
 
+/**
+ * Ensure staged `Contents/Resources/` trees are world-readable/traversable so
+ * `mkdtempSync` (`0o700`) or private (`0o600`) inputs never fail verification
+ * or runtime reads when macOS Installer installs the bundle as `root:wheel`.
+ */
+function ensureBundleTreeReadable(target: string): void {
+  const stat = lstatSync(target)
+  if (stat.isSymbolicLink()) return
+  if (stat.isDirectory()) {
+    chmodSync(target, 0o755)
+    for (const entry of readdirSync(target))
+      ensureBundleTreeReadable(join(target, entry))
+    return
+  }
+  if (stat.isFile())
+    chmodSync(target, (stat.mode & 0o111) !== 0 ? 0o755 : 0o644)
+}
+
 /** A `.icns` from a square PNG: the sizes `iconutil` wants, resized with `sips`. */
 export function makeIcns(png: string, output: string, scratch: string, run: BundleCommand = runBundleCommand): void {
   const iconset = join(scratch, 'AppIcon.iconset')
@@ -100,13 +118,17 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
     chmodSync(join(macos, AGENT_HOST_EXECUTABLE), 0o755)
     const manifest: DesktopAgentManifest = { ...options.agent.manifest, host: `../MacOS/${AGENT_HOST_EXECUTABLE}`, nativeBundle: 'native-screen.js' }
     if (options.agent.manifest.staticDir) {
-      cpSync(options.agent.manifest.staticDir, join(resources, 'web'), { recursive: true })
+      const webDir = join(resources, 'web')
+      cpSync(options.agent.manifest.staticDir, webDir, { recursive: true })
+      ensureBundleTreeReadable(webDir)
       manifest.staticDir = 'web'
     }
     if (options.agent.manifest.resources) {
       for (const [name, source] of Object.entries(options.agent.manifest.resources)) {
         if (!existsSync(source)) throw new Error(`macos.agent.resources.${name} does not exist: ${source}`)
-        cpSync(source, join(resources, name), { recursive: true, dereference: true })
+        const resourceTarget = join(resources, name)
+        cpSync(source, resourceTarget, { recursive: true, dereference: true })
+        ensureBundleTreeReadable(resourceTarget)
       }
       manifest.resources = Object.fromEntries(Object.keys(options.agent.manifest.resources).map(name => [name, name]))
     }

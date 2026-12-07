@@ -1,11 +1,30 @@
 import type { DesktopLauncherConfig } from '@stacksjs/types'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { runBuildStep } from './run-build-step'
 
 const assetOrigin = 'https://desktop.invalid'
+
+/**
+ * Normalize permissions on copied bundle resources so files staged from
+ * `mkdtempSync` (`0o700`) or private directories remain readable/traversable
+ * when macOS Installer owns the installed `.app` bundle as `root:wheel`.
+ */
+export function ensureWorldReadableTree(target: string): void {
+  if (process.platform === 'win32') return
+  const stat = lstatSync(target)
+  if (stat.isSymbolicLink()) return
+  if (stat.isDirectory()) {
+    chmodSync(target, 0o755)
+    for (const entry of readdirSync(target))
+      ensureWorldReadableTree(join(target, entry))
+    return
+  }
+  if (stat.isFile())
+    chmodSync(target, (stat.mode & 0o111) !== 0 ? 0o755 : 0o644)
+}
 
 /** Copy the selected pages and trace their local assets. Keep generated chunks for dynamic imports. */
 export async function stageLauncherViews(source: string, destination: string, routes: string[]): Promise<void> {
@@ -54,11 +73,23 @@ export async function stageLauncherViews(source: string, destination: string, ro
     if (!/\.(?:html|css)$/.test(file)) continue
     const content = await Bun.file(input).text()
     if (file.endsWith('.html')) {
-      await new HTMLRewriter().on('script[src], link[rel="stylesheet"][href], link[rel="icon"][href], link[rel="preload"][href], img[src], source[src]', {
-        element(element) {
-          include(element.getAttribute('src') ?? element.getAttribute('href') ?? '', file)
-        },
-      }).transform(new Response(content)).text()
+      await new HTMLRewriter()
+        .on('script[src], link[rel="stylesheet"][href], link[rel="icon"][href], link[rel="preload"][href], img[src], source[src]', {
+          element(element) {
+            include(element.getAttribute('src') ?? element.getAttribute('href') ?? '', file)
+          },
+        })
+        .on('img[srcset], source[srcset]', {
+          element(element) {
+            const srcset = element.getAttribute('srcset')
+            if (!srcset) return
+            for (const candidate of srcset.split(',')) {
+              const url = candidate.trim().split(/\s+/)[0]
+              if (url) include(url, file)
+            }
+          },
+        })
+        .transform(new Response(content)).text()
     }
     for (const match of content.matchAll(/url\(\s*['"]?([^'"\s)]+)['"]?\s*\)/g))
       include(match[1]!, file)
@@ -105,8 +136,10 @@ export async function stageLauncherResources(root: string, destination: string, 
   for (const [name, path] of Object.entries(config.resources ?? {})) {
     if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name) || name === 'web' || name === 'migrations')
       throw new Error(`Invalid desktop resource name: ${name}`)
+    const resourceTarget = join(destination, name)
     mkdirSync(destination, { recursive: true })
-    cpSync(resolve(root, path), join(destination, name), { recursive: true })
+    cpSync(resolve(root, path), resourceTarget, { recursive: true })
+    ensureWorldReadableTree(resourceTarget)
   }
 
   const view = config.views
@@ -131,7 +164,9 @@ export async function stageLauncherResources(root: string, destination: string, 
         env: { ...process.env, ...view.env, NODE_ENV: 'production', APP_ENV: 'production' },
         describe: 'Rendering desktop views',
       })
-      await stageLauncherViews(out, join(destination, 'web'), view.routes)
+      const webTarget = join(destination, 'web')
+      await stageLauncherViews(out, webTarget, view.routes)
+      ensureWorldReadableTree(webTarget)
     }
     finally {
       process.off('exit', clean)
@@ -146,7 +181,11 @@ export async function stageLauncherResources(root: string, destination: string, 
     try {
       const result = await regenerateMigrationCorpus({ dialect: 'sqlite', dir })
       if (result.isErr) throw result.error
-      cpSync(dir, join(destination, 'migrations'), { recursive: true })
+      const migrationsTarget = join(destination, 'migrations')
+      cpSync(dir, migrationsTarget, { recursive: true })
+      // mkdtempSync creates `dir` with 0o700, which cpSync preserves. Installed
+      // App Store bundles are owned by root:wheel, so migrations must be 0o755.
+      ensureWorldReadableTree(migrationsTarget)
     }
     finally {
       rmSync(dir, { recursive: true, force: true })
