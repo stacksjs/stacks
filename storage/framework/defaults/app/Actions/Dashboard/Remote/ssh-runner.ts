@@ -95,9 +95,15 @@ export function createSshRunner(host: RemoteHost, command: RemoteCommand): Remot
       // A run that has not finished is killed rather than left. Without this a
       // hung ssh holds a process and a request until the server restarts.
       let timedOut = false
+      let killTimer: ReturnType<typeof setTimeout> | undefined
       const timer = setTimeout(() => {
         timedOut = true
-        proc.kill()
+        proc.kill('SIGTERM')
+        killTimer = setTimeout(() => {
+          try { proc.kill('SIGKILL') }
+          catch { /* already exited */ }
+        }, 2_000)
+        killTimer.unref?.()
       }, options.timeoutMs)
 
       try {
@@ -111,6 +117,8 @@ export function createSshRunner(host: RemoteHost, command: RemoteCommand): Remot
       }
       finally {
         clearTimeout(timer)
+        if (killTimer)
+          clearTimeout(killTimer)
       }
     }
     finally {
@@ -175,6 +183,7 @@ export function createPtySpawner(argvFor: (host: RemoteHost, knownHostsPath: str
           HOME: process.env.HOME ?? tmpdir(),
           TERM: 'xterm-256color',
           LANG: process.env.LANG ?? 'en_US.UTF-8',
+          ...(process.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK } : {}),
         },
         terminal: {
           cols: size.cols,

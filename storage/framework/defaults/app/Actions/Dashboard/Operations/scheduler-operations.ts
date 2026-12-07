@@ -1,5 +1,4 @@
-import { join } from 'node:path'
-import process from 'node:process'
+import { runBoundedBuddy } from '../dashboard-subprocess'
 
 export interface SchedulerTask {
   name: string
@@ -27,36 +26,10 @@ export class SchedulerOperationError extends Error {
 }
 
 async function runBuddy(args: string[], timeoutMs = 30_000): Promise<BuddyResult> {
-  const subprocess = Bun.spawn([join(process.cwd(), 'buddy'), ...args], {
-    cwd: process.cwd(),
-    env: { ...process.env, NO_COLOR: '1' },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  const timedOut = new Promise<never>((_resolve, reject) => {
-    timeout = setTimeout(() => {
-      subprocess.kill()
-      reject(new SchedulerOperationError(`buddy ${args[0]} timed out.`))
-    }, timeoutMs)
-  })
-
-  try {
-    const [stdout, stderr, exitCode] = await Promise.race([
-      Promise.all([
-        new Response(subprocess.stdout).text(),
-        new Response(subprocess.stderr).text(),
-        subprocess.exited,
-      ]),
-      timedOut,
-    ])
-    return { stdout, stderr, exitCode }
-  }
-  finally {
-    if (timeout)
-      clearTimeout(timeout)
-  }
+  const result = await runBoundedBuddy(args, { timeoutMs })
+  if (result.timedOut)
+    throw new SchedulerOperationError(`buddy ${args[0]} timed out.`)
+  return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }
 }
 
 export function parseSchedulerRegistry(output: string): SchedulerTask[] {

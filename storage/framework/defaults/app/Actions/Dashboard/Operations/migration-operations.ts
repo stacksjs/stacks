@@ -1,4 +1,4 @@
-import process from 'node:process'
+import { runBoundedBuddy } from '../dashboard-subprocess'
 import { auditMigrationLedger, previewPendingMigrations, reconcileMigrationLedger } from '@stacksjs/database'
 import { cachedComputation } from './cached-computation'
 
@@ -125,19 +125,11 @@ export async function applyMigrationPlan(input: { revision: string, confirmation
   if (!plan.operations.length)
     return { message: 'The database schema is already current.' }
 
-  const child = Bun.spawn([`${process.cwd()}/buddy`, 'migrate', '--force'], {
-    cwd: process.cwd(),
-    env: { ...process.env, NO_COLOR: '1' },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ])
-  if (exitCode !== 0)
-    throw new MigrationOperationError(stderr.trim() || stdout.trim() || 'The migration command failed.')
+  const result = await runBoundedBuddy(['migrate', '--force'], { timeoutMs: 5 * 60_000 })
+  if (result.timedOut)
+    throw new MigrationOperationError('The migration command timed out after 5 minutes.')
+  if (result.exitCode !== 0)
+    throw new MigrationOperationError(result.stderr.trim() || result.stdout.trim() || 'The migration command failed.')
   // The schema just moved, so every cached plan describing the old one is
   // wrong. Without this the operations pages would keep showing the applied
   // work as pending for the rest of the TTL.

@@ -52,7 +52,7 @@ describe('remote-command routes', () => {
     const guardBody = routes.slice(routes.indexOf('function guard('), routes.indexOf('function authenticatedGuard('))
     const authenticatedBody = routes.slice(routes.indexOf('function authenticatedGuard('))
 
-    expect(guardBody).toContain('if (!IS_LOCAL_ENV)\n    r.middleware(\'auth\')')
+    expect(guardBody).toMatch(/if \(!IS_LOCAL_ENV\)\s*\{?\s*r\.middleware\('auth'\)/)
     expect(authenticatedBody.slice(0, 400)).toContain('r.middleware(\'auth\')\n  if (!IS_LOCAL_ENV)')
   })
 })

@@ -1,6 +1,5 @@
 import type { DeploymentPreview } from '@stacksjs/types'
-import { join } from 'node:path'
-import process from 'node:process'
+import { runBoundedBuddy } from '../dashboard-subprocess'
 
 const previewPrefix = 'STACKS_DEPLOY_PREVIEW_JSON='
 
@@ -16,26 +15,10 @@ export function parseDeploymentPreview(output: string): DeploymentPreview {
 }
 
 export async function runDeploymentPreview(args: string[], timeoutMs = 30_000): Promise<DeploymentPreview> {
-  const child = Bun.spawn([join(process.cwd(), 'buddy'), ...args], {
-    cwd: process.cwd(),
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const stdoutPromise = new Response(child.stdout).text()
-  const stderrPromise = new Response(child.stderr).text()
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  const exitPromise = Promise.race([
-    child.exited,
-    new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => {
-        child.kill()
-        reject(new Error(`Deployment preview timed out after ${timeoutMs}ms.`))
-      }, timeoutMs)
-    }),
-  ])
-  const [exitCode, stdout, stderr] = await Promise.all([exitPromise, stdoutPromise, stderrPromise])
-    .finally(() => clearTimeout(timeout))
-  if (exitCode !== 0)
-    throw new Error(stderr.trim() || `buddy deploy preview exited with code ${exitCode}`)
-  return parseDeploymentPreview(stdout)
+  const result = await runBoundedBuddy(args, { timeoutMs })
+  if (result.timedOut)
+    throw new Error(`Deployment preview timed out after ${timeoutMs}ms.`)
+  if (result.exitCode !== 0)
+    throw new Error(result.stderr.trim() || `buddy deploy preview exited with code ${result.exitCode}`)
+  return parseDeploymentPreview(result.stdout)
 }

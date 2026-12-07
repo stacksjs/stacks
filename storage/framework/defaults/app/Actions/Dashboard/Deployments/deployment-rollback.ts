@@ -1,4 +1,4 @@
-import process from 'node:process'
+import { runBoundedBuddy } from '../dashboard-subprocess'
 
 export interface DeploymentRollbackInput {
   environment: string
@@ -56,19 +56,12 @@ function plainOutput(value: string): string {
 }
 
 async function run(input: DeploymentRollbackInput, preview: boolean): Promise<string> {
-  const child = Bun.spawn([`${process.cwd()}/buddy`, ...commandArgs(input, preview)], {
-    cwd: process.cwd(),
-    env: { ...process.env, NO_COLOR: '1' },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ])
-  const output = plainOutput([stdout, stderr].filter(Boolean).join('\n'))
-  if (exitCode !== 0)
+  const timeoutMs = preview ? 60_000 : 5 * 60_000
+  const result = await runBoundedBuddy(commandArgs(input, preview), { timeoutMs })
+  if (result.timedOut)
+    throw new DeploymentRollbackError(`The rollback command timed out after ${Math.round(timeoutMs / 1000)}s.`)
+  const output = plainOutput([result.stdout, result.stderr].filter(Boolean).join('\n'))
+  if (result.exitCode !== 0)
     throw new DeploymentRollbackError(output || 'The rollback command failed.')
   return output
 }

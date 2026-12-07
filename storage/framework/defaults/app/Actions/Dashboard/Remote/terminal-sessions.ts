@@ -62,7 +62,14 @@ export function terminalEventStream(events: AsyncIterable<TerminalEvent>, heartb
   return new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode(': connected\n\n'))
-      heartbeat = setInterval(() => controller.enqueue(encoder.encode(': ping\n\n')), heartbeatMs)
+      heartbeat = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(': ping\n\n'))
+        }
+        catch {
+          clearInterval(heartbeat)
+        }
+      }, heartbeatMs)
     },
     async pull(controller) {
       const { value, done } = await iterator.next()

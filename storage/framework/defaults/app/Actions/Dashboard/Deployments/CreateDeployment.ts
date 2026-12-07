@@ -19,6 +19,8 @@ function gitValue(args: string[]): string {
   return new TextDecoder().decode(result.stdout).trim()
 }
 
+let activeDeploymentPid: number | null = null
+
 export default new Action({
   name: 'CreateDeployment',
   description: 'Starts a confirmed non-interactive buddy deployment.',
@@ -81,6 +83,13 @@ export default new Action({
       }, { status: 422 })
     }
 
+    if (activeDeploymentPid !== null) {
+      return response.json({
+        success: false,
+        message: 'A deployment is already running. Wait for it to finish before starting another.',
+      }, { status: 409 })
+    }
+
     let deployment: Awaited<ReturnType<typeof Deployment.create>>
     const startedAt = Date.now()
     try {
@@ -104,6 +113,7 @@ export default new Action({
         stdout: 'inherit',
         stderr: 'inherit',
       })
+      activeDeploymentPid = child.pid
       child.unref()
     }
     catch (error) {
@@ -130,6 +140,10 @@ export default new Action({
       })
       .catch((error) => {
         dashboardOperationalIssue(error, 'Deployment completion could not be recorded.', 'CreateDeployment.completionRecord')
+      })
+      .finally(() => {
+        if (activeDeploymentPid === child.pid)
+          activeDeploymentPid = null
       })
 
     return {
