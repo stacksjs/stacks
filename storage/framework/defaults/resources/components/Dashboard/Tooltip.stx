@@ -18,6 +18,7 @@ const { label = '', position = 'bottom', dark = false, alignment = 'center' } = 
     <slot />
 
     <span
+      role="tooltip"
       class="tooltip {{ position }} {{ dark ? 'dark-tooltip' : '' }} align-{{ alignment }}"
       data-tooltip-text
     >
@@ -32,8 +33,9 @@ const { label = '', position = 'bottom', dark = false, alignment = 'center' } = 
 
 .tooltip {
   visibility: hidden;
+  pointer-events: none;
   position: absolute;
-  background-color: rgba(0, 0, 0, 0.8);
+  background-color: rgba(0, 0, 0, 0.85);
   color: white;
   text-align: center;
   padding: 4px 8px;
@@ -45,7 +47,8 @@ const { label = '', position = 'bottom', dark = false, alignment = 'center' } = 
   transition: opacity 0.2s, visibility 0.2s;
 }
 
-.tooltip-container:hover .tooltip {
+.tooltip-container:hover .tooltip,
+.tooltip-container:focus-within .tooltip {
   visibility: visible;
   opacity: 1;
 }
@@ -143,24 +146,29 @@ const { label = '', position = 'bottom', dark = false, alignment = 'center' } = 
 }
 
 /* Dark mode adjustments */
-.dark-tooltip {
-  background-color: rgba(255, 255, 255, 0.8);
-  color: #1e293b;
+.dark-tooltip,
+html.dark .tooltip {
+  background-color: rgba(255, 255, 255, 0.92);
+  color: #171717;
 }
 
-.dark-tooltip.bottom::after {
-  border-bottom-color: rgba(255, 255, 255, 0.8);
+.dark-tooltip.bottom::after,
+html.dark .tooltip.bottom::after {
+  border-bottom-color: rgba(255, 255, 255, 0.92);
 }
 
-.dark-tooltip.top::after {
-  border-top-color: rgba(255, 255, 255, 0.8);
+.dark-tooltip.top::after,
+html.dark .tooltip.top::after {
+  border-top-color: rgba(255, 255, 255, 0.92);
 }
 
-.dark-tooltip.left::after {
-  border-left-color: rgba(255, 255, 255, 0.8);
+.dark-tooltip.left::after,
+html.dark .tooltip.left::after {
+  border-left-color: rgba(255, 255, 255, 0.92);
 }
 
-.dark-tooltip.right::after {
-  border-right-color: rgba(255, 255, 255, 0.8);
+.dark-tooltip.right::after,
+html.dark .tooltip.right::after {
+  border-right-color: rgba(255, 255, 255, 0.92);
 }
 </style>

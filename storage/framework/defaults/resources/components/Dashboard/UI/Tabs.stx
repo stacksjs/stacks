@@ -16,6 +16,8 @@ const requestedTab = useReactiveProp('activeTab', '')
 const variant = useReactiveProp<TabsVariant>('variant', 'underline')
 const size = useReactiveProp<TabsSize>('size', 'md')
 const fullWidth = useReactiveProp('fullWidth', false)
+const ariaLabel = useReactiveProp('ariaLabel', '')
+const tablist = useRef<HTMLElement>('dashboardTablist')
 const activeTab = state(requestedTab())
 const emit = defineEmits(['update:activeTab', 'change'])
 
@@ -46,6 +48,32 @@ function selectTab(tab: DashboardTab): void {
   activeTab.set(tab.id)
   emit('update:activeTab', tab.id)
   emit('change', tab.id, tab)
+}
+
+function handleTabKeydown(event: KeyboardEvent, currentTab: DashboardTab): void {
+  const enabled = tabs().filter(tab => !tab.disabled)
+  if (enabled.length === 0)
+    return
+  const currentIndex = enabled.findIndex(tab => tab.id === currentTab.id)
+  let nextIndex = -1
+  if (event.key === 'ArrowRight')
+    nextIndex = (currentIndex + 1) % enabled.length
+  else if (event.key === 'ArrowLeft')
+    nextIndex = (currentIndex - 1 + enabled.length) % enabled.length
+  else if (event.key === 'Home')
+    nextIndex = 0
+  else if (event.key === 'End')
+    nextIndex = enabled.length - 1
+  if (nextIndex === -1)
+    return
+
+  event.preventDefault()
+  const target = enabled[nextIndex]
+  selectTab(target)
+  void nextTick(() => {
+    const buttons = tablist.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])')
+    buttons?.[nextIndex]?.focus()
+  })
 }
 
 function tabClass(tab: DashboardTab): string {
@@ -86,8 +114,9 @@ function badgeClass(tab: DashboardTab): string {
 }
 </script>
 
-<div role="tablist" :class="'flex overflow-x-auto ' + (fullWidth() ? 'w-full ' : '') + containerClasses[variant()]">
+<div ref="dashboardTablist" role="tablist" :aria-label="ariaLabel() || null" :class="'flex overflow-x-auto ' + (fullWidth() ? 'w-full ' : '') + containerClasses[variant()]">
   <button :for="tab in tabs()"
+    :key="tab.id"
     type="button"
     role="tab"
     :aria-selected="String(activeTab() === tab.id)"
@@ -96,8 +125,9 @@ function badgeClass(tab: DashboardTab): string {
     :disabled="Boolean(tab.disabled)"
     :class="tabClass(tab)"
     @click="selectTab(tab)"
+    @keydown="handleTabKeydown($event, tab)"
   >
-    <span :if="tab.icon" :class="tab.icon + ' h-4 w-4'"></span>
+    <span :if="tab.icon" aria-hidden="true" :class="tab.icon + ' h-4 w-4'"></span>
     <span>{{ tab.label }}</span>
     <span
       :if="tab.badge !== undefined"

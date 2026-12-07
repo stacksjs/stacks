@@ -54,6 +54,9 @@ const dialog = useRef<HTMLDialogElement>('dashboardModalDialog')
 const activeElement = useActiveElement()
 const scrollLocked = useScrollLock()
 const emit = defineEmits(['close'])
+const modalId = useId('modal')
+const titleId = `${modalId}-title`
+const descriptionId = `${modalId}-description`
 let restoreFocus: HTMLElement | null = null
 
 type ModalCloseReason = 'backdrop' | 'button' | 'escape'
@@ -83,7 +86,7 @@ effect(() => {
       restoreFocus = focused
     void nextTick(() => {
       const element = dialog.current
-      if (!element) return
+      if (!open() || !element || !element.isConnected) return
       if (!element.open)
         element.showModal()
       const autofocusTarget = element.querySelector<HTMLElement>('[autofocus]:not([disabled])')
@@ -105,8 +108,19 @@ effect(() => {
     dialog.current.close()
   const target = restoreFocus
   restoreFocus = null
-  if (target)
-    void nextTick(() => target.focus())
+  if (target) {
+    void nextTick(() => {
+      if (target.isConnected)
+        target.focus()
+    })
+  }
+})
+
+onDestroy(() => {
+  scrollLocked.value = false
+  if (dialog.current?.open)
+    dialog.current.close()
+  restoreFocus = null
 })
 </script>
   <dialog
@@ -115,7 +129,9 @@ effect(() => {
     :role="liveRole()"
     aria-modal="true"
     tabindex="-1"
-    :aria-label="liveAriaLabel() || liveTitle() || 'Dialog'"
+    :aria-label="liveAriaLabel() || (!liveTitle() ? 'Dialog' : null)"
+    :aria-labelledby="!liveAriaLabel() && liveTitle() ? titleId : null"
+    :aria-describedby="liveDescription() ? descriptionId : null"
     data-stx-if-transition="dashboard-modal"
     class="fixed inset-0 overflow-y-auto z-[55] m-0 p-0 h-dvh max-h-none max-w-none dashboard-modal-dialog dashboard-modal-layer"
     @cancel="handleCancel"
@@ -131,10 +147,10 @@ effect(() => {
           <div class="flex gap-3 items-start min-w-0">
             <slot name="header-leading" />
             <div class="min-w-0">
-                <h3 :if="liveTitle()" class="font-semibold text-lg text-neutral-900 dark:text-white">
+                <h3 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 dark:text-white">
                   {{ liveTitle() }}
                 </h3>
-                <p :if="liveDescription()" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
+                <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
                   {{ liveDescription() }}
                 </p>
             </div>
@@ -150,7 +166,7 @@ effect(() => {
               ariaLabel="Close modal"
               @click="closeModal('button')"
             >
-              <div class="h-5 w-5 i-hugeicons-cancel-01"></div>
+              <div aria-hidden="true" class="h-5 w-5 i-hugeicons-cancel-01"></div>
             </Button>
           </div>
         </div>

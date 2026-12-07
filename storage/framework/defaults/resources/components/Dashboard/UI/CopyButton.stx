@@ -1,0 +1,55 @@
+@import('./Button')
+<script client>
+import { copyToClipboard } from '../../../../functions/dashboard-browser-utils'
+
+const liveValue = useReactiveProp('value', '')
+const liveLabel = useReactiveProp('label', 'Copy')
+const liveCopiedLabel = useReactiveProp('copiedLabel', 'Copied')
+const liveAriaLabel = useReactiveProp('ariaLabel', '')
+const liveSize = useReactiveProp<'xs' | 'sm' | 'md'>('size', 'xs')
+const liveVariant = useReactiveProp<'ghost' | 'secondary' | 'outline'>('variant', 'ghost')
+const liveIconOnly = useReactiveProp('iconOnly', false)
+const copied = state(false)
+let resetTimer: ReturnType<typeof setTimeout> | null = null
+
+async function handleCopy(): Promise<void> {
+  const text = String(liveValue() ?? '')
+  if (!text)
+    return
+  const ok = await copyToClipboard(text)
+  if (!ok)
+    return
+  copied.set(true)
+  if (resetTimer)
+    clearTimeout(resetTimer)
+  resetTimer = setTimeout(() => {
+    copied.set(false)
+    resetTimer = null
+  }, 2000)
+}
+
+onDestroy(() => {
+  if (resetTimer) {
+    clearTimeout(resetTimer)
+    resetTimer = null
+  }
+})
+</script>
+
+<span class="inline-flex items-center">
+  <Button
+    :variant="liveVariant()"
+    :size="liveSize()"
+    :iconOnly="liveIconOnly()"
+    :ariaLabel="liveAriaLabel() || (copied() ? liveCopiedLabel() : liveLabel())"
+    :disabled="!liveValue()"
+    @click="handleCopy"
+  >
+    <span
+      aria-hidden="true"
+      :class="'h-3.5 w-3.5 ' + (copied() ? 'text-green-600 dark:text-green-400 i-hugeicons-tick-02' : 'i-hugeicons-copy-01')"
+    ></span>
+    <span :if="!liveIconOnly()" :text="copied() ? liveCopiedLabel() : liveLabel()"></span>
+  </Button>
+  <span class="sr-only" role="status" aria-live="polite" :text="copied() ? 'Copied to clipboard' : ''"></span>
+</span>

@@ -879,15 +879,16 @@ onDestroy(() => {
 <MobileSidebar @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">
   <template #actions>
     <div class="flex gap-1 items-center ml-auto">
-      <button
-        type="button"
-        aria-label="Open command palette"
+      <Button
+        variant="ghost"
+        size="sm"
+        iconOnly
+        ariaLabel="Open command palette"
         title="Search (⌘K)"
-        class="inline-flex items-center justify-center h-9 w-9 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
         @click="openGlobalSearch()"
       >
         <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
-      </button>
+      </Button>
       @if(dashboardProject.enabled)
         <nav aria-label="Workspace" data-dashboard-top-nav>
           <DashboardGitHubIssuesLink />
@@ -903,17 +904,17 @@ onDestroy(() => {
   <div data-stx-scroll="dashboard">
     <ImpersonationBanner />
     <div class="hidden lg:flex sticky top-0 z-10 gap-2 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
-      <button
-        type="button"
-        data-dashboard-search-trigger
-        aria-label="Open command palette"
-        class="inline-flex gap-2 items-center px-2.5 py-1 text-neutral-500 text-xs dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 bg-neutral-100/80 dark:bg-neutral-900 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 border border-neutral-200/80 rounded-lg dark:border-neutral-700/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 transition-colors"
+      <Button
+        variant="secondary"
+        size="sm"
+        ariaLabel="Open command palette"
+        title="Search (⌘K)"
         @click="openGlobalSearch()"
       >
-        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-search-01"></span>
-        <span>Search…</span>
-        <kbd class="ml-1 px-1 py-0.5 font-sans text-[10px] text-neutral-500 dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">⌘K</kbd>
-      </button>
+        <span aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-search-01"></span>
+        <span class="text-neutral-500 dark:text-neutral-400">Search…</span>
+        <kbd class="ml-1 px-1 py-0.5 font-sans text-[10px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">⌘K</kbd>
+      </Button>
       @if(dashboardProject.enabled)
         <nav aria-label="Workspace" data-dashboard-top-nav>
           <DashboardGitHubIssuesLink />

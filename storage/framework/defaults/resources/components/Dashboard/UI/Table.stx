@@ -1,6 +1,7 @@
 @import('./Button')
 <script client>
 import { formatCurrency } from '@stacksjs/commerce/money'
+import { escapeDashboardCsvCell, triggerCsvBlobDownload } from '../../../../functions/dashboard-browser-utils'
 import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { dashboardReloadingClass, skeletonRange, skeletonSize } from '../../../../functions/dashboard-loading'
 /**
@@ -57,6 +58,8 @@ interface DashboardTableColumn {
   description?: string
   align?: 'left' | 'center' | 'right'
   sortable?: boolean
+  /** Optional raw row field to compare when sorting instead of the formatted display `key`. */
+  sortKey?: string
   /** Show a filter control for this column in the filter row. */
   filterable?: boolean
   /** Constrains the filter to a dropdown of these values. */
@@ -293,7 +296,11 @@ effect(() => {
     page.set(Math.max(1, Number(currentPage()) || 1))
 })
 const columnMenuOpen = state(false)
+const columnMenuRef = useRef<HTMLElement>('tableColumnMenu')
+let seededHiddenColumns = false
 const emit = defineEmits(['column-visibility-change', 'page-change', 'page-size-change', 'update:selectedKeys', 'selection-change', 'sort', 'filter-change', 'search', 'export', 'row-action'])
+
+useClickOutside(columnMenuRef, () => columnMenuOpen.set(false))
 
 /* ---------------------------------------------------------------- columns */
 
@@ -302,10 +309,17 @@ const visibleColumns = derived(() =>
 )
 
 // Seed from `hidden` once, so a column can ship hidden without the parent
-// having to manage the list.
+// having to manage the list — and unchecking every hidden column does not
+// snap them back into `hiddenColumns`.
 effect(() => {
-  const initial = columns().filter(column => column.hidden).map(column => column.key)
-  if (initial.length && hiddenColumns().length === 0)
+  if (seededHiddenColumns)
+    return
+  const cols = columns()
+  if (cols.length === 0)
+    return
+  seededHiddenColumns = true
+  const initial = cols.filter(column => column.hidden).map(column => column.key)
+  if (initial.length)
     hiddenColumns.set(initial)
 })
 
@@ -471,16 +485,25 @@ const sorted = derived(() => {
     return filtered()
 
   const column = columns().find(candidate => candidate.key === key)
+  const compareKey = column?.sortKey ?? key
   const direction = sortDirection() === 'asc' ? 1 : -1
 
   // Copy first: sorting the prop array in place would mutate the parent's data.
-  return filtered().slice().sort((a, b) => direction * compare(rawValue(a, key), rawValue(b, key), column?.type))
+  return filtered().slice().sort((a, b) => direction * compare(rawValue(a, compareKey), rawValue(b, compareKey), column?.type))
 })
 
 /* ------------------------------------------------------------- pagination */
 
 /** Rows in the whole result: the server's count when it pages, else what is held. */
 const totalRows = derived(() => (manualPagination() ? Math.max(0, Number(total()) || 0) : sorted().length))
+
+const effectivePageSizeOptions = derived(() => {
+  const active = Number(pageSize())
+  const base = pageSizeOptions().map(Number).filter(n => Number.isFinite(n) && n > 0)
+  if (Number.isFinite(active) && active > 0 && !base.includes(active))
+    base.push(active)
+  return [...new Set(base)].sort((a, b) => a - b)
+})
 
 /**
  * Whether the pager has anything to do. Rows that all fit on the smallest page
@@ -634,34 +657,20 @@ function clearFilters(): void {
 
 /* ----------------------------------------------------------------- export */
 
-function csvBlob(): Blob {
-  const cols = visibleColumns()
-  const escape = (value: any): string => {
-    const text = value === null || value === undefined ? '' : String(value)
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-  }
-
-  const lines = [
-    cols.map(column => escape(column.label)).join(','),
-    ...sorted().map(row => cols.map(column => escape(rawValue(row, column.key))).join(',')),
-  ]
-
-  return new Blob([`﻿${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' })
-}
-
 /**
- * CSV of what is on screen: current search, filters and sort, all columns
- * that are visible, every page rather than just the current one. Exporting
- * the raw prop would hand back something the viewer never asked for.
- * useObjectUrl owns URL revocation while the native download link owns the
- * browser interaction.
+ * Lazily build and download a formula-safe CSV of what is on screen: current
+ * search, filters and sort, all visible columns, every page rather than just
+ * the current one. Built on click instead of eagerly on every keystroke.
  */
-const exportBlob = derived(() => exportable() ? csvBlob() : null)
-const exportUrl = useObjectUrl(exportBlob)
-const exportDownload = derived(() => `${exportFilename()}.csv`)
-
-function recordExport(): void {
-  emit('export', sorted().length)
+function exportCsv(): void {
+  const cols = visibleColumns()
+  const rowsToExport = sorted()
+  const lines = [
+    cols.map(column => escapeDashboardCsvCell(column.label)).join(','),
+    ...rowsToExport.map(row => cols.map(column => escapeDashboardCsvCell(rawValue(row, column.key))).join(',')),
+  ]
+  triggerCsvBlobDownload(lines, exportFilename())
+  emit('export', rowsToExport.length)
 }
 
 /* ------------------------------------------------------------------ style */
@@ -821,7 +830,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
     </div>
 
     <div class="flex gap-2 items-center">
-      <div :if="columnToggle()" class="relative">
+      <div :if="columnToggle()" ref="tableColumnMenu" class="relative" @keydown.escape="columnMenuOpen.set(false)">
         <Button
           variant="outline"
           size="sm"
@@ -851,13 +860,10 @@ function cellClass(column: DashboardTableColumn, index: number): string {
 
       <Button
         :if="exportable()"
-        tag="a"
         variant="outline"
         size="sm"
-        :href="exportUrl.value || ''"
-        :download="exportDownload()"
-        :disabled="!exportUrl.value"
-        @click="recordExport()"
+        :disabled="sorted().length === 0"
+        @click="exportCsv()"
       >
         <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-download-04"></span>
         Export CSV
@@ -1058,7 +1064,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
           @change="changePageSize($event)"
           class="px-1.5 py-1 text-xs bg-white dark:bg-neutral-800 border border-stone-300 rounded dark:border-neutral-600"
         >
-          <option :for="option in pageSizeOptions()" :value="String(option)">{{ option }} / page</option>
+          <option :for="option in effectivePageSizeOptions()" :value="String(option)">{{ option }} / page</option>
         </select>
       </label>
     </div>

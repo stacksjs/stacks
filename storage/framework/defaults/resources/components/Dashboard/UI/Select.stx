@@ -32,6 +32,9 @@ const sizeClasses: Record<SelectSize, string> = {
 }
 
 const selectId = derived(() => liveId() || generatedId)
+const errorId = derived(() => `${selectId()}-error`)
+const hintId = derived(() => `${selectId()}-hint`)
+const describedBy = derived(() => liveError() ? errorId() : (liveHint() ? hintId() : null))
 const selectClass = derived(() => [
   'w-full flex items-center justify-between gap-2 rounded-lg border transition-all duration-150',
   // Its own text colour: without one the chosen value took the page's muted
@@ -76,7 +79,7 @@ function handleChange(event: Event): void {
   <template :if="liveLabel()">
     <label :for="selectId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
       <span :text="liveLabel()"></span>
-      <span :if="liveRequired()" class="ml-0.5 text-red-500">*</span>
+      <span :if="liveRequired()" aria-hidden="true" class="ml-0.5 text-red-500">*</span>
     </label>
   </template>
 
@@ -88,13 +91,14 @@ function handleChange(event: Event): void {
       :name="liveName() || null"
       :aria-label="liveAriaLabel() || liveLabel() || null"
       :aria-invalid="liveError() ? 'true' : null"
+      :aria-describedby="describedBy()"
       x-model="liveValue"
       :class="selectClass()"
       @change="handleChange"
       :disabled="liveDisabled()"
       :required="liveRequired()"
     >
-      <option :if="livePlaceholder()" value="" disabled>{{ livePlaceholder() }}</option>
+      <option :if="livePlaceholder()" value="" :disabled="liveRequired()">{{ livePlaceholder() }}</option>
       <option
         :for="option in liveOptions()"
         :value="optionValue(option)"
@@ -104,11 +108,11 @@ function handleChange(event: Event): void {
         {{ optionLabel(option) }}
       </option>
     </select>
-    <div class="flex absolute inset-y-0 right-0 items-center pr-2 pointer-events-none">
+    <div aria-hidden="true" class="flex absolute inset-y-0 right-0 items-center pr-2 pointer-events-none">
       <div class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"></div>
     </div>
   </div>
 
-  <p :if="liveError()" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
-  <p :if="!liveError() && liveHint()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
+  <p :if="liveError()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
+  <p :if="!liveError() && liveHint()" :id="hintId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
 </div>

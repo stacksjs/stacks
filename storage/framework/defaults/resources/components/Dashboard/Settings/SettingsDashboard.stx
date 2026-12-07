@@ -195,7 +195,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
             <h3 :if="field.sectionHeading" class="dashboard-config-subheading" :text="field.sectionHeading"></h3>
             @if(field.type === 'boolean')
             <SettingsRow :label="field.label" :description="field.description">
-              <Switch v-model:checked="drafts[field.key]" variant="mac" :disabled="saving()" />
+              <Switch v-model:checked="drafts[field.key]" :label="field.accessibleLabel" variant="mac" :disabled="saving()" />
             </SettingsRow>
             @else
             <div class="dashboard-config-field" :data-config-type="field.type">

@@ -8,26 +8,26 @@ interface ChartCardProps {
 
 const { title = '', subtitle = '', height = '300px', loading = false } = defineProps<ChartCardProps>()
 </script>
+<script client>
+const liveTitle = useReactiveProp('title', {{ title }})
+const liveSubtitle = useReactiveProp('subtitle', {{ subtitle }})
+const liveHeight = useReactiveProp('height', {{ height }})
+const liveLoading = useReactiveProp('loading', {{ loading }})
+</script>
 <div class="bg-white dark:bg-neutral-800/90 border border-black/5 rounded-xl dark:border-white/5">
-  @if(title)
-    <div class="flex items-center justify-between p-5 border-b border-neutral-200/60 dark:border-white/5">
-      <div>
-        <h3 class="font-semibold text-[14px] text-neutral-900 tracking-tight dark:text-white">{{ title }}</h3>
-        @if(subtitle)
-          <p class="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{{ subtitle }}</p>
-        @endif
-      </div>
-      <div class="flex gap-2 items-center">
-        <slot name="controls" />
-      </div>
+  <div :if="liveTitle()" class="flex items-center justify-between p-5 border-b border-neutral-200/60 dark:border-white/5">
+    <div>
+      <h3 class="font-semibold text-[14px] text-neutral-900 tracking-tight dark:text-white">{{ liveTitle() }}</h3>
+      <p :if="liveSubtitle()" class="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{{ liveSubtitle() }}</p>
     </div>
-  @endif
-  <div class="relative p-5" style="height: {{ height }}">
-    @if(loading)
-      <div class="absolute inset-0 z-10 p-5 bg-white dark:bg-neutral-800 rounded-b-xl">
-        <SkeletonChart label="Loading chart" height="h-full" />
-      </div>
-    @endif
+    <div class="flex gap-2 items-center">
+      <slot name="controls" />
+    </div>
+  </div>
+  <div class="relative p-5" :style="'height: ' + liveHeight()">
+    <div :if="liveLoading()" class="absolute inset-0 z-10 p-5 bg-white dark:bg-neutral-800 rounded-b-xl">
+      <SkeletonChart label="Loading chart" height="h-full" />
+    </div>
     <slot />
   </div>
 </div>

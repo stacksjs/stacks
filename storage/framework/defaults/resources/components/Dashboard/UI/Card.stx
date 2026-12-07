@@ -60,31 +60,41 @@ const cardClass = [
 // A bound `:subtitle` is empty when the card renders on the server, so the
 // line above never rendered at all; this one follows the value once it
 // arrives (stacksjs/stacks#3180). A static subtitle still paints first.
-const liveSubtitle = useReactiveProp('subtitle', '')
+const liveTitle = useReactiveProp('title', {{ title }})
+const liveSubtitle = useReactiveProp('subtitle', {{ subtitle }})
+const liveClickable = useReactiveProp('clickable', {{ clickable }})
+
+function handleCardKeydown(event: KeyboardEvent): void {
+  if (!liveClickable())
+    return
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    ;(event.currentTarget as HTMLElement | null)?.click()
+  }
+}
 </script>
 
-<article data-dashboard-card="{{ variant }}" class="{{ cardClass }}" @if(clickable) role="button" tabindex="0" @endif>
+<article data-dashboard-card="{{ variant }}" class="{{ cardClass }}" @if(clickable) role="button" tabindex="0" @endif @keydown="handleCardKeydown">
   @if($slots.header)
     <header class="px-5 py-4 border-b border-stone-200/80 dark:border-white/5">
       <slot name="header" />
     </header>
-  @elseif(title || subtitle || $slots.actions)
+  @elseif($slots.actions)
     <header class="flex gap-4 items-start justify-between px-5 py-4 border-b border-stone-200/80 dark:border-white/5">
       <div>
-        @if(title)
-          <h3 class="font-semibold text-base text-neutral-900 dark:text-white">{{ title }}</h3>
-        @endif
-        @if(subtitle)
-          <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ subtitle }}</p>
-        @else
-          <p :if="liveSubtitle()" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveSubtitle() }}</p>
-        @endif
+        <h3 :if="liveTitle()" class="font-semibold text-base text-neutral-900 dark:text-white">{{ liveTitle() }}</h3>
+        <p :if="liveSubtitle()" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveSubtitle() }}</p>
       </div>
-      @if($slots.actions)
-        <div class="flex gap-2 items-center">
-          <slot name="actions" />
-        </div>
-      @endif
+      <div class="flex gap-2 items-center">
+        <slot name="actions" />
+      </div>
+    </header>
+  @else
+    <header :if="liveTitle() || liveSubtitle()" class="flex gap-4 items-start justify-between px-5 py-4 border-b border-stone-200/80 dark:border-white/5">
+      <div>
+        <h3 :if="liveTitle()" class="font-semibold text-base text-neutral-900 dark:text-white">{{ liveTitle() }}</h3>
+        <p :if="liveSubtitle()" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveSubtitle() }}</p>
+      </div>
     </header>
   @endif
 

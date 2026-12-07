@@ -107,7 +107,7 @@ function handleKeydown(event: KeyboardEvent): void {
   <template :if="liveLabel()">
     <label :for="inputId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
       <span :text="liveLabel()"></span>
-      <span :if="liveRequired()" class="ml-0.5 text-red-500">*</span>
+      <span :if="liveRequired()" aria-hidden="true" class="ml-0.5 text-red-500">*</span>
     </label>
   </template>
 

@@ -27,6 +27,9 @@ const dialog = useRef<HTMLDialogElement>('dashboardDrawerDialog')
 const activeElement = useActiveElement()
 const scrollLocked = useScrollLock()
 const emit = defineEmits(['close'])
+const drawerId = useId('drawer')
+const titleId = `${drawerId}-title`
+const descriptionId = `${drawerId}-description`
 let restoreFocus: HTMLElement | null = null
 
 function close(): void {
@@ -54,7 +57,7 @@ effect(() => {
       restoreFocus = focused
     void nextTick(() => {
       const element = dialog.current
-      if (!element)
+      if (!open() || !element || !element.isConnected)
         return
       if (!element.open)
         element.showModal()
@@ -67,8 +70,19 @@ effect(() => {
     dialog.current.close()
   const target = restoreFocus
   restoreFocus = null
-  if (target)
-    void nextTick(() => target.focus())
+  if (target) {
+    void nextTick(() => {
+      if (target.isConnected)
+        target.focus()
+    })
+  }
+})
+
+onDestroy(() => {
+  scrollLocked.value = false
+  if (dialog.current?.open)
+    dialog.current.close()
+  restoreFocus = null
 })
 </script>
 
@@ -78,7 +92,9 @@ effect(() => {
   role="dialog"
   aria-modal="true"
   tabindex="-1"
-  :aria-label="liveTitle() || 'Drawer'"
+  :aria-label="!liveTitle() ? 'Drawer' : null"
+  :aria-labelledby="liveTitle() ? titleId : null"
+  :aria-describedby="liveDescription() ? descriptionId : null"
   class="fixed inset-0 z-[55] m-0 p-0 h-dvh max-h-none max-w-none bg-transparent dashboard-drawer-dialog dashboard-modal-layer"
   @cancel="handleCancel"
 >
@@ -87,8 +103,8 @@ effect(() => {
       <header class="flex gap-4 items-start px-5 py-4 border-b border-neutral-200 dark:border-neutral-800">
         <slot name="header-leading" />
         <div class="flex-1 min-w-0">
-          <h2 :if="liveTitle()" class="font-semibold text-lg text-neutral-900 truncate dark:text-white">{{ liveTitle() }}</h2>
-          <p :if="liveDescription()" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveDescription() }}</p>
+          <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 truncate dark:text-white">{{ liveTitle() }}</h2>
+          <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveDescription() }}</p>
         </div>
         <slot name="header-trailing" />
         <Button :if="liveClosable()" variant="ghost" size="sm" iconOnly ariaLabel="Close drawer" @click="close">

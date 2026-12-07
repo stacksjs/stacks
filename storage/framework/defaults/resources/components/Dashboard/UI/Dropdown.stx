@@ -7,8 +7,9 @@ const align = useReactiveProp('align', 'left' as DropdownAlign)
 const width = useReactiveProp('width', 'auto' as DropdownWidth)
 const disabled = useReactiveProp('disabled', false)
 const isOpen = state(requestedOpen())
-const root = useRef('dropdownRoot')
-const menu = useRef('dropdownMenu')
+const root = useRef<HTMLElement>('dropdownRoot')
+const triggerWrap = useRef<HTMLElement>('dropdownTrigger')
+const menu = useRef<HTMLElement>('dropdownMenu')
 const emit = defineEmits(['update:open', 'open', 'close'])
 
 const widthClasses: Record<DropdownWidth, string> = {
@@ -23,7 +24,16 @@ effect(() => {
   isOpen.set(requestedOpen())
 })
 
-function setOpen(next: boolean): void {
+function menuItems(): HTMLElement[] {
+  return [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]):not([aria-disabled="true"])') ?? [])]
+}
+
+function focusTrigger(): void {
+  const target = triggerWrap.current?.querySelector<HTMLElement>('button, a, [tabindex]') ?? triggerWrap.current
+  target?.focus()
+}
+
+function setOpen(next: boolean, restoreFocus = false): void {
   if (disabled() && next)
     return
   if (isOpen() === next)
@@ -31,12 +41,69 @@ function setOpen(next: boolean): void {
   isOpen.set(next)
   emit('update:open', next)
   emit(next ? 'open' : 'close')
-  if (next)
-    void nextTick(() => menu.current?.focus())
+  if (next) {
+    void nextTick(() => {
+      const items = menuItems()
+      if (items.length > 0)
+        items[0].focus()
+      else
+        menu.current?.focus()
+    })
+  }
+  else if (restoreFocus) {
+    void nextTick(() => focusTrigger())
+  }
 }
 
 function toggle(): void {
   setOpen(!isOpen())
+}
+
+function handleTriggerKeydown(event: KeyboardEvent): void {
+  if (disabled())
+    return
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    if (!isOpen())
+      setOpen(true)
+  }
+}
+
+function handleMenuKeydown(event: KeyboardEvent): void {
+  if (!isOpen())
+    return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    setOpen(false, true)
+    return
+  }
+  const items = menuItems()
+  if (items.length === 0)
+    return
+  const currentIndex = items.indexOf(event.target as HTMLElement)
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    items[(currentIndex + 1) % items.length].focus()
+  }
+  else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    items[(currentIndex - 1 + items.length) % items.length].focus()
+  }
+  else if (event.key === 'Home') {
+    event.preventDefault()
+    items[0].focus()
+  }
+  else if (event.key === 'End') {
+    event.preventDefault()
+    items[items.length - 1].focus()
+  }
+}
+
+function handleMenuClick(event: MouseEvent): void {
+  const item = (event.target as HTMLElement | null)?.closest<HTMLElement>('[role="menuitem"]')
+  if (!item || item.hasAttribute('disabled') || item.getAttribute('aria-disabled') === 'true')
+    return
+  setOpen(false)
 }
 
 function menuClass(): string {
@@ -47,17 +114,18 @@ function menuClass(): string {
 useClickOutside(root, () => setOpen(false))
 </script>
 
-<div ref="dropdownRoot" class="inline-block relative text-left" @keydown.escape="setOpen(false)">
-  <button
-    type="button"
-    class="contents disabled:opacity-50 disabled:cursor-not-allowed"
+<div ref="dropdownRoot" class="inline-block relative text-left" @keydown.escape="setOpen(false, true)">
+  <div
+    ref="dropdownTrigger"
+    class="inline-flex"
+    :class="disabled() ? 'opacity-50 pointer-events-none' : ''"
     :aria-expanded="String(isOpen())"
     aria-haspopup="menu"
-    :disabled="disabled()"
     @click="toggle"
+    @keydown="handleTriggerKeydown"
   >
     <slot name="trigger" />
-  </button>
+  </div>
 
   <div
     :if="isOpen()"
@@ -66,6 +134,8 @@ useClickOutside(root, () => setOpen(false))
     tabindex="-1"
     class="absolute z-50 mt-1.5 py-1 bg-white/95 dark:bg-neutral-800/95 border border-black/10 rounded-lg dark:border-white/10 focus:outline-none shadow-black/10 shadow-lg dark:shadow-black/30 backdrop-blur-xl backdrop-saturate-150 origin-top"
     :class="menuClass()"
+    @keydown="handleMenuKeydown"
+    @click="handleMenuClick"
   >
     <slot />
   </div>

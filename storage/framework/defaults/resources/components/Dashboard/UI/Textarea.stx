@@ -34,6 +34,9 @@ const resizeClasses: Record<TextareaResize, string> = {
 }
 
 const textareaId = derived(() => liveId() || generatedId)
+const errorId = derived(() => `${textareaId()}-error`)
+const hintId = derived(() => `${textareaId()}-hint`)
+const describedBy = derived(() => liveError() ? errorId() : (liveHint() ? hintId() : null))
 const valueLength = derived(() => String(liveValue() || '').length)
 const headerVisible = derived(() => Boolean(liveLabel() || (liveShowCount() && liveMaxLength())))
 // The same surface, border, text size and states as Input and Select, so a
@@ -91,11 +94,11 @@ function handleKeydown(event: KeyboardEvent): void {
       :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'"
     >
       <span :text="liveLabel()"></span>
-      <span :if="liveRequired()" class="ml-0.5 text-red-500">*</span>
+      <span :if="liveRequired()" aria-hidden="true" class="ml-0.5 text-red-500">*</span>
     </label>
     <span
       :if="liveShowCount() && liveMaxLength()"
-      class="text-neutral-500 text-xs dark:text-neutral-500"
+      class="text-neutral-500 text-xs dark:text-neutral-400"
       :text="limitedCountLabel()"
     ></span>
   </div>
@@ -109,6 +112,7 @@ function handleKeydown(event: KeyboardEvent): void {
       :placeholder="livePlaceholder()"
       :aria-label="liveAriaLabel() || liveLabel() || null"
       :aria-invalid="liveError() ? 'true' : null"
+      :aria-describedby="describedBy()"
       :maxlength="liveMaxLength() || null"
       :minlength="liveMinLength() || null"
       :spellcheck="liveSpellcheck() === null ? null : String(liveSpellcheck())"
@@ -122,14 +126,17 @@ function handleKeydown(event: KeyboardEvent): void {
       @blur="handleBlur"
       @keydown="handleKeydown"
     ></textarea>
+  </div>
 
+  <div :if="liveError() || liveHint() || (liveShowCount() && !liveMaxLength())" class="flex gap-3 items-baseline justify-between mt-1.5">
+    <div class="min-w-0">
+      <p :if="liveError()" :id="errorId()" role="alert" class="text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
+      <p :if="!liveError() && liveHint()" :id="hintId()" class="text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
+    </div>
     <span
       :if="liveShowCount() && !liveMaxLength()"
-      class="absolute bottom-2 right-2 px-1 text-neutral-500 text-xs dark:text-neutral-500 bg-white dark:bg-neutral-900"
+      class="shrink-0 text-neutral-500 text-xs dark:text-neutral-400"
       :text="openCountLabel()"
     ></span>
   </div>
-
-  <p :if="liveError()" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>
-  <p :if="!liveError() && liveHint()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="liveHint()"></p>
 </div>

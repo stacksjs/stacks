@@ -21,6 +21,16 @@ const sizeClasses: Record<CheckboxSize, { control: string, icon: string, label: 
 }
 
 const checkboxId = derived(() => liveId() || generatedId)
+const errorId = derived(() => `${checkboxId()}-error`)
+const descriptionId = derived(() => `${checkboxId()}-description`)
+const describedBy = derived(() => {
+  const ids: string[] = []
+  if (liveDescription())
+    ids.push(descriptionId())
+  if (liveError())
+    ids.push(errorId())
+  return ids.length ? ids.join(' ') : null
+})
 const hasCopy = derived(() => Boolean(liveLabel() || liveDescription()))
 const wrapperClass = derived(() => [
   'relative flex items-start',
@@ -29,7 +39,7 @@ const wrapperClass = derived(() => [
 ].join(' '))
 const controlClass = derived(() => [
   sizeClasses[liveSize()]?.control || sizeClasses.md.control,
-  'relative mt-0.5 flex shrink-0 items-center justify-center rounded border-2 transition-all duration-150',
+  'relative mt-0.5 flex shrink-0 items-center justify-center rounded border-2 transition-all duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500/40 peer-focus-visible:ring-offset-1',
   liveChecked() || liveIndeterminate()
     ? 'border-blue-600 bg-blue-600'
     : 'border-neutral-300 bg-white hover:border-blue-400 dark:border-neutral-600 dark:bg-neutral-900 dark:hover:border-blue-500',
@@ -69,7 +79,8 @@ function handleChange(event: Event): void {
       :name="liveName() || null"
       :aria-label="liveAriaLabel() || liveLabel() || 'Checkbox'"
       :aria-invalid="liveError() ? 'true' : null"
-      class="sr-only"
+      :aria-describedby="describedBy()"
+      class="sr-only peer"
       x-model="liveChecked"
       :indeterminate="liveIndeterminate()"
       :disabled="liveDisabled()"
@@ -82,9 +93,9 @@ function handleChange(event: Event): void {
 
     <span :if="hasCopy()" class="flex-1 min-w-0">
       <span :if="liveLabel()" class="block" :class="labelClass()" :text="liveLabel()"></span>
-      <span :if="liveDescription()" class="block" :class="descriptionClass()" :text="liveDescription()"></span>
+      <span :if="liveDescription()" :id="descriptionId()" class="block" :class="descriptionClass()" :text="liveDescription()"></span>
     </span>
   </label>
 
-  <p :if="liveError()" class="mt-1.5 text-red-600 text-sm dark:text-red-400" :text="liveError()"></p>
+  <p :if="liveError()" :id="errorId()" role="alert" class="mt-1.5 text-red-600 text-sm dark:text-red-400" :text="liveError()"></p>
 </div>
