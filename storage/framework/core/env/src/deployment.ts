@@ -9,7 +9,6 @@ export function isLoopbackHost(hostname: string): boolean {
   return host === 'localhost'
     || host.endsWith('.localhost')
     || host === '127.0.0.1'
-    || host === '0.0.0.0'
     || host === '::1'
     || host === '[::1]'
 }
@@ -37,7 +36,7 @@ export function isLocalDeployment(): boolean {
   const nodeEnv = (process.env.NODE_ENV ?? '').trim().toLowerCase()
   // Trim before falling back so an empty APP_ENV="" cannot mask NODE_ENV=production.
   const name = appEnv || nodeEnv
-  if (name === 'production' || name === 'prod' || name === 'staging')
+  if (name === 'production' || name === 'prod' || name === 'staging' || name === 'stage')
     return false
 
   const url = (process.env.APP_URL ?? '').trim()

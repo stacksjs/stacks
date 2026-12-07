@@ -46,12 +46,24 @@ export function uploadedType(file: { type?: string, bytes?: Uint8Array }): strin
  * ({@link uploadedType}) and not by what it was sent as. With no `accept`,
  * any file is one.
  */
+const BLOCKED_ACTIVE_EXTENSIONS = new Set([
+  '.html', '.htm', '.xhtml', '.shtml', '.svg', '.svgz',
+  '.js', '.mjs', '.cjs', '.jsx', '.php', '.phtml', '.asp', '.aspx', '.jsp', '.swf',
+])
+const BLOCKED_ACTIVE_MIMES = new Set([
+  'text/html', 'application/xhtml+xml', 'image/svg+xml',
+  'text/javascript', 'application/javascript', 'application/x-javascript',
+  'application/x-httpd-php',
+])
+
 export function uploadAccepts(accept: string | undefined, file: { type?: string, name?: string, bytes?: Uint8Array }): boolean {
-  const entries = (accept ?? '').split(',').map(entry => entry.trim().toLowerCase()).filter(Boolean)
-  if (entries.length === 0)
-    return true
   const type = uploadedType(file)
   const name = (file.name ?? '').toLowerCase()
+  const dot = name.lastIndexOf('.')
+  const ext = dot >= 0 ? name.slice(dot) : ''
+  const entries = (accept ?? '').split(',').map(entry => entry.trim().toLowerCase()).filter(Boolean)
+  if (entries.length === 0)
+    return !BLOCKED_ACTIVE_EXTENSIONS.has(ext) && !BLOCKED_ACTIVE_MIMES.has(type)
   return entries.some((entry) => {
     if (entry.startsWith('.')) {
       // An image's extension is its type; any other is the name's to say,

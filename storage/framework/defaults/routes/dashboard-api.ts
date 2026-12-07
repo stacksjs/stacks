@@ -19,7 +19,8 @@
 import { config, feature } from '@stacksjs/config'
 import { listModelSources } from '@stacksjs/database/model-sources'
 import { isLocalDeployment } from '@stacksjs/env'
-import { route } from '@stacksjs/router'
+import { parseDashboardAccess, route } from '@stacksjs/router'
+import { DASHBOARD_ADMIN_ROLE_MIDDLEWARE } from '../app/Actions/Dashboard/dashboard-response'
 
 // The `/api/dashboard/*` surface is unauthenticated by design for the local
 // dev dashboard (which gates content client-side via `useRole()`). Client-side
@@ -37,12 +38,23 @@ import { route } from '@stacksjs/router'
 // roles and dump arbitrary model rows. `@stacksjs/auth`'s cookie policy hit
 // the same shape in stacksjs/stacks#2275 and moved to the URL; this follows.
 const IS_LOCAL_ENV = isLocalDeployment()
+const dashboardAccess = parseDashboardAccess(config.dashboard?.access)
 
 // Apply auth + admin-role middleware to a sensitive route outside local envs.
-// Returns the route builder so calls read as `guard(route.post(...))`.
-function guard(r: any): any {
-  if (!IS_LOCAL_ENV)
-    r.middleware('auth').middleware('role:admin')
+// Honours an explicit `config/dashboard.ts` `access` group rule when one is
+// passed, falling back to the unified admin role set.
+function guard(r: any, accessGroup?: string): any {
+  if (!IS_LOCAL_ENV) {
+    r.middleware('auth')
+    const configured = accessGroup ? dashboardAccess.roles.get(accessGroup) : undefined
+    if (configured) {
+      if (!configured.includes('*'))
+        r.middleware(`role:${configured.join(',')}`)
+    }
+    else {
+      r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE)
+    }
+  }
   return r
 }
 
@@ -51,7 +63,7 @@ function guard(r: any): any {
 function authenticatedGuard(r: any): any {
   r.middleware('auth')
   if (!IS_LOCAL_ENV)
-    r.middleware('role:admin')
+    r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE)
   return r
 }
 

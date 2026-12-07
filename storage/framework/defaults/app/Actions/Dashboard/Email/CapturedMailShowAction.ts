@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
 import { showCapturedMail } from './captured-mail'
+import { sanitizeInboxHtml } from './sanitize-inbox-html'
 
 export default new Action({
   name: 'CapturedMailShowAction',
@@ -21,7 +22,11 @@ export default new Action({
       const message = await showCapturedMail(id)
       if (!message)
         return response.json({ message: 'Captured email not found.' }, 404)
-      return { message }
+      const sanitized = {
+        ...message,
+        html: typeof message.html === 'string' ? sanitizeInboxHtml(message.html) : message.html,
+      }
+      return response.json({ message: sanitized }, 200, { 'Cache-Control': 'private, no-store' })
     }
     catch (error) {
       return dashboardOperationalError(error, 'Captured email could not be loaded.', 'CapturedMailShowAction')

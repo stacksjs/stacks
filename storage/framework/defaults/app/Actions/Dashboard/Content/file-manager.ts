@@ -36,6 +36,17 @@ const STAT_CONCURRENCY = 24
 /** Bounds on what a caller may attach, so one file cannot fill the tag table. */
 const MAX_TAGS = 32
 const MAX_TAG_LENGTH = 60
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+/** Active web content must never be uploaded to a web-served public disk. */
+const BLOCKED_PUBLIC_EXTENSIONS = new Set([
+  '.html', '.htm', '.xhtml', '.shtml', '.svg', '.svgz',
+  '.js', '.mjs', '.cjs', '.jsx', '.php', '.phtml', '.asp', '.aspx', '.jsp', '.swf',
+])
+const BLOCKED_PUBLIC_MIMES = new Set([
+  'text/html', 'application/xhtml+xml', 'image/svg+xml',
+  'text/javascript', 'application/javascript', 'application/x-javascript',
+  'application/x-httpd-php',
+])
 
 export interface DashboardFileNode {
   id: string
@@ -1180,12 +1191,39 @@ export async function uploadDashboardFiles(
 
   try {
     for (const file of input.files) {
+      const fileName = String(file.name ?? file.originalName ?? '').toLowerCase()
+      const fileMime = String(file.mimeType ?? file.mimetype ?? '').split(';')[0]!.trim().toLowerCase()
+      const dot = fileName.lastIndexOf('.')
+      const ext = dot >= 0 ? fileName.slice(dot) : ''
+      if (selected.name === 'public' && (BLOCKED_PUBLIC_EXTENSIONS.has(ext) || BLOCKED_PUBLIC_MIMES.has(fileMime))) {
+        throw new DashboardFileError(
+          `Uploading active web files (${ext || fileMime}) to the public disk is not allowed.`,
+          422,
+          { files: 'Active HTML, SVG, and script files cannot be uploaded to the public disk.' },
+        )
+      }
+      const reportedSize = Number((file as UploadedFileLike & { size?: number }).size || 0)
+      if (reportedSize > MAX_UPLOAD_BYTES) {
+        throw new DashboardFileError(
+          'Each file must be 10 MB or smaller.',
+          422,
+          { files: 'A selected file exceeds 10 MB.' },
+        )
+      }
       const result = await manager.put(file, {
         disk: selected.name,
         dir: directory,
         filename: input.filename ?? 'original',
         overwrite: false,
       })
+      if (result.size > MAX_UPLOAD_BYTES) {
+        await selected.adapter.deleteFile(result.path).catch(() => {})
+        throw new DashboardFileError(
+          'Each file must be 10 MB or smaller.',
+          422,
+          { files: 'A selected file exceeds 10 MB.' },
+        )
+      }
       uploaded.push({ path: result.path, url: result.url, size: result.size, tasks: [], scanned: result.scan })
     }
   }

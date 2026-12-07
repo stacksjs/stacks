@@ -60,6 +60,8 @@ export default new Action({
       return response.json({ message: 'The file must be 10 MB or smaller.', fields: { [field.name]: 'The file must be 10 MB or smaller.' } }, 422)
     // By what the file is, not what it was sent as: its first bytes say.
     const bytes = await uploadedBytes(file)
+    if (bytes && bytes.byteLength > MODEL_UPLOAD_BYTES)
+      return response.json({ message: 'The file must be 10 MB or smaller.', fields: { [field.name]: 'The file must be 10 MB or smaller.' } }, 422)
     if (!uploadAccepts(field.accept, { type: file.mimeType ?? file.mimetype, name: file.name ?? file.originalName, bytes })) {
       const message = `${field.label} takes ${describeAccept(field.accept ?? '')}.`
       return response.json({ message, fields: { [field.name]: message } }, 422)

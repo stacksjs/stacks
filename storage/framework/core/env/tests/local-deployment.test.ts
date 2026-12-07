@@ -32,12 +32,12 @@ afterEach(() => {
 
 describe('isLoopbackHost', () => {
   test('accepts the hosts a developer actually serves from', () => {
-    for (const host of ['localhost', 'stacks.localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]', 'LOCALHOST'])
+    for (const host of ['localhost', 'stacks.localhost', '127.0.0.1', '::1', '[::1]', 'LOCALHOST'])
       expect(isLoopbackHost(host), host).toBe(true)
   })
 
-  test('rejects public hosts, including ones that merely contain the word', () => {
-    for (const host of ['example.com', 'app.example.com', 'localhost.evil.com', 'notlocalhost'])
+  test('rejects public and wildcard bind hosts, including ones that merely contain the word', () => {
+    for (const host of ['0.0.0.0', 'example.com', 'app.example.com', 'localhost.evil.com', 'notlocalhost'])
       expect(isLoopbackHost(host), host).toBe(false)
   })
 })
@@ -51,7 +51,7 @@ describe('isLocalDeployment', () => {
   test('an explicit deployment name outranks a loopback URL', () => {
     // Otherwise a production build run against the repo's own
     // `APP_URL=stacks.localhost` would re-open stacksjs/stacks#1955.
-    for (const name of ['production', 'prod', 'staging'])
+    for (const name of ['production', 'prod', 'staging', 'stage'])
       expect(withEnv({ APP_URL: 'stacks.localhost', APP_ENV: name }), name).toBe(false)
   })
 

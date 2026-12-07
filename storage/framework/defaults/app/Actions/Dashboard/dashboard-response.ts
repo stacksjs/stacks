@@ -4,6 +4,9 @@ import { hasAnyRole } from '@stacksjs/auth'
 import { isLocalDeployment } from '@stacksjs/env'
 import { response } from '@stacksjs/router'
 
+export const DASHBOARD_ADMIN_ROLES = ['admin', 'superadmin', 'super-admin', 'owner'] as const
+export const DASHBOARD_ADMIN_ROLE_MIDDLEWARE = `role:${DASHBOARD_ADMIN_ROLES.join(',')}` as const
+
 /**
  * Defense-in-depth admin gate for high-privilege operational actions
  * (reading/writing `.env`, editing `cloud/deploy-script.ts`, spawning
@@ -21,7 +24,7 @@ export async function requireDashboardAdmin(request: RequestInstance): Promise<R
   if (!user)
     return response.json({ message: 'Authentication required.' }, 401)
 
-  if (!(await hasAnyRole(user, ['admin', 'superadmin', 'super-admin', 'owner'])))
+  if (!(await hasAnyRole(user, [...DASHBOARD_ADMIN_ROLES])))
     return response.json({ message: 'Administrator role required.' }, 403)
 
   return null

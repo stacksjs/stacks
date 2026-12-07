@@ -53,6 +53,8 @@ describe('who may use sidebar order', () => {
   test('on a hosted dashboard, only an administrator, as the route guard allows', () => {
     deployment('hosted')
     expect(dashboardCapabilities(['admin']).sidebarOrder).toBe(true)
+    expect(dashboardCapabilities(['superadmin']).sidebarOrder).toBe(true)
+    expect(dashboardCapabilities(['owner']).sidebarOrder).toBe(true)
     expect(dashboardCapabilities(['demo-operator']).sidebarOrder).toBe(false)
     expect(dashboardCapabilities([]).sidebarOrder).toBe(false)
     expect(dashboardCapabilities(null).sidebarOrder).toBe(false)
@@ -103,6 +105,6 @@ describe('the dashboard shell', () => {
   test('the routes keep their guard', () => {
     expect(routes).toContain("guard(route.get('/sidebar-order', 'Actions/Dashboard/Settings/SidebarOrderShowAction'))")
     expect(routes).toContain("guard(route.put('/sidebar-order', 'Actions/Dashboard/Settings/SidebarOrderUpdateAction'))")
-    expect(routes).toMatch(/r\.middleware\('auth'\)\.middleware\('role:admin'\)/)
+    expect(routes).toContain('r.middleware(DASHBOARD_ADMIN_ROLE_MIDDLEWARE)')
   })
 })

@@ -160,9 +160,12 @@ describe('what a chosen file has to be', () => {
     expect(uploadAccepts('application/pdf,.csv', { type: 'text/csv', name: 'people.csv', bytes: TEXT })).toBe(true)
   })
 
-  it('with nothing named, any file is one', () => {
-    for (const accept of [undefined, '', ' , '])
-      expect(uploadAccepts(accept, { type: 'text/html', name: 'x.html', bytes: TEXT })).toBe(true)
+  it('with nothing named, safe non-active files are accepted while active web files are refused', () => {
+    for (const accept of [undefined, '', ' , ']) {
+      expect(uploadAccepts(accept, { type: 'text/plain', name: 'notes.txt', bytes: TEXT })).toBe(true)
+      expect(uploadAccepts(accept, { type: 'text/html', name: 'x.html', bytes: TEXT })).toBe(false)
+      expect(uploadAccepts(accept, { type: 'image/svg+xml', name: 'icon.svg', bytes: TEXT })).toBe(false)
+    }
   })
 
   it('a refusal names what the field takes, and files are kept by table and column', () => {
