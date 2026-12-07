@@ -1,5 +1,131 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.797...v0.75.798)
+
+## ✨ Features
+
+- **server**: one URL per page: redirect hosts and a trailing-slash policy ([d8d85b5](https://github.com/stacksjs/stacks/commit/d8d85b5)) _(by Chris Breuer)_
+- **actions**: package macOS zig-js-runtime apps with codesign-safe sibling launcher.bundle.js ([8b85f89](https://github.com/stacksjs/stacks/commit/8b85f89)) _(by Chris Breuer)_
+- **feature-flags**: discover app/Features before the first read ([4d8169a](https://github.com/stacksjs/stacks/commit/4d8169a)) _(by Chris Breuer)_
+- **feature-flags**: decisions that expire and rollouts set at run time ([253031d](https://github.com/stacksjs/stacks/commit/253031d)) _(by Chris Breuer)_
+- **scheduler**: apply retention daily, as gdpr/prune ([9d9bd13](https://github.com/stacksjs/stacks/commit/9d9bd13)) _(by glennmichael123)_ ([stacksjs/stacks#3618](https://github.com/stacksjs/stacks/issues/3618))
+- **orm**: keep the activity feed and request log for the profile's retention ([d6d15e2](https://github.com/stacksjs/stacks/commit/d6d15e2)) _(by glennmichael123)_ ([stacksjs/stacks#3618](https://github.com/stacksjs/stacks/issues/3618))
+- **config**: activity and request retention a compliance profile sets ([cfe49c3](https://github.com/stacksjs/stacks/commit/cfe49c3)) _(by glennmichael123)_ ([stacksjs/stacks#3618](https://github.com/stacksjs/stacks/issues/3618))
+- **teams**: audit invitation resends and show when members were last active ([0b9fd39](https://github.com/stacksjs/stacks/commit/0b9fd39)) _(by Chris Breuer)_
+- **actions**: add DESKTOP_RUNTIME=zig-js compiler path using slim zig-js-runtime ([4fafb31](https://github.com/stacksjs/stacks/commit/4fafb31)) _(by Chris Breuer)_
+- **testing**: add useRefreshDatabase({ auth }) with SQLite boolean binding and pivot-table seeding ([4009cb9](https://github.com/stacksjs/stacks/commit/4009cb9)) _(by Chris)_
+- **i18n,buddy**: add loadFromDirectorySync, auditTranslations, and buddy lang:check command ([71b5c94](https://github.com/stacksjs/stacks/commit/71b5c94)) _(by Chris)_
+- **push**: add APNs resolveConfig/isConfigured, FCM isConfigured, and generic PushResult<TData> ([2c92ccb](https://github.com/stacksjs/stacks/commit/2c92ccb)) _(by Chris)_
+- **router,middleware**: export CSRF helpers, upgrade Logger with X-Request-Id/timing, add getJsonBody(), and optional Bearer throttle identity ([3a02edb](https://github.com/stacksjs/stacks/commit/3a02edb)) _(by Chris)_
+- **mobile,desktop**: support non-DOM globalThis/macos bridge host and route-map/nativeApp in macos-app ([e50d6cc](https://github.com/stacksjs/stacks/commit/e50d6cc)) _(by Chris)_
+- **actions**: merge default Android icon fallbacks and warn on missing native screen symbols ([8fd0ba2](https://github.com/stacksjs/stacks/commit/8fd0ba2)) _(by Chris)_
+- **orm**: warn at boot when mutating useApi models use auth alone without ownership or role middleware ([e52ff62](https://github.com/stacksjs/stacks/commit/e52ff62)) _(by Chris)_
+- **auth**: support native custom return schemes and PKCE handoff_challenge in social OAuth ([2fbd4d2](https://github.com/stacksjs/stacks/commit/2fbd4d2)) _(by Chris)_
+- **database**: guarantee stripe_id on every billable model's table ([5c17c4f](https://github.com/stacksjs/stacks/commit/5c17c4f)) _(by Chris Breuer)_
+- **payments**: invoice overage Stripe can no longer meter, and key a non-user billable's Stripe calls by its table ([9eb7161](https://github.com/stacksjs/stacks/commit/9eb7161)) _(by Chris Breuer)_
+- **defaults**: export sameSitePath for pages that follow a return path ([f5a3343](https://github.com/stacksjs/stacks/commit/f5a3343)) _(by Chris Breuer)_
+- **hq**: admit a known-size job whole with a quantity, and release part of it ([87e1994](https://github.com/stacksjs/stacks/commit/87e1994)) _(by Chris Breuer)_
+- **auth**: account settings and team management endpoints ([e8b5b1d](https://github.com/stacksjs/stacks/commit/e8b5b1d)) _(by Chris Breuer)_
+- **defaults**: harden admin gates/routes/models, add Queue Horizon HTTP ops, and fix STX/a11y/SEO ([219377a](https://github.com/stacksjs/stacks/commit/219377a)) _(by Chris Breuer)_
+- **tinker**: add protocol v3 sandbox rollback, read-only SQL guard, and live ops introspection ([a81fe83](https://github.com/stacksjs/stacks/commit/a81fe83)) _(by Chris Breuer)_
+- **cache**: add SQL cache driver, atomic locks, feature-flag targeting/kill-switches, and error redaction ([1c94b78](https://github.com/stacksjs/stacks/commit/1c94b78)) _(by Chris Breuer)_
+- **api**: add Spatie-style ApiQueryBuilder, cursor JsonResource, and OpenAPI deprecation ([115fdd5](https://github.com/stacksjs/stacks/commit/115fdd5)) _(by Chris Breuer)_
+- **router**: add API versioning, CSP nonce builder, DB rate limiter, and middleware hooks ([48fd082](https://github.com/stacksjs/stacks/commit/48fd082)) _(by Chris Breuer)_
+- **tracing**: add W3C trace context and OTLP tracing across logging, http, and queue ([46382c0](https://github.com/stacksjs/stacks/commit/46382c0)) _(by Chris Breuer)_
+- **orm**: add whereAny/All/None, replicate, eachById, chunkMap, enforceMorphMap, and opaque cursors ([fa0d87f](https://github.com/stacksjs/stacks/commit/fa0d87f)) _(by Chris Breuer)_
+- **database**: track migration batches, add cross-dialect feature tables, and harden rollback ([65510f4](https://github.com/stacksjs/stacks/commit/65510f4)) _(by Chris Breuer)_
+- **settings**: add typed runtime app settings package with encryption and caching ([cab7a77](https://github.com/stacksjs/stacks/commit/cab7a77)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **cms**: send an RSS item's content as content:encoded ([dd2c8e9](https://github.com/stacksjs/stacks/commit/dd2c8e9)) _(by Chris Breuer)_
+- **deploy**: give a rollback the environment file and deploy key the deploy runs with ([0f2de5e](https://github.com/stacksjs/stacks/commit/0f2de5e)) _(by Chris Breuer)_
+- **scaffold**: ignore Bun's coverage report, not tests in tests/unit/coverage ([0c4fe0f](https://github.com/stacksjs/stacks/commit/0c4fe0f)) _(by Chris Breuer)_
+- **database**: create the feature_flags table with the framework's tables ([7e98beb](https://github.com/stacksjs/stacks/commit/7e98beb)) _(by Chris Breuer)_
+- **ci**: typecheck a scaffold that is ahead of the release against this commit ([46323d5](https://github.com/stacksjs/stacks/commit/46323d5)) _(by Chris Breuer)_
+- **buddy**: declare @stacksjs/i18n and await lang:check warnings before exiting ([d515215](https://github.com/stacksjs/stacks/commit/d515215)) _(by Chris Breuer)_
+- **actions**: refuse a zig-js bundle that produced no output ([55775f9](https://github.com/stacksjs/stacks/commit/55775f9)) _(by Chris Breuer)_
+- **hq**: stop a held lease admitting past a lowered limit ([453f06a](https://github.com/stacksjs/stacks/commit/453f06a)) _(by Chris Breuer)_
+- **orm**: apply retention a page at a time ([6118969](https://github.com/stacksjs/stacks/commit/6118969)) _(by glennmichael123)_ ([stacksjs/stacks#3618](https://github.com/stacksjs/stacks/issues/3618))
+- **buddy**: the register states the retention the daily prune applies ([ed2aad4](https://github.com/stacksjs/stacks/commit/ed2aad4)) _(by glennmichael123)_ ([stacksjs/stacks#3618](https://github.com/stacksjs/stacks/issues/3618))
+- **auth**: hand the page gate's user to the middleware after it ([e2e3a57](https://github.com/stacksjs/stacks/commit/e2e3a57)) _(by Chris Breuer)_
+- **actions,desktop**: remove duplicate fs import and fix nativeScreens type narrowing ([16cddd4](https://github.com/stacksjs/stacks/commit/16cddd4)) _(by Chris)_
+- **commerce**: clamp haversine/boundingBox, add ETA fallback speed, and base ping ETA on recordedMs ([2eb96a8](https://github.com/stacksjs/stacks/commit/2eb96a8)) _(by Chris)_
+- **database**: honor queryBuilder pragmas/verbose config and refine unsafe<TRow>/Promise return types ([90b8352](https://github.com/stacksjs/stacks/commit/90b8352)) _(by Chris)_
+- **actions**: mount /up liveness probe and eliminate double-shutdown race in serve/api ([fc21751](https://github.com/stacksjs/stacks/commit/fc21751)) _(by Chris)_
+- **actions**: default dashboard serve reusePort/autoIncrementPort in production and deduplicate icon dirs ([9c524ce](https://github.com/stacksjs/stacks/commit/9c524ce)) _(by Chris)_
+- **router**: fail closed on dashboard route groups outside local deployments ([995245c](https://github.com/stacksjs/stacks/commit/995245c)) _(by Chris)_
+- **payments**: accept a model record as a Payer ([15603cd](https://github.com/stacksjs/stacks/commit/15603cd)) _(by Chris Breuer)_
+- **env**: unset a variable assigned undefined instead of storing "undefined" ([42d950f](https://github.com/stacksjs/stacks/commit/42d950f)) _(by Chris Breuer)_
+- **hq**: let release take the stored fields of an admission ([68e5066](https://github.com/stacksjs/stacks/commit/68e5066)) _(by Chris Breuer)_
+- **ci**: repair locks, stale test expectations and stx-safe storefront attributes ([d0d3bde](https://github.com/stacksjs/stacks/commit/d0d3bde)) _(by Chris Breuer)_
+- **forms**: restore the framework and defaults typechecks ([90e9462](https://github.com/stacksjs/stacks/commit/90e9462)) _(by Chris Breuer)_
+- **windows**: stabilize bootstrap and generated registries ([d5e6474](https://github.com/stacksjs/stacks/commit/d5e6474)) _(by maxdiepenthal-cmyk)_
+- **windows**: resolve packaged Buddy workers and auto-imports ([4669309](https://github.com/stacksjs/stacks/commit/4669309)) _(by Chris)_
+- **actions**: secure key:generate, block scaffold traversal, wire fleet deploy, offsite backups, and server build ([d186a4d](https://github.com/stacksjs/stacks/commit/d186a4d)) _(by Chris Breuer)_
+- **composables**: make DOM composables ref-reactive and harden Telescope/Pulse auth, redaction, and perf ([78afea9](https://github.com/stacksjs/stacks/commit/78afea9)) _(by Chris Breuer)_
+- **ai**: harden read-only SQL, semantic cache, budget guard, forms, newsletter, analytics, and comms ([79f1164](https://github.com/stacksjs/stacks/commit/79f1164)) _(by Chris Breuer)_
+- **utils**: harden once, Uri, Process, Context, CircuitBreaker, CLI, health, webhooks, and media ([716fee2](https://github.com/stacksjs/stacks/commit/716fee2)) _(by Chris Breuer)_
+- **cloud**: scope AWS cleanup, harden IMAP/SMTP, markdown OOM/XSS, cron, compliance, and collections ([4beb4be](https://github.com/stacksjs/stacks/commit/4beb4be)) _(by Chris Breuer)_
+- **cms**: block SSTI, fix blank form blocks, multi-tenant feeds, redirects, and email hardening ([b083c1a](https://github.com/stacksjs/stacks/commit/b083c1a)) _(by Chris Breuer)_
+- **commerce**: fix sales tax rate, refund/hold races, webhook TOCTOU, and multi-page invoices ([affc743](https://github.com/stacksjs/stacks/commit/affc743)) _(by Chris Breuer)_
+- **security**: harden cookies, webhook dedupe, rate limiter, auth guards, OIDC, and remember-me ([c4021f7](https://github.com/stacksjs/stacks/commit/c4021f7)) _(by Chris Breuer)_
+- **config**: harden request context, localUrl, env types, and cache/postgres driver wiring ([a683b21](https://github.com/stacksjs/stacks/commit/a683b21)) _(by Chris Breuer)_
+- **validation**: harden Rule.unique ignore, finite numbers, wildcard arrays, and i18n loader ([4b4e771](https://github.com/stacksjs/stacks/commit/4b4e771)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **database**: replace storage barrel import with node:fs in model-files ([29f7c2e](https://github.com/stacksjs/stacks/commit/29f7c2e)) _(by Chris Breuer)_
+- **actions**: prefer craft-webview runtime and deduplicate generated desktop CSS ([ad6c1d9](https://github.com/stacksjs/stacks/commit/ad6c1d9)) _(by Chris Breuer)_
+- **actions**: prune unreferenced marketing assets from desktop web bundle ([bb0c901](https://github.com/stacksjs/stacks/commit/bb0c901)) _(by Chris Breuer)_
+- **orm**: decouple optional runtime peers and heavy barrels from ORM bundle ([180084b](https://github.com/stacksjs/stacks/commit/180084b)) _(by Chris Breuer)_
+- **database**: replace storage barrel imports with node:fs and @stacksjs/storage/glob ([19ef539](https://github.com/stacksjs/stacks/commit/19ef539)) _(by Chris Breuer)_
+- **realtime**: index SSE subscribers by channel and avoid per-heartbeat authorize calls ([98377c0](https://github.com/stacksjs/stacks/commit/98377c0)) _(by Chris)_
+
+## 📝 Documentation
+
+- **server**: one URL per page, and the regenerated catalogs ([cbf35e0](https://github.com/stacksjs/stacks/commit/cbf35e0)) _(by Chris Breuer)_
+- **composables**: list useToast among the stx runtime globals ([85a9948](https://github.com/stacksjs/stacks/commit/85a9948)) _(by Chris Breuer)_
+- **skills**: count the feature-flags package's two new test files in the catalog ([e93f333](https://github.com/stacksjs/stacks/commit/e93f333)) _(by Chris Breuer)_
+- **compliance**: security-headers fails a page with no CSP ([8da9fc2](https://github.com/stacksjs/stacks/commit/8da9fc2)) _(by glennmichael123)_ ([stacksjs/stacks#3600](https://github.com/stacksjs/stacks/issues/3600))
+- **skills**: the daily retention run and the two log retention settings ([0944208](https://github.com/stacksjs/stacks/commit/0944208)) _(by glennmichael123)_ ([stacksjs/stacks#3618](https://github.com/stacksjs/stacks/issues/3618))
+- **compliance**: retention for the activity feed and the request log ([511744d](https://github.com/stacksjs/stacks/commit/511744d)) _(by glennmichael123)_ ([stacksjs/stacks#3618](https://github.com/stacksjs/stacks/issues/3618))
+- use the scoped Stacks Buddy package ([bb870f9](https://github.com/stacksjs/stacks/commit/bb870f9)) _(by Chris Breuer)_
+- **skills**: fix AI skill drift, refresh native catalog, and sync lockfile ([f2c8ff7](https://github.com/stacksjs/stacks/commit/f2c8ff7)) _(by Chris Breuer)_
+
+## 💄 Styles
+
+- **defaults**: resolve Pickier lint warnings in default views, components, and skills ([dc08460](https://github.com/stacksjs/stacks/commit/dc08460)) _(by Chris)_
+
+## ✅ Tests
+
+- **router**: compare the reloaded route cache without its generatedAt timestamp ([a5220b2](https://github.com/stacksjs/stacks/commit/a5220b2)) _(by Chris Breuer)_
+- **realtime**: reauthorize the Redis worker fixture's streams on every heartbeat ([a7bd039](https://github.com/stacksjs/stacks/commit/a7bd039)) _(by Chris Breuer)_
+- **actions**: assert serve/api's single lifecycle shutdown path ([8f180d3](https://github.com/stacksjs/stacks/commit/8f180d3)) _(by Chris Breuer)_
+- **email**: start each captured-mail case from an empty capture ([9c8bd31](https://github.com/stacksjs/stacks/commit/9c8bd31)) _(by Chris Breuer)_
+- **cms**: own the posts schema the revisions suite asserts against ([7ae41f2](https://github.com/stacksjs/stacks/commit/7ae41f2)) _(by Chris Breuer)_
+- **malware**: render the quarantine dashboard from the component's own path ([5c76ec0](https://github.com/stacksjs/stacks/commit/5c76ec0)) _(by Chris Breuer)_
+- **cloud**: isolate the cleanup scoping suite from a runner's AWS_REGION ([d55cd78](https://github.com/stacksjs/stacks/commit/d55cd78)) _(by Chris Breuer)_
+- **defaults**: follow the draft store's size and stx-safe storefront aria attributes ([5905f18](https://github.com/stacksjs/stacks/commit/5905f18)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: move the whole STX cohort to 0.2.1018 ([cf58c29](https://github.com/stacksjs/stacks/commit/cf58c29)) _(by Chris Breuer)_
+- **deps**: pin stx 0.2.1017 ([0f62a0e](https://github.com/stacksjs/stacks/commit/0f62a0e)) _(by Chris Breuer)_
+- **docs**: regenerate native skill catalog for new framework exports ([5de5b40](https://github.com/stacksjs/stacks/commit/5de5b40)) _(by Chris)_
+- **docs**: regenerate the buddy command reference and capability table ([54ac973](https://github.com/stacksjs/stacks/commit/54ac973)) _(by Chris Breuer)_
+
+## 🎉 Miscellaneous
+
+- Merge remote-tracking branch 'origin/main' into feat/rounds-5-6-7-hardening ([5e59120](https://github.com/stacksjs/stacks/commit/5e59120)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+- _maxdiepenthal-cmyk_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.796...v0.75.797)
 
 ## 🐛 Bug Fixes
