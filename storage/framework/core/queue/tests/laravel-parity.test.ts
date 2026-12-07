@@ -557,8 +557,10 @@ describe('Queue Laravel-parity features', () => {
       expect(popped1?.attempts).toBe(1)
       expect(mq.reservedSize('test-q')).toBe(1)
 
-      // Release back with 0 delay -> becomes available again
-      expect(mq.release(popped1!.id, 0)).toBe(true)
+      // Release back with 0 delay -> becomes available again. Released at the
+      // instant it was first available, so a clock tick since the pushes
+      // cannot put it behind the job pushed after it.
+      expect(mq.release(popped1!.id, 0, popped1!.availableAt)).toBe(true)
       expect(mq.reservedSize('test-q')).toBe(0)
 
       // Ack first and fail third
