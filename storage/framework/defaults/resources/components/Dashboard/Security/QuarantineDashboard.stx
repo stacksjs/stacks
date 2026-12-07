@@ -1,7 +1,7 @@
-@import('../UI/Button', '../UI/Table', '../UI/Select')
+@import('../UI/Button', '../UI/Table', '../UI/Select', '../UI/ConfirmDialog', '../UI/Modal', '../UI/CopyButton', '../UI/ErrorBanner')
 
 <script client>
-import { dashboardApi } from '../../../../functions/dashboard-api'
+import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
 
 interface QuarantinedItem {
   id: string
@@ -46,11 +46,13 @@ const COLUMNS = [
   { key: 'displayName', label: 'File', subtitleKey: 'locationLabel', sortable: true },
   { key: 'verdict', label: 'Verdict / Signature', type: 'badge' as const, subtitleKey: 'signatureLabel', badgeClasses: VERDICT_CLASSES, sortable: true },
   { key: 'surfaceLabel', label: 'Surface', sortable: true },
-  { key: 'sizeLabel', label: 'Size', sortable: true },
+  { key: 'sizeLabel', sortKey: 'size', label: 'Size', type: 'number' as const, align: 'right' as const, sortable: true },
+  { key: 'quarantinedAt', label: 'Quarantined', type: 'datetime' as const, sortable: true },
   { key: 'sha256Short', label: 'SHA-256', sortable: false },
 ]
 
 const ROW_ACTIONS = [
+  { action: 'view', label: 'Inspect' },
   { action: 'restore', label: 'Restore', icon: 'i-hugeicons-undo-02' },
   // The table gives delete its standard icon and colour.
   { action: 'delete', label: 'Delete' },
@@ -65,6 +67,11 @@ const verdictFilter = state('all')
 const searchQuery = state('')
 const retentionDays = state(30)
 const busyId = state('')
+const inspectingItem = state<QuarantinedItem | null>(null)
+const pendingDelete = state<QuarantinedItem | null>(null)
+const pendingRestore = state<QuarantinedItem | null>(null)
+const pendingForceRestore = state<{ item: QuarantinedItem, reason: string } | null>(null)
+const actionBusy = state(false)
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -105,39 +112,56 @@ async function loadQuarantine(): Promise<void> {
   }
 }
 
-async function restoreItem(id: string, force = false): Promise<void> {
-  busyId.set(id)
+async function restoreItem(item: QuarantinedItem, force = false): Promise<void> {
+  busyId.set(item.id)
+  actionBusy.set(true)
   errorMessage.set('')
   noticeMessage.set('')
   try {
     const payload = await dashboardApi<{ error?: string, path?: string }>(
-      `/api/dashboard/security/quarantine/${encodeURIComponent(id)}/restore`,
+      `/api/dashboard/security/quarantine/${encodeURIComponent(item.id)}/restore`,
       {
         method: 'POST',
         body: { force },
       },
     )
-    noticeMessage.set(`Restored ${payload?.path || id}.`)
+    pendingRestore.set(null)
+    pendingForceRestore.set(null)
+    inspectingItem.set(null)
+    noticeMessage.set(`Restored ${payload?.path || item.id}.`)
     await loadQuarantine()
   }
   catch (err) {
+    pendingRestore.set(null)
+    if (!force && err instanceof DashboardApiError && err.status === 422) {
+      pendingForceRestore.set({
+        item,
+        reason: err.message || 'The scanner still flags this file as unsafe.',
+      })
+      return
+    }
+    pendingForceRestore.set(null)
     errorMessage.set(err instanceof Error ? err.message : 'Restore failed.')
   }
   finally {
     busyId.set('')
+    actionBusy.set(false)
   }
 }
 
-async function deleteItem(id: string): Promise<void> {
-  busyId.set(id)
+async function deleteItem(item: QuarantinedItem): Promise<void> {
+  busyId.set(item.id)
+  actionBusy.set(true)
   errorMessage.set('')
   noticeMessage.set('')
   try {
     await dashboardApi(
-      `/api/dashboard/security/quarantine/${encodeURIComponent(id)}`,
+      `/api/dashboard/security/quarantine/${encodeURIComponent(item.id)}`,
       { method: 'DELETE' },
     )
-    noticeMessage.set(`Deleted quarantined file ${id}.`)
+    pendingDelete.set(null)
+    inspectingItem.set(null)
+    noticeMessage.set(`Deleted quarantined file ${item.originalName || item.id}.`)
     await loadQuarantine()
   }
   catch (err) {
@@ -145,19 +169,21 @@ async function deleteItem(id: string): Promise<void> {
   }
   finally {
     busyId.set('')
+    actionBusy.set(false)
   }
 }
 
-// A dropdown filters at once; the search box waits for Apply.
 function applyFilters(): void {
   void loadQuarantine()
 }
 
 function handleRowAction(payload: { action: string, row: QuarantinedItem }): void {
-  if (payload.action === 'restore')
-    void restoreItem(payload.row.id, false)
+  if (payload.action === 'view')
+    inspectingItem.set(payload.row)
+  else if (payload.action === 'restore')
+    pendingRestore.set(payload.row)
   else if (payload.action === 'delete')
-    void deleteItem(payload.row.id)
+    pendingDelete.set(payload.row)
 }
 
 onMount(() => {
@@ -176,16 +202,14 @@ onMount(() => {
     <Button variant="secondary" :loading="loading()" @click="loadQuarantine()">Refresh</Button>
   </header>
 
-  <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+  <form class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5" @submit.prevent="applyFilters">
     <div class="sm:col-span-2"><SearchFilter v-model:searchValue="searchQuery" placeholder="Filename, SHA-256, signature..." ariaLabel="Search quarantined files" /></div>
     <Select v-model:value="surfaceFilter" @change="applyFilters" ariaLabel="Upload surface" placeholder="" :options="SURFACE_OPTIONS" />
     <Select v-model:value="verdictFilter" @change="applyFilters" ariaLabel="Scan verdict" placeholder="" :options="VERDICT_OPTIONS" />
-    <div><Button variant="secondary" @click="applyFilters()">Apply</Button></div>
-  </div>
+    <div><Button type="submit" variant="secondary">Apply</Button></div>
+  </form>
 
-  <div :if="errorMessage()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900/50">
-    {{ errorMessage() }}
-  </div>
+  <ErrorBanner :message="errorMessage()" :loading="loading()" @retry="loadQuarantine()" />
 
   <div :if="noticeMessage()" role="status" class="px-4 py-3 text-emerald-700 text-sm dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 rounded-lg dark:border-emerald-900/50">
     {{ noticeMessage() }}
@@ -205,5 +229,99 @@ onMount(() => {
     empty-title="No quarantined files"
     empty-description="No quarantined files match the current filter."
     @row-action="handleRowAction"
+  />
+
+  <Modal
+    :isOpen="Boolean(inspectingItem())"
+    :title="inspectingItem()?.originalName || inspectingItem()?.originalPath || 'Quarantined file'"
+    description="Forensic metadata captured when this upload was quarantined."
+    size="lg"
+    @close="inspectingItem.set(null)"
+  >
+    <dl :if="inspectingItem()" class="grid gap-4 grid-cols-1 sm:grid-cols-2 text-sm">
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Quarantine ID</dt>
+        <dd class="flex gap-2 items-center mt-1 font-mono text-neutral-900 text-xs dark:text-neutral-100">
+          <span class="truncate">{{ inspectingItem()?.id }}</span>
+          <CopyButton :value="inspectingItem()?.id || ''" ariaLabel="Copy quarantine ID" iconOnly />
+        </dd>
+      </div>
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Verdict &amp; signature</dt>
+        <dd class="mt-1 text-neutral-900 dark:text-neutral-100">{{ inspectingItem()?.verdict }} · {{ inspectingItem()?.signature || 'None' }}</dd>
+      </div>
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Original location</dt>
+        <dd class="mt-1 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100">{{ inspectingItem()?.originalDisk }}:{{ inspectingItem()?.originalPath || '-' }}</dd>
+      </div>
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Quarantine storage key</dt>
+        <dd class="mt-1 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100">{{ inspectingItem()?.storageKey || '-' }}</dd>
+      </div>
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Uploader</dt>
+        <dd class="mt-1 text-neutral-900 dark:text-neutral-100">{{ inspectingItem()?.uploader || 'Unknown' }}</dd>
+      </div>
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Scanner driver &amp; surface</dt>
+        <dd class="mt-1 text-neutral-900 dark:text-neutral-100">{{ inspectingItem()?.driver || '-' }} · {{ inspectingItem()?.surface || '-' }}</dd>
+      </div>
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Size</dt>
+        <dd class="mt-1 text-neutral-900 dark:text-neutral-100">{{ formatBytes(inspectingItem()?.size || 0) }}</dd>
+      </div>
+      <div>
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">Quarantined at</dt>
+        <dd class="mt-1 text-neutral-900 dark:text-neutral-100">{{ inspectingItem()?.quarantinedAt || '-' }}</dd>
+      </div>
+      <div class="sm:col-span-2">
+        <dt class="text-neutral-500 text-xs dark:text-neutral-400">SHA-256</dt>
+        <dd class="flex gap-2 items-center mt-1 p-2 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-800 rounded-md">
+          <span class="flex-1">{{ inspectingItem()?.sha256 }}</span>
+          <CopyButton :value="inspectingItem()?.sha256 || ''" ariaLabel="Copy SHA-256 checksum" />
+        </dd>
+      </div>
+    </dl>
+    <template #footer>
+      <div class="flex gap-2 items-center justify-end w-full">
+        <Button variant="secondary" @click="inspectingItem.set(null)">Close</Button>
+        <Button :if="inspectingItem()" variant="outline" @click="pendingRestore.set(inspectingItem())">Restore</Button>
+        <Button :if="inspectingItem()" variant="danger" @click="pendingDelete.set(inspectingItem())">Delete</Button>
+      </div>
+    </template>
+  </Modal>
+
+  <ConfirmDialog
+    :isOpen="Boolean(pendingRestore())"
+    variant="warning"
+    title="Restore quarantined file?"
+    :description="'Re-scan and restore ' + (pendingRestore()?.originalName || pendingRestore()?.id || 'this file') + ' back to its original storage disk.'"
+    confirmLabel="Re-scan & restore"
+    :busy="actionBusy()"
+    @close="pendingRestore.set(null)"
+    @confirm="pendingRestore() && restoreItem(pendingRestore()!, false)"
+  />
+
+  <ConfirmDialog
+    :isOpen="Boolean(pendingForceRestore())"
+    variant="danger"
+    title="File still failed malware scan"
+    :description="'Force restoring ' + (pendingForceRestore()?.item.originalName || pendingForceRestore()?.item.id || 'this file') + ' bypasses the scanner verdict and writes the file back to disk.'"
+    :warning="pendingForceRestore()?.reason || ''"
+    confirmLabel="Force restore anyway"
+    :busy="actionBusy()"
+    @close="pendingForceRestore.set(null)"
+    @confirm="pendingForceRestore() && restoreItem(pendingForceRestore()!.item, true)"
+  />
+
+  <ConfirmDialog
+    :isOpen="Boolean(pendingDelete())"
+    variant="danger"
+    title="Permanently delete quarantined file?"
+    :description="'Remove ' + (pendingDelete()?.originalName || pendingDelete()?.id || 'this file') + ' from quarantine storage. This action cannot be undone.'"
+    confirmLabel="Delete permanently"
+    :busy="actionBusy()"
+    @close="pendingDelete.set(null)"
+    @confirm="pendingDelete() && deleteItem(pendingDelete()!)"
   />
 </section>

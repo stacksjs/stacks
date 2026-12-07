@@ -1,4 +1,4 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/ConfirmDialog', '../UI/CopyButton', '../UI/ErrorBanner')
 <script client>
 import type { BuddyChatMessage, BuddyChatState } from '../../../../functions/buddy-chat'
 import { askBuddy, clearBuddyChat, fetchBuddyChat } from '../../../../functions/buddy-chat'
@@ -9,6 +9,8 @@ const messages = state<BuddyChatMessage[]>([])
 const prompt = state('')
 const isLoading = state(true)
 const isSending = state(false)
+const isClearing = state(false)
+const confirmClearOpen = state(false)
 const loadError = state('')
 
 function providerName(): string {
@@ -69,13 +71,20 @@ async function sendMessage(): Promise<void> {
 }
 
 async function clearHistory(): Promise<void> {
+  if (isClearing())
+    return
+  isClearing.set(true)
   try {
     await clearBuddyChat()
     messages.set([])
+    confirmClearOpen.set(false)
     pushToast('success', 'Buddy conversation cleared')
   }
   catch (error) {
     pushToast('error', 'Could not clear conversation', { detail: String(error) })
+  }
+  finally {
+    isClearing.set(false)
   }
 }
 
@@ -91,15 +100,13 @@ onMount(() => {
       <span :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (chatState()?.configured ? 'bg-green-500' : 'bg-amber-500')"></span>
       {{ providerName() }} {{ chatState()?.configured ? 'ready' : 'needs configuration' }}
     </span>
-    <Button :if="messages().length > 0" variant="secondary" size="sm" @click="clearHistory">
+    <Button :if="messages().length > 0" variant="secondary" size="sm" :disabled="isSending() || isClearing()" @click="confirmClearOpen.set(true)">
       Clear
     </Button>
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadChat" />
 
   <div :if="!isLoading() && chatState() && !chatState()?.configured" class="p-5 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 rounded-lg dark:border-amber-900">
     <div class="flex gap-3">
@@ -152,7 +159,10 @@ onMount(() => {
       <div :if="messages().length > 0" class="mx-auto space-y-4 max-w-4xl">
         <div :for="message in messages()" :class="'flex ' + (message.role === 'user' ? 'justify-end' : 'justify-start')">
           <div :class="'max-w-[85%] px-4 py-3 text-sm whitespace-pre-wrap rounded-lg ' + (message.role === 'user' ? 'text-white bg-blue-600' : 'text-gray-800 dark:text-neutral-100 bg-gray-100 dark:bg-neutral-700')">
-            {{ message.content }}
+            <div>{{ message.content }}</div>
+            <div :if="message.role === 'assistant'" class="flex justify-end mt-2 -mr-1">
+              <CopyButton :value="message.content" label="Copy" ariaLabel="Copy Buddy answer" />
+            </div>
           </div>
         </div>
         <div :if="isSending()" class="flex justify-start">
@@ -182,4 +192,15 @@ onMount(() => {
       </div>
     </form>
   </section>
+
+  <ConfirmDialog
+    :isOpen="confirmClearOpen()"
+    variant="warning"
+    title="Clear Buddy conversation?"
+    description="This removes your saved Buddy chat history for the current session."
+    confirmLabel="Clear conversation"
+    :busy="isClearing()"
+    @close="confirmClearOpen.set(false)"
+    @confirm="clearHistory"
+  />
 </div>

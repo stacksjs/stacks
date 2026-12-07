@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/EmptyState')
+@import('../UI/Button', '../UI/EmptyState', '../UI/ConfirmDialog', '../UI/ErrorBanner')
 <script client>
 import type { RemoteCommandResult, RemoteRegistry } from '../../../../functions/remote'
 import { DashboardApiError } from '../../../../functions/dashboard-api'
@@ -17,6 +17,7 @@ const authenticationRequired = state(false)
 const selectedHost = state('')
 const selectedCommand = state('')
 const isRunning = state(false)
+const confirmRunOpen = state(false)
 const result = state<RemoteCommandResult | null>(null)
 const terminalHost = state('')
 
@@ -27,6 +28,12 @@ const commands = derived(() => registry()?.commands ?? [])
 const commandsForHost = derived(() => {
   const host = selectedHost()
   return (registry()?.commands ?? []).filter(command => !command.hosts || command.hosts.includes(host))
+})
+
+effect(() => {
+  const chosen = selectedCommand()
+  if (chosen && !commandsForHost().some(command => command.key === chosen))
+    selectedCommand.set('')
 })
 
 async function load(): Promise<void> {
@@ -50,6 +57,12 @@ async function load(): Promise<void> {
   }
 }
 
+function requestRun(): void {
+  if (!selectedHost() || !selectedCommand() || isRunning())
+    return
+  confirmRunOpen.set(true)
+}
+
 async function run(): Promise<void> {
   if (!selectedHost() || !selectedCommand() || isRunning())
     return
@@ -57,6 +70,7 @@ async function run(): Promise<void> {
   result.set(null)
   try {
     result.set(await requestRemoteCommand(selectedHost(), selectedCommand()))
+    confirmRunOpen.set(false)
   }
   catch (error) {
     pushToast('error', 'The command did not run', { detail: error instanceof Error ? error.message : String(error) })
@@ -90,9 +104,7 @@ onMount(() => {
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Run configured operations on configured hosts, or open a terminal on a host that allows one. Every run and session is recorded.</p>
   </header>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="load" />
 
   <div :if="isLoading()"><SkeletonList label="Loading hosts" :rows="3" /></div>
 
@@ -151,7 +163,7 @@ onMount(() => {
 
   <section :if="commands().length > 0" class="p-5 space-y-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <h2 class="font-semibold text-gray-900 dark:text-white">Run a command</h2>
-    <form class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="run">
+    <form class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="requestRun">
       <label class="flex flex-col gap-1 text-gray-700 text-sm dark:text-neutral-200">
         Host
         <select x-model="selectedHost" class="px-3 py-2 text-sm dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600">
@@ -176,4 +188,15 @@ onMount(() => {
       <pre :if="result()?.stderr" class="overflow-auto p-3 max-h-80 font-mono text-red-200 text-xs bg-neutral-950 rounded-md">{{ result()?.stderr }}</pre>
     </div>
   </section>
+
+  <ConfirmDialog
+    :isOpen="confirmRunOpen()"
+    variant="warning"
+    title="Run remote command?"
+    :description="'Execute ' + selectedCommand() + ' on host ' + selectedHost() + '. This run is audited under your account.'"
+    confirmLabel="Run command"
+    :busy="isRunning()"
+    @close="confirmRunOpen.set(false)"
+    @confirm="run"
+  />
 </div>

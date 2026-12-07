@@ -1,4 +1,4 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/ConfirmDialog')
 <script server>
 import { dashboardProjectIdentity } from '@stacksjs/defaults/resources/functions/dashboard/project-switcher'
 
@@ -7,6 +7,7 @@ defineClientPayload({ localUpdates })
 </script>
 
 <script client>
+import { useDocumentVisibility } from '@stacksjs/composables'
 import { dashboardApi, DashboardApiError } from '@stacksjs/defaults/functions/dashboard-api'
 
 interface UpdateProject {
@@ -43,7 +44,12 @@ const selection = state<string[]>([])
 const checking = state(false)
 const starting = state(false)
 const requestingRestart = state(false)
+const confirmUpdateOpen = state(false)
+const confirmRestartOpen = state(false)
 const failure = state('')
+const visibility = useDocumentVisibility()
+let pollingInFlight = false
+let pollFailureCount = 0
 const report = derived(() => snapshot()?.update ?? null)
 const running = derived(() => Boolean(report()?.running))
 const restarting = derived(() => Boolean(report()?.restarting))
@@ -92,13 +98,22 @@ async function checkUpdates(): Promise<void> {
 }
 
 async function pollUpdate(): Promise<void> {
-  if (!running() || checking() || starting() || requestingRestart())
+  if (!enabled || !running() || checking() || starting() || requestingRestart() || pollingInFlight)
     return
+  if (visibility.value === 'hidden')
+    return
+  pollingInFlight = true
   try {
     await refresh()
+    pollFailureCount = 0
   }
   catch {
-    // The Buddy worker continues while a dashboard restarts or reconnects.
+    pollFailureCount += 1
+    if (pollFailureCount >= 6)
+      failure.set('Lost connection to Buddy while polling update status. Wait for services to restart, then click Check for Updates.')
+  }
+  finally {
+    pollingInFlight = false
   }
 }
 
@@ -118,6 +133,8 @@ async function installUpdates(): Promise<void> {
     const previous = snapshot()
     if (previous)
       snapshot.set({ ...previous, update: result.update })
+    confirmUpdateOpen.set(false)
+    pollFailureCount = 0
   }
   catch (error) {
     failure.set(error instanceof Error ? error.message : 'Buddy could not start the update.')
@@ -137,8 +154,11 @@ async function restartProjects(): Promise<void> {
   try {
     const result = await dashboardApi<{ update: UpdateReport }>(endpoint + '/restart', { method: 'POST', body: { updateId: update.id } })
     snapshot.set({ ...previous, update: result.update })
+    confirmRestartOpen.set(false)
+    pollFailureCount = 0
   }
   catch (error) {
+    confirmRestartOpen.set(false)
     if (error instanceof DashboardApiError) {
       failure.set(error.message)
     }
@@ -201,7 +221,7 @@ onMount(() => {
           </SettingsRow>
         </div>
         <SettingsRow :if="availableCount() > 0" label="Install updates" setting="install-updates">
-          <Button size="sm" :loading="starting()" :disabled="busy() || selectedProjects().length === 0" @click="installUpdates()">Update Now</Button>
+          <Button size="sm" :loading="starting()" :disabled="busy() || selectedProjects().length === 0" @click="confirmUpdateOpen.set(true)">Update Now</Button>
         </SettingsRow>
       </SettingsGroup>
     </div>
@@ -216,7 +236,7 @@ onMount(() => {
         <p :if="running() && !restarting()" class="p-3 text-neutral-600 text-xs dark:text-neutral-300" role="status">Buddy is installing updates. You can close this window.</p>
         <div :if="restartAvailable() || restarting()" class="dashboard-settings-section-toggle">
           <SettingsRow label="Restart required" description="Restart the running app services and dashboards to load the new framework." setting="restart-updated-projects">
-            <Button size="sm" class="whitespace-nowrap" :loading="requestingRestart() || restarting()" :disabled="busy()" @click="restartProjects()">
+            <Button size="sm" class="whitespace-nowrap" :loading="requestingRestart() || restarting()" :disabled="busy()" @click="confirmRestartOpen.set(true)">
               {{ restarting() ? 'Restarting…' : 'Restart Now' }}
             </Button>
           </SettingsRow>
@@ -226,5 +246,27 @@ onMount(() => {
         <p :if="reportHasErrors() || restartFailed()" class="p-3 break-all text-red-700 text-xs dark:text-red-300" role="alert">Buddy log <code :text="report()?.logFile"></code></p>
       </SettingsGroup>
     </div>
+
+    <ConfirmDialog
+      :isOpen="confirmUpdateOpen()"
+      variant="warning"
+      title="Install Stacks framework updates?"
+      :description="'Update ' + selectedProjects().length + ' selected project(s), install framework dependencies, and run upgrade hooks.'"
+      confirmLabel="Update Now"
+      :busy="starting()"
+      @close="confirmUpdateOpen.set(false)"
+      @confirm="installUpdates()"
+    />
+
+    <ConfirmDialog
+      :isOpen="confirmRestartOpen()"
+      variant="warning"
+      title="Restart updated projects now?"
+      description="Running app services and local dashboards for updated projects will briefly disconnect while they restart."
+      confirmLabel="Restart Now"
+      :busy="requestingRestart()"
+      @close="confirmRestartOpen.set(false)"
+      @confirm="restartProjects()"
+    />
   @endif
 </div>

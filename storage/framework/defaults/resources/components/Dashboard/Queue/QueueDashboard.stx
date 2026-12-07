@@ -1,4 +1,4 @@
-@import('../UI/Table', '../UI/Button')
+@import('../UI/Table', '../UI/Button', '../UI/ConfirmDialog', '../UI/ErrorBanner')
 
 <script client>
 import type { QueueAggregateStats, QueueBucket, QueueWorker } from '../../../../functions/queue'
@@ -14,6 +14,7 @@ const activeWorkerJobs = state(0)
 const workersMigrated = state(true)
 const isLoading = state(true)
 const isRetrying = state(false)
+const confirmRetryOpen = state(false)
 const loadError = state('')
 
 function formatNumber(value: number): string {
@@ -81,6 +82,7 @@ async function retryFailed(): Promise<void> {
     const result = await retryQueueFailures()
     if (!result.success)
       throw new Error(result.message)
+    confirmRetryOpen.set(false)
     pushToast('success', result.message)
     await loadQueue()
   }
@@ -111,7 +113,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadQueue" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
@@ -149,8 +151,8 @@ onMount(() => {
       <p class="font-semibold text-gray-900 dark:text-white">No queues have recorded jobs</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Dispatch a job to populate queue metrics.</p>
     </div>
-    <div :if="queueRows().length > 0">
-      <Table :columns="QUEUE_COLUMNS" :data="queueRows()" row-key="name" paginated :page-size="25" />
+    <div :if="isLoading() || queueRows().length > 0">
+      <Table :framed="false" :columns="QUEUE_COLUMNS" :data="queueRows()" :loading="isLoading()" row-key="name" paginated :page-size="25" />
     </div>
   </section>
 
@@ -160,8 +162,8 @@ onMount(() => {
         <h2 class="font-semibold text-gray-900 dark:text-white">Workers</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ workerRunning() ? 'A worker is running' : 'No worker is currently running' }} · {{ activeWorkerJobs() }} active jobs</p>
       </div>
-      <Button :disabled="(stats()?.failedJobs || 0) === 0" :loading="isRetrying()" @click="retryFailed">
-        <span :if="!isRetrying()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <Button :disabled="(stats()?.failedJobs || 0) === 0" :loading="isRetrying()" @click="confirmRetryOpen.set(true)">
+        <span :if="!isRetrying()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
         Retry failed jobs
       </Button>
     </div>
@@ -173,8 +175,19 @@ onMount(() => {
       <p class="font-semibold text-gray-900 dark:text-white">No workers tracked in this process</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Start a queue worker to populate heartbeat and processing metrics.</p>
     </div>
-    <div :if="workerRows().length > 0">
-      <Table :columns="WORKER_COLUMNS" :data="workerTableRows()" row-key="name" paginated :page-size="25" />
+    <div :if="(isLoading() && workersMigrated()) || workerRows().length > 0">
+      <Table :framed="false" :columns="WORKER_COLUMNS" :data="workerTableRows()" :loading="isLoading()" row-key="name" paginated :page-size="25" />
     </div>
   </section>
+
+  <ConfirmDialog
+    :isOpen="confirmRetryOpen()"
+    variant="warning"
+    title="Retry all failed jobs?"
+    :description="'Re-queue ' + formatNumber(stats()?.failedJobs || 0) + ' failed job(s) so active workers process them again.'"
+    confirmLabel="Retry failed jobs"
+    :busy="isRetrying()"
+    @close="confirmRetryOpen.set(false)"
+    @confirm="retryFailed"
+  />
 </div>
