@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { bootstrapNpmPackages, checkRegistryPresence, formatMissingPackages, frameworkPackages, githubRepositoryFromRemote, parseTrustedPublishers } from '../src/release-registry-presence'
+import { bootstrapNpmPackages, checkRegistryPresence, formatMissingPackages, frameworkPackages, githubRepositoryFromRemote, npmRegistryLookup, parseTrustedPublishers } from '../src/release-registry-presence'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
@@ -143,4 +143,22 @@ test('the repository comes from an https or ssh GitHub remote', () => {
   expect(githubRepositoryFromRemote('https://github.com/stacksjs/stacks.git')).toBe('stacksjs/stacks')
   expect(githubRepositoryFromRemote('git@github.com:stacksjs/stacks.git\n')).toBe('stacksjs/stacks')
   expect(githubRepositoryFromRemote('https://gitlab.com/a/b.git')).toBeUndefined()
+})
+
+test('the registry lookup reads the install document, which a fresh package has at once', async () => {
+  const realFetch = globalThis.fetch
+  const seen: Array<{ url: string, method?: string, accept: string | null }> = []
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const accept = new Headers(init?.headers).get('accept')
+    seen.push({ url: String(input), method: init?.method, accept })
+    // The full document is still a cached 404 at the CDN; the install document is current.
+    return new Response(null, { status: accept === 'application/vnd.npm.install-v1+json' ? 200 : 404 })
+  }) as typeof fetch
+  try {
+    expect(await npmRegistryLookup('@stacksjs/settings')).toBe('present')
+    expect(seen).toEqual([{ url: 'https://registry.npmjs.org/@stacksjs%2Fsettings', method: 'HEAD', accept: 'application/vnd.npm.install-v1+json' }])
+  }
+  finally {
+    globalThis.fetch = realFetch
+  }
 })

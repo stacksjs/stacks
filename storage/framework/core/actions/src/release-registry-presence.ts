@@ -35,11 +35,22 @@ export function frameworkPackages(root: string): RegistryPackage[] {
   return found.sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Ask the public npm registry whether a package name exists at all. */
+/**
+ * Ask the public npm registry whether a package name exists at all.
+ *
+ * It asks for the install document (`application/vnd.npm.install-v1+json`),
+ * the one installs resolve against. npm's CDN caches the full document
+ * separately and can keep answering 404 for it for minutes after a package is
+ * created, because `release:bootstrap-npm` itself looks the name up before it
+ * publishes: a release started right after a bootstrap was refused for a
+ * package that existed. The install document is current as soon as the
+ * publish lands.
+ */
 export const npmRegistryLookup: RegistryLookup = async (name) => {
   try {
     const response = await fetch(`https://registry.npmjs.org/${name.replace('/', '%2F')}`, {
       method: 'HEAD',
+      headers: { Accept: 'application/vnd.npm.install-v1+json' },
       signal: AbortSignal.timeout(15_000),
     })
     if (response.status === 404) return 'missing'
