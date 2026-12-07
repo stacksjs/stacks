@@ -124,7 +124,7 @@ So a scheduled job can fail loudly when, for example, the audit tables are missi
 
 ## Uploading it
 
-Upload each file to the test or control in your platform whose criteria match its `supports` list, and collect a new bundle each time the platform asks for fresh evidence. Uploading the files to Secureframe directly is planned in [#3627](https://github.com/stacksjs/stacks/issues/3627).
+Upload each file to the test or control in your platform whose criteria match its `supports` list, and collect a new bundle each time the platform asks for fresh evidence. With Secureframe, `buddy compliance:sync secureframe` collects a bundle and attaches each file to the test you map it to, every day. See [Secureframe](/compliance/secureframe).
 
 ## What it does not cover
 
