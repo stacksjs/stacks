@@ -394,16 +394,16 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-s
   color: var(--stx-sidebar-icon, currentColor);
 }
 html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-selection="accent"][data-window-key="true"] [data-sidebar-item][data-active="true"] [data-sidebar-count] {
-  color: rgba(44, 42, 40, 0.45);
+  color: rgba(44, 42, 40, 0.68);
 }
 html[data-appearance="arc"]:where(:not([data-dashboard-layout])).dark [data-sidebar-selection="accent"][data-window-key="true"] [data-sidebar-item][data-active="true"] [data-sidebar-count] {
-  color: rgba(237, 237, 240, 0.45);
+  color: rgba(237, 237, 240, 0.68);
 }
 
 /* Section headers: sentence case and quieter than the macOS uppercase strip. */
 html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-section-header],
 html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-section] > div:first-child {
-  opacity: 0.55;
+  opacity: 0.78;
 }
 
 /* The project switcher's menu hangs below the sidebar header, over the rows.
@@ -495,13 +495,14 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-sidebar-s
 // A package specifier for the same reason as the sidebar import above.
 import type { ToastType } from '@stacksjs/defaults/functions/toasts'
 import type { CraftSidebarSelectEvent } from '@stacksjs/defaults/functions/craft'
-import { useToasts, dismissToast } from '@stacksjs/defaults/functions/toasts'
+import { useToasts, dismissToast, pauseToast, resumeToast } from '@stacksjs/defaults/functions/toasts'
+import { openGlobalSearch } from '@stacksjs/defaults/functions/search'
 import { ensureCraftNativeSidebarMarker, useCraftSidebarSelection } from '@stacksjs/defaults/functions/craft'
 import { dashboardNavigationPath } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { handleDashboardSettingsClick, listenForSettingsCommand, openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
-import { dashboardSidebarHosts } from '@stacksjs/defaults/views/dashboard/composables/dashboard-sidebar-hosts'
+import { dashboardSidebarHosts, dispatchCloseMobileSidebar, escapeCssSelectorValue } from '@stacksjs/defaults/views/dashboard/composables/dashboard-sidebar-hosts'
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 import { kanbanStore } from '@stacksjs/defaults/views/dashboard/stores/kanban'
 import { createDashboardSidebarOrder } from '@stacksjs/defaults/functions/dashboard-sidebar-order'
@@ -665,7 +666,7 @@ effect(applySectionVisibility)
 
 useEventListener('click', handleDashboardSettingsClick, { capture: true })
 useEventListener('keydown', (event) => {
-  if (!removeSettingsCommand && event.metaKey && event.key === ',' && openDashboardSettings())
+  if (!removeSettingsCommand && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key === ',' && openDashboardSettings())
     event.preventDefault()
 })
 
@@ -710,7 +711,7 @@ function syncActiveSidebarRow(url?: string): void {
       const activeRow = bestMatch.closest<HTMLElement>('[data-sidebar-row]')
       const ancestors = (activeRow?.dataset.parents || '').split('/').filter(Boolean)
       for (const ancestorId of ancestors) {
-        const ancestorRow = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${ancestorId}"][data-expanded="false"]`)
+        const ancestorRow = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${escapeCssSelectorValue(ancestorId)}"][data-expanded="false"]`)
         ancestorRow?.querySelector<HTMLElement>('[data-sidebar-disclosure]')?.click()
       }
     }
@@ -726,7 +727,7 @@ function handleSidebarItemClick(payload: { item?: { id?: string, href?: string }
     const itemId = payload?.item?.id
     if (itemId) {
       for (const pane of sidebarPanes()) {
-        const row = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${itemId}"]`)
+        const row = pane.querySelector<HTMLElement>(`[data-sidebar-row][data-item-id="${escapeCssSelectorValue(itemId)}"]`)
         const disclosure = row?.querySelector<HTMLElement>('[data-sidebar-disclosure]')
         if (disclosure) {
           disclosure.click()
@@ -738,6 +739,7 @@ function handleSidebarItemClick(payload: { item?: { id?: string, href?: string }
   }
   if (href.startsWith('http')) return
   payload.event?.preventDefault()
+  dispatchCloseMobileSidebar()
   if (!openDashboardSettings(href))
     navigate(href)
 }
@@ -823,6 +825,13 @@ onDestroy(() => {
 })
 </script>
 
+<a
+  href="#dashboard-main"
+  class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:px-3 focus:py-2 focus:font-medium focus:text-sm focus:text-white focus:bg-blue-600 focus:rounded-lg focus:shadow-lg"
+>
+  Skip to main content
+</a>
+
 <div data-dashboard-web-sidebar>
   <Sidebar
     theme="macos"
@@ -870,6 +879,15 @@ onDestroy(() => {
 <MobileSidebar @open="showSidebarInDrawer()" @close="returnSidebarFromDrawer()">
   <template #actions>
     <div class="flex gap-1 items-center ml-auto">
+      <button
+        type="button"
+        aria-label="Open command palette"
+        title="Search (⌘K)"
+        class="inline-flex items-center justify-center h-9 w-9 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+        @click="openGlobalSearch()"
+      >
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
+      </button>
       @if(dashboardProject.enabled)
         <nav aria-label="Workspace" data-dashboard-top-nav>
           <DashboardGitHubIssuesLink />
@@ -881,9 +899,21 @@ onDestroy(() => {
   <div data-dashboard-mobile-sidebar class="h-full"></div>
 </MobileSidebar>
 
-<main data-stx-content data-dashboard-content>
+<main data-stx-content id="dashboard-main" tabindex="-1" data-dashboard-content>
   <div data-stx-scroll="dashboard">
-    <div class="hidden lg:flex sticky top-0 z-10 gap-1 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
+    <ImpersonationBanner />
+    <div class="hidden lg:flex sticky top-0 z-10 gap-2 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
+      <button
+        type="button"
+        data-dashboard-search-trigger
+        aria-label="Open command palette"
+        class="inline-flex gap-2 items-center px-2.5 py-1 text-neutral-500 text-xs dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 bg-neutral-100/80 dark:bg-neutral-900 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 border border-neutral-200/80 rounded-lg dark:border-neutral-700/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 transition-colors"
+        @click="openGlobalSearch()"
+      >
+        <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-search-01"></span>
+        <span>Search…</span>
+        <kbd class="ml-1 px-1 py-0.5 font-sans text-[10px] text-neutral-500 dark:text-neutral-400 bg-white dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">⌘K</kbd>
+      </button>
       @if(dashboardProject.enabled)
         <nav aria-label="Workspace" data-dashboard-top-nav>
           <DashboardGitHubIssuesLink />
@@ -902,9 +932,17 @@ onDestroy(() => {
     on the wrapper + auto on individual toasts so surrounding UI stays clickable
     while a toast is up. -->
 <div class="flex fixed right-4 top-4 z-[60] flex-col gap-2 max-w-sm w-full pointer-events-none">
-  <div :for="toast in toasts" role="alert" aria-live="assertive" :class="toastWrapperClass(toast.type)">
+  <div
+    :for="toast in toasts"
+    :key="toast.id"
+    :role="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
+    :aria-live="toast.type === 'error' || toast.type === 'warning' ? 'assertive' : 'polite'"
+    :class="toastWrapperClass(toast.type)"
+    @mouseenter="pauseToast(toast.id)"
+    @mouseleave="resumeToast(toast.id)"
+  >
     <div class="flex gap-3 items-start p-4">
-      <div :class="toastIconClass(toast.type)"></div>
+      <div aria-hidden="true" :class="toastIconClass(toast.type)"></div>
       <div class="flex-1 min-w-0">
         <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
         <p :if="toast.detail" class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400">{{ toast.detail }}</p>

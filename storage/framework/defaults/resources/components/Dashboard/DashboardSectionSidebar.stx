@@ -19,8 +19,13 @@ function syncVisibility(): void {
   const hidden = appearance.hiddenSections()
   const roles = authStore.roles()
   const localViewer = authStore.unauthenticated()
+  const linksById = new Map<string, HTMLElement>()
+  for (const link of rail.current?.querySelectorAll<HTMLElement>('[data-dashboard-section-entry]') ?? []) {
+    if (link.dataset.sectionId)
+      linksById.set(link.dataset.sectionId, link)
+  }
   for (const hub of hubs) {
-    const link = rail.current?.querySelector(`[data-section-id="${hub.id}"]`)
+    const link = linksById.get(hub.id)
     link?.toggleAttribute('hidden', hidden.includes(hub.id) || !canSeeDashboardCard(hub, roles, localViewer))
   }
 }

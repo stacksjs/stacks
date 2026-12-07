@@ -62,8 +62,12 @@ async function handleTwoFactor(code: string): Promise<void> {
   try {
     const result = await verifyTwoFactorLogin(challengeToken(), code)
     if (!isLoginResponse(result)) {
-      challengeToken.set('')
-      error.set(describeAuthError(result, 'Invalid or expired login attempt. Please sign in again.'))
+      const message = describeAuthError(result, 'Invalid authentication code. Please try again.')
+      // Keep the challenge active on a mistyped OTP so the user can retry without re-entering
+      // their password; only reset when the server signals the challenge itself expired/invalidated.
+      if (/expired|challenge|sign in again|restart|too many/i.test(message))
+        challengeToken.set('')
+      error.set(message)
       return
     }
 

@@ -15,6 +15,7 @@ export const projectInitial = (name.trim()[0] || 'S').toUpperCase()
 <script client>
 import type { SwitcherProject } from '../../../functions/projects'
 import { addProject, fetchProjects, filterProjects, goToProject, keepAlive, openProject, projectLocation } from '../../../functions/projects'
+import { scrollElementIntoView } from '../../../functions/search'
 
 const isOpen = state(false)
 const projects = state<SwitcherProject[]>([])
@@ -36,6 +37,15 @@ let stopKeepAlive = () => {}
 function visibleProjects(): SwitcherProject[] {
   return filterProjects(projects(), query())
 }
+
+function projectOptionId(id: string): string {
+  return `project-switcher-option-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`
+}
+
+const activeOptionId = derived<string | null>(() => {
+  const item = visibleProjects()[selectedIndex()]
+  return item ? projectOptionId(item.id) : null
+})
 
 async function load(): Promise<void> {
   isLoading.set(true)
@@ -106,6 +116,13 @@ function startAdding(): void {
   void nextTick(() => addInput.current?.focus())
 }
 
+function cancelAdding(): void {
+  isAdding.set(false)
+  addPath.set('')
+  error.set('')
+  void nextTick(() => searchInput.current?.focus())
+}
+
 async function submitAdd(): Promise<void> {
   const path = addPath().trim()
   if (!path || isSaving()) return
@@ -133,13 +150,17 @@ function handleSearchKeydown(event: KeyboardEvent): void {
   const items = visibleProjects()
   if (event.key === 'ArrowDown') {
     event.preventDefault()
-    if (items.length > 0)
+    if (items.length > 0) {
       selectedIndex.set(selectedIndex() >= items.length - 1 ? 0 : selectedIndex() + 1)
+      void nextTick(() => scrollElementIntoView(activeOptionId()))
+    }
   }
   else if (event.key === 'ArrowUp') {
     event.preventDefault()
-    if (items.length > 0)
+    if (items.length > 0) {
       selectedIndex.set(selectedIndex() <= 0 ? items.length - 1 : selectedIndex() - 1)
+      void nextTick(() => scrollElementIntoView(activeOptionId()))
+    }
   }
   else if (event.key === 'Enter') {
     event.preventDefault()
@@ -221,6 +242,11 @@ onDestroy(() => {
         ref="projectSwitcherSearch"
         x-model="query"
         type="text"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="project-switcher-listbox"
+        :aria-expanded="String(visibleProjects().length > 0)"
+        :aria-activedescendant="activeOptionId()"
         autocomplete="off"
         spellcheck="false"
         placeholder="Find a project"
@@ -232,9 +258,11 @@ onDestroy(() => {
       <span :if="isLoading()" aria-hidden="true" class="shrink-0 h-4 w-4 opacity-60 animate-spin i-hugeicons-loading-03"></span>
     </div>
 
-    <div role="listbox" aria-label="Projects on this machine" class="overflow-y-auto p-1 max-h-72">
+    <div id="project-switcher-listbox" role="listbox" aria-label="Projects on this machine" class="overflow-y-auto p-1 max-h-72">
       <button
         :for="(project, index) in visibleProjects()"
+        :key="project.id"
+        :id="projectOptionId(project.id)"
         type="button"
         role="option"
         :aria-selected="String(index === selectedIndex())"
@@ -296,6 +324,14 @@ onDestroy(() => {
           @click="submitAdd()"
         >
           Add
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          :disabled="isSaving()"
+          @click="cancelAdding()"
+        >
+          Cancel
         </Button>
       </div>
     </div>

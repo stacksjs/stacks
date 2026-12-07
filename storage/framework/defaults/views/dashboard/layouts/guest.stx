@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -7,6 +7,7 @@
   <link rel="icon" href="/images/logos/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" />
   <title>Stacks Dashboard</title>
   <link rel="stylesheet" href="/__deps/dashboard-theme.css" />
+  <link rel="stylesheet" href="/__deps/dashboard-icons.css" />
   <script src="/__deps/dashboard-theme.js"></script>
   @appearanceBootstrap({
     storageKey: 'stacks-dashboard-appearance',

@@ -37,3 +37,19 @@ export async function fetchGlobalSearch(query: string, signal?: AbortSignal): Pr
     unavailable: Array.isArray(data?.unavailable) ? data.unavailable : [],
   }
 }
+
+export function openGlobalSearch(): void {
+  if (typeof window !== 'undefined')
+    window.dispatchEvent(new CustomEvent('stacks:open-global-search'))
+}
+
+export function scrollElementIntoView(id: string | null | undefined): void {
+  if (!id || typeof document === 'undefined')
+    return
+  document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
+}
+
+export function assignLocation(href: string): void {
+  if (typeof window !== 'undefined')
+    window.location.assign(href)
+}

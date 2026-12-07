@@ -71,7 +71,7 @@ function handleSubmit(): void {
   <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
     <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
       <div class="flex gap-2 items-center">
-        <span class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></span>
+        <span aria-hidden="true" class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></span>
         <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
       </div>
     </div>
@@ -80,6 +80,8 @@ function handleSubmit(): void {
       <div class="mb-4">
         <Input
           type="email"
+          name="email"
+          autocomplete="email"
           label="Email address"
           placeholder="you@example.com"
           v-model:value="email"
@@ -93,6 +95,8 @@ function handleSubmit(): void {
       <div class="mb-4">
         <Input
           type="password"
+          name="password"
+          autocomplete="current-password"
           label="Password"
           placeholder="Enter your password"
           v-model:value="password"
@@ -125,7 +129,7 @@ function handleSubmit(): void {
         size="lg"
         fullWidth
         :loading="isLoading()"
-        :disabled="isLoading() || !email() || !password()"
+        :disabled="isLoading()"
       >
         <span :if="isLoading()">Signing in…</span>
         <span :if="!isLoading()">Sign in</span>

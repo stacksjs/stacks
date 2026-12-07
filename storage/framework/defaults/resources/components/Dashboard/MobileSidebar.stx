@@ -35,17 +35,23 @@ function handleKeydown(event: KeyboardEvent): void {
 
   if (event.key !== 'Tab') return
   const focusable = [...(dialog.current?.querySelectorAll<HTMLElement>(
-    'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])',
+    'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])',
   ) || [])].filter(element => element.offsetParent !== null)
   if (focusable.length === 0) return
 
   const first = focusable[0]
   const last = focusable[focusable.length - 1]
-  if (event.shiftKey && event.target === first) {
+  const targetNode = event.target as Node | null
+  if (!targetNode || !dialog.current?.contains(targetNode) || targetNode === dialog.current) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+    return
+  }
+  if (event.shiftKey && targetNode === first) {
     event.preventDefault()
     last.focus()
   }
-  else if (!event.shiftKey && event.target === last) {
+  else if (!event.shiftKey && targetNode === last) {
     event.preventDefault()
     first.focus()
   }
@@ -53,7 +59,8 @@ function handleKeydown(event: KeyboardEvent): void {
 
 function handlePanelClick(event: MouseEvent): void {
   const target = event.target as HTMLElement | null
-  if (!event.defaultPrevented && target?.closest('a[href]'))
+  const link = target?.closest<HTMLAnchorElement>('a[href]')
+  if (link)
     closeSidebar()
 }
 
@@ -67,6 +74,12 @@ effect(() => {
 
 useEventListener('keydown', handleKeydown)
 useEventListener('stx:navigate', closeSidebar)
+useEventListener('stacks:close-mobile-sidebar', closeSidebar)
+
+onDestroy(() => {
+  if (isOpen())
+    closeSidebar()
+})
 </script>
 
 <div data-dashboard-mobile-bar class="flex lg:hidden sticky top-0 z-40 gap-3 items-center px-4 h-14 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800 backdrop-blur-xl">
@@ -79,7 +92,7 @@ useEventListener('stx:navigate', closeSidebar)
     aria-controls="dashboard-mobile-navigation"
     @click="openSidebar()"
   >
-    <span class="h-5 w-5 i-hugeicons-menu-01"></span>
+    <span aria-hidden="true" class="h-5 w-5 i-hugeicons-menu-01"></span>
   </button>
   <span class="font-semibold text-neutral-900 text-sm dark:text-white">Dashboard</span>
   <slot name="actions" />
@@ -113,7 +126,7 @@ useEventListener('stx:navigate', closeSidebar)
         aria-label="Close dashboard navigation"
         @click="closeSidebar()"
       >
-        <span class="h-5 w-5 i-hugeicons-cancel-01"></span>
+        <span aria-hidden="true" class="h-5 w-5 i-hugeicons-cancel-01"></span>
       </button>
 
       <slot />

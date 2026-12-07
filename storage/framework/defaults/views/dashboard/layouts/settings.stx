@@ -30,6 +30,8 @@ defineClientPayload({ builtInPanes })
 })
 
 <script client>
+import type { ToastType } from '@stacksjs/defaults/functions/toasts'
+import { dismissToast, pauseToast, resumeToast, useToasts } from '@stacksjs/defaults/functions/toasts'
 import { navigate } from '@stacksjs/stx/composables/use-router'
 import { dragSettingsWindow, isNativeSettingsWindow, listenForSettingsPane, returnToDashboard, setSettingsWindowAppearance } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { projectConfigSections, sectionForConfig, projectConfigHref } from '@stacksjs/defaults/resources/functions/dashboard/project-config-sections'
@@ -37,6 +39,22 @@ import { settingsPaneLabel } from '@stacksjs/defaults/resources/functions/dashbo
 import { hasUnsavedProjectConfig, useProjectConfigInventory } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
 import { useSettingsWindow } from '@stacksjs/defaults/views/dashboard/composables/useSettingsWindow'
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
+
+const { toasts } = useToasts()
+
+const toastIconClass = (type: ToastType) => `flex-shrink-0 h-5 w-5 mt-0.5 ${({
+  success: 'i-hugeicons-checkmark-circle-02 text-green-500 dark:text-green-400',
+  error: 'i-hugeicons-alert-02 text-red-500 dark:text-red-400',
+  warning: 'i-hugeicons-alert-circle text-yellow-500 dark:text-yellow-400',
+  info: 'i-hugeicons-information-circle text-blue-500 dark:text-blue-400',
+}[type] || 'i-hugeicons-information-circle text-gray-500 dark:text-neutral-400')}`
+
+const toastWrapperClass = (type: ToastType) => `pointer-events-auto overflow-hidden bg-white dark:bg-neutral-800 ring-1 ${({
+  success: 'ring-green-500/20',
+  error: 'ring-red-500/30',
+  warning: 'ring-yellow-500/20',
+  info: 'ring-blue-500/20',
+}[type] || 'ring-black/5 dark:ring-white/10')} rounded-lg shadow-lg`
 
 const settingsWindow = useSettingsWindow
 const inventory = useProjectConfigInventory
@@ -181,5 +199,28 @@ onDestroy(() => stopListening?.())
         </div>
       </div>
     </main>
+  </div>
+</div>
+
+<div class="flex fixed right-4 top-4 z-[60] flex-col gap-2 max-w-sm w-full pointer-events-none">
+  <div
+    :for="toast in toasts"
+    :key="toast.id"
+    :role="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
+    :aria-live="toast.type === 'error' || toast.type === 'warning' ? 'assertive' : 'polite'"
+    :class="toastWrapperClass(toast.type)"
+    @mouseenter="pauseToast(toast.id)"
+    @mouseleave="resumeToast(toast.id)"
+  >
+    <div class="flex gap-3 items-start p-4">
+      <div aria-hidden="true" :class="toastIconClass(toast.type)"></div>
+      <div class="flex-1 min-w-0">
+        <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
+        <p :if="toast.detail" class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400">{{ toast.detail }}</p>
+      </div>
+      <Button variant="ghost" size="xs" iconOnly ariaLabel="Dismiss notification" @click="dismissToast(toast.id)">
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
+      </Button>
+    </div>
   </div>
 </div>

@@ -1,5 +1,6 @@
 <script client>
-import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { safeAuthRedirect } from '../../../../functions/auth'
+import { dashboardApi } from '../../../../functions/dashboard-api'
 
 /**
  * The magic-link interstitial.
@@ -25,30 +26,21 @@ async function consume() {
 
   status.set('working')
   try {
-    // With the CSRF token, as every other sign-in form sends it: consume is
-    // a POST the server checks, and without the header every link came back
-    // "CSRF token mismatch" (stacksjs/stacks#3196).
-    const reply = await fetch('/auth/magic-link/consume', {
+    // Posted through dashboardApi so CSRF headers and single-retry CSRF refresh
+    // apply identically to every other auth form (stacksjs/stacks#3196).
+    const body = await dashboardApi<{ redirect_to?: string }>('/auth/magic-link/consume', {
       method: 'POST',
-      headers: withCsrfHeader({ 'Content-Type': 'application/json' }),
-      credentials: 'same-origin',
-      body: JSON.stringify({ token: String(route.params.token || '') }),
+      auth: false,
+      body: { token: String(route.params.token || '') },
     })
-    const body = await reply.json().catch(() => ({}))
-
-    if (!reply.ok) {
-      status.set('failed')
-      message.set(body.message || body.error || 'That sign-in link is not valid.')
-      return
-    }
 
     status.set('done')
-    const redirect = String(body.redirect_to || '/')
-    navigate(redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/')
+    const redirect = safeAuthRedirect(body?.redirect_to)
+    navigate(redirect)
   }
-  catch {
+  catch (err) {
     status.set('failed')
-    message.set('Something went wrong. Request a new link and try again.')
+    message.set(err instanceof Error && err.message ? err.message : 'That sign-in link is not valid.')
   }
 }
 
@@ -64,35 +56,35 @@ effect(() => {
     return
 
   autoStarted = true
-  consume()
+  void consume()
 })
 </script>
 
 <template>
-  <main class="flex items-center justify-center px-6 min-h-[100dvh]">
+  <main class="flex items-center justify-center px-6 min-h-[100dvh] text-neutral-900 dark:text-neutral-100">
     <div class="max-w-sm w-full text-center">
-      <div :if="status() === 'failed'">
-        <div class="flex items-center justify-center mx-auto h-12 w-12 bg-red-50 rounded-full">
-          <span class="h-6 w-6 text-red-500 i-hugeicons-alert-02"></span>
+      <div :if="status() === 'failed'" role="alert">
+        <div class="flex items-center justify-center mx-auto h-12 w-12 bg-red-50 dark:bg-red-950/50 rounded-full">
+          <span aria-hidden="true" class="h-6 w-6 text-red-500 dark:text-red-400 i-hugeicons-alert-02"></span>
         </div>
-        <h1 class="mt-5 font-semibold text-xl tracking-tight">Sign-in link problem</h1>
-        <p class="mt-2 text-[15px] text-gray-600">{{ message() }}</p>
-        <a href="/login" class="inline-block mt-6 px-5 py-2.5 font-medium text-white bg-gray-900 rounded-lg">Back to sign in</a>
+        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Sign-in link problem</h1>
+        <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">{{ message() }}</p>
+        <a href="/login" class="inline-block mt-6 px-5 py-2.5 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-colors">Back to sign in</a>
       </div>
-      <div :else-if="status() === 'working' || status() === 'done'">
-        <div class="flex items-center justify-center mx-auto h-12 w-12 bg-gray-100 rounded-full">
-          <span class="h-6 w-6 text-gray-500 animate-spin i-hugeicons-loading-03"></span>
+      <div :else-if="status() === 'working' || status() === 'done'" role="status" aria-live="polite">
+        <div class="flex items-center justify-center mx-auto h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded-full">
+          <span aria-hidden="true" class="h-6 w-6 text-neutral-500 dark:text-neutral-400 animate-spin i-hugeicons-loading-03"></span>
         </div>
-        <h1 class="mt-5 font-semibold text-xl tracking-tight">Signing you in</h1>
-        <p class="mt-2 text-[15px] text-gray-600">One moment.</p>
+        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Signing you in</h1>
+        <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">One moment.</p>
       </div>
       <div :else>
-        <div class="flex items-center justify-center mx-auto h-12 w-12 bg-gray-100 rounded-full">
-          <span class="h-6 w-6 text-gray-600 i-hugeicons-mail-open-01"></span>
+        <div class="flex items-center justify-center mx-auto h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded-full">
+          <span aria-hidden="true" class="h-6 w-6 text-neutral-600 dark:text-neutral-300 i-hugeicons-mail-open-01"></span>
         </div>
-        <h1 class="mt-5 font-semibold text-xl tracking-tight">Continue to sign in</h1>
-        <p class="mt-2 text-[15px] text-gray-600">Tap below to finish signing in with your emailed link.</p>
-        <button type="button" @click="consume" class="mt-6 px-6 py-3 font-medium text-white bg-gray-900 rounded-lg transition-transform active:scale-[0.98]">Continue</button>
+        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Continue to sign in</h1>
+        <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">Tap below to finish signing in with your emailed link.</p>
+        <button type="button" @click="consume" class="mt-6 px-6 py-3 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-transform active:scale-[0.98]">Continue</button>
       </div>
     </div>
   </main>
