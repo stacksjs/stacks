@@ -74,7 +74,7 @@ export default new Action({
       settleBillableRead(user, 'activeSubscription'),
       settleBillableRead(user, 'paymentMethods'),
       settleBillableRead(user, 'defaultPaymentMethod'),
-      PaymentTransaction.where('user_id', Number(authenticatedUser.id)).orderByDesc('id').get(),
+      PaymentTransaction.where('user_id', Number(authenticatedUser.id)).orderByDesc('id').limit(200).get(),
     ])
 
     const providerReads: SettledBillingRead[] = [
@@ -89,7 +89,7 @@ export default new Action({
     return {
       subscription: active ? { subscription: active.subscription, providerSubscription: forBrowser(active.providerSubscription) } : null,
       paymentMethods: paymentMethods.status === 'fulfilled' ? forBrowser(paymentMethods.value as unknown[]) : [],
-      defaultPaymentMethod: defaultPaymentMethod.status === 'fulfilled' ? defaultPaymentMethod.value : null,
+      defaultPaymentMethod: defaultPaymentMethod.status === 'fulfilled' ? forBrowser(defaultPaymentMethod.value) : null,
       transactions: transactions.map(serializeBillingTransaction),
       unavailable: billingReadFailures(providerReads),
     }

@@ -190,6 +190,11 @@ function sshConnectionArgv(host: RemoteHost, knownHostsPath: string): string[] {
   return argv
 }
 
+function assertSafeSshPart(value: string, label: string): void {
+  if (!value || value.startsWith('-') || /[\s\u0000-\u001f\u007f]/.test(value))
+    throw new RemoteCommandError(`Configured host ${label} is invalid.`, 422)
+}
+
 /** The host with this key, or a 404. Hosts never come from the request itself. */
 export function resolveHost(hosts: readonly RemoteHost[], key: unknown): RemoteHost {
   if (typeof key !== 'string' || !key.trim())
@@ -198,6 +203,8 @@ export function resolveHost(hosts: readonly RemoteHost[], key: unknown): RemoteH
   const host = hosts.find(entry => entry.key === key)
   if (!host)
     throw new RemoteCommandError(`No configured host named "${key}".`, 404)
+  assertSafeSshPart(host.user, 'user')
+  assertSafeSshPart(host.host, 'hostname')
 
   // Refused rather than trusted on first contact. A host declared without its
   // fingerprint is a configuration mistake, and the failure mode of guessing is

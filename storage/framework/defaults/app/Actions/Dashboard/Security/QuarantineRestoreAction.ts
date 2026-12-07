@@ -1,7 +1,11 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { log } from '@stacksjs/logging'
 import { isMalwareRefusal, restoreQuarantined } from '@stacksjs/malware'
-import { dashboardOperationalError } from '../dashboard-response'
+import { response } from '@stacksjs/router'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
+
+const QUARANTINE_ID_RE = /^[a-z0-9_-]{1,128}$/i
 
 /**
  * `POST /api/dashboard/security/quarantine/{id}/restore`
@@ -17,25 +21,32 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const id = String(request.getParam?.('id') ?? request.get?.('id') ?? '').trim()
-    if (!id) {
-      return new Response(JSON.stringify({ error: 'Quarantine ID is required.' }), {
-        status: 400,
-        headers: { 'content-type': 'application/json' },
-      })
-    }
+    if (!id || !QUARANTINE_ID_RE.test(id))
+      return response.json({ message: 'A valid quarantine ID is required.', error: 'A valid quarantine ID is required.' }, 400)
 
     const forceRaw = request.get?.('force')
     const force = forceRaw === true || forceRaw === 'true' || forceRaw === '1'
 
     try {
       const restored = await restoreQuarantined(id, { force })
-      if (!restored) {
-        return new Response(JSON.stringify({ error: 'Quarantined file not found.' }), {
-          status: 404,
-          headers: { 'content-type': 'application/json' },
-        })
-      }
+      if (!restored)
+        return response.json({ message: 'Quarantined file not found.', error: 'Quarantined file not found.' }, 404)
+
+      const actor = await request.user?.().catch(() => null)
+      log.info('[dashboard/quarantine] file restored', {
+        actorId: actor?.id ?? null,
+        id: restored.id,
+        forced: restored.forced,
+        disk: restored.disk,
+        path: restored.path,
+        verdict: restored.verdict.verdict,
+      })
+
       return {
         restored: true,
         id: restored.id,
@@ -47,15 +58,13 @@ export default new Action({
     }
     catch (error) {
       if (isMalwareRefusal(error)) {
-        return new Response(JSON.stringify({
+        return response.json({
+          message: error.message,
           error: error.message,
           verdict: error.result.verdict,
           signature: error.result.signature ?? null,
           refused: true,
-        }), {
-          status: error.status,
-          headers: { 'content-type': 'application/json' },
-        })
+        }, error.status)
       }
       return dashboardOperationalError(error, 'Quarantined file could not be restored.', 'QuarantineRestoreAction')
     }

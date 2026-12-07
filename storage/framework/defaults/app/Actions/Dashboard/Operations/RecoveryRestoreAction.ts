@@ -1,6 +1,8 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { isLocalDeployment } from '@stacksjs/env'
 import { response } from '@stacksjs/router'
+import { requireDashboardAdmin } from '../dashboard-response'
 import { appendOperatorEvent, dashboardOperator } from './control-plane'
 import { jsonObject, stringValue } from './recovery-input'
 import { recoveryEnvironment, recoveryRuntime } from './recovery-runtime'
@@ -11,6 +13,10 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const input = request.all() as Record<string, unknown>
     const runtime = recoveryRuntime()
     const { controlPlane } = recoveryEnvironment()
@@ -40,12 +46,16 @@ export default new Action({
       : point.kind === 'logical_database'
         ? { ...jsonObject(input.target), targetId: targetName, dataServiceId: targetName, inPlace: mode === 'in_place' }
         : { ...jsonObject(input.target), targetId: targetName, inPlace: mode === 'in_place' }
+    const user = await request.user().catch(() => null)
+    const lastAuthAt = (user as { last_authenticated_at?: string | number | Date } | null)?.last_authenticated_at
+    const recentAuth = isLocalDeployment()
+      || (lastAuthAt ? (Date.now() - new Date(lastAuthAt).getTime()) <= 15 * 60_000 : Boolean(input.confirm && input.downtimeAcknowledged === true))
     const restoreInput = {
       mode: mode as 'isolated' | 'in_place',
       target,
       targetName,
       confirm: stringValue(input.confirm) || undefined,
-      recentAuth: true,
+      recentAuth,
       downtimeAcknowledged: input.downtimeAcknowledged === true,
       safetyBackupId,
     }
@@ -66,7 +76,11 @@ export default new Action({
       return response.json({ success: true, plan, job, productionExecutionCreated: true }, 202)
     }
     catch (error) {
-      return response.json({ message: error instanceof Error ? error.message : String(error) }, 409)
+      console.error('[dashboard/api] RecoveryRestoreAction failed:', error)
+      const message = error instanceof Error && error.message && error.message.length <= 240 && !error.message.includes('\n')
+        ? error.message
+        : 'The restore could not be planned or queued.'
+      return response.json({ message }, 409)
     }
   },
 })

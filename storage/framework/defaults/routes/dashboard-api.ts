@@ -108,7 +108,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/event-metrics', 'Actions/Dashboard/Analytics/EventAnalyticsAction'))
   guard(route.post('/event-metrics', 'Actions/Dashboard/Analytics/EventStoreAction'))
   guard(route.get('/buddy/chat', 'Actions/Dashboard/Buddy/BuddyChatStateAction'))
-  guard(route.post('/buddy/chat', 'Actions/Dashboard/Buddy/BuddyChatAction'))
+  guard(route.post('/buddy/chat', 'Actions/Dashboard/Buddy/BuddyChatAction').rateLimit(20, 'minute'))
   guard(route.post('/buddy/chat/clear', 'Actions/Dashboard/Buddy/BuddyChatClearAction'))
   guard(route.get('/jobs', 'Actions/Dashboard/Jobs/JobIndexAction'))
   guard(route.get('/jobs/stats', 'Actions/Dashboard/Jobs/JobStatsAction'))
@@ -541,9 +541,9 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.post('/webhooks/endpoints', 'Actions/Dashboard/Webhooks/WebhookEndpointStoreAction'))
   guard(route.patch('/webhooks/endpoints/{id}', 'Actions/Dashboard/Webhooks/WebhookEndpointUpdateAction'))
   guard(route.post('/webhooks/endpoints/{id}/rotate', 'Actions/Dashboard/Webhooks/WebhookEndpointRotateAction'))
-  guard(route.post('/webhooks/endpoints/{id}/test', 'Actions/Dashboard/Webhooks/WebhookEndpointTestAction'))
+  guard(route.post('/webhooks/endpoints/{id}/test', 'Actions/Dashboard/Webhooks/WebhookEndpointTestAction').rateLimit(20, 'minute'))
   guard(route.get('/webhooks/endpoints/{id}/deliveries', 'Actions/Dashboard/Webhooks/WebhookDeliveryIndexAction'))
-  guard(route.post('/webhooks/deliveries/{id}/redeliver', 'Actions/Dashboard/Webhooks/WebhookDeliveryRedeliverAction'))
+  guard(route.post('/webhooks/deliveries/{id}/redeliver', 'Actions/Dashboard/Webhooks/WebhookDeliveryRedeliverAction').rateLimit(20, 'minute'))
 
   // Models overview. Walks `app/Models/` + framework default models,
   // counts rows for each, returns grouped JSON for the
@@ -627,7 +627,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/email/activity', 'Actions/Dashboard/Email/InboxActivityAction'))
   guard(route.get('/email/preferences', 'Actions/Dashboard/Email/InboxPreferenceShowAction'))
   guard(route.put('/email/preferences', 'Actions/Dashboard/Email/InboxPreferenceUpdateAction'))
-  guard(route.post('/email/send', 'Actions/Dashboard/Email/InboxSendAction'))
+  guard(route.post('/email/send', 'Actions/Dashboard/Email/InboxSendAction').rateLimit(20, 'minute'))
   guard(route.post('/email/read', 'Actions/Dashboard/Email/InboxMarkReadAction'))
   guard(route.post('/email/unread', 'Actions/Dashboard/Email/InboxMarkUnreadAction'))
   guard(route.delete('/email/inbox/{id}', 'Actions/Dashboard/Email/InboxDeleteAction'))

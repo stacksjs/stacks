@@ -123,16 +123,43 @@ async function legacyRows(query: CommentListQuery, limit: number): Promise<Dashb
 
 /* -------------------------------------------------------- commentables */
 
+const NON_COMMENTABLE_TABLES = new Set([
+  'users',
+  'personal_access_tokens',
+  'oauth_access_tokens',
+  'oauth_refresh_tokens',
+  'password_resets',
+  'magic_link_tokens',
+  'sessions',
+  'roles',
+  'permissions',
+  'role_permissions',
+  'user_roles',
+  'teams',
+  'team_members',
+  'team_invitations',
+  'failed_jobs',
+  'jobs',
+  'logs',
+  'errors',
+  'requests',
+  'query_logs',
+  'webhook_endpoints',
+  'webhook_deliveries',
+  'feedback_tokens',
+  'migrations',
+])
+
 /**
  * The column that names each kind of thing a trait comment was left on, by
- * table: its title, else its name. A type that is not a safe identifier, has
- * no such table, or has neither column has none, and its comments show a
- * plain `posts #3` label, as they always did.
+ * table: its title, else its name. Sensitive system/auth tables and invalid
+ * identifiers are skipped so `commentables_type` can never probe unrelated
+ * internal tables.
  */
 async function ownerLabelColumns(types: string[]): Promise<Map<string, 'title' | 'name'>> {
   const columns = new Map<string, 'title' | 'name'>()
   for (const type of types) {
-    if (!isSafeTableName(type))
+    if (!isSafeTableName(type) || NON_COMMENTABLE_TABLES.has(type.toLowerCase()))
       continue
     for (const column of ['title', 'name'] as const) {
       try {

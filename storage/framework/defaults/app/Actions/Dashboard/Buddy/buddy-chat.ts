@@ -81,3 +81,51 @@ export function publicBuddyHistory(history: AIMessage[], limit = 50): Array<{ ro
     .slice(-limit)
     .map(message => ({ role: message.role, content: message.content }))
 }
+
+const MAX_SCOPED_USERS = 100
+const MAX_MESSAGES_PER_USER = 100
+const scopedHistories = new Map<string, AIMessage[]>()
+
+export async function buddyUserScope(request?: { user?: () => Promise<{ id?: string | number } | null> }): Promise<string | null> {
+  if (!request?.user)
+    return null
+  try {
+    const user = await request.user()
+    if (user?.id !== undefined && user.id !== null)
+      return `user:${String(user.id)}`
+  }
+  catch { /* fall back to local singleton */ }
+  return null
+}
+
+export function getScopedBuddyHistory(scope: string | null, fallback: AIMessage[]): AIMessage[] {
+  if (!scope)
+    return fallback
+  return scopedHistories.get(scope) ?? []
+}
+
+export function appendScopedBuddyHistory(scope: string | null, message: AIMessage, fallbackAdd: (msg: AIMessage) => void): void {
+  if (!scope) {
+    fallbackAdd(message)
+    return
+  }
+  const existing = scopedHistories.get(scope) ?? []
+  existing.push(message)
+  if (existing.length > MAX_MESSAGES_PER_USER)
+    existing.splice(0, existing.length - MAX_MESSAGES_PER_USER)
+  scopedHistories.delete(scope)
+  scopedHistories.set(scope, existing)
+  if (scopedHistories.size > MAX_SCOPED_USERS) {
+    const oldest = scopedHistories.keys().next().value
+    if (oldest)
+      scopedHistories.delete(oldest)
+  }
+}
+
+export function clearScopedBuddyHistory(scope: string | null, fallbackClear: () => void): void {
+  if (!scope) {
+    fallbackClear()
+    return
+  }
+  scopedHistories.delete(scope)
+}

@@ -2,7 +2,7 @@ import type { BackupResourceKind } from '@stacksjs/ts-cloud'
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { appendOperatorEvent } from './control-plane'
 import { positiveNumber, RECOVERY_KINDS, stringList, stringValue } from './recovery-input'
 import { recoveryEnvironment, recoveryRuntime } from './recovery-runtime'
@@ -13,6 +13,10 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const input = request.all() as Record<string, unknown>
     const name = stringValue(input.name)
     const destinationId = stringValue(input.destinationId)
@@ -46,8 +50,19 @@ export default new Action({
     }
     if (resourceKind === 'volume' && includePatterns.length === 0)
       return response.json({ message: 'Volume policies require the Docker volume name.' }, 422)
-    if (resourceKind === 'files' && includePatterns.length === 0)
-      return response.json({ message: 'File policies require at least one project-relative include path.' }, 422)
+    if (resourceKind === 'files') {
+      if (includePatterns.length === 0)
+        return response.json({ message: 'File policies require at least one project-relative include path.' }, 422)
+      const unsafePattern = [...includePatterns, ...excludePatterns].find(pattern =>
+        pattern.includes('\0')
+        || pattern.startsWith('/')
+        || pattern.startsWith('\\')
+        || /^[a-z]:/i.test(pattern)
+        || pattern.split(/[/\\]/).includes('..'),
+      )
+      if (unsafePattern)
+        return response.json({ message: 'File policy paths must be project-relative without ".." traversal or absolute prefixes.' }, 422)
+    }
     if (resourceKind === 'infrastructure' && (!includePatterns.some(value => value.startsWith('resource:arn:')) || !includePatterns.some(value => value.startsWith('role:arn:'))))
       return response.json({ message: 'Infrastructure policies require resource:arn: and role:arn: include entries.' }, 422)
 
