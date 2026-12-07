@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **452 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **451 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -25,7 +25,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `coming-soon` | 1 |
 | `comments` | 4 |
 | `commerce` | 3 |
-| `compliance` | 3 |
+| `compliance` | 2 |
 | `config` | 4 |
 | `configure` | 1 |
 | `core` | 1 |
@@ -1325,29 +1325,6 @@ Examples:
 ```bash
 buddy compliance:evidence
 buddy compliance:evidence --url https://app.example.com --out evidence-2030-q1
-```
-
-### `compliance:sync`
-
-Send a compliance platform the accounts that can sign in and the evidence bundle: secureframe
-
-- Usage: `$ buddy compliance:sync <platform>`
-- Namespace: `compliance`
-- Aliases: none
-- Arguments: `<platform>`
-
-| Option | Description | Contract | Default |
-| --- | --- | --- | --- |
-| `--dry-run` | Say what would be sent, and send nothing | boolean, optional | `false` |
-| `--url` | Probe this address for TLS and security headers instead of APP_URL | value, required | - |
-| `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa | value, required | - |
-| `--json` | Print what was sent, step by step, as JSON | boolean, optional | `false` |
-
-Examples:
-
-```bash
-buddy compliance:sync secureframe --dry-run
-buddy compliance:sync secureframe
 ```
 
 ### `config:cache`

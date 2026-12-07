@@ -10,7 +10,7 @@
  * `access:review` and `audit-log:verify` commands run, and the retention the
  * daily prunes use.
  */
-import type { ComplianceInputs, ComplianceStandard, EvidenceCollector, EvidenceContext, EvidenceFile, EvidenceId } from '@stacksjs/compliance'
+import type { ComplianceInputs, ComplianceStandard, EvidenceContext, EvidenceFile, EvidenceId } from '@stacksjs/compliance'
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
@@ -27,8 +27,6 @@ export interface EvidenceOptions {
   /** The address the transport probe asks. Defaults to the app's URL. */
   url?: string
   now?: Date
-  /** The command collecting it, which every file names. Default `buddy compliance:evidence`. */
-  collectedBy?: EvidenceCollector
 }
 
 export interface EvidenceBundle {
@@ -352,7 +350,6 @@ export async function collectEvidence(root: string, options: EvidenceOptions): P
     collectedAt: now.toISOString(),
     app: { name: String(settings.app?.name ?? ''), url: String(settings.app?.url ?? ''), env: String(settings.app?.env ?? process.env.APP_ENV ?? '') },
     profile: options.profile,
-    ...(options.collectedBy ? { collectedBy: options.collectedBy } : {}),
   }
   const inputs = await gatherComplianceInputs(root)
 
