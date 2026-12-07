@@ -221,18 +221,27 @@ export async function listCapturedMail(directory = capturedMailDirectory()): Pro
   }
 
   const problems: CapturedMailProblem[] = []
+  const htmlNames = names
+    .filter(name => name.endsWith('.html'))
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, 200)
 
-  const disk = await Promise.all(
-    names.filter(name => name.endsWith('.html')).map(async (name) => {
-      try {
-        return await diskMessage(name, directory)
-      }
-      catch (error) {
-        problems.push({ capture: name, reason: reasonFor(error) })
-        return null
-      }
-    }),
-  )
+  const disk: Array<CapturedMailMessage | null> = []
+  const BATCH_SIZE = 16
+  for (let i = 0; i < htmlNames.length; i += BATCH_SIZE) {
+    const batch = await Promise.all(
+      htmlNames.slice(i, i + BATCH_SIZE).map(async (name) => {
+        try {
+          return await diskMessage(name, directory)
+        }
+        catch (error) {
+          problems.push({ capture: name, reason: reasonFor(error) })
+          return null
+        }
+      }),
+    )
+    disk.push(...batch)
+  }
 
   const memory: CapturedMailMessage[] = []
   LogEmailDriver.captured().forEach((email, index) => {

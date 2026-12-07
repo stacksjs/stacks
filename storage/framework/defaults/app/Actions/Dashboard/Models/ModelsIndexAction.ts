@@ -123,61 +123,66 @@ export default new Action({
       return dashboardOperationalError(error, 'Model catalog could not be loaded.', 'ModelsIndexAction.catalog')
     }
 
-    const candidates = await Promise.all(merged.map(async (m): Promise<ModelRow | null> => {
-      let Model: any
-      try {
-        const module = await import(m.file)
-        Model = await resolveDashboardModel(m.name, module.default ?? module, sources)
-        if (!Model) return null
-      }
-      catch (error) {
-        return unavailableModelRow(
-          m,
-          dashboardOperationalIssue(error, 'Model definition could not be loaded.', `ModelsIndexAction.import.${m.name}`),
-        )
-      }
+    const candidates: Array<ModelRow | null> = []
+    const CONCURRENCY = 8
+    for (let i = 0; i < merged.length; i += CONCURRENCY) {
+      const batch = await Promise.all(merged.slice(i, i + CONCURRENCY).map(async (m): Promise<ModelRow | null> => {
+        let Model: any
+        try {
+          const module = await import(m.file)
+          Model = await resolveDashboardModel(m.name, module.default ?? module, sources)
+          if (!Model) return null
+        }
+        catch (error) {
+          return unavailableModelRow(
+            m,
+            dashboardOperationalIssue(error, 'Model definition could not be loaded.', `ModelsIndexAction.import.${m.name}`),
+          )
+        }
 
-      let api: ReturnType<typeof modelApiConfiguration>
-      try {
-        api = modelApiConfiguration(Model)
-      }
-      catch (error) {
-        return unavailableModelRow(
-          m,
-          dashboardOperationalIssue(error, 'Model metadata could not be loaded.', `ModelsIndexAction.metadata.${m.name}`),
-        )
-      }
-      const table = String(Model.table || pluralize(pascalToSnake(m.name)))
-      let count: number | null = null
-      let error: string | null = null
-      let migrated = true
-      try {
-        count = await countRows(Model)
-      }
-      catch (cause) {
-        // A table that was never migrated is reported as that, without logging
-        // a driver error for it on every visit to this page.
-        if (await isUnmigratedTable(table))
-          migrated = false
-        else
-          error = dashboardOperationalIssue(cause, 'Model count could not be loaded.', `ModelsIndexAction.count.${m.name}`)
-      }
+        let api: ReturnType<typeof modelApiConfiguration>
+        try {
+          api = modelApiConfiguration(Model)
+        }
+        catch (error) {
+          return unavailableModelRow(
+            m,
+            dashboardOperationalIssue(error, 'Model metadata could not be loaded.', `ModelsIndexAction.metadata.${m.name}`),
+          )
+        }
+        const table = String(Model.table || pluralize(pascalToSnake(m.name)))
+        let count: number | null = null
+        let error: string | null = null
+        let migrated = true
+        try {
+          count = await countRows(Model)
+        }
+        catch (cause) {
+          // A table that was never migrated is reported as that, without logging
+          // a driver error for it on every visit to this page.
+          if (await isUnmigratedTable(table))
+            migrated = false
+          else
+            error = dashboardOperationalIssue(cause, 'Model count could not be loaded.', `ModelsIndexAction.count.${m.name}`)
+        }
 
-      return {
-        name: m.name,
-        icon: resolveDashboardIcon(Model.dashboard?.icon ?? 'table'),
-        table,
-        href: `/models/${pascalToKebab(m.name)}`,
-        count,
-        attributeCount: Object.keys(Model.attributes || {}).length,
-        category: categorize(m),
-        source: m.source,
-        apiUri: api.uri ? `/api/${api.uri}` : '',
-        apiRoutes: api.routes,
-        migrated,
-        error,
-      }
-    }))
+        return {
+          name: m.name,
+          icon: resolveDashboardIcon(Model.dashboard?.icon ?? 'table'),
+          table,
+          href: `/models/${pascalToKebab(m.name)}`,
+          count,
+          attributeCount: Object.keys(Model.attributes || {}).length,
+          category: categorize(m),
+          source: m.source,
+          apiUri: api.uri ? `/api/${api.uri}` : '',
+          apiRoutes: api.routes,
+          migrated,
+          error,
+        }
+      }))
+      candidates.push(...batch)
+    }
 
     const enriched = candidates.filter((model): model is ModelRow => model !== null)
     enriched.sort((a, b) => a.name.localeCompare(b.name))

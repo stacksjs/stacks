@@ -12,7 +12,7 @@ export default new Action({
 
   async handle() {
     try {
-      const records = await Websocket.orderByDesc('id').limit(20_000).get()
+      const records = await Websocket.orderByDesc('id').limit(5_000).get()
       const realtimeConfig = config.realtime
       const scheme = String(realtimeConfig?.server?.scheme || 'ws')
       const configuredHost = String(realtimeConfig?.server?.host || 'localhost')

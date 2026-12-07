@@ -48,9 +48,15 @@ export default new Action({
         return true
       })
 
+      const limitRaw = Number(request.get?.('limit') ?? 200)
+      const offsetRaw = Number(request.get?.('offset') ?? 0)
+      const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 1_000) : 200
+      const offset = Number.isInteger(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0
+      const pageItems = filtered.slice(offset, offset + limit)
+
       const config = malwareConfig()
       return {
-        items: filtered.map(r => ({
+        items: pageItems.map(r => ({
           id: r.id,
           originalDisk: r.originalDisk ?? 'local',
           originalPath: r.originalPath ?? null,

@@ -12,6 +12,23 @@ import {
   normalizeCommerceDashboardRange,
 } from './commerce-dashboard'
 
+const MAX_OVERVIEW_ORDERS = 5_000
+const WHERE_IN_CHUNK_SIZE = 400
+
+async function whereInChunked<T>(
+  ids: number[],
+  fetchChunk: (chunk: number[]) => Promise<T[]>,
+): Promise<T[]> {
+  if (!ids.length)
+    return []
+  const results: T[] = []
+  for (let i = 0; i < ids.length; i += WHERE_IN_CHUNK_SIZE) {
+    const chunk = await fetchChunk(ids.slice(i, i + WHERE_IN_CHUNK_SIZE))
+    results.push(...chunk)
+  }
+  return results
+}
+
 function sqlTimestamp(date: Date): string {
   return date.toISOString().slice(0, 19).replace('T', ' ')
 }
@@ -28,8 +45,8 @@ export default new Action({
       const now = new Date()
       const queryStart = commerceDashboardQueryStart(range, now)
       const orders = queryStart
-        ? await Order.where('created_at', '>=', sqlTimestamp(queryStart)).orderByDesc('id').get()
-        : await Order.orderByDesc('id').get()
+        ? await Order.where('created_at', '>=', sqlTimestamp(queryStart)).orderByDesc('id').limit(MAX_OVERVIEW_ORDERS).get()
+        : await Order.orderByDesc('id').limit(MAX_OVERVIEW_ORDERS).get()
       const orderRows = orders.map(normalizeCommerceDashboardOrder)
       const orderIds = [...new Set(orderRows.map(order => order.id))]
       const customerIds = [...new Set(orderRows
@@ -42,16 +59,14 @@ export default new Action({
       const numericOrderIds = orderIds.map(Number).filter(Number.isSafeInteger)
       const numericCustomerIds = customerIds.map(Number).filter(Number.isSafeInteger)
 
-      const orderItems = numericOrderIds.length > 0
-        ? await OrderItem.whereIn('order_id', numericOrderIds).get()
-        : []
+      const orderItems = await whereInChunked(numericOrderIds, chunk => OrderItem.whereIn('order_id', chunk).get())
       const orderItemRows = orderItems.map(normalizeCommerceDashboardOrderItem)
       const productIds = [...new Set(orderItemRows.map(item => item.productId))]
       const numericProductIds = productIds.map(Number).filter(Number.isSafeInteger)
 
       const [products, customers] = await Promise.all([
-        numericProductIds.length > 0 ? Product.whereIn('id', numericProductIds).get() : [],
-        numericCustomerIds.length > 0 ? Customer.whereIn('id', numericCustomerIds).get() : [],
+        whereInChunked(numericProductIds, chunk => Product.whereIn('id', chunk).get()),
+        whereInChunked(numericCustomerIds, chunk => Customer.whereIn('id', chunk).get()),
       ])
 
       return buildCommerceDashboard(
