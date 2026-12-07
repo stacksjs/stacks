@@ -16,9 +16,10 @@ import { frontendBuildId } from './frontend-hmr'
 
 const BACKEND_SOURCE_RE = /\.(?:[cm]?[jt]sx?|json)$/i
 const DECLARATION_RE = /\.d\.[cm]?ts$/i
+const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i
 
 export function isDashboardBackendSource(filename: string): boolean {
-  return BACKEND_SOURCE_RE.test(filename) && !DECLARATION_RE.test(filename)
+  return BACKEND_SOURCE_RE.test(filename) && !DECLARATION_RE.test(filename) && !TEST_FILE_RE.test(filename)
 }
 
 export function dashboardBackendWatchRoots(): string[] {
@@ -79,6 +80,8 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
   let restarting: Promise<void> | undefined
   let restartTimer: ReturnType<typeof setTimeout> | undefined
   let reloadPending = false
+  let crashTimestamps: number[] = []
+  let hasBooted = false
   const relay = createServeRelay('127.0.0.1', preferredPort ? await findAvailablePort(preferredPort) : 0, () => idle?.touch())
   let publicPort: number
 
@@ -111,6 +114,7 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
         STACKS_DASHBOARD_PUBLIC_URL: browserUrl,
         STACKS_DASHBOARD_INSTANCE: workerInstance,
         STACKS_SERVE_RELAY_PORT: String(port),
+        ...(hasBooted ? { STACKS_DASHBOARD_RESTARTING: '1' } : {}),
         STX_BUILD_ID: process.env.STX_BUILD_ID || frontendBuildId(entry, hmrSession, {
           serve: process.env.BUN_PLUGIN_STX_SRC,
           stx: process.env.STX_SRC,
@@ -145,8 +149,24 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
       exited = true
       worker.target.close()
       workers.delete(worker)
-      if (active === worker)
-        stop(code)
+      if (active === worker && !shutdown.signal.aborted) {
+        if (code === 0) {
+          stop(0)
+          return
+        }
+        const now = Date.now()
+        crashTimestamps = crashTimestamps.filter(ts => now - ts < 30_000)
+        crashTimestamps.push(now)
+        if (crashTimestamps.length <= 3) {
+          console.error(`Dashboard worker exited unexpectedly (code ${code}). Restarting (${crashTimestamps.length}/3)...`)
+          active = undefined
+          scheduleRestart()
+        }
+        else {
+          console.error(`Dashboard worker crashed ${crashTimestamps.length} times in 30s. Stopping supervisor.`)
+          stop(code)
+        }
+      }
     }, (error: unknown) => {
       exited = true
       worker.target.close()
@@ -178,6 +198,7 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
       publish(ready.instance, url)
       relay.promote(worker.target)
       active = worker
+      hasBooted = true
       instance = ready.instance
       browserUrl = url
       worker.child.send({ type: 'stacks:dashboard-url', url })
@@ -195,7 +216,7 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     reloadPending = false
     restarting = (async () => {
       shutdown.signal.throwIfAborted()
-      const previous = active!
+      const previous = active
       idle?.stop()
       const candidate = await startWorker()
       try {
@@ -207,8 +228,10 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
       }
       // Retire the previous worker in the background. New source edits and
       // Restart Now can promote another worker while old requests finish.
-      previous.child.send({ type: 'stacks:dashboard-hmr-reconnect' })
-      void retireRelayWorker(previous.child, previous.target, drainMs).catch(error => console.error('Dashboard worker drain failed:', error))
+      if (previous) {
+        previous.child.send({ type: 'stacks:dashboard-hmr-reconnect' })
+        void retireRelayWorker(previous.child, previous.target, drainMs).catch(error => console.error('Dashboard worker drain failed:', error))
+      }
     })().finally(() => {
       restarting = undefined
       if (!shutdown.signal.aborted)
@@ -269,6 +292,13 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
         console.warn(`[dashboard] Could not watch backend source root ${path}:`, error)
       }
     }
+    const envFile = projectPath('.env')
+    if (existsSync(envFile)) {
+      try {
+        watchers.push(watch(envFile, () => scheduleRestart()))
+      }
+      catch { /* .env watching is best-effort */ }
+    }
 
     const localUrl = `http://127.0.0.1:${publicPort}`
     void startDashboardReverseProxy({ domain: ready.domain, address: `127.0.0.1:${publicPort}`, pid: process.pid, verbose }).then(async (started) => {
@@ -321,7 +351,7 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
       await worker.child.stop()
     }))
     await nativeWindow?.exited
-    clearProjectService(root, 'dashboard')
+    clearProjectService(root, 'dashboard', process.pid)
     process.off('SIGINT', handleSignal)
     process.off('SIGTERM', handleSignal)
     process.off('SIGUSR2', restartFromSignal)

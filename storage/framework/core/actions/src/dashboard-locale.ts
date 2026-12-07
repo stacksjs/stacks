@@ -9,10 +9,18 @@ export async function prepareDashboardLocale(options: DashboardOptions['i18n']) 
   if (!options?.locales.length)
     return undefined
 
-  const locales = new Map(options.locales.map((code) => {
-    const locale = new Intl.Locale(code).baseName
-    return [locale.toLowerCase(), locale]
-  }))
+  const locales = new Map<string, string>()
+  for (const code of options.locales) {
+    try {
+      const locale = new Intl.Locale(code).baseName
+      locales.set(locale.toLowerCase(), locale)
+    }
+    catch {
+      console.warn(`[dashboard] Ignoring invalid locale "${code}" in config/dashboard.ts`)
+    }
+  }
+  if (!locales.size)
+    return undefined
   const fallback = locales.get((options.defaultLocale ?? config.app?.locale ?? 'en').toLowerCase())
     ?? locales.values().next().value!
 
@@ -45,11 +53,13 @@ export async function prepareDashboardLocale(options: DashboardOptions['i18n']) 
     if (selected) {
       url.searchParams.delete('locale')
       const path = `/${url.pathname.replace(/^\/+/, '')}`
+      const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+      const isHttps = url.protocol === 'https:' || forwardedProto === 'https'
       return new Response(null, {
         status: 303,
         headers: {
           'location': path + url.search,
-          'set-cookie': `${localeCookie}=${selected}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}`,
+          'set-cookie': `${localeCookie}=${selected}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${isHttps ? '; Secure' : ''}`,
           'cache-control': 'private, no-store',
         },
       })

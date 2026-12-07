@@ -126,7 +126,7 @@ function restoreConsole(): void {
   // Filter STX DOM API violation warnings — server-side only, code runs fine in browser
   console.warn = (...args: unknown[]) => {
     const msg = args.map(String).join(' ')
-    if (msg.includes('[STX] DOM API violation') || msg.includes('unsafe expression'))
+    if (msg.includes('[STX] DOM API violation'))
       return
     originalConsoleWarn(...args)
   }
@@ -224,6 +224,7 @@ async function startStxServer(): Promise<void> {
       // Loaded on first use: most sessions never switch project, and the
       // daemon is only started by the first one that does.
       openDashboard: async root => (await import('../daemon/client')).openProjectDashboard(root),
+      stopDashboard: async root => (await import('../daemon/client')).stopProjectDashboard(root),
     }),
     ...dashboardGitHubIssuesRoutes({
       root: projectPath(),
@@ -479,54 +480,59 @@ else {
 
 const initialUrl = `${dashboardBrowserUrl}/`
 
-// Print vite-style output
+const isRestart = process.env.STACKS_DASHBOARD_RESTARTING === '1'
 const elapsedMs = (Bun.nanoseconds() - startTime) / 1_000_000
 
 /* eslint-disable no-console */
-console.log()
-console.log(`  ${bold(cyan('stacks dashboard'))}`)
-console.log()
-// Only lead with the pretty URL when something is actually serving it.
-// Printing `https://dashboard.<domain>` on the strength of APP_URL alone sent
-// people to a host that refused the connection whenever the proxy had not come
-// up, with the URL that does work hidden on the `Origin` line below it.
-if (dashboardHttpsUrl && proxyStarted) {
-  console.log(`  ${green('➜')}  ${bold('Local')}:   ${cyan(dashboardHttpsUrl)}`)
-  console.log(`  ${dim('➜')}  ${dim('Origin')}:  ${dim(dashboardLocalUrl)}`)
+if (isRestart) {
+  console.log(`  ${green('➜')}  ${dim(`Dashboard reloaded in ${elapsedMs.toFixed(0)} ms (${discoveredModels.length} models)`)}`)
 }
 else {
-  console.log(`  ${green('➜')}  ${bold('Local')}:   ${cyan(dashboardBrowserUrl)}`)
-  if (dashboardHttpsUrl)
-    console.log(`  ${dim('➜')}  ${dim('Pretty')}:  ${dim(`${dashboardHttpsUrl} needs the rpx proxy - run \`buddy setup:ssl\``)}`)
-}
-console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim('Stacks Dashboard')} ${dim('1400×900')}`)
-console.log(`  ${green('➜')}  ${bold('Models')}:  ${dim(`${discoveredModels.length} discovered`)}`)
-if (preferredPort > 0 && dashboardPort !== preferredPort) {
-  console.log(`  ${dim('➜')}  ${dim(`Port ${preferredPort} in use, using ${dashboardPort}`)}`)
-}
-console.log()
-console.log(`  ${dim(`ready in ${elapsedMs.toFixed(0)} ms`)}`)
-
-if (verbose) {
   console.log()
-  // The `Sidebar` line was dropped along with `sidebarConfig`: the native
-  // sidebar is retired and the web one owns rendering, so there is no section
-  // count to report here any more. The reference outlived the variable and
-  // failed typecheck.
-  console.log(`  ${dim('➜')}  ${dim('URL')}:      ${dim(initialUrl)}`)
-  if (dashboardDomain) {
-    console.log(`  ${dim('➜')}  ${dim('SSL')}:      ${dim(`${process.env.HOME}/.stacks/ssl`)}`)
-    console.log(`  ${dim('➜')}  ${dim('Proxy')}:    ${dim(`${dashboardAddress} → ${dashboardDomain}`)}`)
+  console.log(`  ${bold(cyan('stacks dashboard'))}`)
+  console.log()
+  // Only lead with the pretty URL when something is actually serving it.
+  // Under the supervisor relay, the supervisor starts and announces the proxy
+  // once verified, so avoid printing a contradictory fallback hint here.
+  if (dashboardHttpsUrl && proxyStarted) {
+    console.log(`  ${green('➜')}  ${bold('Local')}:   ${cyan(dashboardHttpsUrl)}`)
+    console.log(`  ${dim('➜')}  ${dim('Origin')}:  ${dim(dashboardLocalUrl)}`)
   }
+  else {
+    console.log(`  ${green('➜')}  ${bold('Local')}:   ${cyan(dashboardBrowserUrl)}`)
+    if (dashboardHttpsUrl && !relay)
+      console.log(`  ${dim('➜')}  ${dim('Pretty')}:  ${dim(`${dashboardHttpsUrl} needs the rpx proxy - run \`buddy setup:ssl\``)}`)
+  }
+  if (process.env.STACKS_NO_NATIVE !== '1')
+    console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim('Stacks Dashboard')} ${dim('1400×900')}`)
+  console.log(`  ${green('➜')}  ${bold('Models')}:  ${dim(`${discoveredModels.length} discovered`)}`)
+  if (preferredPort > 0 && dashboardPort !== preferredPort) {
+    console.log(`  ${dim('➜')}  ${dim(`Port ${preferredPort} in use, using ${dashboardPort}`)}`)
+  }
+  console.log()
+  console.log(`  ${dim(`ready in ${elapsedMs.toFixed(0)} ms`)}`)
 
-  if (bufferedLogs.length > 0) {
+  if (verbose) {
     console.log()
-    for (const line of bufferedLogs) {
-      console.log(`  ${dim(line)}`)
+    // The `Sidebar` line was dropped along with `sidebarConfig`: the native
+    // sidebar is retired and the web one owns rendering, so there is no section
+    // count to report here any more. The reference outlived the variable and
+    // failed typecheck.
+    console.log(`  ${dim('➜')}  ${dim('URL')}:      ${dim(initialUrl)}`)
+    if (dashboardDomain) {
+      console.log(`  ${dim('➜')}  ${dim('SSL')}:      ${dim(`${process.env.HOME}/.stacks/ssl`)}`)
+      console.log(`  ${dim('➜')}  ${dim('Proxy')}:    ${dim(`${dashboardAddress} → ${dashboardDomain}`)}`)
+    }
+
+    if (bufferedLogs.length > 0) {
+      console.log()
+      for (const line of bufferedLogs) {
+        console.log(`  ${dim(line)}`)
+      }
     }
   }
+  console.log()
 }
-console.log()
 /* eslint-enable no-console */
 
 if (!relay) {

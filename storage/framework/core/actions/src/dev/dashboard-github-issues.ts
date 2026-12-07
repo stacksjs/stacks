@@ -33,6 +33,9 @@ interface IssuesSnapshot {
   issues: DashboardIssue[]
   failures: Array<{ repository: string, message: string }>
   loading: boolean
+  truncated?: boolean
+  _sorted?: DashboardIssue[]
+  _sortedCount?: number
 }
 
 interface GitHubIssuesRoutesOptions {
@@ -41,7 +44,10 @@ interface GitHubIssuesRoutesOptions {
   url: () => string
   fetch?: typeof fetch
   resolveToken?: () => string | null
+  maxPages?: number
 }
+
+const DEFAULT_MAX_ISSUE_PAGES = 10
 
 async function projectRepository(root: string): Promise<string | null> {
   let output: string
@@ -89,10 +95,10 @@ function issueError(response: Response, authenticated: boolean): string {
   return `GitHub returned HTTP ${response.status}.`
 }
 
-async function loadRepositoryIssues(repository: string, token: string | null, snapshot: IssuesSnapshot, fetcher?: typeof fetch): Promise<void> {
+async function loadRepositoryIssues(repository: string, token: string | null, snapshot: IssuesSnapshot, fetcher?: typeof fetch, maxPages = DEFAULT_MAX_ISSUE_PAGES): Promise<void> {
   const seen = new Set<number>()
   try {
-    for (let page = 1; ; page++) {
+    for (let page = 1; page <= maxPages; page++) {
       const response = await githubRequest(
         `/repos/${repository}/issues?state=all&sort=created&per_page=100&page=${page}`,
         {},
@@ -120,6 +126,8 @@ async function loadRepositoryIssues(repository: string, token: string | null, sn
       }
       if (!/;\s*rel="next"/.test(response.headers.get('link') ?? ''))
         return
+      if (page === maxPages)
+        snapshot.truncated = true
     }
   }
   catch {
@@ -150,7 +158,8 @@ export function dashboardGitHubIssuesRoutes(options: GitHubIssuesRoutesOptions) 
     const snapshot: IssuesSnapshot = { projects, issues: [], failures: [], loading: true }
     // Long histories may take several pages. Let the dashboard show each
     // batch as it arrives, with a single load shared by tabs and refreshes.
-    void mapWithConcurrency(repositories, 4, repository => loadRepositoryIssues(repository, token, snapshot, options.fetch)).finally(() => {
+    const maxPages = options.maxPages ?? DEFAULT_MAX_ISSUE_PAGES
+    void mapWithConcurrency(repositories, 4, repository => loadRepositoryIssues(repository, token, snapshot, options.fetch, maxPages)).finally(() => {
       snapshot.loading = false
       finishedAt = Date.now()
     })
@@ -178,10 +187,18 @@ export function dashboardGitHubIssuesRoutes(options: GitHubIssuesRoutesOptions) 
           current = await starting
         }
 
+        if (!current._sorted || current._sortedCount !== current.issues.length) {
+          current._sorted = [...current.issues].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)
+            || a.repository.localeCompare(b.repository) || b.number - a.number)
+          current._sortedCount = current.issues.length
+        }
+
         return reply({
-          ...current,
-          issues: [...current.issues].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)
-            || a.repository.localeCompare(b.repository) || b.number - a.number),
+          projects: current.projects,
+          issues: current._sorted,
+          failures: current.failures,
+          loading: current.loading,
+          ...(current.truncated ? { truncated: true } : {}),
         })
       }
       catch {

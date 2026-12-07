@@ -2,7 +2,6 @@ import type { DnsConfig } from '@stacksjs/types'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { parse } from '@babel/parser'
 
 type Statement = ReturnType<typeof parse>['program']['body'][number]
@@ -357,14 +356,14 @@ function isUpdate(value: unknown): value is ConfigUpdate {
   )
 }
 
-async function dnsSettings(directory: string, path: string, revision: string) {
+async function dnsSettings(directory: string, path: string, version: string) {
   const { dashboardDnsConfiguration } = await import('./dashboard-dns-records')
   // Bun preserves a cache key's query on an absolute import path. A file URL
   // is canonicalized and would keep serving the pre-save module.
-  const module = await import(`${path}?revision=${revision}`)
+  const module = await import(`${path}?revision=${version}`)
   const cloudPath = join(directory, 'cloud.ts')
   const cloud = lstatSync(cloudPath, { throwIfNoEntry: false })?.isFile()
-    ? await import(pathToFileURL(cloudPath).href)
+    ? await import(`${cloudPath}?revision=${revision(readFileSync(cloudPath, 'utf8'))}`)
     : {}
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
@@ -400,6 +399,7 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
           return reply({ message: error.message }, error.status)
         if ((error as { status?: number }).status === 403)
           return reply({ message: 'Refresh Settings before trying again.' }, 403)
+        console.error('[dashboard-config] Unexpected error:', error)
         return reply({ message: 'The configuration file could not be accessed.' }, 500)
       }
     }

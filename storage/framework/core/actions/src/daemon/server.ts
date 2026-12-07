@@ -257,7 +257,14 @@ export async function runDaemon(options: DaemonOptions = {}): Promise<void> {
       entry.done = supervisor.open(root).then(
         (result) => { entry.result = result },
         (error) => { entry.error = error },
-      )
+      ).finally(() => {
+        // Expire uncollected results so a disconnected caller never leaves a
+        // stale failure cached for a later open attempt.
+        setTimeout(() => {
+          if (starts.get(root) === entry)
+            starts.delete(root)
+        }, 15_000).unref?.()
+      })
       starts.set(root, start = entry)
     }
 

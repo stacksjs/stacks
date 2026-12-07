@@ -143,8 +143,12 @@ function installPageStateRetention(): void {
       if (focused) {
         focused.focus({ preventScroll: true })
         if ((focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement)
-          && selection && selection.start !== null && selection.end !== null)
-          focused.setSelectionRange(selection.start, selection.end, selection.direction ?? undefined)
+          && selection && selection.start !== null && selection.end !== null) {
+          try {
+            focused.setSelectionRange(selection.start, selection.end, selection.direction ?? undefined)
+          }
+          catch { /* input types like email/number/date do not support selection ranges */ }
+        }
       }
       for (const { target, left, top } of scrolling) {
         const node = target(replacement)

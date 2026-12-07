@@ -1,18 +1,79 @@
 import type { ServeOptions } from 'bun-plugin-stx/serve'
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 
 // The dashboard's layouts share <main>. The app's UI router may target a
 // different container or disable client navigation entirely.
 export const dashboardRenderOptions = { router: { container: 'main' } } satisfies Pick<ServeOptions, 'router'>
 
-export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string): Record<string, (request: Request) => Response | Promise<Response>> {
-  let script: Promise<string> | undefined
-  let iconCss: Promise<string> | undefined
-  let charts: Promise<string> | undefined
-  let analyticsFlow: Promise<string> | undefined
+interface CachedAsset {
+  body: string
+  etag: string
+}
 
-  async function bundleCharts(): Promise<string> {
+function makeAsset(body: string): CachedAsset {
+  const hash = createHash('sha256').update(body).digest('base64url').slice(0, 16)
+  return { body, etag: `"${hash}"` }
+}
+
+function assetResponse(request: Request, asset: CachedAsset, contentType: string): Response {
+  const ifNoneMatch = request.headers.get('if-none-match')
+  const headers = {
+    'content-type': contentType,
+    'cache-control': 'no-cache',
+    'etag': asset.etag,
+  }
+  if (ifNoneMatch && ifNoneMatch.split(',').some(tag => tag.trim() === asset.etag || tag.trim() === '*'))
+    return new Response(null, { status: 304, headers })
+  return new Response(asset.body, { headers })
+}
+
+export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string): Record<string, (request: Request) => Response | Promise<Response>> {
+  let script: Promise<CachedAsset> | undefined
+  let iconCss: Promise<CachedAsset> | undefined
+  let iconFingerprint = ''
+  let iconLastChecked = 0
+  let charts: Promise<CachedAsset> | undefined
+  let analyticsFlow: Promise<CachedAsset> | undefined
+  const isDev = process.env.NODE_ENV !== 'production' && process.env.APP_ENV !== 'production'
+
+  const iconDirs = [...new Set([
+    join(defaultsRoot, 'views/dashboard'),
+    join(projectRoot, 'resources/views/dashboard'),
+    join(defaultsRoot, 'resources/components/Dashboard'),
+    join(projectRoot, 'resources/components/Dashboard'),
+    join(projectRoot, 'app/Models'),
+    join(defaultsRoot, 'app/Models'),
+    join(defaultsRoot, 'functions'),
+    join(defaultsRoot, 'resources/functions'),
+    join(projectRoot, 'config'),
+  ])]
+
+  async function scanIconFiles(): Promise<{ files: string[], fingerprint: string }> {
+    const glob = new Bun.Glob('**/*.{stx,ts}')
+    const files: string[] = []
+    let maxMtime = 0
+    for (const dir of iconDirs) {
+      if (!existsSync(dir))
+        continue
+      for await (const file of glob.scan({ cwd: dir, absolute: true })) {
+        files.push(file)
+        if (isDev) {
+          try {
+            const mtime = statSync(file).mtimeMs
+            if (mtime > maxMtime)
+              maxMtime = mtime
+          }
+          catch { /* file removed concurrently */ }
+        }
+      }
+    }
+    return { files, fingerprint: `${files.length}:${maxMtime}` }
+  }
+
+  async function bundleCharts(): Promise<CachedAsset> {
     const result = await Bun.build({
       entrypoints: [Bun.resolveSync('@stacksjs/charts', import.meta.dir)],
       target: 'browser',
@@ -22,10 +83,10 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
     const output = result.outputs[0]
     if (!result.success || !output)
       throw new Error('Could not build the dashboard chart library.')
-    return output.text()
+    return makeAsset(await output.text())
   }
 
-  async function bundleBootstrap(): Promise<string> {
+  async function bundleBootstrap(): Promise<CachedAsset> {
     const result = await Bun.build({
       entrypoints: [join(defaultsRoot, 'views/dashboard/composables/dashboard-theme-bootstrap.ts')],
       target: 'browser',
@@ -35,89 +96,80 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
     const output = result.outputs[0]
     if (!result.success || !output)
       throw new Error('Could not build the dashboard theme bootstrap.')
-    return output.text()
+    return makeAsset(await output.text())
   }
 
   // Dynamic Iconify bindings need a stylesheet that includes framework and
   // userland navigation icons before the client renders the link cards.
-  async function buildIconCss(): Promise<string> {
+  async function buildIconCss(preScanned?: { files: string[], fingerprint: string }): Promise<CachedAsset> {
     const { generateCss } = await import('@stacksjs/stx')
-    const dirs = [...new Set([
-      join(defaultsRoot, 'views/dashboard'),
-      join(projectRoot, 'resources/views/dashboard'),
-      join(defaultsRoot, 'resources/components/Dashboard'),
-      join(projectRoot, 'resources/components/Dashboard'),
-      join(projectRoot, 'app/Models'),
-      join(defaultsRoot, 'app/Models'),
-      join(defaultsRoot, 'functions'),
-      join(defaultsRoot, 'resources/functions'),
-      join(projectRoot, 'config'),
-    ])]
+    const { files, fingerprint } = preScanned ?? await scanIconFiles()
+    iconFingerprint = fingerprint
+    iconLastChecked = Date.now()
     const icons = new Set<string>()
-    const glob = new Bun.Glob('**/*.{stx,ts}')
-    for (const dir of dirs) {
-      if (!existsSync(dir))
-        continue
-      for await (const file of glob.scan({ cwd: dir, absolute: true })) {
-        const text = await Bun.file(file).text()
+    const BATCH = 16
+    for (let i = 0; i < files.length; i += BATCH) {
+      const slice = files.slice(i, i + BATCH)
+      const contents = await Promise.all(slice.map(file => Bun.file(file).text().catch(() => '')))
+      for (const text of contents) {
         for (const match of text.matchAll(/\bi-[a-z][a-z0-9]*(?:-[a-z0-9]+)+/g))
           icons.add(match[0])
       }
     }
-    return icons.size ? generateCss(`<div class="${[...icons].join(' ')}"></div>`, projectRoot) : ''
+    const css = icons.size ? await generateCss(`<div class="${[...icons].join(' ')}"></div>`, projectRoot) : ''
+    return makeAsset(css)
   }
 
   return {
-    '/__deps/charts.js': async () => {
+    '/__deps/charts.js': async (request) => {
       charts ??= bundleCharts()
       try {
-        return new Response(await charts, {
-          headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' },
-        })
+        return assetResponse(request, await charts, 'text/javascript; charset=utf-8')
       }
       catch (error) {
         charts = undefined
         throw error
       }
     },
-    '/__deps/analytics-flow.svg': async () => {
-      analyticsFlow ??= import('./dashboard-analytics-flow').then(({ dashboardAnalyticsFlow }) => dashboardAnalyticsFlow())
+    '/__deps/analytics-flow.svg': async (request) => {
+      analyticsFlow ??= import('./dashboard-analytics-flow').then(({ dashboardAnalyticsFlow }) => makeAsset(dashboardAnalyticsFlow()))
       try {
-        return new Response(await analyticsFlow, {
-          headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'no-cache' },
-        })
+        return assetResponse(request, await analyticsFlow, 'image/svg+xml; charset=utf-8')
       }
       catch (error) {
         analyticsFlow = undefined
         throw error
       }
     },
-    '/__deps/dashboard-icons.css': async () => {
+    '/__deps/dashboard-icons.css': async (request) => {
+      if (isDev && iconCss && Date.now() - iconLastChecked > 1_000) {
+        iconLastChecked = Date.now()
+        const scanned = await scanIconFiles()
+        if (scanned.fingerprint !== iconFingerprint)
+          iconCss = buildIconCss(scanned)
+      }
       iconCss ??= buildIconCss()
       try {
-        return new Response(await iconCss, {
-          headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache' },
-        })
+        return assetResponse(request, await iconCss, 'text/css; charset=utf-8')
       }
       catch (error) {
         iconCss = undefined
         throw error
       }
     },
-    '/__deps/dashboard-theme.js': async () => {
+    '/__deps/dashboard-theme.js': async (request) => {
       script ??= bundleBootstrap()
       try {
-        return new Response(await script, {
-          headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' },
-        })
+        return assetResponse(request, await script, 'text/javascript; charset=utf-8')
       }
       catch (error) {
         script = undefined
         throw error
       }
     },
-    '/__deps/dashboard-theme.css': () => new Response(Bun.file(join(defaultsRoot, 'styles/dashboard-theme.css')), {
-      headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache' },
-    }),
+    '/__deps/dashboard-theme.css': async (request) => {
+      const text = await Bun.file(join(defaultsRoot, 'styles/dashboard-theme.css')).text()
+      return assetResponse(request, makeAsset(text), 'text/css; charset=utf-8')
+    },
   }
 }

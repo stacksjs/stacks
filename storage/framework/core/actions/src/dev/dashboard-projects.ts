@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { findProjectRoot, isProjectRoot, listProjects, readProjectService, registerProject } from '@stacksjs/path'
+import { findProjectRoot, forgetProject, isProjectRoot, listProjects, readProjectService, registerProject } from '@stacksjs/path'
 
 function readProjectDisplayName(root: string, fallback: string): string {
   const envFile = join(root, '.env')
@@ -77,6 +77,8 @@ export interface ProjectRoutesOptions {
   validateWrite: (request: Request) => Promise<void>
   /** Bring a project's dashboard up and return where it is. */
   openDashboard: (root: string) => Promise<{ url: string }>
+  /** Stop another project's daemon-managed dashboard, when available. */
+  stopDashboard?: (root: string) => Promise<boolean>
 }
 
 type RouteHandler = (request: Request) => Response | Promise<Response>
@@ -119,8 +121,23 @@ export function listSwitcherProjects(options: Pick<ProjectRoutesOptions, 'root' 
   return { current, projects: [current, ...others] }
 }
 
+const NO_STORE_HEADERS = {
+  'cache-control': 'private, no-store',
+  'cross-origin-resource-policy': 'same-origin',
+  'x-content-type-options': 'nosniff',
+} as const
+
 function failure(status: number, error: string): Response {
-  return Response.json({ ok: false, error }, { status })
+  return Response.json({ ok: false, error }, { status, headers: NO_STORE_HEADERS })
+}
+
+function guardRead(request: Request): Response | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return failure(405, 'Method not allowed')
+  const site = request.headers.get('sec-fetch-site')
+  if (site && site !== 'same-origin')
+    return failure(403, 'This request did not come from the dashboard.')
+  return null
 }
 
 async function guardedWrite(request: Request, options: ProjectRoutesOptions, handle: (body: Record<string, unknown>) => Promise<Response>): Promise<Response> {
@@ -149,14 +166,22 @@ async function guardedWrite(request: Request, options: ProjectRoutesOptions, han
 
 export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<string, RouteHandler> {
   return {
-    '/__buddy/projects': () => {
+    '/__buddy/projects': (request) => {
+      const refused = guardRead(request)
+      if (refused)
+        return refused
       const keepAliveMs = options.idleExitMs > 0 ? Math.max(5_000, Math.min(60_000, Math.floor(options.idleExitMs / 3))) : null
-      return Response.json({ ok: true, ...listSwitcherProjects(options), keepAliveMs } satisfies SwitcherListing)
+      return Response.json({ ok: true, ...listSwitcherProjects(options), keepAliveMs } satisfies SwitcherListing, { headers: NO_STORE_HEADERS })
     },
 
     // Any request counts as use; this one exists so an open page that is only
     // being read has something to send.
-    '/__buddy/alive': () => new Response(null, { status: 204 }),
+    '/__buddy/alive': (request) => {
+      const refused = guardRead(request)
+      if (refused)
+        return refused
+      return new Response(null, { status: 204, headers: NO_STORE_HEADERS })
+    },
 
     '/__buddy/projects/open': request => guardedWrite(request, options, async (body) => {
       const project = listProjects().find(candidate => candidate.id === body.id)
@@ -166,7 +191,29 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
       const { url } = await options.openDashboard(project.path)
       // Used just now: it moves to the top of the list.
       registerProject(project.path)
-      return Response.json({ ok: true, url })
+      return Response.json({ ok: true, url }, { headers: NO_STORE_HEADERS })
+    }),
+
+    '/__buddy/projects/stop': request => guardedWrite(request, options, async (body) => {
+      if (!options.stopDashboard)
+        return failure(501, 'Stopping dashboards is not available in this session.')
+      const project = listProjects().find(candidate => candidate.id === body.id)
+      if (!project)
+        return failure(404, 'That project is no longer on this machine\'s list.')
+      if (project.path === options.root)
+        return failure(409, 'Stop the current dashboard from its terminal session.')
+      const stopped = await options.stopDashboard(project.path)
+      return Response.json({ ok: true, stopped }, { headers: NO_STORE_HEADERS })
+    }),
+
+    '/__buddy/projects/remove': request => guardedWrite(request, options, async (body) => {
+      const project = listProjects().find(candidate => candidate.id === body.id)
+      if (!project)
+        return failure(404, 'That project is no longer on this machine\'s list.')
+      if (project.path === options.root)
+        return failure(409, 'Cannot remove the active dashboard project.')
+      const removed = forgetProject(project)
+      return Response.json({ ok: true, removed }, { headers: NO_STORE_HEADERS })
     }),
 
     '/__buddy/projects/add': request => guardedWrite(request, options, async (body) => {
@@ -181,7 +228,7 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
       if (!project)
         return failure(422, `There is no Stacks project at ${typed}.`)
 
-      return Response.json({ ok: true, project: { id: project.id, name: project.name, path: displayPath(project.path) } })
+      return Response.json({ ok: true, project: { id: project.id, name: project.name, path: displayPath(project.path) } }, { headers: NO_STORE_HEADERS })
     }),
   }
 }
