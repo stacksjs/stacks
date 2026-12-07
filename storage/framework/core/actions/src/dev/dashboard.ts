@@ -47,7 +47,7 @@ process.env.STACKS_DASHBOARD_PROJECTS = '1'
 // buddyOptions serializes `verbose: false` as `--verbose false`, so
 // process.argv.includes('--verbose') would always match. Check the value too.
 const verboseIdx = process.argv.indexOf('--verbose')
-const verbose = verboseIdx !== -1 && process.argv[verboseIdx + 1] !== 'false'
+const verbose = process.env.STACKS_DEV_VERBOSE === '1' || (verboseIdx !== -1 && process.argv[verboseIdx + 1] !== 'false')
 const startTime = Bun.nanoseconds()
 
 // Buffer all dependency console output (STX serve, ts-css, bun-router)
@@ -72,7 +72,8 @@ const userDashboardPath = projectPath('resources/views/dashboard')
 // searched ahead of the framework's (stacksjs/stacks#3032).
 const dashboardComponentsPath = defaultsPath('resources/components/Dashboard')
 const userDashboardComponentsPath = projectPath('resources/components/Dashboard')
-const preferredPort = Number(process.env.PORT_ADMIN) || 3002
+const configuredPort = process.env.PORT_DASHBOARD ?? process.env.PORT_ADMIN
+const preferredPort = configuredPort === '0' ? 0 : Number(configuredPort) || 3002
 const privatePort = serveRelayPort('dashboard')
 const relay = privatePort ? installServeRelayWorker(() => process.exit(0)) : undefined
 const restartPort = Number(process.env.STACKS_DASHBOARD_RESTART_PORT) || undefined
@@ -500,7 +501,7 @@ else {
 }
 console.log(`  ${green('➜')}  ${bold('Window')}:  ${dim('Stacks Dashboard')} ${dim('1400×900')}`)
 console.log(`  ${green('➜')}  ${bold('Models')}:  ${dim(`${discoveredModels.length} discovered`)}`)
-if (dashboardPort !== preferredPort) {
+if (preferredPort > 0 && dashboardPort !== preferredPort) {
   console.log(`  ${dim('➜')}  ${dim(`Port ${preferredPort} in use, using ${dashboardPort}`)}`)
 }
 console.log()

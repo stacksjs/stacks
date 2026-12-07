@@ -34,17 +34,21 @@ export async function runComponentsDevServer(options: DevOptions): Promise<void>
 }
 
 export async function runDashboardDevServer(options: DevOptions): Promise<void> {
-  await runAction(Action.DevDashboard, options)
+  const result = await runAction(Action.DevDashboard, options)
+  if (result.isErr)
+    throw result.error
 }
 
 /**
- * Become the dashboard server. For `buddy dev:dashboard`, which starts this
- * one server and nothing else: the dashboard supervises itself, so a CLI
- * process kept alive beside it would only be a third of its idle memory.
+ * Become the dashboard server. For `buddy dev:dashboard` and `buddy dev --dashboard`,
+ * which start this one server and nothing else: the dashboard supervises itself, so
+ * a CLI process kept alive beside it would only be a third of its idle memory.
  * `buddy dev` runs several servers and keeps using `runDashboardDevServer`.
  */
 export async function becomeDashboardDevServer(options: DevOptions): Promise<void> {
-  await runAction(Action.DevDashboard, { ...options, replaceProcess: true })
+  const result = await runAction(Action.DevDashboard, { ...options, replaceProcess: true })
+  if (result.isErr)
+    throw result.error
 }
 
 export async function runSystemTrayDevServer(options: DevOptions): Promise<void> {

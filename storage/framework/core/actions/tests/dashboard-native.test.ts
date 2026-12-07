@@ -52,6 +52,17 @@ describe('dashboard native Craft resolution', () => {
     expect(command).toContain('--titlebar-hidden')
   })
 
+  it('uses a project-specific window title when provided', () => {
+    const command = dashboardCraftCommand({
+      binary: '/pantry/bin/craft',
+      url: 'http://127.0.0.1:3002',
+      title: 'MyShop — Stacks Dashboard',
+    })
+    const titleIdx = command.indexOf('--title')
+    expect(titleIdx).toBeGreaterThan(-1)
+    expect(command[titleIdx + 1]).toBe('MyShop — Stacks Dashboard')
+  })
+
   it('keeps the dashboard launcher on the canonical Craft contract', async () => {
     const [source, supervisor] = await Promise.all([
       Bun.file(new URL('../src/dev/dashboard-native.ts', import.meta.url)).text(),

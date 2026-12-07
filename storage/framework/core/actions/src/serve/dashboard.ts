@@ -54,7 +54,7 @@ import { decideDashboardAccess } from './dashboard-gate'
 process.env.APP_ENV ||= 'production'
 process.env.NODE_ENV ||= 'production'
 
-const port = Number(process.env.PORT_DASHBOARD || process.env.PORT) || 3002
+const port = Number(process.env.PORT_DASHBOARD || process.env.PORT_ADMIN || process.env.PORT) || 3002
 
 const defaultsRoot = resolveDefaultsRoot()
 const frameworkDashboard = join(defaultsRoot, 'views/dashboard')

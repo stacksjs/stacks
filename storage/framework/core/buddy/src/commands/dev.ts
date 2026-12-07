@@ -471,6 +471,22 @@ async function runDesktopDev(options: DevOptions & { native?: boolean }, perf: n
   await startDevelopmentServer({ ...options, native: true }, perf)
 }
 
+export function applyDashboardDevOptions(options: DevOptions, env: Record<string, string | undefined> = process.env): void {
+  if (options.detach)
+    env.STACKS_DEV_DETACH = '1'
+  if (options.browser || options.native === false)
+    env.STACKS_NO_NATIVE = '1'
+  if (options.withLocalhost || options['with-localhost'] || options.proxy === false)
+    env.STACKS_DEV_LOCALHOST = '1'
+  if (options.port !== undefined && options.port !== '') {
+    const parsed = Number(options.port)
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535) {
+      env.PORT_DASHBOARD = String(parsed)
+      env.PORT_ADMIN = String(parsed)
+    }
+  }
+}
+
 export function dev(buddy: CLI): void {
   const descriptions = {
     dev: 'Start development server',
@@ -492,6 +508,9 @@ export function dev(buddy: CLI): void {
     site: 'Open the marketing site instead of the application',
     project: 'Target a specific project',
     verbose: 'Enable verbose output',
+    port: 'Port for the standalone development server',
+    noProxy: 'Serve over localhost HTTP without registering an rpx HTTPS proxy',
+    noNative: 'Do not launch the native Craft desktop window',
     detach: 'Keep the dev servers running after this process or its shell exits (for `nohup ./buddy dev --detach &`)',
     noSchedule: 'Do not run scheduled tasks (app/Scheduler.ts, job rates) beside the dev servers; also STACKS_DEV_SCHEDULE=0',
   }
@@ -514,6 +533,8 @@ export function dev(buddy: CLI): void {
     .option('-l, --with-localhost', descriptions.withLocalhost, { default: false })
     .option('--browser', descriptions.browser, { default: false })
     .option('--site', descriptions.site, { default: false })
+    .option('--port <port>', descriptions.port)
+    .option('--no-proxy', descriptions.noProxy)
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .option('--detach', descriptions.detach, { default: false })
@@ -561,7 +582,8 @@ export function dev(buddy: CLI): void {
             await a.runComponentsDevServer(serverOptions)
             break
           case 'dashboard':
-            await a.runDashboardDevServer(serverOptions)
+            applyDashboardDevOptions(serverOptions)
+            await a.becomeDashboardDevServer(serverOptions)
             break
           case 'desktop':
             await runDesktopDev(serverOptions, perf)
@@ -603,7 +625,10 @@ export function dev(buddy: CLI): void {
           all: () => startDevelopmentServer(options, perf),
           frontend: () => startStandaloneDevelopmentServer('frontend', options),
           api: () => startStandaloneDevelopmentServer('api', options),
-          dashboard: () => a.runDashboardDevServer(options),
+          dashboard: () => {
+            applyDashboardDevOptions(options)
+            return a.becomeDashboardDevServer(options)
+          },
           desktop: () => runDesktopDev(options, perf),
           tray: () => a.runSystemTrayDevServer(options),
           ios: () => runIosDev(options),
@@ -748,10 +773,17 @@ export function dev(buddy: CLI): void {
   buddy
     .command('dev:dashboard', descriptions.dashboard)
     .alias('dev:admin')
+    .option('--port <port>', descriptions.port)
+    .option('--browser', descriptions.browser, { default: false })
+    .option('-l, --with-localhost', descriptions.withLocalhost, { default: false })
+    .option('--no-native', descriptions.noNative)
+    .option('--no-proxy', descriptions.noProxy)
+    .option('--detach', descriptions.detach, { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .action(async (options: DevOptions) => {
       await checkFrameworkDefaults()
+      applyDashboardDevOptions(options)
       await (await actions()).becomeDashboardDevServer(options)
     })
 

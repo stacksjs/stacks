@@ -28,16 +28,18 @@ export function resolveDashboardCraftExecutable(
 export function dashboardCraftCommand(options: {
   binary: string
   url: string
+  title?: string
   icon?: string
   verbose?: boolean
 }): string[] {
+  const windowTitle = options.title?.trim() || 'Stacks Dashboard'
   // Both webviews need the same WebKit data store for the session cookie and
   // for appearance changes to reach the dashboard while Settings is open.
   return [
     options.binary,
     '--url', options.url,
-    '--title', 'Stacks Dashboard',
-    '--app-name', 'Stacks Dashboard',
+    '--title', windowTitle,
+    '--app-name', windowTitle,
     '--width', '1400',
     '--height', '900',
     '--titlebar-hidden',
@@ -45,6 +47,18 @@ export function dashboardCraftCommand(options: {
     ...(options.icon ? ['--icon', options.icon] : []),
     ...(options.verbose ? ['--dev-tools'] : ['--quiet']),
   ]
+}
+
+async function resolveDashboardWindowTitle(): Promise<string> {
+  try {
+    const { app, overridesReady } = await import('@stacksjs/config')
+    await overridesReady
+    const name = typeof app?.name === 'string' ? app.name.trim() : ''
+    if (name && name.toLowerCase() !== 'stacks' && name.toLowerCase() !== 'stacks dashboard')
+      return `${name} — Stacks Dashboard`
+  }
+  catch { /* fall back to default title */ }
+  return 'Stacks Dashboard'
 }
 
 /** The supervisor owns the native window so its webviews survive worker swaps. */
@@ -81,7 +95,8 @@ export async function openDashboardNativeWindow(url: string, verbose: boolean) {
   const userIcon = projectPath('resources/assets/images/app-icon.png')
   const defaultIcon = defaultsPath('resources/assets/images/app-icon.png')
   const icon = await Bun.file(userIcon).exists() ? userIcon : (await Bun.file(defaultIcon).exists() ? defaultIcon : undefined)
-  return Bun.spawn(dashboardCraftCommand({ binary, url, icon, verbose }), {
+  const title = await resolveDashboardWindowTitle()
+  return Bun.spawn(dashboardCraftCommand({ binary, url, title, icon, verbose }), {
     stdin: verbose ? 'inherit' : 'ignore',
     stdout: verbose ? 'inherit' : 'ignore',
     stderr: 'inherit',

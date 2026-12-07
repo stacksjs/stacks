@@ -58,12 +58,13 @@ interface DashboardWorker {
 
 export async function runDashboardSupervisor(entry: string, args: string[]): Promise<number> {
   const root = projectPath()
-  const preferredPort = process.env.PORT_ADMIN === '0' ? 0 : Number(process.env.PORT_ADMIN) || 3002
+  const configuredPort = process.env.PORT_DASHBOARD ?? process.env.PORT_ADMIN
+  const preferredPort = configuredPort === '0' ? 0 : Number(configuredPort) || 3002
   const idleMs = Number(process.env.STACKS_DASHBOARD_IDLE_EXIT_MS) || 0
   const grace = Number(process.env.SHUTDOWN_GRACE_MS)
   const drainMs = Number.isFinite(grace) && grace > 0 ? grace : 15_000
   const verboseIndex = args.indexOf('--verbose')
-  const verbose = verboseIndex !== -1 && args[verboseIndex + 1] !== 'false'
+  const verbose = process.env.STACKS_DEV_VERBOSE === '1' || (verboseIndex !== -1 && args[verboseIndex + 1] !== 'false')
   const shutdown = new AbortController()
   const hmrSession = crypto.randomUUID()
   const { promise: finished, resolve: finish } = Promise.withResolvers<number>()

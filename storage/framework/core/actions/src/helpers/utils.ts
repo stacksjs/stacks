@@ -378,7 +378,12 @@ export async function runAction(action: Action, options?: ActionOptions): Promis
     // work is redundant for the API (api.ts injects its own globals via
     // injectGlobalAutoImports) and pure waste for the frontend/docs servers,
     // which never touch models. Flag the subprocess so the preloader skips it.
-    env: { ...options?.env, NODE_PATH: nodePath, ...(isDevAction ? { STACKS_DEV_SERVER: '1' } : {}) },
+    env: {
+      ...options?.env,
+      NODE_PATH: nodePath,
+      ...(isDevAction ? { STACKS_DEV_SERVER: '1' } : {}),
+      ...(isDevAction && options?.verbose ? { STACKS_DEV_VERBOSE: '1' } : {}),
+    },
   }
 
   // Nothing is left for this process to do but wait, and a server runs for

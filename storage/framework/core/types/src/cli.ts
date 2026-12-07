@@ -329,6 +329,10 @@ export type DevOption =
   | 'browser'
   | 'site'
   | 'verbose'
+  | 'with-localhost'
+  | 'withLocalhost'
+  /** `--no-proxy` arrives as `proxy: false`: skip rpx HTTPS reverse proxy. */
+  | 'proxy'
 /**
  * The flags `buddy dev` accepts.
  *
@@ -338,6 +342,8 @@ export type DevOption =
  */
 export type DevOptions = {
   [key in DevOption]?: boolean
+} & {
+  port?: string | number
 } & CliOptions
 
 export type GeneratorOption =

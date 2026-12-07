@@ -397,9 +397,9 @@ export function writeFileIfChanged(file: string, content: string): boolean {
 }
 
 /** Check if a port is available by attempting to listen on it */
-export async function isPortAvailable(port: number): Promise<boolean> {
+export async function isPortAvailable(port: number, hostname = '127.0.0.1'): Promise<boolean> {
   try {
-    const server = Bun.serve({ port, fetch: () => new Response() })
+    const server = Bun.serve({ hostname, port, fetch: () => new Response() })
     await server.stop(true)
     return true
   }
@@ -409,12 +409,15 @@ export async function isPortAvailable(port: number): Promise<boolean> {
 }
 
 /** Find an available port starting from the preferred port */
-export async function findAvailablePort(preferred: number, maxAttempts = 20): Promise<number> {
+export async function findAvailablePort(preferred: number, maxAttempts = 20, hostname = '127.0.0.1'): Promise<number> {
   for (let i = 0; i < maxAttempts; i++) {
     const port = preferred + i
-    if (await isPortAvailable(port)) return port
+    if (await isPortAvailable(port, hostname)) return port
   }
-  return preferred
+  throw new Error(
+    `No available port found in range ${preferred}–${preferred + maxAttempts - 1}. `
+    + `Stop an existing server or specify another port with --port or PORT_DASHBOARD.`,
+  )
 }
 
 /** One TCP connect attempt, resolved as "did it connect within `timeoutMs`". */
