@@ -113,6 +113,16 @@ describe('featureTest().actingAs() (#2228)', () => {
     expect(lastHeader('Authorization')).toBe('Bearer handmade')
   })
 
+  test('a body keeps the content type the test named, and is JSON only when it named none', async () => {
+    await featureTest().withHeaders({ 'Content-Type': 'text/csv' }).post('/api/upload', 'q\nBerlin\n')
+    expect(lastHeader('Content-Type')).toBe('text/csv')
+    expect(await seen.at(-1)!.text()).toBe('q\nBerlin\n')
+    await featureTest().withHeaders({ 'content-type': 'text/plain' }).post('/api/upload', 'hello')
+    expect(lastHeader('Content-Type')).toBe('text/plain')
+    await featureTest().post('/api/upload', { a: 1 })
+    expect(lastHeader('Content-Type')).toBe('application/json')
+  })
+
   test('a user that cannot be authenticated fails loudly', async () => {
     // Silently sending no token would resurface as a confusing 401 on the
     // assertion instead of naming the actual cause.

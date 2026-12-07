@@ -803,7 +803,10 @@ export function featureTest(baseUrl: string = 'http://localhost'): FeatureTestCl
     // A multipart body carries a generated boundary in its content type, so
     // `Request` has to set that header itself - writing `multipart/form-data`
     // here without the boundary produces a body no parser can read.
-    if (spec.body !== undefined && spec.formData === undefined)
+    // A test that names its own content type (a CSV upload, raw text) keeps it:
+    // only a body with none is sent as the JSON it is serialised to.
+    const named = Object.keys(headers).some(name => name.toLowerCase() === 'content-type')
+    if (spec.body !== undefined && spec.formData === undefined && !named)
       headers['Content-Type'] = 'application/json'
 
     const token = await resolveActingToken()
