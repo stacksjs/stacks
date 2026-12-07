@@ -9,6 +9,7 @@
 import type { StacksDialect } from '@stacksjs/query-builder'
 import type { NetworkedConnectionOptions, PoolOptions, ReadPolicyOptions, ReplicaOptions } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
+import process from 'node:process'
 
 /**
  * Connection pool, replica, and read-policy shapes.
@@ -284,8 +285,16 @@ export const driverDefaults: Record<StacksDialect, Partial<SqliteConfig | MysqlC
   browser: {},
 }
 
-function isEnvTrue(value: unknown): boolean {
-  return value === true || String(value).toLowerCase() === 'true' || String(value) === '1'
+/**
+ * `DB_SSL`, read from the raw env exactly as bun-query-builder reads it when
+ * it opens the connection: `true` or `1`, nothing else. The `env` proxy turns
+ * `true` and `TRUE` into a boolean, so reading it there reported TLS on for a
+ * `TRUE` the connection ignores (and, compared with the string 'true', off for
+ * a `true` it uses). `buildConnectionUrl()` in ensure-database.ts agrees.
+ */
+function dbSslFromEnv(): boolean {
+  const raw = process.env.DB_SSL
+  return raw === 'true' || raw === '1'
 }
 
 /** Keep credentials and database names separate from the URL's structure. */
@@ -480,7 +489,7 @@ export function getConfigFromEnv(driver: StacksDialect): DatabaseConnections[key
         username: env.DB_USERNAME || 'root',
         password: env.DB_PASSWORD || '',
         prefix: env.DB_PREFIX || '',
-        ssl: isEnvTrue(env.DB_SSL),
+        ssl: dbSslFromEnv(),
       } as SinglestoreConfig
 
     case 'vitess':
@@ -491,7 +500,7 @@ export function getConfigFromEnv(driver: StacksDialect): DatabaseConnections[key
         username: env.DB_USERNAME || 'root',
         password: env.DB_PASSWORD || '',
         prefix: env.DB_PREFIX || '',
-        ssl: isEnvTrue(env.DB_SSL),
+        ssl: dbSslFromEnv(),
         sharded: !['0', 'false', 'no', 'off'].includes(String(env.DB_VITESS_SHARDED ?? 'true').toLowerCase()),
       } as VitessConfig
 
