@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AUDIT_PRUNE_TASK, BACKUP_TASK, frameworkMaintenancePlan, isDeployedEnvironment, RESTORE_TEST_TASK, RETENTION_PRUNE_TASK, scheduleFrameworkMaintenance, SECUREFRAME_SYNC_TASK, secureframeSyncDaily, TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK } from '../src/maintenance'
+import { AUDIT_PRUNE_TASK, BACKUP_TASK, frameworkMaintenancePlan, isDeployedEnvironment, RESTORE_TEST_TASK, RETENTION_PRUNE_TASK, scheduleFrameworkMaintenance, TOKEN_PRUNE_TASK, WEBHOOK_PRUNE_TASK } from '../src/maintenance'
 import { Schedule } from '../src/schedule'
 
 // stacksjs/stacks#3360. Auth tokens were never deleted unless the app
@@ -111,40 +111,6 @@ test('the backup runs daily at 02:30 and the restore test on the first at 05:00,
   const jobs = Schedule.listJobs()
   expect(jobs.find(entry => entry.name === 'command-\'/srv/my app/buddy\' db:backup')?.pattern).toBe('30 2 * * *')
   expect(jobs.find(entry => entry.name === 'command-\'/srv/my app/buddy\' db:restore-test')?.pattern).toBe('0 5 1 * *')
-})
-
-describe('the Secureframe sync (stacksjs/stacks#3627)', () => {
-  const keys = { apiKey: 'sf-key', apiSecret: 'sf-secret' }
-
-  test('runs daily only where deployed, with the key and secret set, unless schedule is false', () => {
-    expect(secureframeSyncDaily('production', keys)).toBe(true)
-    expect(secureframeSyncDaily('staging', { ...keys, schedule: true })).toBe(true)
-    // A developer's scheduler never pushes its accounts.
-    for (const env of [undefined, '', 'local', 'development', 'test'])
-      expect([env, secureframeSyncDaily(env, keys)]).toEqual([env, false])
-    expect(secureframeSyncDaily('production', { ...keys, schedule: false })).toBe(false)
-    for (const partial of [undefined, {}, { apiKey: 'sf-key' }, { apiKey: 'sf-key', apiSecret: '  ' }, { apiKey: 'sf-key', apiSecret: 42 }])
-      expect(secureframeSyncDaily('production', partial)).toBe(false)
-  })
-
-  test('is planned unless the app already runs the command itself', () => {
-    const plan = (scheduledNames: string[], daily = true): string[] => frameworkMaintenancePlan({ auth: { pruneTokens: false }, webhooks: { retentionDays: false }, secureframe: { daily, buddy: './buddy' }, isScheduled: () => false, scheduledNames }).tasks
-    expect(plan([])).toContain(SECUREFRAME_SYNC_TASK)
-    expect(plan([], false)).not.toContain(SECUREFRAME_SYNC_TASK)
-    expect(plan(['command-./buddy compliance:sync secureframe --dry-run'])).not.toContain(SECUREFRAME_SYNC_TASK)
-    expect(plan(['command-./buddy compliance:evidence'])).toContain(SECUREFRAME_SYNC_TASK)
-  })
-
-  test('runs at 05:30 through buddy, after the night\'s backup and restore test', async () => {
-    scheduleFrameworkMaintenance({ auth: {}, secureframe: { daily: true, buddy: '/srv/my app/buddy' } })
-    await Promise.resolve()
-    expect(Schedule.listJobs().find(entry => entry.name === 'command-\'/srv/my app/buddy\' compliance:sync secureframe')?.pattern).toBe('30 5 * * *')
-  })
-
-  test('runScheduler decides it from APP_ENV and compliance.secureframe', () => {
-    const source = readFileSync(join(import.meta.dir, '../src/run.ts'), 'utf8')
-    expect(source).toContain('daily: secureframeSyncDaily(process.env.APP_ENV, (config.compliance as { secureframe?: Record<string, unknown> } | undefined)?.secureframe)')
-  })
 })
 
 test('runScheduler reads the backup schedule through the compliance profile, only where deployed', () => {
