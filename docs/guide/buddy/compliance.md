@@ -134,6 +134,8 @@ More checks arrive as the rest of the [compliance work](https://github.com/stack
 - `fix` is `null` on a pass.
 - Check ids are stable. `version` changes only when a field changes meaning or goes away.
 
+To upload the report to a compliance platform along with the settings, access review, backup records and audit chains behind it, collect a bundle with `buddy compliance:evidence`. See [Compliance Evidence](/compliance/evidence).
+
 The checks are also a library. `@stacksjs/compliance` exports `runComplianceChecks(inputs, { profile })`, `COMPLIANCE_CHECKS` and `formatComplianceReport()`, so other tools get the same answer from the same inputs.
 
 ## What it cannot check

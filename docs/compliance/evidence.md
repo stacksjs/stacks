@@ -1,0 +1,133 @@
+---
+title: Compliance Evidence
+description: Collect the evidence a SOC 2 or HIPAA platform asks you to upload by hand. buddy compliance:evidence writes a dated bundle, one file per control, each naming the criteria it supports.
+---
+# Compliance Evidence
+
+A compliance platform such as Secureframe or Vanta connects to your cloud account and GitHub and checks most controls by itself. Some tests stay manual, because no API can show them: the session timeout, encryption in transit, how long logs are kept, the access review, the last backup restore. The platform asks for a fresh upload of each one every few months.
+
+`buddy compliance:evidence` collects all of them in one run. It writes a dated folder with one file per control, and each file names the SOC 2 criteria and HIPAA sections it supports.
+
+```bash
+./buddy compliance:evidence                                     # into storage/compliance/evidence/<time>
+./buddy compliance:evidence --url https://app.example.com       # probe this address instead of APP_URL
+./buddy compliance:evidence --out evidence-2026-q4              # into a new or empty folder you name
+./buddy compliance:evidence --profile hipaa                     # against HIPAA instead of config/compliance.ts
+./buddy compliance:evidence --json                              # where it went and what each file holds
+```
+
+```text
+Evidence for SOC 2 written to storage/compliance/evidence/2026-12-07T12-54-33Z
+
+  OK       compliance-check.json
+  OK       authentication.json
+  OK       transport.json
+  OK       access-review.json
+  OK       backups.json
+  OK       audit-log.json
+  OK       retention.json
+
+All 7 files collected. The README lists what each one supports. The bundle names every account's email address, so keep it out of git.
+```
+
+## What is in the bundle
+
+| File | What it shows | SOC 2 | HIPAA |
+| --- | --- | --- | --- |
+| `compliance-check.json` | The full [`buddy compliance:check`](/guide/buddy/compliance) report: every check, what it found, and the fix for each gap. | Every check's criteria | Every check's sections |
+| `authentication.json` | The idle timeout, session and token lifetimes, the session cookie's flags, the sign-in methods, the password reset link's lifetime, the password length rule and how passwords are hashed. | CC6.1 | 164.312(a)(2)(iii), 164.312(d), 164.308(a)(5)(ii)(D) |
+| `transport.json` | What the live URL answers: its TLS version, cipher and certificate, the security headers it sends, and whether plain HTTP redirects to HTTPS. | CC6.6, CC6.7 | 164.312(c)(1), 164.312(e)(1), 164.312(e)(2)(ii) |
+| `access-review.json` | Every account that can sign in, with its roles, direct permissions, second factors and last sign-in, and the accounts to look at first. The same list as [`buddy access:review`](/compliance/access-reviews). | CC6.1, CC6.2, CC6.3 | 164.308(a)(4)(ii)(C), 164.312(d) |
+| `backups.json` | Where backups are copied, the id of the key that encrypts them, the newest dump's manifest and the newest restore-test receipt. See [Backups](/compliance/backups). | A1.2, A1.3, CC6.1, CC6.7 | 164.308(a)(7)(ii)(A), 164.308(a)(7)(ii)(D), 164.312(a)(2)(iv), 164.312(e)(2)(ii) |
+| `audit-log.json` | What `buddy audit-log:verify` reports: each audit table's hash chain, how many rows it checked, and whether any was changed or removed. See [Audit Logging](/compliance/audit-logging). | CC6.2, CC7.2 | 164.312(b) |
+| `retention.json` | How many days log files, audit rows, the activity feed and the request log are kept, and where each number comes from: an env variable, `config/logging.ts`, the compliance profile or the default. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `README.md` | The same table for this bundle, with anything that could not be collected and why. | | |
+
+A file supports the criteria of the checks it is evidence for, so a file and the check that reports on the same setting always name the same criteria. Password management (164.308(a)(5)(ii)(D)) is the one section a file adds that no check reports on yet.
+
+Every value comes from the code that acts on it, not a second reading of config:
+
+- The session lifetimes are the ones sign-in uses, and the cookie flags are those of the cookie it sets.
+- The password hash settings come from running the user model's own `set.password` hook on a throwaway value, so they show what a real password gets. A model without that hook says so instead.
+- The headers and certificate are what the URL actually sends. A certificate that does not validate, such as an expired or self-signed one, is still recorded, with `authorized: false` and the reason, rather than stopping the run.
+- The access review and audit chains are read from the database the app is using.
+- The retention numbers are the ones the daily prunes use.
+
+## Each file
+
+Every file starts with an `evidence` block, so a file still says what it is after it has been uploaded on its own. Here `data` is shortened:
+
+```json
+{
+  "evidence": {
+    "id": "transport",
+    "title": "TLS and security headers on the live URL",
+    "supports": {
+      "soc2": ["CC6.6", "CC6.7"],
+      "hipaa": ["164.312(c)(1)", "164.312(e)(1)", "164.312(e)(2)(ii)"]
+    },
+    "collectedAt": "2026-12-07T12:54:33.032Z",
+    "collectedBy": "buddy compliance:evidence",
+    "app": { "name": "Acme", "url": "https://app.example.com", "env": "production" }
+  },
+  "status": "collected",
+  "data": { "url": "https://app.example.com/", "encrypted": true, "tls": { "protocol": "TLSv1.3", "authorized": true, "certificate": { "daysLeft": 61 } } }
+}
+```
+
+- `status` is `collected`, or `unavailable` with a `reason` and `data: null`.
+- No secret is ever written. The backup key appears as its id, the app key not at all, and the session cookie without its value.
+
+## Collect it where production runs
+
+The command reads the settings, database and files of the machine it runs on. For evidence an auditor accepts, run it with the production env on the server that keeps the backups:
+
+```bash
+NODE_ENV=production ./buddy compliance:evidence
+```
+
+- `NODE_ENV` picks the env file, as for `buddy compliance:check`.
+- `backups.json` lists the newest dump and restore test in the backups folder of that machine. Elsewhere both are `null`.
+- `transport.json` probes `APP_URL`, or `--url`. A bare host such as `app.example.com` is probed over HTTPS. Whether plain HTTP redirects is asked only when the URL uses the default port, since on another port there is no plain-HTTP version to ask.
+
+## When a file cannot be collected
+
+The bundle is still written, with the file marked `unavailable` and the reason in it and in the README:
+
+```text
+  OK       compliance-check.json
+  MISSING  transport.json         Could not reach https://app.example.com/: The operation timed out.
+  ...
+
+1 of 7 files could not be collected; each says why. The README lists what each one supports.
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Every file was collected. |
+| `1` | At least one file could not be collected. The rest of the bundle is written. |
+| `9` | A `--profile` other than `soc2` or `hipaa`, a misspelled profile in `config/compliance.ts`, or an `--out` folder that already holds files. |
+
+So a scheduled job can fail loudly when, for example, the audit tables are missing (`Run buddy migrate`) or the URL does not answer.
+
+## Where the bundle goes
+
+- By default, a new folder under `storage/compliance/evidence/` named after the time it was collected, in UTC. The repository's `.gitignore` already ignores `storage/compliance/`.
+- `--out` writes to a folder you name instead. It must be new or empty: a folder that already holds files is refused, so two bundles are never mixed.
+- The folder is readable by its owner only (`0700`), and so is each file (`0600`), because `access-review.json` lists every account's email address. Keep the bundle where you keep other personal data.
+
+## Which standard
+
+`--profile` works as for `buddy compliance:check`: the flag, then the profile in `config/compliance.ts`, then SOC 2 as the baseline. It decides the standard `compliance-check.json` is run against and the one the README names.
+
+`retention.json` always reports what the app does, which is its own profile's retention. A `--profile hipaa` run of an app on the `soc2` profile reports audit rows kept 366 days, the soc2 value, and `compliance-check.json` flags that as short of HIPAA's six years.
+
+## Uploading it
+
+Upload each file to the test or control in your platform whose criteria match its `supports` list, and collect a new bundle each time the platform asks for fresh evidence. Uploading the files to Secureframe directly is planned in [#3627](https://github.com/stacksjs/stacks/issues/3627).
+
+## What it does not cover
+
+- It collects what the app can show. Your cloud account, GitHub organization, written policies, training, vendor agreements and risk analysis need their own evidence. See [Compliance Profile](/compliance/profile) and [Secure Development](/compliance/secure-development).
+- `authentication.json` records two-factor sign-in as each user's choice. Nothing can require it yet ([#3601](https://github.com/stacksjs/stacks/issues/3601)).
+- `access-review.json` is the list for a review, not the review. A person still checks every account and keeps the sign-off. See [Access Reviews](/compliance/access-reviews).
