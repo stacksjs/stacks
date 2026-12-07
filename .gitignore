@@ -99,6 +99,11 @@ storage/cloud/
 # to be added.
 storage/backups/
 
+# Compliance evidence bundles from `buddy compliance:evidence`. The access
+# review in each one lists every account's email address, so a bundle belongs
+# in the compliance platform it is uploaded to, not in the repository.
+storage/compliance/
+
 # Same cache, in the wrong place. stx falls back to `.stx` beside the working
 # directory when STX_DIR is unset, and a package's own `bun test` runs with
 # that set to the package root — so core/browser-extension grows a `.stx/`.

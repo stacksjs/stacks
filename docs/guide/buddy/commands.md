@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **450 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **451 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -25,7 +25,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `coming-soon` | 1 |
 | `comments` | 4 |
 | `commerce` | 3 |
-| `compliance` | 1 |
+| `compliance` | 2 |
 | `config` | 4 |
 | `configure` | 1 |
 | `core` | 1 |
@@ -1302,6 +1302,29 @@ Examples:
 buddy compliance:check
 buddy compliance:check --profile hipaa
 NODE_ENV=production buddy compliance:check --json
+```
+
+### `compliance:evidence`
+
+Write a dated evidence bundle for a compliance platform: one file per control, each naming the criteria it supports
+
+- Usage: `$ buddy compliance:evidence`
+- Namespace: `compliance`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--out` | Write the bundle to this new or empty directory instead of storage/compliance/evidence/<time> | value, required | - |
+| `--url` | Probe this address for TLS and security headers instead of APP_URL | value, required | - |
+| `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa | value, required | - |
+| `--json` | Print where the bundle went and what each file holds, as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy compliance:evidence
+buddy compliance:evidence --url https://app.example.com --out evidence-2030-q1
 ```
 
 ### `config:cache`

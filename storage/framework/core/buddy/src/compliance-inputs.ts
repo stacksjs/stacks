@@ -9,6 +9,7 @@
  * registry the API routes load.
  */
 import type { ComplianceInputs } from '@stacksjs/compliance'
+import type { BackupManifest } from './backup-manifest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import process from 'node:process'
@@ -37,10 +38,51 @@ function database(config: Loose): ComplianceInputs['database'] {
   return { driver, host: typeof connection.host === 'string' ? connection.host : undefined, url: typeof url === 'string' ? url : undefined, ssl }
 }
 
-async function backup(config: Loose, root: string, now: Date): Promise<ComplianceInputs['backup']> {
-  const { isBackupFileName, resolveBackupDestination, resolveBackupDir } = await import('./database-backup')
-  const { resolveBackupKey } = await import('./backup-encryption')
+/** A restore-test receipt as written, with the two fields the checks rely on known to be there. */
+export type ReadRestoreTestReceipt = Record<string, unknown> & { testedAt: string, passed: boolean }
+
+/**
+ * Where dumps are kept, the newest dump there with a manifest, and the newest
+ * restore-test receipt, each read whole. `compliance:check` reports their age;
+ * `compliance:evidence` writes them out.
+ */
+export async function newestBackupRecords(config: Loose, root: string): Promise<{ dir: string, dump: BackupManifest | null, receipt: { file: string, body: ReadRestoreTestReceipt } | null }> {
+  const { isBackupFileName, resolveBackupDir } = await import('./database-backup')
   const { newestTestableDump, RECEIPTS_DIR } = await import('./restore-test')
+
+  const configuredDir = resolveBackupDir(config.database, process.env)
+  const dir = isAbsolute(configuredDir) ? configuredDir : join(root, configuredDir)
+  const entries = (path: string): string[] => existsSync(path) ? readdirSync(path) : []
+
+  let dump: BackupManifest | null = null
+  try {
+    dump = (await newestTestableDump(dir, entries(dir).filter(isBackupFileName)))?.manifest ?? null
+  }
+  catch {
+    // A manifest this version cannot read is no evidence of a backup.
+  }
+
+  let receipt: { file: string, body: ReadRestoreTestReceipt } | null = null
+  const receipts = join(dir, RECEIPTS_DIR)
+  for (const file of entries(receipts).filter(entry => entry.endsWith('.json')).sort().reverse()) {
+    try {
+      const body = JSON.parse(readFileSync(join(receipts, file), 'utf8')) as Record<string, unknown>
+      if (typeof body.testedAt !== 'string' || typeof body.passed !== 'boolean')
+        continue
+      receipt = { file, body: body as ReadRestoreTestReceipt }
+      break
+    }
+    catch {
+      // Not a receipt: the next newest may be.
+    }
+  }
+
+  return { dir, dump, receipt }
+}
+
+async function backup(config: Loose, root: string, now: Date): Promise<ComplianceInputs['backup']> {
+  const { resolveBackupDestination } = await import('./database-backup')
+  const { resolveBackupKey } = await import('./backup-encryption')
   const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
   const configured = process.env.DB_BACKUP_DESTINATION ?? config.database?.backups?.destination
@@ -61,55 +103,31 @@ async function backup(config: Loose, root: string, now: Date): Promise<Complianc
     key = { key: null, keyInvalid: message(error) }
   }
 
-  const configuredDir = resolveBackupDir(config.database, process.env)
-  const dir = isAbsolute(configuredDir) ? configuredDir : join(root, configuredDir)
-  const entries = (path: string): string[] => existsSync(path) ? readdirSync(path) : []
-
-  let last: ComplianceInputs['backup']['last'] = null
-  try {
-    const found = await newestTestableDump(dir, entries(dir).filter(isBackupFileName))
-    if (found) {
-      const { manifest } = found
-      last = {
-        file: manifest.file,
-        createdAt: manifest.createdAt,
-        ageHours: Math.round((now.getTime() - Date.parse(manifest.createdAt)) / 360_000) / 10,
-        encrypted: manifest.encrypted,
-        tables: Object.keys(manifest.tables).length,
-        rows: Object.values(manifest.tables).reduce((sum, count) => sum + count, 0),
-      }
-    }
+  const { dir, dump, receipt } = await newestBackupRecords(config, root)
+  const last: ComplianceInputs['backup']['last'] = dump && {
+    file: dump.file,
+    createdAt: dump.createdAt,
+    ageHours: Math.round((now.getTime() - Date.parse(dump.createdAt)) / 360_000) / 10,
+    encrypted: dump.encrypted,
+    tables: Object.keys(dump.tables).length,
+    rows: Object.values(dump.tables).reduce((sum, count) => sum + count, 0),
   }
-  catch {
-    // A manifest this version cannot read is no evidence of a backup.
-  }
-
-  let lastRestoreTest: ComplianceInputs['backup']['lastRestoreTest'] = null
-  const receipts = join(dir, RECEIPTS_DIR)
-  for (const file of entries(receipts).filter(entry => entry.endsWith('.json')).sort().reverse()) {
-    try {
-      const receipt = JSON.parse(readFileSync(join(receipts, file), 'utf8')) as { testedAt?: unknown, passed?: unknown, problems?: unknown }
-      if (typeof receipt.testedAt !== 'string' || typeof receipt.passed !== 'boolean')
-        continue
-      lastRestoreTest = {
-        file,
-        testedAt: receipt.testedAt,
-        ageDays: Math.floor((now.getTime() - Date.parse(receipt.testedAt)) / 86_400_000),
-        passed: receipt.passed,
-        problems: Array.isArray(receipt.problems) ? receipt.problems.map(String) : [],
-      }
-      break
-    }
-    catch {
-      // Not a receipt: the next newest may be.
-    }
+  const lastRestoreTest: ComplianceInputs['backup']['lastRestoreTest'] = receipt && {
+    file: receipt.file,
+    testedAt: receipt.body.testedAt,
+    ageDays: Math.floor((now.getTime() - Date.parse(receipt.body.testedAt)) / 86_400_000),
+    passed: receipt.body.passed,
+    problems: Array.isArray(receipt.body.problems) ? receipt.body.problems.map(String) : [],
   }
 
   return { ...destination, ...key, dir, last, lastRestoreTest }
 }
 
-/** Every loaded model with `useAuth`, the way the ORM decides what loads. */
-async function identityModels(root: string): Promise<ComplianceInputs['identityModels']> {
+/**
+ * Every loaded model with `useAuth`, whole and by name, the way the ORM
+ * decides what loads. `compliance:evidence` reads their password rules.
+ */
+export async function loadIdentityModels(root: string): Promise<Loose[]> {
   const { loadModelRegistry } = await import('@stacksjs/orm/model-registry')
   const { frameworkModelFeature } = await import('@stacksjs/orm')
   const { feature } = await import('@stacksjs/config')
@@ -123,8 +141,12 @@ async function identityModels(root: string): Promise<ComplianceInputs['identityM
       const gate = frameworkModelFeature(model.name)
       return gate === undefined || feature(gate)
     })
-    .map((model: Loose) => ({ name: String(model.name), audit: Boolean(model.traits.useAudit), activityLog: Boolean(model.traits.useActivityLog) }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a: Loose, b: Loose) => String(a.name).localeCompare(String(b.name)))
+}
+
+async function identityModels(root: string): Promise<ComplianceInputs['identityModels']> {
+  return (await loadIdentityModels(root))
+    .map(model => ({ name: String(model.name), audit: Boolean(model.traits.useAudit), activityLog: Boolean(model.traits.useActivityLog) }))
 }
 
 /** Each committed env file and its secret-shaped plaintext keys, or null outside git. */
