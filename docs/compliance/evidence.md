@@ -4,7 +4,7 @@ description: Collect the evidence a SOC 2 or HIPAA platform asks you to upload b
 ---
 # Compliance Evidence
 
-A compliance platform such as Secureframe or Vanta connects to your cloud account and GitHub and checks most controls by itself. Some tests stay manual, because no API can show them: the session timeout, encryption in transit, how long logs are kept, the access review, the last backup restore. The platform asks for a fresh upload of each one every few months.
+A compliance platform such as Vanta or Drata connects to your cloud account and GitHub and checks most controls by itself. Some tests stay manual, because no API can show them: the session timeout, encryption in transit, how long logs are kept, the access review, the last backup restore. The platform asks for a fresh upload of each one every few months.
 
 `buddy compliance:evidence` collects all of them in one run. It writes a dated folder with one file per control, and each file names the SOC 2 criteria and HIPAA sections it supports.
 
@@ -124,7 +124,7 @@ So a scheduled job can fail loudly when, for example, the audit tables are missi
 
 ## Uploading it
 
-Upload each file to the test or control in your platform whose criteria match its `supports` list, and collect a new bundle each time the platform asks for fresh evidence. With Secureframe, `buddy compliance:sync secureframe` collects a bundle and attaches each file to the test you map it to, every day. See [Secureframe](/compliance/secureframe).
+Upload each file to the test or control in your platform whose criteria match its `supports` list, and collect a new bundle each time the platform asks for fresh evidence.
 
 ## What it does not cover
 

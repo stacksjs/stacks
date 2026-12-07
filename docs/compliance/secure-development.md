@@ -1,10 +1,10 @@
 ---
 title: Secure Development
-description: The CI checks a new Stacks app ships with, and the GitHub settings that, together with them, cover what SOC 2 auditors and Secureframe check about your development process.
+description: The CI checks a new Stacks app ships with, and the GitHub settings that, together with them, cover what SOC 2 auditors and compliance platforms check about your development process.
 ---
 # Secure Development
 
-Auditors, and compliance platforms such as Secureframe that test your GitHub organization for them, look at the development process as well as the app:
+Auditors, and the compliance platforms that test your GitHub organization for them, look at the development process as well as the app:
 
 - changes reach the default branch through reviewed pull requests;
 - named CI checks pass before a merge;
