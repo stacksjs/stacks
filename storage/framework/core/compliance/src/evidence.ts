@@ -1,7 +1,7 @@
 /**
  * The evidence bundle `buddy compliance:evidence` writes (stacksjs/stacks#3626).
  *
- * Several tests in a compliance platform such as Secureframe stay manual
+ * Several tests in a compliance platform stay manual
  * because no cloud API can show them: session timeout, logging, encryption
  * in transit, audit log retention, backup restores. Each wants a fresh
  * upload on an interval. The bundle is that upload, one file per test.
@@ -10,12 +10,10 @@
  * it is evidence for, so a file and the check that reports on the same
  * setting cannot disagree about what it supports.
  */
-import type { ComplianceEvidenceId } from '@stacksjs/types'
 import type { ComplianceStandard } from './types'
 import { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
 
-/** Declared in @stacksjs/types, so config/compliance.ts can map a file to a Secureframe test. */
-export type EvidenceId = ComplianceEvidenceId
+export type EvidenceId = 'compliance-check' | 'authentication' | 'transport' | 'access-review' | 'backups' | 'audit-log' | 'retention'
 
 export interface EvidenceItem {
   id: EvidenceId
@@ -101,17 +99,12 @@ export function evidenceCriteria(item: EvidenceItem): Record<ComplianceStandard,
   return { soc2: collect('soc2'), hipaa: collect('hipaa') }
 }
 
-/** The commands that collect a bundle. */
-export type EvidenceCollector = 'buddy compliance:evidence' | 'buddy compliance:sync secureframe'
-
 /** Who the bundle is about and when it was collected. Every file repeats it. */
 export interface EvidenceContext {
   collectedAt: string
   app: { name: string, url: string, env: string }
   /** The standard the bundle was collected against. */
   profile: ComplianceStandard
-  /** The command that collected it. Default `buddy compliance:evidence`. */
-  collectedBy?: EvidenceCollector
 }
 
 /** One file in the bundle. */
@@ -121,7 +114,7 @@ export interface EvidenceFile<T = unknown> {
     title: string
     supports: Record<ComplianceStandard, string[]>
     collectedAt: string
-    collectedBy: EvidenceCollector
+    collectedBy: 'buddy compliance:evidence'
     app: EvidenceContext['app']
   }
   /** `unavailable` when it could not be collected; `reason` says why. */
@@ -137,7 +130,7 @@ export function evidenceFile<T>(item: EvidenceItem, context: EvidenceContext, re
       title: item.title,
       supports: evidenceCriteria(item),
       collectedAt: context.collectedAt,
-      collectedBy: context.collectedBy ?? 'buddy compliance:evidence',
+      collectedBy: 'buddy compliance:evidence',
       app: context.app,
     },
     ...('data' in result ? { status: 'collected' as const, data: result.data } : { status: 'unavailable' as const, reason: result.reason, data: null }),
@@ -156,7 +149,7 @@ export function evidenceReadme(context: EvidenceContext, files: ReadonlyArray<Ev
   const lines = [
     `# Compliance evidence, ${context.collectedAt}`,
     '',
-    `Collected by \`${context.collectedBy ?? 'buddy compliance:evidence'}\` from ${context.app.name || 'the app'} (${context.app.url || 'no APP_URL'}, APP_ENV=${context.app.env || 'unset'}), against ${STANDARD_NAMES[context.profile]}.`,
+    `Collected by \`buddy compliance:evidence\` from ${context.app.name || 'the app'} (${context.app.url || 'no APP_URL'}, APP_ENV=${context.app.env || 'unset'}), against ${STANDARD_NAMES[context.profile]}.`,
     '',
     '| File | What it shows | SOC 2 | HIPAA |',
     '| --- | --- | --- | --- |',

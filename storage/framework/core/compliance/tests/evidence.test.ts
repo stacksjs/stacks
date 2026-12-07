@@ -67,13 +67,6 @@ describe('the evidence bundle', () => {
     expect([missing.status, missing.reason, missing.data]).toEqual(['unavailable', 'https://app.example.com did not answer within 10 seconds.', null])
   })
 
-  it('names the command that collected it, in every file and the README', () => {
-    const synced = { ...context, collectedBy: 'buddy compliance:sync secureframe' as const }
-    expect(evidenceFile(item('retention'), synced, { data: {} }).evidence.collectedBy).toBe('buddy compliance:sync secureframe')
-    expect(evidenceReadme(synced, [])).toContain('Collected by `buddy compliance:sync secureframe` from Fixture')
-    expect(evidenceReadme(context, [])).toContain('Collected by `buddy compliance:evidence` from Fixture')
-  })
-
   it('writes a README that lists every file, its criteria and what was not collected', () => {
     const files = EVIDENCE_ITEMS.map(candidate => candidate.id === 'transport'
       ? evidenceFile(candidate, context, { reason: 'APP_URL | is not set.' })
