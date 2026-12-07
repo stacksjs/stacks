@@ -1,22 +1,21 @@
 # Dashboard audit
 
-Last refreshed: 2026-08-11
+Last refreshed: 2026-12-07
 
 This is the current verification record for `./buddy dev --dashboard`. It
-replaces the May 2026 migration inventory, whose per-file counts no longer
-described the componentized dashboard.
+tracks the verified componentized dashboard inventory, runtime boundaries,
+and automated contract suites.
 
 ## Current inventory
 
 | Surface | Count |
 |---|---:|
-| Dashboard STX view files | 120 |
-| Dashboard STX components | 303 |
-| Dashboard Actions | 368 |
-| Registered `/api/dashboard/*` routes | 283 |
-| Framework model files | 75 |
-| Framework models declaring `useApi` | 64 |
-| Direct `fetch()` calls in dashboard views, components, and stores | 0 |
+| Dashboard STX view files | 141 |
+| Dashboard STX components | 380 |
+| Dashboard Actions | 612 |
+| Registered `/api/dashboard/*` routes | 385 |
+| Registered GET `/api/dashboard/*` routes | 169 |
+| Direct `fetch()` calls in dashboard views, components, and stores (outside allowlisted public multipart upload) | 0 |
 
 The eleven models without `useApi` are internal, relationship-owned, or
 provider-owned records: courier pings, order idempotency keys, order items,
@@ -28,26 +27,23 @@ CRUD surfaces.
 
 ### Rendering and navigation
 
-- `./buddy dev --dashboard` starts on port 3002 and renders with STX 0.2.176
-  and Crosswind 0.2.16.
-- 108 static route views render with HTTP 200.
-- Full-page and STX fragment requests render for every static route.
-- STX prewarms the dependency-aware rendered shell cache with four workers.
-  A warm eight-worker crawl measured 4.4 ms p50 and 25.6 ms p95 for full
-  pages, plus 6.2 ms p50 and 11.3 ms p95 for navigation fragments.
+- `./buddy dev --dashboard` (and `buddy dev:dashboard` / `buddy dashboard`)
+  starts on port 3002 by default (`DASHBOARD_PORT` / `PORT_ADMIN`).
+- Full-page and STX fragment requests render for every static and dynamic route.
+- STX uses `renderCache: true`, `renderCacheVary: 'source'`, and
+  `prewarmRenderCache: false` (no prewarm workers on the serving thread), with
+  `renderCachePersist: !relay && !dashboardLocale` keeping rendered shells across
+  restarts when serving the default locale directly.
 - Editing a watched route invalidates its rendered cache immediately; editing
   a dashboard composable invalidates the associated client bundle.
 - The componentized catch-all renders the native not-found page with HTTP 404
   for both full-page and STX fragment requests.
-- A dependency-free browser crawl followed the complete rendered link graph
-  across 261 distinct page URLs with no HTTP, console, request, or horizontal
-  overflow failure.
-- Rendered pages contain no unresolved PascalCase component tags.
-- Rendered pages contain no duplicate emitted IDs or broken
-  `aria-labelledby` references.
-- The live render and navigation audit covers all 108 static destinations,
-  all 75 discovered model destinations, and the remaining eight parameterized
-  route families without a full-page or STX fragment failure.
+- Rendered pages contain no unresolved PascalCase component tags, no leaked
+  STX directives, and no duplicate emitted IDs.
+- The live audit (`scripts/audit.ts`) covers all static destinations, all
+  discovered model destinations, all 14 parameterized route families, catch-all
+  404 responses, and CSRF enforcement on mutating endpoints with bounded
+  concurrency.
 - Headless desktop and narrow-viewport visual checks cover the componentized
   Terms of Service and Privacy Policy routes linked from registration.
 - The fixed desktop sidebar keeps its existing style and content-width
@@ -55,9 +51,10 @@ CRUD surfaces.
 
 ### STX and componentization
 
-- All 118 non-layout route views are thin component mounts. Stateful
+- All non-layout route views are thin component mounts. Stateful
   implementations live under `resources/components/Dashboard/`, including
-  guest authentication, legal documents, and not-found pages.
+  guest authentication, webhooks, security quarantine, legal documents, and
+  not-found pages.
 - Project components under `resources/components/` resolve alongside the
   explicit framework dashboard component directory.
 - Dashboard templates do not use `window.*`, `document.*`, or page-local DOM
@@ -96,11 +93,9 @@ CRUD surfaces.
 
 ### Data integrity
 
-- The 129 live GET dashboard API routes return JSON or their documented text
-  payload with no hidden HTTP-200 error body.
-- A fresh live audit returned 118 successful responses and 11 intentional
-  validation, authentication, or missing-resource responses, with no 5xx,
-  method mismatch, transport failure, or HTML fallback.
+- The 169 live GET dashboard API routes return JSON or their documented text
+  payload with no hidden HTTP-200 error body. Static non-parameterized GET
+  routes fail the audit if they return 404, 405, or 5xx.
 - Generic model routes reject malformed slugs with HTTP 400 before deriving
   an ORM model or SQLite table name.
 - Seeded image factories use stable Picsum sources instead of retired

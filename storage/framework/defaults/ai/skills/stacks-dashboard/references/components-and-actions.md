@@ -17,12 +17,12 @@ Disclosed reference for `stacks-dashboard`. Return to [SKILL.md](../SKILL.md) fo
 - `DashboardLayout` - reusable layout wrapper
 
 ### UI Components
-- Buttons, Modals, Toasts, Alerts, Dropdowns
-- Tables with sorting, filtering, pagination
-- Forms with validation
-- Charts and analytics widgets
-- File upload components
-- Rich text editors
+- `UI/Button.stx`, `UI/Badge.stx`, `UI/Card.stx`, `UI/StatsCard.stx`, `UI/ChartCard.stx`
+- `UI/Modal.stx`, `UI/Drawer.stx`, `UI/ConfirmDialog.stx`, `UI/Dropdown.stx`, `UI/DropdownItem.stx`
+- `UI/Table.stx` (with `sortKey`, column filtering, pagination, and lazy formula-safe CSV export)
+- `UI/Pagination.stx`, `UI/Tabs.stx`, `UI/Input.stx`, `UI/Select.stx`, `UI/Textarea.stx`, `UI/Checkbox.stx`, `UI/Toggle.stx`
+- `UI/PageHeader.stx`, `UI/PageLayout.stx`, `UI/EmptyState.stx`, `UI/ErrorBanner.stx`, `UI/CopyButton.stx`, `UI/SearchFilter.stx`
+- `Skeleton/` primitives (`SkeletonTable.stx`, `SkeletonCards.stx`, `SkeletonChart.stx`, `SkeletonDetail.stx`, `SkeletonForm.stx`, `SkeletonList.stx`)
 
 ### Action controls
 
@@ -45,16 +45,13 @@ Disclosed reference for `stacks-dashboard`. Return to [SKILL.md](../SKILL.md) fo
   host integration consumes that exact action.
 
 ### Feature Components
-- `ProductForm`, `ProductList`, `ProductVariants`
-- `OrderTable`, `OrderDetail`, `OrderStatusUpdate`
-- `UserTable`, `UserForm`, `UserProfile`
-- `PostEditor`, `PostList`, `PostPublish`
-- `CouponForm`, `CouponList`
-- `EmailCompose`, `EmailList`, `EmailDetail`
-- `DeploymentList`, `DeploymentTable`, `DeploymentDetail`, `DeployScript`,
-  `LiveTerminalOutput`
-- `JobMonitor`, `QueueStatus`
-- `SettingsForm` (generic, used by all settings pages)
+- Commerce: `CommerceProductsDashboard`, `CommerceOrdersDashboard`, `CommerceCustomersDashboard`, `CommerceCouponsDashboard`, `CommerceGiftCardsDashboard`, `CommercePaymentsDashboard`, `CommercePosDashboard`, `CommerceCategoriesDashboard`
+- Content: `BlogPostsDashboard`, `ContentPagesDashboard`, `ContentTaxonomyDashboard`, `CommentsDashboard`, `SeoDashboard`, `FileManagerDashboard`
+- Data and Models: `ModelRecordsDashboard`, `ModelRecordDetail`, `ModelRecordForm`, `ActivityLog`
+- Mail: `InboxDashboard`, `EmailActivityDashboard`, `CapturedMailDashboard`, `InboxSettingsDashboard`, `EmailBodyPreview`
+- Deployments: `DeploymentList`, `DeploymentTable`, `DeploymentPreviewDialog`, `DeployScript`, `LiveTerminalOutput`
+- Operations, Queue, and Security: `JobHistory`, `QueueDashboard`, `WebhooksDashboard`, `QuarantineDashboard`, `QueryDashboard`, `ErrorDashboard`, `LogsDashboard`, `RemoteConsole`, `BuddyAssistant`
+- Settings: `SettingsDashboard`, `SettingsCodeEditor`, `SettingsPicker`, `EnvironmentDashboard`, `PermissionsDashboard`
 
 ## Dashboard Actions
 

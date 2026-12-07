@@ -38,17 +38,20 @@ function sourceFiles(path: string): string[] {
   })
 }
 
-function clientDashboardPaths(): Array<{ file: string, path: string }> {
-  const roots = [
-    'storage/framework/defaults/functions',
-    'storage/framework/defaults/resources/components/Dashboard',
-    'storage/framework/defaults/resources/views/dashboard',
-  ]
+const DASHBOARD_CLIENT_ROOTS = [
+  'storage/framework/defaults/functions',
+  'storage/framework/defaults/resources/components/Dashboard',
+  'storage/framework/defaults/resources/functions/dashboard',
+  'storage/framework/defaults/resources/views/dashboard',
+  'storage/framework/defaults/views/dashboard',
+]
 
-  return roots.flatMap(root => sourceFiles(root).flatMap((file) => {
+function clientDashboardPaths(): Array<{ file: string, path: string }> {
+  return DASHBOARD_CLIENT_ROOTS.flatMap(root => sourceFiles(root).flatMap((file) => {
     const source = readFileSync(file, 'utf8')
     return [...source.matchAll(/(['"`])(\/api\/dashboard[^'"`\s]*)\1/g)]
       .map(match => ({ file, path: match[2].split('?')[0] }))
+      .filter(entry => !entry.path.endsWith('/*'))
   }))
 }
 
@@ -88,13 +91,7 @@ function findCallEnd(source: string, openingParen: number): number {
 }
 
 function directDashboardApiCalls(): DashboardClientCall[] {
-  const roots = [
-    'storage/framework/defaults/functions',
-    'storage/framework/defaults/resources/components/Dashboard',
-    'storage/framework/defaults/resources/views/dashboard',
-  ]
-
-  return roots.flatMap(root => sourceFiles(root).flatMap((file) => {
+  return DASHBOARD_CLIENT_ROOTS.flatMap(root => sourceFiles(root).flatMap((file) => {
     const source = readFileSync(file, 'utf8')
     const calls: DashboardClientCall[] = []
 

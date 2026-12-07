@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 467 built-in dashboard components. Covers storage/framework/defaults/.
+description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 380 built-in dashboard components. Covers storage/framework/defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Dashboard
 
-The Stacks admin dashboard provides a full-featured admin panel with 100+ route views, 467 components, and a multi-section layout.
+The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 380 components, and a multi-section layout.
 
 ## Key Paths
 - Dashboard components: `storage/framework/defaults/resources/components/Dashboard/`
@@ -40,7 +40,7 @@ dashboard data Actions.
 - `/analytics/countries`, `/analytics/devices`, `/analytics/browsers` - audience breakdowns
 - `/analytics/events`, `/analytics/blog`, `/analytics/marketing` - domain analytics
 - `/requests` - captured HTTP request metrics
-- `/errors`, `/monitoring/errors` - error tracking and analysis
+- `/errors` - error tracking and analysis (do not re-introduce a duplicate `/monitoring/errors` view)
 - `/jobs`, `/jobs/history` - background job monitoring
 - `/queue` - queue management and metrics
 - `/queries`, `/queries/slow`, `/queries/history` - query analysis
@@ -174,9 +174,11 @@ immediately before `buddy migrate`. Only `reconcileMigrationLedger()` may
 repair provable ledger drift. Partial and unverifiable migrations require human
 review and must not be silently recorded.
 
-### Utilities
+### Utilities and Security
 - `/health`, `/insights`, `/logs` - operational health and logs
 - `/servers`, `/serverless`, `/realtime` - runtime infrastructure
+- `/webhooks` - outbound webhook endpoints, secret rotation, test events, and delivery redelivery
+- `/security/quarantine` - quarantined upload inspection, release, and permanent deletion
 - `/management/permissions` - RBAC management
 - `/kanban` - model-backed board management
 - `/ci`, `/buddy` - CI and Buddy workflows
@@ -228,6 +230,8 @@ definePageMeta({ middleware: ['auth', 'role:admin'] })
 ```bash
 buddy dev --dashboard        # start dashboard dev server
 buddy dev -d                 # alias
+buddy dev:dashboard          # direct command alias
+buddy dashboard              # shortcut alias
 buddy build components       # build component libraries
 ```
 
@@ -246,9 +250,10 @@ visit costs its own render (about a second); later visits come from the cache.
 Prewarming rendered every route on the serving thread, and pages took 3-28s
 while it ran (stacksjs/stacks#2964), so it stays off.
 
-`renderCachePersist: true` keeps those renders in `storage/framework/stx/render-cache/`,
-so a restart serves pages already rendered instead of rendering them again
-(stacksjs/stacks#3035). A kept page is used only while nothing it was rendered
+`renderCachePersist: true` keeps those renders in `storage/framework/stx/render-cache/`
+(automatically disabled when running in relay mode or under a non-default
+dashboard locale), so a restart serves pages already rendered instead of
+rendering them again (stacksjs/stacks#3035). A kept page is used only while nothing it was rendered
 from has changed: its templates, every watched file, the lockfiles, `.env`
 files and stx config. Watched roots therefore matter twice. Keep in `watchDirs`:
 

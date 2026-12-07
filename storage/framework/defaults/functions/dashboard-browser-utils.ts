@@ -3,7 +3,7 @@
  * with formula-injection neutralization, clipboard copying).
  */
 
-const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/
+const CSV_FORMULA_PREFIX = /^(?:[\s\0]*[=+\-@]|[\t\r])/
 
 export function escapeDashboardCsvCell(value: unknown): string {
   let text = value === null || value === undefined ? '' : String(value)
