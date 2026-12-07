@@ -5,12 +5,38 @@
  * runs {@link COMPLIANCE_CHECKS} over them. The checks are pure, so anything
  * else that has the inputs (a dashboard page, an evidence bundle) gets the
  * same answer. `buddy compliance:evidence` writes {@link EVIDENCE_ITEMS},
- * one file per control a platform such as Secureframe wants uploaded.
+ * one file per control a platform such as Secureframe wants uploaded, and
+ * `buddy compliance:sync secureframe` sends them and the accounts through
+ * {@link secureframeClient}.
  */
 export { COMPLIANCE_CHECKS } from './checks'
 export { complianceExitCode, formatComplianceReport, runComplianceChecks, type RunComplianceOptions } from './report'
 export { EVIDENCE_ITEMS, evidenceCriteria, evidenceFile, evidenceReadme } from './evidence'
 export type { EvidenceContext, EvidenceFile, EvidenceId, EvidenceItem } from './evidence'
+export {
+  lucenePhrase,
+  retryDelay,
+  SECUREFRAME_API_URLS,
+  SECUREFRAME_LISTING_LIMIT,
+  SECUREFRAME_PAGE_SIZE,
+  SECUREFRAME_PUBLISH_BATCH,
+  SECUREFRAME_UPLOAD_LIMIT_BYTES,
+  secureframeAccounts,
+  secureframeClient,
+  SecureframeError,
+  secureframeRemovedAccounts,
+} from './secureframe'
+export type {
+  SecureframeClient,
+  SecureframeClientOptions,
+  SecureframeEvidenceFile,
+  SecureframeListing,
+  SecureframePersonnelAccount,
+  SecureframeRecord,
+  SecureframeRegion,
+  SecureframeReviewInput,
+  SecureframeTest,
+} from './secureframe'
 export type {
   ComplianceCheck,
   ComplianceCheckResult,
