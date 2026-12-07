@@ -24,10 +24,12 @@ const dashboardComponents = join(frameworkComponents, 'Dashboard')
 const scratch = mkdtempSync(join(tmpdir(), 'dashboard-ui-isolation-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
-/** The plugin's component roots, in its order, as stx resolves them: relative to the plugin file. */
+/**
+ * The plugin's component roots, in its order, as stx resolves them: relative
+ * to the plugin file. The plugin finds the library itself, from this package
+ * as from an app (stacksjs/stacks#3593), so nothing is set up for it here.
+ */
 async function pluginRoots(): Promise<string[]> {
-  // An app's cwd holds node_modules/@stacksjs/components; this package's may not.
-  process.env.STX_COMPONENTS_DIR ??= join(resolveComponentsLibraryRoot()!, 'ui')
   const pluginFile = join(defaultsRoot, 'stx-components-plugin.ts')
   const plugin = (await import(pluginFile)).default as { components: string[] }
   return plugin.components.map(dir => (dir.startsWith('/') ? dir : join(dirname(pluginFile), dir)))

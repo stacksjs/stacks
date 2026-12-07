@@ -9,9 +9,9 @@
  * framework.
  */
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const pluginFile = resolve(import.meta.dir, '../../../defaults/stx-components-plugin.ts')
 
@@ -75,7 +75,52 @@ describe('the stx components plugin', () => {
     // depend on what is installed, so they are not asserted here.
     expect(plugin.components.length).toBeGreaterThanOrEqual(2)
     expect(plugin.components).toContain('resources/components')
+    // stx resolves a relative entry against the plugin file.
+    const missing = (plugin.components as string[]).filter(dir => !existsSync(resolve(dirname(pluginFile), dir)))
+    expect(missing).toEqual([])
   })
+})
+
+/** The plugin's component list and warnings, from a fresh process started in `cwd`. */
+function pluginIn(cwd: string): { components: string[], stderr: string } {
+  const child = Bun.spawnSync([process.execPath, '--no-env-file', '--eval',
+    `import plugin from ${JSON.stringify(pluginFile)}; console.log(JSON.stringify(plugin.components))`,
+  ], { cwd, env: { ...process.env, STX_COMPONENTS_DIR: undefined }, stdout: 'pipe', stderr: 'pipe' })
+  expect({ code: child.exitCode, stderr: child.exitCode ? child.stderr.toString() : '' }).toEqual({ code: 0, stderr: '' })
+  return { components: JSON.parse(child.stdout.toString().trim().split('\n').at(-1)!), stderr: child.stderr.toString() }
+}
+
+/**
+ * stacksjs/stacks#3593. Only `<cwd>/node_modules` was searched, which holds
+ * no copy when a workspace hoists its dependencies or the process starts below
+ * the app root. The plugin then listed that missing directory as the library,
+ * and an app view's `<Button>` became the dashboard's (#3592) without a word.
+ */
+test('finds the library the app\'s imports resolve, from below the app root', () => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'stacks-component-hoisted-')))
+  try {
+    const hoisted = join(project, 'node_modules/@stacksjs/components/src/ui')
+    const app = join(project, 'apps/web')
+    mkdirSync(hoisted, { recursive: true })
+    mkdirSync(app, { recursive: true })
+    expect(pluginIn(app).components[0]).toBe(hoisted)
+
+    // The nearest copy, as for an import.
+    const own = join(app, 'node_modules/@stacksjs/components/src/ui')
+    mkdirSync(own, { recursive: true })
+    expect(pluginIn(app).components[0]).toBe(own)
+  }
+  finally { rmSync(project, { recursive: true, force: true }) }
+})
+
+test('leaves out a library that is not installed, and says so', () => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'stacks-component-missing-')))
+  try {
+    const { components, stderr } = pluginIn(project)
+    expect(components[0]).toBe('resources/components')
+    expect(stderr).toContain('@stacksjs/components is not installed')
+  }
+  finally { rmSync(project, { recursive: true, force: true }) }
 })
 
 
