@@ -60,7 +60,7 @@
     "@bughq/sdk": "^0.3.0",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/path": "workspace:*",
-    "@stacksjs/stx": "^0.2.983",
+    "@stacksjs/stx": "^0.2.1018",
     "@stacksjs/types": "workspace:*",
     "ts-error-handling": "^0.1.4",
     "ts-syntax-highlighter": "^0.2.21"

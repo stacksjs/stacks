@@ -55,7 +55,7 @@
   },
   "dependencies": {
     "@stacksjs/ts-css": "^0.3.24",
-    "@stacksjs/components": "^0.2.983",
+    "@stacksjs/components": "^0.2.1018",
     "@stacksjs/config": "workspace:*"
   },
   "devDependencies": {
