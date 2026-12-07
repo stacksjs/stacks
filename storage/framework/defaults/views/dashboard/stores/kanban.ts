@@ -171,7 +171,13 @@ export const kanbanStore = defineStore('kanban', () => {
     }
   }
 
+  let boardRequest = 0
+  let boardAbort: AbortController | null = null
+
   async function loadBoard(id: number): Promise<void> {
+    const req = ++boardRequest
+    boardAbort?.abort()
+    boardAbort = typeof AbortController !== 'undefined' ? new AbortController() : null
     loadingBoard.set(true)
     errorBoard.set(null)
     lastViewedBoardId.set(id)
@@ -181,7 +187,9 @@ export const kanbanStore = defineStore('kanban', () => {
         columns?: ColumnRecord[]
         labels?: LabelRecord[]
         error?: string
-      }>(`/api/dashboard/kanban/boards/${id}`)
+      }>(`/api/dashboard/kanban/boards/${id}`, { signal: boardAbort?.signal })
+      if (req !== boardRequest)
+        return
       if (data.error || !data.board) {
         errorBoard.set(data.error ?? 'Board not found')
         currentBoard.set(null)
@@ -194,10 +202,13 @@ export const kanbanStore = defineStore('kanban', () => {
       currentLabels.set(data.labels ?? [])
     }
     catch (e) {
+      if (req !== boardRequest || (e instanceof Error && e.name === 'AbortError'))
+        return
       errorBoard.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      loadingBoard.set(false)
+      if (req === boardRequest)
+        loadingBoard.set(false)
     }
   }
 
@@ -416,7 +427,13 @@ export const kanbanStore = defineStore('kanban', () => {
     return null
   }
 
+  let cardRequest = 0
+  let cardAbort: AbortController | null = null
+
   async function openCardDetail(cardId: number): Promise<void> {
+    const req = ++cardRequest
+    cardAbort?.abort()
+    cardAbort = typeof AbortController !== 'undefined' ? new AbortController() : null
     loadingCard.set(true)
     errorCard.set(null)
     // Seed from the board view if we have it so the modal renders
@@ -434,7 +451,9 @@ export const kanbanStore = defineStore('kanban', () => {
         comments?: CardComment[]
         attachments?: CardAttachment[]
         error?: string
-      }>(`/api/dashboard/kanban/cards/${cardId}`)
+      }>(`/api/dashboard/kanban/cards/${cardId}`, { signal: cardAbort?.signal })
+      if (req !== cardRequest)
+        return
       if (data.error || !data.card)
         throw new Error(data.error ?? 'Card not found')
       openCard.set({
@@ -446,14 +465,20 @@ export const kanbanStore = defineStore('kanban', () => {
       })
     }
     catch (e) {
+      if (req !== cardRequest || (e instanceof Error && e.name === 'AbortError'))
+        return
       errorCard.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      loadingCard.set(false)
+      if (req === cardRequest)
+        loadingCard.set(false)
     }
   }
 
   function closeCardDetail(): void {
+    cardRequest++
+    cardAbort?.abort()
+    cardAbort = null
     openCard.set(null)
     errorCard.set(null)
   }
@@ -611,7 +636,9 @@ export const kanbanStore = defineStore('kanban', () => {
         body: { body: trimmed },
       })
       if (data.error || !data.comment) throw new Error(data.error ?? 'Comment failed')
-      patchOpenCard({ comments: [...oc.comments, data.comment] })
+      const current = openCard()
+      if (current && current.id === oc.id)
+        patchOpenCard({ comments: [...current.comments, data.comment] })
       return true
     }
     catch (e) {
@@ -705,6 +732,7 @@ export const kanbanStore = defineStore('kanban', () => {
       })),
     })))
     const oc = openCard()
+    const openCardLabelsSnapshot = oc ? [...oc.labels] : null
     if (oc)
       patchOpenCard({ labels: oc.labels.filter(l => l.id !== labelId) })
 
@@ -715,6 +743,8 @@ export const kanbanStore = defineStore('kanban', () => {
     catch (e) {
       currentLabels.set(snapshot)
       currentColumns.set(colSnapshot)
+      if (openCardLabelsSnapshot && openCard()?.id === oc?.id)
+        patchOpenCard({ labels: openCardLabelsSnapshot })
       errorCard.set(e instanceof Error ? e.message : String(e))
       return false
     }

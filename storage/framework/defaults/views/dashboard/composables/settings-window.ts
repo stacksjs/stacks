@@ -42,8 +42,9 @@ export function openDashboardSettings(href = '/settings'): boolean {
       persistentStorage: true,
     }).then(() => {
       // Craft focuses an existing named window and leaves its webview in place.
-      // A pane-specific link can request a change from that existing webview.
-      if ((url.pathname !== '/settings' || url.search) && typeof BroadcastChannel !== 'undefined') {
+      // Always post the requested settings URL so returning to `/settings` also
+      // switches away from a previously viewed sub-pane.
+      if (typeof BroadcastChannel !== 'undefined') {
         const channel = new BroadcastChannel(paneChannel)
         channel.postMessage(url.pathname + url.search + url.hash)
         channel.close()

@@ -45,10 +45,13 @@ export interface PushToastOptions {
   durationMs?: number
 }
 
+const MAX_VISIBLE_TOASTS = 5
+
 function createDashboardToastStore() {
   return {
     toasts: state<Toast[]>([]),
     nextId: 1,
+    timers: new Map<number, ReturnType<typeof setTimeout>>(),
   }
 }
 
@@ -63,6 +66,8 @@ const dashboardGlobal = globalThis as typeof globalThis & {
 // across hot-module reloads.
 const toastStore = dashboardGlobal.__stacksDashboardToastStore
   ??= createDashboardToastStore()
+if (!toastStore.timers)
+  toastStore.timers = new Map()
 const toasts = toastStore.toasts
 
 // Errors get longer dwell because a user might need to read & screenshot.
@@ -72,6 +77,22 @@ const DEFAULT_DURATION_MS: Record<ToastType, number> = {
   info: 4000,
   warning: 6000,
   error: 8000,
+}
+
+function clearToastTimer(id: number): void {
+  const handle = toastStore.timers.get(id)
+  if (handle !== undefined) {
+    clearTimeout(handle)
+    toastStore.timers.delete(id)
+  }
+}
+
+function scheduleToastDismiss(id: number, durationMs: number): void {
+  clearToastTimer(id)
+  if (durationMs > 0 && typeof globalThis.setTimeout === 'function') {
+    const handle = globalThis.setTimeout(() => dismissToast(id), durationMs)
+    toastStore.timers.set(id, handle)
+  }
 }
 
 export function pushToast(type: ToastType, title: string, opts: PushToastOptions = {}): number {
@@ -85,20 +106,40 @@ export function pushToast(type: ToastType, title: string, opts: PushToastOptions
     durationMs,
     createdAt: Date.now(),
   }
-  toasts.update(arr => [...arr, toast])
+  toasts.update((arr) => {
+    const next = [...arr, toast]
+    if (next.length > MAX_VISIBLE_TOASTS) {
+      const evicted = next.slice(0, next.length - MAX_VISIBLE_TOASTS)
+      for (const old of evicted)
+        clearToastTimer(old.id)
+      return next.slice(-MAX_VISIBLE_TOASTS)
+    }
+    return next
+  })
 
-  if (durationMs > 0 && typeof globalThis.setTimeout === 'function') {
-    globalThis.setTimeout(() => dismissToast(id), durationMs)
-  }
+  scheduleToastDismiss(id, durationMs)
 
   return id
 }
 
+export function pauseToast(id: number): void {
+  clearToastTimer(id)
+}
+
+export function resumeToast(id: number): void {
+  const existing = toasts().find(t => t.id === id)
+  if (existing && existing.durationMs > 0)
+    scheduleToastDismiss(id, existing.durationMs)
+}
+
 export function dismissToast(id: number): void {
+  clearToastTimer(id)
   toasts.update(arr => arr.filter(t => t.id !== id))
 }
 
 export function clearAllToasts(): void {
+  for (const id of [...toastStore.timers.keys()])
+    clearToastTimer(id)
   toasts.set([])
 }
 
@@ -106,6 +147,8 @@ export function useToasts() {
   return {
     toasts,
     pushToast,
+    pauseToast,
+    resumeToast,
     dismissToast,
     clearAllToasts,
   }

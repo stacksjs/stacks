@@ -216,7 +216,12 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
   })
 }
 
-const editors = new Map<ProjectConfigSection, ReturnType<typeof createProjectConfigEditor>>()
+const projectConfigGlobal = globalThis as typeof globalThis & {
+  __stacksProjectConfigEditors?: Map<ProjectConfigSection, ReturnType<typeof createProjectConfigEditor>>
+}
+
+const editors = projectConfigGlobal.__stacksProjectConfigEditors
+  ??= new Map<ProjectConfigSection, ReturnType<typeof createProjectConfigEditor>>()
 
 export function projectConfigEditor(section: ProjectConfigSection): ReturnType<typeof createProjectConfigEditor> {
   let editor = editors.get(section)

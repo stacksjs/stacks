@@ -38,14 +38,19 @@ export interface ThemeSnapshot {
   prefersDark: () => boolean
 }
 
-const prefersDarkSignal = state(false)
-let installed = false
+const themeGlobal = globalThis as typeof globalThis & {
+  __stacksPrefersDarkSignal?: ReturnType<typeof state<boolean>>
+  __stacksThemeListenerInstalled?: boolean
+}
+
+const prefersDarkSignal = themeGlobal.__stacksPrefersDarkSignal ??= state(false)
 
 function install(): void {
-  if (installed) return
-  installed = true
+  if (themeGlobal.__stacksThemeListenerInstalled)
+    return
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')
     return
+  themeGlobal.__stacksThemeListenerInstalled = true
   const mql = window.matchMedia('(prefers-color-scheme: dark)')
   prefersDarkSignal.set(mql.matches)
   mql.addEventListener('change', e => prefersDarkSignal.set(e.matches))

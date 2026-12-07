@@ -343,6 +343,10 @@ export type AppearanceSnapshot = typeof appearanceStore
 function installAppearanceListeners(): void {
   if (typeof window === 'undefined')
     return
+  const g = globalThis as typeof globalThis & { __stacksAppearanceListenersInstalled?: boolean }
+  if (g.__stacksAppearanceListenersInstalled)
+    return
+  g.__stacksAppearanceListenersInstalled = true
   window.addEventListener('storage', (event) => {
     if (event.key !== APPEARANCE_STORAGE_KEY && event.key !== null)
       return

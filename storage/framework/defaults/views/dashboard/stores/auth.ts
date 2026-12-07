@@ -119,6 +119,16 @@ export const authStore = defineStore('auth', () => {
     await load()
   }
 
+  if (typeof globalThis.addEventListener === 'function') {
+    const authGlobal = globalThis as typeof globalThis & { __stacksAuthStoreListenerInstalled?: boolean }
+    if (!authGlobal.__stacksAuthStoreListenerInstalled) {
+      authGlobal.__stacksAuthStoreListenerInstalled = true
+      globalThis.addEventListener('stacks:auth-changed', () => {
+        void refresh()
+      })
+    }
+  }
+
   return {
     userId,
     userName,

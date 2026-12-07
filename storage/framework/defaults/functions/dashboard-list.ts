@@ -1,5 +1,5 @@
 import type { Signal } from '@stacksjs/stx'
-import { effect, state } from '@stacksjs/stx'
+import { effect, onDestroy, state } from '@stacksjs/stx'
 
 /**
  * Shared pieces of the dashboard's list screens.
@@ -241,10 +241,9 @@ export function useRecordsDashboard<T>(options: RecordsDashboardOptions<T>): Rec
       }
       const next = [...records(), record]
       records.set(next)
-      // Land on the page the new row is actually on, not the last page of the
-      // filtered view: a create while a search is active would otherwise jump
-      // somewhere the row is not.
-      page.set(Math.max(1, Math.ceil(next.length / perPage())))
+      // Land on the last visible page of the current filtered set so a create
+      // while a search is active never jumps to an empty out-of-range page.
+      page.set(pageCount())
     },
 
     remove(record: T): void {
@@ -267,8 +266,10 @@ export interface ServerListOptions<T> {
   /**
    * Ask for one page. `params` carries `sort`, `direction`, the search, the filters,
    * `page` and `per_page`, as the commerce list endpoints read them.
+   * An optional `AbortSignal` is passed as the second argument so callers can
+   * cancel superseded or unmounted requests.
    */
-  fetch: (params: URLSearchParams) => Promise<ServerListPage<T>>
+  fetch: (params: URLSearchParams, signal?: AbortSignal) => Promise<ServerListPage<T>>
   /**
    * The order before any column header is clicked. An accessor when the page
    * has a sort select: changing it hands the order back from a header sort
@@ -289,6 +290,8 @@ export interface ServerListOptions<T> {
    * lists read it; the content lists read `search`.
    */
   searchParam?: string
+  /** When true, syncs search and page state to the browser URL query string. */
+  querySync?: boolean
   /** Called with whatever a load threw, after `loadError` is set. */
   onError?: (error: unknown) => void
   /** Called with each answer that lands, for anything else it carries (a summary, choices). */
@@ -331,18 +334,44 @@ function eventValue<V>(value: V | CustomEvent<V>): V {
  * toasts, and what its endpoint returns beyond the page (`onLoad`).
  */
 export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
+  const initialQuery = options.querySync && typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search)
+    : null
+  const searchKey = options.searchParam ?? 'q'
+  const initialSearch = initialQuery?.get(searchKey)?.trim() ?? ''
+  const initialPage = Math.max(1, Number(initialQuery?.get('page')) || 1)
+
   const records = state<T[]>([])
   const total = state(0)
-  const page = state(1)
+  const page = state(initialPage)
   const perPage = state(options.perPage ?? 25)
-  const search = state('')
+  const search = state(initialSearch)
   const loading = state(true)
   const loadError = state('')
-  const appliedSearch = state('')
+  const appliedSearch = state(initialSearch)
   const headerSort = state<{ sort: string, direction: string } | null>(null)
   let request = 0
   let timer: ReturnType<typeof setTimeout> | null = null
+  let activeController: AbortController | null = null
+  let disposed = false
   const defaultOrder = () => typeof options.defaultSort === 'function' ? options.defaultSort() : options.defaultSort
+
+  function syncUrl(): void {
+    if (!options.querySync || typeof window === 'undefined')
+      return
+    const url = new URL(window.location.href)
+    if (appliedSearch())
+      url.searchParams.set(searchKey, appliedSearch())
+    else
+      url.searchParams.delete(searchKey)
+    if (page() > 1)
+      url.searchParams.set('page', String(page()))
+    else
+      url.searchParams.delete('page')
+    const next = `${url.pathname}${url.search}${url.hash}`
+    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`)
+      window.history.replaceState(window.history.state, '', next)
+  }
 
   const params = (): URLSearchParams => {
     const query = new URLSearchParams()
@@ -352,7 +381,7 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
       query.set('direction', order.direction)
     }
     if (appliedSearch())
-      query.set(options.searchParam ?? 'q', appliedSearch())
+      query.set(searchKey, appliedSearch())
     for (const [name, value] of Object.entries(options.filters?.() ?? {})) {
       if (value !== '' && value !== 'all')
         query.set(name, value)
@@ -361,15 +390,21 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
   }
 
   const load = async (): Promise<void> => {
+    if (disposed)
+      return
     const current = ++request
+    activeController?.abort()
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    activeController = controller
     loading.set(true)
     loadError.set('')
+    syncUrl()
     try {
       const query = params()
       query.set('page', String(page()))
       query.set('per_page', String(perPage()))
-      const result = await options.fetch(query)
-      if (current !== request)
+      const result = await options.fetch(query, controller?.signal)
+      if (disposed || current !== request)
         return
       records.set(Array.isArray(result.records) ? result.records : [])
       total.set(Number(result.total) || 0)
@@ -377,13 +412,13 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
       options.onLoad?.(result)
     }
     catch (error) {
-      if (current !== request)
+      if (disposed || current !== request || (error instanceof Error && error.name === 'AbortError'))
         return
       loadError.set(error instanceof Error ? error.message : String(error))
       options.onError?.(error)
     }
     finally {
-      if (current === request)
+      if (!disposed && current === request)
         loading.set(false)
     }
   }
@@ -422,11 +457,26 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
     if (timer)
       clearTimeout(timer)
     timer = setTimeout(() => {
+      timer = null
+      if (disposed)
+        return
       appliedSearch.set(term)
       page.set(1)
       void load()
     }, options.searchDelay ?? 250)
   })
+
+  if (typeof onDestroy === 'function') {
+    onDestroy(() => {
+      disposed = true
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+      activeController?.abort()
+      activeController = null
+    })
+  }
 
   return {
     records,

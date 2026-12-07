@@ -197,7 +197,13 @@ export const ciStore = defineStore('ci', () => {
 
   // ─── Drilldown actions ──────────────────────────────────────────
 
+  let drilldownRequest = 0
+  let drilldownAbort: AbortController | null = null
+
   async function openDrilldown(repo: { owner: string, name: string, fullName: string }): Promise<void> {
+    const req = ++drilldownRequest
+    drilldownAbort?.abort()
+    drilldownAbort = typeof AbortController !== 'undefined' ? new AbortController() : null
     drilldown.set({ owner: repo.owner, name: repo.name, fullName: repo.fullName })
     drilldownRuns.set([])
     drilldownJobsByRunId.set({})
@@ -207,20 +213,29 @@ export const ciStore = defineStore('ci', () => {
     try {
       const data = await dashboardApi<{ runs?: WorkflowRun[], error?: string, disabled?: boolean }>(
         `/api/dashboard/ci/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/runs?limit=20`,
+        { signal: drilldownAbort?.signal },
       )
+      if (req !== drilldownRequest)
+        return
       if (data.error)
         throw new Error(data.error)
       drilldownRuns.set(data.runs ?? [])
     }
     catch (e) {
+      if (req !== drilldownRequest || (e instanceof Error && e.name === 'AbortError'))
+        return
       drilldownError.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      loadingDrilldown.set(false)
+      if (req === drilldownRequest)
+        loadingDrilldown.set(false)
     }
   }
 
   function closeDrilldown(): void {
+    drilldownRequest++
+    drilldownAbort?.abort()
+    drilldownAbort = null
     drilldown.set(null)
     drilldownRuns.set([])
     drilldownJobsByRunId.set({})
@@ -279,17 +294,23 @@ export const ciStore = defineStore('ci', () => {
 
     const target = drilldown()
     if (!target) return
+    const req = drilldownRequest
 
     loadingJobsForRunId.set(runId)
     try {
       const data = await dashboardApi<{ jobs?: WorkflowJob[], error?: string }>(
         `/api/dashboard/ci/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}/runs/${runId}/jobs`,
+        { signal: drilldownAbort?.signal },
       )
+      if (req !== drilldownRequest)
+        return
       if (data.error)
         throw new Error(data.error)
       drilldownJobsByRunId.set({ ...drilldownJobsByRunId(), [runId]: data.jobs ?? [] })
     }
     catch (e) {
+      if (req !== drilldownRequest || (e instanceof Error && e.name === 'AbortError'))
+        return
       // Set empty list on error so the row shows "no jobs" rather
       // than spinning forever. The outer drawer error surface picks
       // up the failure message instead.
@@ -297,7 +318,7 @@ export const ciStore = defineStore('ci', () => {
       drilldownError.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      if (loadingJobsForRunId() === runId)
+      if (req === drilldownRequest && loadingJobsForRunId() === runId)
         loadingJobsForRunId.set(null)
     }
   }
