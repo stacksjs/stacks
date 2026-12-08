@@ -102,7 +102,13 @@ describe('defaults/functions/auth.ts stays off the `.data.` envelope', () => {
 
     expect(source).not.toMatch(/\.data\.token/)
     expect(source).toMatch(/token\.value = data\.token/)
-    expect(source).toMatch(/const data = await response\.json\(\) as MeResponse\s*\n\s*user\.value = data/)
+
+    // `/me` answers with the user itself. A guard that drops a stale answer may
+    // sit between the read and the store, so check what is stored rather than
+    // which line stores it: the first write after the read is the whole body.
+    const afterRead = source.split('const data = await response.json() as MeResponse')[1]
+    expect(afterRead).toBeDefined()
+    expect(afterRead!.match(/user\.value = .*/)?.[0]).toBe('user.value = data')
   })
 
   it('does not require JavaScript token storage for cookie-backed identity or logout', () => {
