@@ -215,7 +215,21 @@ export class IMessageDriver implements InboxDriver {
   async avatar(ref: string): Promise<Response> {
     if (ref.startsWith('group:')) {
       const file = this.open(db => db.attachmentFile(ref.slice('group:'.length)))
-      return imageResponse(file && existsSync(file) ? new Uint8Array(readFileSync(file)) : null)
+      if (!file)
+        return imageResponse(null)
+      try {
+        const root = realpathSync(dirname(this.databasePath))
+        const resolved = realpathSync(file)
+        if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
+          return imageResponse(null)
+        const stat = statSync(resolved)
+        if (!stat.isFile() || stat.size > 10 * 1024 * 1024)
+          return imageResponse(null)
+        return imageResponse(new Uint8Array(readFileSync(resolved)))
+      }
+      catch {
+        return imageResponse(null)
+      }
     }
     return imageResponse(this.names().photo(ref))
   }

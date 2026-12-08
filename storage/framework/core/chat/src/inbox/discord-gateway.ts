@@ -66,7 +66,7 @@ export class DiscordGateway {
   private failures = 0
   private readonly Socket: new (url: string) => WebSocket
   private readonly url: string
-  private readyResolvers: Array<(data: any) => void> = []
+  private readyWaiters: Array<{ resolve: (data: any) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> }> = []
   /** The most recent READY payload, kept for the driver's listings. */
   ready: any = null
 
@@ -75,24 +75,33 @@ export class DiscordGateway {
     this.url = options.url ?? 'wss://gateway.discord.gg/?encoding=json&v=9'
   }
 
+  private rejectReadyWaiters(error: Error): void {
+    for (const waiter of this.readyWaiters.splice(0)) {
+      clearTimeout(waiter.timer)
+      waiter.reject(error)
+    }
+  }
+
   /** Resolves with READY, connecting first if needed. */
   whenReady(timeoutMs = 20_000): Promise<any> {
     if (this.ready)
       return Promise.resolve(this.ready)
+    if (this.stopped)
+      return Promise.reject(new Error('Discord gateway is stopped.'))
     if (!this.socket && !this.stopped)
       this.connect()
     return new Promise((resolve, reject) => {
-      const onReady = (data: any): void => {
-        clearTimeout(timer)
-        resolve(data)
+      const waiter: { resolve: (data: any) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> } = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          const idx = this.readyWaiters.indexOf(waiter)
+          if (idx !== -1)
+            this.readyWaiters.splice(idx, 1)
+          reject(new Error('Discord did not answer in time.'))
+        }, timeoutMs),
       }
-      const timer = setTimeout(() => {
-        const idx = this.readyResolvers.indexOf(onReady)
-        if (idx !== -1)
-          this.readyResolvers.splice(idx, 1)
-        reject(new Error('Discord did not answer in time.'))
-      }, timeoutMs)
-      this.readyResolvers.push(onReady)
+      this.readyWaiters.push(waiter)
     })
   }
 
@@ -103,6 +112,7 @@ export class DiscordGateway {
     const socket = new this.Socket(url)
     this.socket = socket
     socket.onmessage = event => this.onMessage(socket, String(event.data))
+    socket.onerror = () => {}
     socket.onclose = (event: { code?: number, reason?: string }) => this.onClose(socket, event?.code ?? 0, event?.reason ?? '')
   }
 
@@ -113,6 +123,7 @@ export class DiscordGateway {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
     }
+    this.rejectReadyWaiters(new Error('Discord gateway stopped before READY.'))
     this.socket?.close()
     this.socket = null
   }
@@ -170,8 +181,10 @@ export class DiscordGateway {
           this.sessionId = packet.d?.session_id ?? null
           this.resumeUrl = isTrustedDiscordGatewayUrl(packet.d?.resume_gateway_url) ? packet.d.resume_gateway_url : null
           this.ready = packet.d
-          for (const resolve of this.readyResolvers.splice(0))
-            resolve(packet.d)
+          for (const waiter of this.readyWaiters.splice(0)) {
+            clearTimeout(waiter.timer)
+            waiter.resolve(packet.d)
+          }
         }
         if (packet.t)
           this.options.onDispatch(packet.t, packet.d)
@@ -196,7 +209,8 @@ export class DiscordGateway {
   private startHeartbeat(interval: number): void {
     this.clearHeartbeat()
     this.acknowledged = true
-    // The first beat is jittered, as the protocol asks.
+    // The first beat is jittered, and the repeating interval starts ONLY after
+    // that first beat fires so a late jitter never collides with the next tick.
     const beat = (): void => {
       if (!this.acknowledged) {
         // No answer to the last beat: the connection is dead even if it looks open.
@@ -208,9 +222,13 @@ export class DiscordGateway {
     }
     this.jitterTimer = setTimeout(() => {
       this.jitterTimer = null
+      if (this.stopped || !this.socket)
+        return
       beat()
+      this.heartbeat = setInterval(beat, interval)
+      this.heartbeat.unref?.()
     }, interval * Math.random())
-    this.heartbeat = setInterval(beat, interval)
+    this.jitterTimer.unref?.()
   }
 
   private clearHeartbeat(): void {
@@ -231,7 +249,9 @@ export class DiscordGateway {
       return
     if (FATAL_CLOSE.has(code)) {
       this.stopped = true
-      this.options.onAuthFailed?.(reason || `closed with ${code}`)
+      const detail = reason || `closed with ${code}`
+      this.rejectReadyWaiters(new Error(`Discord gateway closed fatally: ${detail}`))
+      this.options.onAuthFailed?.(detail)
       return
     }
     if (code === 4007 || code === 4009) {

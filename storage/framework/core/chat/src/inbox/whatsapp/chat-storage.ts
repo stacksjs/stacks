@@ -126,22 +126,32 @@ export class WhatsAppDb {
     this.db.close()
   }
 
+  private readonly columnCache = new Map<string, Set<string>>()
+  private _hasMetadata?: boolean
+  private _hasReceipts?: boolean
+
   private columns(table: string): Set<string> {
+    const cached = this.columnCache.get(table)
+    if (cached)
+      return cached
+    let cols: Set<string>
     try {
-      return new Set((this.db.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(c => c.name))
+      cols = new Set((this.db.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(c => c.name))
     }
     catch {
-      return new Set()
+      cols = new Set()
     }
+    this.columnCache.set(table, cols)
+    return cols
   }
 
   /** Reactions and quoted replies live in columns older stores lack; read them when present. */
   private get hasMetadata(): boolean {
-    return this.columns('ZWAMEDIAITEM').has('ZMETADATA')
+    return this._hasMetadata ??= this.columns('ZWAMEDIAITEM').has('ZMETADATA')
   }
 
   private get hasReceipts(): boolean {
-    return this.columns('ZWAMESSAGE').has('ZMESSAGEINFO') && this.columns('ZWAMESSAGEINFO').has('ZRECEIPTINFO')
+    return this._hasReceipts ??= this.columns('ZWAMESSAGE').has('ZMESSAGEINFO') && this.columns('ZWAMESSAGEINFO').has('ZRECEIPTINFO')
   }
 
   /** Every chat a person would call a conversation (direct, group, community), or just the one with `jid`. */
@@ -213,7 +223,11 @@ export class WhatsAppDb {
    */
   messages(sessionPk: number, options: { afterPk?: number, limit?: number, newestFirst?: boolean } = {}): MessageRow[] {
     const order = options.newestFirst ? 'DESC' : 'ASC'
-    const limit = options.limit ? `LIMIT ${Math.max(1, Math.floor(options.limit))}` : ''
+    const hasLimit = typeof options.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0
+    const afterPk = typeof options.afterPk === 'number' && Number.isFinite(options.afterPk) ? Math.floor(options.afterPk) : 0
+    const queryParams: number[] = [sessionPk, afterPk]
+    if (hasLimit)
+      queryParams.push(Math.max(1, Math.floor(options.limit!)))
     const rows = this.db.query(`
       SELECT m.Z_PK AS pk, m.ZSTANZAID AS stanzaId, m.ZMESSAGETYPE AS type, m.ZTEXT AS text,
         m.ZISFROMME AS isFromMe, m.ZMESSAGEDATE AS date,
@@ -228,8 +242,8 @@ export class WhatsAppDb {
       ${this.hasReceipts ? 'LEFT JOIN ZWAMESSAGEINFO info ON info.Z_PK = m.ZMESSAGEINFO' : ''}
       WHERE m.ZCHATSESSION = ? AND m.Z_PK > ?
       ORDER BY m.Z_PK ${order}
-      ${limit}
-    `).all(sessionPk, options.afterPk ?? 0) as Array<{
+      ${hasLimit ? 'LIMIT ?' : ''}
+    `).all(...queryParams) as Array<{
       pk: number
       stanzaId: string | null
       type: number

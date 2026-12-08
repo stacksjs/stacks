@@ -4,6 +4,7 @@
  * Full-featured SMS driver using Vonage's REST API (formerly Nexmo).
  */
 
+import type { KeyObject } from 'node:crypto'
 import { createPrivateKey, createSign } from 'node:crypto'
 import type {
   SmsDriver,
@@ -27,6 +28,8 @@ const VONAGE_FETCH_TIMEOUT_MS = 15_000
 export class VonageDriver implements SmsDriver, SmsVerificationDriver {
   private config: VonageConfig
   private useMessagesApi: boolean
+  private cachedPrivateKey?: { raw: string, key: KeyObject }
+  private cachedJwt?: { token: string, expiresAtSec: number, appId: string, keyRaw: string }
 
   constructor(config: VonageConfig, useMessagesApi = false) {
     this.config = config
@@ -436,13 +439,13 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         signal: AbortSignal.timeout(VONAGE_FETCH_TIMEOUT_MS),
       })
 
-      const data = await response.json() as VonageVerifyResponse
+      const data = await response.json().catch(() => null) as VonageVerifyResponse | null
 
-      if (!response.ok) {
+      if (!response.ok || !data) {
         return {
           success: false,
           status: 'denied',
-          error: data.title || data.detail || `HTTP ${response.status}`,
+          error: data?.title || data?.detail || `HTTP ${response.status}`,
         }
       }
 
@@ -497,13 +500,13 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
         },
       )
 
-      const data = await response.json() as VonageVerifyCheckResponse
+      const data = await response.json().catch(() => null) as VonageVerifyCheckResponse | null
 
-      if (!response.ok) {
+      if (!response.ok || !data) {
         return {
           success: false,
           status: 'denied',
-          error: data.title || data.detail || `HTTP ${response.status}`,
+          error: data?.title || data?.detail || `HTTP ${response.status}`,
         }
       }
 
@@ -561,26 +564,48 @@ export class VonageDriver implements SmsDriver, SmsVerificationDriver {
       throw new Error('Application ID and private key required for JWT auth')
     }
 
+    const now = Math.floor(Date.now() / 1000)
+    // Reuse cached JWT until 60s before expiry (avoids per-request RSA-2048 signing)
+    if (
+      this.cachedJwt
+      && this.cachedJwt.appId === this.config.applicationId
+      && this.cachedJwt.keyRaw === this.config.privateKey
+      && this.cachedJwt.expiresAtSec - now > 60
+    ) {
+      return this.cachedJwt.token
+    }
+
     const header = {
       typ: 'JWT',
       alg: 'RS256',
     }
 
-    const now = Math.floor(Date.now() / 1000)
+    const exp = now + 900 // 15 minutes
     const payload = {
       application_id: this.config.applicationId,
       iat: now,
-      exp: now + 900, // 15 minutes
+      exp,
       jti: crypto.randomUUID(),
     }
 
     const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url')
     const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url')
     const signingInput = `${encodedHeader}.${encodedPayload}`
-    const key = createPrivateKey(this.config.privateKey.replace(/\\n/g, '\n'))
-    const signature = createSign('RSA-SHA256').update(signingInput).end().sign(key).toString('base64url')
-
-    return `${signingInput}.${signature}`
+    if (!this.cachedPrivateKey || this.cachedPrivateKey.raw !== this.config.privateKey) {
+      this.cachedPrivateKey = {
+        raw: this.config.privateKey,
+        key: createPrivateKey(this.config.privateKey.replace(/\\n/g, '\n')),
+      }
+    }
+    const signature = createSign('RSA-SHA256').update(signingInput).end().sign(this.cachedPrivateKey.key).toString('base64url')
+    const token = `${signingInput}.${signature}`
+    this.cachedJwt = {
+      token,
+      expiresAtSec: exp,
+      appId: this.config.applicationId,
+      keyRaw: this.config.privateKey,
+    }
+    return token
   }
 }
 

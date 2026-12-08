@@ -468,13 +468,13 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
         },
       )
 
-      const data = await response.json() as TwilioVerificationResponse
+      const data = await response.json().catch(() => null) as TwilioVerificationResponse | null
 
-      if (!response.ok) {
+      if (!response.ok || !data) {
         return {
           success: false,
           status: 'denied',
-          error: data.message || `HTTP ${response.status}`,
+          error: data?.message || `HTTP ${response.status}`,
         }
       }
 
@@ -522,13 +522,13 @@ export class TwilioDriver implements SmsDriver, SmsVerificationDriver {
         },
       )
 
-      const data = await response.json() as TwilioVerificationCheckResponse
+      const data = await response.json().catch(() => null) as TwilioVerificationCheckResponse | null
 
-      if (!response.ok) {
+      if (!response.ok || !data) {
         return {
           success: false,
           status: 'denied',
-          error: data.message || `HTTP ${response.status}`,
+          error: data?.message || `HTTP ${response.status}`,
         }
       }
 

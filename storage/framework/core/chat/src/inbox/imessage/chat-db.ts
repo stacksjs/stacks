@@ -348,13 +348,20 @@ export class MessagesDb {
     // Copying walks ROWID upwards so a page boundary can never skip a row;
     // showing a transcript wants the newest messages by date.
     const order = options.newestFirst ? 'm.date DESC, m.ROWID DESC' : options.byRowId ? 'm.ROWID ASC' : 'm.date ASC, m.ROWID ASC'
-    const before = options.beforeMs ? `AND m.date < ${unixMsToAppleDate(options.beforeMs)}` : ''
+    const hasBefore = typeof options.beforeMs === 'number' && Number.isFinite(options.beforeMs)
+    const before = hasBefore ? 'AND m.date < ?' : ''
+    const afterRowId = typeof options.afterRowId === 'number' && Number.isFinite(options.afterRowId) ? Math.floor(options.afterRowId) : 0
+    const limit = typeof options.limit === 'number' && Number.isFinite(options.limit) ? Math.max(0, Math.floor(options.limit)) : 1_000_000
     // Recently Deleted moves a message from chat_message_join to
     // chat_recoverable_message_join; reading both is how a deleted
     // conversation can still be copied before Messages purges it.
     const joins = options.includeDeleted && this.hasRecoverable
       ? '(SELECT chat_id, message_id FROM chat_message_join UNION SELECT chat_id, message_id FROM chat_recoverable_message_join)'
       : 'chat_message_join'
+    const queryParams: Array<string | number> = [...chatGuids, afterRowId]
+    if (hasBefore)
+      queryParams.push(unixMsToAppleDate(options.beforeMs!))
+    queryParams.push(limit)
     const rows = this.db.query(`
       SELECT
         m.ROWID AS rowid, m.guid, m.text, m.attributedBody, m.is_from_me, m.date, m.service,
@@ -372,7 +379,7 @@ export class MessagesDb {
       WHERE c.guid IN (${placeholders}) AND m.ROWID > ? ${before}
       ORDER BY ${order}
       LIMIT ?
-    `).all(...chatGuids, options.afterRowId ?? 0, options.limit ?? 1_000_000) as RawMessage[]
+    `).all(...queryParams) as RawMessage[]
 
     const attachments = this.attachmentsFor(rows.filter(r => r.cache_has_attachments === 1).map(r => r.rowid))
 

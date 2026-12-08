@@ -98,6 +98,23 @@ const nameOf = (user: DiscordUser): string => user.global_name || user.username
  * like a server channel it is archived in the inbox alone. A bot archives a
  * thread in Discord.
  */
+class BoundedMap<K, V> extends Map<K, V> {
+  constructor(private readonly maxSize: number) {
+    super()
+  }
+
+  override set(key: K, value: V): this {
+    this.delete(key)
+    super.set(key, value)
+    while (this.size > this.maxSize) {
+      const oldest = this.keys().next().value
+      if (oldest === undefined) break
+      this.delete(oldest)
+    }
+    return this
+  }
+}
+
 export class DiscordInboxDriver implements InboxDriver {
   readonly provider = 'discord' as const
   readonly label = 'Discord'
@@ -111,11 +128,11 @@ export class DiscordInboxDriver implements InboxDriver {
   private readonly gatewayUrl: string | undefined
   private session: DiscordGateway | null = null
   private listeners = new Set<(event: InboxEvent) => void>()
-  private guilds = new Map<string, string>()
-  private icons = new Map<string, string | null>()
-  private channels = new Map<string, DiscordChannel>()
-  private users = new Map<string, DiscordUser>()
-  private readStates = new Map<string, ReadState>()
+  private guilds = new BoundedMap<string, string>(10_000)
+  private icons = new BoundedMap<string, string | null>(10_000)
+  private channels = new BoundedMap<string, DiscordChannel>(10_000)
+  private users = new BoundedMap<string, DiscordUser>(10_000)
+  private readStates = new BoundedMap<string, ReadState>(10_000)
   private muted = new Set<string>()
   /** Channels the inbox lists, so a server's other traffic is not reported. */
   private listed = new Set<string>()
@@ -124,7 +141,8 @@ export class DiscordInboxDriver implements InboxDriver {
    * after every event would otherwise fetch every recent DM's latest message
    * each time: needless load on Discord's API and on its rate limits.
    */
-  private previews = new Map<string, { id: string, text: string | null, fromMe: boolean, at: number }>()
+  private previews = new BoundedMap<string, { id: string, text: string | null, fromMe: boolean, at: number }>(10_000)
+  private nonceSeq = 0
 
   constructor(config: DiscordInboxConfig) {
     this.token = config.token
@@ -548,8 +566,9 @@ export class DiscordInboxDriver implements InboxDriver {
     const files = message.files ?? []
     if (!text && files.length === 0)
       throw new Error('Nothing to send.')
-    // A nonce as the client makes one, so a retried request is not posted twice.
-    const nonce = String((BigInt(Date.now()) - 1_420_070_400_000n) << 22n)
+    // A unique snowflake-like nonce (42-bit ms timestamp + 22-bit sequence) so concurrent sends never collide.
+    const seq = this.nonceSeq++ & 0x3FFFFF
+    const nonce = String(((BigInt(Date.now()) - 1_420_070_400_000n) << 22n) | BigInt(seq))
     const payload: Record<string, unknown> = { content: text, nonce, tts: false }
     if (message.replyToId)
       payload.message_reference = { message_id: message.replyToId, channel_id: conversationId }

@@ -1,6 +1,6 @@
 import type { ArchiveOutcome, ArchiveSupport, InboxAttachment, InboxConversation, InboxDriver, InboxMessage, InboxPerson, InboxStatus, MessageQuery } from '../types'
 import type { MessageRow, SessionRow } from './chat-storage'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import process from 'node:process'
 import { allBytesOf, numberOf, stringOf, tryFields } from '../formats/protobuf'
@@ -115,12 +115,35 @@ export class WhatsAppDriver implements InboxDriver {
     this.settleMs = config.settleMs ?? 6000
   }
 
-  /** The file behind a profile picture path, among the suffixes WhatsApp writes. */
+  /** The file behind a profile picture path, among the suffixes WhatsApp writes, confined to the container root. */
   private pictureFile(path: string | undefined): string | null {
-    if (!path || path.includes('..'))
+    if (!path || path.includes('..') || path.startsWith('/') || path.includes('\0'))
       return null
-    const base = join(dirname(this.databasePath), path)
-    return [`${base}.jpg`, `${base}.thumb`, base].find(file => existsSync(file)) ?? null
+    let root: string
+    try {
+      root = realpathSync(dirname(this.databasePath))
+    }
+    catch {
+      return null
+    }
+    const base = join(root, path)
+    for (const candidate of [`${base}.jpg`, `${base}.thumb`, base]) {
+      if (!existsSync(candidate))
+        continue
+      try {
+        const resolved = realpathSync(candidate)
+        if (resolved !== root && !resolved.startsWith(`${root}${sep}`))
+          continue
+        const stat = statSync(resolved)
+        if (!stat.isFile() || stat.size > 10 * 1024 * 1024)
+          continue
+        return resolved
+      }
+      catch {
+        continue
+      }
+    }
+    return null
   }
 
   /** JIDs whose picture is on this Mac, so a person or chat can say it has one. */

@@ -184,12 +184,12 @@ describe('push concurrency & security: FCM generation invalidation, 401 eviction
     const r1 = await firstReq
     expect(r1.success).toBe(true)
 
-    // Next send MUST fetch a fresh token (tok-2), NOT reuse stale tok-1; receives 401 -> evicts tok-2
+    // Next send MUST fetch a fresh token (tok-2), NOT reuse stale tok-1; receives 401 -> evicts tok-2, fetches tok-3, and retries once cleanly
     const r2 = await fcm.send({ to: 'dev-2', notification: { title: '2', body: 'b' } })
-    expect(r2.success).toBe(false)
-    expect(tokenCalls).toBe(2)
+    expect(r2.success).toBe(true)
+    expect(tokenCalls).toBe(3)
 
-    // Next send after 401 MUST fetch a brand new token (tok-3) because tok-2 was evicted on 401
+    // Subsequent send reuses the newly cached tok-3 without another token exchange
     const r3 = await fcm.send({ to: 'dev-3', notification: { title: '3', body: 'c' } })
     expect(r3.success).toBe(true)
     expect(tokenCalls).toBe(3)

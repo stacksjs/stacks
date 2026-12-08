@@ -107,6 +107,40 @@ export interface SendWebPushOptions {
 }
 
 const P256 = 'prime256v1'
+const MAX_CACHED_VAPID_KEYS = 64
+const vapidKeyCache = new Map<string, ReturnType<typeof createPrivateKey>>()
+
+function resolveVapidSigningKey(vapid: VapidKeys): ReturnType<typeof createPrivateKey> {
+  const publicBytes = fromB64url(vapid.publicKey)
+  if (publicBytes.length !== 65 || publicBytes[0] !== 0x04)
+    throw new RangeError('VAPID publicKey must be a 65-byte uncompressed P-256 point (0x04 prefix)')
+
+  const cacheId = `${vapid.publicKey}:${createHmac('sha256', 'vapid-cache').update(vapid.privateKey).digest('hex')}`
+  const existing = vapidKeyCache.get(cacheId)
+  if (existing) {
+    vapidKeyCache.delete(cacheId)
+    vapidKeyCache.set(cacheId, existing)
+    return existing
+  }
+
+  const key = createPrivateKey({
+    key: {
+      kty: 'EC',
+      crv: 'P-256',
+      d: vapid.privateKey,
+      x: b64url(publicBytes.subarray(1, 33)),
+      y: b64url(publicBytes.subarray(33, 65)),
+    },
+    format: 'jwk',
+  })
+  vapidKeyCache.set(cacheId, key)
+  while (vapidKeyCache.size > MAX_CACHED_VAPID_KEYS) {
+    const oldest = vapidKeyCache.keys().next().value
+    if (oldest === undefined) break
+    vapidKeyCache.delete(oldest)
+  }
+  return key
+}
 
 function b64url(buffer: Buffer): string {
   return buffer.toString('base64url')
@@ -180,19 +214,7 @@ export function buildVapidHeaders(options: {
   })))
 
   const signingInput = `${header}.${body}`
-
-  const key = createPrivateKey({
-    key: {
-      kty: 'EC',
-      crv: 'P-256',
-      d: options.vapid.privateKey,
-      // The public half, split back into its coordinates. A JWK private key
-      // needs them, and deriving them here means callers store one string.
-      x: b64url(fromB64url(options.vapid.publicKey).subarray(1, 33)),
-      y: b64url(fromB64url(options.vapid.publicKey).subarray(33, 65)),
-    },
-    format: 'jwk',
-  })
+  const key = resolveVapidSigningKey(options.vapid)
 
   const signer = createSign('SHA256')
   signer.update(signingInput)
@@ -236,7 +258,13 @@ export function encryptPayload(
   salt: Buffer = randomBytes(16),
 ): Buffer {
   const clientPublic = fromB64url(subscription.keys.p256dh)
+  if (clientPublic.length !== 65 || clientPublic[0] !== 0x04)
+    throw new RangeError('Web Push subscription p256dh must be a 65-byte uncompressed P-256 public key')
   const auth = fromB64url(subscription.keys.auth)
+  if (auth.length !== 16)
+    throw new RangeError('Web Push subscription auth secret must be 16 bytes')
+  if (salt.length !== 16)
+    throw new RangeError('Web Push encryption salt must be 16 bytes')
 
   const ecdh = createECDH(P256)
   ecdh.generateKeys()

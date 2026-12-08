@@ -1,6 +1,6 @@
 import type { PushResult } from '@stacksjs/types'
 import { createHash, createPrivateKey, sign } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import http2, { constants } from 'node:http2'
 import process from 'node:process'
 import { appServices, present } from '../app-config'
@@ -390,14 +390,19 @@ function resolveProviderToken(
   teamId: string,
   keyId: string,
   privateKey: string,
-  forceRefresh = false,
+  expiredToken?: string,
 ): { identity: string, token: string } {
   const now = Math.floor(Date.now() / 1000)
   const keyDigest = createHash('sha256').update(privateKey).digest('hex')
   const identity = `${teamId}:${keyId}:${keyDigest}`
-  if (forceRefresh)
-    cached.delete(identity)
   let entry = cached.get(identity)
+  // Coalesce concurrent ExpiredProviderToken refreshes: only mint a new JWT if
+  // the cached entry is missing, expired, or still equals the exact token that
+  // failed. If another concurrent stream already refreshed it, reuse that token.
+  if (expiredToken !== undefined && entry?.token === expiredToken) {
+    cached.delete(identity)
+    entry = undefined
+  }
   if (!entry || now - entry.issuedAt >= 3000 || now < entry.issuedAt) {
     for (const [k, v] of cached) {
       if (now - v.issuedAt >= 3000 || now < v.issuedAt)
@@ -535,13 +540,11 @@ async function deliver(
 
   const sendOne = async (deviceToken: string): Promise<Delivery> => {
     // Resolve/refresh provider JWT per worker iteration so long batches never
-    // send an expired token, and invalidate + retry once on 403 ExpiredProviderToken.
-    const { identity, token } = resolveProviderToken(teamId, keyId, privateKey)
+    // send an expired token, and coalesce concurrent 403 ExpiredProviderToken refreshes.
+    const { token } = resolveProviderToken(teamId, keyId, privateKey)
     const outcome = await sendWithToken(deviceToken, token)
     if (outcome.status === 403 && outcome.reason === 'ExpiredProviderToken') {
-      if (cached.get(identity)?.token === token)
-        cached.delete(identity)
-      const refreshed = resolveProviderToken(teamId, keyId, privateKey, true)
+      const refreshed = resolveProviderToken(teamId, keyId, privateKey, token)
       return await sendWithToken(deviceToken, refreshed.token)
     }
     return outcome
@@ -561,12 +564,27 @@ async function deliver(
   return results
 }
 
+const MAX_CACHED_KEY_FILES = 64
+const keyFileCache = new Map<string, { mtimeMs: number, content: string | undefined }>()
+
 function readKeyFile(path: string | undefined): string | undefined {
   const resolved = present(path)
   if (!resolved || !existsSync(resolved))
     return undefined
   try {
-    return present(readFileSync(resolved, 'utf8'))
+    const stat = statSync(resolved)
+    const cachedEntry = keyFileCache.get(resolved)
+    if (cachedEntry && cachedEntry.mtimeMs === stat.mtimeMs)
+      return cachedEntry.content
+    const content = present(readFileSync(resolved, 'utf8'))
+    keyFileCache.delete(resolved)
+    keyFileCache.set(resolved, { mtimeMs: stat.mtimeMs, content })
+    while (keyFileCache.size > MAX_CACHED_KEY_FILES) {
+      const oldest = keyFileCache.keys().next().value
+      if (oldest === undefined) break
+      keyFileCache.delete(oldest)
+    }
+    return content
   }
   catch {
     return undefined

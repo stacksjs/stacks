@@ -271,22 +271,25 @@ function formatDiscordResponse(result: string | ChatInteractionReply | Response 
   }, { status: result.status ?? 200 })
 }
 
-function parseDiscordOptions(options: unknown): { args: Record<string, unknown>, text: string } {
-  if (!Array.isArray(options))
-    return { args: {}, text: '' }
-  const args: Record<string, unknown> = {}
+const MAX_DISCORD_OPTION_DEPTH = 8
+const DANGEROUS_OPTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function parseDiscordOptions(options: unknown, depth = 0): { args: Record<string, unknown>, text: string } {
+  if (!Array.isArray(options) || depth >= MAX_DISCORD_OPTION_DEPTH)
+    return { args: Object.create(null), text: '' }
+  const args: Record<string, unknown> = Object.create(null)
   const parts: string[] = []
   for (const opt of options) {
     if (!opt || typeof opt !== 'object')
       continue
     const entry = opt as { name?: string, value?: unknown, options?: unknown[] }
-    if (entry.name) {
+    if (typeof entry.name === 'string' && entry.name && !DANGEROUS_OPTION_KEYS.has(entry.name)) {
       if (entry.value !== undefined) {
         args[entry.name] = entry.value
         parts.push(`${entry.name}:${String(entry.value)}`)
       }
       else if (Array.isArray(entry.options)) {
-        const nested = parseDiscordOptions(entry.options)
+        const nested = parseDiscordOptions(entry.options, depth + 1)
         args[entry.name] = nested.args
         parts.push(entry.name)
         if (nested.text)
@@ -356,7 +359,9 @@ export function createChatCommandRouter(): ChatCommandRouter {
             return entry.handler(ctx)
         }
         else {
-          const match = ctx.actionId.match(entry.pattern)
+          entry.pattern.lastIndex = 0
+          const match = entry.pattern.exec(ctx.actionId)
+          entry.pattern.lastIndex = 0
           if (match)
             return entry.handler({ ...ctx, match })
         }
@@ -378,13 +383,16 @@ export function createChatCommandRouter(): ChatCommandRouter {
       const contentType = (request.headers.get('content-type') || '').toLowerCase()
 
       if (contentType.includes('application/json')) {
-        let json: Record<string, unknown>
+        let parsedJson: unknown
         try {
-          json = JSON.parse(rawBody) as Record<string, unknown>
+          parsedJson = JSON.parse(rawBody)
         }
         catch {
           return new Response('Invalid JSON body', { status: 400 })
         }
+        if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson))
+          return new Response('Invalid JSON body', { status: 400 })
+        const json = parsedJson as Record<string, unknown>
         if (json.type === 'url_verification' && typeof json.challenge === 'string')
           return Response.json({ challenge: json.challenge })
         return Response.json({ ok: true })
@@ -395,13 +403,16 @@ export function createChatCommandRouter(): ChatCommandRouter {
       // Slack interactive payload (buttons, select menus, modals, shortcuts)
       const payloadRaw = form.get('payload')
       if (payloadRaw) {
-        let payload: Record<string, any>
+        let parsedPayload: unknown
         try {
-          payload = JSON.parse(payloadRaw) as Record<string, any>
+          parsedPayload = JSON.parse(payloadRaw)
         }
         catch {
           return new Response('Invalid Slack interactive payload', { status: 400 })
         }
+        if (!parsedPayload || typeof parsedPayload !== 'object' || Array.isArray(parsedPayload))
+          return new Response('Invalid Slack interactive payload', { status: 400 })
+        const payload = parsedPayload as Record<string, any>
 
         const firstAction = Array.isArray(payload.actions) ? payload.actions[0] : undefined
         const actionId = String(
@@ -473,13 +484,16 @@ export function createChatCommandRouter(): ChatCommandRouter {
       if (!await verifyDiscordInteraction(rawBody, signature, timestamp, options.publicKey, options.toleranceSeconds ?? 300, options.now))
         return new Response('Invalid Discord signature', { status: 401 })
 
-      let interaction: Record<string, any>
+      let parsedInteraction: unknown
       try {
-        interaction = JSON.parse(rawBody) as Record<string, any>
+        parsedInteraction = JSON.parse(rawBody)
       }
       catch {
         return new Response('Invalid JSON body', { status: 400 })
       }
+      if (!parsedInteraction || typeof parsedInteraction !== 'object' || Array.isArray(parsedInteraction))
+        return new Response('Invalid JSON body', { status: 400 })
+      const interaction = parsedInteraction as Record<string, any>
 
       // PING (type 1) -> PONG ({ type: 1 })
       if (interaction.type === 1)

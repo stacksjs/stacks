@@ -185,7 +185,14 @@ export async function send(message: ExpoPushMessage): Promise<PushResult> {
         continue
       }
 
-      const result = await response.json() as { data: ExpoPushTicket[] }
+      const result = await response.json().catch(() => null) as { data?: ExpoPushTicket[], errors?: Array<{ message?: string }> } | null
+      if (!result || !Array.isArray(result.data)) {
+        const failure = result?.errors?.[0]?.message || 'Expo returned malformed push ticket payload'
+        log.error(`Expo push malformed response: ${failure}`)
+        firstFailure ??= failure
+        sent.push(...chunk.map((): ExpoPushTicket => ({ status: 'error', message: failure })))
+        continue
+      }
       sent.push(...result.data)
     }
 
@@ -241,11 +248,14 @@ export async function getReceipts(ticketIds: string[]): Promise<Record<string, E
     })
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`Failed to get receipts: ${response.status}`)
     }
 
-    const result = await response.json() as { data: Record<string, ExpoPushReceipt> }
-    Object.assign(receipts, result.data)
+    const result = await response.json() as { data?: Record<string, ExpoPushReceipt> }
+    if (result?.data && typeof result.data === 'object') {
+      Object.assign(receipts, result.data)
+    }
   }
 
   return receipts

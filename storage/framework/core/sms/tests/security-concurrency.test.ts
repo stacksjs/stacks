@@ -51,8 +51,11 @@ describe('sms security: bounded 256 KiB inbound bodies & strict Vonage JWT claim
     const noHashJwt = makeJwt({ alg: 'HS256' }, { exp: expFuture }, secret)
     expect(verifyVonageJwtWebhook(rawBody, `Bearer ${noHashJwt}`, secret, now)).toBe(false)
 
-    // Empty body with valid exp succeeds without payload_hash
-    expect(verifyVonageJwtWebhook('', `Bearer ${noHashJwt}`, secret, now)).toBe(true)
+    // Empty body without payload_hash MUST also be rejected (prevents GET/empty-body JWT bypass)
+    expect(verifyVonageJwtWebhook('', `Bearer ${noHashJwt}`, secret, now)).toBe(false)
+    const emptyHash = createHash('sha256').update('').digest('hex')
+    const validEmptyJwt = makeJwt({ alg: 'HS256' }, { exp: expFuture, payload_hash: emptyHash }, secret)
+    expect(verifyVonageJwtWebhook('', `Bearer ${validEmptyJwt}`, secret, now)).toBe(true)
 
     // Both exp and matching payload_hash succeed
     const validJwt = makeJwt({ alg: 'HS256' }, { exp: expFuture, payload_hash: bodyHash }, secret)

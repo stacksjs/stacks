@@ -342,7 +342,7 @@ describe('Slack inbox driver', () => {
   })
 
   it('hears new messages over Socket Mode and acknowledges each envelope', async () => {
-    const { fetch } = slackApi({ ...base, 'apps.connections.open': () => ({ url: 'wss://wss.slack.test/link' }) })
+    const { fetch } = slackApi({ ...base, 'apps.connections.open': () => ({ url: 'wss://wss-primary.slack.com/link' }) })
     const sockets: FakeSocket[] = []
     class FakeSocket {
       sent: string[] = []
@@ -357,7 +357,7 @@ describe('Slack inbox driver', () => {
     const events: InboxEvent[] = []
     const stop = driver.watch(event => events.push(event))
     await Bun.sleep(10)
-    expect(sockets[0]!.url).toBe('wss://wss.slack.test/link')
+    expect(sockets[0]!.url).toBe('wss://wss-primary.slack.com/link')
 
     sockets[0]!.onmessage!({ data: JSON.stringify({ type: 'events_api', envelope_id: 'E1', payload: { event: { type: 'message', channel: 'D1', user: 'UANN', text: 'you there?', ts: '1700000500.000100' } } }) })
     sockets[0]!.onmessage!({ data: JSON.stringify({ type: 'events_api', envelope_id: 'E2', payload: { event: { type: 'reaction_added', item: { channel: 'D1', ts: '1700000500.000100' } } } }) })

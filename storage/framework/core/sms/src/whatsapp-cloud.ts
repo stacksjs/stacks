@@ -139,8 +139,10 @@ export class WhatsAppCloudClient {
     const response = await this.fetcher(this.endpoint('?fields=id,display_phone_number,verified_name'), {
       headers: { Authorization: `Bearer ${this.config.accessToken}` }, redirect: 'error', signal: AbortSignal.timeout(15000),
     })
-    if (!response.ok)
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       throw new Error(`WhatsApp identity HTTP ${response.status}`)
+    }
     const data = await response.json() as { id?: string, display_phone_number?: string, verified_name?: string }
     if (data.id !== this.config.phoneNumberId)
       throw new Error('WhatsApp identity did not match configured phone number ID')
@@ -165,8 +167,10 @@ export class WhatsAppCloudClient {
     catch {
       return { outcome: 'unknown', error: 'WhatsApp acknowledgement unavailable' }
     }
-    if (!response.ok)
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       return { outcome: response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected', error: `WhatsApp HTTP ${response.status}`, httpStatus: response.status }
+    }
     try {
       const data = await response.json() as { messages?: Array<{ id?: string }>, error?: { code?: number } }
       if (data.error)
@@ -210,8 +214,10 @@ export class WhatsAppCloudClient {
       return { outcome: 'unknown', error: 'WhatsApp acknowledgement unavailable' }
     }
 
-    if (!response.ok)
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       return { outcome: response.status >= 500 || response.status === 408 ? 'unknown' : 'rejected', error: `WhatsApp HTTP ${response.status}`, httpStatus: response.status }
+    }
 
     try {
       const data = await response.json() as { messages?: Array<{ id?: string }>, error?: { code?: number } }

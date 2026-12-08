@@ -45,20 +45,20 @@ function parseIpv4Octets(host: string): [number, number, number, number] | null 
   return [out[0]!, out[1]!, out[2]!, out[3]!]
 }
 
-function isDisallowedIpv4([a, b]: [number, number, number, number]): boolean {
-  if (a === 0 || a === 10 || a === 127)
-    return true
-  if (a === 100 && b >= 64 && b <= 127) // CGNAT 100.64.0.0/10
-    return true
-  if (a === 169 && b === 254) // Link-local / cloud metadata 169.254.0.0/16
-    return true
-  if (a === 172 && b >= 16 && b <= 31) // Private 172.16.0.0/12
-    return true
-  if (a === 192 && b === 168) // Private 192.168.0.0/16
-    return true
-  if (a >= 224) // Multicast 224.0.0.0/4 & Reserved 240.0.0.0/4
-    return true
-  return false
+function isDisallowedIpv4([a, b, c]: [number, number, number, number]): boolean {
+  return a === 0 // "this" network
+    || a === 10 // RFC 1918
+    || (a === 100 && b >= 64 && b <= 127) // CGNAT 100.64.0.0/10
+    || a === 127 // Loopback
+    || (a === 169 && b === 254) // Link-local / cloud metadata
+    || (a === 172 && b >= 16 && b <= 31) // RFC 1918
+    || (a === 192 && b === 0 && (c === 0 || c === 2)) // IETF protocol assignments & TEST-NET-1
+    || (a === 192 && b === 88 && c === 99) // 6to4 relay anycast
+    || (a === 192 && b === 168) // RFC 1918
+    || (a === 198 && (b === 18 || b === 19)) // Benchmarking
+    || (a === 198 && b === 51 && c === 100) // TEST-NET-2
+    || (a === 203 && b === 0 && c === 113) // TEST-NET-3
+    || a >= 224 // Multicast & reserved
 }
 
 function parseIpv6Groups(raw: string): number[] | null {
@@ -102,20 +102,14 @@ function parseIpv6Groups(raw: string): number[] | null {
   return [...left, ...Array.from<number>({ length: missing }).fill(0), ...right]
 }
 
+function embeddedIpv4FromGroups(hi: number, lo: number): [number, number, number, number] {
+  return [(hi >> 8) & 0xFF, hi & 0xFF, (lo >> 8) & 0xFF, lo & 0xFF]
+}
+
 function isDisallowedHostname(rawHost: string): boolean {
   const host = rawHost.trim().replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
   if (!host)
     return true
-  if (
-    host === 'localhost'
-    || host.endsWith('.localhost')
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === 'metadata.google.internal'
-    || host === 'metadata.goog'
-  ) {
-    return true
-  }
 
   const ipv4 = parseIpv4Octets(host)
   if (ipv4)
@@ -125,25 +119,50 @@ function isDisallowedHostname(rawHost: string): boolean {
     const groups = parseIpv6Groups(host)
     if (!groups)
       return true
-    if (groups.every(g => g === 0)) // ::
-      return true
-    if (groups.slice(0, 7).every(g => g === 0) && groups[7] === 1) // ::1
-      return true
+    if (groups.slice(0, 6).every(g => g === 0))
+      return true // ::/96 — ::, ::1, and deprecated IPv4-compatible addresses (e.g. ::127.0.0.1)
+    if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF)
+      return isDisallowedIpv4(embeddedIpv4FromGroups(groups[6]!, groups[7]!)) // IPv4-mapped ::ffff:0:0/96
+    if (groups.slice(0, 4).every(g => g === 0) && groups[4] === 0xFFFF && groups[5] === 0)
+      return true // IPv4-translated ::ffff:0:0:0/96 (SIIT, RFC 2765)
+    if (groups[0] === 0x0064 && groups[1] === 0xFF9B && groups[2] === 0x0001)
+      return true // Local-use NAT64 64:ff9b:1::/48 (RFC 8215)
+    if (groups[0] === 0x0064 && groups[1] === 0xFF9B && groups.slice(2, 6).every(g => g === 0))
+      return isDisallowedIpv4(embeddedIpv4FromGroups(groups[6]!, groups[7]!)) // Well-known NAT64 64:ff9b::/96
+    if (groups[0] === 0x2002)
+      return isDisallowedIpv4(embeddedIpv4FromGroups(groups[1]!, groups[2]!)) // 6to4 2002::/16
     if ((groups[0]! & 0xFFC0) === 0xFE80) // fe80::/10 link-local
+      return true
+    if ((groups[0]! & 0xFFC0) === 0xFEC0) // fec0::/10 deprecated site-local
       return true
     if ((groups[0]! & 0xFE00) === 0xFC00) // fc00::/7 ULA
       return true
     if ((groups[0]! & 0xFF00) === 0xFF00) // ff00::/8 multicast
       return true
-    if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF) {
-      const mapped: [number, number, number, number] = [
-        (groups[6]! >> 8) & 0xFF,
-        groups[6]! & 0xFF,
-        (groups[7]! >> 8) & 0xFF,
-        groups[7]! & 0xFF,
-      ]
-      return isDisallowedIpv4(mapped)
-    }
+    if (groups[0] === 0x2001 && groups[1] === 0x0DB8) // 2001:db8::/32 documentation
+      return true
+    if (groups[0] === 0x2001 && groups[1]! < 0x0200) // Teredo 2001::/32 & IETF protocol assignments
+      return true
+    if (groups[0] === 0x0100) // 0100::/64 discard-only
+      return true
+    return false
+  }
+
+  // Reject single-label hostnames (e.g. "localhost", "metadata", "redis", "internal-svc")
+  // and local/internal DNS suffixes.
+  if (!host.includes('.'))
+    return true
+  if (
+    host === 'localhost'
+    || host.endsWith('.localhost')
+    || host.endsWith('.local')
+    || host.endsWith('.localdomain')
+    || host.endsWith('.home.arpa')
+    || host.endsWith('.internal')
+    || host === 'metadata.google.internal'
+    || host === 'metadata.goog'
+  ) {
+    return true
   }
 
   return false

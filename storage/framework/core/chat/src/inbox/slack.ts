@@ -133,6 +133,23 @@ export class SlackApiError extends Error {
  * public channel is left (and rejoined on unarchive). A private channel is
  * not touched: leaving it would need someone to invite the person back.
  */
+class BoundedMap<K, V> extends Map<K, V> {
+  constructor(private readonly maxSize: number) {
+    super()
+  }
+
+  override set(key: K, value: V): this {
+    this.delete(key)
+    super.set(key, value)
+    while (this.size > this.maxSize) {
+      const oldest = this.keys().next().value
+      if (oldest === undefined) break
+      this.delete(oldest)
+    }
+    return this
+  }
+}
+
 export class SlackInboxDriver implements InboxDriver {
   readonly provider = 'slack' as const
   readonly label = 'Slack'
@@ -143,9 +160,9 @@ export class SlackInboxDriver implements InboxDriver {
   private readonly appToken: string | undefined
   private readonly Socket: (new (url: string) => WebSocket) | undefined
   private self: { userId: string, team: string, teamId: string } | null = null
-  private users = new Map<string, string | null>()
-  private avatars = new Map<string, string | null>()
-  private channels = new Map<string, SlackChannel>()
+  private users = new BoundedMap<string, string | null>(5_000)
+  private avatars = new BoundedMap<string, string | null>(5_000)
+  private channels = new BoundedMap<string, SlackChannel>(5_000)
 
   constructor(config: SlackInboxConfig) {
     this.token = config.token
@@ -180,6 +197,8 @@ export class SlackInboxDriver implements InboxDriver {
       const bytes = await Bun.file(file.path).arrayBuffer()
       const name = file.name ?? file.path.split('/').pop() ?? 'file'
       const target = await this.api<{ upload_url: string, file_id: string }>('files.getUploadURLExternal', { filename: name, length: bytes.byteLength }, true)
+      if (!onHost(target.upload_url, ['files.slack.com', 'slack.com']))
+        throw new Error(`Refusing Slack file upload to untrusted host: ${target.upload_url}`)
       const put = await this.fetch(target.upload_url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000), body: new Blob([bytes], { type: file.mimeType ?? 'application/octet-stream' }) })
       if (!put.ok)
         throw new Error(`Slack did not take the upload of ${name}: ${put.status}`)
@@ -256,8 +275,26 @@ export class SlackInboxDriver implements InboxDriver {
           return
         if (!opened.ok || !opened.url)
           throw new SlackApiError('apps.connections.open', opened.error ?? `http_${response.status}`)
+        let socketUrl: URL
+        try {
+          socketUrl = new URL(opened.url)
+        }
+        catch {
+          throw new Error('Slack Socket Mode returned an invalid URL')
+        }
+        const host = socketUrl.hostname.toLowerCase()
+        if (
+          socketUrl.protocol !== 'wss:'
+          || socketUrl.username
+          || socketUrl.password
+          || (socketUrl.port && socketUrl.port !== '443')
+          || (host !== 'slack.com' && !host.endsWith('.slack.com'))
+        ) {
+          throw new Error(`Refusing Slack Socket Mode connection to untrusted host: ${socketUrl.hostname}`)
+        }
         const current = new Socket(opened.url)
         socket = current
+        current.onerror = () => {}
         // In order: a message waits on a user lookup, and the reaction to it
         // must not overtake it.
         let queue = Promise.resolve()

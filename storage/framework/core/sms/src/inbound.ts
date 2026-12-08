@@ -207,6 +207,34 @@ export interface VonageInboundOptions {
   onMessage?: (message: VonageInboundMessage) => unknown
   /** Maximum request body bytes read before signature verification. Default 256 KiB. */
   maxBodyBytes?: number
+  /** Explicitly opt in to legacy MD5 parameter signatures (default false). */
+  allowWeakMd5?: boolean
+}
+
+const MAX_SEEN_VONAGE_JTIS = 10_000
+const seenVonageJtis = new Map<string, number>()
+
+export function clearVonageJwtReplayCache(): void {
+  seenVonageJtis.clear()
+}
+
+function recordVonageJtiOrReject(jti: string, expMs: number, now: number): boolean {
+  const existing = seenVonageJtis.get(jti)
+  if (existing !== undefined && existing > now)
+    return false
+  if (seenVonageJtis.size >= MAX_SEEN_VONAGE_JTIS) {
+    for (const [key, expiresAt] of seenVonageJtis) {
+      if (expiresAt <= now)
+        seenVonageJtis.delete(key)
+    }
+    while (seenVonageJtis.size >= MAX_SEEN_VONAGE_JTIS) {
+      const oldest = seenVonageJtis.keys().next().value
+      if (oldest === undefined) break
+      seenVonageJtis.delete(oldest)
+    }
+  }
+  seenVonageJtis.set(jti, expMs)
+  return true
 }
 
 function timingSafeHexEquals(expectedHex: string, actualHex: string): boolean {
@@ -245,10 +273,14 @@ export function parseVonageInbound(fields: Record<string, string | undefined>): 
 export function verifyVonageSignature(
   params: Record<string, string | undefined>,
   signatureSecret: string,
-  options: { method?: VonageSignatureMethod } = {},
+  options: { method?: VonageSignatureMethod, allowWeakMd5?: boolean } = {},
 ): boolean {
   const sig = params.sig ?? ''
   if (!sig || !signatureSecret)
+    return false
+
+  const method = options.method ?? 'sha256'
+  if (method === 'md5' && options.allowWeakMd5 !== true)
     return false
 
   const payload = Object.keys(params)
@@ -257,7 +289,6 @@ export function verifyVonageSignature(
     .map(key => `&${key}=${String(params[key]).replace(/[&=]/g, '_')}`)
     .join('')
 
-  const method = options.method ?? 'sha256'
   const expected = createHmac(method, signatureSecret).update(payload).digest('hex')
   return timingSafeHexEquals(expected, sig)
 }
@@ -284,7 +315,7 @@ export function verifyVonageJwtWebhook(
     return false
 
   let header: { alg?: string }
-  let claims: { exp?: number, payload_hash?: string }
+  let claims: { exp?: number, payload_hash?: string, jti?: string }
   try {
     header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'))
     claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'))
@@ -293,6 +324,8 @@ export function verifyVonageJwtWebhook(
     return false
   }
 
+  if (!header || typeof header !== 'object' || !claims || typeof claims !== 'object')
+    return false
   if (header.alg !== 'HS256')
     return false
   if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= now)
@@ -306,19 +339,17 @@ export function verifyVonageJwtWebhook(
   if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf))
     return false
 
+  // Always require payload_hash (even on empty bodies) so a JWT without body binding cannot authenticate arbitrary payloads
+  if (typeof claims.payload_hash !== 'string' || !claims.payload_hash.trim())
+    return false
   const bodyBytes = typeof rawBody === 'string' ? Buffer.from(rawBody, 'utf8') : rawBody
-  if (bodyBytes.byteLength > 0) {
-    if (typeof claims.payload_hash !== 'string' || !claims.payload_hash.trim())
-      return false
-    const bodyHash = createHash('sha256').update(bodyBytes).digest('hex')
-    if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
-      return false
-  }
-  else if (claims.payload_hash !== undefined) {
-    if (typeof claims.payload_hash !== 'string')
-      return false
-    const bodyHash = createHash('sha256').update(bodyBytes).digest('hex')
-    if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
+  const bodyHash = createHash('sha256').update(bodyBytes).digest('hex')
+  if (!timingSafeHexEquals(bodyHash, claims.payload_hash))
+    return false
+
+  // Reject replayed JTIs within their expiry window
+  if (typeof claims.jti === 'string' && claims.jti.trim().length > 0) {
+    if (!recordVonageJtiOrReject(claims.jti.trim(), claims.exp * 1000, now))
       return false
   }
 
@@ -344,6 +375,9 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
   const fields: Record<string, string> = {}
 
   if (method === 'GET') {
+    // Disallow Bearer JWT auth on GET requests (GET has no request body for payload_hash binding)
+    if (authHeader)
+      return new Response('Invalid signature', { status: 403 })
     const url = new URL(request.url, 'http://localhost')
     for (const [key, value] of url.searchParams)
       fields[key] = value
@@ -354,15 +388,18 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
       return new Response('Payload too large', { status: 413 })
     rawBody = bodyRead.text
     if (contentType.includes('application/json')) {
+      let parsed: unknown
       try {
-        const parsed = JSON.parse(rawBody) as Record<string, unknown>
-        for (const [key, value] of Object.entries(parsed)) {
-          if (value !== undefined && value !== null)
-            fields[key] = String(value)
-        }
+        parsed = JSON.parse(rawBody)
       }
       catch {
         return new Response('Invalid JSON body', { status: 400 })
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        return new Response('Invalid JSON body', { status: 400 })
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (value !== undefined && value !== null)
+          fields[key] = String(value)
       }
     }
     else {
@@ -373,7 +410,7 @@ export async function handleVonageInbound(request: Request, options: VonageInbou
 
   const verified = authHeader
     ? verifyVonageJwtWebhook(rawBody, authHeader, secret)
-    : verifyVonageSignature(fields, secret, { method: options.signatureMethod })
+    : verifyVonageSignature(fields, secret, { method: options.signatureMethod, allowWeakMd5: options.allowWeakMd5 })
 
   if (!verified)
     return new Response('Invalid signature', { status: 403 })

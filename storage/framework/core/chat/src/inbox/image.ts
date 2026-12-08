@@ -24,11 +24,19 @@ export function imageResponse(bytes: Uint8Array | null): Response {
   return new Response(Uint8Array.from(bytes), { headers: { 'content-type': imageType(bytes) } })
 }
 
-/** Whether `ref` is an https URL on one of `hosts` (or a subdomain of one). */
+/** Whether `ref` is a credential-free https URL on default port 443 and one of `hosts` (or a subdomain of one). */
 export function onHost(ref: string, hosts: string[]): boolean {
   try {
     const url = new URL(ref)
-    return url.protocol === 'https:' && hosts.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))
+    if (url.protocol !== 'https:' || url.username || url.password)
+      return false
+    if (url.port && url.port !== '443')
+      return false
+    const hostname = url.hostname.toLowerCase()
+    return hosts.some((host) => {
+      const normalized = host.toLowerCase()
+      return hostname === normalized || hostname.endsWith(`.${normalized}`)
+    })
   }
   catch {
     return false

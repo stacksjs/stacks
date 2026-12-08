@@ -343,8 +343,16 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
     }
   }
 
+  if (!message.to && !message.topic && !message.condition) {
+    return {
+      success: false,
+      provider: 'fcm',
+      message: 'FCM message requires a target (to, topic, or condition)',
+    }
+  }
+
   try {
-    const accessToken = await getAccessToken(credentials)
+    let accessToken = await getAccessToken(credentials)
     const url = `${FCM_V1_URL}/${encodeURIComponent(credentials.projectId)}/messages:send`
 
     // One default for both platforms. An unset priority was `high` on Android
@@ -398,7 +406,7 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
       fcmMessage.message.condition = message.condition
     }
 
-    const response = await fetch(url, {
+    let response = await fetch(url, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${accessToken}`,
@@ -408,6 +416,23 @@ export async function send(message: FCMMessage, credentialsOverride?: FCMConfig)
       redirect: 'error',
       signal: AbortSignal.timeout(FCM_FETCH_TIMEOUT_MS),
     })
+
+    // Retry once with a fresh OAuth2 access token if the cached token was revoked/expired (401)
+    if (response.status === 401) {
+      evictAccessToken(credentials, accessToken)
+      await response.body?.cancel().catch(() => {})
+      accessToken = await getAccessToken(credentials)
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(fcmMessage),
+        redirect: 'error',
+        signal: AbortSignal.timeout(FCM_FETCH_TIMEOUT_MS),
+      })
+    }
 
     if (!response.ok) {
       if (response.status === 401)
