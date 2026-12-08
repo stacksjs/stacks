@@ -109,6 +109,16 @@ Never store or compare the raw secret:
 
 Internal: database-backed `sessions` rows with expiry, optional IP/User-Agent fingerprint checks, transactional logout and refresh, and timing-safe password comparison with a dummy bcrypt hash. Sessions survive process restarts and are shared by workers through the configured database.
 
+## Automatic logoff (session-policy.ts)
+
+`idleTimeout`, `sessionLifetime` and `rememberMe` in `config/auth.ts` end a session on its own (stacksjs/stacks#3602). Unset, each follows the compliance profile (15 minutes, 12 hours, off) and is off without one; a value the app sets wins, `0` and `true` included. Read them through `idleTimeoutMs()`, `sessionLifetimeMs()` and `rememberMeAllowed()`: `config.auth.idleTimeout` is `undefined` under a profile, so reading it directly skips the profile's value.
+
+- Idle: every validated request touches the access token's `updated_at`. `refreshToken()` is not activity: it refuses a pair whose access token sat unused past the timeout, and revokes it.
+- Lifetime: `oauth_refresh_tokens.session_started_at` carries the sign-in time over each rotation (null on a legacy row, which counts from its next refresh). Access and refresh expiries are capped at the session's end, and so are browser sessions and `databaseSessionLifetimeMs()`. `SessionAuth.refresh` never moves a database session's expiry later under a lifetime: the row has no sign-in time, so its first expiry is its end. A token issued without a refresh token is not a session and is left alone.
+- Remember-me off: `verifyRememberCookie` answers `{ valid: false, reason: 'disabled' }`, and `login(user, { remember: true })` sets no cookie.
+- The reason: `SessionEndedError` is a 401 with `details: { sessionEnded: 'idle' | 'lifetime' }`. `sessionEndOf(token)` names it only for an unrevoked, non-delegated session that automatic logoff ended; the auth middleware, `RefreshTokenAction` and the stx page gate (`?signed_out=`) use it. In the browser, `onSessionExpired` gets `ended` and `message`, and `authGuard` goes to `/login?signed_out=idle|lifetime`.
+- Evidence: `auth/tests/automatic-logoff.test.ts` runs every case with the profile on and off.
+
 ## Last sign-in and access reviews
 
 - A sign-in that issues a session stamps `users.last_login_at` through `recordSignIn(userId)` (`last-login.ts`), after the credential is issued and inside the sign-in's transaction. `Auth.loginUsingId` does it, so every shipped sign-in action does; `register()`, `Auth.login`, `requestUserTokenWithClient` and `SessionAuth.login` call it themselves. A token refresh does not.
@@ -141,7 +151,7 @@ Configure `auth.session.lifetime` in milliseconds (default 24 hours), independen
 of `auth.tokenExpiry`. For example, a database browser session lasting 30 days does not
 extend a one-hour API bearer. The lifetime applies to every database-backed
 session, the browser-session exchange and `sessionLogin` alike, through
-`databaseSessionLifetimeMs()`; a value under one second throws (stacksjs/stacks#3597). The auth migrator creates `auth_browser_sessions`; apply the normal
+`databaseSessionLifetimeMs()`, capped at `sessionLifetimeMs()`; a value under one second throws (stacksjs/stacks#3597). The auth migrator creates `auth_browser_sessions`; apply the normal
 `buddy migrate --auth` path before adopting this transport, not local table DDL.
 
 The HttpOnly, SameSite cookie is `session_id`; Secure follows the canonical app

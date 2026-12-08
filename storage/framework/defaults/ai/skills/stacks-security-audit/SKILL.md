@@ -72,7 +72,7 @@ For each finding:
 
 ### Stacks-Specific Security Checks
 
-- **Auth token handling**: access tokens last 1 hour and refresh tokens 30 days, each refresh token working once (`tokenExpiry`, `refreshTokenExpiry` in `config/auth.ts`), and only SHA-256 hashes are stored. `tokenRotation` is read by nothing. Check `idleTimeout` (off by default), `defaultAbilities` (`['*']` gives a new token every ability), and the `useAuth` browser helper, which keeps tokens in `localStorage` (stacksjs/stacks#3603)
+- **Auth token handling**: access tokens last 1 hour and refresh tokens 30 days, each refresh token working once (`tokenExpiry`, `refreshTokenExpiry` in `config/auth.ts`), and only SHA-256 hashes are stored. `tokenRotation` is read by nothing. Check `idleTimeout`, `sessionLifetime` and `rememberMe` (off, off and on by default; 15 minutes, 12 hours and off under a compliance profile), `defaultAbilities` (`['*']` gives a new token every ability), and the `useAuth` browser helper, which keeps tokens in `localStorage` (stacksjs/stacks#3603)
 - **Webhook URLs in `config/services.ts`**: Discord, Slack, Stripe keys - are they properly secured?
 - **ORM injection**: Check if user input flows unsanitized into query builder `.where()` calls
 - **Middleware gaps**: Are admin routes protected by `auth` and a `role:` or `can:` check? Generated model routes need `auth` for reads and writes and scope rows to their owner unless the model says otherwise: look for `middleware: { read: [] }`, `ownership: false`, and `api.rowScoping` other than `'deny'` in `config/security.ts`

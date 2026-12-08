@@ -99,7 +99,8 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `security-headers` | COOP and Permissions-Policy not turned off; CSP state | CC6.6 | 164.312(c)(1) |
 | `hsts` | resolved HSTS header; `hsts: false` vs a local `APP_URL` | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
 | `database-tls` | default connection: sqlite, same host, `DB_SSL`, URL scheme | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
-| `idle-timeout` | `auth.idleTimeout`: set, and at most 60 minutes for SOC 2 or 30 for HIPAA (`MAX_IDLE_TIMEOUT_MS`) | CC6.1 | 164.312(a)(2)(iii) |
+| `idle-timeout` | `idleTimeoutMs()`: `auth.idleTimeout`, else the profile's 15 minutes; set, and at most 60 minutes for SOC 2 or 30 for HIPAA (`MAX_IDLE_TIMEOUT_MS`) | CC6.1 | 164.312(a)(2)(iii) |
+| `session-lifetime` | `sessionLifetimeMs()`: `auth.sessionLifetime`, else the profile's 12 hours; set, and at most 24 hours (`MAX_SESSION_LIFETIME_MS`, NIST SP 800-63B-4 AAL2) | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | always `manual` until `auth.mfa.required` exists (#3601) | CC6.1 | 164.312(d) |
 | `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
@@ -131,6 +132,11 @@ an `encrypted` attribute that does not decrypt throws an
 `EncryptedAttributeError` under a profile and reads as null without one, and
 is logged and reported either way (#3615). It has no check.
 
+The profile's automatic logoff (`idleTimeout`, `sessionLifetime`, `rememberMe`)
+resolves in `@stacksjs/auth/session-policy` against the same keys in
+`config/auth.ts`, and both the checks and `authentication.json` read it from
+there, so they report what sign-in enforces (#3602). See `stacks-auth`.
+
 ## Adding a check
 
 1. Add the data it needs to `ComplianceInputs` and gather it in
@@ -158,7 +164,7 @@ the behaviour changes.
 | `docs/compliance/soc2.md` | What a SOC 2 audit asks, each criterion a Stacks app answers, what stays with the organization, and the open gaps |
 | `docs/compliance/hipaa.md` | The Security Rule section by section, required against addressable, the AWS Business Associate Addendum (accepted in AWS Artifact), HIPAA-eligible services, where PHI can leak |
 | `docs/compliance/controls.md` | The control matrix: control, criteria, feature, setting, evidence. A new control gets a row |
-| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's seven settings, the evidence bundle, the access review |
+| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's eleven settings, the evidence bundle, the access review |
 | `docs/compliance/audit-logging.md`, `backups.md`, `infrastructure.md`, `secure-development.md` | The hash-chained audit tables and `buddy audit-log:*`, encrypted dumps with the offsite copy and restore test, what is set in the AWS account (see `stacks-cloud`), CI checks and GitHub settings |
 | `docs/security.md`, `docs/security/*.md` | Authentication, authorization and encryption as an operator reads them (see `stacks-auth`, `stacks-security`) |
 
@@ -174,10 +180,11 @@ policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant: no software is SOC 2
 certified or HIPAA certified, and the reports are about the organization.
 
-A profile sets seven things only: three retentions and four backup switches.
-It does not set an idle timeout, require a second factor or switch on TLS to
-the database, and no built-in model turns on `useAudit`, so a new app fails
-`idle-timeout` and `audit-trail` until someone sets them.
+A profile sets eleven things only: three retentions, four backup switches,
+`throwOnDecryptFailure`, and automatic logoff (an idle timeout, a session
+lifetime, remember-me off). It does not require a second factor or switch on
+TLS to the database, and no built-in model turns on `useAudit`, so a new app
+fails `audit-trail` until someone sets it.
 
 `buddy deploy` sets IMDSv2, buckets that refuse plain HTTP and roles scoped
 to the app's own resources. `buddy cloud:harden` sets the account's IAM
