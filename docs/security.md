@@ -13,7 +13,7 @@ A new Stacks app starts with its protections on. Passwords are stored as hashes,
 | Keeping data unreadable | The app key, encrypted env files and model attributes, TLS and the security headers | [Encryption](/security/encryption) |
 | A record of changes | Audit tables kept as hash chains, with commands to verify, export and prune them | [Audit Logging](/compliance/audit-logging) |
 | Getting data back | Encrypted database dumps, an offsite copy and a restore test with a dated receipt | [Backups](/compliance/backups) |
-| The AWS account | Instances on IMDSv2, buckets that refuse plain HTTP, roles that reach only the app's own resources, the IAM password policy and a root-user alarm | [Infrastructure](/compliance/infrastructure) |
+| The AWS account | Instances on IMDSv2, buckets that refuse plain HTTP, private and encrypted databases with no password in the config, roles that reach only the app's own resources, the IAM password policy and a root-user alarm | [Infrastructure](/compliance/infrastructure) |
 
 Three more pages cover neighbouring ground:
 

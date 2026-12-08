@@ -47,7 +47,7 @@ Section 164.312 is the part software answers. R is required and A is addressable
 | 164.312(a)(2)(i) | Unique user identification | R | Every account has its own id and email address, and an audit row names the account that made the change. | Shared logins are a matter for your policy. |
 | 164.312(a)(2)(ii) | Emergency access procedure | R | Nothing. This is a written procedure for reaching PHI in an emergency. | Yours |
 | 164.312(a)(2)(iii) | Automatic logoff | A | A `hipaa` profile ends a session after 15 minutes unused or 12 hours after sign-in, and turns off remember-me cookies. `idleTimeout` and `sessionLifetime` in `config/auth.ts` change the limits, and the check holds a HIPAA app to 30 minutes idle and 24 hours from sign-in. See [Authentication](/security/authentication#automatic-logoff). | |
-| 164.312(a)(2)(iv) | Encryption and decryption | A | Model attributes marked `encrypted`, encrypted backups, encrypted buckets and disks. See [Encryption](/security/encryption). | Replacing the app key does not reach encrypted attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)). |
+| 164.312(a)(2)(iv) | Encryption and decryption | A | Model attributes marked `encrypted`, encrypted backups, encrypted buckets, disks and databases. See [Encryption](/security/encryption). | Replacing the app key does not reach encrypted attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)). |
 | 164.312(b) | Audit controls: record and examine activity in systems that hold PHI | | `useAudit` writes every change to a hash chain, with the old and new values and the account. A `hipaa` profile keeps audit rows six years. See [Audit Logging](/compliance/audit-logging). | Reads are not recorded ([#3610](https://github.com/stacksjs/stacks/issues/3610)), nor are sign-ins ([#3608](https://github.com/stacksjs/stacks/issues/3608)). |
 | 164.312(c)(1) | Integrity: PHI is not altered or destroyed improperly | | Encrypted values are authenticated, so a changed value fails to decrypt: the failure is reported, and a `hipaa` profile fails the read rather than return the value as empty. An edited audit row breaks its chain. Backups bring back what was destroyed. | |
 | 164.312(c)(2) | A mechanism to show PHI was not altered | A | The authentication tag on each encrypted value, and the checksum and row counts in each backup's manifest. | |
@@ -71,7 +71,7 @@ Section 164.308 is mostly about how the organization is run. These are the parts
 | 164.308(a)(5)(ii)(B) | Protection from malicious software | A | Uploads and inbound attachments are scanned, and a detection goes to quarantine. See [Malware Scanning](/guide/malware-scanning). |
 | 164.308(a)(5)(ii)(C) | Log-in monitoring | A | The lockout after failed sign-ins. The attempts are not recorded as events yet ([#3608](https://github.com/stacksjs/stacks/issues/3608)). |
 | 164.308(a)(5)(ii)(D) | Password management | A | Passwords stored as hashes, with a length rule. In AWS, `buddy cloud:harden` sets the IAM password policy. |
-| 164.308(a)(7)(ii)(A) | Data backup plan | R | Under the profile, an encrypted dump every day with a copy offsite. See [Backups](/compliance/backups). |
+| 164.308(a)(7)(ii)(A) | Data backup plan | R | Under the profile, an encrypted dump every day with a copy offsite. In AWS, a database a deploy creates also keeps at least a week of automated backups. See [Backups](/compliance/backups). |
 | 164.308(a)(7)(ii)(D) | Testing and revision of the contingency plan | A | Under the profile, a restore test every month with a dated receipt. |
 | 164.308(a)(8) | Evaluation, repeated | | `buddy compliance:check` in CI, and [`buddy compliance:evidence`](/compliance/evidence) for the record of each run. |
 
@@ -102,7 +102,7 @@ Encrypting a column protects that column. PHI also travels, and these are the pl
 - **Training** for the whole workforce, management included (164.308(a)(5)(i)).
 - **Agreements** with AWS, with every other vendor that receives PHI, and with your customers (164.308(b), 164.314(a)).
 - **Incident response** (164.308(a)(6)(ii)), and breach notification under Subpart D. That subpart is about unsecured PHI, which 164.402 defines as PHI not made unreadable by a method HHS's guidance names. Ask counsel whether your encryption counts before an incident, not after.
-- **Contingency plans**: disaster recovery and emergency operation (164.308(a)(7)(ii)(B), (C)), and the emergency access procedure (164.312(a)(2)(ii)). The backups and restore tests are their evidence, not the plans.
+- **Contingency plans**: disaster recovery and emergency operation (164.308(a)(7)(ii)(B), (C)), and the emergency access procedure (164.312(a)(2)(ii)). The backups, the restore tests and the Multi-AZ standby a `hipaa` profile gives each database are their evidence, not the plans.
 - **Evaluation** (164.308(a)(8)): a technical and non-technical review, repeated. Penetration tests and vulnerability scans belong here.
 - **Access reviews**, signed by a person, for the app and for every other system that holds PHI.
 - **Devices and offices** (164.310): disk encryption, screen locks, and what happens to a laptop when someone leaves.
