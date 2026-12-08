@@ -264,6 +264,23 @@ export interface LoggingOptions {
    * @default []
    */
   transports?: LogTransport[]
+
+  /**
+   * **Scrubbing**
+   *
+   * Values under these keys are replaced with `[REDACTED]` in every log
+   * record and every error report, on top of the framework's defaults
+   * (`password`, `token`, `authorization`, `cookie` and others). A string
+   * matches any key that contains it, so `card` also matches `card_number`;
+   * a RegExp is tested against the key, so `/^q$/` matches `q` alone.
+   * `enabled: false` turns scrubbing off.
+   *
+   * @default { enabled: true, keys: [] }
+   */
+  scrub?: {
+    enabled?: boolean
+    keys?: Array<string | RegExp>
+  }
 }
 
 export type LoggingConfig = Partial<LoggingOptions>

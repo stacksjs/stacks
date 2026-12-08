@@ -696,6 +696,7 @@ interface LoggingConfigSection {
   logsPath?: string
   retentionDays?: number
   transports?: unknown
+  scrub?: { enabled?: unknown, keys?: unknown }
 }
 
 interface BuiltSettings extends ResolvedLogSettings {
@@ -825,6 +826,32 @@ function attachDeclaredTransports(logging: LoggingConfigSection | null): void {
   }
 }
 
+/** Scrub keys a config section already added, so applying it twice adds nothing twice. */
+const _declaredScrubKeys = new Set<string>()
+
+/**
+ * Apply the `scrub` a config section declares: its keys join the defaults, and
+ * `enabled: false` turns scrubbing off. Applied alongside the transports, so
+ * every record a transport receives, and every error report, is scrubbed with
+ * the app's keys as well as the framework's.
+ */
+function applyDeclaredScrubbing(logging: LoggingConfigSection | null): void {
+  const scrub = logging?.scrub
+  if (!scrub || typeof scrub !== 'object')
+    return
+  if (typeof scrub.enabled === 'boolean')
+    setScrubbing(scrub.enabled)
+  if (!Array.isArray(scrub.keys))
+    return
+  for (const key of scrub.keys) {
+    const id = key instanceof RegExp ? `re:${key.source}/${key.flags}` : typeof key === 'string' ? `s:${key}` : null
+    if (!id || _declaredScrubKeys.has(id))
+      continue
+    _declaredScrubKeys.add(id)
+    addScrubKeys(key as ScrubPattern)
+  }
+}
+
 /**
  * Apply `config/logging.ts` once it has actually loaded.
  *
@@ -851,6 +878,7 @@ function applyConfigWhenReady(): void {
     // waking on the same Promise logs into a transport not yet attached, for
     // no reason other than hop count.
     attachDeclaredTransports(logging)
+    applyDeclaredScrubbing(logging)
     if (logging.level)
       _configLevel = parseLogLevel(logging.level)
 
@@ -922,6 +950,7 @@ async function initLogger(): Promise<void> {
     // race described above - so `applyConfigWhenReady()` below revisits it.
     const logging = await readLoggingConfigNow()
     attachDeclaredTransports(logging)
+    applyDeclaredScrubbing(logging)
     if (logging?.level)
       _configLevel = parseLogLevel(logging.level)
 

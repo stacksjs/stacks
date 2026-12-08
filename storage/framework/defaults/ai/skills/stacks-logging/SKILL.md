@@ -84,8 +84,18 @@ uses LOGHQ_KEY/project/baseUrl and initializeIntegration; the shared environment
 gate normally allows production/staging. Credentials alone do not justify sending
 local or CI telemetry. BugHQ reporters are a separate error-reporting sink.
 
+Scrubbing is on by default: values under sensitive keys (password, token,
+authorization, cookie, api_key and others) become `[REDACTED]` in log records,
+transport records and error-report context. config/logging.ts `scrub.keys` adds
+keys (a string matches any key containing it, a RegExp is tested against the
+key, so use `/^q$/` for an exact key); `scrub.enabled: false` turns it off;
+`addScrubKeys()` adds keys at runtime.
+
 report(error, options?) is the framework exception chokepoint: ordinary 4xx are
-debug diagnostics; server failures reach captureError and log.error. Duplicate
+debug diagnostics; server failures reach captureError and log.error, with the ambient log context
+under the caller's. Failed jobs (once retries are spent) and failed scheduled
+tasks are reported too, and `reportClientErrors: true` reports a 4xx from code
+with no client. Duplicate
 Error identity is deduplicated at the reporter layer. See stacks-error-handling.
 
 ## Source and verification

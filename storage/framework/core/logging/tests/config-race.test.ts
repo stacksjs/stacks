@@ -210,3 +210,46 @@ describe('without a config layer', () => {
     expect(result.level).toBe('debug')
   })
 })
+
+describe('scrub declared in config/logging.ts', () => {
+  /** A transport that records what it received, args and context, as JSON. */
+  const recorder = `{ name: 'recorder', log: (record: any) => { seen.push(JSON.stringify({ args: record.args, context: record.context ?? null })) } }`
+
+  it('redacts the declared keys, and leaves keys that only resemble them', async () => {
+    const result = await inChildProcess(`
+      const land = pendingConfig()
+      land({ scrub: { keys: [/^q$/, 'passport'] }, transports: [${recorder}] })
+      await lg.logger()
+      await log.info('search', { q: 'Main St 1', query_hash: 'h1', passport_no: 'X123', request_id: 'r1' })
+    `)
+
+    const line = result.seen.join('\n')
+    expect(line).not.toContain('Main St 1')
+    expect(line).not.toContain('X123')
+    expect(line).toContain('"query_hash":"h1"')
+    expect(line).toContain('"request_id":"r1"')
+  })
+
+  it('applies a config that lands after the first line', async () => {
+    const result = await inChildProcess(`
+      const land = pendingConfig()
+      await log.info('before the config')
+      land({ scrub: { keys: [/^q$/] }, transports: [${recorder}] })
+      await lg.logger()
+      await log.info('after', { q: 'Elm Rd 2' })
+    `)
+
+    expect(result.seen.join('\n')).not.toContain('Elm Rd 2')
+  })
+
+  it('turns scrubbing off with enabled: false', async () => {
+    const result = await inChildProcess(`
+      const land = pendingConfig()
+      land({ scrub: { enabled: false }, transports: [${recorder}] })
+      await lg.logger()
+      await log.info('raw', { password: 'hunter2' })
+    `)
+
+    expect(result.seen.join('\n')).toContain('hunter2')
+  })
+})

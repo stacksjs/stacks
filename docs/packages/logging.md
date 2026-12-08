@@ -285,6 +285,27 @@ await withLogContext({ module: 'api', requestId }, async () => {
 })
 ```
 
+## Scrubbing Secrets
+
+Values under sensitive keys are replaced with `[REDACTED]` in every log record,
+including the records transports receive, and in the context of every error
+report. The default keys cover `password`, `token`, `secret`, `authorization`,
+`cookie`, `api_key`, card numbers and others. Declare your own in
+`config/logging.ts`:
+
+```typescript
+export default {
+  scrub: {
+    // A string matches any key that contains it: 'card' also matches 'card_number'.
+    // A RegExp is tested against the key: /^q$/ matches `q` and nothing else.
+    keys: ['passport', /^(q|query)$/],
+  },
+} satisfies LoggingConfig
+```
+
+`scrub: { enabled: false }` turns scrubbing off. Code can add keys at runtime
+with `addScrubKeys()` from `@stacksjs/logging`.
+
 ## Context and Metadata
 
 ### Adding Context
