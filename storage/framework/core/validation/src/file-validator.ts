@@ -129,6 +129,22 @@ const SNIFFABLE = new Set([
 ])
 
 /**
+ * True when `mime` (including container-backed formats such as `.docx`, `.xlsx`,
+ * `.pptx`, `.epub`, `.mov`, `.m4a` handled by `sameMime()`) has a detectable
+ * magic-byte signature. Prevents plain-text / HTML payloads from bypassing
+ * `.mime()` by claiming an Office or ISO-media MIME type.
+ */
+function isSniffableMime(mime: string): boolean {
+  const lower = mime.toLowerCase()
+  if (SNIFFABLE.has(lower)) return true
+  return sameMime('application/zip', lower)
+    || sameMime('video/mp4', lower)
+    || sameMime('video/webm', lower)
+    || sameMime('audio/wav', lower)
+    || sameMime('image/jpeg', lower)
+}
+
+/**
  * Mimetype list used by `.image()`. Intentionally limited to formats
  * the browser actually renders inline — SVG is deliberately omitted
  * because its scripting surface makes it a different validation
@@ -250,11 +266,11 @@ export class FileValidator {
       const detected = detectMimeFromMagicBytes(bytes)
       if (detected === null) {
         // Nothing recognisable. Refuse if the file's claimed MIME is one the
-        // sniffer recognises (e.g. plain text claiming image/png alongside
-        // text/plain in the allow-list) or if every allowed type is sniffable.
+        // sniffer recognises (including ZIP/ISO-media Office & container formats
+        // mapped by `sameMime()`) or if every allowed type is sniffable.
         const claimed = mimetypeOf(file)?.toLowerCase()
-        if ((claimed && SNIFFABLE.has(claimed)) || normalized.every(m => SNIFFABLE.has(m)))
-          return `does not look like ${claimed && SNIFFABLE.has(claimed) ? claimed : allowed.join(' or ')}`
+        if ((claimed && isSniffableMime(claimed)) || normalized.every(m => isSniffableMime(m)))
+          return `does not look like ${claimed && isSniffableMime(claimed) ? claimed : allowed.join(' or ')}`
         return null
       }
       return normalized.some(m => sameMime(detected, m)) ? null : `is ${detected}, not ${allowed.join(' or ')}`

@@ -120,8 +120,75 @@ export interface UploadRejection {
   message: string
 }
 
+const EXPECTED_MAGIC_BY_EXTENSION: Record<string, readonly string[]> = {
+  pdf: ['application/pdf'],
+  png: ['image/png'],
+  jpg: ['image/jpeg'],
+  jpeg: ['image/jpeg'],
+  gif: ['image/gif'],
+  webp: ['image/webp'],
+  avif: ['image/avif'],
+  zip: ['application/zip'],
+  docx: ['application/zip'],
+  xlsx: ['application/zip'],
+  pptx: ['application/zip'],
+  odt: ['application/zip'],
+  ods: ['application/zip'],
+  odp: ['application/zip'],
+  epub: ['application/zip'],
+  doc: ['application/x-ole-storage', 'application/zip'],
+  xls: ['application/x-ole-storage', 'application/zip'],
+  ppt: ['application/x-ole-storage', 'application/zip'],
+  mp4: ['video/mp4'],
+  mov: ['video/mp4'],
+  m4a: ['video/mp4'],
+  webm: ['video/webm'],
+  wav: ['audio/wav'],
+}
+
+function sniffMagicBytesMime(bytes: Uint8Array): string | null {
+  if (bytes.length < 4) return null
+  // PDF: %PDF-
+  if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)
+    return 'application/pdf'
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 && bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A)
+    return 'image/png'
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF)
+    return 'image/jpeg'
+  // GIF: GIF87a / GIF89a
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61)
+    return 'image/gif'
+  // RIFF (WEBP / WAV)
+  if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+    if (bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50)
+      return 'image/webp'
+    if (bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45)
+      return 'audio/wav'
+  }
+  // ZIP / OOXML / ODF / EPUB: PK\x03\x04 / PK\x05\x06 / PK\x07\x08
+  if (bytes[0] === 0x50 && bytes[1] === 0x4B && ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06) || (bytes[2] === 0x07 && bytes[3] === 0x08)))
+    return 'application/zip'
+  // Legacy MS Office OLE Compound File: D0 CF 11 E0 A1 B1 1A E1
+  if (bytes.length >= 8 && bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0 && bytes[4] === 0xA1 && bytes[5] === 0xB1 && bytes[6] === 0x1A && bytes[7] === 0xE1)
+    return 'application/x-ole-storage'
+  // WebM / EBML: 1A 45 DF A3
+  if (bytes[0] === 0x1A && bytes[1] === 0x45 && bytes[2] === 0xDF && bytes[3] === 0xA3)
+    return 'video/webm'
+  // ISO BMFF (MP4 / MOV / M4A / AVIF): ....ftyp
+  if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    const brand = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!)
+    if (brand === 'avif' || brand === 'avis')
+      return 'image/avif'
+    return 'video/mp4'
+  }
+  return null
+}
+
 /**
- * Check one incoming file against a field's ceilings.
+ * Check one incoming file against a field's ceilings (size, extension, and
+ * leading magic bytes when `bytes` are provided).
  *
  * Returns null when it is acceptable. The size check comes first: an oversized
  * file of a disallowed type should report the size, because that is the one
@@ -129,7 +196,7 @@ export interface UploadRejection {
  */
 export function checkUpload(
   field: FormFieldDefinition,
-  file: { name?: string, size?: number },
+  file: { name?: string, size?: number, bytes?: Uint8Array },
   limits: UploadLimits = resolveUploadLimits(field),
 ): UploadRejection | null {
   const size = Number(file.size ?? 0)
@@ -149,6 +216,19 @@ export function checkUpload(
     return {
       status: 422,
       message: `${field.label} must be one of: ${limits.allowedTypes.join(', ')}.`,
+    }
+  }
+
+  if (file.bytes instanceof Uint8Array && extension) {
+    const expectedMimes = EXPECTED_MAGIC_BY_EXTENSION[extension]
+    if (expectedMimes) {
+      const detected = sniffMagicBytesMime(file.bytes)
+      if (!detected || !expectedMimes.includes(detected)) {
+        return {
+          status: 422,
+          message: `${field.label} file content does not match the .${extension} file type.`,
+        }
+      }
     }
   }
 

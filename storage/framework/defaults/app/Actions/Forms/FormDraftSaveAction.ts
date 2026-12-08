@@ -7,7 +7,7 @@ import {
   validateFormStep,
   verifyFormDraftToken,
 } from '@stacksjs/forms'
-import { response } from '@stacksjs/router'
+import { rateLimit, response } from '@stacksjs/router'
 import { requestHost, resolveSiteByHost, sitesOptions } from '@stacksjs/sites'
 import { getFormDraftStore } from './draft-store'
 
@@ -72,6 +72,33 @@ export default new Action({
 
     if (form.status !== 'active')
       return response.json({ message: 'This form is not accepting responses.' }, { status: 409 })
+
+    // Enforce opensAt / closesAt schedule windows so closed/unopened forms cannot accept drafts.
+    const nowMs = Date.now()
+    if (form.settings?.opensAt) {
+      const opensAtMs = form.settings.opensAt instanceof Date
+        ? form.settings.opensAt.getTime()
+        : Date.parse(String(form.settings.opensAt))
+      if (Number.isFinite(opensAtMs) && nowMs < opensAtMs)
+        return response.json({ message: 'This form is not open yet.' }, { status: 409 })
+    }
+    if (form.settings?.closesAt) {
+      const closesAtMs = form.settings.closesAt instanceof Date
+        ? form.settings.closesAt.getTime()
+        : Date.parse(String(form.settings.closesAt))
+      if (Number.isFinite(closesAtMs) && nowMs > closesAtMs)
+        return response.json({ message: 'This form is closed.' }, { status: 409 })
+    }
+
+    // Rate-limit draft writes per form to prevent draft-eviction flooding.
+    try {
+      await rateLimit(`form-draft-save:${form.uuid}`, 30).per('minute')
+    }
+    catch (rlErr: unknown) {
+      const status = (rlErr as { status?: number })?.status
+      if (status === 429)
+        return response.json({ message: 'Too many draft save requests. Please slow down.' }, { status: 429 })
+    }
 
     const body = await readJsonBody(request)
     const rawStepIndex = body.stepIndex ?? body.step_index ?? 0

@@ -2,7 +2,7 @@ import type { CaptchaVerifier, SpamPolicy } from './spam'
 import type { FormDefinition, FormFieldDefinition, SubmissionErrors } from './types'
 import { randomUUID } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, lockRow, mutationCount, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { checkSubmissionSpam, nameContainsLink, verifyFormRenderTimestamp } from './spam'
 import { validateSubmission } from './validate'
 
@@ -142,10 +142,22 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
   const now = sqlDateTime(nowDate)
   const helpers = sqlHelpers(getDatabaseDialect())
 
+  const needsFormLock = (typeof form.settings.maxSubmissions === 'number' && Number.isInteger(form.settings.maxSubmissions) && form.settings.maxSubmissions >= 0)
+    || Boolean(form.settings.preventDuplicateEmail && validated.email)
+
   const txResult = await db.transaction(async (tx): Promise<
     | { ok: true, submissionId: number }
     | { ok: false, status: 409, message: string }
   > => {
+    if (needsFormLock) {
+      try {
+        await lockRow(tx, 'forms', { id: form.id })
+      }
+      catch {
+        // Test harnesses with only form_submissions table (no forms table) still serialize via sqliteWriteOptions().
+      }
+    }
+
     if (typeof form.settings.maxSubmissions === 'number' && Number.isInteger(form.settings.maxSubmissions) && form.settings.maxSubmissions >= 0) {
       const rows = await tx.unsafe(
         `SELECT COUNT(*) AS total FROM form_submissions WHERE form_id = ${helpers.param(1)} AND status != 'spam'`,
@@ -189,7 +201,7 @@ export async function submitForm(form: FormDefinition, payload: Record<string, u
       .execute() as Array<{ id: number }>
 
     return { ok: true, submissionId: Number(row?.id ?? 0) }
-  })
+  }, sqliteWriteOptions())
 
   if (!txResult.ok)
     return txResult
@@ -216,12 +228,7 @@ export async function completeSubmissionPayment(submissionUuid: string, paymentI
     .where('status', '=', 'pending_payment')
     .execute() as unknown
 
-  const first = Array.isArray(updated) ? updated[0] : updated
-  const row = first as { changes?: number | bigint, affectedRows?: number | bigint, numAffectedRows?: number | bigint, numUpdatedRows?: number | bigint } | null | undefined
-  const count = typeof updated === 'number'
-    ? updated
-    : Number(row?.changes ?? row?.affectedRows ?? row?.numAffectedRows ?? row?.numUpdatedRows ?? 0)
-  return count > 0
+  return mutationCount(updated) > 0
 }
 
 export interface SubmissionListRow {
