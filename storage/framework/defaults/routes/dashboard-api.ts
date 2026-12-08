@@ -19,7 +19,7 @@
 import { config, feature } from '@stacksjs/config'
 import { listModelSources } from '@stacksjs/database/model-sources'
 import { isLocalDeployment } from '@stacksjs/env'
-import { parseDashboardAccess, route } from '@stacksjs/router'
+import { resolveDashboardAccess, route } from '@stacksjs/router'
 import { DASHBOARD_ADMIN_ROLE_MIDDLEWARE } from '../app/Actions/Dashboard/dashboard-response'
 
 // The `/api/dashboard/*` surface is unauthenticated by design for the local
@@ -38,7 +38,7 @@ import { DASHBOARD_ADMIN_ROLE_MIDDLEWARE } from '../app/Actions/Dashboard/dashbo
 // roles and dump arbitrary model rows. `@stacksjs/auth`'s cookie policy hit
 // the same shape in stacksjs/stacks#2275 and moved to the URL; this follows.
 const IS_LOCAL_ENV = isLocalDeployment()
-const dashboardAccess = parseDashboardAccess(config.dashboard?.access)
+const dashboardAccess = resolveDashboardAccess(config.dashboard?.access)
 
 // Apply auth + admin-role middleware to a sensitive route outside local envs.
 // Honours an explicit `config/dashboard.ts` `access` group rule when one is
