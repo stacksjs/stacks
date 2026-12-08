@@ -8,7 +8,7 @@
 import { peerAddress, registerPeerSource } from '@stacksjs/bun-router'
 import { config } from '@stacksjs/config/runtime'
 import { skipRequestCapture } from '@stacksjs/router/request-capture'
-import { clientAddress } from '@stacksjs/router/security-settings'
+import { clientAddress, trustedProxies } from '@stacksjs/router/security-settings'
 
 /** The prefix that is always API-bound, with or without configuration. */
 export const DEFAULT_API_PREFIX = '/api/'
@@ -349,6 +349,47 @@ function isLoopbackPeer(peer: string | null): boolean {
   const clean = peer.replace(/^::ffff:/i, '').trim().toLowerCase()
   return clean === '127.0.0.1' || clean === '::1' || clean.startsWith('127.')
 }
+
+function parseIpv4ToInt(ip: string): number | null {
+  const parts = ip.split('.')
+  if (parts.length !== 4) return null
+  let out = 0
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null
+    const n = Number(p)
+    if (n < 0 || n > 255) return null
+    out = ((out << 8) | n) >>> 0
+  }
+  return out
+}
+
+function peerMatchesTrustedEntry(peer: string, entry: string): boolean {
+  const trimmed = entry.trim().toLowerCase()
+  if (!trimmed) return false
+  if (trimmed === '*') return true
+  const cleanPeer = peer.replace(/^::ffff:/i, '').trim().toLowerCase()
+  if (trimmed === cleanPeer) return true
+  const slash = trimmed.indexOf('/')
+  if (slash === -1) return false
+  const net = trimmed.slice(0, slash)
+  const bits = Number(trimmed.slice(slash + 1))
+  const peerV4 = parseIpv4ToInt(cleanPeer)
+  const netV4 = parseIpv4ToInt(net)
+  if (peerV4 !== null && netV4 !== null && Number.isInteger(bits) && bits >= 0 && bits <= 32) {
+    const mask = bits === 0 ? 0 : (0xFFFFFFFF << (32 - bits)) >>> 0
+    return ((peerV4 & mask) >>> 0) === ((netV4 & mask) >>> 0)
+  }
+  return false
+}
+
+function isTrustedProxyPeer(peer: string | null): boolean {
+  if (!peer) return false
+  if (isLoopbackPeer(peer)) return true
+  const configured = trustedProxies()
+  if (!configured || configured.length === 0) return false
+  return configured.some(entry => peerMatchesTrustedEntry(peer, entry))
+}
+
 export async function proxyToBackend(
   req: Request,
   backendBase: string,
@@ -361,19 +402,17 @@ export async function proxyToBackend(
   if (stripPrefix && (pathname === stripPrefix || pathname.startsWith(`${stripPrefix}/`))) {
     pathname = pathname.slice(stripPrefix.length) || '/'
   }
-  const target = `${backendBase}${pathname}${incoming.search}`
+  const normalizedBase = backendBase.replace(/\/+$/, '')
+  const target = `${normalizedBase}${pathname}${incoming.search}`
 
   const fwd = new Headers(req.headers)
   stripHopByHopHeaders(fwd)
   fwd.delete('host')
   fwd.delete('content-length')
-  // Name the hop this process saw. The backend trusts this process (it
-  // connects over loopback), so the last X-Forwarded-For entry is the one it
-  // believes. Only preserve client-supplied forwarding headers when the
-  // immediate peer is a trusted loopback proxy; otherwise strip/overwrite
-  // them so direct callers (or requests with null peer) cannot spoof them.
+  // Name the hop this process saw. Trust client-supplied forwarding headers
+  // when the immediate peer is loopback OR listed in `config.security.trustedProxies`.
   const peer = peerAddress(peerOf)
-  const trustedPeer = isLoopbackPeer(peer)
+  const trustedPeer = isTrustedProxyPeer(peer)
   if (peer) {
     const forwardedFor = trustedPeer ? fwd.get('x-forwarded-for') : null
     fwd.set('x-forwarded-for', forwardedFor ? `${forwardedFor}, ${peer}` : peer)

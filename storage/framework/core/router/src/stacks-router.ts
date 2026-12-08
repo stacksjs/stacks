@@ -3133,14 +3133,22 @@ function createMiddlewareHandler(
     if (groupValidationResponse)
       req._validationResponse = groupValidationResponse
 
-    // Route Model Binding (Laravel 11/12 parity + #2231):
-    // Resolve any bound route parameters BEFORE middleware and handlers run so
-    // authorization middleware (`can:update,post`) and route handlers both see
-    // `request.boundModels` and `request.getModel('post')`.
+    // Helper for Route Model Binding (Laravel 11/12 parity + #2231):
+    // Executed AFTER rate-limiting and authentication/CSRF/tenancy middleware
+    // (before any `can:` middleware or route handler) so unauthenticated/throttled
+    // callers never trigger DB lookups or 404-vs-401 enumeration oracles, and
+    // tenancy context is already established when resolving bound models.
     const routeParamOrder = routeState?.paramOrder
     const hasRouteParams = (routeParamOrder && routeParamOrder.length > 0)
       || (enhancedReq.params !== undefined && Object.keys(enhancedReq.params).length > 0)
-    if (hasRouteParams && hasRouteModelBindings()) {
+    let routeModelsResolved = false
+    const ensureRouteModelsBound = async (): Promise<Response | null> => {
+      if (routeModelsResolved)
+        return null
+      routeModelsResolved = true
+      if (!hasRouteParams || !hasRouteModelBindings())
+        return null
+
       const boundModels: Record<string, unknown> = {}
       const paramsToCheck = routeParamOrder && routeParamOrder.length > 0
         ? routeParamOrder
@@ -3173,18 +3181,17 @@ function createMiddlewareHandler(
           if (!isExplicitBinding && column === undefined && hasCanMiddleware) {
             continue
           }
-          return await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
+          const notFound = await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
+          return await applyCorsIfConfigured(enhancedReq, notFound)
         }
 
-        // Verify scoped bindings when explicitly enabled (`.scopeBindings()`),
-        // or implicitly when a child param specifies a custom column key
-        // (`{post:slug}`) unless `.withoutScopedBindings()` was called.
         const shouldScope = lastParentParam !== undefined && (
           routeState?.scopedBindings === true
           || (routeState?.scopedBindings !== false && column !== undefined)
         )
         if (shouldScope && !verifyScopedBinding(lastParentParam!, lastParentModel, paramName, resolution.model)) {
-          return await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
+          const notFound = await createNotFoundErrorResponse(new URL(enhancedReq.url).pathname, enhancedReq)
+          return await applyCorsIfConfigured(enhancedReq, notFound)
         }
 
         boundModels[paramName] = resolution.model
@@ -3195,6 +3202,7 @@ function createMiddlewareHandler(
       if (Object.keys(boundModels).length > 0) {
         enhancedReq.boundModels = boundModels
       }
+      return null
     }
 
     if (
@@ -3207,6 +3215,11 @@ function createMiddlewareHandler(
       && !routeState?.deprecation
       && !routeState?.version
     ) {
+      if (hasRouteParams && hasRouteModelBindings()) {
+        const bindingEarlyResponse = await ensureRouteModelsBound()
+        if (bindingEarlyResponse)
+          return bindingEarlyResponse
+      }
       try {
         preparedBaseResult = runWithRequestArguments(
           enhancedReq,
@@ -3448,6 +3461,13 @@ function createMiddlewareHandler(
 
         try {
           for (const { name: middlewareName, timingName, handler: middleware } of resolved) {
+          // Resolve route model bindings immediately before authorization `can:`
+          // middleware so auth/csrf/tenancy/throttle always execute first.
+          if (!routeModelsResolved && (middlewareName === 'can' || middlewareName.startsWith('can:'))) {
+            const bindingEarlyResponse = await ensureRouteModelsBound()
+            if (bindingEarlyResponse)
+              return bindingEarlyResponse
+          }
           // Per-middleware timing is appended to the request's Server-Timing
           // trail when the caller enabled timing by stamping `_startNs`.
           const mwStart = collectsMiddlewareTimings ? performance.now() : 0
@@ -3457,18 +3477,21 @@ function createMiddlewareHandler(
             // Nothing to time out when the layer already finished. Arm the
             // shared chain budget only after the first asynchronous outcome.
             if (outcome && typeof (outcome as Promise<void>).then === 'function') {
+              const outcomePromise = outcome as Promise<void>
+              outcomePromise.catch(() => {})
               if (!chainBudget) {
                 chainBudget = new Promise<never>((_, reject) => {
                   chainTimer = setTimeout(
                     () => reject(new Error(`Middleware '${runningMiddleware}' exceeded ${MIDDLEWARE_TIMEOUT_MS}ms`)),
                     MIDDLEWARE_TIMEOUT_MS,
                   )
+                  chainTimer.unref?.()
                 })
                 // Marks the budget handled so a chain that finishes normally does not
                 // leave an unhandled rejection behind when the timer eventually fires.
                 chainBudget.catch(() => {})
               }
-              await Promise.race([outcome as Promise<void>, chainBudget])
+              await Promise.race([outcomePromise, chainBudget])
             }
             if (collectsMiddlewareTimings) {
               const elapsedMs = performance.now() - mwStart
@@ -3550,6 +3573,14 @@ function createMiddlewareHandler(
         }
       }
 
+      // Resolve Route Model Binding now that rate-limiting and middleware
+      // (auth, CSRF, tenancy, throttle) have completed.
+      if (!routeModelsResolved && hasRouteParams && hasRouteModelBindings()) {
+        const bindingEarlyResponse = await ensureRouteModelsBound()
+        if (bindingEarlyResponse)
+          return bindingEarlyResponse
+      }
+
       // Pre-handler idempotency check when `.middleware('idempotent')` stamped `_idempotencyContext`.
       if (enhancedReq._idempotencyContext) {
         const replayedOrConflict = await checkRouterIdempotencyBeforeHandler(enhancedReq)
@@ -3591,11 +3622,14 @@ function createMiddlewareHandler(
         else if (routeTimeoutMs !== undefined && routeTimeoutMs > 0) {
           let routeTimer: ReturnType<typeof setTimeout> | undefined
           const TIMEOUT_SENTINEL = Symbol('route.timeout')
+          const basePromise = Promise.resolve(baseResult)
+          basePromise.catch(() => {})
           try {
             const raced = await Promise.race([
-              baseResult,
+              basePromise,
               new Promise<typeof TIMEOUT_SENTINEL>((resolve) => {
                 routeTimer = setTimeout(() => resolve(TIMEOUT_SENTINEL), routeTimeoutMs)
+                routeTimer.unref?.()
               }),
             ])
             if (raced === TIMEOUT_SENTINEL) {
@@ -7103,8 +7137,13 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
       }
       const formBody: Record<string, unknown> = Object.create(null)
       const files: Record<string, File | File[]> = Object.create(null)
+      const MAX_MULTIPART_PARTS = 1000
+      let partCount = 0
 
       formData.forEach((value, key) => {
+        partCount++
+        if (partCount > MAX_MULTIPART_PARTS)
+          return
         if (value instanceof File) {
           if (Object.hasOwn(files, key) && files[key]) {
             if (Array.isArray(files[key])) {
@@ -7122,6 +7161,11 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
           addFormValue(formBody, key, value)
         }
       })
+
+      if (partCount > MAX_MULTIPART_PARTS) {
+        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+        throw new HttpError(413, `Multipart form exceeds maximum of ${MAX_MULTIPART_PARTS} parts`)
+      }
 
       Reflect.set(req, 'formBody', formBody)
       Reflect.set(req, 'files', files)

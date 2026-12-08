@@ -291,16 +291,21 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
 
     shuttingDown = true
     shutdownPromise = (async () => {
+      let timedOut = false
       const deadline = setTimeout(() => {
-        finishExit(0)
+        timedOut = true
+        finishExit(1)
       }, shutdownTimeoutMs)
       deadline.unref?.()
 
       try {
         const srv = resolveServer()
-        // Phase 1: Stop accepting new HTTP connections and finish in-flight requests.
+        // Phase 1a: Stop accepting new HTTP connections and await in-flight requests FIRST.
         await Promise.allSettled([
           Promise.resolve().then(() => srv?.stop?.()),
+        ])
+        // Phase 1b: Run caller onShutdown hook after HTTP traffic has drained.
+        await Promise.allSettled([
           Promise.resolve().then(() => options.onShutdown?.(signal)),
         ])
         // Phase 2: Drain deferred post-response callbacks while pools/hooks are still open.
@@ -311,6 +316,7 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
         await Promise.allSettled([
           (options.runHooks ?? defaultRunShutdownHooks)(),
           (options.closePushPools ?? defaultClosePushPools)(),
+          import('@stacksjs/database/runtime').then(m => (m as { closeAllConnections?: () => Promise<void> }).closeAllConnections?.()).catch(() => {}),
         ])
         // Phase 4: Flush buffered logs last so shutdown telemetry is never lost.
         await Promise.allSettled([
@@ -319,7 +325,8 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
       }
       finally {
         clearTimeout(deadline)
-        finishExit(0)
+        if (!timedOut)
+          finishExit(0)
       }
     })()
 

@@ -269,16 +269,18 @@ function withPageCsp(response: Response, csp: ResolvedPageCsp, embeddable: boole
     || response.headers.has('Content-Security-Policy') || response.headers.has('Content-Security-Policy-Report-Only'))
     return response
 
-  const nonce = newNonce()
-  const baseResponse = csp.stampHtmlNonces
+  const upstreamNonce = response.headers.get('X-CSP-Nonce')
+  const nonce = csp.stampHtmlNonces ? newNonce() : (upstreamNonce ? sanitizeCspNonce(upstreamNonce) : '')
+  const baseResponse = csp.stampHtmlNonces && nonce
     ? new HTMLRewriter()
         .on('script', { element(element) { element.setAttribute('nonce', nonce) } })
         .transform(response)
     : response
   const headers = new Headers(baseResponse.headers)
   headers.set(header, pageContentSecurityPolicy(csp.directives, nonce, embeddable, csp.reportUri))
-  headers.set('Cache-Control', 'private, no-store')
-  if (csp.stampHtmlNonces)
+  if (nonce)
+    headers.set('Cache-Control', 'private, no-store')
+  if (csp.stampHtmlNonces && nonce)
     headers.delete('Content-Length')
   return new Response(baseResponse.body, { status: response.status, statusText: response.statusText, headers })
 }

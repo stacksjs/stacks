@@ -562,7 +562,7 @@ describe('Signed URLs expiry, tampering, query reordering & middleware edge case
     // Expired URL (past expiresAt) and non-numeric expires
     const expired = signUrl('https://public.example.com/verify', { expiresAt: Math.floor(Date.now() / 1000) - 10 })
     expect(verifySignedUrl(expired)).toEqual({ valid: false, reason: 'expired' })
-    expect(verifySignedUrl(`https://public.example.com/verify?expires=notanumber&signature=${sig}`)).toEqual({ valid: false, reason: 'expired' })
+    expect(verifySignedUrl(`https://public.example.com/verify?expires=notanumber&signature=${sig}`)).toEqual({ valid: false, reason: 'invalid-signature' })
 
     // Middleware throws 410 Gone on expired, 401 Unauthorized on missing/tampered
     const expiredErr = await verifySignedUrlMiddleware(enhanceRequest(new Request(expired) as any)).catch(e => e)

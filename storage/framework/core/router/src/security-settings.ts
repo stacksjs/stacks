@@ -187,7 +187,13 @@ export class CacheRateLimitStorage implements StorageProvider {
     // Use the backing store's atomic increment primitive when available (SQLite/DB/Redis)
     // so concurrent workers never suffer read-modify-write lost updates.
     if (typeof this.store.increment === 'function') {
+      const prevWindow = this.activeWindowMs.get(storageKey)
       this.trackWindow(storageKey, normalizedWindowMs)
+      if (prevWindow !== normalizedWindowMs) {
+        // Persist windowMs in the shared store so reset()/getCount() on other
+        // workers know which bucket to address.
+        await this.store.set(`${storageKey}:meta`, normalizedWindowMs, Math.max(ttlSeconds * 2, 3600)).catch(() => {})
+      }
       const windowBucket = Math.floor(Date.now() / normalizedWindowMs)
       const bucketKey = `${storageKey}:w:${windowBucket}`
       const count = await this.store.increment(bucketKey, 1, ttlSeconds)
@@ -232,18 +238,33 @@ export class CacheRateLimitStorage implements StorageProvider {
     }
 
     await delKey(storageKey)
-    const windowMs = this.activeWindowMs.get(storageKey)
+    let windowMs = this.activeWindowMs.get(storageKey)
+    if (windowMs === undefined) {
+      const storedWindow = await this.store.get<number | string>(`${storageKey}:meta`).catch(() => null)
+      const parsed = Number(storedWindow)
+      if (Number.isFinite(parsed) && parsed > 0)
+        windowMs = parsed
+    }
     if (windowMs !== undefined) {
       const currentBucket = Math.floor(Date.now() / windowMs)
       await delKey(`${storageKey}:w:${currentBucket}`)
       await delKey(`${storageKey}:w:${currentBucket - 1}`)
+      await delKey(`${storageKey}:meta`)
       this.activeWindowMs.delete(storageKey)
     }
   }
 
   async getCount(key: string): Promise<number> {
     const storageKey = this.fullKey(key)
-    const windowMs = this.activeWindowMs.get(storageKey)
+    let windowMs = this.activeWindowMs.get(storageKey)
+    if (typeof this.store.increment === 'function' && windowMs === undefined) {
+      const storedWindow = await this.store.get<number | string>(`${storageKey}:meta`).catch(() => null)
+      const parsed = Number(storedWindow)
+      if (Number.isFinite(parsed) && parsed > 0) {
+        windowMs = parsed
+        this.trackWindow(storageKey, windowMs)
+      }
+    }
     if (typeof this.store.increment === 'function' && windowMs !== undefined) {
       const bucket = Math.floor(Date.now() / windowMs)
       const bucketRaw = await this.store.get<number | string>(`${storageKey}:w:${bucket}`)

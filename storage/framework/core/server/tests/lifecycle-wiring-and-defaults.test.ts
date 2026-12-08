@@ -165,7 +165,7 @@ describe('resolveServerTimeouts and installProcessLifecycle', () => {
     await Bun.sleep(70)
     handle.dispose()
 
-    expect(exits).toEqual([0])
+    expect(exits).toEqual([1])
   })
 
   it('keeps serving on unhandledRejection and flushes + exits 1 on uncaughtException', async () => {

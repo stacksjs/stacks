@@ -196,14 +196,25 @@ function readSiteModePayload(mode: SiteMode): Promise<MaintenancePayload | null>
     const filePath = siteModeFilePath(mode)
     const now = Date.now()
     const useCache = shouldUseSiteModeCache()
+    if (useCache) {
+      const cached = siteModeCache.get(filePath)
+      if (cached && (now - cached.checkedAt) < SITE_MODE_CACHE_TTL_MS) {
+        return cached.exists && cached.payload ? Promise.resolve(cached.payload) : null
+      }
+    }
+
     const dirMtimeNs = useCache ? readMtimeNs(dirname(filePath)) : -1n
     if (useCache) {
       const cached = siteModeCache.get(filePath)
-      if (cached && (now - cached.checkedAt) < SITE_MODE_CACHE_TTL_MS && cached.dirMtimeNs === dirMtimeNs) {
-        if (!cached.exists)
+      if (cached && cached.dirMtimeNs === dirMtimeNs) {
+        if (!cached.exists) {
+          cached.checkedAt = now
           return null
-        if (readMtimeNs(filePath) === cached.fileMtimeNs && cached.payload)
+        }
+        if (readMtimeNs(filePath) === cached.fileMtimeNs && cached.payload) {
+          cached.checkedAt = now
           return Promise.resolve(cached.payload)
+        }
       }
     }
 

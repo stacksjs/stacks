@@ -673,7 +673,9 @@ function defaultIdempotencyScope(req: EnhancedRequest): string {
   const cookie = req.headers.get('cookie')?.trim()
   if (cookie)
     return `cookie:${new Bun.CryptoHasher('sha256').update(cookie).digest('hex').slice(0, 24)}`
-  return 'anon'
+  const rec = req as unknown as { _trustedClientIp?: string, ip?: string }
+  const clientIp = rec._trustedClientIp ?? rec.ip ?? 'unknown'
+  return `anon:${new Bun.CryptoHasher('sha256').update(String(clientIp)).digest('hex').slice(0, 16)}`
 }
 
 async function readStreamCapped(
@@ -735,7 +737,7 @@ async function readStreamCapped(
   }
 }
 
-async function computeRequestFingerprint(req: EnhancedRequest): Promise<string> {
+async function computeRequestFingerprint(req: EnhancedRequest, maxBodyBytes = DEFAULT_IDEMPOTENCY_MAX_BODY_BYTES): Promise<string> {
   const url = new URL(req.url)
   const hasher = new Bun.CryptoHasher('sha256')
   hasher.update(`${req.method.toUpperCase()}\n${url.pathname}${url.search}\n`)
@@ -750,17 +752,26 @@ async function computeRequestFingerprint(req: EnhancedRequest): Promise<string> 
     hasher.update(JSON.stringify(req.formBody))
   }
   else if (req.body !== null) {
+    const cap = Math.max(1024, maxBodyBytes)
     try {
       const cloned = req.clone()
       if (cloned.body) {
         const reader = cloned.body.getReader()
+        let readBytes = 0
         try {
           while (true) {
             const { done, value } = await reader.read()
             if (done)
               break
-            if (value)
+            if (value) {
+              readBytes += value.byteLength
+              if (readBytes > cap) {
+                hasher.update(`:truncated:${cap}`)
+                await reader.cancel().catch(() => {})
+                break
+              }
               hasher.update(value)
+            }
           }
         }
         finally {
@@ -837,7 +848,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
     const scope = customScope && customScope.length > 0 ? customScope : defaultIdempotencyScope(req)
     const scopedKey = `${scope}:${rawKey}`
 
-    const fingerprint = await computeRequestFingerprint(req)
+    const fingerprint = await computeRequestFingerprint(req, maxBodyBytes)
     const expiresAt = Date.now() + ttlSeconds * 1000
     const inFlightRecord: IdempotencyRecord = {
       state: 'in-flight',

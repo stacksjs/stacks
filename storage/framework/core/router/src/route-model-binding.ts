@@ -153,8 +153,9 @@ export function createModelClassResolver(model: BindableModelLike): RouteModelRe
     }
 
     if (typeof queryable.find === 'function') {
-      const numeric = /^\d+$/.test(value) ? Number(value) : value
-      const row = await queryable.find(numeric)
+      const asNum = /^\d+$/.test(value) ? Number(value) : Number.NaN
+      const lookupId = Number.isSafeInteger(asNum) && String(asNum) === value ? asNum : value
+      const row = await queryable.find(lookupId)
       return row ?? null
     }
 
@@ -249,8 +250,14 @@ function toSnakeCase(str: string): string {
 function extractModelId(model: unknown): string | number | undefined {
   if (!model || typeof model !== 'object')
     return undefined
-  const record = model as Record<string, unknown>
-  const id = record.id
+  const record = model as Record<string, unknown> & {
+    _definition?: { primaryKey?: string }
+    getKeyName?: () => string
+  }
+  const pkName = typeof record.getKeyName === 'function'
+    ? record.getKeyName()
+    : (record._definition?.primaryKey || 'id')
+  const id = record[pkName] ?? record.id
   if (typeof id === 'string' || typeof id === 'number')
     return id
   return undefined

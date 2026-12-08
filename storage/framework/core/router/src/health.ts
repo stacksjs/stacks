@@ -75,10 +75,13 @@ export async function runHealthProbes(
     let timeout: ReturnType<typeof setTimeout> | undefined
 
     try {
+      const probePromise = Promise.resolve().then(() => run())
+      probePromise.catch(() => {})
       await Promise.race([
-        run(),
+        probePromise,
         new Promise<never>((_resolve, reject) => {
           timeout = setTimeout(() => reject(new Error('timeout')), probeTimeoutMs ?? timeoutMs)
+          timeout.unref?.()
         }),
       ])
       return [name, { ok: true, ms: Math.max(0, now() - startedAt) }]

@@ -134,12 +134,12 @@ export function stampHtmlCspNonces(html: string, nonce: string | undefined = get
   // Match HTML comments, raw-text elements (textarea, script, style) as atomic units
   // so inner JS/CSS strings and comments are never touched by tag matching.
   return html.replace(
-    /<!--[\s\S]*?-->|<textarea\b[^>]*>[\s\S]*?<\/textarea>|<(script|style)(?=[\s>])([^>]*)>([\s\S]*?<\/\1\s*>)?/gi,
+    /<!--[\s\S]*?-->|<textarea\b[^>]*>[\s\S]*?<\/textarea>|<(script|style)(?=[\s>])((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?<\/\1\s*>)?/gi,
     (full, tag?: string, attrs?: string, bodyAndClose?: string) => {
       if (!tag)
         return full
       const rawAttrs = attrs ?? ''
-      if (/\bnonce\s*=/i.test(rawAttrs))
+      if (/(?:^|\s)nonce\s*=/i.test(rawAttrs))
         return full
       return `<${tag} nonce="${safeNonce}"${rawAttrs}>${bodyAndClose ?? ''}`
     },
@@ -348,11 +348,42 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<{ ok
  * `application/csp-report` and Reporting API `application/reports+json` payloads,
  * enforces a bounded body ceiling, logs structured warnings, and never throws.
  */
+const MAX_CSP_REPORTS_PER_REQUEST = 10
+const MAX_CSP_FIELD_LENGTH = 512
+const CSP_REPORT_RATE_WINDOW_MS = 60_000
+const CSP_REPORT_RATE_LIMIT = 60
+const CSP_REPORT_MAX_TRACKED_KEYS = 4096
+
+function clampCspField(value: string | undefined): string | undefined {
+  if (typeof value !== 'string')
+    return undefined
+  return value.length > MAX_CSP_FIELD_LENGTH ? `${value.slice(0, MAX_CSP_FIELD_LENGTH)}…` : value
+}
+
 export function createCspReportHandler(options: CspReportHandlerOptions = {}): (request: Request) => Promise<Response> {
   const maxBytes = Math.max(256, Math.floor(options.maxBytes ?? 64 * 1024))
+  const rateCounters = new Map<string, { count: number, resetAt: number }>()
 
   return async (request: Request): Promise<Response> => {
     try {
+      const rateKey = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+        || request.headers.get('x-real-ip')?.trim()
+        || 'unknown'
+      const now = Date.now()
+      const bucket = rateCounters.get(rateKey)
+      if (bucket && bucket.resetAt > now) {
+        if (bucket.count >= CSP_REPORT_RATE_LIMIT)
+          return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
+        bucket.count++
+      }
+      else {
+        if (rateCounters.size >= CSP_REPORT_MAX_TRACKED_KEYS) {
+          const oldest = rateCounters.keys().next().value
+          if (oldest !== undefined) rateCounters.delete(oldest)
+        }
+        rateCounters.set(rateKey, { count: 1, resetAt: now + CSP_REPORT_RATE_WINDOW_MS })
+      }
+
       const bodyResult = await readBoundedText(request, maxBytes)
       if (!bodyResult.ok) {
         if (bodyResult.reason === 'too-large')
@@ -372,17 +403,18 @@ export function createCspReportHandler(options: CspReportHandlerOptions = {}): (
         return new Response(null, { status: 400 })
       }
 
-      const reports = normalizeViolationReports(parsed)
+      const allReports = normalizeViolationReports(parsed)
+      const reports = allReports.slice(0, MAX_CSP_REPORTS_PER_REQUEST)
       for (const report of reports) {
         try {
           await log.warn('[csp] violation report', {
             type: report.type,
-            documentUri: report.documentUri,
-            blockedUri: report.blockedUri,
-            violatedDirective: report.violatedDirective,
-            effectiveDirective: report.effectiveDirective,
-            disposition: report.disposition,
-            sourceFile: report.sourceFile,
+            documentUri: clampCspField(report.documentUri),
+            blockedUri: clampCspField(report.blockedUri),
+            violatedDirective: clampCspField(report.violatedDirective),
+            effectiveDirective: clampCspField(report.effectiveDirective),
+            disposition: clampCspField(report.disposition),
+            sourceFile: clampCspField(report.sourceFile),
             lineNumber: report.lineNumber,
             columnNumber: report.columnNumber,
           })
