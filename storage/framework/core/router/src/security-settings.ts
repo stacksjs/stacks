@@ -168,16 +168,30 @@ export class CacheRateLimitStorage implements StorageProvider {
     })
   }
 
+  private readonly activeWindowMs = new Map<string, number>()
+
+  private trackWindow(storageKey: string, windowMs: number): void {
+    const normalized = Math.max(1, windowMs)
+    if (!this.activeWindowMs.has(storageKey) && this.activeWindowMs.size >= 50_000) {
+      const oldest = this.activeWindowMs.keys().next().value
+      if (oldest !== undefined)
+        this.activeWindowMs.delete(oldest)
+    }
+    this.activeWindowMs.set(storageKey, normalized)
+  }
+
   async increment(key: string, windowMs: number): Promise<{ count: number, resetTime: number }> {
     const storageKey = this.fullKey(key)
-    const ttlSeconds = Math.max(1, Math.ceil(windowMs / 1000))
+    const normalizedWindowMs = Math.max(1, windowMs)
+    const ttlSeconds = Math.max(1, Math.ceil(normalizedWindowMs / 1000))
     // Use the backing store's atomic increment primitive when available (SQLite/DB/Redis)
     // so concurrent workers never suffer read-modify-write lost updates.
     if (typeof this.store.increment === 'function') {
-      const windowBucket = Math.floor(Date.now() / Math.max(1, windowMs))
+      this.trackWindow(storageKey, normalizedWindowMs)
+      const windowBucket = Math.floor(Date.now() / normalizedWindowMs)
       const bucketKey = `${storageKey}:w:${windowBucket}`
       const count = await this.store.increment(bucketKey, 1, ttlSeconds)
-      return { count, resetTime: (windowBucket + 1) * Math.max(1, windowMs) }
+      return { count, resetTime: (windowBucket + 1) * normalizedWindowMs }
     }
 
     return await this.runLocked(storageKey, async () => {
@@ -200,7 +214,7 @@ export class CacheRateLimitStorage implements StorageProvider {
 
       const next: CacheRateLimitEntry = existing && existing.resetTime > now
         ? { count: existing.count + 1, resetTime: existing.resetTime }
-        : { count: 1, resetTime: now + windowMs }
+        : { count: 1, resetTime: now + normalizedWindowMs }
 
       const nextTtl = Math.max(1, Math.ceil((next.resetTime - now) / 1000))
       await this.store.set(storageKey, next, nextTtl)
@@ -210,14 +224,36 @@ export class CacheRateLimitStorage implements StorageProvider {
 
   async reset(key: string): Promise<void> {
     const storageKey = this.fullKey(key)
-    if (typeof this.store.del === 'function')
-      await this.store.del(storageKey)
-    else if (typeof this.store.delete === 'function')
-      await this.store.delete(storageKey)
+    const delKey = async (k: string) => {
+      if (typeof this.store.del === 'function')
+        await this.store.del(k)
+      else if (typeof this.store.delete === 'function')
+        await this.store.delete(k)
+    }
+
+    await delKey(storageKey)
+    const windowMs = this.activeWindowMs.get(storageKey)
+    if (windowMs !== undefined) {
+      const currentBucket = Math.floor(Date.now() / windowMs)
+      await delKey(`${storageKey}:w:${currentBucket}`)
+      await delKey(`${storageKey}:w:${currentBucket - 1}`)
+      this.activeWindowMs.delete(storageKey)
+    }
   }
 
   async getCount(key: string): Promise<number> {
     const storageKey = this.fullKey(key)
+    const windowMs = this.activeWindowMs.get(storageKey)
+    if (typeof this.store.increment === 'function' && windowMs !== undefined) {
+      const bucket = Math.floor(Date.now() / windowMs)
+      const bucketRaw = await this.store.get<number | string>(`${storageKey}:w:${bucket}`)
+      if (bucketRaw !== null && bucketRaw !== undefined) {
+        const parsed = Number(bucketRaw)
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+      }
+      return 0
+    }
+
     const raw = await this.store.get<CacheRateLimitEntry | string>(storageKey)
     if (!raw)
       return 0

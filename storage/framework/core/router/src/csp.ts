@@ -224,8 +224,8 @@ export function buildCspHeader(options: CspBuilderOptions, nonce: string | undef
       if (raw === undefined || raw === false)
         continue
       if (raw === true) {
-        const key = directive.trim().toLowerCase()
-        if (key && !merged.has(key))
+        const key = sanitizeCspToken(directive).toLowerCase()
+        if (key && /^[a-z0-9-]+$/.test(key) && !merged.has(key))
           merged.set(key, [])
         continue
       }

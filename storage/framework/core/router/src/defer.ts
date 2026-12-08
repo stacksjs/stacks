@@ -189,7 +189,9 @@ export class DeferredCallback {
   }
 }
 
-function insertOrReplaceByName(scope: DeferredScope, entry: DeferredCallback): void {
+const MAX_FALLBACK_DEFERRED_CALLBACKS = 1_000
+
+function insertOrReplaceByName(scope: DeferredScope, entry: DeferredCallback, isFallback = false): void {
   const name = entry.getName()
   if (name) {
     const existingIdx = scope.callbacks.findIndex(cb => cb !== entry && cb.getName() === name)
@@ -198,6 +200,11 @@ function insertOrReplaceByName(scope: DeferredScope, entry: DeferredCallback): v
     }
   }
   if (!scope.callbacks.includes(entry)) {
+    // Bound the process-global fallback queue when `defer()` is invoked outside
+    // an HTTP/ALS scope so forgotten callbacks cannot leak memory indefinitely.
+    if (isFallback && scope.callbacks.length >= MAX_FALLBACK_DEFERRED_CALLBACKS) {
+      scope.callbacks.splice(0, scope.callbacks.length - MAX_FALLBACK_DEFERRED_CALLBACKS + 1)
+    }
     scope.callbacks.push(entry)
   }
 }
@@ -208,7 +215,9 @@ function insertOrReplaceByName(scope: DeferredScope, entry: DeferredCallback): v
  * Inside `withoutDefer(fn)` the callback runs inline immediately.
  */
 export function defer(callback: DeferredFn, name?: string, always = false): DeferredCallback {
-  const scope = getActiveScope()
+  const alsScope = getDeferStorage().getStore()
+  const isFallback = !alsScope
+  const scope = alsScope ?? getFallbackScope()
   const entry = new DeferredCallback(callback, name, always, (self, newName) => {
     const idx = scope.callbacks.findIndex(cb => cb !== self && cb.getName() === newName)
     if (idx !== -1) {
@@ -232,7 +241,7 @@ export function defer(callback: DeferredFn, name?: string, always = false): Defe
     return entry
   }
 
-  insertOrReplaceByName(scope, entry)
+  insertOrReplaceByName(scope, entry, isFallback)
   return entry
 }
 

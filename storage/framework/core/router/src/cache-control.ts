@@ -286,7 +286,16 @@ export async function applyCachePolicy(request: Request, response: Response, pol
     ...(hasIncomingCookie && !policy.allowCookies ? ['Cookie'] : []),
   ])
 
-  let body: ArrayBuffer | ReadableStream<Uint8Array> | null = response.body
+  let body: ArrayBuffer | Uint8Array | ReadableStream<Uint8Array> | null = response.body
+  const existingEtag = headers.get('etag')
+  if (existingEtag && ifNoneMatchMatches(request.headers.get('if-none-match'), existingEtag)) {
+    if (body)
+      body.cancel().catch(() => {})
+    for (const name of ['content-length', 'content-type', 'content-encoding', 'set-cookie'])
+      headers.delete(name)
+    return new Response(null, { status: 304, headers })
+  }
+
   const contentType = (headers.get('content-type') ?? '').toLowerCase()
   const isStreamOrBinary = contentType.includes('text/event-stream')
     || contentType.startsWith('application/octet-stream')
@@ -295,19 +304,79 @@ export async function applyCachePolicy(request: Request, response: Response, pol
   const declaredLen = Number(headers.get('content-length') ?? Number.NaN)
   const MAX_AUTO_ETAG_BYTES = 2 * 1024 * 1024
   const tooLargeForEtag = Number.isFinite(declaredLen) && declaredLen > MAX_AUTO_ETAG_BYTES
-  if (policy.etag !== false && !policy.noStore && response.body && !isStreamOrBinary && !tooLargeForEtag) {
-    const bytes = await response.arrayBuffer()
-    body = bytes
-    if (!headers.has('etag') && bytes.byteLength <= MAX_AUTO_ETAG_BYTES)
-      headers.set('etag', weakEtag(bytes))
+  if (!existingEtag && policy.etag !== false && !policy.noStore && body && !isStreamOrBinary && !tooLargeForEtag) {
+    const reader = body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    let exceeded = false
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) {
+          reader.releaseLock()
+          break
+        }
+        if (!value || value.byteLength === 0)
+          continue
+        chunks.push(value)
+        total += value.byteLength
+        if (total > MAX_AUTO_ETAG_BYTES) {
+          exceeded = true
+          break
+        }
+      }
+    }
+    catch (err) {
+      try { reader.releaseLock() }
+      catch {}
+      throw err
+    }
+
+    if (exceeded) {
+      let chunkIdx = 0
+      body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (chunkIdx < chunks.length) {
+            controller.enqueue(chunks[chunkIdx++]!)
+            return
+          }
+          const next = await reader.read()
+          if (next.done) {
+            reader.releaseLock()
+            controller.close()
+          }
+          else if (next.value) {
+            controller.enqueue(next.value)
+          }
+        },
+        cancel(reason) {
+          return reader.cancel(reason).finally(() => {
+            try { reader.releaseLock() }
+            catch {}
+          })
+        },
+      })
+    }
+    else {
+      const merged = new Uint8Array(total)
+      let offset = 0
+      for (const chunk of chunks) {
+        merged.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      body = merged
+      headers.set('etag', weakEtag(merged.buffer))
+    }
   }
 
   const etag = headers.get('etag')
   if (etag && ifNoneMatchMatches(request.headers.get('if-none-match'), etag)) {
+    if (body instanceof ReadableStream)
+      body.cancel().catch(() => {})
     for (const name of ['content-length', 'content-type', 'content-encoding', 'set-cookie'])
       headers.delete(name)
     return new Response(null, { status: 304, headers })
   }
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers })
+  return new Response(body as BodyInit | null, { status: response.status, statusText: response.statusText, headers })
 }

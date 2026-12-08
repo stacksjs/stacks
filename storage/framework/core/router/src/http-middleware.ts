@@ -27,27 +27,49 @@ export interface TrimStringsOptions {
   includePasswords?: boolean
 }
 
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const MAX_TRANSFORM_DEPTH = 32
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object')
+    return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
 function transformObjectStrings(
   value: unknown,
   except: Set<string>,
   transform: (s: string) => unknown,
   keyPath = '',
+  depth = 0,
+  seen = new WeakSet<object>(),
 ): unknown {
   if (typeof value === 'string') {
     return except.has(keyPath) ? value : transform(value)
   }
+  if (depth >= MAX_TRANSFORM_DEPTH)
+    return value
   if (Array.isArray(value)) {
-    return value.map(item => transformObjectStrings(item, except, transform, keyPath))
+    if (seen.has(value))
+      return value
+    seen.add(value)
+    return value.map(item => transformObjectStrings(item, except, transform, keyPath, depth + 1, seen))
   }
-  if (value !== null && typeof value === 'object') {
+  if (isPlainObject(value)) {
+    if (seen.has(value))
+      return value
+    seen.add(value)
     const out: Record<string, unknown> = Object.getPrototypeOf(value) === null ? Object.create(null) : {}
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    for (const [k, v] of Object.entries(value)) {
+      if (FORBIDDEN_OBJECT_KEYS.has(k))
+        continue
       const fullPath = keyPath ? `${keyPath}.${k}` : k
       if (except.has(k) || except.has(fullPath)) {
         out[k] = v
       }
       else {
-        out[k] = transformObjectStrings(v, except, transform, fullPath)
+        out[k] = transformObjectStrings(v, except, transform, fullPath, depth + 1, seen)
       }
     }
     return out
@@ -612,29 +634,104 @@ function defaultIdempotencyScope(req: EnhancedRequest): string {
   return 'anon'
 }
 
+async function readStreamCapped(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<{ exceeded: false, bytes: Uint8Array } | { exceeded: true, stream: ReadableStream<Uint8Array> }> {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) {
+        reader.releaseLock()
+        const merged = new Uint8Array(total)
+        let offset = 0
+        for (const chunk of chunks) {
+          merged.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+        return { exceeded: false, bytes: merged }
+      }
+      if (!value || value.byteLength === 0)
+        continue
+      chunks.push(value)
+      total += value.byteLength
+      if (total > maxBytes) {
+        let idx = 0
+        const passthrough = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (idx < chunks.length) {
+              controller.enqueue(chunks[idx++]!)
+              return
+            }
+            const next = await reader.read()
+            if (next.done) {
+              reader.releaseLock()
+              controller.close()
+            }
+            else if (next.value) {
+              controller.enqueue(next.value)
+            }
+          },
+          cancel(reason) {
+            return reader.cancel(reason).finally(() => {
+              try { reader.releaseLock() }
+              catch {}
+            })
+          },
+        })
+        return { exceeded: true, stream: passthrough }
+      }
+    }
+  }
+  catch (err) {
+    try { reader.releaseLock() }
+    catch {}
+    throw err
+  }
+}
+
 async function computeRequestFingerprint(req: EnhancedRequest): Promise<string> {
   const url = new URL(req.url)
-  let bodyText = ''
+  const hasher = new Bun.CryptoHasher('sha256')
+  hasher.update(`${req.method.toUpperCase()}\n${url.pathname}${url.search}\n`)
+
   if (typeof req._rawBody === 'string') {
-    bodyText = req._rawBody
+    hasher.update(req._rawBody)
   }
   else if (req.jsonBody !== undefined) {
-    bodyText = JSON.stringify(req.jsonBody)
+    hasher.update(JSON.stringify(req.jsonBody))
   }
   else if (req.formBody !== undefined) {
-    bodyText = JSON.stringify(req.formBody)
+    hasher.update(JSON.stringify(req.formBody))
   }
   else if (req.body !== null) {
     try {
-      bodyText = await req.clone().text()
+      const cloned = req.clone()
+      if (cloned.body) {
+        const reader = cloned.body.getReader()
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done)
+              break
+            if (value)
+              hasher.update(value)
+          }
+        }
+        finally {
+          reader.releaseLock()
+        }
+      }
     }
     catch {
-      bodyText = ''
+      // Unreadable body fallback
     }
   }
 
-  const payload = `${req.method.toUpperCase()}\n${url.pathname}${url.search}\n${bodyText}`
-  return new Bun.CryptoHasher('sha256').update(payload).digest('hex')
+  return hasher.digest('hex')
 }
 
 function replayOrRejectExisting(existing: IdempotencyRecord, fingerprint: string, headerName: string): Response {
@@ -707,53 +804,53 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
     }
 
     let claimed = false
-    if (typeof store.setIfAbsent === 'function') {
-      claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
-      if (!claimed) {
-        const existing = await store.get(scopedKey)
-        if (existing)
-          return replayOrRejectExisting(existing, fingerprint, headerName)
-        // Expired between setIfAbsent and get — retry claim once.
+    let addedLocalClaim = false
+    try {
+      if (typeof store.setIfAbsent === 'function') {
         claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
         if (!claimed) {
-          const retryExisting = await store.get(scopedKey)
-          if (retryExisting)
-            return replayOrRejectExisting(retryExisting, fingerprint, headerName)
+          const existing = await store.get(scopedKey)
+          if (existing)
+            return replayOrRejectExisting(existing, fingerprint, headerName)
+          // Expired between setIfAbsent and get — retry claim once.
+          claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
+          if (!claimed) {
+            const retryExisting = await store.get(scopedKey)
+            if (retryExisting)
+              return replayOrRejectExisting(retryExisting, fingerprint, headerName)
+            return Response.json(
+              { error: 'Conflict', message: `A request with this ${headerName} is currently in progress.` },
+              { status: 409 },
+            )
+          }
+        }
+      }
+      else {
+        if (inProcessClaims.has(scopedKey)) {
+          const existing = await store.get(scopedKey)
+          if (existing)
+            return replayOrRejectExisting(existing, fingerprint, headerName)
           return Response.json(
             { error: 'Conflict', message: `A request with this ${headerName} is currently in progress.` },
             { status: 409 },
           )
         }
-      }
-    }
-    else {
-      if (inProcessClaims.has(scopedKey)) {
+        inProcessClaims.add(scopedKey)
+        addedLocalClaim = true
         const existing = await store.get(scopedKey)
         if (existing)
           return replayOrRejectExisting(existing, fingerprint, headerName)
-        return Response.json(
-          { error: 'Conflict', message: `A request with this ${headerName} is currently in progress.` },
-          { status: 409 },
-        )
+        await store.set(scopedKey, inFlightRecord, ttlSeconds)
+        claimed = true
       }
-      inProcessClaims.add(scopedKey)
-      const existing = await store.get(scopedKey)
-      if (existing) {
-        inProcessClaims.delete(scopedKey)
-        return replayOrRejectExisting(existing, fingerprint, headerName)
-      }
-      await store.set(scopedKey, inFlightRecord, ttlSeconds)
-      claimed = true
-    }
 
-    try {
       const response = await next()
       if (!response) {
         await store.delete(scopedKey)
         return response
       }
 
-      if (!cacheServerErrors && response.status >= 500) {
+      if ((!cacheServerErrors && response.status >= 500) || response.status === 429) {
         await store.delete(scopedKey)
         return response
       }
@@ -765,17 +862,18 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
       }
 
       const noBody = response.status === 204 || response.status === 205 || response.status === 304
-      const rawBytes = noBody
-        ? new Uint8Array(0)
-        : new Uint8Array(await response.arrayBuffer())
-
-      if (rawBytes.byteLength > maxBodyBytes) {
-        await store.delete(scopedKey)
-        return new Response(noBody ? null : rawBytes, {
-          status: response.status,
-          statusText: response.statusText,
-          headers: response.headers,
-        })
+      let rawBytes: Uint8Array = new Uint8Array(0)
+      if (!noBody && response.body) {
+        const bounded = await readStreamCapped(response.body, maxBodyBytes)
+        if (bounded.exceeded) {
+          await store.delete(scopedKey)
+          return new Response(bounded.stream, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          })
+        }
+        rawBytes = bounded.bytes
       }
 
       const storedHeaders: Array<[string, string]> = []
@@ -794,7 +892,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
       }, ttlSeconds)
 
       return new Response(
-        noBody ? null : rawBytes,
+        noBody ? null : (rawBytes as BodyInit),
         {
           status: response.status,
           statusText: response.statusText,
@@ -803,11 +901,14 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
       )
     }
     catch (err) {
-      await store.delete(scopedKey)
+      if (claimed) {
+        try { await store.delete(scopedKey) }
+        catch { /* ignore cleanup failure so original error surfaces */ }
+      }
       throw err
     }
     finally {
-      if (claimed)
+      if (addedLocalClaim)
         inProcessClaims.delete(scopedKey)
     }
   }

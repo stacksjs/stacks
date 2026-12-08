@@ -2549,6 +2549,67 @@ function matchesEntityTagList(headerValue: string | null, currentEtag: string, w
  * middleware) and apply `Cache-Control`, `ETag`, `Last-Modified`, and
  * conditional `304 Not Modified` / `412 Precondition Failed` handling.
  */
+const MAX_AUTO_CACHE_ETAG_BYTES = 2 * 1024 * 1024
+
+async function readStreamBounded(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<{ exceeded: false, bytes: Uint8Array } | { exceeded: true, stream: ReadableStream<Uint8Array> }> {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) {
+        reader.releaseLock()
+        const out = new Uint8Array(total)
+        let offset = 0
+        for (const chunk of chunks) {
+          out.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+        return { exceeded: false, bytes: out }
+      }
+      if (!value || value.byteLength === 0)
+        continue
+      chunks.push(value)
+      total += value.byteLength
+      if (total > maxBytes) {
+        let chunkIdx = 0
+        const passthrough = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (chunkIdx < chunks.length) {
+              controller.enqueue(chunks[chunkIdx++]!)
+              return
+            }
+            const next = await reader.read()
+            if (next.done) {
+              reader.releaseLock()
+              controller.close()
+            }
+            else if (next.value) {
+              controller.enqueue(next.value)
+            }
+          },
+          cancel(reason) {
+            return reader.cancel(reason).finally(() => {
+              try { reader.releaseLock() }
+              catch {}
+            })
+          },
+        })
+        return { exceeded: true, stream: passthrough }
+      }
+    }
+  }
+  catch (err) {
+    try { reader.releaseLock() }
+    catch {}
+    throw err
+  }
+}
+
 async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, response: Response): Promise<Response> {
   const options = req._cacheHeadersOptions
   if (!options)
@@ -2570,25 +2631,50 @@ async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, response: 
   }
 
   let bodyBytes: Uint8Array | null = null
+  let passthroughBody: ReadableStream<Uint8Array> | null = response.body
   let etag = headers.get('etag')
-  if (options.etag && !etag && response.status >= 200 && response.status < 300) {
-    bodyBytes = new Uint8Array(await response.arrayBuffer())
-    const digest = new Bun.CryptoHasher('sha256').update(bodyBytes).digest('base64url').slice(0, 27)
-    etag = options.strongEtag ? `"${digest}"` : `W/"${digest}"`
-    headers.set('ETag', etag)
+  const contentType = (headers.get('content-type') ?? '').toLowerCase()
+  const isStreamOrBinary = contentType.includes('text/event-stream')
+    || contentType.startsWith('application/octet-stream')
+    || contentType.startsWith('video/')
+    || contentType.startsWith('audio/')
+  const declaredLen = Number(headers.get('content-length') ?? Number.NaN)
+  const tooLargeForEtag = Number.isFinite(declaredLen) && declaredLen > MAX_AUTO_CACHE_ETAG_BYTES
+
+  if (options.etag && !etag && response.status >= 200 && response.status < 300 && passthroughBody && !isStreamOrBinary && !tooLargeForEtag) {
+    const bounded = await readStreamBounded(passthroughBody, MAX_AUTO_CACHE_ETAG_BYTES)
+    if (!bounded.exceeded) {
+      bodyBytes = bounded.bytes
+      passthroughBody = null
+      const digest = new Bun.CryptoHasher('sha256').update(bodyBytes).digest('base64url').slice(0, 27)
+      etag = options.strongEtag ? `"${digest}"` : `W/"${digest}"`
+      headers.set('ETag', etag)
+    }
+    else {
+      passthroughBody = bounded.stream
+    }
+  }
+
+  const cancelUnread = () => {
+    if (passthroughBody)
+      passthroughBody.cancel().catch(() => {})
   }
 
   const ifMatch = req.headers.get('if-match')
   if (ifMatch !== null && etag && !matchesEntityTagList(ifMatch, etag, false)) {
+    cancelUnread()
     headers.delete('content-length')
     return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
   }
 
   const ifNoneMatch = req.headers.get('if-none-match')
   if (ifNoneMatch !== null && etag && matchesEntityTagList(ifNoneMatch, etag, true)) {
+    cancelUnread()
     if (method === 'GET' || method === 'HEAD') {
       headers.delete('content-length')
       headers.delete('content-type')
+      headers.delete('content-encoding')
+      headers.delete('set-cookie')
       return new Response(null, { status: 304, statusText: 'Not Modified', headers })
     }
     headers.delete('content-length')
@@ -2607,8 +2693,11 @@ async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, response: 
       const imsMs = Date.parse(ims)
       const lmMs = Date.parse(lastModified)
       if (Number.isFinite(imsMs) && Number.isFinite(lmMs) && lmMs <= imsMs) {
+        cancelUnread()
         headers.delete('content-length')
         headers.delete('content-type')
+        headers.delete('content-encoding')
+        headers.delete('set-cookie')
         return new Response(null, { status: 304, statusText: 'Not Modified', headers })
       }
     }
@@ -2622,7 +2711,7 @@ async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, response: 
     })
   }
 
-  return new Response(response.body, {
+  return new Response(passthroughBody, {
     status: response.status,
     statusText: response.statusText,
     headers,
@@ -2633,7 +2722,8 @@ interface RouterStoredIdempotentResponse {
   status: number
   statusText: string
   headers: Array<[string, string]>
-  body: string
+  body?: string
+  bodyBase64?: string
   fingerprint: string
   createdAt: number
 }
@@ -2646,7 +2736,10 @@ interface RouterIdempotencyEntry {
 }
 
 const MAX_ROUTER_IDEMPOTENCY_ENTRIES = 10_000
+const MAX_ROUTER_IDEMPOTENCY_BODY_BYTES = 1024 * 1024 // 1 MiB
+const MAX_ROUTER_IDEMPOTENCY_LOCK_TTL_SECONDS = 60
 const routerIdempotencyEntries = new Map<string, RouterIdempotencyEntry>()
+const routerIdempotencyClaims = new Set<string>()
 
 function pruneRouterIdempotencyEntries(now: number): void {
   for (const [k, rec] of routerIdempotencyEntries) {
@@ -2678,6 +2771,16 @@ const defaultRouterIdempotencyStore = {
       pruneRouterIdempotencyEntries(now)
     routerIdempotencyEntries.set(key, record)
   },
+  setIfAbsent(key: string, record: RouterIdempotencyEntry): boolean {
+    const now = Date.now()
+    const existing = routerIdempotencyEntries.get(key)
+    if (existing && existing.expiresAt > now)
+      return false
+    if (!existing && routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES)
+      pruneRouterIdempotencyEntries(now)
+    routerIdempotencyEntries.set(key, record)
+    return true
+  },
   delete(key: string): void {
     routerIdempotencyEntries.delete(key)
   },
@@ -2686,6 +2789,43 @@ const defaultRouterIdempotencyStore = {
 /** Clear the router's built-in post-response idempotency store (for tests). */
 export function resetRouterIdempotencyStore(): void {
   routerIdempotencyEntries.clear()
+  routerIdempotencyClaims.clear()
+}
+
+function replayRouterIdempotencyEntry(existing: RouterIdempotencyEntry, ctx: NonNullable<EnhancedRequest['_idempotencyContext']>): Response | null {
+  if (existing.fingerprint !== ctx.fingerprint) {
+    return Response.json(
+      { error: 'Idempotency-Key was already used with a different request payload.' },
+      { status: 422, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+  if (existing.state === 'pending') {
+    return Response.json(
+      { error: 'A request with this Idempotency-Key is currently in progress.' },
+      { status: 409, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+  if (existing.response) {
+    const headers = new Headers()
+    for (const [k, v] of existing.response.headers) {
+      if (k.toLowerCase() !== 'set-cookie')
+        headers.append(k, v)
+    }
+    headers.set('Idempotency-Key', ctx.key)
+    headers.set('Idempotency-Replayed', 'true')
+    const status = existing.response.status
+    if (status === 204 || status === 205 || status === 304)
+      return new Response(null, { status, statusText: existing.response.statusText, headers })
+    const payload = existing.response.bodyBase64 !== undefined
+      ? Buffer.from(existing.response.bodyBase64, 'base64')
+      : (existing.response.body ?? '')
+    return new Response(payload, {
+      status,
+      statusText: existing.response.statusText,
+      headers,
+    })
+  }
+  return null
 }
 
 async function checkRouterIdempotencyBeforeHandler(req: EnhancedRequest): Promise<Response | null> {
@@ -2693,51 +2833,71 @@ async function checkRouterIdempotencyBeforeHandler(req: EnhancedRequest): Promis
   if (!ctx)
     return null
 
-  const store = ctx.store ?? defaultRouterIdempotencyStore
-  const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-
-  if (existing) {
-    if (existing.fingerprint !== ctx.fingerprint) {
-      return Response.json(
-        { error: 'Idempotency-Key was already used with a different request payload.' },
-        { status: 422, headers: { 'Cache-Control': 'no-store' } },
-      )
-    }
-    if (existing.state === 'pending') {
-      return Response.json(
-        { error: 'A request with this Idempotency-Key is currently in progress.' },
-        { status: 409, headers: { 'Cache-Control': 'no-store' } },
-      )
-    }
-    if (existing.response) {
-      const headers = new Headers()
-      for (const [k, v] of existing.response.headers) {
-        if (k.toLowerCase() !== 'set-cookie')
-          headers.append(k, v)
-      }
-      headers.set('Idempotency-Key', ctx.key)
-      headers.set('Idempotency-Replayed', 'true')
-      const status = existing.response.status
-      if (status === 204 || status === 205 || status === 304)
-        return new Response(null, { status, statusText: existing.response.statusText, headers })
-      return new Response(existing.response.body, {
-        status,
-        statusText: existing.response.statusText,
-        headers,
-      })
-    }
+  const store = (ctx.store ?? defaultRouterIdempotencyStore) as typeof defaultRouterIdempotencyStore & {
+    setIfAbsent?: (key: string, record: RouterIdempotencyEntry, ttlSeconds?: number) => Promise<boolean> | boolean
+  }
+  const lockTtlSeconds = Math.max(1, Math.min(ctx.ttlSeconds, MAX_ROUTER_IDEMPOTENCY_LOCK_TTL_SECONDS))
+  const pendingEntry: RouterIdempotencyEntry = {
+    state: 'pending',
+    fingerprint: ctx.fingerprint,
+    expiresAt: Date.now() + lockTtlSeconds * 1000,
   }
 
-  await store.set(
-    ctx.storageKey,
-    {
-      state: 'pending',
-      fingerprint: ctx.fingerprint,
-      expiresAt: Date.now() + ctx.ttlSeconds * 1000,
-    },
-    ctx.ttlSeconds,
-  )
-  return null
+  if (typeof store.setIfAbsent === 'function') {
+    const claimed = await store.setIfAbsent(ctx.storageKey, pendingEntry, lockTtlSeconds)
+    if (!claimed) {
+      const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
+      if (existing) {
+        const replayed = replayRouterIdempotencyEntry(existing, ctx)
+        if (replayed)
+          return replayed
+      }
+      const retried = await store.setIfAbsent(ctx.storageKey, pendingEntry, lockTtlSeconds)
+      if (!retried) {
+        const retryExisting = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
+        if (retryExisting) {
+          const replayed = replayRouterIdempotencyEntry(retryExisting, ctx)
+          if (replayed)
+            return replayed
+        }
+        return Response.json(
+          { error: 'A request with this Idempotency-Key is currently in progress.' },
+          { status: 409, headers: { 'Cache-Control': 'no-store' } },
+        )
+      }
+    }
+    return null
+  }
+
+  if (routerIdempotencyClaims.has(ctx.storageKey)) {
+    const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
+    if (existing) {
+      const replayed = replayRouterIdempotencyEntry(existing, ctx)
+      if (replayed)
+        return replayed
+    }
+    return Response.json(
+      { error: 'A request with this Idempotency-Key is currently in progress.' },
+      { status: 409, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  routerIdempotencyClaims.add(ctx.storageKey)
+  try {
+    const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
+    if (existing) {
+      routerIdempotencyClaims.delete(ctx.storageKey)
+      const replayed = replayRouterIdempotencyEntry(existing, ctx)
+      if (replayed)
+        return replayed
+    }
+    await store.set(ctx.storageKey, pendingEntry, lockTtlSeconds)
+    return null
+  }
+  catch (err) {
+    routerIdempotencyClaims.delete(ctx.storageKey)
+    throw err
+  }
 }
 
 async function releaseRouterIdempotencyOnError(req: EnhancedRequest): Promise<void> {
@@ -2749,6 +2909,9 @@ async function releaseRouterIdempotencyOnError(req: EnhancedRequest): Promise<vo
     await store.delete(ctx.storageKey)
   }
   catch { /* ignore cleanup failure */ }
+  finally {
+    routerIdempotencyClaims.delete(ctx.storageKey)
+  }
 }
 
 async function storeRouterIdempotencyResponse(req: EnhancedRequest, response: Response): Promise<Response> {
@@ -2757,45 +2920,77 @@ async function storeRouterIdempotencyResponse(req: EnhancedRequest, response: Re
     return response
 
   const store = ctx.store ?? defaultRouterIdempotencyStore
-  if (!ctx.cacheServerErrors && response.status >= 500) {
-    await store.delete(ctx.storageKey)
-    return response
-  }
+  try {
+    if ((!ctx.cacheServerErrors && response.status >= 500) || response.status === 429) {
+      await store.delete(ctx.storageKey)
+      return response
+    }
 
-  const isBodyless = response.status === 204 || response.status === 205 || response.status === 304
-  const bodyText = isBodyless ? '' : await response.text()
-  const storedHeaders: Array<[string, string]> = []
-  response.headers.forEach((value, key) => {
-    // Never persist Set-Cookie into shared/replayed idempotency entries.
-    if (key.toLowerCase() !== 'set-cookie')
-      storedHeaders.push([key, value])
-  })
+    const isBodyless = response.status === 204 || response.status === 205 || response.status === 304
+    const maxBodyBytes = MAX_ROUTER_IDEMPOTENCY_BODY_BYTES
+    const declaredLen = Number(response.headers.get('content-length') ?? Number.NaN)
+    if (!isBodyless && Number.isFinite(declaredLen) && declaredLen > maxBodyBytes) {
+      await store.delete(ctx.storageKey)
+      return response
+    }
 
-  await store.set(
-    ctx.storageKey,
-    {
-      state: 'completed',
-      fingerprint: ctx.fingerprint,
-      expiresAt: Date.now() + ctx.ttlSeconds * 1000,
-      response: {
-        status: response.status,
-        statusText: response.statusText,
-        headers: storedHeaders,
-        body: bodyText,
+    let rawBytes: Uint8Array = new Uint8Array(0)
+    if (!isBodyless && response.body) {
+      const bounded = await readStreamBounded(response.body, maxBodyBytes)
+      if (bounded.exceeded) {
+        await store.delete(ctx.storageKey)
+        const outHeaders = new Headers(response.headers)
+        outHeaders.set('Idempotency-Key', ctx.key)
+        return new Response(bounded.stream, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: outHeaders,
+        })
+      }
+      rawBytes = bounded.bytes
+    }
+
+    const storedHeaders: Array<[string, string]> = []
+    response.headers.forEach((value, key) => {
+      // Never persist Set-Cookie into shared/replayed idempotency entries.
+      if (key.toLowerCase() !== 'set-cookie')
+        storedHeaders.push([key, value])
+    })
+
+    await store.set(
+      ctx.storageKey,
+      {
+        state: 'completed',
         fingerprint: ctx.fingerprint,
-        createdAt: Date.now(),
+        expiresAt: Date.now() + ctx.ttlSeconds * 1000,
+        response: {
+          status: response.status,
+          statusText: response.statusText,
+          headers: storedHeaders,
+          bodyBase64: rawBytes.byteLength > 0 ? Buffer.from(rawBytes).toString('base64') : '',
+          fingerprint: ctx.fingerprint,
+          createdAt: Date.now(),
+        },
       },
-    },
-    ctx.ttlSeconds,
-  )
+      ctx.ttlSeconds,
+    )
 
-  const outHeaders = new Headers(response.headers)
-  outHeaders.set('Idempotency-Key', ctx.key)
-  return new Response(isBodyless ? null : bodyText, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: outHeaders,
-  })
+    const outHeaders = new Headers(response.headers)
+    outHeaders.set('Idempotency-Key', ctx.key)
+    return new Response(isBodyless ? null : (rawBytes as BodyInit), {
+      status: response.status,
+      statusText: response.statusText,
+      headers: outHeaders,
+    })
+  }
+  catch (err) {
+    try { await store.delete(ctx.storageKey) }
+    catch { /* ignore */ }
+    throw err
+  }
+  finally {
+    routerIdempotencyClaims.delete(ctx.storageKey)
+  }
 }
 
 /**
@@ -3503,37 +3698,11 @@ function createMiddlewareHandler(
       )
 
       if (needsResponseMetadata && typeof response.headers?.set === 'function') {
-        const setHeaders = (h: Headers) => {
-          /*
-           * Headers a middleware asked to have on the response.
-           *
-           * The middleware pipeline is pre-action only, so a middleware that has
-           * something to say *about the answer* - a rate limit's remaining count,
-           * a cache verdict, a deprecation notice - had nowhere to put it.
-           * Compression got a hard-coded post-action wrapper keyed on a
-           * `_compress` marker; everything else got nothing, and the workaround
-           * in an app is to wrap every action.
-           *
-           * So: a middleware writes `request._responseHeaders`, and they land
-           * here, before the router's own. The router's win a collision on
-           * purpose - `X-Request-ID` and `Server-Timing` are this layer's to
-           * state, and a middleware overwriting them breaks correlation.
-           */
-          /*
-           * Callbacks a middleware asked to run once the answer is known.
-           *
-           * The header seam covers "put this on the response"; this covers
-           * "record that this happened", which is the other half of what a
-           * pre-action pipeline cannot do. Metrics are the obvious case: a
-           * middleware can time the start of a request and has no way to learn
-           * the status or the duration without one of these.
-           *
-           * Failures are swallowed on purpose. A metrics callback that throws
-           * must not turn a served request into a 500 - the observation is worth
-           * less than the thing being observed.
-           */
-          runAfterResponse(enhancedReq, response.status, durMs ?? 0)
+        // Execute `_afterResponse` callbacks exactly once per response, outside `setHeaders`
+        // so an immutable-headers clone retry never fires them twice.
+        runAfterResponse(enhancedReq, response.status, durMs ?? 0)
 
+        const setHeaders = (h: Headers) => {
           applyRequestedResponseHeaders(enhancedReq, h)
 
           if (reqId && !frameworkMetadataApplied) h.set('X-Request-ID', reqId)
@@ -3554,6 +3723,8 @@ function createMiddlewareHandler(
           ? response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
           : undefined
 
+        let headersApplied = false
+
         // Inject request_id into JSON error bodies for SPA-side correlation.
         // Always overwrite — if upstream code (or a wrapped service) added
         // its own request_id field, the inner-most router is the
@@ -3569,31 +3740,34 @@ function createMiddlewareHandler(
               const newHeaders = new Headers(response.headers)
               newHeaders.delete('content-length')
               setHeaders(newHeaders)
-              return new Response(JSON.stringify({ ...parsed, request_id: reqId }), {
+              response = new Response(JSON.stringify({ ...parsed, request_id: reqId }), {
                 status: response.status,
                 statusText: response.statusText,
                 headers: newHeaders,
               })
+              headersApplied = true
             }
           }
           catch { /* malformed JSON — fall through to header-only rewrite */ }
         }
 
-        try {
-          setHeaders(response.headers)
-        }
-        catch {
+        if (!headersApplied) {
           try {
-            const cloned = response.clone()
-            const newHeaders = new Headers(response.headers)
-            setHeaders(newHeaders)
-            return new Response(cloned.body, {
-              status: response.status,
-              statusText: response.statusText,
-              headers: newHeaders,
-            })
+            setHeaders(response.headers)
           }
-          catch { /* if cloning also fails, keep the original response */ }
+          catch {
+            try {
+              const cloned = response.clone()
+              const newHeaders = new Headers(response.headers)
+              setHeaders(newHeaders)
+              response = new Response(cloned.body, {
+                status: response.status,
+                statusText: response.statusText,
+                headers: newHeaders,
+              })
+            }
+            catch { /* if cloning also fails, keep the original response */ }
+          }
         }
       }
 
