@@ -53,7 +53,21 @@ describe('the relation picker', () => {
   })
 
   test('an option keeps the search focused while it is pressed, so the press is not lost to the blur', () => {
-    expect(picker).toContain('@mousedown.prevent="choose(option)"')
+    // The press is held (`@mousedown.prevent`, which binds with no handler and
+    // only stops the default), so the search keeps its focus and its blur does
+    // not close the list under the pointer. The pick is the click that follows,
+    // which a touch and a screen reader's activation send too; a pick on the
+    // press alone was out of their reach.
+    const buttons = [...picker.matchAll(/<button\b[^>]*>/g)].map(match => match[0])
+    const option = buttons.filter(button => button.includes('role="option"'))
+    expect(option).toHaveLength(1)
+    expect(option[0]).toMatch(/\s@mousedown\.prevent\s+@click="choose\(option\)"/)
+    // Every button inside the open list holds the press the same way.
+    const retry = buttons.filter(button => button.includes('@click="search()"'))
+    expect(retry).toHaveLength(1)
+    expect(retry[0]).toMatch(/\s@mousedown\.prevent\s/)
+    // Never a press that is not held: its default moves the focus off the search.
+    expect(picker).not.toContain('@mousedown="choose(option)"')
   })
 
   test('only the latest search may fill the list', () => {
