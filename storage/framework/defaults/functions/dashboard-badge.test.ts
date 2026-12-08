@@ -4,8 +4,8 @@ import { badgeClasses, badgeClassToggles, badgeDotClasses, badgeDotClassToggles,
 describe('dashboard badge classes', () => {
   test('a variant picks its colour', () => {
     expect(badgeClasses('info')).toContain('bg-cyan-500/15 text-cyan-800')
-    expect(badgeClasses('success')).toContain('bg-green-500/15 text-green-600')
-    expect(badgeClasses('danger', 'sm', 'full', true)).toContain('border-red-500/40 text-red-600')
+    expect(badgeClasses('success')).toContain('bg-green-500/15 text-green-800')
+    expect(badgeClasses('danger', 'sm', 'full', true)).toContain('border-red-600/40 text-red-700')
     expect(badgeDotClasses('warning')).toContain('bg-orange-500')
   })
 
