@@ -1,7 +1,10 @@
+import type { OwnedProcess } from '@stacksjs/cli/owned-process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { cpus, tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
+import { onSignal } from '@stacksjs/cli'
+import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 
 export interface ParallelTestOptions {
   /** Paths (files or directories) to discover tests in. */
@@ -161,6 +164,11 @@ export async function runParallelTests(options: ParallelTestOptions = {}): Promi
   const buckets = partitionTestFiles(files, requestedProcs)
 
   const tempDir = mkdtempSync(join(tmpdir(), 'stacks-parallel-test-'))
+  const activeWorkers = new Set<OwnedProcess>()
+  const disposeSignal = onSignal('buddy-parallel-test', async () => {
+    await Promise.allSettled([...activeWorkers].map(worker => worker.stop()))
+    rmSync(tempDir, { recursive: true, force: true })
+  })
 
   try {
     const workerResults = await Promise.all(
@@ -176,7 +184,7 @@ export async function runParallelTests(options: ParallelTestOptions = {}): Promi
           ...bucket,
         ]
 
-        const child = Bun.spawn(cmd, {
+        const child = spawnOwnedProcess(cmd, {
           cwd,
           env: {
             ...process.env,
@@ -188,26 +196,35 @@ export async function runParallelTests(options: ParallelTestOptions = {}): Promi
           },
           stdout: 'pipe',
           stderr: 'pipe',
+          stopGraceMs: 500,
         })
+        activeWorkers.add(child)
 
-        const [exitCode, stdout, stderr] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ])
+        try {
+          const [exit, stdout, stderr] = await Promise.all([
+            child.exited,
+            child.stdout ? new Response(child.stdout).text() : Promise.resolve(''),
+            child.stderr ? new Response(child.stderr).text() : Promise.resolve(''),
+          ])
+          const exitCode = exit.code
 
-        const counts = parseBunTestCounts(`${stdout}\n${stderr}`)
-        return {
-          workerId,
-          files: bucket,
-          dbPath,
-          exitCode,
-          passed: counts.passed,
-          failed: counts.failed,
-          skipped: counts.skipped,
-          durationMs: Math.round((performance.now() - workerStart) * 100) / 100,
-          stdout,
-          stderr,
+          const counts = parseBunTestCounts(`${stdout}\n${stderr}`)
+          return {
+            workerId,
+            files: bucket,
+            dbPath,
+            exitCode,
+            passed: counts.passed,
+            failed: counts.failed,
+            skipped: counts.skipped,
+            durationMs: Math.round((performance.now() - workerStart) * 100) / 100,
+            stdout,
+            stderr,
+          }
+        }
+        finally {
+          activeWorkers.delete(child)
+          await child.stop().catch(() => {})
         }
       }),
     )
@@ -229,6 +246,8 @@ export async function runParallelTests(options: ParallelTestOptions = {}): Promi
     }
   }
   finally {
+    disposeSignal()
+    await Promise.allSettled([...activeWorkers].map(worker => worker.stop()))
     rmSync(tempDir, { recursive: true, force: true })
   }
 }

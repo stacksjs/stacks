@@ -353,11 +353,17 @@ export async function loadPlugins(cli: CLI, config: BuddyConfig): Promise<void> 
           })
         }
         if (plugin.hooks.afterCommand) {
-          cli.on('command:*', async (command) => {
-            if (plugin.hooks?.afterCommand) {
-              await plugin.hooks.afterCommand({ command })
+          const afterHook = plugin.hooks.afterCommand
+          for (const cmd of (cli.commands ?? []) as Array<{ name?: string, commandAction?: (...args: any[]) => any }>) {
+            if (typeof cmd.commandAction === 'function') {
+              const originalAction = cmd.commandAction
+              cmd.commandAction = async (...actionArgs: any[]) => {
+                const res = await originalAction(...actionArgs)
+                await afterHook({ command: cmd.name, args: actionArgs })
+                return res
+              }
             }
-          })
+          }
         }
       }
 
@@ -422,5 +428,10 @@ export async function applyBuddyConfig(buddy: CLI): Promise<void> {
         targetCommand.aliasNames.push(alias)
       }
     }
+  }
+
+  // Load and initialize configured plugins (after commands & aliases are registered)
+  if (config.plugins && config.plugins.length > 0) {
+    await loadPlugins(buddy, config)
   }
 }

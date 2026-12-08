@@ -546,7 +546,7 @@ export function dev(buddy: CLI): void {
       if (options.detach)
         process.env.STACKS_DEV_DETACH = '1'
 
-      const perf = Bun.nanoseconds()
+      const perf = performance.now()
       process.env.STACKS_DEV_ENTRY_PATH = resolveDevelopmentEntryPath({ site: options.site })
 
       await checkFrameworkDefaults()
@@ -1099,21 +1099,20 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
     })()
     const teardownDeadline = new Promise<void>(resolve => setTimeout(resolve, SHUTDOWN_GRACE_MS))
     void Promise.race([Promise.allSettled([rpxTeardown, appSession?.stop()]), teardownDeadline]).finally(() => {
-      try { process.kill(-process.pid, 'SIGTERM') }
-      catch {
-        // Process group may not exist (e.g., not session leader) - try the
-        // current process only. Worst case the inner SIGKILL below cleans up.
-        try { process.kill(0, 'SIGTERM') } catch { /* ignore */ }
-      }
-      setTimeout(() => {
-        try { process.kill(0, 'SIGKILL') }
-        catch { process.exit(1) }
-      }, SHUTDOWN_GRACE_MS).unref()
+      process.off('SIGINT', onDevSignal)
+      process.off('SIGTERM', onDevSignal)
+      process.off('SIGHUP', onDevSignal)
+      process.exit(0)
     })
   }
-  process.on('SIGINT', cleanup)
-  process.on('SIGTERM', cleanup)
-  process.on('SIGHUP', cleanup)
+  const devShutdownController = new AbortController()
+  const onDevSignal = (signal: NodeJS.Signals) => {
+    devShutdownController.abort()
+    cleanup(signal)
+  }
+  process.on('SIGINT', onDevSignal)
+  process.on('SIGTERM', onDevSignal)
+  process.on('SIGHUP', onDevSignal)
 
   // Start all servers silently — unified banner above handles output
   const quietOpts = { ...options, quiet: true }
@@ -1155,7 +1154,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   let readyAnnounced = false
   const nativeUrl = developmentUrl(`http://localhost:${frontendPort}`, entryPath)
   const nativeWindowReady = nativeMode
-    ? waitForPort(frontendPort, readinessTimeoutMs).then(async (ready) => {
+    ? waitForPort(frontendPort, readinessTimeoutMs, devShutdownController.signal).then(async (ready) => {
       if (!ready) {
         log.warn(`Native window skipped because the frontend did not answer within ${readinessTimeoutMs / 1000}s`)
         return
@@ -1182,7 +1181,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   }, 1000)
   progress.unref?.()
 
-  Promise.all(ports.map(p => waitForPort(p.port, Number.POSITIVE_INFINITY).then(() => waitingOn.delete(p))))
+  Promise.all(ports.map(p => waitForPort(p.port, Number.POSITIVE_INFINITY, devShutdownController.signal).then(() => waitingOn.delete(p))))
     .then(async () => {
       clearInterval(progress)
       if (readyAnnounced) return
@@ -1259,7 +1258,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
       }
 
       if (startedAt) {
-        const elapsedMs = (Bun.nanoseconds() - startedAt) / 1_000_000
+        const elapsedMs = Math.max(0, performance.now() - startedAt)
         console.log(`  ${dim(`ready in ${(elapsedMs / 1000).toFixed(1)}s`)}`)
         console.log()
         printDevEngineNotes()
@@ -1521,6 +1520,21 @@ async function importCraftSdk(): Promise<CraftSdk> {
   throw primaryError
 }
 
+export function matchesProjectCommand(command: string, projectRoot: string): boolean {
+  const normalizedRoot = projectRoot.replace(/\/+$/, '')
+  let idx = command.indexOf(normalizedRoot)
+  while (idx !== -1) {
+    const before = idx === 0 ? '' : command[idx - 1]!
+    const after = command[idx + normalizedRoot.length] ?? ''
+    const validBefore = before === '' || /[\s="'(:]/.test(before)
+    const validAfter = after === '' || /[\s/"'):]/.test(after)
+    if (validBefore && validAfter)
+      return true
+    idx = command.indexOf(normalizedRoot, idx + 1)
+  }
+  return false
+}
+
 async function cleanupStaleDevProcesses(ports: number[]): Promise<void> {
   const projectRoot = projectPath()
   const actionDevPath = projectPath('storage/framework/core/actions/src/dev/')
@@ -1532,11 +1546,13 @@ async function cleanupStaleDevProcesses(ports: number[]): Promise<void> {
         continue
 
       const command = await commandForPid(pid)
-      if (!command.includes(projectRoot))
+      if (!matchesProjectCommand(command, projectRoot))
         continue
 
       const isStacksDevProcess = command.includes('storage/framework/core/buddy/src/cli.ts dev')
         || command.includes('storage/framework/core/actions/src/dev/')
+        || command.includes('node_modules/@stacksjs/buddy/')
+        || command.includes('node_modules/@stacksjs/actions/dist/dev/')
         || command.includes(actionDevPath)
 
       if (isStacksDevProcess)

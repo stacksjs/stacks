@@ -523,11 +523,14 @@ async function moveEffects(context: {
   const runOnSource = (script: string) => sshExecOrThrow(source.ipv4, script, ssh)
   const runOnTarget = (script: string) => sshExecOrThrow(target.ipv4, script, ssh)
 
+  const posixSingleQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
+
   /** Stream a file from one box to the other through this process. */
   async function carry(path: string): Promise<void> {
     const args = buildSshArgs(ssh, 'ssh')
-    const reader = Bun.spawn(['ssh', ...args, `root@${source.ipv4}`, `cat ${path}`], { stdout: 'pipe', stderr: 'pipe' })
-    const writer = Bun.spawn(['ssh', ...args, `root@${target.ipv4}`, `cat > ${path}`], {
+    const quotedPath = posixSingleQuote(path)
+    const reader = Bun.spawn(['ssh', ...args, `root@${source.ipv4}`, `cat -- ${quotedPath}`], { stdout: 'pipe', stderr: 'pipe' })
+    const writer = Bun.spawn(['ssh', ...args, `root@${target.ipv4}`, `cat > ${quotedPath}`], {
       stdin: reader.stdout,
       stdout: 'pipe',
       stderr: 'pipe',
@@ -540,7 +543,7 @@ async function moveEffects(context: {
   }
 
   const staged = async (path: string): Promise<boolean> =>
-    (await sshExec(target.ipv4, `test -s ${path} && echo staged`, ssh)).stdout.includes('staged')
+    (await sshExec(target.ipv4, `test -s ${posixSingleQuote(path)} && echo staged`, ssh)).stdout.includes('staged')
 
   const { siteMoveArchivePath, siteMoveCertArchivePath } = await import('@stacksjs/ts-cloud')
   const archive = siteMoveArchivePath(slug, siteName)

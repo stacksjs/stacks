@@ -19,13 +19,15 @@ interface ServeWorker {
   target: ReturnType<Relay['createTarget']>
 }
 
-async function servingPort(configured: string | number | undefined, web: boolean): Promise<number> {
-  const port = Number(configured)
-  if (port || web)
-    return port || 3000
+export async function servingPort(configured: string | number | undefined, web: boolean): Promise<number> {
+  if (configured !== undefined && configured !== '') {
+    const port = Number(configured)
+    if (Number.isInteger(port) && port >= 0 && port <= 65535)
+      return port
+  }
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
-  return config.ports?.api || 3008
+  return web ? (config.ports?.frontend || 3000) : (config.ports?.api || 3008)
 }
 
 export function isServeWorker(): boolean {
@@ -57,7 +59,7 @@ export async function runServeSession(command: ServeCommand, options?: ServeOpti
     throw new Error('Could not find Bun to start the app.')
   const bun: string = runtime
   const web = command === 'serve'
-  const configuredPort = options?.port || process.env.PORT
+  const configuredPort = options?.port !== undefined && options.port !== '' ? options.port : process.env.PORT
   process.env.APP_ENV ||= 'production'
   const publicHost = web ? (process.env.HOST?.trim() || '0.0.0.0') : resolveApiHost()
   const publicPort = await servingPort(configuredPort, web)

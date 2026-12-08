@@ -1,6 +1,6 @@
 /* eslint-disable ts/no-top-level-await */
 import type { CLI } from '@stacksjs/cli'
-import { writeSync } from 'node:fs'
+import { existsSync, writeSync } from 'node:fs'
 import process from 'node:process'
 import { commandOwnsShortQuiet, normalizeShortOptionEquals, registerGlobalOptions } from './global-options'
 import { isSdkOnlySupportInstall, shouldSkipAppKeyCheck } from './project-setup'
@@ -34,13 +34,14 @@ async function runCli(): Promise<void> {
     import('./launcher'),
     import('./lazy-commands'),
   ])
+  const builtInCommands = new Set(getCommandNames())
   const { projectInstalled } = launch({
     args: typedArgs,
     cwd: process.cwd(),
     main: Bun.main,
     execArgv: process.execArgv,
     handedRoot: process.env[HANDED_ROOT_ENV],
-    builtInCommands: new Set(getCommandNames()),
+    builtInCommands,
   })
 
   const args = process.argv.slice(2)
@@ -63,22 +64,14 @@ async function runCli(): Promise<void> {
     import('@stacksjs/path'),
   ])
 
-  // Enforce the minimum supported Bun version before anything else runs, so an
-  // outdated runtime fails fast with a clear message instead of an obscure error
-  // deep inside a command. Fail open when the version cannot be determined: the
-  // guard must never brick an exotic setup.
-  try {
-    const { isSupportedBunVersion, minimumBunVersion } = await import('@stacksjs/utils')
-    const currentBunVersion = typeof Bun !== 'undefined' ? Bun.version : process.versions.bun
-
-    if (currentBunVersion && !isSupportedBunVersion(currentBunVersion)) {
-      console.error(`[buddy] Bun v${minimumBunVersion} or later is required (current: v${currentBunVersion}). Run: bun upgrade`)
-      process.exit(1)
-    }
-  }
-  catch {
-    // Version could not be determined or compared; let the CLI continue and
-    // surface real errors if the runtime is genuinely too old.
+  // Enforce the minimum supported Bun version before anything else runs, using
+  // a zero-dependency semver check so we don't eagerly load the `@stacksjs/utils`
+  // barrel on every CLI startup.
+  const MINIMUM_BUN_VERSION = '1.3.0'
+  const currentBunVersion = typeof Bun !== 'undefined' ? Bun.version : process.versions.bun
+  if (currentBunVersion && !isAtLeastSemver(currentBunVersion, MINIMUM_BUN_VERSION)) {
+    console.error(`[buddy] Bun v${MINIMUM_BUN_VERSION} or later is required (current: v${currentBunVersion}). Run: bun upgrade`)
+    process.exit(1)
   }
 
   // Get the command being run to determine what to load
@@ -155,18 +148,6 @@ async function runCli(): Promise<void> {
     // Enable theme support
     // buddy.themes() // TODO: Re-enable after clapp npm package is updated with themes() method
 
-    // Load and apply buddy.config.ts only if it exists (performance optimization)
-    const configPath = './buddy.config.ts'
-    try {
-      // Use Bun's fast file check
-      await Bun.file(configPath).text()
-      const { applyBuddyConfig } = await import('./config.ts')
-      await applyBuddyConfig(buddy)
-    }
-    catch {
-      // Config file doesn't exist, skip loading (saves ~5-10ms)
-    }
-
     // Skip expensive setup for commands that don't need it
     if (needsFullSetup) {
       // Keep the runtime directories under storage/ wired up. Cheap (a handful of
@@ -178,12 +159,14 @@ async function runCli(): Promise<void> {
       // Before running any commands, ensure the project is already initialized
       // Skip APP_KEY check for commands that don't need it (build, lint, test, etc.)
       if (!skipAppKeyCheck) {
-        const { runAction } = await import('@stacksjs/actions')
-        const { Action } = await import('@stacksjs/enums')
         const { ensureProjectIsInitialized } = await import('@stacksjs/utils')
 
         const isAppKeySet = await ensureProjectIsInitialized()
         if (!isAppKeySet) {
+          const [{ runAction }, { Action }] = await Promise.all([
+            import('@stacksjs/actions'),
+            import('@stacksjs/enums'),
+          ])
           log.info('Your `APP_KEY` is not yet set')
           log.info('Generating application key...')
           const result = await runAction(Action.KeyGenerate)
@@ -200,15 +183,31 @@ async function runCli(): Promise<void> {
       const requiredCommand = commandsToLoad.length === 1 || requestedCommand === 'list' ? commandsToLoad[0] : undefined
       await loadCommands(commandsToLoad, buddy, requiredCommand)
 
-      // Load user commands for project work. Dependency-only Support installs
-      // can run before the app and its command imports are ready.
-      if (projectInstalled && !isSdkOnlySupportInstall(args))
+      // Load user commands when running a non-builtin command or listing/help
+      // so built-in commands (`buddy lint`, `buddy test`, `buddy build`, ...)
+      // don't pay the startup cost of scanning and importing every `app/Commands/*.ts`.
+      const needsAppCommands = !builtInCommands.has(requestedCommand) || isHelpMode || requestedCommand === 'list'
+      if (projectInstalled && needsAppCommands && !isSdkOnlySupportInstall(args))
         await dynamicImports(buddy)
     }
     else {
       // For minimal commands, only load what's needed for better cold start
       const { loadCommand } = await import('./lazy-commands.ts')
       await loadCommand('version', buddy)
+    }
+
+    // Load and apply buddy.config.* AFTER built-in & app commands are registered
+    // so `config.aliases` resolves target commands and `config.plugins` can
+    // augment or hook registered commands.
+    const buddyConfigCandidates = [
+      p.projectPath('buddy.config.ts'),
+      p.projectPath('buddy.config.js'),
+      p.projectPath('.buddy.config.ts'),
+      p.projectPath('.buddy.config.js'),
+    ]
+    if (buddyConfigCandidates.some(candidate => existsSync(candidate))) {
+      const { applyBuddyConfig } = await import('./config.ts')
+      await applyBuddyConfig(buddy)
     }
 
     buddy.help()
@@ -369,4 +368,17 @@ export function applyAliases(cli: CLI, signature: string, aliases: string[]): bo
     command.alias(alias)
 
   return true
+}
+
+function isAtLeastSemver(current: string, minimum: string): boolean {
+  const parse = (v: string): [number, number, number] | null => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v.trim())
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+  }
+  const cur = parse(current)
+  const min = parse(minimum)
+  if (!cur || !min) return true
+  if (cur[0] !== min[0]) return cur[0] > min[0]
+  if (cur[1] !== min[1]) return cur[1] > min[1]
+  return cur[2] >= min[2]
 }

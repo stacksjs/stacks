@@ -3446,7 +3446,7 @@ async function runSshDeploy(args: {
       : []
 
     const excludeArgs = [...tarExcludes, ...siteExcludes]
-      .flatMap(pattern => [`--exclude='${pattern}'`, `--exclude='*/${pattern}'`])
+      .flatMap(pattern => ['--exclude', pattern, '--exclude', `*/${pattern}`])
 
     if (siteExcludes.length > 0)
       log.info(`Excluding server-owned paths: ${siteExcludes.join(', ')}`)
@@ -3455,10 +3455,20 @@ async function runSshDeploy(args: {
     // COPYFILE_DISABLE stops macOS bsdtar from embedding AppleDouble (._*)
     // resource-fork files — on the server those shadow real files and break
     // anything that globs a directory (e.g. `._0001-….sql` crashes migrate).
-    execSync(
-      `tar czf "${tarballPath}" ${excludeArgs.join(' ')} -C "${root}" .`,
-      { stdio: verbose ? 'inherit' : 'pipe', env: { ...process.env, COPYFILE_DISABLE: '1' } },
+    // Pass argv directly (no shell) so exclude patterns or paths with quotes/
+    // shell metacharacters cannot inject commands.
+    const tarResult = Bun.spawnSync(
+      ['tar', 'czf', tarballPath, ...excludeArgs, '-C', root, '.'],
+      {
+        stdout: verbose ? 'inherit' : 'pipe',
+        stderr: verbose ? 'inherit' : 'pipe',
+        env: { ...process.env, COPYFILE_DISABLE: '1' },
+      },
     )
+    if (tarResult.exitCode !== 0) {
+      const errOut = tarResult.stderr ? new TextDecoder().decode(tarResult.stderr).trim() : ''
+      throw new Error(`tar packaging failed for ${root} (exit ${tarResult.exitCode})${errOut ? `: ${errOut}` : ''}`)
+    }
     const sizeMb = Math.max(1, Math.round((statSync(tarballPath).size) / 1048576))
     log.info(`Release tarball: ~${sizeMb} MB`)
     tarballs.set(siteName, tarballPath)

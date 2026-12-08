@@ -1,7 +1,8 @@
 import type { CLI, TestingOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { runAction } from '@stacksjs/actions/run-action'
-import { bold, cyan, dim, formatTable, green, intro, log, onUnknownSubcommand, outro, red } from '@stacksjs/cli'
+import { bold, cyan, dim, formatTable, green, intro, log, onSignal, onUnknownSubcommand, outro, red } from '@stacksjs/cli'
+import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { Action } from '@stacksjs/enums'
 import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
@@ -124,13 +125,23 @@ export function test(buddy: CLI): void {
       }
 
       if (options.coverage && !options.feature && !options.unit) {
-        const proc = Bun.spawn([process.execPath, 'test', '--coverage', ...(paths ?? [])], {
+        const proc = spawnOwnedProcess([process.execPath, 'test', '--coverage', ...(paths ?? [])], {
           cwd: projectPath(),
           stdout: 'inherit',
           stderr: 'inherit',
-          stdin: 'inherit',
+          stopGraceMs: 500,
         })
-        const exitCode = await proc.exited
+        const dispose = onSignal('buddy-test-coverage', async () => {
+          await proc.stop()
+        })
+        let exitCode = 1
+        try {
+          exitCode = (await proc.exited).code
+        }
+        finally {
+          dispose()
+          await proc.stop().catch(() => {})
+        }
         if (exitCode !== 0) {
           await outro('Tests with coverage failed', { startTime: perf, useSeconds: true, type: 'error' })
           process.exit(ExitCode.FatalError)

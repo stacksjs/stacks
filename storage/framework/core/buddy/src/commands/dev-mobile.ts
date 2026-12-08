@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { bold, cyan, dim, green, intro, log, outro, yellow } from '@stacksjs/cli'
+import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { Action } from '@stacksjs/enums'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
@@ -86,26 +87,36 @@ function resolveOutputPath(root: string, configured: string | undefined, fallbac
 }
 
 async function spawnText(command: string[], timeoutMs = 120_000): Promise<{ ok: boolean, stdout: string, stderr: string }> {
-  const child = Bun.spawn(command, { stdout: 'pipe', stderr: 'pipe' })
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<'timeout'>((done) => {
-    timer = setTimeout(() => done('timeout'), timeoutMs)
+  const child = spawnOwnedProcess(command, {
+    stdout: 'pipe',
+    stderr: 'pipe',
+    stopGraceMs: 250,
   })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    void child.stop()
+  }, timeoutMs)
+
   try {
-    const finished = await Promise.race([child.exited, timeout])
-    if (finished === 'timeout') {
-      child.kill('SIGKILL')
-      return { ok: false, stdout: '', stderr: `${command[0]} timed out after ${Math.round(timeoutMs / 1000)}s` }
-    }
+    // Drain stdout and stderr concurrently with process exit to prevent pipe
+    // buffer deadlocks on verbose builds (e.g. >64 KiB xcodebuild output).
+    const [stdout, stderr, exit] = await Promise.all([
+      child.stdout ? new Response(child.stdout).text() : Promise.resolve(''),
+      child.stderr ? new Response(child.stderr).text() : Promise.resolve(''),
+      child.exited,
+    ])
+    if (timedOut)
+      return { ok: false, stdout, stderr: `${command[0]} timed out after ${Math.round(timeoutMs / 1000)}s` }
     return {
-      ok: finished === 0,
-      stdout: await new Response(child.stdout).text(),
-      stderr: await new Response(child.stderr).text(),
+      ok: exit.code === 0,
+      stdout,
+      stderr,
     }
   }
   finally {
-    if (timer !== undefined)
-      clearTimeout(timer)
+    clearTimeout(timer)
+    await child.stop().catch(() => {})
   }
 }
 
@@ -204,6 +215,7 @@ export async function runIosDev(options: MobileDevOptions): Promise<void> {
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
 
+  let failedExitCode: number | null = null
   try {
     const output = resolveOutputPath(root, config.ios.output, storagePath('framework/mobile/ios'))
 
@@ -212,7 +224,8 @@ export async function runIosDev(options: MobileDevOptions): Promise<void> {
       const result = await runAction(Action.BuildIos, { verbose: Boolean(options.verbose) })
       if (resultFailed(result)) {
         await outro('While preparing the iOS development build, there was an issue', { startTime: perf, useSeconds: true }, result.error)
-        process.exit(ExitCode.FatalError)
+        failedExitCode = ExitCode.FatalError
+        return
       }
     }
 
@@ -222,7 +235,8 @@ export async function runIosDev(options: MobileDevOptions): Promise<void> {
         : undefined
       if (!projectFile) {
         await log.error(`No .xcodeproj found in ${output}. Run \`buddy dev:ios\` without --skip-build first.`)
-        process.exit(ExitCode.FatalError)
+        failedExitCode = ExitCode.FatalError
+        return
       }
       await spawnText(['open', join(output, projectFile)], 30_000)
       await outro(`Opened ${projectFile} in Xcode`, { startTime: perf, useSeconds: true })
@@ -242,7 +256,8 @@ export async function runIosDev(options: MobileDevOptions): Promise<void> {
       const boot = await spawnText(['xcrun', 'simctl', 'boot', device.udid], 180_000)
       if (!boot.ok && !boot.stderr.includes('current state: Booted')) {
         await log.error(`Could not boot ${device.name}: ${boot.stderr.trim()}`)
-        process.exit(ExitCode.FatalError)
+        failedExitCode = ExitCode.FatalError
+        return
       }
       await spawnText(['xcrun', 'simctl', 'bootstatus', device.udid], 180_000)
     }
@@ -296,9 +311,13 @@ export async function runIosDev(options: MobileDevOptions): Promise<void> {
     await outro('iOS development session finished', { startTime: perf, useSeconds: true })
   }
   finally {
+    process.off('SIGINT', shutdown)
+    process.off('SIGTERM', shutdown)
     if (session)
       await session.stop()
   }
+  if (failedExitCode !== null)
+    process.exit(failedExitCode)
 }
 
 export async function runAndroidDev(options: MobileDevOptions): Promise<void> {
@@ -324,6 +343,7 @@ export async function runAndroidDev(options: MobileDevOptions): Promise<void> {
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
 
+  let failedExitCode: number | null = null
   try {
     const output = resolveOutputPath(root, config.android.output, storagePath('framework/mobile/android'))
 
@@ -332,7 +352,8 @@ export async function runAndroidDev(options: MobileDevOptions): Promise<void> {
       const result = await runAction(Action.BuildAndroid, { verbose: Boolean(options.verbose) })
       if (resultFailed(result)) {
         await outro('While preparing the Android development build, there was an issue', { startTime: perf, useSeconds: true }, result.error)
-        process.exit(ExitCode.FatalError)
+        failedExitCode = ExitCode.FatalError
+        return
       }
     }
 
@@ -359,7 +380,8 @@ export async function runAndroidDev(options: MobileDevOptions): Promise<void> {
     const installed = await spawnText(['adb', '-s', target, 'install', '-r', apk], 120_000)
     if (!installed.ok) {
       await log.error(`Failed to install APK on ${target}: ${installed.stderr.trim()}`)
-      process.exit(ExitCode.FatalError)
+      failedExitCode = ExitCode.FatalError
+      return
     }
 
     await spawnText(['adb', '-s', target, 'shell', 'monkey', '-p', config.android.packageName, '-c', 'android.intent.category.LAUNCHER', '1'], 30_000)
@@ -376,9 +398,13 @@ export async function runAndroidDev(options: MobileDevOptions): Promise<void> {
     await outro('Android development session finished', { startTime: perf, useSeconds: true })
   }
   finally {
+    process.off('SIGINT', shutdown)
+    process.off('SIGTERM', shutdown)
     if (session)
       await session.stop()
   }
+  if (failedExitCode !== null)
+    process.exit(failedExitCode)
 }
 
 export async function runMobileDev(options: MobileDevOptions): Promise<void> {
