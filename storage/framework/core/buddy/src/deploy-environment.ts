@@ -24,13 +24,22 @@ export interface DeploymentEnvironmentSource {
  * `DOTENV_PRIVATE_KEY_<ENVIRONMENT>` supplies it in CI. An encrypted value
  * neither can read is skipped with a warning from the env layer, never passed
  * on as ciphertext.
+ *
+ * An AWS session token belongs to the access key it was issued with. When
+ * the file brings an access key of its own and no token, a token left in the
+ * shell (temporary credentials from SSO or an assumed role) would be sent
+ * with the file's key, and AWS refuses the pair. So it does not outlive the
+ * key it came with.
  */
 export async function loadDeploymentEnvironment(environment: string, source: DeploymentEnvironmentSource): Promise<boolean> {
   const file = source.file ?? envFileForEnvironment(environment)
   if (!existsSync(join(source.projectRoot, file)))
     return false
 
+  const before = { accessKeyId: process.env.AWS_ACCESS_KEY_ID, sessionToken: process.env.AWS_SESSION_TOKEN }
   const { loadEnv } = await import('@stacksjs/env')
   loadEnv({ path: file, env: environment, keysFile: '.env.keys', overload: true, quiet: true, cwd: source.projectRoot })
+  if (before.sessionToken && process.env.AWS_SESSION_TOKEN === before.sessionToken && process.env.AWS_ACCESS_KEY_ID !== before.accessKeyId)
+    delete process.env.AWS_SESSION_TOKEN
   return true
 }
