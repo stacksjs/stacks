@@ -1,5 +1,15 @@
 import type { ProjectService } from '@stacksjs/path'
-import { basename } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
+
+function canonicalRoot(root: string): string {
+  try {
+    return realpathSync(root)
+  }
+  catch {
+    return resolve(root)
+  }
+}
 import { DASHBOARD_IDLE_EXIT_MS, DASHBOARD_PORT_BASE } from './paths'
 
 /**
@@ -115,7 +125,8 @@ export class DashboardSupervisor {
    * Two callers asking for the same project at once share one start: a
    * double click on the switcher must not race two servers onto one port.
    */
-  open(root: string): Promise<OpenedDashboard> {
+  open(rawRoot: string): Promise<OpenedDashboard> {
+    const root = canonicalRoot(rawRoot)
     const pending = this.opening.get(root)
     if (pending)
       return pending
@@ -153,8 +164,16 @@ export class DashboardSupervisor {
   private async start(root: string): Promise<OpenedDashboard> {
     let port = this.options.reservePort(root, DASHBOARD_PORT_BASE) ?? DASHBOARD_PORT_BASE
     // The reservation keeps other projects off this port, not other programs.
-    for (let attempt = 0; attempt < 100 && !(await this.options.portIsFree(port)); attempt++)
+    let foundFreePort = false
+    for (let attempt = 0; attempt < 100 && port <= 65535; attempt++) {
+      if (await this.options.portIsFree(port)) {
+        foundFreePort = true
+        break
+      }
       port++
+    }
+    if (!foundFreePort || port > 65535)
+      throw new DashboardError(503, `No free port available near ${DASHBOARD_PORT_BASE} for ${basename(root)}.`)
 
     const dashboard: Running = {
       root,
@@ -205,6 +224,13 @@ export class DashboardSupervisor {
     }
 
     dashboard.process.kill('SIGTERM')
+    await Promise.race([
+      dashboard.process.exited,
+      this.sleep(2_000).then(() => {
+        if (!dashboard.exited)
+          dashboard.process.kill('SIGKILL')
+      }),
+    ])
     throw new DashboardError(504, `The dashboard for ${basename(root)} did not come up within ${Math.round(this.startupTimeoutMs / 1000)}s.${this.tail(root)}`)
   }
 
@@ -228,7 +254,8 @@ export class DashboardSupervisor {
    * Stop a dashboard this supervisor started. One started elsewhere is
    * somebody's terminal session and is left alone: false is returned.
    */
-  async stop(root: string, graceMs = 5_000): Promise<boolean> {
+  async stop(rawRoot: string, graceMs = 5_000): Promise<boolean> {
+    const root = canonicalRoot(rawRoot)
     const dashboard = this.running.get(root)
     if (!dashboard)
       return false

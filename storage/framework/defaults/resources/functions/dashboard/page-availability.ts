@@ -150,10 +150,23 @@ export function readDashboardPageAvailability(): Required<DashboardPageAvailabil
   else {
     const { listModelSources } = require('@stacksjs/database/model-sources') as typeof import('@stacksjs/database/model-sources')
     const remoteConfig = projectPath('config/remote.ts')
-    remote = existsSync(remoteConfig) && Boolean(require(remoteConfig).hosts?.length)
-    schemaModels = (listModelSources() ?? []).map(model => model.name)
+    remote = false
+    if (existsSync(remoteConfig)) {
+      try {
+        const resolved = require.resolve(remoteConfig)
+        delete require.cache[resolved]
+        const loaded = require(resolved) as { default?: { hosts?: unknown[] }, hosts?: unknown[] }
+        const hosts = loaded?.default?.hosts ?? loaded?.hosts
+        remote = Array.isArray(hosts) && hosts.length > 0
+      }
+      catch {
+        remote = false
+      }
+    }
+    const schemaModels = (listModelSources() ?? []).map(model => model.name)
     cachedFilesystemAvailability = { cwd, at: now, schemaModels, remote }
   }
+  schemaModels = cachedFilesystemAvailability.schemaModels
 
   const mailServer = config.email?.server
   const sections = resolveDashboardToggles(config.dashboard, feature)

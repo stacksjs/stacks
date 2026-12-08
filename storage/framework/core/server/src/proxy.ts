@@ -453,9 +453,11 @@ export async function proxyToBackend(
   // Re-emit the body without the upstream's content-length /
   // content-encoding — the body we forward may be re-chunked, and
   // letting the original headers through breaks the response.
+  // Keep Content-Length on HEAD responses where there is no response body.
   const out = new Headers(upstream.headers)
   stripHopByHopHeaders(out)
-  out.delete('content-length')
+  if (req.method !== 'HEAD')
+    out.delete('content-length')
   out.delete('content-encoding')
 
   return new Response(upstream.body, {

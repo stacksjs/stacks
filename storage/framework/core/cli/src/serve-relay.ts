@@ -2,6 +2,9 @@ import type { Socket } from 'node:net'
 import type { OwnedProcess } from './owned-process'
 import { createConnection, createServer } from 'node:net'
 
+const MAX_WAITING_SOCKETS = 256
+const WAITING_SOCKET_TIMEOUT_MS = 15_000
+
 export function createServeRelay(host: string, port: number, onActivity?: () => void) {
   let current: ReturnType<typeof createTarget> | undefined
   let sequence = 0
@@ -9,14 +12,28 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
   // already taken fails at once. A connection that arrives in between waits
   // here, paused, until a worker is promoted. Destroying it reset a request
   // that would have been answered a moment later (stacksjs/stacks#3542).
-  const waiting = new Set<Socket>()
-  const server = createServer({ pauseOnConnect: true, allowHalfOpen: true }, (client) => {
+  const waiting = new Map<Socket, ReturnType<typeof setTimeout>>()
+  const server = createServer({ pauseOnConnect: true, allowHalfOpen: false }, (client) => {
     if (current) {
       current.connect(client, ++sequence)
       return
     }
-    waiting.add(client)
-    const forget = () => waiting.delete(client)
+    if (waiting.size >= MAX_WAITING_SOCKETS) {
+      client.destroy()
+      return
+    }
+    const forget = () => {
+      const timer = waiting.get(client)
+      if (timer)
+        clearTimeout(timer)
+      waiting.delete(client)
+    }
+    const timer = setTimeout(() => {
+      forget()
+      client.destroy()
+    }, WAITING_SOCKET_TIMEOUT_MS)
+    timer.unref?.()
+    waiting.set(client, timer)
     client.once('close', forget).once('error', forget)
   })
   const listening = new Promise<number>((resolve, reject) => {
@@ -41,7 +58,7 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
           client.destroy()
           return
         }
-        const upstream = createConnection({ host: '127.0.0.1', port, allowHalfOpen: true })
+        const upstream = createConnection({ host: '127.0.0.1', port, allowHalfOpen: false })
         upstream.pause()
         let source: number | undefined
         const close = () => {
@@ -107,7 +124,8 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     createTarget,
     promote(target: ReturnType<typeof createTarget>) {
       current = target
-      for (const client of waiting) {
+      for (const [client, timer] of waiting) {
+        clearTimeout(timer)
         waiting.delete(client)
         if (!client.destroyed)
           target.connect(client, ++sequence)
@@ -115,8 +133,10 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     },
     stop() {
       current = undefined
-      for (const client of waiting)
+      for (const [client, timer] of waiting) {
+        clearTimeout(timer)
         client.destroy()
+      }
       waiting.clear()
       server.close()
     },

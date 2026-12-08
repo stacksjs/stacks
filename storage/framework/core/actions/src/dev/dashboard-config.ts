@@ -411,9 +411,20 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
       if (request.method !== method)
         return reply({ message: 'Method not allowed.' }, 405)
 
-      const host = request.headers.get('host') ?? new URL(request.url).host
+      const allowedHosts = new Set(hosts().map(entry => entry.toLowerCase()))
+      const host = (request.headers.get('host') ?? new URL(request.url).host).toLowerCase()
+      const origin = request.headers.get('origin')
+      let originAllowed = true
+      if (origin) {
+        try {
+          originAllowed = allowedHosts.has(new URL(origin).host.toLowerCase())
+        }
+        catch {
+          originAllowed = false
+        }
+      }
       const site = request.headers.get('sec-fetch-site')
-      if (!hosts().includes(host) || request.headers.get('x-stacks-config') !== '1' || (site && site !== 'same-origin'))
+      if (!allowedHosts.has(host) || !originAllowed || request.headers.get('x-stacks-config') !== '1' || (site && site !== 'same-origin'))
         return reply({ message: 'Open Project Configuration from this dashboard.' }, 403)
 
       try {
@@ -445,6 +456,9 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
     }),
     '/api/config/dns/add': route('POST', async (request) => {
       await validateWrite(request)
+      const contentLength = Number(request.headers.get('content-length') ?? 0)
+      if (Number.isFinite(contentLength) && contentLength > MAX_CONFIG_SOURCE_BYTES * 2)
+        throw new ConfigError('Configuration payload is too large.', 413)
       const body = await request.json().catch(() => null)
       if (typeof body?.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision))
         throw new ConfigError('A DNS configuration revision is required.', 400)
@@ -471,6 +485,9 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
     }),
     '/api/config/update': route('POST', async (request) => {
       await validateWrite(request)
+      const contentLength = Number(request.headers.get('content-length') ?? 0)
+      if (Number.isFinite(contentLength) && contentLength > MAX_CONFIG_SOURCE_BYTES * 2)
+        throw new ConfigError('Configuration payload is too large.', 413)
       const body = await request.json().catch(() => null)
       if (typeof body?.file !== 'string' || typeof body.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision))
         throw new ConfigError('A configuration file and its revision are required.', 400)

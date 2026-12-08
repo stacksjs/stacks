@@ -1,6 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync(path)
+  }
+  catch {
+    return resolve(path)
+  }
+}
 import { findProjectRoot, forgetProject, isProjectRoot, listProjects, readProjectService, registerProject } from '@stacksjs/path'
 import { isAllowedDashboardHost } from './dashboard-request-routing'
 import { isTrustedTrayRequest, trayOrigins } from './tray-origin'
@@ -248,7 +258,7 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
       const project = listProjects().find(candidate => candidate.id === body.id)
       if (!project)
         return failure(404, 'That project is no longer on this machine\'s list.')
-      if (project.path === options.root)
+      if (canonicalPath(project.path) === canonicalPath(options.root))
         return failure(409, 'Stop the current dashboard from its terminal session.')
       const stopped = await options.stopDashboard(project.path)
       return Response.json({ ok: true, stopped }, { headers: NO_STORE_HEADERS })
@@ -258,7 +268,7 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
       const project = listProjects().find(candidate => candidate.id === body.id)
       if (!project)
         return failure(404, 'That project is no longer on this machine\'s list.')
-      if (project.path === options.root)
+      if (canonicalPath(project.path) === canonicalPath(options.root))
         return failure(409, 'Cannot remove the active dashboard project.')
       const removed = forgetProject(project)
       return Response.json({ ok: true, removed }, { headers: NO_STORE_HEADERS })

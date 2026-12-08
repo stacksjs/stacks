@@ -9,7 +9,7 @@ import { dashboardGitHubIssuesRoutes } from './dashboard-github-issues'
 import { createIdleExit, projectSwitcherRoutes } from './dashboard-projects'
 import { isAllowedDashboardHost, resolveAllowedDashboardOrigins, shouldDelegateDashboardRequest } from './dashboard-request-routing'
 import { openDashboardNativeWindow } from './dashboard-native'
-import { dashboardHttpsAnswers, dashboardOriginUrl, dashboardPendingHeader, dashboardReadyHeader, dashboardReadyPath, resolveDashboardDomain, startDashboardReverseProxy } from './dashboard-proxy'
+import { dashboardHttpsAnswers, dashboardOriginUrl, dashboardPendingHeader, dashboardReadyHeader, dashboardReadyPath, resolveDashboardDomain, startDashboardReverseProxy, stopDashboardReverseProxy } from './dashboard-proxy'
 import { buildManifest, discoverProjectModels, findAvailablePort, modelsWithEnabledFeatures, waitForServer, writeFileIfChanged } from './dashboard-utils'
 import { dashboardSoftwareUpdateRoutes } from './dashboard-software-updates'
 import { runDashboardSupervisor } from './dashboard-supervisor'
@@ -604,40 +604,47 @@ else {
 if (!relay) {
   let activeNativeApp: ReturnType<typeof Bun.spawn> | undefined
   let shuttingDown = false
+  const terminateNativeApp = (app: ReturnType<typeof Bun.spawn>): Promise<void> => {
+    try {
+      app.kill()
+    }
+    catch {}
+    return new Promise<void>((resolve) => {
+      const killTimer = setTimeout(() => {
+        try {
+          app.kill('SIGKILL')
+        }
+        catch {}
+        resolve()
+      }, 3_000)
+      killTimer.unref?.()
+      void app.exited.finally(() => {
+        clearTimeout(killTimer)
+        resolve()
+      })
+    })
+  }
   const shutdownNonRelay = () => {
     if (shuttingDown)
       return
     shuttingDown = true
     const app = activeNativeApp
-    if (!app) {
-      process.exit(0)
-      return
-    }
-    try {
-      app.kill()
-    }
-    catch {}
-    const killTimer = setTimeout(() => {
-      try {
-        app.kill('SIGKILL')
-      }
-      catch {}
-      process.exit(0)
-    }, 3_000)
-    killTimer.unref?.()
-    void app.exited.finally(() => {
-      clearTimeout(killTimer)
+    void Promise.allSettled([
+      app ? terminateNativeApp(app) : Promise.resolve(),
+      proxyStarted && dashboardDomain ? stopDashboardReverseProxy(dashboardDomain, verbose) : Promise.resolve(),
+    ]).finally(() => {
       process.exit(0)
     })
   }
   process.on('SIGINT', shutdownNonRelay)
   process.on('SIGTERM', shutdownNonRelay)
+  process.on('SIGHUP', shutdownNonRelay)
   try {
     const app = await openDashboardNativeWindow(dashboardLocalUrl, verbose)
     if (app) {
       activeNativeApp = app
       if (shuttingDown) {
-        shutdownNonRelay()
+        void terminateNativeApp(app)
       }
       else {
         const exitCode = await app.exited

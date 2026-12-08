@@ -429,9 +429,15 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     const spawnedNative = nativeWindow ?? (nativeWindowPromise
       ? await Promise.race([
           nativeWindowPromise.catch(() => undefined),
-          Bun.sleep(1_000).then(() => undefined),
+          Bun.sleep(3_000).then(() => undefined),
         ])
       : undefined)
+    if (!spawnedNative && nativeWindowPromise) {
+      void nativeWindowPromise.then((lateApp) => {
+        if (lateApp)
+          void terminateProcessWithGrace(lateApp)
+      }).catch(() => {})
+    }
     await Promise.allSettled([
       ...[...workers].map(async (worker) => {
         worker.target.close()

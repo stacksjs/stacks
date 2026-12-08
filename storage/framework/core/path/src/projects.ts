@@ -134,9 +134,58 @@ function readEntry(id: string): RegisteredProject | null {
 
 /** Write a file so a reader sees the old content or the new, never half of it. */
 function writeAtomic(file: string, content: string, mode?: number): void {
-  const temporary = `${file}.${process.pid}.tmp`
-  writeFileSync(temporary, content, { mode })
-  renameSync(temporary, file)
+  const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 10)}`
+  const temporary = `${file}.${nonce}.tmp`
+  try {
+    writeFileSync(temporary, content, { mode })
+    renameSync(temporary, file)
+  }
+  catch (error) {
+    try {
+      rmSync(temporary, { force: true })
+    }
+    catch {}
+    throw error
+  }
+}
+
+function withPortReservationLock<T>(fn: () => T): T {
+  const dir = registryDir()
+  const lockDir = join(dir, '.port-reserve.lock')
+  let locked = false
+  try {
+    mkdirSync(dir, { recursive: true })
+    const deadline = Date.now() + 2_000
+    while (Date.now() < deadline) {
+      try {
+        mkdirSync(lockDir)
+        locked = true
+        break
+      }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+          break
+        try {
+          const info = statSync(lockDir)
+          if (Date.now() - info.mtimeMs > 10_000)
+            rmSync(lockDir, { recursive: true, force: true })
+        }
+        catch {}
+      }
+    }
+  }
+  catch {}
+  try {
+    return fn()
+  }
+  finally {
+    if (locked) {
+      try {
+        rmSync(lockDir, { recursive: true, force: true })
+      }
+      catch {}
+    }
+  }
 }
 
 function writeEntry(project: RegisteredProject): void {
@@ -276,36 +325,38 @@ export function reserveProjectPort(root: string, service: string, base: number):
   if (!Number.isInteger(base) || base < 1 || base > 65535)
     throw new RangeError(`Invalid base port: ${String(base)}. Expected an integer between 1 and 65535.`)
 
-  const project = registerProject(root)
-  if (!project)
-    return null
+  return withPortReservationLock(() => {
+    const project = registerProject(root)
+    if (!project)
+      return null
 
-  const held = project.ports && Object.hasOwn(project.ports, service) ? project.ports[service] : undefined
-  if (typeof held === 'number' && Number.isInteger(held) && held >= 1 && held <= 65535)
-    return held
+    const held = project.ports && Object.hasOwn(project.ports, service) ? project.ports[service] : undefined
+    if (typeof held === 'number' && Number.isInteger(held) && held >= 1 && held <= 65535)
+      return held
 
-  // Every entry, present or not: a project on a volume that is not mounted
-  // keeps its port for when it is.
-  const taken = new Set(
-    listProjects({ includeMissing: true })
-      .map(other => (other.ports && Object.hasOwn(other.ports, service) ? other.ports[service] : undefined))
-      .filter((p): p is number => typeof p === 'number' && Number.isInteger(p)),
-  )
-  let port = base
-  while (taken.has(port))
-    port++
+    // Every entry, present or not: a project on a volume that is not mounted
+    // keeps its port for when it is.
+    const taken = new Set(
+      listProjects({ includeMissing: true })
+        .map(other => (other.ports && Object.hasOwn(other.ports, service) ? other.ports[service] : undefined))
+        .filter((p): p is number => typeof p === 'number' && Number.isInteger(p)),
+    )
+    let port = base
+    while (taken.has(port))
+      port++
 
-  if (port > 65535)
-    throw new RangeError(`No available port found at or above ${base} for service "${service}"`)
+    if (port > 65535)
+      throw new RangeError(`No available port found at or above ${base} for service "${service}"`)
 
-  try {
-    writeEntry({ ...project, ports: { ...project.ports, [service]: port } })
-  }
-  catch {
-    // A read-only home: the port still works for this run, it is only not kept.
-  }
+    try {
+      writeEntry({ ...project, ports: { ...project.ports, [service]: port } })
+    }
+    catch {
+      // A read-only home: the port still works for this run, it is only not kept.
+    }
 
-  return port
+    return port
+  })
 }
 
 export interface ListProjectsOptions {

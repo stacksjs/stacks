@@ -138,14 +138,20 @@ export async function resolveDashboardProxyStrategy(
 function portAnswers(port: number, timeoutMs = 800): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect({ port, host: '127.0.0.1' })
+    let settled = false
     const finish = (answered: boolean): void => {
+      if (settled)
+        return
+      settled = true
+      clearTimeout(timer)
       try { socket.destroy() }
       catch { /* already gone */ }
       resolve(answered)
     }
+    const timer = setTimeout(() => finish(false), timeoutMs)
+    timer.unref?.()
     socket.once('connect', () => finish(true))
     socket.once('error', () => finish(false))
-    setTimeout(() => finish(false), timeoutMs).unref?.()
   })
 }
 

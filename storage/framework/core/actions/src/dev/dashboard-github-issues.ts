@@ -119,10 +119,12 @@ async function loadRepositoryIssues(repository: string, token: string | null, sn
         snapshot.issues.push({
           repository,
           number: issue.number,
-          title: issue.title,
+          title: typeof issue.title === 'string' ? issue.title : '',
           state: issue.state,
-          updatedAt: issue.updated_at,
-          labels: issue.labels.map(label => typeof label === 'string' ? label : label.name),
+          updatedAt: typeof issue.updated_at === 'string' ? issue.updated_at : '',
+          labels: Array.isArray(issue.labels)
+            ? issue.labels.map(label => typeof label === 'string' ? label : String(label?.name ?? '')).filter(Boolean)
+            : [],
           url: `https://github.com/${repository}/issues/${issue.number}`,
         })
       }
@@ -191,7 +193,7 @@ export function dashboardGitHubIssuesRoutes(options: GitHubIssuesRoutesOptions) 
         }
 
         if (!current._sorted || current._sortedCount !== current.issues.length) {
-          current._sorted = [...current.issues].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)
+          current._sorted = [...current.issues].sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))
             || a.repository.localeCompare(b.repository) || b.number - a.number)
           current._sortedCount = current.issues.length
         }

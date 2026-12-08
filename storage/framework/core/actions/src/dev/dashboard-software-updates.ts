@@ -97,22 +97,18 @@ function response(data: object, status = 200): Response {
 export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
   const resolveRelease = options.resolveRelease ?? latestRelease
   const stateFile = stacksHome('buddy/software-update/status.sqlite')
-  let checked: { at: number, latest: Latest } | undefined
+  const checkedBySource: Partial<Record<Source, { at: number, version: string | null }>> = {}
   const checkingBySource: Partial<Record<Source, Promise<string | null>>> = {}
 
   function resolveSourceRelease(source: Source): Promise<string | null> {
-    if (checked && Date.now() - checked.at < 30_000 && checked.latest[source])
-      return Promise.resolve(checked.latest[source])
+    const cached = checkedBySource[source]
+    if (cached && Date.now() - cached.at < 30_000 && cached.version)
+      return Promise.resolve(cached.version)
     const existing = checkingBySource[source]
     if (existing)
       return existing
     const pending = resolveRelease(source).then((version) => {
-      const latest: Latest = {
-        vendored: checked?.latest.vendored ?? null,
-        package: checked?.latest.package ?? null,
-        [source]: version,
-      }
-      checked = { at: Date.now(), latest }
+      checkedBySource[source] = { at: Date.now(), version }
       return version
     }).finally(() => {
       delete checkingBySource[source]
@@ -125,8 +121,8 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
     const needsVendored = projects.some(project => project.source === 'vendored')
     const needsPackage = projects.some(project => project.source === 'package')
     const [vendored, packaged] = await Promise.all([
-      needsVendored ? resolveSourceRelease('vendored') : Promise.resolve(checked?.latest.vendored ?? null),
-      needsPackage ? resolveSourceRelease('package') : Promise.resolve(checked?.latest.package ?? null),
+      needsVendored ? resolveSourceRelease('vendored') : Promise.resolve(checkedBySource.vendored?.version ?? null),
+      needsPackage ? resolveSourceRelease('package') : Promise.resolve(checkedBySource.package?.version ?? null),
     ])
     return { vendored, package: packaged }
   }

@@ -25,7 +25,7 @@ export async function dashboardBooting(port: number): Promise<boolean> {
 /** Whether nothing holds the port, asked by taking it for a moment. */
 export async function portIsFree(port: number): Promise<boolean> {
   try {
-    const server = Bun.serve({ port, fetch: () => new Response() })
+    const server = Bun.serve({ hostname: '127.0.0.1', port, fetch: () => new Response() })
     await server.stop(true)
     return true
   }

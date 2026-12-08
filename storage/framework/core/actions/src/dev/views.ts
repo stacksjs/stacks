@@ -325,10 +325,25 @@ async function startDefaultServer() {
         // Declared rewrites, answered here rather than redirected so the client
         // keeps the URL it asked for. Same position as in `buddy serve`, so a
         // path that resolves in development resolves in production.
+        const safeProxy = async (targetReq: Request, base: string, stripPrefix?: string): Promise<Response> => {
+          try {
+            return await proxyToBackend(targetReq, base, stripPrefix, req, { timeoutMs: timeouts.proxyTimeoutMs })
+          }
+          catch (error) {
+            if (req.signal.aborted)
+              return new Response(null, { status: 499 })
+            console.error(`[views] Upstream proxy failed (${base}):`, error)
+            return Response.json(
+              { error: 'Bad Gateway', message: 'Upstream backend is unavailable.' },
+              { status: 502, headers: { 'Cache-Control': 'no-store' } },
+            )
+          }
+        }
+
         const rewritten = resolveRewrite(url.pathname, rewriteRules)
         if (rewritten) {
           const target = new URL(`${rewritten}${url.search}`, url.origin)
-          return proxyToBackend(new Request(target, req), apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
+          return safeProxy(new Request(target, req), apiBase)
         }
 
         // After rewrites, so an app that serves its own sitemap from the API
@@ -369,10 +384,10 @@ async function startDefaultServer() {
         //      plain `GET /health` on the API process becomes reachable
         //      (stacksjs/stacks#2230). Printed at boot, below.
         if (docsProxyEnabled && (url.pathname === '/docs' || url.pathname.startsWith('/docs/')))
-          return proxyToBackend(req, docsBase, '/docs', req, { timeoutMs: timeouts.proxyTimeoutMs })
+          return safeProxy(req, docsBase, '/docs')
 
         if (isApiBoundRequest(req, url.pathname, apiProxyRules))
-          return proxyToBackend(req, apiBase, undefined, req, { timeoutMs: timeouts.proxyTimeoutMs })
+          return safeProxy(req, apiBase)
 
         // Optional `/locale/{code}` redirect (same as default SetLocaleAction).
         // STX i18n normally switches via `/<code>/…` paths from the injected

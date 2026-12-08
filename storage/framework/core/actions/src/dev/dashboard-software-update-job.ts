@@ -70,9 +70,9 @@ function killProcessGroup(pid: number, signal: NodeJS.Signals): void {
   if (process.platform !== 'win32') {
     try {
       process.kill(-pid, signal)
-      return
     }
     catch {}
+    return
   }
   try {
     process.kill(pid, signal)
@@ -271,6 +271,7 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
         buddyPid = buddy.pid
         job.buddyPid = buddy.pid
         writeJob(db, job)
+        let exited = false
         let timedOut = false
         timeoutHandle = setTimeout(() => {
           timedOut = true
@@ -280,6 +281,7 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
         }, timeoutMs)
         timeoutHandle.unref?.()
         const exit = await buddy.exited
+        exited = true
         if (timedOut)
           throw new Error('Buddy upgrade timed out before finishing.')
         if (exit !== 0)
@@ -295,7 +297,7 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
           clearTimeout(timeoutHandle)
         if (killHandle)
           clearTimeout(killHandle)
-        if (buddyPid)
+        if (buddyPid && !exited)
           killProcessGroup(buddyPid, 'SIGKILL')
       }
       delete job.buddyPid

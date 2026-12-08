@@ -1046,7 +1046,9 @@ function loadAppNavFromConfig(configPath = resolve(process.cwd(), 'config/dashbo
   let config: unknown
   try {
     const requireFrom = createRequire(import.meta.url)
-    const loaded = requireFrom(configPath) as { default?: unknown }
+    const resolved = requireFrom.resolve(configPath)
+    delete requireFrom.cache[resolved]
+    const loaded = requireFrom(resolved) as { default?: unknown }
     config = loaded?.default ?? loaded
   }
   catch {
