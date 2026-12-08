@@ -7,6 +7,8 @@ import { buildWebSidebarSections } from '@stacksjs/defaults/resources/functions/
 export const hub = buildDashboardSectionHubs(buildWebSidebarSections())
   .find(section => section.id === (typeof params !== 'undefined' ? params.section : undefined))
 export const sectionTitle = hub ? `Dashboard - ${hub.label}` : 'Section not found'
+if (!hub && typeof setResponseStatus === 'function')
+  setResponseStatus(404)
 </script>
 
 @section('content')

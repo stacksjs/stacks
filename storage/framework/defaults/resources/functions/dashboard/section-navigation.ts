@@ -16,7 +16,7 @@ export interface DashboardNavigationHub extends DashboardNavigationCard {
 }
 
 const sectionDetails: Record<string, { icon: string, description: string }> = {
-  library: { icon: 'i-f7-cube-box', description: 'Components, functions, releases, and packages' },
+  library: { icon: 'i-f7-cube-box', description: 'Components, functions, releases, packages, and dependencies' },
   content: { icon: 'i-f7-doc-text', description: 'Pages, posts, files, and publishing' },
   app: { icon: 'i-f7-bolt', description: 'Deployments, requests, jobs, and inboxes' },
   data: { icon: 'i-f7-table', description: 'People, activity, and application models' },

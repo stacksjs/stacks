@@ -587,6 +587,7 @@ export function buildNavSections(
       { to: '/functions', icon: 'function', text: 'Functions' },
       { to: '/releases', icon: 'list-number', text: 'Releases' },
       { to: '/packages', icon: 'package', text: 'Packages' },
+      { to: '/dependencies', icon: 'link', text: 'Dependencies' },
     ]])
   }
 
@@ -1060,30 +1061,54 @@ function loadAppNavFromConfig(configPath = resolve(process.cwd(), 'config/dashbo
   return normalizeManifestNav((config as { nav?: unknown } | undefined)?.nav)
 }
 
+function translateDashboardLabel(fallback: string, key: string, locale: string | undefined): string {
+  if (!locale)
+    return fallback
+  try {
+    const label = t(key, undefined, locale)
+    return label && label !== key ? label : fallback
+  }
+  catch {
+    return fallback
+  }
+}
+
 export function buildWebSidebarSections(): WebSidebarSection[] {
   const manifest = loadDiscoveredManifest()
   const appNav = manifest.hasNav ? manifest.nav : (manifest.nav.length > 0 ? manifest.nav : loadAppNavFromConfig())
   const { sections: toggles, schemaModels, ...capabilities } = readDashboardPageAvailability()
   const sections = filterSchemaNavSections(buildNavSections(manifest.models, toggles, appNav), schemaModels, capabilities, toggles)
+  const locale = scopedRequestSnapshot()?.locale ?? undefined
 
-  const webItem = (item: NavItem): WebSidebarItem => ({
-    id: item.id ?? navItemId(item.to),
-    label: item.text,
-    icon: resolveDashboardIcon(item.icon),
-    iconColor: 'blue',
-    ...(item.to ? { href: item.to } : {}),
-    ...(item.roles?.length ? { roles: item.roles } : {}),
-    ...(item.children ? { children: item.children.map(webItem), expanded: item.expanded ?? false } : {}),
-  })
+  const webItem = (item: NavItem): WebSidebarItem => {
+    const id = item.id ?? navItemId(item.to)
+    return {
+      id,
+      label: translateDashboardLabel(item.text, `dashboard.nav.${id}`, locale),
+      icon: resolveDashboardIcon(item.icon),
+      iconColor: 'blue',
+      ...(item.to ? { href: item.to } : {}),
+      ...(item.roles?.length ? { roles: item.roles } : {}),
+      ...(item.children ? { children: item.children.map(webItem), expanded: item.expanded ?? false } : {}),
+    }
+  }
   return [
     {
       id: 'top',
       label: '',
-      items: [{ id: 'home', label: 'Home', icon: NAV_ICON_CLASSES.home!, iconColor: 'blue', href: '/' }],
+      items: [{
+        id: 'home',
+        label: translateDashboardLabel('Home', 'dashboard.nav.home', locale),
+        icon: NAV_ICON_CLASSES.home!,
+        iconColor: 'blue',
+        href: '/',
+      }],
     },
     ...sections.map(([key, label, items]) => ({
       id: key,
-      label: titleCase(label),
+      label: key.startsWith('app-nav-')
+        ? titleCase(label)
+        : translateDashboardLabel(titleCase(label), `dashboard.sections.${key}`, locale),
       items: items.map(webItem),
     })),
   ]

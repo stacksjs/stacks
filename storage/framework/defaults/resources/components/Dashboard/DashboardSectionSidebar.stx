@@ -51,7 +51,17 @@ function handleKeydown(event: KeyboardEvent): void {
 
 // This component lives outside the route outlet and keeps its listeners and
 // refs when STX replaces a page's setup during a same-layout navigation.
-useEventListener('stx:navigate', () => syncSelection())
+useEventListener('stx:navigate', (event: Event) => {
+  const url = (event as CustomEvent<{ url?: string }>).detail?.url
+  if (url) {
+    try {
+      syncSelection(new URL(url, 'https://stacks.local').pathname)
+      return
+    }
+    catch {}
+  }
+  syncSelection()
+})
 useEventListener('stx:load', () => syncSelection())
 useEventListener('popstate', () => syncSelection())
 effect(syncVisibility)

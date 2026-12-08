@@ -291,7 +291,7 @@ html[data-appearance="arc"]:where(:not([data-dashboard-layout])) [data-stx-conte
      panel showing beneath it - would only ever appear at the end of a long
      page. This is also what Arc does: the sidebar is stationary and the card
      scrolls inside its frame. */
-  height: calc(100vh - (2 * var(--dash-arc-gap)));
+  height: calc(100dvh - (2 * var(--dash-arc-gap)));
   overflow: hidden;
   border-radius: var(--dash-arc-radius);
   background: #fff;
@@ -506,6 +506,7 @@ import { dashboardSidebarHosts, dispatchCloseMobileSidebar, escapeCssSelectorVal
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 import { kanbanStore } from '@stacksjs/defaults/views/dashboard/stores/kanban'
 import { createDashboardSidebarOrder } from '@stacksjs/defaults/functions/dashboard-sidebar-order'
+import { createDashboardShortcutHandler, DASHBOARD_SHORTCUT_GROUPS } from '@stacksjs/defaults/functions/dashboard-shortcuts'
 import { rbacStore } from '@stacksjs/defaults/views/dashboard/stores/rbac'
 const { toasts } = useToasts()
 registerStoresClient({ authStore, kanbanStore, rbacStore })
@@ -542,6 +543,7 @@ const auth = authStore
 const route = useRoute()
 const sidebarOrderStatus = state({ ready: false, saving: false, custom: false, message: 'Loading sidebar order…' })
 const sidebarReordering = state(false)
+const shortcutsHelpOpen = state(false)
 const sidebarOrder = createDashboardSidebarOrder({
   pane: () => sidebarPanes()[0],
   sections: sidebarSections,
@@ -664,11 +666,19 @@ function applySectionVisibility() {
 effect(applySectionVisibility)
 
 
-useEventListener('click', handleDashboardSettingsClick, { capture: true })
-useEventListener('keydown', (event) => {
-  if (!removeSettingsCommand && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key === ',' && openDashboardSettings())
-    event.preventDefault()
+const shortcutHandler = createDashboardShortcutHandler({
+  openSearch: () => openGlobalSearch(),
+  openHelp: () => shortcutsHelpOpen.set(true),
+  openSettings: () => !removeSettingsCommand && openDashboardSettings(),
+  isReordering: () => sidebarReordering(),
+  exitReorderMode: () => sidebarReordering.set(false),
+  isHelpOpen: () => shortcutsHelpOpen(),
+  closeHelp: () => shortcutsHelpOpen.set(false),
+  navigate: href => navigate(href),
 })
+
+useEventListener('click', handleDashboardSettingsClick, { capture: true })
+useEventListener('keydown', (event: KeyboardEvent) => shortcutHandler.handleKeydown(event))
 
 // Highlight the current route. Longest-prefix matching keeps a detail page
 // such as /commerce/products/42 attached to its /commerce/products row while
@@ -952,6 +962,28 @@ onDestroy(() => {
 </main>
 
 <GlobalSearch />
+
+<Modal
+  :isOpen="shortcutsHelpOpen()"
+  title="Keyboard Shortcuts"
+  description="Navigate the dashboard faster from the keyboard."
+  size="md"
+  @close="shortcutsHelpOpen.set(false)"
+>
+  <div class="flex flex-col gap-5">
+    <section :for="group in DASHBOARD_SHORTCUT_GROUPS" class="flex flex-col gap-2">
+      <h3 class="font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">{{ group.title }}</h3>
+      <div class="divide-neutral-100 divide-y dark:divide-neutral-800">
+        <div :for="item in group.items" class="flex gap-4 items-center justify-between py-2">
+          <span class="text-neutral-700 text-sm dark:text-neutral-200">{{ item.description }}</span>
+          <span class="flex gap-1 items-center shrink-0">
+            <kbd :for="key in item.keys" class="px-1.5 py-0.5 font-mono text-neutral-700 text-xs dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">{{ key }}</kbd>
+          </span>
+        </div>
+      </div>
+    </section>
+  </div>
+</Modal>
 
 <!-- Global toast container. Top-right stack, newest at the bottom, promoted via
     popover="manual" above native <dialog> modals and MobileSidebar. -->

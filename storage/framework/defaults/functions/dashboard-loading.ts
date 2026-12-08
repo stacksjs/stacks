@@ -37,7 +37,7 @@ export function dashboardLoaderTimer(slow: { set: (value: boolean) => void }, de
 
 /** The classes of content that stays on screen while it is asked for again. */
 export function dashboardReloadingClass(loading: boolean, base: string = ''): string {
-  const classes = loading ? 'opacity-50 pointer-events-none transition-opacity duration-150' : 'transition-opacity duration-150'
+  const classes = loading ? 'opacity-50 pointer-events-none motion-safe:transition-opacity duration-150' : 'motion-safe:transition-opacity duration-150'
   return base ? `${base} ${classes}` : classes
 }
 

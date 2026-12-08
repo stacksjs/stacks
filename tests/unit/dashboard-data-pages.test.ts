@@ -155,7 +155,7 @@ describe('while a page is being asked for', () => {
       expect(source).not.toContain('const slow = state(false)')
       expect(source).not.toContain('dashboardLoaderTimer')
       expect(source).not.toContain('setTimeout(')
-      expect(source).toMatch(/finally \{\n {4}loading\.set\(false\)/)
+      expect(source).toMatch(/finally \{\n {4}(?:if \(seq === loadSeq\)\n {6})?loading\.set\(false\)/)
     }
   })
 
@@ -172,13 +172,13 @@ describe('while a page is being asked for', () => {
     expect(template).toContain('<div :if="loaded() && !error() && migrated() && rows().length > 0"')
     expect(script).toContain('const isEmpty = derived(() => loaded() && !error() && migrated() && rows().length === 0)')
     expect(script).toMatch(/if \(!loaded\(\)\)\n {4}return description\(\)/)
-    expect(script).toMatch(/settle\(\)\n {4}loading\.set\(false\)\n {4}loaded\.set\(true\)/)
+    expect(script).toMatch(/settle\(\)\n {4,6}loading\.set\(false\)\n {4,6}loaded\.set\(true\)/)
   })
 
   it('asked again, what is on the page stays, dimmed, until the answer swaps it', () => {
-    expect(dashboardReloadingClass(true, 'grid')).toBe('grid opacity-50 pointer-events-none transition-opacity duration-150')
-    expect(dashboardReloadingClass(false, 'grid')).toBe('grid transition-opacity duration-150')
-    expect(dashboardReloadingClass(true)).toBe('opacity-50 pointer-events-none transition-opacity duration-150')
+    expect(dashboardReloadingClass(true, 'grid')).toBe('grid opacity-50 pointer-events-none motion-safe:transition-opacity duration-150')
+    expect(dashboardReloadingClass(false, 'grid')).toBe('grid motion-safe:transition-opacity duration-150')
+    expect(dashboardReloadingClass(true)).toBe('opacity-50 pointer-events-none motion-safe:transition-opacity duration-150')
     // The list: one body, never hidden, so nothing collapses on a keystroke.
     expect((template.match(/<tbody/g) || []).length).toBe(1)
     expect(template).toContain('<tbody :class="bodyClass()" :aria-busy="loading() ? \'true\' : null">')

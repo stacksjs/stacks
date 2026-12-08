@@ -297,7 +297,7 @@ html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [d
   background: var(--dashboard-overview-gradient) fixed;
 }
 
-html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) :is([data-dashboard-content], [data-dashboard-web-sidebar], [data-dashboard-mobile-bar]) {
+html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) :is([data-dashboard-content], [data-dashboard-web-sidebar], [data-dashboard-mobile-bar], [data-dashboard-top-bar]) {
   --dashboard-canvas: transparent;
   --dashboard-window: transparent;
   --dashboard-text: var(--dashboard-hero-text);
@@ -307,6 +307,22 @@ html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [d
   --dashboard-border: color-mix(in srgb, var(--dashboard-hero-text) 24%, transparent);
   --dashboard-accent: var(--dashboard-hero-text);
   color: var(--dashboard-text);
+}
+
+html[data-dashboard-layout] [data-dashboard-top-bar] {
+  background-color: var(--dashboard-surface, transparent);
+  border-color: var(--dashboard-border);
+  color: var(--dashboard-text);
+}
+
+html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] {
+  background-color: transparent;
+  border-color: var(--dashboard-border);
+}
+
+html[data-dashboard-layout] :is(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [data-dashboard-button], [data-dashboard-field]):focus-visible {
+  outline: 2px solid var(--dashboard-accent, light-dark(#0863ce, #9bc7ff));
+  outline-offset: 2px;
 }
 
 html[data-dashboard-overview="immersive"] [data-dashboard-content][data-stx-content]:has([data-dashboard-overview-page], [data-dashboard-section-page]),
@@ -1424,9 +1440,56 @@ html .dashboard-settings [data-dashboard-button="secondary"]:hover {
   }
 }
 
-/* Asked for less motion, a skeleton appears without fading in, still late. */
+@media (max-width: 640px) {
+  .dashboard-config-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+/* Asked for less motion, disable skeleton fades and shell transitions. */
 @media (prefers-reduced-motion: reduce) {
   [data-dashboard-skeleton] {
     animation-duration: 1ms;
+  }
+  [data-stx-content],
+  [data-stx-sidebar],
+  [data-dashboard-card],
+  [data-dashboard-navigation-card] {
+    transition: none !important;
+  }
+}
+
+/* Print stylesheet: hide navigation chrome and overlays, expand main content. */
+@media print {
+  [data-dashboard-web-sidebar],
+  [data-dashboard-mobile-bar],
+  [data-dashboard-mobile-sidebar],
+  [data-dashboard-top-bar],
+  [data-dashboard-sticky-header],
+  .dashboard-settings-sidebar,
+  .dashboard-settings-toolbar,
+  [popover],
+  dialog {
+    display: none !important;
+  }
+
+  html,
+  body,
+  [data-stx-content],
+  [data-stx-scroll="dashboard"],
+  .dashboard-settings,
+  .dashboard-settings-detail,
+  .dashboard-settings-pane {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
   }
 }
