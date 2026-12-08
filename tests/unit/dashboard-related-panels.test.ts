@@ -26,7 +26,24 @@ describe('a record\'s page', () => {
   })
 
   test('does not wait for them, and is still the record\'s page without them', () => {
-    expect(page).toContain('void fetchModelRelated(slug(), recordId()).then(panels => related.set(panels)).catch(() => related.set([]))')
+    // The record is on screen before its panels are asked for, and the ask is not awaited.
+    const load = page.slice(page.indexOf('async function loadRecord()'), page.indexOf('async function reloadRelated()'))
+    expect(load.indexOf('record.set(loaded)')).toBeGreaterThan(-1)
+    expect(load.indexOf('void reloadRelated()')).toBeGreaterThan(load.indexOf('record.set(loaded)'))
+    expect(load).not.toContain('await reloadRelated()')
+
+    // Panels that cannot be read leave the record as it is: no panels, and a
+    // note of their own rather than the page's "could not be loaded".
+    const panelsRead = page.slice(page.indexOf('async function reloadRelated()'))
+    const reload = panelsRead.slice(0, panelsRead.indexOf('\n}\n'))
+    expect(reload).toContain('const panels = await fetchModelRelated(slug(), recordId())')
+    expect(reload).toContain('related.set(panels)')
+    const failed = reload.slice(reload.indexOf('catch (error) {'))
+    expect(failed).toContain('related.set([])')
+    expect(failed).toContain('relatedError.set(')
+    expect(reload).not.toContain('record.set(')
+    expect(reload).not.toContain('loadError.set(')
+    expect(reload).not.toContain('loading.set(')
   })
 
   test('asks the endpoint that reads the model\'s own hasMany and hasOne', () => {
@@ -73,6 +90,10 @@ describe('where a panel leads', () => {
 
   test('the form it opens starts with this record chosen', () => {
     const create = source(`${components}/Models/ModelRecordCreate.stx`)
-    expect(create).toContain('values.set({ ...modelFormValues(loaded.fields), ...modelFormPrefill(loaded.fields, name => navigation.urlQuery(name)) })')
+    // Also what the form is compared with to tell whether it has been changed:
+    // a record chosen for the visitor is not a change of theirs.
+    expect(create).toContain('const start = { ...modelFormValues(loaded.fields), ...modelFormPrefill(loaded.fields, name => navigation.urlQuery(name)) }')
+    expect(create).toContain('initial.set(start)')
+    expect(create).toContain('values.set({ ...start })')
   })
 })
