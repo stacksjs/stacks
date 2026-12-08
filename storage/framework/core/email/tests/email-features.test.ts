@@ -1,5 +1,6 @@
 import type { EmailDriver, EmailMessage, EmailResult } from '@stacksjs/types'
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import { config } from '@stacksjs/config'
 import { unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -203,6 +204,30 @@ describe('Email: Mail.alwaysTo / alwaysFrom / alwaysReplyTo', () => {
     const third = CaptureEmailDriver.last()!
     expect(third.from).toEqual({ name: 'Real', address: 'real-from@example.com' })
     expect(third.replyTo).toBe('real-reply@example.com')
+  })
+
+  it('uses config.email.replyTo when a message names none (#3659)', async () => {
+    const email = config.email as { replyTo?: { name?: string, address: string } }
+    const previous = email.replyTo
+    email.replyTo = { name: 'Support', address: 'support@example.com' }
+    try {
+      const m = new Mail({ defaultDriver: 'capture' })
+      await m.send({ to: 'a@customer.com', subject: 'Default', text: 'Body' })
+      expect(CaptureEmailDriver.last()!.replyTo).toEqual({ address: 'support@example.com', name: 'Support' })
+
+      await m.send({ to: 'a@customer.com', replyTo: 'own@example.com', subject: 'Own', text: 'Body' })
+      expect(CaptureEmailDriver.last()!.replyTo).toBe('own@example.com')
+
+      await m.send({ to: 'a@customer.com', replyTo: [], subject: 'Empty list', text: 'Body' })
+      expect(CaptureEmailDriver.last()!.replyTo).toEqual({ address: 'support@example.com', name: 'Support' })
+
+      m.alwaysReplyTo('staging@example.com')
+      await m.send({ to: 'a@customer.com', subject: 'Always', text: 'Body' })
+      expect(CaptureEmailDriver.last()!.replyTo).toEqual({ address: 'staging@example.com' })
+    }
+    finally {
+      email.replyTo = previous
+    }
   })
 
   it('propagates global overrides through mail.use(driver)', async () => {

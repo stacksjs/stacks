@@ -389,6 +389,16 @@ export interface EmailOptions {
     address: string
   }
 
+  /**
+   * Where replies go when a message names no reply-to of its own: a
+   * monitored inbox behind a no-reply `from`. `mail.alwaysReplyTo()` still
+   * overrides it, and a message's own `replyTo` keeps precedence over it.
+   */
+  replyTo?: {
+    name?: string
+    address: string
+  }
+
   mailboxes: Array<string | MailboxConfig>
 
   /**

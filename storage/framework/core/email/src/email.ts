@@ -307,6 +307,11 @@ export class Mail {
     if (this._alwaysReplyTo) {
       outgoing.replyTo = this._alwaysReplyTo
     }
+    else if (!hasReplyTo(message.replyTo) && config.email.replyTo?.address) {
+      // The app's default reply-to (stacksjs/stacks#3659): a message that
+      // names its own keeps it, and `alwaysReplyTo` still wins over both.
+      outgoing.replyTo = normalizeSingleAddress(config.email.replyTo.address, config.email.replyTo.name)
+    }
 
     return outgoing
   }
@@ -549,6 +554,12 @@ function normalizeSingleAddress(address: string | EmailAddress, name?: string): 
  * one suppressed address is still a fast no-op rather than 100
  * round-trips. See stacksjs/stacks#1880.
  */
+function hasReplyTo(replyTo: EmailMessage['replyTo']): boolean {
+  if (Array.isArray(replyTo))
+    return replyTo.length > 0
+  return Boolean(replyTo)
+}
+
 async function checkSuppressionForFirstRecipient(message: EmailMessage): Promise<string | null> {
   const recipients = collectRecipientAddresses(message)
   if (recipients.length === 0) return null
