@@ -116,14 +116,43 @@ export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[])
   return false
 }
 
-function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions): Error {
+const MAX_SCRUB_DEPTH = 16
+const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+const INLINE_SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp, replace: string }> = [
+  // Authorization Bearer / Basic credentials in free-form strings
+  { pattern: /\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*/gi, replace: '$1 [REDACTED]' },
+  // URL userinfo credentials (e.g. https://user:pass@host)
+  { pattern: /\b([a-z][a-z0-9+.-]*:\/\/)([^/@\s:]+):([^/@\s]+)@/gi, replace: '$1$2:[REDACTED]@' },
+  // Sensitive query-string parameters
+  { pattern: /([?&](?:token|api_?key|access_?token|refresh_?token|secret|password|passwd|auth|authorization|signature|sig|key)=)([^&#\s]+)/gi, replace: '$1[REDACTED]' },
+]
+
+function scrubString(input: string, replacement: string): string {
+  let out = input
+  for (const { pattern, replace } of INLINE_SECRET_PATTERNS) {
+    pattern.lastIndex = 0
+    if (pattern.test(out)) {
+      pattern.lastIndex = 0
+      out = out.replace(pattern, replacement === REDACTED_VALUE ? replace : replace.replace('[REDACTED]', replacement))
+    }
+  }
+  return out
+}
+
+function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, depth: number): Error {
+  const replacement = options.replacement ?? REDACTED_VALUE
   const keys = Object.keys(err)
   const hasCause = err.cause !== undefined
-  if (keys.length === 0 && !hasCause)
+  const scrubbedMessage = scrubString(err.message, replacement)
+  const messageChanged = scrubbedMessage !== err.message
+  const scrubbedStack = err.stack ? scrubString(err.stack, replacement) : undefined
+  const stackChanged = scrubbedStack !== err.stack
+
+  if (keys.length === 0 && !hasCause && !messageChanged && !stackChanged)
     return err
 
-  const replacement = options.replacement ?? REDACTED_VALUE
-  let hasSensitive = hasCause && typeof err.cause === 'object' && err.cause !== null
+  let hasSensitive = messageChanged || stackChanged || (hasCause && typeof err.cause === 'object' && err.cause !== null) || (hasCause && typeof err.cause === 'string' && scrubString(err.cause, replacement) !== err.cause)
   if (!hasSensitive) {
     for (const key of keys) {
       if (isSensitiveKey(key, options.extraKeys)) {
@@ -135,34 +164,48 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions): E
         hasSensitive = true
         break
       }
+      if (typeof val === 'string' && scrubString(val, replacement) !== val) {
+        hasSensitive = true
+        break
+      }
     }
   }
 
   if (!hasSensitive)
     return err
 
-  const scrubbedCause = hasCause ? scrubInner(err.cause, seen, options) : undefined
-  const cloned = new Error(err.message, hasCause ? { cause: scrubbedCause } : undefined)
+  const scrubbedCause = hasCause ? scrubInner(err.cause, seen, options, depth + 1) : undefined
+  const cloned = new Error(scrubbedMessage, hasCause ? { cause: scrubbedCause } : undefined)
   cloned.name = err.name
-  if (err.stack)
-    cloned.stack = err.stack
+  if (scrubbedStack)
+    cloned.stack = scrubbedStack
 
   for (const key of keys) {
+    if (PROTOTYPE_POLLUTION_KEYS.has(key))
+      continue
     const val = (err as unknown as Record<string, unknown>)[key]
     ;(cloned as unknown as Record<string, unknown>)[key] = isSensitiveKey(key, options.extraKeys)
       ? replacement
-      : scrubInner(val, seen, options)
+      : scrubInner(val, seen, options, depth + 1)
   }
 
   return cloned
 }
 
-function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions): unknown {
+function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions, depth = 0): unknown {
+  const replacement = options.replacement ?? REDACTED_VALUE
+
+  if (typeof value === 'string')
+    return scrubString(value, replacement)
+
   if (value === null || value === undefined || typeof value !== 'object')
     return value
 
   if (value instanceof Date || value instanceof RegExp)
     return value
+
+  if (depth > MAX_SCRUB_DEPTH)
+    return '[MaxDepth]'
 
   if (seen.has(value))
     return '[Circular]'
@@ -170,19 +213,66 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
   if (value instanceof Error) {
     seen.add(value)
     try {
-      return scrubError(value, seen, options)
+      return scrubError(value, seen, options, depth)
     }
     finally {
       seen.delete(value)
     }
   }
 
-  const replacement = options.replacement ?? REDACTED_VALUE
-
   if (Array.isArray(value)) {
     seen.add(value)
     try {
-      return value.map(item => scrubInner(item, seen, options))
+      return value.map(item => scrubInner(item, seen, options, depth + 1))
+    }
+    finally {
+      seen.delete(value)
+    }
+  }
+
+  if (typeof Headers !== 'undefined' && value instanceof Headers) {
+    const out: Record<string, unknown> = {}
+    value.forEach((val, key) => {
+      if (PROTOTYPE_POLLUTION_KEYS.has(key))
+        return
+      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement)
+    })
+    return out
+  }
+
+  if (value instanceof URLSearchParams) {
+    const out: Record<string, unknown> = {}
+    value.forEach((val, key) => {
+      if (PROTOTYPE_POLLUTION_KEYS.has(key))
+        return
+      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement)
+    })
+    return out
+  }
+
+  if (value instanceof Map) {
+    seen.add(value)
+    try {
+      const out: Record<string, unknown> = {}
+      for (const [rawKey, val] of value.entries()) {
+        const key = String(rawKey)
+        if (PROTOTYPE_POLLUTION_KEYS.has(key))
+          continue
+        out[key] = isSensitiveKey(key, options.extraKeys)
+          ? replacement
+          : scrubInner(val, seen, options, depth + 1)
+      }
+      return out
+    }
+    finally {
+      seen.delete(value)
+    }
+  }
+
+  if (value instanceof Set) {
+    seen.add(value)
+    try {
+      return [...value].map(item => scrubInner(item, seen, options, depth + 1))
     }
     finally {
       seen.delete(value)
@@ -191,16 +281,50 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
 
   const proto = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) {
-    return value
+    // Scrub class instances (ORM models, DTOs, etc.) via toJSON() or enumerable own properties
+    // instead of returning them unredacted.
+    if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
+      return value
+    seen.add(value)
+    try {
+      const toJson = (value as { toJSON?: () => unknown }).toJSON
+      if (typeof toJson === 'function') {
+        try {
+          const json = toJson.call(value)
+          if (json !== value)
+            return scrubInner(json, seen, options, depth + 1)
+        }
+        catch {
+          // Fall through to own enumerable properties
+        }
+      }
+      const entries = Object.entries(value as Record<string, unknown>)
+      if (entries.length === 0)
+        return value
+      const out: Record<string, unknown> = {}
+      for (const [key, val] of entries) {
+        if (PROTOTYPE_POLLUTION_KEYS.has(key))
+          continue
+        out[key] = isSensitiveKey(key, options.extraKeys)
+          ? replacement
+          : scrubInner(val, seen, options, depth + 1)
+      }
+      return out
+    }
+    finally {
+      seen.delete(value)
+    }
   }
 
   seen.add(value)
   try {
     const out: Record<string, unknown> = {}
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (PROTOTYPE_POLLUTION_KEYS.has(key))
+        continue
       out[key] = isSensitiveKey(key, options.extraKeys)
         ? replacement
-        : scrubInner(val, seen, options)
+        : scrubInner(val, seen, options, depth + 1)
     }
     return out
   }
@@ -214,11 +338,11 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
  * handling circular references safely without mutating the input.
  */
 export function scrubValue<T>(value: T, options: ScrubOptions = {}): T {
-  return scrubInner(value, new WeakSet<object>(), options) as T
+  return scrubInner(value, new WeakSet<object>(), options, 0) as T
 }
 
 /**
- * Scrub a structured `LogRecord` (its `context` and `args`) when scrubbing is enabled.
+ * Scrub a structured `LogRecord` (its `message`, `context`, and `args`) when scrubbing is enabled.
  */
 export function scrubRecord(record: LogRecord, forceScrub?: boolean): LogRecord {
   const shouldScrub = forceScrub ?? scrubbingEnabled
@@ -227,6 +351,7 @@ export function scrubRecord(record: LogRecord, forceScrub?: boolean): LogRecord 
 
   return {
     ...record,
+    message: scrubValue(record.message),
     args: record.args.map(arg => scrubValue(arg)),
     ...(record.context ? { context: scrubValue(record.context) } : {}),
   }

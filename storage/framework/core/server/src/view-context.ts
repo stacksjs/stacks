@@ -181,7 +181,7 @@ async function loadDefaultScopes(): Promise<ResolvedScopes> {
               ctx.add({
                 'request.method': req.method,
                 'request.path': url.pathname,
-                'request.url': req.url,
+                'request.url': `${url.origin}${url.pathname}`,
               })
             }
             catch {

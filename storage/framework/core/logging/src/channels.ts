@@ -287,19 +287,27 @@ function createChannelLoggerInstance(
   const loggerObj: ChannelLogger = {
     name,
     debug: async (...args: unknown[]) => {
+      if (CHANNEL_LEVEL_RANK.debug < CHANNEL_LEVEL_RANK[minLevel])
+        return
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const msg = formatArgsToMessage(args, shouldScrub)
       await emitRecord('debug', msg, args)
     },
     info: async (...args: unknown[]) => {
+      if (CHANNEL_LEVEL_RANK.info < CHANNEL_LEVEL_RANK[minLevel])
+        return
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const msg = formatArgsToMessage(args, shouldScrub)
       await emitRecord('info', msg, args)
     },
     success: async (msg: string, context?: LogContext) => {
+      if (CHANNEL_LEVEL_RANK.success < CHANNEL_LEVEL_RANK[minLevel])
+        return
       await emitRecord('success', msg, context ? [msg, context] : [msg], context)
     },
     warn: async (message: string, context?: unknown) => {
+      if (CHANNEL_LEVEL_RANK.warning < CHANNEL_LEVEL_RANK[minLevel])
+        return
       const ctx = context && typeof context === 'object' && !(context instanceof Error)
         ? context as LogContext
         : undefined
@@ -310,6 +318,8 @@ function createChannelLoggerInstance(
       await loggerObj.warn(message, context)
     },
     error: async (message: string | Error | unknown, error?: unknown, context?: LogContext) => {
+      if (CHANNEL_LEVEL_RANK.error < CHANNEL_LEVEL_RANK[minLevel])
+        return
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const parts = [message, error].filter(a => a !== undefined)
       const msg = formatArgsToMessage(parts, shouldScrub)
@@ -317,6 +327,8 @@ function createChannelLoggerInstance(
       await emitRecord('error', msg, args, context)
     },
     fatal: async (message: string | Error | unknown, error?: unknown, context?: LogContext) => {
+      if (CHANNEL_LEVEL_RANK.error < CHANNEL_LEVEL_RANK[minLevel])
+        return
       const shouldScrub = config.scrub ?? isScrubbingEnabled()
       const parts = [message, error].filter(a => a !== undefined)
       const msg = formatArgsToMessage(parts, shouldScrub)
@@ -463,6 +475,18 @@ export function createScopedDefaultLogger(
   })
 
   return buildChild(scope)
+}
+
+export async function flushChannels(): Promise<void> {
+  const pending: Promise<void>[] = []
+  for (const config of registeredChannels.values()) {
+    for (const transport of collectChannelTransports(config)) {
+      if (typeof transport.flush === 'function')
+        pending.push(transport.flush().catch(() => {}))
+    }
+  }
+  if (pending.length > 0)
+    await Promise.allSettled(pending)
 }
 
 export { deriveWithContext, deriveWithoutContext, emptyScope }

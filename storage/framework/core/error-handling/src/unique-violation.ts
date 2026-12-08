@@ -39,7 +39,7 @@ export function isUniqueViolation(err: unknown): boolean {
     || (e?.code === 'SQLITE_CONSTRAINT' && (!e?.message || /unique|primary key/i.test(e.message)))
     || hasSqlState(e, '23505')
     || e?.errno === 1062
-    || /unique|duplicate/i.test(e?.message ?? '')
+    || /\b(?:unique\s+constraint|duplicate\s+entry|duplicate\s+key|violates\s+unique|unique\s+index)\b/i.test(e?.message ?? '')
 }
 
 /**

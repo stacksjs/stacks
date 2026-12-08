@@ -1,5 +1,6 @@
 import type { ErrorReportContext } from '@stacksjs/types'
 import { HttpError } from './http-error'
+import { redactSensitiveData } from './error-page-template'
 import { captureError } from './reporters'
 
 // eslint-disable-next-line pickier/no-unused-vars
@@ -222,8 +223,9 @@ export function createProblemDetailsResponse(
   const type = options.type
     ?? (typeof customType === 'string' && customType.length > 0 ? customType : `${DOCS_BASE}/${status}`)
 
-  const includeDetail = options.includeDetail ?? (status < 500 || isExceptionDebugEnv())
-  const exposeDetails = includeDetail || status < 500
+  const exposeDetails = options.includeDetail !== undefined
+    ? options.includeDetail
+    : (status < 500 || isExceptionDebugEnv())
   const detail = !exposeDetails
     ? title
     : (mapped.message || title)
@@ -486,7 +488,10 @@ class ExceptionsConfigurator {
     }
 
     if (!halted) {
-      captureError(mapped, Object.keys(mergedContext).length > 0 ? mergedContext as ErrorReportContext : undefined)
+      const safeContext = Object.keys(mergedContext).length > 0
+        ? redactSensitiveData(mergedContext) as ErrorReportContext
+        : undefined
+      captureError(mapped, safeContext)
     }
 
     return true
@@ -532,7 +537,10 @@ class ExceptionsConfigurator {
     }
 
     if (!halted) {
-      captureError(mapped, Object.keys(mergedContext).length > 0 ? mergedContext as ErrorReportContext : undefined)
+      const safeContext = Object.keys(mergedContext).length > 0
+        ? redactSensitiveData(mergedContext) as ErrorReportContext
+        : undefined
+      captureError(mapped, safeContext)
     }
 
     return true

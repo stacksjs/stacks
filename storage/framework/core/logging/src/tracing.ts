@@ -347,9 +347,16 @@ export function resetTracing(): void {
   }
 }
 
+const EPOCH_ORIGIN_NS = BigInt(Date.now()) * 1_000_000n
+const MONO_ORIGIN_NS = typeof Bun !== 'undefined' && typeof Bun.nanoseconds === 'function'
+  ? BigInt(Bun.nanoseconds())
+  : BigInt(Math.round(performance.now() * 1_000_000))
+
 function nowUnixNano(): string {
-  // Date.now() ms -> ns string; avoids BigInt precision loss for wall-clock epochs.
-  return `${BigInt(Date.now()) * 1_000_000n}`
+  const monoNow = typeof Bun !== 'undefined' && typeof Bun.nanoseconds === 'function'
+    ? BigInt(Bun.nanoseconds())
+    : BigInt(Math.round(performance.now() * 1_000_000))
+  return `${EPOCH_ORIGIN_NS + (monoNow - MONO_ORIGIN_NS)}`
 }
 
 function encodeOtlpAttributeValue(value: SpanAttributeValue): Record<string, unknown> {

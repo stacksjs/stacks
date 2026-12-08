@@ -13,6 +13,7 @@ import {
   deriveWithContext,
   deriveWithoutContext,
   emptyScope,
+  flushChannels,
   getChannel,
   getSharedContext,
   hasChannel,
@@ -1035,7 +1036,7 @@ export function formatMessage(...args: unknown[]): string {
       if (safeArg instanceof Error)
         return renderNormalizedError(normalizeError(safeArg))
       if (typeof safeArg === 'object' && safeArg !== null)
-        return safeJsonStringify(normalizeContextValue(safeArg), 2)
+        return safeJsonStringify(normalizeContextValue(safeArg))
       return String(safeArg)
     }).join(' ')
 
@@ -1269,10 +1270,10 @@ export const log: Log = {
 
     const shouldScrub = isScrubbingEnabled()
     const scrubbedMessage = shouldScrub
-      ? (message instanceof Error ? message : scrubValue(message))
+      ? scrubValue(message)
       : message
     const scrubbedError = shouldScrub && error !== undefined && !legacyOptions
-      ? (error instanceof Error ? error : scrubValue(error))
+      ? scrubValue(error)
       : error
 
     // Resolve the human-readable line.
@@ -1436,6 +1437,7 @@ export const log: Log = {
     // deliver. `beforeExit` already calls this, so a buffering transport gets
     // its chance on a natural shutdown without registering its own hook.
     await flushTransports()
+    await flushChannels()
     await flushErrorReporters()
     await flushTraces()
 

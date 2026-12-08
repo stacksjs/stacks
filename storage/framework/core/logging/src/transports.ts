@@ -76,6 +76,8 @@ export interface SlackTransportOptions {
  * Create a non-blocking Slack Incoming Webhook alert transport.
  * Scrubs sensitive context before sending and gates on `level` (default `'error'`).
  */
+const MAX_INFLIGHT_ALERTS = 32
+
 export function createSlackTransport(options: SlackTransportOptions): LogTransport {
   const minLevel: LogLevel = options.level ?? 'error'
   const send: AlertFetch = options.fetch ?? ((input, init) => fetch(input, init))
@@ -85,7 +87,7 @@ export function createSlackTransport(options: SlackTransportOptions): LogTranspo
     name: 'slack',
     level: minLevel,
     log(rawRecord: LogRecord): void {
-      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel))
+      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel) || inflight.size >= MAX_INFLIGHT_ALERTS)
         return
 
       const record = scrubRecord(rawRecord, true)
@@ -167,7 +169,7 @@ export function createDiscordTransport(options: DiscordTransportOptions): LogTra
     name: 'discord',
     level: minLevel,
     log(rawRecord: LogRecord): void {
-      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel))
+      if (!options.webhookUrl || !shouldSend(rawRecord.level, minLevel) || inflight.size >= MAX_INFLIGHT_ALERTS)
         return
 
       const record = scrubRecord(rawRecord, true)
@@ -249,7 +251,7 @@ export function createWebhookTransport(options: WebhookTransportOptions): LogTra
     name: 'webhook',
     level: minLevel,
     log(rawRecord: LogRecord): void {
-      if (!options.url || !shouldSend(rawRecord.level, minLevel))
+      if (!options.url || !shouldSend(rawRecord.level, minLevel) || inflight.size >= MAX_INFLIGHT_ALERTS)
         return
 
       const record = scrubRecord(rawRecord, true)

@@ -72,6 +72,7 @@ export class ErrorHandler {
       : new Error(errorMessage, err instanceof Error ? { cause: err.cause ?? err } : undefined)
 
     if (err instanceof Error && error !== err) {
+      error.name = err.name
       Object.assign(error, err)
       if (err.stack)
         error.stack = `${error.name}: ${errorMessage}\n${err.stack.split('\n').slice(1).join('\n')}`
@@ -272,6 +273,7 @@ export function handleError(
     ? new Error(errorMessage, { cause: inheritedCause })
     : new Error(errorMessage)
   if (err instanceof Error) {
+    error.name = err.name
     Object.assign(error, err)
   }
 
