@@ -9,6 +9,7 @@ export * from './cloud'
  * here for a long time before it did (stacksjs/stacks#2581).
  */
 export type { CloudConfig, EnvironmentType, InfrastructureConfig } from '@stacksjs/ts-cloud'
+export * from './compliance'
 export * from './helpers'
 export * from './cdn-purge'
 export type * from './types'
