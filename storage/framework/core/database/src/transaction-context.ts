@@ -43,9 +43,16 @@ import { settle, wait } from '@stacksjs/query-builder'
  */
 type AfterCommitCallback = () => Promise<void> | void
 
+interface PendingCallback {
+  callback: AfterCommitCallback
+  owner: TransactionScope
+  /** Runs whether the transaction commits or rolls back ({@link enqueueAfterTransaction}). */
+  always?: true
+}
+
 interface TransactionScope {
   /** Buffered callbacks to fire after the outer transaction commits. */
-  pending: Array<{ callback: AfterCommitCallback, owner: TransactionScope }>
+  pending: PendingCallback[]
   /** The savepoint's parent; callbacks remain owned until the outer commit. */
   parent?: TransactionScope
   /** Closed scopes cannot enroll new work from lingering async continuations. */
@@ -93,6 +100,28 @@ export function enqueueAfterCommit(callback: AfterCommitCallback): boolean {
 }
 
 /**
+ * Enqueue a callback to fire once the outermost transaction has ended,
+ * whether it committed or rolled back (stacksjs/stacks#3608). For a record of
+ * something that happened whatever the transaction does: a refused sign-in is
+ * still refused when the transaction around it rolls back, so the record of
+ * it must not roll back with it.
+ *
+ * Fires in insertion order with the after-commit callbacks on a commit, and
+ * on its own after a rollback. A savepoint that rolls back, or an attempt a
+ * retry replaces, keeps it. Returns `false` outside a transaction, or once
+ * the outermost one has ended, so the caller runs the callback now.
+ */
+export function enqueueAfterTransaction(callback: AfterCommitCallback): boolean {
+  const scope = transactionStorage.getStore()
+  if (!scope) return false
+  let outermost = scope
+  while (outermost.parent) outermost = outermost.parent
+  if (!outermost.accepting) return false
+  scope.pending.push({ callback, owner: scope, always: true })
+  return true
+}
+
+/**
  * Run `fn` inside a transaction scope. Returns whatever `fn`
  * returns. On success, fires every buffered after-commit callback
  * in insertion order. On error, discards them — the transaction
@@ -131,7 +160,17 @@ export function runInTransactionScope<T>(
   // in place commits in place, and its after-commit callbacks have run by the
   // next line. Anything that has to wait makes this a promise instead.
   return settle(function* (): Generator<unknown, T, unknown> {
-    const result = (yield* wait(runOwnedScope(scope, () => fn(runAttempt)))) as T
+    let result: T
+    try {
+      result = (yield* wait(runOwnedScope(scope, () => fn(runAttempt)))) as T
+    }
+    catch (error) {
+      // Rolled back. The rollback discarded every after-commit callback, so
+      // what is left runs whatever the outcome (enqueueAfterTransaction).
+      if (!parent)
+        yield* wait(flushScope(scope))
+      throw error
+    }
     // Commit path — fire each callback in order. Errors are swallowed
     // by default (with onError if provided) because the commit
     // already landed; throwing here would falsely tell the caller
@@ -162,6 +201,8 @@ function discardScope(scope: TransactionScope): void {
   // Truncating at the starting length would also discard callbacks that
   // concurrent parent/sibling contexts enrolled while this one awaited.
   for (let i = scope.pending.length - 1; i >= 0; i--) {
+    if (scope.pending[i]!.always)
+      continue
     let owner: TransactionScope | undefined = scope.pending[i]!.owner
     while (owner && owner !== scope)
       owner = owner.parent

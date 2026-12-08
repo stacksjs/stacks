@@ -3,6 +3,7 @@ import {
   __flushAfterCommitNow,
   __pendingAfterCommitCount,
   enqueueAfterCommit,
+  enqueueAfterTransaction,
   isInTransaction,
   runInTransactionScope,
 } from '../src/transaction-context'
@@ -221,6 +222,72 @@ describe('transaction-context', () => {
         })
       })
       expect(fired).toEqual(['retry'])
+    })
+  })
+
+  // A record of something that happened whatever the transaction does: a
+  // refused sign-in stays refused when the transaction around it rolls back
+  // (stacksjs/stacks#3608).
+  describe('enqueueAfterTransaction', () => {
+    test('returns false outside any scope, so the caller runs it now', () => {
+      expect(enqueueAfterTransaction(() => {})).toBe(false)
+    })
+
+    test('runs after a commit, in order with the after-commit callbacks', async () => {
+      const fired: string[] = []
+      await runInTransactionScope(async () => {
+        expect(enqueueAfterCommit(() => { fired.push('committed') })).toBe(true)
+        expect(enqueueAfterTransaction(() => { fired.push('always') })).toBe(true)
+        expect(fired).toEqual([])
+      })
+      expect(fired).toEqual(['committed', 'always'])
+    })
+
+    test('runs after a rollback too, when the after-commit callbacks do not', async () => {
+      const fired: string[] = []
+      await expect(runInTransactionScope(async () => {
+        enqueueAfterCommit(() => { fired.push('committed') })
+        enqueueAfterTransaction(() => { fired.push('always') })
+        throw new Error('rollback')
+      })).rejects.toThrow('rollback')
+      expect(fired).toEqual(['always'])
+    })
+
+    test('survives a savepoint that rolls back, and waits for the outer transaction', async () => {
+      const fired: string[] = []
+      await runInTransactionScope(async () => {
+        await expect(runInTransactionScope(async () => {
+          enqueueAfterCommit(() => { fired.push('savepoint') })
+          enqueueAfterTransaction(() => { fired.push('always') })
+          throw new Error('savepoint failed')
+        })).rejects.toThrow('savepoint failed')
+        expect(fired).toEqual([])
+      })
+      expect(fired).toEqual(['always'])
+    })
+
+    test('survives a retried attempt, which discards only its after-commit work', async () => {
+      const fired: string[] = []
+      await runInTransactionScope(async (runAttempt) => {
+        await runAttempt(async () => {
+          enqueueAfterCommit(() => { fired.push('first-attempt') })
+          enqueueAfterTransaction(() => { fired.push('first-attempt-always') })
+        })
+        await runAttempt(async () => {
+          enqueueAfterCommit(() => { fired.push('retry') })
+        })
+      })
+      expect(fired).toEqual(['first-attempt-always', 'retry'])
+    })
+
+    test('a continuation that outlives the transaction runs it itself', async () => {
+      const release = Promise.withResolvers<void>()
+      let lingering: Promise<boolean> | undefined
+      await runInTransactionScope(async () => {
+        lingering = release.promise.then(() => enqueueAfterTransaction(() => {}))
+      })
+      release.resolve()
+      expect(await lingering).toBe(false)
     })
   })
 

@@ -228,6 +228,7 @@ export {
   __flushAfterCommitNow,
   __pendingAfterCommitCount,
   enqueueAfterCommit,
+  enqueueAfterTransaction,
   isInTransaction,
   runInTransactionScope,
 } from './transaction-context'
