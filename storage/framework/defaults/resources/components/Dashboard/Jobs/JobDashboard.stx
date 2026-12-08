@@ -1,4 +1,4 @@
-@import('../UI/Table', '../UI/Button')
+@import('../UI/Table', '../UI/Button', '../UI/ErrorBanner')
 
 <script client>
 import type { DashboardJob, JobDefinition, JobStatsResponse } from '../../../../functions/jobs'
@@ -92,7 +92,7 @@ onMount(() => {
     </Button>
   </header>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadDashboard" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">

@@ -454,6 +454,7 @@ onMount(() => {
   </div>
 
   <Table
+    :if="!loadError() || tableRows().length > 0"
     :columns="COLUMNS"
     :data="tableRows()"
     :loading="loading()"

@@ -49,6 +49,7 @@
     </template>
 
     <ErrorTable
+      :if="!loadError() || filteredErrors().length > 0"
       :errors="filteredErrors"
       :loading="loading()"
       :total="groupTotal"

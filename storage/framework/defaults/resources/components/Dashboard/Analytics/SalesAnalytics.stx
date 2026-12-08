@@ -117,7 +117,7 @@ onMount(() => {
       <h2 class="font-semibold text-gray-900 dark:text-white">Order value by currency</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Currencies stay separate so unlike values are never added together.</p>
     </div>
-    <div :if="!isLoading() && currencyTotals().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">
+    <div :if="!isLoading() && !loadError() && currencyTotals().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">
       No orders were recorded for this period.
     </div>
     <div :if="currencyTotals().length > 0" class="overflow-x-auto">
@@ -151,7 +151,7 @@ onMount(() => {
       <h2 class="font-semibold text-gray-900 dark:text-white">Recorded payment methods</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Transaction and refund values come directly from Payment records.</p>
     </div>
-    <div :if="!isLoading() && paymentMethods().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">
+    <div :if="!isLoading() && !loadError() && paymentMethods().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">
       No payments were recorded for this period.
     </div>
     <div :if="paymentMethods().length > 0" class="overflow-x-auto">
@@ -187,7 +187,7 @@ onMount(() => {
       <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Daily order activity</h2>
       </div>
-      <div :if="dailyOrders().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No order activity for this period.</div>
+      <div :if="!isLoading() && !loadError() && dailyOrders().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No order activity for this period.</div>
       <div :if="dailyOrders().length > 0" class="overflow-x-auto">
         <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
           <thead class="bg-gray-50 dark:bg-neutral-700/50">
@@ -214,7 +214,7 @@ onMount(() => {
       <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Top products</h2>
       </div>
-      <div :if="topProducts().length === 0" class="px-4 py-10 text-center">
+      <div :if="!isLoading() && !loadError() && topProducts().length === 0" class="px-4 py-10 text-center">
         <p class="font-medium text-gray-700 text-sm dark:text-neutral-200">No recorded order items</p>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Product performance appears after orders contain OrderItem records.</p>
       </div>

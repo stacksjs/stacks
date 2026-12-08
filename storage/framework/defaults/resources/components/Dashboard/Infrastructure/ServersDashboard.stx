@@ -322,7 +322,7 @@ onMount(() => {
             <span class="flex-1 min-w-0"><span class="flex gap-2 items-center"><span class="font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ server.name }}</span><CloudStatusBadge :status="server.status" /></span><span class="block mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ server.role }} · {{ server.size }} · {{ diskLabel(server) }}</span></span>
             <span class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
           </button>
-          <p :if="filteredServers().length === 0" class="px-5 py-10 text-center text-neutral-500 text-sm dark:text-neutral-400">No definitions match this search.</p>
+          <p :if="!loading() && !loadError() && filteredServers().length === 0" class="px-5 py-10 text-center text-neutral-500 text-sm dark:text-neutral-400">No definitions match this search.</p>
         </div>
       </div>
 
@@ -337,7 +337,7 @@ onMount(() => {
             <span class="flex-1 min-w-0"><span class="flex gap-2 items-center"><span class="font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ deployment.serverName }}</span><CloudStatusBadge :status="deployment.status" /></span><span class="block mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ deployment.provider }} · {{ deployment.environment || 'unmapped environment' }} · {{ deployment.publicIp || 'no public IPv4' }}</span></span>
             <span class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
           </button>
-          <p :if="filteredDeployments().length === 0" class="px-5 py-10 text-center text-neutral-500 text-sm dark:text-neutral-400">No persisted deployments match this search.</p>
+          <p :if="!loading() && !loadError() && filteredDeployments().length === 0" class="px-5 py-10 text-center text-neutral-500 text-sm dark:text-neutral-400">No persisted deployments match this search.</p>
         </div>
       </div>
     </div>
@@ -349,7 +349,7 @@ onMount(() => {
         <h2 class="font-semibold text-neutral-900 text-sm dark:text-white">Recorded cloud events</h2>
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Events derived from persisted deployment and operation state.</p>
       </div>
-      <div :if="events().length === 0" class="px-5 py-12 text-center text-neutral-500 text-sm dark:text-neutral-400">No cloud state events are recorded.</div>
+      <div :if="!loading() && !loadError() && events().length === 0" class="px-5 py-12 text-center text-neutral-500 text-sm dark:text-neutral-400">No cloud state events are recorded.</div>
       <div :if="events().length > 0" class="divide-neutral-100 divide-y dark:divide-neutral-800">
         <article :for="event in events()" class="flex gap-3 px-5 py-4">
           <span :class="'mt-0.5 h-5 w-5 shrink-0 ' + eventIcon(event)"></span>
@@ -366,7 +366,7 @@ onMount(() => {
           <div class="min-w-0"><p class="font-medium text-neutral-900 text-sm truncate dark:text-white">{{ environment.name }}</p><p class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">{{ environment.branch || 'No deploy branch' }} · {{ environment.region }}</p></div>
           <CloudStatusBadge :status="environment.status" />
         </div>
-        <p :if="environments().length === 0" class="text-neutral-500 text-sm dark:text-neutral-400">No environments configured.</p>
+        <p :if="!loading() && !loadError() && environments().length === 0" class="text-neutral-500 text-sm dark:text-neutral-400">No environments configured.</p>
       </div>
       <p :if="generatedAt()" class="mt-5 pt-4 text-neutral-500 text-xs dark:text-neutral-500 border-neutral-100 border-t dark:border-neutral-800">Snapshot {{ formatDate(generatedAt()) }}</p>
     </div>

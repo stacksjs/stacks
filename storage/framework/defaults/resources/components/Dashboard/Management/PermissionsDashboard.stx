@@ -401,7 +401,7 @@
             <h2 class="font-medium text-sm text-zinc-700 dark:text-zinc-300">Roles (<span :text="roles().length"></span>)</h2>
             <SearchFilter v-model:searchValue="roleFilter" placeholder="Filter roles…" ariaLabel="Filter roles" class="w-full sm:w-64" />
           </div>
-          <div :if="filteredRoles().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500" :text="roles().length === 0 ? 'No roles yet.' : 'No matching roles.'"></div>
+          <div :if="!loading() && !error() && filteredRoles().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500" :text="roles().length === 0 ? 'No roles yet.' : 'No matching roles.'"></div>
           <div :if="filteredRoles().length > 0" class="overflow-x-auto">
           <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800">
             <thead class="bg-zinc-50 dark:bg-neutral-950/50">
@@ -449,7 +449,7 @@
             <h2 class="font-medium text-sm text-zinc-700 dark:text-zinc-300">Permissions (<span :text="permissions().length"></span>)</h2>
             <SearchFilter v-model:searchValue="permissionFilter" placeholder="Filter permissions…" ariaLabel="Filter permissions" class="w-full sm:w-64" />
           </div>
-          <div :if="filteredPermissions().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500" :text="permissions().length === 0 ? 'No permissions yet.' : 'No matching permissions.'"></div>
+          <div :if="!loading() && !error() && filteredPermissions().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500" :text="permissions().length === 0 ? 'No permissions yet.' : 'No matching permissions.'"></div>
           <div :if="filteredPermissions().length > 0" class="overflow-x-auto">
           <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800">
             <thead class="bg-zinc-50 dark:bg-neutral-950/50">
@@ -484,7 +484,7 @@
             <h2 class="font-medium text-sm text-zinc-700 dark:text-zinc-300">Users (<span :text="users().length"></span>)</h2>
             <SearchFilter v-model:searchValue="userFilter" placeholder="Filter users…" ariaLabel="Filter users" class="w-full sm:w-64" />
           </div>
-          <div :if="filteredUsers().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500" :text="users().length === 0 ? 'No users found.' : 'No matching users.'"></div>
+          <div :if="!loading() && !error() && filteredUsers().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500" :text="users().length === 0 ? 'No users found.' : 'No matching users.'"></div>
           <div :if="filteredUsers().length > 0" class="overflow-x-auto">
           <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800">
             <thead class="bg-zinc-50 dark:bg-neutral-950/50">
@@ -513,7 +513,7 @@
         <div class="p-5 bg-white dark:bg-neutral-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
           <p class="text-sm text-zinc-500">Pick a role to edit its permission attachments.</p>
         </div>
-        <div :if="roles().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500 bg-white dark:bg-neutral-900 border border-zinc-200 rounded-lg dark:border-zinc-800">No roles yet. Create one on the Roles tab.</div>
+        <div :if="!loading() && !error() && roles().length === 0" class="px-5 py-8 text-center text-sm text-zinc-500 bg-white dark:bg-neutral-900 border border-zinc-200 rounded-lg dark:border-zinc-800">No roles yet. Create one on the Roles tab.</div>
         <div :if="roles().length > 0" class="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           <button :for="role in roles" type="button" @click="selectRole(role)" class="block px-4 py-3 text-left bg-white dark:bg-neutral-900 border border-zinc-200 rounded-lg dark:border-zinc-800 hover:border-violet-300 dark:hover:border-violet-700 transition-colors">
             <div class="flex gap-2 items-center justify-between">

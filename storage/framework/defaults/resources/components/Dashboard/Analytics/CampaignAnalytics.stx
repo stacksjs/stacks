@@ -1,4 +1,4 @@
-@import('../UI/Table')
+@import('../UI/Table', '../UI/ErrorBanner')
 
 <script server>
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
@@ -123,9 +123,7 @@ onMount(() => {
     @refresh="loadAnalytics"
   />
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadAnalytics" />
 
   <section class="grid gap-3 grid-cols-2 xl:grid-cols-4">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
@@ -161,7 +159,7 @@ onMount(() => {
     </div>
   </section>
 
-  <div :if="!isLoading() && campaigns().length === 0" class="px-6 py-14 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+  <div :if="!isLoading() && !loadError() && campaigns().length === 0" class="px-6 py-14 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <div class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-marketing"></div>
     <h2 class="font-semibold text-gray-900 dark:text-white">No campaigns in this period</h2>
     <p class="mt-2 mx-auto max-w-xl text-gray-500 text-sm dark:text-neutral-400">

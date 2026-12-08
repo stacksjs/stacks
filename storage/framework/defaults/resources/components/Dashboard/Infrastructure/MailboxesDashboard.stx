@@ -274,7 +274,7 @@ onMount(() => {
           <p class="mt-1 break-all text-neutral-500 text-xs dark:text-neutral-400">Forwards to {{ forward.destinations.join(', ') || 'no destinations' }}</p>
         </div>
       </div>
-      <p :if="forwards().length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No forwarding rules configured.</p>
+      <p :if="!loading() && !loadError() && forwards().length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No forwarding rules configured.</p>
     </div>
 
     <div class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">
@@ -282,7 +282,7 @@ onMount(() => {
       <dl :if="server().storage.length > 0" class="grid gap-4 sm:grid-cols-2 p-5 text-sm">
         <div :for="item in server().storage"><dt class="capitalize text-neutral-500 dark:text-neutral-400">{{ storageLabel(item) }}</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ item.value }}</dd></div>
       </dl>
-      <p :if="server().storage.length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No storage policy configured.</p>
+      <p :if="!loading() && !loadError() && server().storage.length === 0" class="p-5 text-neutral-500 text-sm dark:text-neutral-400">No storage policy configured.</p>
       <p :if="generatedAt()" class="px-5 py-3 text-neutral-500 text-xs dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800/50 border-neutral-100 border-t dark:border-neutral-800">Snapshot {{ formatDate(generatedAt()) }}</p>
     </div>
   </section>

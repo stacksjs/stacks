@@ -32,7 +32,7 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :if="!isLoading() && pagesData.length === 0">
+                <tr :if="!isLoading() && !loadError() && pagesData.length === 0">
                   <td colspan="5" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No page views recorded for this period.</td>
                 </tr>
                 <tr :for="page in pagesData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
@@ -76,7 +76,7 @@
               </tbody>
             </table>
           </div>
-          <p :if="!isLoading() && referrersData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Referrers require an analytics provider that records source headers.</p>
+          <p :if="!isLoading() && !loadError() && referrersData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Referrers require an analytics provider that records source headers.</p>
           <div class="flex justify-end mt-2"><StxLink to="/analytics/referrers" class="text-blue-600 text-sm dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">View all referrers</StxLink></div>
         </div>
       </div>
@@ -94,7 +94,7 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :if="!isLoading() && deviceData.length === 0">
+                <tr :if="!isLoading() && !loadError() && deviceData.length === 0">
                   <td colspan="3" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No device breakdown yet.</td>
                 </tr>
                 <tr :for="device in deviceData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
@@ -123,7 +123,7 @@
                 </tr>
               </thead>
               <tbody class="bg-white dark:bg-neutral-800 divide-gray-200 divide-y dark:divide-neutral-700">
-                <tr :if="!isLoading() && browserData.length === 0">
+                <tr :if="!isLoading() && !loadError() && browserData.length === 0">
                   <td colspan="3" class="px-4 py-6 text-center text-gray-500 text-sm dark:text-neutral-400">No browser breakdown yet.</td>
                 </tr>
                 <tr :for="browser in browserData" class="hover:bg-gray-50 dark:hover:bg-neutral-700/50">
@@ -163,7 +163,7 @@
               </tbody>
             </table>
           </div>
-          <p :if="!isLoading() && countriesData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Country data requires geolocation tracking in your analytics provider.</p>
+          <p :if="!isLoading() && !loadError() && countriesData.length === 0" class="mt-3 text-gray-500 text-sm dark:text-neutral-400">Country data requires geolocation tracking in your analytics provider.</p>
           <div class="flex justify-end mt-2"><StxLink to="/analytics/countries" class="text-blue-600 text-sm dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">View all countries</StxLink></div>
         </div>
       </div>

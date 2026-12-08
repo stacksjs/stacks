@@ -1,3 +1,4 @@
+@import('../UI/ErrorBanner')
 <script client>
 import type {
   AnalyticsRange,
@@ -131,9 +132,7 @@ onMount(() => {
     @refresh="loadAnalytics"
   />
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadAnalytics" />
 
   <section class="grid gap-3 grid-cols-1 sm:grid-cols-3">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
@@ -155,7 +154,7 @@ onMount(() => {
       <h2 class="font-semibold text-gray-900 dark:text-white">Traffic timeline</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Recorded page requests grouped by the selected period.</p>
     </div>
-    <div :if="trafficRows().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">
+    <div :if="!isLoading() && !loadError() && trafficRows().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">
       No page requests were recorded for this period.
     </div>
     <div :if="trafficRows().length > 0" class="overflow-x-auto">
@@ -185,7 +184,7 @@ onMount(() => {
     </div>
 
     <div :if="isLoading() && !analytics()"><SkeletonTable label="Loading analytics" :framed="false" :rows="6" :columns="3" /></div>
-    <div :if="!isLoading() && currentRows().length === 0" class="px-4 py-10 text-center">
+    <div :if="!isLoading() && !loadError() && currentRows().length === 0" class="px-4 py-10 text-center">
       <div class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-chart-line-data-02"></div>
       <p class="font-medium text-gray-700 text-sm dark:text-neutral-200">No recorded data</p>
       <p class="mt-1 mx-auto max-w-xl text-gray-500 text-sm dark:text-neutral-400">{{ emptyMessage() }}</p>

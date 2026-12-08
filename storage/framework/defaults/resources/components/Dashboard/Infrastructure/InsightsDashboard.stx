@@ -314,7 +314,7 @@ onMount(() => {
         <h2 class="font-semibold text-neutral-900 dark:text-white">Recorded activity</h2>
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Aggregate values from Request and QueryLog model records.</p>
       </div>
-      <p class="text-neutral-500 text-xs dark:text-neutral-400">{{ insights().sampledAt ? `Sampled ${formatDate(insights().sampledAt)} in ${insights().durationMs} ms` : 'Loading current snapshot' }}</p>
+      <p class="text-neutral-500 text-xs dark:text-neutral-400">{{ insights().sampledAt ? `Sampled ${formatDate(insights().sampledAt)} in ${insights().durationMs} ms` : (loadError() ? 'Snapshot unavailable' : 'Loading current snapshot') }}</p>
     </div>
     <div :if="loading() && !insights().sampledAt"><SkeletonCards label="Loading insights" :count="4" :columns="4" :stat="true" height="min-h-36" /></div>
     <div :else class="grid gap-3 grid-cols-2 xl:grid-cols-4">
@@ -407,8 +407,10 @@ onMount(() => {
         <a href="/requests" class="font-medium text-blue-600 text-xs dark:text-blue-400 hover:underline">All requests</a>
         @endif
       </div>
-      <div :if="insights().requests.slowest.length === 0" class="px-5 py-12 text-center">
-        <span class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-mouse-left-click-02"></span>
+      <div :if="loading() && !insights().sampledAt" class="px-5 py-4"><SkeletonList label="Loading slowest requests" :rows="3" :framed="false" /></div>
+      <div :else-if="loadError()" class="px-5 py-8 text-center text-neutral-500 text-sm dark:text-neutral-400">Request observations unavailable.</div>
+      <div :else-if="insights().requests.slowest.length === 0" class="px-5 py-12 text-center">
+        <span aria-hidden="true" class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-mouse-left-click-02"></span>
         <p class="mt-3 font-semibold text-neutral-900 dark:text-white">No requests recorded</p>
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Request observations appear after the application records them.</p>
       </div>
@@ -433,8 +435,10 @@ onMount(() => {
         <a href="/queries" class="font-medium text-blue-600 text-xs dark:text-blue-400 hover:underline">All queries</a>
         @endif
       </div>
-      <div :if="insights().queries.slowest.length === 0" class="px-5 py-12 text-center">
-        <span class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-database-02"></span>
+      <div :if="loading() && !insights().sampledAt" class="px-5 py-4"><SkeletonList label="Loading slow queries" :rows="3" :framed="false" /></div>
+      <div :else-if="loadError()" class="px-5 py-8 text-center text-neutral-500 text-sm dark:text-neutral-400">Slow query observations unavailable.</div>
+      <div :else-if="insights().queries.slowest.length === 0" class="px-5 py-12 text-center">
+        <span aria-hidden="true" class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-database-02"></span>
         <p class="mt-3 font-semibold text-neutral-900 dark:text-white">No slow queries recorded</p>
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">This is healthy when query logging is enabled and no query exceeds the threshold.</p>
       </div>
@@ -461,8 +465,10 @@ onMount(() => {
       </div>
       <span class="font-mono font-semibold text-neutral-900 text-sm dark:text-white">{{ formatNumber(insights().errors.total) }} total</span>
     </div>
-    <div :if="insights().errors.recent.length === 0" class="px-5 py-12 text-center">
-      <span class="block mx-auto h-8 w-8 text-green-500 i-hugeicons-checkmark-circle-02"></span>
+    <div :if="loading() && !insights().sampledAt" class="px-5 py-4"><SkeletonList label="Loading application errors" :rows="3" :framed="false" /></div>
+    <div :else-if="loadError()" class="px-5 py-8 text-center text-neutral-500 text-sm dark:text-neutral-400">Application error telemetry unavailable.</div>
+    <div :else-if="insights().errors.recent.length === 0" class="px-5 py-12 text-center">
+      <span aria-hidden="true" class="block mx-auto h-8 w-8 text-green-500 i-hugeicons-checkmark-circle-02"></span>
       <p class="mt-3 font-semibold text-neutral-900 dark:text-white">No application errors recorded</p>
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">The errors table does not contain any observations.</p>
     </div>

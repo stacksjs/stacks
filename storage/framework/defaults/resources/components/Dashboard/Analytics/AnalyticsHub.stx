@@ -1,4 +1,4 @@
-@import('../UI/Card')
+@import('../UI/Card', '../UI/ErrorBanner')
 <script server>
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 
@@ -73,9 +73,7 @@ onDestroy(() => {
     @refresh="loadOverview"
   />
 
-  <div :if="loadError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadOverview" />
 
   <AnalyticsMetricCharts :analytics="analytics()" :loading="loading()" />
 

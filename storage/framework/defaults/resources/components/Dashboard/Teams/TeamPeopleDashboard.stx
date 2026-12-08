@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/ConfirmDialog', '../UI/Table')
+@import('../UI/Button', '../UI/ConfirmDialog', '../UI/Table', '../UI/ErrorBanner')
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
@@ -314,9 +314,7 @@ onMount(() => {
     :description="team() ? `Manage members and invitations for ${team()?.name}` : 'Manage team members and invitations'"
   />
 
-  <div :show="loadError()" role="alert" class="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
-    <p class="text-red-700 text-sm dark:text-red-400">{{ loadError() }}</p>
-  </div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="fetchPeople" />
 
   <form class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800" @submit.prevent="handleInvite">
     <div class="flex gap-3 items-start">

@@ -269,6 +269,7 @@ onMount(() => {
     </div>
 
     <Table
+      :if="!loadError() || items().length > 0"
       :framed="false"
       :columns="COLUMNS_BY_MODE[mode()]"
       :data="itemRows()"

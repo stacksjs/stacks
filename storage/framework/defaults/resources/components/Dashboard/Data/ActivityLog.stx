@@ -1,4 +1,4 @@
-@import('../UI/Table', '../UI/Button', '../UI/Card', '../UI/EmptyState')
+@import('../UI/Table', '../UI/Button', '../UI/Card', '../UI/EmptyState', '../UI/ErrorBanner')
 
 <script client>
 // The Activity log: the application's audit trail, newest first.
@@ -179,9 +179,7 @@ onMount(() => {
     </StatsCard>
   </div>
 
-  <div :if="loadError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadRecords" />
 
   <Card padding="none">
     <div class="flex flex-col gap-3 items-start sm:flex-row sm:items-center sm:justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">

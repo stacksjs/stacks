@@ -1,4 +1,4 @@
-@import('../UI/Table', '../UI/Button')
+@import('../UI/Table', '../UI/Button', '../UI/ErrorBanner')
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
@@ -201,7 +201,7 @@ onMount(() => {
     </div>
   </header>
 
-  <div :if="loadError()" role="alert" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button variant="secondary" size="sm" @click="loadAuthors()">Retry</Button></div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadAuthors()" />
 
   <section aria-label="Author metrics" class="grid gap-3 grid-cols-1 sm:grid-cols-3">
     <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Total</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ authors().length }}</p></article>
@@ -214,6 +214,7 @@ onMount(() => {
          interpolation in slot content is preserved but not evaluated on the
          installed stx. See stacksjs/stx#2095. --}}
     <Table
+      :if="!loadError() || authors().length > 0"
       :columns="COLUMNS"
       :data="visibleAuthors()"
       :loading="loading()"

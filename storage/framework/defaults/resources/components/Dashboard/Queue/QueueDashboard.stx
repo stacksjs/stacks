@@ -112,9 +112,9 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Queue" description="Recorded queue state and shared worker heartbeats.">
   <div class="flex gap-2 items-center">
-    <span :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (queueConnected() ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-950')">
-      <span :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (queueConnected() ? 'bg-green-500' : 'bg-red-500')"></span>
-      {{ queueConnected() ? 'Queue connected' : 'Queue unavailable' }}
+    <span :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !stats() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : queueConnected() ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-950')">
+      <span aria-hidden="true" :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (isLoading() && !stats() ? 'bg-neutral-400' : queueConnected() ? 'bg-green-500' : 'bg-red-500')"></span>
+      {{ isLoading() && !stats() ? 'Checking queue' : queueConnected() ? 'Queue connected' : 'Queue unavailable' }}
     </span>
     <Button variant="secondary" :loading="isLoading()" @click="loadQueue">
       <span :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
@@ -156,12 +156,12 @@ onMount(() => {
       </div>
       <p class="text-gray-500 text-sm dark:text-neutral-400">{{ stats()?.throughputPerMinute || 0 }} jobs/min across reporting workers</p>
     </div>
-    <div :if="!isLoading() && queueRows().length === 0" class="px-5 py-12 text-center">
-      <div class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-queue-02"></div>
+    <div :if="!isLoading() && !loadError() && queueRows().length === 0" class="px-5 py-12 text-center">
+      <div aria-hidden="true" class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-queue-02"></div>
       <p class="font-semibold text-gray-900 dark:text-white">No queues have recorded jobs</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Dispatch a job to populate queue metrics.</p>
     </div>
-    <div :if="isLoading() || queueRows().length > 0">
+    <div :if="isLoading() || (!loadError() && queueRows().length > 0)">
       <Table :framed="false" :columns="QUEUE_COLUMNS" :data="queueRows()" :loading="isLoading()" row-key="name" paginated :page-size="25" />
     </div>
   </section>
@@ -177,15 +177,15 @@ onMount(() => {
         Retry failed jobs
       </Button>
     </div>
-    <div :if="!isLoading() && !workersMigrated()" role="status" class="px-5 py-12 text-center">
+    <div :if="!isLoading() && !loadError() && !workersMigrated()" role="status" class="px-5 py-12 text-center">
       <p class="font-semibold text-gray-900 dark:text-white">Worker telemetry is not set up yet</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Workers report here through the <code>queue_workers</code> table. Run <code>./buddy migrate</code> to create it.</p>
     </div>
-    <div :if="!isLoading() && workersMigrated() && workerRows().length === 0" class="px-5 py-12 text-center">
+    <div :if="!isLoading() && !loadError() && workersMigrated() && workerRows().length === 0" class="px-5 py-12 text-center">
       <p class="font-semibold text-gray-900 dark:text-white">No workers tracked in this process</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Start a queue worker to populate heartbeat and processing metrics.</p>
     </div>
-    <div :if="(isLoading() && workersMigrated()) || workerRows().length > 0">
+    <div :if="(isLoading() && workersMigrated()) || (!loadError() && workerRows().length > 0)">
       <Table :framed="false" :columns="WORKER_COLUMNS" :data="workerTableRows()" :loading="isLoading()" row-key="name" paginated :page-size="25" />
     </div>
   </section>

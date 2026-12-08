@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Card', '../UI/Pagination', '../UI/Select')
+@import('../UI/Button', '../UI/Card', '../UI/Pagination', '../UI/Select', '../UI/ErrorBanner')
 <script client>
 import type { DashboardQueryCounts, DashboardQueryFilters, DashboardQueryLog, DashboardQueryResponse } from '../../../../functions/queries'
 import { useServerList } from '../../../../functions/dashboard-list'
@@ -190,7 +190,7 @@ onMount(() => {
     </template>
 
     <div :if="loading()"><SkeletonTable label="Loading query logs" :framed="false" :rows="6" :columns="4" /></div>
-    <div :if="loadError() && !loading()" role="alert" class="p-10 text-center text-red-600 text-sm dark:text-red-300">{{ loadError() }}</div>
+    <div :if="loadError() && !loading()" class="p-5"><ErrorBanner :message="loadError()" :loading="loading()" @retry="load" /></div>
     <div :if="!loading() && !loadError() && queries().length === 0" class="p-10 text-center">
       <span class="block mb-3 mx-auto h-8 w-8 text-neutral-400 i-hugeicons-database-02"></span>
       <p class="font-medium text-neutral-900 dark:text-white">{{ search().trim() ? 'No matching queries in this range' : emptyTitle() }}</p>

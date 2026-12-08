@@ -229,6 +229,7 @@ onMount(() => {
   </div>
 
   <Table
+    :if="!errorMessage() || tableRows().length > 0"
     :columns="COLUMNS"
     :data="tableRows()"
     :loading="loading()"

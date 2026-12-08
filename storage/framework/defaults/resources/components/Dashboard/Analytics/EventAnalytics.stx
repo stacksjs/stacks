@@ -1,4 +1,4 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/ErrorBanner')
 <script client>
 import type { AnalyticsRange, EventAnalyticsResponse } from '../../../../functions/analytics'
 import { fetchEventAnalytics, recordAnalyticsEvent } from '../../../../functions/analytics'
@@ -151,9 +151,7 @@ onMount(() => {
     @refresh="loadAnalytics"
   />
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadAnalytics" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
@@ -180,7 +178,7 @@ onMount(() => {
         <h2 class="font-semibold text-gray-900 dark:text-white">Recorded event names</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Occurrences are grouped by name, category, and currency.</p>
       </div>
-      <div :if="!isLoading() && events().length === 0" class="px-6 py-12 text-center">
+      <div :if="!isLoading() && !loadError() && events().length === 0" class="px-6 py-12 text-center">
         <div class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-mouse-left-click-02"></div>
         <h3 class="font-semibold text-gray-900 dark:text-white">No events in this period</h3>
         <p class="mt-2 text-gray-500 text-sm dark:text-neutral-400">Record an event here or create one from server code with the AnalyticsEvent model.</p>
@@ -256,7 +254,7 @@ onMount(() => {
       <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
         <h2 class="font-semibold text-gray-900 dark:text-white">Category breakdown</h2>
       </div>
-      <div :if="categories().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No categories for this period.</div>
+      <div :if="!isLoading() && !loadError() && categories().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No categories for this period.</div>
       <div :if="categories().length > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
         <div :for="category in categories()" class="flex gap-4 items-center justify-between px-4 py-3">
           <div>
@@ -273,7 +271,7 @@ onMount(() => {
         <h2 class="font-semibold text-gray-900 dark:text-white">Value by currency</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Currencies stay separate so unlike values are never combined.</p>
       </div>
-      <div :if="values().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No valued events for this period.</div>
+      <div :if="!isLoading() && !loadError() && values().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No valued events for this period.</div>
       <div :if="values().length > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
         <div :for="entry in values()" class="flex gap-4 items-center justify-between px-4 py-3">
           <div>
@@ -291,7 +289,7 @@ onMount(() => {
       <h2 class="font-semibold text-gray-900 dark:text-white">Recent occurrences</h2>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Properties are intentionally excluded from this dashboard response.</p>
     </div>
-    <div :if="recentEvents().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No recent occurrences.</div>
+    <div :if="!isLoading() && !loadError() && recentEvents().length === 0" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No recent occurrences.</div>
     <div :if="recentEvents().length > 0" class="overflow-x-auto">
       <table class="min-w-full divide-gray-200 divide-y dark:divide-neutral-700">
         <thead class="bg-gray-50 dark:bg-neutral-700/50">

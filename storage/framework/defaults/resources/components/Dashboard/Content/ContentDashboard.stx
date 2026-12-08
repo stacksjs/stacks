@@ -304,7 +304,7 @@ onDestroy(() => {
       </div>
       <div class="relative p-5 h-72">
         <canvas id="content_views_chart"></canvas>
-        <div :if="!loading() && overview().charts.views.labels.length === 0" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400">No view data in this period.</div>
+        <div :if="!loading() && !loadError() && overview().charts.views.labels.length === 0" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400">No view data in this period.</div>
       </div>
     </article>
 
@@ -315,7 +315,7 @@ onDestroy(() => {
       </div>
       <div class="relative p-5 h-72">
         <canvas id="content_category_chart"></canvas>
-        <div :if="!loading() && overview().charts.categories.labels.length === 0" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400">No category data in this period.</div>
+        <div :if="!loading() && !loadError() && overview().charts.categories.labels.length === 0" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400">No category data in this period.</div>
       </div>
     </article>
   </section>
@@ -347,7 +347,7 @@ onDestroy(() => {
               <td :for="cell in [0, 1, 2, 3, 4, 5]" class="px-4 py-3.5"><span data-dashboard-bone class="h-3.5" :style="'width: ' + (40 + ((row + cell) % 4) * 12) + '%'"></span></td>
             </tr>
           </template>
-          <template :else-if="overview().topPosts.length === 0">
+          <template :else-if="!loadError() && overview().topPosts.length === 0">
             <tr><td colspan="6" class="px-4 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No posts in this period.</td></tr>
           </template>
           <template :else>
@@ -392,7 +392,7 @@ onDestroy(() => {
           </p>
         </li>
       </ul>
-      <div :if="!loading() && overview().recentComments.length === 0" class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400">No comments in this period.</div>
+      <div :if="!loading() && !loadError() && overview().recentComments.length === 0" class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400">No comments in this period.</div>
     </article>
 
     <article class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
@@ -418,7 +418,7 @@ onDestroy(() => {
           </div>
         </li>
       </ul>
-      <div :if="!loading() && overview().drafts.length === 0" class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400">No drafts in this period.</div>
+      <div :if="!loading() && !loadError() && overview().drafts.length === 0" class="p-10 text-center text-gray-500 text-sm dark:text-neutral-400">No drafts in this period.</div>
     </article>
   </section>
 </div>

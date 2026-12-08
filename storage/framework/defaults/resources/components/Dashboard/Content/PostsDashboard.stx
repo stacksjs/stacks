@@ -1,4 +1,4 @@
-@import('../UI/Table', '../UI/Button', '../UI/Select')
+@import('../UI/Table', '../UI/Button', '../UI/Select', '../UI/ErrorBanner')
 
 <script server>
 import { publicApplicationUrl } from '../../../../functions/public-application-url'
@@ -352,7 +352,7 @@ onMount(() => { void loadPosts() })
     <div class="flex flex-wrap gap-2"><Button href="{{ blogUrl }}" target="_blank" rel="noreferrer" variant="secondary"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-view"></span>View blog</Button><Button :loading="loading()" variant="secondary" @click="loadPosts()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button><Button @click="openCreate()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>New post</Button></div>
   </header>
 
-  <div :if="loadError()" role="alert" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button variant="secondary" size="sm" @click="loadPosts()">Retry</Button></div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadPosts()" />
 
   <section aria-label="Post metrics" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Total</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ allCount() }}</p></article>
@@ -363,6 +363,7 @@ onMount(() => { void loadPosts() })
 
   <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <Table
+      :if="!loadError() || posts().length > 0"
       :columns="COLUMNS"
       :data="visiblePosts()"
       :loading="loading()"

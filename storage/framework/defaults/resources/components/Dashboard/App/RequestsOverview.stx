@@ -228,6 +228,7 @@ onMount(() => {
     </div>
 
     <Table
+      :if="!loadError() || requests().length > 0"
       :framed="false"
       :columns="COLUMNS"
       :data="requestRows()"

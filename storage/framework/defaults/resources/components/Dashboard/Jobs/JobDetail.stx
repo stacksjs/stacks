@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Card', '../UI/EmptyState')
+@import('../UI/Button', '../UI/Card', '../UI/EmptyState', '../UI/ErrorBanner')
 <script client>
 import type { DashboardJob } from '../../../../functions/jobs'
 import { DashboardApiError } from '../../../../functions/dashboard-api'
@@ -112,9 +112,7 @@ onMount(() => {
 
   <div :if="isLoading()"><SkeletonDetail label="Loading job" :sections="2" /></div>
 
-  <div :if="!isLoading() && loadError()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
-    {{ loadError() }}
-  </div>
+  <ErrorBanner :if="!isLoading()" :message="loadError()" :loading="isLoading()" @retry="loadJob" />
 
   <EmptyState
     :if="!isLoading() && !loadError() && !hasJob()"

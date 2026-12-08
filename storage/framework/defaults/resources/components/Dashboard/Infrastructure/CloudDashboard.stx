@@ -193,7 +193,7 @@ onMount(() => {
           <CloudStatusBadge :status="environment.status" />
         </div>
       </div>
-      <p :if="(snapshot()?.environments || []).length === 0" class="mt-4 p-4 text-center text-neutral-500 text-sm dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800 rounded-lg">No environments are configured.</p>
+      <p :if="!loading() && !loadError() && (snapshot()?.environments || []).length === 0" class="mt-4 p-4 text-center text-neutral-500 text-sm dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800 rounded-lg">No environments are configured.</p>
     </div>
 
     <div class="p-5 text-white bg-neutral-950 border border-neutral-800 rounded-xl">
@@ -229,7 +229,7 @@ onMount(() => {
         </div>
       </section>
     </div>
-    <div :if="!loading() && (snapshot()?.resources || []).length === 0" class="mt-4 p-8 text-center bg-white dark:bg-neutral-900 border border-dashed border-neutral-200 rounded-xl dark:border-neutral-700">
+    <div :if="!loading() && !loadError() && (snapshot()?.resources || []).length === 0" class="mt-4 p-8 text-center bg-white dark:bg-neutral-900 border border-dashed border-neutral-200 rounded-xl dark:border-neutral-700">
       <span class="inline-block h-7 w-7 text-neutral-400 i-hugeicons-cloud"></span>
       <p class="mt-3 font-semibold text-neutral-900 dark:text-white">No cloud resources configured</p>
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Add infrastructure entries to config/cloud.ts to populate this inventory.</p>
