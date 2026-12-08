@@ -440,7 +440,7 @@ export interface FilesApi {
 }
 
 function downloadOnTheWeb(href: string, filename: string): string | null {
-  if (!isSafeHttpOrRelativeUrl(href, true)) return null
+  if (!isSafeHttpOrRelativeUrl(href, 'download')) return null
   const doc = craftHost()?.document
   if (!doc?.body) return null
   const link = doc.createElement('a')
