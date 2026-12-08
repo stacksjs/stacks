@@ -29,6 +29,8 @@ team (and every agent) sees the same rules.
   and never add an icon npm package.
 - Stacks ships no animation library. Use ts-css transitions, CSS keyframes,
   scroll-driven animations, and the motion composables.
+- Video, audio and image processing uses the framework's own libraries:
+  `@stacksjs/video`, `@stacksjs/audio` and `@stacksjs/image`. No ffmpeg.
 
 ### Commits
 

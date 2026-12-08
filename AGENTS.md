@@ -521,6 +521,9 @@ disabling a command). See `stacks-cli` for building commands.
   paths; never add npm icon packages.
 - **Fonts:** the `fonts` config plus `<link>` / `@font-face` with `font-display: swap`. No `next/font`.
 - **Images:** `<img>` plus the stx asset pipeline / `@stacksjs/storage`. No `next/image`.
+- **Media:** video, audio and image processing uses the framework's own libraries:
+  `@stacksjs/video`, `@stacksjs/audio` and `@stacksjs/image`, built on ts-videos, ts-audio and
+  ts-images. No ffmpeg. A step they cannot do yet is a fix for the library (`stacks-upstream`).
 - **Motion:** Stacks ships no animation library. Do NOT import `motion/react`, `framer-motion`, or
   `gsap`. Use ts-css transitions, CSS keyframes, CSS scroll-driven animations
   (`animation-timeline: view()` / `scroll()`), and composables (`useIntersectionObserver`,

@@ -44,6 +44,7 @@ framework skill before implementing its API:
 | Pricing, billing, subscriptions, retention | `stacks-commerce`, `stacks-payments` |
 | Application automation | `stacks-scheduler`, `stacks-queue`, `stacks-jobs` |
 | Generated image assets | `stacks-imagegen-web`, `stacks-brandkit`, an available image-generation tool |
+| Video and audio assets | `stacks-video`, `stacks-audio` |
 
 Use stx and ts-css for application UI. Browser integration examples in
 references describe concepts; do not paste raw DOM scripts into stx templates.
@@ -52,6 +53,8 @@ in server-side actions or jobs. Model changes drive migrations.
 
 Playbook comparisons of React, Next.js, third-party CMSs, or video frameworks
 are optional external-platform context, not a change to the Stacks stack.
+Where a reference mixes, stitches or encodes media with ffmpeg, do that step
+with the project's own libraries, ts-videos and ts-audio.
 Use TypeScript and Bun for local executable helpers. Honor existing dependencies
 and better-dx; do not add a second range for tooling it already provides.
 

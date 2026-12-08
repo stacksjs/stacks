@@ -56,7 +56,8 @@ reads what arrived instead of believing the client.
   the finished file by path.
 
 There is no server-side encoder in this package: a Bun process has no
-WebCodecs. Do not promise a transcode on upload; convert on the device, or
-run an ffmpeg job of your own.
+WebCodecs. Do not promise a transcode on upload; convert on the device. A
+server-side encode would be new work in ts-videos (`stacks-upstream`): Stacks
+does not shell out to ffmpeg.
 Source: core/video/src/browser.ts and upload.ts. Tests: upload.test.ts, with a
 real phone clip and the clip a browser made of it as fixtures.
