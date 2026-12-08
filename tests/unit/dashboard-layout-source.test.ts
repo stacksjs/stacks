@@ -157,6 +157,12 @@ describe('dashboard layout client architecture', () => {
     expect(allowed).toEqual([['users', false], ['deploys', true]])
 
     // Declared, so `typecheck:views` types the client's view of it.
-    expect(server).toContain('defineClientPayload({ sidebarRoleMap, sidebarSections })')
+    // One declaration, and the map and the sections it is built from are both
+    // in it, whatever else the layout has come to publish beside them.
+    const payloads = [...server.matchAll(/defineClientPayload\(\{([^}]*)\}\)/g)]
+    expect(payloads).toHaveLength(1)
+    const published = payloads[0]![1]!.split(',').map(name => name.trim())
+    expect(published).toContain('sidebarRoleMap')
+    expect(published).toContain('sidebarSections')
   })
 })
