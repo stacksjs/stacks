@@ -149,8 +149,8 @@ describe('dashboard row actions', () => {
     // From the model's list, to the same two pages, back to wherever it is hosted.
     expect(browser).toContain("primaryKey.set(data.primaryKey ?? 'id')")
     expect(browser).toContain("return String(row[primaryKey()] ?? '')")
-    expect(browser).toContain('navigate(modelRecordHref(slug(), rowId(row), home() || undefined))')
-    expect(browser).toContain('navigate(modelRecordEditHref(slug(), rowId(row), { from: home() || undefined }))')
+    expect(browser).toContain('navigate(modelRecordHref(slug(), rowId(row), currentReturnHref()))')
+    expect(browser).toContain('navigate(modelRecordEditHref(slug(), rowId(row), { from: currentReturnHref() }))')
     expect(hosted).toContain(':home="\'/data/\' + pageMode()"')
     // From the record page, Edit comes back to it.
     expect(detail).toContain(`via: 'view'`)
@@ -194,7 +194,7 @@ describe('dashboard row actions', () => {
   test('creating a record is a page too, opened from the model browser', () => {
     const create = read('Models/ModelRecordCreate.stx')
     const browser = read('Models/ModelRecordsDashboard.stx')
-    expect(browser).toContain('navigate(modelRecordCreateHref(slug(), home() || undefined))')
+    expect(browser).toContain('navigate(modelRecordCreateHref(slug(), currentReturnHref()))')
     expect(browser).not.toContain('CreateRecordModal')
     expect(readFileSync(resolve('storage/framework/defaults/views/dashboard/models/[model]/create.stx'), 'utf8')).toContain('<ModelRecordCreate />')
     expect(create).toContain('<nav aria-label="Breadcrumb"')

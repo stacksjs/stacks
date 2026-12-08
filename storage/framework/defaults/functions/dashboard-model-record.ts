@@ -360,14 +360,15 @@ export function modelRecordSections(record: ModelRecord, names: ModelRelationNam
 
 /** The list a record belongs to, as the breadcrumb names it: "Users", "Product Categories". */
 export function modelRecordListLabel(record: { tableName?: string } | null, backHref: string): string {
-  const last = backHref.split('/').filter(Boolean).pop() || ''
-  if (backHref.startsWith('/data/') && last)
+  const pathOnly = backHref.split('?')[0] ?? backHref
+  const last = pathOnly.split('/').filter(Boolean).pop() || ''
+  if (pathOnly.startsWith('/data/') && last)
     return titleCase(last)
   // Opened from a record's page (a panel's "Add"): the way back is that
   // record, and calling it by this model's list would name the wrong place.
-  const opener = /^\/models\/([\w-]+)\/(\d+)$/.exec(backHref)
-  if (opener)
-    return `${titleCase(opener[1]!)} ${opener[2]}`
+  const opener = /^\/models\/([\w-]+)\/([^/?#]+)$/.exec(pathOnly)
+  if (opener && opener[2] !== 'create')
+    return `${titleCase(opener[1]!)} ${decodeURIComponent(opener[2]!)}`
   return record?.tableName ? titleCase(record.tableName) : 'Records'
 }
 
@@ -423,7 +424,13 @@ export function modelRecordEditHref(slug: string, id: string | number, options: 
  * the dashboard, else the model's records. Never an outside address.
  */
 export function modelRecordBackHref(slug: string, from: string | null | undefined): string {
-  return from && /^\/(?!\/)[\w\-/]*$/.test(from) ? from : `/models/${encodeURIComponent(slug)}`
+  if (!from)
+    return `/models/${encodeURIComponent(slug)}`
+  const [pathname, ...queryParts] = from.split('?')
+  const query = queryParts.join('?')
+  const safePath = /^\/(?!\/)[\w\-/]*$/.test(pathname)
+  const safeQuery = queryParts.length === 0 || (!/[\r\n\0\\]/.test(query) && !query.includes('#'))
+  return safePath && safeQuery ? from : `/models/${encodeURIComponent(slug)}`
 }
 
 /** The column a field is stored in: `firstName` is `first_name`. */
@@ -488,6 +495,13 @@ export function modelFieldPayloadValue(field: ModelCreateField, value: string | 
     return value === true
   if (value === undefined || value === '' || value === false || value === true)
     return null
+  if (field.type === 'number') {
+    const trimmed = typeof value === 'string' ? value.trim() : value
+    if (trimmed === '')
+      return null
+    const numeric = Number(trimmed)
+    return Number.isFinite(numeric) ? numeric : value
+  }
   if (field.type === 'relation') {
     // The picker holds the id as text; the API takes the number.
     const id = Number(value)

@@ -54,6 +54,14 @@ const contentClass = derived(() => dashboardReloadingClass(loading(), 'grid gap-
 const title = derived(() => record() ? modelRecordTitle(record()!) : '')
 // Who points at this record: its panels. Also after the record itself.
 const related = state<ModelRelatedPanel[]>([])
+const relatedError = state('')
+const failedImages = state<Record<string, boolean>>({})
+let loadSeq = 0
+let relatedSeq = 0
+
+function markImageFailed(href: string): void {
+  failedImages.set({ ...failedImages(), [href]: true })
+}
 // The records this one points at come named with it; one that is gone reads "Team #3".
 const sections = derived(() => record() ? modelRecordSections(record()!) : [])
 // An anonymized account has nothing left to edit, and deleting it again
@@ -65,31 +73,51 @@ const canDelete = derived(() => Boolean(record()?.writeCapabilities.destroy) && 
 const actions = derived(() => record()?.actions ?? [])
 
 async function loadRecord(): Promise<void> {
+  const seq = ++loadSeq
   loading.set(true)
   loadError.set('')
+  relatedError.set('')
   try {
     const loaded = await fetchModelRecord(slug(), recordId())
+    if (seq !== loadSeq)
+      return
     record.set(loaded)
     // For a component the app placed on this page: it follows the record.
     modelPageStore.showRecord(slug(), recordId(), loaded)
     // Not awaited, and a page whose panels cannot be read is still the record's page.
-    void fetchModelRelated(slug(), recordId()).then(panels => related.set(panels)).catch(() => related.set([]))
+    void reloadRelated()
   }
   catch (error) {
+    if (seq !== loadSeq)
+      return
     record.set(null)
     modelPageStore.showRecord(slug(), recordId(), null)
     related.set([])
     loadError.set(error instanceof Error ? error.message : 'This record could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (seq === loadSeq)
+      loading.set(false)
   }
 }
 
 // A row was added, changed or removed in a panel: the panels are read again.
 // The record is left as it is on screen; only what points at it changed.
-function reloadRelated(): void {
-  void fetchModelRelated(slug(), recordId()).then(panels => related.set(panels)).catch(() => {})
+async function reloadRelated(): Promise<void> {
+  const seq = ++relatedSeq
+  relatedError.set('')
+  try {
+    const panels = await fetchModelRelated(slug(), recordId())
+    if (seq !== relatedSeq)
+      return
+    related.set(panels)
+  }
+  catch (error) {
+    if (seq !== relatedSeq)
+      return
+    related.set([])
+    relatedError.set(error instanceof Error ? error.message : 'Related records could not be loaded.')
+  }
 }
 
 // The edit page comes back here after saving or cancelling.
@@ -137,27 +165,39 @@ async function runAction(action: ModelCustomAction, input: Record<string, unknow
   if (running())
     return
   running.set(action.name)
-  const result = await runModelAction(slug(), recordId(), action.name, input)
-  running.set('')
-  confirmingAction.set(null)
-  // A refusal of what was typed is answered where it was typed: the form
-  // stays open with the reason, under the field it is about.
-  if (!result.ok && askingAction()) {
-    actionError.set(result.error)
-    actionErrors.set(result.errors ?? {})
-    return
+  try {
+    const result = await runModelAction(slug(), recordId(), action.name, input)
+    confirmingAction.set(null)
+    // A refusal of what was typed is answered where it was typed: the form
+    // stays open with the reason, under the field it is about.
+    if (!result.ok && askingAction()) {
+      actionError.set(result.error)
+      actionErrors.set(result.errors ?? {})
+      return
+    }
+    askingAction.set(null)
+    const notice = modelActionNotice(action, result)
+    pushToast(notice.tone, notice.title, { detail: notice.detail })
+    if (!result.ok)
+      return
+    if (result.redirect)
+      navigate(result.redirect)
+    else
+      // What the action changed is what the page should now show, and which
+      // actions the record is still offered may have changed with it.
+      await loadRecord()
   }
-  askingAction.set(null)
-  const notice = modelActionNotice(action, result)
-  pushToast(notice.tone, notice.title, { detail: notice.detail })
-  if (!result.ok)
-    return
-  if (result.redirect)
-    navigate(result.redirect)
-  else
-    // What the action changed is what the page should now show, and which
-    // actions the record is still offered may have changed with it.
-    await loadRecord()
+  catch (error) {
+    confirmingAction.set(null)
+    const message = error instanceof Error ? error.message : String(error)
+    if (askingAction())
+      actionError.set(message)
+    else
+      pushToast('error', action.label, { detail: message })
+  }
+  finally {
+    running.set('')
+  }
 }
 
 function confirmAction(): void {
@@ -198,7 +238,7 @@ onDestroy(() => {
     <div :if="record()" class="flex flex-wrap gap-2 items-center sm:justify-end">
       <span :for="action in actions()" class="contents">
         <Button variant="outline" :disabled="running() !== ''" @click="startAction(action)">
-          <span aria-hidden="true" :class="running() === action.name ? 'h-4 w-4 animate-spin i-hugeicons-loading-03' : modelActionIconClass(action)"></span>
+          <span aria-hidden="true" :class="running() === action.name ? 'h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03' : modelActionIconClass(action)"></span>
           {{ action.label }}
         </Button>
       </span>
@@ -238,7 +278,12 @@ onDestroy(() => {
                 {{ detail.value }}
               </span>
               <ModelBadge :if="detail.kind === 'badge'" :text="detail.value" :tone="detail.tone || 'neutral'" />
-              <pre :if="detail.kind === 'json'" class="overflow-x-auto p-3 font-mono text-neutral-800 text-xs dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-900 rounded-lg">{{ detail.value }}</pre>
+              <div :if="detail.kind === 'json'" class="flex flex-col gap-2">
+                <div class="flex justify-end">
+                  <CopyButton :value="detail.value" :label="'Copy ' + detail.label" />
+                </div>
+                <pre class="overflow-x-auto p-3 font-mono text-neutral-800 text-xs dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-900 rounded-lg">{{ detail.value }}</pre>
+              </div>
               <StxLink :if="detail.kind === 'link'" :to="detail.href" class="inline-flex gap-1.5 items-center font-medium text-blue-600 dark:text-blue-400 hover:underline">
                 {{ detail.value }}
                 <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-arrow-right-01"></span>
@@ -247,16 +292,28 @@ onDestroy(() => {
                 <span class="truncate">{{ detail.value }}</span>
                 <span aria-hidden="true" class="flex-none h-3.5 w-3.5 i-hugeicons-link-square-02"></span>
               </a>
-              <a :if="detail.kind === 'image'" :href="detail.href" target="_blank" rel="noopener noreferrer" class="inline-block">
-                <img :src="detail.href" :alt="detail.label" loading="lazy" class="object-contain max-h-40 max-w-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700" />
+              <a :if="detail.kind === 'image' && !failedImages()[detail.href]" :href="detail.href" target="_blank" rel="noopener noreferrer" class="inline-block">
+                <img :src="detail.href" :alt="detail.label" loading="lazy" class="object-contain max-h-40 max-w-full bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700" @error="markImageFailed(detail.href)" />
               </a>
-              <code :if="detail.kind === 'code'" class="px-1.5 py-0.5 break-all font-mono text-[13px] text-neutral-800 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded">{{ detail.value }}</code>
+              <span :if="detail.kind === 'image' && failedImages()[detail.href]" class="inline-flex gap-1.5 items-center text-neutral-500 text-xs dark:text-neutral-400">
+                <span aria-hidden="true" class="h-4 w-4 i-hugeicons-image-not-found-01"></span>
+                Image unavailable
+              </span>
+              <span :if="detail.kind === 'code'" class="inline-flex flex-wrap gap-2 items-center">
+                <code :if="detail.kind === 'code'" class="px-1.5 py-0.5 break-all font-mono text-[13px] text-neutral-800 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 rounded">{{ detail.value }}</code>
+                <CopyButton :value="detail.value" :label="'Copy ' + detail.label" />
+              </span>
               <span :if="detail.kind === 'text'" :class="detail.empty ? 'text-neutral-400 dark:text-neutral-500' : 'break-words whitespace-pre-line text-neutral-700 dark:text-neutral-200'">{{ detail.value }}</span>
             </dd>
           </div>
         </dl>
       </Card>
     </div>
+  </div>
+
+  <div :if="record() && relatedError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
+    <span>{{ relatedError() }}</span>
+    <Button variant="secondary" size="sm" @click="reloadRelated">Try again</Button>
   </div>
 
   <ModelRelatedPanels
@@ -293,6 +350,7 @@ onDestroy(() => {
 
   <ModelActionForm
     :action="askingAction()"
+    :slug="slug()"
     :busy="running() !== ''"
     :error="actionError()"
     :errors="actionErrors()"

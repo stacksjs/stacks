@@ -94,15 +94,25 @@ const anonymizedIds = state<string[]>([])
 // Columns that hold another model's id, and what those records are called.
 const relations = state<Record<string, ModelRelationTarget>>({})
 const relationNames = state<Record<string, Record<string, string>>>({})
+const initialPage = Math.max(1, Number.parseInt(navigation.urlQuery('page') || '1', 10) || 1)
+const initialSort = navigation.urlQuery('sort') || ''
+const initialDir = navigation.urlQuery('dir') === 'asc' ? 'asc' : 'desc'
+
 const columnMeta = state<ColumnMeta[]>([])
 const totalCount = state(0)
-const page = state(1)
+const page = state(initialPage)
 // Text, as the dropdown reports it; a number where the range and the request use it.
 const perPage = state('25')
 const lastPage = state(1)
-const sort = state('')
-const dir = state<'asc' | 'desc'>('desc')
+const sort = state(initialSort)
+const dir = state<'asc' | 'desc'>(initialDir)
 const search = state(navigation.urlQuery('q') || '')
+let loadSeq = 0
+const failedThumbnails = state<Record<string, boolean>>({})
+
+function markThumbnailFailed(href: string): void {
+  failedThumbnails.set({ ...failedThumbnails(), [href]: true })
+}
 // A list opened from a record's panel arrives narrowed to that record.
 const filters = state<ModelListFilterValues>(modelListFilters(navigation.urlQuery('filters')))
 // What the list can be narrowed and ordered by. The server derives both from
@@ -152,6 +162,14 @@ const bulkActions = derived(() => modelBulkActions(actions()))
 // A tick box is only drawn when there is something to do with a tick.
 const selectable = derived(() => migrated() && (bulkActions().length > 0 || writeCapabilities().destroy))
 const allSelected = derived(() => rows().length > 0 && rows().every(row => selected().includes(rowId(row))))
+const someSelected = derived(() => selected().length > 0 && !allSelected())
+const selectAllRef = useRef<HTMLInputElement>('selectAllCheckbox')
+
+effect(() => {
+  const input = selectAllRef.current
+  if (input)
+    input.indeterminate = someSelected()
+})
 const selectionLabel = derived(() => `${selected().length} selected`)
 const bulkBusy = derived(() => bulkProgress() !== null)
 const bulkProgressLabel = derived(() => {
@@ -358,9 +376,11 @@ function sortIconClass(column: ColumnMeta): string {
 }
 
 async function load() {
+  const seq = ++loadSeq
   if (!slug()) {
     error.set('Missing model slug in the URL.')
     loading.set(false)
+    loaded.set(true)
     return
   }
   loading.set(true)
@@ -380,9 +400,11 @@ async function load() {
     if (Object.keys(active).length > 0) params.set('filters', JSON.stringify(active))
     // The address says what the list is narrowed by, so it can be sent to
     // someone or come back to.
-    navigation.replacePath(modelListAddress(navigation.path(), search(), active))
+    navigation.replacePath(modelListAddress(navigation.path(), search(), active, { page: page(), sort: sort(), dir: dir() }))
 
     const data = await dashboardApi<ResponseShape>(`/api/dashboard/models/${encodeURIComponent(slug())}?${params}`)
+    if (seq !== loadSeq)
+      return
 
     modelName.set(data.modelLabel ?? data.modelName ?? '')
     modelClass.set(data.modelName ?? '')
@@ -418,12 +440,16 @@ async function load() {
     error.set(data.error ?? null)
   }
   catch (e) {
+    if (seq !== loadSeq)
+      return
     error.set(e instanceof Error ? e.message : String(e))
   }
   finally {
-    settle()
-    loading.set(false)
-    loaded.set(true)
+    if (seq === loadSeq) {
+      settle()
+      loading.set(false)
+      loaded.set(true)
+    }
   }
 }
 
@@ -486,19 +512,25 @@ function isAnonymized(row: Record<string, unknown>): boolean {
   return anonymizedIds().includes(rowId(row))
 }
 
+function currentReturnHref(): string | undefined {
+  const base = home() || `/models/${slug()}`
+  const address = modelListAddress(base, search(), activeFilters(), { page: page(), sort: sort(), dir: dir() })
+  return home() || address !== `/models/${slug()}` ? address : undefined
+}
+
 // The eye and the pencil each open a page of the record's own, which comes
-// back to this list wherever it is hosted.
+// back to this list wherever it is hosted, keeping active search/filters/page.
 function startEdit(row: Record<string, unknown>) {
-  navigate(modelRecordEditHref(slug(), rowId(row), { from: home() || undefined }))
+  navigate(modelRecordEditHref(slug(), rowId(row), { from: currentReturnHref() }))
 }
 
 function startView(row: Record<string, unknown>) {
-  navigate(modelRecordHref(slug(), rowId(row), home() || undefined))
+  navigate(modelRecordHref(slug(), rowId(row), currentReturnHref()))
 }
 
 // Creating has a page of its own too.
 function openCreate(): void {
-  navigate(modelRecordCreateHref(slug(), home() || undefined))
+  navigate(modelRecordCreateHref(slug(), currentReturnHref()))
 }
 
 // A user is invited, not typed in: the account's holder chooses the password.
@@ -538,26 +570,38 @@ async function runAction(action: ModelCustomAction, row: Record<string, unknown>
   if (runningAction())
     return
   runningAction.set({ name: action.name, id: rowId(row) })
-  const result = await runModelAction(slug(), rowId(row), action.name, input)
-  runningAction.set(null)
-  confirmingAction.set(null)
-  // A refusal of what was typed is answered where it was typed.
-  if (!result.ok && askingAction()) {
-    actionError.set(result.error)
-    actionErrors.set(result.errors ?? {})
-    return
+  try {
+    const result = await runModelAction(slug(), rowId(row), action.name, input)
+    confirmingAction.set(null)
+    // A refusal of what was typed is answered where it was typed.
+    if (!result.ok && askingAction()) {
+      actionError.set(result.error)
+      actionErrors.set(result.errors ?? {})
+      return
+    }
+    askingAction.set(null)
+    const notice = modelActionNotice(action, result)
+    pushToast(notice.tone, notice.title, { detail: notice.detail })
+    if (!result.ok)
+      return
+    modelPageStore.listChanged(slug())
+    if (result.redirect)
+      navigate(result.redirect)
+    else
+      // The row may read differently now, and be offered different actions.
+      await load()
   }
-  askingAction.set(null)
-  const notice = modelActionNotice(action, result)
-  pushToast(notice.tone, notice.title, { detail: notice.detail })
-  if (!result.ok)
-    return
-  modelPageStore.listChanged(slug())
-  if (result.redirect)
-    navigate(result.redirect)
-  else
-    // The row may read differently now, and be offered different actions.
-    await load()
+  catch (cause) {
+    confirmingAction.set(null)
+    const message = cause instanceof Error ? cause.message : String(cause)
+    if (askingAction())
+      actionError.set(message)
+    else
+      pushToast('error', action.label, { detail: message })
+  }
+  finally {
+    runningAction.set(null)
+  }
 }
 
 function confirmAction(): void {
@@ -628,29 +672,41 @@ async function runBulk(pending = confirmingBulk(), input: Record<string, unknown
   if (!pending || bulkBusy())
     return
   const track = (done: number, total: number) => bulkProgress.set({ done, total })
-  let result: ModelBulkResult
-  if (pending.kind === 'delete')
-    result = await deleteModelRecords(slug(), bulkDeleteTargets(), track)
-  else
-    result = await runModelActionOnEach(slug(), bulkTargets(pending.action), pending.action.name, { input, progress: track })
-  bulkProgress.set(null)
-  // What was typed was refused by the first record: nothing ran, and the
-  // form says which field and why.
-  if (Object.keys(result.invalid).length > 0) {
-    actionError.set(Object.keys(result.invalid).length === 1 ? 'Check the field marked below.' : `Check the ${Object.keys(result.invalid).length} fields marked below.`)
-    actionErrors.set(result.invalid)
-    return
+  try {
+    let result: ModelBulkResult
+    if (pending.kind === 'delete')
+      result = await deleteModelRecords(slug(), bulkDeleteTargets(), track)
+    else
+      result = await runModelActionOnEach(slug(), bulkTargets(pending.action), pending.action.name, { input, progress: track })
+    // What was typed was refused by the first record: nothing ran, and the
+    // form says which field and why.
+    if (Object.keys(result.invalid).length > 0) {
+      actionError.set(Object.keys(result.invalid).length === 1 ? 'Check the field marked below.' : `Check the ${Object.keys(result.invalid).length} fields marked below.`)
+      actionErrors.set(result.invalid)
+      return
+    }
+    askingAction.set(null)
+    confirmingBulk.set(null)
+    const notice = modelBulkNotice(pending.kind === 'delete' ? { kind: 'delete' } : { kind: 'action', label: pending.action.label }, modelName(), result)
+    pushToast(notice.tone, notice.title, { detail: notice.detail })
+    // Deleting every row of the final page would strand the viewer on an empty one.
+    if (pending.kind === 'delete' && result.done >= rows().length && page() > 1)
+      page.set(page() - 1)
+    if (result.done > 0)
+      modelPageStore.listChanged(slug())
+    await load()
   }
-  askingAction.set(null)
-  confirmingBulk.set(null)
-  const notice = modelBulkNotice(pending.kind === 'delete' ? { kind: 'delete' } : { kind: 'action', label: pending.action.label }, modelName(), result)
-  pushToast(notice.tone, notice.title, { detail: notice.detail })
-  // Deleting every row of the final page would strand the viewer on an empty one.
-  if (pending.kind === 'delete' && result.done >= rows().length && page() > 1)
-    page.set(page() - 1)
-  if (result.done > 0)
-    modelPageStore.listChanged(slug())
-  await load()
+  catch (cause) {
+    confirmingBulk.set(null)
+    const message = cause instanceof Error ? cause.message : String(cause)
+    if (askingAction())
+      actionError.set(message)
+    else
+      pushToast('error', 'Bulk action failed', { detail: message })
+  }
+  finally {
+    bulkProgress.set(null)
+  }
 }
 
 async function confirmDelete() {
@@ -704,7 +760,7 @@ onDestroy(() => {
       <h1 class="font-bold text-2xl text-neutral-900 truncate dark:text-white" :text="title()"></h1>
       <p class="mt-1 text-[13px] text-neutral-500 dark:text-neutral-400" :text="subtitle()"></p>
     </div>
-    <div class="flex gap-2 items-center">
+    <div class="flex flex-wrap gap-2 items-center">
       <Button
         :if="writeCapabilities().create && !writeCapabilities().invite"
         @click="openCreate"
@@ -749,7 +805,7 @@ onDestroy(() => {
         :pressed="showFilters()"
         @click="showFilters.set(!showFilters())"
       >
-        <span class="h-4 w-4 i-hugeicons-filter"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-filter"></span>
         <span :text="filterLabel()"></span>
       </Button>
     </div>
@@ -827,16 +883,19 @@ onDestroy(() => {
     </div>
   </div>
 
-  <div :if="error()" class="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-xl dark:border-red-800">
-    <div class="flex gap-3 items-start">
-      <span class="flex-shrink-0 mt-0.5 h-5 w-5 text-red-500 i-hugeicons-alert-02"></span>
-      <div>
-        <h3 class="font-medium text-[13px] text-red-800 dark:text-red-200">Couldn't load <span :text="modelName()"></span></h3>
-        <p class="mt-1 text-[13px] text-red-600 dark:text-red-300" :text="error()"></p>
-        <p class="mt-2 text-[12px] text-red-500 dark:text-red-400">
-          Looked for an ORM model named <code :text="modelClass()"></code> and a table named <code :text="tableName()"></code>.
-        </p>
+  <div :if="error()" role="alert" class="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-xl dark:border-red-800">
+    <div class="flex flex-wrap gap-3 items-start justify-between">
+      <div class="flex gap-3 items-start">
+        <span aria-hidden="true" class="flex-shrink-0 mt-0.5 h-5 w-5 text-red-500 i-hugeicons-alert-02"></span>
+        <div>
+          <h3 class="font-medium text-[13px] text-red-800 dark:text-red-200">Couldn't load <span :text="modelName()"></span></h3>
+          <p class="mt-1 text-[13px] text-red-600 dark:text-red-300" :text="error()"></p>
+          <p class="mt-2 text-[12px] text-red-500 dark:text-red-400">
+            Looked for an ORM model named <code :text="modelClass()"></code> and a table named <code :text="tableName()"></code>.
+          </p>
+        </div>
       </div>
+      <Button variant="secondary" size="sm" @click="load">Try again</Button>
     </div>
   </div>
 
@@ -851,7 +910,7 @@ onDestroy(() => {
   </div>
 
   <div :if="isEmpty()" class="p-12 text-center bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
-    <span class="mx-auto h-10 w-10 text-neutral-300 dark:text-neutral-600 i-hugeicons-database-01"></span>
+    <span aria-hidden="true" class="mx-auto h-10 w-10 text-neutral-300 dark:text-neutral-600 i-hugeicons-database-01"></span>
     <h3 class="mt-3 font-medium text-[15px] text-neutral-900 dark:text-white">
       <span :if="activeFilterCount() > 0 || search()">Nothing matches those filters</span>
       <span :if="activeFilterCount() === 0 && !search()">No <span :text="modelName()"></span> records yet</span>
@@ -860,6 +919,9 @@ onDestroy(() => {
       <span :if="activeFilterCount() > 0 || search()">Try a broader search, or clear the filters.</span>
       <span :if="activeFilterCount() === 0 && !search()">Seed some with <code>./buddy seed</code>.</span>
     </p>
+    <div :if="activeFilterCount() > 0 || search()" class="mt-4">
+      <Button variant="secondary" size="sm" @click="clearFilters()">Clear filters</Button>
+    </div>
   </div>
 
   <!-- Before the first answer: the shape of the table, in its frame. No
@@ -873,6 +935,7 @@ onDestroy(() => {
           <tr>
             <th :if="selectable()" scope="col" class="pl-3 pr-1 py-2 w-8">
               <input
+                ref="selectAllCheckbox"
                 type="checkbox"
                 aria-label="Select every row on this page"
                 :checked="allSelected()"
@@ -884,7 +947,7 @@ onDestroy(() => {
             <th :for="column in columnMeta()" scope="col" class="px-3 py-2 whitespace-nowrap group" :aria-sort="sort() === column.name ? (dir() === 'asc' ? 'ascending' : 'descending') : null">
               <button :if="canSort(column)" type="button" @click="toggleSort(column)" :class="headerClass(column)">
                 <span>{{ column.label }}</span>
-                <span :class="sortIconClass(column)"></span>
+                <span aria-hidden="true" :class="sortIconClass(column)"></span>
               </button>
               <!-- Prose, a structure, or another record's name: nothing a list is ordered by. -->
               <span :if="!canSort(column)" :class="plainHeaderClass(column)">{{ column.label }}</span>
@@ -913,13 +976,15 @@ onDestroy(() => {
               <ModelBadge :if="cellKind(row, column) === 'badge'" :text="cellValue(row, column)" :tone="cellTone(row, column)" />
               <span :if="cellKind(row, column) === 'removed'" class="italic text-neutral-500 dark:text-neutral-400">{{ cellValue(row, column) }}</span>
               <a :if="cellKind(row, column) === 'link'" :href="cellHref(row, column)" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:underline">{{ cellValue(row, column) }}</a>
-              <img :if="cellKind(row, column) === 'image'" :src="cellHref(row, column)" alt="" loading="lazy" class="inline-block object-cover h-7 w-7 bg-neutral-100 dark:bg-neutral-800 rounded" />
+              <img :if="cellKind(row, column) === 'image'" :src="cellHref(row, column)" alt="" loading="lazy" :class="failedThumbnails()[cellHref(row, column)] ? 'hidden' : 'inline-block object-cover h-7 w-7 bg-neutral-100 dark:bg-neutral-800 rounded'" @error="markThumbnailFailed(cellHref(row, column))" />
+              <span :if="cellKind(row, column) === 'image' && failedThumbnails()[cellHref(row, column)]" class="text-neutral-400 text-xs dark:text-neutral-500">-</span>
               <code :if="cellKind(row, column) === 'code'" class="font-mono text-[12px]">{{ cellValue(row, column) }}</code>
             </td>
             <td class="right-0 sticky z-10 px-3 py-2 text-right bg-white dark:bg-neutral-900 group-hover:bg-[var(--row-hover)] border-black/5 border-l dark:border-white/10 transition-colors">
               <ModelRecordActions
                 :record="row"
                 :modelName="modelName()"
+                :primaryKey="primaryKey()"
                 :canUpdate="writeCapabilities().update && !isAnonymized(row)"
                 :canDestroy="writeCapabilities().destroy && !isAnonymized(row)"
                 :actions="actionsFor(row)"
@@ -938,7 +1003,7 @@ onDestroy(() => {
     <div class="flex flex-wrap gap-3 items-center justify-between px-3 py-2 bg-neutral-50 dark:bg-white/5 border-black/5 border-t dark:border-white/10">
       <p class="flex gap-2 items-center text-[12px] text-neutral-500 dark:text-neutral-400">
         <span :text="rangeLabel()"></span>
-        <span :if="slow()" role="status" aria-label="Loading" class="h-3.5 w-3.5 animate-spin i-hugeicons-loading-03"></span>
+        <span :if="slow()" role="status" aria-label="Loading" class="h-3.5 w-3.5 motion-safe:animate-spin i-hugeicons-loading-03"></span>
       </p>
       <div class="flex gap-1 items-center">
         <Button variant="secondary" size="xs" :disabled="page() === 1" @click="goToPage(1)">First</Button>
@@ -987,6 +1052,7 @@ onDestroy(() => {
 
   <ModelActionForm
     :action="askingAction()?.action ?? null"
+    :slug="slug()"
     :note="actionFormNote()"
     :busy="Boolean(runningAction()) || bulkBusy()"
     :busyLabel="bulkProgressLabel()"

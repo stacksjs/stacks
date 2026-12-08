@@ -107,7 +107,7 @@ function act(panel: ModelRelatedPanel, payload: { action: string, row: Record<st
   else if (payload.action === 'delete')
     removing.set({ panel, row: payload.row })
   else
-    navigate(modelRecordHref(panel.slug, payload.row.id as number | string))
+    navigate(modelRecordHref(panel.slug, payload.row.id as number | string, from() || undefined))
 }
 
 function openEditor(next: ModelRelatedEditor, start: ModelFormValues): void {
@@ -146,18 +146,25 @@ async function save(): Promise<void> {
   saving.set(true)
   saveError.set('')
   saveErrors.set({})
-  const result = await saveModelRelated(current, parentId(), values(), initial())
-  saving.set(false)
-  if (!result.ok) {
-    saveError.set(result.error)
-    saveErrors.set(result.errors)
-    return
+  try {
+    const result = await saveModelRelated(current, parentId(), values(), initial())
+    if (!result.ok) {
+      saveError.set(result.error)
+      saveErrors.set(result.errors)
+      return
+    }
+    editor.set(null)
+    if (!result.changed)
+      return
+    pushToast('success', current.id === null ? `${current.panel.label} added` : `${current.panel.label} ${current.id} updated`)
+    emit('changed')
   }
-  editor.set(null)
-  if (!result.changed)
-    return
-  pushToast('success', current.id === null ? `${current.panel.label} added` : `${current.panel.label} ${current.id} updated`)
-  emit('changed')
+  catch (error) {
+    saveError.set(error instanceof Error ? error.message : 'This related record could not be saved.')
+  }
+  finally {
+    saving.set(false)
+  }
 }
 
 async function remove(): Promise<void> {

@@ -224,10 +224,21 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
 
 const projectConfigGlobal = globalThis as typeof globalThis & {
   __stacksProjectConfigEditors?: Map<ProjectConfigSection, ReturnType<typeof createProjectConfigEditor>>
+  __stacksUnsavedSettingsPanes?: Set<string>
 }
 
 const editors = projectConfigGlobal.__stacksProjectConfigEditors
   ??= new Map<ProjectConfigSection, ReturnType<typeof createProjectConfigEditor>>()
+
+const unsavedPanes = projectConfigGlobal.__stacksUnsavedSettingsPanes
+  ??= new Set<string>()
+
+export function setUnsavedSettingsPane(key: string, dirty: boolean): void {
+  if (dirty)
+    unsavedPanes.add(key)
+  else
+    unsavedPanes.delete(key)
+}
 
 export function projectConfigEditor(section: ProjectConfigSection): ReturnType<typeof createProjectConfigEditor> {
   let editor = editors.get(section)
@@ -239,7 +250,7 @@ export function projectConfigEditor(section: ProjectConfigSection): ReturnType<t
 }
 
 export function hasUnsavedProjectConfig(): boolean {
-  return [...editors.values()].some(editor => editor.hasUnsavedChanges())
+  return unsavedPanes.size > 0 || [...editors.values()].some(editor => editor.hasUnsavedChanges())
 }
 
 export function requestedProjectConfigFile(): string | undefined {

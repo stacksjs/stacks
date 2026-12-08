@@ -1,8 +1,9 @@
 @import('../UI/Button')
 <script client>
 import { DashboardApiError, dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
-import { serializeEnvironmentValue } from '@stacksjs/defaults/resources/functions/dashboard/environment-value'
+import { countEnvironmentVariables, formatEnvironmentContent, hasEnvironmentVariable, serializeEnvironmentValue } from '@stacksjs/defaults/resources/functions/dashboard/environment-value'
 import { confirmSettingsDiscard } from '@stacksjs/defaults/views/dashboard/composables/settings-dialog'
+import { setUnsavedSettingsPane } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
 
 interface EnvironmentFileIssue {
   line: number
@@ -77,11 +78,17 @@ const discardDescription = 'Your unsaved changes to this environment file will b
 
 const hasBackup = derived(() => backupContent().length > 0)
 const isBusy = derived(() => isLoading() || isSaving())
-const variableCount = derived(() => envValues().split('\n').filter((line) => {
-  const trimmed = line.trim()
-  return trimmed && !trimmed.startsWith('#') && trimmed.includes('=')
-}).length)
+const variableCount = derived(() => countEnvironmentVariables(envValues()))
 const dirty = derived(() => Boolean(revision()) && envValues() !== loadedContent())
+let loadSeq = 0
+
+effect(() => {
+  setUnsavedSettingsPane('environment', dirty())
+})
+
+onDestroy(() => {
+  setUnsavedSettingsPane('environment', false)
+})
 
 function applyEnvironment(result: EnvironmentResponse): void {
   const { environment } = result
@@ -100,17 +107,23 @@ function describeError(error: unknown, fallback: string): string {
 }
 
 async function loadEnvironment(): Promise<void> {
+  const seq = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const result = await dashboardApi<EnvironmentResponse>(`/api/dashboard/environment?file=${encodeURIComponent(file())}`)
+    if (seq !== loadSeq)
+      return
     applyEnvironment(result)
   }
   catch (error) {
+    if (seq !== loadSeq)
+      return
     loadError.set(describeError(error, 'The environment file could not be loaded.'))
   }
   finally {
-    isLoading.set(false)
+    if (seq === loadSeq)
+      isLoading.set(false)
   }
 }
 
@@ -177,21 +190,7 @@ function closeAddModal(): void {
 }
 
 function formatContent(): void {
-  const formatted = envValues().split('\n').map((sourceLine) => {
-    const line = sourceLine.trim()
-    if (!line || line.startsWith('#'))
-      return sourceLine.trimEnd()
-
-    const separator = sourceLine.indexOf('=')
-    if (separator < 1)
-      return sourceLine.trimEnd()
-
-    const key = sourceLine.slice(0, separator).trim()
-    const value = sourceLine.slice(separator + 1).trim()
-    return `${key}=${value}`
-  }).join('\n').replace(/\n{3,}/g, '\n\n')
-
-  envValues.set(formatted.endsWith('\n') ? formatted : `${formatted}\n`)
+  envValues.set(formatEnvironmentContent(envValues()))
 }
 
 function addVariable(): void {
@@ -201,8 +200,7 @@ function addVariable(): void {
     return
   }
 
-  const duplicate = envValues().split('\n').some(line => line.slice(0, line.indexOf('=')).trim() === key && line.includes('='))
-  if (duplicate) {
+  if (hasEnvironmentVariable(envValues(), key)) {
     addError.set(`${key} is already defined.`)
     return
   }
@@ -261,14 +259,14 @@ async function handleSave(): Promise<void> {
 }
 
 function handlePageKeydown(event: KeyboardEvent): void {
-  if (event.defaultPrevented || confirming() || discardAction() || showBackupModal() || showAddModal()
-    || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey)
+  if (event.defaultPrevented || confirming() || discardAction() || showBackupModal() || showAddModal())
     return
-  if (event.key.toLowerCase() === 'n' && !isBusy()) {
+  if (event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey && event.key.toLowerCase() === 'n' && !isBusy()) {
     event.preventDefault()
     openAddModal()
+    return
   }
-  if (event.key.toLowerCase() === 's') {
+  if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
     void handleSave()
   }
@@ -326,7 +324,7 @@ onMount(() => void loadEnvironment())
     <div class="flex flex-col gap-3 items-start justify-between sm:flex-row sm:items-center mt-4">
       <div class="flex flex-wrap gap-x-4 gap-y-2 text-stone-500 text-xs dark:text-neutral-400">
         <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Cmd/Ctrl + S</kbd> save</span>
-        <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Cmd/Ctrl + N</kbd> add variable</span>
+        <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Alt + Shift + N</kbd> add variable</span>
         <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Cmd/Ctrl + Shift + F</kbd> format</span>
       </div>
       <div class="flex gap-2">
@@ -345,7 +343,7 @@ onMount(() => void loadEnvironment())
     @close="closeAddModal"
   >
     <form :id="addFormId" class="flex flex-col gap-4" @submit.prevent="addVariable">
-      <Input v-model:value="newVarKey" label="Name" placeholder="APP_NAME" :spellcheck="false" required />
+      <Input v-model:value="newVarKey" label="Name" placeholder="APP_NAME" :spellcheck="false" autofocus required />
       <Input v-model:value="newVarValue" label="Value" placeholder="My App" />
       <Input v-model:value="newVarDescription" label="Description" placeholder="Used in emails and the interface" hint="Optional comment placed above the variable." />
       <p :if="addError()" class="text-red-600 text-sm dark:text-red-400" role="alert" :text="addError()"></p>
@@ -372,7 +370,8 @@ onMount(() => void loadEnvironment())
       <SettingsCodeEditor readonly :value="backupContent()" label="Environment backup source" language="dotenv" />
     </div>
     <template #footer>
-      <div class="flex gap-2">
+      <div class="flex gap-2 items-center">
+        <CopyButton :value="backupContent()" label="Copy backup" />
         <Button variant="ghost" @click="showBackupModal.set(false)">Close</Button>
         <Button @click="loadBackup">Load into editor</Button>
       </div>

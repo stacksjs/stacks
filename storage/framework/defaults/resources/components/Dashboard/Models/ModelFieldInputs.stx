@@ -81,7 +81,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :ariaLabel="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -94,7 +94,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :label="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -108,7 +108,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :accept="field.accept || ''"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -120,7 +120,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :label="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -135,7 +135,7 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :monospace="field.type === 'json'"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />
@@ -145,11 +145,12 @@ function change(field: ModelCreateField, value: string | boolean): void {
       :name="field.name"
       :value="text(field)"
       :type="inputType(field)"
+      :step="field.type === 'number' ? 'any' : ''"
       :label="field.label"
       :ariaLabel="field.label"
       :hint="hint(field)"
       :required="field.required"
-      :disabled="disabled()"
+      :disabled="disabled() || field.disabled === true"
       :error="error(field)"
       @update:value="change(field, $event)"
     />

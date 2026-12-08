@@ -5,6 +5,7 @@ import { modelActionIconClass } from '../../../../functions/dashboard-model-reco
 
 const record = useReactiveProp('record', {} as Record<string, unknown>)
 const modelName = useReactiveProp('modelName', 'Record')
+const primaryKey = useReactiveProp('primaryKey', 'id')
 const canUpdate = useReactiveProp('canUpdate', false)
 const canDestroy = useReactiveProp('canDestroy', false)
 // The model's own actions this row is offered: `dashboard.actions`, narrowed
@@ -14,13 +15,15 @@ const actions = useReactiveProp('actions', [] as ModelCustomAction[])
 const running = useReactiveProp('running', '')
 const emit = defineEmits(['view', 'edit', 'delete', 'action'])
 
+const recordId = derived(() => String(record()[primaryKey()] ?? record().id ?? ''))
+
 // The loop below is on a wrapper and not on the button itself, as the shared
 // table's row actions are. This component is drawn once per row of a list,
 // and a loop placed on a component inside one does not hand its item to what
 // the component wraps: the icon's class came out empty.
 function iconClass(action: ModelCustomAction): string {
   return running() === action.name
-    ? 'h-4 w-4 text-neutral-400 animate-spin i-hugeicons-loading-03'
+    ? 'h-4 w-4 text-neutral-400 motion-safe:animate-spin i-hugeicons-loading-03'
     : modelActionIconClass(action)
 }
 </script>
@@ -32,7 +35,7 @@ function iconClass(action: ModelCustomAction): string {
       size="sm"
       iconOnly
       :disabled="running() !== ''"
-      :ariaLabel="action.label + ': ' + modelName() + ' ' + record().id"
+      :ariaLabel="action.label + ': ' + modelName() + ' ' + recordId()"
       :title="action.label"
       @click="emit('action', { action, record: record() })"
     >
@@ -43,29 +46,29 @@ function iconClass(action: ModelCustomAction): string {
     variant="ghost"
     size="sm"
     iconOnly
-    :ariaLabel="'View ' + modelName() + ' ' + record().id"
+    :ariaLabel="'View ' + modelName() + ' ' + recordId()"
     @click="emit('view', record())"
   >
-    <span class="h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-view"></span>
+    <span aria-hidden="true" class="h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-view"></span>
   </Button>
   <Button
     :if="canUpdate()"
     variant="ghost"
     size="sm"
     iconOnly
-    :ariaLabel="'Edit ' + modelName() + ' ' + record().id"
+    :ariaLabel="'Edit ' + modelName() + ' ' + recordId()"
     @click="emit('edit', record())"
   >
-    <span class="h-4 w-4 text-blue-500 i-hugeicons-pencil-edit-02"></span>
+    <span aria-hidden="true" class="h-4 w-4 text-blue-500 i-hugeicons-pencil-edit-02"></span>
   </Button>
   <Button
     :if="canDestroy()"
     variant="ghost"
     size="sm"
     iconOnly
-    :ariaLabel="'Delete ' + modelName() + ' ' + record().id"
+    :ariaLabel="'Delete ' + modelName() + ' ' + recordId()"
     @click="emit('delete', record())"
   >
-    <span class="h-4 w-4 text-red-500 i-hugeicons-delete-02"></span>
+    <span aria-hidden="true" class="h-4 w-4 text-red-500 i-hugeicons-delete-02"></span>
   </Button>
 </div>

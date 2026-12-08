@@ -386,7 +386,7 @@ describe('the list page', () => {
     expect(list).toContain('<div :if="filterChips().length > 0" data-filter-chips')
     expect(list).toContain('@click="clearFilter(chip.column)"')
     expect(list).toContain('text: modelFilterSummary(filter, value, relationNames()[column] ?? {})')
-    expect(list).toContain('navigation.replacePath(modelListAddress(navigation.path(), search(), active))')
+    expect(list).toContain('navigation.replacePath(modelListAddress(navigation.path(), search(), active, { page: page(), sort: sort(), dir: dir() }))')
   })
 
   it('makes a heading a sort button only where the list can be ordered by it', () => {

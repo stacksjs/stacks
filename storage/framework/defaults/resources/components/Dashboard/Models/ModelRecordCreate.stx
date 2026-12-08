@@ -14,11 +14,19 @@ import { pushToast } from '../../../../functions/toasts'
 const navigation = useNavigation()
 const form = state<ModelCreateForm | null>(null)
 const values = state<ModelFormValues>({})
+const initial = state<ModelFormValues>({})
 const loading = state(true)
 const loadError = state('')
 const creating = state(false)
 const createError = state('')
 const createErrors = state<Record<string, string[]>>({})
+const confirmingLeave = state(false)
+
+const isDirty = derived(() => {
+  const start = initial()
+  const current = values()
+  return Object.keys({ ...start, ...current }).some(key => current[key] !== start[key])
+})
 
 // `/models/{slug}/create`
 function slug(): string {
@@ -50,7 +58,9 @@ async function loadForm(): Promise<void> {
     const loaded = await fetchModelCreateForm(slug())
     form.set(loaded)
     // Opened from a record's panel, the form starts with that record chosen.
-    values.set({ ...modelFormValues(loaded.fields), ...modelFormPrefill(loaded.fields, name => navigation.urlQuery(name)) })
+    const start = { ...modelFormValues(loaded.fields), ...modelFormPrefill(loaded.fields, name => navigation.urlQuery(name)) }
+    initial.set(start)
+    values.set({ ...start })
   }
   catch (error) {
     form.set(null)
@@ -75,7 +85,11 @@ async function create(): Promise<void> {
       return
     }
     pushToast('success', `${modelName()} created`, { detail: result.id ? `Record ${result.id}` : undefined })
+    initial.set({ ...values() })
     navigate(result.id === null ? listHref() : modelRecordHref(slug(), result.id, listHref() === from ? from : undefined))
+  }
+  catch (error) {
+    createError.set(error instanceof Error ? error.message : 'This record could not be created.')
   }
   finally {
     creating.set(false)
@@ -83,9 +97,27 @@ async function create(): Promise<void> {
 }
 
 function cancel(): void {
-  if (!creating())
-    navigate(listHref())
+  if (creating())
+    return
+  if (isDirty()) {
+    confirmingLeave.set(true)
+    return
+  }
+  navigate(listHref())
 }
+
+function confirmLeave(): void {
+  confirmingLeave.set(false)
+  initial.set({ ...values() })
+  navigate(listHref())
+}
+
+useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
+  if (isDirty() && !creating()) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+})
 
 onMount(() => {
   void loadForm()
@@ -147,4 +179,14 @@ onMount(() => {
       <Button variant="secondary" :disabled="creating()" @click="cancel">Cancel</Button>
     </div>
   </form>
+
+  <ConfirmDialog
+    :isOpen="confirmingLeave()"
+    title="Discard unsaved changes?"
+    description="Your changes on this form have not been saved and will be lost."
+    variant="warning"
+    confirmLabel="Discard"
+    @close="confirmingLeave.set(false)"
+    @confirm="confirmLeave"
+  />
 </div>

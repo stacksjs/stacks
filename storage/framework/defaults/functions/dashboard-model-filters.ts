@@ -206,14 +206,26 @@ export function modelFilterSummary(filter: ModelListFilter | undefined, value: M
   return range.min !== undefined ? `at least ${range.min.toLocaleString()}` : `at most ${(range.max ?? 0).toLocaleString()}`
 }
 
-/** A list's address with what narrows it: `?q=ava&filters={...}`. Nothing else is kept. */
-export function modelListAddress(path: string, search: string, values: ModelListFilterValues): string {
+/** A list's address with what narrows or pages it: `?q=ava&filters={...}&page=2&sort=name&dir=asc`. */
+export function modelListAddress(
+  path: string,
+  search: string,
+  values: ModelListFilterValues,
+  options?: { page?: number, sort?: string, dir?: 'asc' | 'desc' },
+): string {
   const params = new URLSearchParams()
   if (search.trim())
     params.set('q', search.trim())
   const set = modelFiltersSet(values)
   if (Object.keys(set).length > 0)
     params.set('filters', JSON.stringify(set))
+  if (options?.page && options.page > 1)
+    params.set('page', String(options.page))
+  if (options?.sort) {
+    params.set('sort', options.sort)
+    if (options.dir === 'asc' || options.dir === 'desc')
+      params.set('dir', options.dir)
+  }
   const query = params.toString()
   return query ? `${path}?${query}` : path
 }

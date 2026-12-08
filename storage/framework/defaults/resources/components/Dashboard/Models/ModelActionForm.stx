@@ -13,6 +13,8 @@ import { modelActionInput, modelFormValues } from '../../../../functions/dashboa
 
 // The action being asked about. Null closes the form.
 const action = useReactiveProp<ModelCustomAction | null>('action', null)
+// The model slug for upload fields inside custom action forms.
+const slug = useReactiveProp('slug', '')
 // What the page adds to the model's sentence: how many records it will run on.
 const note = useReactiveProp('note', '')
 const busy = useReactiveProp('busy', false)
@@ -69,6 +71,7 @@ function submit(): void {
     <div :if="error()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
     <ModelFieldInputs
       :fields="fields()"
+      :slug="slug()"
       :values="values()"
       :errors="errors()"
       :disabled="busy()"
