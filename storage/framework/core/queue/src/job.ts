@@ -7,7 +7,8 @@ import { resolveQueueDriver } from './driver'
  * For class-based jobs, use bun-queue's JobBase directly.
  */
 
-import { basename, resolve, sep } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, isAbsolute, resolve, sep } from 'node:path'
 import { appPath, frameworkPath } from '@stacksjs/path'
 import { enqueueAfterCommit, isInTransaction } from '@stacksjs/database/runtime'
 import type { Job } from './action'
@@ -425,7 +426,7 @@ class JobBuilder {
         }, 'poison-detected')
         // Dead-lettered is done with: a new copy may be queued.
         if (moved && uniqueClaim)
-          await releaseUniqueLock(uniqueClaim.key)
+          await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
         if (moved)
           return { status: 'queued' }
       }
@@ -457,7 +458,7 @@ class JobBuilder {
          */
         try {
           if (uniqueClaim?.until === 'processing')
-            await releaseUniqueLock(uniqueClaim.key)
+            await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
           await runJob(this.name, {
             payload: this.payload,
             context: this.options.context,
@@ -471,7 +472,7 @@ class JobBuilder {
         finally {
           // Inline, the job is processed (or failed for good) right here.
           if (uniqueClaim?.until === 'processed')
-            await releaseUniqueLock(uniqueClaim.key)
+            await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
         }
       }
       else if (activeDriver === 'beanstalkd') {
@@ -506,7 +507,7 @@ class JobBuilder {
       // Nor the unique lock: no copy of the job was queued. (A job the sync
       // driver ran released it already.)
       if (uniqueClaim && getQueueDriver() !== 'sync')
-        await releaseUniqueLock(uniqueClaim.key).catch(() => {})
+        await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(() => {})
       throw err
     }
     return { status: 'queued' }
@@ -1076,6 +1077,78 @@ export interface RunJobOptions {
   inlineJobKey?: string
 }
 
+const ALLOWED_LISTENER_EXT = /\.(?:ts|tsx|js|mjs|mts)$/i
+
+/**
+ * Resolve a queued event listener path strictly inside registered listener roots
+ * (`app/Listeners`, `storage/framework/defaults/app/Listeners`, `@stacksjs/defaults/app/Listeners`).
+ * Prevents arbitrary module execution via tampered queue payloads.
+ */
+export async function resolveListenerFile(listenerPath: string): Promise<string | null> {
+  if (!listenerPath || typeof listenerPath !== 'string' || listenerPath.includes('\0') || listenerPath.includes('\\'))
+    return null
+  if (!ALLOWED_LISTENER_EXT.test(listenerPath))
+    return null
+
+  let packageRoot: string | undefined
+  try {
+    const pkgUrl = import.meta.resolve('@stacksjs/defaults/package.json')
+    packageRoot = new URL('.', pkgUrl).pathname
+  }
+  catch { /* not installed in this layout */ }
+
+  const rawRoots = [
+    appPath('Listeners'),
+    frameworkPath('defaults/app/Listeners'),
+    ...(packageRoot ? [`${packageRoot}app/Listeners`] : []),
+  ]
+
+  const canonicalRoots: string[] = []
+  for (const root of rawRoots) {
+    if (!existsSync(root)) continue
+    try {
+      canonicalRoots.push(realpathSync(root))
+    }
+    catch {
+      canonicalRoots.push(resolve(root))
+    }
+  }
+  if (canonicalRoots.length === 0) return null
+
+  const isInsideCanonicalRoot = (candidate: string): string | null => {
+    if (!existsSync(candidate)) return null
+    let realCandidate: string
+    try {
+      realCandidate = realpathSync(candidate)
+    }
+    catch {
+      return null
+    }
+    for (const root of canonicalRoots) {
+      if (realCandidate.startsWith(`${root}${sep}`))
+        return realCandidate
+    }
+    return null
+  }
+
+  // Legacy absolute listenerPath from older payloads: only permit if strictly inside a listener root.
+  if (isAbsolute(listenerPath)) {
+    return isInsideCanonicalRoot(resolve(listenerPath))
+  }
+
+  // Relative path: reject path traversal segments and resolve against each listener root.
+  if (listenerPath.split('/').includes('..'))
+    return null
+
+  for (const root of canonicalRoots) {
+    const candidate = resolve(root, listenerPath)
+    if (!candidate.startsWith(`${root}${sep}`)) continue
+    const verified = isInsideCanonicalRoot(candidate)
+    if (verified) return verified
+  }
+  return null
+}
+
 export async function runJob(name: string, options: RunJobOptions = {}): Promise<void> {
   const { withTraceId } = await loadTraceModule()
   const traceId = options.traceId ?? `job:${name}:${Math.random().toString(36).slice(2, 10)}`
@@ -1087,7 +1160,11 @@ export async function runJob(name: string, options: RunJobOptions = {}): Promise
       if (name === '__stacks_queued_listener__' && options.payload && typeof options.payload === 'object') {
         const meta = options.payload as { listenerPath?: string, event?: string, payload?: unknown }
         if (typeof meta.listenerPath === 'string' && meta.listenerPath) {
-          const listenerMod = await import(meta.listenerPath)
+          const verifiedPath = await resolveListenerFile(meta.listenerPath)
+          if (!verifiedPath) {
+            throw new Error(`[queue] Refusing to execute unverified or missing listener path: ${meta.listenerPath}`)
+          }
+          const listenerMod = await import(verifiedPath)
           const exported = listenerMod?.default ?? listenerMod
           if (exported && typeof exported.handle === 'function') {
             await exported.handle(meta.payload, meta.event)

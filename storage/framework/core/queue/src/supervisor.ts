@@ -434,39 +434,44 @@ async function defaultGetQueueMetrics(queues: string[]): Promise<QueueDepthMetri
     }
   }
 
-  // Database driver (best-effort; falls back cleanly to 0 if DB/table unavailable)
+  // Database driver (single SQL GROUP BY aggregate rather than loading all job rows into JS heap)
   try {
     const { db } = await import('@stacksjs/database/runtime')
-    const results: QueueDepthMetric[] = []
-    for (const queue of queues) {
-      const rows = await db
-        .selectFrom('jobs')
-        .select(['available_at', 'reserved_at'])
-        .where('queue', '=', queue)
-        .execute() as Array<{ available_at?: number | null, reserved_at?: number | null }>
+    const emptyByQueue = new Map<string, QueueDepthMetric>()
+    for (const queue of queues)
+      emptyByQueue.set(queue, { queue, pending: 0, waitTimeSeconds: 0, active: 0 })
 
-      let pending = 0
-      let active = 0
-      let oldestAvailable = Number.POSITIVE_INFINITY
-      for (const row of rows) {
-        if (row.reserved_at != null) {
-          active++
-        }
-        else {
-          const avail = Number(row.available_at ?? nowSec)
-          if (avail <= nowSec) {
-            pending++
-            if (avail < oldestAvailable)
-              oldestAvailable = avail
-          }
-        }
-      }
-      const waitTimeSeconds = pending > 0 && Number.isFinite(oldestAvailable)
-        ? Math.max(0, nowSec - oldestAvailable)
+    if (queues.length === 0)
+      return []
+
+    const placeholders = queues.map(() => '?').join(', ')
+    const aggregateSql = `SELECT queue,
+      SUM(CASE WHEN reserved_at IS NOT NULL THEN 1 ELSE 0 END) AS active_count,
+      SUM(CASE WHEN reserved_at IS NULL AND COALESCE(available_at, ?) <= ? THEN 1 ELSE 0 END) AS pending_count,
+      MIN(CASE WHEN reserved_at IS NULL AND COALESCE(available_at, ?) <= ? THEN COALESCE(available_at, ?) ELSE NULL END) AS oldest_available
+      FROM jobs
+      WHERE queue IN (${placeholders})
+      GROUP BY queue`
+
+    const rawResult = await db.unsafe(aggregateSql, [nowSec, nowSec, nowSec, nowSec, nowSec, ...queues]).execute()
+    const rows = (Array.isArray(rawResult) ? rawResult : (rawResult as { rows?: unknown[] })?.rows ?? []) as Array<{
+      queue?: string
+      active_count?: number | string | null
+      pending_count?: number | string | null
+      oldest_available?: number | string | null
+    }>
+
+    for (const row of rows) {
+      if (!row.queue || !emptyByQueue.has(row.queue)) continue
+      const pending = Number(row.pending_count ?? 0)
+      const active = Number(row.active_count ?? 0)
+      const oldest = row.oldest_available != null ? Number(row.oldest_available) : Number.POSITIVE_INFINITY
+      const waitTimeSeconds = pending > 0 && Number.isFinite(oldest)
+        ? Math.max(0, nowSec - oldest)
         : 0
-      results.push({ queue, pending, waitTimeSeconds, active })
+      emptyByQueue.set(row.queue, { queue: row.queue, pending, waitTimeSeconds, active })
     }
-    return results
+    return queues.map(q => emptyByQueue.get(q)!)
   }
   catch {
     return queues.map(queue => ({ queue, pending: 0, waitTimeSeconds: 0, active: 0 }))
@@ -479,7 +484,15 @@ async function defaultGetQueueMetrics(queues: string[]): Promise<QueueDepthMetri
  */
 function defaultSpawnWorker(ctx: SpawnWorkerContext): SupervisedWorkerHandle {
   const buddy = join(process.cwd(), 'buddy')
-  const child = spawn(buddy, ['queue:work', `--queue=${ctx.queue}`], {
+  const args = ['queue:work', `--queue=${ctx.queue}`]
+  if (ctx.maxJobs > 0)
+    args.push(`--max-jobs=${ctx.maxJobs}`)
+  if (ctx.maxMemoryMb > 0)
+    args.push(`--memory=${ctx.maxMemoryMb}`)
+  if (ctx.maxTimeSeconds > 0)
+    args.push(`--max-time=${ctx.maxTimeSeconds}`)
+
+  const child = spawn(buddy, args, {
     cwd: process.cwd(),
     stdio: 'inherit',
     env: {

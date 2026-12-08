@@ -230,11 +230,29 @@ async function dispatchQueuedListener(
 
   const driver = queueMod.resolveQueueDriver()
 
-  // Cross-process durable drivers serialize the file path so a separate worker
-  // process can import and run the listener module with hydrated Context.
+  // Cross-process durable drivers serialize a deploy-portable relative listener
+  // path (when inside app/Listeners or defaults/app/Listeners) so workers can
+  // validate containment and resolve across release directories / containers.
   if (modulePath && (driver === 'database' || driver === 'redis' || driver === 'sqs')) {
+    let serializedListenerPath = modulePath
+    try {
+      const { relative, resolve, sep } = await import('node:path')
+      const { appPath, frameworkPath } = await import('@stacksjs/path')
+      const absModule = resolve(modulePath)
+      const roots = [resolve(appPath('Listeners')), resolve(frameworkPath('defaults/app/Listeners'))]
+      for (const root of roots) {
+        if (absModule.startsWith(`${root}${sep}`)) {
+          serializedListenerPath = relative(root, absModule).split('\\').join('/')
+          break
+        }
+      }
+    }
+    catch {
+      // Keep original path; worker-side containment check still validates it.
+    }
+
     const builder = queueMod.job('__stacks_queued_listener__' as never, {
-      listenerPath: modulePath,
+      listenerPath: serializedListenerPath,
       event: eventName,
       payload,
     } as never)

@@ -617,8 +617,9 @@ async function fetchPendingJobs(queueName: string, limit: number): Promise<any[]
   const now = Math.floor(Date.now() / 1000)
   const { db } = await import('@stacksjs/database/runtime')
   const claimed: any[] = []
+  const maxAttempts = Math.max(limit * 3, limit + 4)
 
-  for (let i = 0; i < limit && workerRunning; i++) {
+  for (let attempt = 0; attempt < maxAttempts && claimed.length < limit && workerRunning; attempt++) {
     // Atomic claim: select + reserve in one step to prevent race conditions
     const job = await db
       .selectFrom('jobs')
@@ -632,24 +633,26 @@ async function fetchPendingJobs(queueName: string, limit: number): Promise<any[]
 
     if (!job || !workerRunning) break
 
-    // Atomically reserve only if still unreserved (CAS pattern)
+    // Atomically reserve only if still unreserved (CAS pattern), serialized via runQueueWrite for SQLite safety
     const payload = await claimPayload(String(job.payload))
-    const result = await db
-      .updateTable('jobs')
-      // `jobs` is typed from the migration corpus (stacksjs/stacks#2409), but
-      // sqlite still hands `attempts` back as whatever it stored, so the
-      // coercion stays.
-      .set({ reserved_at: now, attempts: Number(job.attempts || 0) + 1, payload })
-      .where('id', '=', (job).id)
-      .whereNull('reserved_at')
-      .where('payload', '=', job.payload)
-      .executeTakeFirst()
+    const updated = await runQueueWrite(async (runner) => {
+      const result = await runner
+        .updateTable('jobs')
+        // `jobs` is typed from the migration corpus (stacksjs/stacks#2409), but
+        // sqlite still hands `attempts` back as whatever it stored, so the
+        // coercion stays.
+        .set({ reserved_at: now, attempts: Number(job.attempts || 0) + 1, payload })
+        .where('id', '=', (job).id)
+        .whereNull('reserved_at')
+        .where('payload', '=', job.payload)
+        .executeTakeFirst()
+      return updatedRowCount(result)
+    })
 
-    const updated = updatedRowCount(result)
     if (updated > 0) {
       claimed.push({ ...job, payload, reserved_at: now })
     }
-    // If updated === 0, another worker claimed it first; try next
+    // If updated === 0, another worker claimed it first; retry up to maxAttempts
   }
 
   return claimed
@@ -683,12 +686,36 @@ export async function heartbeat(): Promise<void> {
  */
 function startJobLease(job: { id: number, reserved_at: number | null }, uniqueClaim: UniqueLockClaim | undefined, ttlSec: number): { heartbeat: () => Promise<void>, stop: () => void } {
   let lost = false
-  const beat = async (): Promise<void> => {
+  let inFlight: Promise<void> | null = null
+
+  const runBeat = async (): Promise<void> => {
     if (lost)
       return
     const now = Math.floor(Date.now() / 1000)
     const previous = job.reserved_at
     try {
+      // On MySQL, UPDATE ... SET reserved_at = previous returns affectedRows = 0 when
+      // the value is unchanged within the same second. Verify ownership instead of
+      // falsely marking the lease lost.
+      if (previous != null && now <= previous) {
+        const stillOwned = await runQueueWrite(async (runner) => {
+          const row = await runner
+            .selectFrom('jobs')
+            .select(['reserved_at'])
+            .where('id', '=', job.id)
+            .executeTakeFirst() as { reserved_at?: number | string | null } | undefined
+          return row != null && Number(row.reserved_at) === previous
+        })
+        if (stillOwned) {
+          if (uniqueClaim?.until === 'processed')
+            await renewUniqueLock(uniqueClaim)
+          return
+        }
+        lost = true
+        log.warn(`[queue] Job ${job.id} lost its reservation while running (another worker reclaimed it after a missed heartbeat).`)
+        return
+      }
+
       const renewed = await runQueueWrite(async (runner) => {
         let query = runner.updateTable('jobs').set({ reserved_at: now }).where('id', '=', job.id)
         if (previous != null)
@@ -701,14 +728,39 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
           await renewUniqueLock(uniqueClaim)
       }
       else {
-        lost = true
-        log.warn(`[queue] Job ${job.id} lost its reservation while running (another worker reclaimed it after a missed heartbeat).`)
+        // Double-check ownership in case a driver reported 0 affected rows despite matching.
+        const stillOwned = previous != null && await runQueueWrite(async (runner) => {
+          const row = await runner
+            .selectFrom('jobs')
+            .select(['reserved_at'])
+            .where('id', '=', job.id)
+            .executeTakeFirst() as { reserved_at?: number | string | null } | undefined
+          return row != null && (Number(row.reserved_at) === now || Number(row.reserved_at) === previous)
+        })
+        if (stillOwned) {
+          job.reserved_at = now
+          if (uniqueClaim?.until === 'processed')
+            await renewUniqueLock(uniqueClaim)
+        }
+        else {
+          lost = true
+          log.warn(`[queue] Job ${job.id} lost its reservation while running (another worker reclaimed it after a missed heartbeat).`)
+        }
       }
     }
     catch (error) {
       log.warn(`[queue] Heartbeat for job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
+
+  const beat = (): Promise<void> => {
+    const next = (inFlight ?? Promise.resolve()).then(runBeat)
+    inFlight = next.finally(() => {
+      if (inFlight === next) inFlight = null
+    })
+    return next
+  }
+
   const timer = setInterval(() => { void beat() }, Math.max(1, Math.floor(ttlSec / 3)) * 1000)
   if (typeof timer === 'object' && timer && 'unref' in timer)
     (timer as { unref: () => void }).unref()
@@ -729,22 +781,24 @@ async function processJob(job: any): Promise<void> {
   const tracker = getWorkerTracker()
   tracker.markActive(workerId)
 
+  // Parse job.payload once per job instead of re-parsing 4-5 times across batch, lease, exec, and failure paths.
+  let parsedEnvelopeObj: Record<string, any> | undefined
   let parsedJobName: string | undefined
   let uniqueClaim: UniqueLockClaim | undefined
   try {
-    const envelope = JSON.parse(job.payload || '{}')
-    parsedJobName = envelope.jobName
-    uniqueClaim = claimFromEnvelope(envelope)
+    parsedEnvelopeObj = JSON.parse(job.payload || '{}') as Record<string, any>
+    parsedJobName = parsedEnvelopeObj?.jobName
+    uniqueClaim = claimFromEnvelope(parsedEnvelopeObj)
   }
   catch {
     // Malformed payload — will be caught during execution
   }
   // `until: 'processing'`: the lock only kept a second copy from queuing.
   if (uniqueClaim?.until === 'processing')
-    await releaseUniqueLock(uniqueClaim.key).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
+    await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
   const releaseProcessedLock = async (): Promise<void> => {
     if (uniqueClaim?.until === 'processed')
-      await releaseUniqueLock(uniqueClaim.key).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
+      await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
   }
 
   await emitQueueEvent('job:processing', {
@@ -755,8 +809,7 @@ async function processJob(job: any): Promise<void> {
 
   // Check if this job belongs to a cancelled batch
   try {
-    const parsedForBatch = JSON.parse(job.payload || '{}')
-    const batchId = batchMembershipId(parsedForBatch.payload)
+    const batchId = batchMembershipId(parsedEnvelopeObj?.payload)
     if (batchId) {
       const { isBatchCancelled } = await import('./batch')
       if (await isBatchCancelled(batchId)) {
@@ -785,12 +838,10 @@ async function processJob(job: any): Promise<void> {
   // unsaid (see `jobDefaults`).
   const declared = parsedJobName ? await (await import('./job')).jobDefaults(parsedJobName) : {}
 
-  let stampedLeaseSec: number | undefined
-  try { stampedLeaseSec = readJobLeaseSec(JSON.parse(job.payload || '{}')) }
-  catch {}
+  const stampedLeaseSec = parsedEnvelopeObj ? readJobLeaseSec(parsedEnvelopeObj) : undefined
   const lease = startJobLease(job, uniqueClaim, stampedLeaseSec ?? declared.lease?.ttlSeconds ?? getReservationTtlSec())
   try {
-    const payload = JSON.parse(job.payload || '{}')
+    const payload = parsedEnvelopeObj ?? JSON.parse(job.payload || '{}')
     const timeoutSec = readJobTimeoutSec(payload) ?? declared.timeout
     const maxTries = payload.options?.tries || declared.tries || 1
     const run = () => runningLease.run(lease, () => executeJobPayload(payload, {
@@ -877,8 +928,7 @@ async function processJob(job: any): Promise<void> {
 
         // Track batch completion if this job belongs to a batch
         try {
-          const payload = JSON.parse(job.payload || '{}')
-          const batchId = batchMembershipId(completedEnvelope?.payload ?? payload.payload)
+          const batchId = batchMembershipId(completedEnvelope?.payload ?? parsedEnvelopeObj?.payload)
           if (batchId) {
             const { recordBatchJobCompletion } = await import('./batch')
             await recordBatchJobCompletion(batchId)
@@ -929,15 +979,8 @@ async function processJob(job: any): Promise<void> {
     })
 
     // Get max attempts from job payload options, default to 1 (no retries)
-    let maxAttempts = 1
-    let parsedPayload: Record<string, any> = {}
-    try {
-      parsedPayload = JSON.parse(job.payload || '{}') as Record<string, any>
-      maxAttempts = parsedPayload.options?.tries || declared.tries || 1
-    }
-    catch {
-      // Malformed payload — use default max attempts
-    }
+    const parsedPayload: Record<string, any> = parsedEnvelopeObj ?? {}
+    const maxAttempts = parsedPayload.options?.tries || declared.tries || 1
     const currentAttempts = (job.attempts || 0) + 1
     const nonRetryable = isNonRetryableError(jobError)
 
@@ -1370,7 +1413,7 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
     catch {}
     const releaseLock = async (): Promise<void> => {
       if (uniqueClaim)
-        await releaseUniqueLock(uniqueClaim.key).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
+        await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue] Could not release the unique lock ${uniqueClaim!.key}: ${String(error)}`))
     }
     if (uniqueClaim?.until === 'processing')
       await releaseLock()
@@ -1472,6 +1515,40 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
       log.info(`[Queue] Redis job ${bunJob.id} completed`)
     }
     catch (e) {
+      // Middleware-requested release (WithoutOverlapping / RateLimited / ThrottlesExceptions):
+      // reschedule with delay without counting as a failure, cancelling batches, or breaking chains.
+      if (e instanceof JobReleasedError) {
+        const delayMs = Math.max(0, Math.round(e.delaySeconds * 1000))
+        log.info(`[Queue] Redis job ${bunJob.id} released by middleware for ${e.delaySeconds}s`)
+        try {
+          if (typeof bunJob.moveToDelayed === 'function') {
+            await bunJob.moveToDelayed(Date.now() + delayMs)
+          }
+          else {
+            await queue.add(data.jobName, bunJob.data, {
+              delay: delayMs,
+              attempts: bunJob.opts?.attempts,
+              backoff: bunJob.opts?.backoff,
+            })
+          }
+        }
+        catch (releaseErr) {
+          log.warn(`[Queue] Failed to re-delay released Redis job ${bunJob.id}:`, releaseErr)
+          throw e
+        }
+        await recordJobObservability({
+          name: data.jobName,
+          queue: queueName,
+          connection: 'redis',
+          status: 'released',
+          durationMs: Date.now() - startTime,
+          attempts: Number(bunJob.attemptsMade ?? 0) + 1,
+          payload: data.payload,
+          startedAt: startTime,
+        })
+        return
+      }
+
       tracker.recordFailure(workerId)
       const errObj = e instanceof Error ? e : new Error(String(e))
       const failureDurationMs = Date.now() - startTime
@@ -1861,6 +1938,16 @@ async function processJobsFromMemory(queues: string[], concurrency: number, poll
  */
 async function processJobsFromSqs(queues: string[], concurrency: number, pollIntervalMs = 500): Promise<void> {
   const { getConfiguredSqsQueue } = await import('./drivers/sqs')
+  const sqsClients = new Map<string, Awaited<ReturnType<typeof getConfiguredSqsQueue>>>()
+  const getSqsClient = async (q: string) => {
+    let client = sqsClients.get(q)
+    if (!client) {
+      client = await getConfiguredSqsQueue(q)
+      sqsClients.set(q, client)
+    }
+    return client
+  }
+
   log.info(`Listening for SQS jobs on queues: ${queues.join(', ')}...`)
 
   while (workerRunning) {
@@ -1869,7 +1956,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
     for (const q of queues) {
       if (!workerRunning) break
       try {
-        const sqs = await getConfiguredSqsQueue(q)
+        const sqs = await getSqsClient(q)
         const messages = await sqs.receiveMessage({
           queue: q,
           maxNumberOfMessages: Math.min(Math.max(concurrency, 1), 10),
@@ -1887,14 +1974,40 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           }
           catch { /* handled in executeJobPayload */ }
 
+          const declared = parsedEnvelope?.jobName
+            ? await (await import('./job')).jobDefaults(parsedEnvelope.jobName)
+            : {}
+          const visibilityTtlSec = Math.max(
+            30,
+            Math.floor(readJobLeaseSec(parsedEnvelope) ?? declared.lease?.ttlSeconds ?? getReservationTtlSec()),
+          )
+          const extendVisibility = async (): Promise<void> => {
+            await sqs.changeMessageVisibility(msg.receiptHandle, visibilityTtlSec, q).catch((visErr) => {
+              log.warn(`[queue/sqs] Failed to extend visibility for message ${msg.messageId}:`, visErr)
+            })
+          }
+          const visibilityTimer = setInterval(() => {
+            void extendVisibility()
+          }, Math.max(10, Math.floor(visibilityTtlSec / 3)) * 1000)
+          if (typeof visibilityTimer === 'object' && visibilityTimer && 'unref' in visibilityTimer)
+            (visibilityTimer as { unref: () => void }).unref()
+
           try {
             const attempts = Number(msg.attributes?.ApproximateReceiveCount ?? 1)
-            const maxTries = parsedEnvelope?.options?.tries ?? 1
-            const completed = await executeJobPayload(msg.body, {
+            const maxTries = parsedEnvelope?.options?.tries ?? declared.tries ?? 1
+            const timeoutSec = readJobTimeoutSec(parsedEnvelope) ?? declared.timeout
+            const runSqsJob = () => runningLease.run({ heartbeat: extendVisibility }, () => executeJobPayload(msg.body, {
               attempt: attempts,
               maxTries,
               queue: q,
-            })
+            }))
+            const completed = timeoutSec === undefined
+              ? await runSqsJob()
+              : await raceWithTimeout(
+                  runSqsJob(),
+                  timeoutSec * 1000,
+                  `SQS job ${msg.messageId} exceeded ${timeoutSec}s timeout`,
+                )
             await sqs.deleteMessage(msg.receiptHandle, q)
             await recordJobObservability({
               name: completed.jobName || parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
@@ -1928,7 +2041,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             else {
               const errObj = e instanceof Error ? e : new Error(String(e))
               const attempts = Number(msg.attributes?.ApproximateReceiveCount ?? 1)
-              const maxTries = parsedEnvelope?.options?.tries ?? 1
+              const maxTries = parsedEnvelope?.options?.tries ?? declared.tries ?? 1
               await recordJobObservability({
                 name: parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
                 queue: q,
@@ -1941,14 +2054,19 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 startedAt: startTime,
               })
               if (isNonRetryableError(errObj) || attempts >= maxTries) {
-                await moveToFailedJobs(
+                const persisted = await moveToFailedJobs(
                   { queue: q, payload: msg.body },
                   errObj,
                   { attempts, maxAttempts: maxTries, durationMs },
-                ).catch(() => {})
-                await sqs.deleteMessage(msg.receiptHandle, q).catch(() => {})
-                if (parsedEnvelope?.chain) {
-                  await failJobChain(parsedEnvelope.chain, errObj)
+                ).catch(() => false)
+                if (persisted) {
+                  await sqs.deleteMessage(msg.receiptHandle, q).catch(() => {})
+                  if (parsedEnvelope?.chain) {
+                    await failJobChain(parsedEnvelope.chain, errObj)
+                  }
+                }
+                else {
+                  log.error(`[queue/sqs] Refusing to delete exhausted message ${msg.messageId} because failed_jobs persistence failed`)
                 }
               }
               else {
@@ -1961,6 +2079,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
             }
           }
           finally {
+            clearInterval(visibilityTimer)
             activeJobCount--
           }
         })())))

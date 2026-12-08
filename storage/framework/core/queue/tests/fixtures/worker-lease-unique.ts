@@ -29,8 +29,10 @@ try {
   // An operator clears the French one by hand, so only the German job runs here.
   await db.deleteFrom('jobs').where('payload', 'like', '%"fr"%').execute()
   assert.equal(await unlockUniqueJob('LongJob'), 2)
-  // Re-take the German lock the operator cleared: the queued job still carries it.
-  assert.equal(await acquireUniqueLock(uniqueLockClaim('LongJob', { area: 'de' }, true)), true)
+  // Re-take the German lock the operator cleared using the queued job's claim (with its owner token).
+  const [germanJob] = await db.selectFrom('jobs').selectAll().execute() as Array<{ payload: string }>
+  const germanClaim = JSON.parse(germanJob!.payload)._uniqueLock
+  assert.equal(await acquireUniqueLock(germanClaim), true)
 
   // The job sleeps ~3.5 reservation TTLs; the sweep runs every second.
   const worker = startProcessor('default')

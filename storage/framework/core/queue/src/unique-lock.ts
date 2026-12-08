@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 /**
  * Unique jobs (stacksjs/stacks#3571): a lock taken at dispatch that keeps a
@@ -38,6 +38,8 @@ export interface UniqueLockClaim {
   key: string
   until: 'processing' | 'processed'
   ttl: number
+  /** Fencing token identifying the specific lock acquisition that owns this claim. */
+  owner?: string
 }
 
 const TABLE = 'queue_unique_locks'
@@ -60,7 +62,7 @@ export function uniqueLockClaim(jobName: string, payload: unknown, options: bool
   const ttl = settings.for ?? 3600
   if (!Number.isFinite(ttl) || ttl <= 0)
     throw new RangeError(`[queue] A unique job's lock lifetime must be a positive number of seconds, got ${String(ttl)}`)
-  return { key: `${jobName}:${identity}`, until: settings.until ?? 'processed', ttl: Math.ceil(ttl) }
+  return { key: `${jobName}:${identity}`, until: settings.until ?? 'processed', ttl: Math.ceil(ttl), owner: randomUUID() }
 }
 
 let ready: Promise<void> | undefined
@@ -68,7 +70,14 @@ let ready: Promise<void> | undefined
 async function database(): Promise<any> {
   const { db } = await import('@stacksjs/database/runtime')
   ready ??= (async () => {
-    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL)`).execute()
+    await db.unsafe(`CREATE TABLE IF NOT EXISTS ${TABLE} (lock_key VARCHAR(255) PRIMARY KEY, expires_at BIGINT NOT NULL, owner VARCHAR(64))`).execute()
+    // Backfill owner column on existing databases created before fencing tokens existed.
+    try {
+      await db.unsafe(`ALTER TABLE ${TABLE} ADD COLUMN owner VARCHAR(64)`).execute()
+    }
+    catch {
+      // Column already exists.
+    }
   })().catch((error) => {
     ready = undefined
     throw error
@@ -86,9 +95,11 @@ const nowSeconds = (): number => Math.floor(Date.now() / 1000)
  */
 export async function acquireUniqueLock(claim: UniqueLockClaim): Promise<boolean> {
   const db = await database()
+  const owner = claim.owner ?? randomUUID()
+  claim.owner = owner
   await db.deleteFrom(TABLE).where('lock_key', '=', claim.key).where('expires_at', '<=', nowSeconds()).execute()
   try {
-    await db.insertInto(TABLE).values({ lock_key: claim.key, expires_at: nowSeconds() + claim.ttl }).execute()
+    await db.insertInto(TABLE).values({ lock_key: claim.key, expires_at: nowSeconds() + claim.ttl, owner }).execute()
     return true
   }
   catch (error) {
@@ -99,16 +110,22 @@ export async function acquireUniqueLock(claim: UniqueLockClaim): Promise<boolean
   }
 }
 
-/** Release a lock (idempotent). */
-export async function releaseUniqueLock(key: string): Promise<void> {
+/** Release a lock (idempotent, fenced on owner token when supplied). */
+export async function releaseUniqueLock(key: string, owner?: string): Promise<void> {
   const db = await database()
-  await db.deleteFrom(TABLE).where('lock_key', '=', key).execute()
+  let query = db.deleteFrom(TABLE).where('lock_key', '=', key)
+  if (owner)
+    query = query.where('owner', '=', owner)
+  await query.execute()
 }
 
-/** Push a held lock's expiry out by its TTL; a running job's heartbeat calls this. */
+/** Push a held lock's expiry out by its TTL; fenced on owner token when supplied. */
 export async function renewUniqueLock(claim: UniqueLockClaim): Promise<void> {
   const db = await database()
-  await db.updateTable(TABLE).set({ expires_at: nowSeconds() + claim.ttl }).where('lock_key', '=', claim.key).execute()
+  let query = db.updateTable(TABLE).set({ expires_at: nowSeconds() + claim.ttl }).where('lock_key', '=', claim.key)
+  if (claim.owner)
+    query = query.where('owner', '=', claim.owner)
+  await query.execute()
 }
 
 /**
