@@ -26,10 +26,11 @@ export default new Action({
       'rating',
       'title',
       'content',
+      // Approving is what a moderator does here. Whether the purchase was
+      // verified is not theirs to say: the storefront reads that from the
+      // customer's order when the review is submitted.
       'is_approved',
       'isApproved',
-      'is_verified_purchase',
-      'isVerifiedPurchase',
       'is_featured',
       'isFeatured',
       'purchase_date',

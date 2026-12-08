@@ -407,16 +407,47 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
         'Product/ManufacturerStoreAction.ts', 'Product/ManufacturerUpdateAction.ts',
       ]
 
+      // What the server works out for itself, so no request names it.
+      const serverOwned = ['tracking_token', 'usage_count', 'current_balance', 'is_verified_purchase', 'is_approved']
+      // The three places one of them is the action's job. Leaving them out
+      // made the dashboard's gift card form drop the balance it was given and
+      // its Approve button do nothing (dashboard-commerce-integrity-r2). Each
+      // is a dashboard route behind `guard`, never a model's public API, and
+      // the balance is checked before it is stored.
+      const assignedOnPurpose: Record<string, string[]> = {
+        'GiftCardStoreAction.ts': ['current_balance'],
+        'GiftCardUpdateAction.ts': ['current_balance'],
+        'ReviewUpdateAction.ts': ['is_approved'],
+      }
+
       for (const rel of commerceFiles) {
         const src = readRepoFile(`storage/framework/defaults/app/Actions/Commerce/${rel}`)
         expect(src, `${rel} must not pass request.all() to toSnakeCaseKeys`).not.toContain('toSnakeCaseKeys(request.all())')
         expect(src, `${rel} must use request.only([...])`).toContain('toSnakeCaseKeys(request.only([')
-        expect(src).not.toContain("'tracking_token'")
-        expect(src).not.toContain("'usage_count'")
-        expect(src).not.toContain("'current_balance'")
-        expect(src).not.toContain("'is_verified_purchase'")
-        expect(src).not.toContain("'is_approved'")
+        for (const field of serverOwned) {
+          if (assignedOnPurpose[rel]?.includes(field))
+            expect(src, `${rel} is where ${field} is set`).toContain(`'${field}'`)
+          else
+            expect(src, `${rel} must not accept ${field}`).not.toContain(`'${field}'`)
+        }
       }
+
+      // A stated balance is a whole number of minor units, never negative and
+      // never more than the card was issued for, on a new card and on a
+      // partial edit alike.
+      for (const rel of ['GiftCardStoreAction.ts', 'GiftCardUpdateAction.ts']) {
+        const src = readRepoFile(`storage/framework/defaults/app/Actions/Commerce/${rel}`)
+        expect(src).toContain("commerceMinorAmountAliasError(request, ['current_balance', 'currentBalance'], 'Current balance', { min: 0 })")
+        expect(src).toContain("errors: { current_balance: ['Current balance cannot exceed initial balance.'] }")
+      }
+      expect(readRepoFile('storage/framework/defaults/app/Actions/Commerce/GiftCardStoreAction.ts')).toContain('currentBalance > initialBalance')
+      expect(readRepoFile('storage/framework/defaults/app/Actions/Commerce/GiftCardUpdateAction.ts')).toContain('mergedCurrent > mergedInitial')
+
+      // And none of the three is reachable without the dashboard's guard.
+      const dashboardApiRoutes = readRepoFile('storage/framework/defaults/routes/dashboard-api.ts')
+      expect(dashboardApiRoutes).toContain("guard(route.post('/commerce/gift-cards', 'Actions/Commerce/GiftCardStoreAction'))")
+      expect(dashboardApiRoutes).toContain("guard(route.patch('/commerce/gift-cards/{id}', 'Actions/Commerce/GiftCardUpdateAction'))")
+      expect(dashboardApiRoutes).toContain("guard(route.patch('/commerce/reviews/{id}', 'Actions/Commerce/ReviewUpdateAction'))")
     })
 
     it('hardens financial model useApi routes to read-only and hides/guards token attributes', async () => {
