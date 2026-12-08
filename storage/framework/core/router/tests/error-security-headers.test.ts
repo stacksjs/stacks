@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import process from 'node:process'
+import { config } from '@stacksjs/config'
 import { createErrorResponse, createMiddlewareErrorResponse, createNotFoundResponse, createValidationErrorResponse } from '../src/error-handler'
 import { __resetSecurityHeadersCache } from '../src/security-headers'
 
@@ -66,6 +67,26 @@ test('explicit per-error security headers and Retry-After survive normalization'
   expect(response.headers.get('content-type')).toBe('application/json')
   expect(response.headers.get('x-content-type-options')).toBe('nosniff')
   expect((await response.json()).message).toBe('limited')
+})
+
+test('under a compliance profile JSON errors carry the strict API CSP and HTML errors none (stacksjs/stacks#3616)', async () => {
+  const savedProfile = config.compliance.profile
+  try {
+    config.compliance.profile = 'hipaa'
+    delete process.env.STACKS_CSP
+    __resetSecurityHeadersCache()
+    const responses = await errorResponses()
+    for (const [index, response] of responses.entries()) {
+      expect([index, response.headers.get('content-security-policy')]).toEqual([index, index < 5 ? "default-src 'none'; frame-ancestors 'none'" : null])
+      await response.text()
+    }
+    // A policy the error names itself still wins.
+    const named = await createMiddlewareErrorResponse(Object.assign(new Error('limited'), { status: 429, headers: { 'Content-Security-Policy': "default-src 'self'" } }), new Request('http://localhost/'))
+    expect(named.headers.get('content-security-policy')).toBe("default-src 'self'")
+  }
+  finally {
+    config.compliance.profile = savedProfile
+  }
 })
 
 test('the security opt-out applies to error factories too', async () => {

@@ -242,9 +242,11 @@ function buildErrorJson(opts: ErrorBodyOptions): string {
  */
 function getErrorHeaders(contentType: string, extra?: Record<string, string>): Headers {
   const headers = extra ? new Headers(extra) : createSecurityHeaders()
-  if (extra)
-    applySecurityHeaders(headers)
+  // The type goes on first, so a JSON error takes the API policy a
+  // compliance profile sets (stacksjs/stacks#3616). Headers the error named
+  // itself, or the template already carries, are kept.
   headers.set('Content-Type', contentType)
+  applySecurityHeaders(headers)
   return headers
 }
 

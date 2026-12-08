@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import process from 'node:process'
-import { __resetSecurityHeadersCache, applySecurityHeaders, applySecurityHeadersToRecord, createJsonSecurityHeaders, createSecurityHeaders, secureSerializedJsonResponse } from '../src/security-headers'
+import { config } from '@stacksjs/config'
+import { __resetSecurityHeadersCache, applySecurityHeaders, applySecurityHeadersToRecord, createJsonSecurityHeaders, createSecurityHeaders, jsonResponseCsp, secureSerializedJsonResponse } from '../src/security-headers'
 
 // stacksjs/stacks#601 — HSTS + companion security headers on every response.
 
@@ -105,6 +106,91 @@ describe('applySecurityHeaders', () => {
     expect(h.get('X-Frame-Options')).toBeNull()
     expect(h.get('Referrer-Policy')).toBeNull()
     expect(h.get('Strict-Transport-Security')).toBeNull()
+  })
+
+  test('STACKS_SECURITY_HEADERS_DISABLE is ignored under a compliance profile where the app is deployed (stacksjs/stacks#3616)', () => {
+    const saved = { profile: config.compliance.profile, appUrl: process.env.APP_URL }
+    try {
+      config.compliance.profile = 'hipaa'
+      // The name decides, not the URL of the machine running the test.
+      delete process.env.APP_URL
+      process.env.APP_ENV = 'production'
+      process.env.STACKS_SECURITY_HEADERS_DISABLE = 'true'
+      __resetSecurityHeadersCache()
+      const h = new Headers()
+      applySecurityHeaders(h)
+      expect(h.get('X-Content-Type-Options')).toBe('nosniff')
+      expect(h.get('Strict-Transport-Security')).toBe('max-age=31536000; includeSubDomains')
+      const record: Record<string, string> = {}
+      applySecurityHeadersToRecord(record)
+      expect(record['X-Frame-Options']).toBe('SAMEORIGIN')
+
+      // On a developer's machine it still turns them off.
+      process.env.APP_ENV = 'local'
+      __resetSecurityHeadersCache()
+      const local = new Headers()
+      applySecurityHeaders(local)
+      expect(local.get('X-Content-Type-Options')).toBeNull()
+
+      // A public APP_URL makes it a deployment, as the template's APP_ENV=development does not.
+      process.env.APP_ENV = 'development'
+      process.env.APP_URL = 'https://app.example.com'
+      __resetSecurityHeadersCache()
+      const fromTemplate = new Headers()
+      applySecurityHeaders(fromTemplate)
+      expect(fromTemplate.get('X-Content-Type-Options')).toBe('nosniff')
+    }
+    finally {
+      config.compliance.profile = saved.profile
+      if (saved.appUrl === undefined) delete process.env.APP_URL
+      else process.env.APP_URL = saved.appUrl
+    }
+  })
+
+  test('JSON responses carry a strict CSP under a compliance profile, unless the app set its own (stacksjs/stacks#3616)', () => {
+    const saved = config.compliance.profile
+    const strict = "default-src 'none'; frame-ancestors 'none'"
+    try {
+      config.compliance.profile = 'soc2'
+      __resetSecurityHeadersCache()
+      expect(jsonResponseCsp()).toEqual({ header: 'Content-Security-Policy', value: strict })
+      expect(createJsonSecurityHeaders().get('Content-Security-Policy')).toBe(strict)
+      expect(secureSerializedJsonResponse('{}', 2).headers.get('Content-Security-Policy')).toBe(strict)
+      expect(secureSerializedJsonResponse('{}').headers.get('Content-Security-Policy')).toBe(strict)
+      const json = new Headers({ 'Content-Type': 'application/json; charset=utf-8' })
+      applySecurityHeaders(json)
+      expect(json.get('Content-Security-Policy')).toBe(strict)
+      const problem: Record<string, string> = { 'Content-Type': 'application/problem+json' }
+      applySecurityHeadersToRecord(problem)
+      expect(problem['Content-Security-Policy']).toBe(strict)
+
+      // A page the router renders gets none: the strict policy would block its styles.
+      expect(createSecurityHeaders().get('Content-Security-Policy')).toBeNull()
+      const html = new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+      applySecurityHeaders(html)
+      expect(html.get('Content-Security-Policy')).toBeNull()
+
+      // The app's own policy wins on every response, a report-only one included.
+      process.env.STACKS_CSP = "default-src 'self'"
+      __resetSecurityHeadersCache()
+      expect(createJsonSecurityHeaders().get('Content-Security-Policy')).toBe("default-src 'self'")
+      delete process.env.STACKS_CSP
+      process.env.STACKS_CSP_REPORT_ONLY = "default-src 'self'"
+      __resetSecurityHeadersCache()
+      expect(createJsonSecurityHeaders().get('Content-Security-Policy')).toBeNull()
+      expect(createJsonSecurityHeaders().get('Content-Security-Policy-Report-Only')).toBe("default-src 'self'")
+      expect(jsonResponseCsp()).toEqual({ header: 'Content-Security-Policy-Report-Only', value: "default-src 'self'" })
+
+      // Without a profile, none, as before.
+      delete process.env.STACKS_CSP_REPORT_ONLY
+      config.compliance.profile = false
+      __resetSecurityHeadersCache()
+      expect(createJsonSecurityHeaders().get('Content-Security-Policy')).toBeNull()
+      expect(jsonResponseCsp()).toBeNull()
+    }
+    finally {
+      config.compliance.profile = saved
+    }
   })
 
   test('adds production defaults to a fresh response-init record', () => {

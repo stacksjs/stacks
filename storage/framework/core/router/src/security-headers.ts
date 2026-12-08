@@ -13,23 +13,32 @@
  * Apps that need to opt out entirely can set
  * `STACKS_SECURITY_HEADERS_DISABLE=true` in the environment; that's the
  * safety hatch for embedding Stacks behind a reverse proxy that already
- * injects its own security headers.
+ * injects its own security headers. Under a compliance profile it is ignored
+ * wherever the app is deployed (stacksjs/stacks#3616): the headers are part
+ * of what the profile promises.
  *
  * Content-Security-Policy is intentionally NOT set by default — a blanket
  * policy breaks inline STX `<script>`/signal bootstrapping, Stripe iframes,
  * and OAuth popups, so it can't be a safe framework default. Apps that want
  * one set `STACKS_CSP=<policy>` (or `STACKS_CSP_REPORT_ONLY=<policy>` to
- * observe violations first) and the value is emitted verbatim.
+ * observe violations first) and the value is emitted verbatim. Under a
+ * compliance profile, a JSON response with neither variable set carries
+ * `default-src 'none'; frame-ancestors 'none'`: a browser never runs JSON, so
+ * the strictest policy breaks nothing, and a response opened as a page can
+ * load nothing and cannot be framed.
  */
 
 import type { EnhancedRequest, MiddlewareHandler as BunMiddlewareHandler, NextFunction } from '@stacksjs/bun-router'
 import type { CspBuilderOptions } from './csp'
 import process from 'node:process'
+import { complianceDefault, securityHeadersDisabled } from '@stacksjs/config/compliance'
+import { log } from '@stacksjs/logging/runtime'
 import { buildCspHeader, cspOptionsUseNonce, getCspNonce, runWithCspNonce, stampHtmlCspNonces } from './csp'
 
 let _isProductionCache: boolean | undefined
 let _isDisabledCache: boolean | undefined
 let _cspCache: { header: string, value: string } | null | undefined
+let _apiCspCache: string | null | undefined
 let _headerTemplateCache: Headers | undefined
 let _jsonHeaderTemplateCache: Headers | undefined
 // Fixed-size warm cache: repeated JSON shapes avoid a native Headers.set(),
@@ -64,7 +73,9 @@ function isProduction(): boolean {
 function isDisabled(): boolean {
   if (_isDisabledCache !== undefined)
     return _isDisabledCache
-  _isDisabledCache = process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true'
+  _isDisabledCache = securityHeadersDisabled()
+  if (!_isDisabledCache && process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true')
+    log.warn('[security] STACKS_SECURITY_HEADERS_DISABLE is ignored: the compliance profile keeps the security headers on wherever the app is deployed (stacksjs/stacks#3616).')
   return _isDisabledCache
 }
 
@@ -82,6 +93,32 @@ function resolveCsp(): { header: string, value: string } | null {
   else
     _cspCache = null
   return _cspCache
+}
+
+/** `application/json`, or a `+json` type such as `application/problem+json`. */
+const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.+-]+\+)?json\b/i
+
+/**
+ * The policy a compliance profile gives JSON responses when the app set no
+ * `STACKS_CSP` or `STACKS_CSP_REPORT_ONLY` of its own, or null
+ * (stacksjs/stacks#3616). Pages never get it: their policy is the views
+ * server's, from `config.server.security.csp`.
+ */
+function resolveApiCsp(): string | null {
+  if (_apiCspCache !== undefined)
+    return _apiCspCache
+  _apiCspCache = resolveCsp() ? null : complianceDefault('apiCsp', undefined, false) || null
+  return _apiCspCache
+}
+
+/**
+ * The policy header a JSON response carries, or null (stacksjs/stacks#3616):
+ * `STACKS_CSP`, then `STACKS_CSP_REPORT_ONLY`, then a compliance profile's
+ * strict policy. `buddy compliance:check` reports it.
+ */
+export function jsonResponseCsp(): { header: string, value: string } | null {
+  const apiCsp = resolveApiCsp()
+  return resolveCsp() ?? (apiCsp ? { header: 'Content-Security-Policy', value: apiCsp } : null)
 }
 
 /**
@@ -122,6 +159,10 @@ export function applySecurityHeaders(headers: Headers, knownMissing = false): vo
   const csp = resolveCsp()
   if (csp && (knownMissing || headers.get(csp.header) === null))
     headers.set(csp.header, csp.value)
+
+  const apiCsp = resolveApiCsp()
+  if (apiCsp && (knownMissing || headers.get('Content-Security-Policy') === null) && JSON_MEDIA_TYPE.test(headers.get('Content-Type') ?? ''))
+    headers.set('Content-Security-Policy', apiCsp)
 }
 
 /** Add the defaults to a fresh response-init record before Response creation. */
@@ -139,6 +180,11 @@ export function applySecurityHeadersToRecord(headers: Record<string, string>): v
   const csp = resolveCsp()
   if (csp)
     headers[csp.header] = csp.value
+
+  const apiCsp = resolveApiCsp()
+  if (apiCsp && !headers['Content-Security-Policy'] && !headers['content-security-policy']
+    && JSON_MEDIA_TYPE.test(headers['Content-Type'] ?? headers['content-type'] ?? ''))
+    headers['Content-Security-Policy'] = apiCsp
 }
 
 function securityHeadersTemplate(): Headers {
@@ -158,6 +204,8 @@ function jsonSecurityHeadersTemplate(): Headers {
   if (!_jsonHeaderTemplateCache) {
     _jsonHeaderTemplateCache = new Headers(securityHeadersTemplate())
     _jsonHeaderTemplateCache.set('Content-Type', 'application/json;charset=utf-8')
+    // A JSON response takes the API policy a compliance profile sets.
+    applySecurityHeaders(_jsonHeaderTemplateCache)
   }
   return _jsonHeaderTemplateCache
 }
@@ -245,6 +293,7 @@ export function __resetSecurityHeadersCache(): void {
   _isProductionCache = undefined
   _isDisabledCache = undefined
   _cspCache = undefined
+  _apiCspCache = undefined
   _headerTemplateCache = undefined
   _jsonHeaderTemplateCache = undefined
   _jsonMetadataHeaderTemplates = undefined
