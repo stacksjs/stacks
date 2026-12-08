@@ -246,5 +246,8 @@ The capability registry in `core/config/src/capabilities.ts` marks local
 and memory supported; S3, Azure and Bun adapter parity are partial. S3/Azure
 tests prove signing/request construction, not a live provider round-trip.
 `ensureBucket/ensureConfiguredBuckets` provisions S3-compatible buckets;
-Azure containers must exist already. An adapter's optional streaming, signed
+Azure containers must exist already. On AWS a bucket `ensureBucket` creates
+gets a policy that denies requests made without TLS, and the call throws if
+that policy cannot be written; a bucket that was already there keeps the
+policy it has. An adapter's optional streaming, signed
 URL and presigned write methods must be checked before a generic call.

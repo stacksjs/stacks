@@ -12,17 +12,33 @@ afterAll(() => mock.module('@stacksjs/ts-cloud', () => realTsCloud))
  * assert the decisions the function itself makes: when it creates, when it
  * reports an existing bucket, and which failures are benign.
  */
-function stubTsCloud(client: Record<string, any>) {
+function stubTsCloud(client: Record<string, any>, provider: 'aws' | 'hetzner' = 'hetzner') {
   mock.module('@stacksjs/ts-cloud', () => ({
     createObjectStorageClient: () => client,
-    resolveObjectStorage: () => ({
-      provider: 'hetzner',
-      region: 'fsn1',
-      endpoint: 'fsn1.your-objectstorage.com',
-      forcePathStyle: true,
-      publicBaseUrl: (b: string) => `https://${b}.fsn1.your-objectstorage.com`,
-    }),
+    // The real one: what it writes into a bucket's policy is what is tested.
+    ensureBucketRequiresTls: realTsCloud.ensureBucketRequiresTls,
+    resolveObjectStorage: () => provider === 'aws'
+      ? {
+          provider: 'aws',
+          region: 'us-east-1',
+          endpoint: undefined,
+          forcePathStyle: false,
+          publicBaseUrl: (b: string) => `https://${b}.s3.us-east-1.amazonaws.com`,
+        }
+      : {
+          provider: 'hetzner',
+          region: 'fsn1',
+          endpoint: 'fsn1.your-objectstorage.com',
+          forcePathStyle: true,
+          publicBaseUrl: (b: string) => `https://${b}.fsn1.your-objectstorage.com`,
+        },
   }))
+}
+
+/** A client whose policy calls fail the test: for buckets whose policy is not ensureBucket's to touch. */
+const noPolicyCalls = {
+  getBucketPolicy: async () => { throw new Error('the policy should not be read') },
+  putBucketPolicy: async () => { throw new Error('the policy should not be written') },
 }
 
 describe('ensureBucket', () => {
@@ -81,5 +97,83 @@ describe('ensureBucket', () => {
     })
 
     expect(ensureBucket('')).rejects.toThrow(/requires a bucket name/)
+  })
+})
+
+/**
+ * S3 answers plain HTTP unless the bucket's policy refuses it, and a
+ * compliance scan of an AWS account tests every bucket for that policy
+ * (stacksjs/stacks#3624).
+ */
+describe('ensureBucket on AWS', () => {
+  const denyPlainHttp = {
+    Sid: 'DenyInsecureTransport',
+    Effect: 'Deny',
+    Principal: '*',
+    Action: 's3:*',
+    Resource: ['arn:aws:s3:::example-archive', 'arn:aws:s3:::example-archive/*'],
+    Condition: { Bool: { 'aws:SecureTransport': 'false' } },
+  }
+
+  it('makes a bucket it creates refuse requests made without TLS', async () => {
+    const calls: string[] = []
+    let policy: unknown
+    stubTsCloud({
+      bucketExists: async () => false,
+      createBucket: async () => { calls.push('createBucket') },
+      getBucketPolicy: async () => null,
+      putBucketPolicy: async (bucket: string, document: unknown) => {
+        calls.push(`putBucketPolicy ${bucket}`)
+        policy = document
+      },
+    }, 'aws')
+
+    const result = await ensureBucket('example-archive')
+
+    expect(result.status).toBe('created')
+    expect(result.provider).toBe('aws')
+    expect(calls).toEqual(['createBucket', 'putBucketPolicy example-archive'])
+    expect(policy).toEqual({ Version: '2012-10-17', Statement: [denyPlainHttp] })
+  })
+
+  it('leaves the policy of a bucket that was already there to its owner', async () => {
+    stubTsCloud({ bucketExists: async () => true, createBucket: async () => {}, ...noPolicyCalls }, 'aws')
+
+    expect((await ensureBucket('example-archive')).status).toBe('exists')
+  })
+
+  // The instance that won the race created the bucket, and writes its policy.
+  it('leaves the policy to the instance that created the bucket, when two boot at once', async () => {
+    stubTsCloud({
+      bucketExists: async () => false,
+      createBucket: async () => { throw new Error('BucketAlreadyOwnedByYou: already exists') },
+      ...noPolicyCalls,
+    }, 'aws')
+
+    expect((await ensureBucket('example-archive')).status).toBe('exists')
+  })
+
+  it('says the bucket is still open when its policy cannot be written', async () => {
+    stubTsCloud({
+      bucketExists: async () => false,
+      createBucket: async () => {},
+      getBucketPolicy: async () => null,
+      putBucketPolicy: async () => { throw new Error('AccessDenied') },
+    }, 'aws')
+
+    const error = await ensureBucket('example-archive').catch(e => e)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toContain('Could not make the bucket example-archive refuse requests made without TLS: AccessDenied')
+    expect(error.message).toContain('s3:PutBucketPolicy')
+    expect(error.message).toContain('created and is still open to plain HTTP')
+  })
+})
+
+describe('ensureBucket on another provider', () => {
+  it('leaves a bucket it creates as the provider made it', async () => {
+    stubTsCloud({ bucketExists: async () => false, createBucket: async () => {}, ...noPolicyCalls })
+
+    expect((await ensureBucket('example-archive')).status).toBe('created')
   })
 })

@@ -43,12 +43,16 @@ export interface ProvisionResult {
  *
  * Idempotent: an existing bucket is reported rather than treated as an error,
  * so this is safe to call on every deploy and on every boot.
+ *
+ * On AWS a bucket it creates gets a policy that denies requests made without
+ * TLS, and the call fails if that policy cannot be written. A bucket that was
+ * already there is left as it is: its policy is its owner's.
  */
 export async function ensureBucket(bucket: string, options: ProvisionOptions = {}): Promise<ProvisionResult> {
   if (!bucket)
     throw new Error('ensureBucket requires a bucket name.')
 
-  const { createObjectStorageClient, resolveObjectStorage } = await import('@stacksjs/ts-cloud')
+  const { createObjectStorageClient, ensureBucketRequiresTls, resolveObjectStorage } = await import('@stacksjs/ts-cloud')
 
   const resolved = resolveObjectStorage(options)
   const client = createObjectStorageClient(options)
@@ -70,7 +74,6 @@ export async function ensureBucket(bucket: string, options: ProvisionOptions = {
   // BucketAlreadyOwnedByYou they return, so both are treated as "it is there".
   try {
     await client.createBucket(bucket, { acl: options.acl ?? 'private' })
-    return { ...base, status: 'created' }
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -80,6 +83,23 @@ export async function ensureBucket(bucket: string, options: ProvisionOptions = {
 
     throw new Error(`Could not create bucket "${bucket}" on ${resolved.provider}: ${message}`)
   }
+
+  // S3 answers plain HTTP unless the bucket's policy refuses it, and a
+  // compliance scan of an AWS account tests every bucket for that policy
+  // (stacksjs/stacks#3624). A bucket on another provider is left as its
+  // provider made it.
+  if (resolved.provider === 'aws') {
+    try {
+      await ensureBucketRequiresTls(client, bucket)
+    }
+    catch (error) {
+      // The bucket is there now, and the next call will report it as existing
+      // without looking at its policy, so this is the one place to say it.
+      throw new Error(`${error instanceof Error ? error.message : String(error)} The bucket was created and is still open to plain HTTP: add the statement to its policy, or delete the bucket and call ensureBucket again.`)
+    }
+  }
+
+  return { ...base, status: 'created' }
 }
 
 /**
