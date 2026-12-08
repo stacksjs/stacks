@@ -114,9 +114,15 @@ export function commerceOrderStatusError(request: RequestInstance): Response | u
   return undefined
 }
 
-export function commerceCouponBoundsError(request: RequestInstance): Response | undefined {
-  const rawType = (request.get('discount_type') ?? request.get('discountType')) as unknown
-  const rawValue = (request.get('discount_value') ?? request.get('discountValue')) as unknown
+export function commerceCouponBoundsError(
+  request: RequestInstance,
+  existing?: Record<string, unknown> | null,
+): Response | undefined {
+  const rawType = (request.get('discount_type') ?? request.get('discountType') ?? existing?.discount_type) as unknown
+  const incomingValue = (request.get('discount_value') ?? request.get('discountValue')) as unknown
+  const rawValue = incomingValue !== undefined && incomingValue !== null && incomingValue !== ''
+    ? incomingValue
+    : existing?.discount_value
   const discountType = typeof rawType === 'string' ? rawType.trim().toLowerCase() : ''
 
   if (rawValue !== undefined && rawValue !== null && rawValue !== '') {
@@ -137,8 +143,8 @@ export function commerceCouponBoundsError(request: RequestInstance): Response | 
   if (maxErr)
     return maxErr
 
-  const rawStart = (request.get('start_date') ?? request.get('startDate')) as unknown
-  const rawEnd = (request.get('end_date') ?? request.get('endDate')) as unknown
+  const rawStart = (request.get('start_date') ?? request.get('startDate') ?? existing?.start_date) as unknown
+  const rawEnd = (request.get('end_date') ?? request.get('endDate') ?? existing?.end_date) as unknown
   if (rawStart && rawEnd) {
     const startMs = new Date(String(rawStart)).getTime()
     const endMs = new Date(String(rawEnd)).getTime()

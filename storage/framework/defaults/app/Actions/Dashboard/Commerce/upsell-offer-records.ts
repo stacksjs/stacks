@@ -229,7 +229,17 @@ function dateColumn(value: unknown, field: string, endOfDay: boolean, errors: Re
   const text = value == null ? '' : String(value).trim()
   if (!text)
     return null
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text))) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  const parsed = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null
+  const validDay = Boolean(
+    match
+    && parsed
+    && !Number.isNaN(parsed.getTime())
+    && parsed.getUTCFullYear() === Number(match[1])
+    && parsed.getUTCMonth() === Number(match[2]) - 1
+    && parsed.getUTCDate() === Number(match[3]),
+  )
+  if (!validDay) {
     errors[field] = 'must be a date'
     return null
   }

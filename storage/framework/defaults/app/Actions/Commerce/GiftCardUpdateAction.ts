@@ -58,10 +58,21 @@ export default new Action({
       'templateId',
     ]))
 
+    const existing = await giftCards.fetchById(id)
+    if (!existing)
+      return commerceNotFound('Gift card', id)
+
+    const mergedInitial = data.initial_balance !== undefined && data.initial_balance !== null && data.initial_balance !== ''
+      ? Number(data.initial_balance)
+      : Number((existing as unknown as Record<string, unknown>).initial_balance)
+    const mergedCurrent = data.current_balance !== undefined && data.current_balance !== null && data.current_balance !== ''
+      ? Number(data.current_balance)
+      : Number((existing as unknown as Record<string, unknown>).current_balance)
+
     if (
-      typeof data.initial_balance === 'number'
-      && typeof data.current_balance === 'number'
-      && data.current_balance > data.initial_balance
+      Number.isFinite(mergedInitial)
+      && Number.isFinite(mergedCurrent)
+      && mergedCurrent > mergedInitial
     ) {
       return response.json({
         message: 'Current balance cannot exceed initial balance.',

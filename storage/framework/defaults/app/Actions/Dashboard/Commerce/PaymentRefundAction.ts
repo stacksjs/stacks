@@ -12,12 +12,19 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
-    const id = Number(request.getParam('id'))
-    const amount = request.integer('amount')
+    const rawId = String(request.getParam('id') ?? '').trim()
+    const id = /^[1-9]\d*$/.test(rawId) ? Number(rawId) : Number.NaN
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.notFound('Payment not found')
+
+    const rawAmount = request.get('amount') as unknown
+    const amount = typeof rawAmount === 'number'
+      ? (Number.isSafeInteger(rawAmount) ? rawAmount : Number.NaN)
+      : typeof rawAmount === 'string' && /^[1-9]\d*$/.test(rawAmount.trim())
+        ? Number(rawAmount.trim())
+        : Number.NaN
     if (!Number.isSafeInteger(amount) || amount <= 0)
-      return response.badRequest('Refund amount must be a positive integer in minor units')
+      return response.json({ message: 'Refund amount must be a positive integer in minor units' }, 422)
 
     try {
       const payment = await payments.recordRefund(id, amount)

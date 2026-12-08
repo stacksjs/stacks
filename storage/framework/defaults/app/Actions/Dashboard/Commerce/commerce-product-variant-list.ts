@@ -89,12 +89,13 @@ const FROM = ' FROM product_variants v LEFT JOIN products p ON p.id = v.product_
  */
 function optionCount(dialect: QueryBuilderDialect): string {
   const column = `COALESCE(TRIM(v.options), '')`
-  const json = dialect === 'postgres'
-    ? `json_array_length(CAST(v.options AS JSON))`
-    : dialect === 'sqlite' ? 'json_array_length(v.options)' : 'JSON_LENGTH(v.options)'
   const newline = dialect === 'sqlite' ? 'char(10)' : dialect === 'postgres' ? 'chr(10)' : 'CHAR(10)'
   const stripped = `REPLACE(REPLACE(REPLACE(REPLACE(${column}, ',', ''), '|', ''), ';', ''), ${newline}, '')`
-  return `CASE WHEN ${column} = '' THEN 0 WHEN ${column} LIKE '[%' THEN ${json} ELSE LENGTH(${column}) - LENGTH(${stripped}) + 1 END`
+  if (dialect === 'sqlite')
+    return `CASE WHEN ${column} = '' OR ${column} = '[]' THEN 0 WHEN json_valid(v.options) AND json_type(v.options) = 'array' THEN json_array_length(v.options) ELSE LENGTH(${column}) - LENGTH(${stripped}) + 1 END`
+  if (dialect === 'postgres')
+    return `CASE WHEN ${column} = '' OR ${column} = '[]' THEN 0 ELSE LENGTH(${column}) - LENGTH(${stripped}) + 1 END`
+  return `CASE WHEN ${column} = '' OR ${column} = '[]' THEN 0 WHEN JSON_VALID(v.options) AND JSON_TYPE(v.options) = 'ARRAY' THEN JSON_LENGTH(v.options) ELSE LENGTH(${column}) - LENGTH(${stripped}) + 1 END`
 }
 
 function sortExpression(sort: ProductVariantSort, dialect: QueryBuilderDialect): string {

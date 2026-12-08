@@ -204,12 +204,20 @@ export default new Action({
       return response.json({ message: 'Only recorded cash payments are available in this POS flow.' }, 422)
 
     const rawCustomerId = request.get('customerId')
-    const customerId = rawCustomerId === undefined || rawCustomerId === null || rawCustomerId === ''
-      ? 0
-      : typeof rawCustomerId === 'number'
-        ? rawCustomerId
-        : Number.NaN
-    if (customerId && (!Number.isInteger(customerId) || customerId <= 0))
+    const hasCustomer = rawCustomerId !== undefined && rawCustomerId !== null && rawCustomerId !== ''
+    let customerId = 0
+    if (hasCustomer) {
+      if (typeof rawCustomerId === 'number') {
+        customerId = rawCustomerId
+      }
+      else if (typeof rawCustomerId === 'string' && /^[1-9]\d*$/.test(rawCustomerId.trim())) {
+        customerId = Number(rawCustomerId.trim())
+      }
+      else {
+        customerId = Number.NaN
+      }
+    }
+    if (hasCustomer && (!Number.isSafeInteger(customerId) || customerId <= 0))
       return response.json({ message: 'Select a valid customer.' }, 422)
     let customer
     try {

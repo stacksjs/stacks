@@ -264,6 +264,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
     guard(route.get('/commerce/gift-cards/export', 'Actions/Dashboard/Commerce/CommerceGiftCardsExportAction'))
     guard(route.post('/commerce/gift-cards', 'Actions/Commerce/GiftCardStoreAction'))
     guard(route.patch('/commerce/gift-cards/{id}', 'Actions/Commerce/GiftCardUpdateAction'))
+    guard(route.patch('/commerce/gift-cards/{id}/balance', 'Actions/Commerce/GiftCardUpdateBalanceAction'))
     guard(route.delete('/commerce/gift-cards/{id}', 'Actions/Commerce/GiftCardDestroyAction'))
     guard(route.get('/commerce/categories', 'Actions/Dashboard/Commerce/CommerceCategoriesAction'))
     guard(route.post('/commerce/categories', 'Actions/Commerce/Product/ProductCategoryStoreAction'))

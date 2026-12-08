@@ -53,10 +53,17 @@ export default new Action({
       'templateId',
     ]))
 
+    const initialBalance = data.initial_balance !== undefined && data.initial_balance !== null && data.initial_balance !== ''
+      ? Number(data.initial_balance)
+      : Number.NaN
+    const currentBalance = data.current_balance !== undefined && data.current_balance !== null && data.current_balance !== ''
+      ? Number(data.current_balance)
+      : Number.NaN
+
     if (
-      typeof data.initial_balance === 'number'
-      && typeof data.current_balance === 'number'
-      && data.current_balance > data.initial_balance
+      Number.isFinite(initialBalance)
+      && Number.isFinite(currentBalance)
+      && currentBalance > initialBalance
     ) {
       return response.json({
         message: 'Current balance cannot exceed initial balance.',
