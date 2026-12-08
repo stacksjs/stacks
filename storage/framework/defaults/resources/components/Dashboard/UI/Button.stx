@@ -128,10 +128,20 @@ function relAttr(): string | undefined {
     return liveRel()
   return liveTarget() === '_blank' ? 'noopener noreferrer' : undefined
 }
+
+function spaLinkAttr(): string | undefined {
+  if (liveDisabled() || liveLoading() || liveTarget() || downloadAttr() !== undefined)
+    return undefined
+  const hrefValue = String(liveHref() || '')
+  if (hrefValue.startsWith('/') && !hrefValue.startsWith('//') && !hrefValue.startsWith('/api/') && !hrefValue.startsWith('/__'))
+    return ''
+  return undefined
+}
 </script>
 @if(tag === 'a' || (href && href.length > 0))
     <a
       :href="liveDisabled() || liveLoading() ? undefined : liveHref()"
+      :data-stx-link="spaLinkAttr()"
       :download="downloadAttr()"
       :aria-label="liveAriaLabel() || undefined"
       :aria-current="liveAriaCurrent() || undefined"

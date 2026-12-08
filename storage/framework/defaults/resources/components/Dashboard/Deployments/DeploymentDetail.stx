@@ -3,9 +3,12 @@ import type { DeploymentRecord } from '../../../../functions/deployments'
 import { fetchDeployment } from '../../../../functions/deployments'
 import { pushToast } from '../../../../functions/toasts'
 
+const route = useRoute()
+const deploymentId = derived(() => String(route.params.id || ''))
 const deployment = state<DeploymentRecord | null>(null)
 const isLoading = state(true)
 const loadError = state('')
+let loadSeq = 0
 
 function record(): DeploymentRecord | null {
   return deployment()
@@ -58,25 +61,33 @@ function deploymentUrl(): string {
   }
 }
 
-async function loadDeployment(): Promise<void> {
-  const route = useRoute()
-  const id = String(route.params.id || '')
+async function loadDeployment(id = deploymentId()): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
-    deployment.set(id ? await fetchDeployment(id) : null)
+    const next = id ? await fetchDeployment(id) : null
+    if (req !== loadSeq)
+      return
+    deployment.set(next)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
+    deployment.set(null)
     loadError.set('Deployment could not be loaded.')
     pushToast('error', 'Could not load deployment', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 
-onMount(() => {
-  void loadDeployment()
+effect(() => {
+  const nextId = deploymentId()
+  deployment.set(null)
+  void loadDeployment(nextId)
 })
 </script>
 

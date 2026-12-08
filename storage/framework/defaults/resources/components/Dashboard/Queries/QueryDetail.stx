@@ -3,9 +3,12 @@
 import type { DashboardQueryLog } from '../../../../functions/queries'
 import { fetchDashboardQuery } from '../../../../functions/queries'
 
+const route = useRoute()
+const queryId = derived(() => String(route.params.id || ''))
 const query = state<DashboardQueryLog | null>(null)
 const loading = state(true)
 const loadError = state('')
+let loadSeq = 0
 
 function record(): DashboardQueryLog | null {
   return query()
@@ -38,31 +41,39 @@ function statusClass(value: DashboardQueryLog['status']): string {
   return 'text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40'
 }
 
-async function loadQuery(): Promise<void> {
-  const route = useRoute()
-  const id = String(route.params.id || '')
+async function loadQuery(id = queryId()): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
-    query.set(id ? await fetchDashboardQuery(id) : null)
+    const next = id ? await fetchDashboardQuery(id) : null
+    if (req !== loadSeq)
+      return
+    query.set(next)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
+    query.set(null)
     loadError.set(error instanceof Error ? error.message : 'Query details could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 
-onMount(() => {
-  void loadQuery()
+effect(() => {
+  const nextId = queryId()
+  query.set(null)
+  void loadQuery(nextId)
 })
 </script>
 
 <div class="flex flex-col gap-6">
   <header>
     <StxLink to="/queries/history" class="inline-flex items-center mb-3 font-medium text-blue-600 text-sm dark:text-blue-400">
-      <span class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"></span>
+      <span aria-hidden="true" class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"></span>
       Query history
     </StxLink>
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -136,7 +147,7 @@ onMount(() => {
       <Card title="Optimization">
         <ul :if="suggestions().length > 0" class="space-y-2">
           <li :for="suggestion in suggestions()" class="flex gap-2 items-start text-neutral-700 text-sm dark:text-neutral-300">
-            <span class="flex-none mt-0.5 h-4 w-4 text-amber-500 i-hugeicons-bulb"></span>
+            <span aria-hidden="true" class="flex-none mt-0.5 h-4 w-4 text-amber-500 i-hugeicons-bulb"></span>
             {{ suggestion }}
           </li>
         </ul>

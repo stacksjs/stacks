@@ -9,11 +9,21 @@ const loading = state(true)
 const loadError = state('')
 const selected = state<ReleaseApprovalItem | null>(null)
 const comment = state('')
-const busy = state(false)
+const busyDecision = state<'approved' | 'rejected' | ''>('')
+const busy = derived(() => busyDecision() !== '')
+const decisionError = state('')
 
 function openApproval(release: ReleaseApprovalItem): void {
   comment.set('')
+  decisionError.set('')
   selected.set(release)
+}
+
+function closeApproval(): void {
+  if (busy())
+    return
+  decisionError.set('')
+  selected.set(null)
 }
 
 async function load(): Promise<void> {
@@ -29,7 +39,8 @@ async function load(): Promise<void> {
 
 async function decide(decision: 'approved' | 'rejected'): Promise<void> {
   if (!selected() || busy()) return
-  busy.set(true)
+  busyDecision.set(decision)
+  decisionError.set('')
   try {
     await decideRelease(selected()!.id, decision, comment())
     pushToast('success', decision === 'approved' ? 'Release approved.' : 'Release rejected.')
@@ -37,8 +48,12 @@ async function decide(decision: 'approved' | 'rejected'): Promise<void> {
     selected.set(null)
     await load()
   }
-  catch (error) { pushToast('error', 'Approval decision failed', { detail: String(error) }) }
-  finally { busy.set(false) }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Approval decision failed.'
+    decisionError.set(message)
+    pushToast('error', 'Approval decision failed', { detail: message })
+  }
+  finally { busyDecision.set('') }
 }
 
 onMount(() => void load())
@@ -46,7 +61,7 @@ onMount(() => void load())
 
 <div class="flex flex-col gap-6">
   <PageHeader title="Operations" description="Review application changes, safety signals, approvals, and active work in one place.">
-    <template #actions><Button variant="secondary" :loading="loading()" @click="load"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button></template>
+    <template #actions><Button variant="secondary" :loading="loading()" @click="load"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button></template>
   </PageHeader>
   <OperationsNavigation active="changes" />
   <ErrorBanner :message="loadError()" :loading="loading()" @retry="load" />
@@ -78,8 +93,11 @@ onMount(() => void load())
     </div>
   </section>
   <OperationHistory :operations="data()?.recentOperations || []" :loading="loading()" />
-  <Modal :isOpen="Boolean(selected())" :closable="!busy()" title="Release approval" description="Record an immutable approval decision for this release." size="sm" @close="selected.set(null)">
-    <Input v-model:value="comment" label="Comment" placeholder="Reason for this decision" :disabled="busy()" />
-    <template #footer><Button variant="secondary" :disabled="busy()" @click="selected.set(null)">Cancel</Button><Button variant="danger" :loading="busy()" :disabled="busy()" @click="decide('rejected')">Reject</Button><Button :loading="busy()" :disabled="busy()" @click="decide('approved')">Approve</Button></template>
+  <Modal :isOpen="Boolean(selected())" :closable="!busy()" title="Release approval" description="Record an immutable approval decision for this release." size="sm" @close="closeApproval">
+    <div class="flex flex-col gap-3">
+      <Input v-model:value="comment" label="Comment" placeholder="Reason for this decision" :disabled="busy()" />
+      <p :if="decisionError()" role="alert" class="text-red-600 text-sm dark:text-red-400">{{ decisionError() }}</p>
+    </div>
+    <template #footer><Button variant="secondary" :disabled="busy()" @click="closeApproval">Cancel</Button><Button variant="danger" :loading="busyDecision() === 'rejected'" :disabled="busy()" @click="decide('rejected')">Reject</Button><Button :loading="busyDecision() === 'approved'" :disabled="busy()" @click="decide('approved')">Approve</Button></template>
   </Modal>
 </div>

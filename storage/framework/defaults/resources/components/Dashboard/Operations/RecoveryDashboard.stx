@@ -67,6 +67,8 @@ async function loadRecovery(): Promise<void> {
 }
 
 async function saveDestination(input: RecoveryDestinationInput | CustomEvent<RecoveryDestinationInput>): Promise<void> {
+  if (destinationBusy())
+    return
   destinationBusy.set(true)
   try {
     await createRecoveryDestination(input instanceof CustomEvent ? input.detail : input)
@@ -81,6 +83,8 @@ async function saveDestination(input: RecoveryDestinationInput | CustomEvent<Rec
 }
 
 async function savePolicy(input: RecoveryPolicyInput | CustomEvent<RecoveryPolicyInput>): Promise<void> {
+  if (policyBusy())
+    return
   policyBusy.set(true)
   try {
     await createRecoveryPolicy(input instanceof CustomEvent ? input.detail : input)
@@ -95,6 +99,8 @@ async function savePolicy(input: RecoveryPolicyInput | CustomEvent<RecoveryPolic
 }
 
 async function testDestination(id: string): Promise<void> {
+  if (busyId())
+    return
   busyId.set(`${id}:test`)
   try {
     const result = await testRecoveryDestination(id)
@@ -106,6 +112,8 @@ async function testDestination(id: string): Promise<void> {
 }
 
 async function runPolicy(id: string): Promise<void> {
+  if (busyId())
+    return
   busyId.set(`${id}:run`)
   try {
     const result = await runRecoveryPolicy(id)
@@ -117,6 +125,8 @@ async function runPolicy(id: string): Promise<void> {
 }
 
 async function verifyPoint(id: string | CustomEvent<string>): Promise<void> {
+  if (busyId())
+    return
   const pointId = typeof id === 'string' ? id : id.detail
   busyId.set(`${pointId}:verify`)
   try {
@@ -136,7 +146,7 @@ function openRestore(point: RecoveryPoint | CustomEvent<RecoveryPoint>): void {
 async function restore(input: RestorePlanInput | CustomEvent<RestorePlanInput>): Promise<void> {
   const value = input instanceof CustomEvent ? input.detail : input
   const point = restorePoint()
-  if (!point) return
+  if (!point || restoreBusy()) return
   restoreBusy.set(true)
   try {
     const result = await planRecoveryRestore(point.id, value)
@@ -153,6 +163,8 @@ async function restore(input: RestorePlanInput | CustomEvent<RestorePlanInput>):
 }
 
 async function protect(detail: { id: string, pinned: boolean } | CustomEvent<{ id: string, pinned: boolean }>): Promise<void> {
+  if (busyId())
+    return
   const value = detail instanceof CustomEvent ? detail.detail : detail
   busyId.set(`${value.id}:protect`)
   try {
@@ -164,17 +176,38 @@ async function protect(detail: { id: string, pinned: boolean } | CustomEvent<{ i
   finally { busyId.set('') }
 }
 
+const retentionError = state('')
+
+function openRetention(): void {
+  if (busyId())
+    return
+  retentionError.set('')
+  confirmRetentionOpen.set(true)
+}
+
+function closeRetention(): void {
+  if (busyId())
+    return
+  retentionError.set('')
+  confirmRetentionOpen.set(false)
+}
+
 async function retention(): Promise<void> {
   if (busyId())
     return
   busyId.set('retention')
+  retentionError.set('')
   try {
     const result = await runRecoveryRetention()
     confirmRetentionOpen.set(false)
     pushToast('success', result.message)
     await loadRecovery()
   }
-  catch (error) { pushToast('error', 'Retention could not be queued', { detail: String(error) }) }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'Retention could not be queued.'
+    retentionError.set(message)
+    pushToast('error', 'Retention could not be queued', { detail: message })
+  }
   finally { busyId.set('') }
 }
 
@@ -209,7 +242,7 @@ onMount(() => { void loadRecovery() })
   <section>
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between mb-3">
       <div><h2 class="font-semibold text-gray-900 dark:text-white">Destinations and policies</h2><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Coverage is healthy only when a destination is healthy and the latest point meets its RPO.</p></div>
-      <Button size="sm" variant="outline" :loading="busyId() === 'retention'" :disabled="busyId() !== ''" @click="confirmRetentionOpen.set(true)">Run retention</Button>
+      <Button size="sm" variant="outline" :loading="busyId() === 'retention'" :disabled="busyId() !== ''" @click="openRetention">Run retention</Button>
     </div>
     <div class="grid gap-4 lg:grid-cols-2">
       <Card title="Destinations" subtitle="Credential material is encrypted and never returned to this page." padding="none">
@@ -233,8 +266,8 @@ onMount(() => { void loadRecovery() })
     </div>
   </section>
 
-  <section aria-labelledby="recovery-points-heading"><div class="mb-3"><h2 id="recovery-points-heading" class="font-semibold text-gray-900 dark:text-white">Recovery points</h2><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Verify independently, pin important points, or preview isolated and in-place restores.</p></div><RecoveryPointTable :points="data()?.recoveryPoints || []" :policies="data()?.policies || []" :busyId="busyId" @verify="verifyPoint" @restore="openRestore" @protect="protect" /></section>
-  <RecoveryJobList :jobs="data()?.jobs || []" />
+  <section aria-labelledby="recovery-points-heading"><div class="mb-3"><h2 id="recovery-points-heading" class="font-semibold text-gray-900 dark:text-white">Recovery points</h2><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Verify independently, pin important points, or preview isolated and in-place restores.</p></div><RecoveryPointTable :points="data()?.recoveryPoints || []" :policies="data()?.policies || []" :loading="isLoading()" :busyId="busyId" @verify="verifyPoint" @restore="openRestore" @protect="protect" /></section>
+  <RecoveryJobList :jobs="data()?.jobs || []" :loading="isLoading()" />
 
   <RecoveryDestinationDialog :isOpen="showDestination()" :busy="destinationBusy()" @close="showDestination.set(false)" @save="saveDestination" />
   <RecoveryPolicyDialog :isOpen="showPolicy()" :busy="policyBusy()" :destinations="data()?.destinations || []" :resources="data()?.resources || []" :dataServices="data()?.dataServices || []" @close="showPolicy.set(false)" @save="savePolicy" />
@@ -246,7 +279,8 @@ onMount(() => { void loadRecovery() })
     description="Expired unpinned recovery points will be pruned according to each policy's retention window. Pinned points are preserved."
     confirmLabel="Run retention"
     :busy="busyId() === 'retention'"
-    @close="busyId() === '' && confirmRetentionOpen.set(false)"
+    :error="retentionError()"
+    @close="closeRetention"
     @confirm="retention"
   />
 </div>

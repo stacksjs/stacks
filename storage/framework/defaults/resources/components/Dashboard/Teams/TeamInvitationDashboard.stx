@@ -29,8 +29,10 @@ const auth = useAuth()
 const invitation = state<Invitation | null>(null)
 const isLoading = state(true)
 const isAccepting = state(false)
+const isSwitching = state(false)
 const error = state('')
 const acceptedTeamId = state<number | null>(null)
+let loadSeq = 0
 
 const token = derived(() => String(route.params.token || ''))
 const isAuthenticated = derived(() => Boolean(auth.getToken()) || Boolean(authStore.userId()))
@@ -50,29 +52,53 @@ const loginHref = derived(() => `/login?redirect=${encodeURIComponent(returnPath
 const registerHref = derived(() => `/register?redirect=${encodeURIComponent(returnPath())}`)
 
 async function switchAccount(): Promise<void> {
-  await auth.logout()
-  navigate(loginHref(), { replace: true, reload: true })
-}
-
-async function loadInvitation(): Promise<void> {
-  isLoading.set(true)
+  if (isSwitching())
+    return
+  isSwitching.set(true)
   error.set('')
   try {
-    const result = await dashboardApi<InvitationResponse>(`/api/team-invitation-links/${encodeURIComponent(token())}`, {
+    await auth.logout()
+    navigate(loginHref(), { replace: true, reload: true })
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not sign out of the current account.')
+  }
+  finally {
+    isSwitching.set(false)
+  }
+}
+
+async function loadInvitation(currentToken = token()): Promise<void> {
+  const req = ++loadSeq
+  isLoading.set(true)
+  error.set('')
+  if (!currentToken) {
+    invitation.set(null)
+    error.set('An invitation token is required.')
+    isLoading.set(false)
+    return
+  }
+  try {
+    const result = await dashboardApi<InvitationResponse>(`/api/team-invitation-links/${encodeURIComponent(currentToken)}`, {
       auth: false,
     })
+    if (req !== loadSeq)
+      return
     invitation.set(result.invitation)
   }
   catch (err) {
+    if (req !== loadSeq)
+      return
     error.set(err instanceof Error ? err.message : 'Invitation could not be loaded.')
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 
 async function acceptInvitation(): Promise<void> {
-  if (isAccepting())
+  if (isAccepting() || isSwitching())
     return
   isAccepting.set(true)
   error.set('')
@@ -90,9 +116,15 @@ async function acceptInvitation(): Promise<void> {
   }
 }
 
+effect(() => {
+  const nextToken = token()
+  invitation.set(null)
+  acceptedTeamId.set(null)
+  void loadInvitation(nextToken)
+})
+
 onMount(() => {
   void authStore.load()
-  void loadInvitation()
 })
 </script>
 
@@ -116,7 +148,7 @@ onMount(() => {
       </div>
 
       <div :show="error()" class="mb-4">
-        <ErrorBanner :message="error()" @retry="loadInvitation()" />
+        <ErrorBanner :message="error()" :loading="isLoading()" @retry="loadInvitation()" />
       </div>
 
       <div :show="invitation() && !acceptedTeamId()" class="flex flex-col gap-5">
@@ -142,7 +174,7 @@ onMount(() => {
 
         <div :show="emailMismatch()" role="alert" class="flex flex-col gap-3 p-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 rounded-lg dark:border-amber-800">
           <p>You are signed in as <strong>{{ authStore.userEmail() }}</strong>, but this invitation was sent to <strong>{{ invitation()?.email }}</strong>.</p>
-          <Button type="button" variant="secondary" size="sm" @click="switchAccount">Sign out and switch account</Button>
+          <Button type="button" variant="secondary" size="sm" :loading="isSwitching()" :disabled="isSwitching()" @click="switchAccount">Sign out and switch account</Button>
         </div>
 
         <p :show="invitation()?.status !== 'pending'" class="p-3 text-amber-700 text-sm dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-lg">

@@ -96,10 +96,20 @@ function closeDelivery(): void {
   selectedDelivery.set(null)
 }
 
+const retryError = state('')
+
 function requestRetry(event: NotificationDelivery | CustomEvent<NotificationDelivery>): void {
   if (retryingId() !== null)
     return
+  retryError.set('')
   pendingRetry.set(eventValue(event))
+}
+
+function closeRetry(): void {
+  if (retryingId() !== null)
+    return
+  retryError.set('')
+  pendingRetry.set(null)
 }
 
 async function confirmRetry(): Promise<void> {
@@ -107,11 +117,18 @@ async function confirmRetry(): Promise<void> {
   if (!delivery || retryingId() !== null)
     return
   retryingId.set(delivery.id)
+  retryError.set('')
   try {
     const retried = await retryNotificationDelivery(delivery)
+    if (!retried) {
+      retryError.set('Delivery retry could not be queued.')
+      return
+    }
     pendingRetry.set(null)
-    if (retried)
-      await load()
+    await load()
+  }
+  catch (error) {
+    retryError.set(error instanceof Error ? error.message : 'Delivery retry could not be queued.')
   }
   finally {
     retryingId.set(null)
@@ -132,7 +149,7 @@ onMount(load)
         <p class="mt-2 text-gray-700 text-sm dark:text-neutral-300">Search and inspect persisted notification transport attempts.</p>
       </div>
       <StxLink to="/notifications/dashboard" class="inline-flex gap-2 items-center mt-4 px-3 py-2 sm:mt-0 font-semibold text-gray-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-700 hover:bg-gray-50 dark:hover:bg-neutral-600 ring-1 ring-gray-300 ring-inset rounded-md dark:ring-neutral-600 shadow-sm">
-        <span class="h-4 w-4 i-hugeicons-dashboard-square-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-dashboard-square-01"></span>
         Overview
       </StxLink>
     </div>
@@ -144,7 +161,7 @@ onMount(load)
       <Select v-model:value="sortField" ariaLabel="Sort field" placeholder="" :options="[{ value: 'sent_at', label: 'Attempted' }, { value: 'recipient', label: 'Recipient' }, { value: 'channel', label: 'Channel' }, { value: 'status', label: 'Status' }, { value: 'id', label: 'ID' }]" />
       <div class="flex gap-2">
         <Button variant="secondary" iconOnly :ariaLabel="sortDirection === 'asc' ? 'Sort descending' : 'Sort ascending'" @click="toggleSortDirection()">
-          <span :class="'h-5 w-5 ' + (sortDirection === 'asc' ? 'i-hugeicons-sort-by-up-01' : 'i-hugeicons-sort-by-down-01')"></span>
+          <span aria-hidden="true" :class="'h-5 w-5 ' + (sortDirection === 'asc' ? 'i-hugeicons-sort-by-up-01' : 'i-hugeicons-sort-by-down-01')"></span>
         </Button>
         <Button variant="secondary" fullWidth @click="resetFilters()">Reset</Button>
       </div>
@@ -166,11 +183,11 @@ onMount(load)
       />
     </div>
 
-    <div class="flex items-center justify-between mt-4">
+    <div class="flex flex-wrap gap-3 items-center justify-between mt-4">
       <p class="text-gray-700 text-sm dark:text-neutral-300">
         Showing <span class="font-medium">{{ rangeStart }}</span> to <span class="font-medium">{{ rangeEnd }}</span> of <span class="font-medium">{{ totalItems }}</span> results
       </p>
-      <div class="flex gap-2 items-center">
+      <div class="flex flex-wrap gap-2 items-center">
         <Button variant="secondary" :disabled="!canGoBack || isLoading" @click="previousPage()">Previous</Button>
         <span class="px-2 font-mono text-gray-500 text-xs dark:text-neutral-400">Page {{ currentPage }} of {{ totalPages }}</span>
         <Button variant="secondary" :disabled="!canGoForward || isLoading" @click="nextPage()">Next</Button>
@@ -186,7 +203,8 @@ onMount(load)
     :description="'Re-queue delivery to ' + (pendingRetry()?.recipient || 'this recipient') + '.'"
     confirmLabel="Retry delivery"
     :busy="retryingId() !== null"
-    @close="retryingId() === null && pendingRetry.set(null)"
+    :error="retryError()"
+    @close="closeRetry()"
     @confirm="confirmRetry()"
   />
 </section>

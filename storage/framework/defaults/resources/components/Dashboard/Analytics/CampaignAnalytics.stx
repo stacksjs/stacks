@@ -15,7 +15,7 @@ import { pushToast } from '../../../../functions/toasts'
 const analytics = state<CampaignAnalyticsResponse | null>(null)
 const analyticsRange = state<AnalyticsRange>('month')
 const dateRangeDisplay = state('Last 30 days')
-const isLoading = state(false)
+const isLoading = state(true)
 const loadError = state('')
 let loadSeq = 0
 

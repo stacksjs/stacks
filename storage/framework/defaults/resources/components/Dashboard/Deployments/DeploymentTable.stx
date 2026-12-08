@@ -5,6 +5,7 @@ import type { DeploymentRecord } from '../../../../functions/deployments'
 
 const deployments = useReactiveProp('deployments', [])
 const loading = useReactiveProp('loading', false)
+const pageResetKey = useReactiveProp('pageResetKey', '')
 
 function formatDuration(value: number | null): string {
   if (value === null)
@@ -61,6 +62,7 @@ const rows = derived(() => (deployments() as DeploymentRecord[]).map(deployment 
   :loading="loading()"
   paginated
   :page-size="25"
+  :page-reset-key="pageResetKey()"
   empty-title="No deployment records found"
   empty-description="Records appear when a deployment integration writes to the Deployment model."
 >

@@ -277,21 +277,21 @@ onMount(() => {
         <h2 class="font-semibold text-neutral-900 dark:text-white">Configured request path</h2>
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">A structural view of declared routing, with no inferred health data.</p>
       </div>
-      <p class="text-neutral-500 text-xs dark:text-neutral-500">Source: config/cloud.ts</p>
+      <p class="text-neutral-500 text-xs dark:text-neutral-400">Source: config/cloud.ts</p>
     </div>
     <div class="grid gap-3 grid-cols-1 md:grid-cols-[1fr_auto_1fr_auto_1fr] mt-5">
       <div class="flex gap-3 items-center p-4 bg-rose-50 dark:bg-rose-950/25 border border-rose-100 rounded-xl dark:border-rose-900/50">
-        <span class="shrink-0 h-6 w-6 text-rose-600 dark:text-rose-300 i-hugeicons-globe"></span>
+        <span aria-hidden="true" class="shrink-0 h-6 w-6 text-rose-600 dark:text-rose-300 i-hugeicons-globe"></span>
         <div class="min-w-0"><p class="font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ dnsResource()?.name || 'DNS not configured' }}</p><p class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">Entry point</p></div>
       </div>
-      <span class="hidden md:block self-center h-5 w-5 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+      <span aria-hidden="true" class="hidden md:block self-center h-5 w-5 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
       <div class="flex gap-3 items-center p-4 bg-blue-50 dark:bg-blue-950/25 border border-blue-100 rounded-xl dark:border-blue-900/50">
-        <span class="shrink-0 h-6 w-6 text-blue-600 dark:text-blue-300 i-hugeicons-balance-scale"></span>
+        <span aria-hidden="true" class="shrink-0 h-6 w-6 text-blue-600 dark:text-blue-300 i-hugeicons-balance-scale"></span>
         <div class="min-w-0"><p class="font-semibold text-neutral-900 text-sm dark:text-white">Load balancer</p><p class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">{{ loadBalancer() ? 'Configured' : 'Not configured' }}</p></div>
       </div>
-      <span class="hidden md:block self-center h-5 w-5 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+      <span aria-hidden="true" class="hidden md:block self-center h-5 w-5 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
       <div class="flex gap-3 items-center p-4 bg-violet-50 dark:bg-violet-950/25 border border-violet-100 rounded-xl dark:border-violet-900/50">
-        <span class="shrink-0 h-6 w-6 text-violet-600 dark:text-violet-300 i-hugeicons-server-stack-01"></span>
+        <span aria-hidden="true" class="shrink-0 h-6 w-6 text-violet-600 dark:text-violet-300 i-hugeicons-server-stack-01"></span>
         <div class="min-w-0"><p class="font-semibold text-neutral-900 text-sm dark:text-white">{{ totalInstances() }} compute instance{{ totalInstances() === 1 ? '' : 's' }}</p><p class="mt-0.5 text-neutral-500 text-xs dark:text-neutral-400">{{ servers().length }} definition{{ servers().length === 1 ? '' : 's' }}</p></div>
       </div>
     </div>
@@ -308,7 +308,7 @@ onMount(() => {
 
     <div :if="loading()" class="mt-4"><SkeletonList label="Loading servers" :rows="4" /></div>
 
-    <EmptyState :if="!loading() && !loadError() && !hasResults()" icon="i-hugeicons-server-stack-01" :title="search() ? 'No matching servers' : 'No compute configured'" description="Add infrastructure.compute to config/cloud.ts, then refresh this page." />
+    <EmptyState :if="!loading() && !loadError() && !hasResults()" icon="i-hugeicons-server-stack-01" :title="search().trim() ? 'No matching servers' : 'No compute configured'" :description="search().trim() ? 'Try clearing or adjusting your search filter.' : 'Add infrastructure.compute to config/cloud.ts, then refresh this page.'" />
 
     <div :if="!loading() && hasResults()" class="grid gap-4 grid-cols-1 xl:grid-cols-2 mt-4">
       <div class="overflow-hidden bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-700">

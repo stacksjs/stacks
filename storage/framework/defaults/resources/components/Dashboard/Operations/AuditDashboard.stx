@@ -139,30 +139,47 @@ function selectTab(tab: 'operator' | 'application'): void {
     void loadAppAudit()
 }
 
-const scheduleAppAuditSearch = useDebounce(() => {
-  appPage.set(1)
-  void loadAppAudit()
-}, 250)
+let appSearchTimer: ReturnType<typeof setTimeout> | null = null
+
+function cancelAppAuditSearch(): void {
+  if (appSearchTimer !== null) {
+    clearTimeout(appSearchTimer)
+    appSearchTimer = null
+  }
+}
+
+function scheduleAppAuditSearch(): void {
+  cancelAppAuditSearch()
+  appSearchTimer = setTimeout(() => {
+    appSearchTimer = null
+    appPage.set(1)
+    void loadAppAudit()
+  }, 250)
+}
 
 function setSourceFilter(value: string): void {
+  cancelAppAuditSearch()
   appSource.set(value === 'model' || value === 'auth' ? value : 'all')
   appPage.set(1)
   void loadAppAudit()
 }
 
 function setModelFilter(value: string): void {
+  cancelAppAuditSearch()
   appModel.set(value)
   appPage.set(1)
   void loadAppAudit()
 }
 
 function setEventFilter(value: string): void {
+  cancelAppAuditSearch()
   appEvent.set(value)
   appPage.set(1)
   void loadAppAudit()
 }
 
 function resetAppFilters(): void {
+  cancelAppAuditSearch()
   appSearch.set('')
   appSource.set('all')
   appModel.set('')
@@ -170,6 +187,10 @@ function resetAppFilters(): void {
   appPage.set(1)
   void loadAppAudit()
 }
+
+onDestroy(() => {
+  cancelAppAuditSearch()
+})
 
 function goToAppPage(next: number): void {
   const maxPage = appAudit()?.pagination.lastPage ?? 1

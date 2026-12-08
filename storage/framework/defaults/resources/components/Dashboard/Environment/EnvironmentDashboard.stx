@@ -327,7 +327,7 @@ onMount(() => void loadEnvironment())
         <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Alt + Shift + N</kbd> add variable</span>
         <span><kbd class="px-1.5 py-0.5 font-semibold text-stone-700 dark:text-neutral-200 bg-stone-100 dark:bg-neutral-800 border border-stone-200 rounded dark:border-neutral-700">Cmd/Ctrl + Shift + F</kbd> format</span>
       </div>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <Button :if="dirty()" variant="secondary" :disabled="isBusy()" @click="revertChanges">Revert</Button>
         <Button variant="secondary" :disabled="isBusy()" @click="formatContent">Format</Button>
         <Button :loading="isSaving()" :disabled="isBusy() || !dirty()" @click="handleSave">Save changes</Button>
@@ -349,7 +349,7 @@ onMount(() => void loadEnvironment())
       <p :if="addError()" class="text-red-600 text-sm dark:text-red-400" role="alert" :text="addError()"></p>
     </form>
     <template #footer>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2 items-center justify-end w-full">
         <Button variant="ghost" @click="closeAddModal">Cancel</Button>
         <Button type="submit" :form="addFormId">Add to Editor</Button>
       </div>
@@ -370,7 +370,7 @@ onMount(() => void loadEnvironment())
       <SettingsCodeEditor readonly :value="backupContent()" label="Environment backup source" language="dotenv" />
     </div>
     <template #footer>
-      <div class="flex gap-2 items-center">
+      <div class="flex flex-wrap gap-2 items-center justify-end w-full">
         <CopyButton :value="backupContent()" label="Copy backup" />
         <Button variant="ghost" @click="showBackupModal.set(false)">Close</Button>
         <Button @click="loadBackup">Load into editor</Button>

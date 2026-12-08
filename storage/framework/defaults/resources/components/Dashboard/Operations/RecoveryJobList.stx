@@ -3,6 +3,7 @@
 import type { RecoveryJob } from '../../../../functions/operations'
 
 const jobItems = useReactiveProp('jobs', [])
+const loading = useReactiveProp('loading', false)
 function jobs(): RecoveryJob[] { return jobItems() as RecoveryJob[] }
 function formatDate(value?: string): string {
   if (!value) return 'Not recorded'
@@ -19,7 +20,8 @@ function variant(status: RecoveryJob['status']): 'default' | 'primary' | 'succes
 </script>
 
 <Card title="Recovery jobs" subtitle="Durable backup, verification, restore, drill, and retention work." padding="none">
-  <div :if="jobs().length === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No recovery jobs queued</div>
+  <div :if="loading() && jobs().length === 0" class="p-4"><SkeletonList label="Loading recovery jobs" :rows="3" /></div>
+  <div :if="!loading() && jobs().length === 0" class="px-5 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No recovery jobs queued</div>
   <ul :if="jobs().length > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
     <li :for="job in jobs().slice(0, 12)" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-5 py-4">
       <div>

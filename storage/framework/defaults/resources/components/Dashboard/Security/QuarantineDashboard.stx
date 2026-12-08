@@ -71,7 +71,11 @@ const inspectingItem = state<QuarantinedItem | null>(null)
 const pendingDelete = state<QuarantinedItem | null>(null)
 const pendingRestore = state<QuarantinedItem | null>(null)
 const pendingForceRestore = state<{ item: QuarantinedItem, reason: string } | null>(null)
+const restoreDialogError = state('')
+const forceRestoreDialogError = state('')
+const deleteDialogError = state('')
 const actionBusy = state(false)
+const hasActiveFilters = derived(() => Boolean(searchQuery().trim()) || surfaceFilter() !== 'all' || verdictFilter() !== 'all')
 let loadSeq = 0
 
 function formatBytes(bytes: number): string {
@@ -126,7 +130,8 @@ async function restoreItem(item: QuarantinedItem, force = false): Promise<void> 
     return
   busyId.set(item.id)
   actionBusy.set(true)
-  errorMessage.set('')
+  restoreDialogError.set('')
+  forceRestoreDialogError.set('')
   noticeMessage.set('')
   try {
     const payload = await dashboardApi<{ error?: string, path?: string }>(
@@ -143,16 +148,20 @@ async function restoreItem(item: QuarantinedItem, force = false): Promise<void> 
     await loadQuarantine()
   }
   catch (err) {
-    pendingRestore.set(null)
     if (!force && err instanceof DashboardApiError && err.status === 422) {
+      pendingRestore.set(null)
+      forceRestoreDialogError.set('')
       pendingForceRestore.set({
         item,
         reason: err.message || 'The scanner still flags this file as unsafe.',
       })
       return
     }
-    pendingForceRestore.set(null)
-    errorMessage.set(err instanceof Error ? err.message : 'Restore failed.')
+    const message = err instanceof Error ? err.message : 'Restore failed.'
+    if (force)
+      forceRestoreDialogError.set(message)
+    else
+      restoreDialogError.set(message)
   }
   finally {
     busyId.set('')
@@ -165,7 +174,7 @@ async function deleteItem(item: QuarantinedItem): Promise<void> {
     return
   busyId.set(item.id)
   actionBusy.set(true)
-  errorMessage.set('')
+  deleteDialogError.set('')
   noticeMessage.set('')
   try {
     await dashboardApi(
@@ -178,7 +187,7 @@ async function deleteItem(item: QuarantinedItem): Promise<void> {
     await loadQuarantine()
   }
   catch (err) {
-    errorMessage.set(err instanceof Error ? err.message : 'Delete failed.')
+    deleteDialogError.set(err instanceof Error ? err.message : 'Delete failed.')
   }
   finally {
     busyId.set('')
@@ -190,13 +199,57 @@ function applyFilters(): void {
   void loadQuarantine()
 }
 
+function clearFilters(): void {
+  searchQuery.set('')
+  surfaceFilter.set('all')
+  verdictFilter.set('all')
+  void loadQuarantine()
+}
+
+function openRestoreDialog(item: QuarantinedItem | null): void {
+  if (!item || actionBusy())
+    return
+  inspectingItem.set(null)
+  restoreDialogError.set('')
+  pendingRestore.set(item)
+}
+
+function openDeleteDialog(item: QuarantinedItem | null): void {
+  if (!item || actionBusy())
+    return
+  inspectingItem.set(null)
+  deleteDialogError.set('')
+  pendingDelete.set(item)
+}
+
+function closeRestoreDialog(): void {
+  if (actionBusy())
+    return
+  restoreDialogError.set('')
+  pendingRestore.set(null)
+}
+
+function closeForceRestoreDialog(): void {
+  if (actionBusy())
+    return
+  forceRestoreDialogError.set('')
+  pendingForceRestore.set(null)
+}
+
+function closeDeleteDialog(): void {
+  if (actionBusy())
+    return
+  deleteDialogError.set('')
+  pendingDelete.set(null)
+}
+
 function handleRowAction(payload: { action: string, row: QuarantinedItem }): void {
   if (payload.action === 'view')
     inspectingItem.set(payload.row)
   else if (payload.action === 'restore')
-    pendingRestore.set(payload.row)
+    openRestoreDialog(payload.row)
   else if (payload.action === 'delete')
-    pendingDelete.set(payload.row)
+    openDeleteDialog(payload.row)
 }
 
 onMount(() => {
@@ -219,7 +272,10 @@ onMount(() => {
     <div class="sm:col-span-2"><SearchFilter v-model:searchValue="searchQuery" placeholder="Filename, SHA-256, signature..." ariaLabel="Search quarantined files" /></div>
     <Select v-model:value="surfaceFilter" @change="applyFilters" ariaLabel="Upload surface" placeholder="" :options="SURFACE_OPTIONS" />
     <Select v-model:value="verdictFilter" @change="applyFilters" ariaLabel="Scan verdict" placeholder="" :options="VERDICT_OPTIONS" />
-    <div><Button type="submit" variant="secondary">Apply</Button></div>
+    <div class="flex flex-wrap gap-2 items-center">
+      <Button type="submit" variant="secondary">Apply</Button>
+      <Button :if="hasActiveFilters()" type="button" variant="ghost" @click="clearFilters">Clear filters</Button>
+    </div>
   </form>
 
   <ErrorBanner :message="errorMessage()" :loading="loading()" @retry="loadQuarantine()" />
@@ -240,6 +296,7 @@ onMount(() => {
     :busy-value="busyId()"
     paginated
     :page-size="25"
+    :page-reset-key="searchQuery() + '|' + surfaceFilter() + '|' + verdictFilter()"
     empty-title="No quarantined files"
     empty-description="No quarantined files match the current filter."
     @row-action="handleRowAction"
@@ -250,7 +307,8 @@ onMount(() => {
     :title="inspectingItem()?.originalName || inspectingItem()?.originalPath || 'Quarantined file'"
     description="Forensic metadata captured when this upload was quarantined."
     size="lg"
-    @close="inspectingItem.set(null)"
+    :closable="!actionBusy()"
+    @close="if (!actionBusy()) inspectingItem.set(null)"
   >
     <dl :if="inspectingItem()" class="grid gap-4 grid-cols-1 sm:grid-cols-2 text-sm">
       <div>
@@ -298,9 +356,9 @@ onMount(() => {
     </dl>
     <template #footer>
       <div class="flex gap-2 items-center justify-end w-full">
-        <Button variant="secondary" @click="inspectingItem.set(null)">Close</Button>
-        <Button :if="inspectingItem()" variant="outline" @click="pendingRestore.set(inspectingItem())">Restore</Button>
-        <Button :if="inspectingItem()" variant="danger" @click="pendingDelete.set(inspectingItem())">Delete</Button>
+        <Button variant="secondary" :disabled="actionBusy()" @click="if (!actionBusy()) inspectingItem.set(null)">Close</Button>
+        <Button :if="inspectingItem()" variant="outline" :disabled="actionBusy()" @click="openRestoreDialog(inspectingItem())">Restore</Button>
+        <Button :if="inspectingItem()" variant="danger" :disabled="actionBusy()" @click="openDeleteDialog(inspectingItem())">Delete</Button>
       </div>
     </template>
   </Modal>
@@ -312,7 +370,8 @@ onMount(() => {
     :description="'Re-scan and restore ' + (pendingRestore()?.originalName || pendingRestore()?.id || 'this file') + ' back to its original storage disk.'"
     confirmLabel="Re-scan & restore"
     :busy="actionBusy()"
-    @close="pendingRestore.set(null)"
+    :error="restoreDialogError()"
+    @close="closeRestoreDialog()"
     @confirm="pendingRestore() && restoreItem(pendingRestore()!, false)"
   />
 
@@ -324,7 +383,8 @@ onMount(() => {
     :warning="pendingForceRestore()?.reason || ''"
     confirmLabel="Force restore anyway"
     :busy="actionBusy()"
-    @close="pendingForceRestore.set(null)"
+    :error="forceRestoreDialogError()"
+    @close="closeForceRestoreDialog()"
     @confirm="pendingForceRestore() && restoreItem(pendingForceRestore()!.item, true)"
   />
 
@@ -335,7 +395,8 @@ onMount(() => {
     :description="'Remove ' + (pendingDelete()?.originalName || pendingDelete()?.id || 'this file') + ' from quarantine storage. This action cannot be undone.'"
     confirmLabel="Delete permanently"
     :busy="actionBusy()"
-    @close="pendingDelete.set(null)"
+    :error="deleteDialogError()"
+    @close="closeDeleteDialog()"
     @confirm="pendingDelete() && deleteItem(pendingDelete()!)"
   />
 </section>

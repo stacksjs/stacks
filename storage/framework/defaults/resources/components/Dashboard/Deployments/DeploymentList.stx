@@ -220,7 +220,7 @@ onMount(() => {
 
 <div class="flex flex-col gap-6">
   <PageHeader title="Deployments" description="Deployment model records through the guarded dashboard API.">
-  <div class="flex gap-2 items-center">
+  <div class="flex flex-wrap gap-2 items-center">
     <Button :disabled="isStarting() || isPreviewing()" variant="outline" @click="openDeploymentDialog('preview')">
       Preview
     </Button>
@@ -264,12 +264,12 @@ onMount(() => {
         <h2 class="font-semibold text-gray-900 dark:text-white">Deployment history</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">No estimated totals or synthetic build activity.</p>
       </div>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <Select v-model:value="status" id="deployment-status" ariaLabel="Status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'success', label: 'Success' }, { value: 'failed', label: 'Failed' }, { value: 'running', label: 'Running' }, { value: 'pending', label: 'Pending' }, { value: 'cancelled', label: 'Cancelled' }]" />
-        <SearchFilter v-model:searchValue="search" placeholder="Search deployments" ariaLabel="Search deployments" class="w-56" />
+        <SearchFilter v-model:searchValue="search" placeholder="Search deployments" ariaLabel="Search deployments" class="w-full sm:w-56" />
       </div>
     </div>
-    <DeploymentTable :deployments="rows()" :loading="isLoading" />
+    <DeploymentTable :deployments="rows()" :loading="isLoading" :page-reset-key="status() + '|' + search()" />
   </section>
 
   <section class="grid gap-6 grid-cols-1 xl:grid-cols-2">
@@ -304,7 +304,7 @@ onMount(() => {
       </div>
     </div>
     <template #footer>
-      <div class="flex gap-2 items-center">
+      <div class="flex flex-wrap gap-2 items-center">
         <Button :disabled="isStarting() || isPreviewing()" variant="ghost" @click="showDeployModal.set(false)">Cancel</Button>
         <template :if="deploymentDialogMode() === 'preview'">
           <Button :loading="isPreviewing()" @click="previewDeployment">Generate preview</Button>

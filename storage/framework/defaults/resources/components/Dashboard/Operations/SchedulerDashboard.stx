@@ -17,6 +17,8 @@ const isLoading = state(true)
 const loadError = state('')
 const busyTask = state('')
 const pendingAction = state<PendingAction | null>(null)
+const confirmError = state('')
+let loadSeq = 0
 
 function formatDate(value: string | null): string {
   if (!value)
@@ -28,43 +30,58 @@ function formatDate(value: string | null): string {
 }
 
 async function loadOperations(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const result = await fetchSchedulerOperations()
+    if (req !== loadSeq)
+      return
     tasks.set(result.tasks)
     operations.set(result.operations)
     summary.set(result.summary)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Scheduler operations could not be loaded.')
     pushToast('error', 'Could not load scheduler operations', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 
 function requestRun(name: string | CustomEvent<string>): void {
+  if (busyTask())
+    return
+  confirmError.set('')
   pendingAction.set({ name: typeof name === 'string' ? name : name.detail, action: 'run' })
 }
 
 function requestToggle(detail: { name: string, enabled: boolean } | CustomEvent<{ name: string, enabled: boolean }>): void {
+  if (busyTask())
+    return
   const value = detail instanceof CustomEvent ? detail.detail : detail
+  confirmError.set('')
   pendingAction.set({ name: value.name, action: 'toggle', enabled: value.enabled })
 }
 
 function closeConfirmation(): void {
-  if (!busyTask())
+  if (!busyTask()) {
+    confirmError.set('')
     pendingAction.set(null)
+  }
 }
 
 async function confirmAction(): Promise<void> {
   const pending = pendingAction()
-  if (!pending)
+  if (!pending || busyTask())
     return
 
   busyTask.set(`${pending.name}:${pending.action}`)
+  confirmError.set('')
   try {
     const result = pending.action === 'run'
       ? await runSchedulerTask(pending.name)
@@ -74,6 +91,7 @@ async function confirmAction(): Promise<void> {
     await loadOperations()
   }
   catch (error) {
+    confirmError.set(error instanceof Error ? error.message : 'Scheduler operation failed.')
     pushToast('error', 'Scheduler operation failed', { detail: String(error) })
   }
   finally {
@@ -134,11 +152,12 @@ onMount(() => {
 
   <ConfirmDialog
     :isOpen="pendingAction() !== null"
-    :title="pendingAction()?.action === 'run' ? 'Run scheduled task?' : (pendingAction()?.enabled ? 'Resume scheduled task?' : 'Pause scheduled task?')"
-    :description="pendingAction()?.action === 'run' ? 'This executes the task immediately through its configured guards.' : 'This changes the persisted scheduler state without editing application source.'"
+    :title="pendingAction()?.action === 'run' ? 'Run ' + (pendingAction()?.name || 'scheduled task') + '?' : (pendingAction()?.enabled ? 'Resume ' + (pendingAction()?.name || 'scheduled task') + '?' : 'Pause ' + (pendingAction()?.name || 'scheduled task') + '?')"
+    :description="pendingAction()?.action === 'run' ? 'Execute ' + (pendingAction()?.name || 'this task') + ' immediately through its configured guards.' : (pendingAction()?.enabled ? 'Resume ' : 'Pause ') + (pendingAction()?.name || 'this task') + ' in the persisted scheduler state without editing application source.'"
     :confirmLabel="pendingAction()?.action === 'run' ? 'Run now' : (pendingAction()?.enabled ? 'Resume' : 'Pause')"
     variant="warning"
     :busy="busyTask() !== ''"
+    :error="confirmError()"
     @close="closeConfirmation"
     @confirm="confirmAction"
   />

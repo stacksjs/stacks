@@ -5,6 +5,7 @@ import type { RecoveryPoint, RecoveryPolicy } from '../../../../functions/operat
 
 const pointItems = useReactiveProp('points', [])
 const policyItems = useReactiveProp('policies', [])
+const loading = useReactiveProp('loading', false)
 const busyId = useReactiveProp('busyId', '')
 const emit = defineEmits(['verify', 'restore', 'protect'])
 
@@ -63,6 +64,7 @@ const rows = derived(() => (pointItems() as RecoveryPoint[]).map(point => ({
 <Table
   :columns="COLUMNS"
   :data="rows()"
+  :loading="loading()"
   paginated
   :page-size="25"
   empty-title="No recovery points yet"

@@ -26,7 +26,7 @@ const emptyMessage = useReactiveProp('emptyMessage', 'No analytics data was reco
 const analytics = state<WebAnalyticsResponse | null>(null)
 const analyticsRange = state<AnalyticsRange>('month')
 const dateRangeDisplay = state('Last 30 days')
-const isLoading = state(false)
+const isLoading = state(true)
 const loadError = state('')
 let loadSeq = 0
 
@@ -93,12 +93,12 @@ function setAnalyticsRange(value: string | CustomEvent<string>): void {
   void loadAnalytics()
 }
 
-async function loadAnalytics(): Promise<void> {
+async function loadAnalytics(currentScope = scope()): Promise<void> {
   const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
-    const data = await fetchWebAnalytics(analyticsRange(), scope())
+    const data = await fetchWebAnalytics(analyticsRange(), currentScope)
     if (req !== loadSeq)
       return
     analytics.set(data)
@@ -116,8 +116,11 @@ async function loadAnalytics(): Promise<void> {
   }
 }
 
-onMount(() => {
-  void loadAnalytics()
+effect(() => {
+  const nextScope = scope()
+  const nextKind = kind()
+  void nextKind
+  void loadAnalytics(nextScope)
 })
 </script>
 

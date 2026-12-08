@@ -230,6 +230,15 @@ async function loadAnalytics(): Promise<void> {
   }
   catch (error) {
     if (current === request) {
+      if (analytics()?.range !== analyticsRange()) {
+        analytics.set(null)
+        pagesData.set([])
+        referrersData.set([])
+        deviceData.set([])
+        browserData.set([])
+        countriesData.set([])
+        dateRangeDisplay.set('')
+      }
       const detail = error instanceof Error ? error.message : String(error)
       loadError.set(detail || 'Web analytics could not be loaded.')
       pushToast('error', 'Could not load web analytics', { detail })

@@ -84,10 +84,27 @@ async function loadQueue(): Promise<void> {
   }
 }
 
+const retryError = state('')
+
+function openRetryFailed(): void {
+  if (isRetrying())
+    return
+  retryError.set('')
+  confirmRetryOpen.set(true)
+}
+
+function closeRetryFailed(): void {
+  if (isRetrying())
+    return
+  retryError.set('')
+  confirmRetryOpen.set(false)
+}
+
 async function retryFailed(): Promise<void> {
   if (isRetrying())
     return
   isRetrying.set(true)
+  retryError.set('')
   try {
     const result = await retryQueueFailures()
     if (!result.success)
@@ -97,7 +114,9 @@ async function retryFailed(): Promise<void> {
     await loadQueue()
   }
   catch (error) {
-    pushToast('error', 'Could not retry failed jobs', { detail: String(error) })
+    const message = error instanceof Error ? error.message : 'Could not retry failed jobs.'
+    retryError.set(message)
+    pushToast('error', 'Could not retry failed jobs', { detail: message })
   }
   finally {
     isRetrying.set(false)
@@ -111,13 +130,13 @@ onMount(() => {
 
 <div class="flex flex-col gap-6">
   <PageHeader title="Queue" description="Recorded queue state and shared worker heartbeats.">
-  <div class="flex gap-2 items-center">
-    <span :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !stats() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : queueConnected() ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-950')">
+  <div class="flex flex-wrap gap-2 items-center">
+    <span role="status" :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !stats() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : queueConnected() ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-950')">
       <span aria-hidden="true" :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (isLoading() && !stats() ? 'bg-neutral-400' : queueConnected() ? 'bg-green-500' : 'bg-red-500')"></span>
       {{ isLoading() && !stats() ? 'Checking queue' : queueConnected() ? 'Queue connected' : 'Queue unavailable' }}
     </span>
     <Button variant="secondary" :loading="isLoading()" @click="loadQueue">
-      <span :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
   </div>
@@ -149,7 +168,7 @@ onMount(() => {
   </section>
 
   <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-    <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Queue breakdown</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Declared queues and recorded jobs, with totals grouped by queue name.</p>
@@ -172,7 +191,7 @@ onMount(() => {
         <h2 class="font-semibold text-gray-900 dark:text-white">Workers</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">{{ workerRunning() ? 'A worker is running' : 'No worker is currently running' }} · {{ activeWorkerJobs() }} active jobs</p>
       </div>
-      <Button :disabled="(stats()?.failedJobs || 0) === 0" :loading="isRetrying()" @click="confirmRetryOpen.set(true)">
+      <Button :disabled="(stats()?.failedJobs || 0) === 0" :loading="isRetrying()" @click="openRetryFailed">
         <span :if="!isRetrying()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
         Retry failed jobs
       </Button>
@@ -197,7 +216,8 @@ onMount(() => {
     :description="'Re-queue ' + formatNumber(stats()?.failedJobs || 0) + ' failed job(s) so active workers process them again.'"
     confirmLabel="Retry failed jobs"
     :busy="isRetrying()"
-    @close="confirmRetryOpen.set(false)"
+    :error="retryError()"
+    @close="closeRetryFailed"
     @confirm="retryFailed"
   />
 </div>

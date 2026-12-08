@@ -123,6 +123,8 @@ effect(() => {
             padding: 10,
             callbacks: {
               label: ({ raw }) => {
+                if (typeof raw !== 'number' || !Number.isFinite(raw))
+                  return `${metric.label}  No data`
                 const unit = metric.key === 'errorRate' ? '%' : metric.key === 'averageResponseTime' ? ' ms' : ''
                 return `${metric.label}  ${exact.format(raw)}${unit}`
               },

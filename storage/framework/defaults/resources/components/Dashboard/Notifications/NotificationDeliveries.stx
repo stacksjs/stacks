@@ -24,7 +24,15 @@ const selectedDelivery = state<NotificationDelivery | null>(null)
 const showDetails = state(false)
 const pendingRetry = state<NotificationDelivery | null>(null)
 const retryingId = state<number | null>(null)
+const retryError = state('')
 let loadSeq = 0
+
+function channelLabel(value: string): string {
+  const normalized = String(value || '').trim().toLowerCase()
+  if (normalized === 'sms')
+    return 'SMS'
+  return normalized || 'notification'
+}
 
 const filteredDeliveries = derived(() => {
   const query = searchQuery().trim().toLowerCase()
@@ -101,7 +109,15 @@ async function loadDeliveries(): Promise<void> {
 function requestRetry(event: NotificationDelivery | CustomEvent<NotificationDelivery>): void {
   if (retryingId() !== null)
     return
+  retryError.set('')
   pendingRetry.set(eventValue(event))
+}
+
+function closeRetry(): void {
+  if (retryingId() !== null)
+    return
+  retryError.set('')
+  pendingRetry.set(null)
 }
 
 async function confirmRetry(): Promise<void> {
@@ -109,11 +125,18 @@ async function confirmRetry(): Promise<void> {
   if (!delivery || retryingId() !== null)
     return
   retryingId.set(delivery.id)
+  retryError.set('')
   try {
     const retried = await retryNotificationDelivery(delivery)
+    if (!retried) {
+      retryError.set('Delivery retry could not be queued.')
+      return
+    }
     pendingRetry.set(null)
-    if (retried)
-      await loadDeliveries()
+    await loadDeliveries()
+  }
+  catch (error) {
+    retryError.set(error instanceof Error ? error.message : 'Delivery retry could not be queued.')
   }
   finally {
     retryingId.set(null)
@@ -140,8 +163,8 @@ onMount(loadDeliveries)
         <p class="mt-2 text-gray-700 text-sm dark:text-neutral-300">{{ description }}</p>
       </div>
       <div class="sm:flex-none mt-4 sm:ml-16 sm:mt-0">
-        <Button variant="secondary" @click="showFilters.update(value => !value)">
-          <span class="h-5 w-5 i-hugeicons-filter"></span>
+        <Button variant="secondary" :ariaExpanded="String(showFilters())" @click="showFilters.update(value => !value)">
+          <span aria-hidden="true" class="h-5 w-5 i-hugeicons-filter"></span>
           {{ showFilters ? 'Hide Filters' : 'Show Filters' }}
         </Button>
       </div>
@@ -188,7 +211,7 @@ onMount(loadDeliveries)
         :loading="isLoading"
         :actions="true"
         :retryingId="retryingId"
-        :emptyMessage="'No ' + (channel === 'email' ? 'email' : 'SMS') + ' delivery attempts have been recorded.'"
+        :emptyMessage="'No ' + channelLabel(channel()) + ' delivery attempts have been recorded.'"
         @view="openDelivery($event)"
         @retry="requestRetry($event)"
       />
@@ -203,7 +226,8 @@ onMount(loadDeliveries)
     :description="'Re-queue delivery to ' + (pendingRetry()?.recipient || 'this recipient') + '.'"
     confirmLabel="Retry delivery"
     :busy="retryingId() !== null"
-    @close="retryingId() === null && pendingRetry.set(null)"
+    :error="retryError()"
+    @close="closeRetry()"
     @confirm="confirmRetry()"
   />
 </section>

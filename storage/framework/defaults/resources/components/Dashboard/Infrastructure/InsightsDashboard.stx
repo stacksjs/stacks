@@ -231,7 +231,9 @@ function formatDate(value: string): string {
 }
 
 function formatUptime(value: number): string {
-  const seconds = Math.max(0, Number(value) || 0)
+  const seconds = Number(value)
+  if (!Number.isFinite(seconds) || seconds <= 0)
+    return 'Not sampled'
   const days = Math.floor(seconds / 86400)
   const hours = Math.floor((seconds % 86400) / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
@@ -239,7 +241,9 @@ function formatUptime(value: number): string {
     return `${days}d ${hours}h`
   if (hours > 0)
     return `${hours}h ${minutes}m`
-  return `${minutes}m`
+  if (minutes > 0)
+    return `${minutes}m`
+  return `${Math.max(1, Math.round(seconds))}s`
 }
 
 function statusClass(status: string): string {
@@ -284,14 +288,14 @@ onMount(() => {
       <div class="flex gap-2 items-center">
         <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">System insights</h1>
         <span class="inline-flex gap-1.5 items-center px-2 py-1 font-semibold text-[11px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800 rounded-full">
-          <span class="h-1.5 w-1.5 bg-blue-500 rounded-full"></span>
+          <span aria-hidden="true" class="h-1.5 w-1.5 bg-blue-500 rounded-full"></span>
           current snapshot
         </span>
       </div>
       <p class="mt-1 max-w-3xl text-neutral-500 text-sm dark:text-neutral-400">Persisted application observations alongside current process and infrastructure telemetry. Values without retained samples are shown as snapshots, not synthetic trends.</p>
     </div>
     <Button variant="secondary" :loading="loading()" ariaLabel="Refresh system insights" @click="loadInsights">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
   </header>
@@ -342,12 +346,13 @@ onMount(() => {
         </div>
         <span :if="insights().queue" :class="statusClass(insights().queue?.status || 'unavailable')">{{ insights().queue?.status }}</span>
       </div>
-      <div :if="!insights().queue" class="px-5 py-12 text-center">
-        <span class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-queue-02"></span>
+      <div :if="loading() && !insights().sampledAt" class="p-5"><SkeletonList label="Loading queue telemetry" :rows="3" /></div>
+      <div :if="!loading() && !insights().queue" class="px-5 py-12 text-center">
+        <span aria-hidden="true" class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-queue-02"></span>
         <p class="mt-3 font-semibold text-neutral-900 dark:text-white">Queue telemetry unavailable</p>
       </div>
-      <div :else>
-        <div class="grid gap-px grid-cols-4 bg-neutral-200 dark:bg-neutral-700">
+      <div :if="insights().queue">
+        <div class="grid gap-px grid-cols-2 sm:grid-cols-4 bg-neutral-200 dark:bg-neutral-700">
           <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalPending || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Pending</p></div>
           <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalProcessing || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Processing</p></div>
           <div class="px-3 py-3 text-center bg-white dark:bg-neutral-900"><p class="font-semibold text-neutral-900 dark:text-white">{{ formatNumber(insights().queue?.metrics.totalDelayed || 0) }}</p><p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Delayed</p></div>
@@ -371,11 +376,12 @@ onMount(() => {
         <h2 class="font-semibold text-neutral-900 dark:text-white">Cache counters</h2>
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Native counters for the active cache driver. Cache values and key names are never exposed.</p>
       </div>
-      <div :if="!insights().cache" class="px-5 py-12 text-center">
-        <span class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-database-sync"></span>
+      <div :if="loading() && !insights().sampledAt" class="p-5"><SkeletonList label="Loading cache telemetry" :rows="2" /></div>
+      <div :if="!loading() && !insights().cache" class="px-5 py-12 text-center">
+        <span aria-hidden="true" class="block mx-auto h-8 w-8 text-neutral-400 i-hugeicons-database-sync"></span>
         <p class="mt-3 font-semibold text-neutral-900 dark:text-white">Cache telemetry unavailable</p>
       </div>
-      <div :else class="grid gap-px grid-cols-2 bg-neutral-200 dark:bg-neutral-700">
+      <div :if="insights().cache" class="grid gap-px grid-cols-2 bg-neutral-200 dark:bg-neutral-700">
         <div class="p-5 bg-white dark:bg-neutral-900">
           <p class="text-neutral-500 text-xs dark:text-neutral-400">Hit rate</p>
           <p class="mt-2 font-semibold text-neutral-900 text-xl dark:text-white">{{ formatDecimal(insights().cache?.hitRate || 0) }}%</p>

@@ -17,6 +17,7 @@ const isLoading = state(true)
 const loadError = state('')
 const isConnected = state(false)
 const connectionStatus = state('Disconnected')
+const isConnecting = derived(() => connectionStatus() === 'Connecting')
 const liveEvents = state<LiveEvent[]>([])
 
 let socket: WebSocket | null = null
@@ -124,8 +125,12 @@ function connect(): void {
   }
 }
 
+function clearInspectorEvents(): void {
+  liveEvents.set([])
+}
+
 function toggleConnection(): void {
-  if (isConnected())
+  if (isConnected() || isConnecting())
     disconnect()
   else
     connect()
@@ -167,7 +172,7 @@ onDestroy(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Realtime" description="Recorded Websocket model events and a native connection inspector.">
   <Button variant="secondary" :loading="isLoading()" @click="loadRealtime">
-    <span :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+    <span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
     Refresh
   </Button>
   </PageHeader>
@@ -200,16 +205,20 @@ onDestroy(() => {
           <h2 class="font-semibold text-gray-900 dark:text-white">Connection inspector</h2>
           <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Connect from this browser without creating synthetic model records.</p>
         </div>
-        <span :class="'inline-flex px-2 py-1 font-medium text-xs rounded-full ' + (isConnected() ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-gray-600 bg-gray-100 dark:text-neutral-300 dark:bg-neutral-700')">{{ connectionStatus() }}</span>
+        <span role="status" aria-live="polite" :class="'inline-flex px-2 py-1 font-medium text-xs rounded-full ' + (isConnected() ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : isConnecting() ? 'text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-950' : 'text-gray-600 bg-gray-100 dark:text-neutral-300 dark:bg-neutral-700')">{{ connectionStatus() }}</span>
       </div>
       <label for="realtime-endpoint" class="block mb-1 mt-5 font-medium text-gray-700 text-sm dark:text-neutral-300">WebSocket endpoint</label>
-      <input id="realtime-endpoint" x-model="endpoint" type="url" placeholder="ws://localhost:6001" class="block px-3 py-2 w-full font-mono text-gray-900 text-sm dark:text-white dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600" />
+      <input id="realtime-endpoint" x-model="endpoint" type="url" placeholder="ws://localhost:6001" :disabled="isConnecting()" class="block px-3 py-2 w-full font-mono text-gray-900 text-sm dark:text-white dark:bg-neutral-700 border border-gray-300 rounded-md dark:border-neutral-600 disabled:opacity-60" />
       <Button :if="isConnected()" class="mt-3" variant="danger" fullWidth @click="toggleConnection">
-        <span class="h-4 w-4 i-hugeicons-link-square-02"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-link-square-02"></span>
         Disconnect
       </Button>
-      <Button :if="!isConnected()" class="mt-3" fullWidth @click="toggleConnection">
-        <span class="h-4 w-4 i-hugeicons-link-03"></span>
+      <div :if="isConnecting()" class="flex gap-2 mt-3">
+        <Button class="flex-1" :loading="true" :disabled="true">Connecting...</Button>
+        <Button variant="secondary" @click="disconnect">Cancel</Button>
+      </div>
+      <Button :if="!isConnected() && !isConnecting()" class="mt-3" fullWidth @click="toggleConnection">
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-link-03"></span>
         Connect
       </Button>
       <dl class="grid gap-3 grid-cols-2 mt-5 text-sm">
@@ -225,12 +234,15 @@ onDestroy(() => {
     </div>
 
     <div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-      <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
-        <h2 class="font-semibold text-gray-900 dark:text-white">Inspector events</h2>
-        <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Ephemeral messages received by this browser session.</p>
+      <div class="flex flex-wrap gap-2 items-start justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
+        <div>
+          <h2 class="font-semibold text-gray-900 dark:text-white">Inspector events</h2>
+          <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Ephemeral messages received by this browser session.</p>
+        </div>
+        <Button :if="inspectorEvents().length > 0" variant="ghost" size="sm" @click="clearInspectorEvents">Clear</Button>
       </div>
       <div :if="inspectorEvents().length === 0" class="px-5 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">Connect to an endpoint to inspect live messages.</div>
-      <div :if="inspectorEvents().length > 0" class="divide-gray-200 divide-y dark:divide-neutral-700">
+      <div :if="inspectorEvents().length > 0" class="overflow-y-auto max-h-96 divide-gray-200 divide-y dark:divide-neutral-700">
         <div :for="event in inspectorEvents()" class="flex gap-4 items-start justify-between px-4 py-3">
           <div>
             <p class="font-medium text-gray-900 text-sm dark:text-white">{{ event.type }}</p>
