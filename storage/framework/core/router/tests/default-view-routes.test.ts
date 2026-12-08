@@ -41,11 +41,13 @@ async function routesFor(selection: string): Promise<Set<string>> {
  * What each auth page calls. The pages are thin views over components in
  * `resources/components/Dashboard/Auth`, and the calls are made there, through
  * `useAuth()` or `dashboardApi()`, so they are listed here and each one is
- * checked to still appear in the component that makes it.
+ * checked to still appear in the component that makes it. `useAuth()` posts
+ * through `authMutatingFetch(path)`, which prefixes the auth base URL and
+ * retries once after a CSRF refresh, so its calls are matched in that form.
  */
 const AUTH_PAGE_ENDPOINTS: Record<string, Array<{ route: string, component: string, call: string }>> = {
-  'login.stx': [{ route: 'POST /login', component: '../../../../functions/auth.ts', call: '${baseUrl}/login' }],
-  'register.stx': [{ route: 'POST /register', component: '../../../../functions/auth.ts', call: '${baseUrl}/register' }],
+  'login.stx': [{ route: 'POST /login', component: '../../../../functions/auth.ts', call: 'authMutatingFetch(\'/login\'' }],
+  'register.stx': [{ route: 'POST /register', component: '../../../../functions/auth.ts', call: 'authMutatingFetch(\'/register\'' }],
   'forgot-password.stx': [{ route: 'POST /password/forgot', component: 'ForgotPasswordDashboard.stx', call: '\'/password/forgot\'' }],
   'password/reset/[token].stx': [
     { route: 'POST /password/verify-token', component: 'ResetPasswordDashboard.stx', call: '\'/password/verify-token\'' },
