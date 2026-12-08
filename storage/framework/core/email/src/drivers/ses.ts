@@ -3,6 +3,7 @@ import type { SESClient } from '@stacksjs/ts-cloud'
 import type { TemplateOptions } from '../template'
 import { config } from '@stacksjs/config'
 import { templateByName } from '../template'
+import { signDkim } from '../dkim'
 import { buildMimeMessage } from '../mime'
 import { filterStringHeaders } from '../validation'
 import { BaseEmailDriver } from './base'
@@ -90,15 +91,13 @@ export class SESDriver extends BaseEmailDriver {
       const customHeaders = filterStringHeaders(message.headers)
       const hasAttachments = !!(message.attachments && message.attachments.length > 0)
       const hasCustomHeaders = !!customHeaders
+      const hasDkim = Boolean(message.dkim)
       const client = await this.getClient()
 
-      // Attachments + custom headers are unsupported by SES's `Simple`
-      // content shape — we have to fall back to `SendRawEmail` (RFC
-      // 5322 wire bytes). Without this fallback, attachments and
-      // List-Unsubscribe-style headers silently no-op'd on the SES
-      // driver. See stacksjs/stacks#1871 M-2 / M-5.
-      if (hasAttachments || hasCustomHeaders) {
-        const raw = buildMimeMessage({
+      // Attachments, custom headers, and caller-provided DKIM signing are unsupported
+      // by SES's `Simple` content shape — route through `SendRawEmail` (RFC 5322 wire bytes).
+      if (hasAttachments || hasCustomHeaders || hasDkim) {
+        const built = buildMimeMessage({
           from: fromAddress,
           to: toAddresses.join(', '),
           cc: ccAddresses.length > 0 ? ccAddresses.join(', ') : undefined,
@@ -110,6 +109,7 @@ export class SESDriver extends BaseEmailDriver {
           attachments: message.attachments,
           messageIdDomain: config.email.domain,
         })
+        const raw = message.dkim ? signDkim(built, message.dkim) : built
         // SES's SendRawEmail takes the entire RFC 5322 envelope. The
         // BCC list is NOT in the wire bytes — SES handles delivery to
         // bcc'd recipients via the `Destinations` argument.

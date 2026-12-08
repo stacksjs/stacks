@@ -156,20 +156,6 @@ export class MailgunDriver extends BaseEmailDriver {
     })
   }
 
-  private arrayBufferToBase64(buffer: Uint8Array): string {
-    let binary = ''
-    const bytes = new Uint8Array(buffer)
-    const len = bytes.byteLength
-
-    for (let i = 0; i < len; i++) {
-      binary += String.fromCharCode(bytes[i] ?? 0)
-    }
-
-    return typeof btoa === 'function'
-      ? btoa(binary)
-      : Buffer.from(binary).toString('base64')
-  }
-
   private async sendWithRetry(formData: FormData, attempt = 1): Promise<MailgunResponse> {
     const { apiKey, domain, endpoint } = this.getConfig()
     const url = `https://${endpoint}/v3/${domain}/messages`

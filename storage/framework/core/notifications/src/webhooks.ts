@@ -346,7 +346,7 @@ export function databaseWebhookStore(): WebhookStore {
       catch (error) {
         // The primary key refused it: another dispatch holds the claim. Any
         // other failure leaves no row behind, and is thrown.
-        const held = await db.selectFrom(DELIVERIES).where('id', '=', delivery.id).select('id').executeTakeFirst()
+        const held = await (db.primary ?? db).selectFrom(DELIVERIES).where('id', '=', delivery.id).select('id').executeTakeFirst()
         if (held)
           return false
         throw error
@@ -388,7 +388,7 @@ export function databaseWebhookStore(): WebhookStore {
         `UPDATE ${ENDPOINTS} SET failure_count = failure_count + 1 WHERE id = ${p(1)} AND status = ${p(2)}`,
         [id, 'active'],
       ).execute()
-      const row = await db.selectFrom(ENDPOINTS).where('id', '=', id).select(['failure_count', 'status']).executeTakeFirst()
+      const row = await (db.primary ?? db).selectFrom(ENDPOINTS).where('id', '=', id).select(['failure_count', 'status']).executeTakeFirst()
       if (!row)
         return null
       const failureCount = Number((row as Record<string, unknown>).failure_count ?? 0)
@@ -808,8 +808,11 @@ async function resolveWithAbort<T>(pending: () => Promise<T>, signal: AbortSigna
     onAbort = () => reject(signal.reason)
     signal.addEventListener('abort', onAbort, { once: true })
   })
+  const work = Promise.resolve().then(pending)
+  // Attach rejection handler so a late DNS failure after abort/timeout never causes an unhandledRejection
+  work.catch(() => {})
   try {
-    return await Promise.race([Promise.resolve().then(pending), aborted])
+    return await Promise.race([work, aborted])
   }
   finally {
     signal.removeEventListener('abort', onAbort)

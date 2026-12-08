@@ -142,11 +142,30 @@ export function verifyPostmarkAuth(input: PostmarkAuthInput): SignatureVerificat
   if (!userMatch || !passMatch) return { ok: false, reason: 'bad-signature' }
 
   if (input.ipAllowlist && input.ipAllowlist.length > 0) {
-    if (!input.sourceIp || !input.ipAllowlist.includes(input.sourceIp))
+    const normalizedSource = normalizeIpForAllowlist(input.sourceIp)
+    const normalizedAllowlist = input.ipAllowlist.map(ip => normalizeIpForAllowlist(ip)).filter(Boolean)
+    if (!normalizedSource || !normalizedAllowlist.includes(normalizedSource))
       return { ok: false, reason: 'bad-signature' }
   }
 
   return { ok: true }
+}
+
+function normalizeIpForAllowlist(ip: string | undefined): string {
+  if (!ip) return ''
+  let clean = ip.trim().toLowerCase()
+  // Strip brackets around IPv6 literals if present
+  if (clean.startsWith('[') && clean.endsWith(']')) {
+    clean = clean.slice(1, -1)
+  }
+  // Unwrap IPv4-mapped IPv6 addresses (e.g. "::ffff:3.134.147.250" -> "3.134.147.250")
+  if (clean.startsWith('::ffff:')) {
+    const v4 = clean.slice(7)
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(v4)) {
+      return v4
+    }
+  }
+  return clean
 }
 
 function safeStringEquals(a: string, b: string): boolean {
@@ -206,6 +225,11 @@ export interface SesSnsSignatureInput {
    * a replay. Default 3600 (1 hour). Set to `Infinity` to disable.
    */
   toleranceSeconds?: number
+  /**
+   * Explicitly opt in to legacy SNS `SignatureVersion: "1"` (RSA-SHA1).
+   * Defaults to `false` (only SignatureVersion "2" / RSA-SHA256 accepted).
+   */
+  allowSha1?: boolean
 }
 
 const DEFAULT_SNS_HOST_ALLOWLIST = /^sns\.[a-z0-9-]+\.amazonaws\.com$/
@@ -223,17 +247,78 @@ export function isTrustedSnsUrl(rawUrl: string, allowlist: RegExp = DEFAULT_SNS_
 }
 
 const MAX_CERT_BYTES = 64 * 1024
+const SNS_CERT_CACHE_MAX = 64
+const SNS_CERT_CACHE_TTL_MS = 6 * 60 * 60 * 1000
+const snsCertCache = new Map<string, { pem: string, expiresAt: number }>()
+
+export function clearSnsCertCache(): void {
+  snsCertCache.clear()
+}
+
+async function readStreamBounded(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<Uint8Array> {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        void reader.cancel().catch(() => {})
+        throw new Error('SNS cert exceeds maximum size')
+      }
+      chunks.push(new Uint8Array(value))
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return merged
+}
 
 async function defaultCertFetcher(url: string): Promise<string> {
+  const now = Date.now()
+  const cached = snsCertCache.get(url)
+  if (cached && cached.expiresAt > now) {
+    // Refresh LRU order
+    snsCertCache.delete(url)
+    snsCertCache.set(url, cached)
+    return cached.pem
+  }
+  if (cached) snsCertCache.delete(url)
+
   const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
-  if (!res.ok) throw new Error(`SNS cert fetch returned ${res.status}`)
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {})
+    throw new Error(`SNS cert fetch returned ${res.status}`)
+  }
   const declared = Number(res.headers.get('content-length'))
-  if (Number.isFinite(declared) && declared > MAX_CERT_BYTES)
+  if (Number.isFinite(declared) && declared > MAX_CERT_BYTES) {
+    await res.body?.cancel().catch(() => {})
     throw new Error('SNS cert exceeds maximum size')
-  const bytes = new Uint8Array(await res.arrayBuffer())
+  }
+  const bytes = res.body
+    ? await readStreamBounded(res.body, MAX_CERT_BYTES)
+    : new Uint8Array(await res.arrayBuffer())
   if (bytes.byteLength > MAX_CERT_BYTES)
     throw new Error('SNS cert exceeds maximum size')
-  return new TextDecoder().decode(bytes)
+  const pem = new TextDecoder().decode(bytes)
+
+  snsCertCache.set(url, { pem, expiresAt: now + SNS_CERT_CACHE_TTL_MS })
+  while (snsCertCache.size > SNS_CERT_CACHE_MAX) {
+    const oldest = snsCertCache.keys().next().value
+    if (oldest === undefined) break
+    snsCertCache.delete(oldest)
+  }
+  return pem
 }
 
 /**
@@ -293,6 +378,8 @@ export async function verifySesSnsSignature(input: SesSnsSignatureInput): Promis
   catch { return { ok: false, reason: 'bad-signature' } }
 
   if (msg.SignatureVersion !== '1' && msg.SignatureVersion !== '2')
+    return { ok: false, reason: 'bad-signature' }
+  if (msg.SignatureVersion === '1' && input.allowSha1 !== true)
     return { ok: false, reason: 'bad-signature' }
 
   const algo = msg.SignatureVersion === '2' ? 'SHA256' : 'SHA1'

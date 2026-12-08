@@ -155,17 +155,7 @@ export class SendGridDriver extends BaseEmailDriver {
   // every driver that accepts a `message.headers` map.
 
   private arrayBufferToBase64(buffer: Uint8Array): string {
-    let binary = ''
-    const bytes = new Uint8Array(buffer)
-    const len = bytes.byteLength
-
-    for (let i = 0; i < len; i++) {
-      binary += String.fromCharCode(bytes[i] ?? 0)
-    }
-
-    return typeof btoa === 'function'
-      ? btoa(binary)
-      : Buffer.from(binary).toString('base64')
+    return Buffer.from(buffer.buffer, buffer.byteOffset, buffer.byteLength).toString('base64')
   }
 
   private async sendWithRetry(payload: Record<string, unknown>, attempt = 1): Promise<Response> {

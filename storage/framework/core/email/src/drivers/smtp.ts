@@ -123,14 +123,20 @@ export class SMTPDriver extends BaseEmailDriver {
     const username = smtp?.username || env.MAIL_USERNAME || fromAddress || ''
     const localPart = (username.includes('@') ? username.split('@')[0]! : username).toUpperCase().replace(/[^A-Z0-9]/g, '_')
     const password = smtp?.password || env.MAIL_PASSWORD || (localPart ? env[`MAIL_PASSWORD_${localPart}`] : undefined) || ''
-    // Its own mail host is a real server on the submission port: STARTTLS.
-    const rawEncryption = own ? (env.MAIL_ENCRYPTION || 'tls') : (smtp?.encryption ?? env.MAIL_ENCRYPTION ?? null)
+    // Default to STARTTLS ('tls') for any non-loopback host unless explicitly disabled;
+    // keep loopback catchers (127.0.0.1 / localhost) unencrypted unless configured otherwise.
+    const defaultEncryption = isLoopbackHost(host) ? null : 'tls'
+    const rawEncryption = own
+      ? (env.MAIL_ENCRYPTION || 'tls')
+      : (smtp?.encryption !== undefined ? smtp.encryption : (env.MAIL_ENCRYPTION ?? defaultEncryption))
+    const allowInsecureAuth = Boolean((smtp as { allowInsecureAuth?: boolean } | undefined)?.allowInsecureAuth || env.MAIL_ALLOW_INSECURE_AUTH === 'true')
 
     return {
       host,
       port,
       username,
       password,
+      allowInsecureAuth,
       // Map 'tls' to 'starttls' for port 587 (STARTTLS), 'ssl' for port 465 (implicit TLS)
       encryption: (rawEncryption === 'tls' ? 'starttls' : rawEncryption || null) as 'tls' | 'ssl' | 'starttls' | null,
     }
@@ -222,7 +228,7 @@ export class SMTPDriver extends BaseEmailDriver {
   // SendRawEmail path) since stacksjs/stacks#1871 M-2 / M-3.
 
   private async sendViaSMTP(
-    smtpConfig: { host: string, port: number, username: string, password: string, encryption: 'tls' | 'ssl' | 'starttls' | null },
+    smtpConfig: { host: string, port: number, username: string, password: string, encryption: 'tls' | 'ssl' | 'starttls' | null, allowInsecureAuth?: boolean },
     from: string,
     to: string[],
     content: string,
@@ -289,8 +295,17 @@ export class SMTPDriver extends BaseEmailDriver {
         })
       }
 
+      const MAX_RESPONSE_BUFFER_BYTES = 64 * 1024
+
       const handleData = (data: Buffer) => {
         buffer += data.toString()
+
+        if (Buffer.byteLength(buffer, 'utf8') > MAX_RESPONSE_BUFFER_BYTES) {
+          const err = new Error(`SMTP server response exceeded ${MAX_RESPONSE_BUFFER_BYTES} byte buffer cap`)
+          socket?.destroy(err)
+          reject(err)
+          return
+        }
 
         // SMTP responses end with \r\n, multi-line responses have - after code
         const lines = buffer.split('\r\n')
@@ -338,13 +353,14 @@ export class SMTPDriver extends BaseEmailDriver {
             plainSocket.removeAllListeners('close')
             plainSocket.removeAllListeners('timeout')
 
-            // Upgrade to TLS
+            // Upgrade to TLS (RFC 6066 §3 forbids IP literals in TLS SNI)
             socket = await new Promise<tls.TLSSocket>((res, rej) => {
               let settled = false
+              const sni = net.isIP(smtpConfig.host) === 0 ? { servername: smtpConfig.host } : {}
               const tlsSocket = tls.connect({
                 socket: plainSocket,
                 host: smtpConfig.host,
-                servername: smtpConfig.host,
+                ...sni,
               }, () => {
                 settled = true
                 log.debug('[SMTP] TLS connection established')
@@ -383,8 +399,12 @@ export class SMTPDriver extends BaseEmailDriver {
             await sendCommand(`EHLO ${config.email.domain || 'localhost'}`)
           }
 
-          // Authenticate if credentials provided
+          // Authenticate if credentials provided; refuse cleartext AUTH on non-loopback hosts unless explicitly opted in
           if (smtpConfig.username && smtpConfig.password) {
+            const isEncrypted = socket instanceof tls.TLSSocket
+            if (!isEncrypted && !smtpConfig.allowInsecureAuth && !isLoopbackHost(smtpConfig.host)) {
+              throw new Error('[SMTP] Refusing to send AUTH LOGIN credentials in cleartext. Enable STARTTLS/SSL or set allowInsecureAuth.')
+            }
             await sendCommand('AUTH LOGIN')
             await sendCommand(Buffer.from(smtpConfig.username).toString('base64'), true)
             await sendCommand(Buffer.from(smtpConfig.password).toString('base64'), true)
@@ -439,11 +459,12 @@ export class SMTPDriver extends BaseEmailDriver {
 
       // Create connection based on encryption type
       if (smtpConfig.encryption === 'ssl') {
-        // Direct TLS connection (port 465)
+        // Direct TLS connection (port 465); omit SNI for IP literals per RFC 6066 §3
+        const sni = net.isIP(smtpConfig.host) === 0 ? { servername: smtpConfig.host } : {}
         socket = tls.connect({
           host: smtpConfig.host,
           port: smtpConfig.port,
-          servername: smtpConfig.host,
+          ...sni,
         }, () => {
           log.debug(`[SMTP] TLS connected to ${smtpConfig.host}:${smtpConfig.port}`)
           runSmtpSession()

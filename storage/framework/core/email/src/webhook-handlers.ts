@@ -19,6 +19,7 @@
  * appropriate HTTP response.
  */
 
+import { createHash } from 'node:crypto'
 import { suppress } from './suppression'
 import { recordWebhookEventOrSkip } from './webhook-dedup'
 import type { EmailEventClassification, EmailEventPayload } from './webhook-events'
@@ -42,6 +43,12 @@ export interface WebhookResult {
 }
 
 const OK_DUPLICATE: WebhookResult = { status: 200, body: { ok: true, processed: false, reason: 'duplicate' } }
+
+export function resolveDedupKey(provider: string, rawId: unknown, rawBody: string): string {
+  const id = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : ''
+  if (id.length > 0) return id
+  return `sha256:${createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')}`
+}
 
 function unauthorized(reason: string): WebhookResult {
   return { status: 401, body: { ok: false, reason } }
@@ -119,7 +126,8 @@ export async function handleMailgunWebhook(rawBody: string, config: MailgunWebho
   const freshToken = await recordWebhookEventOrSkip('mailgun', `token:${sig.token}`)
   if (!freshToken) return OK_DUPLICATE
 
-  const fresh = await recordWebhookEventOrSkip('mailgun', event.id)
+  const eventKey = resolveDedupKey('mailgun', event.id, rawBody)
+  const fresh = await recordWebhookEventOrSkip('mailgun', eventKey)
   if (!fresh) return OK_DUPLICATE
 
   const classification = classifyMailgunEvent(event.event, event.severity)
@@ -187,7 +195,7 @@ export async function handlePostmarkWebhook(
   try { parsed = JSON.parse(rawBody) as PostmarkWebhookPayload }
   catch { return badRequest('invalid-json') }
 
-  const eventId = String(parsed.ID ?? parsed.MessageID ?? '')
+  const eventId = resolveDedupKey('postmark', parsed.ID ?? parsed.MessageID, rawBody)
   const email = String(parsed.Email ?? parsed.Recipient ?? '')
   if (!email) return badRequest('missing-recipient')
 
@@ -292,13 +300,26 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
 
   // Handle SNS topic management messages
   if (snsMessage.Type === 'SubscriptionConfirmation') {
-    if (config.autoConfirmSubscriptions !== false && snsMessage.SubscribeURL) {
-      const { isTrustedSnsUrl } = await import('./webhook-signatures')
-      if (isTrustedSnsUrl(snsMessage.SubscribeURL, config.certUrlHostAllowlist, false)) {
-        // GET the validated SubscribeURL without following redirects
-        try { await fetch(snsMessage.SubscribeURL, { redirect: 'error', signal: AbortSignal.timeout(10_000) }) }
-        catch { /* topic-config issue; operator can confirm manually */ }
+    if (config.autoConfirmSubscriptions === false) {
+      return { status: 200, body: { ok: true, processed: false, reason: 'subscription-pending' } }
+    }
+    if (!snsMessage.SubscribeURL) {
+      return badRequest('missing-subscribe-url')
+    }
+    const { isTrustedSnsUrl } = await import('./webhook-signatures')
+    if (!isTrustedSnsUrl(snsMessage.SubscribeURL, config.certUrlHostAllowlist, false)) {
+      return unauthorized('untrusted-cert-url')
+    }
+    try {
+      // GET the validated SubscribeURL without following redirects
+      const res = await fetch(snsMessage.SubscribeURL, { redirect: 'error', signal: AbortSignal.timeout(10_000) })
+      await res.body?.cancel().catch(() => {})
+      if (!res.ok) {
+        return { status: 502, body: { ok: false, processed: false, reason: `subscription-confirm-failed:${res.status}` } }
       }
+    }
+    catch {
+      return { status: 502, body: { ok: false, processed: false, reason: 'subscription-confirm-failed' } }
     }
     return { status: 200, body: { ok: true, processed: true, reason: 'subscription-confirmed' as never } }
   }
@@ -311,7 +332,7 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   try { innerMessage = JSON.parse(snsMessage.Message) }
   catch { return badRequest('invalid-inner-json') }
 
-  const fresh = await recordWebhookEventOrSkip('ses', snsMessage.MessageId)
+  const fresh = await recordWebhookEventOrSkip('ses', resolveDedupKey('ses', snsMessage.MessageId, rawBody))
   if (!fresh) return OK_DUPLICATE
 
   // SES bounces / complaints can list multiple recipients. We
