@@ -3,6 +3,20 @@ import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwo
 import { createCsrfCookie } from '../../Middleware/Csrf'
 
 /**
+ * A JSON answer that keeps every `Set-Cookie` in `headers`.
+ *
+ * `Response.json` is not the platform's once the router is loaded: bun-router
+ * replaces it with a helper that copies the headers into a plain object, so of
+ * several `Set-Cookie` values only the last one is sent. The success answer
+ * below carries three (the spent hand-off cookie, the auth cookie and the
+ * rotated CSRF cookie), and losing the first two signs nobody in.
+ */
+function json(body: unknown, headers: Headers, status = 200): Response {
+  headers.set('Content-Type', 'application/json')
+  return new Response(JSON.stringify(body), { status, headers })
+}
+
+/**
  * `POST /auth/handoff` — trade a one-use sign-in code for a session.
  *
  * SocialCallbackAction ends by redirecting with a 60-second code in the URL
@@ -39,7 +53,7 @@ export default new Action({
 
     const handoff = await redeemSessionHandoff(code, secret)
     if (!handoff)
-      return Response.json({ error: 'This sign-in expired or was started in another browser. Please try again.' }, { status: 401, headers })
+      return json({ error: 'This sign-in expired or was started in another browser. Please try again.' }, headers, 401)
 
     // The baseline (not remembered) browser session, as the other sign-in paths issue.
     const policy = resolveBrowserSessionPolicy(false)
@@ -49,10 +63,10 @@ export default new Action({
     // password and magic-link sign-in return, so a linked provider is not a
     // way around the second factor.
     if ((await getTwoFactorState(handoff.userId)).enabled) {
-      return Response.json({
+      return json({
         requires_two_factor: true,
         challenge_token: await createTwoFactorChallenge(handoff.userId, { remembered: policy.remembered }),
-      }, { headers })
+      }, headers)
     }
 
     const result = await Auth.loginUsingId(handoff.userId, {
@@ -60,12 +74,12 @@ export default new Action({
       withRefreshToken: policy.withRefreshToken,
     })
     if (!result?.token)
-      return Response.json({ error: 'Sign-in could not be completed. Please try again.' }, { status: 401, headers })
+      return json({ error: 'Sign-in could not be completed. Please try again.' }, headers, 401)
 
     headers.append('Set-Cookie', authCookieForBrowserSession(result.token, result.expiresIn))
     headers.append('Set-Cookie', createCsrfCookie(request as unknown as Request))
     const user = result.user
-    return Response.json({
+    return json({
       access_token: result.token,
       refresh_token: result.refreshToken,
       token_type: 'Bearer',
@@ -76,6 +90,6 @@ export default new Action({
         email: user?.email,
         name: user?.name,
       },
-    }, { headers })
+    }, headers)
   },
 })

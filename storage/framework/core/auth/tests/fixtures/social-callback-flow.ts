@@ -62,6 +62,9 @@ interface FakeRequestInit { params?: Record<string, string>, query?: Record<stri
 function fakeRequest(init: FakeRequestInit): RequestInstance {
   const values: Record<string, unknown> = { ...init.query, ...init.body }
   return {
+    // A routed request always has its URL, and the hand-off reads it to decide
+    // whether the CSRF cookie it rotates is marked Secure.
+    url: 'https://app.test/auth',
     method: init.method ?? 'GET',
     headers: new Headers(init.cookie ? { cookie: init.cookie } : {}),
     formBody: init.form,
@@ -150,6 +153,15 @@ try {
   assert.ok(session.access_token)
   assert.equal(session.user.email, 'octo@example.com')
   assert.ok(redeemed.headers.getSetCookie().some(header => /HttpOnly/.test(header) && !header.startsWith('stacks_oauth_')), 'auth cookie set')
+  // The spent binding cookie is cleared in the same answer, so every cookie the
+  // action set has to reach the browser, not only the last one.
+  assert.ok(redeemed.headers.getSetCookie().some(header => header.startsWith('stacks_oauth_') && /Max-Age=0/.test(header)), 'the spent hand-off cookie is cleared')
+  // Signing in rotates the CSRF token, as password sign-in does, so a token
+  // planted before the sign-in is not the one the session goes on to trust.
+  const rotatedCsrf = redeemed.headers.getSetCookie().filter(header => header.startsWith('X-CSRF-Token='))
+  assert.equal(rotatedCsrf.length, 1, 'the redeemed hand-off issues one fresh CSRF cookie')
+  assert.match(rotatedCsrf[0]!, /^X-CSRF-Token=[a-f0-9]{64}; /)
+  assert.ok(/; Secure$/.test(rotatedCsrf[0]!), 'an HTTPS request gets a Secure CSRF cookie')
   const user = await db.selectFrom('users').selectAll().where('email', '=', 'octo@example.com').executeTakeFirstOrThrow()
   assert.ok(user.email_verified_at, 'a provider-verified sign-up starts verified')
 
