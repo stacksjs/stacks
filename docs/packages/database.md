@@ -90,6 +90,12 @@ DB_READ_HOSTS=replica-a.internal,replica-b.internal
 DB_READ_AUTO_ROUTE=false
 ```
 
+`DB_SSL=true` asks a MySQL, Postgres, SingleStore or Vitess server for TLS, on
+the primary, its read replicas and the backup tools alike. Under a
+[compliance profile](/compliance/profile), a server on another host gets TLS
+with `DB_SSL` unset wherever the app is deployed, and a `DB_SSL` that turns it
+off stops the app at boot. See [Encryption](/security/encryption#to-the-database).
+
 ### Programmatic Configuration
 
 ```typescript

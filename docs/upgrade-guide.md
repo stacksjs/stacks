@@ -651,6 +651,35 @@ Three settings in `config/auth.ts` decide how a session ends on its own. A compl
 
 Run `./buddy migrate`. To give people longer under a profile, set `idleTimeout` and `sessionLifetime` in `config/auth.ts`; `compliance:check` passes up to 60 minutes idle for SOC 2, 30 for HIPAA, and 24 hours from sign-in. To tell the person why they were signed out, read `ended` and `message` in `useAuth`'s `onSessionExpired`, or `details.sessionEnded` in your own client. See [Authentication](/security/authentication#automatic-logoff).
 
+## TLS to the database and the security headers are required under a profile (#3616)
+
+### What changed
+
+- **Read replicas and the backup tools follow `DB_SSL`.** One rule now decides TLS for every connection the framework opens to MySQL, Postgres, SingleStore or Vitess: the app's own, its read replicas, the migration runner, the connection that creates the database, and `buddy db:backup`, `db:restore` and `db:restore-test`. Replicas used to connect without TLS even with `DB_SSL=true`. When the connection uses TLS, the dump tools now require it (`PGSSLMODE=require`, `--ssl-mode=REQUIRED`) instead of falling back to plaintext.
+- **Under a compliance profile, wherever the app is deployed:**
+  - A database on another host gets TLS with `DB_SSL` unset.
+  - A `DB_SSL` other than `true` or `1` is refused with the reason: `buddy serve` and the server image do not start, and the first query fails.
+  - `STACKS_SECURITY_HEADERS_DISABLE` is ignored, with a warning in the log.
+- **Under a compliance profile, everywhere:**
+  - JSON responses, errors included, carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, unless `STACKS_CSP` or `STACKS_CSP_REPORT_ONLY` sets a policy.
+  - Pages send the default Content-Security-Policy report-only when `server.security.csp` is unset. A page under a policy is sent with `Cache-Control: private, no-store`, because its nonce belongs to that one response.
+- **Where the app is deployed now reads `APP_URL`.** `APP_ENV` of `production`, `prod`, `staging` or `stage` is deployed. For any other name a set `APP_URL` decides: a public host is deployed, and `localhost`, a `*.localhost` or `.test` name, or a loopback address is not. The profile's daily backup and monthly restore test follow the same rule. `isDeployedEnvironment()` moved to `@stacksjs/config`, and `@stacksjs/scheduler` still exports it.
+
+### Who is affected
+
+- Apps with a profile that set `DB_SSL=false` for a database on another host, or whose database server or replicas do not accept TLS: they no longer start where they are deployed.
+- Apps with read replicas and `DB_SSL=true`: every replica now has to accept TLS.
+- Apps with a profile behind a proxy that injects its own headers under `STACKS_SECURITY_HEADERS_DISABLE=true`: the app's headers come back.
+- Apps with a profile that kept `APP_ENV=development` from `.env.example` and serve a public `APP_URL`: the profile's production rules, its scheduled backups included, now apply to them.
+
+### Detect
+
+Run `./buddy compliance:check` with the production env. `database-tls` fails on a `DB_SSL` the app would refuse, and `security-headers` names the policy JSON responses carry and says when `STACKS_SECURITY_HEADERS_DISABLE` is ignored.
+
+### Remediate
+
+Remove `DB_SSL` from the production env, or set it to `true`, and turn TLS on at the database server and its replicas. Remove `STACKS_SECURITY_HEADERS_DISABLE`, and have the proxy replace the app's headers rather than add its own beside them. Watch the page CSP reports, then set `csp: true` to enforce the policy, or `csp: false` to send none. See [Encryption](/security/encryption#to-the-database) and [Compliance Profile](/compliance/profile#where-the-app-is-deployed).
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:
