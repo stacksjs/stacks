@@ -156,6 +156,9 @@ export * from './dialect'
 // read-your-writes carve-outs, replica selection).
 export * from './replicas'
 
+// TLS to a MySQL or Postgres server, and the compliance profile's rule for it (stacksjs/stacks#3616).
+export * from './tls'
+
 // DDL capability audit — catches a corpus that is valid SQL for the target's
 // wire protocol but uses a feature the engine does not implement (foreign
 // keys and AUTO_INCREMENT on a sharded engine).
