@@ -75,6 +75,11 @@ export * from './session-auth'
 // each following the compliance profile when the app left it unset.
 export * from './session-policy'
 
+// Security events: sign-ins, refused sign-ins, sign-outs, MFA, roles,
+// permissions, tokens and API keys, recorded in `security_events` when a
+// compliance profile or `auth.securityEvents` asks for it.
+export * from './security-events'
+
 // Cookie-carried access tokens, for server-rendered pages.
 export * from './cookie-auth'
 export * from './browser-session'
