@@ -272,6 +272,51 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
   })
 }
 
+interface SubtreeIndex {
+  size: number
+  byFirstSegment: Map<string, RedirectRule[]>
+  rootRule?: RedirectRule
+}
+
+const subtreeIndexCache = new WeakMap<RedirectRules, SubtreeIndex>()
+
+function firstPathSegment(pathname: string): string {
+  if (pathname.length <= 1)
+    return ''
+  const nextSlash = pathname.indexOf('/', 1)
+  return nextSlash === -1 ? pathname.slice(1) : pathname.slice(1, nextSlash)
+}
+
+function getSubtreeIndex(rules: RedirectRules): SubtreeIndex {
+  const cached = subtreeIndexCache.get(rules)
+  if (cached && cached.size === rules.size)
+    return cached
+
+  const byFirstSegment = new Map<string, RedirectRule[]>()
+  let rootRule: RedirectRule | undefined
+  for (const rule of rules.values()) {
+    if (!rule.subtree)
+      continue
+    if (rule.from === '/') {
+      rootRule = rule
+      continue
+    }
+    const seg = firstPathSegment(rule.from)
+    let bucket = byFirstSegment.get(seg)
+    if (!bucket) {
+      bucket = []
+      byFirstSegment.set(seg, bucket)
+    }
+    bucket.push(rule)
+  }
+  for (const bucket of byFirstSegment.values())
+    bucket.sort((a, b) => b.from.length - a.from.length)
+
+  const index: SubtreeIndex = { size: rules.size, byFirstSegment, rootRule }
+  subtreeIndexCache.set(rules, index)
+  return index
+}
+
 /**
  * The subtree rule claiming this path, if any.
  *
@@ -280,24 +325,18 @@ export function resolveRedirect(url: URL, rules?: RedirectRules, requestHeaders?
  * depending on declaration order.
  */
 function matchSubtree(pathname: string, rules: RedirectRules): RedirectRule | undefined {
-  let best: RedirectRule | undefined
-
-  for (const rule of rules.values()) {
-    if (!rule.subtree)
-      continue
-    // A boundary check, not a string prefix: `/dashboards` must not be claimed
-    // by a rule for `/dashboard`. A root wildcard `/*` (`rule.from === '/'`)
-    // claims every path under `/`.
-    const matches = rule.from === '/'
-      ? pathname.startsWith('/')
-      : (pathname === rule.from || pathname.startsWith(`${rule.from}/`))
-    if (!matches)
-      continue
-    if (!best || rule.from.length > best.from.length)
-      best = rule
+  const index = getSubtreeIndex(rules)
+  const bucket = index.byFirstSegment.get(firstPathSegment(pathname))
+  if (bucket) {
+    for (let i = 0; i < bucket.length; i++) {
+      const rule = bucket[i]!
+      if (pathname === rule.from || pathname.startsWith(`${rule.from}/`))
+        return rule
+    }
   }
-
-  return best
+  if (index.rootRule && pathname.startsWith('/'))
+    return index.rootRule
+  return undefined
 }
 
 /**

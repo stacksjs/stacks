@@ -29,17 +29,20 @@ export interface BuildStxRequestContextOptions {
 
 const CSRF_COOKIE_NAMES = ['X-CSRF-Token', 'csrf-token'] as const
 
+let cachedConfigModulePromise: Promise<typeof import('@stacksjs/config')> | undefined
+let cachedAuthModulePromise: Promise<{ authenticatedUser?: (request: Request) => Promise<Record<string, unknown> | null> }> | undefined
+
 function mintCsrfToken(): string {
   const bytes = new Uint8Array(32)
   crypto.getRandomValues(bytes)
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+  return Buffer.from(bytes).toString('hex')
 }
 
 async function defaultResolveUser(req: Request): Promise<Record<string, unknown> | null> {
   try {
-    const authMod = await import('@stacksjs/auth') as {
+    const authMod = await (cachedAuthModulePromise ??= import('@stacksjs/auth') as Promise<{
       authenticatedUser?: (request: Request) => Promise<Record<string, unknown> | null>
-    }
+    }>)
     if (typeof authMod.authenticatedUser === 'function') {
       const user = await authMod.authenticatedUser(req)
       return user ?? null
@@ -62,7 +65,7 @@ export async function buildStxRequestContext(
   req: Request,
   options: BuildStxRequestContextOptions = {},
 ): Promise<StxRequestContext> {
-  const configMod = await import('@stacksjs/config')
+  const configMod = await (cachedConfigModulePromise ??= import('@stacksjs/config'))
   const { FORM_FLASH_COOKIE, openFormFlash, parseCookieHeader } = configMod
   const cookies = parseCookieHeader(req.headers.get('cookie'))
   const reqWithMeta = req as Request & { _csrfToken?: string, _stxContext?: StxRequestContext }

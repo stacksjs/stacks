@@ -142,11 +142,11 @@ describe('proxyToBackend', () => {
     }
   })
 
-  test('leaves X-Forwarded-For alone when there is no socket peer', async () => {
+  test('strips spoofed X-Forwarded-For when there is no socket peer', async () => {
     const { proxyToBackend } = await import('../src/proxy')
     const req = new Request('http://frontend.test/api/ping', { headers: { 'x-forwarded-for': '203.0.113.7' } })
     const echo = await (await proxyToBackend(req, base)).json() as any
-    expect(echo.forwardedFor).toBe('203.0.113.7')
+    expect(echo.forwardedFor).toBeNull()
   })
 
   test('does not follow upstream redirects', async () => {

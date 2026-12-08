@@ -112,6 +112,62 @@ export function resolveRewriteRules(input: RewriteConfig = {}): RewriteRules {
  * among those — so a specific path can be carved out of a subtree that is
  * otherwise rewritten wholesale.
  */
+interface RewritePrefixIndex {
+  size: number
+  byFirstSegment: Map<string, RewriteRule[]>
+  nonBoundary: RewriteRule[]
+  rootRules: RewriteRule[]
+}
+
+const rewriteIndexCache = new WeakMap<RewriteRules, RewritePrefixIndex>()
+
+function rewriteFirstSegment(path: string): string {
+  if (path.length <= 1)
+    return ''
+  const nextSlash = path.indexOf('/', 1)
+  return nextSlash === -1 ? path.slice(1) : path.slice(1, nextSlash)
+}
+
+function getRewriteIndex(rules: RewriteRules): RewritePrefixIndex {
+  const cached = rewriteIndexCache.get(rules)
+  if (cached && cached.size === rules.size)
+    return cached
+
+  const byFirstSegment = new Map<string, RewriteRule[]>()
+  const nonBoundary: RewriteRule[] = []
+  const rootRules: RewriteRule[] = []
+
+  for (const rule of rules.values()) {
+    if (!rule.prefix)
+      continue
+    if (!slashBoundaryRules.has(rule)) {
+      nonBoundary.push(rule)
+      continue
+    }
+    if (rule.from === '/') {
+      rootRules.push(rule)
+      continue
+    }
+    const seg = rewriteFirstSegment(rule.from)
+    let bucket = byFirstSegment.get(seg)
+    if (!bucket) {
+      bucket = []
+      byFirstSegment.set(seg, bucket)
+    }
+    bucket.push(rule)
+  }
+
+  const byLengthDesc = (a: RewriteRule, b: RewriteRule) => b.from.length - a.from.length
+  for (const bucket of byFirstSegment.values())
+    bucket.sort(byLengthDesc)
+  nonBoundary.sort(byLengthDesc)
+  rootRules.sort(byLengthDesc)
+
+  const index: RewritePrefixIndex = { size: rules.size, byFirstSegment, nonBoundary, rootRules }
+  rewriteIndexCache.set(rules, index)
+  return index
+}
+
 export function resolveRewrite(pathname: string, rules?: RewriteRules): string | undefined {
   if (!rules || rules.size === 0)
     return undefined
@@ -124,18 +180,32 @@ export function resolveRewrite(pathname: string, rules?: RewriteRules): string |
   if (exact && !exact.prefix)
     return exact.to
 
+  const index = getRewriteIndex(rules)
   let best: RewriteRule | undefined
-  for (const rule of rules.values()) {
-    if (!rule.prefix)
-      continue
-    const matches = slashBoundaryRules.has(rule)
-      ? (rule.from === '/' ? path.startsWith('/') : (path === rule.from || path.startsWith(`${rule.from}/`)))
-      : path.startsWith(rule.from)
-    if (!matches)
-      continue
-    if (!best || rule.from.length > best.from.length)
-      best = rule
+
+  const bucket = index.byFirstSegment.get(rewriteFirstSegment(path))
+  if (bucket) {
+    for (let i = 0; i < bucket.length; i++) {
+      const rule = bucket[i]!
+      if (path === rule.from || path.startsWith(`${rule.from}/`)) {
+        best = rule
+        break
+      }
+    }
   }
+
+  for (let i = 0; i < index.nonBoundary.length; i++) {
+    const rule = index.nonBoundary[i]!
+    if (best && rule.from.length <= best.from.length)
+      break
+    if (path.startsWith(rule.from)) {
+      best = rule
+      break
+    }
+  }
+
+  if (!best && index.rootRules.length > 0 && path.startsWith('/'))
+    best = index.rootRules[0]
 
   if (!best)
     return undefined

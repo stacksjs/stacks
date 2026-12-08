@@ -172,25 +172,85 @@ function sanitizeCspNonce(value: string): string {
   return value.replace(/[\r\n\0;'\s]/g, '')
 }
 
-export function pageContentSecurityPolicy(directives: CspDirectives, nonce: string, embeddable: boolean, reportUri?: string): string {
+interface CompiledCspTemplate {
+  prefix: string
+  suffix: string
+  hasNonceSlot: boolean
+}
+
+const cspTemplateCache = new WeakMap<CspDirectives, Map<string, CompiledCspTemplate>>()
+
+function compilePageCspTemplate(directives: CspDirectives, embeddable: boolean, reportUri?: string): CompiledCspTemplate {
+  const key = `${embeddable ? '1' : '0'}|${reportUri ?? ''}`
+  let byKey = cspTemplateCache.get(directives)
+  const existing = byKey?.get(key)
+  if (existing)
+    return existing
+
   const merged: Record<string, readonly string[] | false> = { ...PAGE_CSP_DEFAULTS, ...directives }
   if (embeddable && !directives['frame-ancestors'])
     merged['frame-ancestors'] = false
-  const safeNonce = sanitizeCspNonce(nonce)
-  const parts: string[] = []
+
+  const beforeParts: string[] = []
+  const afterParts: string[] = []
+  let noncePrefixPart = ''
+  let hasNonceSlot = false
+
   for (const [rawName, sources] of Object.entries(merged)) {
     if (sources === false) continue
     const name = sanitizeCspToken(rawName)
     if (!name || !/^[a-z0-9-]+$/i.test(name)) continue
     const cleanSources = sources.map(sanitizeCspToken).filter(Boolean)
     const skipNonce = name === 'script-src' && cleanSources.some(s => s.toLowerCase() === "'none'")
-    const list = name === 'script-src' && !skipNonce && safeNonce ? [...cleanSources, `'nonce-${safeNonce}'`] : cleanSources
-    parts.push(list.length > 0 ? `${name} ${list.join(' ')}` : name)
+    if (name === 'script-src' && !skipNonce) {
+      hasNonceSlot = true
+      noncePrefixPart = cleanSources.length > 0 ? `${name} ${cleanSources.join(' ')}` : name
+    }
+    else {
+      const part = cleanSources.length > 0 ? `${name} ${cleanSources.join(' ')}` : name
+      if (hasNonceSlot)
+        afterParts.push(part)
+      else
+        beforeParts.push(part)
+    }
   }
+
   const safeReportUri = reportUri ? sanitizeCspToken(reportUri) : ''
-  if (safeReportUri)
-    parts.push(`report-uri ${safeReportUri}`)
-  return parts.join('; ')
+  if (safeReportUri) {
+    if (hasNonceSlot)
+      afterParts.push(`report-uri ${safeReportUri}`)
+    else
+      beforeParts.push(`report-uri ${safeReportUri}`)
+  }
+
+  const compiled: CompiledCspTemplate = hasNonceSlot
+    ? {
+        prefix: beforeParts.length > 0 ? `${beforeParts.join('; ')}; ${noncePrefixPart}` : noncePrefixPart,
+        suffix: afterParts.length > 0 ? `; ${afterParts.join('; ')}` : '',
+        hasNonceSlot: true,
+      }
+    : {
+        prefix: beforeParts.join('; '),
+        suffix: '',
+        hasNonceSlot: false,
+      }
+
+  if (!byKey) {
+    byKey = new Map()
+    cspTemplateCache.set(directives, byKey)
+  }
+  byKey.set(key, compiled)
+  return compiled
+}
+
+export function pageContentSecurityPolicy(directives: CspDirectives, nonce: string, embeddable: boolean, reportUri?: string): string {
+  const template = compilePageCspTemplate(directives, embeddable, reportUri)
+  if (!template.hasNonceSlot)
+    return template.prefix
+  const safeNonce = sanitizeCspNonce(nonce)
+  if (!safeNonce)
+    return `${template.prefix}${template.suffix}`
+  return `${template.prefix} 'nonce-${safeNonce}'${template.suffix}`
 }
 
 /** 16 random bytes, base64: a CSP nonce. */
@@ -297,6 +357,23 @@ export function isEmbeddablePath(pathname: string, rules: EmbeddableRules): bool
  * Existing security headers take precedence. A generated document nonce
  * makes the HTML response private and uncacheable.
  */
+function fastPathname(url: string): string {
+  const schemeIdx = url.indexOf('://')
+  if (schemeIdx === -1) {
+    const q = url.search(/[?#]/)
+    return q === -1 ? url : url.slice(0, q)
+  }
+  const slashIdx = url.indexOf('/', schemeIdx + 3)
+  if (slashIdx === -1)
+    return '/'
+  const qIdx = url.indexOf('?', slashIdx)
+  const hIdx = url.indexOf('#', slashIdx)
+  let end = url.length
+  if (qIdx !== -1 && qIdx < end) end = qIdx
+  if (hIdx !== -1 && hIdx < end) end = hIdx
+  return url.slice(slashIdx, end)
+}
+
 export function applyViewSecurityHeaders(
   req: Request,
   response: Response,
@@ -305,7 +382,7 @@ export function applyViewSecurityHeaders(
   if (isDisabled())
     return undefined
 
-  const embeddable = isEmbeddablePath(new URL(req.url).pathname, rules)
+  const embeddable = isEmbeddablePath(fastPathname(req.url), rules)
 
   const wanted: Array<[string, string]> = [
     ['X-Content-Type-Options', 'nosniff'],

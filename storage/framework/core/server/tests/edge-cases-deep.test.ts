@@ -351,7 +351,7 @@ describe('Security header normalization, embeddable rules, HSTS, and page CSP ed
     const pubRules = resolveViewSecurityRules({
       embeddable: ['/embed/'],
       permissionsPolicy: { payment: '(self)' },
-      csp: { reportOnly: false, directives: { 'connect-src': ["'self'", 'https://api.example.com'] }, reportUri: '/csp-report' },
+      csp: { reportOnly: false, stampHtmlNonces: true, directives: { 'connect-src': ["'self'", 'https://api.example.com'] }, reportUri: '/csp-report' },
     }, 'https://app.example.com')
 
     expect(pubRules.hsts).toBe('max-age=31536000; includeSubDomains')

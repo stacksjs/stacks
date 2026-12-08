@@ -2,7 +2,7 @@ import type { ClientAddressOptions } from '@stacksjs/bun-router'
 import type { StorageProvider } from 'ts-rate-limiter'
 import process from 'node:process'
 import { clientAddress as resolveClientAddress } from '@stacksjs/bun-router'
-import { config } from '@stacksjs/config'
+import { config } from '@stacksjs/config/runtime'
 
 /**
  * The `config/security.ts` settings the request layer reads on every request:

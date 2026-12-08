@@ -298,13 +298,21 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
 
       try {
         const srv = resolveServer()
+        // Phase 1: Stop accepting new HTTP connections and finish in-flight requests.
         await Promise.allSettled([
           Promise.resolve().then(() => srv?.stop?.()),
           Promise.resolve().then(() => options.onShutdown?.(signal)),
+        ])
+        // Phase 2: Drain deferred post-response callbacks while pools/hooks are still open.
+        await Promise.allSettled([
           (options.drainDeferred ?? (() => defaultDrainDeferred(shutdownTimeoutMs)))(),
+        ])
+        // Phase 3: Run user shutdown hooks & close DB/push connection pools.
+        await Promise.allSettled([
           (options.runHooks ?? defaultRunShutdownHooks)(),
           (options.closePushPools ?? defaultClosePushPools)(),
         ])
+        // Phase 4: Flush buffered logs last so shutdown telemetry is never lost.
         await Promise.allSettled([
           (options.flushLogs ?? defaultFlushLogs)(),
         ])

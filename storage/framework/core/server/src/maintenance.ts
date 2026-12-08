@@ -15,10 +15,11 @@
  * if (await isDownForMaintenance()) { ... }
  */
 
-import { clientAddress } from '@stacksjs/bun-router'
 import { log } from '@stacksjs/logging/runtime'
 import * as p from '@stacksjs/path'
-import { existsSync } from 'node:fs'
+import { clientAddress } from '@stacksjs/router/security-settings'
+import { existsSync, statSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 export type SiteMode = 'maintenance' | 'coming-soon'
 
@@ -79,10 +80,21 @@ interface SiteModeCacheEntry {
   exists: boolean
   payload: MaintenancePayload | null
   checkedAt: number
+  dirMtimeNs: bigint
+  fileMtimeNs: bigint
 }
 
 const SITE_MODE_CACHE_TTL_MS = 500
 const siteModeCache = new Map<string, SiteModeCacheEntry>()
+
+function readMtimeNs(targetPath: string): bigint {
+  try {
+    return statSync(targetPath, { bigint: true }).mtimeNs
+  }
+  catch {
+    return -1n
+  }
+}
 
 /** Clear cached maintenance / coming-soon file state (called on mode transitions and in tests). */
 export function clearSiteModeCache(): void {
@@ -183,27 +195,33 @@ function readSiteModePayload(mode: SiteMode): Promise<MaintenancePayload | null>
   try {
     const filePath = siteModeFilePath(mode)
     const now = Date.now()
-    if (shouldUseSiteModeCache()) {
+    const useCache = shouldUseSiteModeCache()
+    const dirMtimeNs = useCache ? readMtimeNs(dirname(filePath)) : -1n
+    if (useCache) {
       const cached = siteModeCache.get(filePath)
-      if (cached && (now - cached.checkedAt) < SITE_MODE_CACHE_TTL_MS) {
-        return cached.exists && cached.payload ? Promise.resolve(cached.payload) : null
+      if (cached && (now - cached.checkedAt) < SITE_MODE_CACHE_TTL_MS && cached.dirMtimeNs === dirMtimeNs) {
+        if (!cached.exists)
+          return null
+        if (readMtimeNs(filePath) === cached.fileMtimeNs && cached.payload)
+          return Promise.resolve(cached.payload)
       }
     }
 
     if (!existsSync(filePath)) {
-      if (shouldUseSiteModeCache())
-        siteModeCache.set(filePath, { exists: false, payload: null, checkedAt: now })
+      if (useCache)
+        siteModeCache.set(filePath, { exists: false, payload: null, checkedAt: now, dirMtimeNs, fileMtimeNs: -1n })
       return null
     }
 
+    const fileMtimeNs = useCache ? readMtimeNs(filePath) : -1n
     return Bun.file(filePath).text().then((content) => {
       const parsed = {
         ...defaultsForMode(mode),
         ...JSON.parse(content),
         mode,
       } as MaintenancePayload
-      if (shouldUseSiteModeCache())
-        siteModeCache.set(filePath, { exists: true, payload: parsed, checkedAt: Date.now() })
+      if (useCache)
+        siteModeCache.set(filePath, { exists: true, payload: parsed, checkedAt: Date.now(), dirMtimeNs, fileMtimeNs })
       return parsed
     }).catch(() => null)
   }

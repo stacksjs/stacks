@@ -5,9 +5,10 @@
  * in both topologies (stacksjs/stacks#1950).
  */
 
-import { clientAddress, peerAddress, registerPeerSource } from '@stacksjs/bun-router'
+import { peerAddress, registerPeerSource } from '@stacksjs/bun-router'
 import { config } from '@stacksjs/config/runtime'
 import { skipRequestCapture } from '@stacksjs/router/request-capture'
+import { clientAddress } from '@stacksjs/router/security-settings'
 
 /** The prefix that is always API-bound, with or without configuration. */
 export const DEFAULT_API_PREFIX = '/api/'
@@ -295,7 +296,7 @@ function combineAbortSignals(signals: readonly AbortSignal[]): { signal: AbortSi
  * appended to `X-Forwarded-For`: `req` itself, or - when `req` is a rewritten
  * copy, which has no socket - the request that arrived.
  */
-const HOP_BY_HOP_HEADERS = [
+const HOP_BY_HOP_HEADERS = new Set([
   'connection',
   'keep-alive',
   'proxy-authenticate',
@@ -305,14 +306,37 @@ const HOP_BY_HOP_HEADERS = [
   'trailer',
   'transfer-encoding',
   'upgrade',
-] as const
+])
+
+/**
+ * Headers that an untrusted client MUST NOT be allowed to strip via
+ * `Connection: <header>` smuggling attacks (RFC 9110 §7.6.1).
+ */
+const PROTECTED_END_TO_END_HEADERS = new Set([
+  'authorization',
+  'cookie',
+  'host',
+  'origin',
+  'referer',
+  'x-csrf-token',
+  'x-xsrf-token',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-forwarded-port',
+  'forwarded',
+  'x-real-ip',
+  'cf-connecting-ip',
+  'true-client-ip',
+  'x-client-ip',
+])
 
 function stripHopByHopHeaders(headers: Headers): void {
   const connection = headers.get('connection')
   if (connection) {
     for (const token of connection.split(',')) {
       const name = token.trim().toLowerCase()
-      if (name)
+      if (name && !PROTECTED_END_TO_END_HEADERS.has(name) && !name.startsWith('x-forwarded-') && !name.startsWith('cf-'))
         headers.delete(name)
     }
   }
@@ -345,14 +369,29 @@ export async function proxyToBackend(
   fwd.delete('content-length')
   // Name the hop this process saw. The backend trusts this process (it
   // connects over loopback), so the last X-Forwarded-For entry is the one it
-  // believes. Only preserve client-supplied X-Forwarded-Host/Proto when the
-  // immediate peer is a trusted loopback proxy; otherwise overwrite them from
-  // the incoming request URL so direct callers cannot spoof them.
+  // believes. Only preserve client-supplied forwarding headers when the
+  // immediate peer is a trusted loopback proxy; otherwise strip/overwrite
+  // them so direct callers (or requests with null peer) cannot spoof them.
   const peer = peerAddress(peerOf)
   const trustedPeer = isLoopbackPeer(peer)
   if (peer) {
-    const forwardedFor = fwd.get('x-forwarded-for')
+    const forwardedFor = trustedPeer ? fwd.get('x-forwarded-for') : null
     fwd.set('x-forwarded-for', forwardedFor ? `${forwardedFor}, ${peer}` : peer)
+    if (!trustedPeer) {
+      fwd.delete('x-real-ip')
+      fwd.delete('forwarded')
+      fwd.delete('cf-connecting-ip')
+      fwd.delete('true-client-ip')
+      fwd.delete('x-client-ip')
+    }
+  }
+  else {
+    fwd.delete('x-forwarded-for')
+    fwd.delete('x-real-ip')
+    fwd.delete('forwarded')
+    fwd.delete('cf-connecting-ip')
+    fwd.delete('true-client-ip')
+    fwd.delete('x-client-ip')
   }
   if (!trustedPeer || !fwd.has('x-forwarded-host'))
     fwd.set('x-forwarded-host', incoming.host)
