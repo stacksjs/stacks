@@ -80,7 +80,7 @@ onMount(() => {
 })
 </script>
 
-<div class="space-y-6">
+<div class="flex flex-col gap-6">
   <header class="flex items-start justify-between">
     <div>
       <h1 class="font-bold text-2xl text-gray-900 dark:text-white">Jobs</h1>

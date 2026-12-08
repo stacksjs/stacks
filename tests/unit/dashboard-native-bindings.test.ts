@@ -332,7 +332,9 @@ describe('dashboard native STX bindings', () => {
     expect(taxonomy).toContain('<TaxonomyEditorDialog')
     expect(taxonomy).toContain('<ConfirmDialog')
     expect(taxonomy).not.toContain('fixed inset-y-0')
-    expect(staticClassLists(taxonomy)).toContainEqual(expect.arrayContaining(['min-w-0', 'max-w-full', 'space-y-6']))
+    // A flex column rather than `space-y-6`: its children include a component,
+    // whose wrapper takes no margin (see dashboard-table-chrome.test.ts).
+    expect(staticClassLists(taxonomy)).toContainEqual(expect.arrayContaining(['min-w-0', 'max-w-full', 'flex', 'flex-col', 'gap-6']))
     // The horizontal scroll container moved into `UI/Table`, which owns its
     // own overflow wrapper, so the taxonomy view no longer has one of its own.
     // See stacksjs/stacks#2925.
