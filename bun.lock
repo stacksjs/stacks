@@ -106,7 +106,7 @@
         "@stacksjs/testing": "0.75.802",
         "@stacksjs/tinker": "0.75.802",
         "@stacksjs/tlsx": "^0.13.19",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/tunnel": "0.75.802",
         "@stacksjs/types": "0.75.802",
         "@stacksjs/ui": "0.75.802",
@@ -181,7 +181,7 @@
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/stx": "^0.2.1018",
         "@stacksjs/tlsx": "^0.13.19",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/ts-md": "^0.1.5",
         "@stacksjs/tunnel": "workspace:*",
         "@stacksjs/types": "workspace:*",
@@ -215,7 +215,7 @@
         "@stacksjs/router": "workspace:*",
         "@stacksjs/security": "workspace:*",
         "@stacksjs/storage": "workspace:*",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
       },
       "devDependencies": {
         "@anthropic-ai/claude-agent-sdk": "^0.3.288",
@@ -442,7 +442,7 @@
         "@stacksjs/testing": "0.75.802",
         "@stacksjs/tinker": "0.75.802",
         "@stacksjs/tlsx": "^0.13.19",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/tunnel": "0.75.802",
         "@stacksjs/types": "0.75.802",
         "@stacksjs/ui": "0.75.802",
@@ -547,7 +547,7 @@
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/ts-xml": "^0.1.2",
       },
       "devDependencies": {
@@ -742,7 +742,7 @@
       "name": "@stacksjs/deploy",
       "version": "0.75.802",
       "dependencies": {
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/utils": "0.75.802",
       },
     },
@@ -777,7 +777,7 @@
         "@stacksjs/logging": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/storage": "workspace:*",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
       },
       "devDependencies": {
         "@stacksjs/strings": "workspace:*",
@@ -820,7 +820,7 @@
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
         "@stacksjs/stx": "^0.2.1018",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/utils": "workspace:*",
       },
       "devDependencies": {
@@ -1548,7 +1548,7 @@
         "@stacksjs/malware": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/ts-xml": "^0.1.0",
         "ts-images": "0.2.36",
       },
@@ -1617,7 +1617,7 @@
         "@stacksjs/server": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/ts-cloud": "^0.16.168",
+        "@stacksjs/ts-cloud": "^0.16.169",
         "very-happy-dom": "^0.4.2",
       },
       "devDependencies": {
@@ -2053,7 +2053,7 @@
 
     "@stacksjs/ts-cache": ["@stacksjs/ts-cache@0.1.10", "", { "dependencies": { "@stacksjs/clapp": "^0.2.5", "bunfig": "^0.15.11", "clone": "^2.1.2" }, "bin": { "cache": "./dist/bin/cli.js" } }, "sha512-3DyxYwMhc1SiKefk5950x0z7xR+zDCpzhktUdNQLzTfmF5NSsHPmt7FyjsydJi/WkbgErbl7hU6SFG0VhjBTPg=="],
 
-    "@stacksjs/ts-cloud": ["@stacksjs/ts-cloud@0.16.168", "", { "dependencies": { "@stacksjs/ts-xml": "^0.1.2", "@ts-cloud/aws-types": "0.16.168", "@ts-cloud/core": "0.16.168", "hash-wasm": "^4.12.0" }, "bin": { "cloud": "./dist/bin/cli.js" } }, "sha512-ZzVAB+RSExVrQMPQFuO7h/56ZYc7BOjLMV0uJxEcYqKo5TP2n5DuoMwX+DO7f4ZYs+2g1Oti7gnd16b90s5jRQ=="],
+    "@stacksjs/ts-cloud": ["@stacksjs/ts-cloud@0.16.169", "", { "dependencies": { "@stacksjs/ts-xml": "^0.1.2", "@ts-cloud/aws-types": "0.16.169", "@ts-cloud/core": "0.16.169", "hash-wasm": "^4.12.0" }, "bin": { "cloud": "./dist/bin/cli.js" } }, "sha512-pGz4yXwM55SfGtAHAe1pM4mBa9iGEL9W8E7kGVByfTPMPb6LJUkHCoK0EO+oJc4SHTfnQ3WCBDvN0uWL1Re16Q=="],
 
     "@stacksjs/ts-css": ["@stacksjs/ts-css@0.3.30", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0", "bunfig": "^0.15.17" }, "bin": { "cssx": "./dist/bin/cssx.js", "ts-css": "./dist/bin/cli.js" } }, "sha512-05GqyqI//kB1A/EF1oPHpvy8aj9bPmHeeCpKE4AnV9hiyZw5VO+0lEiQXoAKwgT3gmyVUJFG/oGkW/duULuoSQ=="],
 
@@ -2133,9 +2133,9 @@
 
     "@ts-charts/time-format": ["@ts-charts/time-format@0.2.9", "", { "dependencies": { "@ts-charts/time": "0.2.9" } }, "sha512-eSyj/+Rz7I9fi67tRtbJrhEhqntYd7a7N6sO8bIuzdik8XX1KLiNfWQSIP4CsXOM9kbaCJJTY0dcKL61Cp9bcw=="],
 
-    "@ts-cloud/aws-types": ["@ts-cloud/aws-types@0.16.168", "", {}, "sha512-rluQ726LlUoTHMb4SSp7ZR5qdAFRwQ8nIzKP/qcpY+LPMzBN3r6wSkiaLR6VKc4LZ/AP7Y+1hG5FEGkSqqJUOw=="],
+    "@ts-cloud/aws-types": ["@ts-cloud/aws-types@0.16.169", "", {}, "sha512-qokr4Pod6Qs4pVDL5oAgLeJj7gns1pVtabz5sY0lvYCaOrjJqdY6Xcqocqxs9udIhmB4uD4dxCtmvBZWSL61fg=="],
 
-    "@ts-cloud/core": ["@ts-cloud/core@0.16.168", "", { "dependencies": { "@ts-cloud/aws-types": "0.16.168" } }, "sha512-qXXQisO4KZB+Gkwkn32oOQFZ6FzfV3wc7NTYOir3OWGxDBXFRXyz6Xj4SurxFUYUWWqWE9YSbG0ZoDPpnQsodA=="],
+    "@ts-cloud/core": ["@ts-cloud/core@0.16.169", "", { "dependencies": { "@ts-cloud/aws-types": "0.16.169" } }, "sha512-Z7SbC5sef5e0DLWCSFv+cswtXxem5CAKbbPqs2gXEpp2fbyFffLFOX1XMrDwLHonG5+zu4AROWI9v+SGNbf0/w=="],
 
     "@ts-videos/mp4": ["@ts-videos/mp4@0.5.1", "", { "peerDependencies": { "ts-videos": "0.5.1" } }, "sha512-fpVj97DZdvu/XAHj4qkJAXjUDV7UPiP2VyH4FfZl6bywqwaGuTOVy9mP9jbFJZH+CW3iF/qlvURLZOYoeuWBLA=="],
 
