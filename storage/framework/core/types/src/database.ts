@@ -355,6 +355,20 @@ export interface DatabaseOptions {
    */
   reads?: ReadPolicyOptions
 
+  /** Model attributes marked `encrypted`. */
+  encryptedAttributes?: {
+    /**
+     * A value that does not decrypt, because the app key is missing or is not
+     * the one it was encrypted with, or the stored value was changed, fails
+     * the read with an `EncryptedAttributeError`. Off, the value reads as
+     * `null`. Either way the failure is logged and reported, and saving the
+     * model afterwards leaves the stored value alone (stacksjs/stacks#3615).
+     *
+     * @default false, and true under a compliance profile
+     */
+    throwOnDecryptFailure?: boolean
+  }
+
   /**
    * Safety guards for the destructive migration commands.
    *

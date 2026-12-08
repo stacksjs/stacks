@@ -59,6 +59,14 @@ describe('the profiles', () => {
     }
     expect(complianceDefault('encryptedBackups', undefined, false, false)).toBe(false)
   })
+
+  test('both make a value that does not decrypt fail the read (stacksjs/stacks#3615)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile].throwOnDecryptFailure).toBe(true)
+      expect(complianceDefault('throwOnDecryptFailure', false, false, profile)).toBe(false)
+    }
+    expect(complianceDefault('throwOnDecryptFailure', undefined, false, false)).toBe(false)
+  })
 })
 
 describe('choosing a profile', () => {

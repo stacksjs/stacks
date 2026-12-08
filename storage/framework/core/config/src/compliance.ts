@@ -60,6 +60,14 @@ export interface ComplianceDefaults {
    * 164.308(a)(7)(ii)(D) ask for recovery that has been tested.
    */
   restoreTests: boolean
+  /**
+   * A value of an `encrypted` model attribute that does not decrypt fails the
+   * read with an `EncryptedAttributeError`, rather than reading as `null`
+   * (stacksjs/stacks#3615). A replaced key or a changed value is then a
+   * failure someone sees, not data that quietly reads as empty (SOC 2 CC6.1,
+   * HIPAA 164.312(c)(1)).
+   */
+  throwOnDecryptFailure: boolean
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -75,6 +83,7 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   offsiteBackups: true,
   scheduledBackups: true,
   restoreTests: true,
+  throwOnDecryptFailure: true,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
