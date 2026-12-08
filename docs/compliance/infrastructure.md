@@ -1,6 +1,6 @@
 ---
 title: Infrastructure
-description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, roles that reach only the app's own resources, and the account's password policy and root-user alarm.
+description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, and the account's password policy and root-user alarm.
 ---
 # Infrastructure
 
@@ -8,9 +8,10 @@ A compliance platform reads the live AWS account through a read-only role and te
 
 - every instance answers the metadata service to IMDSv2 only,
 - every bucket refuses a request made without TLS,
+- every database is private, encrypted and backed up, and its password is generated in AWS Secrets Manager rather than written into the config,
 - the roles an app's servers and containers run as reach the app's own buckets, mail domain and parameters, not the whole account.
 
-None of it is behind the [compliance profile](/compliance/profile). An app without a profile gets the same account.
+None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds one thing: under `hipaa`, a database keeps a standby in a second availability zone.
 
 Two more tests are about the account, not about anything a deploy creates: the IAM password policy, and an alarm that tells someone when the root user is used. [`buddy cloud:harden`](#the-account-itself) sets those, once for each account.
 
@@ -24,6 +25,12 @@ This page is about AWS. A server on Hetzner, or a host reached over SSH, has no 
 | Data is encrypted on its way to storage | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | 2.1.1 in v3.0.0 and v5.0.0 | a deny on requests without TLS in every bucket's policy |
 | A role reaches only what it needs | CC6.1, CC6.3 | 164.308(a)(4), 164.312(a)(1) | | roles that name the app's own buckets, mail domain and parameters |
 | Data is encrypted at rest | CC6.1 | 164.312(a)(2)(iv) | | every bucket is encrypted, under a key of yours with `encryption: 'kms'` |
+| A database's storage is encrypted | CC6.1 | 164.312(a)(2)(iv) | 2.3.1 in v3.0.0, 2.2.1 in v5.0.0 | every database is encrypted, under a key of yours with `kmsKeyId` |
+| A database cannot be reached from the internet | CC6.1, CC6.6 | 164.312(a)(1) | 2.3.3 in v3.0.0, 2.2.3 in v5.0.0 | private subnets, no public address, and only the stack's own containers, servers and functions admitted |
+| A database takes minor version upgrades | CC7.1 | 164.308(a)(1)(ii)(B) | 2.3.2 in v3.0.0, 2.2.2 in v5.0.0 | automatic minor version upgrades on every database |
+| A database's backups are kept at least a week | A1.2 | 164.308(a)(7)(ii)(A) | | 7 days of automated backups, up to 35 with `backupRetentionDays` |
+| A database keeps running when its zone fails | A1.2 | 164.308(a)(7)(ii)(C) | 2.2.4 in v5.0.0 | `multiAZ: true`, the default under `hipaa` |
+| No database password is written down | CC6.1 | 164.312(a)(1) | | a master password generated in AWS Secrets Manager |
 | Logs outlive the stack that wrote them | CC7.2 | 164.312(b) | | `retain: true` on a bucket |
 | IAM passwords are long, mixed and not reused | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(d) | 1.8 and 1.9 in v3.0.0, 1.7 and 1.8 in v5.0.0 | `buddy cloud:harden` |
 | Someone is told when the root user is used | CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.3 in v1.2.0, 4.3 in v1.4.0 | `buddy cloud:harden` |
@@ -220,6 +227,72 @@ The next deploy of a stack built by an earlier version narrows its roles. A serv
 
 AWS notes that the restrictions of the SES sandbox keep some IAM policies for SES from working. If mail is refused with an authorization error in an account that is still in the sandbox, look there before concluding the grant is wrong.
 
+## Databases
+
+A Postgres or MySQL entry under `infrastructure.databases` is an RDS instance in a [serverless](/guide/cloud/deployment) app's stack. A server-mode deploy creates no RDS instance: its database runs on the box, or wherever `DB_HOST` points.
+
+```ts
+// config/cloud.ts
+export const tsCloud: TsCloudConfig = {
+  infrastructure: {
+    databases: {
+      main: {
+        engine: 'postgres',
+        instanceClass: 'db.t3.medium',
+        backupRetentionDays: 14,
+      },
+    },
+  },
+}
+```
+
+Every one is set up the way the benchmark asks, and the way AWS Security Hub's RDS.2, RDS.3, RDS.8, RDS.11 and RDS.13 test:
+
+- **No password in the config.** AWS Secrets Manager generates the master password, 32 letters and digits, and the instance reads it from there. It is never written into `config/cloud.ts`, the template or the stack's outputs, and a `password` setting stops the deploy. The master user is `postgres` on Postgres and `admin` on MySQL, unless `username` names another.
+- **Private.** The instance sits in two private subnets with no route to the internet, and has no public address. Its security group admits the stack's own containers, servers and functions on the database's port, and nothing else.
+- **Backed up.** RDS keeps 7 days of automated backups, and `backupRetentionDays` keeps up to 35. A value outside 7 to 35 stops the deploy.
+- **Encrypted.** Storage is encrypted under the account's AWS managed key `aws/rds`, or under a key of yours when `kmsKeyId` gives its ARN. Choose before the first deploy: a changed key makes CloudFormation replace the instance with a new, empty one.
+- **Hard to lose.** Deletion protection is on unless `deletionProtection: false`. When CloudFormation deletes or replaces the instance it takes a final snapshot first, and the secret is kept, since a snapshot restores with the password it was taken under.
+- **Patched and logged.** Minor engine versions are applied in the maintenance window. Postgres sends its log, and MySQL its error, general and slow query logs, to CloudWatch Logs.
+
+### A standby in a second zone
+
+`multiAZ: true` keeps a standby copy of the instance in a second availability zone. RDS writes to both, and fails over to the standby when the instance or its zone fails. HIPAA asks for a plan that keeps protected health information available in an emergency (164.308(a)(7)(ii)(C)), so the `hipaa` profile turns it on for every database that leaves `multiAZ` unset. A database that sets `multiAZ: false` keeps its answer.
+
+A standby about doubles what the instance costs, so it is off without the profile and under `soc2`. A single-zone database fails the benchmark's 2.2.4 in v5.0.0 and Security Hub's RDS.5.
+
+An environment can answer for itself. Its entry under `environments.<name>.infrastructure.databases` replaces the shared entry of the same name, so a staging database that need not fail over restates its entry:
+
+```ts
+// config/cloud.ts
+export const tsCloud: TsCloudConfig = {
+  environments: {
+    staging: {
+      type: 'staging',
+      infrastructure: {
+        databases: { main: { engine: 'postgres', multiAZ: false } },
+      },
+    },
+  },
+}
+```
+
+### How the app connects
+
+A serverless app with one Postgres or MySQL database is connected to it by the deploy. Each container in the stack is given:
+
+| Variable | Value |
+| --- | --- |
+| `DB_CONNECTION` | `postgres` or `mysql` |
+| `DB_HOST`, `DB_PORT` | the instance's endpoint |
+| `DB_DATABASE` | `databaseName`, or the entry's name |
+| `DB_SSL` | `true` |
+| `DB_USERNAME`, `DB_PASSWORD` | read from the secret when the container starts |
+
+A variable the container already sets is left as it is. The secret is read by the role ECS starts the container with, and the role the app runs as is not given it. Functions are not given these variables.
+
+With more than one Postgres or MySQL database, nothing is added, since the deploy cannot tell which one the app means. The stack's outputs name each database's endpoint, port and secret, such as `mainDatabaseEndpoint`, `mainDatabasePort` and `mainDatabaseSecretArn` for `main`.
+
 ## The account itself
 
 Two of the benchmark's tests are about the AWS account and nothing a deploy creates, so no deploy can pass them: the IAM password policy, and an alarm that tells someone when the root user is used. `buddy cloud:harden` sets both. A person runs it once for each account, and again whenever they want to check.
@@ -342,4 +415,5 @@ A read that AWS refuses stops the command before it changes anything, and the me
 - **The rest of the account.** A deploy hardens what it creates, and `buddy cloud:harden` sets the password policy and the root-user alarm. IAM users, access keys, MFA on the root user and resources made in the console are yours. [Access Reviews](/compliance/access-reviews) covers the app's own accounts.
 - **What is not covered yet.** The CloudTrail trail itself and the benchmark's other alarms, GuardDuty and AWS Config, VPC flow logs, and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each.
 - **Other roles in a stack.** A function's role, and the serverless realtime handler's, are as they were.
+- **A database's password after it is made.** Secrets Manager generates it once and nothing rotates it, so a check that wants secrets rotated reports the database's secret. Postgres 15 and later on RDS refuse a connection without TLS by default. MySQL accepts one unless its parameter group sets `require_secure_transport`, and the stack does not set parameters yet. A container the deploy connects uses TLS either way, through `DB_SSL`.
 - **A box that is already running.** Its metadata setting and its role's agent policy change when it is replaced, or with the commands above.

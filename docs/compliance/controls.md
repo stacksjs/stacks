@@ -88,6 +88,11 @@ Nothing in the evidence bundle shows these: they are read from the account, by a
 | A role reaches only what it needs | CC6.1, CC6.3 | 164.308(a)(4), 164.312(a)(1) | Server and container roles name the app's own resources | Always on | The role's policies |
 | Stored data is encrypted | CC6.1 | 164.312(a)(2)(iv) | Encrypted buckets and disks | `encryption: 'kms'` for a key of yours | The bucket's and the volume's settings |
 | Logs outlive the stack that wrote them | CC7.2 | 164.312(b) | A bucket that is kept when the stack is deleted | `retain: true` on the bucket | The bucket |
+| A database cannot be reached from the internet | CC6.1, CC6.6 | 164.312(a)(1) | Private subnets, no public address, and a security group that admits only the stack's own compute | Always on | The instance's network settings |
+| A database's storage is encrypted | CC6.1 | 164.312(a)(2)(iv) | Encryption on every database | `kmsKeyId` for a key of yours | The instance's storage settings |
+| A database's backups are kept at least a week | A1.2 | 164.308(a)(7)(ii)(A) | 7 days of automated backups | `backupRetentionDays`, 7 to 35 | The instance's backup retention |
+| A database keeps running when its zone fails | A1.2 | 164.308(a)(7)(ii)(C) | A standby in a second availability zone | `multiAZ`, or the `hipaa` profile | The instance's Multi-AZ setting |
+| No database password is written down | CC6.1 | 164.312(a)(1) | A master password generated in AWS Secrets Manager | Always on | The template, which holds only a reference to the secret |
 | IAM passwords are long, mixed and not reused | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(d) | `buddy cloud:harden` | None: run it once for each account | The account's password policy, or `buddy cloud:harden --dry-run` saying there is nothing to change |
 | Someone is told when the root user is used | CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | `buddy cloud:harden` | An address for the alarm, and a CloudTrail trail that delivers to CloudWatch Logs | The alarm, and the same dry run |
 
