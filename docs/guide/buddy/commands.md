@@ -1965,6 +1965,8 @@ Start development server
 | `-l`, `--with-localhost` | Include the localhost URL in the output | boolean, optional | `false` |
 | `--browser` | Open the application in a browser instead of its configured native window | boolean, optional | `false` |
 | `--site` | Open the marketing site instead of the application | boolean, optional | `false` |
+| `--port` | Port for the standalone development server | value, required | - |
+| `--no-proxy` | Serve over localhost HTTP without registering an rpx HTTPS proxy | boolean, optional, negated | `true` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 | `--detach` | Keep the dev servers running after this process or its shell exits (for `nohup ./buddy dev --detach &`) | boolean, optional | `false` |
@@ -2034,6 +2036,12 @@ Start the Dashboard development server
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--port` | Port for the standalone development server | value, required | - |
+| `--browser` | Open the application in a browser instead of its configured native window | boolean, optional | `false` |
+| `-l`, `--with-localhost` | Include the localhost URL in the output | boolean, optional | `false` |
+| `--no-native` | Do not launch the native Craft desktop window | boolean, optional, negated | `true` |
+| `--no-proxy` | Serve over localhost HTTP without registering an rpx HTTPS proxy | boolean, optional, negated | `true` |
+| `--detach` | Keep the dev servers running after this process or its shell exits (for `nohup ./buddy dev --detach &`) | boolean, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 

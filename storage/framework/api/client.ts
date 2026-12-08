@@ -1439,6 +1439,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * PATCH /api/dashboard/categories/{id}
+   */
+  patchDashboardCategoriesId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/api/dashboard/categories/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/ci/repos/{owner}/{name}/runs
    */
   getDashboardCiReposOwnerNameRuns(input: { "owner": string; "name": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -3476,6 +3483,104 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/queue/batches
+   */
+  getDashboardQueueBatches(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/queue/batches", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/dashboard/queue/batches/{id}
+   */
+  getDashboardQueueBatchesId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/queue/batches/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/queue/batches/{id}/cancel
+   */
+  postDashboardQueueBatchesIdCancel(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/queue/batches/{id}/cancel", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/dashboard/queue/dlq
+   */
+  getDashboardQueueDlq(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/queue/dlq", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/dashboard/queue/dlq
+   */
+  deleteDashboardQueueDlq(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/dashboard/queue/dlq", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/queue/dlq/{id}/retry
+   */
+  postDashboardQueueDlqIdRetry(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/queue/dlq/{id}/retry", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/dashboard/queue/failed
+   */
+  deleteDashboardQueueFailed(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/dashboard/queue/failed", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/dashboard/queue/failed/{id}
+   */
+  deleteDashboardQueueFailedId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/dashboard/queue/failed/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/dashboard/queue/metrics
+   */
+  getDashboardQueueMetrics(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/queue/metrics", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/queue/pause
+   */
+  postDashboardQueuePause(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/queue/pause", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/dashboard/queue/quarantine
+   */
+  getDashboardQueueQuarantine(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/queue/quarantine", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/queue/quarantine
+   */
+  postDashboardQueueQuarantine(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/queue/quarantine", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/dashboard/queue/quarantine/{jobName}
+   */
+  deleteDashboardQueueQuarantineJobName(input: { "jobName": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/dashboard/queue/quarantine/{jobName}", input ?? {}, [{"name":"jobName","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/queue/resume
+   */
+  postDashboardQueueResume(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/queue/resume", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/dashboard/queue/retry-failed
    */
   postDashboardQueueRetryFailed(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -3763,6 +3868,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * PATCH /api/dashboard/tags/{id}
+   */
+  patchDashboardTagsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/api/dashboard/tags/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/dashboard/teams/{id}/invitations
    */
   postDashboardTeamsIdInvitations(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -3830,6 +3942,13 @@ export function createClient(config: ClientConfig) {
    */
   postDashboardWebhooksEndpoints(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "POST", "/api/dashboard/webhooks/endpoints", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/dashboard/webhooks/endpoints/{id}
+   */
+  deleteDashboardWebhooksEndpointsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/dashboard/webhooks/endpoints/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**

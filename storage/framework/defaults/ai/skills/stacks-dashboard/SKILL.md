@@ -1,6 +1,6 @@
 ---
 name: stacks-dashboard
-description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 380 built-in dashboard components. Covers storage/framework/defaults/.
+description: Use for the Stacks admin dashboard - route views, model CRUD, analytics/commerce/CMS/jobs panels, and 468 built-in dashboard components. Covers storage/framework/defaults/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -8,7 +8,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 # Stacks Dashboard
 
-The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 380 components, and a multi-section layout.
+The Stacks admin dashboard provides a full-featured admin panel with 140+ route views, 468 components, and a multi-section layout.
 
 ## Key Paths
 - Dashboard components: `storage/framework/defaults/resources/components/Dashboard/`
