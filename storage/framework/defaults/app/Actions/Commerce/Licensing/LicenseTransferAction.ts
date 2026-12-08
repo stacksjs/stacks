@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { licensing } from '@stacksjs/commerce'
 import { response } from '@stacksjs/router'
-import { refusal } from './license-response'
+import { answer, refusal } from './license-response'
 
 /**
  * Hand a license to another person.
@@ -17,16 +17,21 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
-    const result = await licensing.transferLicense({
-      key: request.get('key'),
-      fromEmail: request.get('email'),
-      toEmail: request.get('toEmail'),
+    return answer(async () => {
+      const result = await licensing.transferLicense({
+        key: request.get('key'),
+        fromEmail: request.get('email'),
+        toEmail: request.get('toEmail'),
+      })
+      if (!result.ok) {
+        // "No such key" and "not yours" are one answer, so a key cannot be probed for its owner.
+        const reason = result.reason === 'not-owner' ? 'not-found' : result.reason
+        const message = reason === 'not-found'
+          ? 'No license matching that key and email address was found.'
+          : result.message
+        return refusal(reason, message)
+      }
+      return response.json({ ok: true, email: result.license.email })
     })
-    if (!result.ok) {
-      // "No such key" and "not yours" are one answer, so a key cannot be probed for its owner.
-      const reason = result.reason === 'not-owner' ? 'not-found' : result.reason
-      return refusal(reason, result.message)
-    }
-    return response.json({ ok: true, email: result.license.email })
   },
 })

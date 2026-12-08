@@ -4,6 +4,7 @@ import { coupons } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
+import { commerceCouponBoundsError } from './commerce-action'
 
 export default new Action({
   name: 'Coupon Store',
@@ -12,6 +13,10 @@ export default new Action({
   model: Coupon,
   async handle(request) {
     await request.validate()
+
+    const boundsError = commerceCouponBoundsError(request)
+    if (boundsError)
+      return boundsError
 
     const data = toSnakeCaseKeys(request.only([
       'product_id',

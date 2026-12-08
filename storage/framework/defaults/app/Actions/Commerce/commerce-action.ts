@@ -67,6 +67,88 @@ function minorAmountResponse(field: string, message: string): Response {
   return response.json({ message, errors: { [field]: [message] } }, 422)
 }
 
+/**
+ * Validate a money column that may arrive under either snake_case or camelCase.
+ * Returns a 422 response when the value is not a safe integer >= `min`.
+ */
+export function commerceMinorAmountAliasError(
+  request: RequestInstance,
+  fields: readonly [string, ...string[]],
+  label: string,
+  options: CommerceMinorAmountOptions = {},
+): Response | undefined {
+  for (const field of fields) {
+    const raw = request.get(field) as unknown
+    if (raw !== undefined && raw !== null && raw !== '')
+      return commerceMinorAmountError(request, field, label, options)
+  }
+  if (options.required)
+    return minorAmountResponse(fields[0], `${label} is required.`)
+  return undefined
+}
+
+const VALID_ORDER_STATUSES = new Set([
+  'PENDING',
+  'PREPARING',
+  'PROCESSING',
+  'READY',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'COMPLETED',
+  'CANCELED',
+  'CANCELLED',
+  'PARTIALLY_REFUNDED',
+  'REFUNDED',
+  'FAILED',
+])
+
+export function commerceOrderStatusError(request: RequestInstance): Response | undefined {
+  const raw = request.get('status') as unknown
+  if (raw === undefined || raw === null || raw === '')
+    return undefined
+  if (typeof raw !== 'string' || !VALID_ORDER_STATUSES.has(raw.trim().toUpperCase())) {
+    const message = 'Order status is not a recognized status value.'
+    return response.json({ message, errors: { status: [message] } }, 422)
+  }
+  return undefined
+}
+
+export function commerceCouponBoundsError(request: RequestInstance): Response | undefined {
+  const rawType = (request.get('discount_type') ?? request.get('discountType')) as unknown
+  const rawValue = (request.get('discount_value') ?? request.get('discountValue')) as unknown
+  const discountType = typeof rawType === 'string' ? rawType.trim().toLowerCase() : ''
+
+  if (rawValue !== undefined && rawValue !== null && rawValue !== '') {
+    const num = Number(rawValue)
+    if (!Number.isFinite(num) || num < 0)
+      return minorAmountResponse('discount_value', 'Discount value must be a non-negative number.')
+    if (discountType === 'percentage' && num > 100)
+      return minorAmountResponse('discount_value', 'Percentage discount value cannot exceed 100.')
+    if (discountType === 'fixed_amount' && !Number.isSafeInteger(num))
+      return minorAmountResponse('discount_value', 'Fixed discount value must be a whole number of minor units.')
+  }
+
+  const minErr = commerceMinorAmountAliasError(request, ['min_order_amount', 'minOrderAmount'], 'Minimum order amount')
+  if (minErr)
+    return minErr
+
+  const maxErr = commerceMinorAmountAliasError(request, ['max_discount_amount', 'maxDiscountAmount'], 'Maximum discount amount')
+  if (maxErr)
+    return maxErr
+
+  const rawStart = (request.get('start_date') ?? request.get('startDate')) as unknown
+  const rawEnd = (request.get('end_date') ?? request.get('endDate')) as unknown
+  if (rawStart && rawEnd) {
+    const startMs = new Date(String(rawStart)).getTime()
+    const endMs = new Date(String(rawEnd)).getTime()
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs < startMs)
+      return minorAmountResponse('end_date', 'End date must be on or after the start date.')
+  }
+
+  return undefined
+}
+
 export const DEFAULT_INDEX_LIMIT = 100
 export const MAX_INDEX_PER_PAGE = 100
 

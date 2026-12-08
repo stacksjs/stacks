@@ -4,6 +4,7 @@ import { giftCards } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
+import { commerceMinorAmountAliasError } from './commerce-action'
 
 export default new Action({
   name: 'GiftCard Store',
@@ -13,12 +14,21 @@ export default new Action({
   async handle(request: RequestInstance) {
     await request.validate()
 
+    const initialErr = commerceMinorAmountAliasError(request, ['initial_balance', 'initialBalance'], 'Initial balance', { min: 1 })
+    if (initialErr)
+      return initialErr
+    const currentErr = commerceMinorAmountAliasError(request, ['current_balance', 'currentBalance'], 'Current balance', { min: 0 })
+    if (currentErr)
+      return currentErr
+
     const data = toSnakeCaseKeys(request.only([
       'customer_id',
       'customerId',
       'code',
       'initial_balance',
       'initialBalance',
+      'current_balance',
+      'currentBalance',
       'currency',
       'status',
       'purchaser_id',
@@ -37,9 +47,22 @@ export default new Action({
       'isActive',
       'expiry_date',
       'expiryDate',
+      'last_used_date',
+      'lastUsedDate',
       'template_id',
       'templateId',
     ]))
+
+    if (
+      typeof data.initial_balance === 'number'
+      && typeof data.current_balance === 'number'
+      && data.current_balance > data.initial_balance
+    ) {
+      return response.json({
+        message: 'Current balance cannot exceed initial balance.',
+        errors: { current_balance: ['Current balance cannot exceed initial balance.'] },
+      }, 422)
+    }
 
     const model = await giftCards.store(data)
 

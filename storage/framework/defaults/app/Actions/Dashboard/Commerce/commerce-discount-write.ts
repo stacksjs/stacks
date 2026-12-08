@@ -29,9 +29,11 @@ export async function saveDiscount(id: number | null, payload: DiscountWritePayl
     }
 
     const result = await run.updateTable('discounts').set({ ...checked.data, updated_at: now }).where('id', '=', id).executeTakeFirst()
-    if (mutationCount(result) === 0)
-      return { ok: false, status: 404, message: `Discount ${id} does not exist.` }
     const row = await run.selectFrom('discounts').where('id', '=', id).selectAll().executeTakeFirst()
+    if (mutationCount(result) === 0 && !row)
+      return { ok: false, status: 404, message: `Discount ${id} does not exist.` }
+    if (!row)
+      return { ok: false, status: 404, message: `Discount ${id} does not exist.` }
     return { ok: true, record: normalizeDiscountRecord(row, now, currency) }
   }
   catch (error) {

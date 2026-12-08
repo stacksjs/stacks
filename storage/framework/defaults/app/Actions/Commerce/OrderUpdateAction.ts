@@ -4,7 +4,7 @@ import { orders } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
-import { commerceIdentifier, commerceNotFound } from './commerce-action'
+import { commerceIdentifier, commerceMinorAmountAliasError, commerceNotFound, commerceOrderStatusError } from './commerce-action'
 
 export default new Action({
   name: 'Order Update',
@@ -18,6 +18,15 @@ export default new Action({
     const { id } = identifier
 
     await request.validate()
+
+    const validationError = commerceOrderStatusError(request)
+      ?? commerceMinorAmountAliasError(request, ['total_amount', 'totalAmount'], 'Total amount')
+      ?? commerceMinorAmountAliasError(request, ['tax_amount', 'taxAmount'], 'Tax amount')
+      ?? commerceMinorAmountAliasError(request, ['discount_amount', 'discountAmount'], 'Discount amount')
+      ?? commerceMinorAmountAliasError(request, ['delivery_fee', 'deliveryFee'], 'Delivery fee')
+      ?? commerceMinorAmountAliasError(request, ['tip_amount', 'tipAmount'], 'Tip amount')
+    if (validationError)
+      return validationError
     const data = toSnakeCaseKeys(request.only([
       'customer_id',
       'customerId',

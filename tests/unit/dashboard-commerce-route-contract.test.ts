@@ -53,7 +53,7 @@ describe('dashboard commerce route contract', () => {
       expect(action).toContain('toSnakeCaseKeys({')
       // Only the fields the request sent, so an edit never writes NULL over
       // one it did not mention (#3010).
-      expect(action).toContain("request.only(['name', 'email', 'phone', 'totalSpent', 'status', 'avatar'])")
+      expect(action).toContain("request.only(['name', 'email', 'phone', 'total_spent', 'totalSpent', 'status', 'avatar'])")
       expect(action).toContain("request.get('lastOrder')")
     }
 

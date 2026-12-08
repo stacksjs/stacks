@@ -13,6 +13,8 @@ export default new Action({
 
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()))
       return response.json({ message: 'startDate and endDate must be valid dates.' }, 422)
+    if (startDate.getTime() > endDate.getTime())
+      return response.json({ message: 'startDate must be on or before endDate.' }, 422)
 
     const [
       countBySource,

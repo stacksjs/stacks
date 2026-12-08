@@ -31,17 +31,37 @@ export default new Action({
     if (longitude == null || longitude < -180 || longitude > 180)
       return invalid('longitude must be a number between -180 and 180')
 
+    const heading = numeric(request.get('heading'))
+    if (heading !== null && (heading < 0 || heading > 360))
+      return invalid('heading must be a number between 0 and 360')
+
+    const speed = numeric(request.get('speed'))
+    if (speed !== null && speed < 0)
+      return invalid('speed must be a non-negative number')
+
+    const accuracy = numeric(request.get('accuracy'))
+    if (accuracy !== null && accuracy < 0)
+      return invalid('accuracy must be a non-negative number')
+
+    const rawRecordedAt = request.get('recordedAt')
+    let recordedAt: string | undefined
+    if (rawRecordedAt !== undefined && rawRecordedAt !== null && rawRecordedAt !== '') {
+      if (typeof rawRecordedAt !== 'string' || Number.isNaN(new Date(rawRecordedAt).getTime()))
+        return invalid('recordedAt must be a valid ISO timestamp')
+      recordedAt = rawRecordedAt
+    }
+
     const result = await shippings.tracking.recordCourierPing({
       courierId: session.courierId,
       latitude,
       longitude,
-      heading: numeric(request.get('heading')),
-      speed: numeric(request.get('speed')),
-      accuracy: numeric(request.get('accuracy')),
+      heading,
+      speed,
+      accuracy,
       // The device's own clock. A phone that buffered fixes through a tunnel
       // sends them late, and stamping them with arrival time would draw the
       // courier teleporting.
-      recordedAt: typeof request.get('recordedAt') === 'string' ? String(request.get('recordedAt')) : undefined,
+      recordedAt,
     })
 
     return response.json(result)
