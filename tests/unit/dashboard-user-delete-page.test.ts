@@ -67,7 +67,15 @@ describe('an anonymized account can be viewed and nothing else', () => {
 
   it('its edit page, reached by address, says why there is no form', () => {
     const edit = source(`${components}/Models/ModelRecordEdit.stx`)
-    expect(edit).toContain('&& writable().length > 0 && !anonymized())')
+    // Anonymized comes first and decides alone: a record with fields to
+    // change, or related rows it could be given, is still not editable.
+    expect(edit).toContain('const canEdit = derived(() => !anonymized() && ((Boolean(record()?.writeCapabilities.update) && writable().length > 0) || editablePanels().length > 0))')
+    // And the form, related rows included, is only ever shown when it may be.
+    expect(edit).toContain('<div :if="!loading() && canEdit()" class="flex flex-col gap-6">\n    <form id="model-edit-form"')
+    const gate = edit.indexOf('<div :if="!loading() && canEdit()"')
+    const forms = [...edit.matchAll(/<form\b/g)].map(match => match.index)
+    expect(forms.length).toBeGreaterThan(0)
+    expect(forms.every(at => at > gate)).toBe(true)
     expect(edit).toContain(':if="!loading() && anonymized()"')
     expect(edit).toContain('title="This account was anonymized"')
     // Not the message for a model that allows no edits at all.
