@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/maps",
   "type": "module",
-  "version": "0.75.801",
+  "version": "0.75.802",
   "description": "Geocoding for Stacks apps: one driver contract (search, suggest, retrieve, reverse, verify), config/maps.ts, and MapsHQ, Nominatim and Photon drivers.",
   "author": "Chris Breuer",
   "contributors": [

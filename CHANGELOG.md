@@ -1,5 +1,21 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.801...v0.75.802)
+
+## 🐛 Bug Fixes
+
+- **dashboard**: resolve TypeScript checks in Buddy scope, CI alert state, Commerce overview, and captured mail ([3a61267](https://github.com/stacksjs/stacks/commit/3a61267)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **dashboard**: confirm the Software Update dialogs before expecting their effect ([31f6002](https://github.com/stacksjs/stacks/commit/31f6002)) _(by Chris)_
+- **dashboard**: expect the admin role set on guarded dashboard routes ([b132510](https://github.com/stacksjs/stacks/commit/b132510)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.800...v0.75.801)
 
 ## ✨ Features
