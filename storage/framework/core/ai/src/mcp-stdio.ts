@@ -190,10 +190,14 @@ export async function serveMCPStdio(
     }
   }
 
+  const MAX_STDIO_BUFFER_BYTES = 16 * 1024 * 1024
   for await (const text of iterateInput(input, signal)) {
     if (signal?.aborted)
       break
     buffer += text
+    if (Buffer.byteLength(buffer, 'utf8') > MAX_STDIO_BUFFER_BYTES) {
+      throw new Error(`MCP stdio line buffer exceeded ${MAX_STDIO_BUFFER_BYTES} bytes`)
+    }
     let newlineIndex = buffer.indexOf('\n')
     while (newlineIndex !== -1) {
       const line = buffer.slice(0, newlineIndex)

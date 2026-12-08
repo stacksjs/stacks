@@ -24,12 +24,15 @@ export type MCPTransport =
   | { type: 'streamable-http'; url: string; headers?: Record<string, string>; allowPrivateNetwork?: boolean; allowLocalhost?: boolean }
 
 function isBlockedPrivateOrMetadataHost(hostname: string, allowLocalhost: boolean): boolean {
-  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
   if (!host) return true
   if (host === 'metadata.google.internal' || host === 'metadata' || host.endsWith('.internal'))
     return true
 
-  const isLoopback = host === 'localhost' || host === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+  const isLoopback = host === 'localhost'
+    || host === '::1'
+    || host === '0:0:0:0:0:0:0:1'
+    || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
   if (isLoopback)
     return !allowLocalhost
 
@@ -46,14 +49,29 @@ function isBlockedPrivateOrMetadataHost(hostname: string, allowLocalhost: boolea
     return false
   }
 
-  // IPv6 unspecified / link-local / unique-local / IPv4-mapped
+  // IPv6 unspecified / link-local / unique-local / NAT64 / 6to4 / Teredo / IPv4-mapped (hex or dotted)
   if (host.includes(':')) {
     if (host === '::' || host === '0:0:0:0:0:0:0:0') return true
     if (host.startsWith('fe8') || host.startsWith('fe9') || host.startsWith('fea') || host.startsWith('feb')) return true
     if (host.startsWith('fc') || host.startsWith('fd')) return true
+    // NAT64 (64:ff9b::/96), 6to4 (2002::/16), Teredo (2001:0::/32) can encapsulate private IPv4
+    if (host.startsWith('64:ff9b:') || host.startsWith('2002:') || host.startsWith('2001:0:') || host.startsWith('2001:0000:'))
+      return true
     if (host.startsWith('::ffff:')) {
       const mapped = host.slice(7)
+      // Hex IPv4-mapped form e.g. ::ffff:a9fe:a9fe or ::ffff:7f00:1
+      const hexPair = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(mapped)
+      if (hexPair) {
+        const hi = Number.parseInt(hexPair[1]!, 16)
+        const lo = Number.parseInt(hexPair[2]!, 16)
+        const dotted = `${(hi >> 8) & 0xFF}.${hi & 0xFF}.${(lo >> 8) & 0xFF}.${lo & 0xFF}`
+        return isBlockedPrivateOrMetadataHost(dotted, allowLocalhost)
+      }
       return isBlockedPrivateOrMetadataHost(mapped, allowLocalhost)
+    }
+    // Deprecated IPv4-compatible IPv6 (::169.254.169.254)
+    if (host.startsWith('::') && host.slice(2).includes('.')) {
+      return isBlockedPrivateOrMetadataHost(host.slice(2), allowLocalhost)
     }
   }
 
@@ -75,7 +93,7 @@ export function assertSafeMcpUrl(
     throw new Error(`Unsupported MCP URL protocol "${parsed.protocol}": only http: and https: are allowed`)
   }
   if (!options?.allowPrivateNetwork) {
-    const allowLocalhost = options?.allowLocalhost !== false
+    const allowLocalhost = options?.allowLocalhost === true
     if (isBlockedPrivateOrMetadataHost(parsed.hostname, allowLocalhost)) {
       throw new Error(`Blocked MCP server URL targeting private or metadata address: ${parsed.hostname}`)
     }
@@ -178,6 +196,9 @@ export class MCPClient {
   }
 
   private async connectStdio(): Promise<void> {
+    if (this.process) {
+      await this.disconnect().catch(() => {})
+    }
     const transport = this.config.transport as { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> }
     const { spawn } = await import('bun')
 
@@ -192,6 +213,7 @@ export class MCPClient {
       stdin: 'pipe',
       stdout: 'pipe',
       stderr: 'ignore',
+      detached: process.platform !== 'win32',
       env: { ...minimalEnv, ...transport.env },
     })
 
@@ -265,14 +287,31 @@ export class MCPClient {
           throw new Error(`MCP SSE response exceeds maximum size of ${MAX_SSE_BYTES} bytes`)
       }
 
-      const dataLines = text
-        .split(/\r?\n/)
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trim())
-        .filter(Boolean)
-      for (let i = dataLines.length - 1; i >= 0; i--) {
+      // Group consecutive `data:` lines into SSE event blocks (delimited by blank lines)
+      // so multi-line JSON-RPC SSE payloads parse properly.
+      const events: string[] = []
+      let currentData: string[] = []
+      for (const line of text.split(/\r?\n/)) {
+        if (line === '') {
+          if (currentData.length > 0) {
+            events.push(currentData.join('\n'))
+            currentData = []
+          }
+          continue
+        }
+        if (line.startsWith('data:')) {
+          const val = line.slice(5)
+          currentData.push(val.startsWith(' ') ? val.slice(1) : val)
+        }
+      }
+      if (currentData.length > 0)
+        events.push(currentData.join('\n'))
+
+      for (let i = events.length - 1; i >= 0; i--) {
+        const candidate = events[i]!.trim()
+        if (!candidate) continue
         try {
-          const parsed = JSON.parse(dataLines[i]!)
+          const parsed = JSON.parse(candidate)
           if (parsed && typeof parsed === 'object' && ('result' in parsed || 'error' in parsed))
             return parsed
         }
@@ -668,8 +707,17 @@ export class MCPClient {
    */
   async disconnect(): Promise<void> {
     if (this.process) {
-      (this.process).kill()
+      const proc = this.process
       this.process = null
+      const pid = (proc as { pid?: number }).pid
+      try {
+        if (process.platform !== 'win32' && typeof pid === 'number' && pid > 0) {
+          try { process.kill(-pid, 'SIGTERM') } catch {}
+          try { process.kill(-pid, 'SIGKILL') } catch {}
+        }
+        proc.kill('SIGKILL')
+      }
+      catch {}
     }
 
     for (const pending of this.pendingRequests.values()) {

@@ -99,7 +99,7 @@ describe('stateless Streamable HTTP MCP', () => {
   test('Stacks HTTP client connects and invokes the native server over a real socket', async () => {
     const { server } = fixture()
     const http = Bun.serve({ port: 0, fetch: server.handle })
-    const client = new MCPClient({ name: 'native', transport: { type: 'streamable-http', url: `http://localhost:${http.port}/mcp`, headers: { Authorization: 'Bearer allowed' } } })
+    const client = new MCPClient({ name: 'native', transport: { type: 'streamable-http', url: `http://localhost:${http.port}/mcp`, allowLocalhost: true, headers: { Authorization: 'Bearer allowed' } } })
     try {
       await client.connect()
       expect(client.listTools().map(tool => tool.name)).toEqual(['read', 'fail'])

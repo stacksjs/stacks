@@ -59,14 +59,50 @@ async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> 
  * silently drops whatever text or tool-call fragment it carried.
  */
 export async function* sseJson(body: ReadableStream<Uint8Array>, provider: string): AsyncGenerator<any> {
+  let eventLines: string[] = []
+  const flush = (): string | null => {
+    if (eventLines.length === 0)
+      return null
+    const payload = eventLines.join('\n').trim()
+    eventLines = []
+    if (!payload || payload === '[DONE]')
+      return null
+    return payload
+  }
+
   for await (const line of lines(body)) {
+    if (line === '') {
+      const payload = flush()
+      if (payload !== null)
+        yield parseEvent(payload, provider)
+      continue
+    }
     if (!line.startsWith('data:'))
       continue
-    const data = line.slice(5).trim()
-    if (!data || data === '[DONE]')
-      continue
-    yield parseEvent(data, provider)
+    const value = line.slice(5)
+    const normalized = value.startsWith(' ') ? value.slice(1) : value
+    // If a provider sends single-line JSON events without blank-line separators,
+    // check if accumulated buffer is already complete single-line JSON when starting fresh.
+    if (eventLines.length === 0) {
+      const trimmed = normalized.trim()
+      if (!trimmed || trimmed === '[DONE]')
+        continue
+      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+        try {
+          yield JSON.parse(trimmed)
+          continue
+        }
+        catch {
+          // Multi-line JSON fragment — buffer until blank line / EOF
+        }
+      }
+    }
+    eventLines.push(normalized)
   }
+
+  const trailing = flush()
+  if (trailing !== null)
+    yield parseEvent(trailing, provider)
 }
 
 /** The JSON objects of a newline-delimited JSON stream, as Ollama sends. */

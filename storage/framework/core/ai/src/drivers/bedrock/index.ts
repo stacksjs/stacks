@@ -250,6 +250,8 @@ export async function chat(messages: AIMessage[], options: ChatCompletionOptions
  * text via `outputConfig.textFormat`. Usage arrives last, in `metadata`.
  */
 export async function* streamChatEvents(messages: AIMessage[], options: ChatCompletionOptions & { system?: string, driverConfig?: Partial<BedrockDriverConfig> } = {}): AsyncGenerator<AIStreamEvent> {
+  if (options.signal?.aborted)
+    throw options.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
   const startedAt = Date.now()
   const { input, region } = converseRequest(messages, options)
   const { stream } = await converseStream(input, region)
@@ -261,6 +263,8 @@ export async function* streamChatEvents(messages: AIMessage[], options: ChatComp
   let finishReason: string | undefined
 
   for await (const event of stream) {
+    if (options.signal?.aborted)
+      throw options.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
     if ('contentBlockStart' in event) {
       const use = event.contentBlockStart.start.toolUse
       if (use)

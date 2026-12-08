@@ -69,6 +69,27 @@ function validateStringFormat(value: string, format: string): boolean {
   }
 }
 
+const MAX_REGEX_PATTERN_LENGTH = 256
+const MAX_REGEX_CACHE_ENTRIES = 512
+const NESTED_QUANTIFIER_RE = /\([^)]*[+*][^)]*\)[+*{]|(?:[+*]|\{\d+,\d*\})\)?[+*{]/
+const compiledPatternCache = new Map<string, RegExp>()
+
+export function compileSafePattern(pattern: string): RegExp {
+  if (pattern.length > MAX_REGEX_PATTERN_LENGTH)
+    throw new RangeError(`Schema regex pattern exceeds maximum length of ${MAX_REGEX_PATTERN_LENGTH} characters`)
+  if (NESTED_QUANTIFIER_RE.test(pattern))
+    throw new RangeError('Schema regex pattern contains unsafe nested quantifiers')
+  const cached = compiledPatternCache.get(pattern)
+  if (cached) return cached
+  const compiled = new RegExp(pattern)
+  if (compiledPatternCache.size >= MAX_REGEX_CACHE_ENTRIES) {
+    const oldest = compiledPatternCache.keys().next().value
+    if (oldest !== undefined) compiledPatternCache.delete(oldest)
+  }
+  compiledPatternCache.set(pattern, compiled)
+  return compiled
+}
+
 export function validateSchema(value: unknown, schema: Record<string, any>, path = '$', depth = 0): string[] {
   if (depth > MAX_SCHEMA_DEPTH)
     return [`${path} exceeds maximum nesting depth (${MAX_SCHEMA_DEPTH})`]
@@ -84,8 +105,15 @@ export function validateSchema(value: unknown, schema: Record<string, any>, path
     errors.push(`${path} must be one of ${schema.enum.join(', ')}`)
   if (typeof value === 'string') {
     const length = [...value].length
-    if (schema.pattern && !new RegExp(schema.pattern).test(value))
-      errors.push(`${path} does not match the required pattern`)
+    if (schema.pattern) {
+      try {
+        if (!compileSafePattern(String(schema.pattern)).test(value))
+          errors.push(`${path} does not match the required pattern`)
+      }
+      catch {
+        errors.push(`${path} has an invalid or unsafe pattern`)
+      }
+    }
     if (schema.minLength !== undefined && length < schema.minLength)
       errors.push(`${path} must contain at least ${schema.minLength} characters`)
     if (schema.maxLength !== undefined && length > schema.maxLength)

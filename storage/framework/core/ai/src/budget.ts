@@ -283,10 +283,20 @@ export class BudgetGuard {
           }
         }
         while (map.size > maxTenants) {
-          const oldest = map.keys().next().value
-          if (oldest === undefined)
+          // Prefer evicting zero-spend / idle tenants first so active tenants cannot
+          // have their accumulated spend reset by a flood of distinct tenant IDs.
+          let victim: string | undefined
+          for (const [k, snap] of map.entries()) {
+            if (snap.costUsd === 0 && snap.totalTokens === 0) {
+              victim = k
+              break
+            }
+          }
+          if (victim === undefined)
+            victim = map.keys().next().value
+          if (victim === undefined)
             break
-          map.delete(oldest)
+          map.delete(victim)
         }
       }
       this.store = {
@@ -387,12 +397,22 @@ export class BudgetGuard {
     return updated
   }
 
+  private pruneExpiredReservations(): void {
+    const cutoff = this.now() - 5 * 60_000
+    for (const [id, res] of this.reservations.entries()) {
+      if ((res as { createdAt?: number }).createdAt !== undefined && (res as { createdAt: number }).createdAt < cutoff) {
+        this.release(id)
+      }
+    }
+  }
+
   /**
    * Assert that `tenantId` is within budget (accounting for active in-flight
    * reservations and an optional upcoming estimate). Throws
    * {@link AIBudgetExceededError} if over limit.
    */
   check(tenantId = this.defaultTenant, estimate?: { costUsd?: number, tokens?: number }): void {
+    this.pruneExpiredReservations()
     const snap = this.getActiveSnapshot(tenantId)
     const reserved = this.getReservedTotals(tenantId)
     const estCost = nonNegativeFinite(estimate?.costUsd)
@@ -432,7 +452,7 @@ export class BudgetGuard {
     const tokens = nonNegativeFinite(estimate.tokens)
     const id = `res_${++this.nextReservationSeq}`
 
-    this.reservations.set(id, { tenantId, costUsd, tokens })
+    ;(this.reservations as Map<string, { tenantId: string, costUsd: number, tokens: number, createdAt?: number }>).set(id, { tenantId, costUsd, tokens, createdAt: this.now() })
     const prev = this.reservedByTenant.get(tenantId) ?? { costUsd: 0, tokens: 0 }
     this.reservedByTenant.set(tenantId, {
       costUsd: Math.round((prev.costUsd + costUsd) * 1e10) / 1e10,

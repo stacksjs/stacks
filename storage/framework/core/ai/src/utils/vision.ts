@@ -26,6 +26,30 @@ const IMAGE_DATA_URI_RE = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+
  * Permits only `https:`, `http:`, and `data:image/*;base64,...` URIs;
  * rejects `file:`, `javascript:`, `ftp:`, and non-image `data:` URIs.
  */
+function isBlockedImageHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
+  if (!host) return true
+  if (host === 'localhost' || host === '::1' || host === '::' || host === 'metadata.google.internal' || host === 'metadata' || host.endsWith('.internal'))
+    return true
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (ipv4) {
+    const a = Number(ipv4[1])
+    const b = Number(ipv4[2])
+    if (a === 0 || a === 10 || a === 127) return true
+    if (a === 169 && b === 254) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+    return false
+  }
+  if (host.includes(':')) {
+    if (host.startsWith('fe8') || host.startsWith('fe9') || host.startsWith('fea') || host.startsWith('feb')
+      || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('::ffff:') || host.startsWith('64:ff9b:'))
+      return true
+  }
+  return false
+}
+
 export function validateImageUrl(url: string): string {
   const trimmed = url.trim()
   if (trimmed.startsWith('data:')) {
@@ -42,6 +66,9 @@ export function validateImageUrl(url: string): string {
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     throw new Error(`Unsupported image URL protocol "${parsed.protocol}": only https:, http:, and data:image/* URIs are allowed`)
+  }
+  if (isBlockedImageHost(parsed.hostname)) {
+    throw new Error(`Blocked image URL targeting private or metadata address: ${parsed.hostname}`)
   }
   return trimmed
 }

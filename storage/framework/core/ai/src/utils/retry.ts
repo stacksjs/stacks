@@ -59,10 +59,19 @@ export async function fetchWithRetry(
   }
   let lastResponse: Response | undefined
 
+  const timeoutMs = typeof (config as { timeoutMs?: number }).timeoutMs === 'number'
+    ? (config as { timeoutMs?: number }).timeoutMs!
+    : 60_000
+
   for (let attempt = 0; attempt <= cfg.maxRetries; attempt++) {
-    const requestInit: RequestInit = init?.signal
-      ? init
-      : { ...init, signal: AbortSignal.timeout(60_000) }
+    let signal: AbortSignal | undefined = init?.signal ?? undefined
+    if (timeoutMs > 0) {
+      const timerSignal = AbortSignal.timeout(timeoutMs)
+      signal = signal
+        ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timerSignal]) : signal)
+        : timerSignal
+    }
+    const requestInit: RequestInit = signal ? { ...init, signal } : (init ?? {})
     lastResponse = await fetch(input, requestInit)
 
     // 2xx — done.

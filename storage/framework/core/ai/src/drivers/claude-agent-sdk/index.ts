@@ -60,17 +60,17 @@ const sdkState: SDKState = {
   lastSessionId: undefined,
 }
 
-// Default configuration
+// Default configuration (least-privilege read-only tools unless caller opts in)
 const DEFAULT_CONFIG: Required<Pick<ClaudeAgentSDKConfig, 'maxTurns' | 'allowedTools' | 'permissionMode'>> = {
   maxTurns: 25,
-  allowedTools: ['Read', 'Write', 'Edit', 'Bash', 'Glob', 'Grep'],
+  allowedTools: ['Read', 'Glob', 'Grep'],
   permissionMode: 'default',
 }
 
 /**
  * Create a Claude Agent SDK driver instance
  */
-export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): AIDriver {
+export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): AIDriver & { getLastSessionId: () => string | undefined } {
   const {
     maxTurns = DEFAULT_CONFIG.maxTurns,
     cwd,
@@ -82,19 +82,21 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
     resumeSessionId,
   } = config
 
+  let instanceLastSessionId: string | undefined
+
   return {
     name: 'Claude Agent SDK',
+
+    getLastSessionId(): string | undefined {
+      return instanceLastSessionId
+    },
 
     async process(command: string, systemPrompt: string, _history: AIMessage[]): Promise<string> {
       const sdk = await getSDK()
       const { query } = sdk
 
-      // Build full prompt with context
-      const fullPrompt = systemPrompt
-        ? `${systemPrompt}\n\nUser request: ${command}`
-        : command
-
-      // Build SDK options
+      // Build SDK options — pass systemPrompt through SDK system prompt boundary,
+      // never concatenated into the user prompt string.
       const options: Record<string, unknown> = {
         allowedTools,
         permissionMode,
@@ -109,8 +111,9 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
         options.customSystemPrompt = customSystemPrompt
       }
 
-      if (appendSystemPrompt) {
-        options.appendSystemPrompt = appendSystemPrompt
+      const combinedAppendPrompt = [appendSystemPrompt, systemPrompt].filter(Boolean).join('\n\n')
+      if (combinedAppendPrompt) {
+        options.appendSystemPrompt = combinedAppendPrompt
       }
 
       if (cwd) {
@@ -124,10 +127,11 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
       let result = ''
 
       try {
-        for await (const message of query({ prompt: fullPrompt, options })) {
-          // Capture session ID for potential resume
+        for await (const message of query({ prompt: command, options })) {
+          // Capture session ID scoped to this driver instance
           if (message.type === 'system' && message.subtype === 'init') {
-            sdkState.lastSessionId = (message as { session_id: string }).session_id
+            instanceLastSessionId = (message as { session_id: string }).session_id
+            sdkState.lastSessionId = instanceLastSessionId
           }
 
           // Capture the final result
@@ -155,18 +159,12 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
       const sdk = await getSDK()
       const { query } = sdk
 
-      // Build full prompt with context
-      const fullPrompt = systemPrompt
-        ? `${systemPrompt}\n\nUser request: ${command}`
-        : command
-
       // Build SDK options
       const options: Record<string, unknown> = {
         allowedTools,
         permissionMode,
         maxTurns,
       }
-
       if (disallowedTools) {
         options.disallowedTools = disallowedTools
       }
@@ -175,8 +173,9 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
         options.customSystemPrompt = customSystemPrompt
       }
 
-      if (appendSystemPrompt) {
-        options.appendSystemPrompt = appendSystemPrompt
+      const combinedStreamAppend = [appendSystemPrompt, systemPrompt].filter(Boolean).join('\n\n')
+      if (combinedStreamAppend) {
+        options.appendSystemPrompt = combinedStreamAppend
       }
 
       if (cwd) {
@@ -188,10 +187,11 @@ export function createClaudeAgentSDKDriver(config: ClaudeAgentSDKConfig = {}): A
       }
 
       try {
-        for await (const message of query({ prompt: fullPrompt, options })) {
+        for await (const message of query({ prompt: command, options })) {
           // Capture session ID
           if (message.type === 'system' && message.subtype === 'init') {
-            sdkState.lastSessionId = (message as { session_id: string }).session_id
+            instanceLastSessionId = (message as { session_id: string }).session_id
+            sdkState.lastSessionId = instanceLastSessionId
           }
 
           // Yield assistant text content as it streams
@@ -323,7 +323,11 @@ export async function processStreaming(
 /**
  * Resume a previous SDK session
  */
-export async function resumeSession(sessionId: string, prompt: string): Promise<string> {
+export async function resumeSession(
+  sessionId: string,
+  prompt: string,
+  options: { permissionMode?: ClaudeAgentSDKConfig['permissionMode'], allowedTools?: string[] } = {},
+): Promise<string> {
   const sdk = await getSDK()
   const { query } = sdk
 
@@ -333,7 +337,8 @@ export async function resumeSession(sessionId: string, prompt: string): Promise<
     prompt,
     options: {
       resume: sessionId,
-      permissionMode: 'bypassPermissions',
+      permissionMode: options.permissionMode ?? 'default',
+      ...(options.allowedTools ? { allowedTools: options.allowedTools } : {}),
     },
   })) {
     if ('result' in message && typeof message.result === 'string') {

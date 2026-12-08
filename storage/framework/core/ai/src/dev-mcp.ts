@@ -242,18 +242,27 @@ function analyzeAndStripSql(sql: string): SqlStripAnalysis {
     const next = sql[i + 1]
 
     // Line comment -- ...
-    if (ch === '-' && next === '-') {
-      i += 2
+    // Line comment -- ... or MySQL # ...
+    if ((ch === '-' && next === '-') || ch === '#') {
+      i += ch === '#' ? 1 : 2
       while (i < len && sql[i] !== '\n') i++
       out += ' '
       continue
     }
-    // Block comment /* ... */ (supports PostgreSQL nested block comments)
+    // Block comment /* ... */ (reject MySQL conditional /*! ... */ and hint /*+ ... */ comments)
     if (ch === '/' && next === '*') {
+      if (sql[i + 2] === '!' || sql[i + 2] === '+') {
+        hasUnclosedLiteralOrComment = true
+        break
+      }
       i += 2
       let depth = 1
       while (i < len && depth > 0) {
         if (sql[i] === '/' && sql[i + 1] === '*') {
+          if (sql[i + 2] === '!' || sql[i + 2] === '+') {
+            hasUnclosedLiteralOrComment = true
+            break
+          }
           depth++
           i += 2
           continue
@@ -469,6 +478,22 @@ export function validateReadOnlySql(sql: string): ReadOnlySqlValidation {
  * where supported (`PRAGMA query_only = ON` on SQLite with restoration in
  * `finally`; `BEGIN READ ONLY` / `START TRANSACTION READ ONLY` on Postgres/MySQL).
  */
+const sqliteReadOnlyLocks = new WeakMap<object, Promise<unknown>>()
+
+async function runSerializedForRunner<T>(runner: object, fn: () => Promise<T>): Promise<T> {
+  const prev = sqliteReadOnlyLocks.get(runner) ?? Promise.resolve()
+  const next = prev.then(fn, fn)
+  const tail = next.then(() => undefined, () => undefined)
+  sqliteReadOnlyLocks.set(runner, tail)
+  try {
+    return await next
+  }
+  finally {
+    if (sqliteReadOnlyLocks.get(runner) === tail)
+      sqliteReadOnlyLocks.delete(runner)
+  }
+}
+
 async function executeReadOnlyQuery(
   runner: DevMCPQueryRunner,
   sql: string,
@@ -479,41 +504,43 @@ async function executeReadOnlyQuery(
   const driver = (runner.driver ?? '').toLowerCase()
 
   if (driver === 'sqlite' || driver === 'sqlite3') {
-    let priorQueryOnly: number | null = null
-    try {
-      const priorRows = await runner.query('PRAGMA query_only')
-      const rawVal = priorRows[0] ? Object.values(priorRows[0])[0] : undefined
-      if (rawVal !== undefined)
-        priorQueryOnly = Number(rawVal)
-    }
-    catch {
-      // Ignore if runner does not support inspecting PRAGMA query_only.
-    }
+    return await runSerializedForRunner(runner, async () => {
+      let priorQueryOnly: number | null = null
+      try {
+        const priorRows = await runner.query('PRAGMA query_only')
+        const rawVal = priorRows[0] ? Object.values(priorRows[0])[0] : undefined
+        if (rawVal !== undefined)
+          priorQueryOnly = Number(rawVal)
+      }
+      catch {
+        // Ignore if runner does not support inspecting PRAGMA query_only.
+      }
 
-    let enabledQueryOnly = false
-    try {
-      await runner.query('PRAGMA query_only = ON')
-      enabledQueryOnly = true
-    }
-    catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      if (!/readonly|read-only/i.test(msg))
-        throw error
-    }
+      let enabledQueryOnly = false
+      try {
+        await runner.query('PRAGMA query_only = ON')
+        enabledQueryOnly = true
+      }
+      catch (error) {
+        const msg = error instanceof Error ? error.message : String(error)
+        if (!/readonly|read-only/i.test(msg))
+          throw error
+      }
 
-    try {
-      return await runner.query(sql)
-    }
-    finally {
-      if (enabledQueryOnly && priorQueryOnly !== 1) {
-        try {
-          await runner.query('PRAGMA query_only = OFF')
-        }
-        catch {
-          // Ignore restoration failures on closed or read-only connections.
+      try {
+        return await runner.query(sql)
+      }
+      finally {
+        if (enabledQueryOnly && priorQueryOnly !== 1) {
+          try {
+            await runner.query('PRAGMA query_only = OFF')
+          }
+          catch {
+            // Ignore restoration failures on closed or read-only connections.
+          }
         }
       }
-    }
+    })
   }
 
   if (driver === 'postgres' || driver === 'postgresql') {
@@ -1399,7 +1426,12 @@ async function defaultReadLogs(
   if (!targetFile)
     return { file: null, totalLines: 0, matchedLines: 0, lines: [] }
 
-  const raw = await readFile(targetFile, 'utf8')
+  // Bound log reads to the trailing 2 MiB so huge production log files cannot OOM the process.
+  const MAX_LOG_READ_BYTES = 2 * 1024 * 1024
+  const fileInfo = statSync(targetFile)
+  const raw = fileInfo.size > MAX_LOG_READ_BYTES
+    ? await Bun.file(targetFile).slice(fileInfo.size - MAX_LOG_READ_BYTES).text()
+    : await readFile(targetFile, 'utf8')
   const allLines = raw.split(/\r?\n/).filter(line => line.length > 0)
 
   const levelFilter = params.level?.trim().toLowerCase()
@@ -1932,6 +1964,10 @@ export function createDevMCPServer(options: DevMCPServerOptions = {}): MCPServer
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       async execute(args) {
+        const isProd = (process.env.APP_ENV || process.env.NODE_ENV || '').toLowerCase() === 'production'
+        if (isProd && !(options as { allowTinkerInProduction?: boolean }).allowTinkerInProduction) {
+          return mcpTextResult({ error: 'tinker_eval is disabled in production environments.' }, true)
+        }
         const code = String(args.code)
         const timeoutMs = typeof args.timeoutMs === 'number' ? Math.max(50, Math.min(30000, Math.floor(args.timeoutMs))) : 5000
         const context = options.tinkerContext ?? {}

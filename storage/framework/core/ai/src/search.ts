@@ -336,25 +336,34 @@ export class VectorIndex {
   async add(documents: SearchDocument[]): Promise<void> {
     if (documents.length === 0) return
 
-    const contents = documents.map(d => d.content)
-    const embeddings = await createEmbedding(contents, this.embeddingOptions)
+    const BATCH_SIZE = 64
+    for (let start = 0; start < documents.length; start += BATCH_SIZE) {
+      const batch = documents.slice(start, start + BATCH_SIZE)
+      const contents = batch.map(d => d.content)
+      const embeddings = await createEmbedding(contents, this.embeddingOptions)
 
-    for (let i = 0; i < documents.length; i++) {
-      const document = documents[i]
-      const embedding = embeddings[i]
-      if (!document || !embedding) continue
-      this.documents.push({
-        ...document,
-        embedding,
-      })
+      for (let i = 0; i < batch.length; i++) {
+        const document = batch[i]
+        const embedding = embeddings[i]
+        if (!document || !embedding) continue
+        this.addWithEmbedding(document, embedding)
+      }
     }
   }
 
   /**
-   * Add a pre-embedded document to the index.
+   * Add or replace a pre-embedded document in the index with dimension validation.
    */
   addWithEmbedding(document: SearchDocument, embedding: number[]): void {
-    this.documents.push({ ...document, embedding })
+    if (!Array.isArray(embedding) || embedding.length === 0)
+      throw new RangeError('Embedding vector must be a non-empty numeric array')
+    if (this.documents.length > 0 && this.documents[0]!.embedding.length !== embedding.length)
+      throw new RangeError(`Embedding dimension mismatch: expected ${this.documents[0]!.embedding.length}, received ${embedding.length}`)
+    const existingIdx = this.documents.findIndex(d => d.id === document.id)
+    if (existingIdx !== -1)
+      this.documents[existingIdx] = { ...document, embedding }
+    else
+      this.documents.push({ ...document, embedding })
   }
 
   /**
@@ -372,6 +381,8 @@ export class VectorIndex {
    */
   searchByVector(queryEmbedding: number[], topK = 5): SearchResult[] {
     if (this.documents.length === 0) return []
+    if (!Array.isArray(queryEmbedding) || queryEmbedding.length !== this.documents[0]!.embedding.length)
+      throw new RangeError(`Query embedding dimension mismatch: expected ${this.documents[0]!.embedding.length}, received ${Array.isArray(queryEmbedding) ? queryEmbedding.length : 0}`)
     const limit = topK === Number.POSITIVE_INFINITY
       ? this.documents.length
       : (Number.isFinite(topK) ? Math.max(0, Math.floor(topK)) : 0)
@@ -703,17 +714,19 @@ export function chunkText(text: string, options: ChunkOptions = {}): string[] {
     chunkOverlap = 200,
     separator = '\n',
   } = options
+  const safeChunkSize = Math.max(1, Math.floor(chunkSize))
+  const safeOverlap = Math.max(0, Math.min(Math.floor(chunkOverlap), safeChunkSize - 1))
 
   const segments = text.split(separator)
   const chunks: string[] = []
   let currentChunk = ''
 
   for (const segment of segments) {
-    if (currentChunk.length + segment.length + 1 > chunkSize && currentChunk.length > 0) {
+    if (currentChunk.length + segment.length + 1 > safeChunkSize && currentChunk.length > 0) {
       chunks.push(currentChunk.trim())
-      // Keep overlap from end of current chunk
-      if (chunkOverlap > 0) {
-        const overlapStart = Math.max(0, currentChunk.length - chunkOverlap)
+      // Keep overlap from end of current chunk, clamped to < chunkSize
+      if (safeOverlap > 0) {
+        const overlapStart = Math.max(0, currentChunk.length - safeOverlap)
         currentChunk = currentChunk.slice(overlapStart) + separator + segment
       }
       else {

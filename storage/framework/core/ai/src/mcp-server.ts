@@ -1,5 +1,5 @@
 import { readJsonBody, RequestBodyError } from '@stacksjs/router/body'
-import { validateSchema } from './schema'
+import { compileSafePattern, validateSchema } from './schema'
 
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
 
@@ -116,7 +116,7 @@ function checkSchema(schema: JsonObject): void {
   if (schema.pattern !== undefined && typeof schema.pattern !== 'string') throw new TypeError('MCP pattern must be a string')
   if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== 'boolean')
     throw new TypeError('MCP additionalProperties must be a boolean')
-  if (schema.pattern !== undefined) new RegExp(String(schema.pattern))
+  if (schema.pattern !== undefined) compileSafePattern(String(schema.pattern))
   if (record(schema.properties)) {
     for (const child of Object.values(schema.properties)) {
       if (!record(child)) throw new TypeError('MCP property schemas must be objects')

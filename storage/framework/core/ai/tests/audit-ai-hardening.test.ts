@@ -60,7 +60,8 @@ describe('AI hardening: buddy openRepository, dev-mcp, MCPClient, and vision', (
     expect(() => assertSafeMcpUrl('http://10.0.0.1:8080/mcp')).toThrow(/Blocked MCP server URL/)
     expect(() => assertSafeMcpUrl('http://metadata.google.internal/computeMetadata/v1/')).toThrow(/Blocked MCP server URL/)
     expect(() => assertSafeMcpUrl('file:///etc/passwd')).toThrow(/Unsupported MCP URL protocol/)
-    expect(assertSafeMcpUrl('http://localhost:3000/mcp')).toBe('http://localhost:3000/mcp')
+    expect(() => assertSafeMcpUrl('http://localhost:3000/mcp')).toThrow(/Blocked MCP server URL/)
+    expect(assertSafeMcpUrl('http://localhost:3000/mcp', { allowLocalhost: true })).toBe('http://localhost:3000/mcp')
     expect(() => assertSafeMcpUrl('http://localhost:3000/mcp', { allowLocalhost: false })).toThrow(/Blocked MCP server URL/)
 
     // Stdio client whose child immediately prints invalid JSON-RPC and exits must disconnect cleanly

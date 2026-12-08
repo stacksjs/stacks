@@ -298,15 +298,20 @@ export async function analyzeImage(
   }
 }
 
+const ALLOWED_BASE64_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'])
+
 async function resolveImageToBase64(input: ImageInput, options: VisionOptions = {}): Promise<{ data: string; mediaType: string }> {
   const maxBytes = options.fetch?.maxBytes ?? DEFAULT_MAX_IMAGE_BYTES
 
   if (input.type === 'base64') {
+    const normalizedMediaType = (input.mediaType || '').split(';')[0]!.trim().toLowerCase()
+    if (!ALLOWED_BASE64_IMAGE_TYPES.has(normalizedMediaType))
+      throw new Error(`Unsupported base64 image media type: ${input.mediaType}`)
     const decoded = Buffer.from(input.data, 'base64')
     if (decoded.byteLength > maxBytes)
       throw new Error(`Image payload exceeds maximum allowed size of ${maxBytes} bytes`)
     await assertClean(new Uint8Array(decoded), { surface: 'ai', originalName: 'image' })
-    return { data: input.data, mediaType: input.mediaType }
+    return { data: input.data, mediaType: normalizedMediaType }
   }
 
   if (input.type === 'url') {
