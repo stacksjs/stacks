@@ -18,7 +18,7 @@ import { ErrorPageHandler } from '../src/error-page'
  */
 
 async function render(error: Error, status = 500): Promise<string> {
-  return new ErrorPageHandler().render(error, status)
+  return new ErrorPageHandler({ forceDebug: true }).render(error, status)
 }
 
 describe('the dev error page', () => {
@@ -48,7 +48,7 @@ describe('the dev error page', () => {
 
   it('emits none of the type-only declarations the templates carry', async () => {
     // The neighboring source lines contain the assertion strings below.
-    const html = await new ErrorPageHandler({ snippetLines: 0 }).render(new Error('a thrown message'), 500)
+    const html = await new ErrorPageHandler({ snippetLines: 0, forceDebug: true }).render(new Error('a thrown message'), 500)
 
     expect(html).toContain('data-trace-frame')
     expect(html).not.toContain('declare const')

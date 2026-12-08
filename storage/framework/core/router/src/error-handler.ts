@@ -406,19 +406,21 @@ export async function createErrorResponse(
       routeName?: string
       middleware?: string[]
     }
+    /** @internal Already-resolved declarative exception metadata to prevent double mapping/Pulse recording. */
+    _resolved?: Awaited<ReturnType<typeof resolveDeclarativeExceptions>>
   },
 ): Promise<Response> {
-  const declarative = await resolveDeclarativeExceptions(error, request, options?.status)
+  const declarative = options?._resolved ?? await resolveDeclarativeExceptions(error, request, options?.status)
   const effectiveError = declarative.error
   const status = declarative.status
   const errorHeaders = (effectiveError as Error & { headers?: Record<string, string> }).headers
 
-  if (status >= 500) {
+  if (!options?._resolved && status >= 500) {
     void recordExceptionToPulse(effectiveError, declarative.shouldReport)
   }
 
   if (declarative.customResponse) {
-    return declarative.customResponse
+    return withErrorHeaders(declarative.customResponse, errorHeaders)
   }
 
   const wantsJson = declarative.wantsJsonOverride !== undefined
@@ -518,16 +520,10 @@ export async function createErrorResponse(
       )
     }
 
-    const corsOrigin = process.env.APP_URL
-      ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : `https://${process.env.APP_URL}`)
-      : (isDebugAllowed() ? '*' : request.headers.get('origin') ?? 'null')
     const html = await handler.render(effectiveError, status)
     return new Response(html, {
       status,
-      headers: getErrorHeaders('text/html; charset=utf-8', {
-        ...errorHeaders,
-        'Access-Control-Allow-Origin': corsOrigin,
-      }),
+      headers: getErrorHeaders('text/html; charset=utf-8', errorHeaders),
     })
   }
   catch (renderError) {
@@ -574,7 +570,7 @@ export async function createMiddlewareErrorResponse(
   }
 
   if (declarative.customResponse) {
-    return declarative.customResponse
+    return withErrorHeaders(declarative.customResponse, effectiveError.headers)
   }
 
   const wantsJson = declarative.wantsJsonOverride !== undefined
@@ -604,7 +600,7 @@ export async function createMiddlewareErrorResponse(
     }
 
     if (isDevelopment)
-      return await createErrorResponse(effectiveError, request, { status })
+      return await createErrorResponse(effectiveError, request, { status, _resolved: declarative })
 
     const { renderProductionErrorPage } = await import('@stacksjs/error-handling/error-page')
     return new Response(renderProductionErrorPage(status), {
@@ -615,7 +611,7 @@ export async function createMiddlewareErrorResponse(
 
   // For 5xx errors in development, show full error page
   if (isDevelopment) {
-    return await createErrorResponse(effectiveError, request, { status })
+    return await createErrorResponse(effectiveError, request, { status, _resolved: declarative })
   }
 
   // Production 5xx: JSON for API clients, branded HTML page for browser navigations

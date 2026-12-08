@@ -199,6 +199,14 @@ function defaultShouldRenderJson(request?: Request): boolean {
   return false
 }
 
+function isExceptionDebugEnv(): boolean {
+  const debugFlag = (process.env.APP_DEBUG ?? '').trim().toLowerCase()
+  if (debugFlag === 'false' || debugFlag === '0')
+    return false
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'development' || env === 'local' || env === 'dev'
+}
+
 /**
  * Create an RFC 9457 `application/problem+json` HTTP Response for any error.
  */
@@ -214,8 +222,9 @@ export function createProblemDetailsResponse(
   const type = options.type
     ?? (typeof customType === 'string' && customType.length > 0 ? customType : `${DOCS_BASE}/${status}`)
 
-  const includeDetail = options.includeDetail ?? true
-  const detail = !includeDetail && status >= 500
+  const includeDetail = options.includeDetail ?? (status < 500 || isExceptionDebugEnv())
+  const exposeDetails = includeDetail || status < 500
+  const detail = !exposeDetails
     ? title
     : (mapped.message || title)
 
@@ -229,7 +238,7 @@ export function createProblemDetailsResponse(
     }
   }
 
-  const errors = extractErrorsField(mapped)
+  const errors = exposeDetails ? extractErrorsField(mapped) : undefined
 
   const body: ProblemDetails = {
     type,
@@ -463,6 +472,55 @@ class ExceptionsConfigurator {
     for (const cb of this.reportables) {
       try {
         const result = cb(mapped, mergedContext)
+        if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+          void Promise.resolve(result).catch(() => {})
+        }
+        else if (result === false) {
+          halted = true
+          break
+        }
+      }
+      catch {
+        // Custom reportables must not crash the reporting pipeline.
+      }
+    }
+
+    if (!halted) {
+      captureError(mapped, Object.keys(mergedContext).length > 0 ? mergedContext as ErrorReportContext : undefined)
+    }
+
+    return true
+  }
+
+  /**
+   * Async counterpart to `report()` that awaits async `reportable` callbacks
+   * and honors `Promise<false>` to halt subsequent reportables and default capture.
+   */
+  async reportAsync(err: unknown, context?: Record<string, unknown>): Promise<boolean> {
+    const mapped = this.mapError(err)
+
+    if (!this.shouldReport(mapped))
+      return false
+
+    for (const cb of this.throttleCallbacks) {
+      try {
+        if (!evaluateThrottleDecision(cb(mapped)))
+          return false
+      }
+      catch {
+        // Throttle errors must not swallow exceptions unexpectedly.
+      }
+    }
+
+    const mergedContext: Record<string, unknown> = {
+      ...this.getContext(mapped),
+      ...(context ?? {}),
+    }
+
+    let halted = false
+    for (const cb of this.reportables) {
+      try {
+        const result = await cb(mapped, mergedContext)
         if (result === false) {
           halted = true
           break
@@ -498,15 +556,16 @@ class ExceptionsConfigurator {
     const wantsProblem = this.problemDetailsEnabled || accept.includes('application/problem+json')
 
     if (this.shouldRenderJson(request, mapped)) {
+      const status = resolveHttpStatus(mapped)
+      const exposeDetails = status < 500 || isExceptionDebugEnv()
       if (wantsProblem) {
-        return createProblemDetailsResponse(mapped, request)
+        return createProblemDetailsResponse(mapped, request, { status, includeDetail: exposeDetails })
       }
 
-      const status = resolveHttpStatus(mapped)
-      const errors = extractErrorsField(mapped)
+      const errors = exposeDetails ? extractErrorsField(mapped) : undefined
       return new Response(safeJsonStringify({
         error: statusTitle(status),
-        message: mapped.message || statusTitle(status),
+        message: exposeDetails ? (mapped.message || statusTitle(status)) : statusTitle(status),
         ...(errors !== undefined ? { errors } : {}),
       }), {
         status,

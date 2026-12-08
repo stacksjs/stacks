@@ -374,41 +374,74 @@ function parseStackTrace(stack: string | undefined, basePaths?: string[], option
  *
  * stacksjs/stacks#863.
  */
-function loadCustomErrorPage(status: number, title: string, message: string): string | null {
-  // Lazy-require so a missing/unloadable @stacksjs/path module (e.g.,
-  // when error-handling is consumed outside a Stacks app) doesn't break
-  // built-in error rendering. eslint-disable-next-line over the require.
-  let resourcesPath: ((_sub?: string) => string) | undefined
+let _cachedResourcesPath: ((_sub?: string) => string) | null | undefined
+let _cachedFs: typeof import('node:fs') | null | undefined
+const _customErrorTemplateCache = new Map<number, string | null>()
+
+/** Clear cached custom error page templates (useful in tests or hot reload). */
+export function clearCustomErrorPageCache(): void {
+  _customErrorTemplateCache.clear()
+}
+
+function resolveResourcesPathFn(): ((_sub?: string) => string) | null {
+  if (_cachedResourcesPath !== undefined)
+    return _cachedResourcesPath
   try {
     // eslint-disable-next-line ts/no-require-imports
     const mod = require('@stacksjs/path') as { path?: { resourcesPath?: (_sub?: string) => string }, resourcesPath?: (_sub?: string) => string }
-    resourcesPath = mod.resourcesPath ?? mod.path?.resourcesPath
+    _cachedResourcesPath = mod.resourcesPath ?? mod.path?.resourcesPath ?? null
   }
-  catch { /* path module unavailable — fall through to built-in */ }
+  catch {
+    _cachedResourcesPath = null
+  }
+  return _cachedResourcesPath
+}
+
+function loadCustomErrorPage(status: number, title: string, message: string): string | null {
+  const resourcesPath = resolveResourcesPathFn()
   if (!resourcesPath) return null
 
-  // eslint-disable-next-line ts/no-require-imports
-  const fs = require('node:fs') as typeof import('node:fs')
+  const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
+  const useCache = env === 'production' || env === 'prod' || env === 'live' || env === 'staging' || env === 'stage'
 
-  const candidates = [
-    resourcesPath(`views/errors/${status}.html`),
-    resourcesPath('views/errors/error.html'),
-  ]
-
-  for (const filePath of candidates) {
-    try {
-      if (!fs.existsSync(filePath)) continue
-      const template = fs.readFileSync(filePath, 'utf-8')
-      return template
-        .replace(/\{\{\s*status\s*\}\}/g, escapeHtml(String(status)))
-        .replace(/\{\{\s*title\s*\}\}/g, escapeHtml(title))
-        .replace(/\{\{\s*message\s*\}\}/g, escapeHtml(message))
-        .replace(/\{\{\s*appName\s*\}\}/g, () => escapeHtml(appName()))
+  let template: string | null | undefined = useCache ? _customErrorTemplateCache.get(status) : undefined
+  if (template === undefined) {
+    if (_cachedFs === undefined) {
+      try {
+        // eslint-disable-next-line ts/no-require-imports
+        _cachedFs = require('node:fs') as typeof import('node:fs')
+      }
+      catch {
+        _cachedFs = null
+      }
     }
-    catch { /* unreadable file — try the next candidate */ }
+    const fs = _cachedFs
+    if (!fs) return null
+
+    template = null
+    const candidates = [
+      resourcesPath(`views/errors/${status}.html`),
+      resourcesPath('views/errors/error.html'),
+    ]
+    for (const filePath of candidates) {
+      try {
+        if (!fs.existsSync(filePath)) continue
+        template = fs.readFileSync(filePath, 'utf-8')
+        break
+      }
+      catch { /* unreadable file — try the next candidate */ }
+    }
+    if (useCache)
+      _customErrorTemplateCache.set(status, template)
   }
 
-  return null
+  if (template === null) return null
+
+  return template
+    .replace(/\{\{\s*status\s*\}\}/g, escapeHtml(String(status)))
+    .replace(/\{\{\s*title\s*\}\}/g, escapeHtml(title))
+    .replace(/\{\{\s*message\s*\}\}/g, escapeHtml(message))
+    .replace(/\{\{\s*appName\s*\}\}/g, () => escapeHtml(appName()))
 }
 
 /**
@@ -503,8 +536,10 @@ export function renderHttpErrorHints(status: number): string {
 /**
  * Determine whether rendering detailed development error pages is allowed.
  *
- * Returns `false` in production (`APP_ENV=production` / `NODE_ENV=production`)
- * or when `APP_DEBUG=false`, unless explicitly overridden via `config.forceDebug`.
+ * Default-deny: returns `true` ONLY when `config.forceDebug === true`, or when
+ * the active environment is explicitly `development`, `local`, or `dev` and
+ * `APP_DEBUG` is not `'false'` / `'0'`. Staging, preview, production, and unset
+ * environments fail closed so stack traces and env details never leak.
  */
 export function isDebugErrorPageAllowed(config?: ErrorPageConfig): boolean {
   if (config?.forceDebug === true)
@@ -512,10 +547,8 @@ export function isDebugErrorPageAllowed(config?: ErrorPageConfig): boolean {
   const debugFlag = (process.env.APP_DEBUG ?? '').trim().toLowerCase()
   if (debugFlag === 'false' || debugFlag === '0')
     return false
-  const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').trim().toLowerCase()
-  if (env === 'production' || env === 'prod')
-    return false
-  return true
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'development' || env === 'local' || env === 'dev'
 }
 
 /**

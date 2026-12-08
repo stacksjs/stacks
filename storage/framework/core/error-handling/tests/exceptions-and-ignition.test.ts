@@ -422,7 +422,7 @@ describe('Ignition dev error page polish', () => {
         hidden: { internal_token: 'never-visible' },
       },
       async () => {
-        const handler = new ErrorPageHandler({ editor: 'cursor', snippetLines: 0 })
+        const handler = new ErrorPageHandler({ editor: 'cursor', snippetLines: 0, forceDebug: true })
         return handler.render(new Error('SQLITE_ERROR: no such table: orders'), 500)
       },
     )

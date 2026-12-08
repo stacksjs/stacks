@@ -146,13 +146,13 @@ describe('Error Handling Integration', () => {
     })
 
     test('renderErrorPage includes error message in dev page', async () => {
-      const html = await renderErrorPage(new Error('test failure'), 500)
+      const html = await renderErrorPage(new Error('test failure'), 500, { forceDebug: true })
       expect(html).toContain('test failure')
       expect(html).toContain('<!DOCTYPE html>')
     })
 
     test('renderErrorPage uses Laravel-style layout', async () => {
-      const handler = new ErrorPageHandler()
+      const handler = new ErrorPageHandler({ forceDebug: true })
       handler.setFramework('Stacks', '1.0.0')
       handler.setRequest({ method: 'GET', url: 'http://localhost/test', headers: {} })
       const html = await handler.render(new Error('layout test'), 500)
@@ -165,7 +165,7 @@ describe('Error Handling Integration', () => {
     })
 
     test('renderError is an alias that works the same', async () => {
-      const html = await renderError(new Error('alias test'), 400)
+      const html = await renderError(new Error('alias test'), 400, { forceDebug: true })
       expect(html).toContain('alias test')
     })
 
@@ -185,14 +185,14 @@ describe('Error Handling Integration', () => {
 
   describe('ErrorPageHandler', () => {
     test('render includes error name and message', async () => {
-      const handler = new ErrorPageHandler()
+      const handler = new ErrorPageHandler({ forceDebug: true })
       const html = await handler.render(new Error('Custom error'), 500)
       expect(html).toContain('Custom error')
       expect(html).toContain('500')
     })
 
     test('setFramework includes framework info', async () => {
-      const handler = new ErrorPageHandler()
+      const handler = new ErrorPageHandler({ forceDebug: true })
       handler.setFramework('Stacks', '1.0.0')
       const html = await handler.render(new Error('test'), 500)
       expect(html).toContain('STACKS')
@@ -200,7 +200,7 @@ describe('Error Handling Integration', () => {
     })
 
     test('setRequest includes request info', async () => {
-      const handler = new ErrorPageHandler()
+      const handler = new ErrorPageHandler({ forceDebug: true })
       handler.setRequest({
         method: 'POST',
         url: 'https://example.com/api/users',
@@ -212,7 +212,7 @@ describe('Error Handling Integration', () => {
     })
 
     test('addQuery tracks database queries', async () => {
-      const handler = new ErrorPageHandler()
+      const handler = new ErrorPageHandler({ forceDebug: true })
       handler.addQuery('SELECT * FROM users', 12.5, 'mysql')
       const html = await handler.render(new Error('test'), 500)
       expect(html).toContain('SELECT * FROM users')
