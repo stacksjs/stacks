@@ -23,9 +23,9 @@ export const tsCloud: TsCloudConfig = {
 
   // Deploy to one EC2 instance on AWS (server mode). The instance is created
   // through ts-cloud's AWS driver and the project's sites are shipped to it
-  // like any other box. Deploys reach it over SSM rather than SSH, so it needs
-  // an instance profile granting AmazonSSMManagedInstanceCore (see
-  // `iamInstanceProfile` below).
+  // like any other box. Deploys reach it over SSM rather than SSH, as the role
+  // the deploy creates for the box: the Systems Manager agent's policy and
+  // read access to this app's own releases, nothing else in the account.
   //
   // Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in
   // .env.production (or AWS_PROFILE / ~/.aws/credentials locally). The region
@@ -55,9 +55,12 @@ export const tsCloud: TsCloudConfig = {
       server: {
         // Any EC2 instance type (use an arm64 AMI for Graviton types like m7g/t4g).
         instanceType: 't3.small',
-        // An IAM instance profile with the AmazonSSMManagedInstanceCore policy.
-        // Deploys send every command over SSM, so the box is unreachable without it.
-        iamInstanceProfile: `${APP_SLUG}-ssm`,
+        // The box runs as `<slug>-<environment>-box`, a role the deploy creates
+        // and removes with it. Name an instance profile of your own only when
+        // the app calls AWS with the box's credentials, and give it what
+        // https://stacksjs.com/docs/compliance/infrastructure lists, or deploys
+        // stop reaching the box.
+        // iamInstanceProfile: 'my-app-production',
       },
       // Root EBS volume settings.
       disk: {

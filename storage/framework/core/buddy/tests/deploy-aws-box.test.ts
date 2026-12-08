@@ -204,7 +204,10 @@ describe('the driver remote channel (SSM on AWS)', () => {
     const remote = driverBoxRemote({ runRemoteDeploy: async () => ({ success: true, perInstance: [] }) }, { id: 'i-1' }, 'EC2 instance')
     const message = remote.unreachableMessage({ waitSecs: 480, elapsedSecs: 481, detail: 'InvalidInstanceId' })
     expect(message).toContain('EC2 instance i-1')
-    expect(message).toContain('AmazonSSMManagedInstanceCore')
+    expect(message).toContain('iamInstanceProfile')
+    // The agent's policy that reads no parameters, not the one that reads all of them.
+    expect(message).toContain('AmazonSSMManagedEC2InstanceDefaultPolicy')
+    expect(message).not.toContain('AmazonSSMManagedInstanceCore')
     expect(message).toContain('Last attempt: InvalidInstanceId')
   })
 })

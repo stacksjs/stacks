@@ -71,7 +71,8 @@ const SSH_ENV_BLOCK_END = '# TS_CLOUD_SSH_PUBLISH_DNS='
 const AWS_ENV_BLOCK = `# Deploying to AWS (config/cloud.ts \`cloud.provider: 'aws'\`). The deploy reads
 # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY above (set them in .env.production,
 # encrypted), or AWS_PROFILE / ~/.aws/credentials on your own machine. The
-# instance profile named in config/cloud.ts must grant AmazonSSMManagedInstanceCore.`
+# deploy creates the box's own IAM role and instance profile, so these
+# credentials need permission to create IAM roles and instance profiles.`
 
 /**
  * The app's `.env.example` with the deploy credentials of the chosen provider.
@@ -131,7 +132,7 @@ export function providerNextSteps(provider: ScaffoldProvider): string[] {
     case 'aws':
       return [
         'Deploying to AWS: set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in .env.production (buddy env:set ... --env production).',
-        'Create an IAM instance profile with AmazonSSMManagedInstanceCore and name it in config/cloud.ts (infrastructure.compute.server.iamInstanceProfile).',
+        'The deploy creates the box\'s IAM role itself. To run the box as a role of your own, name its instance profile in config/cloud.ts (infrastructure.compute.server.iamInstanceProfile).',
         'Preview the deploy with ./buddy deploy --plan.',
       ]
     case 'ssh':

@@ -177,8 +177,10 @@ export function driverBoxRemote(
     unreachableMessage: ({ waitSecs, elapsedSecs, detail }) =>
       `${label} ${target.id} did not accept remote commands within ${duration(waitSecs)} (waited ${elapsedSecs}s).`
       + (detail ? `\nLast attempt: ${detail}` : '')
-      + '\nDeploys reach an EC2 instance through SSM, so it needs the SSM agent and an instance profile granting AmazonSSMManagedInstanceCore '
-      + '(infrastructure.compute.server.iamInstanceProfile in config/cloud.ts). A box that is still booting needs more time: raise TS_CLOUD_SSH_WAIT_SECS and retry.',
+      + '\nDeploys reach an EC2 instance through SSM, so it needs the SSM agent and a role that carries the agent\'s policy. '
+      + 'The deploy creates that role unless config/cloud.ts names an instance profile (infrastructure.compute.server.iamInstanceProfile), '
+      + 'which then has to grant AmazonSSMManagedEC2InstanceDefaultPolicy itself. '
+      + 'A box that is still booting needs more time: raise TS_CLOUD_SSH_WAIT_SECS and retry.',
   }
 }
 

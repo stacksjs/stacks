@@ -47,6 +47,7 @@ describe('choosing the provider', () => {
 
   test('prints next steps for each provider', () => {
     expect(providerNextSteps('aws').join(' ')).toContain('iamInstanceProfile')
+    expect(providerNextSteps('aws').join(' ')).not.toContain('AmazonSSMManagedInstanceCore')
     expect(providerNextSteps('ssh').join(' ')).toContain('ssh.hosts')
     expect(providerNextSteps('hetzner').join(' ')).toContain('HCLOUD_TOKEN')
   })
@@ -70,8 +71,16 @@ describe('the provider templates', () => {
   test('the aws template is a server-mode config with the fields the driver reads', () => {
     expect(templates.aws).toContain('mode: \'server\'')
     expect(templates.aws).toContain('instanceType:')
-    expect(templates.aws).toContain('iamInstanceProfile:')
-    expect(templates.aws).toContain('AmazonSSMManagedInstanceCore')
+  })
+
+  // The deploy creates a role for the box that reaches this app's own releases
+  // and nothing else in the account (stacksjs/stacks#3624). A profile named in
+  // the template replaces that role, and the one it used to name had to be
+  // made by hand, with a policy that reads every parameter in the account.
+  test('the aws template leaves the box\'s role to the deploy', () => {
+    const settings = templates.aws.split('\n').filter(line => !line.trim().startsWith('//')).join('\n')
+    expect(settings).not.toContain('iamInstanceProfile')
+    expect(templates.aws).not.toContain('AmazonSSMManagedInstanceCore')
   })
 })
 
