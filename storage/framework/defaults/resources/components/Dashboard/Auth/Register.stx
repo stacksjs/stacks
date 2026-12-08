@@ -1,23 +1,41 @@
 @import('../UI/Input', '../UI/Button')
 
+<script server>
+/*
+ * The form as it first paints, from the attributes the page gave: the card's
+ * heading and mark, where the legal links go, and whether the sign-in link
+ * shows. The client takes over once mounted, starting from the same values,
+ * so nothing moves when it does.
+ */
+const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
+export const ssrTitle = text($props.title, 'Create an account')
+export const ssrSubtitle = text($props.subtitle, 'Get started with your free account')
+export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
+export const ssrEyebrow = text($props.eyebrow, '')
+export const ssrShowLogin = $props.showLogin !== false && $props.showLogin !== 'false'
+export const ssrTermsUrl = text($props.termsUrl, '')
+export const ssrPrivacyUrl = text($props.privacyUrl, '')
+export const ssrTermsVersion = text($props.termsVersion, '')
+</script>
+
 <script client>
 import { createHoneypot } from '../../../../functions/honeypot'
 
 const emit = defineEmits(['submit'])
 // A hidden input and a clock, read by the `honeypot` middleware on /register.
 const honeypot = createHoneypot()
-const title = useReactiveProp<string>('title', 'Create an account')
-const subtitle = useReactiveProp<string>('subtitle', 'Get started with your free account')
-const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
-const eyebrow = useReactiveProp<string>('eyebrow', '')
+const title = useReactiveProp<string>('title', ssrTitle)
+const subtitle = useReactiveProp<string>('subtitle', ssrSubtitle)
+const icon = useReactiveProp<string>('icon', ssrIcon)
+const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
 const isLoading = useReactiveProp<boolean>('isLoading', false)
 const error = useReactiveProp<string>('error', '')
-const showLogin = useReactiveProp<boolean>('showLogin', true)
+const showLogin = useReactiveProp<boolean>('showLogin', ssrShowLogin)
 // From `auth.registration.terms`, through the site's /register page. Unset,
 // the links are the dashboard's own legal pages, /terms and /privacy.
-const termsUrl = useReactiveProp<string>('termsUrl', '')
-const privacyUrl = useReactiveProp<string>('privacyUrl', '')
-const termsVersion = useReactiveProp<string>('termsVersion', '')
+const termsUrl = useReactiveProp<string>('termsUrl', ssrTermsUrl)
+const privacyUrl = useReactiveProp<string>('privacyUrl', ssrPrivacyUrl)
+const termsVersion = useReactiveProp<string>('termsVersion', ssrTermsVersion)
 const name = state('')
 const email = state('')
 const password = state('')
@@ -113,7 +131,7 @@ function handleSubmit(): void {
   })
 }
 </script>
-<AuthCard :title="title()" :subtitle="subtitle()" :icon="icon()" :eyebrow="eyebrow()">
+<AuthCard title="{{ ssrTitle }}" :title="title()" subtitle="{{ ssrSubtitle }}" :subtitle="subtitle()" icon="{{ ssrIcon }}" :icon="icon()" eyebrow="{{ ssrEyebrow }}" :eyebrow="eyebrow()">
 
   <!-- Register Form -->
   <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
@@ -224,9 +242,9 @@ function handleSubmit(): void {
           />
           <span class="text-neutral-600 text-sm dark:text-neutral-400">
             I agree to the
-            <a :if="!termsUrl()" href="/terms" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a><a :if="termsUrl()" :href="termsUrl()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a>
+            <a :show="!termsUrl()" @if(!ssrTermsUrl)x-no-cloak@endif href="/terms" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a><a :show="termsUrl()" @if(ssrTermsUrl)x-no-cloak@endif href="{{ ssrTermsUrl || '/terms' }}" :href="termsUrl() || '/terms'" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a>
             and
-            <a :if="!privacyUrl() && !termsUrl()" href="/privacy" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a><a :if="privacyUrl() || termsUrl()" :href="privacyUrl() || '/privacy'" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a>
+            <a :show="!privacyUrl() && !termsUrl()" @if(!ssrPrivacyUrl && !ssrTermsUrl)x-no-cloak@endif href="/privacy" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a><a :show="privacyUrl() || termsUrl()" @if(ssrPrivacyUrl || ssrTermsUrl)x-no-cloak@endif href="{{ ssrPrivacyUrl || '/privacy' }}" :href="privacyUrl() || '/privacy'" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a>
           </span>
         </label>
           <p :if="fieldError('terms')" role="alert" class="mt-1 text-red-600 text-sm dark:text-red-400">{{ fieldError('terms') }}</p>
@@ -241,8 +259,7 @@ function handleSubmit(): void {
         :loading="isLoading()"
         :disabled="isLoading()"
       >
-        <span :if="isLoading()">Creating account...</span>
-        <span :if="!isLoading()">Create account</span>
+        <span :text="isLoading() ? 'Creating account...' : 'Create account'">Create account</span>
       </Button>
     </form>
 
@@ -256,7 +273,7 @@ function handleSubmit(): void {
   </div>
 
   <!-- Login Link -->
-    <p :if="showLogin()" class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
+    <p :show="showLogin()" @if(ssrShowLogin)x-no-cloak@endif class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
       Already have an account?
       <a href="/login" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
         Sign in

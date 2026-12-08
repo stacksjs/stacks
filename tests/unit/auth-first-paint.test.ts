@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'bun:test'
+import { resolve } from 'node:path'
+import { processDirectives } from '@stacksjs/stx'
+
+/**
+ * The signed-out auth pages paint whole from the server's HTML.
+ *
+ * Their containers are client components, and stx cloaks what only the client
+ * can work out until it mounts. The heading, the field labels, the button's
+ * words and the optional links were all left to the client, and the sign-in
+ * form sat in a conditional template the browser does not render: the page
+ * painted empty or half drawn, then everything moved when it hydrated (a
+ * layout shift of 0.92 on a phone for /login). What the server knows is now
+ * rendered, and stays bound for the client.
+ */
+
+const components = resolve('storage/framework/defaults/resources/components/Dashboard')
+
+async function render(markup: string): Promise<string> {
+  const page = resolve(components, 'first-paint.stx')
+  const html = await processDirectives(`<html><body><main>${markup}</main></body></html>`, {}, page, { componentsDir: components, root: resolve('.'), buildMode: 'serve', debug: false } as never, new Set())
+  // The markup only: scripts carry the same words as data.
+  return html.slice(html.indexOf('<main'), html.indexOf('</main>')).replace(/<script\b[\s\S]*?<\/script>/g, '')
+}
+
+/** The opening tag of the first element whose text is `text`. */
+function tagAround(html: string, text: string): string {
+  const at = html.indexOf(`>${text}<`)
+  expect(at, text).toBeGreaterThan(-1)
+  return html.slice(html.lastIndexOf('<', at), at + 1)
+}
+
+describe('auth pages, first paint', () => {
+  it('sign in: the form, its heading, labels and links, outside any template', async () => {
+    const html = await render('<LoginDashboard passkeys="true" icon="i-hugeicons-location-01" eyebrow="Acme"></LoginDashboard>')
+
+    expect(tagAround(html, 'Welcome back')).toContain('<h1 :text="title()"')
+    expect(tagAround(html, 'Sign in to your account')).toContain(':text="subtitle()"')
+    expect(tagAround(html, 'Acme')).toContain('x-no-cloak')
+    expect(html).toContain('i-hugeicons-location-01')
+    expect(tagAround(html, 'Email address')).toContain(':text="liveLabel()"')
+    expect(tagAround(html, 'Sign in')).toContain(':text="isLoading() ? \'Signing in…\' : \'Sign in\'"')
+    // The form is shown, not a conditional template.
+    expect(html).toContain('<div :show="!challengeToken()" x-no-cloak>')
+    const form = html.indexOf('<form')
+    expect(html.lastIndexOf('<template', form)).toBe(-1)
+    // A field has its size before the client styles it.
+    expect(html).toMatch(/<input[^>]*name="email"[^>]*class="block w-full border rounded-lg px-3 py-1\.5 text-\[13px\] h-8"/)
+    // The optional links show, and so does the passkey button the app turned on.
+    expect(html).toMatch(/<a :show="showForgotPassword\(\)" x-no-cloak/)
+    expect(html).toMatch(/<p :show="showSignUp\(\)" x-no-cloak/)
+    expect(html).toMatch(/<button\s+:show="showPasskey\(\)"\s+x-no-cloak/)
+  }, 60_000)
+
+  it('sign in: a link the page turned off stays hidden until the client says otherwise', async () => {
+    const html = await render('<Login show-sign-up="false"></Login>')
+    expect(html).toMatch(/<p :show="showSignUp\(\)"[^>]*\sx-cloak>/)
+    // No passkey button without the container saying passkeys are on.
+    expect(html).toMatch(/<button\s+:show="showPasskey\(\)"\s+type="button"[^>]*\sx-cloak>/)
+  }, 60_000)
+
+  it('register: the heading, the labels, the button and the configured legal links', async () => {
+    const html = await render('<RegisterDashboard terms-url="https://acme.test/terms" privacy-url="" terms-version="3" icon="i-hugeicons-location-01" eyebrow="Acme"></RegisterDashboard>')
+
+    expect(tagAround(html, 'Create an account')).toContain('<h1 :text="title()"')
+    expect(tagAround(html, 'Full name')).toContain(':text="liveLabel()"')
+    expect(tagAround(html, 'Create account')).toContain(':text=')
+    // The app's terms page is the one shown, and the dashboard's own is hidden.
+    expect(html).toMatch(/<a :show="termsUrl\(\)" x-no-cloak href="https:\/\/acme\.test\/terms"/)
+    expect(html).toMatch(/<a :show="!termsUrl\(\)"\s+href="\/terms"[^>]*x-cloak>/)
+    expect(html).toMatch(/<p :show="showLogin\(\)" x-no-cloak/)
+  }, 60_000)
+
+  it('forgot password: the form, not the sent message', async () => {
+    const html = await render('<ForgotPasswordDashboard icon="i-hugeicons-location-01"></ForgotPasswordDashboard>')
+
+    expect(tagAround(html, 'Forgot password?')).toContain('<h1 :text="title()"')
+    expect(html).toContain('<div :show="!success()" x-no-cloak>')
+    expect(tagAround(html, 'Send reset link')).toContain(':text=')
+  }, 60_000)
+})

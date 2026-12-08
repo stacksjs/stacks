@@ -13,6 +13,20 @@ export const ssrLabel = [$props.ariaLabel, $props['aria-label'], $props.label].f
 export const ssrType = typeof $props.type === 'string' && $props.type !== '' ? $props.type : 'text'
 export const ssrPlaceholder = typeof $props.placeholder === 'string' ? $props.placeholder : ''
 export const ssrAutocomplete = typeof $props.autocomplete === 'string' ? $props.autocomplete : ''
+// The visible label and its required mark, and the field's box: its height,
+// padding and border take room, so a field that gained them on hydration
+// pushed everything below it down. The colours stay with the client, which
+// knows the error state; what is here is the same in every state.
+export const ssrLabelText = typeof $props.label === 'string' ? $props.label : ''
+export const ssrRequired = $props.required !== undefined && $props.required !== false && $props.required !== 'false'
+// The same sizes as the client's sizeClasses.
+const ssrSizes: Record<string, string> = {
+  xs: 'px-2 py-1 text-[11px] h-6',
+  sm: 'px-2.5 py-1 text-[12px] h-7',
+  md: 'px-3 py-1.5 text-[13px] h-8',
+  lg: 'px-3.5 py-2 text-[14px] h-9',
+}
+export const ssrBoxClass = `block w-full border rounded-lg ${ssrSizes[typeof $props.size === 'string' ? $props.size : 'md'] ?? ssrSizes.md}`
 </script>
 
 <script client>
@@ -138,12 +152,19 @@ function handleKeydown(event: KeyboardEvent): void {
 </script>
 
 <div :class="liveFullWidth() ? 'w-full' : ''">
+  @if(ssrLabelText)
+  <label :show="liveLabel()" x-no-cloak :for="inputId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
+    <span :text="liveLabel()">{{ ssrLabelText }}</span>
+    <span :show="liveRequired()" @if(ssrRequired)x-no-cloak@endif aria-hidden="true" class="ml-0.5 text-red-500">*</span>
+  </label>
+  @else
   <template :if="liveLabel()">
     <label :for="inputId()" class="block mb-1.5 font-medium text-[13px] tracking-tight" :class="liveError() ? 'text-red-600 dark:text-red-400' : 'text-stone-600 dark:text-neutral-400'">
       <span :text="liveLabel()"></span>
       <span :if="liveRequired()" aria-hidden="true" class="ml-0.5 text-red-500">*</span>
     </label>
   </template>
+  @endif
 
   <div class="relative">
     @if($slots.iconLeft)
@@ -182,7 +203,7 @@ function handleKeydown(event: KeyboardEvent): void {
       :list="liveList() || null"
       :autofocus="liveAutofocus() || null"
       :pattern="livePattern() || null"
-      class="{{ $slots.iconLeft ? '!pl-8' : '' }}"
+      class="{{ ssrBoxClass }}{{ $slots.iconLeft ? ' !pl-8' : '' }}"
       :class="inputClass()"
       @input="handleInput"
       @change="handleChange"

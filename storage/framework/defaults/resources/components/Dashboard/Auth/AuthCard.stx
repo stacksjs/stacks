@@ -1,3 +1,17 @@
+<script server>
+/*
+ * What the server can say before hydration, as Input does: the heading, the
+ * line above it and the mark, when the card is given them as plain
+ * attributes. Left to the client, the card painted without them and grew a
+ * line each when it hydrated, moving everything below it on the page.
+ */
+const text = (value: unknown): string => typeof value === 'string' ? value : ''
+export const ssrTitle = text($props.title)
+export const ssrSubtitle = text($props.subtitle)
+export const ssrIcon = text($props.icon) || 'i-hugeicons-cube'
+export const ssrEyebrow = text($props.eyebrow)
+</script>
+
 <script client>
 /**
  * The centred card the signed-out auth pages sit in.
@@ -10,12 +24,12 @@
  * Four pages the user moves between in one flow is the worst place for a
  * shell to drift, because the drift is visible as a jump between steps.
  */
-const title = useReactiveProp('title', '')
-const subtitle = useReactiveProp('subtitle', '')
+const title = useReactiveProp('title', ssrTitle)
+const subtitle = useReactiveProp('subtitle', ssrSubtitle)
 // The mark above the heading. An app brands it with an Iconify class, a short line above the title, or its own
 // markup in the `brand` slot, without forking the four pages that sit in this card (stacksjs/stacks#3086).
-const icon = useReactiveProp('icon', 'i-hugeicons-cube')
-const eyebrow = useReactiveProp('eyebrow', '')
+const icon = useReactiveProp('icon', ssrIcon)
+const eyebrow = useReactiveProp('eyebrow', ssrEyebrow)
 </script>
 
 <div class="flex items-center justify-center px-4 py-12 min-h-screen">
@@ -23,12 +37,12 @@ const eyebrow = useReactiveProp('eyebrow', '')
     <div class="mb-8 text-center">
       <slot name="brand">
         <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
-          <span class="h-7 w-7 text-white" :class="icon()"></span>
+          <span class="h-7 w-7 text-white {{ ssrIcon }}" :class="icon()"></span>
         </div>
       </slot>
-      <p :if="eyebrow()" class="mb-1 font-semibold text-blue-600 text-xs tracking-widest uppercase dark:text-blue-400">{{ eyebrow() }}</p>
-      <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">{{ title() }}</h1>
-      <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ subtitle() }}</p>
+      <p :show="eyebrow()" @if(ssrEyebrow)x-no-cloak@endif :text="eyebrow()" class="mb-1 font-semibold text-blue-600 text-xs tracking-widest uppercase dark:text-blue-400">{{ ssrEyebrow }}</p>
+      <h1 :text="title()" class="font-semibold text-2xl text-neutral-900 dark:text-white">{{ ssrTitle }}</h1>
+      <p :text="subtitle()" class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrSubtitle }}</p>
     </div>
 
     <slot />

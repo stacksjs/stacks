@@ -1,13 +1,22 @@
+<script server>
+// What the page passed, rendered into the first paint (see Register).
+const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
+export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
+export const ssrEyebrow = text($props.eyebrow, '')
+export const ssrTermsUrl = text($props.termsUrl, '')
+export const ssrPrivacyUrl = text($props.privacyUrl, '')
+export const ssrTermsVersion = text($props.termsVersion, '')
+</script>
 <script client>
 import type { RegisterCredentials } from '../../../../types/dashboard'
 import { describeAuthError, safeAuthRedirect, useAuth } from '../../../../functions/auth'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
-const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
-const eyebrow = useReactiveProp<string>('eyebrow', '')
+const icon = useReactiveProp<string>('icon', ssrIcon)
+const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
 // `auth.registration.terms`, read by the page and passed through to the form.
-const termsUrl = useReactiveProp<string>('termsUrl', '')
-const privacyUrl = useReactiveProp<string>('privacyUrl', '')
-const termsVersion = useReactiveProp<string>('termsVersion', '')
+const termsUrl = useReactiveProp<string>('termsUrl', ssrTermsUrl)
+const privacyUrl = useReactiveProp<string>('privacyUrl', ssrPrivacyUrl)
+const termsVersion = useReactiveProp<string>('termsVersion', ssrTermsVersion)
 
 const { register } = useAuth()
 const route = useRoute()
@@ -48,10 +57,15 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
 
 <template>
   <Register
+    icon="{{ ssrIcon }}"
     :icon="icon()"
+    eyebrow="{{ ssrEyebrow }}"
     :eyebrow="eyebrow()"
+    terms-url="{{ ssrTermsUrl }}"
     :termsUrl="termsUrl()"
+    privacy-url="{{ ssrPrivacyUrl }}"
     :privacyUrl="privacyUrl()"
+    terms-version="{{ ssrTermsVersion }}"
     :termsVersion="termsVersion()"
     @submit="handleRegister"
     :isLoading="isLoading()"

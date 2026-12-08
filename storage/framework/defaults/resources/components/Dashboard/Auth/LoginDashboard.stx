@@ -1,11 +1,19 @@
 @import('./Login')
+<script server>
+// The branding the page passed, rendered into the first paint (see Login).
+const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
+export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
+export const ssrEyebrow = text($props.eyebrow, '')
+// The passkey button is in the first paint when the app turned passkeys on.
+export const ssrPasskeys = ['true', '1'].includes(String($props.passkeys ?? '').trim())
+</script>
 <script client>
 import type { AuthUser } from '../../../../types/dashboard'
 import { browserSupportsWebAuthn } from '@stacksjs/auth/passkeys-browser'
 import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
-const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
-const eyebrow = useReactiveProp<string>('eyebrow', '')
+const icon = useReactiveProp<string>('icon', ssrIcon)
+const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
 // `passkeys="true"` from the page that mounts this, when `auth.passkeys.enabled`
 // is on. The button shows only where the browser can also use one.
 const passkeys = useReactiveProp<string>('passkeys', '')
@@ -184,22 +192,31 @@ function restartLogin(): void {
 </script>
 
 <template>
-  <Login
-    :icon="icon()"
-    :eyebrow="eyebrow()"
-    :if="!challengeToken()"
-    @submit="handleLogin"
-    @passkey="handlePasskey"
-    :showPasskey="showPasskey()"
-    :isLoading="isLoading()"
-    :error="error()"
-    :notice="notice()"
-    :data-auth-status="isLoading() ? 'loading' : 'ready'"
-  >
-    <!-- Forwarded so the page mounting this container can put social
-         sign-in inside the card. -->
-    <template #social><slot name="social" /></template>
-  </Login>
+  <!-- Shown, not conditional: the form is what every visit starts on, so it
+       is in the page the server sends. A conditional wrapped it in a
+       template the browser does not render, and the page painted empty until
+       the client mounted it, with the footer jumping down the screen. Hidden
+       while the second factor is asked for, it keeps what was typed. -->
+  <div :show="!challengeToken()" x-no-cloak>
+    <Login
+      icon="{{ ssrIcon }}"
+      :icon="icon()"
+      eyebrow="{{ ssrEyebrow }}"
+      :eyebrow="eyebrow()"
+      @submit="handleLogin"
+      @passkey="handlePasskey"
+      show-passkey="{{ ssrPasskeys ? 'true' : '' }}"
+      :showPasskey="showPasskey()"
+      :isLoading="isLoading()"
+      :error="error()"
+      :notice="notice()"
+      :data-auth-status="isLoading() ? 'loading' : 'ready'"
+    >
+      <!-- Forwarded so the page mounting this container can put social
+           sign-in inside the card. -->
+      <template #social><slot name="social" /></template>
+    </Login>
+  </div>
   <TwoFactorLogin
     :if="challengeToken()"
     @submit="handleTwoFactor"

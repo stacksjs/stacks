@@ -54,6 +54,9 @@ function loginDashboardHarness(options: {
   const transpiler = new Bun.Transpiler({ loader: 'ts', target: 'bun' })
   const compiled = transpiler.transformSync(`
     function createHarness(useAuth, useRoute, state, navigate, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useReactiveProp, onMount) {
+      // What the server script hands the client script, for a page that passed no branding.
+      const ssrIcon = 'i-hugeicons-cube'
+      const ssrEyebrow = ''
       ${body}
       return { challengeToken, error, handleLogin, handleTwoFactor, isLoading, notice, restartLogin }
     }
@@ -550,7 +553,9 @@ describe('dashboard native STX bindings', () => {
     expect(loginDashboard).toContain('verifyTwoFactorLogin(challengeToken(), code)')
     expect(loginDashboard).toContain('challengeToken.set(result.challenge_token)')
     expect(loginDashboard).toContain('<TwoFactorLogin')
-    expect(loginDashboard).toContain(':if="!challengeToken()"')
+    // The form is shown, not conditional, so the server sends it (see LoginDashboard).
+    expect(loginDashboard).toContain('<div :show="!challengeToken()" x-no-cloak>')
+    expect(loginDashboard).not.toContain(':if="!challengeToken()"')
     expect(loginDashboard).toContain(':if="challengeToken()"')
     expect(loginDashboard).toContain('@submit="handleTwoFactor"')
     expect(loginDashboard).toContain('@restart="restartLogin"')
@@ -568,7 +573,10 @@ describe('dashboard native STX bindings', () => {
     const forgotPassword = componentSource('Auth/ForgotPassword.stx')
     expect(forgotPassword).toContain("emit('retry')")
     expect(forgotPassword).not.toContain('<svg')
-    expect(forgotPassword).not.toContain('<script server>')
+    // The form's state lives in the client script alone; the server script
+    // renders only the card's first paint (see AuthCard), never a second copy
+    // of the props.
+    expect(forgotPassword).not.toContain('defineProps')
 
     // The logo moved into the shared card these four pages now sit in
     // (stacksjs/stacks#2917). Asserted where the markup lives, rather than
@@ -1538,18 +1546,32 @@ describe('auth branding hooks (stacksjs/stacks#3086)', () => {
   const card = componentSource('Auth/AuthCard.stx')
 
   test('the card takes an icon and an eyebrow, and its mark can be replaced through the brand slot, keeping the default cube', () => {
-    expect(card).toContain("useReactiveProp('icon', 'i-hugeicons-cube')")
-    expect(card).toContain("useReactiveProp('eyebrow', '')")
+    expect(card).toContain("export const ssrIcon = text($props.icon) || 'i-hugeicons-cube'")
+    expect(card).toContain("useReactiveProp('icon', ssrIcon)")
+    expect(card).toContain("useReactiveProp('eyebrow', ssrEyebrow)")
     expect(card).toMatch(/<slot name="brand">[\s\S]*:class="icon\(\)"[\s\S]*<\/slot>/)
+  })
+
+  // The heading, the line above it and the mark are in the page the server
+  // sends, and stay bound: they painted only once the client mounted, and the
+  // card grew a line each when it did.
+  test('the card renders its heading on the server and keeps it bound', () => {
+    expect(card).toContain('<h1 :text="title()" class="font-semibold text-2xl text-neutral-900 dark:text-white">{{ ssrTitle }}</h1>')
+    expect(card).toContain(':text="subtitle()"')
+    expect(card).toMatch(/<p :show="eyebrow\(\)" @if\(ssrEyebrow\)x-no-cloak@endif :text="eyebrow\(\)"[^>]*>\{\{ ssrEyebrow \}\}<\/p>/)
+    expect(card).not.toContain('{{ title() }}')
   })
 
   test.each(['Login', 'Register', 'ForgotPassword', 'ResetPassword'])('%s takes the branding, passes it on to the card, and its dashboard forwards it', (name) => {
     const page = componentSource(`Auth/${name}.stx`)
-    expect(page).toContain("useReactiveProp<string>('icon', 'i-hugeicons-cube')")
-    expect(page).toContain("useReactiveProp<string>('eyebrow', '')")
-    expect(page).toMatch(/<AuthCard [^>]*:icon="icon\(\)" :eyebrow="eyebrow\(\)"/)
+    expect(page).toContain("export const ssrIcon = text($props.icon, 'i-hugeicons-cube')")
+    expect(page).toContain("useReactiveProp<string>('icon', ssrIcon)")
+    expect(page).toContain("useReactiveProp<string>('eyebrow', ssrEyebrow)")
+    // As the server knows it, and bound for the client.
+    expect(page).toMatch(/<AuthCard [^>]*icon="\{\{ ssrIcon \}\}" :icon="icon\(\)" eyebrow="\{\{ ssrEyebrow \}\}" :eyebrow="eyebrow\(\)"/)
     const dashboard = componentSource(`Auth/${name}Dashboard.stx`)
-    expect(dashboard).toContain("useReactiveProp<string>('icon', 'i-hugeicons-cube')")
-    expect(dashboard).toMatch(new RegExp(`<${name}\\s[^>]*:icon="icon\\(\\)"\\s+:eyebrow="eyebrow\\(\\)"`))
+    expect(dashboard).toContain("export const ssrIcon = text($props.icon, 'i-hugeicons-cube')")
+    expect(dashboard).toContain("useReactiveProp<string>('icon', ssrIcon)")
+    expect(dashboard).toMatch(new RegExp(`<${name}\\s+icon="\\{\\{ ssrIcon \\}\\}"\\s+:icon="icon\\(\\)"\\s+eyebrow="\\{\\{ ssrEyebrow \\}\\}"\\s+:eyebrow="eyebrow\\(\\)"`))
   })
 })

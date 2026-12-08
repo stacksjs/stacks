@@ -1,21 +1,42 @@
 @import('../UI/Input', '../UI/Button')
 
+<script server>
+/*
+ * The form as it first paints, from the attributes the page gave: the card's
+ * heading and mark, and which of the optional links show. The client takes
+ * over once mounted, starting from the same values, so nothing moves when it
+ * does.
+ */
+const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
+const shown = (value: unknown): boolean => value !== false && value !== 'false'
+export const ssrTitle = text($props.title, 'Welcome back')
+export const ssrSubtitle = text($props.subtitle, 'Sign in to your account')
+export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
+export const ssrEyebrow = text($props.eyebrow, '')
+export const ssrShowRememberMe = shown($props.showRememberMe)
+export const ssrShowForgotLink = shown($props.showForgotPassword)
+export const ssrShowSignUp = shown($props.showSignUp)
+// Off unless the container says the app turned passkeys on. The browser may
+// still lack them, which only the client can tell; the button then hides.
+export const ssrShowPasskey = $props.showPasskey === true || $props.showPasskey === 'true'
+</script>
+
 <script client>
 const emit = defineEmits(['submit', 'passkey'])
-const title = useReactiveProp<string>('title', 'Welcome back')
-const subtitle = useReactiveProp<string>('subtitle', 'Sign in to your account')
-const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
-const eyebrow = useReactiveProp<string>('eyebrow', '')
+const title = useReactiveProp<string>('title', ssrTitle)
+const subtitle = useReactiveProp<string>('subtitle', ssrSubtitle)
+const icon = useReactiveProp<string>('icon', ssrIcon)
+const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
 const isLoading = useReactiveProp<boolean>('isLoading', false)
 const error = useReactiveProp<string>('error', '')
 // Not an error: why the visitor is here, such as being signed out after a
 // period without activity.
 const notice = useReactiveProp<string>('notice', '')
-const showRememberMe = useReactiveProp<boolean>('showRememberMe', true)
-const showForgotPassword = useReactiveProp<boolean>('showForgotPassword', true)
-const showSignUp = useReactiveProp<boolean>('showSignUp', true)
+const showRememberMe = useReactiveProp<boolean>('showRememberMe', ssrShowRememberMe)
+const showForgotPassword = useReactiveProp<boolean>('showForgotPassword', ssrShowForgotLink)
+const showSignUp = useReactiveProp<boolean>('showSignUp', ssrShowSignUp)
 // The container decides: the app turned passkeys on and this browser can use them.
-const showPasskey = useReactiveProp<boolean>('showPasskey', false)
+const showPasskey = useReactiveProp<boolean>('showPasskey', ssrShowPasskey)
 const email = state('')
 const password = state('')
 const rememberMe = state(false)
@@ -69,7 +90,7 @@ function handleSubmit(): void {
 }
 </script>
 
-<AuthCard :title="title()" :subtitle="subtitle()" :icon="icon()" :eyebrow="eyebrow()">
+<AuthCard title="{{ ssrTitle }}" :title="title()" subtitle="{{ ssrSubtitle }}" :subtitle="subtitle()" icon="{{ ssrIcon }}" :icon="icon()" eyebrow="{{ ssrEyebrow }}" :eyebrow="eyebrow()">
 
   <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
     <div :if="notice() && !error()" role="status" class="mb-4 p-3 bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 rounded-lg dark:border-neutral-700">
@@ -117,7 +138,7 @@ function handleSubmit(): void {
       </div>
 
       <div class="flex items-center justify-between mb-6">
-        <label :if="showRememberMe()" class="flex gap-2 items-center cursor-pointer">
+        <label :show="showRememberMe()" @if(ssrShowRememberMe)x-no-cloak@endif class="flex gap-2 items-center cursor-pointer">
           <input
             type="checkbox"
             class="h-4 w-4 text-blue-500 bg-white dark:bg-neutral-800 border-neutral-300 rounded dark:border-neutral-600 focus:ring-blue-500/40 focus:ring-offset-0"
@@ -127,7 +148,7 @@ function handleSubmit(): void {
           <span class="text-neutral-600 text-sm dark:text-neutral-400">Remember me</span>
         </label>
 
-        <a :if="showForgotPassword()" href="/forgot-password" class="font-medium text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
+        <a :show="showForgotPassword()" @if(ssrShowForgotLink)x-no-cloak@endif href="/forgot-password" class="font-medium text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
           Forgot password?
         </a>
       </div>
@@ -140,13 +161,13 @@ function handleSubmit(): void {
         :loading="isLoading()"
         :disabled="isLoading()"
       >
-        <span :if="isLoading()">Signing in…</span>
-        <span :if="!isLoading()">Sign in</span>
+        <span :text="isLoading() ? 'Signing in…' : 'Sign in'">Sign in</span>
       </Button>
     </form>
 
     <button
-      :if="showPasskey()"
+      :show="showPasskey()"
+      @if(ssrShowPasskey)x-no-cloak@endif
       type="button"
       class="flex gap-2 items-center justify-center mt-3 px-3 py-2.5 w-full font-medium text-neutral-900 text-sm dark:text-white bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 border border-neutral-300 rounded-lg dark:border-neutral-600 disabled:opacity-60"
       :disabled="isLoading()"
@@ -166,7 +187,7 @@ function handleSubmit(): void {
     <slot name="social" />
   </div>
 
-  <p :if="showSignUp()" class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
+  <p :show="showSignUp()" @if(ssrShowSignUp)x-no-cloak@endif class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
     Don't have an account?
     <a href="/register" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
       Sign up

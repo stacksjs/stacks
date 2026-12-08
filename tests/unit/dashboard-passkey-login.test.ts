@@ -95,7 +95,12 @@ describe('passkey button wiring', () => {
   it('is offered by the card and handled by the container', () => {
     const card = read('components/Dashboard/Auth/Login.stx')
     const container = read('components/Dashboard/Auth/LoginDashboard.stx')
-    expect(card).toContain(':if="showPasskey()"')
+    // Shown, and in the first paint when the app turned passkeys on: the
+    // container says so as the server knows it, then binds what the browser
+    // can actually do.
+    expect(card).toContain(':show="showPasskey()"')
+    expect(card).toContain('@if(ssrShowPasskey)x-no-cloak@endif')
+    expect(container).toContain('show-passkey="{{ ssrPasskeys ? \'true\' : \'\' }}"')
     expect(card).toContain('emit(\'passkey\'')
     expect(container).toContain('@passkey="handlePasskey"')
     expect(container).toContain('browserSupportsWebAuthn()')
