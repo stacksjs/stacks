@@ -12,9 +12,27 @@ const { id, userName, userImage } = withDefaults(
   {
     id: 'start-menu',
     userName: 'Developer',
-    userImage: '👤'
-  }
+    userImage: '👤',
+  },
 )
+</script>
+
+<script client>
+const emit = defineEmits(['log-off', 'restart'])
+
+function handleLogOff(): void {
+  emit('log-off')
+  const fn = (globalThis as { showLoginScreen?: () => void }).showLoginScreen
+  if (typeof fn === 'function')
+    fn()
+}
+
+function handleRestart(): void {
+  emit('restart')
+  const loc = (globalThis as { location?: { reload?: () => void } }).location
+  if (typeof loc?.reload === 'function')
+    loc.reload()
+}
 </script>
 
 <template>
@@ -31,7 +49,7 @@ const { id, userName, userImage } = withDefaults(
         </div>
         <div class="start-menu-separator"></div>
         <slot name="all-programs">
-          <button class="start-menu-item all-programs">
+          <button type="button" class="start-menu-item all-programs">
             <span>All Programs</span>
             <span class="arrow">▸</span>
           </button>
@@ -45,11 +63,11 @@ const { id, userName, userImage } = withDefaults(
 
     <div class="start-menu-footer">
       <slot name="footer">
-        <button class="start-menu-footer-btn" onclick="showLoginScreen()">
+        <button type="button" class="start-menu-footer-btn" @click="handleLogOff">
           <span class="footer-icon">🔑</span>
           <span>Log Off</span>
         </button>
-        <button class="start-menu-footer-btn" onclick="window.location.reload()">
+        <button type="button" class="start-menu-footer-btn" @click="handleRestart">
           <span class="footer-icon">🔄</span>
           <span>Restart</span>
         </button>

@@ -1,6 +1,7 @@
 import { isPostgresWire, resolvedDatabaseDriver } from '@stacksjs/database/runtime'
 import { getDb } from './database'
 import { normalizePath } from './public/resolve'
+import { sanitizeRichText } from './public/sanitize'
 
 export interface FeedEnclosure {
   url: string
@@ -144,9 +145,10 @@ function isMissingTableOrColumnError(err: unknown): boolean {
     || (msg.includes('column') && msg.includes('does not exist'))
 }
 
-/** Text for a CDATA section: a `]]>` inside it is split across two sections. */
+/** Text for a CDATA section: illegal XML 1.0 control chars are stripped and `]]>` is split across two sections. */
 function cdata(value: string): string {
-  return `<![CDATA[${value.replace(/\]\]>/g, ']]]]><![CDATA[>')}]]>`
+  const clean = String(value).replace(INVALID_XML_CONTROL_CHARS, '')
+  return `<![CDATA[${clean.replace(/\]\]>/g, ']]]]><![CDATA[>')}]]>`
 }
 
 /**
@@ -192,7 +194,7 @@ export function generateRssFeed(options: RssFeedOptions): string {
     lines.push(`      <description>${escapeXml(item.description ?? item.content ?? '')}</description>`)
 
     if (item.content)
-      lines.push(`      <content:encoded>${cdata(item.content)}</content:encoded>`)
+      lines.push(`      <content:encoded>${cdata(sanitizeRichText(item.content))}</content:encoded>`)
 
     const guid = item.guid ?? item.link
     const isPermaLink = item.isPermaLink ?? (guid === item.link && /^https?:\/\//i.test(guid))
@@ -280,7 +282,7 @@ export function generateAtomFeed(options: AtomFeedOptions): string {
       lines.push(`    <summary>${escapeXml(item.description)}</summary>`)
 
     if (item.content)
-      lines.push(`    <content type="html">${escapeXml(item.content)}</content>`)
+      lines.push(`    <content type="html">${escapeXml(sanitizeRichText(item.content))}</content>`)
 
     if (item.categories) {
       for (const category of item.categories) {

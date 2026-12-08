@@ -100,12 +100,15 @@ export function renderIndexHtml(mailables: DiscoveredMailable[]): string {
     `)
   }
 
-  const items = mailables.map(m => `
+  const items = mailables.map((m) => {
+    const encodedSlug = escape(encodeURIComponent(m.slug))
+    return `
     <li>
-      <a href="${ROOT}/${escape(m.slug)}">${escape(m.name)}</a>
+      <a href="${ROOT}/${encodedSlug}">${escape(m.name)}</a>
       <div class="muted">app/Mail/${escape(m.name)}.ts · template: ${escape(m.slug)}.stx</div>
     </li>
-  `).join('')
+  `
+  }).join('')
 
   return shell('Index', `
     <div class="panel">
@@ -127,7 +130,8 @@ export function renderPreviewHtml(
   view: 'desktop' | 'mobile' | 'text' = 'desktop',
 ): string {
   const { inspection, text, sampleProps, error } = preview
-  const baseUrl = `${ROOT}/${mailable.slug}`
+  const encodedSlug = escape(encodeURIComponent(mailable.slug))
+  const baseUrl = `${ROOT}/${encodedSlug}`
   const rawUrl = `${baseUrl}/raw`
 
   const errorBlock = error

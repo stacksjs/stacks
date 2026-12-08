@@ -1,5 +1,5 @@
 import type { Ref } from '@stacksjs/stx'
-import { ref } from '@stacksjs/stx'
+import { onUnmounted, ref } from '@stacksjs/stx'
 import type { MaybeRefOrGetter } from './_shared'
 import { defaultNavigator, toValue } from './_shared'
 
@@ -61,11 +61,24 @@ export function useClipboard(options?: UseClipboardOptions): UseClipboardReturn 
 
       copiedTimer = setTimeout(() => {
         copied.value = false
+        copiedTimer = undefined
       }, copiedDuring)
     }
     catch {
       // Clipboard write failed (e.g. permission denied)
     }
+  }
+
+  try {
+    onUnmounted(() => {
+      if (copiedTimer !== undefined) {
+        clearTimeout(copiedTimer)
+        copiedTimer = undefined
+      }
+    })
+  }
+  catch {
+    // Not in a component context
   }
 
   return {

@@ -1,7 +1,15 @@
-<script>
-  (function() {
-    var t = localStorage.getItem('theme') || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-    document.documentElement.setAttribute('data-theme', t);
-    document.documentElement.classList.toggle('dark', t === 'dark');
-  })();
+<script client>
+const colorMode = useColorMode({
+  storageKey: 'theme',
+  attribute: 'data-theme',
+  modes: { light: 'light', dark: 'dark' },
+})
+effect(() => {
+  const active = colorMode.value
+  const root = (globalThis as { document?: { documentElement?: { setAttribute: (k: string, v: string) => void, classList: { toggle: (c: string, force?: boolean) => void } } } }).document?.documentElement
+  if (root) {
+    root.setAttribute('data-theme', active)
+    root.classList.toggle('dark', active === 'dark')
+  }
+})
 </script>

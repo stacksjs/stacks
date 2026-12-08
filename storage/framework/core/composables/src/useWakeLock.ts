@@ -16,33 +16,59 @@ export function useWakeLock(): UseWakeLockReturn {
   const isSupported = ref(typeof navigator !== 'undefined' && 'wakeLock' in navigator)
   const isActive = ref(false)
   let sentinel: WakeLockSentinel | null = null
+  let unmounted = false
+  let requestSeq = 0
 
-  async function request(): Promise<void> {
-    if (!isSupported.value) return
-    try {
-      sentinel = await navigator.wakeLock.request('screen')
-      isActive.value = true
-      sentinel.addEventListener('release', () => {
-        isActive.value = false
-        sentinel = null
-      })
-    }
-    catch {
-      isActive.value = false
+  async function release(): Promise<void> {
+    requestSeq++
+    const current = sentinel
+    sentinel = null
+    isActive.value = false
+    if (current) {
+      try {
+        await current.release()
+      }
+      catch {
+        // Ignore errors when sentinel was already released by the browser
+      }
     }
   }
 
-  async function release(): Promise<void> {
+  async function request(): Promise<void> {
+    if (!isSupported.value || unmounted) return
+    const seq = ++requestSeq
     if (sentinel) {
-      await sentinel.release()
+      const prev = sentinel
       sentinel = null
       isActive.value = false
+      await prev.release().catch(() => {})
+    }
+    try {
+      const next = await navigator.wakeLock.request('screen')
+      // If release() or unmount happened while the request was pending, immediately release
+      if (unmounted || seq !== requestSeq) {
+        await next.release().catch(() => {})
+        return
+      }
+      sentinel = next
+      isActive.value = true
+      next.addEventListener('release', () => {
+        if (sentinel === next) {
+          isActive.value = false
+          sentinel = null
+        }
+      })
+    }
+    catch {
+      if (seq === requestSeq)
+        isActive.value = false
     }
   }
 
   try {
     onUnmounted(() => {
-      release()
+      unmounted = true
+      void release()
     })
   }
   catch {

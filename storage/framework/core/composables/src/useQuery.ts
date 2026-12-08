@@ -11,11 +11,25 @@ import { onUnmounted, ref } from '@stacksjs/stx'
 export type QueryKey = readonly unknown[]
 
 /**
- * Stable JSON serialization with sorted object keys — so
- * `{ a: 1, b: 2 }` and `{ b: 2, a: 1 }` hash to the same string.
+ * Stable serialization with sorted object keys and type tags so values
+ * like `Date`, `RegExp`, `BigInt`, `undefined`, and `NaN` never collide
+ * (`new Date(1)` vs `new Date(2)` previously both serialized to `{}`).
  */
 function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (value === undefined) return '"__stx_undefined__"'
+  if (value === null) return 'null'
+  if (typeof value === 'bigint') return `"__stx_bigint__:${value.toString()}"`
+  if (typeof value === 'number') {
+    if (Number.isNaN(value)) return '"__stx_nan__"'
+    if (!Number.isFinite(value)) return value > 0 ? '"__stx_inf__"' : '"__stx_ninf__"'
+    return JSON.stringify(value)
+  }
+  if (typeof value !== 'object') return JSON.stringify(value)
+  if (value instanceof Date) {
+    const ms = value.getTime()
+    return Number.isNaN(ms) ? '"__stx_date__:invalid"' : `"__stx_date__:${value.toISOString()}"`
+  }
+  if (value instanceof RegExp) return `"__stx_regexp__:${value.toString()}"`
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
   const keys = Object.keys(value as Record<string, unknown>).sort()
   return `{${keys.map(k => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`).join(',')}}`
@@ -112,6 +126,8 @@ export interface QueryClient {
   _entry: <T = unknown>(key: QueryKey) => CacheEntry<T>
   /** Internal: notify subscribers of a key that data changed. */
   _notify: (hash: string) => void
+  /** Internal: schedule GC for an unsubscribed entry once any in-flight fetch settles. */
+  _scheduleGc: (hash: string) => void
 }
 
 export function createQueryClient(options: CreateQueryClientOptions = {}): QueryClient {
@@ -373,6 +389,7 @@ export function createQueryClient(options: CreateQueryClientOptions = {}): Query
 
     _entry: entry as <T>(key: QueryKey) => CacheEntry<T>,
     _notify: notify,
+    _scheduleGc: scheduleGc,
   }
 }
 
@@ -514,6 +531,8 @@ export function useQuery<T>(opts: UseQueryOptions<T>): UseQueryResult<T> {
           e.inflight = null
           client._notify(e.hash)
         }
+        if (e.subscribers.size === 0 && e.inflight === null)
+          client._scheduleGc(e.hash)
       })
 
     e.inflight = p

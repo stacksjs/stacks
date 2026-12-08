@@ -4,40 +4,54 @@ import { defineProps, withDefaults } from 'stx'
 interface StartMenuItemProps {
   icon?: string
   label: string
-  onclick?: string
+  action?: string
   url?: string
   highlighted?: boolean
 }
 
-const { icon, label, onclick, url, highlighted } = withDefaults(
+const { icon, label, action, url, highlighted } = withDefaults(
   defineProps<StartMenuItemProps>(),
   {
     icon: '📄',
-    highlighted: false
-  }
+    highlighted: false,
+  },
 )
+</script>
+
+<script client>
+const emit = defineEmits(['select'])
+
+function handleSelect(): void {
+  emit('select')
+}
 </script>
 
 <template>
   @if (url)
-  <button
+  <a
     class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
-    onclick="window.open('{{ url }}', '_blank')"
+    href="{{ url }}"
+    target="_blank"
+    rel="noopener noreferrer"
   >
     <span class="start-menu-item-icon">{{ icon }}</span>
     <span class="start-menu-item-label">{{ label }}</span>
-  </button>
-  @elseif (onclick)
+  </a>
+  @elseif (action)
   <button
+    type="button"
     class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
-    onclick="{{ onclick }}"
+    data-action="{{ action }}"
+    @click="handleSelect"
   >
     <span class="start-menu-item-icon">{{ icon }}</span>
     <span class="start-menu-item-label">{{ label }}</span>
   </button>
   @else
   <button
+    type="button"
     class="start-menu-item {{ highlighted ? 'highlighted' : '' }}"
+    @click="handleSelect"
   >
     <span class="start-menu-item-icon">{{ icon }}</span>
     <span class="start-menu-item-label">{{ label }}</span>

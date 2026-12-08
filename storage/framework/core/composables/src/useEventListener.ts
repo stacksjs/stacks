@@ -21,6 +21,7 @@ export function useEventListener(
   options?: boolean | AddEventListenerOptions,
 ): () => void {
   let cleanup = noop
+  let stopWatch = noop
 
   const register = (el: EventTarget | null | undefined): (() => void) => {
     if (!el) return noop
@@ -32,10 +33,12 @@ export function useEventListener(
 
   if (isRef(target)) {
     // Watch the ref so that if the target changes, we re-bind
-    watch(target, (_newTarget, _oldTarget) => {
+    const handle = watch(target, (_newTarget, _oldTarget) => {
       cleanup()
       cleanup = register(unref(target) as EventTarget | null | undefined)
     })
+    if (typeof handle === 'function')
+      stopWatch = handle
     // Initial registration
     cleanup = register(unref(target as MaybeRef<EventTarget | null | undefined>))
   }
@@ -44,6 +47,8 @@ export function useEventListener(
   }
 
   const stop = (): void => {
+    stopWatch()
+    stopWatch = noop
     cleanup()
     cleanup = noop
   }

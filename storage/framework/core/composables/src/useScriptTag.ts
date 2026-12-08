@@ -42,6 +42,16 @@ export function useScriptTag(
   } = options
 
   const scriptTag = ref<HTMLScriptElement | null>(null) as Ref<HTMLScriptElement | null>
+  let activeCleanup: (() => void) | null = null
+
+  function unload(): void {
+    activeCleanup?.()
+    activeCleanup = null
+    if (scriptTag.value) {
+      scriptTag.value.remove()
+      scriptTag.value = null
+    }
+  }
 
   function load(): Promise<HTMLScriptElement> {
     return new Promise<HTMLScriptElement>((resolve, reject) => {
@@ -49,6 +59,9 @@ export function useScriptTag(
         reject(new Error('Document is not available'))
         return
       }
+
+      // Clean up any previously injected script tag before creating a new one
+      unload()
 
       const el = document.createElement('script')
       el.type = type
@@ -62,29 +75,35 @@ export function useScriptTag(
       for (const [key, value] of Object.entries(attrs))
         el.setAttribute(key, value)
 
-      el.addEventListener('load', () => {
+      const onLoad = (): void => {
+        detach()
         if (scriptTag.value !== el) return
         onLoaded?.(el)
         resolve(el)
-      })
+      }
 
-      el.addEventListener('error', (event) => {
+      const onError = (event: Event): void => {
+        detach()
         if (scriptTag.value === el)
           scriptTag.value = null
         el.remove()
         reject(event)
-      })
+      }
+
+      const detach = (): void => {
+        el.removeEventListener('load', onLoad)
+        el.removeEventListener('error', onError)
+        if (activeCleanup === detach)
+          activeCleanup = null
+      }
+
+      activeCleanup = detach
+      el.addEventListener('load', onLoad)
+      el.addEventListener('error', onError)
 
       scriptTag.value = el
       document.head.appendChild(el)
     })
-  }
-
-  function unload(): void {
-    if (scriptTag.value) {
-      scriptTag.value.remove()
-      scriptTag.value = null
-    }
   }
 
   if (immediate)
