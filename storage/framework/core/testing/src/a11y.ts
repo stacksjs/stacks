@@ -109,10 +109,39 @@ function evaluateDocumentAccessibility(
     return tag
   }
 
-  const isAriaHidden = (el: Element): boolean => {
+  // Attributes a stylesheet in the page hides outright, such as the `[x-cloak]`
+  // rule stx ships so loop templates and false branches do not paint before
+  // hydration (`[v-cloak]` in Vue). An element carrying one is not rendered, so
+  // it is not in the accessibility tree either. A selector list or anything
+  // more specific than a bare attribute is left alone: this is not a CSS engine.
+  const hidingAttributes = new Set<string>()
+  const styles = doc.querySelectorAll('style')
+  for (let i = 0; i < styles.length; i++) {
+    const css = (styles[i]?.textContent || '').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const block of css.split('}')) {
+      const open = block.indexOf('{')
+      if (open < 0) continue
+      const attribute = /^\[([\w:-]+)\]$/.exec(block.slice(0, open).trim())
+      if (attribute && /(?:^|;)\s*display\s*:\s*none\b/i.test(block.slice(open + 1)))
+        hidingAttributes.add(attribute[1]!.toLowerCase())
+    }
+  }
+
+  /**
+   * Whether assistive tech can reach `el`: not when it or an ancestor is
+   * aria-hidden, `hidden`, `inert`, styled `display:none` / `visibility:hidden`
+   * inline, or carries an attribute the page's own stylesheet hides.
+   */
+  const isHiddenFromAssistiveTech = (el: Element): boolean => {
     let cur: Element | null = el
     while (cur) {
       if ((cur.getAttribute('aria-hidden') || '').trim().toLowerCase() === 'true') return true
+      if (cur.hasAttribute('hidden') || cur.hasAttribute('inert')) return true
+      const style = (cur.getAttribute('style') || '').toLowerCase()
+      if (/(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/.test(style)) return true
+      for (const attribute of hidingAttributes) {
+        if (cur.hasAttribute(attribute)) return true
+      }
       cur = cur.parentElement
     }
     return false
@@ -161,7 +190,7 @@ function evaluateDocumentAccessibility(
     const imgs = doc.querySelectorAll('img')
     for (let i = 0; i < imgs.length; i++) {
       const img = imgs[i]!
-      if (isAriaHidden(img)) continue
+      if (isHiddenFromAssistiveTech(img)) continue
       const role = (img.getAttribute('role') || '').trim().toLowerCase()
       if (role === 'presentation' || role === 'none') continue
       if (!img.hasAttribute('alt')) {
@@ -192,7 +221,7 @@ function evaluateDocumentAccessibility(
 
     for (let i = 0; i < controls.length; i++) {
       const control = controls[i]!
-      if (isAriaHidden(control)) continue
+      if (isHiddenFromAssistiveTech(control)) continue
       if (control.tagName.toLowerCase() === 'input') {
         const type = (control.getAttribute('type') || 'text').trim().toLowerCase()
         if (excludedInputTypes.has(type)) continue
@@ -271,7 +300,7 @@ function evaluateDocumentAccessibility(
     let previousLevel = 0
     for (let i = 0; i < headings.length; i++) {
       const heading = headings[i]!
-      if (isAriaHidden(heading)) continue
+      if (isHiddenFromAssistiveTech(heading)) continue
       const level = Number(heading.tagName.slice(1))
       if (previousLevel > 0 && level > previousLevel + 1) {
         violations.push({
@@ -318,7 +347,7 @@ function evaluateDocumentAccessibility(
     const buttons = doc.querySelectorAll('button')
     for (let i = 0; i < buttons.length; i++) {
       const btn = buttons[i]!
-      if (isAriaHidden(btn)) continue
+      if (isHiddenFromAssistiveTech(btn)) continue
       if (!accessibleName(btn)) {
         violations.push({
           rule: 'button-name',
@@ -337,7 +366,7 @@ function evaluateDocumentAccessibility(
     const links = doc.querySelectorAll('a[href]')
     for (let i = 0; i < links.length; i++) {
       const link = links[i]!
-      if (isAriaHidden(link)) continue
+      if (isHiddenFromAssistiveTech(link)) continue
       if (!accessibleName(link)) {
         violations.push({
           rule: 'link-name',

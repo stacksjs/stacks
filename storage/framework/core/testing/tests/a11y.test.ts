@@ -137,6 +137,34 @@ describe('accessibility auditing (a11y)', () => {
     expect(ignored.passed).toBe(true)
   })
 
+  /*
+   * What is not rendered is not in the accessibility tree. A framework's loop
+   * template or false branch sits in server HTML behind a cloak attribute its
+   * own stylesheet hides until hydration; it is not an unnamed button.
+   */
+  it('skips elements the page does not render', () => {
+    const page = (head: string, body: string): string => `<!doctype html>
+      <html lang="en"><head><title>Hidden</title>${head}</head>
+      <body><main><h1>Top</h1>${body}</main></body></html>`
+
+    const unrendered = page('<style>[x-cloak]{display:none !important}</style>', `
+      <button x-cloak :text="label()"></button>
+      <div x-cloak><input :aria-label="name()"></div>
+      <button hidden></button>
+      <div inert><button></button></div>
+      <button style="display: none"></button>
+      <div style="color:red; visibility:hidden"><a href="/x"></a></div>`)
+    expect(auditHtmlAccessibility(unrendered).violations).toEqual([])
+
+    // Without a rule hiding it, a cloak attribute hides nothing.
+    const uncloaked = auditHtmlAccessibility(page('', '<button x-cloak></button>'))
+    expect(uncloaked.violations.map(v => v.rule)).toEqual(['button-name'])
+
+    // A rule that hides on a more specific selector is not read as hiding the attribute.
+    const scoped = auditHtmlAccessibility(page('<style>.menu [data-open]{display:none}</style>', '<button data-open></button>'))
+    expect(scoped.violations.map(v => v.rule)).toEqual(['button-name'])
+  })
+
   it('runs in-browser via Browser.auditAccessibility() and Browser.assertAccessible()', async () => {
     const script = auditDomAccessibilityScript()
     expect(typeof script).toBe('string')
