@@ -16,8 +16,12 @@ import { join, resolve } from 'node:path'
  *
  * The intended place for a dialog then changed. A modal <dialog> dims the
  * whole window through its ::backdrop, sidebar included, so a dialog centred
- * over the content alone looked off centre. Dialogs now centre on the window;
- * a drawer, pinned to the right edge, still starts beside the sidebar.
+ * over the content alone looked off centre. Dialogs now centre on the window.
+ *
+ * A drawer's layer followed. Its backdrop dims the sidebar too, and a layer
+ * that started beside the sidebar left a click on that dimmed strip landing
+ * on nothing, so the drawer stayed open. Both layers are now the whole
+ * window; the drawer's panel is still pinned to the right edge inside it.
  */
 const layout = readFileSync(resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'), 'utf8')
 const components = resolve('storage/framework/defaults/resources/components/Dashboard')
@@ -44,11 +48,18 @@ describe('the dashboard\'s dialog layer', () => {
     // `inset-0` sets `left` too, with the weight of one class. A bare
     // `.dashboard-modal-layer` weighs the same, and the two stylesheets load
     // in a different order on a fresh load and after navigating.
-    const rules = [...layout.matchAll(/^\s*([^\n{}]*\.dashboard-modal-layer[^\n{]*)\{/gm)].map(match => match[1]!.trim())
-    expect(rules).toEqual(['html .dashboard-modal-layer', 'html .dashboard-modal-layer.dashboard-modal-dialog', 'html .dashboard-modal-layer'])
+    // Every selector that names the layer, one to a line: a rule's last
+    // selector ends in `{`, and one it shares a rule with ends in a comma.
+    const rules = [...layout.matchAll(/^\s*([^\n{},]*\.dashboard-modal-layer[^\n{,]*)[{,]/gm)].map(match => match[1]!.trim())
+    expect(rules).toEqual([
+      'html .dashboard-modal-layer',
+      'html .dashboard-modal-layer.dashboard-modal-dialog',
+      'html .dashboard-modal-layer.dashboard-drawer-dialog',
+      'html .dashboard-modal-layer',
+    ])
   })
 
-  test('a drawer\'s layer spans the content pane: from the sidebar to the window\'s edge', () => {
+  test('a layer is pinned to both sides of what it covers, with no width of its own', () => {
     const rule = layout.slice(layout.indexOf('html .dashboard-modal-layer {'))
     const body = rule.slice(0, rule.indexOf('}'))
     expect(body).toContain('left: var(--stx-sidebar-width, 250px);')
@@ -57,15 +68,21 @@ describe('the dashboard\'s dialog layer', () => {
     expect(body).toContain('width: auto;')
   })
 
-  test('a dialog\'s layer is the whole window, the area its backdrop dims, so the dialog is centred on the window', () => {
+  test('a dialog\'s and a drawer\'s layer is the whole window, the area its backdrop dims', () => {
     // A modal <dialog>'s ::backdrop always covers the whole window, sidebar
     // included. A dialog centred on the content beside it read as 125px off
-    // centre on a 1024px window.
-    const rule = layout.slice(layout.indexOf('html .dashboard-modal-layer.dashboard-modal-dialog {'))
+    // centre on a 1024px window, and a drawer whose layer started beside the
+    // sidebar did not close on a click over the dimmed sidebar.
+    const selectors = 'html .dashboard-modal-layer.dashboard-modal-dialog,\nhtml .dashboard-modal-layer.dashboard-drawer-dialog {'
+    expect(layout).toContain(selectors)
+    const rule = layout.slice(layout.indexOf(selectors))
     expect(rule.slice(0, rule.indexOf('}'))).toMatch(/\{\s*left: 0;\s*$/)
+    // Each carries the class its half of that rule names, and only its own.
     const modal = layers().find(layer => layer.file.endsWith('UI/Modal.stx'))!
     expect(modal.classes).toEqual(expect.arrayContaining(['dashboard-modal-layer', 'dashboard-modal-dialog']))
+    expect(modal.classes).not.toContain('dashboard-drawer-dialog')
     const drawer = layers().find(layer => layer.file.endsWith('UI/Drawer.stx'))!
+    expect(drawer.classes).toEqual(expect.arrayContaining(['dashboard-modal-layer', 'dashboard-drawer-dialog']))
     expect(drawer.classes).not.toContain('dashboard-modal-dialog')
   })
 
