@@ -9,6 +9,63 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdir, open, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { sanitizePresignedFilename } from './path-sanitize'
+
+const DEFAULT_MAX_UPLOADS = 10_000
+
+async function runExclusive<T>(locks: Map<string, Promise<unknown>>, key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = locks.get(key) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const tail = prev.then(() => gate, () => gate)
+  locks.set(key, tail)
+  await prev.catch(() => {})
+  try {
+    return await fn()
+  }
+  finally {
+    release()
+    if (locks.get(key) === tail) {
+      locks.delete(key)
+    }
+  }
+}
+
+async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array | null> {
+  const contentLength = request.headers.get('Content-Length')
+  if (contentLength !== null && /^\d+$/.test(contentLength.trim())) {
+    const declared = Number(contentLength.trim())
+    if (declared > maxBytes) {
+      await request.body?.cancel().catch(() => {})
+      return null
+    }
+  }
+  if (!request.body) {
+    return new Uint8Array(0)
+  }
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        return null
+      }
+      chunks.push(new Uint8Array(value))
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+  return concatChunks(chunks, total)
+}
 
 export const TUS_VERSION = '1.0.0'
 export const TUS_EXTENSIONS = 'creation,expiration,termination,checksum'
@@ -172,9 +229,22 @@ function assertSafeUploadId(id: string): void {
  */
 export class MemoryTusUploadStore implements TusUploadStore {
   private readonly uploads = new Map<string, { meta: TusUpload, chunks: Uint8Array[] }>()
+  private readonly maxUploads: number
+  private lastPrunedAt = 0
+
+  constructor(options?: { maxUploads?: number }) {
+    this.maxUploads = Math.max(1, Math.floor(options?.maxUploads ?? DEFAULT_MAX_UPLOADS))
+  }
 
   async create(input: TusCreateInput): Promise<TusUpload> {
     assertSafeUploadId(input.id)
+    if (this.uploads.size >= this.maxUploads || input.createdAt - this.lastPrunedAt >= 60_000) {
+      this.lastPrunedAt = input.createdAt
+      await this.pruneExpired(input.createdAt)
+    }
+    if (this.uploads.size >= this.maxUploads) {
+      throw new TusStoreError(507, 'Upload store capacity reached')
+    }
     const meta: TusUpload = {
       id: input.id,
       offset: 0,
@@ -265,6 +335,7 @@ export interface LocalTusUploadStoreOptions {
  */
 export class LocalTusUploadStore implements TusUploadStore {
   private readonly directory: string
+  private readonly locks = new Map<string, Promise<unknown>>()
 
   constructor(options: LocalTusUploadStoreOptions) {
     this.directory = options.directory
@@ -312,48 +383,54 @@ export class LocalTusUploadStore implements TusUploadStore {
 
   async append(id: string, offset: number, chunk: Uint8Array): Promise<TusUpload> {
     assertSafeUploadId(id)
-    const upload = await this.get(id)
-    if (!upload) throw new TusStoreError(404, 'Upload not found')
-    if (upload.offset !== offset) {
-      throw new TusStoreError(409, `Offset mismatch: expected ${upload.offset}, received ${offset}`)
-    }
-    if (upload.offset + chunk.byteLength > upload.length) {
-      throw new TusStoreError(409, 'Chunk exceeds declared Upload-Length')
-    }
-
-    if (chunk.byteLength > 0) {
-      const handle = await open(this.dataPath(id), 'r+')
-      try {
-        await handle.write(chunk, 0, chunk.byteLength, offset)
+    return runExclusive(this.locks, id, async () => {
+      const upload = await this.get(id)
+      if (!upload) throw new TusStoreError(404, 'Upload not found')
+      if (upload.offset !== offset) {
+        throw new TusStoreError(409, `Offset mismatch: expected ${upload.offset}, received ${offset}`)
       }
-      finally {
-        await handle.close()
+      if (upload.offset + chunk.byteLength > upload.length) {
+        throw new TusStoreError(409, 'Chunk exceeds declared Upload-Length')
       }
-      upload.offset += chunk.byteLength
-    }
 
-    if (upload.offset === upload.length) {
-      upload.completed = true
-    }
-    await this.writeMeta(upload)
-    return { ...upload, metadata: { ...upload.metadata } }
+      if (chunk.byteLength > 0) {
+        const handle = await open(this.dataPath(id), 'r+')
+        try {
+          await handle.write(chunk, 0, chunk.byteLength, offset)
+        }
+        finally {
+          await handle.close()
+        }
+        upload.offset += chunk.byteLength
+      }
+
+      if (upload.offset === upload.length) {
+        upload.completed = true
+      }
+      await this.writeMeta(upload)
+      return { ...upload, metadata: { ...upload.metadata } }
+    })
   }
 
   async finalize(id: string): Promise<TusUpload> {
     assertSafeUploadId(id)
-    const upload = await this.get(id)
-    if (!upload) throw new TusStoreError(404, 'Upload not found')
-    upload.completed = true
-    await this.writeMeta(upload)
-    return { ...upload, metadata: { ...upload.metadata } }
+    return runExclusive(this.locks, id, async () => {
+      const upload = await this.get(id)
+      if (!upload) throw new TusStoreError(404, 'Upload not found')
+      upload.completed = true
+      await this.writeMeta(upload)
+      return { ...upload, metadata: { ...upload.metadata } }
+    })
   }
 
   async terminate(id: string): Promise<boolean> {
     if (!SAFE_UPLOAD_ID_RE.test(id)) return false
-    const existed = await Bun.file(this.metaPath(id)).exists()
-    await rm(this.metaPath(id), { force: true })
-    await rm(this.dataPath(id), { force: true })
-    return existed
+    return runExclusive(this.locks, id, async () => {
+      const existed = await Bun.file(this.metaPath(id)).exists()
+      await rm(this.metaPath(id), { force: true })
+      await rm(this.dataPath(id), { force: true })
+      return existed
+    })
   }
 
   async read(id: string): Promise<Uint8Array | null> {
@@ -428,6 +505,8 @@ export interface S3MultipartTusUploadStoreOptions {
    * Defaults to `0` (upload each PATCH chunk directly as a part).
    */
   minPartSize?: number
+  /** Maximum number of concurrent tracked multipart uploads in memory (default: 10_000). */
+  maxUploads?: number
 }
 
 interface S3UploadState {
@@ -451,7 +530,10 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
   private readonly keyPrefix: string
   private readonly keyFor?: (input: TusCreateInput) => string
   private readonly minPartSize: number
+  private readonly maxUploads: number
   private readonly uploads = new Map<string, S3UploadState>()
+  private readonly locks = new Map<string, Promise<unknown>>()
+  private lastPrunedAt = 0
 
   constructor(options: S3MultipartTusUploadStoreOptions) {
     this.client = options.client
@@ -459,6 +541,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
     this.keyPrefix = options.keyPrefix ? options.keyPrefix.replace(/^\/+/, '').replace(/\/?$/, '/') : ''
     this.keyFor = options.keyFor
     this.minPartSize = Math.max(0, Math.floor(options.minPartSize ?? 0))
+    this.maxUploads = Math.max(1, Math.floor(options.maxUploads ?? DEFAULT_MAX_UPLOADS))
   }
 
   private resolveKey(input: TusCreateInput): string {
@@ -487,6 +570,13 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
 
   async create(input: TusCreateInput): Promise<TusUpload> {
     assertSafeUploadId(input.id)
+    if (this.uploads.size >= this.maxUploads || input.createdAt - this.lastPrunedAt >= 60_000) {
+      this.lastPrunedAt = input.createdAt
+      await this.pruneExpired(input.createdAt)
+    }
+    if (this.uploads.size >= this.maxUploads) {
+      throw new TusStoreError(507, 'Upload store capacity reached')
+    }
     const key = this.resolveKey(input)
     const contentType = input.metadata.filetype || input.metadata['content-type'] || undefined
     const { uploadId } = await this.client.createMultipartUpload({
@@ -528,87 +618,93 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
   }
 
   async append(id: string, offset: number, chunk: Uint8Array): Promise<TusUpload> {
-    const state = this.uploads.get(id)
-    if (!state) throw new TusStoreError(404, 'Upload not found')
-    if (state.meta.offset !== offset) {
-      throw new TusStoreError(409, `Offset mismatch: expected ${state.meta.offset}, received ${offset}`)
-    }
-    if (state.meta.offset + chunk.byteLength > state.meta.length) {
-      throw new TusStoreError(409, 'Chunk exceeds declared Upload-Length')
-    }
-
-    if (chunk.byteLength > 0) {
-      const copy = new Uint8Array(chunk)
-      if (this.minPartSize > 0) {
-        state.pendingChunks.push(copy)
-        state.pendingBytes += copy.byteLength
-        if (state.pendingBytes >= this.minPartSize) {
-          await this.flushBuffer(state)
-        }
+    return runExclusive(this.locks, id, async () => {
+      const state = this.uploads.get(id)
+      if (!state) throw new TusStoreError(404, 'Upload not found')
+      if (state.meta.offset !== offset) {
+        throw new TusStoreError(409, `Offset mismatch: expected ${state.meta.offset}, received ${offset}`)
       }
-      else {
+      if (state.meta.offset + chunk.byteLength > state.meta.length) {
+        throw new TusStoreError(409, 'Chunk exceeds declared Upload-Length')
+      }
+
+      if (chunk.byteLength > 0) {
+        const copy = new Uint8Array(chunk)
+        if (this.minPartSize > 0) {
+          state.pendingChunks.push(copy)
+          state.pendingBytes += copy.byteLength
+          if (state.pendingBytes >= this.minPartSize) {
+            await this.flushBuffer(state)
+          }
+        }
+        else {
+          const partNumber = state.nextPartNumber++
+          const { etag } = await this.client.uploadPart({
+            bucket: this.bucket,
+            key: state.key,
+            uploadId: state.uploadId,
+            partNumber,
+            body: copy,
+          })
+          state.parts.push({ partNumber, etag })
+        }
+        state.meta.offset += chunk.byteLength
+      }
+
+      return { ...state.meta, metadata: { ...state.meta.metadata } }
+    })
+  }
+
+  async finalize(id: string): Promise<TusUpload> {
+    return runExclusive(this.locks, id, async () => {
+      const state = this.uploads.get(id)
+      if (!state) throw new TusStoreError(404, 'Upload not found')
+      if (state.meta.completed) {
+        return { ...state.meta, metadata: { ...state.meta.metadata } }
+      }
+
+      await this.flushBuffer(state)
+
+      // S3 CompleteMultipartUpload requires at least one part (even for 0-byte objects).
+      if (state.parts.length === 0) {
         const partNumber = state.nextPartNumber++
         const { etag } = await this.client.uploadPart({
           bucket: this.bucket,
           key: state.key,
           uploadId: state.uploadId,
           partNumber,
-          body: copy,
+          body: new Uint8Array(0),
         })
         state.parts.push({ partNumber, etag })
       }
-      state.meta.offset += chunk.byteLength
-    }
 
-    return { ...state.meta, metadata: { ...state.meta.metadata } }
-  }
-
-  async finalize(id: string): Promise<TusUpload> {
-    const state = this.uploads.get(id)
-    if (!state) throw new TusStoreError(404, 'Upload not found')
-    if (state.meta.completed) {
-      return { ...state.meta, metadata: { ...state.meta.metadata } }
-    }
-
-    await this.flushBuffer(state)
-
-    // S3 CompleteMultipartUpload requires at least one part (even for 0-byte objects).
-    if (state.parts.length === 0) {
-      const partNumber = state.nextPartNumber++
-      const { etag } = await this.client.uploadPart({
+      await this.client.completeMultipartUpload({
         bucket: this.bucket,
         key: state.key,
         uploadId: state.uploadId,
-        partNumber,
-        body: new Uint8Array(0),
+        parts: [...state.parts].sort((a, b) => a.partNumber - b.partNumber),
       })
-      state.parts.push({ partNumber, etag })
-    }
 
-    await this.client.completeMultipartUpload({
-      bucket: this.bucket,
-      key: state.key,
-      uploadId: state.uploadId,
-      parts: [...state.parts].sort((a, b) => a.partNumber - b.partNumber),
+      state.meta.completed = true
+      return { ...state.meta, metadata: { ...state.meta.metadata } }
     })
-
-    state.meta.completed = true
-    return { ...state.meta, metadata: { ...state.meta.metadata } }
   }
 
   async terminate(id: string): Promise<boolean> {
-    const state = this.uploads.get(id)
-    if (!state) return false
-    this.uploads.delete(id)
-    if (!state.meta.completed && !state.aborted) {
-      state.aborted = true
-      await this.client.abortMultipartUpload({
-        bucket: this.bucket,
-        key: state.key,
-        uploadId: state.uploadId,
-      })
-    }
-    return true
+    return runExclusive(this.locks, id, async () => {
+      const state = this.uploads.get(id)
+      if (!state) return false
+      this.uploads.delete(id)
+      if (!state.meta.completed && !state.aborted) {
+        state.aborted = true
+        await this.client.abortMultipartUpload({
+          bucket: this.bucket,
+          key: state.key,
+          uploadId: state.uploadId,
+        })
+      }
+      return true
+    })
   }
 
   async pruneExpired(now: number = Date.now()): Promise<number> {
@@ -679,11 +775,28 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
   const generateId = options.generateId ?? (() => randomBytes(16).toString('hex'))
   const now = options.now ?? (() => Date.now())
 
+  const requestLocks = new Map<string, Promise<unknown>>()
+
+  const defaultSafeStorageKey = (upload: TusUpload): string => {
+    const rawFilename = upload.metadata.filename
+    if (rawFilename) {
+      try {
+        const base = rawFilename.split(/[/\\]/).pop() ?? ''
+        const safe = sanitizePresignedFilename(base)
+        if (safe) return `${upload.id}/${safe}`
+      }
+      catch {
+        // Fall back to upload.id when client-supplied filename is unsafe.
+      }
+    }
+    return upload.id
+  }
+
   const persistCompletedToStorage = async (upload: TusUpload): Promise<TusUpload> => {
     if (!options.storage) return upload
     const key = options.storageKey
       ? options.storageKey(upload)
-      : (upload.metadata.filename || upload.id)
+      : defaultSafeStorageKey(upload)
 
     if (typeof options.storage.putStream === 'function' && typeof store.readStream === 'function') {
       const stream = await store.readStream(upload.id)
@@ -843,53 +956,56 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
         }
         const requestOffset = Number(rawOffset.trim())
 
-        const existing = await store.get(id)
-        if (!existing) {
-          return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
-        }
-        if (now() > existing.expiresAt) {
-          await store.terminate(id).catch(() => {})
-          return new Response('Upload expired', { status: 410, headers: baseTusHeaders() })
-        }
-        if (existing.offset !== requestOffset) {
-          return new Response('Upload-Offset conflict', {
-            status: 409,
-            headers: baseTusHeaders({ 'Upload-Offset': String(existing.offset) }),
-          })
-        }
-
-        const chunk = new Uint8Array(await request.arrayBuffer())
-        if (existing.offset + chunk.byteLength > existing.length) {
-          return new Response('Upload chunk exceeds declared Upload-Length', {
-            status: 409,
-            headers: baseTusHeaders({ 'Upload-Offset': String(existing.offset) }),
-          })
-        }
-
-        const checksumHeader = request.headers.get('Upload-Checksum')
-        if (checksumHeader) {
-          verifySha256Checksum(checksumHeader, chunk)
-        }
-
-        const wasCompleted = existing.completed
-        let updated = await store.append(id, requestOffset, chunk)
-
-        if (!wasCompleted && updated.offset === updated.length) {
-          if (typeof store.finalize === 'function') {
-            updated = await store.finalize(id)
+        return await runExclusive(requestLocks, id, async () => {
+          const existing = await store.get(id)
+          if (!existing) {
+            return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
           }
-          updated = await persistCompletedToStorage(updated)
-          if (options.onUploadComplete) {
-            await options.onUploadComplete(updated, { request, store })
+          if (now() > existing.expiresAt) {
+            await store.terminate(id).catch(() => {})
+            return new Response('Upload expired', { status: 410, headers: baseTusHeaders() })
           }
-        }
+          if (existing.offset !== requestOffset) {
+            return new Response('Upload-Offset conflict', {
+              status: 409,
+              headers: baseTusHeaders({ 'Upload-Offset': String(existing.offset) }),
+            })
+          }
 
-        return new Response(null, {
-          status: 204,
-          headers: baseTusHeaders({
-            'Upload-Offset': String(updated.offset),
-            'Upload-Expires': new Date(updated.expiresAt).toUTCString(),
-          }),
+          const remaining = existing.length - existing.offset
+          const chunk = await readBoundedBody(request, remaining)
+          if (chunk === null) {
+            return new Response('Upload chunk exceeds declared Upload-Length', {
+              status: 409,
+              headers: baseTusHeaders({ 'Upload-Offset': String(existing.offset) }),
+            })
+          }
+
+          const checksumHeader = request.headers.get('Upload-Checksum')
+          if (checksumHeader) {
+            verifySha256Checksum(checksumHeader, chunk)
+          }
+
+          const wasCompleted = existing.completed
+          let updated = await store.append(id, requestOffset, chunk)
+
+          if (!wasCompleted && updated.offset === updated.length) {
+            if (typeof store.finalize === 'function') {
+              updated = await store.finalize(id)
+            }
+            updated = await persistCompletedToStorage(updated)
+            if (options.onUploadComplete) {
+              await options.onUploadComplete(updated, { request, store })
+            }
+          }
+
+          return new Response(null, {
+            status: 204,
+            headers: baseTusHeaders({
+              'Upload-Offset': String(updated.offset),
+              'Upload-Expires': new Date(updated.expiresAt).toUTCString(),
+            }),
+          })
         })
       }
 

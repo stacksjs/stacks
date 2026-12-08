@@ -24,7 +24,7 @@
  * https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-authentication-HTTPPOST.html
  */
 
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 
 /**
@@ -260,4 +260,88 @@ export function signS3PresignedPost(input: S3PresignedPostInput): S3PresignedPos
     fields,
     key: typeof input.key === 'string' ? input.key : input.key.startsWith,
   }
+}
+
+export interface S3PresignedPutInput {
+  bucket: string
+  region: string
+  endpoint?: string
+  usePathStyleEndpoint?: boolean
+  credentials: {
+    accessKeyId: string
+    secretAccessKey: string
+    sessionToken?: string
+  }
+  key: string
+  contentType: string
+  expiresIn: number
+}
+
+/**
+ * SigV4 presigned PUT URL that explicitly signs `content-type;host` so S3
+ * rejects uploads whose `Content-Type` header does not match the signed MIME.
+ */
+export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new Date()): string {
+  const expiresIn = Math.max(60, Math.min(7 * 24 * 60 * 60, Math.floor(input.expiresIn)))
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '')
+  const dateStamp = amzDate.slice(0, 8)
+  const credentialScope = `${dateStamp}/${input.region}/s3/aws4_request`
+
+  let protocol = 'https:'
+  let host = `${input.bucket}.s3.${input.region}.amazonaws.com`
+  const encodedKey = input.key.split('/').map(seg => encodeURIComponent(seg)).join('/')
+  let canonicalUri = `/${encodedKey}`
+
+  if (input.endpoint) {
+    const rawEndpoint = /^https?:\/\//i.test(input.endpoint) ? input.endpoint : `https://${input.endpoint}`
+    const parsed = new URL(rawEndpoint)
+    protocol = parsed.protocol
+    if (input.usePathStyleEndpoint) {
+      host = parsed.host
+      const basePath = parsed.pathname.replace(/\/+$/, '')
+      canonicalUri = `${basePath}/${encodeURIComponent(input.bucket)}/${encodedKey}`
+    }
+    else {
+      host = `${input.bucket}.${parsed.host}`
+    }
+  }
+
+  const queryParams: Record<string, string> = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${input.credentials.accessKeyId}/${credentialScope}`,
+    'X-Amz-Date': amzDate,
+    'X-Amz-Expires': String(expiresIn),
+    'X-Amz-SignedHeaders': 'content-type;host',
+  }
+  if (input.credentials.sessionToken) {
+    queryParams['X-Amz-Security-Token'] = input.credentials.sessionToken
+  }
+
+  const canonicalQuery = Object.keys(queryParams)
+    .sort()
+    .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(queryParams[k]!)}`)
+    .join('&')
+
+  const canonicalHeaders = `content-type:${input.contentType.trim()}\nhost:${host}\n`
+  const canonicalRequest = [
+    'PUT',
+    canonicalUri,
+    canonicalQuery,
+    canonicalHeaders,
+    'content-type;host',
+    'UNSIGNED-PAYLOAD',
+  ].join('\n')
+
+  const hashedRequest = createHash('sha256').update(canonicalRequest, 'utf8').digest('hex')
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    hashedRequest,
+  ].join('\n')
+
+  const signingKey = deriveSigningKey(input.credentials.secretAccessKey, dateStamp, input.region)
+  const signature = createHmac('sha256', signingKey).update(stringToSign, 'utf8').digest('hex')
+
+  return `${protocol}//${host}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`
 }

@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { mimeFromExtension } from '../mime-from-extension'
+import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
 import {
   type ChecksumOptions,
   createDirectoryListing,
@@ -193,7 +194,13 @@ export class GcsStorageAdapter implements StorageAdapter {
   }
 
   private normalizePath(path: string): string {
-    return path.replace(/^\/+/, '').replace(/\/+$/, '')
+    if (path.includes('\0') || path.includes('\\') || /[\x01-\x1F\x7F]/.test(path)) {
+      throw new Error(`[storage/gcs] Invalid path: ${path}`)
+    }
+    if (path.split('/').includes('..')) {
+      throw new Error(`[storage/gcs] Path traversal ("..") is not permitted: ${path}`)
+    }
+    return path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\/+/g, '/')
   }
 
   private toObjectName(path: string): string {
@@ -770,9 +777,11 @@ export class GcsStorageAdapter implements StorageAdapter {
 
   async presignedUploadUrl(options: PresignedUploadUrlOptions): Promise<PresignedUploadUrl> {
     const ext = options.contentType.split('/')[1]?.split(';')[0]?.replace(/[^a-zA-Z0-9]/g, '') || 'bin'
-    const filename = options.filename || `${randomUUID()}.${ext}`
-    const dir = options.dir ? this.normalizePath(options.dir) : ''
-    const relPath = dir ? `${dir}/${filename}` : filename
+    const safeFilename = options.filename !== undefined
+      ? sanitizePresignedFilename(options.filename)
+      : `${randomUUID()}.${ext}`
+    const safeDir = sanitizePresignedDir(options.dir)
+    const relPath = safeDir ? `${safeDir}/${safeFilename}` : safeFilename
     const objectName = this.toObjectName(relPath)
 
     const url = await this.createV4SignedUrl({

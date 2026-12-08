@@ -26,7 +26,7 @@ import type {
 import { extensionForContentType, mimeFromExtension } from '../mime-from-extension'
 import { normalizeExpiryToMilliseconds } from '../types'
 import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
-import { signS3PresignedPost } from '../s3-presigned-post'
+import { signS3PresignedPost, signS3PresignedPut } from '../s3-presigned-post'
 import process from 'node:process'
 
 const S3_MIN_PART_SIZE = 5 * 1024 * 1024
@@ -672,6 +672,9 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   async moveFile(from: string, to: string): Promise<void> {
+    if (this.prefixPath(from) === this.prefixPath(to)) {
+      return
+    }
     await this.copyFile(from, to)
     await this.deleteFile(from)
   }
@@ -1013,12 +1016,48 @@ export class S3StorageAdapter implements StorageAdapter {
     const path = safeDir ? `${safeDir}/${safeFilename}` : safeFilename
     const key = this.prefixPath(path)
 
-    const url = await (await this.getClient()).getSignedUrl({
+    const client = await this.getClient()
+    let url = await client.getSignedUrl({
       bucket: this.bucket,
       key,
       expiresIn,
       operation: 'putObject',
-    })
+      contentType: options.contentType,
+    } as Parameters<typeof client.getSignedUrl>[0] & { contentType?: string })
+
+    // If the underlying S3 client returned a SigV4 URL that omitted `content-type`
+    // from X-Amz-SignedHeaders, re-sign locally when credentials are available so
+    // S3 enforces the exact Content-Type header on upload.
+    try {
+      const parsed = new URL(url)
+      const signedHeaders = parsed.searchParams.get('X-Amz-SignedHeaders')
+      if (signedHeaders && !signedHeaders.toLowerCase().split(';').includes('content-type')) {
+        const creds = this.credentials?.accessKeyId && this.credentials.secretAccessKey
+          ? this.credentials
+          : (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
+              ? {
+                  accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+                  secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+                  sessionToken: process.env.AWS_SESSION_TOKEN,
+                }
+              : null)
+        if (creds) {
+          url = signS3PresignedPut({
+            bucket: this.bucket,
+            region: this.region,
+            endpoint: this.endpoint,
+            usePathStyleEndpoint: this.usePathStyleEndpoint,
+            credentials: creds,
+            key,
+            contentType: options.contentType,
+            expiresIn,
+          })
+        }
+      }
+    }
+    catch {
+      // Non-URL return from a test mock — keep as-is.
+    }
 
     return {
       url,

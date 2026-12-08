@@ -24,6 +24,7 @@
  * dispatches `ScanStagedUploadJob` with `{ disk, path }`.
  */
 
+import { createHash } from 'node:crypto'
 import type { MalwareScanResult } from '@stacksjs/malware'
 import type { PresignedUploadPolicy, PresignedUploadPolicyOptions, PresignedUploadUrl, PresignedUploadUrlOptions, StorageAdapter } from './types'
 import { isClean, malwareConfig, quarantine, scan } from '@stacksjs/malware'
@@ -87,6 +88,11 @@ function rejectionMarker(stagedPath: string): string {
   return `${stagingPrefix()}${REJECTED_DIR}/${finalPathFor(stagedPath)}.json`
 }
 
+function scanningPathFor(stagedPath: string): string {
+  const hash = createHash('sha256').update(finalPathFor(stagedPath), 'utf8').digest('hex')
+  return `${stagingPrefix()}${SCANNING_DIR}/${hash}`
+}
+
 export async function stagedPresignedUploadUrl(adapter: StorageAdapter, options: PresignedUploadUrlOptions & { scan?: StorageScanOption }): Promise<StagedUploadUrl> {
   if (typeof adapter.presignedUploadUrl !== 'function')
     throw new Error('[storage] this disk does not support presignedUploadUrl - only S3-style adapters do')
@@ -134,10 +140,12 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
   if (typeof adapter.getStream !== 'function')
     throw new Error('[storage] confirmUpload needs a disk that supports getStream')
 
-  // Move the staged upload to a private, unguessable key before scanning so a
-  // client with an unexpired presigned URL cannot swap clean bytes for malware
-  // between the scan and promotion (TOCTOU).
-  const lockedPath = `${stagingPrefix()}${SCANNING_DIR}/${crypto.randomUUID()}`
+  // Move the staged upload to a private, deterministic scanning key before
+  // scanning so a client with an unexpired presigned URL cannot swap clean
+  // bytes for malware between scan and promotion (TOCTOU) AND concurrent
+  // `stagedUploadStatus()` calls observe `'pending'` rather than `'missing'`
+  // or a stale `'clean'` for an older object at `finalPath`.
+  const lockedPath = scanningPathFor(stagedPath)
   await adapter.moveFile(stagedPath, lockedPath)
 
   let result: MalwareScanResult
@@ -187,6 +195,7 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
 export async function stagedUploadStatus(adapter: StorageAdapter, stagedPath: string): Promise<UploadStatus> {
   const finalPath = finalPathFor(stagedPath)
   if (await adapter.fileExists(rejectionMarker(stagedPath))) return 'rejected'
+  if (await adapter.fileExists(scanningPathFor(stagedPath))) return 'pending'
   if (await adapter.fileExists(stagedPath)) return 'pending'
   if (await adapter.fileExists(finalPath)) return 'clean'
   return 'missing'

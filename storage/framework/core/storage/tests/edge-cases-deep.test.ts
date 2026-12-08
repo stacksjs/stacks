@@ -223,7 +223,7 @@ describe('@stacksjs/storage deep edge cases — TUS Resumable Uploads', () => {
     expect(res.status).toBe(201)
     expect(res.headers.get('Upload-Offset')).toBe('0')
     expect(completedId).toBeDefined()
-    expect(written).toEqual([{ path: 'empty.dat', size: 0 }])
+    expect(written).toEqual([{ path: `${completedId}/empty.dat`, size: 0 }])
   })
 
   test('TUS rejects path-traversal upload IDs, malformed percent-encoding, and malformed Upload-Metadata cleanly without throwing', async () => {

@@ -22,6 +22,7 @@
  * reimplementing it per call site.
  */
 
+import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
 import type {
   ChecksumOptions,
   DirectoryEntry,
@@ -212,9 +213,18 @@ export class ScopedStorageAdapter implements StorageAdapter {
       throw new Error('[storage/scoped] wrapped adapter does not support presignedUploadUrl')
     // The presigned URL's `dir` option already produces sub-paths
     // off the disk root; we scope by prepending `scope/` to it so
-    // the upload still lands inside the tenant's space.
-    const scopedDir = options.dir ? this.scopePath(options.dir) : this.scope
-    const result = await this.inner.presignedUploadUrl({ ...options, dir: scopedDir })
+    // the upload still lands inside the tenant's space. Also sanitize
+    // `filename` here so adapters that don't validate it cannot escape scope.
+    const safeDir = sanitizePresignedDir(options.dir)
+    const safeFilename = options.filename !== undefined
+      ? sanitizePresignedFilename(options.filename)
+      : undefined
+    const scopedDir = safeDir ? this.scopePath(safeDir) : this.scope
+    const result = await this.inner.presignedUploadUrl({
+      ...options,
+      dir: scopedDir,
+      ...(safeFilename !== undefined ? { filename: safeFilename } : {}),
+    })
     return { ...result, path: this.unscopePath(result.path), key: this.unscopePath(result.key) }
   }
 

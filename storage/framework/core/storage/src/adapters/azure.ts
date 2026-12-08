@@ -459,6 +459,9 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
   }
 
   async moveFile(from: string, to: string): Promise<void> {
+    if (this.blobName(from) === this.blobName(to)) {
+      return
+    }
     await this.copyFile(from, to)
     await this.deleteFile(from)
   }

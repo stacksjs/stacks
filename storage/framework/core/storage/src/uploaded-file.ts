@@ -13,6 +13,9 @@ export interface StoreOptions {
   scan?: StorageScanOption
 }
 
+const SAFE_EXTENSION_RE = /^[a-z0-9]+$/
+const CONTROL_CHAR_RE = /[\x00-\x1F\x7F]/
+
 export class UploadedFile {
   private _file: File
   private _hashName: string | null = null
@@ -28,7 +31,8 @@ export class UploadedFile {
 
   /** Get the file extension */
   get extension(): string {
-    return extname(this._file.name).slice(1).toLowerCase()
+    const raw = extname(this._file.name).slice(1).toLowerCase()
+    return SAFE_EXTENSION_RE.test(raw) ? raw : ''
   }
 
   /** Get the client MIME type */
@@ -50,7 +54,8 @@ export class UploadedFile {
   hashName(extension?: string): string {
     if (!this._hashName) {
       const hash = crypto.randomUUID().replace(/-/g, '').slice(0, 32)
-      const ext = extension || this.extension
+      const candidate = extension !== undefined ? extension.replace(/^\.+/, '').toLowerCase() : this.extension
+      const ext = SAFE_EXTENSION_RE.test(candidate) ? candidate : ''
       this._hashName = ext ? `${hash}.${ext}` : hash
     }
     return this._hashName
@@ -101,7 +106,7 @@ export class UploadedFile {
   private sanitizeDirectory(path: string): string {
     if (!path)
       return ''
-    if (path.includes('\0') || path.includes('..') || path.includes('\\') || path.startsWith('/'))
+    if (CONTROL_CHAR_RE.test(path) || path.includes('..') || path.includes('\\') || path.startsWith('/'))
       throw new Error('Invalid upload directory: path traversal or absolute path detected')
     return path
   }
@@ -129,8 +134,8 @@ export class UploadedFile {
    */
   async storeAs(path: string, name: string, disk: string = 'local', options: StoreOptions = {}): Promise<string> {
     const safeDir = this.sanitizeDirectory(path)
-    if (name.includes('\0') || name.includes('..') || name.includes('/') || name.includes('\\')) {
-      throw new Error('Invalid filename: path traversal or directory separator detected')
+    if (!name || name === '.' || name === '..' || CONTROL_CHAR_RE.test(name) || name.includes('..') || name.includes('/') || name.includes('\\')) {
+      throw new Error('Invalid filename: path traversal, control characters, or directory separator detected')
     }
     const sanitizedName = basename(name)
     const fullPath = safeDir ? join(safeDir, sanitizedName) : sanitizedName
@@ -163,8 +168,12 @@ export class UploadedFile {
    * @param disk Disk name
    */
   async move(path: string, disk: string = 'local', options: StoreOptions = {}): Promise<string> {
-    await this.writeTo(disk, path, options)
-    return path
+    const safePath = this.sanitizeDirectory(path)
+    if (!safePath || safePath === '.' || safePath.endsWith('/')) {
+      throw new Error('Invalid destination path')
+    }
+    await this.writeTo(disk, safePath, options)
+    return safePath
   }
 
   /** Get the original filename without extension */

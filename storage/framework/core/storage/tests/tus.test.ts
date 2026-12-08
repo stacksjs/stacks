@@ -195,7 +195,8 @@ describe('tus 1.0.0 protocol handler (MemoryTusUploadStore)', () => {
     expect(completed).toHaveLength(1)
     expect(completed[0]!.completed).toBe(true)
     expect(completed[0]!.metadata).toEqual({ filename: 'greeting.txt', filetype: 'text/plain' })
-    expect(new TextDecoder().decode(storedFiles.get('greeting.txt')!)).toBe(payload)
+    expect(completed[0]!.storageKey).toBe(`${completed[0]!.id}/greeting.txt`)
+    expect(new TextDecoder().decode(storedFiles.get(completed[0]!.storageKey!)!)).toBe(payload)
   })
 
   test('handles expiration (410 Gone) and DELETE termination (204 -> 404)', async () => {

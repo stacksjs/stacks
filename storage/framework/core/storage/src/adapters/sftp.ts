@@ -83,6 +83,15 @@ function shellQuote(arg: string): string {
  * Built-in SSH/SFTP transport backed by system `ssh` via `Bun.spawn`.
  * Requires no third-party native addons when key-based SSH auth is configured.
  */
+const ALLOWED_STRICT_HOST_KEY_CHECKING = new Set(['yes', 'no', 'accept-new'])
+const UNSAFE_SSH_TOKEN_RE = /[\s\0\x01-\x1F\x7F]/
+
+function assertSafeSshToken(value: string, label: string): void {
+  if (!value || value.startsWith('-') || UNSAFE_SSH_TOKEN_RE.test(value)) {
+    throw new Error(`[storage/sftp] Invalid ${label}: must not be empty, start with '-', or contain whitespace/control characters`)
+  }
+}
+
 export class CliSftpTransport implements SftpClientTransport {
   private readonly host: string
   private readonly port: number
@@ -94,11 +103,19 @@ export class CliSftpTransport implements SftpClientTransport {
     if (!config.host) {
       throw new Error('[storage/sftp] host is required when no custom client transport is provided')
     }
+    assertSafeSshToken(config.host, 'host')
+    if (config.username !== undefined && config.username !== '') {
+      assertSafeSshToken(config.username, 'username')
+    }
+    const strict = config.strictHostKeyChecking ?? 'accept-new'
+    if (!ALLOWED_STRICT_HOST_KEY_CHECKING.has(strict)) {
+      throw new Error(`[storage/sftp] Invalid strictHostKeyChecking value '${strict}' (expected 'yes', 'no', or 'accept-new')`)
+    }
     this.host = config.host
     this.port = config.port ?? 22
     this.username = config.username
     this.privateKeyPath = config.privateKeyPath
-    this.strictHostKeyChecking = config.strictHostKeyChecking ?? 'accept-new'
+    this.strictHostKeyChecking = strict
   }
 
   private buildSshArgs(remoteCommand: string): string[] {
@@ -115,7 +132,7 @@ export class CliSftpTransport implements SftpClientTransport {
     if (this.privateKeyPath) {
       args.push('-i', this.privateKeyPath)
     }
-    args.push(target, remoteCommand)
+    args.push('--', target, remoteCommand)
     return args
   }
 
@@ -291,11 +308,15 @@ export class SftpStorageAdapter implements StorageAdapter {
   }
 
   private normalizeRelPath(path: string): string {
-    const normalized = posix.normalize(`/${path.replace(/\\/g, '/')}`).replace(/^\/+/, '')
-    if (normalized === '.' || normalized === '') return ''
-    if (normalized.split('/').includes('..')) {
+    if (path.includes('\0')) {
+      throw new Error('[storage/sftp] Path must not contain null bytes')
+    }
+    const slashed = path.replace(/\\/g, '/')
+    if (slashed.split('/').includes('..')) {
       throw new Error(`[storage/sftp] Invalid path traversal: ${path}`)
     }
+    const normalized = posix.normalize(`/${slashed}`).replace(/^\/+/, '')
+    if (normalized === '.' || normalized === '') return ''
     return normalized
   }
 
@@ -390,7 +411,14 @@ export class SftpStorageAdapter implements StorageAdapter {
   }
 
   async deleteDirectory(path: string): Promise<void> {
-    const remote = this.resolveRemotePath(path)
+    const rel = this.normalizeRelPath(path)
+    if (!rel) {
+      throw new Error('[storage/sftp] Refusing to delete configured storage root directory')
+    }
+    const remote = this.resolveRemotePath(rel)
+    if (remote === this.root || remote === '/') {
+      throw new Error('[storage/sftp] Refusing to delete configured storage root directory')
+    }
     const existing = await this.transport.stat(remote)
     if (!existing) return
     await this.transport.rmdir(remote, true)
