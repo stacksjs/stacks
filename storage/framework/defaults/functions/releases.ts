@@ -1,8 +1,6 @@
-import { resolveApiBaseUrl } from './api-url'
-/**
- * Releases Composable
- */
 import { ref } from '@stacksjs/stx'
+import { resolveApiBaseUrl } from './api-url'
+import { dashboardApi } from './dashboard-api'
 
 const baseUrl = resolveApiBaseUrl()
 
@@ -30,18 +28,15 @@ export function useReleases() {
     isLoading.value = true
     error.value = null
     try {
-      const response = await fetch(`${baseUrl}/releases`, {
-        headers: { 'Accept': 'application/json' },
-      })
-      if (response.ok) {
-        const data = await response.json()
-        releases.value = data.data || []
-        stats.value = data.stats || stats.value
-      }
-    } catch (e) {
-      error.value = 'Failed to load releases.'
+      const data = await dashboardApi<{ data?: Release[], releases?: Release[], stats?: ReleaseStats }>(`${baseUrl}/releases`)
+      releases.value = data?.data || data?.releases || []
+      stats.value = data?.stats || stats.value
+    }
+    catch (e) {
+      error.value = e instanceof Error ? e.message : 'Failed to load releases.'
       console.error('Failed to fetch releases:', e)
-    } finally {
+    }
+    finally {
       isLoading.value = false
     }
   }
