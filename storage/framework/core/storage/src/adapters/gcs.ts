@@ -238,7 +238,7 @@ export class GcsStorageAdapter implements StorageAdapter {
         )
       }).catch((err) => {
         // Never cache a failed import promise permanently
-        this.importedKeyPromise = undefined
+        this.importedKeyPromise = null
         throw err
       })
     }

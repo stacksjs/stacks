@@ -1855,7 +1855,7 @@ export async function attachRelationAggregates(
     return raw
   }
 
-  const processSpec = async (spec: AggregateSpec): Promise<void> => {
+  const processSpec = async (spec: RelationAggregateSpec): Promise<void> => {
     const rel = resolveOrmRelation(definition, spec.relation)
     if (!rel)
       throw new Error(`[ORM] Unknown relation '${spec.relation}' on model '${definition.name}'`)

@@ -194,7 +194,7 @@ export class S3StorageAdapter implements StorageAdapter {
         return this._client
       }).catch((err) => {
         // Never cache a failed import/init promise permanently
-        this._clientPromise = undefined
+        this._clientPromise = null
         throw err
       })
     }

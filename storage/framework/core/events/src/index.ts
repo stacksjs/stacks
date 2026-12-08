@@ -482,7 +482,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         if (key === type) continue
-        const patternHandlers = map.get(key)
+        const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type)) {
           patternBuckets.push({
@@ -553,7 +553,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         if (key === type) continue
-        const patternHandlers = map.get(key)
+        const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
@@ -611,7 +611,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         if (key === type) continue
-        const patternHandlers = map.get(key)
+        const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
@@ -656,7 +656,7 @@ export function createEmitter<Events extends EventMap>(
     if (typeof type === 'string' && patternKeys.size > 0) {
       for (const key of patternKeys) {
         if (key === type) continue
-        const patternHandlers = map.get(key)
+        const patternHandlers = map.get(key as keyof Events)
         if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type)) queue(patternHandlers as WildcardHandler<any>[], true)
       }

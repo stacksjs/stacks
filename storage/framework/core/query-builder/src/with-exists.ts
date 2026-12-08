@@ -16,6 +16,8 @@ interface ResolvedQbRelation {
   foreignKey: string
   localKey: string
   relatedKey?: string
+  relatedSoftDeletes?: boolean
+  relatedPrimaryKey?: string
   pivotTable?: string
   pivotFkParent?: string
   pivotFkRelated?: string
@@ -136,13 +138,14 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
       const relDef = findRelatedDef(modelName)
       const relatedTable = relDef?.table ?? `${toSnakeCase(modelName)}s`
       const relatedPk = relDef?.primaryKey ?? 'id'
+      const relatedSoftDeletes = Boolean(relDef?.traits?.useSoftDeletes || relDef?.traits?.softDeletable)
 
       if (type === 'belongsTo') {
         const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(modelName)}_id`
-        return { type, relatedTable, foreignKey: fk, localKey: relatedPk }
+        return { type, relatedTable, foreignKey: fk, localKey: relatedPk, relatedSoftDeletes, relatedPrimaryKey: relatedPk }
       }
       const fk = (typeof entry === 'object' && entry?.foreignKey) || `${toSnakeCase(def.name)}_id`
-      return { type, relatedTable, foreignKey: fk, localKey: pk }
+      return { type, relatedTable, foreignKey: fk, localKey: pk, relatedSoftDeletes, relatedPrimaryKey: relatedPk }
     }
     return null
   }
@@ -167,6 +170,7 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
         const relDef = findRelatedDef(modelName)
         const relatedTable = relDef?.table ?? `${toSnakeCase(modelName)}s`
         const relatedPk = relDef?.primaryKey ?? 'id'
+        const relatedSoftDeletes = Boolean(relDef?.traits?.useSoftDeletes || relDef?.traits?.softDeletable)
         const p1 = singularizeSimple(table)
         const p2 = singularizeSimple(relatedTable)
         const pivotTable = (typeof entry === 'object' && (entry?.table || entry?.pivotTable)) || [p1, p2].sort().join('_')
@@ -178,6 +182,8 @@ function resolveModelRegistryRelation(table: string, relation: string): Resolved
           foreignKey: pivotFkParent,
           localKey: pk,
           relatedKey: relatedPk,
+          relatedSoftDeletes,
+          relatedPrimaryKey: relatedPk,
           pivotTable,
           pivotFkParent,
           pivotFkRelated,
@@ -261,8 +267,7 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
   const qInnerRef = isSelfRef ? quoteSqlIdentifier(`${rel.relatedTable}_exists_sub`, dialect) : qRelTable
   const fromClause = isSelfRef ? `${qRelTable} AS ${qInnerRef}` : qRelTable
 
-  const relatedDef = rel.relatedModelName ? getModel(rel.relatedModelName) as { traits?: Record<string, unknown>, primaryKey?: string } | undefined : undefined
-  const relatedSoftDeletes = Boolean(relatedDef?.traits?.useSoftDeletes || relatedDef?.traits?.softDeletable)
+  const relatedSoftDeletes = Boolean(rel.relatedSoftDeletes)
   const qDeletedAt = quoteSqlIdentifier('deleted_at', dialect)
   const softDeleteAnd = relatedSoftDeletes ? ` AND ${qInnerRef}.${qDeletedAt} IS NULL` : ''
 
@@ -279,7 +284,7 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
     const pivotFrom = isSelfPivot ? `${qPivotTable} AS ${qPivotRef}` : qPivotTable
     const qPivotFkParent = quoteSqlIdentifier(rel.pivotFkParent, dialect)
     if (relatedSoftDeletes) {
-      const relPk = relatedDef?.primaryKey || 'id'
+      const relPk = rel.relatedPrimaryKey || rel.relatedKey || 'id'
       assertSafeIdentifier(relPk, { context: 'withExists related primaryKey' })
       const qPivotFkRelated = quoteSqlIdentifier(rel.pivotFkRelated, dialect)
       const qRelPk = quoteSqlIdentifier(relPk, dialect)

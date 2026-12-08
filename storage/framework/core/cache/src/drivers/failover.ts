@@ -41,7 +41,7 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
   // Wrap a plain CacheDriver (without EventEmitter.emit) into a CacheBackend
   const driver = input as CacheDriver
   const emitter = new EventEmitter()
-  return {
+  const backend: CacheBackend = {
     get: <T>(key: string) => driver.get<T>(key),
     mget: <T>(keys: string[]) => driver.mget<T>(keys),
     set: <T>(key: string, value: T, ttl?: number) => driver.set(key, value, ttl),
@@ -59,7 +59,6 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
     compareAndDelete: typeof (driver as unknown as { compareAndDelete?: CacheBackend['compareAndDelete'] }).compareAndDelete === 'function'
       ? (key: string, expectedOwner: string) => (driver as unknown as { compareAndDelete: NonNullable<CacheBackend['compareAndDelete']> }).compareAndDelete(key, expectedOwner)
       : undefined,
-    cacheManager: (driver as unknown as { cacheManager?: unknown }).cacheManager ?? driver,
     close: () => driver.close(),
     emit: (event: string | symbol, ...args: unknown[]) => emitter.emit(event, ...args),
     getStats: async () => {
@@ -73,6 +72,9 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
       }
     },
   }
+  return Object.assign(backend, {
+    cacheManager: (driver as unknown as { cacheManager?: unknown }).cacheManager ?? driver,
+  })
 }
 
 export class FailoverCacheStore extends EventEmitter implements CacheBackend {

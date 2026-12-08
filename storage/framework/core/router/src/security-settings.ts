@@ -192,7 +192,7 @@ export class CacheRateLimitStorage implements StorageProvider {
       if (prevWindow !== normalizedWindowMs) {
         // Persist windowMs in the shared store so reset()/getCount() on other
         // workers know which bucket to address.
-        await this.store.set(`${storageKey}:meta`, normalizedWindowMs, Math.max(ttlSeconds * 2, 3600)).catch(() => {})
+        await Promise.resolve(this.store.set(`${storageKey}:meta`, normalizedWindowMs, Math.max(ttlSeconds * 2, 3600))).catch(() => {})
       }
       const windowBucket = Math.floor(Date.now() / normalizedWindowMs)
       const bucketKey = `${storageKey}:w:${windowBucket}`
@@ -240,7 +240,7 @@ export class CacheRateLimitStorage implements StorageProvider {
     await delKey(storageKey)
     let windowMs = this.activeWindowMs.get(storageKey)
     if (windowMs === undefined) {
-      const storedWindow = await this.store.get<number | string>(`${storageKey}:meta`).catch(() => null)
+      const storedWindow = await Promise.resolve(this.store.get<number | string>(`${storageKey}:meta`)).catch(() => null)
       const parsed = Number(storedWindow)
       if (Number.isFinite(parsed) && parsed > 0)
         windowMs = parsed
@@ -258,7 +258,7 @@ export class CacheRateLimitStorage implements StorageProvider {
     const storageKey = this.fullKey(key)
     let windowMs = this.activeWindowMs.get(storageKey)
     if (typeof this.store.increment === 'function' && windowMs === undefined) {
-      const storedWindow = await this.store.get<number | string>(`${storageKey}:meta`).catch(() => null)
+      const storedWindow = await Promise.resolve(this.store.get<number | string>(`${storageKey}:meta`)).catch(() => null)
       const parsed = Number(storedWindow)
       if (Number.isFinite(parsed) && parsed > 0) {
         windowMs = parsed

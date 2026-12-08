@@ -1188,12 +1188,13 @@ export class Auth {
 
     const lastTouched = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
     const nowDate = new Date()
-    const idleTimeoutMs = typeof config.auth?.tokenIdleTimeout === 'number' && config.auth.tokenIdleTimeout > 0
-      ? config.auth.tokenIdleTimeout
+    const idleTimeoutMs = typeof config.auth?.idleTimeout === 'number' && config.auth.idleTimeout > 0
+      ? config.auth.idleTimeout
       : null
     const touchIntervalMs = idleTimeoutMs ? Math.min(60_000, Math.max(1_000, Math.floor(idleTimeoutMs / 4))) : 60_000
+    let updatedAt = accessToken.updated_at
     if (!lastTouched || (nowDate.getTime() - lastTouched.getTime()) >= touchIntervalMs) {
-      const updatedAt = formatDate(nowDate)
+      updatedAt = formatDate(nowDate)
       await db.updateTable('oauth_access_tokens')
         .set({ updated_at: updatedAt })
         .where('id', '=', accessToken.id)
@@ -1497,9 +1498,9 @@ export class Auth {
       if (!owner || owner.revoked || owner.tokenable_type !== DEFAULT_TOKENABLE_TYPE)
         return null
 
-      if (candidate.oauthClientId != null) {
+      if (candidate.clientId != null) {
         const client = await db.primary.selectFrom('oauth_clients')
-          .where('id', '=', candidate.oauthClientId)
+          .where('id', '=', candidate.clientId)
           .select(['id', 'revoked'])
           .executeTakeFirst()
         if (!client || client.revoked)

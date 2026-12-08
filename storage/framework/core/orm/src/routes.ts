@@ -58,6 +58,7 @@ interface DynamicQuery {
     (_group: (_qb: DynamicQuery) => DynamicQuery): DynamicQuery
   }
   orWhere: (_column: string, _operator: string, _value: unknown) => DynamicQuery
+  orWhereRaw?: (_sql: string, _bindings?: readonly unknown[]) => DynamicQuery
   whereIn: (_column: string, _values: readonly unknown[]) => DynamicQuery
   whereNull: (_column: string) => DynamicQuery
   whereNotNull: (_column: string) => DynamicQuery
