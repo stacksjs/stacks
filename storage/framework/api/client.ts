@@ -1782,6 +1782,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * PATCH /api/dashboard/commerce/gift-cards/{id}/balance
+   */
+  patchDashboardCommerceGiftCardsIdBalance(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/api/dashboard/commerce/gift-cards/{id}/balance", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/commerce/license-key-options
    */
   getDashboardCommerceLicenseKeyOptions(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
