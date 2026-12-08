@@ -5,7 +5,7 @@ import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/
 export const dashboardLinkAvailable = dashboardPageVisibility()
 </script>
 <script client>
-import { openGlobalSearch } from '../../functions/search'
+import { openGlobalSearch } from '../../functions/dashboard/global-search'
 </script>
 
 <template>

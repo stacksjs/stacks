@@ -254,7 +254,7 @@ onMount(() => {
 
   <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <Table
-      :if="!loadError() || pages().length > 0"
+      :if="!loadError() || records().length > 0"
       :columns="COLUMNS"
       :data="visiblePages()"
       :loading="loading()"

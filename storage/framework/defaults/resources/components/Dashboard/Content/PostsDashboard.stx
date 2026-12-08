@@ -363,7 +363,7 @@ onMount(() => { void loadPosts() })
 
   <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <Table
-      :if="!loadError() || posts().length > 0"
+      :if="!loadError() || records().length > 0"
       :columns="COLUMNS"
       :data="visiblePosts()"
       :loading="loading()"
