@@ -859,6 +859,7 @@ onMount(() => {
 onDestroy(() => {
   sidebarOrder.destroy()
   removeSettingsCommand?.()
+  removeSettingsCommand = undefined
   removeCraftSidebarSelection()
 })
 </script>

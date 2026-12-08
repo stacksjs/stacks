@@ -48,17 +48,6 @@ export async function addProject(path: string): Promise<SwitcherProject> {
 }
 
 /**
- * Tell the server this page is still open. A dashboard started in the
- * background stops itself when nothing has asked it for anything in a while,
- * and a page that is only being read asks for nothing.
- */
-function reportAlive(): void {
-  if (typeof document !== 'undefined' && document.hidden)
-    return
-  void fetch('/__buddy/alive', { credentials: 'same-origin' }).catch(() => {})
-}
-
-/**
  * Go to another project's dashboard. Its home page, not the page the user is
  * on: a record, a setting or a whole section here may not exist there.
  */
@@ -69,23 +58,70 @@ export function goToProject(url: string): void {
   window.location.assign(parsed.href)
 }
 
+export interface KeepAliveOptions {
+  /** Called once the server fails consecutive health pings. */
+  onOffline?: (consecutiveFailures: number) => void
+  /** Called when a ping succeeds after being offline. */
+  onOnline?: () => void
+  /** Consecutive failed pings before reporting offline (defaults to 2). */
+  failureThreshold?: number
+}
+
 /**
  * Report in every `everyMs` until the returned function is called. A no-op
  * when the server does not ask for it.
  */
-export function keepAlive(everyMs: number | null): () => void {
+export function keepAlive(everyMs: number | null, options: KeepAliveOptions = {}): () => void {
   if (!everyMs || everyMs <= 0)
     return () => {}
 
-  const timer = setInterval(reportAlive, everyMs)
+  const threshold = Math.max(1, options.failureThreshold ?? 2)
+  let consecutiveFailures = 0
+  let offline = false
+  let stopped = false
+
+  const ping = (): void => {
+    if (stopped || (typeof document !== 'undefined' && document.hidden))
+      return
+    void fetch('/__buddy/alive', { credentials: 'same-origin' })
+      .then((res) => {
+        if (stopped)
+          return
+        if (res.ok) {
+          const wasOffline = offline
+          consecutiveFailures = 0
+          offline = false
+          if (wasOffline)
+            options.onOnline?.()
+          return
+        }
+        consecutiveFailures++
+        if (consecutiveFailures >= threshold) {
+          offline = true
+          options.onOffline?.(consecutiveFailures)
+        }
+      })
+      .catch(() => {
+        if (stopped)
+          return
+        consecutiveFailures++
+        if (consecutiveFailures >= threshold) {
+          offline = true
+          options.onOffline?.(consecutiveFailures)
+        }
+      })
+  }
+
+  const timer = setInterval(ping, everyMs)
   const onVisibilityChange = () => {
     if (typeof document !== 'undefined' && !document.hidden)
-      reportAlive()
+      ping()
   }
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function')
     document.addEventListener('visibilitychange', onVisibilityChange)
 
   return () => {
+    stopped = true
     clearInterval(timer)
     if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function')
       document.removeEventListener('visibilitychange', onVisibilityChange)

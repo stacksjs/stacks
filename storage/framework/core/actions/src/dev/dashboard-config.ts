@@ -362,14 +362,17 @@ const MAX_CONFIG_SOURCE_BYTES = 256 * 1024
 const MAX_CONFIG_UPDATES = 200
 const dnsSettingsCache = new Map<string, Awaited<ReturnType<typeof loadDnsSettings>>>()
 
-async function loadDnsSettings(path: string, version: string, cloudPath: string, cloudVersion: string) {
+async function loadDnsSettings(path: string, _version: string, cloudPath: string, cloudVersion: string) {
+  const { createRequire } = await import('node:module')
+  const requireFrom = createRequire(import.meta.url)
+  const loadFresh = (filePath: string): any => {
+    const resolved = requireFrom.resolve(filePath)
+    delete requireFrom.cache[resolved]
+    return requireFrom(resolved)
+  }
   const { dashboardDnsConfiguration } = await import('./dashboard-dns-records')
-  // Bun preserves a cache key's query on an absolute import path. A file URL
-  // is canonicalized and would keep serving the pre-save module.
-  const module = await import(`${path}?revision=${version}`)
-  const cloud = cloudVersion
-    ? await import(`${cloudPath}?revision=${cloudVersion}`)
-    : {}
+  const module = loadFresh(path)
+  const cloud = cloudVersion ? loadFresh(cloudPath) : {}
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
   return dashboardDnsConfiguration((module.default ?? module.dns ?? {}) as DnsConfig, cloud.tsCloud ?? cloud.default?.tsCloud ?? cloud.default ?? {}, config.app.url)

@@ -124,7 +124,12 @@ export function useCraft() {
  * bootstraps dispatch through `_sidebarSelectHandler`; keeping that protocol
  * inside this composable prevents STX templates from reaching into globals.
  */
-const boundCraftSidebarBridges = new WeakMap<object, (event: CraftSidebarSelectEvent) => void>()
+interface CraftSidebarBridgeEntry {
+  activeHandler: ((event: CraftSidebarSelectEvent) => void) | null
+  unsubscribe?: () => void
+}
+
+const boundCraftSidebarBridges = new WeakMap<object, CraftSidebarBridgeEntry>()
 
 export function useCraftSidebarSelection(
   handler: (event: CraftSidebarSelectEvent) => void,
@@ -134,15 +139,30 @@ export function useCraftSidebarSelection(
 
   if (craft.sidebar?.onSelect) {
     const sidebarObj = craft.sidebar as object
-    if (boundCraftSidebarBridges.get(sidebarObj) === handler)
-      return () => {}
-    const unsubscribe = craft.sidebar.onSelect(handler)
-    if (typeof unsubscribe === 'function')
-      return unsubscribe
-    boundCraftSidebarBridges.set(sidebarObj, handler)
+    let entry = boundCraftSidebarBridges.get(sidebarObj)
+    if (!entry) {
+      entry = { activeHandler: handler }
+      const dispatcher = (event: CraftSidebarSelectEvent) => {
+        entry?.activeHandler?.(event)
+      }
+      const unsubscribe = craft.sidebar.onSelect(dispatcher)
+      if (typeof unsubscribe === 'function')
+        entry.unsubscribe = unsubscribe
+      boundCraftSidebarBridges.set(sidebarObj, entry)
+    }
+    else {
+      entry.activeHandler = handler
+    }
+
     return () => {
-      if (boundCraftSidebarBridges.get(sidebarObj) === handler)
+      const current = boundCraftSidebarBridges.get(sidebarObj)
+      if (!current || current.activeHandler !== handler)
+        return
+      current.activeHandler = null
+      if (current.unsubscribe) {
+        current.unsubscribe()
         boundCraftSidebarBridges.delete(sidebarObj)
+      }
     }
   }
 

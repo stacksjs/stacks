@@ -4,7 +4,37 @@ import { nativeWindow } from '@stacksjs/desktop/browser'
 
 const windowName = 'stacks-dashboard-settings'
 const paneChannel = 'stacks.dashboard.settings-pane'
+const pendingPaneTtlMs = 15_000
 let browserWindow: Window | null = null
+let pendingPaneRequest: { href: string, at: number } | null = null
+let handshakeChannel: BroadcastChannel | null = null
+let handshakeTimer: ReturnType<typeof setTimeout> | null = null
+
+function postSettingsPane(relativeHref: string): void {
+  if (typeof BroadcastChannel === 'undefined')
+    return
+  pendingPaneRequest = { href: relativeHref, at: Date.now() }
+  if (!handshakeChannel) {
+    handshakeChannel = new BroadcastChannel(paneChannel)
+    handshakeChannel.onmessage = ({ data }) => {
+      if (data && typeof data === 'object' && (data as { type?: string }).type === 'ready' && pendingPaneRequest) {
+        if (Date.now() - pendingPaneRequest.at <= pendingPaneTtlMs) {
+          handshakeChannel?.postMessage({ type: 'navigate', href: pendingPaneRequest.href })
+        }
+        pendingPaneRequest = null
+      }
+    }
+  }
+  handshakeChannel.postMessage({ type: 'navigate', href: relativeHref })
+  if (handshakeTimer)
+    clearTimeout(handshakeTimer)
+  handshakeTimer = setTimeout(() => {
+    pendingPaneRequest = null
+    handshakeChannel?.close()
+    handshakeChannel = null
+    handshakeTimer = null
+  }, pendingPaneTtlMs)
+}
 
 export function isDashboardSettingsPath(path: string): boolean {
   const normalized = path.replace(/\/+$/, '')
@@ -42,13 +72,9 @@ export function openDashboardSettings(href = '/settings'): boolean {
       persistentStorage: true,
     }).then(() => {
       // Craft focuses an existing named window and leaves its webview in place.
-      // Always post the requested settings URL so returning to `/settings` also
-      // switches away from a previously viewed sub-pane.
-      if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel(paneChannel)
-        channel.postMessage(url.pathname + url.search + url.hash)
-        channel.close()
-      }
+      // Post the requested settings URL and keep a short handshake window so a
+      // newly booting settings webview receives the pane once its listener mounts.
+      postSettingsPane(url.pathname + url.search + url.hash)
     }).catch(() => {
       location.assign(url.href)
     })
@@ -62,12 +88,24 @@ export function openDashboardSettings(href = '/settings'): boolean {
   }
   else {
     // An authentication redirect can temporarily take the popup off-origin.
-    // Its URL is writeable even when its current value cannot be read.
-    let current: string | undefined
-    try { current = browserWindow.location.href }
+    // When it is already on a same-origin settings page, navigate via BroadcastChannel
+    // to preserve SPA state instead of forcing a full document reload.
+    let currentUrl: URL | null = null
+    try { currentUrl = new URL(browserWindow.location.href) }
     catch {}
-    if (current !== url.href)
+    const relativeHref = url.pathname + url.search + url.hash
+    if (
+      currentUrl
+      && currentUrl.origin === location.origin
+      && isDashboardSettingsPath(currentUrl.pathname)
+      && typeof BroadcastChannel !== 'undefined'
+    ) {
+      if (currentUrl.href !== url.href)
+        postSettingsPane(relativeHref)
+    }
+    else if (currentUrl?.href !== url.href) {
       browserWindow.location.href = url.href
+    }
   }
   browserWindow.focus()
   return true
@@ -86,16 +124,33 @@ export function handleDashboardSettingsClick(event: MouseEvent): void {
 }
 
 export function listenForSettingsPane(navigate: (href: string) => void): () => void {
-  if (typeof BroadcastChannel === 'undefined' || !nativeWindow.available)
+  if (typeof BroadcastChannel === 'undefined')
     return () => {}
   const channel = new BroadcastChannel(paneChannel)
   channel.onmessage = ({ data }) => {
-    if (typeof data !== 'string' || !data.startsWith('/') || data.startsWith('//'))
+    const rawHref = typeof data === 'string'
+      ? data
+      : (data && typeof data === 'object' && (data as { type?: string, href?: unknown }).type === 'navigate' && typeof (data as { href?: unknown }).href === 'string')
+          ? (data as { href: string }).href
+          : ''
+    if (!rawHref || !rawHref.startsWith('/') || rawHref.startsWith('//'))
       return
-    const url = new URL(data, location.href)
+    let url: URL
+    try {
+      url = new URL(rawHref, location.href)
+    }
+    catch {
+      return
+    }
     if (url.origin === location.origin && isDashboardSettingsPath(url.pathname) && url.href !== location.href)
       navigate(url.pathname + url.search + url.hash)
   }
+  // Announce readiness so an opener that spawned this settings window can replay
+  // any pane update sent before this listener mounted.
+  try {
+    channel.postMessage({ type: 'ready' })
+  }
+  catch {}
   return () => channel.close()
 }
 
@@ -116,7 +171,17 @@ export function setSettingsWindowAppearance(mode: 'system' | 'light' | 'dark'): 
   void nativeWindow.setAppearance(mode)
 }
 
-export function returnToDashboard(event: MouseEvent): void {
+export function returnToDashboard(event: MouseEvent, canLeave?: () => boolean): void {
+  if (canLeave && !canLeave()) {
+    // WKWebView / window.close() can bypass beforeunload; confirm explicitly.
+    const confirmed = typeof window.confirm === 'function'
+      ? window.confirm('You have unsaved changes. Leave settings without saving?')
+      : false
+    if (!confirmed) {
+      event.preventDefault()
+      return
+    }
+  }
   if (window.opener && !window.opener.closed) {
     event.preventDefault()
     window.opener.focus()

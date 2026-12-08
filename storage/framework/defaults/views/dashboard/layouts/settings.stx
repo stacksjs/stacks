@@ -183,7 +183,7 @@ onDestroy(() => stopListening?.())
   <aside class="dashboard-settings-sidebar">
     <div class="dashboard-settings-sidebar-chrome">
       <SidebarHeader windowControls="native" />
-      <a href="/" class="dashboard-settings-back" @click="returnToDashboard($event)">
+      <a href="/" class="dashboard-settings-back" @click="returnToDashboard($event, () => !hasUnsavedProjectConfig())">
         <span class="i-f7-chevron-left" aria-hidden="true"></span>
         Dashboard
       </a>

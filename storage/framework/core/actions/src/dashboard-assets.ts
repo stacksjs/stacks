@@ -19,6 +19,10 @@ function makeAsset(body: string): CachedAsset {
   return { body, etag: `"${hash}"` }
 }
 
+function normalizeEtag(tag: string): string {
+  return tag.trim().replace(/^W\//i, '')
+}
+
 function assetResponse(request: Request, asset: CachedAsset, contentType: string): Response {
   const ifNoneMatch = request.headers.get('if-none-match')
   const headers = {
@@ -26,7 +30,8 @@ function assetResponse(request: Request, asset: CachedAsset, contentType: string
     'cache-control': 'no-cache',
     'etag': asset.etag,
   }
-  if (ifNoneMatch && ifNoneMatch.split(',').some(tag => tag.trim() === asset.etag || tag.trim() === '*'))
+  const target = normalizeEtag(asset.etag)
+  if (ifNoneMatch && ifNoneMatch.split(',').some(tag => normalizeEtag(tag) === target || tag.trim() === '*'))
     return new Response(null, { status: 304, headers })
   return new Response(asset.body, { headers })
 }
@@ -39,8 +44,10 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
   let themeCssKey = ''
   let themeCssLastChecked = 0
   let iconCss: Promise<CachedAsset> | undefined
+  let iconCssInFlight: Promise<CachedAsset> | undefined
   let iconDirty = false
-  let iconWatchersInstalled = false
+  const watchedIconDirs = new Map<string, FSWatcher>()
+  let iconExitHookInstalled = false
   let iconLastChecked = 0
   let charts: Promise<CachedAsset> | undefined
   let analyticsFlow: Promise<CachedAsset> | undefined
@@ -64,13 +71,10 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
   ])]
 
   function ensureIconWatchers(): boolean {
-    if (iconWatchersInstalled)
-      return true
     if (!isDev)
       return false
-    let watched = 0
     for (const dir of iconDirs) {
-      if (!existsSync(dir))
+      if (watchedIconDirs.has(dir) || !existsSync(dir))
         continue
       try {
         const watcher: FSWatcher = watch(dir, { recursive: true }, (_event, filename) => {
@@ -79,14 +83,26 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
         })
         watcher.on('error', () => {
           iconDirty = true
+          try { watcher.close() }
+          catch {}
+          watchedIconDirs.delete(dir)
         })
         watcher.unref?.()
-        watched++
+        watchedIconDirs.set(dir, watcher)
       }
       catch { /* best-effort watcher */ }
     }
-    iconWatchersInstalled = watched > 0
-    return iconWatchersInstalled
+    if (!iconExitHookInstalled && watchedIconDirs.size > 0) {
+      iconExitHookInstalled = true
+      process.once('exit', () => {
+        for (const watcher of watchedIconDirs.values()) {
+          try { watcher.close() }
+          catch {}
+        }
+        watchedIconDirs.clear()
+      })
+    }
+    return watchedIconDirs.size === iconDirs.filter(dir => existsSync(dir)).length && watchedIconDirs.size > 0
   }
 
   function bootstrapMtime(): number {
@@ -205,13 +221,22 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
       }
     },
     '/__deps/dashboard-icons.css': async (request) => {
-      if (isDev && iconCss) {
-        if (iconDirty || (!iconWatchersInstalled && Date.now() - iconLastChecked > 15_000)) {
+      if (isDev && iconCss && !iconCssInFlight) {
+        const allWatched = ensureIconWatchers()
+        if (iconDirty || (!allWatched && Date.now() - iconLastChecked > 15_000)) {
           iconDirty = false
-          iconCss = buildIconCss()
+          iconCssInFlight = buildIconCss().finally(() => {
+            iconCssInFlight = undefined
+          })
+          iconCss = iconCssInFlight
         }
       }
-      iconCss ??= buildIconCss()
+      if (!iconCss) {
+        iconCssInFlight ??= buildIconCss().finally(() => {
+          iconCssInFlight = undefined
+        })
+        iconCss = iconCssInFlight
+      }
       try {
         return assetResponse(request, await iconCss, 'text/css; charset=utf-8')
       }

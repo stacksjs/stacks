@@ -35,6 +35,7 @@ export function frontendHmrResponse(request: Request, response: Response, worker
   const id = `stacks-worker:${worker}`
   const previous = request.headers.get('last-event-id')
   const handoff = previous?.startsWith('stacks-worker:') && previous !== id
+  const MAX_PENDING_BYTES = 1_048_576
   let pending = ''
   let opening = true
   const decoded = response.body.pipeThrough(new TextDecoderStream())
@@ -46,13 +47,18 @@ export function frontendHmrResponse(request: Request, response: Response, worker
     },
     transform(chunk, controller) {
       pending += chunk
-      let boundary: number
-      while ((boundary = pending.indexOf('\n\n')) !== -1) {
-        const event = refreshEvent(pending.slice(0, boundary), opening && Boolean(handoff))
+      if (pending.length > MAX_PENDING_BYTES) {
+        pending = pending.slice(-MAX_PENDING_BYTES)
+      }
+      let match: RegExpExecArray | null
+      while ((match = /\r?\n\r?\n/.exec(pending)) !== null) {
+        const boundary = match.index
+        const sepLen = match[0].length
+        const event = refreshEvent(pending.slice(0, boundary).replace(/\r\n/g, '\n'), opening && Boolean(handoff))
         // Set the ID on the opening event only. Later STX events retain it.
         controller.enqueue((opening ? `retry: 250\nid: ${id}\n` : '') + event + '\n\n')
         opening = false
-        pending = pending.slice(boundary + 2)
+        pending = pending.slice(boundary + sepLen)
       }
     },
     flush(controller) {

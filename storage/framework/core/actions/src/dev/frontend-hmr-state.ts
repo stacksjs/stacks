@@ -83,12 +83,15 @@ function installPageStateRetention(): void {
       const selected = new Set<string>(JSON.parse(value))
       for (const option of element.options)
         option.selected = selected.has(option.value)
+      element.dispatchEvent(new Event('change', { bubbles: true }))
     }
     else if (element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')) {
       element.checked = value === 'true'
+      element.dispatchEvent(new Event('change', { bubbles: true }))
     }
     else {
       element.value = value
+      element.dispatchEvent(new Event('input', { bubbles: true }))
     }
   }
 
@@ -113,8 +116,9 @@ function installPageStateRetention(): void {
       return { target, scope, current }
     })
     const fields = Array.from(root.querySelectorAll<Control>(controls), field => ({ target: locate(field, root), field }))
-    const scrolling = [root, ...root.querySelectorAll<HTMLElement>('*')]
-      .filter(element => element.scrollLeft || element.scrollTop)
+    const scrollCandidates = [root, ...root.querySelectorAll<HTMLElement>('[data-stx-scroll], main, aside, [class*="overflow-"]')]
+    const scrolling = scrollCandidates
+      .filter((element, index, all) => all.indexOf(element) === index && (element.scrollLeft || element.scrollTop))
       .map(element => ({ target: locate(element, root), left: element.scrollLeft, top: element.scrollTop }))
     const viewport = { left: window.scrollX, top: window.scrollY }
     const active = document.activeElement
@@ -163,7 +167,16 @@ function installPageStateRetention(): void {
 
   window.addEventListener('stx:before-navigate', (event) => {
     const url = (event as CustomEvent<{ url: string }>).detail?.url
-    restore = url && new URL(url, location.href).href === location.href ? snapshot(page()) : undefined
+    let samePage = false
+    if (url) {
+      try {
+        samePage = new URL(url, location.href).href === location.href
+      }
+      catch {
+        samePage = false
+      }
+    }
+    restore = samePage ? snapshot(page()) : undefined
   })
   window.addEventListener('stx:load', () => queueMicrotask(() => {
     const pending = restore
@@ -177,14 +190,18 @@ function installPageStateRetention(): void {
   document.addEventListener('DOMContentLoaded', () => queueMicrotask(() => remember(page())), { once: true })
 }
 
-const stateScript = '<script data-stacks-dev-page-state>(' + installPageStateRetention.toString() + ')()</script>'
+const stateScriptBody = '(' + installPageStateRetention.toString() + ')()'
 
 export function retainFrontendPageState(response: Response): Response | undefined {
   if (!response.body || response.headers.has('content-encoding') || response.headers.get('x-stx-fragment') === 'true'
     || !response.headers.get('content-type')?.startsWith('text/html'))
     return
   const rewritten = new HTMLRewriter().on('script[data-stx-hmr]', {
-    element(script) { script.before(stateScript, { html: true }) },
+    element(script) {
+      const nonce = script.getAttribute('nonce')
+      const nonceAttr = nonce && /^[A-Za-z0-9+/=_-]+$/.test(nonce) ? ` nonce="${nonce}"` : ''
+      script.before(`<script data-stacks-dev-page-state${nonceAttr}>${stateScriptBody}</script>`, { html: true })
+    },
   }).transform(response)
   rewritten.headers.delete('content-length')
   return rewritten

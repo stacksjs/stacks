@@ -1,5 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+import { existsSync } from 'node:fs'
 
 export interface DashboardDataRowToggles {
   dashboard: boolean
@@ -218,12 +217,15 @@ export async function loadDashboardConfig(configPath: string, isFeatureEnabled?:
     return { toggles: defaultDashboardToggles(isFeatureEnabled), nav: [] }
 
   try {
-    const moduleUrl = pathToFileURL(configPath)
-    moduleUrl.searchParams.set('dashboard-config-mtime', String(statSync(configPath).mtimeMs))
-    const configModule = await import(moduleUrl.href) as { default?: unknown }
+    const { createRequire } = await import('node:module')
+    const requireFrom = createRequire(import.meta.url)
+    const resolved = requireFrom.resolve(configPath)
+    delete requireFrom.cache[resolved]
+    const loaded = requireFrom(resolved) as { default?: unknown }
+    const configValue = loaded?.default ?? loaded
     return {
-      toggles: resolveDashboardToggles(configModule.default, isFeatureEnabled),
-      nav: resolveDashboardNav(configModule.default),
+      toggles: resolveDashboardToggles(configValue, isFeatureEnabled),
+      nav: resolveDashboardNav(configValue),
     }
   }
   catch (error) {

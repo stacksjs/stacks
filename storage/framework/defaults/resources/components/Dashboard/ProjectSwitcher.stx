@@ -48,13 +48,18 @@ const activeOptionId = derived<string | null>(() => {
 })
 
 let loadSeq = 0
+let loadController: AbortController | null = null
+let openingResetTimer: ReturnType<typeof setTimeout> | null = null
 let destroyed = false
 
 async function load(): Promise<void> {
+  loadController?.abort()
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  loadController = controller
   const req = ++loadSeq
   isLoading.set(true)
   try {
-    const listing = await fetchProjects()
+    const listing = await fetchProjects(controller?.signal)
     if (destroyed || req !== loadSeq)
       return
     projects.set(listing.projects)
@@ -62,7 +67,7 @@ async function load(): Promise<void> {
     stopKeepAlive = keepAlive(listing.keepAliveMs)
   }
   catch (reason) {
-    if (destroyed || req !== loadSeq)
+    if (destroyed || req !== loadSeq || (reason instanceof Error && reason.name === 'AbortError'))
       return
     error.set(reason instanceof Error ? reason.message : 'The project list could not be loaded.')
   }
@@ -119,11 +124,15 @@ async function choose(project: SwitcherProject): Promise<void> {
     if (destroyed)
       return
     goToProject(targetUrl)
-    // Reset if navigation is cancelled (e.g. via beforeunload) so the switcher never wedges.
-    setTimeout(() => {
+    // Reset if navigation is cancelled (e.g. via beforeunload) so the switcher never wedges,
+    // while giving slow cold-start navigations enough room before re-enabling clicks.
+    if (openingResetTimer)
+      clearTimeout(openingResetTimer)
+    openingResetTimer = setTimeout(() => {
+      openingResetTimer = null
       if (!destroyed && opening() === project.id)
         opening.set('')
-    }, 4_000)
+    }, 15_000)
   }
   catch (reason) {
     if (!destroyed) {
@@ -155,18 +164,24 @@ async function submitAdd(): Promise<void> {
   error.set('')
   try {
     const added = await addProject(path)
+    if (destroyed)
+      return
     isAdding.set(false)
     query.set('')
     await load()
+    if (destroyed)
+      return
     const index = visibleProjects().findIndex(project => project.id === added.id)
     selectedIndex.set(index === -1 ? 0 : index)
     void nextTick(() => searchInput.current?.focus())
   }
   catch (reason) {
-    error.set(reason instanceof Error ? reason.message : 'That project could not be added.')
+    if (!destroyed)
+      error.set(reason instanceof Error ? reason.message : 'That project could not be added.')
   }
   finally {
-    isSaving.set(false)
+    if (!destroyed)
+      isSaving.set(false)
   }
 }
 
@@ -203,6 +218,7 @@ function handleAddKeydown(event: KeyboardEvent): void {
     event.preventDefault()
     event.stopPropagation()
     isAdding.set(false)
+    error.set('')
     void nextTick(() => searchInput.current?.focus())
   }
 }
@@ -220,6 +236,10 @@ function rowClass(project: SwitcherProject, index: number): string {
 }
 
 useClickOutside(root, close)
+useEventListener('pageshow', () => {
+  if (opening())
+    opening.set('')
+})
 
 onMount(() => {
   // Learns whether the server wants to hear from this page, and has the list
@@ -230,6 +250,12 @@ onMount(() => {
 onDestroy(() => {
   destroyed = true
   loadSeq++
+  loadController?.abort()
+  loadController = null
+  if (openingResetTimer) {
+    clearTimeout(openingResetTimer)
+    openingResetTimer = null
+  }
   stopKeepAlive()
 })
 </script>

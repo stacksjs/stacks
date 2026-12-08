@@ -126,6 +126,27 @@ const MODEL_PATHS: Record<string, [string, string]> = {
 const modelCache = new Map<string, any>()
 let discoveredModelPathsPromise: Promise<Map<string, string[]>> | null = null
 
+export function clearDashboardModelCache(): void {
+  modelCache.clear()
+  discoveredModelPathsPromise = null
+}
+
+/** Bounded recent rows helper so analytics helpers never scan entire tables into memory. */
+export async function recentRows<T = any>(Model: any, limit = 10_000): Promise<T[]> {
+  if (!Model)
+    return []
+  if (typeof Model.orderByDesc === 'function') {
+    const rows = await Model.orderByDesc('id').limit(limit).get()
+    return Array.isArray(rows) ? rows : []
+  }
+  if (typeof Model.limit === 'function') {
+    const rows = await Model.limit(limit).get()
+    return Array.isArray(rows) ? rows : []
+  }
+  const rows = typeof Model.all === 'function' ? await Model.all() : []
+  return Array.isArray(rows) ? rows.slice(0, limit) : []
+}
+
 /**
  * Index every model file once so newly-added framework models and nested
  * user models do not also need a hand-maintained entry in MODEL_PATHS.

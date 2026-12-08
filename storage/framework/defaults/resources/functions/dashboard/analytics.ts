@@ -7,7 +7,7 @@
  * so pages can distinguish a real empty dataset from unavailable data.
  */
 
-import { allRows, countBy, groupByDay, loadModel, safeGet, sumByDay, topN } from './data'
+import { allRows, countBy, groupByDay, loadModel, recentRows, safeGet, sumByDay, topN } from './data'
 
 export interface WebMetrics {
   totalRequests: number
@@ -24,7 +24,7 @@ export interface WebMetrics {
  */
 export async function getWebMetrics(days = 30): Promise<WebMetrics> {
   const Request = await loadModel('Request')
-  const rows = await allRows(Request)
+  const rows = await recentRows(Request, 10_000)
   const ips = new Set<string>()
   let totalDuration = 0
   let durationSamples = 0
@@ -52,14 +52,14 @@ export async function getWebMetrics(days = 30): Promise<WebMetrics> {
 /** Top referrer hosts. */
 export async function getTopReferrers(n = 10): Promise<Array<{ value: string, count: number }>> {
   const Request = await loadModel('Request')
-  const rows = await allRows(Request)
+  const rows = await recentRows(Request, 10_000)
   return topN(rows, 'referrer', n)
 }
 
 /** Visitor breakdown by user-agent family (best-effort). */
 export async function getBrowserBreakdown(): Promise<Array<{ value: string, count: number }>> {
   const Request = await loadModel('Request')
-  const rows = await allRows(Request)
+  const rows = await recentRows(Request, 10_000)
   const counts: Record<string, number> = {}
   for (const r of rows) {
     const ua = String(safeGet(r, 'user_agent', '') || safeGet(r, 'browser', ''))
@@ -74,7 +74,7 @@ export async function getBrowserBreakdown(): Promise<Array<{ value: string, coun
 /** Visitor breakdown by device type (mobile/tablet/desktop). */
 export async function getDeviceBreakdown(): Promise<Array<{ value: string, count: number }>> {
   const Request = await loadModel('Request')
-  const rows = await allRows(Request)
+  const rows = await recentRows(Request, 10_000)
   const counts: Record<string, number> = { desktop: 0, mobile: 0, tablet: 0, other: 0 }
   for (const r of rows) {
     const ua = String(safeGet(r, 'user_agent', '') || safeGet(r, 'device', '')).toLowerCase()
@@ -92,14 +92,14 @@ export async function getDeviceBreakdown(): Promise<Array<{ value: string, count
 /** Visitor breakdown by country, using an explicit `country` column. */
 export async function getCountryBreakdown(n = 10): Promise<Array<{ value: string, count: number }>> {
   const Request = await loadModel('Request')
-  const rows = await allRows(Request)
+  const rows = await recentRows(Request, 10_000)
   return topN(rows, 'country', n)
 }
 
 /** Top page paths by request count. */
 export async function getTopPages(n = 10): Promise<Array<{ value: string, count: number }>> {
   const Request = await loadModel('Request')
-  const rows = await allRows(Request)
+  const rows = await recentRows(Request, 10_000)
   return topN(rows, 'path', n)
 }
 
