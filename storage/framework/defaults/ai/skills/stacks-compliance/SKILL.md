@@ -13,6 +13,10 @@ this app?" from the app's own settings. Source:
 `storage/framework/core/compliance/src/`. The work is tracked in
 stacksjs/stacks#3595; each slice adds its check here.
 
+The support is general. Name no audit firm and no compliance platform in
+code, config, docs or a skill, and build no integration with one unless the
+user asks: say "an auditor" or "a compliance platform".
+
 ## Running the check
 
 ```bash
@@ -40,7 +44,7 @@ buddy compliance:evidence --url https://app.example.com --out evidence-2030-q1
 NODE_ENV=production buddy compliance:evidence --json
 ```
 
-It writes the uploads a compliance platform keeps manual, one JSON file per
+It writes the evidence an audit asks for that no cloud API shows, one JSON file per
 `EVIDENCE_ITEMS` entry (`src/evidence.ts`) plus a README: `compliance-check`,
 `authentication`, `transport`, `access-review`, `backups`, `audit-log`,
 `retention`. Each file is `{ evidence: { id, title, supports, collectedAt,
@@ -95,7 +99,7 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `security-headers` | COOP and Permissions-Policy not turned off; CSP state | CC6.6 | 164.312(c)(1) |
 | `hsts` | resolved HSTS header; `hsts: false` vs a local `APP_URL` | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
 | `database-tls` | default connection: sqlite, same host, `DB_SSL`, URL scheme | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
-| `idle-timeout` | `auth.idleTimeout` | CC6.1 | 164.312(a)(2)(iii) |
+| `idle-timeout` | `auth.idleTimeout`: set, and at most 60 minutes for SOC 2 or 30 for HIPAA (`MAX_IDLE_TIMEOUT_MS`) | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | always `manual` until `auth.mfa.required` exists (#3601) | CC6.1 | 164.312(d) |
 | `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
@@ -132,20 +136,43 @@ the GDPR retention plan (`gdprRetentionDefaults()` in `@stacksjs/orm`).
 3. Pin the rule in `core/compliance/tests/checks.test.ts` (the id list there
    is deliberate), and add the gathering to
    `core/buddy/tests/compliance-check.test.ts` if it reads something new.
-4. Add its row to `docs/guide/buddy/compliance.md` and the table above.
+4. Add its row to `docs/guide/buddy/compliance.md` and the table above, and
+   name the check in the control's row in `docs/compliance/controls.md`.
 
 A setting a profile changes goes through `complianceDefault()` from
 `@stacksjs/config`; see `stacks-config`.
+
+## The docs
+
+Read the page before answering a question it covers, and keep it true when
+the behaviour changes.
+
+| Page | Covers |
+| --- | --- |
+| `docs/compliance/soc2.md` | What a SOC 2 audit asks, each criterion a Stacks app answers, what stays with the organization, and the open gaps |
+| `docs/compliance/hipaa.md` | The Security Rule section by section, required against addressable, the AWS Business Associate Addendum (accepted in AWS Artifact), HIPAA-eligible services, where PHI can leak |
+| `docs/compliance/controls.md` | The control matrix: control, criteria, feature, setting, evidence. A new control gets a row |
+| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's seven settings, the evidence bundle, the access review |
+| `docs/compliance/audit-logging.md`, `backups.md`, `infrastructure.md`, `secure-development.md` | The hash-chained audit tables and `buddy audit-log:*`, encrypted dumps with the offsite copy and restore test, what is set in the AWS account (see `stacks-cloud`), CI checks and GitHub settings |
+| `docs/security.md`, `docs/security/*.md` | Authentication, authorization and encryption as an operator reads them (see `stacks-auth`, `stacks-security`) |
+
+Criteria numbers follow the 2017 Trust Services Criteria with the 2022 points
+of focus, and HIPAA sections follow 45 CFR Part 164 as in force. Check a
+section against the regulation text before citing one that is not already in
+`checks.ts` or these pages.
 
 ## Limits
 
 The command reads the app. It cannot see the AWS account, GitHub settings,
 policies, training, vendor agreements or the risk analysis. Say so rather than
-implying a passing report means an app is compliant. `docs/compliance/`
-covers the profile, evidence bundles, access reviews, audit logging (the hash-chained audit
-tables and `buddy audit-log:*`), backups (encrypted dumps, the offsite copy,
-the restore test and its receipts), the secure development settings, and
-what is set in the AWS account (`infrastructure.md`; see `stacks-cloud`).
+implying a passing report means an app is compliant: no software is SOC 2
+certified or HIPAA certified, and the reports are about the organization.
+
+A profile sets seven things only: three retentions and four backup switches.
+It does not set an idle timeout, require a second factor or switch on TLS to
+the database, and no built-in model turns on `useAudit`, so a new app fails
+`idle-timeout` and `audit-trail` until someone sets them.
+
 `buddy deploy` sets IMDSv2, buckets that refuse plain HTTP and roles scoped
 to the app's own resources. `buddy cloud:harden` sets the account's IAM
 password policy and an alarm on use of the root user, once for each account,
