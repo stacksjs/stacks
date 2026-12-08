@@ -144,4 +144,8 @@ policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant. `docs/compliance/`
 covers the profile, evidence bundles, access reviews, audit logging (the hash-chained audit
 tables and `buddy audit-log:*`), backups (encrypted dumps, the offsite copy,
-the restore test and its receipts) and the secure development settings.
+the restore test and its receipts), the secure development settings, and
+what a deploy sets in the AWS account (`infrastructure.md`: IMDSv2, buckets
+that refuse plain HTTP, roles scoped to the app's own resources; see
+`stacks-cloud`). That last part has no check: it is applied by `buddy deploy`
+on AWS, with or without a profile.

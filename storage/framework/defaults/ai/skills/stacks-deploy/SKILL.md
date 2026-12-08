@@ -28,9 +28,9 @@ Read the repo's own `config/cloud.ts` before assuming a target. This repo uses `
 Server mode (the default `mode`) is one box on every provider: Hetzner, `ssh` and AWS share the box
 pipeline, with a release tarball per site, systemd units, the declared `managedServices` and the
 rpx gateway in front. Hetzner and `ssh` are reached over SSH; an EC2 instance is booted without a
-key pair and reached over SSM, so it needs an instance profile granting
-`AmazonSSMManagedInstanceCore` (`infrastructure.compute.server.iamInstanceProfile`). Serverless AWS
-is a different pipeline entirely, and the CloudFormation path refuses a server-mode config.
+key pair and reached over SSM, as the role `<slug>-<environment>-box` the deploy creates for it:
+the agent's policy and read access to the app's own releases. Serverless AWS is a different
+pipeline entirely, and the CloudFormation path refuses a server-mode config.
 
 ## Quick Deploy
 
@@ -73,7 +73,9 @@ keep their existing behavior; dry-run previews remain read-only.
 **AWS server mode** (`provider: 'aws'`, `mode: 'server'`)
 
 1. AWS credentials: `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, `AWS_PROFILE`, or `~/.aws/credentials`
-2. An instance profile for SSM in `infrastructure.compute.server.iamInstanceProfile`
+2. Credentials that may create IAM roles and instance profiles, because the deploy creates the
+   box's role. `infrastructure.compute.server.iamInstanceProfile` names a profile of your own
+   instead; `docs/compliance/infrastructure.md` lists what it must allow
 3. `cloud.attachTo` is not supported on AWS yet, and the mail tenant is only reconciled on a mail
    server named by `email.server.attachTo` (its script carries passwords, which SSM would keep)
 
