@@ -161,10 +161,32 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
   let buffered = ''
   const source = input ?? (Bun.stdin.stream() as unknown as AsyncIterable<Uint8Array>)
   const pendingEvals = new Set<Promise<void>>()
+  let evalTail: Promise<void> = Promise.resolve()
 
-  const drainPending = async (): Promise<void> => {
-    while (pendingEvals.size > 0)
-      await Promise.all([...pendingEvals])
+  const drainPending = async (deadlineMs?: number): Promise<boolean> => {
+    if (pendingEvals.size === 0) return true
+    if (deadlineMs === undefined) {
+      while (pendingEvals.size > 0)
+        await Promise.all([...pendingEvals])
+      return true
+    }
+    const deadline = Date.now() + deadlineMs
+    while (pendingEvals.size > 0) {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0)
+        return false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        Promise.all([...pendingEvals]),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, remaining)
+          timer.unref?.()
+        }),
+      ])
+      if (timer)
+        clearTimeout(timer)
+    }
+    return true
   }
 
   const withId = (id?: string): { id?: string } => (id ? { id } : {})
@@ -189,31 +211,17 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
     if (request.op === 'exit') {
       if (request.force) {
         session.cancel()
-        await drainPending()
+        await drainPending(500)
         return false
       }
-      // Allow brief grace window for fast pipelined evals sent right before `exit`,
-      // then abort any hanging evaluation so shutdown never blocks indefinitely.
+      // Allow a brief grace window for fast pipelined evals sent right before `exit`,
+      // then cancel any hanging evaluation and enforce a hard 500ms total deadline
+      // so an uncancellable Promise can never spin forever.
       if (pendingEvals.size > 0) {
-        let timer: ReturnType<typeof setTimeout> | undefined
-        await Promise.race([
-          drainPending(),
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, 150)
-            timer.unref?.()
-          }),
-        ])
-        if (timer)
-          clearTimeout(timer)
-        while (pendingEvals.size > 0) {
+        const drainedGracefully = await drainPending(150)
+        if (!drainedGracefully && pendingEvals.size > 0) {
           session.cancel()
-          await Promise.race([
-            drainPending(),
-            new Promise<void>((resolve) => {
-              const t = setTimeout(resolve, 25)
-              t.unref?.()
-            }),
-          ])
+          await drainPending(350)
         }
       }
       return false
@@ -232,18 +240,30 @@ export async function serveTinker(options: ServeOptions = {}): Promise<{ ok: boo
     }
 
     if (request.op === 'eval' && typeof request.code === 'string') {
-      const evalPromise = session.evaluate(request.code, {
+      // Serialize pipelined `eval` requests in FIFO order so concurrent calls
+      // never race on shared session state or interleave DB BEGIN/ROLLBACK guards,
+      // while keeping `ping` and `cancel` immediate above.
+      const code = request.code
+      const evalOpts = {
         id: request.id,
         ...(typeof request.settle === 'boolean' ? { settle: request.settle } : {}),
         ...(request.sandbox === true ? { sandbox: true } : {}),
         ...(request.readOnly === true ? { readOnly: true } : {}),
-      }).then((evaluation) => {
-        if (!evaluation.ok)
-          ok = false
-      }).finally(() => {
-        pendingEvals.delete(evalPromise)
-      })
-      pendingEvals.add(evalPromise)
+      }
+      const prev = evalTail
+      let queued!: Promise<void>
+      queued = prev
+        .catch(() => {})
+        .then(() => session.evaluate(code, evalOpts))
+        .then((evaluation) => {
+          if (!evaluation.ok)
+            ok = false
+        })
+        .finally(() => {
+          pendingEvals.delete(queued)
+        })
+      evalTail = queued
+      pendingEvals.add(queued)
       return true
     }
 

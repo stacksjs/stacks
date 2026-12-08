@@ -87,22 +87,42 @@ export function readHistory(config?: TinkerConfig): string[] {
  * the file readable only by the file's owner so other users on a shared
  * machine can't grep it for accidentally-committed secrets.
  */
+const historyCountByPath = new Map<string, number>()
+
 export function appendHistory(entry: string, config?: TinkerConfig): void {
   const historyPath = getHistoryPath(config)
-  const isNew = !existsSync(historyPath)
-  appendFileSync(historyPath, `${entry}\n`)
-  if (isNew) {
+  const maxSize = config?.historySize ?? 5000
+  const existed = existsSync(historyPath)
+
+  // Create/append with mode 0o600 directly (no TOCTOU 0644 window).
+  appendFileSync(historyPath, `${entry}\n`, { mode: 0o600 })
+  if (!existed) {
     try { chmodSync(historyPath, 0o600) } catch { /* best-effort */ }
   }
 
-  // Trim history if it exceeds max size
-  const maxSize = config?.historySize ?? 5000
-  const entries = readHistory(config)
+  let count = historyCountByPath.get(historyPath)
+  if (count === undefined) {
+    count = existed ? readHistory(config).length : 1
+    historyCountByPath.set(historyPath, count)
+  }
+  else {
+    count += 1
+    historyCountByPath.set(historyPath, count)
+  }
 
-  if (entries.length > maxSize) {
-    const trimmed = entries.slice(entries.length - maxSize)
-    writeFileSync(historyPath, trimmed.join('\n') + '\n')
-    try { chmodSync(historyPath, 0o600) } catch { /* best-effort */ }
+  // Only perform a full read+trim when the tracked count exceeds maxSize,
+  // avoiding a synchronous full-file read on every single REPL command.
+  if (count > maxSize) {
+    const entries = readHistory(config)
+    if (entries.length > maxSize) {
+      const trimmed = entries.slice(entries.length - maxSize)
+      writeFileSync(historyPath, `${trimmed.join('\n')}\n`, { mode: 0o600 })
+      try { chmodSync(historyPath, 0o600) } catch { /* best-effort */ }
+      historyCountByPath.set(historyPath, trimmed.length)
+    }
+    else {
+      historyCountByPath.set(historyPath, entries.length)
+    }
   }
 }
 
@@ -111,7 +131,9 @@ export function appendHistory(entry: string, config?: TinkerConfig): void {
  */
 export function clearHistory(config?: TinkerConfig): void {
   const historyPath = getHistoryPath(config)
-  writeFileSync(historyPath, '')
+  writeFileSync(historyPath, '', { mode: 0o600 })
+  try { chmodSync(historyPath, 0o600) } catch { /* best-effort */ }
+  historyCountByPath.set(historyPath, 0)
 }
 
 function buildBanner(info: TinkerSessionInfo): string {

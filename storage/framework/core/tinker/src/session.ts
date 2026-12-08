@@ -740,20 +740,91 @@ const SQL_WRITE_VERBS = new Set([
   'RELEASE',
 ])
 
-const MUTATING_PRAGMAS = new Set([
-  'WRITABLE_SCHEMA',
-  'INCREMENTAL_VACUUM',
-  'OPTIMIZE',
-  'SHRINK_MEMORY',
-  'WAL_CHECKPOINT',
+const SAFE_READ_ONLY_PRAGMAS = new Set([
+  'TABLE_INFO',
+  'TABLE_XINFO',
+  'TABLE_LIST',
+  'INDEX_LIST',
+  'INDEX_INFO',
+  'INDEX_XINFO',
+  'FOREIGN_KEY_LIST',
+  'FOREIGN_KEY_CHECK',
+  'DATABASE_LIST',
+  'COLLATION_LIST',
+  'FUNCTION_LIST',
+  'MODULE_LIST',
+  'PRAGMA_LIST',
+  'COMPILE_OPTIONS',
+  'INTEGRITY_CHECK',
+  'QUICK_CHECK',
+  'STATS',
+  'FREELIST_COUNT',
+  'PAGE_COUNT',
+  'PAGE_SIZE',
+  'SCHEMA_VERSION',
+  'DATA_VERSION',
+  'USER_VERSION',
+  'APPLICATION_ID',
+  'JOURNAL_MODE',
+  'SYNCHRONOUS',
+  'FOREIGN_KEYS',
+  'BUSY_TIMEOUT',
+  'CACHE_SIZE',
+  'WAL_AUTOCHECKPOINT',
   'QUERY_ONLY',
+  'ENCODING',
 ])
 
+const PRAGMAS_ALLOWING_ARG = new Set([
+  'TABLE_INFO',
+  'TABLE_XINFO',
+  'TABLE_LIST',
+  'INDEX_LIST',
+  'INDEX_INFO',
+  'INDEX_XINFO',
+  'FOREIGN_KEY_LIST',
+  'FOREIGN_KEY_CHECK',
+  'INTEGRITY_CHECK',
+  'QUICK_CHECK',
+])
+
+const MUTATING_SQL_FUNCTIONS = new Set([
+  'PG_ADVISORY_LOCK',
+  'PG_ADVISORY_LOCK_SHARED',
+  'PG_ADVISORY_XACT_LOCK',
+  'PG_ADVISORY_XACT_LOCK_SHARED',
+  'PG_TRY_ADVISORY_LOCK',
+  'PG_TRY_ADVISORY_LOCK_SHARED',
+  'PG_TRY_ADVISORY_XACT_LOCK',
+  'PG_TRY_ADVISORY_XACT_LOCK_SHARED',
+  'PG_ADVISORY_UNLOCK',
+  'PG_ADVISORY_UNLOCK_ALL',
+  'PG_ADVISORY_UNLOCK_SHARED',
+  'GET_LOCK',
+  'RELEASE_LOCK',
+  'RELEASE_ALL_LOCKS',
+  'SETVAL',
+  'NEXTVAL',
+  'PG_TERMINATE_BACKEND',
+  'PG_CANCEL_BACKEND',
+  'LO_IMPORT',
+  'LO_EXPORT',
+  'LO_UNLINK',
+  'PG_RELOAD_CONF',
+  'PG_ROTATE_LOGFILE',
+])
+
+const TINKER_DOLLAR_TAG_RE = /\$(?:[A-Za-z_]\w*)?\$/y
+
 /**
- * Strip SQL comments and string/identifier literals into a flat token stream
- * so read-only validation cannot be bypassed via comments, quotes, or stacked queries.
+ * Strip SQL comments (`--`, `#`, `/* ... *\/`) and string/identifier/dollar-quoted
+ * literals into a flat token stream so read-only validation cannot be bypassed
+ * via comments, quotes, dollar-quoting, backslash escapes, or stacked queries.
  */
-function tokenizeSqlForGuard(sql: string): { tokens: string[], hasMultipleStatements: boolean, hasAssignment: boolean } {
+function tokenizeSqlForGuard(
+  sql: string,
+  allowBackslashEscape = false,
+): { tokens: string[], hasMultipleStatements: boolean, hasAssignment: boolean } {
   const tokens: string[] = []
   let hasMultipleStatements = false
   let hasAssignment = false
@@ -770,9 +841,9 @@ function tokenizeSqlForGuard(sql: string): { tokens: string[], hasMultipleStatem
       i++
       continue
     }
-    // Line comment -- ...
-    if (ch === '-' && next === '-') {
-      i += 2
+    // Line comment -- ... or MySQL # ...
+    if ((ch === '-' && next === '-') || ch === '#') {
+      i += ch === '#' ? 1 : 2
       while (i < len && sql[i] !== '\n') i++
       continue
     }
@@ -793,10 +864,31 @@ function tokenizeSqlForGuard(sql: string): { tokens: string[], hasMultipleStatem
     if (seenSemicolon)
       hasMultipleStatements = true
 
-    // Single-quoted string literal
+    // Postgres dollar-quoted string $$...$$ or $tag$...$tag$
+    if (ch === '$') {
+      TINKER_DOLLAR_TAG_RE.lastIndex = i
+      const dollar = TINKER_DOLLAR_TAG_RE.exec(sql)
+      if (dollar) {
+        const tag = dollar[0]
+        const closeIdx = sql.indexOf(tag, i + tag.length)
+        i = closeIdx === -1 ? len : closeIdx + tag.length
+        tokens.push('__STR__')
+        continue
+      }
+    }
+
+    // Single-quoted string literal (including Postgres E'...' escape strings)
     if (ch === '\'') {
+      const prev = i > 0 ? sql[i - 1] : ''
+      const beforePrev = i > 1 ? sql[i - 2] : ''
+      const isPgEscape = (prev === 'E' || prev === 'e') && !/[\w$]/.test(beforePrev ?? '')
+      const useBackslash = allowBackslashEscape || isPgEscape
       i++
       while (i < len) {
+        if (useBackslash && sql[i] === '\\' && i + 1 < len) {
+          i += 2
+          continue
+        }
         if (sql[i] === '\'' && sql[i + 1] === '\'') {
           i += 2
           continue
@@ -849,13 +941,11 @@ function tokenizeSqlForGuard(sql: string): { tokens: string[], hasMultipleStatem
   return { tokens, hasMultipleStatements, hasAssignment }
 }
 
-/**
- * Validate that a SQL statement is strictly read-only.
- * Throws an Error if the statement contains stacked statements, mutating verbs,
- * writable CTEs, `EXPLAIN ANALYZE` writes, or mutating `PRAGMA` assignments.
- */
-export function assertReadOnlySql(query: string): void {
-  const { tokens, hasMultipleStatements, hasAssignment } = tokenizeSqlForGuard(query)
+function validateTokenStreamReadOnly(
+  tokens: string[],
+  hasMultipleStatements: boolean,
+  hasAssignment: boolean,
+): void {
   if (!tokens.length)
     throw new Error('Read-only mode requires a non-empty SQL query.')
   if (hasMultipleStatements)
@@ -869,23 +959,55 @@ export function assertReadOnlySql(query: string): void {
     throw new Error(`Read-only mode rejects non-read SQL statement: ${leading ?? 'UNKNOWN'}`)
 
   if (leading === 'PRAGMA') {
-    const pragmaName = tokens[firstIdx + 1]
-    if (hasAssignment || (pragmaName && MUTATING_PRAGMAS.has(pragmaName)))
+    if (hasAssignment)
+      throw new Error('Read-only mode rejects mutating PRAGMA statement with assignment.')
+    // Support optional `schema.pragma_name` prefix, and enforce strict read-only allowlist.
+    let nameIdx = firstIdx + 1
+    if (tokens[nameIdx + 1] === '.')
+      nameIdx += 2
+    const pragmaName = tokens[nameIdx]
+    if (!pragmaName || !SAFE_READ_ONLY_PRAGMAS.has(pragmaName))
       throw new Error(`Read-only mode rejects mutating PRAGMA statement: ${pragmaName ?? ''}`.trim())
+    const nextTok = tokens[nameIdx + 1]
+    if (nextTok === '(' && !PRAGMAS_ALLOWING_ARG.has(pragmaName))
+      throw new Error(`Read-only mode rejects mutating PRAGMA call: ${pragmaName}`)
+    if (nextTok !== undefined && nextTok !== '(')
+      throw new Error(`Read-only mode rejects mutating PRAGMA syntax: ${pragmaName}`)
     return
   }
 
-  // Reject any embedded write verb (writable CTEs, EXPLAIN ANALYZE DELETE, etc.)
+  // Reject any embedded write verb, locking clause, mutating function, writable CTE, or EXPLAIN ANALYZE
   for (let i = firstIdx; i < tokens.length; i++) {
     const tok = tokens[i]!
     if (SQL_WRITE_VERBS.has(tok))
       throw new Error(`Read-only mode rejects mutating SQL verb: ${tok}`)
+    if (MUTATING_SQL_FUNCTIONS.has(tok) && tokens[i + 1] === '(')
+      throw new Error(`Read-only mode rejects mutating SQL function: ${tok}`)
     if (leading === 'EXPLAIN' && tok === 'ANALYZE')
       throw new Error('Read-only mode rejects EXPLAIN ANALYZE because it executes the statement.')
+    if (tok === 'FOR' && (tokens[i + 1] === 'UPDATE' || tokens[i + 1] === 'SHARE' || tokens[i + 1] === 'NO' || tokens[i + 1] === 'KEY'))
+      throw new Error('Read-only mode rejects row-locking FOR UPDATE/SHARE clauses.')
+    if (tok === 'LOCK' && tokens[i + 1] === 'IN' && tokens[i + 2] === 'SHARE')
+      throw new Error('Read-only mode rejects LOCK IN SHARE MODE clauses.')
     if (tok === 'INTO' && i > firstIdx && tokens[i - 1] !== 'INSERT') {
       // Block `SELECT ... INTO new_table` table creation in Postgres/MSSQL
       throw new Error('Read-only mode rejects SELECT ... INTO statements.')
     }
+  }
+}
+
+/**
+ * Validate that a SQL statement is strictly read-only.
+ * Checks both standard-SQL and MySQL-backslash-escape lexing so dialect-specific
+ * escaping cannot smuggle stacked statements or write verbs past the guard.
+ */
+export function assertReadOnlySql(query: string): void {
+  const std = tokenizeSqlForGuard(query, false)
+  validateTokenStreamReadOnly(std.tokens, std.hasMultipleStatements, std.hasAssignment)
+
+  if (query.includes('\\')) {
+    const mysql = tokenizeSqlForGuard(query, true)
+    validateTokenStreamReadOnly(mysql.tokens, mysql.hasMultipleStatements, mysql.hasAssignment)
   }
 }
 
@@ -919,6 +1041,7 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
   let txStarted = false
   let sqliteQueryOnlyPrev: number | null = null
   let setSqliteQueryOnly = false
+  let txReadOnlyApplied = false
 
   if (readOnly) {
     // SQLite: enable PRAGMA query_only = ON (recording previous value so we restore cleanly).
@@ -956,11 +1079,34 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
     if (readOnly && !setSqliteQueryOnly && txStarted) {
       try {
         await execControlSql(handle, 'SET TRANSACTION READ ONLY')
+        txReadOnlyApplied = true
       }
       catch {
-        // Dialect does not support SET TRANSACTION READ ONLY; write-verb guard still applies.
+        // Dialect does not support SET TRANSACTION READ ONLY.
       }
     }
+  }
+
+  // Fail closed if the requested DB guard could not be activated on a live handle,
+  // rather than allowing permanent writes while claiming sandboxed/readOnly success.
+  if (sandbox && !txStarted) {
+    if (setSqliteQueryOnly) {
+      try {
+        await execControlSql(handle, sqliteQueryOnlyPrev ? 'PRAGMA query_only = ON' : 'PRAGMA query_only = OFF')
+      }
+      catch {}
+    }
+    throw new Error('Sandbox mode failed to start a rollback transaction/savepoint on the database handle.')
+  }
+
+  if (readOnly && !setSqliteQueryOnly && !txReadOnlyApplied) {
+    if (txStarted) {
+      try {
+        await execControlSql(handle, usedSavepoint ? 'ROLLBACK TO SAVEPOINT __tinker_sandbox' : 'ROLLBACK')
+      }
+      catch {}
+    }
+    throw new Error('Read-only mode failed to activate database-level read-only enforcement on this handle.')
   }
 
   state.cleanup = async () => {
@@ -973,15 +1119,12 @@ async function enterDbGuards(handle: unknown, opts: { sandbox?: boolean, readOnl
         else {
           await execControlSql(handle, 'ROLLBACK')
         }
+        if (sandbox)
+          state.rolledBack = true
       }
       catch {
-        // Transaction may have already been rolled back by user code or error.
+        // Rollback failed; do not falsely claim `rolledBack: true`.
       }
-      if (sandbox)
-        state.rolledBack = true
-    }
-    else if (sandbox) {
-      state.rolledBack = true
     }
 
     if (setSqliteQueryOnly) {
@@ -1461,7 +1604,12 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
       const beforeKeys = new Set<string>(Object.getOwnPropertyNames(globalThis))
 
       const handle = (sandbox || readOnly) ? await resolveDbHandle(options.db) : null
-      const dbGuard = await enterDbGuards(handle, { sandbox, readOnly })
+      let dbGuard: DbGuardHandle = {
+        sandboxed: false,
+        rolledBack: false,
+        readOnly: false,
+        cleanup: async () => {},
+      }
 
       let removeAbortListener: (() => void) | undefined
       const abortPromise = new Promise<never>((_resolve, reject) => {
@@ -1477,6 +1625,7 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
       })
 
       try {
+        dbGuard = await enterDbGuards(handle, { sandbox, readOnly })
         const evalPromise = Promise.resolve().then(() => globalEval(compiled) as Promise<{ value?: unknown } | undefined> | { value?: unknown } | undefined)
         // Prevent unhandled rejection if the eval promise rejects after cancellation.
         evalPromise.catch(() => {})
@@ -1728,6 +1877,28 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
         .map(row => String(row.name ?? ''))
         .filter(name => Boolean(name) && (!tableFilter || name === tableFilter))
 
+      // Avoid expensive serial full-table COUNT(*) scans across large schemas when
+      // listing all tables; batch counts in a single UNION ALL for small schemas
+      // (or when inspecting a single filtered table).
+      const rowCounts = new Map<string, number>()
+      if (tableNames.length > 0 && (tableFilter || tableNames.length <= 20)) {
+        try {
+          const unionSql = tableNames
+            .map(n => `SELECT '${n.replace(/'/g, '\'\'')}' AS tbl, COUNT(*) AS cnt FROM ${quoteSqliteIdent(n)}`)
+            .join(' UNION ALL ')
+          const countRows = await runRawSql(handle, unionSql)
+          for (const cr of countRows) {
+            const tbl = String(cr.tbl ?? '')
+            const cnt = Number(cr.cnt)
+            if (tbl && Number.isFinite(cnt))
+              rowCounts.set(tbl, cnt)
+          }
+        }
+        catch {
+          // Fall back silently if any table is virtual/unreadable.
+        }
+      }
+
       for (const name of tableNames) {
         const quoted = quoteSqliteIdent(name)
         const pragmaRows = await runRawSql(handle, `PRAGMA table_info(${quoted})`)
@@ -1738,26 +1909,18 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
           primaryKey: Number(col.pk ?? 0) > 0,
           ...(col.dflt_value !== undefined && col.dflt_value !== null ? { defaultValue: col.dflt_value } : {}),
         }))
-        let rowCount: number | undefined
-        try {
-          const countRows = await runRawSql(handle, `SELECT COUNT(*) AS count FROM ${quoted}`)
-          const rawCount = countRows[0]?.count ?? Object.values(countRows[0] ?? {})[0]
-          if (rawCount !== undefined)
-            rowCount = Number(rawCount)
-        }
-        catch {
-          // Ignore count failure for virtual/restricted tables.
-        }
+        const rowCount = rowCounts.get(name)
         tables.push({
           name,
           columns,
-          ...(rowCount !== undefined && Number.isFinite(rowCount) ? { rowCount } : {}),
+          ...(rowCount !== undefined ? { rowCount } : {}),
         })
       }
       return tables
     }
     catch {
-      // Fall back to ANSI information_schema (Postgres / MySQL)
+      // Fall back to ANSI information_schema (Postgres / MySQL) in ONE portable
+      // query without dialect-incompatible `?` placeholders or N+1 per-table loops.
       try {
         const tableRows = await runRawSql(
           handle,
@@ -1766,20 +1929,34 @@ export async function createTinkerSession(options: TinkerSessionOptions = {}): P
         const tableNames = tableRows
           .map(row => String(row.name ?? row.TABLE_NAME ?? ''))
           .filter(name => Boolean(name) && (!tableFilter || name === tableFilter))
+        if (tableNames.length === 0)
+          return []
 
-        for (const name of tableNames) {
-          const colRows = await runRawSql(
-            handle,
-            `SELECT column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS dflt FROM information_schema.columns WHERE table_name = ? ORDER BY ordinal_position`,
-            [name],
-          )
-          const columns: TinkerTableColumn[] = colRows.map(col => ({
+        const allowedTables = new Set(tableNames)
+        const colRows = await runRawSql(
+          handle,
+          `SELECT table_name AS tbl, column_name AS name, data_type AS type, is_nullable AS nullable, column_default AS dflt FROM information_schema.columns WHERE table_schema NOT IN ('information_schema', 'pg_catalog') ORDER BY table_name, ordinal_position`,
+        )
+        const colsByTable = new Map<string, TinkerTableColumn[]>()
+        for (const col of colRows) {
+          const tbl = String(col.tbl ?? col.TABLE_NAME ?? col.table_name ?? '')
+          if (!allowedTables.has(tbl))
+            continue
+          let list = colsByTable.get(tbl)
+          if (!list) {
+            list = []
+            colsByTable.set(tbl, list)
+          }
+          list.push({
             name: String(col.name ?? col.COLUMN_NAME ?? ''),
             type: String(col.type ?? col.DATA_TYPE ?? ''),
             nullable: String(col.nullable ?? col.IS_NULLABLE ?? 'YES').toUpperCase() === 'YES',
             ...(col.dflt !== undefined && col.dflt !== null ? { defaultValue: col.dflt } : {}),
-          }))
-          tables.push({ name, columns })
+          })
+        }
+
+        for (const name of tableNames) {
+          tables.push({ name, columns: colsByTable.get(name) ?? [] })
         }
         return tables
       }
