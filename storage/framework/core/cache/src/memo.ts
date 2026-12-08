@@ -62,13 +62,51 @@ export type MemoizableStore = CacheDriver & {
   restoreLock?: (name: string, owner: string) => CacheAtomicLock
 }
 
+const DEFAULT_MAX_MEMO_ENTRIES = 10_000
+
 export class MemoizedCache implements CacheDriver {
   private readonly store: MemoizableStore
   private readonly entries: Map<string, MemoEntry>
+  private readonly maxEntries: number
 
-  constructor(store: MemoizableStore, backingMap?: Map<string, MemoEntry>) {
+  constructor(store: MemoizableStore, backingMap?: Map<string, MemoEntry>, maxEntries = DEFAULT_MAX_MEMO_ENTRIES) {
     this.store = store
     this.entries = backingMap ?? getScopedMemoMap(store)
+    this.maxEntries = Number.isFinite(maxEntries) && maxEntries > 0 ? Math.floor(maxEntries) : DEFAULT_MAX_MEMO_ENTRIES
+  }
+
+  private writeEntry(key: string, entry: MemoEntry): void {
+    if (this.entries.has(key)) {
+      this.entries.delete(key)
+    }
+    else if (this.entries.size >= this.maxEntries) {
+      const now = Date.now()
+      for (const [k, existing] of this.entries) {
+        if (existing.expiresAt !== null && now >= existing.expiresAt)
+          this.entries.delete(k)
+      }
+      while (this.entries.size >= this.maxEntries) {
+        const oldest = this.entries.keys().next()
+        if (oldest.done)
+          break
+        this.entries.delete(oldest.value)
+      }
+    }
+    this.entries.set(key, entry)
+  }
+
+  private async resolveUnderlyingExpiresAt(key: string): Promise<number | null> {
+    if (typeof this.store.getTtl !== 'function')
+      return null
+    try {
+      const raw = await this.store.getTtl(key)
+      if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0)
+        return raw
+    }
+    catch {
+      // Best-effort TTL mirroring
+    }
+    return null
   }
 
   /**
@@ -101,11 +139,12 @@ export class MemoizedCache implements CacheDriver {
       return cached.found ? (cached.value as T) : undefined
 
     const value = await this.store.get<T>(key)
-    this.entries.set(key, {
+    const expiresAt = value !== undefined ? await this.resolveUnderlyingExpiresAt(key) : null
+    this.writeEntry(key, {
       found: value !== undefined,
       hasValue: true,
       value,
-      expiresAt: null,
+      expiresAt,
     })
     return value
   }
@@ -130,10 +169,11 @@ export class MemoizedCache implements CacheDriver {
       for (const key of missingKeys) {
         if (Object.prototype.hasOwnProperty.call(fetched, key) && fetched[key] !== undefined) {
           Object.defineProperty(result, key, { value: fetched[key], enumerable: true, writable: true, configurable: true })
-          this.entries.set(key, { found: true, hasValue: true, value: fetched[key], expiresAt: null })
+          const expiresAt = await this.resolveUnderlyingExpiresAt(key)
+          this.writeEntry(key, { found: true, hasValue: true, value: fetched[key], expiresAt })
         }
         else {
-          this.entries.set(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
+          this.writeEntry(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
         }
       }
     }
@@ -151,7 +191,7 @@ export class MemoizedCache implements CacheDriver {
       this.entries.delete(key)
       return true
     }
-    this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+    this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
     return true
   }
 
@@ -171,7 +211,7 @@ export class MemoizedCache implements CacheDriver {
         this.entries.delete(entry.key)
       }
       else {
-        this.entries.set(entry.key, { found: true, hasValue: true, value: entry.value, expiresAt: computeMemoExpiresAt(entry.ttl) })
+        this.writeEntry(entry.key, { found: true, hasValue: true, value: entry.value, expiresAt: computeMemoExpiresAt(entry.ttl) })
       }
     }
     return true
@@ -183,7 +223,7 @@ export class MemoizedCache implements CacheDriver {
       this.entries.delete(key)
       return ok
     }
-    this.entries.set(key, { found: true, hasValue: true, value, expiresAt: null })
+    this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: null })
     return ok
   }
 
@@ -196,7 +236,7 @@ export class MemoizedCache implements CacheDriver {
     if (value === undefined)
       this.entries.delete(key)
     else
-      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+      this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
     return value
   }
 
@@ -209,7 +249,7 @@ export class MemoizedCache implements CacheDriver {
     if (value === undefined)
       this.entries.delete(key)
     else
-      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+      this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
     return value
   }
 
@@ -222,7 +262,7 @@ export class MemoizedCache implements CacheDriver {
     if (value === undefined)
       this.entries.delete(key)
     else
-      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: null })
+      this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: null })
     return value
   }
 
@@ -241,7 +281,7 @@ export class MemoizedCache implements CacheDriver {
     if (value === undefined)
       this.entries.delete(key)
     else
-      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl[0]) })
+      this.writeEntry(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl[0]) })
     return value
   }
 
@@ -267,11 +307,12 @@ export class MemoizedCache implements CacheDriver {
       return cached.found
 
     const exists = await this.store.has(key)
-    this.entries.set(key, {
+    const expiresAt = exists ? await this.resolveUnderlyingExpiresAt(key) : null
+    this.writeEntry(key, {
       found: exists,
       hasValue: !exists,
       value: undefined,
-      expiresAt: null,
+      expiresAt,
     })
     return exists
   }

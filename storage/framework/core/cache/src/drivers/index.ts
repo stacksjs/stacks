@@ -20,7 +20,7 @@ import type { LruCacheOptions } from './lru'
 import { LruCacheStore } from './lru'
 import type { FailoverCacheOptions, FailoverStoreInput } from './failover'
 import { FailoverCacheStore } from './failover'
-import { CacheAtomicLock } from '../lock'
+import { CacheAtomicLock, serializeRelease, tryFindRedisDriver, tryRedisLuaRelease } from '../lock'
 import type { MemoizableStore } from '../memo'
 import { MemoizedCache } from '../memo'
 
@@ -526,7 +526,22 @@ export class StacksCache implements CacheDriver {
    */
   get compareAndDelete(): ((key: string, expectedOwner: string) => Promise<boolean>) | undefined {
     const fn = this.manager.compareAndDelete
-    return typeof fn === 'function' ? (key: string, expectedOwner: string) => fn.call(this.manager, key, expectedOwner) : undefined
+    if (typeof fn === 'function')
+      return (key: string, expectedOwner: string) => fn.call(this.manager, key, expectedOwner)
+    if (tryFindRedisDriver(this)) {
+      return async (key: string, expectedOwner: string) => {
+        const luaResult = await tryRedisLuaRelease(this, key, expectedOwner)
+        if (luaResult !== undefined)
+          return luaResult
+        return await serializeRelease(key, async () => {
+          const current = await this.get<string>(key)
+          if (current !== expectedOwner)
+            return false
+          return (await this.del(key)) > 0
+        })
+      }
+    }
+    return undefined
   }
 
   /** Delete expired entries when supported by the underlying store. */
@@ -786,9 +801,51 @@ export class TaggedCache {
    * next flush still finds it. The array an index used to be is read too,
    * so keys tagged before entries were per key are still flushed.
    */
+  /**
+   * Non-blocking key scan for tag flushes: uses Redis `SCAN` cursor iteration
+   * when backed by Redis so production Redis instances are never stalled by
+   * `KEYS *`, and falls back to `this.cache.keys(pattern)` on other drivers.
+   */
+  private async scanTagEntries(scope: string): Promise<string[]> {
+    const driver = tryFindRedisDriver(this.cache) as (ReturnType<typeof tryFindRedisDriver> & {
+      client?: { send?: (cmd: string, args: string[]) => Promise<unknown>, scan?: (...args: unknown[]) => Promise<unknown> }
+      redis?: { send?: (cmd: string, args: string[]) => Promise<unknown>, scan?: (...args: unknown[]) => Promise<unknown> }
+    }) | undefined
+    const client = driver?.client ?? driver?.redis
+    if (driver && client && typeof client.send === 'function') {
+      const rawPrefix = (driver.prefix ?? driver.options?.prefix ?? '').trim().replace(/:+$/, '')
+      const prefixWithColon = rawPrefix ? `${rawPrefix}:` : ''
+      const matchPattern = typeof driver.getFullKey === 'function'
+        ? driver.getFullKey(`${scope}*`)
+        : `${prefixWithColon}${scope}*`
+      try {
+        const found = new Set<string>()
+        let cursor = '0'
+        do {
+          const reply = await client.send('SCAN', [cursor, 'MATCH', matchPattern, 'COUNT', '200'])
+          if (!Array.isArray(reply) || reply.length < 2)
+            break
+          cursor = String(reply[0] ?? '0')
+          const batch = Array.isArray(reply[1]) ? reply[1] : []
+          for (const rawKey of batch) {
+            const keyStr = String(rawKey)
+            found.add(prefixWithColon && keyStr.startsWith(prefixWithColon)
+              ? keyStr.slice(prefixWithColon.length)
+              : keyStr)
+          }
+        } while (cursor !== '0')
+        return [...found]
+      }
+      catch {
+        // Fall through to driver keys() if SCAN is unsupported by a custom stub.
+      }
+    }
+    return await this.cache.keys(`${scope}*`)
+  }
+
   private async doFlushOne(tag: string): Promise<number> {
     const scope = this.tagScope(tag)
-    const entries = await this.cache.keys(`${scope}*`)
+    const entries = await this.scanTagEntries(scope)
     const legacy = (await this.cache.get<string[]>(this.legacyTagKey(tag))) ?? []
     const keys = [...new Set([...entries.map(entry => entry.slice(scope.length)), ...legacy])]
     let n = 0

@@ -225,9 +225,12 @@ export function replaySince(channel: string, sinceSeq: number): BufferedMessage[
 
   const now = Date.now()
   const ttl = registry.ttlMs
-  // Lazy TTL eviction — drop expired messages from the head.
-  while (state.messages.length > 0 && now - state.messages[0]!.ts > ttl)
-    state.messages.shift()
+  // Lazy TTL eviction in one O(n) splice instead of O(k^2) shift() loop.
+  let expiredCount = 0
+  while (expiredCount < state.messages.length && now - state.messages[expiredCount]!.ts > ttl)
+    expiredCount++
+  if (expiredCount > 0)
+    state.messages.splice(0, expiredCount)
 
   if (state.messages.length === 0) {
     registry.state.delete(channel)
@@ -248,8 +251,11 @@ export function pruneExpired(): void {
   const now = Date.now()
   const ttl = registry.ttlMs
   for (const [channel, state] of registry.state.entries()) {
-    while (state.messages.length > 0 && now - state.messages[0]!.ts > ttl)
-      state.messages.shift()
+    let expiredCount = 0
+    while (expiredCount < state.messages.length && now - state.messages[expiredCount]!.ts > ttl)
+      expiredCount++
+    if (expiredCount > 0)
+      state.messages.splice(0, expiredCount)
     if (state.messages.length === 0)
       registry.state.delete(channel)
   }

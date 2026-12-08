@@ -45,7 +45,7 @@
  * looks implemented and the only symptom is nothing happening.
  */
 
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import process from 'node:process'
 import type { EventName, StacksEvents } from './index'
@@ -475,7 +475,18 @@ export async function discoverListeners(options: DiscoverOptions = {}): Promise<
  * on broken links — those propagate to the caller, who can decide
  * whether to retry or fail.
  */
-function collectFiles(dir: string, extensions: string[]): string[] {
+function collectFiles(dir: string, extensions: string[], visited: Set<string> = new Set()): string[] {
+  let canonicalDir: string
+  try {
+    canonicalDir = realpathSync(dir)
+  }
+  catch {
+    return []
+  }
+  if (visited.has(canonicalDir))
+    return []
+  visited.add(canonicalDir)
+
   const out: string[] = []
   const entries = readdirSync(dir)
   for (const name of entries) {
@@ -488,7 +499,7 @@ function collectFiles(dir: string, extensions: string[]): string[] {
       continue
     }
     if (st.isDirectory()) {
-      out.push(...collectFiles(full, extensions))
+      out.push(...collectFiles(full, extensions, visited))
     }
     else if (st.isFile() && extensions.includes(extname(name))) {
       out.push(full)

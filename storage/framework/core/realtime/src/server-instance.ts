@@ -234,6 +234,12 @@ type CompiledRealtimeProxy =
 
 const compiledProxyCache = new Map<string, CompiledRealtimeProxy[]>()
 
+function isValidIp(rawIp: string): boolean {
+  const norm = normalizeIp(rawIp)
+  if (!norm) return false
+  return ipv4ToInt(norm) !== null || ipv6ToBigInt(norm) !== null
+}
+
 function canonicalizeIp(rawIp: string): string {
   const norm = normalizeIp(rawIp)
   const v4 = ipv4ToInt(norm)
@@ -362,21 +368,21 @@ export function resolveTrustedClientIp(
     if (proxies.includes('*')) {
       const forwarded = req.headers.get('x-forwarded-for')
       if (forwarded) {
-        const hops = forwarded.split(',').map(s => s.trim()).filter(Boolean)
+        const hops = forwarded.split(',').map(s => s.trim()).filter(isValidIp)
         if (hops.length > 0) return canonicalizeIp(hops[hops.length - 1]!)
       }
       const realIp = req.headers.get('x-real-ip')?.trim()
-      if (realIp) return canonicalizeIp(realIp)
+      if (realIp && isValidIp(realIp)) return canonicalizeIp(realIp)
     }
     return 'unknown'
   }
 
   if (!isTrustedProxyIp(directPeer, proxies))
-    return canonicalizeIp(directPeer)
+    return isValidIp(directPeer) ? canonicalizeIp(directPeer) : 'unknown'
 
   const forwarded = req.headers.get('x-forwarded-for')
   if (forwarded) {
-    const hops = forwarded.split(',').map(s => s.trim()).filter(Boolean)
+    const hops = forwarded.split(',').map(s => s.trim()).filter(isValidIp)
     for (let i = hops.length - 1; i >= 0; i--) {
       const hop = hops[i]!
       if (!isTrustedProxyIp(hop, proxies))
@@ -387,10 +393,10 @@ export function resolveTrustedClientIp(
   }
 
   const realIp = req.headers.get('x-real-ip')?.trim()
-  if (realIp)
+  if (realIp && isValidIp(realIp))
     return canonicalizeIp(realIp)
 
-  return canonicalizeIp(directPeer)
+  return isValidIp(directPeer) ? canonicalizeIp(directPeer) : 'unknown'
 }
 
 function defaultResolveClientIp(
@@ -501,15 +507,36 @@ export function setServer(server: BroadcastServer | null): void {
   Broadcast.setServer(server as BroadcastServer)
 
   if (server) {
-    removeReplayHook = server.addBroadcastHook(({ channel, event, data }) => {
+    let activeExclude: string | string[] | undefined
+    const origBroadcast = typeof server.broadcast === 'function' ? server.broadcast.bind(server) : null
+    if (origBroadcast) {
+      server.broadcast = ((channel: string, event: string, data?: unknown, exclude?: string | string[]) => {
+        const prevExclude = activeExclude
+        activeExclude = exclude
+        try {
+          return origBroadcast(channel, event, data, exclude)
+        }
+        finally {
+          activeExclude = prevExclude
+        }
+      }) as typeof server.broadcast
+    }
+    const detachHook = server.addBroadcastHook((payload) => {
+      const { channel, event, data } = payload
+      const hookExclude = (payload as { exclude?: string | string[] }).exclude ?? activeExclude
       const seq = recordBroadcast(channel, event, data)
       if (clusterFanout && !forwardingFromCluster) {
-        void clusterFanout.emit(channel, event, data).catch((err) => {
+        void clusterFanout.emit(channel, event, data, hookExclude).catch((err) => {
           log.error(`[realtime] Redis cluster fan-out failed for channel '${channel}' event '${event}':`, err)
         })
       }
       return seq === null ? undefined : { seq }
     })
+    removeReplayHook = () => {
+      detachHook()
+      if (origBroadcast)
+        server.broadcast = origBroadcast
+    }
   }
 }
 

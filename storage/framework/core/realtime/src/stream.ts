@@ -197,12 +197,26 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
         deliver(encodedFrame, meta, true)
       })
       hintDelivery = (notice) => {
+        const matching: string[] = []
         for (const channel of notice.channels) {
-          if (channels.has(channel)) {
-            const frame = sharedStreamEncoder.encode(`data: ${JSON.stringify({ channel, event: 'invalidated', data: null })}\n\n`)
-            deliver(frame, { channel, event: 'invalidated', data: null }, true)
-          }
+          if (channels.has(channel))
+            matching.push(channel)
         }
+        if (matching.length === 0)
+          return
+        // Coalesce multi-channel resync/invalidation notices into a single SSE chunk
+        // so subscribing to > maxPending (64) channels does not kill the stream on resync.
+        if (matching.length === 1) {
+          const channel = matching[0]!
+          const frame = sharedStreamEncoder.encode(`data: ${JSON.stringify({ channel, event: 'invalidated', data: null })}\n\n`)
+          deliver(frame, { channel, event: 'invalidated', data: null }, true)
+          return
+        }
+        const combined = matching
+          .map(channel => `data: ${JSON.stringify({ channel, event: 'invalidated', data: null })}\n\n`)
+          .join('')
+        const frame = sharedStreamEncoder.encode(combined)
+        deliver(frame, { channel: matching[0]!, event: 'invalidated', data: null }, true)
       }
       enqueue(CONNECTED_FRAME_BYTES)
       if (pendingResync) hintDelivery({ channels: [...channels], reason: 'resync' })

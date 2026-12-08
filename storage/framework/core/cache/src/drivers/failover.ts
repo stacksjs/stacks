@@ -9,6 +9,8 @@
 import type { CacheDriver } from '@stacksjs/types'
 import { EventEmitter } from 'node:events'
 import type { CacheBackend } from './index'
+import type { LockStore } from '../lock'
+import { serializeRelease, tryRedisLuaRelease } from '../lock'
 
 export interface FailoverCacheOptions {
   /** Suppress `console.warn` messages on failover (useful in tests). @default false */
@@ -57,6 +59,7 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
     compareAndDelete: typeof (driver as unknown as { compareAndDelete?: CacheBackend['compareAndDelete'] }).compareAndDelete === 'function'
       ? (key: string, expectedOwner: string) => (driver as unknown as { compareAndDelete: NonNullable<CacheBackend['compareAndDelete']> }).compareAndDelete(key, expectedOwner)
       : undefined,
+    cacheManager: (driver as unknown as { cacheManager?: unknown }).cacheManager ?? driver,
     close: () => driver.close(),
     emit: (event: string | symbol, ...args: unknown[]) => emitter.emit(event, ...args),
     getStats: async () => {
@@ -175,10 +178,15 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
     return this.runWithFailover('compareAndDelete', async (store) => {
       if (typeof store.compareAndDelete === 'function')
         return await store.compareAndDelete(key, expectedOwner)
-      const current = await store.get<string>(key)
-      if (current !== expectedOwner)
-        return false
-      return (await store.del(key)) > 0
+      const luaResult = await tryRedisLuaRelease(store as unknown as LockStore, key, expectedOwner)
+      if (luaResult !== undefined)
+        return luaResult
+      return await serializeRelease(key, async () => {
+        const current = await store.get<string>(key)
+        if (current !== expectedOwner)
+          return false
+        return (await store.del(key)) > 0
+      })
     })
   }
 

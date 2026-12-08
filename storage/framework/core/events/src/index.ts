@@ -124,6 +124,12 @@ export interface Emitter<Events extends EventMap> {
    * once `callback` resolves. If `callback` throws, buffered events are discarded.
    */
   defer: <T>(_callback: () => T | Promise<T>, _eventsToDefer?: Array<keyof Events | EventType>) => Promise<T>
+
+  /** Configure the per-event listener leak warning threshold (`0` disables warnings; default `100`). */
+  setMaxListeners?: (_n: number) => void
+
+  /** Return the current per-event listener leak warning threshold. */
+  getMaxListeners?: () => number
 }
 
 interface DeferredDispatch {
@@ -169,6 +175,12 @@ function findMatchingDeferFrame(
   return undefined
 }
 
+const SYNC_VETO_SUFFIX_RE = /(?:^|[:.])(?:creating|updating|deleting|saving|restoring|forceDeleting)$/
+
+function isSynchronousVetoEvent(type: EventType): boolean {
+  return typeof type === 'string' && SYNC_VETO_SUFFIX_RE.test(type)
+}
+
 function tryDeferDispatch(
   target: Emitter<any>,
   type: EventType,
@@ -178,6 +190,10 @@ function tryDeferDispatch(
   const frames = getDeferStorage().getStore()
   const frame = findMatchingDeferFrame(frames, target, type)
   if (!frame)
+    return false
+  // Do not silently swallow synchronous veto lifecycle hooks (e.g. `user:creating`)
+  // under a wildcard `Event.defer(...)` — only defer them if explicitly named in `eventsToDefer`.
+  if (mode === 'emitAndCollectInPlace' && frame.filter === null && isSynchronousVetoEvent(type))
     return false
   frame.queue.push({ emitter: target, type, event, mode })
   return true
@@ -334,6 +350,34 @@ export function createEmitter<Events extends EventMap>(
 ): Emitter<Events> {
   const map = all ?? new Map<keyof Events | '*', any>()
   const priorities: Priorities = new WeakMap()
+  // Track glob pattern keys (`user:*`, `*.created`, etc.) separately so emit()
+  // does not scan the entire handler map O(K) when no patterns exist.
+  // Wrap map.set/delete/clear so direct mutations via `emitter.all` stay in sync.
+  const patternKeys = new Set<string>()
+  const isPatternKey = (key: unknown): key is string => typeof key === 'string' && key !== '*' && key.includes('*')
+  for (const key of map.keys()) {
+    if (isPatternKey(key))
+      patternKeys.add(key)
+  }
+  const origSet = map.set.bind(map)
+  const origDelete = map.delete.bind(map)
+  const origClear = map.clear.bind(map)
+  map.set = ((key: any, value: any) => {
+    if (isPatternKey(key))
+      patternKeys.add(key)
+    return origSet(key, value)
+  }) as typeof map.set
+  map.delete = ((key: any) => {
+    if (typeof key === 'string')
+      patternKeys.delete(key)
+    return origDelete(key)
+  }) as typeof map.delete
+  map.clear = (() => {
+    patternKeys.clear()
+    return origClear()
+  }) as typeof map.clear
+  let maxListeners = 100
+  const warnedBuckets = new Set<EventType>()
 
   // Match a glob-pattern key (`user:*`, `*.created`, `*:created`) against a
   // concrete event type in linear time (no RegExp compilation or backtracking).
@@ -345,6 +389,13 @@ export function createEmitter<Events extends EventMap>(
     let list = map.get(type)
     if (list) list.push(handler)
     else map.set(type, list = [handler])
+    if (typeof type === 'string' && type !== '*' && type.includes('*'))
+      patternKeys.add(type)
+    if (maxListeners > 0 && list.length > maxListeners && !warnedBuckets.has(type)) {
+      warnedBuckets.add(type)
+      // eslint-disable-next-line no-console
+      console.warn(`[Events] Possible listener leak detected: ${list.length} listeners registered for '${String(type)}' (limit ${maxListeners}). Use emitter.setMaxListeners(n) to raise or disable this warning.`)
+    }
     if (options?.priority !== undefined && Number.isFinite(options.priority)) {
       let given = priorities.get(list)
       if (!given) priorities.set(list, given = new Map())
@@ -368,6 +419,8 @@ export function createEmitter<Events extends EventMap>(
     if (!list) return
     if (!handler) {
       map.delete(type)
+      if (typeof type === 'string') patternKeys.delete(type)
+      warnedBuckets.delete(type)
       return
     }
     const given = priorities.get(list)
@@ -378,13 +431,35 @@ export function createEmitter<Events extends EventMap>(
         if (!list.includes(h)) given?.delete(h)
       }
     }
-    if (list.length === 0)
+    if (list.length === 0) {
       map.delete(type)
+      if (typeof type === 'string') patternKeys.delete(type)
+      warnedBuckets.delete(type)
+    }
   }
 
   function removeAllListeners(type?: keyof Events | '*') {
-    if (type === undefined) map.clear()
-    else map.delete(type)
+    if (type === undefined) {
+      map.clear()
+      patternKeys.clear()
+      warnedBuckets.clear()
+    }
+    else {
+      map.delete(type)
+      if (typeof type === 'string') patternKeys.delete(type)
+      warnedBuckets.delete(type as EventType)
+    }
+  }
+
+  function setMaxListeners(n: number): void {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0)
+      throw new RangeError('[Events] maxListeners must be a finite non-negative number')
+    maxListeners = Math.floor(n)
+    warnedBuckets.clear()
+  }
+
+  function getMaxListeners(): number {
+    return maxListeners
   }
 
   function listenerCount(type: keyof Events | '*'): number {
@@ -404,16 +479,18 @@ export function createEmitter<Events extends EventMap>(
     const exactHandlers = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardHandlers = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternBuckets: Array<{ keyStr: string, handlers: WildcardHandler<any>[] }> = []
-    if (typeof type === 'string') {
-      map.forEach((patternHandlers, key) => {
-        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+    if (typeof type === 'string' && patternKeys.size > 0) {
+      for (const key of patternKeys) {
+        if (key === type) continue
+        const patternHandlers = map.get(key)
+        if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type)) {
           patternBuckets.push({
             keyStr: key,
             handlers: sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]),
           })
         }
-      })
+      }
     }
 
     if (exactHandlers) {
@@ -473,12 +550,14 @@ export function createEmitter<Events extends EventMap>(
     const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternSnapshots: WildcardHandler<any>[][] = []
-    if (typeof type === 'string') {
-      map.forEach((patternHandlers, key) => {
-        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+    if (typeof type === 'string' && patternKeys.size > 0) {
+      for (const key of patternKeys) {
+        if (key === type) continue
+        const patternHandlers = map.get(key)
+        if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
-      })
+      }
     }
 
     const runAll = async (handlers: Handler<any>[] | WildcardHandler<any>[] | undefined, isWildcard: boolean) => {
@@ -529,12 +608,14 @@ export function createEmitter<Events extends EventMap>(
     const exactSnapshot = exactRaw ? sortByPriority(priorities, exactRaw) : undefined
     const wildcardSnapshot = wildcardRaw ? sortByPriority(priorities, wildcardRaw) : undefined
     const patternSnapshots: WildcardHandler<any>[][] = []
-    if (typeof type === 'string') {
-      map.forEach((patternHandlers, key) => {
-        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+    if (typeof type === 'string' && patternKeys.size > 0) {
+      for (const key of patternKeys) {
+        if (key === type) continue
+        const patternHandlers = map.get(key)
+        if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type))
           patternSnapshots.push(sortByPriority(priorities, patternHandlers as WildcardHandler<any>[]))
-      })
+      }
     }
 
     const runAll = async (handlers: Handler<any>[] | WildcardHandler<any>[] | undefined, isWildcard: boolean) => {
@@ -572,11 +653,13 @@ export function createEmitter<Events extends EventMap>(
         calls.push(isWildcard ? () => (handler as WildcardHandler<any>)(type, evt) : () => (handler as Handler<any>)(evt))
     }
     queue(map.get(type) as Handler<any>[] | undefined, false)
-    if (typeof type === 'string') {
-      map.forEach((patternHandlers, key) => {
-        if (typeof key !== 'string' || key === type || key === '*' || !key.includes('*')) return
+    if (typeof type === 'string' && patternKeys.size > 0) {
+      for (const key of patternKeys) {
+        if (key === type) continue
+        const patternHandlers = map.get(key)
+        if (!patternHandlers || patternHandlers.length === 0) continue
         if (matchPattern(key, type)) queue(patternHandlers as WildcardHandler<any>[], true)
-      })
+      }
     }
     queue(map.get('*') as WildcardHandler<any>[] | undefined, true)
 
@@ -637,6 +720,8 @@ export function createEmitter<Events extends EventMap>(
     removeAllListeners,
     listenerCount,
     defer,
+    setMaxListeners,
+    getMaxListeners,
   } as Emitter<Events>
 
   return self

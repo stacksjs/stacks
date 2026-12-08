@@ -153,9 +153,68 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
   const publisher: RedisClient = new Client(redisUrl)
   const subscriber: RedisClient = new Client(redisUrl)
   const activeSubscriptions = new Map<string, (message: string, topic: string) => void>()
+  const subscribedTopics = new Set<string>()
   let connected = false
   let closed = false
   let connectingPromise: Promise<void> | null = null
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let reconnectAttempt = 0
+
+  const scheduleReconnect = (): void => {
+    if (closed || reconnectTimer !== null || activeSubscriptions.size === 0)
+      return
+    const delayMs = Math.min(15_000, 500 * (2 ** Math.min(reconnectAttempt, 5)))
+    reconnectAttempt++
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      if (closed || activeSubscriptions.size === 0)
+        return
+      void ensureConnected().catch(() => {
+        if (!closed && activeSubscriptions.size > 0)
+          scheduleReconnect()
+      })
+    }, delayMs)
+    ;(reconnectTimer as { unref?: () => void }).unref?.()
+  }
+
+  // Watch for subscriber disconnect so active subscriptions are automatically restored
+  // even when no local publish() occurs to wake ensureConnected().
+  const subWithLifecycle = subscriber as unknown as {
+    onclose?: ((err?: unknown) => void) | null
+    on?: (event: string, listener: (...args: unknown[]) => void) => void
+  }
+  const handleSubscriberClose = (): void => {
+    subscribedTopics.clear()
+    connected = false
+    if (!closed && activeSubscriptions.size > 0)
+      scheduleReconnect()
+  }
+  if ('onclose' in subscriber || typeof subWithLifecycle.onclose === 'undefined') {
+    const prevOnClose = typeof subWithLifecycle.onclose === 'function' ? subWithLifecycle.onclose : null
+    subWithLifecycle.onclose = (err?: unknown) => {
+      prevOnClose?.(err)
+      handleSubscriberClose()
+    }
+  }
+  if (typeof subWithLifecycle.on === 'function') {
+    subWithLifecycle.on('close', handleSubscriberClose)
+  }
+
+  async function subscribeTopicOnce(topic: string): Promise<void> {
+    if (subscribedTopics.has(topic))
+      return
+    subscribedTopics.add(topic)
+    try {
+      await subscriber.subscribe(topic, (msg: string, ch: string) => {
+        const handler = activeSubscriptions.get(topic)
+        handler?.(msg, ch)
+      })
+    }
+    catch (err) {
+      subscribedTopics.delete(topic)
+      throw err
+    }
+  }
 
   async function ensureConnected(): Promise<void> {
     if (closed) throw new Error('[realtime/cluster] Redis cluster transport is closed')
@@ -164,18 +223,22 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
       await connectingPromise
       return
     }
-    const wasConnected = connected
     connectingPromise = (async () => {
+      if (!subscriber.connected)
+        subscribedTopics.clear()
       await Promise.all([
         publisher.connected ? Promise.resolve() : publisher.connect(),
         subscriber.connected ? Promise.resolve() : subscriber.connect(),
       ])
       connected = true
-      // Re-subscribe active topics after a reconnect so remote fan-out never silently stops.
-      if (wasConnected && activeSubscriptions.size > 0) {
-        for (const [topic, handler] of activeSubscriptions) {
-          await subscriber.subscribe(topic, (msg: string, ch: string) => handler(msg, ch))
-        }
+      reconnectAttempt = 0
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
+      // Re-subscribe any active topics not currently subscribed on this connection.
+      for (const topic of activeSubscriptions.keys()) {
+        await subscribeTopicOnce(topic)
       }
     })().finally(() => {
       connectingPromise = null
@@ -194,20 +257,24 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
     async subscribe(topic: string, onMessage: (message: string, topic: string) => void): Promise<void> {
       activeSubscriptions.set(topic, onMessage)
       await ensureConnected()
-      await subscriber.subscribe(topic, (msg: string, ch: string) => {
-        onMessage(msg, ch)
-      })
+      await subscribeTopicOnce(topic)
     },
     async unsubscribe(topic: string): Promise<void> {
       activeSubscriptions.delete(topic)
-      if (closed || !subscriber.connected) return
+      const wasSubscribed = subscribedTopics.delete(topic)
+      if (closed || !subscriber.connected || !wasSubscribed) return
       await subscriber.unsubscribe(topic)
     },
     async close(): Promise<void> {
       if (closed) return
       closed = true
       connected = false
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
       activeSubscriptions.clear()
+      subscribedTopics.clear()
       publisher.close()
       subscriber.close()
     },

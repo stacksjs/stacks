@@ -127,6 +127,8 @@ export class LruCacheStore extends EventEmitter {
   private readonly useClones: boolean
   private readonly prefix: string
   private bytes = 0
+  private timedEntries = 0
+  private minExpiresAt = Number.POSITIVE_INFINITY
   private hits = 0
   private misses = 0
   private evictions = 0
@@ -157,6 +159,11 @@ export class LruCacheStore extends EventEmitter {
   private remove(fullKey: string, entry: Entry): void {
     this.entries.delete(fullKey)
     this.bytes -= entry.size
+    if (entry.expiresAt !== 0) {
+      this.timedEntries = Math.max(0, this.timedEntries - 1)
+      if (this.timedEntries === 0)
+        this.minExpiresAt = Number.POSITIVE_INFINITY
+    }
   }
 
   /** The live entry for a key, dropping it if it has expired. */
@@ -182,11 +189,22 @@ export class LruCacheStore extends EventEmitter {
     const overBytes = () => this.maxBytes > 0 && this.bytes > this.maxBytes
     if (this.entries.size <= this.maxKeys && !overBytes())
       return
-    // Expired entries go first: dropping them costs nothing that is live.
+    // Only sweep for expired entries when at least one TTL has actually elapsed;
+    // otherwise skip the O(N) scan and evict directly from the LRU front in O(1).
     const now = Date.now()
-    for (const [key, entry] of this.entries) {
-      if (entry.expiresAt !== 0 && entry.expiresAt <= now)
-        this.remove(key, entry)
+    if (this.timedEntries > 0 && now >= this.minExpiresAt) {
+      let nextMin = Number.POSITIVE_INFINITY
+      for (const [key, entry] of this.entries) {
+        if (entry.expiresAt !== 0) {
+          if (entry.expiresAt <= now) {
+            this.remove(key, entry)
+          }
+          else if (entry.expiresAt < nextMin) {
+            nextMin = entry.expiresAt
+          }
+        }
+      }
+      this.minExpiresAt = nextMin
     }
     for (const [key, entry] of this.entries) {
       if (this.entries.size <= this.maxKeys && !overBytes())
@@ -217,6 +235,11 @@ export class LruCacheStore extends EventEmitter {
       return false
     this.entries.set(fullKey, { value: this.clone(value), expiresAt, size })
     this.bytes += size
+    if (expiresAt !== 0) {
+      this.timedEntries++
+      if (expiresAt < this.minExpiresAt)
+        this.minExpiresAt = expiresAt
+    }
     this.evictUntilWithinLimits()
     this.emit('set', key, value)
     return true

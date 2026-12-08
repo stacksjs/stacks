@@ -54,7 +54,7 @@ end
  */
 const releaseQueues = new Map<string, Promise<unknown>>()
 
-function serializeRelease<T>(lockKey: string, work: () => Promise<T>): Promise<T> {
+export function serializeRelease<T>(lockKey: string, work: () => Promise<T>): Promise<T> {
   const prev = releaseQueues.get(lockKey)
   const next = prev ? prev.catch(() => undefined).then(work) : work()
   releaseQueues.set(lockKey, next)
@@ -81,8 +81,11 @@ interface RedisDriverLike {
   }
 }
 
-function tryFindRedisDriver(store: LockStore): RedisDriverLike | undefined {
-  const manager = store.cacheManager as { driver?: unknown, getDriver?: () => unknown } | undefined
+export function tryFindRedisDriver(store: LockStore): RedisDriverLike | undefined {
+  const direct = store as unknown as { driver?: unknown, getDriver?: () => unknown, client?: RedisEvalCapable, redis?: RedisEvalCapable }
+  if (direct.client || direct.redis)
+    return direct as unknown as RedisDriverLike
+  const manager = (store.cacheManager ?? store) as { driver?: unknown, getDriver?: () => unknown } | undefined
   if (!manager || typeof manager !== 'object')
     return undefined
   const driver = typeof manager.getDriver === 'function' ? manager.getDriver() : manager.driver
@@ -104,7 +107,7 @@ function normalizeRedisPrefixedKey(driver: RedisDriverLike, lockKey: string): st
   return normalized ? `${normalized}:${lockKey}` : lockKey
 }
 
-async function tryRedisLuaRelease(store: LockStore, lockKey: string, owner: string): Promise<boolean | undefined> {
+export async function tryRedisLuaRelease(store: LockStore, lockKey: string, owner: string): Promise<boolean | undefined> {
   const driver = tryFindRedisDriver(store)
   if (!driver)
     return undefined

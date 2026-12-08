@@ -221,11 +221,11 @@ export class SingleStoreCacheStore extends EventEmitter {
 
   async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     await this.ensureReady()
-    if (ttl !== undefined && ttl < 0) {
+    if (value === undefined || (ttl !== undefined && ttl < 0)) {
       await this.del(key)
       return true
     }
-    const serialized = value === undefined ? 'null' : JSON.stringify(value)
+    const serialized = JSON.stringify(value)
     const expiresAt = this.expiryFor(ttl)
     await this.sql.unsafe(
       `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
@@ -264,9 +264,14 @@ export class SingleStoreCacheStore extends EventEmitter {
       const result = await this.sql.unsafe(
         `DELETE FROM ${this.qualified} WHERE cache_key IN (${placeholders})`,
         slice.map(k => this.k(k)),
-      ) as { affectedRows?: number } | Array<unknown>
-      const affected = (result as { affectedRows?: number }).affectedRows
-      total += typeof affected === 'number' ? affected : slice.length
+      ) as { affectedRows?: number, count?: number, changes?: number } | Array<unknown>
+      const meta = result as { affectedRows?: number, count?: number, changes?: number } | undefined
+      const affected = typeof meta?.affectedRows === 'number'
+        ? meta.affectedRows
+        : (typeof meta?.count === 'number'
+            ? meta.count
+            : (typeof meta?.changes === 'number' ? meta.changes : 0))
+      total += affected
     }
     return total
   }
