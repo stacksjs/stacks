@@ -1,7 +1,7 @@
 import type { DesktopTargetName, WebviewDesktopConfig } from '@stacksjs/types'
 import type { BundleCommand } from './macos-bundle'
 import type { WebviewAppManifest } from './webview-launcher'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { codesignArgs, desktopLauncherCompileArgs, plistValue, renderInfoPlist } from './index'
@@ -142,9 +142,17 @@ export function webviewRuntimeFor(config: Pick<WebviewDesktopConfig, 'runtime'>,
   throw new Error(`No Craft runtime for ${target}. Unpack that platform's Craft release and name its binary in desktop.webview.runtime['${target}'] or CRAFT_BIN_${target.replace('-', '_').toUpperCase()}.`)
 }
 
-/** Whether a file is a script (`#!`) rather than a native binary. */
+/** Whether a file is a script (`#!`) rather than a native binary (reads only 2 bytes, never the whole binary). */
 export function isWrapperScript(file: string): boolean {
-  return readFileSync(file).subarray(0, 2).toString() === '#!'
+  const fd = openSync(file, 'r')
+  try {
+    const header = Buffer.allocUnsafe(2)
+    const bytesRead = readSync(fd, header, 0, 2, 0)
+    return bytesRead === 2 && header[0] === 0x23 && header[1] === 0x21
+  }
+  finally {
+    closeSync(fd)
+  }
 }
 
 /**

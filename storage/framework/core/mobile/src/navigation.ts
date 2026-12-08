@@ -187,7 +187,41 @@ const UNSAFE_DEEP_LINK_PROTOCOLS = new Set([
   'mailto:',
   'ftp:',
   'intent:',
+  'blob:',
+  'about:',
+  'chrome:',
+  'chrome-extension:',
+  'view-source:',
+  'ws:',
+  'wss:',
+  'ssh:',
+  'sftp:',
+  'smb:',
+  'ldap:',
+  'ldaps:',
+  'itms-services:',
+  'market:',
+  'facetime:',
+  'callto:',
+  'filesystem:',
 ])
+
+function containsDecodedPathTraversal(rawPath: string): boolean {
+  let current = rawPath
+  for (let pass = 0; pass < 2; pass++) {
+    if (/(?:^|[/\\])\.\.(?:[/\\]|$)/.test(current) || current.includes('\0') || current.includes('\\'))
+      return true
+    try {
+      const decoded = decodeURIComponent(current)
+      if (decoded === current) break
+      current = decoded
+    }
+    catch {
+      return true
+    }
+  }
+  return /(?:^|[/\\])\.\.(?:[/\\]|$)/.test(current) || current.includes('\0') || current.includes('\\')
+}
 
 export function deepLinkPath(
   link: string,
@@ -195,6 +229,11 @@ export function deepLinkPath(
   allowedSchemes?: readonly string[],
 ): string | null {
   if (/[\x00-\x1F\x7F]/.test(link))
+    return null
+  // Inspect the raw path BEFORE `new URL()` collapses `..` and `%2e%2e` segments away
+  const withoutFragmentOrQuery = link.split(/[?#]/, 1)[0] ?? ''
+  const afterScheme = withoutFragmentOrQuery.replace(/^[a-z][a-z0-9+.-]*:(\/\/)?/i, '')
+  if (containsDecodedPathTraversal(afterScheme))
     return null
   let url: URL
   try {
@@ -206,15 +245,17 @@ export function deepLinkPath(
   const protocol = url.protocol.toLowerCase()
   if (UNSAFE_DEEP_LINK_PROTOCOLS.has(protocol))
     return null
+  if (url.username !== '' || url.password !== '')
+    return null
   const rest = `${url.search}${url.hash}`
   if (protocol === 'http:' || protocol === 'https:') {
     if (!origin || url.origin !== origin) return null
     const safePath = `/${(url.pathname || '/').replace(/\\/g, '/').replace(/^\/+/, '')}`
-    if (/(?:^|\/)\.\.(?:\/|$)/.test(safePath))
+    if (containsDecodedPathTraversal(safePath))
       return null
     return `${safePath}${rest}`
   }
-  if (allowedSchemes && allowedSchemes.length > 0) {
+  if (allowedSchemes !== undefined) {
     const schemeName = protocol.replace(/:$/, '')
     if (!allowedSchemes.some(s => s.toLowerCase().replace(/:$/, '') === schemeName))
       return null
@@ -225,7 +266,7 @@ export function deepLinkPath(
     .replace(/\\/g, '/')
     .replace(/^\/+/, '')
   const resultPath = `/${combined}`
-  if (/(?:^|\/)\.\.(?:\/|$)/.test(resultPath))
+  if (containsDecodedPathTraversal(resultPath))
     return null
   return `${resultPath}${rest}`
 }

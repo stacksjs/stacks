@@ -1,7 +1,8 @@
 import type { UnsignedUpdateManifest } from './update-signing'
 import type { DesktopUpdateManifest } from './updater'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -221,7 +222,7 @@ export async function publishPreparedDesktopUpdate(options: PublishPreparedDeskt
   const url = await publishedArtifactUrl(options, manifest.version, fileName)
   if (manifest.platform !== options.platform || manifest.architecture !== options.architecture || manifest.url !== url)
     throw new Error('The signed update does not match the publication destination.')
-  const artifact = readFileSync(options.artifact)
+  const artifact = await readFile(options.artifact)
   const sha256 = createHash('sha256').update(artifact).digest('hex')
   if (artifact.length !== manifest.size || sha256 !== manifest.sha256.toLowerCase())
     throw new Error('The update artifact does not match its signed size and SHA-256.')

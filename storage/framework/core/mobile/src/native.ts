@@ -146,17 +146,42 @@ export interface BrowserApi {
   open: (url: string, options?: BrowserOpenOptions) => Promise<BrowserResult>
 }
 
-function isSafeHttpOrRelativeUrl(raw: string, allowBlobOrData = false): boolean {
+const BLOCKED_DATA_URL_MIMES = new Set([
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'text/javascript',
+  'application/javascript',
+  'text/ecmascript',
+  'application/ecmascript',
+  'text/xml',
+  'application/xml',
+])
+
+function isSafeDataUrl(raw: string, allowedMimes?: ReadonlySet<string>): boolean {
+  const match = raw.match(/^data:([^;,]*)(?:;[^,]*)?,/i)
+  if (!match) return false
+  const mime = (match[1] || 'text/plain').trim().toLowerCase()
+  if (allowedMimes)
+    return allowedMimes.has(mime)
+  return !BLOCKED_DATA_URL_MIMES.has(mime)
+}
+
+function isSafeHttpOrRelativeUrl(raw: string, dataPolicy: 'none' | 'pdf' | 'download' = 'none'): boolean {
   const trimmed = raw.trim()
-  if (!trimmed) return false
+  if (!trimmed || /[\x00-\x1F\x7F]/.test(trimmed)) return false
   if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\'))
     return true
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:')
       return true
-    if (allowBlobOrData && (parsed.protocol === 'blob:' || parsed.protocol === 'data:'))
+    if (dataPolicy !== 'none' && parsed.protocol === 'blob:')
       return true
+    if (dataPolicy === 'pdf' && parsed.protocol === 'data:')
+      return isSafeDataUrl(trimmed, new Set(['application/pdf']))
+    if (dataPolicy === 'download' && parsed.protocol === 'data:')
+      return isSafeDataUrl(trimmed)
     return false
   }
   catch {
@@ -222,6 +247,7 @@ export interface SymbolsApi {
   clearCache: () => void
 }
 
+const MAX_SYMBOL_CACHE_ENTRIES = 512
 const symbolRequests = new Map<string, Promise<string | null>>()
 const symbolImages = new Map<string, string | null>()
 
@@ -229,16 +255,41 @@ function symbolKey(name: string, options: SymbolOptions): string {
   return `${name}|${options.pointSize ?? ''}|${options.weight ?? ''}|${options.color ?? ''}|${options.scale ?? ''}`
 }
 
+function cacheSymbolImage(key: string, value: string | null): void {
+  symbolImages.delete(key)
+  symbolImages.set(key, value)
+  while (symbolImages.size > MAX_SYMBOL_CACHE_ENTRIES) {
+    const oldest = symbolImages.keys().next().value
+    if (oldest === undefined) break
+    symbolImages.delete(oldest)
+  }
+}
+
 export const symbols: SymbolsApi = {
   isAvailable: () => nativeFunctionNow('symbols.image') !== null,
   image: (name, options = {}) => {
     const key = symbolKey(name, options)
+    if (symbolImages.has(key))
+      return Promise.resolve(symbolImages.get(key) ?? null)
     const pending = symbolRequests.get(key)
     if (pending) return pending
+    let failed = false
     const request = callNative<unknown>('symbols.image', [name, options], nothing)
-      .then(value => (typeof value === 'string' && value.startsWith('data:') ? value : null), nothing)
+      .then(
+        value => (typeof value === 'string' && value.startsWith('data:image/') ? value : null),
+        () => {
+          failed = true
+          return null
+        },
+      )
       .then((value) => {
-        symbolImages.set(key, value)
+        symbolRequests.delete(key)
+        // Do not permanently cache transient native bridge rejections; cache
+        // confirmed positive results and confirmed unavailable (non-error) nulls
+        // inside the bounded LRU cache.
+        if (!failed) {
+          cacheSymbolImage(key, value)
+        }
         return value
       })
     symbolRequests.set(key, request)
@@ -431,7 +482,7 @@ function pickOnTheWeb(types: string[]): Promise<PickedFile | null> {
 
 export const files: FilesApi = {
   openPDF: (source, page = 0) => {
-    if (!isSafeHttpOrRelativeUrl(source, true))
+    if (!isSafeHttpOrRelativeUrl(source, 'pdf'))
       return Promise.resolve(false)
     return callNative('openPDF', [source, page], () => {
       const host = craftHost() as unknown as Window | undefined
@@ -461,7 +512,10 @@ export const files: FilesApi = {
     if (!isSafeFilename(filename))
       return Promise.resolve(null)
     return callNative<unknown>('saveFile', [data, filename, mimeType], () => {
-      if (data.startsWith('data:')) return downloadOnTheWeb(data, filename)
+      if (data.startsWith('data:')) {
+        if (!isSafeDataUrl(data)) return null
+        return downloadOnTheWeb(data, filename)
+      }
       const blob = new Blob([data], { type: mimeType || 'text/plain' })
       const url = URL.createObjectURL(blob)
       const saved = downloadOnTheWeb(url, filename)
@@ -470,7 +524,7 @@ export const files: FilesApi = {
     }).then(value => (typeof value === 'string' ? value : null))
   },
   downloadFile: (url, filename) => {
-    if (!isSafeHttpOrRelativeUrl(url, true) || !isSafeFilename(filename))
+    if (!isSafeHttpOrRelativeUrl(url, 'download') || !isSafeFilename(filename))
       return Promise.resolve(null)
     return callNative<unknown>('downloadFile', [url, filename], () => downloadOnTheWeb(url, filename))
       .then(value => (typeof value === 'string' ? value : null))

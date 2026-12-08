@@ -174,6 +174,20 @@ export interface WebviewGate {
 }
 
 const LAUNCH_TOKEN_TTL_MS = 60_000
+const MAX_PENDING_LAUNCH_TOKENS = 256
+
+function hasMatchingSessionCookie(cookieHeader: string | null, cookieName: string, expectedSecret: string): boolean {
+  if (!cookieHeader) return false
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=')
+    if (eqIdx === -1) continue
+    const name = part.slice(0, eqIdx).trim()
+    if (name !== cookieName) continue
+    const value = part.slice(eqIdx + 1).trim()
+    if (sameSecret(value, expectedSecret)) return true
+  }
+  return false
+}
 
 /**
  * The rules every request passes before the app or the views see it. Kept
@@ -186,11 +200,24 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
   const pending = new Map<string, number>()
   const refusal = `Open ${options.appName ?? 'the app'} to use this.`
 
+  const prunePending = (now: number): void => {
+    for (const [key, exp] of pending) {
+      if (exp < now) pending.delete(key)
+    }
+    while (pending.size >= MAX_PENDING_LAUNCH_TOKENS) {
+      const oldest = pending.keys().next().value
+      if (oldest === undefined) break
+      pending.delete(oldest)
+    }
+  }
+
   return {
     cookieName,
     mint() {
+      const now = Date.now()
+      prunePending(now)
       const token = newAgentToken()
-      pending.set(token, Date.now() + LAUNCH_TOKEN_TTL_MS)
+      pending.set(token, now + LAUNCH_TOKEN_TTL_MS)
       return token
     },
     check(request) {
@@ -211,16 +238,18 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
         if (request.method !== 'GET' || expires === undefined || expires < Date.now())
           return { response: new Response(refusal, { status: 401 }) }
         url.searchParams.delete('session')
+        // Collapse leading slashes so `//evil.example` can never produce a protocol-relative redirect
+        const safePath = `/${url.pathname.replace(/^\/+/, '')}`
         return {
           response: new Response(null, {
             status: 302,
-            headers: { 'location': `${url.pathname}${url.search}`, 'set-cookie': sessionCookie(cookieName, session), 'cache-control': 'no-store' },
+            headers: { 'location': `${safePath}${url.search}`, 'set-cookie': sessionCookie(cookieName, session), 'cache-control': 'no-store' },
           }),
         }
       }
 
       const cookies = request.headers.get('cookie')
-      if (cookies && cookies.split(/;\s*/).includes(`${cookieName}=${session}`)) return { allow: 'window' }
+      if (hasMatchingSessionCookie(cookies, cookieName, session)) return { allow: 'window' }
       if (options.publicPaths?.length && matchesPath(url.pathname, options.publicPaths)) return { allow: 'public' }
       if (request.method === 'GET' && matchesPath(url.pathname, ASSET_PREFIXES)) return { allow: 'asset' }
       return { response: new Response(refusal, { status: 401 }) }
@@ -547,10 +576,18 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     ? {
         ...(options.websocket.idleTimeout !== undefined ? { idleTimeout: options.websocket.idleTimeout } : {}),
         ...(options.websocket.maxPayloadLength !== undefined ? { maxPayloadLength: options.websocket.maxPayloadLength } : {}),
-        open: (ws: ServerWebSocket<any>) => { void options.websocket?.open?.(ws, context()) },
-        message: (ws: ServerWebSocket<any>, message: string | Buffer) => { void options.websocket?.message?.(ws, message, context()) },
-        close: (ws: ServerWebSocket<any>, code: number, reason: string) => { void options.websocket?.close?.(ws, code, reason, context()) },
-        drain: (ws: ServerWebSocket<any>) => { options.websocket?.drain?.(ws, context()) },
+        open: (ws: ServerWebSocket<any>) => {
+          void Promise.resolve().then(() => options.websocket?.open?.(ws, context())).catch(() => {})
+        },
+        message: (ws: ServerWebSocket<any>, message: string | Buffer) => {
+          void Promise.resolve().then(() => options.websocket?.message?.(ws, message, context())).catch(() => {})
+        },
+        close: (ws: ServerWebSocket<any>, code: number, reason: string) => {
+          void Promise.resolve().then(() => options.websocket?.close?.(ws, code, reason, context())).catch(() => {})
+        },
+        drain: (ws: ServerWebSocket<any>) => {
+          void Promise.resolve().then(() => options.websocket?.drain?.(ws, context())).catch(() => {})
+        },
       }
     : undefined
   const listen = (wanted: number) => wsHandlers

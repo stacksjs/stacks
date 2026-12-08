@@ -83,12 +83,34 @@ export function desktopAgentPaths(appName: string, home: string = homedir()): De
   }
 }
 
-/** Take the lock, or return false when another live copy of the app holds it. A lock left by a crash is taken over. */
+/** Take the lock atomically with 0600 permissions, or return false when another live copy holds it. A lock left by a crash is reclaimed atomically. */
 export function acquireInstanceLock(lockFile: string, pid: number = process.pid): boolean {
-  mkdirSync(dirname(lockFile), { recursive: true })
-  if (existsSync(lockFile)) {
-    const holder = Number(readFileSync(lockFile, 'utf8').trim())
-    if (holder && holder !== pid) {
+  mkdirSync(dirname(lockFile), { recursive: true, mode: 0o700 })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(lockFile, String(pid), { flag: 'wx', mode: 0o600 })
+      return true
+    }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+        throw error
+    }
+
+    let holderRaw = ''
+    try {
+      holderRaw = readFileSync(lockFile, 'utf8').trim()
+    }
+    catch (error) {
+      // Lock disappeared between EEXIST and read; retry atomic create
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      return false
+    }
+    const holder = Number(holderRaw)
+    if (holder === pid) {
+      try { chmodSync(lockFile, 0o600) } catch { /* ignore */ }
+      return true
+    }
+    if (holder > 0) {
       try {
         process.kill(holder, 0)
         return false
@@ -98,9 +120,10 @@ export function acquireInstanceLock(lockFile: string, pid: number = process.pid)
         if ((error as NodeJS.ErrnoException).code === 'EPERM') return false
       }
     }
+    // Stale lock from a crashed process — remove and race atomically via `wx`
+    try { rmSync(lockFile, { force: true }) } catch { return false }
   }
-  writeFileSync(lockFile, String(pid))
-  return true
+  return false
 }
 
 export function releaseInstanceLock(lockFile: string, pid: number = process.pid): void {
@@ -121,7 +144,7 @@ const DETACHED_LOG_MAX_BYTES = 5 * 1024 * 1024
  * app's local agent for as long as the app runs (stacksjs/stacks#3371).
  */
 export function redactSessionTokens(text: string): string {
-  return text.replace(/([?&]session=)[^&#\s"'`]+/g, '$1[redacted]')
+  return text.replace(/([?&](?:session|launch)=)[^&#\s"'`]+/gi, '$1[redacted]')
 }
 
 /**

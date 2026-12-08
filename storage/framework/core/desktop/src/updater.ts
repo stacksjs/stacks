@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, verify } from 'node:crypto'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, open, rename, rm } from 'node:fs/promises'
 import process from 'node:process'
 import { dirname } from 'node:path'
 
@@ -80,71 +80,70 @@ export async function stageDesktopUpdate(
     throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${contentLength}`)
   }
 
-  // Stream into a bounded buffer / hash incrementally so a rogue server cannot
-  // exhaust memory by sending unbounded bytes beyond `manifest.size`.
-  const hasher = createHash('sha256')
-  const chunks: Uint8Array[] = []
-  let received = 0
-  const reader = response.body?.getReader?.()
-  if (reader) {
-    try {
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (!value) continue
-        received += value.byteLength
-        if (received > manifest.size) {
-          await reader.cancel().catch(() => {})
-          throw new Error(`Desktop update size mismatch: expected ${manifest.size}, exceeded limit (${received}+ bytes)`)
-        }
-        hasher.update(value)
-        chunks.push(value)
-      }
-    }
-    finally {
-      reader.releaseLock()
-    }
-  }
-  else {
-    const raw = new Uint8Array(await response.arrayBuffer())
-    received = raw.byteLength
-    if (received > manifest.size)
-      throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${received}`)
-    hasher.update(raw)
-    chunks.push(raw)
-  }
-
-  if (received !== manifest.size)
-    throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${received}`)
-
-  const checksum = hasher.digest('hex')
-  if (checksum !== manifest.sha256.toLowerCase())
-    throw new Error('Desktop update checksum mismatch')
-
-  const bytes = chunks.length === 1 ? chunks[0]! : (() => {
-    const merged = new Uint8Array(received)
-    let offset = 0
-    for (const chunk of chunks) {
-      merged.set(chunk, offset)
-      offset += chunk.byteLength
-    }
-    return merged
-  })()
-
-  // Written beside the destination and renamed over it, so a failure at any
-  // point leaves whatever was staged before untouched. The partial file is
-  // removed on the way out; a failed update leaves nothing behind.
+  // Stream directly into a temporary staging file while hashing incrementally so
+  // large desktop installers never buffer 2x their full size in RAM. The temp
+  // file is renamed into place ONLY after both size and SHA-256 verify.
   await mkdir(dirname(destination), { recursive: true })
   const temporaryPath = `${destination}.download-${crypto.randomUUID()}`
+  const hasher = createHash('sha256')
+  let received = 0
+  let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
-    await writeFile(temporaryPath, bytes, { mode: 0o700 })
+    handle = await open(temporaryPath, 'w', 0o700)
+    const writeChunk = async (chunk: Uint8Array): Promise<void> => {
+      received += chunk.byteLength
+      if (received > manifest.size) {
+        throw new Error(`Desktop update size mismatch: expected ${manifest.size}, exceeded limit (${received}+ bytes)`)
+      }
+      hasher.update(chunk)
+      for (let offset = 0; offset < chunk.byteLength;) {
+        offset += (await handle!.write(chunk, offset)).bytesWritten
+      }
+    }
+
+    const reader = response.body?.getReader?.()
+    if (reader) {
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (!value || value.byteLength === 0) continue
+          await writeChunk(value)
+        }
+      }
+      catch (err) {
+        await reader.cancel(err).catch(() => {})
+        throw err
+      }
+      finally {
+        reader.releaseLock()
+      }
+    }
+    else {
+      const raw = new Uint8Array(await response.arrayBuffer())
+      if (raw.byteLength > manifest.size)
+        throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${raw.byteLength}`)
+      await writeChunk(raw)
+    }
+
+    await handle.close()
+    handle = null
+
+    if (received !== manifest.size)
+      throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${received}`)
+
+    const checksum = hasher.digest('hex')
+    if (checksum !== manifest.sha256.toLowerCase())
+      throw new Error('Desktop update checksum mismatch')
+
     await rename(temporaryPath, destination)
+    return { manifest, path: destination, bytes: received }
   }
   catch (error) {
-    await rm(temporaryPath, { force: true })
+    if (handle) await handle.close().catch(() => {})
+    await rm(temporaryPath, { force: true }).catch(() => {})
     throw error
   }
-  return { manifest, path: destination, bytes: bytes.byteLength }
 }
 
 interface ParsedSemVer {

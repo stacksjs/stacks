@@ -170,19 +170,29 @@ function hasFileExtension(filename: string): boolean {
  * Extensionless names (e.g. `'feedback'` or `'memo'`) receive a default
  * extension derived from the MIME type (falling back to `.m4a`).
  */
+function sanitizeRecordingBasename(raw: string): string {
+  // Strip any directory path components, control chars, and traversal segments
+  const leaf = raw.replace(/[\x00-\x1F\x7F]/g, '').split(/[\\/]/).pop()?.trim() ?? ''
+  if (!leaf || leaf === '.' || leaf === '..' || leaf.includes('..'))
+    return ''
+  return leaf.replace(/[^\w.-]/g, '_').replace(/^\.+/, '')
+}
+
 export function voiceRecordingFilename(
   audio: Pick<Blob, 'type'> & { name?: string, path?: string },
   fallbackBase = 'feedback',
 ): string {
   const ext = defaultAudioExtension(audio.type)
-  const candidate = typeof audio.name === 'string' && audio.name.trim()
+  const rawCandidate = typeof audio.name === 'string' && audio.name.trim()
     ? audio.name.trim()
-    : (typeof audio.path === 'string' && audio.path.trim() ? audio.path.split(/[\\/]/).pop() ?? '' : '')
+    : (typeof audio.path === 'string' && audio.path.trim() ? audio.path : '')
+  const candidate = sanitizeRecordingBasename(rawCandidate)
 
   if (candidate && hasFileExtension(candidate))
     return candidate
 
-  const stem = (candidate || fallbackBase).replace(/\.+$/, '') || fallbackBase
+  const safeFallback = sanitizeRecordingBasename(fallbackBase) || 'feedback'
+  const stem = (candidate || safeFallback).replace(/\.+$/, '') || safeFallback
   return `${stem}.${ext}`
 }
 
