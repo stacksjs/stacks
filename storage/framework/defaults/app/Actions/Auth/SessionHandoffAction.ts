@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwoFactorChallenge, getTwoFactorState, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { createCsrfCookie } from '../../Middleware/Csrf'
 
 /**
  * `POST /auth/handoff` — trade a one-use sign-in code for a session.
@@ -62,6 +63,7 @@ export default new Action({
       return Response.json({ error: 'Sign-in could not be completed. Please try again.' }, { status: 401, headers })
 
     headers.append('Set-Cookie', authCookieForBrowserSession(result.token, result.expiresIn))
+    headers.append('Set-Cookie', createCsrfCookie(request as unknown as Request))
     const user = result.user
     return Response.json({
       access_token: result.token,

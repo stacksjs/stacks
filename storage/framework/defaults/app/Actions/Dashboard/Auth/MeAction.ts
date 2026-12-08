@@ -4,6 +4,7 @@ import { getUserRoles } from '@stacksjs/auth'
 import { Auth } from '@stacksjs/auth/authentication'
 import { authCookieName } from '@stacksjs/auth/cookie'
 import { sessionUser } from '@stacksjs/auth/session-auth'
+import { isLocalDeployment } from '@stacksjs/env'
 import { parseBearerToken } from '@stacksjs/router/middleware'
 import type { DashboardCapabilities } from './dashboard-capabilities'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -23,6 +24,8 @@ interface MeResponse {
    * dashboard remains usable without auth.
    */
   unauthenticated?: true
+  /** Whether the server is running in a local dev deployment where unauthenticated dev UI is permitted. */
+  localDev?: boolean
   /**
    * Which of the dashboard shell's own features this viewer may use, by the
    * same rule as the routes that serve them. The shell offers only these, so
@@ -108,7 +111,13 @@ export default new Action({
     }
 
     if (!user || !Number.isInteger(Number(user.id))) {
-      const res: MeResponse = { user: null, roles: [], unauthenticated: true, capabilities: dashboardCapabilities(null) }
+      const res: MeResponse = {
+        user: null,
+        roles: [],
+        unauthenticated: true,
+        localDev: isLocalDeployment(),
+        capabilities: dashboardCapabilities(null),
+      }
       return res
     }
 

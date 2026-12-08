@@ -19,6 +19,7 @@
 import { config, feature } from '@stacksjs/config'
 import { listModelSources } from '@stacksjs/database/model-sources'
 import { isLocalDeployment } from '@stacksjs/env'
+import { projectPath } from '@stacksjs/path'
 import { resolveDashboardAccess, route } from '@stacksjs/router'
 import { DASHBOARD_ADMIN_ROLE_MIDDLEWARE } from '../app/Actions/Dashboard/dashboard-response'
 
@@ -38,7 +39,19 @@ import { DASHBOARD_ADMIN_ROLE_MIDDLEWARE } from '../app/Actions/Dashboard/dashbo
 // roles and dump arbitrary model rows. `@stacksjs/auth`'s cookie policy hit
 // the same shape in stacksjs/stacks#2275 and moved to the URL; this follows.
 const IS_LOCAL_ENV = isLocalDeployment()
-const dashboardAccess = resolveDashboardAccess(config.dashboard?.access)
+// Read `config/dashboard.ts` by path rather than solely through `@stacksjs/config`,
+// matching `defaults/routes/dashboard.ts`: route registration runs at import time
+// before `overridesReady` merges app overrides, so reading `config.dashboard?.access`
+// synchronously silently ignored custom app RBAC policies across all `/api/dashboard/*` routes.
+const dashboardAccess = await (async () => {
+  try {
+    const configured = (await import(projectPath('config/dashboard.ts'))).default?.access
+    return resolveDashboardAccess(configured ?? config.dashboard?.access)
+  }
+  catch {
+    return resolveDashboardAccess(config.dashboard?.access)
+  }
+})()
 
 const DELEGABLE_DASHBOARD_API_GROUPS: ReadonlyArray<readonly [string, string]> = [
   ['/api/dashboard/commerce', '/api/commerce'],

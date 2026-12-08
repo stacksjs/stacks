@@ -38,7 +38,7 @@ const PROVIDER_ICONS = {
 
 const socialSignIn = configuredSocialProviders().map(provider => ({
   label: provider.label,
-  href: `/auth/${provider.name}/redirect`,
+  href: `/auth/${provider.name}`,
   icon: PROVIDER_ICONS[provider.name] ?? 'i-hugeicons-user-circle',
 }))
 </script>

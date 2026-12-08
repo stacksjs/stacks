@@ -112,6 +112,7 @@ export interface DashboardMeResponse {
   } | null
   roles: string[]
   unauthenticated?: true
+  localDev?: boolean
   capabilities?: {
     sidebarOrder?: boolean
   }

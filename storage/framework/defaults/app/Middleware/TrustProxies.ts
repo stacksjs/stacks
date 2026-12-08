@@ -95,11 +95,23 @@ export function isTrustedProxyIp(ip: string | null | undefined, proxies?: readon
   return false
 }
 
-function firstForwardedValue(header: string | null): string | null {
+function rightmostForwardedValue(header: string | null): string | null {
   if (!header)
     return null
-  const first = header.split(',')[0]?.trim()
-  return first || null
+  const parts = header.split(',').map(p => p.trim()).filter(Boolean)
+  return parts.length > 0 ? parts[parts.length - 1]! : null
+}
+
+function rightmostUntrustedXff(header: string | null, proxies: readonly string[]): string | null {
+  if (!header)
+    return null
+  const hops = header.split(',').map(p => p.trim()).filter(Boolean)
+  for (let i = hops.length - 1; i >= 0; i--) {
+    const hop = hops[i]!
+    if (!isTrustedProxyIp(hop, proxies))
+      return hop
+  }
+  return hops[0] ?? null
 }
 
 /**
@@ -138,6 +150,11 @@ export function normalizeTrustedProxyHeaders(
       request.headers.delete('x-forwarded-host')
       request.headers.delete('x-forwarded-proto')
       request.headers.delete('x-forwarded-port')
+      request.headers.delete('forwarded')
+      request.headers.delete('x-real-ip')
+      request.headers.delete('cf-connecting-ip')
+      request.headers.delete('true-client-ip')
+      request.headers.delete('x-client-ip')
     }
     catch {
       // Immutable headers
@@ -154,15 +171,15 @@ export function normalizeTrustedProxyHeaders(
   }
 
   const resolvedClientIp = clientAddress(request, { trustedProxies: proxies })
-    ?? firstForwardedValue(request.headers.get('x-forwarded-for'))
+    ?? rightmostUntrustedXff(request.headers.get('x-forwarded-for'), proxies)
     ?? peerIp
     ?? null
-  const resolvedHost = firstForwardedValue(request.headers.get('x-forwarded-host'))
+  const resolvedHost = rightmostForwardedValue(request.headers.get('x-forwarded-host'))
     ?? request.headers.get('host')
     ?? urlHost
-  const rawProto = firstForwardedValue(request.headers.get('x-forwarded-proto'))?.toLowerCase()
+  const rawProto = rightmostForwardedValue(request.headers.get('x-forwarded-proto'))?.toLowerCase()
   const resolvedProto = rawProto === 'http' || rawProto === 'https' ? rawProto : urlProto
-  const rawPort = firstForwardedValue(request.headers.get('x-forwarded-port'))
+  const rawPort = rightmostForwardedValue(request.headers.get('x-forwarded-port'))
   const resolvedPort = rawPort && /^\d{1,5}$/.test(rawPort)
     ? rawPort
     : (resolvedProto === 'https' ? '443' : urlPort)

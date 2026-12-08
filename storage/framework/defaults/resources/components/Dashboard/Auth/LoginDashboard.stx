@@ -126,10 +126,25 @@ async function handlePasskey(options: { remember?: boolean } = {}): Promise<void
 // (`#stx_handoff=`), and a refused one with `?social_error=`. Redeem the code
 // once on load: an account with 2FA continues in the code prompt below, any
 // other goes on to where it was headed.
+const SOCIAL_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: 'Sign-in was cancelled. Please try again.',
+  state_mismatch: 'Your sign-in session expired. Please try again.',
+  invalid_provider: 'That sign-in provider is not configured.',
+  already_linked: 'That external account is already connected to another user.',
+  unverified_email: 'Please verify your email address with your provider before signing in.',
+  expired: 'This sign-in expired. Please try again.',
+  failed: 'Social sign-in could not be completed. Please try again.',
+}
+
+function socialErrorMessage(raw: string): string {
+  const key = raw.trim().toLowerCase()
+  return SOCIAL_ERROR_MESSAGES[key] ?? 'Social sign-in could not be completed. Please try again.'
+}
+
 async function redeemSocialSignIn(): Promise<void> {
   const refused = route.query.social_error
   if (typeof refused === 'string' && refused)
-    error.set(refused.slice(0, 300))
+    error.set(socialErrorMessage(refused))
 
   isLoading.set(true)
   let handedOff = false

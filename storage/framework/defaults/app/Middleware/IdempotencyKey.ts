@@ -149,13 +149,32 @@ async function resolvePrincipalScope(request: Request): Promise<string> {
 
 async function computeRequestFingerprint(request: Request, principalScope: string): Promise<string> {
   const url = new URL(request.url)
+  const reqAny = request as unknown as {
+    _rawBody?: string | Uint8Array
+    jsonBody?: unknown
+    formBody?: unknown
+  }
   let bodyText = ''
-  if (request.method !== 'GET' && request.method !== 'HEAD' && request.body !== null) {
-    try {
-      bodyText = await request.clone().text()
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    if (typeof reqAny._rawBody === 'string') {
+      bodyText = reqAny._rawBody
     }
-    catch {
-      bodyText = ''
+    else if (reqAny._rawBody instanceof Uint8Array) {
+      bodyText = new TextDecoder().decode(reqAny._rawBody)
+    }
+    else if (reqAny.jsonBody !== undefined) {
+      bodyText = JSON.stringify(reqAny.jsonBody)
+    }
+    else if (reqAny.formBody !== undefined) {
+      bodyText = JSON.stringify(reqAny.formBody)
+    }
+    else if (request.body !== null) {
+      try {
+        bodyText = await request.clone().text()
+      }
+      catch {
+        throw new HttpError(400, 'Unable to read request body for Idempotency-Key verification.')
+      }
     }
   }
   return createHash('sha256')
@@ -257,6 +276,19 @@ export function createIdempotencyMiddleware(options: IdempotencyMiddlewareOption
 
     try {
       const response = await next(request)
+      // Do not cache transient server failures (5xx) or rate-limit responses (429)
+      // for 24h; release the pending lock so the client can safely retry.
+      if (response.status >= 500 || response.status === 429) {
+        await store.delete(storageKey)
+        const outHeaders = new Headers(response.headers)
+        outHeaders.set('Idempotency-Key', key)
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: outHeaders,
+        })
+      }
+
       const cloned = response.clone()
       const bodyText = await cloned.text()
       const headersArray: Array<[string, string]> = []
