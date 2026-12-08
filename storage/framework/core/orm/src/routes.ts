@@ -296,7 +296,7 @@ async function applyIncludes(
     const relatedHidden = getHiddenFields(related)
     const relatedEncrypted = encryptedKeysForModel(related)
     const relatedAttrs = async (row: any) => {
-      const decrypted = relatedEncrypted.length ? await decryptRowForRead(row, relatedEncrypted) : row
+      const decrypted = relatedEncrypted.length ? await decryptRowForRead(row, relatedEncrypted, { model: meta.modelName, table: relatedTable }) : row
       return stripHidden(applyReadCasts(decrypted, related), relatedHidden)
     }
 
@@ -980,7 +980,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const pageRows = hasMore ? rawResults.slice(0, perPage) : rawResults
         const modelEncryptedKeys = encryptedKeysForModel(model)
         let records = await Promise.all(pageRows.map(async (r: any) => {
-          const decrypted = modelEncryptedKeys.length ? await decryptRowForRead(r, modelEncryptedKeys) : r
+          const decrypted = modelEncryptedKeys.length ? await decryptRowForRead(r, modelEncryptedKeys, { model: modelName, table }) : r
           return stripHidden(applyReadCasts(decrypted, model), hiddenFields)
         }))
 
@@ -1103,7 +1103,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         if (refusedView) return refusedView
 
         const modelEncryptedKeys = encryptedKeysForModel(model)
-        const decryptedResult = modelEncryptedKeys.length ? await decryptRowForRead(result, modelEncryptedKeys) : result
+        const decryptedResult = modelEncryptedKeys.length ? await decryptRowForRead(result, modelEncryptedKeys, { model: modelName, table }) : result
         let payload: any = stripHidden(applyReadCasts(decryptedResult, model), hiddenFields)
 
         // ?include=user,host_profile,car_photos hydrates declared relations.
@@ -1254,7 +1254,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         }
 
         if (modelEncryptedKeys.length)
-          created = await decryptRowForRead(created, modelEncryptedKeys)
+          created = await decryptRowForRead(created, modelEncryptedKeys, { model: modelName, table })
         return jsonResponse({ data: stripHidden(applyReadCasts(created, model), hiddenFields) }, 201)
       }
       catch (err) {
@@ -1357,7 +1357,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         }
 
         if (modelEncryptedKeys.length)
-          updated = await decryptRowForRead(updated, modelEncryptedKeys)
+          updated = await decryptRowForRead(updated, modelEncryptedKeys, { model: modelName, table })
         return jsonResponse({ data: stripHidden(applyReadCasts(updated, model), hiddenFields) })
       }
       catch (err) {
