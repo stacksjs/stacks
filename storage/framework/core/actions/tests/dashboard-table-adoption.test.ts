@@ -63,6 +63,7 @@ describe('dashboard table adoption', () => {
 
 describe('UI/Table column types', () => {
   const TABLE = join(ROOT, 'UI/Table.stx')
+  const TABLE_UTILS = join(ROOT, '../../../functions/dashboard-table-utils.ts')
 
   /** The component's script block, with comments stripped so prose cannot satisfy a match. */
   function script(): string {
@@ -95,8 +96,14 @@ describe('UI/Table column types', () => {
   const STRING_SORTED = new Set(['text', 'badge'])
 
   it('sorts every column type it can render', () => {
-    const body = script()
-    const comparator = body.slice(body.indexOf('aMissing'))
+    // The comparator lives in a module of its own since 97c37dd9db; the
+    // component has to still be the one calling it for this to mean anything.
+    expect(script()).toContain('compareTableValues(')
+    const utils = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(TABLE_UTILS, 'utf8'))
+    const start = utils.indexOf('function compareTableValues')
+    expect(start).toBeGreaterThan(-1)
+    const end = utils.indexOf('\nexport ', start + 1)
+    const comparator = utils.slice(start, end === -1 ? undefined : end)
     // The transpiler normalises string quoting, so match either style.
     const unsorted = declaredTypes().filter(type => !STRING_SORTED.has(type) && !new RegExp(`(['"])${type}\\1`).test(comparator))
     expect(unsorted).toEqual([])
