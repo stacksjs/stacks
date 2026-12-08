@@ -43,7 +43,55 @@ const { token, user, isAuthenticated } = resolveSharedAuthState()
 
 // The framework's auth routes are intentionally mounted at /login,
 // /register, /me, and /logout rather than under the generated /api surface.
-const baseUrl = resolveApiBaseUrl('')
+function authBaseUrl(): string {
+  return resolveApiBaseUrl('')
+}
+
+function isAuthCsrfFailure(status: number, bodyText: string): boolean {
+  if (status === 419)
+    return true
+  if (status !== 403 || !bodyText)
+    return false
+  try {
+    const parsed = JSON.parse(bodyText) as { code?: string, message?: string, error?: string }
+    if (parsed.code === 'CSRF_MISMATCH')
+      return true
+    const msg = String(parsed.message ?? parsed.error ?? '').toLowerCase()
+    return msg.includes('csrf')
+  }
+  catch {
+    return bodyText.toLowerCase().includes('csrf')
+  }
+}
+
+async function authMutatingFetch(
+  path: string,
+  buildInit: () => RequestInit,
+): Promise<Response> {
+  const url = `${authBaseUrl()}${path}`
+  const response = await fetch(url, buildInit())
+  if (response.ok || (response.status !== 419 && response.status !== 403))
+    return response
+
+  const clonedText = await response.clone().text().catch(() => '')
+  if (!isAuthCsrfFailure(response.status, clonedText))
+    return response
+
+  try {
+    const refresh = await fetch(`${authBaseUrl()}/`, {
+      method: 'HEAD',
+      credentials: 'same-origin',
+      headers: { 'X-Stacks-Csrf-Refresh': '1' },
+      signal: authSignal(),
+    })
+    if (refresh.ok)
+      return await fetch(url, buildInit())
+  }
+  catch {
+    // Fall back to the original CSRF response
+  }
+  return response
+}
 
 export function isTwoFactorChallenge(data: unknown): data is TwoFactorLoginChallenge {
   if (!data || typeof data !== 'object')
@@ -179,7 +227,7 @@ export function useAuth(): AuthComposable {
     const reqSeq = ++fetchUserSeq
     const sentToken = token.value
     try {
-      const response = await fetch(`${baseUrl}/me`, {
+      const response = await fetch(`${authBaseUrl()}/me`, {
         cache: 'no-store',
         credentials: 'same-origin',
         signal: authSignal(),
@@ -238,8 +286,7 @@ export function useAuth(): AuthComposable {
   }
 
   async function register(credentials: RegisterCredentials): Promise<RegisterResponse | RegisterError> {
-    const url = `${baseUrl}/register`
-    const response = await fetch(url, {
+    const response = await authMutatingFetch('/register', () => ({
       method: 'POST',
       credentials: 'same-origin',
       signal: authSignal(),
@@ -247,7 +294,7 @@ export function useAuth(): AuthComposable {
         'Content-Type': 'application/json',
       }),
       body: JSON.stringify(credentials),
-    })
+    }))
 
     const data = await parseJsonResponse<RegisterResponse | RegisterError>(
       response,
@@ -278,8 +325,7 @@ export function useAuth(): AuthComposable {
   }
 
   async function login(credentials: AuthUser): Promise<LoginResult | LoginError> {
-    const url = `${baseUrl}/login`
-    const response = await fetch(url, {
+    const response = await authMutatingFetch('/login', () => ({
       method: 'POST',
       credentials: 'same-origin',
       signal: authSignal(),
@@ -287,7 +333,7 @@ export function useAuth(): AuthComposable {
         'Content-Type': 'application/json',
       }),
       body: JSON.stringify(credentials),
-    })
+    }))
     const data = await parseJsonResponse<LoginResult | LoginError>(
       response,
       { error: `Sign-in failed with status ${response.status}.` } as LoginError,
@@ -304,13 +350,13 @@ export function useAuth(): AuthComposable {
   }
 
   async function verifyTwoFactorLogin(challengeToken: string, code: string): Promise<LoginResponse | LoginError> {
-    const response = await fetch(`${baseUrl}/verify-two-factor-login`, {
+    const response = await authMutatingFetch('/verify-two-factor-login', () => ({
       method: 'POST',
       credentials: 'same-origin',
       signal: authSignal(),
       headers: withCsrfHeader({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ challenge_token: challengeToken, code }),
-    })
+    }))
     const data = await parseJsonResponse<LoginResponse | LoginError>(
       response,
       { error: `Verification failed with status ${response.status}.` } as LoginError,
@@ -323,12 +369,12 @@ export function useAuth(): AuthComposable {
   }
 
   async function loginWithPasskey(remember = false): Promise<LoginResponse | LoginError> {
-    const begun = await fetch(`${baseUrl}/auth/passkeys/authentication/options`, {
+    const begun = await authMutatingFetch('/auth/passkeys/authentication/options', () => ({
       method: 'POST',
       credentials: 'same-origin',
       signal: authSignal(),
       headers: withCsrfHeader({ Accept: 'application/json' }),
-    })
+    }))
     if (!begun.ok)
       return await parseJsonResponse<LoginError>(begun, { error: 'Passkey sign-in is not available.' } as LoginError)
     const begunPayload = await parseJsonResponse<{ ceremony?: string, options?: Parameters<typeof startAuthentication>[0] } | null>(begun, null)
@@ -337,13 +383,13 @@ export function useAuth(): AuthComposable {
     const { ceremony, options } = begunPayload
 
     const credential = await startAuthentication(options)
-    const response = await fetch(`${baseUrl}/auth/passkeys/authentication`, {
+    const response = await authMutatingFetch('/auth/passkeys/authentication', () => ({
       method: 'POST',
       credentials: 'same-origin',
       signal: authSignal(),
       headers: withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
       body: JSON.stringify({ ceremony, credential, remember }),
-    })
+    }))
     const data = await parseJsonResponse<LoginResponse | LoginError>(response, { error: 'That passkey was not recognised.' } as LoginError)
     if (!response.ok || !isLoginResponse(data))
       return data
@@ -363,14 +409,14 @@ export function useAuth(): AuthComposable {
     // the code is single use, but Back must not return to a URL carrying it.
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${stripSessionHandoff(window.location.hash)}`)
 
-    const response = await fetch(`${baseUrl}/auth/handoff`, {
+    const response = await authMutatingFetch('/auth/handoff', () => ({
       method: 'POST',
       // The callback bound the code to this browser with an HttpOnly cookie.
       credentials: 'same-origin',
       headers: withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
       body: JSON.stringify({ code }),
       signal: authSignal(),
-    }).catch(() => null)
+    })).catch(() => null)
     if (!response)
       return { error: 'Sign-in could not be completed. Please try again.' } as LoginError
 
@@ -389,7 +435,7 @@ export function useAuth(): AuthComposable {
     notifyAuthSession('changing')
     const currentToken = token.value
     try {
-      const response = await fetch(`${baseUrl}/logout`, {
+      const response = await authMutatingFetch('/logout', () => ({
         method: 'POST',
         credentials: 'same-origin',
         signal: authSignal(),
@@ -397,7 +443,7 @@ export function useAuth(): AuthComposable {
           ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
           Accept: 'application/json',
         }),
-      })
+      }))
       if (!response.ok && response.status !== 401 && response.status !== 403 && response.status !== 419)
         throw new Error(`Logout failed with status ${response.status}`)
     }

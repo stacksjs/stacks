@@ -31,7 +31,14 @@ export const useProjectConfigInventory = defineStore('dashboard-project-config-i
     return request
   }
 
-  return { files, loading, error, load, refresh: () => load(true) }
+  function reset(): void {
+    request = undefined
+    files.set([])
+    error.set('')
+    loading.set(false)
+  }
+
+  return { files, loading, error, load, refresh: () => load(true), reset }
 })
 
 export interface ConfigField {
@@ -227,6 +234,7 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
 const projectConfigGlobal = globalThis as typeof globalThis & {
   __stacksProjectConfigEditors?: Map<ProjectConfigSection, ReturnType<typeof createProjectConfigEditor>>
   __stacksUnsavedSettingsPanes?: Set<string>
+  __stacksProjectConfigAuthListener?: () => void
 }
 
 const editors = projectConfigGlobal.__stacksProjectConfigEditors
@@ -234,6 +242,19 @@ const editors = projectConfigGlobal.__stacksProjectConfigEditors
 
 const unsavedPanes = projectConfigGlobal.__stacksUnsavedSettingsPanes
   ??= new Set<string>()
+
+export function resetProjectConfigState(): void {
+  useProjectConfigInventory.reset()
+  editors.clear()
+  unsavedPanes.clear()
+}
+
+if (typeof globalThis.addEventListener === 'function') {
+  if (projectConfigGlobal.__stacksProjectConfigAuthListener && typeof globalThis.removeEventListener === 'function')
+    globalThis.removeEventListener('stacks:auth-changed', projectConfigGlobal.__stacksProjectConfigAuthListener)
+  projectConfigGlobal.__stacksProjectConfigAuthListener = resetProjectConfigState
+  globalThis.addEventListener('stacks:auth-changed', resetProjectConfigState)
+}
 
 export function setUnsavedSettingsPane(key: string, dirty: boolean): void {
   if (dirty)

@@ -87,19 +87,76 @@ export function useChart(opts: UseChartOptions): ChartHandle {
   }
 
   const instance = new opts.Chart(el, { type: opts.type, data: opts.data, options: opts.options })
+  const cleanups: Array<() => void> = []
+
+  // React to container resizes (e.g. sidebar collapse/expand) without clipping.
+  if (typeof ResizeObserver !== 'undefined') {
+    const target = el.parentElement ?? el
+    let firstObservation = true
+    const observer = new ResizeObserver(() => {
+      if (firstObservation) {
+        firstObservation = false
+        return
+      }
+      const resizable = instance as ChartLike & { resize?: () => void }
+      if (typeof resizable.resize === 'function')
+        resizable.resize()
+      else
+        instance.update?.()
+    })
+    observer.observe(target)
+    cleanups.push(() => observer.disconnect())
+  }
+
+  // Re-render chart styling when dark mode or dashboard theme changes.
+  if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+    const themeObserver = new MutationObserver(() => {
+      instance.update?.()
+    })
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'data-color-mode', 'data-dashboard-theme', 'data-appearance'],
+    })
+    cleanups.push(() => themeObserver.disconnect())
+  }
+
+  let destroyed = false
   return {
     instance,
-    destroy: () => instance.destroy(),
-    update: () => instance.update?.(),
+    destroy: () => {
+      if (destroyed)
+        return
+      destroyed = true
+      for (const cleanup of cleanups)
+        cleanup()
+      cleanups.length = 0
+      instance.destroy()
+    },
+    update: () => {
+      if (!destroyed)
+        instance.update?.()
+    },
   }
 }
 
 /**
  * Convenience for the common "init N charts at once" pattern. Returns
- * a single destroyer that tears them all down.
+ * a single destroyer that tears them all down. If any chart fails to
+ * construct, previously created handles are destroyed so nothing leaks.
  */
 export function useCharts(specs: UseChartOptions[]): { handles: ChartHandle[], destroyAll: () => void, updateAll: () => void } {
-  const handles = specs.map(useChart)
+  const handles: ChartHandle[] = []
+  try {
+    for (const spec of specs)
+      handles.push(useChart(spec))
+  }
+  catch (error) {
+    for (const handle of handles) {
+      try { handle.destroy() }
+      catch {}
+    }
+    throw error
+  }
   return {
     handles,
     destroyAll: () => handles.forEach(h => h.destroy()),
@@ -137,7 +194,19 @@ export function useLazyCharts(loadSpecs: () => Promise<UseChartOptions[]>): Lazy
       if (!active)
         return
 
-      handles = specs.map(useChart)
+      const nextHandles: ChartHandle[] = []
+      try {
+        for (const spec of specs)
+          nextHandles.push(useChart(spec))
+      }
+      catch (err) {
+        for (const handle of nextHandles) {
+          try { handle.destroy() }
+          catch {}
+        }
+        throw err
+      }
+      handles = nextHandles
     }
     catch (error) {
       // eslint-disable-next-line no-console

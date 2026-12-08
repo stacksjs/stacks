@@ -595,7 +595,7 @@ function startSidebarOrder() {
   if (!allowed && sidebarOrderStarted) {
     sidebarOrderStarted = false
     sidebarReordering.set(false)
-    sidebarOrder.destroy()
+    sidebarOrder.detach()
   }
   if (!allowed || !mounted || sidebarOrderStarted)
     return
@@ -819,6 +819,8 @@ function attachCraftSidebarSelection() {
 
 useEventListener('stx:navigate', (event: Event) => syncActiveSidebarRow((event as CustomEvent<{ url?: string }>).detail?.url))
 useEventListener('stx:hydrated', () => syncActiveSidebarRow(), { once: true })
+useEventListener('popstate', () => syncActiveSidebarRow())
+useEventListener('pageshow', () => syncActiveSidebarRow())
 useEventListener('craft:ready', () => {
   ensureCraftNativeSidebarMarker()
   attachCraftSidebarSelection()
@@ -833,9 +835,8 @@ effect(() => {
     return
   try {
     if (count > 0) {
-      if (host.matches(':popover-open'))
-        host.hidePopover?.()
-      host.showPopover()
+      if (!host.matches(':popover-open'))
+        host.showPopover()
     }
     else if (host.matches(':popover-open')) {
       host.hidePopover?.()

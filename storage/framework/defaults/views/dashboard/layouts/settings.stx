@@ -152,9 +152,8 @@ effect(() => {
     return
   try {
     if (count > 0) {
-      if (host.matches(':popover-open'))
-        host.hidePopover?.()
-      host.showPopover()
+      if (!host.matches(':popover-open'))
+        host.showPopover()
     }
     else if (host.matches(':popover-open')) {
       host.hidePopover?.()
@@ -165,11 +164,16 @@ effect(() => {
   }
 })
 
+let stopWindowListening: (() => void) | undefined
+
 onMount(() => {
-  settingsWindow.listen()
+  stopWindowListening = settingsWindow.listen()
   attachSettingsPaneListener()
 })
-onDestroy(() => stopListening?.())
+onDestroy(() => {
+  stopListening?.()
+  stopWindowListening?.()
+})
 </script>
 
 <a

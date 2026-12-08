@@ -108,8 +108,11 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
       return
 
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key === ',') {
-      if (!actions.isSettingsShortcutHandledByNative?.() && actions.openSettings())
+      if (!actions.isSettingsShortcutHandledByNative?.()) {
         event.preventDefault()
+        if (!actions.openSettings())
+          actions.navigate('/settings')
+      }
       reset()
       return
     }

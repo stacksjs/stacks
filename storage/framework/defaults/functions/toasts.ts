@@ -43,15 +43,26 @@ export interface PushToastOptions {
   detail?: string
   /** Override the default auto-dismiss duration (ms). 0 to make sticky. */
   durationMs?: number
+  /** Allow pushing an identical active toast without deduplicating. */
+  allowDuplicate?: boolean
 }
 
 const MAX_VISIBLE_TOASTS = 5
+const MIN_RESUME_MS = 500
+
+interface ToastTimerMeta {
+  remainingMs: number
+  startedAt: number | null
+  pausedByUser: boolean
+}
 
 function createDashboardToastStore() {
   return {
     toasts: state<Toast[]>([]),
     nextId: 1,
     timers: new Map<number, ReturnType<typeof setTimeout>>(),
+    meta: new Map<number, ToastTimerMeta>(),
+    visibilityListener: undefined as (() => void) | undefined,
   }
 }
 
@@ -68,6 +79,8 @@ const toastStore = dashboardGlobal.__stacksDashboardToastStore
   ??= createDashboardToastStore()
 if (!toastStore.timers)
   toastStore.timers = new Map()
+if (!toastStore.meta)
+  toastStore.meta = new Map()
 const toasts = toastStore.toasts
 
 // Errors get longer dwell because a user might need to read & screenshot.
@@ -79,25 +92,87 @@ const DEFAULT_DURATION_MS: Record<ToastType, number> = {
   error: 8000,
 }
 
-function clearToastTimer(id: number): void {
+function isDocumentHidden(): boolean {
+  return typeof document !== 'undefined' && document.hidden === true
+}
+
+function clearToastTimer(id: number, deleteMeta = false): void {
   const handle = toastStore.timers.get(id)
   if (handle !== undefined) {
     clearTimeout(handle)
     toastStore.timers.delete(id)
   }
+  if (deleteMeta)
+    toastStore.meta.delete(id)
+}
+
+function snapshotRemainingMs(id: number): number {
+  const m = toastStore.meta.get(id)
+  if (!m)
+    return 0
+  if (m.startedAt !== null) {
+    const elapsed = Math.max(0, Date.now() - m.startedAt)
+    m.remainingMs = Math.max(MIN_RESUME_MS, m.remainingMs - elapsed)
+    m.startedAt = null
+  }
+  return m.remainingMs
 }
 
 function scheduleToastDismiss(id: number, durationMs: number): void {
   clearToastTimer(id)
-  if (durationMs > 0 && typeof globalThis.setTimeout === 'function') {
-    const handle = globalThis.setTimeout(() => dismissToast(id), durationMs)
-    toastStore.timers.set(id, handle)
+  if (durationMs <= 0) {
+    toastStore.meta.set(id, { remainingMs: 0, startedAt: null, pausedByUser: false })
+    return
+  }
+  const existingMeta = toastStore.meta.get(id)
+  const meta: ToastTimerMeta = {
+    remainingMs: durationMs,
+    startedAt: null,
+    pausedByUser: existingMeta?.pausedByUser ?? false,
+  }
+  toastStore.meta.set(id, meta)
+  if (meta.pausedByUser || isDocumentHidden() || typeof globalThis.setTimeout !== 'function')
+    return
+  meta.startedAt = Date.now()
+  const handle = globalThis.setTimeout(() => dismissToast(id), meta.remainingMs)
+  toastStore.timers.set(id, handle)
+}
+
+function handleToastVisibilityChange(): void {
+  if (isDocumentHidden()) {
+    for (const [id] of toastStore.meta) {
+      snapshotRemainingMs(id)
+      clearToastTimer(id)
+    }
+    return
+  }
+  for (const [id, meta] of toastStore.meta) {
+    if (!meta.pausedByUser && meta.remainingMs > 0 && !toastStore.timers.has(id))
+      scheduleToastDismiss(id, meta.remainingMs)
   }
 }
 
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  if (toastStore.visibilityListener)
+    document.removeEventListener('visibilitychange', toastStore.visibilityListener)
+  toastStore.visibilityListener = handleToastVisibilityChange
+  document.addEventListener('visibilitychange', handleToastVisibilityChange)
+}
+
 export function pushToast(type: ToastType, title: string, opts: PushToastOptions = {}): number {
-  const id = toastStore.nextId++
   const durationMs = opts.durationMs ?? DEFAULT_DURATION_MS[type]
+
+  if (!opts.allowDuplicate) {
+    const duplicate = toasts().find(
+      item => item.type === type && item.title === title && (item.detail ?? '') === (opts.detail ?? ''),
+    )
+    if (duplicate) {
+      scheduleToastDismiss(duplicate.id, durationMs)
+      return duplicate.id
+    }
+  }
+
+  const id = toastStore.nextId++
   const toast: Toast = {
     id,
     type,
@@ -111,7 +186,7 @@ export function pushToast(type: ToastType, title: string, opts: PushToastOptions
     if (next.length > MAX_VISIBLE_TOASTS) {
       const evicted = next.slice(0, next.length - MAX_VISIBLE_TOASTS)
       for (const old of evicted)
-        clearToastTimer(old.id)
+        clearToastTimer(old.id, true)
       return next.slice(-MAX_VISIBLE_TOASTS)
     }
     return next
@@ -123,23 +198,41 @@ export function pushToast(type: ToastType, title: string, opts: PushToastOptions
 }
 
 export function pauseToast(id: number): void {
+  const existing = toasts().find(t => t.id === id)
+  if (!existing || existing.durationMs <= 0)
+    return
+  if (!toastStore.meta.has(id))
+    toastStore.meta.set(id, { remainingMs: existing.durationMs, startedAt: null, pausedByUser: true })
+  snapshotRemainingMs(id)
+  const meta = toastStore.meta.get(id)
+  if (meta)
+    meta.pausedByUser = true
   clearToastTimer(id)
 }
 
 export function resumeToast(id: number): void {
   const existing = toasts().find(t => t.id === id)
-  if (existing && existing.durationMs > 0)
+  if (!existing || existing.durationMs <= 0)
+    return
+  const meta = toastStore.meta.get(id)
+  if (meta) {
+    meta.pausedByUser = false
+    scheduleToastDismiss(id, Math.max(MIN_RESUME_MS, meta.remainingMs))
+  }
+  else {
     scheduleToastDismiss(id, existing.durationMs)
+  }
 }
 
 export function dismissToast(id: number): void {
-  clearToastTimer(id)
+  clearToastTimer(id, true)
   toasts.update(arr => arr.filter(t => t.id !== id))
 }
 
 export function clearAllToasts(): void {
   for (const id of [...toastStore.timers.keys()])
-    clearToastTimer(id)
+    clearToastTimer(id, true)
+  toastStore.meta.clear()
   toasts.set([])
 }
 

@@ -143,7 +143,19 @@ export const ciStore = defineStore('ci', () => {
 
   const tabRunners = derived(() => runners()[activeTab()] ?? { running: 0, queued: 0, cap: 0 })
 
+  let sessionGeneration = 0
+  let loadSeq = 0
+  let sessionAbort: AbortController | null = null
+
+  function currentSignal(): AbortSignal | undefined {
+    if (!sessionAbort && typeof AbortController !== 'undefined')
+      sessionAbort = new AbortController()
+    return sessionAbort?.signal
+  }
+
   async function load(): Promise<void> {
+    const gen = sessionGeneration
+    const req = ++loadSeq
     loading.set(true)
     error.set('')
     try {
@@ -153,7 +165,10 @@ export const ciStore = defineStore('ci', () => {
         fetchedAt: string
         disabled?: boolean
         error?: string
-      }>('/api/dashboard/ci/status')
+      }>('/api/dashboard/ci/status', { signal: currentSignal() })
+
+      if (gen !== sessionGeneration || req !== loadSeq)
+        return
 
       if (data.disabled) {
         disabled.set(true)
@@ -181,10 +196,13 @@ export const ciStore = defineStore('ci', () => {
         activeTab.set(firstOrg)
     }
     catch (e) {
+      if (gen !== sessionGeneration || req !== loadSeq || (e instanceof Error && e.name === 'AbortError'))
+        return
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      loading.set(false)
+      if (gen === sessionGeneration && req === loadSeq)
+        loading.set(false)
     }
   }
 
@@ -250,6 +268,7 @@ export const ciStore = defineStore('ci', () => {
     if (!force && runnerHistoryByOrg()[org] !== undefined) return
     if (loadingRunnerHistory()[org]) return
 
+    const gen = sessionGeneration
     loadingRunnerHistory.set({ ...loadingRunnerHistory(), [org]: true })
     runnerHistoryErrors.set({ ...runnerHistoryErrors(), [org]: '' })
     try {
@@ -257,7 +276,9 @@ export const ciStore = defineStore('ci', () => {
         samples?: Array<{ queued: number, sampledAt: string }>
         error?: string
         disabled?: boolean
-      }>(`/api/dashboard/ci/runner-history?org=${encodeURIComponent(org)}`)
+      }>(`/api/dashboard/ci/runner-history?org=${encodeURIComponent(org)}`, { signal: currentSignal() })
+      if (gen !== sessionGeneration)
+        return
       if (data.disabled) {
         runnerHistoryByOrg.set({ ...runnerHistoryByOrg(), [org]: [] })
         return
@@ -270,13 +291,16 @@ export const ciStore = defineStore('ci', () => {
       })
     }
     catch (e) {
+      if (gen !== sessionGeneration || (e instanceof Error && e.name === 'AbortError'))
+        return
       runnerHistoryErrors.set({
         ...runnerHistoryErrors(),
         [org]: e instanceof Error ? e.message : 'Runner history could not be loaded.',
       })
     }
     finally {
-      loadingRunnerHistory.set({ ...loadingRunnerHistory(), [org]: false })
+      if (gen === sessionGeneration)
+        loadingRunnerHistory.set({ ...loadingRunnerHistory(), [org]: false })
     }
   }
 
@@ -321,6 +345,10 @@ export const ciStore = defineStore('ci', () => {
   }
 
   function reset(): void {
+    sessionGeneration++
+    loadSeq++
+    sessionAbort?.abort()
+    sessionAbort = null
     closeDrilldown()
     allRepos.set([])
     runners.set({})

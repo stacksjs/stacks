@@ -8,21 +8,24 @@ import { resolveApiBaseUrl } from './api-url'
 
 import { dashboardApi } from './dashboard-api'
 
-const baseUrl = resolveApiBaseUrl()
+function getBaseUrl(): string {
+  return resolveApiBaseUrl()
+}
 
 function requestUrl(endpoint: string): string {
-  if (/^https?:\/\//i.test(baseUrl))
-    return `${baseUrl}${endpoint}`
+  const currentBaseUrl = getBaseUrl()
+  if (/^https?:\/\//i.test(currentBaseUrl))
+    return `${currentBaseUrl}${endpoint}`
 
-  throw new DashboardApiEnvironmentError(endpoint)
+  throw new DashboardApiEnvironmentError(endpoint, currentBaseUrl)
 }
 
 export class DashboardApiEnvironmentError extends Error {
   readonly endpoint: string
 
-  constructor(endpoint: string) {
+  constructor(endpoint: string, resolvedBaseUrl = getBaseUrl()) {
     super(
-      `The dashboard API client cannot request "${endpoint}" here: it needs an absolute base URL and resolved "${baseUrl}". `
+      `The dashboard API client cannot request "${endpoint}" here: it needs an absolute base URL and resolved "${resolvedBaseUrl}". `
       + `This client runs in the browser. Server-side code should use the ORM or an action instead.`,
     )
     this.name = 'DashboardApiEnvironmentError'
@@ -88,6 +91,8 @@ export function useApi() {
     patch,
     delete: del,
     createResource,
-    baseUrl,
+    get baseUrl(): string {
+      return getBaseUrl()
+    },
   }
 }

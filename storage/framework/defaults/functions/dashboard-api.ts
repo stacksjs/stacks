@@ -47,17 +47,81 @@ export class DashboardApiError extends Error {
   }
 }
 
-function composedSignal(signal?: AbortSignal, timeoutMs?: number): AbortSignal | undefined {
+const DEFAULT_API_TIMEOUT_MS = 30_000
+let pendingCsrfRefresh: Promise<boolean> | null = null
+
+function composedSignal(signal?: AbortSignal, timeoutMs?: number): { signal: AbortSignal | undefined, cleanup: () => void } {
   if (!timeoutMs || timeoutMs <= 0)
-    return signal
+    return { signal, cleanup: () => {} }
   const timeoutSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
     ? AbortSignal.timeout(timeoutMs)
     : undefined
-  if (!timeoutSignal)
-    return signal
+  if (!timeoutSignal) {
+    if (typeof AbortController === 'undefined')
+      return { signal, cleanup: () => {} }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')), timeoutMs)
+    const onParentAbort = () => controller.abort(signal?.reason)
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer)
+        controller.abort(signal.reason)
+      }
+      else {
+        signal.addEventListener('abort', onParentAbort, { once: true })
+      }
+    }
+    return {
+      signal: controller.signal,
+      cleanup: () => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onParentAbort)
+      },
+    }
+  }
   if (!signal)
-    return timeoutSignal
-  return typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal
+    return { signal: timeoutSignal, cleanup: () => {} }
+  if (typeof AbortSignal.any === 'function')
+    return { signal: AbortSignal.any([signal, timeoutSignal]), cleanup: () => {} }
+  if (typeof AbortController === 'undefined')
+    return { signal, cleanup: () => {} }
+  const controller = new AbortController()
+  const abortFromParent = () => controller.abort(signal.reason)
+  const abortFromTimeout = () => controller.abort(timeoutSignal.reason)
+  if (signal.aborted) {
+    controller.abort(signal.reason)
+  }
+  else if (timeoutSignal.aborted) {
+    controller.abort(timeoutSignal.reason)
+  }
+  else {
+    signal.addEventListener('abort', abortFromParent, { once: true })
+    timeoutSignal.addEventListener('abort', abortFromTimeout, { once: true })
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      signal.removeEventListener('abort', abortFromParent)
+      timeoutSignal.removeEventListener('abort', abortFromTimeout)
+    },
+  }
+}
+
+function refreshCsrfCookie(signal?: AbortSignal): Promise<boolean> {
+  if (!pendingCsrfRefresh) {
+    pendingCsrfRefresh = fetch('/', {
+      method: 'HEAD',
+      credentials: 'same-origin',
+      headers: { 'X-Stacks-Csrf-Refresh': '1' },
+      signal,
+    })
+      .then(res => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        pendingCsrfRefresh = null
+      })
+  }
+  return pendingCsrfRefresh
 }
 
 function isCsrfFailure(status: number, payload: (ApiErrorBody & { code?: string }) | null): boolean {
@@ -71,12 +135,23 @@ function isCsrfFailure(status: number, payload: (ApiErrorBody & { code?: string 
   return msg.includes('csrf')
 }
 
-function clearRejectedBearerToken(sentToken: string | null): void {
-  if (!sentToken)
+function clearRejectedSession(sentToken: string | null, allowEvict: boolean): void {
+  if (!allowEvict)
     return
   const auth = useAuth()
-  if (auth.getToken() === sentToken) {
+  if (sentToken) {
+    if (auth.getToken() !== sentToken)
+      return
     auth.token.value = ''
+    auth.user.value = null
+    auth.isAuthenticated.value = false
+    clearDashboardClientCaches()
+    if (typeof globalThis.dispatchEvent === 'function')
+      globalThis.dispatchEvent(new Event('stacks:auth-changed'))
+    return
+  }
+  // Cookie-only authenticated session rejected with 401: evict stale client state.
+  if (!auth.getToken() && (auth.isAuthenticated.value || auth.user.value !== null)) {
     auth.user.value = null
     auth.isAuthenticated.value = false
     clearDashboardClientCaches()
@@ -109,19 +184,25 @@ async function dashboardResponse(path: string, options: ApiRequestOptions, accep
     ? headers
     : withCsrfHeader(headers)
 
-  const res = await fetch(path, {
-    method,
-    headers: requestHeaders,
-    credentials: 'same-origin',
-    signal: composedSignal(options.signal, options.timeoutMs),
-    ...(options.projectConfig && { cache: 'no-store' }),
-    ...(hasJsonBody && { body: JSON.stringify(options.body) }),
-    ...(hasFormData && { body: options.formData }),
-  })
-  return { res, sentToken }
+  const composed = composedSignal(options.signal, options.timeoutMs)
+  try {
+    const res = await fetch(path, {
+      method,
+      headers: requestHeaders,
+      credentials: 'same-origin',
+      signal: composed.signal,
+      ...(options.projectConfig && { cache: 'no-store' }),
+      ...(hasJsonBody && { body: JSON.stringify(options.body) }),
+      ...(hasFormData && { body: options.formData }),
+    })
+    return { res, sentToken }
+  }
+  finally {
+    composed.cleanup()
+  }
 }
 
-async function dashboardResponseError(res: Response, sentToken: string | null = null): Promise<DashboardApiError> {
+async function dashboardResponseError(res: Response, sentToken: string | null = null, allowEvict = true): Promise<DashboardApiError> {
   const text = await res.text()
   let payload: ApiErrorBody | null = null
   try {
@@ -132,7 +213,7 @@ async function dashboardResponseError(res: Response, sentToken: string | null = 
   }
 
   if (res.status === 401)
-    clearRejectedBearerToken(sentToken)
+    clearRejectedSession(sentToken, allowEvict)
 
   const failure = describeResponseError(res.status, payload)
   if (failure.unexpected)
@@ -150,31 +231,27 @@ async function dashboardResponseError(res: Response, sentToken: string | null = 
  */
 export async function dashboardApi<T = unknown>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
-  const sharedSignal = composedSignal(options.signal, options.timeoutMs)
-  const requestOptions: ApiRequestOptions = { ...options, signal: sharedSignal, timeoutMs: 0 }
-  let { res, sentToken } = await dashboardResponse(path, requestOptions, 'application/json')
-
-  let text = await res.text()
-  let payload: any = null
-  let parseFailed = false
+  const effectiveTimeout = options.timeoutMs === undefined ? DEFAULT_API_TIMEOUT_MS : options.timeoutMs
+  const composed = composedSignal(options.signal, effectiveTimeout)
+  const requestOptions: ApiRequestOptions = { ...options, signal: composed.signal, timeoutMs: 0 }
   try {
-    payload = text ? JSON.parse(text) : null
-  }
-  catch {
-    payload = null
-    parseFailed = Boolean(text.trim())
-  }
+    let { res, sentToken } = await dashboardResponse(path, requestOptions, 'application/json')
 
-  // Single automatic CSRF recovery when a mutating request hits a missing or stale cookie.
-  if (!res.ok && method !== 'GET' && method !== 'HEAD' && isCsrfFailure(res.status, payload as ApiErrorBody | null)) {
+    let text = await res.text()
+    let payload: any = null
+    let parseFailed = false
     try {
-      const refreshRes = await fetch('/', {
-        method: 'HEAD',
-        credentials: 'same-origin',
-        headers: { 'X-Stacks-Csrf-Refresh': '1' },
-        signal: sharedSignal,
-      })
-      if (refreshRes.ok) {
+      payload = text ? JSON.parse(text) : null
+    }
+    catch {
+      payload = null
+      parseFailed = Boolean(text.trim())
+    }
+
+    // Single coalesced automatic CSRF recovery when a mutating request hits a missing or stale cookie.
+    if (!res.ok && method !== 'GET' && method !== 'HEAD' && isCsrfFailure(res.status, payload as ApiErrorBody | null)) {
+      const refreshed = await refreshCsrfCookie(composed.signal)
+      if (refreshed) {
         const retried = await dashboardResponse(path, requestOptions, 'application/json')
         res = retried.res
         sentToken = retried.sentToken
@@ -189,24 +266,24 @@ export async function dashboardApi<T = unknown>(path: string, options: ApiReques
         }
       }
     }
-    catch {
-      // Fall through to report the original CSRF error.
+
+    if (!res.ok) {
+      if (res.status === 401)
+        clearRejectedSession(sentToken, options.auth !== false)
+      const failure = describeResponseError(res.status, payload as ApiErrorBody | null)
+      if (failure.unexpected)
+        console.error('[dashboard-api] Unexpected request failure:', failure.cause)
+      throw new DashboardApiError(failure.message, res.status, failure.fields, payload)
     }
+
+    if (parseFailed)
+      throw new DashboardApiError('The server returned an unexpected non-JSON response.', res.status, undefined, null)
+
+    return payload as T
   }
-
-  if (!res.ok) {
-    if (res.status === 401)
-      clearRejectedBearerToken(sentToken)
-    const failure = describeResponseError(res.status, payload as ApiErrorBody | null)
-    if (failure.unexpected)
-      console.error('[dashboard-api] Unexpected request failure:', failure.cause)
-    throw new DashboardApiError(failure.message, res.status, failure.fields, payload)
+  finally {
+    composed.cleanup()
   }
-
-  if (parseFailed)
-    throw new DashboardApiError('The server returned an unexpected non-JSON response.', res.status, undefined, null)
-
-  return payload as T
 }
 
 /**

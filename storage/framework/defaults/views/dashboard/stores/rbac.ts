@@ -74,19 +74,29 @@ export const rbacStore = defineStore('rbac', () => {
 
   // ─── Initial load ──────────────────────────────────────────────
 
+  let sessionGeneration = 0
   let loadSeq = 0
+  let sessionAbort: AbortController | null = null
+
+  function currentSignal(): AbortSignal | undefined {
+    if (!sessionAbort && typeof AbortController !== 'undefined')
+      sessionAbort = new AbortController()
+    return sessionAbort?.signal
+  }
 
   async function load(): Promise<void> {
+    const gen = sessionGeneration
     const req = ++loadSeq
+    const signal = currentSignal()
     loading.set(true)
     error.set(null)
     try {
       const [rolesData, permsData, usersData] = await Promise.all([
-        dashboardApi<{ roles?: RoleRow[], error?: string }>('/api/dashboard/rbac/roles'),
-        dashboardApi<{ permissions?: PermissionRow[], error?: string }>('/api/dashboard/rbac/permissions'),
-        dashboardApi<{ users?: UserRow[], error?: string }>('/api/dashboard/rbac/users'),
+        dashboardApi<{ roles?: RoleRow[], error?: string }>('/api/dashboard/rbac/roles', { signal }),
+        dashboardApi<{ permissions?: PermissionRow[], error?: string }>('/api/dashboard/rbac/permissions', { signal }),
+        dashboardApi<{ users?: UserRow[], error?: string }>('/api/dashboard/rbac/users', { signal }),
       ])
-      if (req !== loadSeq)
+      if (gen !== sessionGeneration || req !== loadSeq)
         return
       // Pick the first error if any of the three failed - the page
       // renders a single banner rather than three.
@@ -101,12 +111,12 @@ export const rbacStore = defineStore('rbac', () => {
       rolePermissions.set({})
     }
     catch (e) {
-      if (req !== loadSeq)
+      if (gen !== sessionGeneration || req !== loadSeq || (e instanceof Error && e.name === 'AbortError'))
         return
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      if (req === loadSeq)
+      if (gen === sessionGeneration && req === loadSeq)
         loading.set(false)
     }
   }
@@ -220,11 +230,15 @@ export const rbacStore = defineStore('rbac', () => {
     if (userRoles()[cacheKey] !== undefined) return
     const loadingKey = `user:${cacheKey}`
     if (loadingPivots()[loadingKey]) return
+    const gen = sessionGeneration
     loadingPivots.set({ ...loadingPivots(), [loadingKey]: true })
     try {
       const data = await dashboardApi<{ roles?: Array<{ name: string }>, error?: string }>(
         `/api/dashboard/rbac/users/${userId}/roles?guard=${encodeURIComponent(guardName)}`,
+        { signal: currentSignal() },
       )
+      if (gen !== sessionGeneration)
+        return
       if (data.error) {
         error.set(data.error)
         return
@@ -235,12 +249,16 @@ export const rbacStore = defineStore('rbac', () => {
       })
     }
     catch (e) {
+      if (gen !== sessionGeneration || (e instanceof Error && e.name === 'AbortError'))
+        return
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      const next = { ...loadingPivots() }
-      delete next[loadingKey]
-      loadingPivots.set(next)
+      if (gen === sessionGeneration) {
+        const next = { ...loadingPivots() }
+        delete next[loadingKey]
+        loadingPivots.set(next)
+      }
     }
   }
 
@@ -277,11 +295,15 @@ export const rbacStore = defineStore('rbac', () => {
     if (rolePermissions()[cacheKey] !== undefined) return
     const loadingKey = `role:${cacheKey}`
     if (loadingPivots()[loadingKey]) return
+    const gen = sessionGeneration
     loadingPivots.set({ ...loadingPivots(), [loadingKey]: true })
     try {
       const data = await dashboardApi<{ permissions?: Array<{ name: string }>, error?: string }>(
         `/api/dashboard/rbac/roles/${encodeURIComponent(roleName)}/permissions?guard=${encodeURIComponent(guardName)}`,
+        { signal: currentSignal() },
       )
+      if (gen !== sessionGeneration)
+        return
       if (data.error) {
         error.set(data.error)
         return
@@ -292,12 +314,16 @@ export const rbacStore = defineStore('rbac', () => {
       })
     }
     catch (e) {
+      if (gen !== sessionGeneration || (e instanceof Error && e.name === 'AbortError'))
+        return
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      const next = { ...loadingPivots() }
-      delete next[loadingKey]
-      loadingPivots.set(next)
+      if (gen === sessionGeneration) {
+        const next = { ...loadingPivots() }
+        delete next[loadingKey]
+        loadingPivots.set(next)
+      }
     }
   }
 
@@ -329,6 +355,10 @@ export const rbacStore = defineStore('rbac', () => {
   }
 
   function reset(): void {
+    sessionGeneration++
+    loadSeq++
+    sessionAbort?.abort()
+    sessionAbort = null
     roles.set([])
     permissions.set([])
     users.set([])
