@@ -68,12 +68,35 @@ export interface ComplianceDefaults {
    * HIPAA 164.312(c)(1)).
    */
   throwOnDecryptFailure: boolean
+  /**
+   * Milliseconds a signed-in session may go unused before it stops working
+   * (`auth.idleTimeout`), refresh included. HIPAA 164.312(a)(2)(iii) asks for
+   * automatic logoff after a period of inactivity; SOC 2 CC6.1 for access
+   * that ends. Neither names a number: 15 minutes is the inactivity limit
+   * NIST SP 800-63B-4 gives its highest assurance level (section 2.3.3).
+   */
+  idleTimeout: number
+  /**
+   * Milliseconds a session may last from sign-in, however often it is
+   * refreshed (`auth.sessionLifetime`). Without it a browser that keeps
+   * refreshing stays signed in for good. 12 hours is the overall limit
+   * NIST SP 800-63B-4 gives its highest assurance level (section 2.3.3).
+   */
+  sessionLifetime: number
+  /**
+   * Whether a remember-me cookie may sign a person back in (`auth.rememberMe`).
+   * It does so without a password, after the idle timeout or the session
+   * lifetime has ended the session, so a profile turns it off.
+   */
+  rememberMe: boolean
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
 const ONE_YEAR = 366
 // Six years plus the two leap days they can contain.
 const SIX_YEARS = 6 * 365 + 2
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 
 const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   auditRetentionDays: ONE_YEAR,
@@ -84,6 +107,9 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   scheduledBackups: true,
   restoreTests: true,
   throwOnDecryptFailure: true,
+  idleTimeout: 15 * MINUTE,
+  sessionLifetime: 12 * HOUR,
+  rememberMe: false,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({

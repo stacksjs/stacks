@@ -67,6 +67,20 @@ describe('the profiles', () => {
     }
     expect(complianceDefault('throwOnDecryptFailure', undefined, false, false)).toBe(false)
   })
+
+  test('both log off a session after 15 idle minutes or 12 hours, and turn remember-me off (stacksjs/stacks#3602)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile]).toMatchObject({ idleTimeout: 15 * 60_000, sessionLifetime: 12 * 60 * 60_000, rememberMe: false })
+      // An app that set its own keeps it, a zero included.
+      expect(complianceDefault('idleTimeout', 0, 0, profile)).toBe(0)
+      expect(complianceDefault('sessionLifetime', 8 * 60 * 60_000, 0, profile)).toBe(8 * 60 * 60_000)
+      expect(complianceDefault('rememberMe', true, true, profile)).toBe(true)
+    }
+    // Without a profile, no idle limit, no session limit and remember-me on, as before.
+    expect(complianceDefault('idleTimeout', undefined, 0, false)).toBe(0)
+    expect(complianceDefault('sessionLifetime', undefined, 0, false)).toBe(0)
+    expect(complianceDefault('rememberMe', undefined, true, false)).toBe(true)
+  })
 })
 
 describe('choosing a profile', () => {

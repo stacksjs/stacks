@@ -70,6 +70,17 @@ export default {
   refreshTokenExpiry: env.AUTH_REFRESH_TOKEN_EXPIRY || 30 * 24 * 60 * 60 * 1000,
 
   /**
+   * Automatic logoff. Left unset, each of these follows the compliance
+   * profile in config/compliance.ts: with one, a session ends after 15
+   * minutes unused or 12 hours after sign-in, and remember-me cookies are
+   * off; without one, none of them applies. A value set here wins, `0` and
+   * `true` included.
+   */
+  // idleTimeout: 15 * 60 * 1000,
+  // sessionLifetime: 12 * 60 * 60 * 1000,
+  // rememberMe: false,
+
+  /**
    * First-party browser-session policy. Lifetimes are absolute milliseconds.
    *
    * Matching the ordinary access-token lifetime preserves existing behavior.

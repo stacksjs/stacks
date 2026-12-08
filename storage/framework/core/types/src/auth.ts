@@ -233,18 +233,43 @@ export interface AuthOptions {
 
   /**
    * How long a session may go **unused** before it stops working, in
-   * milliseconds. Zero or absent means no idle limit, which is the default.
+   * milliseconds. Zero means no idle limit. Unset, it is 15 minutes under a
+   * compliance profile and no limit without one (stacksjs/stacks#3602).
    *
    * Distinct from `tokenExpiry`, which bounds how long a session may live at
    * all. This bounds how long it may live untouched, which is the one that
    * matters for a browser left open on a machine somebody walked away from -
-   * an absolute expiry alone lets that session work for its full term.
+   * an absolute expiry alone lets that session work for its full term. A
+   * refresh does not bring an idle session back.
    *
-   * Off by default on purpose. An idle timeout is a policy about a deployment's
-   * physical security rather than a property of the framework, and one imposed
-   * by surprise reads to the person it logs out as being logged out at random.
+   * Off without a profile on purpose. An idle timeout is a policy about a
+   * deployment's physical security rather than a property of the framework,
+   * and one imposed by surprise reads to the person it logs out as being
+   * logged out at random.
    */
   idleTimeout?: number
+
+  /**
+   * How long a session may last from sign-in, however often it is refreshed,
+   * in milliseconds. Zero means no limit. Unset, it is 12 hours under a
+   * compliance profile and no limit without one (stacksjs/stacks#3602).
+   *
+   * `refreshTokenExpiry` bounds each refresh token, and every refresh issues
+   * a new one, so without this a browser that keeps refreshing stays signed
+   * in for good. It caps refresh tokens, the access tokens issued beside
+   * them, browser-session lifetimes and database sessions. Tokens issued
+   * without a refresh token, such as an API token with a fixed expiry, are
+   * not sessions and are left alone.
+   */
+  sessionLifetime?: number
+
+  /**
+   * Whether a remember-me cookie may sign a person back in when their session
+   * has ended. It does that without a password, so it also undoes the idle
+   * timeout and the session lifetime. Unset, it is off under a compliance
+   * profile and on without one (stacksjs/stacks#3602).
+   */
+  rememberMe?: boolean
 
   /**
    * How long a user's roles and permissions are cached, in milliseconds.
