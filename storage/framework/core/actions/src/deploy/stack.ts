@@ -7,6 +7,7 @@ import { log } from '@stacksjs/cli'
 import { path } from '@stacksjs/path'
 import { getErrorMessage } from '@stacksjs/utils'
 import type { CloudConfig } from '@stacksjs/ts-cloud'
+import { CLOUDFORMATION_INLINE_TEMPLATE_BYTES, ensureTemplateBucket, templateBucketName } from './template-bucket'
 
 // Load cloud config lazily to avoid import issues
 async function getCloudConfig(): Promise<CloudConfig | null> {
@@ -1243,39 +1244,16 @@ export async function deployStack(options: DeployStackOptions): Promise<void> {
       await ensureFailoverReplicaBuckets(failoverReplicas, message => console.log(`  ${message}`))
     }
 
-    // If template exceeds CloudFormation inline limit (51200 bytes), upload to S3
-    const CF_INLINE_LIMIT = 51200
+    // A template over CloudFormation's inline limit is read from S3 instead.
     let templateUrl: string | undefined
-    if (Buffer.byteLength(templateBody, 'utf-8') > CF_INLINE_LIMIT) {
+    if (Buffer.byteLength(templateBody, 'utf-8') > CLOUDFORMATION_INLINE_TEMPLATE_BYTES) {
       if (verbose) console.log(`Template exceeds inline limit (${Buffer.byteLength(templateBody, 'utf-8')} bytes), uploading to S3...`)
-      const { S3Client: S3, AWSClient } = await import('@stacksjs/ts-cloud')
+      const { S3Client: S3 } = await import('@stacksjs/ts-cloud')
       const s3 = new S3(region)
-      const awsClient = new AWSClient()
-      const templateBucket = `${projectName}-cf-templates-${region}`
+      const templateBucket = templateBucketName(projectName, region)
 
-      // Ensure the template bucket exists
-      try {
-        await awsClient.request({
-          service: 's3',
-          region,
-          method: 'HEAD',
-          path: `/${templateBucket}`,
-          bucket: templateBucket,
-        })
-      } catch {
-        // Bucket doesn't exist, create it
-        const createBody = region === 'us-east-1'
-          ? ''
-          : `<CreateBucketConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><LocationConstraint>${region}</LocationConstraint></CreateBucketConfiguration>`
-        await awsClient.request({
-          service: 's3',
-          region,
-          method: 'PUT',
-          path: `/${templateBucket}`,
-          bucket: templateBucket,
-          body: createBody || undefined,
-        })
-      }
+      // There, and refusing plain HTTP, before the template goes into it.
+      await ensureTemplateBucket(s3, templateBucket)
 
       const templateKey = `${stackName}/template-${Date.now()}.json`
       await s3.putObject({
