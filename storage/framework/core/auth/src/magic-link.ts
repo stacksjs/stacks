@@ -123,16 +123,30 @@ export async function sendMagicLink(email: string, options: SendMagicLinkOptions
     // Passwordless provisioning: a user row with no password. The password
     // column is nullable in the default schema; password logins fail closed
     // for a null hash, so the only way into this account is a fresh link.
-    await db
-      .insertInto('users')
-      .values({
-        email: normalized,
-        name: normalized.split('@')[0],
-        password: null,
-        created_at: sqlDateTime(new Date()),
-        updated_at: sqlDateTime(new Date()),
-      } as never)
-      .execute()
+    // Handle concurrent unique-constraint races by re-reading the newly created row.
+    try {
+      await db
+        .insertInto('users')
+        .values({
+          email: normalized,
+          name: normalized.split('@')[0],
+          password: null,
+          created_at: sqlDateTime(new Date()),
+          updated_at: sqlDateTime(new Date()),
+        } as never)
+        .execute()
+    }
+    catch (err: any) {
+      const code = String(err?.code ?? err?.errno ?? '')
+      const msg = String(err?.message ?? '')
+      const isUniqueViolation = code === '23505'
+        || code === 'ER_DUP_ENTRY'
+        || code === 'SQLITE_CONSTRAINT_UNIQUE'
+        || code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
+        || /UNIQUE constraint failed|duplicate key|Duplicate entry/i.test(msg)
+      if (!isUniqueViolation)
+        throw err
+    }
 
     user = await findAuthUserRowByEmail(normalized)
   }

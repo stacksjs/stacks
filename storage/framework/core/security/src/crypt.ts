@@ -86,7 +86,21 @@ function cacheKey(passphrase: string, salt: Uint8Array, iterations: number): str
   return `${iterations}:${Buffer.from(salt).toString('base64')}:${passphraseDigest}`
 }
 
-async function deriveKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+function storeDerivedKeyInCache(key: string, derived: CryptoKey): void {
+  derivedKeyCache.delete(key)
+  derivedKeyCache.set(key, { key: derived, hits: 1 })
+  if (derivedKeyCache.size > DERIVED_KEY_CACHE_MAX) {
+    const oldest = derivedKeyCache.keys().next().value
+    if (oldest !== undefined) derivedKeyCache.delete(oldest)
+  }
+}
+
+async function deriveKey(
+  passphrase: string,
+  salt: Uint8Array,
+  iterations: number,
+  options: { cacheOnMiss?: boolean } = {},
+): Promise<{ key: CryptoKey, cacheId: string, fromCache: boolean }> {
   const key = cacheKey(passphrase, salt, iterations)
   const cached = derivedKeyCache.get(key)
   if (cached) {
@@ -94,7 +108,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array, iterations: numbe
     // Refresh LRU position.
     derivedKeyCache.delete(key)
     derivedKeyCache.set(key, cached)
-    return cached.key
+    return { key: cached.key, cacheId: key, fromCache: true }
   }
 
   const passphraseKey = await crypto.subtle.importKey(
@@ -113,12 +127,10 @@ async function deriveKey(passphrase: string, salt: Uint8Array, iterations: numbe
     ['encrypt', 'decrypt'],
   )
 
-  derivedKeyCache.set(key, { key: derived, hits: 1 })
-  if (derivedKeyCache.size > DERIVED_KEY_CACHE_MAX) {
-    const oldest = derivedKeyCache.keys().next().value
-    if (oldest !== undefined) derivedKeyCache.delete(oldest)
+  if (options.cacheOnMiss !== false) {
+    storeDerivedKeyInCache(key, derived)
   }
-  return derived
+  return { key: derived, cacheId: key, fromCache: false }
 }
 
 /**
@@ -193,7 +205,7 @@ async function decryptV2(encrypted: string, keyMaterial: Uint8Array): Promise<st
 async function encryptV1(message: string, passphrase: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES))
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES))
-  const key = await deriveKey(passphrase, salt, PBKDF2_ITERATIONS_V1)
+  const { key } = await deriveKey(passphrase, salt, PBKDF2_ITERATIONS_V1, { cacheOnMiss: true })
   const cipherBuf = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
     key,
@@ -219,9 +231,14 @@ async function decryptV1(encrypted: string, passphrase: string): Promise<string 
   const iv = new Uint8Array(combined.subarray(1 + SALT_BYTES, 1 + SALT_BYTES + IV_BYTES))
   const cipher = new Uint8Array(combined.subarray(1 + SALT_BYTES + IV_BYTES))
 
-  const key = await deriveKey(passphrase, salt, PBKDF2_ITERATIONS_V1)
+  // Do NOT populate the derived-key cache until AES-GCM tag verification succeeds,
+  // preventing unauthenticated/forged salts from evicting legitimate cached keys.
+  const { key, cacheId, fromCache } = await deriveKey(passphrase, salt, PBKDF2_ITERATIONS_V1, { cacheOnMiss: false })
   try {
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher)
+    if (!fromCache) {
+      storeDerivedKeyInCache(cacheId, key)
+    }
     return new TextDecoder().decode(plain)
   }
   catch {
@@ -238,6 +255,12 @@ export interface DecryptOptions {
    * PBKDF2 CPU amplification on forged or wrong-key V2 ciphertexts.
    */
   allowLegacyFallbackForV2?: boolean
+  /**
+   * Opt in to legacy `ts-security-crypto` PBKDF2 fallback when a ciphertext
+   * begins with a V1 (`0x01`) envelope byte. Defaults to `false` to prevent
+   * extra 200k-iteration PBKDF2 amplification after a failed V1 decrypt.
+   */
+  allowLegacyFallbackForV1?: boolean
 }
 
 /**
@@ -281,8 +304,8 @@ function resolvePrimaryKey(customKey?: string): string {
 
 function parseDecryptArgs(
   customPassphraseOrOptions?: string | DecryptOptions,
-  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean },
-): { primaryKey: string, previousKeys: string[], allowLegacyFallbackForV2: boolean } {
+  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
+): { primaryKey: string, previousKeys: string[], allowLegacyFallbackForV2: boolean, allowLegacyFallbackForV1: boolean } {
   if (typeof customPassphraseOrOptions === 'object' && customPassphraseOrOptions !== null) {
     const primaryKey = resolvePrimaryKey(customPassphraseOrOptions.key)
     const previousKeys = customPassphraseOrOptions.previousKeys !== undefined
@@ -294,21 +317,23 @@ function parseDecryptArgs(
       primaryKey,
       previousKeys,
       allowLegacyFallbackForV2: customPassphraseOrOptions.allowLegacyFallbackForV2 === true,
+      allowLegacyFallbackForV1: customPassphraseOrOptions.allowLegacyFallbackForV1 === true,
     }
   }
 
   const customPassphrase = customPassphraseOrOptions
   const primaryKey = resolvePrimaryKey(customPassphrase)
   const allowLegacyFallbackForV2 = options?.allowLegacyFallbackForV2 === true
+  const allowLegacyFallbackForV1 = options?.allowLegacyFallbackForV1 === true
 
   if (options?.previousKeys !== undefined) {
-    return { primaryKey, previousKeys: getPreviousAppKeys(options.previousKeys), allowLegacyFallbackForV2 }
+    return { primaryKey, previousKeys: getPreviousAppKeys(options.previousKeys), allowLegacyFallbackForV2, allowLegacyFallbackForV1 }
   }
 
   // When using the default APP_KEY (no explicit custom passphrase), fall back
   // to APP_PREVIOUS_KEYS automatically for seamless key rotation.
   const previousKeys = customPassphrase !== undefined ? [] : getPreviousAppKeys()
-  return { primaryKey, previousKeys, allowLegacyFallbackForV2 }
+  return { primaryKey, previousKeys, allowLegacyFallbackForV2, allowLegacyFallbackForV1 }
 }
 
 function hasValidV2EnvelopePrefix(encrypted: string): boolean {
@@ -316,10 +341,16 @@ function hasValidV2EnvelopePrefix(encrypted: string): boolean {
   return combined.length >= 1 + SALT_BYTES + IV_BYTES + 16 && combined[0] === STACKS_CRYPT_V2
 }
 
+function hasValidV1EnvelopePrefix(encrypted: string): boolean {
+  const combined = Buffer.from(encrypted, 'base64')
+  return combined.length >= 1 + SALT_BYTES + IV_BYTES + 16 && combined[0] === STACKS_CRYPT_V1
+}
+
 async function decryptWithSingleKey(
   encrypted: string,
   passphrase: string,
   allowLegacyFallbackForV2 = false,
+  allowLegacyFallbackForV1 = false,
 ): Promise<string> {
   const normalized = normalizePassphrase(passphrase)
 
@@ -340,6 +371,12 @@ async function decryptWithSingleKey(
 
   const v1 = await decryptV1(encrypted, normalized)
   if (v1 !== null) return v1
+
+  // Block legacy PBKDF2 fallback (200k extra iterations) for V1-header ciphertexts
+  // unless explicitly opted in.
+  if (!allowLegacyFallbackForV1 && hasValidV1EnvelopePrefix(encrypted)) {
+    throw new Error('Failed to decrypt V1 ciphertext')
+  }
 
   // Legacy fallback for ciphertexts produced before stacksjs/stacks#1866
   // by ts-security-crypto (100k PBKDF2, no version byte, format
@@ -382,17 +419,17 @@ async function encrypt(message: string, customPassphrase?: string): Promise<stri
 async function decrypt(
   encrypted: string,
   customPassphraseOrOptions?: string | DecryptOptions,
-  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean },
+  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
 ): Promise<string> {
   if (!encrypted) {
     throw new Error('decrypt() requires a non-empty encrypted string')
   }
 
-  const { primaryKey, previousKeys, allowLegacyFallbackForV2 } = parseDecryptArgs(customPassphraseOrOptions, options)
+  const { primaryKey, previousKeys, allowLegacyFallbackForV2, allowLegacyFallbackForV1 } = parseDecryptArgs(customPassphraseOrOptions, options)
 
   let primaryError: unknown
   try {
-    return await decryptWithSingleKey(encrypted, primaryKey, allowLegacyFallbackForV2)
+    return await decryptWithSingleKey(encrypted, primaryKey, allowLegacyFallbackForV2, allowLegacyFallbackForV1)
   }
   catch (err) {
     primaryError = err
@@ -401,7 +438,7 @@ async function decrypt(
   for (const previousKey of previousKeys) {
     if (previousKey === primaryKey) continue
     try {
-      return await decryptWithSingleKey(encrypted, previousKey, allowLegacyFallbackForV2)
+      return await decryptWithSingleKey(encrypted, previousKey, allowLegacyFallbackForV2, allowLegacyFallbackForV1)
     }
     catch {
       // Try the next previous key in order.

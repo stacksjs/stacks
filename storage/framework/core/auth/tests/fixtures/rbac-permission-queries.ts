@@ -60,9 +60,9 @@ try {
       'web:posts:write',
       'api:audit:read',
     ])
-    assert.equal(reads, 1, 'a cold permission lookup must use one set-based database read')
+    assert.equal(reads, 2, 'a cold permission lookup must use two indexed INNER JOIN reads (direct + role)')
     assert.deepEqual(await getUserPermissions(7), permissions)
-    assert.equal(reads, 1, 'a warm permission lookup must stay in the bounded cache')
+    assert.equal(reads, 2, 'a warm permission lookup must stay in the bounded cache')
   }
   finally { unregister() }
 

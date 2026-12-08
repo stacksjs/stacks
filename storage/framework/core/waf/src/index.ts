@@ -86,8 +86,8 @@ function validateNonNegativeInt(name: string, value: number | undefined, fallbac
 }
 
 function validatePort(name: 'clientPort' | 'serverPort', value: number): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 65_535)
-    throw new RangeError(`WAF request ${name} must be an integer between 0 and 65535, got ${String(value)}.`)
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 65_535)
+    throw new RangeError(`WAF request ${name} must be an integer between 1 and 65535, got ${String(value)}.`)
   return value
 }
 
@@ -163,9 +163,11 @@ export class Waf {
       this.check(this.lib.zig_waf_transaction_process_request_headers(tx), 'process the headers')
       this.check(this.lib.zig_waf_transaction_evaluate_phase(tx, Phase.REQUEST_HEADERS), 'evaluate the headers')
 
-      const decided = this.decision(tx)
-      if (decided.matched)
-        return decided
+      const phase1Decision = this.decision(tx)
+      // In blocking mode (or if enforced), short-circuit immediately on Phase 1 match.
+      // In detection mode, continue into Phase 2 so body rules and truncation callbacks still run.
+      if (phase1Decision.matched && (this.mode === 'blocking' || phase1Decision.enforced))
+        return phase1Decision
 
       const body = request.body === undefined ? undefined : bytes(request.body)
       const bodyTruncated = Boolean(body && body.length > this.maxBodyBytes)
@@ -184,7 +186,12 @@ export class Waf {
         this.check(this.lib.zig_waf_transaction_write_request_body(tx, ptr(body), toWrite), 'read the body')
       this.check(this.lib.zig_waf_transaction_process_request_body(tx), 'process the body')
       this.check(this.lib.zig_waf_transaction_evaluate_phase(tx, Phase.REQUEST_BODY), 'evaluate the body')
-      const result = this.decision(tx)
+      const phase2Decision = this.decision(tx)
+      const result: WafDecision = phase2Decision.matched
+        ? phase2Decision
+        : phase1Decision.matched
+          ? phase1Decision
+          : phase2Decision
       if (bodyTruncated && body) {
         return {
           ...result,

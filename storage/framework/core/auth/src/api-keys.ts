@@ -152,8 +152,7 @@ function validateIps(ips: readonly string[]): void {
   }
 }
 
-/** Create a key. The plaintext is in the result and nowhere else: store only what `key` holds. */
-export async function createApiKey(options: CreateApiKeyOptions): Promise<CreatedApiKey> {
+async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOptions): Promise<CreatedApiKey> {
   const kind = options.kind ?? 'secret'
   if (!options.name?.trim())
     throw new Error('[api-keys] A key needs a name.')
@@ -165,7 +164,7 @@ export async function createApiKey(options: CreateApiKeyOptions): Promise<Create
   const generated = generateApiKey(prefix)
   const uuid = randomUUID()
   const now = sqlDateTime()
-  await (db as any).insertInto(TABLE).values({
+  await executor.insertInto(TABLE).values({
     uuid,
     owner_type: options.owner.type,
     owner_id: String(options.owner.id),
@@ -181,10 +180,15 @@ export async function createApiKey(options: CreateApiKeyOptions): Promise<Create
     created_at: now,
     updated_at: now,
   }).execute()
-  const row = await (db as any).selectFrom(TABLE).where('uuid', '=', uuid).selectAll().executeTakeFirst()
+  const row = await executor.selectFrom(TABLE).where('uuid', '=', uuid).selectAll().executeTakeFirst()
   if (!row)
     throw new Error('[api-keys] The created key could not be read back.')
   return { plaintext: generated.key, key: decode(row) }
+}
+
+/** Create a key. The plaintext is in the result and nowhere else: store only what `key` holds. */
+export async function createApiKey(options: CreateApiKeyOptions): Promise<CreatedApiKey> {
+  return createApiKeyWithExecutor(db as any, options)
 }
 
 /** Keys an owner holds, newest first. Revoked keys included; their `revokedAt` says so. */
@@ -293,7 +297,8 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
  * so clients can be moved to the new key without an outage.
  */
 export async function rotateApiKey(id: number, options: { overlapSeconds?: number } = {}): Promise<CreatedApiKey> {
-  return await db.transaction(async (rawTrx) => {
+  let oldKeyHash: string | null = null
+  const created = await db.transaction(async (rawTrx) => {
     const trx = rawTrx as any
     let query = trx.selectFrom(TABLE).where('id', '=', id).selectAll()
     if (getDatabaseDialect() !== 'sqlite' && typeof query.lockForUpdate === 'function') {
@@ -309,7 +314,8 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
     if (old.suspendedAt)
       throw new Error(`[api-keys] API key ${id} is suspended; unsuspend it before rotating.`)
 
-    const created = await createApiKey({
+    // Execute replacement key creation inside the same transaction so a failure rolls back atomically.
+    const replacement = await createApiKeyWithExecutor(trx, {
       owner: { type: old.ownerType, id: old.ownerId },
       name: old.name,
       kind: old.kind,
@@ -324,14 +330,18 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
       const until = new Date(Date.now() + overlap * 1000)
       const expiresAt = old.expiresAt && old.expiresAt < until ? old.expiresAt : until
       await trx.updateTable(TABLE).set({ expires_at: sqlDateTime(expiresAt), updated_at: now }).where('id', '=', id).execute()
-      forgetCached(String(row.key_hash))
     }
     else {
       await trx.updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
-      forgetCached(String(row.key_hash))
     }
-    return created
+    oldKeyHash = String(row.key_hash)
+    return replacement
   })
+  // Invalidate cached lookup only after the transaction has committed.
+  if (oldKeyHash) {
+    forgetCached(oldKeyHash)
+  }
+  return created
 }
 
 /* -------------------------------------------------------------------------- */

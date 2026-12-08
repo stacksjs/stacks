@@ -20,6 +20,15 @@ export interface RateLimitStore {
   delete: (key: string) => Promise<void> | void
   /** Optional atomic increment for distributed stores (e.g. Redis). */
   increment?: (key: string, amount: number, decaySeconds: number) => Promise<RateLimitBucket> | RateLimitBucket
+  /**
+   * Optional atomic check-and-increment that refuses without overshooting or
+   * needing a racy rollback write.
+   */
+  attemptIncrement?: (
+    key: string,
+    maxAttempts: number,
+    decaySeconds: number,
+  ) => Promise<{ allowed: boolean, bucket: RateLimitBucket }> | { allowed: boolean, bucket: RateLimitBucket }
   clear?: () => Promise<void> | void
 }
 
@@ -131,6 +140,20 @@ export class MemoryRateLimitStore implements RateLimitStore {
       : { hits: amount, expiresAt: now + safeDecay * 1000 }
     this.set(key, next)
     return { ...next }
+  }
+
+  attemptIncrement(key: string, maxAttempts: number, decaySeconds: number): { allowed: boolean, bucket: RateLimitBucket } {
+    const safeDecay = Math.max(1, assertNonNegativeFinite(decaySeconds, 'decaySeconds'))
+    const now = this.clock()
+    const existing = this.get(key)
+    if (existing && maxAttempts !== Number.POSITIVE_INFINITY && existing.hits >= maxAttempts) {
+      return { allowed: false, bucket: { ...existing } }
+    }
+    const next: RateLimitBucket = existing
+      ? { hits: existing.hits + 1, expiresAt: existing.expiresAt }
+      : { hits: 1, expiresAt: now + safeDecay * 1000 }
+    this.set(key, next)
+    return { allowed: true, bucket: { ...next } }
   }
 
   clear(): void {
@@ -305,19 +328,29 @@ export class RateLimiterManager {
     if (maxAttempts !== Number.POSITIVE_INFINITY && (!Number.isFinite(maxAttempts) || maxAttempts <= 0))
       return false
 
-    if (typeof this.store.increment === 'function') {
+    if (typeof this.store.attemptIncrement === 'function') {
+      const { allowed } = await this.store.attemptIncrement(key, maxAttempts, safeDecay)
+      if (!allowed)
+        return false
+    }
+    else if (typeof this.store.increment === 'function') {
       // Atomically increment FIRST to prevent TOCTOU overshoot across concurrent callers.
       const bucket = await this.store.increment(key, 1, safeDecay)
       if (maxAttempts !== Number.POSITIVE_INFINITY && bucket.hits > maxAttempts) {
-        // Roll back the speculative rejected increment without ever dropping below maxAttempts.
+        // Only roll back if the EXACT same unexpired bucket is still live (never resurrect
+        // a bucket that was concurrently cleared, expired, or replaced by a new window).
         const current = await this.getActiveBucket(key)
-        if (current && current.hits > maxAttempts) {
-          const remainingSeconds = Math.max(1, Math.ceil((current.expiresAt - this.clock()) / 1000))
-          await this.store.set(
-            key,
-            { hits: Math.max(maxAttempts, current.hits - 1), expiresAt: current.expiresAt },
-            remainingSeconds,
-          )
+        const now = this.clock()
+        if (current && current.expiresAt === bucket.expiresAt && current.expiresAt > now && current.hits > maxAttempts) {
+          const remainingMs = current.expiresAt - now
+          if (remainingMs > 0) {
+            const remainingSeconds = Math.max(1, Math.ceil(remainingMs / 1000))
+            await this.store.set(
+              key,
+              { hits: Math.max(maxAttempts, current.hits - 1), expiresAt: current.expiresAt },
+              remainingSeconds,
+            )
+          }
         }
         return false
       }

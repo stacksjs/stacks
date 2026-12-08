@@ -2,9 +2,28 @@ import { createHash, randomBytes } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { openSealed } from '@stacksjs/security'
 import { RateLimiter } from './rate-limiter'
-import { disableTwoFactor, enableTwoFactor, getTwoFactorState, revokeTwoFactorRecoveryCodes, verifyTwoFactorLoginCode } from './two-factor'
+import { disableTwoFactor, enableTwoFactor, getTwoFactorState, revokeTwoFactorChallenges, revokeTwoFactorRecoveryCodes, verifyTwoFactorLoginCode } from './two-factor'
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
+const MAX_PENDING_SETUP_ATTEMPTS = 5
+const MAX_TRACKED_PENDING_SECRETS = 4096
+const pendingSetupAttempts = new Map<string, number>()
+
+function pendingAttemptKey(userId: number, sealedSecret: string): string {
+  return `${userId}:${digest(sealedSecret)}`
+}
+
+function recordPendingSetupFailure(key: string): number {
+  const next = (pendingSetupAttempts.get(key) ?? 0) + 1
+  pendingSetupAttempts.delete(key)
+  pendingSetupAttempts.set(key, next)
+  while (pendingSetupAttempts.size > MAX_TRACKED_PENDING_SECRETS) {
+    const oldest = pendingSetupAttempts.keys().next().value
+    if (oldest === undefined) break
+    pendingSetupAttempts.delete(oldest)
+  }
+  return next
+}
 
 /** Serialize factor changes with password recovery and completed login. */
 async function withOwner<T>(userId: number, work: () => Promise<T>): Promise<T> {
@@ -76,17 +95,32 @@ export async function regenerateTwoFactorRecoveryCodes(userId: number, code: str
 
 export type TwoFactorSetupResult = { enabled: true, recoveryCodes: string[] } | { enabled: false, reason: 'missing' | 'invalid' | 'already_enabled' }
 
-/** A mistyped setup code keeps the same QR usable; promotion and backup codes commit together. */
+/** A mistyped setup code keeps the same QR usable up to the attempt cap; promotion and backup codes commit together. */
 export async function confirmTwoFactorSetup(userId: number, code: string): Promise<TwoFactorSetupResult> {
-  return withOwner<TwoFactorSetupResult>(userId, async () => {
+  const rateKey = `2fa:setup:${userId}`
+  await RateLimiter.validateAttempt(rateKey)
+  const result = await withOwner<TwoFactorSetupResult>(userId, async () => {
     if ((await getTwoFactorState(userId)).enabled) return { enabled: false, reason: 'already_enabled' }
     const pending = await db.primary.selectFrom('two_factor_pending_secrets').select(['secret', 'expires_at'])
       .where('user_id', '=', userId).executeTakeFirst()
     if (!pending || (parseSqlDateTime(pending.expires_at)?.getTime() ?? 0) <= Date.now()) return { enabled: false, reason: 'missing' }
-    if (!await enableTwoFactor(userId, await openSealed(String(pending.secret)), code)) return { enabled: false, reason: 'invalid' }
+    const sealedSecret = String(pending.secret)
+    const attemptKey = pendingAttemptKey(userId, sealedSecret)
+    if (!await enableTwoFactor(userId, await openSealed(sealedSecret), code)) {
+      const failures = recordPendingSetupFailure(attemptKey)
+      if (failures >= MAX_PENDING_SETUP_ATTEMPTS) {
+        pendingSetupAttempts.delete(attemptKey)
+        await db.deleteFrom('two_factor_pending_secrets').where('user_id', '=', userId).execute()
+      }
+      return { enabled: false, reason: 'invalid' }
+    }
+    pendingSetupAttempts.delete(attemptKey)
     const recoveryCodes = await generateTwoFactorRecoveryCodes(userId)
     await db.deleteFrom('two_factor_pending_secrets').where('user_id', '=', userId).execute()
-    await db.deleteFrom('two_factor_challenges').where('user_id', '=', userId).execute()
+    await revokeTwoFactorChallenges(userId)
     return { enabled: true, recoveryCodes }
   })
+  if (result.enabled) await RateLimiter.resetAttempts(rateKey)
+  else if (result.reason === 'invalid') await RateLimiter.recordFailedAttempt(rateKey)
+  return result
 }

@@ -147,7 +147,7 @@ async function pivotDetach(
   await q.execute()
 }
 
-async function hasUserRolesScopeColumn(): Promise<boolean> {
+async function probeUserRolesScopeColumn(): Promise<boolean> {
   try {
     return await tableHasColumn('user_roles', 'scope_key', db.primary)
   }
@@ -212,10 +212,26 @@ async function pivotSync(
 }
 
 export function createBqbRbacStore(): RbacStore {
-  // Safe in-memory fallback for legacy databases where `user_roles.scope_key`
-  // has not been added yet.
-  const fallbackScopedRoles = new Map<string, Set<number>>()
-  const fallbackKey = (userId: number, scopeKey: string) => `${userId}:${scopeKey}`
+  // Cache the `user_roles.scope_key` schema probe once per store instance instead of
+  // querying PRAGMA / information_schema on every authorization check.
+  let scopeColumnPromise: Promise<boolean> | null = null
+  const hasUserRolesScopeColumn = (): Promise<boolean> => {
+    if (!scopeColumnPromise) {
+      scopeColumnPromise = probeUserRolesScopeColumn().catch(() => {
+        scopeColumnPromise = null
+        return false
+      })
+    }
+    return scopeColumnPromise
+  }
+
+  const requireScopeColumn = async (): Promise<void> => {
+    if (!await hasUserRolesScopeColumn()) {
+      throw new Error(
+        '[rbac] Scoped roles require the `user_roles.scope_key` column. Run database migrations before assigning or querying scoped roles.',
+      )
+    }
+  }
 
   const findRolesByIds = async (ids: number[]): Promise<RoleRecord[]> => {
     const uniqueIds = Array.from(new Set(ids))
@@ -423,111 +439,88 @@ export function createBqbRbacStore(): RbacStore {
     // ─── Scoped User-Role pivot (team / tenant) ───────────────────────
 
     async getScopedUserRoles(userId: number, scopeKey: string): Promise<RoleRecord[]> {
-      if (await hasUserRolesScopeColumn()) {
-        const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('roles'))
-          .innerJoin('user_roles', 'user_roles.role_id', '=', 'roles.id')
-          .select([
-            'roles.id as id',
-            'roles.name as name',
-            'roles.guard_name as guard_name',
-            'roles.description as description',
-            'roles.created_at as created_at',
-            'roles.updated_at as updated_at',
-          ])
-          .where('user_roles.user_id', '=', userId)
-          .where('user_roles.scope_key', '=', scopeKey)
-          .orderBy('roles.id', 'asc')
-          .execute()
-        return rows.map(r => toRecord<RoleRecord>(r)!).filter(Boolean)
-      }
-
-      const ids = fallbackScopedRoles.get(fallbackKey(userId, scopeKey))
-      if (!ids || ids.size === 0)
-        return []
-      return findRolesByIds(Array.from(ids))
+      await requireScopeColumn()
+      const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('roles'))
+        .innerJoin('user_roles', 'user_roles.role_id', '=', 'roles.id')
+        .select([
+          'roles.id as id',
+          'roles.name as name',
+          'roles.guard_name as guard_name',
+          'roles.description as description',
+          'roles.created_at as created_at',
+          'roles.updated_at as updated_at',
+        ])
+        .where('user_roles.user_id', '=', userId)
+        .where('user_roles.scope_key', '=', scopeKey)
+        .orderBy('roles.id', 'asc')
+        .execute()
+      return rows.map(r => toRecord<RoleRecord>(r)!).filter(Boolean)
     },
 
     async assignScopedRoleToUser(userId: number, roleId: number, scopeKey: string): Promise<void> {
-      if (await hasUserRolesScopeColumn()) {
-        await pivotAttach('user_roles', { user_id: userId, role_id: roleId, scope_key: scopeKey })
-        return
-      }
-      const key = fallbackKey(userId, scopeKey)
-      let ids = fallbackScopedRoles.get(key)
-      if (!ids) {
-        ids = new Set<number>()
-        fallbackScopedRoles.set(key, ids)
-      }
-      ids.add(roleId)
+      await requireScopeColumn()
+      await pivotAttach('user_roles', { user_id: userId, role_id: roleId, scope_key: scopeKey })
     },
 
     async removeScopedRoleFromUser(userId: number, roleId: number, scopeKey: string): Promise<void> {
-      if (await hasUserRolesScopeColumn()) {
-        await pivotDetach('user_roles', { user_id: userId, role_id: roleId, scope_key: scopeKey })
-        return
-      }
-      const key = fallbackKey(userId, scopeKey)
-      const ids = fallbackScopedRoles.get(key)
-      if (ids) {
-        ids.delete(roleId)
-        if (ids.size === 0)
-          fallbackScopedRoles.delete(key)
-      }
+      await requireScopeColumn()
+      await pivotDetach('user_roles', { user_id: userId, role_id: roleId, scope_key: scopeKey })
     },
 
     async removeAllScopedRolesFromUser(userId: number, scopeKey: string): Promise<void> {
-      if (await hasUserRolesScopeColumn()) {
-        await db.deleteFrom('user_roles')
-          .where('user_id', '=', userId)
-          .where('scope_key', '=', scopeKey)
-          .execute()
-        return
-      }
-      fallbackScopedRoles.delete(fallbackKey(userId, scopeKey))
+      await requireScopeColumn()
+      await db.deleteFrom('user_roles')
+        .where('user_id', '=', userId)
+        .where('scope_key', '=', scopeKey)
+        .execute()
     },
 
     // ─── User-Permission pivot ────────────────────────────────────────
 
     async getUserPermissions(userId: number): Promise<PermissionRecord[]> {
-      // Resolve direct grants and every role-derived grant in one set-based
-      // read, joining `roles` so orphaned pivot rows from a deleted role
-      // cannot keep granting permissions.
+      // Use two indexed INNER JOIN queries (direct grants + role-derived grants)
+      // instead of a 5-table LEFT JOIN that causes cartesian row blowup.
       const hasScope = await hasUserRolesScopeColumn()
-      const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('permissions'))
-        .leftJoin('user_permissions', 'user_permissions.permission_id', '=', 'permissions.id')
-        .leftJoin('role_permissions', 'role_permissions.permission_id', '=', 'permissions.id')
-        .leftJoin('user_roles', 'user_roles.role_id', '=', 'role_permissions.role_id')
-        .leftJoin('roles', 'roles.id', '=', 'user_roles.role_id')
-        .select([
-          'permissions.id as id',
-          'permissions.name as name',
-          'permissions.guard_name as guard_name',
-          'permissions.description as description',
-          'permissions.created_at as created_at',
-          'permissions.updated_at as updated_at',
-          'user_permissions.user_id as direct_user_id',
-          'roles.id as live_role_id',
-          ...(hasScope ? ['user_roles.scope_key as role_scope_key'] : []),
-        ])
-        .where('user_permissions.user_id', '=', userId)
-        .orWhere('user_roles.user_id', '=', userId)
-        .orderBy('permissions.id', 'asc')
-        .execute()
-      const seen = new Set<number>()
-      const out: PermissionRecord[] = []
-      for (const row of rows) {
-        const isDirect = row.direct_user_id != null && Number(row.direct_user_id) === userId
-        const isUnscopedRole = !hasScope || row.role_scope_key == null || String(row.role_scope_key) === ''
-        const isLiveRole = row.live_role_id != null && isUnscopedRole
-        if (!isDirect && !isLiveRole)
-          continue
+      const baseCols = [
+        'permissions.id as id',
+        'permissions.name as name',
+        'permissions.guard_name as guard_name',
+        'permissions.description as description',
+        'permissions.created_at as created_at',
+        'permissions.updated_at as updated_at',
+      ]
+
+      const [directRows, roleRows] = await Promise.all([
+        (db.primary.selectFrom('permissions'))
+          .innerJoin('user_permissions', 'user_permissions.permission_id', '=', 'permissions.id')
+          .select(baseCols)
+          .where('user_permissions.user_id', '=', userId)
+          .execute() as Promise<Array<Record<string, unknown>>>,
+        (db.primary.selectFrom('permissions'))
+          .innerJoin('role_permissions', 'role_permissions.permission_id', '=', 'permissions.id')
+          .innerJoin('user_roles', 'user_roles.role_id', '=', 'role_permissions.role_id')
+          .innerJoin('roles', 'roles.id', '=', 'user_roles.role_id')
+          .select(hasScope ? [...baseCols, 'user_roles.scope_key as role_scope_key'] : baseCols)
+          .where('user_roles.user_id', '=', userId)
+          .execute() as Promise<Array<Record<string, unknown>>>,
+      ])
+
+      const byId = new Map<number, PermissionRecord>()
+      for (const row of directRows) {
         const record = toRecord<PermissionRecord>(row)
-        if (record && !seen.has(record.id)) {
-          seen.add(record.id)
-          out.push(record)
+        if (record && !byId.has(record.id)) {
+          byId.set(record.id, record)
         }
       }
-      return out
+      for (const row of roleRows) {
+        if (hasScope && row.role_scope_key != null && String(row.role_scope_key) !== '')
+          continue
+        const record = toRecord<PermissionRecord>(row)
+        if (record && !byId.has(record.id)) {
+          byId.set(record.id, record)
+        }
+      }
+      return Array.from(byId.values()).sort((a, b) => a.id - b.id)
     },
 
     async getUserDirectPermissions(userId: number): Promise<PermissionRecord[]> {

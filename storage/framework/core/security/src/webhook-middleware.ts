@@ -315,7 +315,9 @@ async function readStreamTextBounded(body: ReadableStream<Uint8Array>, maxBytes:
       if (!value || value.byteLength === 0) continue
       total += value.byteLength
       if (total > maxBytes) {
-        await reader.cancel().catch(() => {})
+        // Trigger cancel without awaiting here: on a tee'd Request.clone() stream,
+        // awaiting branch-1 cancel before branch-2 (req.body) is cancelled can deadlock.
+        void reader.cancel().catch(() => {})
         throw new WebhookBodyTooLargeError(maxBytes)
       }
       chunks.push(new Uint8Array(value))
@@ -355,11 +357,20 @@ async function readRawBodySafely(req: WebhookRequest, maxBodyBytes: number): Pro
   let rawBody: string
   if (typeof req.clone === 'function') {
     const cloned = req.clone()
-    rawBody = cloned.body
-      ? await readStreamTextBounded(cloned.body, maxBodyBytes)
-      : await cloned.text()
-    if (Buffer.byteLength(rawBody, 'utf8') > maxBodyBytes)
-      throw new WebhookBodyTooLargeError(maxBodyBytes)
+    try {
+      rawBody = cloned.body
+        ? await readStreamTextBounded(cloned.body, maxBodyBytes)
+        : await cloned.text()
+      if (Buffer.byteLength(rawBody, 'utf8') > maxBodyBytes)
+        throw new WebhookBodyTooLargeError(maxBodyBytes)
+    }
+    catch (err) {
+      if (err instanceof WebhookBodyTooLargeError) {
+        // Cancel the original tee'd body branch so buffered chunks aren't leaked on 413
+        await req.body?.cancel().catch(() => {})
+      }
+      throw err
+    }
   }
   else {
     rawBody = req.body
@@ -405,6 +416,12 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
     ? null
     : (options.idempotencyStore ?? new MemoryWebhookIdempotencyStore({ now: options.now }))
   const ttlSeconds = options.idempotencyTtlSeconds ?? DEFAULT_IDEMPOTENCY_TTL_SECONDS
+  if (
+    options.maxBodyBytes !== undefined
+    && (typeof options.maxBodyBytes !== 'number' || !Number.isFinite(options.maxBodyBytes) || options.maxBodyBytes <= 0)
+  ) {
+    throw new RangeError(`maxBodyBytes must be a positive finite number, got ${String(options.maxBodyBytes)}`)
+  }
   const maxBodyBytes = Math.max(1, Math.floor(options.maxBodyBytes ?? DEFAULT_MAX_WEBHOOK_BODY_BYTES))
 
   return async (req: TRequest, next: () => Promise<Response> | Response): Promise<Response> => {

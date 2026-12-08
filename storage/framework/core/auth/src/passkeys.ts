@@ -18,11 +18,20 @@ function relyingParty(party: PasskeyRelyingParty): { origin: string, rpID: strin
   return { origin: url.origin, rpID: url.hostname }
 }
 interface Ceremony { id: string, challenge: string, user_id: number | null, purpose: string, expires_at: string }
+const CEREMONY_PRUNE_INTERVAL_MS = 60_000
+let lastCeremonyPruneAt = 0
+
 async function issue(purpose: 'registration' | 'authentication' | 'confirmation', challenge: Uint8Array, userId: number | null, origin: string): Promise<string> {
   const token = randomBytes(32).toString('base64url')
-  await db.deleteFrom('passkey_ceremonies').where('expires_at', '<', sqlDateTime()).execute()
+  const now = Date.now()
+  // Throttle expired-ceremony pruning so unauthenticated beginPasskeyAuthentication
+  // bursts cannot trigger a full-table DELETE on every single request.
+  if (now - lastCeremonyPruneAt >= CEREMONY_PRUNE_INTERVAL_MS) {
+    lastCeremonyPruneAt = now
+    await db.deleteFrom('passkey_ceremonies').where('expires_at', '<', sqlDateTime(new Date(now))).execute()
+  }
   await db.insertInto('passkey_ceremonies').values({ id: digest(token), user_id: userId, purpose,
-    challenge: Buffer.from(challenge).toString('base64url'), origin, expires_at: sqlDateTime(new Date(Date.now() + TTL)) } as never).execute()
+    challenge: Buffer.from(challenge).toString('base64url'), origin, expires_at: sqlDateTime(new Date(now + TTL)) } as never).execute()
   return token
 }
 async function consume(token: unknown, purpose: string, origin: string, userId?: number): Promise<Ceremony> {

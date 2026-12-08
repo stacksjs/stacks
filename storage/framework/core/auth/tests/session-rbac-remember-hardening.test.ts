@@ -270,7 +270,7 @@ describe('Auth Round 4: session fixation, touch debounce, SQL scoped RBAC & reme
       expect(await hasRole(7, 'editor')).toBe(true)
     })
 
-    it('falls back safely on legacy user_roles table without scope_key column', async () => {
+    it('fails loudly on legacy user_roles table without scope_key column instead of process-local split-brain', async () => {
       await db.unsafe('DROP TABLE IF EXISTS user_roles').execute()
       await db.unsafe(`CREATE TABLE user_roles (
         user_id INTEGER NOT NULL,
@@ -282,11 +282,8 @@ describe('Auth Round 4: session fixation, touch debounce, SQL scoped RBAC & reme
       setRbacStore(createBqbRbacStore())
       flushRbacCache()
 
-      await assignRole(9, 'admin', { teamId: 55 })
-      expect(await hasRole(9, 'admin', { teamId: 55 })).toBe(true)
-      expect(await hasRole(9, 'admin', { teamId: 56 })).toBe(false)
-      await removeRole(9, 'admin', { teamId: 55 })
-      expect(await hasRole(9, 'admin', { teamId: 55 })).toBe(false)
+      await expect(assignRole(9, 'admin', { teamId: 55 })).rejects.toThrow(/scope_key/)
+      await expect(hasRole(9, 'admin', { teamId: 55 })).rejects.toThrow(/scope_key/)
     })
 
     it('uses batched findRolesByIds and getPermissionsForRoles instead of N+1 loops', async () => {
