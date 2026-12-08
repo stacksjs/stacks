@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 /**
  * `verified` refuses a signed-in person whose address is not verified with a
@@ -6,16 +6,21 @@ import { afterAll, describe, expect, mock, test } from 'bun:test'
  * route that sends a new link, rather than a sentence it has to match on.
  */
 
+// The user arrives the way the `auth` middleware hands one on: stamped on the
+// request. Mocking `@stacksjs/auth/middleware` instead left the real module
+// answering with the fake for every later file in the same process, because
+// restoring a mock by package specifier does not put the file's own bindings
+// back.
 let current: Record<string, unknown> | undefined
-const actual = { ...await import('@stacksjs/auth/middleware') }
-mock.module('@stacksjs/auth/middleware', () => ({ ...actual, authenticatedUser: async () => current }))
-afterAll(() => mock.module('@stacksjs/auth/middleware', () => actual))
 
 const { default: verified } = await import('../../../defaults/app/Middleware/EnsureEmailIsVerified')
 
 async function refusal(): Promise<any> {
+  const request = new Request('http://localhost/api/keys', { method: 'POST' }) as any
+  if (current)
+    request._authenticatedUser = current
   try {
-    await verified.handle(new Request('http://localhost/api/keys', { method: 'POST' }) as any)
+    await verified.handle(request)
   }
   catch (error) {
     return error
