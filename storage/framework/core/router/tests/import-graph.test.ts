@@ -72,13 +72,20 @@ describe('router import graph', () => {
       // detects the same objects structurally (stacksjs/stacks#2778).
       'middleware.ts',
       'path-sanitize.ts',
-      'route-model-binding.ts',
       'session-factory.ts',
       'signed-url.ts',
       'typed-router.ts',
     ]) {
       expect(inputs.some(source => source.endsWith(`/router/src/${module}`))).toBe(false)
     }
+
+    // The router binds route models itself, so it imports the one copy of
+    // those helpers rather than keeping a second inline. That stays free only
+    // while the module is a leaf: anything it imports loads with every server.
+    const routeModelBinding = Object.entries(result.metafile?.inputs ?? {})
+      .find(([source]) => source.endsWith('/router/src/route-model-binding.ts'))
+    expect(routeModelBinding).toBeDefined()
+    expect(routeModelBinding?.[1].imports).toEqual([])
 
     const routerEntry = Object.entries(result.metafile?.inputs ?? {})
       .find(([source]) => source.endsWith('src/stacks-router.ts'))

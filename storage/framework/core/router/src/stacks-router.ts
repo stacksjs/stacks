@@ -274,10 +274,9 @@ function getSharedContextStorage(): AsyncLocalStorage<RouterContextStore> {
   return storage
 }
 
-// Route-model-binding shared state & helpers kept inline so the server runtime
-// entrypoint never statically imports `route-model-binding.ts` (enforced by
-// `tests/import-graph.test.ts`), while sharing the exact same process-global
-// Route model binding helpers are imported from `./route-model-binding`.
+// Route model binding helpers come from `./route-model-binding`, the one copy
+// of them. That module imports nothing, which `tests/import-graph.test.ts`
+// holds it to, so the server runtime entry pays only for the helpers it uses.
 
 
 type RouteHandlerFn = (_req: EnhancedRequest) => Response | Promise<Response>
