@@ -1,5 +1,9 @@
 import type { GitHubClientOptions } from './client'
-import { ghFetch, GITHUB_API, githubRequest } from './client'
+import { ghFetch, GITHUB_API, githubRequest, mapWithConcurrency } from './client'
+
+const JOBS_CONCURRENCY = 6
+const JOBS_PER_PAGE = 100
+const MAX_JOB_PAGES = 10
 
 function request(path: string, options?: GitHubClientOptions): Promise<Response> {
   return options ? githubRequest(path, {}, options) : ghFetch(`${GITHUB_API}${path}`)
@@ -39,26 +43,42 @@ export async function fetchRepoActiveRuns(
     if (runs.length === 0)
       return { running: 0, queued: 0 }
 
-    const counts = await Promise.all(runs.map(async (r) => {
-      const jobsRes = await request(`${base}/${encodeURIComponent(String(r.id))}/jobs`, options)
-      if (!jobsRes.ok)
-        return { running: 0, queued: r.status === 'queued' ? 1 : 0 }
-      const jobsData = await jobsRes.json() as { jobs?: Array<{ status: string }> }
-      const jobs = jobsData.jobs ?? []
+    const counts = await mapWithConcurrency(runs, JOBS_CONCURRENCY, async (r) => {
       let running = 0
       let queued = 0
-      for (const j of jobs) {
-        if (j.status === 'in_progress')
-          running++
-        else if (j.status === 'queued' || j.status === 'waiting' || j.status === 'pending')
-          queued++
+      let totalSeen = 0
+
+      for (let page = 1; page <= MAX_JOB_PAGES; page++) {
+        const jobsRes = await request(
+          `${base}/${encodeURIComponent(String(r.id))}/jobs?per_page=${JOBS_PER_PAGE}&page=${page}`,
+          options,
+        )
+        if (!jobsRes.ok) {
+          if (page === 1)
+            return { running: 0, queued: r.status === 'queued' ? 1 : 0 }
+          break
+        }
+        const jobsData = await jobsRes.json() as { total_count?: number, jobs?: Array<{ status: string }> }
+        const jobs = jobsData.jobs ?? []
+        totalSeen += jobs.length
+        for (const j of jobs) {
+          if (j.status === 'in_progress')
+            running++
+          else if (j.status === 'queued' || j.status === 'waiting' || j.status === 'pending')
+            queued++
+        }
+        if (jobs.length < JOBS_PER_PAGE)
+          break
+        if (typeof jobsData.total_count === 'number' && totalSeen >= jobsData.total_count)
+          break
       }
+
       // If a queued workflow run has no job records materialized yet, count it
       // as 1 queued unit of demand so runner pressure is not under-reported.
-      if (jobs.length === 0 && r.status === 'queued')
+      if (totalSeen === 0 && r.status === 'queued')
         queued = 1
       return { running, queued }
-    }))
+    })
 
     return counts.reduce(
       (a, b) => ({ running: a.running + b.running, queued: a.queued + b.queued }),

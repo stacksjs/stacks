@@ -1,5 +1,11 @@
 import type { GitHubClientOptions } from './client'
-import { githubJson } from './client'
+import { githubJson, mapWithConcurrency } from './client'
+
+const BLOB_CONCURRENCY = 6
+
+function encodeGitRefPath(ref: string): string {
+  return ref.split('/').map(encodeURIComponent).join('/')
+}
 
 export interface RepositoryFileChange {
   path: string
@@ -102,7 +108,7 @@ export async function fetchRepositoryTree(
   options: GitHubClientOptions = {},
 ): Promise<RepositoryTree> {
   const payload = await githubJson<{ sha: string, truncated?: boolean, tree?: RepositoryTreeEntry[] }>(
-    `${repoPath(owner, repo)}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
+    `${repoPath(owner, repo)}/git/trees/${encodeGitRefPath(ref)}?recursive=1`,
     {},
     options,
   )
@@ -144,7 +150,15 @@ export async function createPullRequestWithFiles(options: CreatePullRequestWithF
   validateBranch(options.branch)
   validateFiles(options.files)
   const basePath = repoPath(options.owner, options.repo)
-  const client: GitHubClientOptions = { token: options.token, apiUrl: options.apiUrl, fetch: options.fetch }
+  const client: GitHubClientOptions = {
+    token: options.token,
+    anonymous: options.anonymous,
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+    retry: options.retry,
+    apiUrl: options.apiUrl,
+    fetch: options.fetch,
+  }
 
   let base = options.base
   if (!base) {
@@ -155,19 +169,19 @@ export async function createPullRequestWithFiles(options: CreatePullRequestWithF
     throw new Error('GitHub repository has no default branch')
 
   const reference = await githubJson<{ object: { sha: string } }>(
-    `${basePath}/git/ref/heads/${encodeURIComponent(base)}`,
+    `${basePath}/git/ref/heads/${encodeGitRefPath(base)}`,
     {},
     client,
   )
   const baseCommit = await githubJson<{ tree: { sha: string } }>(`${basePath}/git/commits/${reference.object.sha}`, {}, client)
 
-  const blobs = await Promise.all(options.files.map(async (file) => {
+  const blobs = await mapWithConcurrency(options.files, BLOB_CONCURRENCY, async (file) => {
     const blob = await githubJson<{ sha: string }>(`${basePath}/git/blobs`, {
       method: 'POST',
       body: JSON.stringify({ content: file.content, encoding: 'utf-8' }),
     }, client)
     return { path: file.path, mode: '100644', type: 'blob', sha: blob.sha }
-  }))
+  })
 
   const tree = await githubJson<{ sha: string }>(`${basePath}/git/trees`, {
     method: 'POST',

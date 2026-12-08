@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, mutationCount, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { normalizeEmail, subscriberIdsForEmail, unsubscribeAll } from './subscriptions'
 
 export type BounceType = 'hard' | 'soft'
@@ -144,44 +144,44 @@ export interface RecordComplaintResult {
   reason?: string
 }
 
+const BATCH_UPDATE_CHUNK_SIZE = 200
+
 async function markSubscribersStatus(
   subscriberIds: number[],
   status: 'bounced' | 'complained',
   now: string,
   stampUnsubscribedAt: boolean,
 ): Promise<{ updatedMemberships: number, updatedSubscribers: number }> {
+  if (subscriberIds.length === 0)
+    return { updatedMemberships: 0, updatedSubscribers: 0 }
+
   let updatedMemberships = 0
 
-  for (const subscriberId of subscriberIds) {
-    const pivots = await db
-      .selectFrom('email_list_subscribers')
-      .select(['id'])
-      .where('subscriber_id', '=', subscriberId)
-      .execute() as Array<{ id: number }>
-
-    for (const pivot of pivots) {
-      await db
+  await db.transaction(async (tx) => {
+    for (let start = 0; start < subscriberIds.length; start += BATCH_UPDATE_CHUNK_SIZE) {
+      const chunk = subscriberIds.slice(start, start + BATCH_UPDATE_CHUNK_SIZE)
+      const membershipResult = await tx
         .updateTable('email_list_subscribers')
         .set({
           status,
           ...(stampUnsubscribedAt ? { unsubscribed_at: now } : {}),
           updated_at: now,
         } as never)
-        .where('id', '=', Number(pivot.id))
-        .execute()
-      updatedMemberships++
-    }
+        .where('subscriber_id', 'in', chunk)
+        .executeTakeFirst()
+      updatedMemberships += mutationCount(membershipResult)
 
-    await db
-      .updateTable('subscribers')
-      .set({
-        status,
-        ...(stampUnsubscribedAt ? { unsubscribed_at: now } : {}),
-        updated_at: now,
-      } as never)
-      .where('id', '=', subscriberId)
-      .execute()
-  }
+      await tx
+        .updateTable('subscribers')
+        .set({
+          status,
+          ...(stampUnsubscribedAt ? { unsubscribed_at: now } : {}),
+          updated_at: now,
+        } as never)
+        .where('id', 'in', chunk)
+        .execute()
+    }
+  }, sqliteWriteOptions())
 
   return {
     updatedMemberships,

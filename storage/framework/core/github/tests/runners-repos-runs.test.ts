@@ -31,7 +31,7 @@ describe('fetchRepoActiveRuns', () => {
           ],
         })
       }
-      if (url.endsWith('/runs/101/jobs')) {
+      if (url.includes('/runs/101/jobs')) {
         return jsonResponse({
           jobs: [
             { status: 'in_progress' },
@@ -40,7 +40,7 @@ describe('fetchRepoActiveRuns', () => {
           ],
         })
       }
-      if (url.endsWith('/runs/102/jobs')) {
+      if (url.includes('/runs/102/jobs')) {
         return jsonResponse({
           jobs: [
             { status: 'queued' },
@@ -48,7 +48,7 @@ describe('fetchRepoActiveRuns', () => {
           ],
         })
       }
-      if (url.endsWith('/runs/103/jobs')) {
+      if (url.includes('/runs/103/jobs')) {
         return jsonResponse({ jobs: [] })
       }
       return jsonResponse({}, 404)

@@ -85,8 +85,6 @@ function buildRequestSignal(
   callerSignal: AbortSignal | null | undefined,
   explicitTimeoutMs?: number,
 ): AbortSignal {
-  if (callerSignal && explicitTimeoutMs === undefined)
-    return callerSignal
   const timeoutSignal = AbortSignal.timeout(resolveTimeoutMs(explicitTimeoutMs))
   if (!callerSignal)
     return timeoutSignal

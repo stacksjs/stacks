@@ -24,10 +24,15 @@ test('notifications send only the supplied account token and surface permission 
 test('interactive searches forward cancellation and surface rate limits without delayed retries', async () => {
   const controller = new AbortController()
   let requests = 0
+  let seenSignal: AbortSignal | null | undefined
   await expect(searchGitHubRepositories('stacksjs', { anonymous: true, signal: controller.signal, retry: false, fetch: (async (_url: unknown, init?: RequestInit) => {
     requests++
-    expect(init?.signal).toBe(controller.signal)
+    seenSignal = init?.signal
+    expect(init?.signal).toBeDefined()
+    expect(init?.signal?.aborted).toBe(false)
     return Response.json({ message: 'API rate limit exceeded' }, { status: 403, headers: { 'x-ratelimit-remaining': '0', 'retry-after': '30' } })
   }) as typeof fetch })).rejects.toThrow('API rate limit exceeded')
+  controller.abort()
+  expect(seenSignal?.aborted).toBe(true)
   expect(requests).toBe(1)
 })

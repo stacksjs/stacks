@@ -79,6 +79,10 @@ export interface CounterOptions {
    * dropping it to keep memory bounded. Defaults to `0` (drop immediately).
    */
   maxFlushRetries?: number
+  /** Maximum concurrent `store.add` calls inside a single `flush()`. Default 16. */
+  maxFlushConcurrency?: number
+  /** Maximum entries retained in the in-memory `known` totals cache. Default 100,000. */
+  maxKnownKeys?: number
 }
 
 /**
@@ -266,8 +270,19 @@ export function createCounter(options: CounterOptions): UsageCounter {
   const pending = new Map<string, number>()
   /** Deltas handed to the store whose answer has not come back. */
   const inFlight = new Map<string, number>()
-  /** Last durable totals, refreshed by each flush's answer. */
+  /** Last durable totals, refreshed by each flush's answer (bounded LRU). */
   const known = new Map<string, number>()
+  const maxKnownKeys = Math.max(1, Math.floor(options.maxKnownKeys ?? 100_000))
+  const setKnown = (id: string, total: number): void => {
+    known.delete(id)
+    while (known.size >= maxKnownKeys) {
+      const oldest = known.keys().next().value
+      if (oldest === undefined)
+        break
+      known.delete(oldest)
+    }
+    known.set(id, total)
+  }
   const priming = new Map<string, Promise<void>>()
 
   const bump = (map: Map<string, number>, id: string, by: number): void => {
@@ -322,7 +337,7 @@ export function createCounter(options: CounterOptions): UsageCounter {
         .then((total) => {
           // A flush that answered while this read was out is newer; keep it.
           if (!known.has(keyId))
-            known.set(keyId, Number.isFinite(total) ? total : 0)
+            setKnown(keyId, Number.isFinite(total) ? total : 0)
         })
         .catch(error => onError(error, key))
         .finally(() => priming.delete(keyId))
@@ -481,7 +496,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
         const unspent = lease.remaining
         lease.remaining = 0
         lease.total -= unspent
-        await shared!.incrBy(sharedKey(key), -unspent, ttl)
+        try {
+          await shared!.incrBy(sharedKey(key), -unspent, ttl)
+        }
+        catch (releaseErr) {
+          // Roll back local lease accounting so unspent units are not leaked on error.
+          lease.remaining += unspent
+          lease.total += unspent
+          throw releaseErr
+        }
       }
       total = await shared!.incrBy(sharedKey(key), units, ttl)
       if (ceiling !== null && total > ceiling)
@@ -522,8 +545,12 @@ export function createCounter(options: CounterOptions): UsageCounter {
     const key: CounterKey = { owner: id, meter, period: periods[0]! }
     const keyId = keyOf(key)
     const ceiling = graceCeiling(limit, resolved)
+    const MAX_LEASE_ATTEMPTS = 16
+
     let lease = leases.get(keyId)
-    if (!lease || lease.remaining === 0) {
+    for (let attempt = 0; attempt < MAX_LEASE_ATTEMPTS; attempt++) {
+      if (lease && lease.remaining > 0)
+        break
       try {
         let running = leasing.get(keyId)
         if (!running) {
@@ -537,13 +564,13 @@ export function createCounter(options: CounterOptions): UsageCounter {
         const failOpen = (options.sharedFailure ?? 'closed') === 'open'
         if (failOpen)
           return admit(owner, meter, limit, policy)
-        const known = local(keyId) ?? 0
-        return { ...evaluate(known, limit, resolved), allowed: false, accept: false, state: 'over', meter }
+        const knownVal = local(keyId) ?? 0
+        return { ...evaluate(knownVal, limit, resolved), allowed: false, accept: false, state: 'over', meter }
       }
       lease = leases.get(keyId)
-      // Another waiter may have spent the lease this call waited on.
-      if (lease && lease.remaining === 0 && (ceiling === null || lease.total < ceiling))
-        return admitShared(owner, meter, limit, policy)
+      // If exhausted or at/above ceiling, stop retrying; otherwise loop iteratively if another waiter spent it.
+      if (!lease || lease.remaining > 0 || (ceiling !== null && lease.total >= ceiling))
+        break
     }
 
     // A lease is cut at the ceiling in force when it was taken. The limit can
@@ -558,7 +585,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
         await shared.incrBy(sharedKey(key), -over, sharedTtl())
       }
       catch (error) {
+        // Restore local count if returning excess to shared store failed;
+        // do not admit past ceiling, let subsequent releaseLeases retry.
+        lease.remaining += over
+        lease.total += over
         onError(error, key)
+        const used = Math.max(lease.total, local(keyId) ?? 0)
+        const evaluation = evaluate(used + 1, limit, resolved)
+        recordForPeriods(id, droppedMeter(meter), periods)
+        return { ...evaluation, used, allowed: false, accept: false, meter }
       }
     }
 
@@ -581,7 +616,8 @@ export function createCounter(options: CounterOptions): UsageCounter {
     if (!shared)
       return
     const ttl = sharedTtl()
-    await Promise.all([...leases].map(async ([keyId, lease]) => {
+    const entries = [...leases.entries()]
+    await runBounded(entries, maxFlushConcurrency, async ([keyId, lease]) => {
       if (lease.remaining === 0)
         return
       const giveBack = lease.remaining
@@ -590,9 +626,11 @@ export function createCounter(options: CounterOptions): UsageCounter {
         await shared.incrBy(sharedKey(parseKey(keyId)), -giveBack, ttl)
       }
       catch (error) {
+        // Restore unspent lease units so a subsequent flush retries releasing them (no leak).
+        lease.remaining += giveBack
         onError(error, parseKey(keyId))
       }
-    }))
+    })
     for (const [keyId, lease] of leases) {
       if (lease.remaining === 0 && !leasing.has(keyId))
         leases.delete(keyId)
@@ -602,8 +640,24 @@ export function createCounter(options: CounterOptions): UsageCounter {
   const flushRetries = new Map<string, number>()
   const MAX_FLUSH_RETRIES = Math.max(0, Math.floor(options.maxFlushRetries ?? 0))
   const MAX_REQUEUE_KEYS = 100_000
+  const maxFlushConcurrency = Math.max(1, Math.floor(options.maxFlushConcurrency ?? 16))
+  let activeFlush: Promise<void> | null = null
+  let flushPendingAgain = false
 
-  async function flush(): Promise<void> {
+  async function runBounded<T>(items: readonly T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+    if (items.length === 0)
+      return
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (cursor < items.length) {
+        const index = cursor++
+        await worker(items[index]!)
+      }
+    })
+    await Promise.all(workers)
+  }
+
+  async function runFlushPass(): Promise<void> {
     await releaseLeases()
     const periods = currentPeriods()
     if (pending.size === 0) {
@@ -618,15 +672,15 @@ export function createCounter(options: CounterOptions): UsageCounter {
     for (const [id, delta] of batch)
       bump(inFlight, id, delta)
 
-    await Promise.all(batch.map(async ([id, delta]) => {
+    await runBounded(batch, maxFlushConcurrency, async ([id, delta]) => {
       const key = parseKey(id)
       try {
         const total = await store.add({ ...key, delta })
         flushRetries.delete(id)
         if (typeof total === 'number' && Number.isFinite(total))
-          known.set(id, total)
+          setKnown(id, total)
         else
-          known.set(id, (known.get(id) ?? 0) + delta)
+          setKnown(id, (known.get(id) ?? 0) + delta)
       }
       catch (error) {
         onError(error, key)
@@ -642,10 +696,31 @@ export function createCounter(options: CounterOptions): UsageCounter {
       finally {
         bump(inFlight, id, -delta)
       }
-    }))
+    })
 
     // Totals and priming state for a period that has ended will never be asked for again.
     pruneExpiredPeriods(periods)
+  }
+
+  async function flush(): Promise<void> {
+    if (activeFlush) {
+      flushPendingAgain = true
+      await activeFlush
+      return
+    }
+    const run = (async () => {
+      do {
+        flushPendingAgain = false
+        await runFlushPass()
+      } while (flushPendingAgain && (pending.size > 0 || leases.size > 0))
+    })()
+    activeFlush = run
+    try {
+      await run
+    }
+    finally {
+      activeFlush = null
+    }
   }
 
   async function read(owner: string | number, meter: string, period?: string): Promise<number> {

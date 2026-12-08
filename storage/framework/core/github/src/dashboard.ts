@@ -1,4 +1,7 @@
 import type { DashboardData, DashboardOptions, RepoStatus } from './types'
+import { mkdir, rename, unlink } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import process from 'node:process'
 import { fetchPullRequestCounts } from './bots'
 import { mapWithConcurrency } from './client'
 import { fetchAllRepos } from './repos'
@@ -9,6 +12,9 @@ const DEFAULT_TTL_MS = 30 * 1000
 const DEFAULT_CACHE_PATH = '.cache/dashboard.json'
 const DEFAULT_RUNNER_CAP = 20
 const DASHBOARD_CACHE_VERSION = 2
+const MAX_CACHE_PATHS = 32
+const MAX_FILTERS_PER_PATH = 32
+const MAX_DISK_CACHE_ENTRIES = 32
 
 /**
  * In-memory cache scoped per `(cachePath, filterKey)`. Multiple callers hitting
@@ -31,6 +37,7 @@ interface DiskCachePayload {
 }
 
 const caches = new Map<string, Map<string, CacheEntry>>()
+const diskWriteQueue = new Map<string, Promise<void>>()
 
 function dashboardFilterKey(opts: Pick<DashboardOptions, 'orgs' | 'ignoreRepos' | 'repoType'>): string {
   const orgs = Array.from(new Set(opts.orgs)).sort()
@@ -42,12 +49,34 @@ function dashboardFilterKey(opts: Pick<DashboardOptions, 'orgs' | 'ignoreRepos' 
 function entryFor(path: string, filterKey: string): CacheEntry {
   let byFilter = caches.get(path)
   if (!byFilter) {
+    while (caches.size >= MAX_CACHE_PATHS) {
+      const oldestPath = caches.keys().next().value
+      if (oldestPath === undefined)
+        break
+      caches.delete(oldestPath)
+    }
     byFilter = new Map<string, CacheEntry>()
     caches.set(path, byFilter)
   }
+  else {
+    // Refresh LRU recency for path
+    caches.delete(path)
+    caches.set(path, byFilter)
+  }
+
   let e = byFilter.get(filterKey)
   if (!e) {
+    while (byFilter.size >= MAX_FILTERS_PER_PATH) {
+      const oldestKey = byFilter.keys().next().value
+      if (oldestKey === undefined)
+        break
+      byFilter.delete(oldestKey)
+    }
     e = { data: null, savedAt: 0, inflight: null, diskLoaded: false }
+    byFilter.set(filterKey, e)
+  }
+  else {
+    byFilter.delete(filterKey)
     byFilter.set(filterKey, e)
   }
   return e
@@ -84,26 +113,54 @@ async function loadCacheFromDisk(entry: CacheEntry, path: string, filterKey: str
   }
 }
 
-async function saveCacheToDisk(path: string, filterKey: string, data: DashboardData, savedAt: number): Promise<void> {
-  try {
-    let entries: Record<string, { data: DashboardData, savedAt: number }> = {}
-    const file = Bun.file(path)
-    if (await file.exists()) {
-      try {
-        const existing = await file.json() as DiskCachePayload
-        if (existing.version === DASHBOARD_CACHE_VERSION && existing.entries && typeof existing.entries === 'object')
-          entries = { ...existing.entries }
-        else if (existing.version === DASHBOARD_CACHE_VERSION && existing.filterKey && existing.data && typeof existing.savedAt === 'number')
-          entries[existing.filterKey] = { data: existing.data, savedAt: existing.savedAt }
+function trimDiskEntries(
+  entries: Record<string, { data: DashboardData, savedAt: number }>,
+): Record<string, { data: DashboardData, savedAt: number }> {
+  const pairs = Object.entries(entries)
+  if (pairs.length <= MAX_DISK_CACHE_ENTRIES)
+    return entries
+  pairs.sort((a, b) => (b[1].savedAt ?? 0) - (a[1].savedAt ?? 0))
+  return Object.fromEntries(pairs.slice(0, MAX_DISK_CACHE_ENTRIES))
+}
+
+function saveCacheToDisk(path: string, filterKey: string, data: DashboardData, savedAt: number): Promise<void> {
+  const previous = diskWriteQueue.get(path) ?? Promise.resolve()
+  const writeOp = previous.catch(() => {}).then(async () => {
+    let tmpPath: string | null = null
+    try {
+      let entries: Record<string, { data: DashboardData, savedAt: number }> = {}
+      const file = Bun.file(path)
+      if (await file.exists()) {
+        try {
+          const existing = await file.json() as DiskCachePayload
+          if (existing.version === DASHBOARD_CACHE_VERSION && existing.entries && typeof existing.entries === 'object')
+            entries = { ...existing.entries }
+          else if (existing.version === DASHBOARD_CACHE_VERSION && existing.filterKey && existing.data && typeof existing.savedAt === 'number')
+            entries[existing.filterKey] = { data: existing.data, savedAt: existing.savedAt }
+        }
+        catch {}
       }
-      catch {}
+      entries[filterKey] = { data, savedAt }
+      const bounded = trimDiskEntries(entries)
+      await mkdir(dirname(path), { recursive: true })
+      tmpPath = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`
+      await Bun.write(tmpPath, JSON.stringify({ version: DASHBOARD_CACHE_VERSION, entries: bounded }))
+      await rename(tmpPath, path)
+      tmpPath = null
     }
-    entries[filterKey] = { data, savedAt }
-    await Bun.write(path, JSON.stringify({ version: DASHBOARD_CACHE_VERSION, entries }))
-  }
-  catch (err) {
-    console.warn('[github/dashboard] cache write failed:', err)
-  }
+    catch (err) {
+      if (tmpPath)
+        await unlink(tmpPath).catch(() => {})
+      console.warn('[github/dashboard] cache write failed:', err)
+    }
+  })
+
+  const tracked = writeOp.finally(() => {
+    if (diskWriteQueue.get(path) === tracked)
+      diskWriteQueue.delete(path)
+  })
+  diskWriteQueue.set(path, tracked)
+  return tracked
 }
 
 /**

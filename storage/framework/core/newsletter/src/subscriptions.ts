@@ -2,7 +2,7 @@ import type { ConfirmResult, SubscribeOptions, SubscribeResult, SubscriptionStat
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
-import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { lists } from './lists'
 
 /**
@@ -740,35 +740,35 @@ export async function unsubscribe(token: string): Promise<UnsubscribeResult> {
   }
 }
 
+const BULK_UNSUB_CHUNK_SIZE = 200
+
 /** Bulk unsubscribe by email — used by bounce/complaint handlers. */
 export async function unsubscribeAll(email: string): Promise<number> {
   const subscriberIds = await subscriberIdsForEmail(email)
-  const pivots: Array<{ id: number }> = []
-  for (const subscriberId of subscriberIds) {
-    pivots.push(...await db
-      .selectFrom('email_list_subscribers')
-      .select(['id'])
-      .where('subscriber_id', '=', subscriberId)
-      .where('status', 'in', ['subscribed', 'pending'])
-      .execute() as Array<{ id: number }>)
-  }
+  if (subscriberIds.length === 0)
+    return 0
 
   const now = sqlDateTime()
-  for (const pivot of pivots) {
-    await db
-      .updateTable('email_list_subscribers')
-      .set({ status: 'unsubscribed', unsubscribed_at: now })
-      .where('id', '=', Number(pivot.id))
-      .execute()
-  }
+  let unsubscribedCount = 0
 
-  for (const subscriberId of subscriberIds) {
-    await db
-      .updateTable('subscribers')
-      .set({ status: 'unsubscribed', updated_at: now } as never)
-      .where('id', '=', subscriberId)
-      .execute()
-  }
+  await db.transaction(async (tx) => {
+    for (let start = 0; start < subscriberIds.length; start += BULK_UNSUB_CHUNK_SIZE) {
+      const chunk = subscriberIds.slice(start, start + BULK_UNSUB_CHUNK_SIZE)
+      const res = await tx
+        .updateTable('email_list_subscribers')
+        .set({ status: 'unsubscribed', unsubscribed_at: now })
+        .where('subscriber_id', 'in', chunk)
+        .where('status', 'in', ['subscribed', 'pending'])
+        .executeTakeFirst()
+      unsubscribedCount += mutationCount(res)
 
-  return pivots.length
+      await tx
+        .updateTable('subscribers')
+        .set({ status: 'unsubscribed', updated_at: now } as never)
+        .where('id', 'in', chunk)
+        .execute()
+    }
+  }, sqliteWriteOptions())
+
+  return unsubscribedCount
 }

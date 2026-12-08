@@ -8,7 +8,7 @@ import type {
   CreateCampaignInput,
   SendCampaignOptions,
 } from './types'
-import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { allocateDeliveryVariant } from './delivery'
 import { lists } from './lists'
 import { normalizeSegmentFilter, resolveCampaignRecipients } from './segments'
@@ -663,10 +663,14 @@ export interface RecordCampaignOpenInput {
   openedAt?: Date | string
 }
 
+const MAX_CAS_RETRIES = 12
+const STATS_METADATA_BATCH_SIZE = 5_000
+
 /**
  * Record an email open event for a campaign send.
  * Stamps `opened_at` on the first open and increments `metadata.openCount` on every open.
- * Executed atomically inside a transaction so concurrent open/click events never clobber metadata.
+ * Uses `BEGIN IMMEDIATE` on SQLite plus optimistic compare-and-swap on `metadata`
+ * so concurrent open/click events never lose updates on SQLite, PostgreSQL, or MySQL.
  */
 export async function recordCampaignOpen(
   input: RecordCampaignOpenInput,
@@ -677,32 +681,59 @@ export async function recordCampaignOpen(
       ? new Date(input.openedAt)
       : new Date()
   const atSql = sqlDateTime(Number.isFinite(atDate.getTime()) ? atDate : new Date())
+  const helpers = sqlHelpers(getDatabaseDialect())
 
-  return await db.transaction(async (tx) => {
-    const row = await findCampaignSend(input, tx as unknown as CampaignDbExecutor)
-    if (!row)
-      return { ok: false, firstOpen: false }
+  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
+    const attemptResult = await db.transaction(async (tx) => {
+      const row = await findCampaignSend(input, tx as unknown as CampaignDbExecutor)
+      if (!row)
+        return { matched: true as const, value: { ok: false, firstOpen: false } }
 
-    const metadata = parseSendMetadata(row.metadata)
-    const prevCount = typeof metadata.openCount === 'number' ? metadata.openCount : (row.opened_at ? 1 : 0)
-    const nextCount = prevCount + 1
-    const firstOpen = !row.opened_at
+      const rawMeta = typeof row.metadata === 'string'
+        ? row.metadata
+        : row.metadata == null
+          ? ''
+          : JSON.stringify(row.metadata)
+      const metadata = parseSendMetadata(row.metadata)
+      const prevCount = typeof metadata.openCount === 'number' ? metadata.openCount : (row.opened_at ? 1 : 0)
+      const nextCount = prevCount + 1
+      const firstOpen = !row.opened_at
 
-    metadata.openCount = nextCount
-    metadata.lastOpenedAt = atSql
+      metadata.openCount = nextCount
+      metadata.lastOpenedAt = atSql
+      const nextMeta = JSON.stringify(metadata)
+      const updatedAt = sqlDateTime()
+      const sendId = Number(row.id)
 
-    await tx
-      .updateTable('campaign_sends')
-      .set({
-        ...(firstOpen ? { opened_at: atSql } : {}),
-        metadata: JSON.stringify(metadata),
-        updated_at: sqlDateTime(),
-      } as never)
-      .where('id', '=', Number(row.id))
-      .execute()
+      const casSql = firstOpen
+        ? `UPDATE campaign_sends SET opened_at = COALESCE(opened_at, ${helpers.param(1)}), metadata = ${helpers.param(2)}, updated_at = ${helpers.param(3)} WHERE id = ${helpers.param(4)} AND COALESCE(metadata, '') = ${helpers.param(5)}`
+        : `UPDATE campaign_sends SET metadata = ${helpers.param(1)}, updated_at = ${helpers.param(2)} WHERE id = ${helpers.param(3)} AND COALESCE(metadata, '') = ${helpers.param(4)}`
+      const casParams = firstOpen
+        ? [atSql, nextMeta, updatedAt, sendId, rawMeta]
+        : [nextMeta, updatedAt, sendId, rawMeta]
 
-    return { ok: true, firstOpen, sendId: Number(row.id), openCount: nextCount }
-  })
+      const res = await (tx as unknown as { unsafe: (sql: string, params: unknown[]) => Promise<unknown> }).unsafe(casSql, casParams)
+      const affected = mutationCount(res)
+      if (affected === 0) {
+        // Verify if metadata was actually written (drivers that don't return affected count)
+        const check = await tx
+          .selectFrom('campaign_sends')
+          .select(['metadata'])
+          .where('id', '=', sendId)
+          .executeTakeFirst() as { metadata?: unknown } | undefined
+        const currentMeta = typeof check?.metadata === 'string' ? check.metadata : ''
+        if (currentMeta !== nextMeta)
+          return { matched: false as const }
+      }
+
+      return { matched: true as const, value: { ok: true, firstOpen, sendId, openCount: nextCount } }
+    }, sqliteWriteOptions())
+
+    if (attemptResult.matched)
+      return attemptResult.value
+  }
+
+  throw new Error('[newsletter] Failed to record campaign open after concurrent modification retries')
 }
 
 export interface RecordCampaignClickInput {
@@ -717,7 +748,8 @@ export interface RecordCampaignClickInput {
 /**
  * Record a link click event for a campaign send.
  * Stamps `clicked_at` on the first click and records click counts + URLs in `metadata`.
- * Executed atomically inside a transaction so concurrent open/click events never clobber metadata.
+ * Uses `BEGIN IMMEDIATE` on SQLite plus optimistic compare-and-swap on `metadata`
+ * so concurrent open/click events never lose updates on SQLite, PostgreSQL, or MySQL.
  */
 export async function recordCampaignClick(
   input: RecordCampaignClickInput,
@@ -729,90 +761,156 @@ export async function recordCampaignClick(
       ? new Date(input.clickedAt)
       : new Date()
   const atSql = sqlDateTime(Number.isFinite(atDate.getTime()) ? atDate : new Date())
+  const helpers = sqlHelpers(getDatabaseDialect())
 
-  return await db.transaction(async (tx) => {
-    const row = await findCampaignSend(input, tx as unknown as CampaignDbExecutor)
-    if (!row)
-      return { ok: false, firstClick: false }
+  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
+    const attemptResult = await db.transaction(async (tx) => {
+      const row = await findCampaignSend(input, tx as unknown as CampaignDbExecutor)
+      if (!row)
+        return { matched: true as const, value: { ok: false, firstClick: false } }
 
-    const metadata = parseSendMetadata(row.metadata)
-    const prevCount = typeof metadata.clickCount === 'number' ? metadata.clickCount : (row.clicked_at ? 1 : 0)
-    const nextCount = prevCount + 1
-    const firstClick = !row.clicked_at
+      const rawMeta = typeof row.metadata === 'string'
+        ? row.metadata
+        : row.metadata == null
+          ? ''
+          : JSON.stringify(row.metadata)
+      const metadata = parseSendMetadata(row.metadata)
+      const prevCount = typeof metadata.clickCount === 'number' ? metadata.clickCount : (row.clicked_at ? 1 : 0)
+      const nextCount = prevCount + 1
+      const firstClick = !row.clicked_at
 
-    metadata.clickCount = nextCount
-    metadata.lastClickedAt = atSql
-    if (validatedUrl) {
-      const urls = Array.isArray(metadata.clickedUrls) ? [...metadata.clickedUrls as string[]] : []
-      urls.push(validatedUrl)
-      metadata.clickedUrls = urls.length > MAX_CLICKED_URLS ? urls.slice(-MAX_CLICKED_URLS) : urls
-    }
+      metadata.clickCount = nextCount
+      metadata.lastClickedAt = atSql
+      if (validatedUrl) {
+        const urls = Array.isArray(metadata.clickedUrls) ? [...metadata.clickedUrls as string[]] : []
+        urls.push(validatedUrl)
+        metadata.clickedUrls = urls.length > MAX_CLICKED_URLS ? urls.slice(-MAX_CLICKED_URLS) : urls
+      }
+      const nextMeta = JSON.stringify(metadata)
+      const updatedAt = sqlDateTime()
+      const sendId = Number(row.id)
 
-    await tx
-      .updateTable('campaign_sends')
-      .set({
-        ...(firstClick ? { clicked_at: atSql } : {}),
-        metadata: JSON.stringify(metadata),
-        updated_at: sqlDateTime(),
-      } as never)
-      .where('id', '=', Number(row.id))
-      .execute()
+      const casSql = firstClick
+        ? `UPDATE campaign_sends SET clicked_at = COALESCE(clicked_at, ${helpers.param(1)}), metadata = ${helpers.param(2)}, updated_at = ${helpers.param(3)} WHERE id = ${helpers.param(4)} AND COALESCE(metadata, '') = ${helpers.param(5)}`
+        : `UPDATE campaign_sends SET metadata = ${helpers.param(1)}, updated_at = ${helpers.param(2)} WHERE id = ${helpers.param(3)} AND COALESCE(metadata, '') = ${helpers.param(4)}`
+      const casParams = firstClick
+        ? [atSql, nextMeta, updatedAt, sendId, rawMeta]
+        : [nextMeta, updatedAt, sendId, rawMeta]
 
-    return { ok: true, firstClick, sendId: Number(row.id), clickCount: nextCount }
-  })
+      const res = await (tx as unknown as { unsafe: (sql: string, params: unknown[]) => Promise<unknown> }).unsafe(casSql, casParams)
+      const affected = mutationCount(res)
+      if (affected === 0) {
+        const check = await tx
+          .selectFrom('campaign_sends')
+          .select(['metadata'])
+          .where('id', '=', sendId)
+          .executeTakeFirst() as { metadata?: unknown } | undefined
+        const currentMeta = typeof check?.metadata === 'string' ? check.metadata : ''
+        if (currentMeta !== nextMeta)
+          return { matched: false as const }
+      }
+
+      return { matched: true as const, value: { ok: true, firstClick, sendId, clickCount: nextCount } }
+    }, sqliteWriteOptions())
+
+    if (attemptResult.matched)
+      return attemptResult.value
+  }
+
+  throw new Error('[newsletter] Failed to record campaign click after concurrent modification retries')
 }
 
 /**
  * Compute aggregate delivery and engagement statistics for a campaign from
- * `campaign_sends`.
+ * `campaign_sends` using SQL aggregation plus bounded keyset batches for rows
+ * carrying JSON metadata (avoiding unbounded full-table loads and per-row JSON parsing).
  */
 export async function campaignStats(campaignId: number): Promise<CampaignStats> {
-  const rows = await db
-    .selectFrom('campaign_sends')
-    .selectAll()
-    .where('campaign_id', '=', campaignId)
-    .execute() as CampaignSendRecord[]
+  const helpers = sqlHelpers(getDatabaseDialect())
+  const p1 = helpers.param(1)
 
-  let sent = 0
-  let delivered = 0
-  let opens = 0
-  let uniqueOpens = 0
-  let clicks = 0
-  let uniqueClicks = 0
-  let bounces = 0
-  let complaints = 0
-  let unsubscribes = 0
+  const aggRows = await db.unsafe(
+    `SELECT
+      COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('sent', 'delivered', 'bounced', 'complained') OR sent_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS sent_count,
+      COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'delivered' OR delivered_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS delivered_count,
+      COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'bounced' THEN 1 ELSE 0 END), 0) AS bounced_count,
+      COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'complained' THEN 1 ELSE 0 END), 0) AS complained_count,
+      COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'suppressed' THEN 1 ELSE 0 END), 0) AS suppressed_count,
+      COALESCE(SUM(CASE WHEN opened_at IS NOT NULL AND (metadata IS NULL OR metadata = '' OR metadata = '{}') THEN 1 ELSE 0 END), 0) AS plain_opens_count,
+      COALESCE(SUM(CASE WHEN clicked_at IS NOT NULL AND (metadata IS NULL OR metadata = '' OR metadata = '{}') THEN 1 ELSE 0 END), 0) AS plain_clicks_count
+    FROM campaign_sends
+    WHERE campaign_id = ${p1}`,
+    [campaignId],
+  ) as unknown as Array<Record<string, unknown>>
 
-  for (const row of rows) {
-    const status = String(row.status || '').toLowerCase()
-    const metadata = parseSendMetadata(row.metadata)
+  const agg = aggRows[0] ?? {}
+  const sent = Number(agg.sent_count ?? 0)
+  const delivered = Number(agg.delivered_count ?? 0)
+  const bounces = Number(agg.bounced_count ?? 0)
+  const complaints = Number(agg.complained_count ?? 0)
+  let unsubscribes = Number(agg.suppressed_count ?? 0)
+  let uniqueOpens = Number(agg.plain_opens_count ?? 0)
+  let opens = uniqueOpens
+  let uniqueClicks = Number(agg.plain_clicks_count ?? 0)
+  let clicks = uniqueClicks
 
-    if (['sent', 'delivered', 'bounced', 'complained'].includes(status) || row.sent_at != null)
-      sent++
-    if (status === 'delivered' || row.delivered_at != null)
-      delivered++
-    if (status === 'bounced')
-      bounces++
-    if (status === 'complained')
-      complaints++
-    if (metadata.unsubscribed === true || status === 'suppressed')
-      unsubscribes++
+  // Only stream rows with non-empty metadata in bounded keyset batches.
+  let lastId = 0
+  const p2 = helpers.param(2)
+  const p3 = helpers.param(3)
+  while (true) {
+    const batch = await db.unsafe(
+      `SELECT id, status, opened_at, clicked_at, metadata
+       FROM campaign_sends
+       WHERE campaign_id = ${p1}
+         AND metadata IS NOT NULL
+         AND metadata != ''
+         AND metadata != '{}'
+         AND id > ${p2}
+       ORDER BY id ASC
+       LIMIT ${p3}`,
+      [campaignId, lastId, STATS_METADATA_BATCH_SIZE],
+    ) as unknown as Array<{
+      id: number | string
+      status?: string | null
+      opened_at?: string | null
+      clicked_at?: string | null
+      metadata?: string | Record<string, unknown> | null
+    }>
 
-    const rowOpenCount = typeof metadata.openCount === 'number'
-      ? metadata.openCount
-      : row.opened_at != null ? 1 : 0
-    if (row.opened_at != null || rowOpenCount > 0) {
-      uniqueOpens++
-      opens += rowOpenCount
+    if (batch.length === 0)
+      break
+
+    for (const row of batch) {
+      const status = String(row.status || '').toLowerCase()
+      const metadata = parseSendMetadata(row.metadata)
+
+      if (metadata.unsubscribed === true && status !== 'suppressed')
+        unsubscribes++
+
+      const rowOpenCount = typeof metadata.openCount === 'number'
+        ? metadata.openCount
+        : row.opened_at != null ? 1 : 0
+      if (row.opened_at != null || rowOpenCount > 0) {
+        uniqueOpens++
+        opens += rowOpenCount
+      }
+
+      const rowClickCount = typeof metadata.clickCount === 'number'
+        ? metadata.clickCount
+        : row.clicked_at != null ? 1 : 0
+      if (row.clicked_at != null || rowClickCount > 0) {
+        uniqueClicks++
+        clicks += rowClickCount
+      }
     }
 
-    const rowClickCount = typeof metadata.clickCount === 'number'
-      ? metadata.clickCount
-      : row.clicked_at != null ? 1 : 0
-    if (row.clicked_at != null || rowClickCount > 0) {
-      uniqueClicks++
-      clicks += rowClickCount
-    }
+    if (batch.length < STATS_METADATA_BATCH_SIZE)
+      break
+    const nextId = Number(batch[batch.length - 1]!.id)
+    if (!Number.isFinite(nextId) || nextId <= lastId)
+      break
+    lastId = nextId
   }
 
   const denominator = delivered > 0 ? delivered : Math.max(0, sent - bounces)

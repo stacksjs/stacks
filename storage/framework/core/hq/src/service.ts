@@ -102,6 +102,16 @@ export interface HqServiceOptions {
    * allowing a few human typos.
    */
   maxConfirmationAttempts?: number
+  /**
+   * How long an in-flight `'approving'` claim may stay active before another
+   * worker can reclaim it after a crash. Defaults to 30 seconds.
+   */
+  claimTimeoutMs?: number
+  /**
+   * Secret key used for HMAC-SHA256 derivation of confirmation codes.
+   * Defaults to `HQ_CONNECT_SECRET` / `APP_KEY` or a per-process random secret.
+   */
+  confirmationSecret?: string
   now?: () => Date
 }
 
@@ -236,6 +246,8 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
   const now = options.now ?? (() => new Date())
   const ttl = options.codeTtlMs ?? 10 * 60 * 1000
   const maxAttempts = Math.max(1, Math.floor(options.maxConfirmationAttempts ?? 5))
+  const claimTimeoutMs = Math.max(1000, Math.floor(options.claimTimeoutMs ?? 30_000))
+  const confirmSecret = options.confirmationSecret
   const MAX_TRACKED_ATTEMPTS = 10_000
   const failedAttempts = new Map<string, { count: number, expiresAt: number }>()
   const claiming = new Set<string>()
@@ -282,7 +294,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     })
     // `confirmCode` goes to the caller that asked for the code and to nobody
     // else: the approve page never shows it (see `confirm.ts`).
-    return json({ code, approveUrl: adapter.approveUrl(code), confirmCode: await confirmationCode(code) }, 201)
+    return json({ code, approveUrl: adapter.approveUrl(code), confirmCode: await confirmationCode(code, confirmSecret) }, 201)
   }
 
   async function describeConnect(code: string): Promise<{ app: string, expiresAt: number } | null> {
@@ -302,30 +314,36 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     const record = await live(code)
     if (!record)
       return { ok: false, reason: 'expired' }
-    if (record.status !== 'pending')
+    if (record.status === 'locked')
+      return { ok: false, reason: 'too_many_attempts' }
+    if (record.status === 'approved')
+      return { ok: false, reason: 'already_approved' }
+    if (record.status === 'approving' && !adapter.codes.claim)
       return { ok: false, reason: 'already_approved' }
 
     const existingAttempts = failedAttempts.get(record.codeHash)
     if (existingAttempts && existingAttempts.count >= maxAttempts)
       return { ok: false, reason: 'too_many_attempts' }
 
-    if (!await confirmationMatches(code, confirmation)) {
-      const nextCount = (existingAttempts?.count ?? 0) + 1
+    if (!await confirmationMatches(code, confirmation, confirmSecret)) {
+      const nextCount = adapter.codes.recordFailedAttempt
+        ? await adapter.codes.recordFailedAttempt(record.codeHash, maxAttempts)
+        : (existingAttempts?.count ?? 0) + 1
       failedAttempts.set(record.codeHash, { count: nextCount, expiresAt: record.expiresAt })
       if (nextCount >= maxAttempts)
         return { ok: false, reason: 'too_many_attempts' }
       return { ok: false, reason: 'confirmation_mismatch' }
     }
 
-    // Atomically claim the pending connect code BEFORE provisioning resources
-    // so concurrent approvals cannot double-provision.
+    // Atomically claim the pending connect code (or reclaim a stale 'approving'
+    // claim after a worker crash) BEFORE provisioning resources.
     if (claiming.has(record.codeHash))
       return { ok: false, reason: 'already_approved' }
     claiming.add(record.codeHash)
     let claimToken: string | null = null
     try {
       if (adapter.codes.claim) {
-        claimToken = await adapter.codes.claim(record.codeHash)
+        claimToken = await adapter.codes.claim(record.codeHash, { now: at, staleBefore: at - claimTimeoutMs })
         if (!claimToken)
           return { ok: false, reason: 'already_approved' }
       }
@@ -363,7 +381,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
     const code = given ?? request.params?.code ?? safeDecode(pathOf(request).split('/').pop() ?? '')
     const expired = (): Response => json({ status: 'expired' } satisfies ConnectPollResponse, 404)
     const record = await live(code)
-    if (!record)
+    if (!record || record.status === 'locked')
       return expired()
     if (record.status === 'pending' || record.status === 'approving')
       return json({ status: 'pending' } satisfies ConnectPollResponse)

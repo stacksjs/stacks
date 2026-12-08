@@ -1,7 +1,14 @@
 import type { HqServiceName } from './registry'
 import type { UsageReport, UsageState } from './types'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { isAnyPeriod } from './period'
 import { HQ_SERVICE_REGISTRY } from './registry'
+
+const NATIVE_FETCH = globalThis.fetch
+const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+const textDecoder = new TextDecoder()
+const textEncoder = new TextEncoder()
 
 export type { UsageReport, UsageState } from './types'
 export { parseUsageHeader, USAGE_HEADER } from './usage-header'
@@ -32,6 +39,12 @@ export interface HqClientOptions {
   services: Partial<Record<HqServiceName, HqServiceConfig | null | undefined>>
   /** Default 3 seconds. A dashboard panel is not worth waiting longer for. */
   timeoutMs?: number
+  /** Maximum JSON response body size in bytes. Default 5 MiB. */
+  maxResponseBytes?: number
+  /** Allow private/internal/loopback HQ service hosts (disabled by default for SSRF safety). */
+  allowPrivateHosts?: boolean
+  /** Optional DNS resolver override for deterministic SSRF tests. */
+  resolve?: (hostname: string) => Promise<string[]>
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
 }
 
@@ -416,9 +429,219 @@ function all<T>(values: unknown, convert: (value: unknown) => T | null): T[] | n
   return out
 }
 
+function parseHqIpv4(host: string): [number, number, number, number] | null {
+  const parts = host.split('.')
+  if (parts.length !== 4)
+    return null
+  const out: number[] = []
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part))
+      return null
+    const n = Number(part)
+    if (n < 0 || n > 255)
+      return null
+    out.push(n)
+  }
+  return out as [number, number, number, number]
+}
+
+function isBlockedHqIpv4([a, b, c]: [number, number, number, number]): boolean {
+  return a === 0 || a === 10 || a === 127
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 0 && (c === 0 || c === 2))
+    || (a === 192 && b === 88 && c === 99)
+    || (a === 192 && b === 168)
+    || (a === 198 && (b === 18 || b === 19))
+    || (a === 198 && b === 51 && c === 100)
+    || (a === 203 && b === 0 && c === 113)
+    || a >= 224
+}
+
+function parseHqIpv6Groups(address: string): number[] | null {
+  let text = address.toLowerCase()
+  const zone = text.indexOf('%')
+  if (zone !== -1)
+    text = text.slice(0, zone)
+  const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
+  if (dotted) {
+    const v4 = parseHqIpv4(dotted[2]!)
+    if (!v4)
+      return null
+    text = `${dotted[1]}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`
+  }
+  const halves = text.split('::')
+  if (halves.length > 2)
+    return null
+  const head = halves[0] ? halves[0].split(':') : []
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  const missing = 8 - head.length - tail.length
+  if ((halves.length === 1 && missing !== 0) || missing < 0)
+    return null
+  const groups = [...head, ...Array.from({ length: halves.length === 2 ? missing : 0 }, () => '0'), ...tail]
+  if (groups.length !== 8 || groups.some(g => !/^[0-9a-f]{1,4}$/.test(g)))
+    return null
+  return groups.map(g => Number.parseInt(g, 16))
+}
+
+function isBlockedHqIp(ip: string): boolean {
+  const unwrapped = ip.trim().replace(/^\[|\]$/g, '')
+  const family = isIP(unwrapped.split('%')[0]!)
+  if (family === 4) {
+    const v4 = parseHqIpv4(unwrapped)
+    return v4 ? isBlockedHqIpv4(v4) : true
+  }
+  if (family === 6) {
+    const g = parseHqIpv6Groups(unwrapped)
+    if (!g)
+      return true
+    const embedded: [number, number, number, number] = [(g[6]! >> 8) & 0xFF, g[6]! & 0xFF, (g[7]! >> 8) & 0xFF, g[7]! & 0xFF]
+    if (g.slice(0, 6).every(n => n === 0))
+      return true
+    if (g.slice(0, 5).every(n => n === 0) && g[5] === 0xFFFF)
+      return isBlockedHqIpv4(embedded)
+    if (g.slice(0, 4).every(n => n === 0) && g[4] === 0xFFFF && g[5] === 0)
+      return true
+    if (g[0] === 0x64 && g[1] === 0xFF9B && g[2] === 0x0001)
+      return true
+    if (g[0] === 0x64 && g[1] === 0xFF9B && g.slice(2, 6).every(n => n === 0))
+      return isBlockedHqIpv4(embedded)
+    if (g[0] === 0x2002)
+      return isBlockedHqIpv4([(g[1]! >> 8) & 0xFF, g[1]! & 0xFF, (g[2]! >> 8) & 0xFF, g[2]! & 0xFF])
+    return (g[0]! & 0xFE00) === 0xFC00
+      || (g[0]! & 0xFFC0) === 0xFE80
+      || (g[0]! & 0xFFC0) === 0xFEC0
+      || (g[0]! & 0xFF00) === 0xFF00
+      || (g[0] === 0x2001 && g[1] === 0x0DB8)
+      || (g[0] === 0x2001 && g[1]! < 0x0200)
+      || g[0] === 0x0100
+  }
+  return true
+}
+
+function validateHqBaseUrl(rawUrl: string, allowPrivateHosts: boolean): URL | null {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  }
+  catch {
+    return null
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash)
+    return null
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
+  const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1'
+  if (parsed.protocol !== 'https:' && !(allowPrivateHosts && isLoopback && parsed.protocol === 'http:'))
+    return null
+  if (allowPrivateHosts)
+    return parsed
+  if (
+    !host
+    || isLoopback
+    || host.endsWith('.localhost')
+    || host.endsWith('.local')
+    || host.endsWith('.internal')
+    || host.endsWith('.localdomain')
+    || host.endsWith('.home.arpa')
+    || host === 'metadata.google.internal'
+    || host === 'metadata.goog'
+  ) {
+    return null
+  }
+  if (isIP(host.split('%')[0]!))
+    return isBlockedHqIp(host) ? null : parsed
+  if (!host.includes('.'))
+    return null
+  return parsed
+}
+
+async function resolveHqSystemDns(hostname: string): Promise<string[]> {
+  const records = await lookup(hostname, { all: true, verbatim: true })
+  return records.map(r => r.address)
+}
+
+function pinHqRequest(parsed: URL, address: string | undefined, init: RequestInit): [string, RequestInit] {
+  if (!address)
+    return [parsed.href, init]
+  const pinned = new URL(parsed.href)
+  pinned.hostname = isIP(address) === 6 ? `[${address}]` : address
+  const headers = new Headers(init.headers)
+  headers.set('Host', parsed.host)
+  const withSni: RequestInit & { tls?: { serverName: string } } = { ...init, headers }
+  if (parsed.protocol === 'https:')
+    withSni.tls = { serverName: parsed.hostname.replace(/^\[|\]$/g, '') }
+  return [pinned.href, withSni]
+}
+
+async function readBoundedHqJson(response: Response, maxBytes: number): Promise<{ ok: true, value: unknown } | { ok: false, tooLarge: boolean }> {
+  const declared = Number(response.headers?.get('content-length') ?? Number.NaN)
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => {})
+    return { ok: false, tooLarge: true }
+  }
+
+  let text: string
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done)
+          break
+        if (!value || value.byteLength === 0)
+          continue
+        total += value.byteLength
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {})
+          return { ok: false, tooLarge: true }
+        }
+        chunks.push(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
+    const merged = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      merged.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    text = textDecoder.decode(merged)
+  }
+  else if (typeof response.text === 'function') {
+    text = await response.text()
+    if (textEncoder.encode(text).byteLength > maxBytes)
+      return { ok: false, tooLarge: true }
+  }
+  else {
+    const parsed = await response.json()
+    try {
+      const encoded = textEncoder.encode(JSON.stringify(parsed))
+      if (encoded.byteLength > maxBytes)
+        return { ok: false, tooLarge: true }
+    }
+    catch {}
+    return { ok: true, value: parsed }
+  }
+
+  try {
+    return { ok: true, value: JSON.parse(text) }
+  }
+  catch {
+    return { ok: false, tooLarge: false }
+  }
+}
+
 export function createHqClient(options: HqClientOptions): HqClient {
-  const timeoutMs = options.timeoutMs ?? 3000
-  const send = options.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
+  const timeoutMs = options?.timeoutMs ?? 3000
+  const maxResponseBytes = options?.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES
+  const allowPrivateHosts = options?.allowPrivateHosts === true
+  const usingNativeFetch = !options?.fetch && globalThis.fetch === NATIVE_FETCH
+  const send = options?.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
 
   const unavailable = (service: HqServiceName, reason: HqUnavailableReason, message: string, status?: number): HqUnavailable =>
     ({ ok: false, unavailable: true, service, reason, message, ...(status === undefined ? {} : { status }) })
@@ -438,21 +661,47 @@ export function createHqClient(options: HqClientOptions): HqClient {
       const baseUrl = (config?.url?.trim() || envUrl).replace(/\/+$/, '')
       if (!baseUrl || !config?.readKey)
         return unavailable(service, 'not_configured', `${service} has no url or read key configured`)
+      const validatedBase = validateHqBaseUrl(baseUrl, allowPrivateHosts)
+      if (!validatedBase)
+        return unavailable(service, 'not_configured', `${service} url must be a safe public https:// origin`)
       const target = path(config)
       if (target === null)
         return unavailable(service, 'not_configured', `${service} has no project configured`)
+
+      const fullUrl = `${baseUrl}${target}`
+      const parsedTarget = new URL(fullUrl)
+      let pinnedAddress: string | undefined
+      if (!allowPrivateHosts && (options.resolve || usingNativeFetch)) {
+        const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
+        if (!isIP(host.split('%')[0]!)) {
+          let addresses: string[]
+          try {
+            addresses = await (options.resolve ?? resolveHqSystemDns)(host)
+          }
+          catch {
+            return unavailable(service, 'network', `${service} host could not be resolved`)
+          }
+          if (!addresses.length || addresses.some(isBlockedHqIp))
+            return unavailable(service, 'not_configured', `${service} resolved to a private or non-public address`)
+          pinnedAddress = addresses[0]
+        }
+      }
 
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
       try {
         let response: Response
         try {
-          response = await send(`${baseUrl}${target}`, {
+          const init: RequestInit = {
             method: 'GET',
             headers: { Authorization: `Bearer ${config.readKey}`, Accept: 'application/json' },
             signal: controller.signal,
             redirect: 'error',
-          })
+          }
+          const [requestUrl, requestInit] = usingNativeFetch
+            ? pinHqRequest(parsedTarget, pinnedAddress, init)
+            : [fullUrl, init]
+          response = await send(requestUrl, requestInit)
         }
         catch (error) {
           return controller.signal.aborted
@@ -473,7 +722,15 @@ export function createHqClient(options: HqClientOptions): HqClient {
 
         let body: unknown
         try {
-          body = await response.json()
+          const readResult = await readBoundedHqJson(response, maxResponseBytes)
+          if (!readResult.ok) {
+            if (readResult.tooLarge)
+              return unavailable(service, 'bad_response', `${service} response exceeded ${maxResponseBytes} byte limit`, response.status)
+            body = undefined
+          }
+          else {
+            body = readResult.value
+          }
         }
         catch {
           if (controller.signal.aborted)

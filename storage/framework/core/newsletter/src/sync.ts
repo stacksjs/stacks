@@ -1,5 +1,7 @@
-import { db } from '@stacksjs/database/runtime'
-import { emailAddress, listStatusForEmail, normalizeEmail, subscribe } from './subscriptions'
+import { db, getDatabaseDialect, sqlDateTime, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { emailAddress, normalizeEmail, subscribe } from './subscriptions'
+
+const SYNC_CHUNK_SIZE = 200
 
 /**
  * Putting an audience you already have onto a list.
@@ -92,7 +94,6 @@ export async function syncListSubscribers(
   contacts: readonly SyncContact[],
   options: { source?: string } = {},
 ): Promise<SyncListResult> {
-
   const result: SyncListResult = {
     added: 0,
     existing: 0,
@@ -102,100 +103,271 @@ export async function syncListSubscribers(
     skipped: { unsubscribed: [], suppressed: [], invalid: [] },
   }
 
-  // One address may appear under several contacts (two children, one parent).
+  if (contacts.length === 0)
+    return result
+
+  const resolvedList = await resolveListRecord(list)
+  const listId = resolvedList?.id ?? 0
+  const useDirectBatchInsert = listId > 0 && !resolvedList?.doubleOptIn
+
+  // Deduplicate and filter invalid addresses up front in a single O(N) pass.
   const seen = new Set<string>()
+  const uniqueContacts: Array<{ email: string, source: string }> = []
 
   for (const contact of contacts) {
     const raw = String(contact.email ?? '')
     const email = normalizeEmail(raw)
-
-    // Matched whatever case the address was stored in: a signup typed with
-    // capitals that later unsubscribed used to be invisible to this lookup,
-    // and the sync subscribed it again (stacksjs/stacks#3155).
-    const listStatus = looksLikeEmail(email) && !seen.has(email)
-      ? await listStatusForEmail(email, await resolveId(list))
-      : null
-
-    const decision = syncDecision(email, {
-      duplicate: seen.has(email),
-      suppressed: looksLikeEmail(email) ? await suppressed(email) : false,
-      listStatus,
-    })
-
-    if (looksLikeEmail(email))
-      seen.add(email)
-
-    switch (decision) {
-      case 'skip-invalid':
-        result.invalid++
-        result.skipped.invalid.push(raw)
-        continue
-      case 'skip-duplicate':
-        continue
-      case 'skip-suppressed':
-        result.suppressed++
-        result.skipped.suppressed.push(email)
-        continue
-      case 'skip-unsubscribed':
-        result.unsubscribed++
-        result.skipped.unsubscribed.push(email)
-        continue
-      case 'existing':
-        result.existing++
-        continue
-      case 'add':
-        break
+    if (!looksLikeEmail(email)) {
+      result.invalid++
+      result.skipped.invalid.push(raw)
+      continue
     }
-
-    const outcome = await subscribe(email, {
-      list,
+    if (seen.has(email))
+      continue
+    seen.add(email)
+    uniqueContacts.push({
+      email,
       source: contact.source ?? options.source ?? 'sync',
-      upsert: true,
     })
+  }
 
-    if (outcome.suppressed) {
-      result.suppressed++
-      result.skipped.suppressed.push(email)
+  const dialect = getDatabaseDialect()
+  const helpers = sqlHelpers(dialect)
+  const now = sqlDateTime()
+
+  for (let start = 0; start < uniqueContacts.length; start += SYNC_CHUNK_SIZE) {
+    const chunk = uniqueContacts.slice(start, start + SYNC_CHUNK_SIZE)
+    const emails = chunk.map(c => c.email)
+
+    // 1. Batch-fetch all existing subscribers matching lower(email) in this chunk.
+    const emailPlaceholders = emails.map((_, idx) => helpers.param(idx + 1)).join(', ')
+    const subscriberRows = await db.unsafe(
+      `SELECT id, lower(email) AS normalized_email, status FROM subscribers WHERE lower(email) IN (${emailPlaceholders}) ORDER BY id`,
+      emails,
+    ) as unknown as Array<{ id: number | string, normalized_email: string, status?: string | null }>
+
+    const subsByEmail = new Map<string, Array<{ id: number, status: string | null }>>()
+    const allSubscriberIds: number[] = []
+    for (const row of subscriberRows) {
+      const norm = String(row.normalized_email ?? '').trim().toLowerCase()
+      const id = Number(row.id)
+      const listForEmail = subsByEmail.get(norm)
+      const entry = { id, status: row.status ? String(row.status) : null }
+      if (listForEmail)
+        listForEmail.push(entry)
+      else
+        subsByEmail.set(norm, [entry])
+      allSubscriberIds.push(id)
     }
-    else if (outcome.created) {
-      result.added++
+
+    // 2. Batch-fetch all memberships on `listId` for matched subscribers.
+    const membershipsBySubId = new Map<number, string[]>()
+    if (listId > 0 && allSubscriberIds.length > 0) {
+      const membershipRows = await db
+        .selectFrom('email_list_subscribers')
+        .select(['subscriber_id', 'status'])
+        .where('email_list_id', '=', listId)
+        .where('subscriber_id', 'in', allSubscriberIds)
+        .execute() as Array<{ subscriber_id: number | string, status?: string | null }>
+
+      for (const row of membershipRows) {
+        const sid = Number(row.subscriber_id)
+        const st = row.status ? String(row.status) : ''
+        if (!st)
+          continue
+        const existing = membershipsBySubId.get(sid)
+        if (existing)
+          existing.push(st)
+        else
+          membershipsBySubId.set(sid, [st])
+      }
+    }
+
+    // 3. Batch-fetch email suppressions for this chunk.
+    const suppressedSet = await batchSuppressedEmails(emails)
+
+    // 4. Classify each contact in memory and collect those to add.
+    const toAdd: Array<{ email: string, source: string, existingSubscriberId: number | null }> = []
+
+    for (const item of chunk) {
+      const subs = subsByEmail.get(item.email) ?? []
+      const listStatus = computeListStatus(subs, membershipsBySubId)
+      const decision = syncDecision(item.email, {
+        duplicate: false,
+        suppressed: suppressedSet.has(item.email),
+        listStatus,
+      })
+
+      switch (decision) {
+        case 'skip-invalid':
+          result.invalid++
+          result.skipped.invalid.push(item.email)
+          continue
+        case 'skip-duplicate':
+          continue
+        case 'skip-suppressed':
+          result.suppressed++
+          result.skipped.suppressed.push(item.email)
+          continue
+        case 'skip-unsubscribed':
+          result.unsubscribed++
+          result.skipped.unsubscribed.push(item.email)
+          continue
+        case 'existing':
+          result.existing++
+          continue
+        case 'add':
+          toAdd.push({
+            email: item.email,
+            source: item.source,
+            existingSubscriberId: subs.length > 0 ? subs[0]!.id : null,
+          })
+          break
+      }
+    }
+
+    if (toAdd.length === 0)
+      continue
+
+    if (useDirectBatchInsert) {
+      await db.transaction(async (tx) => {
+        const missingEmails = toAdd.filter(item => item.existingSubscriberId === null)
+        if (missingEmails.length > 0) {
+          for (const item of missingEmails) {
+            await tx.insertInto('subscribers').values({
+              email: item.email,
+              status: 'subscribed',
+              subscribed: true,
+              created_at: now,
+              updated_at: now,
+            } as never).execute()
+          }
+          const addedEmails = missingEmails.map(m => m.email)
+          const addedPlaceholders = addedEmails.map((_, idx) => helpers.param(idx + 1)).join(', ')
+          const createdRows = await tx.unsafe(
+            `SELECT id, lower(email) AS normalized_email FROM subscribers WHERE lower(email) IN (${addedPlaceholders}) ORDER BY id`,
+            addedEmails,
+          ) as unknown as Array<{ id: number | string, normalized_email: string }>
+          const createdIdByEmail = new Map<string, number>()
+          for (const row of createdRows) {
+            const norm = String(row.normalized_email ?? '').trim().toLowerCase()
+            if (!createdIdByEmail.has(norm))
+              createdIdByEmail.set(norm, Number(row.id))
+          }
+          for (const item of missingEmails) {
+            item.existingSubscriberId = createdIdByEmail.get(item.email) ?? null
+          }
+        }
+
+        for (const item of toAdd) {
+          if (item.existingSubscriberId === null)
+            continue
+          await tx.insertInto('email_list_subscribers').values({
+            uuid: crypto.randomUUID(),
+            email_list_id: listId,
+            subscriber_id: item.existingSubscriberId,
+            status: 'subscribed',
+            subscribed_at: now,
+            source: item.source,
+            created_at: now,
+            updated_at: now,
+          } as never).execute()
+          result.added++
+        }
+      }, sqliteWriteOptions())
     }
     else {
-      result.existing++
+      for (const item of toAdd) {
+        const outcome = await subscribe(item.email, {
+          list,
+          source: item.source,
+          upsert: true,
+        })
+
+        if (outcome.suppressed) {
+          result.suppressed++
+          result.skipped.suppressed.push(item.email)
+        }
+        else if (outcome.created) {
+          result.added++
+        }
+        else {
+          result.existing++
+        }
+      }
     }
   }
 
   return result
 }
 
+function computeListStatus(
+  subs: Array<{ id: number, status: string | null }>,
+  membershipsBySubId: Map<number, string[]>,
+): string | null {
+  if (subs.length === 0)
+    return null
+
+  const membershipStatuses: string[] = []
+  for (const sub of subs) {
+    const statuses = membershipsBySubId.get(sub.id)
+    if (statuses)
+      membershipStatuses.push(...statuses)
+  }
+
+  if (membershipStatuses.includes('complained'))
+    return 'complained'
+  if (membershipStatuses.includes('unsubscribed'))
+    return 'unsubscribed'
+  if (membershipStatuses.includes('bounced'))
+    return 'bounced'
+
+  if (membershipStatuses.length === 0) {
+    for (const sub of subs) {
+      if (sub.status === 'complained' || sub.status === 'unsubscribed' || sub.status === 'bounced')
+        return sub.status
+    }
+  }
+
+  return membershipStatuses.find(s => s === 'subscribed') ?? membershipStatuses[0] ?? null
+}
+
 /**
- * Whether an address is suppressed.
- *
- * `@stacksjs/email` is imported lazily and its absence is not fatal: this
- * package does not depend on it (nothing here sends), and an app running the
- * newsletter tables without the email package should still be able to sync a
- * list - it simply has no suppression list to consult.
+ * Batch-check whether any of `emails` appear in `email_suppressions`.
+ * Falls back gracefully when the table does not exist yet.
  */
-async function suppressed(email: string): Promise<boolean> {
+async function batchSuppressedEmails(emails: string[]): Promise<Set<string>> {
+  const result = new Set<string>()
+  if (emails.length === 0)
+    return result
+
+  const helpers = sqlHelpers(getDatabaseDialect())
+  const placeholders = emails.map((_, idx) => helpers.param(idx + 1)).join(', ')
   try {
-    const { isSuppressed } = await import('@stacksjs/email')
-    return await isSuppressed(email)
+    const rows = await db.unsafe(
+      `SELECT lower(email) AS email FROM email_suppressions WHERE lower(email) IN (${placeholders})`,
+      emails,
+    ) as unknown as Array<{ email?: string | null }>
+    for (const row of rows) {
+      if (row.email)
+        result.add(String(row.email).trim().toLowerCase())
+    }
+    return result
   }
   catch {
-    return false
+    // Table may not exist yet in apps without email_suppressions migration.
+    return result
   }
 }
 
-/** The list's id, whether it was named by slug or given as one. */
-async function resolveId(list: string | number): Promise<number> {
-  if (typeof list === 'number')
-    return list
+/** The list's id and double_opt_in flag, whether named by slug or numeric id. */
+async function resolveListRecord(list: string | number): Promise<{ id: number, doubleOptIn: boolean } | null> {
+  const row = (typeof list === 'number'
+    ? await db.selectFrom('email_lists').select(['id', 'double_opt_in']).where('id', '=', list).executeTakeFirst()
+    : await db.selectFrom('email_lists').select(['id', 'double_opt_in']).where('slug', '=', list).executeTakeFirst()) as { id?: number | string, double_opt_in?: unknown } | undefined
 
-  const row = await db
-    .selectFrom('email_lists')
-    .select(['id'])
-    .where('slug', '=', list)
-    .executeTakeFirst() as { id: number } | undefined
-
-  return Number(row?.id ?? 0)
+  if (!row?.id)
+    return null
+  const optIn = row.double_opt_in === true || row.double_opt_in === 1 || row.double_opt_in === '1' || row.double_opt_in === 'true'
+  return { id: Number(row.id), doubleOptIn: optIn }
 }
