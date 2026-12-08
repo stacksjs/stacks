@@ -6,6 +6,8 @@ import { openDevWindow } from '@stacksjs/desktop-build'
 import { defaultsPath, isTransientCheckout, listProjects, projectPath, registerProject } from '@stacksjs/path'
 import { findStacksProjects } from '@stacksjs/utils'
 import { openProjectDashboard } from '../daemon/client'
+import { seedCsrfPageResponse, validateDevCsrfRequest } from './csrf'
+import { isAllowedDashboardHost } from './dashboard-request-routing'
 import { findAvailablePort, waitForServer } from './dashboard-utils'
 import { isTrustedTrayRequest, trayOrigins } from './tray-origin'
 
@@ -28,10 +30,21 @@ const localUrl = `http://localhost:${port}`
 const allowedOrigins = trayOrigins(port, trayDomain)
 
 /** Refuses a request from any page but the tray's own; see `tray-origin.ts`. */
-function forbidden(request: Request): Response | null {
-  return isTrustedTrayRequest(request, allowedOrigins)
-    ? null
-    : Response.json({ ok: false, error: 'This request did not come from the system tray' }, { status: 403 })
+async function forbidden(request: Request): Promise<Response | null> {
+  const noStore = { 'cache-control': 'no-store' }
+  if (!isAllowedDashboardHost(request, allowedOrigins))
+    return Response.json({ ok: false, error: 'Host is not allowed' }, { status: 403, headers: noStore })
+  const fetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase()
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
+    return Response.json({ ok: false, error: 'Cross-site tray requests are not allowed' }, { status: 403, headers: noStore })
+  if (!isTrustedTrayRequest(request, allowedOrigins))
+    return Response.json({ ok: false, error: 'This request did not come from the system tray' }, { status: 403, headers: noStore })
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    const csrfError = await validateDevCsrfRequest(request)
+    if (csrfError)
+      return csrfError
+  }
+  return null
 }
 
 /**
@@ -91,9 +104,9 @@ function openTerminal(project: string): void {
   const command = process.platform === 'darwin'
     ? ['open', '-a', 'Terminal', project]
     : process.platform === 'win32'
-      ? ['cmd', '/c', 'start', 'cmd', '/K', `cd /d ${project}`]
+      ? ['cmd', '/c', 'start', '', 'cmd']
       : ['x-terminal-emulator', '--working-directory', project]
-  Bun.spawn(command, { stdout: 'ignore', stderr: 'ignore' }).unref()
+  Bun.spawn(command, { cwd: project, stdout: 'ignore', stderr: 'ignore' }).unref()
 }
 
 function localIpAddress(): string {
@@ -190,13 +203,20 @@ const serverPromise = serve({
   quiet: true,
   auth: false,
   routes: {
-    '/api/tray/projects': async (request: Request) => forbidden(request) ?? Response.json({ ok: true, projects: await discoverProjects() }),
+    '/api/tray/projects': async (request: Request) => (await forbidden(request)) ?? Response.json({ ok: true, projects: await discoverProjects() }),
     '/api/tray/action': async (request: Request) => {
       if (request.method !== 'POST')
         return Response.json({ ok: false, error: 'Method not allowed' }, { status: 405 })
-      return forbidden(request) ?? handleAction(await request.json() as TrayActionRequest)
+      const denied = await forbidden(request)
+      if (denied)
+        return denied
+      const payload = await request.json().catch(() => null)
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload))
+        return Response.json({ ok: false, error: 'Invalid JSON request body' }, { status: 400 })
+      return handleAction(payload as TrayActionRequest)
     },
   },
+  onResponse: async (req: Request, res: Response) => await seedCsrfPageResponse(req, res) ?? res,
 })
 serverPromise.catch((error: Error) => {
   console.error(`System tray server failed: ${error.message}`)
@@ -219,7 +239,11 @@ if (trayDomain && !process.env.STACKS_PROXY_MANAGED) {
   }
 }
 
-await waitForServer(port, 2_000)
+const serverReady = await waitForServer(port, 2_000)
+if (!serverReady) {
+  console.error(`System tray server failed to listen on port ${port}`)
+  process.exit(1)
+}
 const url = trayDomain && proxyStarted ? `https://${trayDomain}` : localUrl
 console.log()
 console.log(`  ${bold(cyan('stacks tray'))}`)

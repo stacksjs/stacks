@@ -43,11 +43,12 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { config, overridesReady } from '@stacksjs/config'
+import { config, enterRequestScope, installRequestScope, overridesReady } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { projectPath, publicPath } from '@stacksjs/path'
 import { dashboardAssetRoutes, dashboardRenderOptions } from '../dashboard-assets'
 import { prepareDashboardLocale } from '../dashboard-locale'
+import { seedCsrfPageResponse } from '../dev/csrf'
 import { resolveComponentsLibraryRoot, resolveDefaultsRoot } from '../dev/defaults-resources'
 import { decideDashboardAccess } from './dashboard-gate'
 
@@ -106,7 +107,7 @@ function readCookie(header: string | null, name: string): string | undefined {
  * server — this used to be a second copy of the reasoning, which is how the
  * two drift.
  */
-const { applyViewSecurityHeaders, installProcessLifecycle, isApiBoundRequest, proxyToBackend, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, viewClientAddress } = await import('@stacksjs/server')
+const { applyViewSecurityHeaders, buildStxRequestContext, installProcessLifecycle, isApiBoundRequest, proxyToBackend, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
 const { serverRequestBodyOptions } = await import('@stacksjs/server/request-body')
 const apiBase = resolveApiBase(config.ports?.api)
 
@@ -127,6 +128,7 @@ const requiredDashboardRoles = configuredRoles.length > 0
 const timeouts = resolveServerTimeouts(config.server)
 const viewSecurityRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
 
+installRequestScope()
 const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
   join(defaultsRoot, 'resources/functions/dashboard/page-availability.ts')
@@ -190,90 +192,103 @@ const server = await serve({
   // A page's ambient `ip`: the address trusted proxies vouch for.
   clientAddress: viewClientAddress,
   onRequest: async (req: Request, server?: Parameters<typeof registerPeerSource>[0]) => {
-    const localized = dashboardLocale?.(req)
-    // Lets `clientAddress()` read the socket peer: the API this proxies to
-    // trusts the address appended here, so it must not come from a header.
-    registerPeerSource(server)
-    const url = new URL(req.url)
+    return await runWithViewRequestScopes(req, async () => {
+      const snapshot = enterRequestScope(req)
+      const localized = dashboardLocale?.(req)
+      // Lets `clientAddress()` read the socket peer: the API this proxies to
+      // trusts the address appended here, so it must not come from a header.
+      registerPeerSource(server)
+      const url = new URL(req.url)
 
-    const decision = await decideDashboardAccess(
-      {
-        method: req.method,
-        pathname: url.pathname,
-        token: readCookie(req.headers.get('cookie'), authCookie),
-      },
-      token => Auth.getUserFromToken(token),
-      {
-        authorize: allowAnyAuthenticated
-          ? undefined
-          : async user => await hasAnyRole(user as Parameters<typeof hasAnyRole>[0], requiredDashboardRoles),
-      },
-    )
+      const decision = await decideDashboardAccess(
+        {
+          method: req.method,
+          pathname: url.pathname,
+          token: readCookie(req.headers.get('cookie'), authCookie),
+        },
+        token => Auth.getUserFromToken(token),
+        {
+          authorize: allowAnyAuthenticated
+            ? undefined
+            : async user => await hasAnyRole(user as Parameters<typeof hasAnyRole>[0], requiredDashboardRoles),
+        },
+      )
 
-    if (decision.allow) {
-      // A dashboard page renders its shell server-side and then loads its data
-      // over `/api/**`. Returning null for those hands them to the PAGE layer,
-      // which answers a 404 HTML document — so every screen renders and then
-      // reports that it could not load anything. They have to be forwarded to
-      // the API process.
-      if (isApiBoundRequest(req, url.pathname, apiProxyRules)) {
-        if (!apiBase) {
-          log.error(
-            `No API target configured for ${url.pathname}. This dashboard shares its host with other `
-            + `deployments, so there is no safe default port to guess - refusing to proxy. Set PORT_API `
-            + `(or API_URL) for this site.`,
-          )
-          return new Response('Bad Gateway', { status: 502 })
+      if (decision.allow) {
+        // A dashboard page renders its shell server-side and then loads its data
+        // over `/api/**`. Returning null for those hands them to the PAGE layer,
+        // which answers a 404 HTML document — so every screen renders and then
+        // reports that it could not load anything. They have to be forwarded to
+        // the API process.
+        if (isApiBoundRequest(req, url.pathname, apiProxyRules)) {
+          if (!apiBase) {
+            log.error(
+              `No API target configured for ${url.pathname}. This dashboard shares its host with other `
+              + `deployments, so there is no safe default port to guess - refusing to proxy. Set PORT_API `
+              + `(or API_URL) for this site.`,
+            )
+            return new Response('Bad Gateway', { status: 502 })
+          }
+
+          try {
+            return await proxyToBackend(req, apiBase)
+          }
+          catch (error) {
+            if (req.signal.aborted)
+              return new Response(null, { status: 499 })
+            log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
+            return new Response('Bad Gateway', { status: 502 })
+          }
         }
 
-        try {
-          return await proxyToBackend(req, apiBase)
-        }
-        catch (error) {
-          log.error(`API proxy to ${apiBase} failed: ${(error as Error).message}`)
-          return new Response('Bad Gateway', { status: 502 })
-        }
+        if (localized instanceof Response)
+          return localized
+
+        const stxContext = await buildStxRequestContext(req)
+        ;(snapshot as unknown as Record<string, unknown>).stxContext = stxContext
+        ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
+
+        return localized ?? null
       }
 
-      return localized ?? null
-    }
+      if (decision.reason === 'forbidden') {
+        return new Response('Forbidden', {
+          status: 403,
+          headers: { 'cache-control': 'no-store, private' },
+        })
+      }
 
-    if (decision.reason === 'forbidden') {
-      return new Response('Forbidden', {
-        status: 403,
-        headers: { 'cache-control': 'no-store, private' },
+      // `next` so signing in returns to the page that was asked for. The value
+      // is the path only — never the full URL — so this cannot be turned into
+      // an open redirect to another host.
+      const next = encodeURIComponent(url.pathname + url.search)
+
+      return new Response(null, {
+        status: 302,
+        headers: {
+          'location': `/login?next=${next}`,
+          // A refused page must never be cached, by the browser or by anything
+          // between: a cached redirect for one visitor is a cached redirect for
+          // the next, and a cached PAGE would outlive the session that earned it.
+          'cache-control': 'no-store, private',
+        },
       })
-    }
-
-    // `next` so signing in returns to the page that was asked for. The value
-    // is the path only — never the full URL — so this cannot be turned into
-    // an open redirect to another host.
-    const next = encodeURIComponent(url.pathname + url.search)
-
-    return new Response(null, {
-      status: 302,
-      headers: {
-        'location': `/login?next=${next}`,
-        // A refused page must never be cached, by the browser or by anything
-        // between: a cached redirect for one visitor is a cached redirect for
-        // the next, and a cached PAGE would outlive the session that earned it.
-        'cache-control': 'no-store, private',
-      },
     })
   },
-  onResponse: (req: Request, res: Response) => {
+  onResponse: async (req: Request, res: Response) => {
     const secured = applyViewSecurityHeaders(req, res, viewSecurityRules) ?? res
-    const contentType = secured.headers.get('content-type')?.toLowerCase() ?? ''
-    if (contentType.startsWith('text/html') && !secured.headers.has('cache-control')) {
-      const headers = new Headers(secured.headers)
+    const seeded = await seedCsrfPageResponse(req, secured) ?? secured
+    const contentType = seeded.headers.get('content-type')?.toLowerCase() ?? ''
+    if (contentType.startsWith('text/html') && !seeded.headers.has('cache-control')) {
+      const headers = new Headers(seeded.headers)
       headers.set('cache-control', 'private, no-store')
-      return new Response(secured.body, {
-        status: secured.status,
-        statusText: secured.statusText,
+      return new Response(seeded.body, {
+        status: seeded.status,
+        statusText: seeded.statusText,
         headers,
       })
     }
-    return secured
+    return seeded
   },
 })
 

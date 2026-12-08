@@ -23,14 +23,34 @@ async function loadProjects(): Promise<void> {
   loading.set(false)
 }
 
+function csrfToken(): string {
+  const cookie = globalThis.document?.cookie || ''
+  for (const part of cookie.split(';')) {
+    const [key, ...rest] = part.trim().split('=')
+    if (key === 'XSRF-TOKEN' || key === 'X-CSRF-Token' || key === 'csrf_token') {
+      try {
+        return decodeURIComponent(rest.join('='))
+      }
+      catch {
+        return ''
+      }
+    }
+  }
+  return ''
+}
+
 async function run(action: string, project = selected(), confirmed = false): Promise<void> {
   running.set(action)
   message.set('')
   output.set('')
   try {
+    const token = csrfToken()
     const response = await fetch('/api/tray/action', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { 'x-csrf-token': token } : {}),
+      },
       body: JSON.stringify({ action, project, confirmed }),
     })
     const body = await response.json()

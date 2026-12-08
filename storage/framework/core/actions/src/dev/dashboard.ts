@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { bold, cyan, dim, green } from '@stacksjs/cli'
+import { enterRequestScope, installRequestScope } from '@stacksjs/config'
 import { clearProjectService, defaultsPath, projectPath, publicPath, recordProjectService, storagePath } from '@stacksjs/path'
 import { seedCsrfPageResponse, validateDevCsrfRequest } from './csrf'
 import { resolveComponentsLibraryRoot } from './defaults-resources'
@@ -286,10 +287,17 @@ async function startStxServer(): Promise<void> {
   // the developer dashboard, and these endpoints retain their own guards.
   await router.route.register(defaultsPath('routes/dashboard-api.ts'))
   const stacksRoute = router.route
+  installRequestScope()
   const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
+  const { applyViewSecurityHeaders, buildStxRequestContext, resolveServerTimeouts, resolveViewSecurityRules, runWithViewRequestScopes } = await import('@stacksjs/server')
+  const { serverRequestBodyOptions } = await import('@stacksjs/server/request-body')
+  const timeouts = resolveServerTimeouts(config.server)
+  const viewSecurityRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
 
   const serverPromise = serve({
     ...dashboardRenderOptions,
+    ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
+    ...({ idleTimeout: timeouts.idleTimeout } as Record<string, unknown>),
     root: projectPath('resources'),
     patterns: [userDashboardPath, dashboardPath],
     exclude: dashboardViewExclusions(dashboardPath, dashboardAvailability),
@@ -396,14 +404,37 @@ async function startStxServer(): Promise<void> {
       if (shouldDelegateDashboardRequest(pathname, req.method))
         return stacksRoute.handleRequest(req)
 
-      return dashboardLocale?.(req) ?? null
+      return await runWithViewRequestScopes(req, async () => {
+        const snapshot = enterRequestScope(req)
+        const localized = dashboardLocale?.(req)
+        if (localized instanceof Response)
+          return localized
+        const stxContext = await buildStxRequestContext(req)
+        ;(snapshot as unknown as Record<string, unknown>).stxContext = stxContext
+        ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
+        return localized ?? null
+      })
     },
     // The dashboard's login and registration views submit to CSRF-protected
     // framework routes. Seed the token on the HTML response, matching the
-    // regular development and production page servers.
+    // regular development and production page servers, and attach security
+    // headers so localhost dev views cannot be clickjacked or cached stale.
     onResponse: async (req, response) => {
       const live = hmrRetirement && (frontendHmrResponse(req, response, dashboardInstance, hmrRetirement.signal) ?? retainFrontendPageState(response))
-      return await seedCsrfPageResponse(req, live ?? response) ?? live
+      const base = live ?? response
+      const secured = applyViewSecurityHeaders(req, base, viewSecurityRules) ?? base
+      const seeded = await seedCsrfPageResponse(req, secured) ?? secured
+      const contentType = seeded.headers.get('content-type')?.toLowerCase() ?? ''
+      if (contentType.startsWith('text/html') && !seeded.headers.has('cache-control')) {
+        const headers = new Headers(seeded.headers)
+        headers.set('cache-control', 'private, no-store')
+        return new Response(seeded.body, {
+          status: seeded.status,
+          statusText: seeded.statusText,
+          headers,
+        })
+      }
+      return seeded
     },
     auth: false,
     ...(stxModule && { stxModule }),

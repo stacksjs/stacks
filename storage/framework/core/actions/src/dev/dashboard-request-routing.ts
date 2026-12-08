@@ -66,7 +66,7 @@ export function shouldDelegateDashboardRequest(pathname: string, method: string)
     return false
   if (pathname.startsWith('/api/'))
     return true
-  if (pathname.startsWith('/auth/') || pathname === '/me' || pathname.startsWith('/payments/'))
+  if (pathname.startsWith('/auth/') || pathname === '/me' || pathname === '/me/data-export' || pathname === '/two-factor' || pathname === '/up' || pathname.startsWith('/payments/'))
     return true
   const normalizedMethod = method.toUpperCase()
   return normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD'

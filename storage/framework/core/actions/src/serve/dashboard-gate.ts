@@ -125,8 +125,29 @@ export function isAssetPath(pathname: string): boolean {
  * unauthenticated, by definition. Gating those here would either break sign-in
  * or double-gate an endpoint that already returns 401.
  */
+/**
+ * Framework auth/health JSON endpoints mounted at root by `defaults/routes/auth.ts`
+ * and proxied by `isApiBoundRequest()` (`FRAMEWORK_API_PATHS`). Delegating them
+ * ensures Bearer-authenticated API callers receive JSON responses instead of a
+ * 302 redirect to `/login`.
+ */
+const DELEGATED_FRAMEWORK_API_EXACT_PATHS = new Set([
+  '/up',
+  '/me',
+  '/me/data-export',
+  '/two-factor',
+  '/auth/passkeys',
+  '/auth/tokens',
+  '/auth/abilities',
+  '/auth/oauth/clients',
+  '/auth/oauth/connections',
+])
+
 export function isDelegatedRequest(method: string, pathname: string): boolean {
   if (pathname === '/api' || pathname.startsWith('/api/'))
+    return true
+
+  if (DELEGATED_FRAMEWORK_API_EXACT_PATHS.has(pathname) || pathname.startsWith('/auth/oauth/') || pathname.startsWith('/payments/'))
     return true
 
   return method !== 'GET' && method !== 'HEAD'
