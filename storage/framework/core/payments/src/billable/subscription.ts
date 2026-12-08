@@ -151,15 +151,11 @@ export const manageSubscription: SubscriptionManager = (() => {
 
     const mergedParams = { ...defaultParams, ...params }
 
-    // Idempotency-key the subscription create (stacksjs/stacks#1876 X-1).
-    // The most common failure mode without this: the Stripe call
-    // succeeds, the local `storeSubscription` insert fails, the user
-    // retries the same request — and Stripe creates a SECOND
-    // subscription, double-charging the customer. With a deterministic
-    // key per (user, type, lookupKey), Stripe returns the original
-    // subscription on retry and we re-attempt the local insert.
+    // Fresh key per create invocation (unless caller supplies one): a deterministic
+    // key per (user, type, lookupKey) prevented cancel-and-resubscribe within 24h
+    // because Stripe replayed the canceled subscription.
     const subscription = await stripe.subscriptions.create(mergedParams, {
-      idempotencyKey: stacksIdempotencyKey('subscription.create', ...billableKeyParts(user), type, lookupKey),
+      idempotencyKey: freshIdempotencyKey('subscription.create', ...billableKeyParts(user), type, lookupKey),
     })
 
     await storeSubscription(user, type, lookupKey, subscription, options.owner)
@@ -207,10 +203,15 @@ export const manageSubscription: SubscriptionManager = (() => {
     // with no credit for the partial month — both of which surprise
     // customers and trigger chargebacks. create_prorations is the
     // Stripe-recommended default for plan-switch flows.
+    const existingQuantity = subscription.items.data[0]?.quantity
     await stripe.subscriptions.update(subscriptionId, {
       proration_behavior: 'create_prorations',
       ...params,
-      items: params.items ?? [{ id: subscriptionItemId, price: newPrice.id, quantity: 1 }],
+      items: params.items ?? [{
+        id: subscriptionItemId,
+        price: newPrice.id,
+        ...(existingQuantity !== undefined ? { quantity: existingQuantity } : {}),
+      }],
     }, {
       // Fresh key per swap attempt so toggling Basic -> Pro -> Basic within 24h
       // is never rejected or replayed as a stale idempotency collision.
@@ -373,20 +374,37 @@ export const manageSubscription: SubscriptionManager = (() => {
     // the subscriptions.provider_id unique index — surface it as a 409 rather
     // than a raw 500 (#1957). 409 is the conservative mapping; idempotent
     // return-existing semantics are deferred as a product call.
-    let subscriptionModelCreated: { insertId?: unknown } | undefined
+    let insertedRow: Record<string, unknown> | undefined
     try {
-      subscriptionModelCreated = await db.insertInto('subscriptions').values(data).executeTakeFirst()
+      const insertBuilder = db.insertInto('subscriptions').values(data) as unknown as {
+        returningAll?: () => { executeTakeFirst: () => Promise<Record<string, unknown> | undefined> }
+        executeTakeFirst: () => Promise<{ insertId?: unknown, id?: unknown } | undefined>
+      }
+      if (typeof insertBuilder.returningAll === 'function') {
+        insertedRow = await insertBuilder.returningAll().executeTakeFirst()
+      }
+      else {
+        const res = await insertBuilder.executeTakeFirst()
+        if (!res)
+          throw new Error('Failed to insert subscription record')
+        const insertedId = res.insertId ?? res.id
+        if (insertedId !== undefined && insertedId !== null && Number.isFinite(Number(insertedId))) {
+          insertedRow = await db.selectFrom('subscriptions').where('id', '=', Number(insertedId)).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
+        }
+      }
     }
     catch (error) {
       if (isUniqueViolation(error))
         throw new HttpError(409, 'A subscription with this provider ID already exists')
       throw error
     }
-    if (!subscriptionModelCreated)
-      throw new Error('Failed to insert subscription record')
     invalidateEntitlements()
 
-    const subscriptionModel = await db.selectFrom('subscriptions').where('id', '=', Number(subscriptionModelCreated.insertId)).selectAll().executeTakeFirst()
+    const subscriptionModel = insertedRow
+      ?? await db.selectFrom('subscriptions').where('provider_id', '=', options.id).selectAll().executeTakeFirst()
+
+    if (!subscriptionModel)
+      throw new Error('Failed to insert subscription record')
 
     return subscriptionModel as unknown as SubscriptionsTable | undefined
   }

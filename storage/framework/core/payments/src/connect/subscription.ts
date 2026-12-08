@@ -112,10 +112,13 @@ export const manageDestinationSubscription: ManageDestinationSubscription = (() 
     if (!Number.isFinite(percent) || percent < 0 || percent > 100)
       throw new Error(`[payments/connect] platformFeePercent must be between 0 and 100, got ${percent}`)
 
-    if (Math.round(percent * 100) !== percent * 100)
+    const scaled = percent * 100
+    const rounded = Math.round(scaled)
+    if (Math.abs(rounded - scaled) > 1e-9)
       throw new Error(`[payments/connect] platformFeePercent takes at most two decimal places, got ${percent}`)
 
-    return percent > 0 ? percent : undefined
+    const normalized = rounded / 100
+    return normalized > 0 ? normalized : undefined
   }
 
   /** The `subscription_data` that makes a Checkout subscription settle to a merchant. */
@@ -191,6 +194,7 @@ export const manageDestinationSubscription: ManageDestinationSubscription = (() 
     const customer = options.customer ?? (await manageCustomer.createOrGetStripeUser(user, {})).id
 
     return await manageCheckout.create(user, {
+      ...options.sessionParams,
       mode: 'subscription',
       customer,
       line_items: [lineItem(options.price, options.quantity)],
@@ -199,7 +203,6 @@ export const manageDestinationSubscription: ManageDestinationSubscription = (() 
       cancel_url: options.cancelUrl,
       ...(options.clientReferenceId ? { client_reference_id: options.clientReferenceId } : {}),
       ...(options.metadata ? { metadata: options.metadata } : {}),
-      ...options.sessionParams,
     })
   }
 

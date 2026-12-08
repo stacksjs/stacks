@@ -51,6 +51,7 @@ describe('payments hardening: atomic webhook claim/release, line validation, sea
       apiKey: 'test-key',
       merchantAccount: 'TestMerchant',
       environment: 'test',
+      appUrl: 'https://app.example.com',
     })
     const payer = { id: 1, email: 'buyer@example.com', name: 'Buyer' }
 
@@ -85,6 +86,7 @@ describe('payments hardening: atomic webhook claim/release, line validation, sea
     const paddle = new PaddleDriver({
       apiKey: 'pdl_sdbx_apikey_test',
       environment: 'sandbox',
+      appUrl: 'https://app.example.com',
     })
 
     await expect(paddle.checkout(payer, {

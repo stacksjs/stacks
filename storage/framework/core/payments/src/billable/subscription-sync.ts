@@ -298,12 +298,29 @@ export async function reconcileStripeSubscriptions(options: { sinceDays?: number
     await sync(String(row.provider_id))
 
   const since = Math.floor(Date.now() / 1000) - (options.sinceDays ?? 3) * 86_400
-  for await (const subscription of stripe.subscriptions.list({ status: 'all', created: { gte: since }, limit: 100 })) {
-    if (!seen.has(subscription.id)) {
-      const known = await (db as any).selectFrom('subscriptions').where('provider_id', '=', subscription.id).select(['id']).executeTakeFirst()
-      if (!known)
-        await sync(subscription)
+  const pending: Stripe.Subscription[] = []
+  const flushPending = async (): Promise<void> => {
+    if (pending.length === 0) return
+    const batch = pending.splice(0, pending.length)
+    const ids = batch.map(sub => sub.id)
+    const knownRows = await (db as any)
+      .selectFrom('subscriptions')
+      .whereIn('provider_id', ids)
+      .select(['provider_id'])
+      .execute() as Array<{ provider_id: string }>
+    const knownIds = new Set(knownRows.map(r => String(r.provider_id)))
+    for (const sub of batch) {
+      if (!knownIds.has(sub.id))
+        await sync(sub)
     }
   }
+  for await (const subscription of stripe.subscriptions.list({ status: 'all', created: { gte: since }, limit: 100 })) {
+    if (!seen.has(subscription.id)) {
+      pending.push(subscription)
+      if (pending.length >= 100)
+        await flushPending()
+    }
+  }
+  await flushPending()
   return result
 }

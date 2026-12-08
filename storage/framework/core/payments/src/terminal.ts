@@ -270,7 +270,7 @@ export function stripeTerminal(options: StripeRestOptions): StripeTerminal {
 }
 
 /** Where a card-present charge stands, from the PaymentIntent and the reader that has it. */
-export type TerminalChargeState = 'waiting' | 'succeeded' | 'failed' | 'canceled'
+export type TerminalChargeState = 'waiting' | 'requires_capture' | 'succeeded' | 'failed' | 'canceled'
 
 export interface TerminalChargeOutcome {
   state: TerminalChargeState
@@ -281,14 +281,16 @@ export interface TerminalChargeOutcome {
 
 /**
  * Reads a charge's state the way Stripe's server-driven guide does: the
- * PaymentIntent decides success and cancellation; while it waits, the
- * reader's action for this PaymentIntent says whether the card was declined
- * or the reader gave up. A failed attempt leaves the PaymentIntent
- * `requires_payment_method`, so the same charge can go to the reader again.
+ * PaymentIntent decides success, authorization hold (`requires_capture`), and
+ * cancellation; while it waits, the reader's action for this PaymentIntent says
+ * whether the card was declined or the reader gave up. A failed attempt leaves
+ * the PaymentIntent `requires_payment_method`, so the same charge can go to the
+ * reader again.
  */
 export function terminalChargeState(paymentIntent: { id?: string, status?: string, last_payment_error?: { code?: string, decline_code?: string, message?: string } | null } | null, reader?: Pick<TerminalReader, 'action'> | null): TerminalChargeOutcome {
   const status = paymentIntent?.status
-  if (status === 'succeeded' || status === 'requires_capture') return { state: 'succeeded', failureCode: null, failureMessage: null }
+  if (status === 'succeeded') return { state: 'succeeded', failureCode: null, failureMessage: null }
+  if (status === 'requires_capture') return { state: 'requires_capture', failureCode: null, failureMessage: null }
   if (status === 'canceled') return { state: 'canceled', failureCode: null, failureMessage: null }
   const action = reader?.action
   const forThis = !!action && action.type === 'process_payment_intent'

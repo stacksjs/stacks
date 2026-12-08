@@ -38,6 +38,11 @@ export interface WebhookEventStore {
    * subsequent provider retry can re-claim and process it.
    */
   release?: (eventId: string) => Promise<void>
+  /**
+   * Finalize a claimed event id after all handlers succeed, replacing the
+   * short-lived in-flight lease with a permanent processed record.
+   */
+  complete?: (eventId: string) => Promise<void>
 }
 
 /** The `provider` value the registry path writes; commerce writes the driver name (`stripe`). */
@@ -45,14 +50,17 @@ export const WEBHOOK_HANDLERS_PROVIDER = 'stripe:handlers'
 
 /** Stripe retries for up to three days; remember a little longer than that. */
 const DEFAULT_TTL_SECONDS = 4 * 24 * 60 * 60
+/** Default processing lease duration before a crashed worker's claim can be reclaimed. */
+const DEFAULT_CLAIM_LEASE_MS = 5 * 60 * 1000
 
 /**
  * An in-process store with a time to live. What the database store falls back
  * to before `payment_webhook_events` is migrated, and what a test can pass.
  * It forgets on restart and is not shared between processes.
  */
-export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntries?: number, now?: () => number } = {}): WebhookEventStore {
+export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntries?: number, leaseMs?: number, now?: () => number } = {}): WebhookEventStore {
   const ttl = (options.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000
+  const leaseMs = options.leaseMs ?? DEFAULT_CLAIM_LEASE_MS
   const maxEntries = options.maxEntries ?? 10_000
   const now = options.now ?? Date.now
   const seen = new Map<string, number>()
@@ -83,7 +91,7 @@ export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntri
       if (expires !== undefined && expires > now())
         return false
       seen.delete(eventId)
-      seen.set(eventId, now() + ttl)
+      seen.set(eventId, now() + leaseMs)
       while (seen.size > maxEntries) {
         const oldest = seen.keys().next().value
         if (oldest === undefined)
@@ -91,6 +99,10 @@ export function memoryWebhookEventStore(options: { ttlSeconds?: number, maxEntri
         seen.delete(oldest)
       }
       return true
+    },
+    async complete(eventId) {
+      seen.delete(eventId)
+      seen.set(eventId, now() + ttl)
     },
     async release(eventId) {
       seen.delete(eventId)
@@ -126,8 +138,30 @@ function isMissingTableError(error: unknown): boolean {
  * so `processWebhook` answers non-2xx and the provider retries later rather
  * than an event being applied twice or dropped.
  */
-export function databaseWebhookEventStore(provider: string = WEBHOOK_HANDLERS_PROVIDER): WebhookEventStore {
-  const fallback = memoryWebhookEventStore()
+export function databaseWebhookEventStore(
+  provider: string = WEBHOOK_HANDLERS_PROVIDER,
+  options: { leaseMs?: number, now?: () => number } = {},
+): WebhookEventStore {
+  const leaseMs = options.leaseMs ?? DEFAULT_CLAIM_LEASE_MS
+  const nowFn = options.now ?? Date.now
+  const fallback = memoryWebhookEventStore({ leaseMs, now: nowFn })
+  const claimProvider = `${provider.slice(0, 54)}:claiming`
+
+  const deleteLease = async (eventId: string): Promise<void> => {
+    const driver = resolvedDatabaseDriver()
+    if (isPostgresWire(driver)) {
+      await db.primary.unsafe(
+        `DELETE FROM payment_webhook_events WHERE provider = $1 AND event_id = $2`,
+        [claimProvider, eventId],
+      )
+    }
+    else {
+      await db.primary.unsafe(
+        `DELETE FROM payment_webhook_events WHERE provider = ? AND event_id = ?`,
+        [claimProvider, eventId],
+      )
+    }
+  }
 
   return {
     async has(eventId) {
@@ -151,7 +185,7 @@ export function databaseWebhookEventStore(provider: string = WEBHOOK_HANDLERS_PR
       // The memory copy first, so a database that fails here still stops an
       // in-process replay.
       await fallback.add(eventId)
-      const now = sqlDateTime(new Date())
+      const now = sqlDateTime(new Date(nowFn()))
       try {
         // Unique on (provider, event_id): a concurrent delivery that also
         // finished leaves one row, not an error.
@@ -174,29 +208,66 @@ export function databaseWebhookEventStore(provider: string = WEBHOOK_HANDLERS_PR
       if (!claimedLocal)
         return false
 
-      const now = sqlDateTime(new Date())
+      const nowMs = nowFn()
+      const nowSql = sqlDateTime(new Date(nowMs))
+      const leaseUntilSql = sqlDateTime(new Date(nowMs + leaseMs))
       const driver = resolvedDatabaseDriver()
       try {
+        // Already finalized? Never re-run.
+        const finalized = await db.primary
+          .selectFrom('payment_webhook_events')
+          .where('provider', '=', provider)
+          .where('event_id', '=', eventId)
+          .select(['id'])
+          .executeTakeFirst()
+        if (finalized) {
+          await fallback.add(eventId)
+          return false
+        }
+
+        // Acquire a time-bounded processing lease row so a mid-handler crash
+        // expires and allows a provider retry to reclaim and finish the event.
         let result: unknown
         if (isPostgresWire(driver)) {
           result = await db.primary.unsafe(
             `INSERT INTO payment_webhook_events (provider, event_id, processed_at, created_at, updated_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (provider, event_id) DO NOTHING`,
-            [provider, eventId, now, now, now],
+            [claimProvider, eventId, leaseUntilSql, nowSql, nowSql],
           )
         }
         else if (isMysqlWire(driver)) {
           result = await db.primary.unsafe(
             `INSERT IGNORE INTO payment_webhook_events (provider, event_id, processed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-            [provider, eventId, now, now, now],
+            [claimProvider, eventId, leaseUntilSql, nowSql, nowSql],
           )
         }
         else {
           result = await db.primary.unsafe(
             `INSERT INTO payment_webhook_events (provider, event_id, processed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (provider, event_id) DO NOTHING`,
-            [provider, eventId, now, now, now],
+            [claimProvider, eventId, leaseUntilSql, nowSql, nowSql],
           )
         }
-        return mutationCount(result) > 0
+        if (mutationCount(result) > 0)
+          return true
+
+        // Lease row exists: atomically reclaim it ONLY if its lease expired (crashed worker).
+        let reclaimed: unknown
+        if (isPostgresWire(driver)) {
+          reclaimed = await db.primary.unsafe(
+            `UPDATE payment_webhook_events SET processed_at = $1, updated_at = $2 WHERE provider = $3 AND event_id = $4 AND processed_at <= $5`,
+            [leaseUntilSql, nowSql, claimProvider, eventId, nowSql],
+          )
+        }
+        else {
+          reclaimed = await db.primary.unsafe(
+            `UPDATE payment_webhook_events SET processed_at = ?, updated_at = ? WHERE provider = ? AND event_id = ? AND processed_at <= ?`,
+            [leaseUntilSql, nowSql, claimProvider, eventId, nowSql],
+          )
+        }
+        if (mutationCount(reclaimed) > 0)
+          return true
+
+        await fallback.release!(eventId)
+        return false
       }
       catch (error) {
         if (isMissingTableError(error)) {
@@ -207,22 +278,29 @@ export function databaseWebhookEventStore(provider: string = WEBHOOK_HANDLERS_PR
         throw error
       }
     },
+    async complete(eventId) {
+      await fallback.complete!(eventId)
+      const now = sqlDateTime(new Date(nowFn()))
+      try {
+        await db.insertOrIgnore('payment_webhook_events', {
+          provider,
+          event_id: eventId,
+          processed_at: now,
+          created_at: now,
+          updated_at: now,
+        } as never)
+        await deleteLease(eventId)
+      }
+      catch (error) {
+        if (!isMissingTableError(error))
+          throw error
+        warnOnceAboutMissingTable()
+      }
+    },
     async release(eventId) {
       await fallback.release!(eventId)
-      const driver = resolvedDatabaseDriver()
       try {
-        if (isPostgresWire(driver)) {
-          await db.primary.unsafe(
-            `DELETE FROM payment_webhook_events WHERE provider = $1 AND event_id = $2`,
-            [provider, eventId],
-          )
-        }
-        else {
-          await db.primary.unsafe(
-            `DELETE FROM payment_webhook_events WHERE provider = ? AND event_id = ?`,
-            [provider, eventId],
-          )
-        }
+        await deleteLease(eventId)
       }
       catch (error) {
         if (!isMissingTableError(error))

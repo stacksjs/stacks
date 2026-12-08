@@ -48,18 +48,14 @@ export const manageTransaction: ManageTransaction = (() => {
       throw new Error(`Payment product with id ${productId} not found.`)
     }
 
-    // Refuse duplicate recording of an already-settled provider payment ID.
-    const existing = await db
-      .selectFrom('payment_transactions')
-      .where('provider_id', '=', providerId)
-      .selectAll()
-      .executeTakeFirst()
-    if (existing) {
-      throw new Error(`Payment transaction for provider_id ${providerId} already exists.`)
-    }
-
     const expectedAmount = Number(product.unit_price)
+    if (!Number.isFinite(expectedAmount) || expectedAmount <= 0) {
+      throw new Error(`Payment product ${productId} has an invalid unit_price (${String(product.unit_price)}).`)
+    }
     const expectedCurrency = resolveExpectedCurrency(product as Record<string, unknown>)
+
+    let canonicalProviderId = providerId
+    const candidateIds = new Set<string>([providerId])
 
     if (providerId.startsWith('pi_')) {
       const intent = await stripe.paymentIntents.retrieve(providerId)
@@ -73,8 +69,24 @@ export const manageTransaction: ManageTransaction = (() => {
       if (!intent.currency || intent.currency.toLowerCase() !== expectedCurrency) {
         throw new Error(`PaymentIntent currency (${intent.currency ?? 'unknown'}) does not match expected currency (${expectedCurrency}).`)
       }
-      if (Number.isFinite(expectedAmount) && intent.amount !== expectedAmount && intent.amount_received !== expectedAmount) {
+      if (intent.amount !== expectedAmount && intent.amount_received !== expectedAmount) {
         throw new Error('PaymentIntent amount does not match the product price.')
+      }
+      if (typeof intent.amount_received === 'number' && intent.amount_received < expectedAmount) {
+        throw new Error('PaymentIntent received amount is less than the product price.')
+      }
+      const latestCharge = intent.latest_charge
+      if (typeof latestCharge === 'string' && latestCharge) {
+        candidateIds.add(latestCharge)
+      }
+      else if (latestCharge && typeof latestCharge === 'object') {
+        if (latestCharge.id) candidateIds.add(latestCharge.id)
+        if (latestCharge.refunded || (typeof latestCharge.amount_refunded === 'number' && latestCharge.amount_refunded > 0)) {
+          throw new Error(`PaymentIntent ${providerId} has been refunded.`)
+        }
+        if (latestCharge.captured === false) {
+          throw new Error(`PaymentIntent ${providerId} charge is not captured.`)
+        }
       }
     }
     else {
@@ -83,24 +95,51 @@ export const manageTransaction: ManageTransaction = (() => {
       if (!charge.paid || charge.status !== 'succeeded') {
         throw new Error(`Charge ${providerId} is not paid.`)
       }
+      if (charge.captured === false) {
+        throw new Error(`Charge ${providerId} is not captured.`)
+      }
+      if (charge.refunded || (typeof charge.amount_refunded === 'number' && charge.amount_refunded > 0)) {
+        throw new Error(`Charge ${providerId} has been refunded.`)
+      }
       if (!chargeCustomer || chargeCustomer !== user.stripe_id) {
         throw new Error('Charge does not belong to this customer.')
       }
       if (!charge.currency || charge.currency.toLowerCase() !== expectedCurrency) {
         throw new Error(`Charge currency (${charge.currency ?? 'unknown'}) does not match expected currency (${expectedCurrency}).`)
       }
-      if (Number.isFinite(expectedAmount) && charge.amount !== expectedAmount) {
+      if (charge.amount !== expectedAmount) {
         throw new Error('Charge amount does not match the product price.')
+      }
+      // Canonicalize charges backed by a PaymentIntent to the PaymentIntent ID so
+      // submitting both `pi_...` and its `ch_...` can never double-record one payment.
+      const intentId = typeof charge.payment_intent === 'string'
+        ? charge.payment_intent
+        : charge.payment_intent?.id
+      if (intentId) {
+        canonicalProviderId = intentId
+        candidateIds.add(intentId)
+      }
+    }
+
+    // Refuse duplicate recording across both the supplied ID and any aliased pi_/ch_ ID.
+    for (const candidateId of candidateIds) {
+      const existing = await db
+        .selectFrom('payment_transactions')
+        .where('provider_id', '=', candidateId)
+        .selectAll()
+        .executeTakeFirst()
+      if (existing) {
+        throw new Error(`Payment transaction for provider_id ${candidateId} already exists.`)
       }
     }
 
     const data = {
       name: product.name,
       description: options.description ?? '',
-      amount: product.unit_price,
+      amount: expectedAmount,
       brand: options.brand,
       type: options.type ?? 'one-time',
-      provider_id: providerId,
+      provider_id: canonicalProviderId,
       user_id: user.id,
     }
 

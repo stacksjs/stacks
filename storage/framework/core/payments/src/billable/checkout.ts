@@ -32,14 +32,6 @@ export function assertSameOriginUrl(url: string | undefined, label: string): voi
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password)
     throw new Error(`[payments/checkout] ${label} must be an HTTP URL without credentials`)
   const appUrl = (config as { app?: { url?: string } })?.app?.url
-  if (!appUrl) return // no configured origin to enforce — trust the caller
-  let appOrigin: string
-  try {
-    appOrigin = new URL(appUrl.startsWith('http') ? appUrl : `https://${appUrl}`).origin
-  }
-  catch {
-    return
-  }
   const browserOrigins = config.payment?.checkoutReturnOrigins ?? []
   const allowedOrigins = browserOrigins.map((value) => {
     try {
@@ -50,8 +42,23 @@ export function assertSameOriginUrl(url: string | undefined, label: string): voi
     }
     catch { throw new Error('[payments/checkout] checkoutReturnOrigins must contain bare HTTP origins without credentials') }
   })
+
+  let appOrigin: string | null = null
+  if (appUrl && appUrl.trim()) {
+    try {
+      appOrigin = new URL(appUrl.startsWith('http') ? appUrl : `https://${appUrl}`).origin
+    }
+    catch {
+      throw new Error(`[payments/checkout] app.url is not a valid URL (${appUrl}); refusing unverified redirect for ${label}`)
+    }
+  }
+
+  if (!appOrigin && allowedOrigins.length === 0) {
+    throw new Error(`[payments/checkout] Cannot verify ${label} origin: configure app.url or payment.checkoutReturnOrigins`)
+  }
+
   if (parsed.origin !== appOrigin && !allowedOrigins.includes(parsed.origin)) {
-    throw new Error(`[payments/checkout] ${label} origin (${parsed.origin}) does not match app origin (${appOrigin})`)
+    throw new Error(`[payments/checkout] ${label} origin (${parsed.origin}) does not match app origin (${appOrigin ?? allowedOrigins[0]})`)
   }
 }
 

@@ -196,12 +196,22 @@ export async function handleWebhookEvent(event: Stripe.Event, options: HandleWeb
 
       try {
         const result = await runHandlers(event, eventHandlers)
-        if (result.errors && result.errors.length > 0 && typeof store.release === 'function') {
-          try {
-            await store.release(eventId)
+        if (result.errors && result.errors.length > 0) {
+          if (typeof store.release === 'function') {
+            try {
+              await store.release(eventId)
+            }
+            catch (releaseError) {
+              log.warn(`[payments/webhook] ${event.type} ${eventId} failed and claim could not be released: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`)
+            }
           }
-          catch (releaseError) {
-            log.warn(`[payments/webhook] ${event.type} ${eventId} failed and claim could not be released: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`)
+        }
+        else if (typeof store.complete === 'function') {
+          try {
+            await store.complete(eventId)
+          }
+          catch (completeError) {
+            log.warn(`[payments/webhook] ${event.type} ${eventId} succeeded but finalization failed: ${completeError instanceof Error ? completeError.message : String(completeError)}`)
           }
         }
         return result

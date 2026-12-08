@@ -304,6 +304,7 @@ export const manageDirectSubscription: ManageDirectSubscription = (() => {
     requireAccountId(options.account, 'manageDirectSubscription.checkout')
     const customer = options.customer ?? (await connectedCustomer(user, options.account, client)).id
     return await directCheckout(user, options.account, {
+      ...options.sessionParams,
       mode: 'subscription',
       customer,
       line_items: [manageDestinationSubscription.lineItem(options.price, options.quantity)],
@@ -312,7 +313,6 @@ export const manageDirectSubscription: ManageDirectSubscription = (() => {
       cancel_url: options.cancelUrl,
       ...(options.clientReferenceId ? { client_reference_id: options.clientReferenceId } : {}),
       ...(options.metadata ? { metadata: options.metadata } : {}),
-      ...options.sessionParams,
     }, client, { idempotencyKey: options.idempotencyKey })
   }
 

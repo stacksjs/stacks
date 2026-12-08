@@ -106,13 +106,18 @@ export const manageDestinationCharge: ManageDestinationCharge = (() => {
 
     const fee = applicationFeeFor(amount, { applicationFeeAmount, platformFeePercent })
 
+    // Spread caller-supplied intentParams BEFORE enforced financial fields so
+    // options cannot overwrite validated amount, destination account, or platform fee.
     const params: Stripe.PaymentIntentCreateParams = {
-      amount,
       currency: defaultCurrency(),
-      transfer_data: { destination: destinationAccountId },
+      ...intentParams,
+      amount,
+      transfer_data: {
+        ...(intentParams.transfer_data ?? {}),
+        destination: destinationAccountId,
+      },
       ...(fee != null && fee > 0 ? { application_fee_amount: fee } : {}),
       ...(transferGroup ? { transfer_group: transferGroup } : {}),
-      ...intentParams,
     }
 
     if (!params.customer && manageCustomer.hasStripeId(user))

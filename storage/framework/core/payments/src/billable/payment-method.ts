@@ -36,7 +36,14 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       stripePaymentMethod = paymentMethod
     }
 
-    if (stripePaymentMethod.customer !== user.stripe_id) {
+    const existingCustomer = typeof stripePaymentMethod.customer === 'string'
+      ? stripePaymentMethod.customer
+      : stripePaymentMethod.customer?.id
+    if (existingCustomer && existingCustomer !== user.stripe_id) {
+      throw new Error('Payment method does not belong to this customer')
+    }
+
+    if (existingCustomer !== user.stripe_id) {
       stripePaymentMethod = await stripe.paymentMethods.attach(stripePaymentMethod.id, {
         customer: user.stripe_id!,
       })
@@ -81,17 +88,22 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       },
     })
 
-    // Clear existing defaults before setting new one
-    await db.updateTable('payment_methods').set({ is_default: false }).where('user_id', '=', user.id).executeTakeFirst()
-
-    if (paymentMethodModel) {
-      await db
-        .updateTable('payment_methods')
-        .set({ is_default: true })
-        .where('id', '=', paymentMethodModel.id)
-        .where('user_id', '=', user.id)
-        .executeTakeFirst()
+    const flipDefault = async (executor: typeof db): Promise<void> => {
+      await executor.updateTable('payment_methods').set({ is_default: false }).where('user_id', '=', user.id).executeTakeFirst()
+      if (paymentMethodModel) {
+        await executor
+          .updateTable('payment_methods')
+          .set({ is_default: true })
+          .where('id', '=', paymentMethodModel.id)
+          .where('user_id', '=', user.id)
+          .executeTakeFirst()
+      }
     }
+
+    if (typeof (db as { transaction?: unknown }).transaction === 'function')
+      await (db as unknown as { transaction: (fn: (tx: typeof db) => Promise<void>) => Promise<void> }).transaction(flipDefault)
+    else
+      await flipDefault(db)
 
     return updatedCustomer
   }
@@ -134,14 +146,20 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       },
     })
 
-    await db.updateTable('payment_methods').set({ is_default: false }).where('user_id', '=', user.id).executeTakeFirst()
+    const flipDefault = async (executor: typeof db): Promise<void> => {
+      await executor.updateTable('payment_methods').set({ is_default: false }).where('user_id', '=', user.id).executeTakeFirst()
+      await executor
+        .updateTable('payment_methods')
+        .set({ is_default: true })
+        .where('id', '=', paymentId)
+        .where('user_id', '=', user.id)
+        .executeTakeFirst()
+    }
 
-    await db
-      .updateTable('payment_methods')
-      .set({ is_default: true })
-      .where('id', '=', paymentId)
-      .where('user_id', '=', user.id)
-      .executeTakeFirst()
+    if (typeof (db as { transaction?: unknown }).transaction === 'function')
+      await (db as unknown as { transaction: (fn: (tx: typeof db) => Promise<void>) => Promise<void> }).transaction(flipDefault)
+    else
+      await flipDefault(db)
 
     return updatedCustomer
   }
@@ -170,7 +188,14 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       providerId: paymentMethod.id,
     }
 
-    if (paymentMethod.customer !== user.stripe_id) {
+    const existingCustomer = typeof paymentMethod.customer === 'string'
+      ? paymentMethod.customer
+      : paymentMethod.customer?.id
+    if (existingCustomer && existingCustomer !== user.stripe_id) {
+      throw new Error('Payment method does not belong to this customer')
+    }
+
+    if (existingCustomer !== user.stripe_id) {
       await stripe.paymentMethods.attach(paymentMethod.id, {
         customer: user.stripe_id!,
       })
@@ -212,13 +237,17 @@ export const managePaymentMethod: ManagePaymentMethod = (() => {
       throw new Error('Payment method does not belong to this customer')
     }
 
+    // Detach in Stripe first so a Stripe API failure never leaves an orphaned
+    // live payment method on Stripe after the local DB row was already removed.
+    const detached = await stripe.paymentMethods.detach(String(pm.provider_id))
+
     await db
       .deleteFrom('payment_methods')
       .where('id', '=', pm.id)
       .where('user_id', '=', user.id)
       .execute()
 
-    return await stripe.paymentMethods.detach(String(pm.provider_id))
+    return detached
   }
 
   async function updatePaymentMethod(user: UserModel, paymentMethodId: string, updateParams?: Stripe.PaymentMethodUpdateParams): Promise<Stripe.Response<Stripe.PaymentMethod>> {

@@ -1,16 +1,64 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { db } from '@stacksjs/database/runtime'
 import { isBillable } from '@stacksjs/orm'
-import { BILLING_NOT_ENABLED } from '@stacksjs/payments'
+import { BILLING_NOT_ENABLED, saasPlans } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
 import { forBrowser, paymentFailure } from './payment-response'
 
+async function resolveAuthoritativeCheckoutItem(
+  requestedPrice: string,
+  requestedMode: string | undefined,
+): Promise<{ price: string, mode: 'payment' | 'subscription' } | null> {
+  // 1. Check SaaS plans configured in config/saas.ts.
+  const plans = saasPlans()
+  for (const plan of plans) {
+    for (const pricing of plan.pricing ?? []) {
+      const providerPriceId = (pricing as { providerId?: string, stripePriceId?: string }).providerId
+        ?? (pricing as { stripePriceId?: string }).stripePriceId
+      if (pricing.key === requestedPrice || (providerPriceId && providerPriceId === requestedPrice)) {
+        const authoritativeMode: 'payment' | 'subscription' = pricing.interval ? 'subscription' : 'payment'
+        if (requestedMode && requestedMode !== authoritativeMode)
+          return null
+        return { price: providerPriceId || pricing.key, mode: authoritativeMode }
+      }
+    }
+  }
+
+  // 2. Check payment_products catalog in the database.
+  try {
+    const product = await db
+      .selectFrom('payment_products')
+      .where('provider_id', '=', requestedPrice)
+      .select(['provider_id', 'key', 'status'])
+      .executeTakeFirst()
+      ?? await db
+        .selectFrom('payment_products')
+        .where('key', '=', requestedPrice)
+        .select(['provider_id', 'key', 'status'])
+        .executeTakeFirst()
+
+    if (product && product.status !== 'archived' && product.status !== 'inactive') {
+      const resolvedPrice = String(product.provider_id || product.key || '').trim()
+      if (!resolvedPrice)
+        return null
+      if (requestedMode && requestedMode !== 'payment')
+        return null
+      return { price: resolvedPrice, mode: 'payment' }
+    }
+  }
+  catch {
+    // Table may not be migrated in apps that only configure config/saas.ts.
+  }
+
+  return null
+}
+
 /**
- * A hosted checkout for a price, answered with the page to send the payer to.
+ * A hosted checkout for a catalog price, answered with the page to send the payer to.
  *
- * It used to check out a hard-coded Stripe price id from someone's account
- * and return the payer to https://google.com, which the same-origin check on
- * checkout redirects refused anyway. The price and the return pages come from
- * the request now, and the return pages must be on this app's origin.
+ * Price and checkout mode are resolved authoritatively from `config/saas.ts` or
+ * `payment_products` so callers cannot tamper with arbitrary Stripe price IDs or
+ * swap subscription prices into one-time payment checkouts.
  */
 export default new Action({
   name: 'CreateCheckoutAction',
@@ -28,20 +76,27 @@ export default new Action({
     const price = request.get('price')
     const successUrl = request.get('successUrl')
     const cancelUrl = request.get('cancelUrl')
-    const mode = request.get('mode') === 'subscription' ? 'subscription' : 'payment'
+    const rawMode = request.get('mode')
+    const requestedMode = rawMode === 'subscription' || rawMode === 'payment' ? rawMode : undefined
     const quantity = Number(request.get('quantity') ?? 1)
 
-    if (typeof price !== 'string' || !price)
+    if (typeof price !== 'string' || !price.trim())
       return response.json({ message: 'A `price` is required.' }, 422)
     if (typeof successUrl !== 'string' || !successUrl)
       return response.json({ message: 'A `successUrl` is required.' }, 422)
     if (!Number.isInteger(quantity) || quantity < 1)
       return response.json({ message: '`quantity` is a whole number of at least 1.' }, 422)
+    if (rawMode !== undefined && rawMode !== null && rawMode !== '' && !requestedMode)
+      return response.json({ message: '`mode` must be `payment` or `subscription`.' }, 422)
+
+    const resolved = await resolveAuthoritativeCheckoutItem(price.trim(), requestedMode)
+    if (!resolved)
+      return response.json({ message: 'Unknown or disallowed checkout `price` or `mode`.' }, 422)
 
     try {
       const session = await user.checkout({
-        mode,
-        lines: [{ price, quantity }],
+        mode: resolved.mode,
+        lines: [{ price: resolved.price, quantity }],
         successUrl,
         ...(typeof cancelUrl === 'string' && cancelUrl ? { cancelUrl } : {}),
       })

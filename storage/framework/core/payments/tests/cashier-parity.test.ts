@@ -457,7 +457,7 @@ describe('Payments Cashier Parity: Paddle & Lemon Squeezy Drivers', () => {
       return new Response(JSON.stringify({ errors: [{ detail: `Unexpected ${method} ${url.pathname}` }] }), { status: 404 })
     }) as typeof fetch
 
-    const ls = new LemonSqueezyDriver({ apiKey: 'ls_test_key', storeId: '42' }, { fetch: mockFetch })
+    const ls = new LemonSqueezyDriver({ apiKey: 'ls_test_key', storeId: '42', appUrl: 'https://app.test' }, { fetch: mockFetch })
     expect(ls.capabilities.has('billingPortal')).toBe(true)
     expect(ls.capabilities.has('invoices')).toBe(true)
     expect(ls.capabilities.has('subscriptionQuantity')).toBe(true)

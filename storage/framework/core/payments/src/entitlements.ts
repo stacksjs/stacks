@@ -170,6 +170,26 @@ function fromPlan(plan: SaasPlan | undefined, rest: Omit<Entitlements, 'plan' | 
 const cache = new Map<string, { value: Entitlements, until: number }>()
 /** How long an owner's entitlements are reused. Subscription changes made here invalidate at once. */
 export const ENTITLEMENTS_TTL_MS = 60_000
+/** Maximum number of owners cached in memory at once to prevent unbounded heap growth. */
+const MAX_ENTITLEMENTS_CACHE_SIZE = 10_000
+
+function setCachedEntitlements(cacheKey: string, value: Entitlements, until: number): void {
+  const now = Date.now()
+  cache.delete(cacheKey)
+  cache.set(cacheKey, { value, until })
+  if (cache.size <= MAX_ENTITLEMENTS_CACHE_SIZE)
+    return
+  // First sweep expired entries, then evict oldest entries (insertion order).
+  for (const [key, entry] of cache) {
+    if (entry.until <= now)
+      cache.delete(key)
+  }
+  while (cache.size > MAX_ENTITLEMENTS_CACHE_SIZE) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
 
 /**
  * Forget cached entitlements: one owner's, or everyone's. Called by every
@@ -189,27 +209,37 @@ export function invalidateEntitlements(owner?: BillableOwner): void {
 export async function entitlements(owner: BillableOwner): Promise<Entitlements> {
   const normalized = normalizeOwner(owner)
   const cacheKey = `${normalized.type}:${normalized.id}`
+  const nowMs = Date.now()
   const cached = cache.get(cacheKey)
-  if (cached && cached.until > Date.now())
+  if (cached && cached.until > nowMs)
     return cached.value
+  if (cached)
+    cache.delete(cacheKey)
 
   saasPlans()
   const subscription = await entitlingSubscription(normalized)
+  const periodEnd = subscription ? (toDate(subscription.ends_at) ?? toDate(subscription.trial_ends_at)) : null
+  const isExpired = periodEnd !== null && periodEnd.getTime() <= nowMs
+
   let value: Entitlements
-  if (subscription) {
+  let cacheUntil = nowMs + ENTITLEMENTS_TTL_MS
+  if (subscription && !isExpired) {
     // `plan` holds the pricing key a subscription was created with; older
     // rows may only carry a `type` that names the plan.
     const plan = findPlan(subscription.plan as string | undefined) ?? findPlan(subscription.type as string | undefined)
     value = fromPlan(plan, {
       status: subscription.provider_status === 'trialing' ? 'trialing' : subscription.provider_status === 'past_due' ? 'past_due' : 'active',
       periodStart: null,
-      periodEnd: toDate(subscription.ends_at) ?? toDate(subscription.trial_ends_at),
+      periodEnd,
       subscriptionId: Number(subscription.id),
     })
+    // Never cache paid entitlements past the subscription's actual expiry instant.
+    if (periodEnd !== null)
+      cacheUntil = Math.min(cacheUntil, periodEnd.getTime())
   }
   else {
     const free = freePlan()
-    const now = new Date()
+    const now = new Date(nowMs)
     value = fromPlan(free, {
       status: free ? 'free' : 'none',
       periodStart: free ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) : null,
@@ -217,7 +247,7 @@ export async function entitlements(owner: BillableOwner): Promise<Entitlements> 
       subscriptionId: null,
     })
   }
-  cache.set(cacheKey, { value, until: Date.now() + ENTITLEMENTS_TTL_MS })
+  setCachedEntitlements(cacheKey, value, cacheUntil)
   return value
 }
 

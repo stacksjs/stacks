@@ -308,8 +308,13 @@ export class StripeDriver implements PaymentDriver {
       throw new TypeError('trialDays applies to a subscription checkout.')
     const customer = await this.ops.customer(payer)
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = request.lines.map((line) => {
-      if ('price' in line)
+      if ('price' in line) {
+        if (line.quantity !== undefined && (!Number.isSafeInteger(line.quantity) || line.quantity < 1))
+          throw new TypeError(`Checkout line quantity must be a positive safe integer (>= 1), got ${String(line.quantity)}`)
         return line.quantity === undefined ? { price: line.price } : { price: line.price, quantity: line.quantity }
+      }
+      if (!Number.isSafeInteger(line.quantity) || line.quantity < 1)
+        throw new TypeError(`Checkout line "${line.name}" quantity must be a positive safe integer (>= 1), got ${String(line.quantity)}`)
       if (!request.currency)
         throw new TypeError('A checkout line priced with unitAmount needs the checkout\'s currency.')
       return {
@@ -404,6 +409,15 @@ export class StripeDriver implements PaymentDriver {
     const reference = isRefund ? object.payment_intent ?? object.id : object.id
     const minor = event.type === 'charge.refunded' ? refundedThisTime(object, event.data.previous_attributes) : object.amount ?? object.amount_total
     const amount = typeof minor === 'number' && object.currency ? fromStripeAmount(minor, String(object.currency)) : null
+    // Include cumulative refundedTotal on charge.refunded so commerce webhook
+    // handlers compute the idempotent delta instead of double-counting refunds
+    // that were already recorded by refundOrder().
+    const refundedTotal = event.type === 'charge.refunded'
+      && typeof object.amount_refunded === 'number'
+      && Number.isFinite(object.amount_refunded)
+      && object.currency
+      ? fromStripeAmount(object.amount_refunded, String(object.currency))
+      : undefined
     const reason = object.last_payment_error?.message ?? object.failure_reason ?? null
     return [{
       provider: this.name,
@@ -413,6 +427,7 @@ export class StripeDriver implements PaymentDriver {
       reference: typeof reference === 'string' ? reference : null,
       merchantReference: object.client_reference_id ?? object.metadata?.reference ?? null,
       amount,
+      ...(refundedTotal ? { refundedTotal } : {}),
       reason,
       raw: event,
     }]

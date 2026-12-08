@@ -2,12 +2,12 @@ import { Action } from '@stacksjs/actions/runtime'
 import { isBillable } from '@stacksjs/orm'
 import { BILLING_NOT_ENABLED } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
-import { paymentFailure } from './payment-response'
+import { forBrowser, paymentFailure } from './payment-response'
 
 export default new Action({
   name: 'UpdateCustomerAction',
-  description: 'Update customer detauls',
-  method: 'POST',
+  description: 'Update customer details',
+  method: 'PATCH',
   async handle(request: RequestInstance) {
     const user = await request.user()
 
@@ -37,7 +37,12 @@ export default new Action({
         },
       })
 
-      return response.json(customer)
+      return response.json(forBrowser({
+        id: customer.id,
+        name: customer.name ?? null,
+        email: customer.email ?? null,
+        address: customer.address ?? null,
+      }))
     }
     catch (error) {
       return paymentFailure(error)

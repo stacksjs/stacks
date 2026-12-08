@@ -25,6 +25,10 @@ export interface ManageCharge {
 
 export const manageCharge: ManageCharge = (() => {
   async function createPayment(user: UserModel, amount: number, options: Stripe.PaymentIntentCreateParams): Promise<Stripe.Response<Stripe.PaymentIntent>> {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new TypeError(`[payments/charge] amount must be a positive safe integer in minor units, got ${String(amount)}`)
+    }
+
     const defaultOptions: Stripe.PaymentIntentCreateParams = {
       currency: defaultCurrency(),
       amount,
@@ -34,7 +38,8 @@ export const manageCharge: ManageCharge = (() => {
       defaultOptions.customer = user.stripe_id ?? undefined
     }
 
-    const mergedOptions = { ...defaultOptions, ...options }
+    // Keep the validated amount authoritative so caller options cannot silently inject 0/negative/NaN.
+    const mergedOptions: Stripe.PaymentIntentCreateParams = { ...defaultOptions, ...options, amount }
 
     // Fresh key per createPayment invocation — each call is a new
     // charge intent, but a single network retry within one call
@@ -108,6 +113,10 @@ export const manageCharge: ManageCharge = (() => {
   }
 
   async function charge(user: UserModel, amount: number, paymentMethod: string, options: Stripe.PaymentIntentCreateParams): Promise<Stripe.Response<Stripe.PaymentIntent>> {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new TypeError(`[payments/charge] amount must be a positive safe integer in minor units, got ${String(amount)}`)
+    }
+
     const defaultOptions: Stripe.PaymentIntentCreateParams = {
       confirmation_method: 'automatic',
       confirm: true,
@@ -116,7 +125,7 @@ export const manageCharge: ManageCharge = (() => {
       amount,
     }
 
-    const mergedOptions = { ...defaultOptions, ...options }
+    const mergedOptions: Stripe.PaymentIntentCreateParams = { ...defaultOptions, ...options, amount }
 
     const payment = await createPayment(user, amount, mergedOptions)
 

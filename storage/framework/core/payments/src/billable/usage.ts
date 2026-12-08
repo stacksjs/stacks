@@ -120,7 +120,10 @@ export function databaseUsageReportLedger(): UsageReportLedger {
   let ready: Promise<void> | undefined
   const ensure = () => ready ??= (async () => {
     await db.unsafe(`CREATE TABLE IF NOT EXISTS ${LEDGER_TABLE} (id VARCHAR(255) PRIMARY KEY, quantity BIGINT NOT NULL, reported_at VARCHAR(32) NOT NULL)`).execute()
-  })()
+  })().catch((error) => {
+    ready = undefined
+    throw error
+  })
   return {
     async has(id) {
       await ensure()
@@ -182,10 +185,14 @@ export interface ReportOverageSliceOptions {
  * likes; the meter event's identifier is the slice too, so a crash between the
  * report and the ledger write is not billed twice either.
  */
-export async function reportOverageSlice(slice: OverageSlice, ledger: UsageReportLedger = databaseUsageReportLedger(), options: ReportOverageSliceOptions = {}): Promise<{ reported: number, skipped: boolean }> {
-  const id = slice.ledgerKey
+function overageSliceId(slice: OverageSlice): string {
+  return slice.ledgerKey
     ? stacksIdempotencyKey('overage', slice.meter, slice.ledgerKey)
     : stacksIdempotencyKey('overage', customerId(slice.customer), slice.meter, slice.slice)
+}
+
+export async function reportOverageSlice(slice: OverageSlice, ledger: UsageReportLedger = databaseUsageReportLedger(), options: ReportOverageSliceOptions = {}): Promise<{ reported: number, skipped: boolean }> {
+  const id = overageSliceId(slice)
   if (await ledger.has(id))
     return { reported: 0, skipped: true }
   const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)
@@ -291,7 +298,7 @@ const OVERAGE_ITEM_KEY = 'stacks_overage'
 export async function invoiceOverageSlice(slice: OverageSlice, options: InvoiceOverageSliceOptions, ledger: UsageReportLedger = databaseUsageReportLedger()): Promise<{ reported: number, skipped: boolean, items: string[] }> {
   assertStripeDriver('usage-based billing')
   const customer = customerId(slice.customer)
-  const id = stacksIdempotencyKey('overage', customer, slice.meter, slice.slice)
+  const id = overageSliceId(slice)
   if (await ledger.has(id))
     return { reported: 0, skipped: true, items: [] }
   const quantity = overageWithin(slice.limit, slice.usedBefore, slice.usedThrough)

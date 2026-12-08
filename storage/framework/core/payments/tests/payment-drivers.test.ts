@@ -33,7 +33,7 @@ interface Sent { url: URL, method: string, headers: Record<string, string>, body
 function adyen(...responses: Array<{ status?: number, body?: unknown }>) {
   const sent: Sent[] = []
   const driver = new AdyenDriver(
-    { apiKey: 'test-api-key', merchantAccount: 'StacksECOM', environment: 'test', hmacKey: '44782DEF547AAA06C910C43932B1EB0C71FC68D9D0C057550C48EC2ACF6BA056' },
+    { apiKey: 'test-api-key', merchantAccount: 'StacksECOM', environment: 'test', hmacKey: '44782DEF547AAA06C910C43932B1EB0C71FC68D9D0C057550C48EC2ACF6BA056', appUrl: 'https://app.test' },
     {
       fetch: (async (input: URL, init: RequestInit) => {
         sent.push({ url: new URL(String(input)), method: String(init.method), headers: init.headers as Record<string, string>, body: init.body ? JSON.parse(String(init.body)) : undefined })

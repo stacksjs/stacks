@@ -47,11 +47,11 @@ export const manageTransfer: ManageTransfer = (() => {
   async function createTransfer(options: CreateTransferOptions): Promise<Stripe.Response<Stripe.Transfer>> {
     requireAccountId(options?.destination, 'createTransfer')
 
-    if (!Number.isFinite(options.amount) || options.amount <= 0)
-      throw new Error('[payments/connect] createTransfer requires a positive amount in minor units')
+    if (!Number.isSafeInteger(options.amount) || options.amount <= 0)
+      throw new Error('[payments/connect] createTransfer requires a positive integer amount in minor units')
 
     const params: Stripe.TransferCreateParams = {
-      amount: Math.floor(options.amount),
+      amount: options.amount,
       currency: (options.currency ?? defaultCurrency()).toLowerCase(),
       destination: options.destination,
       ...(options.transferGroup ? { transfer_group: options.transferGroup } : {}),
@@ -76,18 +76,21 @@ export const manageTransfer: ManageTransfer = (() => {
     if (!transferId || typeof transferId !== 'string')
       throw new Error('[payments/connect] reverseTransfer requires a transfer id')
 
-    if (amount != null && (!Number.isFinite(amount) || amount <= 0))
-      throw new Error('[payments/connect] reverseTransfer amount must be a positive number of minor units')
+    if (amount != null && (!Number.isSafeInteger(amount) || amount <= 0))
+      throw new Error('[payments/connect] reverseTransfer amount must be a positive integer number of minor units')
 
     const params: Stripe.TransferCreateReversalParams = amount == null
       ? {}
-      : { amount: Math.floor(amount) }
+      : { amount }
 
-    // Deterministic: a reversal repeated after a timeout must not take the
-    // money twice, and "reverse this much of this transfer" is the same
-    // instruction however often it is sent.
+    // Full reversals use a deterministic key to prevent duplicate full clawbacks;
+    // partial reversals use a fresh per-call key unless the caller supplies one so
+    // two legitimate equal-amount partial reversals are never collapsed into one.
     return await stripe.transfers.createReversal(transferId, params, {
-      idempotencyKey: options.idempotencyKey ?? `stacks:connect.transfer.reverse:${transferId}:${amount ?? 'full'}:v1`,
+      idempotencyKey: options.idempotencyKey
+        ?? (amount == null
+          ? `stacks:connect.transfer.reverse:${transferId}:full:v1`
+          : freshIdempotencyKey('connect.transfer.reverse', transferId, amount)),
     })
   }
 

@@ -266,11 +266,16 @@ route.group({ prefix: '/payments', middleware: guarded('/payments', undefined, {
   route.post('/create-subscription/{id}', 'Actions/Payment/CreateSubscriptionAction').rateLimit(10, 'minute')
   route.post('/update-subscription/{id}', 'Actions/Payment/UpdateSubscriptionAction').rateLimit(10, 'minute')
   route.post('/cancel-subscription/{id}', 'Actions/Payment/CancelSubscriptionAction').rateLimit(10, 'minute')
-  route.post('/create-invoice-subscription/{id}', 'Actions/Payment/CreateInvoiceSubscription').rateLimit(10, 'minute')
   route.patch('/update-customer/{id}', 'Actions/Payment/UpdateCustomerAction').rateLimit(15, 'minute')
   route.post('/checkout/{id}', 'Actions/Payment/CreateCheckoutAction').rateLimit(15, 'minute')
   route.get('/fetch-product/{id}', 'Actions/Payment/FetchProductAction').rateLimit(60, 'minute')
   route.post('/store-transaction/{id}', 'Actions/Payment/StoreTransactionAction').rateLimit(15, 'minute')
+})
+
+// Net-30 invoiced subscriptions extend credit before payment settles — require
+// an explicit admin or billing role rather than exposing to every signed-in user.
+route.group({ prefix: '/payments', middleware: guarded('/payments', undefined, { defaultRoles: ['admin', 'billing_admin'] }) }, () => {
+  route.post('/create-invoice-subscription/{id}', 'Actions/Payment/CreateInvoiceSubscription').rateLimit(10, 'minute')
 })
 
 // ============================================================================

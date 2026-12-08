@@ -188,8 +188,15 @@ interface PaddleTransaction {
   checkout?: { url: string | null } | null
   details?: {
     totals?: { grand_total?: string, currency_code?: string }
-    line_items?: Array<{ id: string, totals?: { total?: string } }>
+    adjusted_totals?: { grand_total?: string, currency_code?: string }
+    line_items?: Array<{ id: string, totals?: { total?: string }, adjusted_totals?: { total?: string } }>
   }
+  adjustments?: Array<{
+    id?: string
+    action?: string
+    status?: string
+    items?: Array<{ item_id?: string, type?: string, amount?: string, totals?: { total?: string } }>
+  }>
   payments?: Array<{ status?: string, error_code?: string | null }>
 }
 
@@ -308,8 +315,8 @@ export class PaddleDriver implements PaymentDriver {
     }
     if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
       throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
-    if (!this.config.appUrl)
-      return
+    if (!this.config.appUrl || !this.config.appUrl.trim())
+      throw new TypeError(`${label} cannot be verified because payment.paddle.appUrl (APP_URL) is not configured`)
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)
     if (target.origin !== app.origin)
       throw new TypeError(`${label} (${target.origin}) is not on the application's origin (${app.origin})`)
@@ -413,21 +420,52 @@ export class PaddleDriver implements PaymentDriver {
 
     if (options.amount) {
       assertMoney(options.amount, 'refund amount')
-      const transaction = await this.request<PaddleTransaction>('GET', `/transactions/${encodeURIComponent(paymentId)}`)
+      const transaction = await this.request<PaddleTransaction>('GET', `/transactions/${encodeURIComponent(paymentId)}`, {
+        query: { include: 'adjustments' },
+      })
       const currency = (transaction.details?.totals?.currency_code ?? transaction.currency_code ?? '').toLowerCase()
       if (currency && currency !== options.amount.currency.toLowerCase())
         throw new TypeError(`The refund is in ${options.amount.currency.toUpperCase()}, but the transaction is in ${currency.toUpperCase()}.`)
+
+      // Track already-refunded balances per line item from prior active/pending
+      // refund adjustments so a second partial refund never re-targets a spent line.
+      const refundedByItem = new Map<string, number>()
+      const fullRefundedItems = new Set<string>()
+      for (const adj of transaction.adjustments ?? []) {
+        if (adj.action !== 'refund') continue
+        if (adj.status === 'rejected' || adj.status === 'reversed') continue
+        for (const item of adj.items ?? []) {
+          if (!item.item_id) continue
+          if (item.type === 'full') {
+            fullRefundedItems.add(item.item_id)
+          }
+          else {
+            const refunded = Number(item.totals?.total ?? item.amount ?? 0)
+            if (Number.isFinite(refunded) && refunded > 0)
+              refundedByItem.set(item.item_id, (refundedByItem.get(item.item_id) ?? 0) + refunded)
+          }
+        }
+      }
 
       const items: Array<{ item_id: string, type: 'full' | 'partial', amount?: string }> = []
       let left = options.amount.amount
       for (const line of transaction.details?.line_items ?? []) {
         if (left <= 0)
           break
-        const total = Number(line.totals?.total ?? 0)
-        if (total <= 0)
+        if (fullRefundedItems.has(line.id))
           continue
-        const take = Math.min(left, total)
-        items.push(take === total ? { item_id: line.id, type: 'full' } : { item_id: line.id, type: 'partial', amount: String(take) })
+        const originalTotal = Number(line.totals?.total ?? 0)
+        const adjustedTotal = line.adjusted_totals?.total !== undefined ? Number(line.adjusted_totals.total) : undefined
+        const previouslyRefunded = refundedByItem.get(line.id) ?? 0
+        const remaining = adjustedTotal !== undefined && Number.isFinite(adjustedTotal)
+          ? Math.max(0, adjustedTotal)
+          : Math.max(0, originalTotal - previouslyRefunded)
+        if (remaining <= 0)
+          continue
+        const take = Math.min(left, remaining)
+        items.push(take === originalTotal && previouslyRefunded === 0
+          ? { item_id: line.id, type: 'full' }
+          : { item_id: line.id, type: 'partial', amount: String(take) })
         left -= take
       }
       if (left > 0)

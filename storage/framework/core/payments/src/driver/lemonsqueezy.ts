@@ -223,15 +223,18 @@ export class LemonSqueezyDriver implements PaymentDriver {
     return body as { data: T, meta?: { page?: { lastPage?: number } } }
   }
 
-  /** Every page of a list, a hundred at a time. */
-  private async list<A>(path: string, filters: Record<string, string>): Promise<Array<Resource<A>>> {
+  /** Every page of a list, a hundred at a time, capped to prevent runaway pagination. */
+  private async list<A>(path: string, filters: Record<string, string>, maxPages = 100): Promise<Array<Resource<A>>> {
     const all: Array<Resource<A>> = []
-    for (let page = 1; ; page++) {
+    for (let page = 1; page <= maxPages; page++) {
       const result = await this.request<Array<Resource<A>>>('GET', path, { query: { ...filters, 'page[number]': String(page), 'page[size]': '100' } })
-      all.push(...(result.data ?? []))
-      if (page >= (result.meta?.page?.lastPage ?? 1))
+      const items = result.data ?? []
+      all.push(...items)
+      const lastPage = result.meta?.page?.lastPage ?? 1
+      if (items.length === 0 || page >= lastPage)
         return all
     }
+    return all
   }
 
   private store() {
@@ -249,8 +252,8 @@ export class LemonSqueezyDriver implements PaymentDriver {
     }
     if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
       throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
-    if (!this.config.appUrl)
-      return
+    if (!this.config.appUrl || !this.config.appUrl.trim())
+      throw new TypeError(`${label} cannot be verified because payment.lemonsqueezy.appUrl (APP_URL) is not configured`)
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)
     if (target.origin !== app.origin)
       throw new TypeError(`${label} (${target.origin}) is not on the application's origin (${app.origin})`)
@@ -373,6 +376,8 @@ export class LemonSqueezyDriver implements PaymentDriver {
       const currency = await this.currency()
       if (request.currency && request.currency.toLowerCase() !== currency)
         throw new TypeError(`The checkout is in ${request.currency.toUpperCase()}, but the Lemon Squeezy store sells in ${currency.toUpperCase()}.`)
+      if (!Number.isSafeInteger(line.unitAmount) || line.unitAmount <= 0)
+        throw new TypeError(`Checkout line "${line.name}" unitAmount must be a positive safe integer in minor units, got ${String(line.unitAmount)}`)
       const total: Money = { amount: line.unitAmount * line.quantity, currency }
       assertMoney(total, 'checkout amount')
       variantId = this.config.customPriceVariantId

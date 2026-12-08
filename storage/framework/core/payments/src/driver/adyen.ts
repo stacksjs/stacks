@@ -233,8 +233,8 @@ export class AdyenDriver implements PaymentDriver {
     }
     if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username || target.password)
       throw new TypeError(`${label} must be an http(s) URL without credentials: ${url}`)
-    if (!this.config.appUrl)
-      return
+    if (!this.config.appUrl || !this.config.appUrl.trim())
+      throw new TypeError(`${label} cannot be verified because payment.adyen.appUrl (APP_URL) is not configured`)
     const app = new URL(/^https?:\/\//.test(this.config.appUrl) ? this.config.appUrl : `https://${this.config.appUrl}`)
     if (target.origin !== app.origin)
       throw new TypeError(`${label} (${target.origin}) is not on the application's origin (${app.origin})`)
@@ -456,6 +456,8 @@ export class AdyenDriver implements PaymentDriver {
     if (items.length === 0)
       throw new WebhookSignatureError('adyen', 'the delivery holds no notification items')
 
+    const MODIFICATION_EVENTS = new Set(['CANCELLATION', 'REFUND', 'REFUND_FAILED', 'CANCEL_OR_REFUND', 'CAPTURE', 'CAPTURE_FAILED', 'CHARGEBACK'])
+
     return items.map((item) => {
       const given = item.additionalData?.hmacSignature
       if (!given)
@@ -465,19 +467,27 @@ export class AdyenDriver implements PaymentDriver {
       if (expected.length !== actual.length || !timingSafeEqual(expected, actual))
         throw new WebhookSignatureError('adyen', `item ${item.pspReference ?? '?'} is signed with another key`)
 
+      if (this.config.merchantAccount && item.merchantAccountCode && item.merchantAccountCode !== this.config.merchantAccount)
+        throw new WebhookSignatureError('adyen', `item ${item.pspReference ?? '?'} merchantAccountCode (${item.merchantAccountCode}) does not match configured merchant account`)
+
       const success = String(item.success) === 'true'
-      const pair = EVENT_TYPES[item.eventCode ?? '']
+      const eventCode = item.eventCode ?? ''
+      const pair = EVENT_TYPES[eventCode]
+      // Only modification events (refund, cancellation, capture) refer to the parent
+      // payment via `originalReference`. On recurring AUTHORISATION events, Adyen puts
+      // the initial contract reference in `originalReference` and the new payment in `pspReference`.
+      const reference = MODIFICATION_EVENTS.has(eventCode)
+        ? (item.originalReference || item.pspReference || null)
+        : (item.pspReference || item.originalReference || null)
       return {
         provider: this.name,
         // An event code and reference identify a notification, and Adyen resends
         // the pair on retry. It can also resend the pair with the outcome changed,
         // which is a new fact rather than a retry, so the outcome is part of it.
-        id: `${item.eventCode}:${item.pspReference}:${success}`,
+        id: `${eventCode}:${item.pspReference}:${success}`,
         type: pair ? pair[success ? 0 : 1] : 'unknown',
-        providerType: item.eventCode ?? '',
-        // A modification (refund, cancellation) names its own reference and the
-        // payment's as `originalReference`; the event is about the payment.
-        reference: item.originalReference || item.pspReference || null,
+        providerType: eventCode,
+        reference,
         reason: item.reason || null,
         merchantReference: item.merchantReference ?? null,
         amount: item.amount?.value !== undefined && item.amount.currency
