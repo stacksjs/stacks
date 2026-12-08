@@ -224,8 +224,31 @@ buddy release:bootstrap-npm --dry-run  # list what it would do
 buddy release:bootstrap-npm --package @stacksjs/orm  # only (re)trust an existing package
 ```
 
-It signs you in through npm's browser flow if needed, publishes a
+It signs you in through npm's browser flow, publishes a
 `0.0.0-bootstrap.0` placeholder under the `bootstrap` dist-tag, and makes
 `release.yml` in the origin repository the package's trusted publisher. npm asks
 for its own two-factor approval in the browser. Then release again, or rerun the
 failed publish job: packages already on npm are skipped.
+
+The sign-in always happens, into a throwaway npm configuration that is deleted
+when the command finishes. Creating a package and changing its trusted
+publishers are account changes, and npm refuses them from a token that bypasses
+two-factor authentication with `401 You must be logged in to publish packages`,
+even alongside `--otp`. The automation token many owners keep in `~/.npmrc` is
+exactly that kind, so the command never reads `~/.npmrc` or a token from the
+environment.
+
+The same command re-trusts a package published from another repository. Name
+the package, the repository and its workflow:
+
+```bash
+buddy release:bootstrap-npm --package @stacksjs/support-elements \
+  --repository hqorgs/hq.support --workflow publish-elements.yml
+```
+
+When a repository moves to another owner or name, its packages still trust the
+old name, which GitHub's tokens no longer carry, so every publish fails. If the
+package trusts the same workflow under a name GitHub now redirects to
+`--repository`, the command revokes that configuration and adds the new one. It
+refuses a trust in any other repository or workflow and prints the
+`npm trust revoke` command, because removing that is a decision for the owner.

@@ -87,10 +87,69 @@ export function formatMissingPackages(missing: RegistryPackage[]): string {
 }
 
 /** Runs a command with the terminal attached, so npm's browser sign-in reaches the owner. */
-export type CommandRunner = (command: string, args: string[], options: { cwd: string }) => number
+export type CommandRunner = (command: string, args: string[], options: { cwd: string, env?: NodeJS.ProcessEnv }) => number
 
 const interactive: CommandRunner = (command, args, options) =>
-  spawnSync(command, args, { cwd: options.cwd, stdio: 'inherit' }).status ?? 1
+  spawnSync(command, args, { cwd: options.cwd, env: options.env, stdio: 'inherit' }).status ?? 1
+
+/**
+ * An npm configuration that holds nothing but the browser session this run
+ * signs in with.
+ *
+ * Creating a package, trusting a workflow and revoking a trust are account
+ * changes, and npm refuses them from a token that bypasses two-factor
+ * authentication: "You must be logged in to publish packages" (401), even
+ * with a valid `--otp`. Owners keep exactly such a token in `~/.npmrc` for
+ * scripted publishing, and `npm whoami` answers for it, so asking npm whether
+ * it was signed in skipped the browser sign-in and every trust step failed.
+ *
+ * Every account change therefore runs against an empty user and global
+ * config, with any token npm could read from the environment removed, and
+ * signs in through npm's browser flow into that config. The owner's own
+ * `~/.npmrc` is never read or written. The directory is removed afterwards,
+ * taking the session token with it.
+ */
+export interface NpmSession { dir: string, env: NodeJS.ProcessEnv, dispose: () => void }
+
+/** Environment keys through which npm could pick up a token instead of the session. */
+const NPM_TOKEN_ENV = /^(?:npm_config_.*(?:_auth|authtoken|token).*|npm_token|node_auth_token)$/i
+
+export function isolatedNpmSession(base: NodeJS.ProcessEnv = process.env): NpmSession {
+  const dir = mkdtempSync(join(tmpdir(), 'stacks-npm-session-'))
+  const userconfig = join(dir, 'user.npmrc')
+  const globalconfig = join(dir, 'global.npmrc')
+  writeFileSync(userconfig, '', { mode: 0o600 })
+  writeFileSync(globalconfig, '', { mode: 0o600 })
+  const env: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(base)) {
+    if (!NPM_TOKEN_ENV.test(key)) env[key] = value
+  }
+  env.npm_config_userconfig = userconfig
+  env.npm_config_globalconfig = globalconfig
+  return { dir, env, dispose: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+/**
+ * Where GitHub says a repository lives now: its own `owner/name`, the new one
+ * after a transfer or rename (the API follows the redirect), or undefined when
+ * it cannot say (private, deleted, offline, rate limited).
+ */
+export async function githubRepositoryLocation(repository: string): Promise<string | undefined> {
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
+  try {
+    const response = await fetch(`https://api.github.com/repos/${repository}`, {
+      headers: { 'accept': 'application/vnd.github+json', 'user-agent': 'stacks-release', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) return undefined
+    const body = await response.json() as { full_name?: unknown }
+    return typeof body.full_name === 'string' ? body.full_name : undefined
+  }
+  catch {
+    return undefined
+  }
+}
 
 export interface BootstrapOptions {
   packages: RegistryPackage[]
@@ -100,8 +159,12 @@ export interface BootstrapOptions {
   workflow: string
   dryRun?: boolean
   run?: CommandRunner
-  /** Whether npm already has a session; asked with `npm whoami` by default. */
-  signedIn?: () => boolean
+  /** Whether the isolated session is signed in; `npm whoami` against it by default, which a fresh session never is. */
+  signedIn?: (session: NpmSession) => boolean
+  /** The isolated npm configuration account changes run with; a fresh one by default. */
+  session?: NpmSession
+  /** Where GitHub says a repository lives now; asked of the GitHub API by default. */
+  repositoryLocation?: (repository: string) => Promise<string | undefined>
   /** A package's trusted publishers, or `unknown` when npm could not say; `npm trust list --json` by default. */
   trustedPublishers?: (name: string) => TrustedPublisher[] | 'unknown'
 }
@@ -113,8 +176,13 @@ export interface TrustedPublisher { id: string, type: string, file?: string, rep
  * `already-trusted` is a trust step npm already has: the package trusts this
  * repository's workflow, set up on npmjs.com or by an earlier run, so it is
  * not asked again. npm refuses a second matching configuration with a 409.
+ *
+ * `revoke-moved` removes a trust that names the repository under its old
+ * owner or name. GitHub's OIDC tokens carry the current name, so after a
+ * transfer the old configuration can never match a run again, and npm will
+ * not add the new one beside it.
  */
-export interface BootstrapStep { package: string, action: 'publish-placeholder' | 'trust' | 'already-trusted', command: string[] }
+export interface BootstrapStep { package: string, action: 'publish-placeholder' | 'revoke-moved' | 'trust' | 'already-trusted', command: string[] }
 
 /** Parse `npm trust list --json`: nothing, one object, or an array of them. */
 export function parseTrustedPublishers(stdout: string): TrustedPublisher[] {
@@ -173,6 +241,7 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
   // one, which npm will not let a second GitHub configuration sit beside.
   // Both are settled before anything is published or anyone is asked to sign in.
   const listTrusted = options.trustedPublishers ?? npmTrustedPublishers
+  const locate = options.repositoryLocation ?? githubRepositoryLocation
   for (const pkg of options.packages.filter(pkg => pkg.exists)) {
     const trusted = listTrusted(pkg.name)
     if (trusted === 'unknown') continue
@@ -182,26 +251,38 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
       continue
     }
     const other = trusted.find(publisher => publisher.type === 'github')
+    // The same workflow in a repository that has since moved to this one.
+    if (other?.repository && other.file === options.workflow && !other.environment
+      && (await locate(other.repository))?.toLowerCase() === options.repository.toLowerCase()) {
+      steps.splice(steps.indexOf(step), 0, { package: pkg.name, action: 'revoke-moved', command: ['npm', 'trust', 'revoke', pkg.name, `--id=${other.id}`, '--yes'] })
+      continue
+    }
     if (other)
       throw new Error(`${pkg.name} already trusts ${other.repository ?? 'another repository'}/${other.file ?? 'a workflow'}${other.environment ? ` (environment ${other.environment})` : ''}, not ${options.repository}/${options.workflow}. Remove it with \`npm trust revoke ${pkg.name} --id=${other.id}\` if the release workflow should publish it instead, then run this again.`)
   }
   const run = options.run ?? interactive
-  const signedIn = options.signedIn ?? (() => spawnSync('npm', ['whoami'], { stdio: 'ignore' }).status === 0)
-  if (!signedIn() && run('npm', ['login', '--auth-type=web'], { cwd: process.cwd() }) !== 0)
-    throw new Error('npm sign-in did not complete')
-  for (const pkg of options.packages) {
-    const dir = mkdtempSync(join(tmpdir(), 'stacks-npm-bootstrap-'))
-    try {
-      writeFileSync(join(dir, 'package.json'), `${JSON.stringify(placeholderManifest(pkg, options.repository), null, 2)}\n`)
-      writeFileSync(join(dir, 'README.md'), `Reserved for ${options.repository}. Real releases are published by its release workflow.\n`)
-      for (const step of steps.filter(step => step.package === pkg.name && step.action !== 'already-trusted')) {
-        if (run(step.command[0]!, step.command.slice(1), { cwd: dir }) !== 0)
-          throw new Error(`${step.command.join(' ')} failed for ${pkg.name}`)
+  const session = options.session ?? isolatedNpmSession()
+  try {
+    const signedIn = options.signedIn ?? (s => spawnSync('npm', ['whoami'], { cwd: s.dir, env: s.env, stdio: 'ignore' }).status === 0)
+    if (!signedIn(session) && run('npm', ['login', '--auth-type=web'], { cwd: session.dir, env: session.env }) !== 0)
+      throw new Error('npm sign-in did not complete')
+    for (const pkg of options.packages) {
+      const dir = mkdtempSync(join(tmpdir(), 'stacks-npm-bootstrap-'))
+      try {
+        writeFileSync(join(dir, 'package.json'), `${JSON.stringify(placeholderManifest(pkg, options.repository), null, 2)}\n`)
+        writeFileSync(join(dir, 'README.md'), `Reserved for ${options.repository}. Real releases are published by its release workflow.\n`)
+        for (const step of steps.filter(step => step.package === pkg.name && step.action !== 'already-trusted')) {
+          if (run(step.command[0]!, step.command.slice(1), { cwd: dir, env: session.env }) !== 0)
+            throw new Error(`${step.command.join(' ')} failed for ${pkg.name}`)
+        }
+      }
+      finally {
+        rmSync(dir, { recursive: true, force: true })
       }
     }
-    finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+  }
+  finally {
+    if (!options.session) session.dispose()
   }
   return steps
 }

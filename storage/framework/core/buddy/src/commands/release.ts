@@ -775,7 +775,7 @@ export function release(buddy: CLI): void {
 
   buddy
     .command('release:bootstrap-npm', 'Create framework packages npm has never seen and trust the release workflow to publish them')
-    .option('--package <names>', 'Comma-separated package names to bootstrap; existing ones are only trusted (default: every public framework package missing from npm)')
+    .option('--package <names>', 'Comma-separated package names to bootstrap; existing ones, framework or not, are only trusted (default: every public framework package missing from npm)')
     .option('--repository <owner/name>', 'GitHub repository whose workflow publishes (default: the origin remote)')
     .option('--workflow <file>', 'Publishing workflow file under .github/workflows', { default: 'release.yml' })
     .option('--dry-run', 'List what would be created without signing in or publishing', { default: false })
@@ -785,14 +785,21 @@ export function release(buddy: CLI): void {
         const { bootstrapNpmPackages, checkRegistryPresence, frameworkPackages, githubRepositoryFromRemote } = await import('@stacksjs/actions/release-registry-presence')
         const all = frameworkPackages(process.cwd())
         const requested = options.package?.split(',').map(name => name.trim()).filter(Boolean)
-        const unknownNames = requested?.filter(name => !all.some(pkg => pkg.name === name)) ?? []
-        if (unknownNames.length) throw new Error(`Not a public framework package: ${unknownNames.join(', ')}`)
+        // A name outside the framework, such as an app's own library
+        // (@stacksjs/support-elements, published by hq.support), can be
+        // re-trusted once it is on npm. Creating one needs its directory,
+        // which only framework packages have here.
+        const outside = requested?.filter(name => !all.some(pkg => pkg.name === name)) ?? []
         // Named packages that already exist only get the trust step; with no
         // names, every package npm has never seen is created and trusted.
-        const candidates = requested ? all.filter(pkg => requested.includes(pkg.name)) : all
+        const candidates = requested
+          ? [...all.filter(pkg => requested.includes(pkg.name)), ...outside.map(name => ({ name, dir: '' }))]
+          : all
         const presence = await checkRegistryPresence(candidates)
         if (presence.unknown.length) throw new Error(`Could not reach npm for: ${presence.unknown.map(pkg => pkg.name).join(', ')}`)
         const missing = new Set(presence.missing.map(pkg => pkg.name))
+        const missingOutside = outside.filter(name => missing.has(name))
+        if (missingOutside.length) throw new Error(`Not a framework package and not on npm yet: ${missingOutside.join(', ')}. Publish it once from its own repository, then run this again to trust its workflow.`)
         const packages = requested
           ? candidates.map(pkg => ({ ...pkg, exists: !missing.has(pkg.name) }))
           : presence.missing
@@ -805,6 +812,7 @@ export function release(buddy: CLI): void {
         const steps = await bootstrapNpmPackages({ packages, repository, workflow: options.workflow, dryRun: options.dryRun })
         for (const step of steps) {
           if (step.action === 'already-trusted') log.info(`Already trusted: ${step.package} trusts ${repository}/${options.workflow}`)
+          else if (step.action === 'revoke-moved') log.info(`${options.dryRun ? 'Would revoke' : 'Revoked'} ${step.package}'s trust in its repository's old name, which now redirects to ${repository}`)
           else log.info(`${options.dryRun ? 'Would run' : 'Ran'}: ${step.command.join(' ')}${step.action === 'publish-placeholder' ? ` (${step.package})` : ''}`)
         }
         await outro(options.dryRun

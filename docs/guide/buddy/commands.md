@@ -6267,7 +6267,7 @@ Create framework packages npm has never seen and trust the release workflow to p
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--package` | Comma-separated package names to bootstrap; existing ones are only trusted (default: every public framework package missing from npm) | value, required | - |
+| `--package` | Comma-separated package names to bootstrap; existing ones, framework or not, are only trusted (default: every public framework package missing from npm) | value, required | - |
 | `--repository` | GitHub repository whose workflow publishes (default: the origin remote) | value, required | - |
 | `--workflow` | Publishing workflow file under .github/workflows | value, required | `"release.yml"` |
 | `--dry-run` | List what would be created without signing in or publishing | boolean, optional | `false` |

@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { bootstrapNpmPackages, checkRegistryPresence, formatMissingPackages, frameworkPackages, githubRepositoryFromRemote, npmRegistryLookup, parseTrustedPublishers } from '../src/release-registry-presence'
+import { bootstrapNpmPackages, checkRegistryPresence, formatMissingPackages, frameworkPackages, githubRepositoryFromRemote, isolatedNpmSession, npmRegistryLookup, parseTrustedPublishers } from '../src/release-registry-presence'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
@@ -130,6 +130,87 @@ test('when npm cannot list a package\'s publishers the trust step still runs', a
   const commands: string[] = []
   await bootstrapNpmPackages({ packages: [{ ...maps, exists: true }], repository: 'stacksjs/stacks', workflow: 'release.yml', signedIn: () => true, trustedPublishers: () => 'unknown', run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 } })
   expect(commands).toHaveLength(1)
+})
+
+// A token that bypasses 2FA (kept in ~/.npmrc for scripted publishing)
+// answered `npm whoami`, so the browser sign-in was skipped and npm refused
+// the trust step: "You must be logged in to publish packages" (401).
+test('account changes run in an isolated npm config with no token, after a browser sign-in into it', async () => {
+  const session = isolatedNpmSession({ PATH: '/usr/bin', HOME: '/home/owner', NPM_TOKEN: 'npm_x', NODE_AUTH_TOKEN: 'npm_y', 'npm_config_//registry.npmjs.org/:_authToken': 'npm_z', npm_config_registry: 'https://registry.npmjs.org/' })
+  try {
+    expect(session.env).toMatchObject({ PATH: '/usr/bin', HOME: '/home/owner', npm_config_registry: 'https://registry.npmjs.org/' })
+    expect(Object.keys(session.env).filter(key => /token/i.test(key))).toEqual([])
+    expect(readFileSync(session.env.npm_config_userconfig!, 'utf8')).toBe('')
+    expect(readFileSync(session.env.npm_config_globalconfig!, 'utf8')).toBe('')
+
+    const calls: { line: string, env?: NodeJS.ProcessEnv }[] = []
+    let askedAbout: string | undefined
+    await bootstrapNpmPackages({
+      packages: [{ ...maps, exists: true }],
+      repository: 'stacksjs/stacks',
+      workflow: 'release.yml',
+      session,
+      signedIn: s => { askedAbout = s.env.npm_config_userconfig; return false },
+      trustedPublishers: () => [],
+      run: (command, args, { env }) => { calls.push({ line: [command, ...args].join(' '), env }); return 0 },
+    })
+    expect(askedAbout).toBe(session.env.npm_config_userconfig)
+    expect(calls.map(call => call.line)).toEqual([
+      'npm login --auth-type=web',
+      'npm trust github @stacksjs/maps --file release.yml --repository stacksjs/stacks --allow-publish --yes',
+    ])
+    expect(calls.every(call => call.env === session.env)).toBe(true)
+  }
+  finally {
+    session.dispose()
+  }
+})
+
+test('a session the run made itself is removed afterwards, even when a step fails', async () => {
+  let dir = ''
+  await expect(bootstrapNpmPackages({
+    packages: [{ ...maps, exists: true }],
+    repository: 'stacksjs/stacks',
+    workflow: 'release.yml',
+    signedIn: s => { dir = s.dir; return true },
+    trustedPublishers: () => [],
+    run: () => 1,
+  })).rejects.toThrow('failed for @stacksjs/maps')
+  expect(dir).not.toBe('')
+  expect(existsSync(dir)).toBe(false)
+})
+
+// hq.support moved from stacksjs to hqorgs. Its package still trusted
+// stacksjs/hq.support, which GitHub's OIDC tokens no longer name, and npm
+// will not add a second GitHub configuration beside it.
+test('a trust in the repository\'s old name is revoked, then the new one added', async () => {
+  const commands: string[] = []
+  const elements = { name: '@stacksjs/support-elements', dir: '', exists: true }
+  const steps = await bootstrapNpmPackages({
+    packages: [elements],
+    repository: 'hqorgs/hq.support',
+    workflow: 'publish-elements.yml',
+    signedIn: () => true,
+    trustedPublishers: () => [{ id: 'old1', type: 'github', file: 'publish-elements.yml', repository: 'stacksjs/hq.support' }],
+    repositoryLocation: async repository => repository === 'stacksjs/hq.support' ? 'hqorgs/hq.support' : repository,
+    run: (command, args) => { commands.push([command, ...args].join(' ')); return 0 },
+  })
+  expect(steps.map(step => step.action)).toEqual(['revoke-moved', 'trust'])
+  expect(commands).toEqual([
+    'npm trust revoke @stacksjs/support-elements --id=old1 --yes',
+    'npm trust github @stacksjs/support-elements --file publish-elements.yml --repository hqorgs/hq.support --allow-publish --yes',
+  ])
+})
+
+test('a trust in another repository, or another workflow of a moved one, is still refused', async () => {
+  const elements = { name: '@stacksjs/support-elements', dir: '', exists: true }
+  const base = { packages: [elements], repository: 'hqorgs/hq.support', workflow: 'publish-elements.yml', signedIn: () => true, run: () => 0 }
+  await expect(bootstrapNpmPackages({ ...base, trustedPublishers: () => [{ id: 'f1', type: 'github', file: 'publish-elements.yml', repository: 'someone/fork' }], repositoryLocation: async repository => repository }))
+    .rejects.toThrow('npm trust revoke @stacksjs/support-elements --id=f1')
+  await expect(bootstrapNpmPackages({ ...base, trustedPublishers: () => [{ id: 'w1', type: 'github', file: 'release.yml', repository: 'stacksjs/hq.support' }], repositoryLocation: async () => 'hqorgs/hq.support' }))
+    .rejects.toThrow('npm trust revoke @stacksjs/support-elements --id=w1')
+  await expect(bootstrapNpmPackages({ ...base, trustedPublishers: () => [{ id: 'u1', type: 'github', file: 'publish-elements.yml', repository: 'stacksjs/hq.support' }], repositoryLocation: async () => undefined }))
+    .rejects.toThrow('npm trust revoke @stacksjs/support-elements --id=u1')
 })
 
 test('npm trust list --json is nothing, one object or several', () => {
