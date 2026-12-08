@@ -60,11 +60,31 @@ describe('feedback intake contract', () => {
     // Filing the card and then refusing the file would show the reviewer an
     // error for a report that was in fact saved, and the obvious response to
     // an error is to send it again.
+    //
+    // The card has no user, a column the model guards, so it is created with
+    // `forceCreate`, inside the transaction that also stamps the token.
     const verdict = action.indexOf('acceptAttachment({')
-    const create = action.indexOf('Card.create(')
+    const refusal = action.indexOf('return response.json({ message: fileVerdict.message }, 400)')
+    const write = action.indexOf('db.transaction(')
+    const create = action.indexOf('Card.forceCreate(')
     expect(verdict).toBeGreaterThan(-1)
-    expect(create).toBeGreaterThan(-1)
-    expect(verdict).toBeLessThan(create)
+    expect(refusal).toBeGreaterThan(verdict)
+    expect(write).toBeGreaterThan(refusal)
+    expect(create).toBeGreaterThan(write)
+    // Nothing in the handler writes above the verdict either.
+    const handler = action.indexOf('async handle(')
+    expect(handler).toBeGreaterThan(-1)
+    expect(handler).toBeLessThan(verdict)
+    expect(action.slice(handler, verdict)).not.toMatch(/\.(?:create|forceCreate|insertInto|updateTable|deleteFrom)\(|\b(?:INSERT|UPDATE|DELETE)\b/)
+  })
+
+  test('authorizes the link before it reads the upload into memory', () => {
+    // A guessed or revoked token would otherwise have every submit buffer a
+    // screenshot before being told no.
+    const authorized = action.indexOf('authorizeFeedbackToken(token)')
+    const read = action.indexOf('await screenshot.bytes()')
+    expect(authorized).toBeGreaterThan(-1)
+    expect(read).toBeGreaterThan(authorized)
   })
 
   test('refuses an oversized upload before it reads it', () => {
@@ -85,7 +105,10 @@ describe('feedback intake contract', () => {
     // `screenshot.type` and the filename are both written by whoever is
     // uploading. The dashboard serves the file as the recorded type, so a
     // claimed one would be a stored content-type confusion.
-    expect(action).toContain('mimeType: verdict.type')
+    // `verdict` is the link's; the file's own is `fileVerdict`, from `acceptAttachment`.
+    expect(action).toContain('const fileVerdict = acceptAttachment({ size: bytes.byteLength, head: bytes.subarray(0, SNIFF_BYTES) })')
+    expect(action).toContain('mimeType: fileVerdict.type')
+    expect(action).toContain('extension: fileVerdict.extension')
     expect(action).not.toMatch(/mimeType:\s*(String\()?screenshot\.type/)
     expect(action).not.toMatch(/screenshot\.name/)
   })
