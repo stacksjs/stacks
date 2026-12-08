@@ -7110,7 +7110,14 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
       }
     }
     else if (mediaType.includes('application/x-www-form-urlencoded')) {
-      const text = await readBoundedTextBody(req as unknown as Request, maxBytes)
+      // Read a clone, so the request keeps its body. Handlers that own a form
+      // protocol read the wire body again after this: the OAuth token,
+      // introspection and revocation endpoints through `rawBody()`, the
+      // consent endpoint through `readTextBody(request)`, and form-encoded
+      // webhooks whose signature covers the raw body. Reading the request
+      // itself left all of them an empty body. A form is small and capped by
+      // `maxBytes`, so the second copy costs little.
+      const text = await readBoundedTextBody(req.clone(), maxBytes)
       const params = new URLSearchParams(text)
       const formBody = Object.create(null) as NonNullable<EnhancedRequest['formBody']>
       params.forEach((value, key) => {
