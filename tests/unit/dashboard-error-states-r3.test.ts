@@ -74,3 +74,63 @@ describe('Phase 5c-1: false-healthy empty state prevention and ErrorBanner stand
       expect(read(file)).toMatch(/!(?:loadError|error)\(\)/)
   })
 })
+
+describe('Phase 5c-2: Commerce/Delivery ErrorBanner and dialog role="alert" standardization', () => {
+  it('all 20 Commerce and Delivery dashboards render ErrorBanner with Retry', () => {
+    const base = 'storage/framework/defaults/resources/components/Dashboard/Commerce'
+    const dashboards = [
+      'CommerceOverviewDashboard.stx',
+      'CommerceDiscountsDashboard.stx',
+      'CommerceReviewsDashboard.stx',
+      'CommerceUnitsDashboard.stx',
+      'CommerceUpsellsDashboard.stx',
+      'CommerceVariantsDashboard.stx',
+      'ProductWaitlistDashboard.stx',
+      'RestaurantWaitlistDashboard.stx',
+      'CommerceCategoriesDashboard.stx',
+      'CommerceCouponsDashboard.stx',
+      'CommerceCustomersDashboard.stx',
+      'CommerceOrdersDashboard.stx',
+      'CommerceProductsDashboard.stx',
+      'PrintDevicesDashboard.stx',
+      'Delivery/CouriersDashboard.stx',
+      'Delivery/DeliveryRoutesDashboard.stx',
+      'Delivery/DigitalDeliveriesDashboard.stx',
+      'Delivery/LicenseKeysDashboard.stx',
+      'Delivery/ShippingZonesDashboard.stx',
+      'Delivery/DeliveryOverviewDashboard.stx',
+    ]
+    for (const file of dashboards)
+      expect(read(`${base}/${file}`)).toContain('<ErrorBanner :message="loadError()"')
+  })
+
+  it('all 22 Commerce and Delivery dialogs declare role="alert" on error containers', () => {
+    const base = 'storage/framework/defaults/resources/components/Dashboard/Commerce'
+    const dialogs = [
+      'CommerceCategoryDialog.stx',
+      'CommerceCouponDialog.stx',
+      'CommerceCustomerDialog.stx',
+      'CommerceDiscountDialog.stx',
+      'CommerceGiftCardDialog.stx',
+      'CommerceManufacturerDialog.stx',
+      'CommerceOrderDialog.stx',
+      'CommerceProductDialog.stx',
+      'CommerceReviewEditDialog.stx',
+      'CommerceTaxDialog.stx',
+      'CommerceUnitDialog.stx',
+      'CommerceUpsellDialog.stx',
+      'CommerceVariantDialog.stx',
+      'PrintDeviceDialog.stx',
+      'ProductWaitlistEntryDialog.stx',
+      'RestaurantWaitlistEntryDialog.stx',
+      'Delivery/CourierDialog.stx',
+      'Delivery/DigitalDeliveryDialog.stx',
+      'Delivery/LicenseKeyDialog.stx',
+      'Delivery/ShippingMethodDialog.stx',
+      'Delivery/ShippingRateDialog.stx',
+      'Delivery/ShippingZoneDialog.stx',
+    ]
+    for (const file of dialogs)
+      expect(read(`${base}/${file}`)).toContain('role="alert"')
+  })
+})

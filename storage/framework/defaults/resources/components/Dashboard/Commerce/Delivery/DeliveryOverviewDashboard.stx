@@ -1,4 +1,4 @@
-@import('../../UI/Button')
+@import('../../UI/Button', '../../UI/ErrorBanner')
 <script client>
 import { dashboardApi } from '../../../../../functions/dashboard-api'
 import { pushToast } from '../../../../../functions/toasts'
@@ -156,10 +156,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" role="alert" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadOverview()">Retry</Button>
-  </div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadOverview()" />
 
   <div :if="loading()" class="flex flex-col gap-6">
     <SkeletonCards label="Loading delivery overview" :count="4" :columns="4" :stat="true" />

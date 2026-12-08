@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Select')
+@import('../UI/Button', '../UI/Select', '../UI/ErrorBanner')
 <script client>
 import type {
   ProductUnitRecord,
@@ -208,7 +208,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadUnits()" />
   <div :if="summary().defaultConflicts > 0" class="flex gap-3 items-start p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
     <span class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
     <p>{{ summary().defaultConflicts }} unit {{ summary().defaultConflicts === 1 ? 'type has' : 'types have' }} competing defaults. Save the intended default to normalize that type.</p>

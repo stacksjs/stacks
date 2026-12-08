@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Select')
+@import('../UI/Button', '../UI/Select', '../UI/ErrorBanner')
 <script client>
 import type { ProductWaitlistRecord, ProductWaitlistSummary, ProductWaitlistWritePayload } from '../../../../app/Actions/Dashboard/Commerce/product-waitlist-records'
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
@@ -193,7 +193,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadRecords()" />
   <div :if="!isLoading() && !hasProducts()" class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
     Add a product before creating a product waitlist entry.
   </div>

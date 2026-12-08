@@ -1,4 +1,4 @@
-@import('../../UI/Button')
+@import('../../UI/Button', '../../UI/ErrorBanner')
 <script client>
 import { dashboardApi } from '../../../../../functions/dashboard-api'
 import { useRecordsDashboard, useServerList } from '../../../../../functions/dashboard-list'
@@ -221,7 +221,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button variant="secondary" size="sm" @click="loadRoutes()">Retry</Button></div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadRoutes()" />
   <div :if="!loading() && couriers().length === 0" class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">Add a courier before creating a delivery route.</div>
 
   <MetricCards label="Delivery route metrics" columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
