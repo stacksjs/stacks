@@ -234,6 +234,10 @@ describe('the card dialog', () => {
   })
 
   it('shows a placeholder rather than a broken image when there is no URL', () => {
-    expect(dialog).toMatch(/:if="attachment\.url"[\s\S]*?:else/)
+    // The link and the image take the URL only through `safeHttpUrl`, so a
+    // missing URL and one that is not http(s) both land on the placeholder,
+    // which is the very next element.
+    expect(dialog).toMatch(/<a :if="safeHttpUrl\(attachment\.url\)" :href="safeHttpUrl\(attachment\.url\)"[^>]*>\s*<img :src="safeHttpUrl\(attachment\.url\)"[^>]*>\s*<\/a>\s*(?:<!--[^>]*-->\s*)?<div :else\b[^>]*>\s*<span aria-hidden="true" class="[^"]*\bi-hugeicons-image-not-found-01\b/)
+    expect(dialog).not.toMatch(/:(?:href|src)="attachment\.url"/)
   })
 })
