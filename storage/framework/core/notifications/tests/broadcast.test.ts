@@ -34,11 +34,13 @@ describe('BroadcastNotificationDriver', () => {
     expect(result.event).toBe('new-message')
   })
 
-  test('falls back to public "notifications" channel with no userId / channel', async () => {
+  test('fails closed with no userId / channel rather than leaking to a public channel', async () => {
     const result = await BroadcastNotificationDriver.send({
-      data: { body: 'broadcast to all' },
+      data: { body: 'sensitive payload' },
     })
-    expect(result.channel).toBe('notifications')
+    expect(result.delivered).toBe(false)
+    expect(result.channel).toBe('')
+    expect(result.reason).toContain('explicit channel or userId')
     expect(result.event).toBe('notification') // default
   })
 

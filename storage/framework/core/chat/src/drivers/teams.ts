@@ -336,6 +336,47 @@ export async function send(message: ChatMessage, options?: RenderOptions): Promi
   return driver.send(message, options)
 }
 
+async function readBoundedErrorText(response: Response, maxBytes = 2048): Promise<string> {
+  if (!response.body) {
+    try {
+      return (await response.text()).slice(0, maxBytes)
+    }
+    catch {
+      return ''
+    }
+  }
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let kept = 0
+  try {
+    while (kept < maxBytes) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      const remaining = maxBytes - kept
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
+      chunks.push(slice)
+      kept += slice.byteLength
+      if (value.byteLength >= remaining)
+        break
+    }
+  }
+  catch {
+    // ignore stream read error
+  }
+  finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+  const combined = new Uint8Array(kept)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(combined)
+}
+
 /**
  * Send a simple text message to Teams via webhook
  */
@@ -345,8 +386,9 @@ export async function sendWebhook(
 ): Promise<ChatResult> {
   try {
     assertWebhookUrl(webhookUrl)
+    const safeText = escapeTeamsMarkdownLinks(text)
     // A card with the text, for the same reason the driver sends one.
-    const payload = cardMessage(adaptiveCard([{ type: 'TextBlock', text, wrap: true }]), text.substring(0, 50) || 'Notification')
+    const payload = cardMessage(adaptiveCard([{ type: 'TextBlock', text: safeText, wrap: true }]), safeText.substring(0, 50) || 'Notification')
 
     const response = await fetch(webhookUrl, {
       method: 'POST',
@@ -357,13 +399,14 @@ export async function sendWebhook(
     })
 
     if (!response.ok) {
-      const errorText = await response.text()
+      const errorText = await readBoundedErrorText(response)
       return {
         success: false,
         provider: 'teams',
         message: `Webhook failed: ${response.status} - ${errorText}`,
       }
     }
+    await response.body?.cancel().catch(() => {})
 
     return {
       success: true,
@@ -402,13 +445,14 @@ export async function sendCard(
     })
 
     if (!response.ok) {
-      const errorText = await response.text()
+      const errorText = await readBoundedErrorText(response)
       return {
         success: false,
         provider: 'teams',
         message: `Webhook failed: ${response.status} - ${errorText}`,
       }
     }
+    await response.body?.cancel().catch(() => {})
 
     return {
       success: true,

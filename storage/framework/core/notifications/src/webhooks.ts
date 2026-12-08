@@ -106,8 +106,8 @@ export interface WebhookStore {
   claimDelivery: (delivery: WebhookDelivery) => Promise<boolean>
   getDelivery: (id: string) => Promise<WebhookDelivery | null>
   updateDelivery: (id: string, patch: Partial<WebhookDelivery>) => Promise<void>
-  /** Atomically transition a pending attempt to delivering so two workers cannot double-deliver. */
-  claimPendingDelivery?: (id: string) => Promise<boolean>
+  /** Atomically transition a pending (or stale delivering) attempt to delivering so two workers cannot double-deliver. */
+  claimPendingDelivery?: (id: string, options?: { nowMs?: number, staleBeforeMs?: number }) => Promise<boolean>
   /** Remove an unclaimed/un-enqueued attempt so retries are not silently suppressed. */
   deleteDelivery?: (id: string) => Promise<void>
   /** Atomically reset consecutive failure count to 0 after a successful delivery. */
@@ -155,11 +155,21 @@ export function memoryWebhookStore(): WebhookStore {
     },
     async getDelivery(id) { const found = deliveries.get(id); return found ? { ...found } : null },
     async updateDelivery(id, patch) { const found = deliveries.get(id); if (found) deliveries.set(id, { ...found, ...patch }) },
-    async claimPendingDelivery(id) {
+    async claimPendingDelivery(id, options) {
       const found = deliveries.get(id)
-      if (!found || found.status !== 'pending')
+      if (!found)
         return false
-      deliveries.set(id, { ...found, status: 'delivering' })
+      const isPending = found.status === 'pending'
+      const isStaleDelivering = found.status === 'delivering'
+        && options?.staleBeforeMs !== undefined
+        && found.scheduledAt < options.staleBeforeMs
+      if (!isPending && !isStaleDelivering)
+        return false
+      deliveries.set(id, {
+        ...found,
+        status: 'delivering',
+        ...(options?.nowMs !== undefined ? { scheduledAt: options.nowMs } : {}),
+      })
       return true
     },
     async deleteDelivery(id) { deliveries.delete(id) },
@@ -187,7 +197,9 @@ export function memoryWebhookStore(): WebhookStore {
     async pruneDeliveries(before) {
       let removed = 0
       for (const [id, delivery] of deliveries) {
-        if (delivery.completedAt !== null && delivery.completedAt < before) {
+        const isCompletedExpired = delivery.completedAt !== null && delivery.completedAt < before
+        const isAbandonedDelivering = delivery.completedAt === null && delivery.status === 'delivering' && delivery.scheduledAt < before
+        if (isCompletedExpired || isAbandonedDelivering) {
           deliveries.delete(id)
           removed++
         }
@@ -359,15 +371,28 @@ export function databaseWebhookStore(): WebhookStore {
     async updateDelivery(id, patch) {
       await (await database()).updateTable(DELIVERIES).set(toDeliveryRow(patch)).where('id', '=', id).execute()
     },
-    async claimPendingDelivery(id) {
+    async claimPendingDelivery(id, options) {
       const { db, mutationCount } = await databaseCtx()
-      const result = await db
+      const nextScheduled = options?.nowMs !== undefined ? { scheduled_at: options.nowMs } : {}
+      const pendingResult = await db
         .updateTable(DELIVERIES)
-        .set({ status: 'delivering' })
+        .set({ status: 'delivering', ...nextScheduled })
         .where('id', '=', id)
         .where('status', '=', 'pending')
         .executeTakeFirst()
-      return mutationCount(result) > 0
+      if (mutationCount(pendingResult) > 0)
+        return true
+      if (options?.staleBeforeMs !== undefined) {
+        const staleResult = await db
+          .updateTable(DELIVERIES)
+          .set({ status: 'delivering', ...nextScheduled })
+          .where('id', '=', id)
+          .where('status', '=', 'delivering')
+          .where('scheduled_at', '<', options.staleBeforeMs)
+          .executeTakeFirst()
+        return mutationCount(staleResult) > 0
+      }
+      return false
     },
     async deleteDelivery(id) {
       await (await database()).deleteFrom(DELIVERIES).where('id', '=', id).execute()
@@ -417,8 +442,14 @@ export function databaseWebhookStore(): WebhookStore {
     },
     async pruneDeliveries(before) {
       const { db, mutationCount } = await databaseCtx()
-      const result = await db.deleteFrom(DELIVERIES).where('completed_at', '<', before).executeTakeFirst()
-      return mutationCount(result)
+      const completedRes = await db.deleteFrom(DELIVERIES).where('completed_at', '<', before).executeTakeFirst()
+      const abandonedRes = await db
+        .deleteFrom(DELIVERIES)
+        .whereNull('completed_at')
+        .where('status', '=', 'delivering')
+        .where('scheduled_at', '<', before)
+        .executeTakeFirst()
+      return mutationCount(completedRes) + mutationCount(abandonedRes)
     },
   }
 }
@@ -944,9 +975,13 @@ export async function deliverWebhook(deliveryId: string): Promise<WebhookAttempt
   const delivery = await store.getDelivery(deliveryId)
   if (!delivery)
     return { outcome: 'skipped', reason: 'The delivery no longer exists.' }
-  if (delivery.status !== 'pending')
+  const claimNow = now()
+  const staleLeaseMs = Math.max(timeoutMs * 3, 60_000)
+  const staleBeforeMs = claimNow - staleLeaseMs
+  const isStaleDelivering = delivery.status === 'delivering' && delivery.scheduledAt < staleBeforeMs
+  if (delivery.status !== 'pending' && !isStaleDelivering)
     return { outcome: 'skipped', reason: `The attempt already ${delivery.status}.` }
-  if (store.claimPendingDelivery && !await store.claimPendingDelivery(delivery.id))
+  if (store.claimPendingDelivery && !await store.claimPendingDelivery(delivery.id, { nowMs: claimNow, staleBeforeMs }))
     return { outcome: 'skipped', reason: 'The attempt is already being delivered.' }
   const endpoint = await store.getEndpoint(delivery.endpointId)
   if (!endpoint || endpoint.status !== 'active') {

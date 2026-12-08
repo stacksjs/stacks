@@ -401,11 +401,62 @@ export class SlackInboxDriver implements InboxDriver {
     return { id, name, avatar: this.avatars.get(id) ?? null }
   }
 
-  /** A profile picture: the reference is Slack's own image URL, fetched only from Slack's hosts. */
+  /** A profile picture: the reference is Slack's own image URL, fetched only from Slack's image hosts. */
   async avatar(ref: string): Promise<Response> {
-    if (!onHost(ref, ['slack-edge.com', 'slack.com', 'gravatar.com']))
+    if (!onHost(ref, ['slack-edge.com', 'gravatar.com']))
       return new Response('Not found', { status: 404 })
-    return this.fetch(ref, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
+    const upstream = await this.fetch(ref, { redirect: 'error', signal: AbortSignal.timeout(15_000) })
+    if (!upstream.ok) {
+      await upstream.body?.cancel().catch(() => {})
+      return new Response('Not found', { status: upstream.status })
+    }
+    const rawType = (upstream.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(rawType)) {
+      await upstream.body?.cancel().catch(() => {})
+      return new Response('Unsupported media type', { status: 415 })
+    }
+    const maxAvatarBytes = 5 * 1024 * 1024
+    const contentLength = Number(upstream.headers.get('content-length') ?? 0)
+    if (Number.isFinite(contentLength) && contentLength > maxAvatarBytes) {
+      await upstream.body?.cancel().catch(() => {})
+      return new Response('Avatar too large', { status: 413 })
+    }
+    const chunks: Uint8Array[] = []
+    let total = 0
+    if (upstream.body) {
+      const reader = upstream.body.getReader()
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (!value) continue
+          total += value.byteLength
+          if (total > maxAvatarBytes) {
+            await reader.cancel().catch(() => {})
+            return new Response('Avatar too large', { status: 413 })
+          }
+          chunks.push(value)
+        }
+      }
+      finally {
+        reader.releaseLock()
+      }
+    }
+    const body = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      body.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'content-type': rawType,
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': 'default-src \'none\'',
+        'cache-control': 'private, max-age=3600',
+      },
+    })
   }
 
   async status(): Promise<InboxStatus> {

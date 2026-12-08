@@ -46,7 +46,13 @@ function isTrustedDiscordGatewayUrl(raw: unknown): raw is string {
     return false
   try {
     const parsed = new URL(raw)
-    return parsed.protocol === 'wss:' && /(?:^|\.)discord(?:\.gg|\.com)$/i.test(parsed.hostname)
+    if (parsed.protocol !== 'wss:')
+      return false
+    if (parsed.username !== '' || parsed.password !== '')
+      return false
+    if (parsed.port !== '' && parsed.port !== '443')
+      return false
+    return /(?:^|\.)discord(?:\.gg|\.com)$/i.test(parsed.hostname)
   }
   catch {
     return false
@@ -129,7 +135,23 @@ export class DiscordGateway {
   }
 
   private send(payload: unknown): void {
-    this.socket?.send(JSON.stringify(payload))
+    const socket = this.socket
+    if (!socket)
+      return
+    // Guard against readyState !== OPEN (1) when a socket exposes readyState.
+    if (typeof socket.readyState === 'number' && socket.readyState !== 1)
+      return
+    try {
+      socket.send(JSON.stringify(payload))
+    }
+    catch {
+      try {
+        socket.close()
+      }
+      catch {
+        // Ignore close errors on already-failed sockets.
+      }
+    }
   }
 
   private onMessage(socket: WebSocket, raw: string): void {
@@ -171,9 +193,10 @@ export class DiscordGateway {
           clearTimeout(this.reconnectTimer)
         this.reconnectTimer = setTimeout(() => {
           this.reconnectTimer = null
-          if (!this.stopped)
+          if (!this.stopped && socket === this.socket)
             this.sessionId ? socket.close() : this.identify()
         }, 1000 + Math.random() * 4000)
+        this.reconnectTimer.unref?.()
         break
       case OP.DISPATCH:
         this.failures = 0
@@ -266,5 +289,6 @@ export class DiscordGateway {
       this.reconnectTimer = null
       this.connect()
     }, delay)
+    this.reconnectTimer.unref?.()
   }
 }

@@ -505,12 +505,21 @@ export async function notifyQueue(
     }
     catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      log.warn(`[notify] Queue dispatch failed on queue '${queueName}'; falling back to synchronous delivery: ${reason}`)
-      const fallbackResults = await notifyImpl(recipient, localizedPayload, queueChannels, {
-        ...options,
-        immediate: true,
-      })
-      results.push(...fallbackResults)
+      if (typeof delay === 'number' && delay > 0) {
+        log.error(`[notify] Delayed queue dispatch failed on queue '${queueName}'; refusing to send immediately to preserve ${delay}s delay: ${reason}`)
+        const err = error instanceof Error ? error : new Error(reason)
+        for (const channel of queueChannels) {
+          results.push({ channel, success: false, error: err })
+        }
+      }
+      else {
+        log.warn(`[notify] Queue dispatch failed on queue '${queueName}'; falling back to synchronous delivery: ${reason}`)
+        const fallbackResults = await notifyImpl(recipient, localizedPayload, queueChannels, {
+          ...options,
+          immediate: true,
+        })
+        results.push(...fallbackResults)
+      }
     }
   }
 
@@ -674,6 +683,9 @@ async function notifyImpl(
           break
         }
         case 'broadcast': {
+          if (!recipient.broadcastChannel && recipient.userId === undefined) {
+            throw new Error('[notify] broadcast channel requires recipient.broadcastChannel or recipient.userId')
+          }
           const result = await BroadcastNotificationDriver.send({
             channel: recipient.broadcastChannel,
             userId: recipient.userId,

@@ -23,7 +23,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   throw new Error(`Unexpected provider URL: ${url}`)
 }) as typeof fetch
 
-const recipient = { phone: '+15555550100', chatRecipient: 'Cfixture', pushTokens: 'ExponentPushToken[fixture]' }
+const recipient = { userId: 1, phone: '+15555550100', chatRecipient: 'Cfixture', pushTokens: 'ExponentPushToken[fixture]' }
 const payload = { subject: 'Update', body: 'Training starts soon' }
 const sent = await notify(recipient, payload, ['sms', 'chat', 'push', 'sms'], { ignorePreferences: true })
 assert(sent.every(result => result.success), JSON.stringify(sent))

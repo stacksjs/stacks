@@ -57,12 +57,18 @@ export const BroadcastNotificationDriver = {
     const event = options.event ?? 'notification'
     let channel = options.channel
     if (!channel) {
+      if (options.userId === undefined) {
+        return {
+          delivered: false,
+          channel: '',
+          event,
+          reason: 'Broadcast notification requires an explicit channel or userId (refusing to broadcast to a public default channel)',
+        }
+      }
       // The user channel ts-broadcasting and `emitToUser()` use. This was
       // `private-user-{id}`, a channel no client subscribes to, so a user
       // listening on their own channel never received a notification.
-      channel = options.userId !== undefined
-        ? `private-user.${options.userId}`
-        : 'notifications'
+      channel = `private-user.${options.userId}`
     }
 
     try {

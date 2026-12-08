@@ -132,13 +132,62 @@ export function resolveNotificationLocale(available: readonly string[], locale?:
   return first
 }
 
+const SINGLE_PLACEHOLDER_PATH = /^\{\{\s*([a-z0-9_]+)\s*\}\}$/i
+
+function interpolateNotificationPath(template: string, variables: NotificationTemplateVariables): string {
+  const trimmed = template.trim()
+  const single = SINGLE_PLACEHOLDER_PATH.exec(trimmed)
+  if (single) {
+    const key = single[1]!
+    const raw = Object.hasOwn(variables, key) && variables[key] != null ? String(variables[key]).trim() : ''
+    if (/^https?:\/\//i.test(raw)) {
+      // Explicit full-URL placeholder (e.g. `{{set_password_url}}`): validate as a clean http(s) URL.
+      const parsed = new URL(raw)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        throw new Error('[notifications] Notification action URL must use http:// or https://')
+      return parsed.toString()
+    }
+    if (raw.startsWith('//') || raw.startsWith('\\') || /^[a-z][a-z0-9+.-]*:/i.test(raw))
+      throw new Error('[notifications] Notification action URL must use http:// or https://')
+    return raw
+  }
+  return template.replace(PLACEHOLDER, (_match, key: string) => {
+    if (!Object.hasOwn(variables, key)) return ''
+    const value = variables[key]
+    if (value === undefined || value === null)
+      return ''
+    return encodeURIComponent(String(value))
+  })
+}
+
 function joinUrl(baseUrl: string | undefined, path: string): string {
-  if (/^https?:\/\//i.test(path))
-    return path
-  const base = String(baseUrl || '').replace(/\/+$/, '')
-  if (!path)
+  const trimmed = path.trim()
+  // Reject protocol-relative (`//evil.com`), backslash (`\\evil.com`), and non-http(s) schemes (`javascript:`, `data:`)
+  if (trimmed.startsWith('//') || trimmed.startsWith('\\'))
+    throw new Error('[notifications] Notification action path must not be protocol-relative')
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    if (!/^https?:\/\//i.test(trimmed))
+      throw new Error('[notifications] Notification action URL must use http:// or https://')
+    return trimmed
+  }
+  const base = String(baseUrl || '').trim().replace(/\/+$/, '')
+  if (!trimmed)
     return base
-  return `${base}${path.startsWith('/') ? '' : '/'}${path}`
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+  if (base) {
+    try {
+      const baseParsed = new URL(base)
+      const resolved = new URL(normalized, `${baseParsed.origin}/`)
+      if (resolved.origin !== baseParsed.origin)
+        throw new Error('[notifications] Notification action path escaped baseUrl origin')
+      return `${base}${normalized}`
+    }
+    catch (err) {
+      if (err instanceof Error && err.message.startsWith('[notifications]'))
+        throw err
+    }
+  }
+  return `${base}${normalized}`
 }
 
 /** Render one template definition for one recipient. */
@@ -158,8 +207,12 @@ export function renderNotificationTemplate(
   if (action) {
     const missing = notificationTemplateVariables(action.path).some(key => variables[key] == null || variables[key] === '')
     const label = action.label[language] ?? action.label[fallbackLocale] ?? Object.values(action.label)[0]
-    if (!missing && label)
-      rendered.action = { label, url: joinUrl(options.baseUrl, interpolateNotificationText(action.path, variables)) }
+    if (!missing && label) {
+      // Encode interpolated variables inside action.path so user-supplied values
+      // cannot inject `..`, `//evil.com`, or arbitrary URL schemes.
+      const encodedPath = interpolateNotificationPath(action.path, variables)
+      rendered.action = { label, url: joinUrl(options.baseUrl, encodedPath) }
+    }
   }
   return rendered
 }

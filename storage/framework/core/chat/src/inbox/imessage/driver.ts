@@ -75,10 +75,30 @@ const SEND_SCRIPT = `on run argv
   end tell
 end run`
 
-async function osascript(script: string, args: string[]): Promise<{ ok: boolean, output: string }> {
-  const child = Bun.spawn(['/usr/bin/osascript', '-e', script, ...args], { stdout: 'pipe', stderr: 'pipe' })
-  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
-  return { ok: code === 0, output: (code === 0 ? stdout : stderr).trim() }
+const OSASCRIPT_TIMEOUT_MS = 15_000
+
+async function osascript(script: string, args: string[], timeoutMs = OSASCRIPT_TIMEOUT_MS): Promise<{ ok: boolean, output: string }> {
+  const child = Bun.spawn(['/usr/bin/osascript', '-e', script, '--', ...args], { stdout: 'pipe', stderr: 'pipe' })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    try {
+      child.kill()
+    }
+    catch {
+      // already exited
+    }
+  }, timeoutMs)
+  timer.unref?.()
+  try {
+    const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    if (timedOut)
+      return { ok: false, output: `osascript timed out after ${timeoutMs}ms` }
+    return { ok: code === 0, output: (code === 0 ? stdout : stderr).trim() }
+  }
+  finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Messages' reaction types and the emoji they stand for. 3000+ removes. */
