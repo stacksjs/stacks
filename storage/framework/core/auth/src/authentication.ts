@@ -630,8 +630,12 @@ export class Auth {
    * access token after the user has signed out. The cascade now lives in
    * `revokeToken`, so every revoke path gets it rather than only this one.
    *
-   * Matches the auth middleware's credential precedence: bearer token, auth
-   * cookie, then database session. Revoke only the credential used to sign in.
+   * The user being signed out is resolved by the auth middleware's credential
+   * precedence: bearer token, auth cookie, then database session. Every
+   * credential the request presented is revoked, not only the one that won:
+   * a database session sent beside a token would otherwise sign the browser
+   * back in on its next request. Sessions the request did not carry are left
+   * alone.
    */
   public static async logout(): Promise<void> {
     if (!this.isDefaultApiGuard())

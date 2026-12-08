@@ -352,8 +352,23 @@ try {
         }
       }
 
-      // Token credentials take precedence even when another user's database
-      // session is present. Signing out Bob must not revoke Alice's session.
+      // A token outranks a database session sent beside it, so the request
+      // is Bob's even though the session is Alice's. Signing out ends every
+      // credential the browser presented: the token, and the session too, or
+      // that session would sign the browser straight back in on its next
+      // request. Sessions that were not presented are bystanders and survive.
+      const sessionLogin = async (): Promise<string> => {
+        const response: Response = await fetch(`${base}/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', accept: 'application/json', cookie: csrfCookie, 'x-csrf-token': csrfToken },
+          body: JSON.stringify({ email: emails[0], password }),
+        })
+        assert.equal(response.status, 200)
+        const cookie = response.headers.getSetCookie().find(value => value.startsWith('session_id='))?.split(';')[0]
+        await response.arrayBuffer()
+        assert(cookie, 'session login must return its cookie')
+        return cookie
+      }
       for (const transport of ['bearer', 'cookie']) {
         const login: Response = await fetch(`${base}/token-login`, {
           method: 'POST',
@@ -363,7 +378,10 @@ try {
         assert.equal(login.status, 200)
         const { token } = await login.json() as { token: string }
         assert(token)
-        const headers = new Headers({ cookie: `${cookies[0]}; ${csrfCookie}`, accept: 'application/json', 'x-csrf-token': csrfToken })
+        const presented = await sessionLogin()
+        assert.notEqual(presented, cookies[0])
+        await me(presented, 1)
+        const headers = new Headers({ cookie: `${presented}; ${csrfCookie}`, accept: 'application/json', 'x-csrf-token': csrfToken })
         if (transport === 'bearer')
           headers.set('authorization', `Bearer ${token}`)
         else
@@ -376,12 +394,17 @@ try {
         const logout = await fetch(`${base}/logout`, { method: 'POST', headers })
         await logout.arrayBuffer()
         assert.equal(logout.status, 200)
-        assert(!logout.headers.getSetCookie().some(value => value.startsWith('session_id=')), 'token logout must not clear an unrelated session cookie')
+        const clearedSession = logout.headers.getSetCookie().find(value => value.startsWith('session_id='))
+        assert(clearedSession?.includes('Max-Age=0'), 'token logout must also expire the session cookie sent with it')
         const revoked = await fetch(`${base}/me`, { headers })
         await revoked.arrayBuffer()
         assert.equal(revoked.status, 401, `${transport} token must be revoked`)
         await identity(headers, null)
         await exportedMiddleware(headers, null)
+        const staleSession = await fetch(`${base}/me`, { headers: { cookie: presented, accept: 'application/json' } })
+        await staleSession.arrayBuffer()
+        assert.equal(staleSession.status, 401, 'the session sent with the token must stop authenticating by itself')
+        await identity({ cookie: presented }, null)
         await me(cookies[0]!, 1)
         await me(cookies[1]!, 2)
         const freshLogin: Response = await fetch(`${base}/token-login`, {
@@ -391,11 +414,16 @@ try {
         })
         assert.equal(freshLogin.status, 200)
         const fresh = await freshLogin.json() as { token: string }
-        if (transport === 'bearer')
+        const again = await sessionLogin()
+        if (transport === 'bearer') {
           headers.set('authorization', `Bearer ${fresh.token}`)
-        else
-          headers.set('cookie', `${cookies[0]}; ${csrfCookie}; ${authCookie(fresh.token).split(';')[0]}`)
+          headers.set('cookie', `${again}; ${csrfCookie}`)
+        }
+        else {
+          headers.set('cookie', `${again}; ${csrfCookie}; ${authCookie(fresh.token).split(';')[0]}`)
+        }
         await checkLogoutState(headers)
+        await identity({ cookie: again }, null)
         await me(cookies[0]!, 1)
         await me(cookies[1]!, 2)
       }
