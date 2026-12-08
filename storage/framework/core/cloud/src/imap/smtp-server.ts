@@ -34,6 +34,14 @@ export interface SmtpServerConfig {
   maxRecipients?: number
   /** Explicitly opt in to plaintext AUTH without TLS (unsafe on public networks; default: false). */
   allowInsecureAuth?: boolean
+  /** Maximum concurrent connections allowed (default: 500). */
+  maxConnections?: number
+  /** Maximum failed auth attempts per IP per window before temporary lockout (default: 10). */
+  maxAuthFailures?: number
+  /** Sliding window in ms for failed auth tracking (default: 15 minutes). */
+  authFailureWindowMs?: number
+  /** Temporary lockout duration in ms after exceeding maxAuthFailures (default: 15 minutes). */
+  authBlockMs?: number
 }
 
 interface SmtpSession {
@@ -47,12 +55,18 @@ interface SmtpSession {
   email?: string
   mailFrom?: string
   rcptTo: string[]
-  dataBuffer: string
+  dataChunks: string[]
   dataBytes: number
   dataOverflow?: boolean
   buffer: string
   tlsUpgraded: boolean
   processing?: Promise<void>
+}
+
+interface AuthFailureRecord {
+  count: number
+  windowStart: number
+  blockedUntil: number
 }
 
 /**
@@ -65,6 +79,10 @@ export class SmtpServer {
   private server?: net.Server
   private tlsServer?: tls.Server
   private sessions: Map<string, SmtpSession> = new Map()
+  private authFailures: Map<string, AuthFailureRecord> = new Map()
+  private cachedTlsCredentials?: { key: Buffer; cert: Buffer }
+  private readonly MAX_AUTH_FAILURE_TRACKED_IPS = 4096
+  private readonly DUMMY_PASSWORD = Buffer.from('stacks-smtp-dummy-constant-time-secret-padding', 'utf-8')
 
   constructor(config: SmtpServerConfig) {
     this.config = {
@@ -94,9 +112,10 @@ export class SmtpServer {
 
     // Start implicit TLS SMTP server on port 465 if certificates provided
     if (this.config.tls?.key && this.config.tls?.cert) {
+      const creds = this.getTlsCredentials()
       const tlsOptions: tls.TlsOptions = {
-        key: fs.readFileSync(this.config.tls.key),
-        cert: fs.readFileSync(this.config.tls.cert),
+        key: creds.key,
+        cert: creds.cert,
       }
 
       this.tlsServer = tls.createServer(tlsOptions, (socket) => {
@@ -129,11 +148,94 @@ export class SmtpServer {
   private readonly MAX_DATA_LINE_BYTES = 64 * 1024 // 64 KiB max single DATA line
   private readonly MAX_MESSAGE_BYTES = 26_214_400 // 25 MiB (matches advertised SIZE)
   private readonly DEFAULT_MAX_RECIPIENTS = 100
+  private readonly DEFAULT_MAX_CONNECTIONS = 500
+  private readonly DEFAULT_MAX_AUTH_FAILURES = 10
+  private readonly DEFAULT_AUTH_FAILURE_WINDOW_MS = 15 * 60 * 1000
+  private readonly DEFAULT_AUTH_BLOCK_MS = 15 * 60 * 1000
+
+  private getTlsCredentials(): { key: Buffer; cert: Buffer } {
+    if (!this.cachedTlsCredentials) {
+      if (!this.config.tls?.key || !this.config.tls?.cert)
+        throw new Error('TLS credentials not configured')
+      this.cachedTlsCredentials = {
+        key: fs.readFileSync(this.config.tls.key),
+        cert: fs.readFileSync(this.config.tls.cert),
+      }
+    }
+    return this.cachedTlsCredentials
+  }
+
+  private getClientIp(session: SmtpSession): string {
+    return session.socket?.remoteAddress || 'unknown'
+  }
+
+  private isAuthRateLimited(ip: string): boolean {
+    const rec = this.authFailures.get(ip)
+    if (!rec) return false
+    const now = Date.now()
+    if (rec.blockedUntil > now) return true
+    const windowMs = this.config.authFailureWindowMs ?? this.DEFAULT_AUTH_FAILURE_WINDOW_MS
+    if (now - rec.windowStart > windowMs) {
+      this.authFailures.delete(ip)
+    }
+    return false
+  }
+
+  private recordAuthFailure(ip: string): void {
+    const now = Date.now()
+    const windowMs = this.config.authFailureWindowMs ?? this.DEFAULT_AUTH_FAILURE_WINDOW_MS
+    const maxFailures = this.config.maxAuthFailures ?? this.DEFAULT_MAX_AUTH_FAILURES
+    const blockMs = this.config.authBlockMs ?? this.DEFAULT_AUTH_BLOCK_MS
+
+    let rec = this.authFailures.get(ip)
+    if (!rec || now - rec.windowStart > windowMs) {
+      rec = { count: 1, windowStart: now, blockedUntil: 0 }
+    }
+    else {
+      rec.count += 1
+    }
+    if (rec.count >= maxFailures) {
+      rec.blockedUntil = now + blockMs
+    }
+    this.authFailures.delete(ip)
+    this.authFailures.set(ip, rec)
+    while (this.authFailures.size > this.MAX_AUTH_FAILURE_TRACKED_IPS) {
+      const oldestKey = this.authFailures.keys().next().value
+      if (oldestKey === undefined) break
+      this.authFailures.delete(oldestKey)
+    }
+  }
+
+  private clearAuthFailures(ip: string): void {
+    this.authFailures.delete(ip)
+  }
+
+  private constantTimeEqualUtf8(expected: Buffer, actual: Buffer): boolean {
+    const maxLen = Math.max(expected.length, actual.length, 1)
+    if (expected.length === actual.length && expected.length > 0) {
+      return crypto.timingSafeEqual(expected, actual)
+    }
+    const a = Buffer.alloc(maxLen)
+    const b = Buffer.alloc(maxLen)
+    a.set(expected)
+    b.set(actual)
+    crypto.timingSafeEqual(a, b)
+    return expected.length === 0 && actual.length === 0
+  }
 
   /**
    * Handle a new connection
    */
   private handleConnection(socket: net.Socket, secure: boolean): void {
+    const maxConnections = this.config.maxConnections ?? this.DEFAULT_MAX_CONNECTIONS
+    if (this.sessions.size >= maxConnections) {
+      if (!socket.destroyed) {
+        socket.write('421 Too many connections\r\n')
+        socket.end()
+      }
+      return
+    }
+
     const sessionId = crypto.randomUUID()
     const session: SmtpSession = {
       id: sessionId,
@@ -142,7 +244,7 @@ export class SmtpServer {
       state: 'greeting',
       authenticated: false,
       rcptTo: [],
-      dataBuffer: '',
+      dataChunks: [],
       dataBytes: 0,
       buffer: '',
       tlsUpgraded: secure,
@@ -169,12 +271,18 @@ export class SmtpServer {
 
     socket.on('data', (data) => {
       const text = data.toString()
+      // Apply backpressure while processing incoming chunks asynchronously
+      socket.pause()
       session.processing = (session.processing ?? Promise.resolve())
         .then(() => this.handleSocketData(session, socket, text))
         .catch((err) => {
           console.error(`SMTP session ${session.id.slice(0, 8)} processing error:`, err)
           if (session.socket === socket && !socket.destroyed)
             this.send(session, '451 Internal server error')
+        })
+        .finally(() => {
+          if (session.socket === socket && !socket.destroyed)
+            socket.resume()
         })
     })
 
@@ -201,11 +309,17 @@ export class SmtpServer {
 
     session.buffer += chunk
 
-    // Process complete lines while enforcing per-state line length caps
+    // Process complete lines while enforcing per-state line length caps and RFC 5321 CRLF framing
     while (true) {
       const maxLineBytes = session.state === 'data' ? this.MAX_DATA_LINE_BYTES : this.MAX_COMMAND_LINE_BYTES
       const lineEnd = session.buffer.indexOf('\r\n')
       if (lineEnd === -1) {
+        // Reject bare LF or bare CR (not at the very end of the buffer where '\n' may arrive in the next chunk)
+        if (this.hasBareCrOrLfIncomplete(session.buffer)) {
+          this.send(session, session.state === 'data' ? '554 5.5.0 Bare CR or LF not allowed' : '500 Bare CR or LF not allowed')
+          socket.destroy()
+          return
+        }
         if (Buffer.byteLength(session.buffer, 'utf8') > maxLineBytes) {
           this.send(session, session.state === 'data' ? '500 Line too long' : '500 Command line too long')
           socket.destroy()
@@ -213,13 +327,20 @@ export class SmtpServer {
         return
       }
 
-      if (lineEnd > maxLineBytes) {
+      const line = session.buffer.slice(0, lineEnd)
+      if (Buffer.byteLength(line, 'utf8') > maxLineBytes) {
         this.send(session, session.state === 'data' ? '500 Line too long' : '500 Command line too long')
         socket.destroy()
         return
       }
 
-      const line = session.buffer.slice(0, lineEnd)
+      // Reject bare CR or bare LF inside a line (prevents SMTP smuggling via \n.\n / \r.\r)
+      if (line.includes('\r') || line.includes('\n')) {
+        this.send(session, session.state === 'data' ? '554 5.5.0 Bare CR or LF not allowed' : '500 Bare CR or LF not allowed')
+        socket.destroy()
+        return
+      }
+
       session.buffer = session.buffer.slice(lineEnd + 2)
 
       if (session.state === 'data') {
@@ -249,6 +370,16 @@ export class SmtpServer {
       if (session.socket !== socket || socket.destroyed)
         return
     }
+  }
+
+  /**
+   * Detect bare CR or LF in an incomplete buffer (no '\r\n' present yet).
+   * A single trailing '\r' is allowed because '\n' may arrive in the next TCP chunk.
+   */
+  private hasBareCrOrLfIncomplete(buf: string): boolean {
+    if (buf.includes('\n')) return true
+    const crIdx = buf.indexOf('\r')
+    return crIdx !== -1 && crIdx < buf.length - 1
   }
 
   /**
@@ -322,8 +453,10 @@ export class SmtpServer {
    * Handle EHLO/HELO command
    */
   private async handleEhlo(session: SmtpSession, clientDomain: string): Promise<void> {
+    // Sanitize clientDomain to prevent response/header injection via control chars or CR/LF
+    const safeClientDomain = clientDomain.replace(/[\u0000-\u001F\u007F]+/g, '').trim().slice(0, 255) || 'client'
     const capabilities = [
-      `250-${this.config.domain} Hello ${clientDomain}`,
+      `250-${this.config.domain} Hello ${safeClientDomain}`,
       '250-SIZE 26214400', // 25MB max
       '250-8BITMIME',
       '250-PIPELINING',
@@ -334,8 +467,8 @@ export class SmtpServer {
       capabilities.push('250-STARTTLS')
     }
 
-    // Only advertise AUTH once TLS is active (or when TLS is not configured)
-    if (session.secure || !this.config.tls?.key) {
+    // Only advertise AUTH once TLS is active (or when insecure auth is explicitly enabled)
+    if (session.secure || this.config.allowInsecureAuth) {
       capabilities.push('250-AUTH PLAIN LOGIN')
     }
     capabilities.push('250 OK')
@@ -359,6 +492,15 @@ export class SmtpServer {
       return
     }
 
+    let creds: { key: Buffer; cert: Buffer }
+    try {
+      creds = this.getTlsCredentials()
+    }
+    catch {
+      this.send(session, '454 TLS not available')
+      return
+    }
+
     this.send(session, '220 Ready to start TLS')
 
     // Clear pre-STARTTLS buffer and detach plaintext listeners before upgrading
@@ -370,8 +512,8 @@ export class SmtpServer {
     rawSocket.removeAllListeners('timeout')
 
     const tlsOptions = {
-      key: fs.readFileSync(this.config.tls.key),
-      cert: fs.readFileSync(this.config.tls.cert),
+      key: creds.key,
+      cert: creds.cert,
       isServer: true,
     }
 
@@ -390,7 +532,11 @@ export class SmtpServer {
     })
     this.attachSocketListeners(session, tlsSocket)
 
-    // Reset session state after STARTTLS
+    // Reset full session & auth state after STARTTLS (RFC 3207 §4.2)
+    session.authenticated = false
+    session.authUsername = undefined
+    session.username = undefined
+    session.email = undefined
     this.resetSession(session)
   }
 
@@ -458,51 +604,47 @@ export class SmtpServer {
    * Authenticate a user
    */
   private async authenticateUser(session: SmtpSession, username: string, password: string): Promise<void> {
+    const clientIp = this.getClientIp(session)
+    if (this.isAuthRateLimited(clientIp)) {
+      this.send(session, '454 4.7.0 Too many authentication failures; try again later')
+      return
+    }
+
     // Strip domain from username if present, but validate it matches this.config.domain
     let cleanUsername = username
+    let domainValid = true
     if (username.includes('@')) {
       const atIdx = username.indexOf('@')
       const local = username.slice(0, atIdx)
       const domain = username.slice(atIdx + 1)
       if (!local || domain.toLowerCase() !== this.config.domain.toLowerCase()) {
-        this.send(session, '535 Authentication failed')
-        console.log(`SMTP AUTH failed: ${username}`)
-        return
+        domainValid = false
       }
-      cleanUsername = local
+      else {
+        cleanUsername = local
+      }
     }
 
-    const user = Object.hasOwn(this.config.users, cleanUsername) ? this.config.users[cleanUsername] : undefined
+    const user = domainValid && Object.hasOwn(this.config.users, cleanUsername)
+      ? this.config.users[cleanUsername]
+      : undefined
 
-    const passwordsMatch = user ? (() => {
-      try {
-        const expected = Buffer.from(user.password, 'utf-8')
-        const actual = Buffer.from(password, 'utf-8')
-        if (expected.length !== actual.length) {
-          // Pad to same length to avoid leaking length info, then compare
-          const maxLen = Math.max(expected.length, actual.length)
-          const a = Buffer.alloc(maxLen)
-          const b = Buffer.alloc(maxLen)
-          a.set(expected)
-          b.set(actual)
-          // Always false when lengths differ, but run comparison to avoid timing leak
-          crypto.timingSafeEqual(a, b) // result intentionally discarded — length mismatch means invalid
-          return false
-        }
-        return crypto.timingSafeEqual(expected, actual)
-      }
-      catch {
-        return false
-      }
-    })() : false
+    // Always perform a constant-time comparison even when the user does not exist to prevent timing enumeration
+    const expectedBuf = user ? Buffer.from(user.password, 'utf-8') : this.DUMMY_PASSWORD
+    const actualBuf = Buffer.from(password, 'utf-8')
+    const equal = this.constantTimeEqualUtf8(expectedBuf, actualBuf)
+    const passwordsMatch = Boolean(user && domainValid && equal)
 
     if (user && passwordsMatch) {
+      this.clearAuthFailures(clientIp)
       session.authenticated = true
       session.username = cleanUsername
       session.email = user.email
       this.send(session, '235 Authentication successful')
       console.log(`SMTP AUTH success: ${cleanUsername}`)
-    } else {
+    }
+    else {
+      this.recordAuthFailure(clientIp)
       this.send(session, '535 Authentication failed')
       console.log(`SMTP AUTH failed: ${username}`)
     }
@@ -610,7 +752,7 @@ export class SmtpServer {
     }
 
     session.state = 'data'
-    session.dataBuffer = ''
+    session.dataChunks = []
     session.dataBytes = 0
     session.dataOverflow = false
     this.send(session, '354 Start mail input; end with <CRLF>.<CRLF>')
@@ -639,12 +781,13 @@ export class SmtpServer {
       const lineBytes = Buffer.byteLength(actualLine, 'utf8') + 2
       if (session.dataBytes + lineBytes > this.MAX_MESSAGE_BYTES) {
         session.dataOverflow = true
-        session.dataBuffer = ''
+        session.dataChunks = []
         session.dataBytes = 0
         return
       }
       session.dataBytes += lineBytes
-      session.dataBuffer += `${actualLine}\r\n`
+      session.dataChunks ??= []
+      session.dataChunks.push(`${actualLine}\r\n`)
     }
   }
 
@@ -653,7 +796,7 @@ export class SmtpServer {
    */
   private async sendEmail(session: SmtpSession): Promise<void> {
     try {
-      const rawEmail = session.dataBuffer
+      const rawEmail = (session.dataChunks ?? []).join('')
 
       // Send via SES using SendRawEmail
       const result = await this.ses.sendRawEmail({
@@ -700,7 +843,7 @@ export class SmtpServer {
     session.state = 'ready'
     session.mailFrom = undefined
     session.rcptTo = []
-    session.dataBuffer = ''
+    session.dataChunks = []
     session.dataBytes = 0
     session.dataOverflow = false
   }
