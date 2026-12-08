@@ -2,7 +2,7 @@
  * The `/api/dashboard/*` surface carries the framework's most privileged
  * endpoints: reading and rewriting the project `.env`, writing the deploy
  * script, syncing RBAC roles, and generic model-row CRUD. `guard()` attaches
- * `auth` + `role:admin` to them everywhere except a local deployment.
+ * `auth` and the admin role set to them everywhere except a local deployment.
  *
  * It used to decide that from the environment NAME, treating `development` as
  * local - and `.env.example` ships `APP_ENV=development`, so an app that never
@@ -47,7 +47,9 @@ describe('dashboard API guard', () => {
 
     expect(guards.has(PRIVILEGED), 'the environment endpoint must be registered').toBe(true)
     expect(guards.get(PRIVILEGED)).toContain('auth')
-    expect(guards.get(PRIVILEGED)).toContain('role:admin')
+    // The admin role set (DASHBOARD_ADMIN_ROLE_MIDDLEWARE): `role:admin,superadmin,...`.
+    const role = guards.get(PRIVILEGED)!.find(middleware => middleware.startsWith('role:'))
+    expect(role?.slice('role:'.length).split(',')).toContain('admin')
   }, 30_000)
 
   test('every registered dashboard API route is guarded off localhost', async () => {
