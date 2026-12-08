@@ -106,15 +106,25 @@ function readCookie(header: string | null, name: string): string | undefined {
  * server — this used to be a second copy of the reasoning, which is how the
  * two drift.
  */
-const { isApiBoundRequest, proxyToBackend, resolveApiBase, resolveApiProxyRules, viewClientAddress } = await import('@stacksjs/server')
+const { applyViewSecurityHeaders, installProcessLifecycle, isApiBoundRequest, proxyToBackend, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, viewClientAddress } = await import('@stacksjs/server')
+const { serverRequestBodyOptions } = await import('@stacksjs/server/request-body')
 const apiBase = resolveApiBase(config.ports?.api)
 
 // The app's own `proxy` config, so a plain `GET /health` on the API process
 // stays reachable from here exactly as it is from the public site.
 const apiProxyRules = resolveApiProxyRules(config.server?.proxy)
-const { Auth } = await import('@stacksjs/auth')
-const { registerPeerSource } = await import('@stacksjs/router')
+const { Auth, hasAnyRole } = await import('@stacksjs/auth')
+const { registerPeerSource, resolveDashboardAccess } = await import('@stacksjs/router')
 const { serve } = await import('bun-plugin-stx/serve')
+
+const DEFAULT_DASHBOARD_STAFF_ROLES = ['admin', 'superadmin', 'super-admin', 'owner']
+const dashboardAccess = resolveDashboardAccess((config.dashboard as { access?: Record<string, string | string[]> } | undefined)?.access)
+const configuredRoles = [...new Set([...dashboardAccess.roles.values()].flat())]
+const allowAnyAuthenticated = configuredRoles.includes('*')
+const requiredDashboardRoles = configuredRoles.length > 0
+  ? configuredRoles.filter(r => r !== '*')
+  : DEFAULT_DASHBOARD_STAFF_ROLES
+const timeouts = resolveServerTimeouts(config.server)
 
 const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
@@ -130,8 +140,10 @@ const autoIncrementPort = process.env.DASHBOARD_AUTO_INCREMENT_PORT === 'true'
   ? true
   : (isProduction ? false : undefined)
 
-await serve({
+const server = await serve({
   ...dashboardRenderOptions,
+  ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
+  idleTimeout: timeouts.idleTimeout,
   ...(dashboardLocale && { renderCacheVary: 'request', renderCachePersist: false }),
   // Both trees, exactly as the dev server discovers them: an app's own page
   // wins, and everything it does not define still comes from the framework.
@@ -190,6 +202,11 @@ await serve({
         token: readCookie(req.headers.get('cookie'), authCookie),
       },
       token => Auth.getUserFromToken(token),
+      {
+        authorize: allowAnyAuthenticated
+          ? undefined
+          : async user => await hasAnyRole(user as Parameters<typeof hasAnyRole>[0], requiredDashboardRoles),
+      },
     )
 
     if (decision.allow) {
@@ -220,6 +237,13 @@ await serve({
       return localized ?? null
     }
 
+    if (decision.reason === 'forbidden') {
+      return new Response('Forbidden', {
+        status: 403,
+        headers: { 'cache-control': 'no-store, private' },
+      })
+    }
+
     // `next` so signing in returns to the page that was asked for. The value
     // is the path only — never the full URL — so this cannot be turned into
     // an open redirect to another host.
@@ -236,6 +260,26 @@ await serve({
       },
     })
   },
+  onResponse: (req: Request, res: Response) => {
+    const secured = applyViewSecurityHeaders(req, res)
+    const contentType = secured.headers.get('content-type')?.toLowerCase() ?? ''
+    if (contentType.startsWith('text/html') && !secured.headers.has('cache-control')) {
+      const headers = new Headers(secured.headers)
+      headers.set('cache-control', 'private, no-store')
+      return new Response(secured.body, {
+        status: secured.status,
+        statusText: secured.statusText,
+        headers,
+      })
+    }
+    return secured
+  },
+})
+
+installProcessLifecycle({
+  name: 'dashboard',
+  server: server as unknown as { stop?: (closeActiveConnections?: boolean) => void | Promise<void> },
+  drainTimeoutMs: timeouts.shutdownTimeoutMs,
 })
 
 // eslint-disable-next-line no-console

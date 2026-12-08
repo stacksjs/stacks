@@ -24,12 +24,14 @@ export type GateDecision =
   | { allow: true, reason: 'public-page' | 'asset' | 'delegated' }
   /** Render it: a valid session was presented. */
   | { allow: true, reason: 'authenticated' }
-  /** Send them to sign in. */
-  | { allow: false, reason: 'no-session' | 'invalid-session' }
+  /** Send them to sign in or refuse with 403 when lacking staff role. */
+  | { allow: false, reason: 'no-session' | 'invalid-session' | 'forbidden' }
 
 export interface GateOptions {
   /** Page paths that must render for a signed-out visitor. */
   publicPaths?: readonly string[]
+  /** Optional role/ability check run after `validate` resolves a signed-in user. */
+  authorize?: (user: unknown) => Promise<boolean> | boolean
 }
 
 /**
@@ -66,11 +68,30 @@ const PUBLIC_ASSET_EXTENSIONS = new Set([
   '.webp',
   '.avif',
   '.ico',
-  '.json',
-  '.txt',
   '.webmanifest',
-  '.xml',
 ])
+
+function hasPathTraversal(pathname: string): boolean {
+  if (pathname.includes('\0') || pathname.includes('\\'))
+    return true
+  let decoded = pathname
+  for (let i = 0; i < 2; i++) {
+    if (decoded.includes('\0') || decoded.includes('\\'))
+      return true
+    if (decoded.split('/').some(seg => seg === '..'))
+      return true
+    try {
+      const next = decodeURIComponent(decoded)
+      if (next === decoded)
+        break
+      decoded = next
+    }
+    catch {
+      return true
+    }
+  }
+  return decoded.includes('\0') || decoded.includes('\\') || decoded.split('/').some(seg => seg === '..')
+}
 
 /**
  * A request for a file rather than a page.
@@ -82,7 +103,7 @@ const PUBLIC_ASSET_EXTENSIONS = new Set([
  * like `/users/jane.doe` or `/messages/report.stx` fall through to the gate.
  */
 export function isAssetPath(pathname: string): boolean {
-  if (pathname.includes('..'))
+  if (hasPathTraversal(pathname))
     return false
 
   if (pathname.startsWith('/_stx/') || pathname.startsWith('/@'))
@@ -126,6 +147,9 @@ export async function decideDashboardAccess(
 ): Promise<GateDecision> {
   const publicPaths = options.publicPaths ?? DEFAULT_PUBLIC_PATHS
 
+  if (hasPathTraversal(request.pathname))
+    return { allow: false, reason: 'invalid-session' }
+
   if (isDelegatedRequest(request.method, request.pathname))
     return { allow: true, reason: 'delegated' }
 
@@ -144,8 +168,14 @@ export async function decideDashboardAccess(
 
   try {
     const user = await validate(request.token)
-    if (user)
+    if (user) {
+      if (options.authorize) {
+        const authorized = await options.authorize(user)
+        if (!authorized)
+          return { allow: false, reason: 'forbidden' }
+      }
       return { allow: true, reason: 'authenticated' }
+    }
   }
   catch {
     // Fall through: an exception is an invalid token, not a pass.

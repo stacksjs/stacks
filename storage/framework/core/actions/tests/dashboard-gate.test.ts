@@ -92,11 +92,37 @@ describe('assets', () => {
     expect(isAssetPath('/')).toBe(false)
   })
 
-  test('dotted dynamic routes, page templates, and traversal paths are NOT public assets', async () => {
-    for (const path of ['/users/jane.doe', '/releases/v1.2', '/messages/report.stx', '/secret.html', '/_stx/../messages', '/assets/../secret.css']) {
+  test('dotted dynamic routes, data files (.json/.xml/.txt), page templates, and encoded traversal paths are NOT public assets', async () => {
+    for (const path of [
+      '/users/jane.doe',
+      '/releases/v1.2',
+      '/messages/report.stx',
+      '/secret.html',
+      '/export.json',
+      '/sitemap.xml',
+      '/notes.txt',
+      '/_stx/../messages',
+      '/_stx/%2e%2e/messages',
+      '/assets/../secret.css',
+      '/assets/%2e%2e/secret.css',
+      '/login/%2e%2e/messages',
+      '/assets\\..\\secret.css',
+    ]) {
       expect(isAssetPath(path)).toBe(false)
       expect((await decideDashboardAccess(get(path), onlyValid)).allow).toBe(false)
     }
+  })
+
+  test('enforces authorize callback and rejects non-admin signed-in users with forbidden', async () => {
+    const denied = await decideDashboardAccess(get('/messages', 'valid-token'), onlyValid, {
+      authorize: async () => false,
+    })
+    expect(denied).toEqual({ allow: false, reason: 'forbidden' })
+
+    const allowed = await decideDashboardAccess(get('/messages', 'valid-token'), onlyValid, {
+      authorize: async () => true,
+    })
+    expect(allowed).toEqual({ allow: true, reason: 'authenticated' })
   })
 })
 
