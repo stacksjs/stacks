@@ -30,7 +30,19 @@ const rollbackSite = state('')
 const rollbackRelease = state('')
 const rollbackConfirmation = state('')
 const isRollingBack = state(false)
+const expectedRollbackConfirmation = derived(() => `rollback ${environment()}`)
+const rollbackConfirmMatches = derived(() => rollbackConfirmation().trim() === expectedRollbackConfirmation())
 const summary = derived(() => summarizeDeployments(deployments()))
+
+let lastRollbackTarget = ''
+effect(() => {
+  const sig = `${environment()}|${rollbackSite().trim()}|${rollbackRelease().trim()}`
+  if (lastRollbackTarget && sig !== lastRollbackTarget && rollbackPlan()) {
+    rollbackPlan.set(null)
+    rollbackConfirmation.set('')
+  }
+  lastRollbackTarget = sig
+})
 const environmentOptions = [
   { value: 'production', label: 'Production' },
   { value: 'staging', label: 'Staging' },
@@ -84,6 +96,8 @@ async function loadDeployments(): Promise<void> {
 }
 
 async function startDeployment(): Promise<void> {
+  if (isStarting() || isPreviewing())
+    return
   isStarting.set(true)
   try {
     const result = await dashboardApi<DeploymentStartResponse>('/api/dashboard/deployments', {
@@ -118,6 +132,8 @@ function openDeploymentDialog(mode: 'preview' | 'deploy'): void {
 }
 
 async function previewDeployment(): Promise<void> {
+  if (isPreviewing() || isStarting())
+    return
   isPreviewing.set(true)
   try {
     const result = await dashboardApi<{ success: boolean, plan: DeploymentPreview }>('/api/dashboard/deployments/preview', {
@@ -154,6 +170,8 @@ function openRollback(): void {
 }
 
 async function previewRollback(): Promise<void> {
+  if (isRollingBack())
+    return
   isRollingBack.set(true)
   try {
     const result = await previewDeploymentRollback({
@@ -173,7 +191,7 @@ async function previewRollback(): Promise<void> {
 
 async function confirmRollback(): Promise<void> {
   const plan = rollbackPlan()
-  if (!plan) return
+  if (!plan || isRollingBack() || !rollbackConfirmMatches()) return
   isRollingBack.set(true)
   try {
     const result = await runDeploymentRollback({
@@ -264,7 +282,8 @@ onMount(() => {
     :title="deploymentDialogMode() === 'preview' ? 'Preview deployment' : 'Start deployment'"
     :description="deploymentDialogMode() === 'preview' ? 'Generate a non-mutating plan from the native Buddy deployment pipeline.' : 'This runs ./buddy deploy as a real background process and records its status.'"
     size="sm"
-    @close="showDeployModal.set(false)"
+    :closable="!(isStarting() || isPreviewing())"
+    @close="!(isStarting() || isPreviewing()) && showDeployModal.set(false)"
   >
     <div class="flex flex-col gap-4">
       <Select
@@ -299,7 +318,7 @@ onMount(() => {
 
   <DeploymentPreviewDialog :plan="previewPlan" @close="previewPlan.set(null)" @deploy="continueFromPreview" />
 
-  <Modal :isOpen="showRollbackModal()" title="Rollback deployment" description="Preview and validate a preserved release before changing the active runtime." size="lg" @close="showRollbackModal.set(false)">
+  <Modal :isOpen="showRollbackModal()" title="Rollback deployment" description="Preview and validate a preserved release before changing the active runtime." size="lg" :closable="!isRollingBack()" @close="!isRollingBack() && showRollbackModal.set(false)">
     <div class="flex flex-col gap-4">
       <div class="grid gap-4 sm:grid-cols-2">
         <Select v-model:value="environment" :options="environmentOptions" label="Environment" placeholder="" />
@@ -325,9 +344,11 @@ onMount(() => {
       </template>
     </div>
     <template #footer>
-      <Button variant="secondary" :disabled="isRollingBack()" @click="showRollbackModal.set(false)">Cancel</Button>
-      <Button :if="!rollbackPlan()" :loading="isRollingBack()" @click="previewRollback">Preview rollback</Button>
-      <Button :if="rollbackPlan()" variant="danger" :loading="isRollingBack()" @click="confirmRollback">Rollback deployment</Button>
+      <div class="flex gap-2 justify-end w-full">
+        <Button variant="secondary" :disabled="isRollingBack()" @click="showRollbackModal.set(false)">Cancel</Button>
+        <Button :if="!rollbackPlan()" :loading="isRollingBack()" :disabled="isRollingBack()" @click="previewRollback">Preview rollback</Button>
+        <Button :if="rollbackPlan()" variant="danger" :loading="isRollingBack()" :disabled="isRollingBack() || !rollbackConfirmMatches()" @click="confirmRollback">Rollback deployment</Button>
+      </div>
     </template>
   </Modal>
 </div>

@@ -22,12 +22,36 @@ const lockDays = state('0')
 const allowPrivate = state(false)
 const forcePathStyle = state(false)
 
+function resetForm(): void {
+  name.set('')
+  provider.set('aws_s3')
+  bucket.set('')
+  endpoint.set('')
+  prefix.set('stacks')
+  region.set('')
+  accessKeyId.set('')
+  secretAccessKey.set('')
+  sessionToken.set('')
+  encryption.set('provider')
+  encryptionKey.set('')
+  lockDays.set('0')
+  allowPrivate.set(false)
+  forcePathStyle.set(false)
+}
+
+effect(() => {
+  if (!open())
+    resetForm()
+})
+
 function close(): void {
   if (!busy())
     emit('close')
 }
 
 function submit(): void {
+  if (busy())
+    return
   emit('save', {
     name: name().trim(),
     provider: provider(),

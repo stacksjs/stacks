@@ -26,6 +26,29 @@ const expectedRtoMinutes = state('120')
 const compression = state<RecoveryPolicyInput['compression']>('gzip')
 const enabled = state(true)
 
+function resetForm(): void {
+  name.set('')
+  destinationId.set('')
+  resourceKind.set('control_plane')
+  resourceId.set('')
+  dataServiceId.set('')
+  includePatterns.set('')
+  excludePatterns.set('storage/framework/runtime,storage/framework/stx')
+  schedule.set('daily')
+  timezone.set('UTC')
+  keepLast.set('7')
+  expireAfterDays.set('30')
+  expectedRpoMinutes.set('1440')
+  expectedRtoMinutes.set('120')
+  compression.set('gzip')
+  enabled.set(true)
+}
+
+effect(() => {
+  if (!open())
+    resetForm()
+})
+
 function destinations(): RecoveryDestination[] { return destinationItems() as RecoveryDestination[] }
 function resources(): RecoveryResource[] { return resourceItems() as RecoveryResource[] }
 function dataServices(): RecoveryDataService[] { return serviceItems() as RecoveryDataService[] }
@@ -39,6 +62,8 @@ function split(value: string): string[] {
 }
 
 function submit(): void {
+  if (busy())
+    return
   emit('save', {
     name: name().trim(),
     destinationId: destinationId(),

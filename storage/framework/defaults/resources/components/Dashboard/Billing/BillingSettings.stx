@@ -72,16 +72,16 @@ onMount(() => { void loadBilling() })
     </div>
   </section>
 
-  <section :else-if="!authenticated()" class="p-8 text-center" data-settings-panel>
-    <span class="inline-block h-8 w-8 text-gray-400 i-hugeicons-square-lock-02"></span>
+  <ErrorBanner :if="!loading() && loadError()" :message="loadError()" :loading="loading()" @retry="loadBilling()" />
+
+  <section :else-if="!loading() && !authenticated()" class="p-8 text-center" data-settings-panel>
+    <span aria-hidden="true" class="inline-block h-8 w-8 text-gray-400 i-hugeicons-square-lock-02"></span>
     <h2 class="mt-3 font-semibold text-gray-900 text-lg dark:text-white">Sign in to view billing</h2>
     <p class="mt-2 mx-auto max-w-lg text-gray-500 text-sm dark:text-neutral-400">Billing APIs are scoped to the authenticated user. No account or payment data is exposed to an anonymous dashboard session.</p>
-    <div class="mt-5"><Button tag="a" href="/login"><span class="h-4 w-4 i-hugeicons-login-03"></span>Sign in</Button></div>
+    <div class="mt-5"><Button tag="a" href="/login"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>Sign in</Button></div>
   </section>
 
-  <template :else>
-    <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadBilling()" />
-
+  <template :else-if="!loading()">
     <div :if="!loadError() && unavailable().length" role="status" class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
       <p class="font-semibold">Some provider-backed details are unavailable.</p>
       <ul class="mt-2 pl-5 space-y-1 list-disc">

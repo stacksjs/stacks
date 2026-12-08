@@ -1,4 +1,4 @@
-@import('../UI/Badge', '../UI/Button')
+@import('../UI/Badge', '../UI/Button', '../UI/ErrorBanner')
 <script client>
 import type { MigrationOperationsResponse } from '../../../../functions/operations'
 import { applyMigrationOperations, fetchMigrationOperations, reconcileMigrationLedger } from '../../../../functions/operations'
@@ -49,7 +49,7 @@ function closeDialog(): void {
 async function confirm(): Promise<void> {
   const current = data()
   const kind = dialog()
-  if (!current || !kind || !confirmationMatches()) return
+  if (busy() || !current || !kind || !confirmationMatches()) return
   busy.set(kind)
   try {
     if (kind === 'apply') {
@@ -91,7 +91,7 @@ onMount(() => void load())
   </PageHeader>
   <OperationsNavigation active="migrations" />
 
-  <div :if="errorMessage()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ errorMessage() }}</div>
+  <ErrorBanner :message="errorMessage()" :loading="loading()" @retry="load" />
 
   <section aria-label="Migration summary" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <StatsCard title="Applied" :value="String(data()?.applied || 0)" icon="i-hugeicons-checkmark-circle-02" iconBg="success" :loading="loading()" />
@@ -108,7 +108,7 @@ onMount(() => void load())
       </div>
       <Button :disabled="!data()?.summary.pending" @click="openDialog('apply')">Apply migrations</Button>
     </div>
-    <div :if="!loading() && !data()?.operations.length" class="px-6 py-12 text-center">
+    <div :if="!loading() && !errorMessage() && !data()?.operations.length" class="px-6 py-12 text-center">
       <span aria-hidden="true" class="mx-auto h-8 w-8 text-green-500 i-hugeicons-checkmark-circle-02"></span>
       <p class="mt-3 font-medium text-gray-900 dark:text-white">Schema is current</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Models and the connected database have no pending structural changes.</p>
@@ -142,24 +142,26 @@ onMount(() => void load())
 
   <OperationHistory :operations="data()?.operatorOperations || []" :loading="loading()" />
 
-  <Modal :isOpen="dialog() !== ''" :title="dialog() === 'apply' ? 'Apply migration plan' : 'Reconcile migration ledger'" size="md" @close="closeDialog">
+  <Modal :isOpen="dialog() !== ''" :title="dialog() === 'apply' ? 'Apply migration plan' : 'Reconcile migration ledger'" size="md" :closable="busy() === ''" @close="closeDialog">
     <div class="flex flex-col gap-4">
       <div :if="dialog() === 'apply' && data()?.summary.destructive" role="alert" class="px-4 py-3 text-orange-800 text-sm dark:text-orange-200 bg-orange-50 dark:bg-orange-950/30 border border-orange-200 rounded-lg dark:border-orange-900">
         This plan contains {{ data()?.summary.destructive }} destructive operation{{ data()?.summary.destructive === 1 ? '' : 's' }}. Confirm that a verified recovery point exists before continuing.
       </div>
       <p class="text-gray-600 text-sm dark:text-neutral-300">Type <strong>{{ dialog() === 'apply' ? 'migrate ' + data()?.environment : 'reconcile ' + data()?.environment }}</strong> to confirm.</p>
-      <Input v-model:value="confirmation" autocomplete="off" placeholder="Typed confirmation" />
+      <Input v-model:value="confirmation" ariaLabel="Typed confirmation" autocomplete="off" placeholder="Typed confirmation" :disabled="busy() !== ''" />
     </div>
     <template #footer>
-      <Button variant="secondary" :disabled="busy() !== ''" @click="closeDialog">Cancel</Button>
-      <Button
-        :variant="dialog() === 'apply' && data()?.summary.destructive ? 'danger' : 'primary'"
-        :loading="busy() !== ''"
-        :disabled="!confirmationMatches()"
-        @click="confirm"
-      >
-        {{ dialog() === 'apply' ? 'Apply migrations' : 'Reconcile ledger' }}
-      </Button>
+      <div class="flex gap-2 justify-end w-full">
+        <Button variant="secondary" :disabled="busy() !== ''" @click="closeDialog">Cancel</Button>
+        <Button
+          :variant="dialog() === 'apply' && data()?.summary.destructive ? 'danger' : 'primary'"
+          :loading="busy() !== ''"
+          :disabled="busy() !== '' || !confirmationMatches()"
+          @click="confirm"
+        >
+          {{ dialog() === 'apply' ? 'Apply migrations' : 'Reconcile ledger' }}
+        </Button>
+      </div>
     </template>
   </Modal>
 </div>

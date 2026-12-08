@@ -3,6 +3,7 @@
 
 <script client>
 import { dashboardApi } from '../../../../functions/dashboard-api'
+import { safeHttpUrl } from '../../../../functions/dashboard-browser-utils'
 import { pushToast } from '../../../../functions/toasts'
 
 interface PackageRow {
@@ -55,6 +56,7 @@ function visiblePackages(): Array<PackageRow & { visibility: string, description
     .filter(pkg => visibility() === 'all' || (visibility() === 'public' ? !pkg.private : pkg.private))
     .map(pkg => ({
       ...pkg,
+      url: safeHttpUrl(pkg.url),
       visibility: pkg.private ? 'private' : 'public',
       descriptionLabel: pkg.description || 'No package description',
     }))

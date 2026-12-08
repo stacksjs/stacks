@@ -12,8 +12,31 @@ const isLoading = state(true)
 const isSaving = state(false)
 const loadError = state('')
 const confirmSaveOpen = state(false)
+const confirmReloadOpen = state(false)
 const isDirty = derived(() => content() !== savedContent())
 const contentError = derived(() => isDirty() && !content().trim() ? 'Deploy script content is required.' : '')
+
+function requestReload(): void {
+  if (isSaving())
+    return
+  if (isDirty()) {
+    confirmReloadOpen.set(true)
+    return
+  }
+  void loadScript()
+}
+
+async function confirmReload(): Promise<void> {
+  confirmReloadOpen.set(false)
+  await loadScript()
+}
+
+useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
+  if (isDirty()) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+})
 
 async function loadScript(): Promise<void> {
   isLoading.set(true)
@@ -84,7 +107,7 @@ onMount(() => {
       </p>
     </div>
     <div class="flex gap-2 items-center">
-      <Button variant="secondary" :loading="isLoading()" :disabled="isSaving()" @click="loadScript">
+      <Button variant="secondary" :loading="isLoading()" :disabled="isSaving()" @click="requestReload">
         <span :if="!isLoading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
         Reload
       </Button>
@@ -123,5 +146,16 @@ onMount(() => {
     :busy="isSaving()"
     @close="!isSaving() && confirmSaveOpen.set(false)"
     @confirm="saveScript"
+  />
+
+  <ConfirmDialog
+    :isOpen="confirmReloadOpen()"
+    variant="warning"
+    title="Discard unsaved changes?"
+    :description="'Reloading ' + filePath() + ' from disk will overwrite your unsaved edits.'"
+    confirmLabel="Discard and reload"
+    :busy="isLoading()"
+    @close="!isLoading() && confirmReloadOpen.set(false)"
+    @confirm="confirmReload"
   />
 </section>

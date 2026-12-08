@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Select')
+@import('../UI/Button', '../UI/ErrorBanner', '../UI/Select')
 <script client>
 import type { AuditOperationsResponse } from '../../../../functions/operations'
 import { dashboardApi } from '../../../../functions/dashboard-api'
@@ -58,9 +58,11 @@ interface AppAuditResponse {
 const activeTab = state<'operator' | 'application'>('operator')
 const data = state<AuditOperationsResponse | null>(null)
 const loading = state(true)
+const operatorError = state('')
 
 const appAudit = state<AppAuditResponse | null>(null)
 const appLoading = state(false)
+const appError = state('')
 const appSearch = state('')
 const appSource = state<'all' | 'model' | 'auth'>('all')
 const appModel = state('')
@@ -72,6 +74,7 @@ let appAuditSeq = 0
 async function loadOperator(): Promise<void> {
   const req = ++operatorSeq
   loading.set(true)
+  operatorError.set('')
   try {
     const result = await fetchAuditOperations()
     if (req !== operatorSeq)
@@ -81,7 +84,9 @@ async function loadOperator(): Promise<void> {
   catch (error) {
     if (req !== operatorSeq)
       return
-    pushToast('error', 'Could not load audit log', { detail: String(error) })
+    const message = error instanceof Error ? error.message : String(error)
+    operatorError.set(message)
+    pushToast('error', 'Could not load audit log', { detail: message })
   }
   finally {
     if (req === operatorSeq)
@@ -92,6 +97,7 @@ async function loadOperator(): Promise<void> {
 async function loadAppAudit(): Promise<void> {
   const req = ++appAuditSeq
   appLoading.set(true)
+  appError.set('')
   try {
     const params = new URLSearchParams({
       source: appSource(),
@@ -110,7 +116,9 @@ async function loadAppAudit(): Promise<void> {
   catch (error) {
     if (req !== appAuditSeq)
       return
-    pushToast('error', 'Could not load application audit trail', { detail: String(error) })
+    const message = error instanceof Error ? error.message : String(error)
+    appError.set(message)
+    pushToast('error', 'Could not load application audit trail', { detail: message })
   }
   finally {
     if (req === appAuditSeq)
@@ -236,6 +244,8 @@ onMount(() => void loadOperator())
 
   <!-- Tab 1: Operator / Infrastructure Events -->
   <div :if="activeTab() === 'operator'" class="flex flex-col gap-6">
+    <ErrorBanner :message="operatorError()" :loading="loading()" @retry="loadOperator" />
+
     <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <StatsCard title="Events" :value="String(data()?.summary.events || 0)" icon="i-hugeicons-activity-03" iconBg="primary" :loading="loading()" />
       <StatsCard title="Operators" :value="String(data()?.summary.operators || 0)" icon="i-hugeicons-user-group" iconBg="neutral" :loading="loading()" />
@@ -248,7 +258,7 @@ onMount(() => void loadOperator())
         <h2 class="font-semibold text-gray-900 dark:text-white">Operator events</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Events are sequence ordered and retained in the ts-cloud control plane.</p>
       </div>
-      <div :if="!loading() && !data()?.events.length" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
+      <div :if="!loading() && !operatorError() && !data()?.events.length" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
         No operator events have been recorded.
       </div>
       <div class="overflow-auto max-h-[42rem] divide-gray-100 divide-y dark:divide-neutral-800">
@@ -270,11 +280,13 @@ onMount(() => void loadOperator())
 
   <!-- Tab 2: Application-Level Model & Auth Audit Trail -->
   <div :if="activeTab() === 'application'" class="flex flex-col gap-6">
+    <ErrorBanner :message="appError()" :loading="appLoading()" @retry="loadAppAudit" />
+
     <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <StatsCard title="Total entries" :value="String(appAudit()?.summary.total || 0)" icon="i-hugeicons-list-view" iconBg="primary" :loading="appLoading()" />
       <StatsCard title="Model audits" :value="String(appAudit()?.summary.modelCount || 0)" icon="i-hugeicons-database-01" iconBg="neutral" :loading="appLoading()" />
       <StatsCard title="Auth & impersonation" :value="String(appAudit()?.summary.authCount || 0)" icon="i-hugeicons-shield-01" iconBg="warning" :loading="appLoading()" />
-      <StatsCard title="Chain integrity" :value="appAudit()?.chainIntegrity.healthy === false ? 'Broken' : 'Verified'" icon="i-hugeicons-security-check" :iconBg="appAudit()?.chainIntegrity.healthy === false ? 'warning' : 'success'" :loading="appLoading()" />
+      <StatsCard title="Chain integrity" :value="appAudit() === null ? '-' : (appAudit()?.chainIntegrity.healthy === true ? 'Verified' : 'Broken')" icon="i-hugeicons-security-check" :iconBg="appAudit() === null ? 'neutral' : (appAudit()?.chainIntegrity.healthy === true ? 'success' : 'warning')" :loading="appLoading()" />
     </section>
 
     <section :if="(appAudit()?.chainIntegrity.chains.length || 0) > 0" class="flex flex-wrap gap-2">
@@ -338,7 +350,7 @@ onMount(() => void loadOperator())
         </div>
       </div>
 
-      <div :if="!appLoading() && !(appAudit()?.entries.length)" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
+      <div :if="!appLoading() && !appError() && !(appAudit()?.entries.length)" class="px-6 py-12 text-center text-gray-500 text-sm dark:text-neutral-400">
         No application audit records match the current filters.
       </div>
 

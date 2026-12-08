@@ -51,8 +51,11 @@ function channelIcon(channel: string): string {
   return 'i-hugeicons-message-01'
 }
 
-function openDelivery(event: CustomEvent<NotificationDelivery>): void {
-  selectedDelivery.set(event.detail)
+function openDelivery(payload: NotificationDelivery | CustomEvent<NotificationDelivery>): void {
+  const delivery = payload instanceof CustomEvent ? payload.detail : payload
+  if (!delivery)
+    return
+  selectedDelivery.set(delivery)
   showDetails.set(true)
 }
 

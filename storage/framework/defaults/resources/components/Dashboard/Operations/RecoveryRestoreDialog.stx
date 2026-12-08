@@ -7,7 +7,7 @@ const pointValue = useReactiveProp('point', null)
 const pointItems = useReactiveProp('points', [])
 const busy = useReactiveProp('busy', false)
 const planValue = useReactiveProp('plan', null)
-const emit = defineEmits(['close', 'preview', 'execute'])
+const emit = defineEmits(['close', 'preview', 'execute', 'invalidate'])
 
 const mode = state<'isolated' | 'in_place'>('isolated')
 const targetName = state('')
@@ -15,6 +15,38 @@ const drill = state(false)
 const downtimeAcknowledged = state(false)
 const confirm = state('')
 const safetyBackupId = state('')
+
+function resetForm(): void {
+  mode.set('isolated')
+  targetName.set('')
+  drill.set(false)
+  downtimeAcknowledged.set(false)
+  confirm.set('')
+  safetyBackupId.set('')
+}
+
+effect(() => {
+  const isOpen = open()
+  point()?.id
+  if (!isOpen)
+    resetForm()
+})
+
+let lastSignature = ''
+effect(() => {
+  const sig = `${point()?.id ?? ''}|${mode()}|${targetName().trim()}|${drill()}|${safetyBackupId()}`
+  if (lastSignature && sig !== lastSignature && plan())
+    emit('invalidate')
+  lastSignature = sig
+})
+
+const canExecute = derived(() => {
+  if (!plan() || busy() || !targetName().trim())
+    return false
+  if (mode() === 'in_place')
+    return Boolean(safetyBackupId()) && downtimeAcknowledged() && confirm().trim() === targetName().trim()
+  return true
+})
 
 function point(): RecoveryPoint | null { return pointValue() as RecoveryPoint | null }
 function points(): RecoveryPoint[] { return pointItems() as RecoveryPoint[] }
@@ -36,8 +68,16 @@ function input(execute: boolean): RestorePlanInput {
   }
 }
 
-function preview(): void { emit('preview', input(false)) }
-function execute(): void { emit('execute', input(true)) }
+function preview(): void {
+  if (busy() || !targetName().trim())
+    return
+  emit('preview', input(false))
+}
+function execute(): void {
+  if (!canExecute())
+    return
+  emit('execute', input(true))
+}
 </script>
 
 <Modal :isOpen="open()" title="Restore recovery point" description="Preview is mandatory. Isolated restores are the default and can run as disposable recovery drills." size="lg" :closable="!busy()" @close="close">
@@ -75,8 +115,8 @@ function execute(): void { emit('execute', input(true)) }
   <template #footer>
     <div class="flex flex-wrap gap-2 justify-end w-full">
       <Button variant="secondary" :disabled="busy()" @click="close">Cancel</Button>
-      <Button variant="outline" :loading="busy() && !plan()" :disabled="!targetName().trim()" @click="preview">Preview restore</Button>
-      <Button :if="plan()" :loading="busy()" @click="execute">Queue restore</Button>
+      <Button variant="outline" :loading="busy() && !plan()" :disabled="busy() || !targetName().trim()" @click="preview">Preview restore</Button>
+      <Button :if="plan()" :variant="mode() === 'in_place' ? 'danger' : 'primary'" :loading="busy()" :disabled="!canExecute()" @click="execute">Queue restore</Button>
     </div>
   </template>
 </Modal>
