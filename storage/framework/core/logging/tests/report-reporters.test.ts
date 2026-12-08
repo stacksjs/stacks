@@ -1,6 +1,6 @@
 import type { ErrorReport } from '@stacksjs/types'
 import { afterEach, describe, expect, it } from 'bun:test'
-import { registerErrorReporter } from '@stacksjs/error-handling/reporters'
+import { registerErrorReporter, reporters } from '@stacksjs/error-handling/reporters'
 import { log, report, setScrubbing, withLogContext } from '../src/index'
 
 /**
@@ -17,6 +17,15 @@ function captured(): ErrorReport[] {
   const events: ErrorReport[] = []
   log.error = (async () => {}) as typeof log.error
   log.debug = (async () => {}) as typeof log.debug
+  // The reporters this checkout's config/monitoring.ts attaches are not under
+  // test, and they keep working after it: the local error store writes each
+  // fixture error to the database later, and a failed write is logged as a
+  // failed query into whichever test file is running by then.
+  for (const configured of reporters()) {
+    const deliver = configured.report
+    configured.report = () => {}
+    detach.push(() => { configured.report = deliver })
+  }
   detach.push(registerErrorReporter({ name: 'test', report: event => { events.push(event) } }))
   return events
 }
