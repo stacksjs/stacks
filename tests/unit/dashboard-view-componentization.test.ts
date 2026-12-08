@@ -31,7 +31,14 @@ describe('dashboard view componentization', () => {
       const scripts = [...source.matchAll(/<script(?:\s[^>]*)?>[\s\S]*?<\/script>/g)]
         .map(match => match[0])
 
-      const maximumLines = route === 'settings/config/[section].stx' ? 22 : 20
+      // The two routes that answer an unknown `section` param with a 404 carry
+      // that check in their server script, which only the route can run: the
+      // status has to be set before the layout renders. Each gets exactly the
+      // lines that takes and no more.
+      const maximumLines = ({
+        'settings/config/[section].stx': 22,
+        'sections/[section].stx': 21,
+      } as Record<string, number>)[route] ?? 20
       if (lineCount > maximumLines)
         failures.push(`${route}: ${lineCount} lines`)
       if (!/<[A-Z][A-Za-z0-9]*\b/.test(source))
@@ -42,10 +49,13 @@ describe('dashboard view componentization', () => {
           failures.push(`${route}: missing native 404 page metadata`)
       }
       // A section landing picks its hub from the `section` route param on the
-      // server, which only the route can see; the landing itself is a component.
+      // server, which only the route can see, and answers a section that does
+      // not exist with a 404; the landing itself is a component.
       else if (route === 'sections/[section].stx') {
-        if (scripts.length !== 1 || !scripts[0].includes('params.section'))
-          failures.push(`${route}: its script should only read the section param`)
+        if (scripts.length !== 1 || !scripts[0].includes('params.section') || !scripts[0].includes('setResponseStatus(404)'))
+          failures.push(`${route}: its script should only read the section param and set the not-found status`)
+        if (!source.includes('<DashboardSectionLanding :hub="hub" />') || !source.includes('<NotFoundDashboard />'))
+          failures.push(`${route}: the landing and the not-found page should each be a component mount`)
       }
       else if (route === 'settings/config/[section].stx') {
         if (scripts.length !== 1 || !scripts[0].includes('params.section') || !scripts[0].includes('setResponseStatus(404)'))
