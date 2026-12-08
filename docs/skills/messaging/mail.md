@@ -43,8 +43,8 @@ The sections an agent reads once the skill loads.
 
 ## Using it
 
-This one is **model-invoked**. Your agent reaches for it on its own when the task
-matches, and you can also call it by name:
+This one is **user-invoked**. Your agent does not reach for it on its own, so call
+it by name:
 
 ```
 /stacks-mail
