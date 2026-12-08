@@ -47,18 +47,21 @@ try {
     for (const api of ['validate', 'exchange'] as const) {
       await check(`${mode}/${api}: revoked access never issues a replacement`, async () => {
         const pair = await createToken(1, mode, ['read'])
-        const bystander = await createToken(1, 'bystander', ['read'])
         if (mode === 'idle') {
           config.auth.idleTimeout = 1000
           setSystemTime(new Date(now.getTime() + 2000))
-          assert.equal(await Auth.getUserFromToken(pair.plainTextToken), undefined)
         }
+        // Issued once the clock has moved, so only the pair under test is idle:
+        // a refresh now refuses an idle session (stacksjs/stacks#3602).
+        const bystander = await createToken(1, 'bystander', ['read'])
+        if (mode === 'idle') assert.equal(await Auth.getUserFromToken(pair.plainTextToken), undefined)
         else await db.updateTable('oauth_access_tokens').set({ revoked: true }).where('id', '=', pair.accessToken.id).execute()
         const before = await snapshot()
         assert.equal(Boolean(before.access.find(row => String(row.id) === String(pair.accessToken.id))?.revoked), true)
         assert.equal(Boolean(before.refresh.find(row => String(row.access_token_id) === String(pair.accessToken.id))?.revoked), false, 'fixture must retain the old live refresh half')
         if (api === 'validate') assert.equal(await validateRefreshToken(pair.refreshToken!), false)
-        else await assert.rejects(refreshToken(pair.refreshToken!), /Invalid or expired refresh token/)
+        // An idle session's refusal says why it ended; any other stays generic.
+        else await assert.rejects(refreshToken(pair.refreshToken!), mode === 'idle' ? /without activity/ : /Invalid or expired refresh token/)
         assert.deepEqual(await snapshot(), before, 'rejection must not partially rotate the pair')
         assert.equal(await validateRefreshToken(bystander.refreshToken!), true)
       })

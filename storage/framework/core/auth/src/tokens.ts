@@ -25,8 +25,10 @@ import { db, getDatabaseDialect, markContextWrote, mutationCount } from '@stacks
 import { HttpError } from '@stacksjs/error-handling'
 import { getCurrentRequest } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
+import type { SessionEnd } from './session-policy'
 import { revokeTokenPair, revokeTokenPairs } from './token-revocation'
 import { requestToken } from './request-token'
+import { capAtSessionEnd, idleTooLong, sessionDeadline, SessionEndedError } from './session-policy'
 import { tokenDate, tokenTimestamps } from './token-dates'
 
 // ============================================================================
@@ -193,6 +195,98 @@ function refreshDeadline(days: number): Date {
   return deadline
 }
 
+/**
+ * `deadline`, no later than the end of the session that started at
+ * `sessionStart`, in a form the database stores exactly: MySQL keeps whole
+ * seconds, so the fraction is dropped rather than rounded up past the end.
+ */
+function sessionBoundDeadline(deadline: Date, sessionStart: Date): Date {
+  const bounded = new Date(capAtSessionEnd(deadline, sessionStart).getTime())
+  if (tokenSql().isMysql) bounded.setUTCMilliseconds(0)
+  return bounded
+}
+
+/**
+ * Why automatic logoff has ended the session a refresh row belongs to, or
+ * null while it is live (stacksjs/stacks#3602).
+ *
+ * The lifetime is checked first, since no activity can put it off. Under a
+ * second left counts as ended: `expires_in` is whole seconds, so a token for
+ * less than one could not be handed out. A row older than the
+ * `session_started_at` column has no start to measure from, and its session
+ * counts from the refresh that reads it.
+ */
+function automaticLogoff(row: Pick<AccessTokenRow, 'session_started_at' | 'access_last_used_at' | 'access_created_at'>, now: number): SessionEnd | null {
+  const started = parseSqlDateTime(row.session_started_at)
+  const end = started ? sessionDeadline(started) : null
+  if (end && now > end.getTime() - 1000)
+    return 'lifetime'
+  if (idleTooLong(parseSqlDateTime(row.access_last_used_at ?? row.access_created_at), now))
+    return 'idle'
+  return null
+}
+
+/**
+ * Why automatic logoff ended the session a token belongs to, found by the
+ * hash of its refresh token or of its access token, or null when it did not.
+ *
+ * Only a live session answers. The idle timeout revokes the access token and
+ * leaves its refresh token, and the session lifetime lets the refresh token
+ * expire, so neither revokes the refresh token; signing out does, and so does
+ * a rotation. A token from a session somebody signed out of, or one a refresh
+ * replaced, says nothing rather than blaming inactivity, and so does a token
+ * issued without a refresh token, which is not a session. The lookup is by
+ * hash, so nobody learns anything about a token they do not hold.
+ */
+async function automaticLogoffOf(run: { unsafe: (sql: string, params?: any[]) => any }, by: 'refresh' | 'access', hashed: string): Promise<SessionEnd | null> {
+  const { boolFalse, param } = tokenSql()
+  const rows = await run.unsafe(`
+    SELECT r.session_started_at, t.updated_at AS access_last_used_at, t.created_at AS access_created_at
+    FROM oauth_refresh_tokens r
+    JOIN oauth_access_tokens t ON r.access_token_id = t.id
+    WHERE ${by === 'refresh' ? 'r.token' : 't.token'} = ${param(1)}
+    AND r.revoked = ${boolFalse} AND t.oauth_grant_id IS NULL
+    LIMIT 1
+  `, [hashed]) as unknown as AccessTokenRow[]
+  return rows[0] ? automaticLogoff(rows[0], Date.now()) : null
+}
+
+/**
+ * The refusal for a refresh token the exchange could not use: a
+ * `SessionEndedError` saying why when automatic logoff ended its session,
+ * and the generic answer it always was for anything else.
+ */
+async function refusal(trx: { unsafe: (sql: string, params?: any[]) => any }, hashedRefreshToken: string): Promise<HttpError> {
+  const ended = await automaticLogoffOf(trx, 'refresh', hashedRefreshToken)
+  return ended ? new SessionEndedError(ended) : new HttpError(401, 'Invalid or expired refresh token')
+}
+
+/**
+ * Why automatic logoff ended the session an access token belongs to
+ * (stacksjs/stacks#3602): `'idle'` once it sat unused past the idle timeout,
+ * `'lifetime'` once the session reached its lifetime, and `null` for a token
+ * it did not end, or one that never was a session's.
+ *
+ * It only reads, and never throws: the auth middleware and the page gate ask
+ * it after refusing a token, so the 401 or the sign-in page can tell the
+ * person why they were signed out, and a lookup that fails leaves the
+ * refusal as it was rather than turning it into an error of its own.
+ *
+ * @example
+ * const ended = await sessionEndOf(token)
+ * if (ended) throw new SessionEndedError(ended)
+ */
+export async function sessionEndOf(plainTextToken: string): Promise<SessionEnd | null> {
+  if (!plainTextToken)
+    return null
+  try {
+    return await automaticLogoffOf(db, 'access', bearerLookupHash(plainTextToken))
+  }
+  catch {
+    return null
+  }
+}
+
 // ============================================================================
 // HASHING UTILITIES
 // ============================================================================
@@ -323,6 +417,10 @@ interface AccessTokenRow {
   password_changed_at: string | null
   access_token_id: number | null
   provider: string | null
+  /** A refresh row's session start, and its access token's activity, as the refresh exchange reads them. */
+  session_started_at?: string | null
+  access_last_used_at?: string | null
+  access_created_at?: string | null
 }
 
 function delegatedContext(row: AccessTokenRow): Pick<AccessToken, 'grantId' | 'resources' | 'audiences' | 'workspaceId'> {
@@ -536,9 +634,7 @@ export async function findToken(plainTextToken: string): Promise<AccessToken | n
   const row = (rows as unknown as AccessTokenRow[])[0]
   if (!row || !validTokenExpiry(row.expires_at)) return null
 
-  const idleMs = config.auth?.idleTimeout ?? 0
-  const lastSeen = parseSqlDateTime(row.updated_at ?? row.created_at)
-  if (idleMs > 0 && lastSeen && Date.now() - lastSeen.getTime() > idleMs)
+  if (idleTooLong(parseSqlDateTime(row.updated_at ?? row.created_at)))
     return null
 
   if (row.oauth_grant_id) {
@@ -765,7 +861,14 @@ export async function createToken(
   // Keep absolute deadlines absolute. Rebuilding them from rounded minutes
   // extends short/expired tokens and truncates fractional-duration tokens.
   const issuedAt = Date.now()
-  const expiresAt = new Date(options.expiresAt?.getTime() ?? issuedAt + expiresInMinutes * 60_000)
+  // A token issued with a refresh token starts a session, and the session
+  // ends at `auth.sessionLifetime` however it is refreshed, this first access
+  // token included (stacksjs/stacks#3602). One issued without a refresh token
+  // is not a session: an API token keeps the fixed expiry it asked for.
+  const sessionStart = new Date(issuedAt)
+  if (isMysql) sessionStart.setUTCMilliseconds(0)
+  const requestedExpiry = new Date(options.expiresAt?.getTime() ?? issuedAt + expiresInMinutes * 60_000)
+  const expiresAt = withRefreshToken ? capAtSessionEnd(requestedExpiry, sessionStart) : requestedExpiry
   // The shipped MySQL TIMESTAMP rounds fractional seconds upward. Select a
   // representable deadline before writing or reporting it so even a zero-TTL
   // grant cannot remain usable after its requested expiry.
@@ -856,18 +959,18 @@ export async function createToken(
       refreshTokenPlain = generateSecureToken(40)
       const hashedRefreshToken = hashToken(refreshTokenPlain)
 
-      const refreshExpiresAt = refreshDeadline(refreshExpiresInDays)
+      const refreshExpiresAt = sessionBoundDeadline(refreshDeadline(refreshExpiresInDays), sessionStart)
 
       if (isPostgres) {
         await trx.unsafe(`
-          INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, created_at)
-          VALUES ($1, $2, false, $3, ${appNow()})
-        `, [accessToken.id, hashedRefreshToken, sqlDateTime(refreshExpiresAt)])
+          INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, session_started_at, created_at)
+          VALUES ($1, $2, false, $3, $4, ${appNow()})
+        `, [accessToken.id, hashedRefreshToken, sqlDateTime(refreshExpiresAt), sqlDateTime(sessionStart)])
       } else {
         await trx.unsafe(`
-          INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, created_at)
-          VALUES (?, ?, 0, ?, ${appNow()})
-        `, [accessToken.id, hashedRefreshToken, sqlDateTime(refreshExpiresAt)])
+          INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, session_started_at, created_at)
+          VALUES (?, ?, 0, ?, ?, ${appNow()})
+        `, [accessToken.id, hashedRefreshToken, sqlDateTime(refreshExpiresAt), sqlDateTime(sessionStart)])
       }
       await verifyRefreshTokenInsert(trx, hashedRefreshToken, accessToken.id, refreshExpiresAt)
     }
@@ -969,7 +1072,8 @@ export async function refreshToken(
     // access tokens from unrelated users can all share this client (#2631).
     const forUpdate = (isPostgres || isMysql) ? ' FOR UPDATE' : ''
     const refreshRows = await trx.unsafe(`
-      SELECT r.*, t.tokenable_type, t.tokenable_id, t.oauth_client_id, t.oauth_grant_id, t.name, t.scopes
+      SELECT r.*, t.tokenable_type, t.tokenable_id, t.oauth_client_id, t.oauth_grant_id, t.name, t.scopes,
+        t.updated_at AS access_last_used_at, t.created_at AS access_created_at
       FROM oauth_refresh_tokens r
       JOIN oauth_access_tokens t ON r.access_token_id = t.id
       WHERE ${selector}
@@ -987,7 +1091,7 @@ export async function refreshToken(
 
     const refreshRow = (refreshRows as unknown as AccessTokenRow[])[0]
     if (!refreshRow || refreshRow.access_token_id == null || !validTokenExpiry(refreshRow.expires_at)) {
-      throw new HttpError(401, 'Invalid or expired refresh token')
+      throw await refusal(trx, hashedRefreshToken)
     }
 
     // Delegated grants require their own client-authenticated refresh flow.
@@ -1013,6 +1117,23 @@ export async function refreshToken(
       throw new HttpError(401, 'Invalid or expired refresh token')
     }
 
+    // Automatic logoff (stacksjs/stacks#3602). A refresh is not activity, so
+    // a session whose access token sat unused past the idle timeout ends
+    // here rather than coming back with a new pair: a browser that slept
+    // through the timeout would otherwise wake up signed in. A session past
+    // its lifetime ends however busy it was. The pair is revoked and the
+    // refusal thrown after commit, so a longer setting later cannot revive it.
+    const now = Date.now()
+    const ended = automaticLogoff(refreshRow, now)
+    if (ended) {
+      await revokeTokenPair({ id: refreshRow.access_token_id })
+      return { ended }
+    }
+    // The new pair carries the session's start over. A row from before the
+    // column existed starts its session now.
+    const sessionStart = parseSqlDateTime(refreshRow.session_started_at) ?? new Date(now)
+    if (isMysql) sessionStart.setUTCMilliseconds(0)
+
     // Revoke the old refresh token AND the access token it was bound
     // to. The previous code revoked only the refresh row, which left
     // the prior access token valid until its `expires_at` (up to 1h by
@@ -1032,7 +1153,7 @@ export async function refreshToken(
     const hashedToken = hashToken(plainTextToken)
 
     const issuedAt = Date.now()
-    const expiresAt = new Date(issuedAt + expiresInMinutes * 60_000)
+    const expiresAt = sessionBoundDeadline(new Date(issuedAt + expiresInMinutes * 60_000), sessionStart)
     if (isMysql) expiresAt.setUTCMilliseconds(0)
 
     if (isPostgres) {
@@ -1091,18 +1212,18 @@ export async function refreshToken(
     const newRefreshTokenPlain = generateSecureToken(40)
     const newHashedRefreshToken = hashToken(newRefreshTokenPlain)
 
-    const refreshExpiresAt = refreshDeadline(refreshExpiresInDays)
+    const refreshExpiresAt = sessionBoundDeadline(refreshDeadline(refreshExpiresInDays), sessionStart)
 
     if (isPostgres) {
       await trx.unsafe(`
-        INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, created_at)
-        VALUES ($1, $2, false, $3, ${appNow()})
-      `, [accessToken.id, newHashedRefreshToken, sqlDateTime(refreshExpiresAt)])
+        INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, session_started_at, created_at)
+        VALUES ($1, $2, false, $3, $4, ${appNow()})
+      `, [accessToken.id, newHashedRefreshToken, sqlDateTime(refreshExpiresAt), sqlDateTime(sessionStart)])
     } else {
       await trx.unsafe(`
-        INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, created_at)
-        VALUES (?, ?, 0, ?, ${appNow()})
-      `, [accessToken.id, newHashedRefreshToken, sqlDateTime(refreshExpiresAt)])
+        INSERT INTO oauth_refresh_tokens (access_token_id, token, revoked, expires_at, session_started_at, created_at)
+        VALUES (?, ?, 0, ?, ?, ${appNow()})
+      `, [accessToken.id, newHashedRefreshToken, sqlDateTime(refreshExpiresAt), sqlDateTime(sessionStart)])
     }
     await verifyRefreshTokenInsert(trx, newHashedRefreshToken, accessToken.id, refreshExpiresAt)
 
@@ -1114,6 +1235,8 @@ export async function refreshToken(
     }
   })
   markContextWrote()
+  if (result.ended)
+    throw new SessionEndedError(result.ended)
   return result
 }
 
@@ -1129,7 +1252,9 @@ export async function validateRefreshToken(refreshTokenPlain: string): Promise<b
   const hashedRefreshToken = hashToken(refreshTokenPlain)
 
   const rows = await db.unsafe(`
-    SELECT r.id, r.expires_at FROM oauth_refresh_tokens r
+    SELECT r.id, r.expires_at, r.session_started_at,
+      t.updated_at AS access_last_used_at, t.created_at AS access_created_at
+    FROM oauth_refresh_tokens r
     JOIN oauth_access_tokens t ON r.access_token_id = t.id
     WHERE r.token = ${param(1)}
     AND r.revoked = ${boolFalse}
@@ -1146,7 +1271,8 @@ export async function validateRefreshToken(refreshTokenPlain: string): Promise<b
   `, [hashedRefreshToken, DEFAULT_TOKENABLE_TYPE])
 
   const row = (rows as unknown as AccessTokenRow[])[0]
-  return row != null && validTokenExpiry(row.expires_at)
+  // The exchange would refuse a session automatic logoff ended (stacksjs/stacks#3602).
+  return row != null && validTokenExpiry(row.expires_at) && automaticLogoff(row, Date.now()) === null
 }
 
 /**
