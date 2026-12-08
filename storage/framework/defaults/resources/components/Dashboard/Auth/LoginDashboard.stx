@@ -1,11 +1,15 @@
 @import('./Login')
 <script server>
+import { config } from '@stacksjs/config'
 // The branding the page passed, rendered into the first paint (see Login).
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
-// The passkey button is in the first paint when the app turned passkeys on.
-export const ssrPasskeys = ['true', '1'].includes(String($props.passkeys ?? '').trim())
+// The passkey button is in the first paint when the page passed `passkeys="true"`
+// or when the app turned `config.auth.passkeys.enabled` on (and the caller did
+// not explicitly disable it via `passkeys="false"`).
+const rawPasskeys = $props.passkeys === undefined ? (config.auth?.passkeys?.enabled === true ? 'true' : '') : String($props.passkeys).trim()
+export const ssrPasskeys = ['true', '1'].includes(rawPasskeys)
 </script>
 <script client>
 import type { AuthUser } from '../../../../types/dashboard'
@@ -14,9 +18,9 @@ import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedir
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', ssrIcon)
 const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
-// `passkeys="true"` from the page that mounts this, when `auth.passkeys.enabled`
-// is on. The button shows only where the browser can also use one.
-const passkeys = useReactiveProp<string>('passkeys', '')
+// `passkeys="true"` from the page that mounts this, or defaulted from `config.auth.passkeys.enabled`.
+// The button shows only where the browser can also use one.
+const passkeys = useReactiveProp<string>('passkeys', typeof ssrPasskeys === 'boolean' && ssrPasskeys ? 'true' : '')
 const showPasskey = () => ['true', '1'].includes(String(passkeys()).trim()) && browserSupportsWebAuthn()
 
 const { completeSocialLogin, login, loginWithPasskey, verifyTwoFactorLogin } = useAuth()
@@ -153,6 +157,10 @@ async function redeemSocialSignIn(): Promise<void> {
   const refused = route.query.social_error
   if (typeof refused === 'string' && refused)
     error.set(socialErrorMessage(refused))
+
+  const hash = typeof window !== 'undefined' ? window.location.hash : ''
+  if (!hash.includes('stx_handoff='))
+    return
 
   isLoading.set(true)
   let handedOff = false

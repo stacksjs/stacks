@@ -19,6 +19,6 @@ export interface DashboardCapabilities {
 /** `roles` is null for a viewer who is not signed in. */
 export function dashboardCapabilities(roles: readonly string[] | null): DashboardCapabilities {
   return {
-    sidebarOrder: isLocalDeployment() || Boolean(roles?.some(role => (DASHBOARD_ADMIN_ROLES as readonly string[]).includes(role))),
+    sidebarOrder: isLocalDeployment() || Boolean(roles?.some(role => (DASHBOARD_ADMIN_ROLES as readonly string[]).includes(String(role).trim().toLowerCase()))),
   }
 }

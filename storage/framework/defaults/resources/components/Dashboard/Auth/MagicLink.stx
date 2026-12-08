@@ -1,5 +1,6 @@
+@import('./TwoFactorLogin')
 <script client>
-import { safeAuthRedirect } from '../../../../functions/auth'
+import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
 import { dashboardApi } from '../../../../functions/dashboard-api'
 
 /**
@@ -17,8 +18,13 @@ import { dashboardApi } from '../../../../functions/dashboard-api'
  */
 const autoConsume = useReactiveProp<string>('autoConsume', 'true')
 const route = useRoute()
-const status = state('ready') // ready | working | done | failed
+const auth = useAuth()
+const status = state('ready') // ready | working | two-factor | done | failed
 const message = state('')
+const challengeToken = state('')
+const redirectTarget = state('/')
+const verifyingTwoFactor = state(false)
+const twoFactorError = state('')
 
 async function consume() {
   if (status() === 'working' || status() === 'done')
@@ -28,20 +34,56 @@ async function consume() {
   try {
     // Posted through dashboardApi so CSRF headers and single-retry CSRF refresh
     // apply identically to every other auth form (stacksjs/stacks#3196).
-    const body = await dashboardApi<{ redirect_to?: string }>('/auth/magic-link/consume', {
+    const body = await dashboardApi<Record<string, unknown>>('/auth/magic-link/consume', {
       method: 'POST',
       auth: false,
       body: { token: String(route.params.token || '') },
     })
 
+    redirectTarget.set(safeAuthRedirect(typeof body?.redirect_to === 'string' ? body.redirect_to : undefined))
+
+    if (isTwoFactorChallenge(body as never)) {
+      challengeToken.set(body.challenge_token as string)
+      status.set('two-factor')
+      return
+    }
+
+    if (typeof body?.access_token === 'string' && body.access_token) {
+      await auth.fetchAuthUser()
+    }
     status.set('done')
-    const redirect = safeAuthRedirect(body?.redirect_to)
-    navigate(redirect)
+    navigate(redirectTarget(), { replace: true, reload: true })
   }
   catch (err) {
     status.set('failed')
     message.set(err instanceof Error && err.message ? err.message : 'That sign-in link is not valid.')
   }
+}
+
+async function handleTwoFactorSubmit(code: string): Promise<void> {
+  if (verifyingTwoFactor() || !challengeToken())
+    return
+  verifyingTwoFactor.set(true)
+  twoFactorError.set('')
+  try {
+    const result = await auth.verifyTwoFactorLogin(challengeToken(), code)
+    if (!isLoginResponse(result)) {
+      twoFactorError.set(describeAuthError(result, 'Invalid authentication code.'))
+      return
+    }
+    status.set('done')
+    navigate(redirectTarget(), { replace: true, reload: true })
+  }
+  catch (err) {
+    twoFactorError.set(err instanceof Error && err.message ? err.message : 'Could not verify code.')
+  }
+  finally {
+    verifyingTwoFactor.set(false)
+  }
+}
+
+function restartLogin(): void {
+  navigate('/login', { replace: true })
 }
 
 // `consume` reads `status()`, so calling it from inside the effect makes the
@@ -61,7 +103,14 @@ effect(() => {
 </script>
 
 <template>
-  <main class="flex items-center justify-center px-6 min-h-[100dvh] text-neutral-900 dark:text-neutral-100">
+  <TwoFactorLogin
+    :if="status() === 'two-factor'"
+    :isLoading="verifyingTwoFactor()"
+    :error="twoFactorError()"
+    @submit="handleTwoFactorSubmit($event)"
+    @restart="restartLogin"
+  />
+  <main :else class="flex items-center justify-center px-6 min-h-[100dvh] text-neutral-900 dark:text-neutral-100">
     <div class="max-w-sm w-full text-center">
       <div :if="status() === 'failed'" role="alert">
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-red-50 dark:bg-red-950/50 rounded-full">

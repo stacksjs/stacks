@@ -3,6 +3,7 @@ import { verifyHash } from '@stacksjs/security'
 import { PasskeyError, removePasskey } from '@stacksjs/auth'
 import { dispatch } from '@stacksjs/events'
 import { logActivity } from '@stacksjs/orm'
+import { PASSWORD_MAX_LENGTH } from '../../password-policy'
 import { passkeyParty, passkeyFailure, passkeyJSON } from './passkey-config'
 import { hasFullAccountAccess } from './token-request'
 
@@ -26,7 +27,7 @@ export default new Action({
       return await removePasskey(Number(user.id), id, async row => {
         if (typeof row.password !== 'string' || !row.password) return false
         const password = request.get('password')
-        const proved = typeof password === 'string' && !!password && await verifyHash(password, row.password)
+        const proved = typeof password === 'string' && password.length > 0 && password.length <= PASSWORD_MAX_LENGTH && await verifyHash(password, row.password)
         wrongPassword = !proved
         return proved
       }).catch((error) => {

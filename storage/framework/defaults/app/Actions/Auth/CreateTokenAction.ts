@@ -1,8 +1,12 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { createToken, currentAccessToken } from '@stacksjs/auth'
+import { createToken, currentAccessToken, getUserRoles } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { DASHBOARD_ADMIN_ROLES } from '../Dashboard/dashboard-response'
 import { normalizeTokenExpiry, normalizeTokenScopes, scopesBeyond, wantsRefreshToken } from './token-request'
+
+const PRIVILEGED_TOKEN_SCOPES = new Set(['admin', 'deploy'])
+const ADMIN_ROLE_SET = new Set<string>(DASHBOARD_ADMIN_ROLES)
 
 export default new Action({
   name: 'CreateTokenAction',
@@ -43,6 +47,22 @@ export default new Action({
     const caller = await currentAccessToken()
     if (scopesBeyond(caller?.scopes ?? null, scopeArray).length > 0)
       return response.forbidden('A token cannot create a token with scopes it does not hold.')
+
+    // Privileged administrative scopes (`admin`, `deploy`) require an admin RBAC role
+    // even when called with a wildcard login token or cookie session.
+    const requestedPrivileged = scopeArray.filter(scope => PRIVILEGED_TOKEN_SCOPES.has(scope.toLowerCase()))
+    if (requestedPrivileged.length > 0) {
+      let isAdmin = false
+      try {
+        const userRoles = await getUserRoles(Number(user.id))
+        isAdmin = userRoles.some(role => ADMIN_ROLE_SET.has(String(role.name || '').trim().toLowerCase()))
+      }
+      catch {
+        isAdmin = false
+      }
+      if (!isAdmin)
+        return response.forbidden('Only administrators may mint tokens with privileged scopes.')
+    }
 
     try {
       const result = await createToken(Number(user.id), name, scopeArray, {

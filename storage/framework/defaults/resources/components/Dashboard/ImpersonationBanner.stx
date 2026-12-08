@@ -65,6 +65,12 @@ const reasonText = derived(() => currentSession()?.reason?.trim() || '')
 async function syncStatus(): Promise<void> {
   if (propActive() || propSubject())
     return
+  await authStore.load()
+  if (authStore.unauthenticated()) {
+    remoteSession.set(null)
+    storedSession.set(null)
+    return
+  }
   try {
     const data = await dashboardApi<ImpersonationState>(statusEndpoint())
     if (data && data.active) {

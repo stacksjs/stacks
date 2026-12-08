@@ -67,6 +67,11 @@ export default new Action({
       return response.json({
         requires_two_factor: true,
         challenge_token: decision.token,
+      }, {
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'Pragma': 'no-cache',
+        },
       })
     }
 

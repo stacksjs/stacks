@@ -12,6 +12,13 @@ import {
 } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
+import { createCsrfCookie } from '../../Middleware/Csrf'
+
+function csrfRequest(req?: unknown): Request {
+  if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')
+    return req as Request
+  return new Request('http://localhost/')
+}
 
 export default new Action({
   name: 'VerifyAuthenticationAction',
@@ -103,7 +110,7 @@ export default new Action({
       if (!session)
         return response.serverError('Authentication session could not be created')
 
-      return response.json({
+      const res = response.json({
         ...verification,
         access_token: session.token,
         refresh_token: session.refreshToken,
@@ -122,6 +129,8 @@ export default new Action({
           'Pragma': 'no-cache',
         },
       })
+      res.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
+      return res
     }
     catch (error) {
       console.error('Authentication verification failed:', error)

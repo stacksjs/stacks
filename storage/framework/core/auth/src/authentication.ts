@@ -643,7 +643,7 @@ export class Auth {
     const state = authStateOrNull()
     const currentRequest = getCurrentRequest()
     const bearerToken = this.getBearerToken()
-    const sessionId = !bearerToken ? currentRequest?.cookie?.('session_id') : undefined
+    const sessionId = currentRequest?.cookie?.('session_id')
 
     let userId: number | string | undefined = state?.authUser?.id
       ?? state?.currentToken?.userId
@@ -668,7 +668,7 @@ export class Auth {
 
     if (bearerToken)
       await this.revokeToken(bearerToken)
-    else if (sessionId)
+    if (sessionId)
       await sessionLogout(sessionId)
 
     if (userId !== undefined)

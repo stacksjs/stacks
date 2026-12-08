@@ -2,6 +2,7 @@
 
 <script client>
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { authStore } from '../../../../views/dashboard/stores/auth'
 
 interface AccessTokenRow {
@@ -58,7 +59,7 @@ const revokeDescription = derived(() => tokenToRevoke()
 function tokenStatus(token: AccessTokenRow): 'active' | 'expired' {
   if (!token.expires_at)
     return 'active'
-  const expiresAt = new Date(token.expires_at).getTime()
+  const expiresAt = parseDashboardDate(token.expires_at).getTime()
   if (Number.isNaN(expiresAt))
     return 'active'
   return expiresAt <= Date.now() ? 'expired' : 'active'
@@ -93,7 +94,7 @@ const tokenRows = derived(() => tokens().map(token => ({
 function formatDate(value: string | null): string {
   if (!value)
     return 'Never'
-  const date = new Date(value)
+  const date = parseDashboardDate(value)
   return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString()
 }
 
@@ -111,14 +112,16 @@ function closeCreate(): void {
   createdToken.set('')
 }
 
-async function loadTokens(): Promise<void> {
-  loading.set(true)
+async function loadTokens(options: { silent?: boolean } = {}): Promise<void> {
+  if (!options.silent)
+    loading.set(true)
   loadError.set('')
   try {
     await authStore.load()
 
     if (authStore.error()) {
-      tokens.set([])
+      if (!options.silent)
+        tokens.set([])
       loadError.set(authStore.error() || 'The signed-in account could not be verified.')
       return
     }
@@ -134,7 +137,8 @@ async function loadTokens(): Promise<void> {
     authenticationRequired.set(false)
   }
   catch (error) {
-    tokens.set([])
+    if (!options.silent)
+      tokens.set([])
     if (error instanceof DashboardApiError && error.status === 401) {
       authenticationRequired.set(true)
     }
@@ -143,11 +147,14 @@ async function loadTokens(): Promise<void> {
     }
   }
   finally {
-    loading.set(false)
+    if (!options.silent)
+      loading.set(false)
   }
 }
 
 async function createAccessToken(draft: TokenDraft): Promise<void> {
+  if (creating())
+    return
   actionError.set('')
   actionMessage.set('')
 
@@ -164,7 +171,7 @@ async function createAccessToken(draft: TokenDraft): Promise<void> {
     })
     createdToken.set(response.access_token)
     actionMessage.set('Token created. Copy it now because it will not be shown again.')
-    await loadTokens()
+    await loadTokens({ silent: true })
   }
   catch (error) {
     if (error instanceof DashboardApiError && error.status === 401) {
@@ -183,17 +190,17 @@ async function createAccessToken(draft: TokenDraft): Promise<void> {
 
 async function revokeToken(): Promise<void> {
   const id = confirmingRevoke()
-  if (id === null)
+  if (id === null || revoking() !== null)
     return
 
   actionError.set('')
   actionMessage.set('')
   revoking.set(id)
   try {
-    await dashboardApi(`/auth/tokens/${id}`, { method: 'DELETE' })
+    await dashboardApi(`/auth/tokens/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
     confirmingRevoke.set(null)
     actionMessage.set('Access token revoked.')
-    await loadTokens()
+    await loadTokens({ silent: true })
   }
   catch (error) {
     if (error instanceof DashboardApiError && error.status === 401) {
@@ -326,6 +333,7 @@ onMount(() => {
   <AccessTokenCreateDialog
     :open="showCreate()"
     :busy="creating()"
+    :canGrantPrivileged="authStore.isAdmin()"
     :createdToken="createdToken()"
     :message="actionMessage()"
     :error="actionError()"
@@ -338,8 +346,9 @@ onMount(() => {
     title="Revoke this access token?"
     :description="revokeDescription()"
     :busy="revoking() !== null"
+    :error="actionError()"
     confirmLabel="Revoke"
-    @close="confirmingRevoke.set(null)"
+    @close="if (revoking() === null) confirmingRevoke.set(null)"
     @confirm="revokeToken"
   />
 </div>

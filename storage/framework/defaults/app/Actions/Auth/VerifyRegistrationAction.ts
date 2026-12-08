@@ -56,6 +56,9 @@ export default new Action({
         { requireUserVerification: true },
       )
 
+      if (!verification.verified)
+        return Response.json({ error: 'Registration verification failed' }, { status: 400 })
+
       await setCurrentRegistrationOptions({ id: Number(user.id), email: user.email }, verification)
 
       return verification

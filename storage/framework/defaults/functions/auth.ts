@@ -142,6 +142,7 @@ export function clearDashboardClientCaches(): void {
       sessionStorage.removeItem('stacks-dashboard-auth')
       sessionStorage.removeItem('stacks-dashboard-kanban')
       sessionStorage.removeItem('stacks-dashboard-ci')
+      sessionStorage.removeItem('stacks_impersonation')
     }
   }
   catch {
@@ -162,8 +163,12 @@ async function parseJsonResponse<T>(response: Response, fallback: T): Promise<T>
 }
 
 export function useAuth(): AuthComposable {
+  let fetchUserSeq = 0
+
   function storeLogin(data: LoginResponse): void {
+    fetchUserSeq += 1
     notifyAuthSession('changing')
+    clearDashboardClientCaches()
     token.value = data.token
     user.value = data.user
     isAuthenticated.value = true
@@ -171,22 +176,30 @@ export function useAuth(): AuthComposable {
   }
 
   async function fetchAuthUser(): Promise<UserData | null> {
+    const reqSeq = ++fetchUserSeq
+    const sentToken = token.value
     try {
       const response = await fetch(`${baseUrl}/me`, {
         cache: 'no-store',
         credentials: 'same-origin',
         signal: authSignal(),
         headers: {
-          ...(token.value ? { Authorization: `Bearer ${token.value}` } : {}),
+          ...(sentToken ? { Authorization: `Bearer ${sentToken}` } : {}),
           Accept: 'application/json',
         },
       })
 
+      if (reqSeq !== fetchUserSeq)
+        return user.value
+
       if (!response.ok) {
-        const hadToken = Boolean(token.value)
+        // Only clear session state if the caller hasn't signed into a newer token
+        // while this check was in flight.
+        if (sentToken && token.value !== sentToken)
+          return user.value
         isAuthenticated.value = false
         user.value = null
-        if (response.status === 401 && hadToken) {
+        if (response.status === 401 && sentToken && token.value === sentToken) {
           token.value = ''
           clearDashboardClientCaches()
           notifyAuthSession('changed')
@@ -195,6 +208,8 @@ export function useAuth(): AuthComposable {
       }
 
       const data = await response.json() as MeResponse
+      if (reqSeq !== fetchUserSeq)
+        return user.value
 
       user.value = data
       isAuthenticated.value = true
@@ -202,6 +217,8 @@ export function useAuth(): AuthComposable {
       return data
     }
     catch (error) {
+      if (reqSeq !== fetchUserSeq)
+        return user.value
       console.error('Error fetching user:', error)
       isAuthenticated.value = false
       user.value = null
@@ -429,6 +446,8 @@ function responseErrorMessage(error: ResponseError | undefined): string {
     if (!Array.isArray(messages))
       continue
     const first = messages[0]
+    if (typeof first === 'string' && first)
+      return first
     if (first?.message)
       return first.message
   }
@@ -456,6 +475,10 @@ export async function authGuard(options: { guest?: boolean } = {}): Promise<void
   }
 
   if (!authed) {
-    window.location.replace('/login')
+    const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    const redirectParam = currentPath && currentPath !== '/' && currentPath !== '/login'
+      ? `?redirect=${encodeURIComponent(currentPath)}`
+      : ''
+    window.location.replace(`/login${redirectParam}`)
   }
 }

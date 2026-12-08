@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, browserSessionLogoutRedirect, clearAuthCookie, clearRememberCookie, extractRememberCookie, getDefaultRememberTokenStore, parseRememberCookie, requestToken } from '@stacksjs/auth'
+import { Auth, browserSessionLogoutRedirect, clearAuthCookie, clearRememberCookie, extractRememberCookie, getDefaultRememberTokenStore, parseRememberCookie } from '@stacksjs/auth'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { createCsrfCookie } from '../../Middleware/Csrf'
 
@@ -15,7 +15,6 @@ export default new Action({
   method: 'POST',
   async handle() {
     const request = getCurrentRequest()
-    const usesDatabaseSession = !requestToken(request) && !!request?.cookie?.('session_id')
     const redirect = browserSessionLogoutRedirect(request)
     await Auth.logout()
 
@@ -40,8 +39,7 @@ export default new Action({
     result.headers.set('Pragma', 'no-cache')
     result.headers.append('Set-Cookie', clearAuthCookie())
     result.headers.append('Set-Cookie', clearRememberCookie())
-    if (usesDatabaseSession)
-      result.headers.append('Set-Cookie', clearAuthCookie({ name: 'session_id' }))
+    result.headers.append('Set-Cookie', clearAuthCookie({ name: 'session_id' }))
     result.headers.append('Set-Cookie', createCsrfCookie(csrfRequest(request)))
     return result
   },

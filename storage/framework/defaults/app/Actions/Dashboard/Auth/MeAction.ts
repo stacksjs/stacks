@@ -96,7 +96,7 @@ export default new Action({
           if (resolved)
             user = resolved as any
         }
-        else {
+        if (!user) {
           const sessionId = readCookie('session_id')
           if (sessionId) {
             const resolved = await sessionUser(sessionId)

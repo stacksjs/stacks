@@ -4,6 +4,7 @@ import { copyToClipboard } from '../../../../functions/dashboard-browser-utils'
 interface ScopeOption {
   name: string
   description: string
+  privileged?: boolean
 }
 
 interface TokenDraft {
@@ -12,19 +13,21 @@ interface TokenDraft {
   expiresInMinutes: number
 }
 
-const availableScopes: ScopeOption[] = [
+const ALL_SCOPES: ScopeOption[] = [
   { name: 'read', description: 'Read application resources' },
   { name: 'write', description: 'Create and update resources' },
   { name: 'delete', description: 'Delete application resources' },
-  { name: 'deploy', description: 'Run deployment operations' },
-  { name: 'admin', description: 'Use administrative operations' },
+  { name: 'deploy', description: 'Run deployment operations', privileged: true },
+  { name: 'admin', description: 'Use administrative operations', privileged: true },
 ]
 
 const open = useReactiveProp('open', false)
 const busy = useReactiveProp('busy', false)
+const canGrantPrivileged = useReactiveProp('canGrantPrivileged', false)
 const createdToken = useReactiveProp('createdToken', '')
 const message = useReactiveProp('message', '')
 const error = useReactiveProp('error', '')
+const availableScopes = derived(() => ALL_SCOPES.filter(scope => !scope.privileged || canGrantPrivileged()))
 const tokenName = state('')
 const expiryMinutes = state('10080')
 const selectedScopes = state<string[]>(['read'])
@@ -54,6 +57,8 @@ function toggleScope(scope: string, enabled: boolean): void {
 }
 
 function submit(): void {
+  if (busy())
+    return
   localError.set('')
   if (!tokenName().trim()) {
     localError.set('Enter a name for this token.')
@@ -114,15 +119,15 @@ async function copyToken(): Promise<void> {
   </div>
 
   <form :if="!createdToken()" id="access-token-create-form" class="grid gap-5" @submit.prevent="submit">
-    <Input v-model:value="tokenName" name="name" label="Token name" :maxLength="255" :required="true" autofocus placeholder="CI deployment" />
-    <Select v-model:value="expiryMinutes" name="expires_in_minutes" label="Expires after" placeholder="" :options="[{ value: '60', label: '1 hour' }, { value: '1440', label: '1 day' }, { value: '10080', label: '7 days' }, { value: '43200', label: '30 days' }]" />
+    <Input v-model:value="tokenName" name="name" label="Token name" :maxLength="255" :required="true" :disabled="busy()" autofocus placeholder="CI deployment" />
+    <Select v-model:value="expiryMinutes" name="expires_in_minutes" label="Expires after" placeholder="" :disabled="busy()" :options="[{ value: '60', label: '1 hour' }, { value: '1440', label: '1 day' }, { value: '10080', label: '7 days' }, { value: '43200', label: '30 days' }]" />
 
     <fieldset>
       <legend class="font-medium text-neutral-700 text-sm dark:text-neutral-300">Scopes</legend>
       <div class="grid gap-2 grid-cols-1 sm:grid-cols-2 mt-2">
         <!-- Several of many: a shared checkbox per scope. The loop is on the card, not the component. -->
-        <div :for="scope in availableScopes" class="p-3 border border-neutral-200 rounded-lg dark:border-neutral-700">
-          <Checkbox size="sm" :label="scope.name" :description="scope.description" :checked="selectedScopes().includes(scope.name)" @update:checked="toggleScope(scope.name, $event)" />
+        <div :for="scope in availableScopes()" class="p-3 border border-neutral-200 rounded-lg dark:border-neutral-700">
+          <Checkbox size="sm" :label="scope.name" :description="scope.description" :checked="selectedScopes().includes(scope.name)" :disabled="busy()" @update:checked="toggleScope(scope.name, $event)" />
         </div>
       </div>
     </fieldset>

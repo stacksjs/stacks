@@ -4,6 +4,7 @@ import { dispatch } from '@stacksjs/events'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { PASSWORD_MAX_LENGTH } from '../../password-policy'
 import { hasFullAccountAccess } from './token-request'
 
 export default new Action({
@@ -13,7 +14,7 @@ export default new Action({
 
   validations: {
     password: {
-      rule: schema.string().min(1).required(),
+      rule: schema.string().min(1).max(PASSWORD_MAX_LENGTH).required(),
       message: 'Password is required to disable two-factor authentication.',
     },
   },
