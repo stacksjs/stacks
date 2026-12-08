@@ -21,6 +21,14 @@ export interface ActionValidations {
   [key: string]: {
     rule: { validate: (value: any) => any }
     message?: string | Record<string, string>
+    /**
+     * What the field means, for the generated OpenAPI document: the query
+     * parameter's or body property's `description`. The rule says what is
+     * accepted; this says what it is for.
+     */
+    description?: string
+    /** A value to show beside the field in the generated OpenAPI document. */
+    example?: unknown
   }
 }
 

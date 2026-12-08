@@ -24,7 +24,7 @@ export interface OpenApiOperationObject {
   description?: string
   operationId?: string
   tags?: string[]
-  parameters?: Array<{ name: string, in: string, required: boolean, schema: SchemaObject, description?: string }>
+  parameters?: Array<{ name: string, in: string, required: boolean, schema: SchemaObject, description?: string, example?: unknown }>
   responses: Record<string, {
     description: string
     content?: Record<string, OpenApiMediaObject>
@@ -459,12 +459,57 @@ export function generateSchemaExample(schema: SchemaObject, depth = 0): unknown 
  * automatically selecting `multipart/form-data` whenever any field contains a
  * file/binary upload rule, and attaching a generated example for JSON bodies.
  */
+/**
+ * The schema of one `validations` entry, with the entry's own `description`
+ * and `example` beside what the rule says.
+ *
+ * A rule knows what a field accepts (a string of at most 80 characters
+ * matching a pattern) and nothing about what it is for, so a parameter
+ * documented from the rule alone reads `proximity: string` and leaves the
+ * caller to guess the format. The words sit on the entry next to `message`,
+ * the same object the validator runs, so they cannot describe a field the
+ * action no longer takes.
+ */
+export function validationFieldSchema(def: unknown): SchemaObject {
+  const entry = (def && typeof def === 'object' ? def : {}) as { rule?: unknown, description?: unknown, example?: unknown }
+  const schema = ruleToSchema(entry.rule) as SchemaObject
+  if (typeof entry.description === 'string' && entry.description.trim())
+    schema.description = entry.description.trim()
+  if (entry.example !== undefined)
+    schema.example = entry.example
+  return schema
+}
+
+/**
+ * The query parameters of a GET, HEAD or DELETE, one per `validations` entry.
+ * A name in `taken` (a path parameter) is skipped: it is the same value, and
+ * declaring it twice makes the document invalid.
+ */
+export function validationQueryParameters(validations: Record<string, unknown>, taken: Iterable<string> = []): NonNullable<OpenApiOperationObject['parameters']> {
+  const skip = new Set(taken)
+  const parameters: NonNullable<OpenApiOperationObject['parameters']> = []
+  for (const [field, def] of Object.entries(validations)) {
+    if (skip.has(field)) continue
+    const rule = (def as { rule?: unknown })?.rule
+    const { description, example, ...schema } = validationFieldSchema(def)
+    parameters.push({
+      name: field,
+      in: 'query',
+      required: ruleIsRequired(rule),
+      schema: schema as SchemaObject,
+      ...(typeof description === 'string' ? { description } : {}),
+      ...(example !== undefined ? { example } : {}),
+    })
+  }
+  return parameters
+}
+
 export function buildRequestBody(validations: Record<string, unknown>): NonNullable<OpenApiOperationObject['requestBody']> {
   const fields = Object.entries(validations).map(([field, def]) => {
     const rule = (def as { rule?: unknown })?.rule
     return {
       field,
-      schema: ruleToSchema(rule) as SchemaObject,
+      schema: validationFieldSchema(def),
       required: ruleIsRequired(rule),
       isFile: isFileRule(rule),
     }
@@ -1016,11 +1061,6 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     }
 
     if (validations && Object.keys(validations).length > 0) {
-      const fields = Object.entries(validations).map(([field, def]) => {
-        const rule = (def as { rule?: unknown })?.rule
-        return { field, schema: ruleToSchema(rule), required: ruleIsRequired(rule) }
-      })
-
       if (method === 'get' || method === 'head' || method === 'delete') {
         /*
          * Query parameters, not a body.
@@ -1034,11 +1074,7 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
          * appears in both is the same value, and declaring it twice makes the
          * document invalid.
          */
-        const taken = new Set(paramNames)
-        for (const { field, schema, required } of fields) {
-          if (taken.has(field)) continue
-          op.parameters?.push({ name: field, in: 'query', required, schema: schema as SchemaObject })
-        }
+        op.parameters?.push(...validationQueryParameters(validations, paramNames))
       }
       else {
         op.requestBody = buildRequestBody(validations)

@@ -571,21 +571,48 @@ const response = await handle(error, request)
 buddy generate:openapi-spec
 ```
 
-### Annotating Endpoints
+### Documenting Endpoints
+
+The generator reads the action a route points at. Everything it writes comes
+from fields the action already uses, so the document cannot describe a
+parameter the action no longer takes:
+
+- `validations` become the query parameters of a GET, HEAD or DELETE, and the
+  request body of anything else. The rule gives the type and limits; a
+  `description` and an `example` on the entry say what the field is for.
+- `responses` lists what each status answers with (`description`, and an
+  optional `schema`, `example` and `contentType`).
+- `responseHeaders` and `requestHeaders` list the headers it sends and reads.
 
 ```typescript
-/**
+export default new Action({
+  name: 'PostIndexAction',
+  description: 'Lists published posts',
+  method: 'GET',
 
- _ @api {get} /posts List posts
- _ @apiGroup Posts
- _ @apiQuery {number} page Page number
- _ @apiQuery {number} per_page Items per page
- _ @apiSuccess {Post[]} data List of posts
+  validations: {
+    page: {
+      rule: schema.number().min(1),
+      description: 'The page to return, counting from 1.',
+      example: 2,
+    },
+    per_page: {
+      rule: schema.number().min(1).max(100),
+      description: 'Posts per page.',
+    },
+  },
 
- _/
-async index(request: Request): Promise<Response> {
-  // ...
-}
+  responses: {
+    200: { description: 'A page of posts: `{ data, meta }`' },
+  },
+  responseHeaders: {
+    'X-Total-Count': { description: 'Posts across all pages' },
+  },
+
+  async handle(request) {
+    // ...
+  },
+})
 ```
 
 ## Testing APIs
