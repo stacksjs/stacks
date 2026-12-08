@@ -128,13 +128,14 @@ describe('dashboardGroupMiddleware', () => {
     expect(dashboardGroupMiddleware('/cms', access, base)).not.toBe(base)
   })
 
-  it('fails closed to role:admin outside local deployments when access is omitted', () => {
+  it('fails closed to DASHBOARD_ADMIN_ROLES outside local deployments when access is omitted', () => {
     const access = resolveDashboardAccess({})
+    const expected = ['auth', 'role:admin,superadmin,super-admin,owner']
 
-    expect(dashboardGroupMiddleware('/api/commerce', access, ['auth'], { env: 'production' })).toEqual(['auth', 'role:admin'])
-    expect(dashboardGroupMiddleware('/api/data', access, ['auth'], { env: 'staging' })).toEqual(['auth', 'role:admin'])
-    expect(dashboardGroupMiddleware('/infrastructure', access, ['auth'], { env: 'development', url: 'https://shop.example.com' })).toEqual(['auth', 'role:admin'])
-    expect(dashboardGroupMiddleware('/jobs', access, ['auth'], { isLocal: false })).toEqual(['auth', 'role:admin'])
+    expect(dashboardGroupMiddleware('/api/commerce', access, ['auth'], { env: 'production' })).toEqual(expected)
+    expect(dashboardGroupMiddleware('/api/data', access, ['auth'], { env: 'staging' })).toEqual(expected)
+    expect(dashboardGroupMiddleware('/infrastructure', access, ['auth'], { env: 'development', url: 'https://shop.example.com' })).toEqual(expected)
+    expect(dashboardGroupMiddleware('/jobs', access, ['auth'], { isLocal: false })).toEqual(expected)
   })
 
   it('stays on auth alone on loopback URLs or explicit local environments', () => {
@@ -236,7 +237,7 @@ describe('the registered dashboard groups', () => {
     expect(payments.length).toBeGreaterThan(0)
 
     for (const row of [...commerce, ...infra])
-      expect(row.middleware, row.route).toEqual(['auth', 'role:admin'])
+      expect(row.middleware, row.route).toEqual(['auth', 'role:admin,superadmin,super-admin,owner'])
 
     for (const row of payments)
       expect(row.middleware, row.route).toEqual(['auth'])

@@ -1,3 +1,4 @@
+import type { JsonValue } from '@stacksjs/ts-cloud'
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { isLocalDeployment } from '@stacksjs/env'
@@ -6,6 +7,52 @@ import { requireDashboardAdmin } from '../dashboard-response'
 import { appendOperatorEvent, dashboardOperator } from './control-plane'
 import { jsonObject, stringValue } from './recovery-input'
 import { recoveryEnvironment, recoveryRuntime } from './recovery-runtime'
+
+const SAFE_TARGET_IDENTIFIER = /^[a-z0-9][a-z0-9._-]{0,127}$/i
+
+function pickSafeTargetString(raw: Record<string, JsonValue>, key: string): string | undefined {
+  const value = typeof raw[key] === 'string' ? raw[key].trim() : ''
+  return value && SAFE_TARGET_IDENTIFIER.test(value) ? value : undefined
+}
+
+export function buildRestoreTarget(
+  kind: string,
+  targetName: string,
+  inPlace: boolean,
+  rawTarget: Record<string, JsonValue>,
+): Record<string, JsonValue> {
+  if (kind === 'volume') {
+    return {
+      volumeName: targetName,
+      inPlace,
+    }
+  }
+  if (kind === 'logical_database') {
+    const database = pickSafeTargetString(rawTarget, 'database')
+    return {
+      targetId: targetName,
+      dataServiceId: targetName,
+      inPlace,
+      ...(database ? { database } : {}),
+    }
+  }
+  if (kind === 'managed_database') {
+    const instanceClass = pickSafeTargetString(rawTarget, 'instanceClass')
+    const subnetGroup = pickSafeTargetString(rawTarget, 'subnetGroup')
+    const availabilityZone = pickSafeTargetString(rawTarget, 'availabilityZone')
+    return {
+      targetId: targetName,
+      inPlace,
+      ...(instanceClass ? { instanceClass } : {}),
+      ...(subnetGroup ? { subnetGroup } : {}),
+      ...(availabilityZone ? { availabilityZone } : {}),
+    }
+  }
+  return {
+    targetId: targetName,
+    inPlace,
+  }
+}
 
 export default new Action({
   name: 'RecoveryRestoreAction',
@@ -41,11 +88,7 @@ export default new Action({
       if (!safety || safety.projectId !== controlPlane.project.id)
         return response.json({ message: 'The safety recovery point was not found.' }, 422)
     }
-    const target = point.kind === 'volume'
-      ? { ...jsonObject(input.target), volumeName: targetName, inPlace: mode === 'in_place' }
-      : point.kind === 'logical_database'
-        ? { ...jsonObject(input.target), targetId: targetName, dataServiceId: targetName, inPlace: mode === 'in_place' }
-        : { ...jsonObject(input.target), targetId: targetName, inPlace: mode === 'in_place' }
+    const target = buildRestoreTarget(point.kind, targetName, mode === 'in_place', jsonObject(input.target))
     const user = await request.user().catch(() => null)
     const lastAuthAt = (user as { last_authenticated_at?: string | number | Date } | null)?.last_authenticated_at
     const lastAuthMs = lastAuthAt ? new Date(lastAuthAt).getTime() : Number.NaN

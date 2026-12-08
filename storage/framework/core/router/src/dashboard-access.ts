@@ -41,6 +41,8 @@ import process from 'node:process'
  * copies of one list is a mirror, and mirrors drift: a group added to the
  * routes file and not to this one is a group an app silently cannot gate.
  */
+export const DASHBOARD_ADMIN_ROLES = ['admin', 'superadmin', 'super-admin', 'owner'] as const
+
 export const DASHBOARD_ROUTE_GROUPS = [
   '/ai',
   '/api/analytics',
@@ -129,7 +131,7 @@ export interface DashboardGroupMiddlewareOptions {
   url?: string
   /** Override deployment locality directly (matching `isLocalDeployment()`). */
   isLocal?: boolean
-  /** Default roles enforced outside local deployments when `config/dashboard.ts` omits `access`. Default: `['admin']`. */
+  /** Default roles enforced outside local deployments when `config/dashboard.ts` omits `access`. Default: `DASHBOARD_ADMIN_ROLES`. */
   defaultRoles?: readonly string[]
 }
 
@@ -195,7 +197,7 @@ export function dashboardGroupMiddleware(
   }
 
   if (isDeployedEnvironment(options)) {
-    const defaultRoles = options?.defaultRoles ?? ['admin']
+    const defaultRoles = options?.defaultRoles ?? DASHBOARD_ADMIN_ROLES
     if (defaultRoles.length > 0)
       return [...base, `role:${defaultRoles.join(',')}`]
   }

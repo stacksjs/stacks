@@ -397,10 +397,11 @@ describe('Non-Redis CacheRateLimitStorage & Dashboard Access Default Hardening',
     expect(storage).not.toBeNull()
   })
 
-  it('defaults dashboardGroupMiddleware to admin role in production/staging while keeping local dev & explicit overrides', () => {
+  it('defaults dashboardGroupMiddleware to admin roles in production/staging while keeping local dev & explicit overrides', () => {
     const emptyAccess = resolveDashboardAccess(undefined)
-    expect(dashboardGroupMiddleware('/api/commerce', emptyAccess, ['auth'], { env: 'production' })).toEqual(['auth', 'role:admin'])
-    expect(dashboardGroupMiddleware('/api/commerce', emptyAccess, ['auth'], { env: 'staging' })).toEqual(['auth', 'role:admin'])
+    const expected = ['auth', 'role:admin,superadmin,super-admin,owner']
+    expect(dashboardGroupMiddleware('/api/commerce', emptyAccess, ['auth'], { env: 'production' })).toEqual(expected)
+    expect(dashboardGroupMiddleware('/api/commerce', emptyAccess, ['auth'], { env: 'staging' })).toEqual(expected)
     expect(dashboardGroupMiddleware('/api/commerce', emptyAccess, ['auth'], { env: 'local' })).toEqual(['auth'])
 
     const customAccess = resolveDashboardAccess({ '/cms': ['editor'], '/ai': ['*'] })

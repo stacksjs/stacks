@@ -1,7 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { listQuarantine, malwareConfig } from '@stacksjs/malware'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 
 /**
  * `GET /api/dashboard/security/quarantine`
@@ -17,10 +17,14 @@ export default new Action({
   apiResponse: true,
 
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     try {
       const surface = String(request.get?.('surface') ?? '').trim().toLowerCase()
       const verdict = String(request.get?.('verdict') ?? '').trim().toLowerCase()
-      const search = String(request.get?.('search') ?? '').trim().toLowerCase()
+      const search = String(request.get?.('search') ?? '').trim().toLowerCase().slice(0, 200)
 
       const records = await listQuarantine()
       const filtered = records.filter((record) => {
@@ -50,8 +54,8 @@ export default new Action({
 
       const limitRaw = Number(request.get?.('limit') ?? 200)
       const offsetRaw = Number(request.get?.('offset') ?? 0)
-      const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 1_000) : 200
-      const offset = Number.isInteger(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0
+      const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200
+      const offset = Number.isInteger(offsetRaw) && offsetRaw >= 0 ? Math.min(offsetRaw, 100_000) : 0
       const pageItems = filtered.slice(offset, offset + limit)
 
       const config = malwareConfig()

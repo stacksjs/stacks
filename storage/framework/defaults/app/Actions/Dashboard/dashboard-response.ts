@@ -2,9 +2,9 @@ import type { ResponseStatus } from '@stacksjs/bun-router'
 import type { RequestInstance } from '@stacksjs/types'
 import { hasAnyRole } from '@stacksjs/auth'
 import { isLocalDeployment } from '@stacksjs/env'
-import { response } from '@stacksjs/router'
+import { DASHBOARD_ADMIN_ROLES, response } from '@stacksjs/router'
 
-export const DASHBOARD_ADMIN_ROLES = ['admin', 'superadmin', 'super-admin', 'owner'] as const
+export { DASHBOARD_ADMIN_ROLES }
 export const DASHBOARD_ADMIN_ROLE_MIDDLEWARE = `role:${DASHBOARD_ADMIN_ROLES.join(',')}` as const
 
 /**

@@ -161,7 +161,7 @@ export type { N1DetectionConfig, N1DetectionMode, N1Violation, ResolvedN1Detecti
 
 // Export route introspection helpers
 export { isUnmatchedRouteResponse, listNamedRoutes, listRedirectRoutes, listRegisteredRoutes, routeParams } from './stacks-router'
-export { DASHBOARD_ROUTE_GROUPS, dashboardGroupMiddleware, describeUnknownDashboardGroups, resolveDashboardAccess } from './dashboard-access'
+export { DASHBOARD_ADMIN_ROLES, DASHBOARD_ROUTE_GROUPS, dashboardGroupMiddleware, describeUnknownDashboardGroups, resolveDashboardAccess } from './dashboard-access'
 export type { DashboardAccess, DashboardGroupMiddlewareOptions, DashboardRouteGroupPrefix } from './dashboard-access'
 export type { UrlParams } from './stacks-router'
 

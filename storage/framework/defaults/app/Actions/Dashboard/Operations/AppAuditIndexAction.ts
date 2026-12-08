@@ -3,9 +3,12 @@ import { Action } from '@stacksjs/actions/runtime'
 import { db, tableExists, verifyAuditChains } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import { SENSITIVE_MODEL_COLUMNS } from '../../../../resources/functions/dashboard/model-columns'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { cachedComputation } from './cached-computation'
 
 const AUDIT_CHAIN_TTL_MS = 60_000
+const AUDIT_FORCE_VERIFY_COOLDOWN_MS = 10_000
+let lastForcedVerifyAt = 0
 const SENSITIVE_KEY_PATTERN = /(?:password|secret|token|private_key|recovery_code|api_key|authorization|cookie|otp|totp|passphrase)/i
 
 const auditChainCache = cachedComputation<AppAuditChainSummary>(AUDIT_CHAIN_TTL_MS, async () => {
@@ -300,55 +303,69 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
   async handle(request: RequestInstance) {
-    const rawSource = queryParam(request, 'source', 'all').trim().toLowerCase()
-    const source: 'all' | AppAuditSource = rawSource === 'model' || rawSource === 'auth' ? rawSource : 'all'
-    const q = queryParam(request, 'q').trim()
-    const model = queryParam(request, 'model').trim()
-    const event = queryParam(request, 'event').trim()
-    const page = Math.max(1, Number.parseInt(queryParam(request, 'page', '1'), 10) || 1)
-    const perPage = Math.min(MAX_PER_PAGE, Math.max(1, Number.parseInt(queryParam(request, 'per_page', String(DEFAULT_PER_PAGE)), 10) || DEFAULT_PER_PAGE))
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
 
-    const forceVerify = queryParam(request, 'verify').trim() === '1'
-    const [modelRows, authRows, chainIntegrity] = await Promise.all([
-      fetchTableRows('model_audits').catch(() => []),
-      fetchTableRows('auth_privileged_audits').catch(() => []),
-      auditChainCache.get({ fresh: forceVerify }),
-    ])
+    try {
+      const rawSource = queryParam(request, 'source', 'all').trim().toLowerCase()
+      const source: 'all' | AppAuditSource = rawSource === 'model' || rawSource === 'auth' ? rawSource : 'all'
+      const q = queryParam(request, 'q').trim().slice(0, 200)
+      const model = queryParam(request, 'model').trim()
+      const event = queryParam(request, 'event').trim()
+      const page = Math.max(1, Number.parseInt(queryParam(request, 'page', '1'), 10) || 1)
+      const perPage = Math.min(MAX_PER_PAGE, Math.max(1, Number.parseInt(queryParam(request, 'per_page', String(DEFAULT_PER_PAGE)), 10) || DEFAULT_PER_PAGE))
 
-    const normalizedModel = modelRows.map(normalizeModelAuditRow)
-    const normalizedAuth = authRows.map(normalizeAuthAuditRow)
-    const combined = [...normalizedModel, ...normalizedAuth]
+      const wantsVerify = queryParam(request, 'verify').trim() === '1'
+      const now = Date.now()
+      const forceVerify = wantsVerify && (now - lastForcedVerifyAt >= AUDIT_FORCE_VERIFY_COOLDOWN_MS)
+      if (forceVerify)
+        lastForcedVerifyAt = now
 
-    const paginated = filterAndPaginateAuditEntries(combined, {
-      source,
-      q,
-      model,
-      event,
-      page,
-      perPage,
-    })
+      const [modelRows, authRows, chainIntegrity] = await Promise.all([
+        fetchTableRows('model_audits'),
+        fetchTableRows('auth_privileged_audits'),
+        auditChainCache.get({ fresh: forceVerify }),
+      ])
 
-    return response.json({
-      entries: paginated.entries,
-      pagination: {
-        total: paginated.total,
-        page: paginated.page,
-        perPage: paginated.perPage,
-        lastPage: paginated.lastPage,
-      },
-      filters: {
-        models: paginated.models,
-        events: paginated.events,
-      },
-      summary: {
-        total: combined.length,
-        modelCount: normalizedModel.length,
-        authCount: normalizedAuth.length,
-        chainsHealthy: chainIntegrity.healthy,
-      },
-      chainIntegrity,
-    }, {
-      headers: { 'Cache-Control': 'private, no-store' },
-    })
+      const normalizedModel = modelRows.map(normalizeModelAuditRow)
+      const normalizedAuth = authRows.map(normalizeAuthAuditRow)
+      const combined = [...normalizedModel, ...normalizedAuth]
+
+      const paginated = filterAndPaginateAuditEntries(combined, {
+        source,
+        q,
+        model,
+        event,
+        page,
+        perPage,
+      })
+
+      return response.json({
+        entries: paginated.entries,
+        pagination: {
+          total: paginated.total,
+          page: paginated.page,
+          perPage: paginated.perPage,
+          lastPage: paginated.lastPage,
+        },
+        filters: {
+          models: paginated.models,
+          events: paginated.events,
+        },
+        summary: {
+          total: combined.length,
+          modelCount: normalizedModel.length,
+          authCount: normalizedAuth.length,
+          chainsHealthy: chainIntegrity.healthy,
+        },
+        chainIntegrity,
+      }, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      })
+    }
+    catch (error) {
+      return dashboardOperationalError(error, 'Application audit trail could not be loaded.', 'AppAuditIndexAction')
+    }
   },
 })

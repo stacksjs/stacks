@@ -1202,14 +1202,78 @@ export async function dispatchDashboardFileTasks(
  * been deleted is a 404 rather than a job that fails minutes later in a worker
  * log nobody reads.
  */
+const ALLOWED_VIDEO_CONTAINERS = new Set(['mp4', 'webm'])
+const ALLOWED_VIDEO_CODECS = new Set(['h264', 'h265', 'vp8', 'vp9', 'av1', 'mpeg1', 'mpeg2', 'mpeg4', 'theora', 'mjpeg', 'prores', 'dnxhd', 'unknown'])
+const ALLOWED_VIDEO_AUDIO_CODECS = new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac', 'alac', 'ac3', 'eac3', 'dts', 'pcm_s16le', 'pcm_s16be', 'pcm_s24le', 'pcm_s24be', 'pcm_s32le', 'pcm_s32be', 'pcm_f32le', 'pcm_f32be', 'pcm_f64le', 'pcm_f64be', 'pcm_mulaw', 'pcm_alaw', 'unknown'])
+
+export function validateVideoProfile(raw: unknown): Record<string, unknown> | undefined {
+  if (raw === undefined || raw === null)
+    return undefined
+  if (typeof raw !== 'object' || Array.isArray(raw))
+    throw new DashboardFileError('Video profile must be an object.', 422, { profile: 'Send an object with positive width and height.' })
+
+  const candidate = raw as Record<string, unknown>
+  const width = candidate.width
+  const height = candidate.height
+  if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0 || width > 16_384)
+    throw new DashboardFileError('Video profile width must be a positive number up to 16384.', 422, { profile: 'Provide a valid positive width.' })
+  if (typeof height !== 'number' || !Number.isFinite(height) || height <= 0 || height > 16_384)
+    throw new DashboardFileError('Video profile height must be a positive number up to 16384.', 422, { profile: 'Provide a valid positive height.' })
+
+  const sanitized: Record<string, unknown> = { width, height }
+  if (candidate.duration !== undefined) {
+    if (typeof candidate.duration !== 'number' || !Number.isFinite(candidate.duration) || candidate.duration <= 0 || candidate.duration > 604_800)
+      throw new DashboardFileError('Video profile duration must be a positive number.', 422, { profile: 'Provide a valid positive duration.' })
+    sanitized.duration = candidate.duration
+  }
+  if (candidate.frameRate !== undefined) {
+    if (typeof candidate.frameRate !== 'number' || !Number.isFinite(candidate.frameRate) || candidate.frameRate <= 0 || candidate.frameRate > 240)
+      throw new DashboardFileError('Video profile frameRate must be between 0 and 240.', 422, { profile: 'Provide a valid frameRate.' })
+    sanitized.frameRate = candidate.frameRate
+  }
+  if (candidate.container !== undefined) {
+    if (typeof candidate.container !== 'string' || !ALLOWED_VIDEO_CONTAINERS.has(candidate.container))
+      throw new DashboardFileError('Video profile container must be mp4 or webm.', 422, { profile: 'Choose mp4 or webm.' })
+    sanitized.container = candidate.container
+  }
+  if (candidate.videoCodec !== undefined) {
+    if (typeof candidate.videoCodec !== 'string' || !ALLOWED_VIDEO_CODECS.has(candidate.videoCodec))
+      throw new DashboardFileError('Video profile videoCodec is invalid.', 422, { profile: 'Provide a supported videoCodec.' })
+    sanitized.videoCodec = candidate.videoCodec
+  }
+  if (candidate.audioCodec !== undefined) {
+    if (typeof candidate.audioCodec !== 'string' || !ALLOWED_VIDEO_AUDIO_CODECS.has(candidate.audioCodec))
+      throw new DashboardFileError('Video profile audioCodec is invalid.', 422, { profile: 'Provide a supported audioCodec.' })
+    sanitized.audioCodec = candidate.audioCodec
+  }
+  if (candidate.videoBitrate !== undefined) {
+    if (typeof candidate.videoBitrate !== 'number' || !Number.isFinite(candidate.videoBitrate) || candidate.videoBitrate <= 0 || candidate.videoBitrate > 500_000_000)
+      throw new DashboardFileError('Video profile videoBitrate must be a positive number.', 422, { profile: 'Provide a valid videoBitrate.' })
+    sanitized.videoBitrate = candidate.videoBitrate
+  }
+  if (candidate.hasAudio !== undefined) {
+    if (typeof candidate.hasAudio !== 'boolean')
+      throw new DashboardFileError('Video profile hasAudio must be a boolean.', 422, { profile: 'Provide a boolean for hasAudio.' })
+    sanitized.hasAudio = candidate.hasAudio
+  }
+  if (candidate.hdr !== undefined) {
+    if (typeof candidate.hdr !== 'boolean')
+      throw new DashboardFileError('Video profile hdr must be a boolean.', 422, { profile: 'Provide a boolean for hdr.' })
+    sanitized.hdr = candidate.hdr
+  }
+
+  return sanitized
+}
+
 export async function reprocessDashboardFile(
-  input: { disk?: string, path: unknown, kinds?: unknown, videoProfile?: Record<string, unknown> },
+  input: { disk?: string, path: unknown, kinds?: unknown, videoProfile?: unknown },
   manager: Manager = Storage,
   store: StorageMetadataStore = databaseMetadataStore,
   dispatch: TaskDispatcher = queueDispatcher,
 ): Promise<{ path: string, tasks: StorageItemTask[] }> {
   const selected = resolveDisk(manager, input.disk)
   const path = normalizeDashboardFilePath(input.path)
+  const videoProfile = validateVideoProfile(input.videoProfile)
 
   let only: StorageTaskKind[] | undefined
   if (input.kinds !== undefined && input.kinds !== null) {
@@ -1233,7 +1297,7 @@ export async function reprocessDashboardFile(
       disk: selected.name,
       path,
       contentType: await selected.adapter.mimeType(path),
-      videoProfile: input.videoProfile,
+      videoProfile,
       only,
     },
     manager,

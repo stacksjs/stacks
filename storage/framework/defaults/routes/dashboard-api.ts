@@ -93,9 +93,17 @@ const DELEGABLE_DASHBOARD_API_GROUPS: ReadonlyArray<readonly [string, string]> =
 const DASHBOARD_API_RATE_LIMITS: Readonly<Record<string, readonly [number, string]>> = {
   '/api/dashboard/search': [60, 'minute'],
   '/api/dashboard/operations/scheduler/{name}/run': [10, 'minute'],
+  '/api/dashboard/operations/audit/application': [30, 'minute'],
   '/api/dashboard/models/{slug}/export': [15, 'minute'],
   '/api/dashboard/models/{slug}/uploads': [30, 'minute'],
   '/api/dashboard/markdown': [60, 'minute'],
+  '/api/dashboard/commerce/coupons/export': [15, 'minute'],
+  '/api/dashboard/commerce/gift-cards/export': [15, 'minute'],
+  '/api/dashboard/commerce/customers/export': [15, 'minute'],
+  '/api/dashboard/commerce/orders/export': [15, 'minute'],
+  '/api/dashboard/commerce/products/export': [15, 'minute'],
+  '/api/dashboard/commerce/payments/export': [15, 'minute'],
+  '/api/dashboard/commerce/print-logs/export': [15, 'minute'],
 }
 
 function matchesPrefix(path: string, prefix: string): boolean {
@@ -173,7 +181,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // guard()), and the action refuses unless the dashboard runs locally.
   authenticatedGuard(route.post('/source/commands/run', 'Actions/Dashboard/Infrastructure/CommandRunAction').rateLimit(15, 'minute'))
   guard(route.get('/environment', 'Actions/Dashboard/Infrastructure/EnvironmentIndexAction'))
-  guard(route.put('/environment', 'Actions/Dashboard/Infrastructure/EnvironmentUpdateAction'))
+  guard(route.put('/environment', 'Actions/Dashboard/Infrastructure/EnvironmentUpdateAction').rateLimit(15, 'minute'))
   guard(route.get('/mail-settings', 'Actions/Dashboard/Settings/MailSettingsGetAction'))
   guard(route.put('/mail-settings', 'Actions/Dashboard/Settings/MailSettingsUpdateAction'))
   guard(route.get('/email/captured', 'Actions/Dashboard/Email/CapturedMailIndexAction'))
@@ -187,7 +195,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // Avoid tracker-shaped URLs here. Content blockers commonly reject paths
   // containing `/analytics/events` before the request reaches the dashboard.
   guard(route.get('/event-metrics', 'Actions/Dashboard/Analytics/EventAnalyticsAction'))
-  guard(route.post('/event-metrics', 'Actions/Dashboard/Analytics/EventStoreAction'))
+  guard(route.post('/event-metrics', 'Actions/Dashboard/Analytics/EventStoreAction').rateLimit(60, 'minute'))
   guard(route.get('/buddy/chat', 'Actions/Dashboard/Buddy/BuddyChatStateAction'))
   guard(route.post('/buddy/chat', 'Actions/Dashboard/Buddy/BuddyChatAction').rateLimit(20, 'minute'))
   guard(route.post('/buddy/chat/clear', 'Actions/Dashboard/Buddy/BuddyChatClearAction'))
@@ -274,7 +282,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
     guard(route.delete('/commerce/orders/{id}', 'Actions/Commerce/OrderDestroyAction'))
     guard(route.get('/commerce/pos', 'Actions/Dashboard/Commerce/CommercePosAction'))
     guard(route.get('/commerce/pos/products', 'Actions/Dashboard/Commerce/CommercePosProductsAction'))
-    guard(route.post('/commerce/pos/checkout', 'Actions/Dashboard/Commerce/CommercePosCheckoutAction'))
+    guard(route.post('/commerce/pos/checkout', 'Actions/Dashboard/Commerce/CommercePosCheckoutAction').rateLimit(30, 'minute'))
     guard(route.get('/commerce/products', 'Actions/Dashboard/Commerce/CommerceProductsAction'))
     // Before `{id}`, so "export" is never read as a product id.
     guard(route.get('/commerce/products/export', 'Actions/Dashboard/Commerce/CommerceProductsExportAction'))
@@ -302,7 +310,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
     guard(route.delete('/commerce/variants/{id}', 'Actions/Commerce/Product/ProductVariantDestroyAction'))
     guard(route.get('/commerce/payments', 'Actions/Dashboard/Commerce/CommercePaymentsAction'))
     guard(route.get('/commerce/payments/export', 'Actions/Dashboard/Commerce/CommercePaymentsExportAction'))
-    guard(route.post('/commerce/payments/{id}/refund', 'Actions/Dashboard/Commerce/PaymentRefundAction'))
+    guard(route.post('/commerce/payments/{id}/refund', 'Actions/Dashboard/Commerce/PaymentRefundAction').rateLimit(15, 'minute'))
     guard(route.get('/commerce/print-devices', 'Actions/Dashboard/Commerce/CommercePrintDevicesAction'))
     guard(route.post('/commerce/print-devices', 'Actions/Commerce/PrintDeviceStoreAction'))
     guard(route.patch('/commerce/print-devices/{id}', 'Actions/Commerce/PrintDeviceUpdateAction'))
@@ -320,7 +328,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/deployments/recent', 'Actions/Dashboard/Deployments/GetRecentDeployments'))
   guard(route.get('/deployments/avg-time', 'Actions/Dashboard/Deployments/GetAverageDeploymentTime'))
   guard(route.get('/deployments/script', 'Actions/Dashboard/Deployments/GetDeployScript'))
-  guard(route.put('/deployments/script', 'Actions/Dashboard/Deployments/UpdateDeployScript'))
+  guard(route.put('/deployments/script', 'Actions/Dashboard/Deployments/UpdateDeployScript').rateLimit(15, 'minute'))
   guard(route.get('/deployments/terminal', 'Actions/Dashboard/Deployments/GetDeploymentLiveTerminalOutput'))
   guard(route.get('/deployments/{id}', 'Actions/Dashboard/Deployments/GetDeployment'))
   guard(route.get('/operations/scheduler', 'Actions/Dashboard/Operations/SchedulerIndexAction'))
@@ -328,10 +336,10 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.patch('/operations/scheduler/{name}', 'Actions/Dashboard/Operations/SchedulerToggleAction'))
   guard(route.get('/operations/recovery', 'Actions/Dashboard/Operations/RecoveryIndexAction'))
   guard(route.post('/operations/recovery/destinations', 'Actions/Dashboard/Operations/RecoveryDestinationStoreAction'))
-  guard(route.post('/operations/recovery/destinations/{id}/test', 'Actions/Dashboard/Operations/RecoveryDestinationTestAction'))
+  guard(route.post('/operations/recovery/destinations/{id}/test', 'Actions/Dashboard/Operations/RecoveryDestinationTestAction').rateLimit(15, 'minute'))
   guard(route.post('/operations/recovery/policies', 'Actions/Dashboard/Operations/RecoveryPolicyStoreAction'))
-  guard(route.post('/operations/recovery/policies/{id}/run', 'Actions/Dashboard/Operations/RecoveryRunAction'))
-  guard(route.post('/operations/recovery/points/{id}/verify', 'Actions/Dashboard/Operations/RecoveryVerifyAction'))
+  guard(route.post('/operations/recovery/policies/{id}/run', 'Actions/Dashboard/Operations/RecoveryRunAction').rateLimit(10, 'minute'))
+  guard(route.post('/operations/recovery/points/{id}/verify', 'Actions/Dashboard/Operations/RecoveryVerifyAction').rateLimit(15, 'minute'))
   guard(route.post('/operations/recovery/points/{id}/restore', 'Actions/Dashboard/Operations/RecoveryRestoreAction').rateLimit(10, 'minute'))
   guard(route.patch('/operations/recovery/points/{id}/protection', 'Actions/Dashboard/Operations/RecoveryProtectAction'))
   guard(route.post('/operations/recovery/retention', 'Actions/Dashboard/Operations/RecoveryRetentionAction').rateLimit(10, 'minute'))
@@ -417,8 +425,8 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // the first version of any of these produces output somebody wants
   // regenerated - a better ladder, a model that has improved, an optimization
   // that ran before a preset changed.
-  guard(route.post('/files/reprocess', 'Actions/Dashboard/Content/FileReprocessAction'))
-  guard(route.post('/files/duplicates', 'Actions/Dashboard/Content/FileDuplicateAction'))
+  guard(route.post('/files/reprocess', 'Actions/Dashboard/Content/FileReprocessAction').rateLimit(15, 'minute'))
+  guard(route.post('/files/duplicates', 'Actions/Dashboard/Content/FileDuplicateAction').rateLimit(20, 'minute'))
   guard(route.delete('/files', 'Actions/Dashboard/Content/FileDestroyAction'))
 
   /*
@@ -609,15 +617,15 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
     guard(route.post('/marketing/campaigns', 'Actions/Dashboard/Marketing/CampaignStoreAction'))
     guard(route.patch('/marketing/campaigns/{id}', 'Actions/Dashboard/Marketing/CampaignUpdateAction'))
     guard(route.delete('/marketing/campaigns/{id}', 'Actions/Dashboard/Marketing/CampaignDestroyAction'))
-    guard(route.post('/marketing/campaigns/{id}/send', 'Actions/Dashboard/Marketing/CampaignSendAction'))
-    guard(route.post('/marketing/campaigns/{id}/schedule', 'Actions/Dashboard/Marketing/CampaignScheduleAction'))
+    guard(route.post('/marketing/campaigns/{id}/send', 'Actions/Dashboard/Marketing/CampaignSendAction').rateLimit(10, 'minute'))
+    guard(route.post('/marketing/campaigns/{id}/schedule', 'Actions/Dashboard/Marketing/CampaignScheduleAction').rateLimit(15, 'minute'))
     guard(route.post('/marketing/campaigns/{id}/cancel', 'Actions/Dashboard/Marketing/CampaignCancelAction'))
     // Abandoned carts: the audience a shop already has, and the campaign that
     // goes after it. The campaign it writes is an ordinary Campaign row, so it
     // shows up on /marketing/campaigns and sends through the same pipeline.
     if (feature('commerce')) {
       guard(route.get('/marketing/abandoned-carts', 'Actions/Dashboard/Marketing/AbandonedCartIndexAction'))
-      guard(route.post('/marketing/abandoned-carts/campaign', 'Actions/Dashboard/Marketing/AbandonedCartCampaignAction'))
+      guard(route.post('/marketing/abandoned-carts/campaign', 'Actions/Dashboard/Marketing/AbandonedCartCampaignAction').rateLimit(10, 'minute'))
     }
     guard(route.get('/marketing/social-posts', 'Actions/Dashboard/Marketing/SocialPostIndexAction'))
     guard(route.post('/marketing/social-posts', 'Actions/Dashboard/Marketing/SocialPostStoreAction'))
@@ -733,7 +741,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // Malware quarantine management (Guardian P8.08, stacksjs/stacks#3330).
   // Lists refused uploads on the private quarantine disk, re-scans before
   // restoring, and permanently deletes confirmed threats.
-  guard(route.get('/security/quarantine', 'Actions/Dashboard/Security/QuarantineIndexAction'))
-  guard(route.post('/security/quarantine/{id}/restore', 'Actions/Dashboard/Security/QuarantineRestoreAction'))
+  guard(route.get('/security/quarantine', 'Actions/Dashboard/Security/QuarantineIndexAction').cache({ private: true, noStore: true }))
+  guard(route.post('/security/quarantine/{id}/restore', 'Actions/Dashboard/Security/QuarantineRestoreAction').rateLimit(15, 'minute'))
   guard(route.delete('/security/quarantine/{id}', 'Actions/Dashboard/Security/QuarantineDestroyAction'))
 })

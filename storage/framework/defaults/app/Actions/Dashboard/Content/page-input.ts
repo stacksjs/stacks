@@ -10,6 +10,8 @@ export function parsePublished(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 'true'
 }
 
+const SAFE_PAGE_TEMPLATE_PATTERN = /^[a-z0-9][a-z0-9_-]{2,63}$/i
+
 // eslint-disable-next-line
 export function parsePageInput(inputRequest: RequestInstance): { data: PageInput } | { message: string } {
   const data = {
@@ -22,6 +24,9 @@ export function parsePageInput(inputRequest: RequestInstance): { data: PageInput
 
   if (data.template.length < 3)
     return { message: 'Template must have at least 3 characters.' }
+
+  if (!SAFE_PAGE_TEMPLATE_PATTERN.test(data.template))
+    return { message: 'Template may only contain letters, numbers, hyphens, and underscores (3-64 characters).' }
 
   return { data }
 }

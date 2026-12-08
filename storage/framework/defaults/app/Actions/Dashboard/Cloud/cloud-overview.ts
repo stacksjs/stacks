@@ -1,5 +1,5 @@
 import type { CloudConfig } from '@stacksjs/ts-cloud'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { cloudStatePath } from '@stacksjs/path'
 
@@ -186,6 +186,7 @@ function details(...values: Array<DashboardCloudResourceDetail | null>): Dashboa
 }
 
 const MAX_CLOUD_STATE_BYTES = 2 * 1024 * 1024
+const MAX_CLOUD_STATE_FILES = 200
 
 async function readStateFiles(stateDir: string): Promise<StateFile[]> {
   const directory = join(stateDir, 'state')
@@ -199,13 +200,18 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
     throw new Error(`Could not read cloud state directory: ${error instanceof Error ? error.message : String(error)}`)
   }
 
+  if (names.length > MAX_CLOUD_STATE_FILES) {
+    console.warn(`[dashboard/cloud] Capping cloud state scan to ${MAX_CLOUD_STATE_FILES} of ${names.length} files.`)
+    names = names.slice(0, MAX_CLOUD_STATE_FILES)
+  }
+
   const results: StateFile[] = []
   for (const name of names) {
     const path = join(directory, name)
     try {
-      const metadata = await stat(path)
-      if (!metadata.isFile() || metadata.size > MAX_CLOUD_STATE_BYTES) {
-        console.warn(`[dashboard/cloud] Skipping cloud state file ${name}: invalid or oversized (${metadata.size} bytes).`)
+      const metadata = await lstat(path)
+      if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.size > MAX_CLOUD_STATE_BYTES) {
+        console.warn(`[dashboard/cloud] Skipping cloud state file ${name}: symlink, invalid, or oversized (${metadata.size} bytes).`)
         continue
       }
       const contents = await readFile(path, 'utf8')
