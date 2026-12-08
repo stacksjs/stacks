@@ -782,7 +782,7 @@ export function db(buddy: CLI): void {
             initial: false,
           })
           if (confirmed !== true) {
-            log.info('Database wipe cancelled.')
+            await log.info('Database wipe cancelled.')
             process.exit(ExitCode.Success)
           }
         }

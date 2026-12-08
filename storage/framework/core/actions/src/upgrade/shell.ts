@@ -57,7 +57,7 @@ async function runUpgradeShell(): Promise<void> {
   const result = updateZshrcPlugins(data)
 
   if (!result.found) {
-    log.error(`Could not find an active \`plugins=(...)\` line in ${zshrcPath}.`)
+    await log.error(`Could not find an active \`plugins=(...)\` line in ${zshrcPath}.`)
     process.exit(ExitCode.FatalError)
   }
 
