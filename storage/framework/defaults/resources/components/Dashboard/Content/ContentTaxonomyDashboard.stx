@@ -148,12 +148,14 @@ function closeCreate(): void {
 }
 
 async function saveRecord(draft: TaxonomyDraft): Promise<void> {
+  if (saving())
+    return
   const editing = editingRecord()
   saving.set(true)
   saveError.set('')
   try {
     await dashboardApi(
-      editing ? `/api/dashboard/${resource()}/${editing.id}` : `/api/dashboard/${resource()}`,
+      editing ? `/api/dashboard/${resource()}/${encodeURIComponent(String(editing.id))}` : `/api/dashboard/${resource()}`,
       {
         method: editing ? 'PATCH' : 'POST',
         body: draft,
@@ -197,12 +199,12 @@ function deleteLabel(): string {
 
 async function deleteRecord(): Promise<void> {
   const record = deletingRecord()
-  if (!record)
+  if (!record || deleting())
     return
   deleting.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/${resource()}/${record.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/${resource()}/${encodeURIComponent(String(record.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     pushToast('success', `${singular().replace(/^\w/, letter => letter.toUpperCase())} deleted`)
     await loadRecords()

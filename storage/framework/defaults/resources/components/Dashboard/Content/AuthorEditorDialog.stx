@@ -44,6 +44,8 @@ function close(): void {
 }
 
 function submit(): void {
+  if (busy())
+    return
   const draft: AuthorDraft = {
     name: name().trim(),
     email: email().trim(),

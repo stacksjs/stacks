@@ -175,11 +175,13 @@ function closeForm(): void {
 }
 
 async function savePage(draft: PageDraft): Promise<void> {
+  if (saving())
+    return
   const page = editingPage()
   saving.set(true)
   saveError.set('')
   try {
-    await dashboardApi(page ? `/api/dashboard/pages/${page.id}` : '/api/dashboard/pages', {
+    await dashboardApi(page ? `/api/dashboard/pages/${encodeURIComponent(String(page.id))}` : '/api/dashboard/pages', {
       method: page ? 'PATCH' : 'POST',
       body: draft,
     })
@@ -212,12 +214,12 @@ function deleteDescription(): string {
 
 async function deletePage(): Promise<void> {
   const page = deletingPage()
-  if (!page)
+  if (!page || deleting())
     return
   deleting.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/pages/${page.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/pages/${encodeURIComponent(String(page.id))}`, { method: 'DELETE' })
     deletingPage.set(null)
     pushToast('success', 'Page deleted')
     await loadPages()

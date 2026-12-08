@@ -172,12 +172,21 @@ async function toggleAssignee(userId: number): Promise<void> {
   await kanban.syncCardAssignees(card.id, userIds)
 }
 
+const submittingComment = state(false)
+const creatingLabel = state(false)
+
 async function submitComment(): Promise<void> {
   const body = commentDraft().trim()
-  if (!body)
+  if (!body || submittingComment())
     return
-  if (await kanban.addComment(body))
-    commentDraft.set('')
+  submittingComment.set(true)
+  try {
+    if (await kanban.addComment(body))
+      commentDraft.set('')
+  }
+  finally {
+    submittingComment.set(false)
+  }
 }
 
 function startCommentEdit(id: number, body: string): void {
@@ -211,14 +220,20 @@ async function saveCommentEdit(id: number): Promise<void> {
 async function submitNewLabel(): Promise<void> {
   const name = newLabelName().trim()
   const card = openCard()
-  if (!name || !card)
+  if (!name || !card || creatingLabel())
     return
-  const created = await kanban.createLabel({ boardId: card.boardId, name, color: newLabelColor() })
-  if (!created)
-    return
-  await kanban.syncCardLabels(card.id, [...card.labels.map(label => label.id), created.id])
-  newLabelName.set('')
-  showNewLabelComposer.set(false)
+  creatingLabel.set(true)
+  try {
+    const created = await kanban.createLabel({ boardId: card.boardId, name, color: newLabelColor() })
+    if (!created)
+      return
+    await kanban.syncCardLabels(card.id, [...card.labels.map(label => label.id), created.id])
+    newLabelName.set('')
+    showNewLabelComposer.set(false)
+  }
+  finally {
+    creatingLabel.set(false)
+  }
 }
 
 const deleteTitle = derived(() => pendingDelete()?.kind === 'label'
@@ -301,7 +316,7 @@ function formatTimestamp(iso: string | null | undefined): string {
   title="Card details"
   description="Edit card content, ownership, labels, and activity."
   size="xl"
-  :closable="!deleting() && editingCommentId() === null"
+  :closable="!deleting() && editingCommentId() === null && savingCommentId() === null && !submittingComment() && !creatingLabel()"
   @close="close"
 >
   <div :if="openCard()" class="grid gap-6">
@@ -348,7 +363,7 @@ function formatTimestamp(iso: string | null | undefined): string {
           <div class="mb-4">
             <Textarea v-model:value="commentDraft" name="card_comment" ariaLabel="Add a comment" :rows="2" resize="none" placeholder="Add a comment, then press Command+Enter to send" @keydown="sendCommentOnCommandEnter" />
             <div class="flex justify-end mt-2">
-              <Button size="sm" :disabled="!commentDraft().trim()" @click="submitComment()">Comment</Button>
+              <Button size="sm" :loading="submittingComment()" :disabled="submittingComment() || !commentDraft().trim()" @click="submitComment()">Comment</Button>
             </div>
           </div>
 

@@ -79,9 +79,9 @@ export async function fetchErrorGroupPage(query: URLSearchParams): Promise<Error
 /**
  * Fetch a single error by ID
  */
-async function fetchErrorById(id: number): Promise<ErrorRecord | null> {
+async function fetchErrorById(id: number | string): Promise<ErrorRecord | null> {
   try {
-    const res = await dashboardApi<{ data?: ErrorRecord }>(`${baseURL}/errors/${id}`)
+    const res = await dashboardApi<{ data?: ErrorRecord }>(`${baseURL}/errors/${encodeURIComponent(String(id))}`)
     return res?.data ?? null
   }
   catch (error) {

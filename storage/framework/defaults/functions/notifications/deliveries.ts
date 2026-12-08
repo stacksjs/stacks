@@ -92,7 +92,7 @@ export async function retryNotificationDelivery(delivery: NotificationDelivery):
   }
 
   try {
-    await dashboardApi(`/api/dashboard/notification-deliveries/${delivery.id}/retry`, { method: 'POST' })
+    await dashboardApi(`/api/dashboard/notification-deliveries/${encodeURIComponent(String(delivery.id))}/retry`, { method: 'POST' })
     pushToast('success', `${delivery.channel === 'email' ? 'Email' : 'SMS'} retry sent`)
     return true
   }

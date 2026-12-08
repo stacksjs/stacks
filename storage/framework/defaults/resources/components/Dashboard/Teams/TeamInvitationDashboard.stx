@@ -72,6 +72,8 @@ async function loadInvitation(): Promise<void> {
 }
 
 async function acceptInvitation(): Promise<void> {
+  if (isAccepting())
+    return
   isAccepting.set(true)
   error.set('')
   try {

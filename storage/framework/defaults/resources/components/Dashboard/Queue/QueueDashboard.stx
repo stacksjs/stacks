@@ -85,6 +85,8 @@ async function loadQueue(): Promise<void> {
 }
 
 async function retryFailed(): Promise<void> {
+  if (isRetrying())
+    return
   isRetrying.set(true)
   try {
     const result = await retryQueueFailures()

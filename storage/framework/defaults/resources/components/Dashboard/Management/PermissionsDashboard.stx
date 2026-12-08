@@ -126,6 +126,7 @@
   const submittingRole = state(false)
 
   async function submitNewRole() {
+    if (submittingRole()) return
     const name = newRoleName().trim()
     if (!name) return
     submittingRole.set(true)
@@ -153,6 +154,7 @@
   const submittingPerm = state(false)
 
   async function submitNewPermission() {
+    if (submittingPerm()) return
     const name = newPermName().trim()
     if (!name) return
     submittingPerm.set(true)
@@ -198,7 +200,7 @@
 
   async function saveUserRoles(roleNames: string[]) {
     const user = selectedUser()
-    if (!user) return
+    if (!user || savingUserRoles()) return
     savingUserRoles.set(true)
     try {
       await rbac.syncUserRoles(user.id, roleNames, selectedUserGuard())
@@ -209,6 +211,7 @@
   }
 
   function closeUserDrawer() {
+    if (savingUserRoles()) return
     selectedUser.set(null)
   }
 
@@ -238,7 +241,7 @@
 
   async function saveRolePerms(permissionNames: string[]) {
     const role = selectedRole()
-    if (!role) return
+    if (!role || savingRolePerms()) return
     savingRolePerms.set(true)
     try {
       await rbac.syncRolePermissions(role.name, permissionNames, role.guardName)
@@ -249,6 +252,7 @@
   }
 
   function closeRoleDrawer() {
+    if (savingRolePerms()) return
     selectedRole.set(null)
   }
 
@@ -276,13 +280,22 @@
 
   const pendingDelete = state<DeleteTarget | null>(null)
   const deleting = state(false)
+  const deleteError = state('')
 
   function requestRoleDelete(role: RoleRow) {
+    deleteError.set('')
     pendingDelete.set({ kind: 'role', name: role.name, guardName: role.guardName })
   }
 
   function requestPermissionDelete(permission: PermissionRow) {
+    deleteError.set('')
     pendingDelete.set({ kind: 'permission', name: permission.name, guardName: permission.guardName })
+  }
+
+  function closeDeleteDialog() {
+    if (deleting()) return
+    pendingDelete.set(null)
+    deleteError.set('')
   }
 
   const deleteTitle = derived(() => {
@@ -302,12 +315,18 @@
     const target = pendingDelete()
     if (!target || deleting()) return
     deleting.set(true)
+    deleteError.set('')
     try {
       const deleted = target.kind === 'role'
         ? await rbac.deleteRole(target.name, target.guardName)
         : await rbac.deletePermission(target.name, target.guardName)
       if (deleted)
         pendingDelete.set(null)
+      else
+        deleteError.set(rbac.error() || 'Could not delete item.')
+    }
+    catch (cause) {
+      deleteError.set(cause instanceof Error ? cause.message : 'Could not delete item.')
     }
     finally {
       deleting.set(false)
@@ -542,8 +561,9 @@
     :title="deleteTitle()"
     :description="deleteDescription()"
     :busy="deleting()"
+    :error="deleteError()"
     :confirmLabel="deleting() ? 'Deleting' : 'Delete'"
-    @close="pendingDelete.set(null)"
+    @close="closeDeleteDialog"
     @confirm="confirmDelete"
   />
 </div>

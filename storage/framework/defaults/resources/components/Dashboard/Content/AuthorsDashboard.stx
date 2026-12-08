@@ -124,11 +124,13 @@ function closeForm(): void {
 }
 
 async function saveAuthor(draft: AuthorDraft): Promise<void> {
+  if (saving())
+    return
   const author = editingAuthor()
   saving.set(true)
   saveError.set('')
   try {
-    await dashboardApi(author ? `/api/dashboard/authors/${author.id}` : '/api/dashboard/authors', {
+    await dashboardApi(author ? `/api/dashboard/authors/${encodeURIComponent(String(author.id))}` : '/api/dashboard/authors', {
       method: author ? 'PATCH' : 'POST',
       body: draft,
     })
@@ -163,12 +165,12 @@ function deleteDescription(): string {
 
 async function deleteAuthor(): Promise<void> {
   const author = deletingAuthor()
-  if (!author)
+  if (!author || deleting())
     return
   deleting.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/authors/${author.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/authors/${encodeURIComponent(String(author.id))}`, { method: 'DELETE' })
     deletingAuthor.set(null)
     pushToast('success', 'Author deleted')
     await loadAuthors()

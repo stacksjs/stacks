@@ -135,6 +135,9 @@
 
   // ─── Composer handlers ────────────────────────────────────────────
 
+  const creatingCard = state(false)
+  const creatingColumn = state(false)
+
   function openCardComposer(columnId: number) {
     composingCardForColumnId.set(columnId)
     draftCardTitle.set('')
@@ -144,13 +147,22 @@
     draftCardTitle.set('')
   }
   async function submitCard(columnId: number) {
+    if (creatingCard())
+      return
     const title = draftCardTitle().trim()
     if (!title) {
       closeCardComposer()
       return
     }
-    await kanban.createCard({ columnId, title })
-    closeCardComposer()
+    creatingCard.set(true)
+    try {
+      const created = await kanban.createCard({ columnId, title })
+      if (created)
+        closeCardComposer()
+    }
+    finally {
+      creatingCard.set(false)
+    }
   }
   function isComposingFor(columnId: number) {
     return composingCardForColumnId() === columnId
@@ -165,6 +177,8 @@
     draftColumnName.set('')
   }
   async function submitColumn() {
+    if (creatingColumn())
+      return
     const name = draftColumnName().trim()
     if (!name) {
       closeColumnComposer()
@@ -172,8 +186,15 @@
     }
     const current = board()
     if (!current) return
-    await kanban.createColumn({ boardId: current.id, name })
-    closeColumnComposer()
+    creatingColumn.set(true)
+    try {
+      const created = await kanban.createColumn({ boardId: current.id, name })
+      if (created)
+        closeColumnComposer()
+    }
+    finally {
+      creatingColumn.set(false)
+    }
   }
 
   // ─── Card detail launcher ─────────────────────────────────────────

@@ -98,6 +98,8 @@ async function loadAnalytics(): Promise<void> {
 }
 
 async function submitEvent(): Promise<void> {
+  if (isRecording())
+    return
   const name = eventName().trim()
   if (!name) {
     pushToast('warning', 'Enter an event name')

@@ -42,6 +42,8 @@ function close(): void {
 }
 
 function submit(): void {
+  if (busy())
+    return
   const draft: PageDraft = {
     title: pageTitle().trim(),
     template: template(),

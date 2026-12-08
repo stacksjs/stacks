@@ -301,11 +301,13 @@ function deleteDescription(): string {
 }
 
 async function savePost(draft: PostDraft): Promise<void> {
+  if (saving())
+    return
   const post = editingPost()
   saving.set(true)
   saveError.set('')
   try {
-    await dashboardApi(post ? `/api/dashboard/posts/${post.id}` : '/api/dashboard/posts', {
+    await dashboardApi(post ? `/api/dashboard/posts/${encodeURIComponent(String(post.id))}` : '/api/dashboard/posts', {
       method: post ? 'PATCH' : 'POST',
       body: draft,
     })
@@ -323,12 +325,12 @@ async function savePost(draft: PostDraft): Promise<void> {
 
 async function deletePost(): Promise<void> {
   const post = deletingPost()
-  if (!post)
+  if (!post || deleting())
     return
   deleting.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/posts/${post.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/posts/${encodeURIComponent(String(post.id))}`, { method: 'DELETE' })
     deletingPost.set(null)
     pushToast('success', 'Post deleted')
     await loadPosts()

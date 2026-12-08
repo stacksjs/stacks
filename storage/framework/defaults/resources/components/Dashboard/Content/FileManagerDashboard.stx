@@ -371,6 +371,8 @@ function closeCreateFolder(): void {
 }
 
 async function createFolder(name: string): Promise<void> {
+  if (creatingFolder())
+    return
   creatingFolder.set(true)
   createError.set('')
   try {
@@ -401,7 +403,7 @@ function closeUpload(): void {
 }
 
 async function uploadFiles(files: File[]): Promise<void> {
-  if (!files.length)
+  if (!files.length || uploading())
     return
   uploading.set(true)
   uploadError.set('')
@@ -449,7 +451,7 @@ function deleteDescription(): string {
 
 async function deleteItem(): Promise<void> {
   const item = itemToDelete()
-  if (!item)
+  if (!item || deleting())
     return
   deleting.set(true)
   deleteError.set('')

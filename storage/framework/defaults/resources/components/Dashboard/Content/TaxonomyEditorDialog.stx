@@ -66,6 +66,8 @@ function close(): void {
 }
 
 function submit(): void {
+  if (busy())
+    return
   const draft: TaxonomyDraft = {
     name: name().trim(),
     slug: slugify(slug()),

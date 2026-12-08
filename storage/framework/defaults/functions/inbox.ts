@@ -219,7 +219,7 @@ export async function downloadDashboardInboxAttachment(
 
 export async function fetchInboxActivity(range: InboxActivityRange): Promise<InboxActivity | null> {
   try {
-    return await dashboardApi<InboxActivity>(`/api/dashboard/email/activity?range=${range}`)
+    return await dashboardApi<InboxActivity>(`/api/dashboard/email/activity?range=${encodeURIComponent(String(range))}`)
   }
   catch (error) {
     pushToast('error', 'Could not load mail activity', { detail: String(error) })

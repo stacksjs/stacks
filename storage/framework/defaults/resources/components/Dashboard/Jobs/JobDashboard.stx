@@ -53,8 +53,13 @@ async function loadDashboard(): Promise<void> {
   }
 }
 
+const retryingJobId = state<string | null>(null)
+
 async function handleRetry(id: string | CustomEvent<string>): Promise<void> {
   const jobId = typeof id === 'string' ? id : id.detail
+  if (!jobId || retryingJobId() !== null)
+    return
+  retryingJobId.set(jobId)
   try {
     const result = await retryJob(jobId)
     if (!result.success)
@@ -64,6 +69,9 @@ async function handleRetry(id: string | CustomEvent<string>): Promise<void> {
   }
   catch (error) {
     pushToast('error', 'Could not retry job', { detail: String(error) })
+  }
+  finally {
+    retryingJobId.set(null)
   }
 }
 

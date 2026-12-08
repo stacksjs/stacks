@@ -62,7 +62,7 @@ function handleRowAction(payload: { action: string, row: Record<string, any> }):
 
 async function confirmDelete(): Promise<void> {
   const row = confirmingDelete()
-  if (!row)
+  if (!row || working())
     return
   working.set(true)
   try {
@@ -207,7 +207,7 @@ onMount(() => {
     :description="deleteDescription()"
     :busy="working()"
     :confirmLabel="working() ? 'Deleting' : 'Delete'"
-    @close="confirmingDelete.set(null)"
+    @close="!working() && confirmingDelete.set(null)"
     @confirm="confirmDelete"
   />
 </div>

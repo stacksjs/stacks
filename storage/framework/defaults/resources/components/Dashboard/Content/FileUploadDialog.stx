@@ -61,6 +61,8 @@ function close(): void {
 }
 
 function submit(): void {
+  if (busy())
+    return
   if (files().length)
     emit('submit', [...files()])
 }

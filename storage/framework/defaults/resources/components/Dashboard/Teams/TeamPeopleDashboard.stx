@@ -150,13 +150,15 @@ async function fetchPeople(): Promise<void> {
 }
 
 async function handleInvite(): Promise<void> {
+  if (isInviting())
+    return
   inviteError.set('')
   inviteSuccess.set('')
   isInviting.set(true)
   const email = inviteEmail().trim()
 
   try {
-    await dashboardApi(`/api/dashboard/teams/${teamId()}/invitations`, {
+    await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/invitations`, {
       method: 'POST',
       body: {
         email,
@@ -178,11 +180,13 @@ async function handleInvite(): Promise<void> {
 }
 
 async function updateMemberRole(member: TeamMember, event: Event): Promise<void> {
+  if (busyMemberId() !== null)
+    return
   const role = String((event.target as HTMLSelectElement).value)
   busyMemberId.set(member.id)
   loadError.set('')
   try {
-    await dashboardApi(`/api/dashboard/teams/${teamId()}/members/${member.id}`, {
+    await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/members/${encodeURIComponent(String(member.id))}`, {
       method: 'PATCH',
       body: { role },
     })
@@ -199,11 +203,13 @@ async function updateMemberRole(member: TeamMember, event: Event): Promise<void>
 }
 
 async function toggleMemberStatus(member: TeamMember): Promise<void> {
+  if (busyMemberId() !== null)
+    return
   const status = member.status === 'active' ? 'suspended' : 'active'
   busyMemberId.set(member.id)
   loadError.set('')
   try {
-    await dashboardApi(`/api/dashboard/teams/${teamId()}/members/${member.id}`, {
+    await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/members/${encodeURIComponent(String(member.id))}`, {
       method: 'PATCH',
       body: { status },
     })
@@ -219,13 +225,13 @@ async function toggleMemberStatus(member: TeamMember): Promise<void> {
 
 async function removeMember(): Promise<void> {
   const member = memberToRemove()
-  if (!member)
+  if (!member || busyMemberId() !== null)
     return
 
   busyMemberId.set(member.id)
   loadError.set('')
   try {
-    await dashboardApi(`/api/dashboard/teams/${teamId()}/members/${member.id}`, {
+    await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/members/${encodeURIComponent(String(member.id))}`, {
       method: 'DELETE',
     })
     members.set(members().filter(row => row.id !== member.id))
@@ -240,10 +246,12 @@ async function removeMember(): Promise<void> {
 }
 
 async function resendInvitation(invitation: TeamInvitation): Promise<void> {
+  if (busyInvitationId() !== null)
+    return
   busyInvitationId.set(invitation.id)
   loadError.set('')
   try {
-    await dashboardApi(`/api/dashboard/teams/${teamId()}/invitations/${invitation.id}/resend`, {
+    await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/invitations/${encodeURIComponent(String(invitation.id))}/resend`, {
       method: 'POST',
     })
     inviteSuccess.set(`Invitation resent to ${invitation.email}.`)
@@ -261,13 +269,13 @@ async function resendInvitation(invitation: TeamInvitation): Promise<void> {
 
 async function revokeInvitation(): Promise<void> {
   const invitation = invitationToRevoke()
-  if (!invitation)
+  if (!invitation || busyInvitationId() !== null)
     return
 
   busyInvitationId.set(invitation.id)
   loadError.set('')
   try {
-    await dashboardApi(`/api/dashboard/teams/${teamId()}/invitations/${invitation.id}`, {
+    await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/invitations/${encodeURIComponent(String(invitation.id))}`, {
       method: 'DELETE',
     })
     invitations.set(invitations().filter(row => row.id !== invitation.id))
@@ -442,7 +450,7 @@ onMount(() => {
   :description="memberToRemove() ? `${memberToRemove()?.name} will immediately lose access to this team.` : ''"
   confirmLabel="Remove member"
   :busy="Boolean(busyMemberId())"
-  @close="memberToRemove.set(null)"
+  @close="busyMemberId() === null && memberToRemove.set(null)"
   @confirm="removeMember()"
 />
 
@@ -452,6 +460,6 @@ onMount(() => {
   :description="invitationToRevoke() ? `${invitationToRevoke()?.email} will no longer be able to use this invitation link.` : ''"
   confirmLabel="Revoke invitation"
   :busy="Boolean(busyInvitationId())"
-  @close="invitationToRevoke.set(null)"
+  @close="busyInvitationId() === null && invitationToRevoke.set(null)"
   @confirm="revokeInvitation()"
 />

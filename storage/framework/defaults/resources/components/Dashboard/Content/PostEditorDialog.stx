@@ -107,6 +107,8 @@ function close(): void {
 }
 
 function submit(): void {
+  if (busy() || contentLoading() || contentLoadFailed())
+    return
   const draft: PostDraft = {
     title: postTitle().trim(),
     excerpt: excerpt().trim(),

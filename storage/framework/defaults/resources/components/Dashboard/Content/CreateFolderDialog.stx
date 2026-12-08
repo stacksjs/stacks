@@ -21,6 +21,8 @@ function close(): void {
 }
 
 function submit(): void {
+  if (busy())
+    return
   const name = folderName().trim()
   if (name)
     emit('submit', name)

@@ -128,9 +128,11 @@ function loadComments(): Promise<void> {
 }
 
 async function setStatus(comment: CommentRecord, status: CommentStatus): Promise<void> {
+  if (updatingId())
+    return
   updatingId.set(comment.key)
   try {
-    const updated = await dashboardApi<{ status?: string }>(`/api/dashboard/comments/${comment.id}`, {
+    const updated = await dashboardApi<{ status?: string }>(`/api/dashboard/comments/${encodeURIComponent(String(comment.id))}`, {
       method: 'PATCH',
       body: { status, source: comment.source },
     })
@@ -168,12 +170,12 @@ function deleteDescription(): string {
 
 async function deleteComment(): Promise<void> {
   const comment = deletingComment()
-  if (!comment)
+  if (!comment || deleting())
     return
   deleting.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/comments/${comment.id}?source=${comment.source}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/comments/${encodeURIComponent(String(comment.id))}?source=${encodeURIComponent(String(comment.source))}`, { method: 'DELETE' })
     deletingComment.set(null)
     pushToast('success', 'Comment permanently deleted')
     await loadComments()
