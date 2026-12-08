@@ -94,6 +94,7 @@ function changeSort(sort: { key: string, direction: string }): void {
   while a page loads.
 --}}
 <Table
+  :framed="false"
   :columns="COLUMNS"
   :data="rows()"
   :loading="loading()"

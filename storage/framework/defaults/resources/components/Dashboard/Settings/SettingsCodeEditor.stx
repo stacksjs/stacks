@@ -10,7 +10,7 @@ function handleKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing || !(event.metaKey || event.ctrlKey) || event.altKey)
     return
   const key = event.key.toLowerCase()
-  if (!event.shiftKey && key === 's') {
+  if (!event.shiftKey && key === 's' && !readonly() && !loading()) {
     event.preventDefault()
     emit('save')
   }

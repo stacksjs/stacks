@@ -198,11 +198,11 @@ onMount(() => {
   <PageHeader title="Units" description="Manage native ProductUnit records and their product relationships.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadUnits">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
     <Button @click="openAdd()">
-      <span class="h-4 w-4 i-hugeicons-add-01"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
       Add unit
     </Button>
   </div>
@@ -210,7 +210,7 @@ onMount(() => {
 
   <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadUnits()" />
   <div :if="summary().defaultConflicts > 0" class="flex gap-3 items-start p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
-    <span class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
+    <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
     <p>{{ summary().defaultConflicts }} unit {{ summary().defaultConflicts === 1 ? 'type has' : 'types have' }} competing defaults. Save the intended default to normalize that type.</p>
   </div>
 

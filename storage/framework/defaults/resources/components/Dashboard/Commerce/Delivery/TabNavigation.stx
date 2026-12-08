@@ -16,13 +16,22 @@ const tabs = [
   { name: 'Couriers', value: 'couriers', href: '/commerce/delivery/couriers' },
 ]
 </script>
+
+<script client>
+function handleSelectChange(event: Event): void {
+  const target = event.target as HTMLSelectElement | null
+  if (target?.value)
+    navigate(target.value)
+}
+</script>
+
 <div ref="pageRoot">
   <div class="sm:hidden">
     <label for="delivery-tabs" class="sr-only">Select a delivery section</label>
     <select
       id="delivery-tabs"
       name="delivery-tabs"
-      @change="navigate($event.target.value)"
+      @change="handleSelectChange"
       class="block w-full dark:text-white dark:bg-neutral-800 border-gray-300 rounded-md dark:border-neutral-700 focus:border-blue-500 focus:ring-blue-500"
     >
       @foreach(tabs as tab)
@@ -36,8 +45,9 @@ const tabs = [
         @foreach(tabs as tab)
           <a
             href="{{ tab.href }}"
-            aria-current="{{ tab.value === modelValue ? 'page' : 'false' }}"
-            class="{{ tab.value === modelValue ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-neutral-400 dark:hover:border-gray-600 dark:hover:text-gray-300' }} whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium"
+            data-stx-link
+            @if(tab.value === modelValue)aria-current="page"@endif
+            class="{{ tab.value === modelValue ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-neutral-400 dark:hover:border-gray-600 dark:hover:text-gray-300' }} whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-t"
           >
             {{ tab.name }}
           </a>

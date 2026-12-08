@@ -229,7 +229,7 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Product Categories" description="Manage the native Category hierarchy, display order, and storefront availability.">
   <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadCategories()"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
+    <Button variant="secondary" :loading="loading()" @click="loadCategories()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button variant="secondary" @click="exportFiltered()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
     <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add category</Button>
   </div>

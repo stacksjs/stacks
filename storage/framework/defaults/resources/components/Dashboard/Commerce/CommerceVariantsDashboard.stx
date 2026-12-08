@@ -201,8 +201,8 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Product variants" description="Manage native ProductVariant records, option sets, and product relationships.">
   <div class="flex gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadVariants"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button @click="openAdd()"><span class="h-4 w-4 i-hugeicons-add-01"></span>Add variant</Button>
+    <Button variant="secondary" :loading="loading()" @click="loadVariants"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
+    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add variant</Button>
   </div>
   </PageHeader>
 

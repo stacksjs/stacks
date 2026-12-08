@@ -210,11 +210,11 @@ onMount(() => {
   <PageHeader title="Tax rates" description="Manage native TaxRate records used by commerce calculations.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadTaxes">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
     <Button @click="openAdd()">
-      <span class="h-4 w-4 i-hugeicons-add-01"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
       Add tax rate
     </Button>
   </div>
@@ -222,7 +222,7 @@ onMount(() => {
 
   <ErrorBanner :message="loadError()" @retry="loadTaxes()" />
   <div :if="summary().defaultConflicts > 0" class="flex gap-3 items-start p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
-    <span class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
+    <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
     <p>{{ summary().defaultConflicts + 1 }} tax rates are marked as default. Save the intended default to clear the others.</p>
   </div>
 

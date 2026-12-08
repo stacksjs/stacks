@@ -226,11 +226,11 @@ onMount(() => {
   <PageHeader title="Restaurant Waitlist" description="Manage persisted WaitlistRestaurant records and seating states.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="isLoading()" @click="loadRecords">
-      <span :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
     <Button :disabled="isLoading()" @click="openAddDialog()">
-      <span class="h-4 w-4 i-hugeicons-add-01"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
       Add party
     </Button>
   </div>

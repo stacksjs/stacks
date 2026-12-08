@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Select')
+@import('../UI/Button', '../UI/ErrorBanner', '../UI/Select')
 <script client>
 import type {
   MarketingListRecord,
@@ -120,13 +120,15 @@ function closeDialog(): void {
 }
 
 async function saveList(payload: MarketingListPayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   saving.set(true)
   saveError.set('')
   try {
     await dashboardApi(
-      editing ? `/api/dashboard/marketing/lists/${current.id}` : '/api/dashboard/marketing/lists',
+      editing ? `/api/dashboard/marketing/lists/${encodeURIComponent(String(current.id))}` : '/api/dashboard/marketing/lists',
       {
         method: editing ? 'PATCH' : 'POST',
         // Yes or no go as they are: the columns are booleans.
@@ -164,12 +166,12 @@ function closeDelete(): void {
 
 async function deleteList(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/marketing/lists/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/marketing/lists/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     pushToast('success', 'Email list deleted')
     await loadLists()
@@ -198,20 +200,17 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" role="alert" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
-    <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadLists()">Retry</Button>
-  </div>
-  <div :if="summary().counterDriftLists > 0" class="flex gap-3 items-start p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
-    <span class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadLists()" />
+  <div :if="summary().counterDriftLists > 0" role="status" class="flex gap-3 items-start p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">
+    <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span>
     <p>{{ summary().counterDriftLists }} {{ summary().counterDriftLists === 1 ? 'list has' : 'lists have' }} stored counters that differ from membership rows. Dashboard totals use the membership records.</p>
   </div>
 
   <section aria-label="Email list metrics" class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Email lists</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().total }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ summary().active }} active</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Memberships</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().subscribers.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Subscribed and pending</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">New this week</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().newThisWeek.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Subscribed membership rows</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Campaigns</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().campaigns.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Linked campaign records</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Email lists</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().total }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ summary().active }} active</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Memberships</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().subscribers.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Subscribed and pending</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">New this week</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().newThisWeek.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Subscribed membership rows</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Campaigns</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().campaigns.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Linked campaign records</p></article>
   </section>
 
   <section class="flex flex-col gap-3">

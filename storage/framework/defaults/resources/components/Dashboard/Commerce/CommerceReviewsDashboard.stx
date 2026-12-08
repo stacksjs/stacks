@@ -234,7 +234,7 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader :title="title()" :description="description()">
   <Button variant="secondary" :loading="loading()" @click="loadReviews">
-    <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+    <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
     Refresh
   </Button>
   </PageHeader>

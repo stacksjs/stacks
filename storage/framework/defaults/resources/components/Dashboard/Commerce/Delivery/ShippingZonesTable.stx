@@ -94,6 +94,7 @@ function handleRowAction(payload: { action: string, row: ShippingZoneRow }): voi
   while it loads.
 --}}
 <Table
+  :framed="false"
   :page-reset-key="pageResetKey()"
   :columns="COLUMNS"
   :data="rows()"

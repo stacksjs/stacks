@@ -272,7 +272,8 @@ onMount(() => {
       description="Running app services and local dashboards for updated projects will briefly disconnect while they restart."
       confirmLabel="Restart Now"
       :busy="requestingRestart()"
-      @close="confirmRestartOpen.set(false)"
+      :error="failure()"
+      @close="if (!requestingRestart()) confirmRestartOpen.set(false)"
       @confirm="restartProjects()"
     />
   @endif

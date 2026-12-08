@@ -1,4 +1,4 @@
-@import('../UI/Button', '../UI/Select')
+@import('../UI/Button', '../UI/ErrorBanner', '../UI/Select')
 <script client>
 import type {
   SocialPostRecord,
@@ -6,6 +6,7 @@ import type {
   SocialPostUserOption,
 } from '../../../../app/Actions/Dashboard/Marketing/social-post-records'
 import { dashboardApi } from '../../../../functions/dashboard-api'
+import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { pushToast } from '../../../../functions/toasts'
 
 interface SocialPostIndexResponse {
@@ -62,8 +63,15 @@ function filteredRecords(): SocialPostRecord[] {
         return right.reach - left.reach || Number(right.id) - Number(left.id)
       if (sort() === 'engagement')
         return right.engagement - left.engagement || Number(right.id) - Number(left.id)
-      if (sort() === 'scheduled')
-        return String(right.scheduledAt).localeCompare(String(left.scheduledAt))
+      if (sort() === 'scheduled') {
+        const parseSchedule = (value?: string | null): number => {
+          if (!value)
+            return 0
+          const time = parseDashboardDate(value).getTime()
+          return Number.isFinite(time) ? time : 0
+        }
+        return parseSchedule(right.scheduledAt) - parseSchedule(left.scheduledAt) || Number(right.id) - Number(left.id)
+      }
       return Number(right.id) - Number(left.id)
     })
 }
@@ -119,13 +127,15 @@ function closeDialog(): void {
 }
 
 async function savePost(payload: SocialPostPayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   saving.set(true)
   saveError.set('')
   try {
     await dashboardApi(
-      editing ? `/api/dashboard/marketing/social-posts/${current.id}` : '/api/dashboard/marketing/social-posts',
+      editing ? `/api/dashboard/marketing/social-posts/${encodeURIComponent(String(current.id))}` : '/api/dashboard/marketing/social-posts',
       { method: editing ? 'PATCH' : 'POST', body: payload },
     )
     dialogOpen.set(false)
@@ -155,12 +165,12 @@ function closeDelete(): void {
 
 async function deletePost(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/marketing/social-posts/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/marketing/social-posts/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     pushToast('success', 'Social post deleted')
     await loadPosts()
@@ -186,14 +196,14 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" role="alert" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button variant="secondary" size="sm" @click="loadPosts()">Retry</Button></div>
-  <div :if="summary().failed > 0" class="flex gap-3 items-start p-4 text-red-800 text-sm dark:text-red-200 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span><p>{{ summary().failed }} {{ summary().failed === 1 ? 'post has' : 'posts have' }} a failed status and may need review.</p></div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadPosts()" />
+  <div :if="summary().failed > 0" role="alert" class="flex gap-3 items-start p-4 text-red-800 text-sm dark:text-red-200 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 i-hugeicons-alert-02"></span><p>{{ summary().failed }} {{ summary().failed === 1 ? 'post has' : 'posts have' }} a failed status and may need review.</p></div>
 
   <section aria-label="Social post metrics" class="grid gap-3 grid-cols-2 lg:grid-cols-4">
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Social posts</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().total }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ summary().published }} published, {{ summary().drafts }} drafts</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Scheduled</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().scheduled }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Persisted schedule times</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Reach</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().reach.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Recorded platform reach</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Engagement</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().engagement.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">Likes, shares, and comments</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Social posts</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().total }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ summary().published }} published, {{ summary().drafts }} drafts</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Scheduled</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().scheduled }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Persisted schedule times</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Reach</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().reach.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Recorded platform reach</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Engagement</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().engagement.toLocaleString() }}</p><p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Likes, shares, and comments</p></article>
   </section>
 
   <section class="flex flex-col gap-3">

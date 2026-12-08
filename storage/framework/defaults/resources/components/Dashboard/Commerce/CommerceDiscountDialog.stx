@@ -300,13 +300,13 @@ function errorMessages(): string[] {
     <section :if="isType('volume')" class="flex flex-col gap-3" aria-label="Volume tiers">
       <div class="flex items-center justify-between">
         <p class="font-semibold text-gray-900 text-sm dark:text-white">Tiers</p>
-        <Button size="sm" variant="secondary" @click="addTier()"><span class="h-4 w-4 i-hugeicons-add-01"></span>Add tier</Button>
+        <Button size="sm" variant="secondary" @click="addTier()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add tier</Button>
       </div>
       <ol class="flex flex-col gap-2">
         <li :for="(tier, index) in tiers()" :key="index" class="flex gap-3 items-end">
           <Input :value="tier.minQuantity" label="Buy at least" type="number" min="1" step="1" @update:value="setTier(index, 'minQuantity', $event)" />
           <Input :value="tier.percent" label="Percent off" type="number" min="1" max="100" step="1" @update:value="setTier(index, 'percent', $event)" />
-          <Button variant="secondary" :disabled="tiers().length === 1" ariaLabel="Remove tier" @click="removeTier(index)"><span class="h-4 w-4 i-hugeicons-delete-02"></span></Button>
+          <Button variant="secondary" :disabled="tiers().length === 1" ariaLabel="Remove tier" @click="removeTier(index)"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-delete-02"></span></Button>
         </li>
       </ol>
       <p :if="errors().tiers" class="text-red-600 text-xs dark:text-red-400">{{ errors().tiers }}</p>
@@ -345,7 +345,7 @@ function errorMessages(): string[] {
       <Toggle v-model:checked="isActive" label="Enabled" description="A disabled discount is kept but never applied." labelPosition="left" />
       <div :if="preview()" class="flex gap-2 items-center">
         <span class="text-gray-500 text-xs dark:text-neutral-400">Storefront badge</span>
-        <span class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-emerald-800 text-xs tracking-wide dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-full"><span class="h-3.5 w-3.5 i-hugeicons-discount-tag-01"></span>{{ preview() }}</span>
+        <span class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-emerald-800 text-xs tracking-wide dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-full"><span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-discount-tag-01"></span>{{ preview() }}</span>
       </div>
     </div>
   </form>

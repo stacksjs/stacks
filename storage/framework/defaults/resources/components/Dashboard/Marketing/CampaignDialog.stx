@@ -7,6 +7,7 @@ import type {
   CampaignType,
 } from '../../../../app/Actions/Dashboard/Marketing/campaign-records'
 import { minorToInput, moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'
+import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 
 const open = useReactiveProp('open', false)
 const mode = useReactiveProp('mode', 'add')
@@ -48,11 +49,21 @@ const canSubmit = derived(() => {
 let hydrationKey = ''
 
 function localDateTime(value: string): string {
-  return value ? value.replace(' ', 'T').slice(0, 16) : ''
+  if (!value)
+    return ''
+  const date = parseDashboardDate(value)
+  if (!Number.isFinite(date.getTime()))
+    return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
 function databaseDateTime(value: string): string {
-  return value ? `${value.replace('T', ' ')}:00` : ''
+  if (!value)
+    return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime()))
+    return ''
+  return date.toISOString()
 }
 
 effect(() => {
@@ -77,7 +88,7 @@ effect(() => {
   emailListId.set(current?.emailListId || '')
   scheduledAt.set(localDateTime(current?.scheduledAt || ''))
   const recordCurrency = current?.currency || defaultCurrency()
-  budget.set(current?.budget ? minorToInput(current.budget, recordCurrency) : '')
+  budget.set(current?.budget !== null && current?.budget !== undefined ? minorToInput(current.budget, recordCurrency) : '')
   spent.set(minorToInput(current?.spent || 0, recordCurrency))
   currency.set(recordCurrency)
   startDate.set(localDateTime(current?.startDate || ''))
@@ -123,7 +134,7 @@ function normalizeType(next: string): void {
 }
 
 function submit(): void {
-  if (!canSubmit())
+  if (busy() || !canSubmit())
     return
   const code = currency().trim().toUpperCase()
   emit('submit', {

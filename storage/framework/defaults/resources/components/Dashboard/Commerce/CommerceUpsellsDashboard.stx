@@ -177,8 +177,8 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Upsells" description="One-time, discounted offers on the order confirmation page. Accepting adds the items to the order just placed, with no second checkout.">
   <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="load()"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-    <Button @click="openAdd()"><span class="h-4 w-4 i-hugeicons-add-01"></span>Add offer</Button>
+    <Button variant="secondary" :loading="loading()" @click="load()"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
+    <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add offer</Button>
   </div>
   </PageHeader>
 

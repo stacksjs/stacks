@@ -36,6 +36,7 @@ const editOpen = state(false)
 const deleteOpen = state(false)
 const saving = state(false)
 const deleting = state(false)
+const deleteError = state('')
 const validationErrors = state<Record<string, string>>({})
 
 function productId(): string {
@@ -144,9 +145,16 @@ async function saveProduct(payload: ProductWritePayload): Promise<void> {
   }
 }
 
+function openDelete(): void {
+  deleteError.set('')
+  deleteOpen.set(true)
+}
+
 function closeDelete(): void {
-  if (!deleting())
+  if (!deleting()) {
     deleteOpen.set(false)
+    deleteError.set('')
+  }
 }
 
 async function deleteProduct(): Promise<void> {
@@ -154,15 +162,16 @@ async function deleteProduct(): Promise<void> {
   if (!current || deleting())
     return
   deleting.set(true)
+  deleteError.set('')
   try {
     await dashboardApi(`/api/dashboard/commerce/products/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     pushToast('success', 'Product deleted', { detail: current.name })
     navigate('/commerce/products')
   }
   catch (error) {
-    pushToast('error', 'Could not delete product', {
-      detail: error instanceof Error ? error.message : String(error),
-    })
+    const detail = error instanceof Error ? error.message : String(error)
+    deleteError.set(detail)
+    pushToast('error', 'Could not delete product', { detail })
   }
   finally {
     deleting.set(false)
@@ -182,7 +191,7 @@ effect(() => {
 <div class="space-y-6">
   <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div class="flex gap-3 items-start">
-      <Button variant="secondary" size="md" iconOnly ariaLabel="Back to products" @click="goBack()"><span class="block h-4 w-4 i-hugeicons-arrow-left-02"></span></Button>
+      <Button variant="secondary" size="md" iconOnly ariaLabel="Back to products" @click="goBack()"><span aria-hidden="true" class="block h-4 w-4 i-hugeicons-arrow-left-02"></span></Button>
       <div>
         <p class="font-medium text-gray-500 text-xs tracking-wide uppercase dark:text-neutral-500">Product {{ productId() }}</p>
         <h1 class="mt-1 font-bold text-2xl text-gray-900 dark:text-white">{{ record()?.name || (loading() ? 'Loading product' : 'Product details') }}</h1>
@@ -190,14 +199,14 @@ effect(() => {
       </div>
     </div>
     <div :if="record()" class="flex flex-wrap gap-2">
-      <Button variant="secondary" :loading="loading()" @click="loadProduct()"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
-      <Button @click="openEdit()"><span class="h-4 w-4 i-hugeicons-pencil-edit-02"></span>Edit product</Button>
-      <Button variant="danger" @click="deleteOpen.set(true)"><span class="h-4 w-4 i-hugeicons-delete-02"></span>Delete</Button>
+      <Button variant="secondary" :loading="loading()" @click="loadProduct()"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
+      <Button @click="openEdit()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-pencil-edit-02"></span>Edit product</Button>
+      <Button variant="danger" @click="openDelete()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-delete-02"></span>Delete</Button>
     </div>
   </header>
 
   <div :if="loading()"><SkeletonDetail label="Loading product" :sections="2" /></div>
-  <div :if="!loading() && loadError()" class="p-8 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><div class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-package-out-of-stock"></div><p class="font-semibold text-gray-900 dark:text-white">{{ loadError() }}</p><div class="flex justify-center mt-4"><Button variant="outline" @click="goBack()">Return to products</Button></div></div>
+  <div :if="!loading() && loadError()" role="alert" class="p-8 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><div aria-hidden="true" class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-package-out-of-stock"></div><p class="font-semibold text-gray-900 dark:text-white">{{ loadError() }}</p><div class="flex gap-2 justify-center mt-4"><Button variant="secondary" @click="loadProduct()">Retry</Button><Button variant="outline" @click="goBack()">Return to products</Button></div></div>
 
   <template :if="!loading() && record()">
     <section class="grid gap-3 grid-cols-2 lg:grid-cols-5" aria-label="Product summary">
@@ -215,7 +224,7 @@ effect(() => {
             <div class="flex gap-2 items-center"><span :class="'inline-flex px-2 py-1 font-medium text-xs rounded-full ' + (record()?.isAvailable ? 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300' : 'bg-gray-100 text-gray-600 dark:bg-neutral-700 dark:text-neutral-300')">{{ record()?.isAvailable ? 'Available' : 'Unavailable' }}</span><span :if="record()?.inventoryCount === 0" class="inline-flex px-2 py-1 font-medium text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/40 rounded-full">Out of stock</span></div>
             <p class="mt-4 max-w-3xl leading-6 text-gray-600 text-sm dark:text-neutral-300">{{ record()?.description || 'No description recorded.' }}</p>
           </div>
-          <div class="flex flex-none items-center justify-center h-16 w-16 font-bold text-blue-700 text-lg dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-lg"><span class="h-7 w-7 i-hugeicons-package"></span></div>
+          <div class="flex flex-none items-center justify-center h-16 w-16 font-bold text-blue-700 text-lg dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 rounded-lg"><span aria-hidden="true" class="h-7 w-7 i-hugeicons-package"></span></div>
         </div>
         <dl class="grid gap-5 grid-cols-1 sm:grid-cols-2 mt-6 pt-5 border-gray-200 border-t dark:border-neutral-700">
           <div><dt class="text-gray-500 text-xs dark:text-neutral-500">Category</dt><dd class="mt-1 font-medium text-gray-800 text-sm dark:text-neutral-100">{{ record()?.categoryName || 'Unassigned category' }}</dd></div>
@@ -262,4 +271,4 @@ effect(() => {
 </div>
 
 <CommerceProductDialog :open="editOpen()" mode="edit" :record="record()" :categories="categories()" :manufacturers="manufacturers()" :currency="defaultCurrency()" :busy="saving()" :errors="validationErrors()" @submit="saveProduct" @close="closeEdit()" />
-<CommerceProductDeleteDialog :open="deleteOpen()" :record="record()" :busy="deleting()" @confirm="deleteProduct()" @close="closeDelete()" />
+<CommerceProductDeleteDialog :open="deleteOpen()" :record="record()" :busy="deleting()" :error="deleteError()" @confirm="deleteProduct()" @close="closeDelete()" />

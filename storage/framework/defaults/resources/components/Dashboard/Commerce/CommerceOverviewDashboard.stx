@@ -66,7 +66,7 @@ onMount(() => {
   <PageHeader title="Commerce Dashboard" :description="`Persisted order performance for ${rangeLabel().toLowerCase()}.`">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadDashboard">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
     <Select v-model:value="range" id="commerce-dashboard-range" ariaLabel="Reporting range" placeholder="" :options="[{ value: 'today', label: 'Today' }, { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }, { value: '90d', label: 'Last 90 days' }, { value: 'year', label: 'Last year' }, { value: 'all', label: 'All time' }]" @change="reloadSelectedRange" />

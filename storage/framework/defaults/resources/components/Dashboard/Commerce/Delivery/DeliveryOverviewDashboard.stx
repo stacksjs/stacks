@@ -171,7 +171,7 @@ onMount(() => {
       <article :for="item in stats()" :key="item.label" class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
         <div class="flex items-start justify-between">
           <p class="text-gray-500 text-xs dark:text-neutral-400">{{ item.label }}</p>
-          <span :class="'h-5 w-5 text-blue-600 dark:text-blue-400 ' + statIcon(item.label)"></span>
+          <span aria-hidden="true" :class="'h-5 w-5 text-blue-600 dark:text-blue-400 ' + statIcon(item.label)"></span>
         </div>
         <p class="mt-2 font-semibold tabular-nums text-2xl text-gray-900 dark:text-white">{{ item.value }}</p>
         <p class="mt-1 text-gray-500 text-xs dark:text-neutral-500">{{ item.detail }}</p>
@@ -185,11 +185,11 @@ onMount(() => {
             <h2 class="font-semibold text-gray-900 dark:text-white">Routes active in 24 hours</h2>
             <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Most recently active persisted route plans.</p>
           </div>
-          <a href="/commerce/delivery/delivery-routes" class="font-semibold text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500">View all</a>
+          <a href="/commerce/delivery/delivery-routes" data-stx-link class="font-semibold text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500">View all</a>
         </div>
 
         <div :if="routes().length === 0" class="px-6 py-14 text-center">
-          <span class="inline-block h-8 w-8 text-gray-400 i-hugeicons-route-02"></span>
+          <span aria-hidden="true" class="inline-block h-8 w-8 text-gray-400 i-hugeicons-route-02"></span>
           <p class="mt-2 font-medium text-gray-800 text-sm dark:text-neutral-200">No active delivery routes</p>
           <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Add a route or update its activity to include it here.</p>
         </div>
@@ -230,7 +230,7 @@ onMount(() => {
             <h2 class="font-semibold">Fleet availability</h2>
             <p class="mt-1 text-sm text-stone-400">Current persisted courier statuses.</p>
           </div>
-          <span class="h-5 w-5 text-blue-400 i-hugeicons-delivery-truck-02"></span>
+          <span aria-hidden="true" class="h-5 w-5 text-blue-400 i-hugeicons-delivery-truck-02"></span>
         </div>
         <div class="mt-7">
           <p class="font-semibold tabular-nums text-4xl tracking-tight">{{ couriers().total }}</p>
@@ -250,9 +250,9 @@ onMount(() => {
             <dd class="font-semibold tabular-nums">{{ couriers().onBreak }}</dd>
           </div>
         </dl>
-        <a href="/commerce/delivery/couriers" class="inline-flex gap-2 items-center mt-6 font-semibold text-blue-300 text-sm hover:text-blue-200">
+        <a href="/commerce/delivery/couriers" data-stx-link class="inline-flex gap-2 items-center mt-6 font-semibold text-blue-300 text-sm hover:text-blue-200">
           Manage couriers
-          <span class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
         </a>
       </section>
     </div>
@@ -264,7 +264,7 @@ onMount(() => {
             <h2 class="font-semibold text-gray-900 dark:text-white">Shipping methods</h2>
             <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Active methods are listed first.</p>
           </div>
-          <a href="/commerce/delivery/shipping-methods" class="font-semibold text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500">Manage</a>
+          <a href="/commerce/delivery/shipping-methods" data-stx-link class="font-semibold text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500">Manage</a>
         </div>
         <div :if="methods().length === 0" class="px-6 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No shipping methods configured.</div>
         <ul :if="methods().length > 0" class="divide-gray-100 divide-y dark:divide-neutral-700">
@@ -287,7 +287,7 @@ onMount(() => {
             <h2 class="font-semibold text-gray-900 dark:text-white">Shipping zones</h2>
             <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Active regional coverage is listed first.</p>
           </div>
-          <a href="/commerce/delivery/shipping-zones" class="font-semibold text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500">Manage</a>
+          <a href="/commerce/delivery/shipping-zones" data-stx-link class="font-semibold text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500">Manage</a>
         </div>
         <div :if="zones().length === 0" class="px-6 py-10 text-center text-gray-500 text-sm dark:text-neutral-400">No shipping zones configured.</div>
         <ul :if="zones().length > 0" class="divide-gray-100 divide-y dark:divide-neutral-700">

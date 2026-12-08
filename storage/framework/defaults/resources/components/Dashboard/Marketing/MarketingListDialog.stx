@@ -59,7 +59,7 @@ function markSlugManual(next: string): void {
 }
 
 function submit(): void {
-  if (!name().trim() || !slug().trim())
+  if (busy() || !name().trim() || !slug().trim())
     return
   emit('submit', {
     name: name().trim(),

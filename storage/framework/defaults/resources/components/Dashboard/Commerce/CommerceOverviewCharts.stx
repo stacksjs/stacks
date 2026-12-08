@@ -97,7 +97,10 @@ effect(() => {
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Cancelled orders are excluded and currencies remain separate.</p>
     </div>
     <div class="relative p-5 h-80">
-      <canvas id="commerce-revenue-chart" aria-label="Net revenue by date and currency"></canvas>
+      <canvas id="commerce-revenue-chart" role="img" aria-label="Net revenue by date and currency"></canvas>
+      <div :if="loading()" class="flex absolute inset-0 p-5 bg-white/95 dark:bg-neutral-800/95">
+        <SkeletonChart label="Loading net revenue chart" height="h-full" />
+      </div>
       <div :if="!loading() && !hasOrders()" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400 bg-white/80 dark:bg-neutral-800/80">
         No orders recorded in this range.
       </div>
@@ -110,7 +113,10 @@ effect(() => {
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Recorded orders per reporting bucket.</p>
     </div>
     <div class="relative p-5 h-80">
-      <canvas id="commerce-orders-chart" aria-label="Orders by date"></canvas>
+      <canvas id="commerce-orders-chart" role="img" aria-label="Orders by date"></canvas>
+      <div :if="loading()" class="flex absolute inset-0 p-5 bg-white/95 dark:bg-neutral-800/95">
+        <SkeletonChart label="Loading orders chart" height="h-full" />
+      </div>
       <div :if="!loading() && !hasOrders()" class="flex absolute inset-0 items-center justify-center text-gray-500 text-sm dark:text-neutral-400 bg-white/80 dark:bg-neutral-800/80">
         No orders recorded in this range.
       </div>

@@ -65,6 +65,7 @@ function handleRowAction(payload: { action: string, row: DigitalDeliveryRow }): 
   while it loads.
 --}}
 <Table
+  :framed="false"
   :page-reset-key="pageResetKey()"
   :columns="COLUMNS"
   :data="rows()"

@@ -94,7 +94,7 @@ function deleteRecord(): void {
     <span class="px-2 py-1 font-semibold text-gray-700 text-xs dark:text-neutral-200 bg-gray-100 dark:bg-neutral-700 rounded-full">{{ STATE_LABELS[record()?.state || ''] || 'Unknown' }}</span>
   </template>
   <div class="flex gap-2 items-center mb-5">
-    <span class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-emerald-800 text-xs tracking-wide dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-full"><span class="h-3.5 w-3.5 i-hugeicons-discount-tag-01"></span>{{ record()?.label }}</span>
+    <span class="inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-emerald-800 text-xs tracking-wide dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-full"><span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-discount-tag-01"></span>{{ record()?.label }}</span>
     <span class="text-gray-500 text-xs dark:text-neutral-400">{{ record()?.method === 'code' ? 'Code ' + record()?.code : 'Automatic' }}</span>
   </div>
   <dl class="grid gap-4 grid-cols-2">

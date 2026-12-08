@@ -48,7 +48,7 @@ function formatDate(value: string): string {
 >
   <template #header-leading>
     <div class="flex flex-shrink-0 items-center justify-center h-11 w-11 text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40 rounded-full">
-      <span class="h-6 w-6 i-hugeicons-checkmark-circle-02"></span>
+      <span aria-hidden="true" class="h-6 w-6 i-hugeicons-checkmark-circle-02"></span>
     </div>
   </template>
 

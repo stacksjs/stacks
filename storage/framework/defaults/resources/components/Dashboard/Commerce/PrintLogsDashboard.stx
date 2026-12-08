@@ -212,7 +212,7 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Print logs" description="Inspect native Receipt records from configured print devices.">
   <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadPrintLogs"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
+    <Button variant="secondary" :loading="loading()" @click="loadPrintLogs"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
   </div>
   </PageHeader>

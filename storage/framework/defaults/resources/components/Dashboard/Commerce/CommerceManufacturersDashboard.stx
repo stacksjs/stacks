@@ -181,11 +181,11 @@ onMount(() => {
   <PageHeader title="Manufacturers" description="Manage native Manufacturer records and their product relationships.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="loading()" @click="loadManufacturers">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
     <Button @click="openAdd()">
-      <span class="h-4 w-4 i-hugeicons-add-01"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
       Add manufacturer
     </Button>
   </div>

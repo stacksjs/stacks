@@ -183,11 +183,11 @@ onMount(() => {
   <PageHeader title="Product Waitlist" description="Native WaitlistProduct records without simulated customers or activity.">
   <div class="flex gap-2">
     <Button variant="secondary" :loading="isLoading()" @click="loadRecords">
-      <span :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
     <Button :disabled="isLoading() || !hasProducts()" @click="openAddDialog()">
-      <span class="h-4 w-4 i-hugeicons-add-01"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
       Add entry
     </Button>
   </div>

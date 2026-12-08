@@ -57,6 +57,12 @@ const liveAutofocus = useReactiveProp('autofocus', false)
 const livePattern = useReactiveProp('pattern', '')
 // Show a password visibility toggle button on password inputs by default.
 const liveRevealable = useReactiveProp('revealable', true)
+// Optional combobox / listbox ARIA attributes forwarded directly to the `<input>`.
+const liveRole = useReactiveProp('role', '')
+const liveAriaExpanded = useReactiveProp('ariaExpanded', '')
+const liveAriaControls = useReactiveProp('ariaControls', '')
+const liveAriaAutocomplete = useReactiveProp('ariaAutocomplete', '')
+const liveAriaActiveDescendant = useReactiveProp('ariaActiveDescendant', '')
 const emit = defineEmits(['update:value', 'input', 'change', 'blur', 'keydown'])
 const generatedId = useId('input')
 const passwordRevealed = state(false)
@@ -157,6 +163,11 @@ function handleKeydown(event: KeyboardEvent): void {
       x-model="liveValue"
       :placeholder="livePlaceholder()"
       :aria-label="liveAriaLabel() || liveLabel() || null"
+      :role="liveRole() || null"
+      :aria-expanded="liveAriaExpanded() || null"
+      :aria-controls="liveAriaControls() || null"
+      :aria-autocomplete="liveAriaAutocomplete() || null"
+      :aria-activedescendant="liveAriaActiveDescendant() || null"
       :aria-invalid="liveError() ? 'true' : null"
       :aria-describedby="describedBy()"
       :autocomplete="liveAutocomplete() || null"

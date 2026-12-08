@@ -132,7 +132,7 @@ function changeSort(sort: { key: string, direction: string }): void {
       <p class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.customerLabel"></p>
       <p :if="row.customerEmail" class="mt-1 text-gray-500 text-xs dark:text-neutral-400" x-text="row.customerEmail"></p>
       <span :if="row.verifiedPurchase" class="inline-flex items-center mt-2 font-medium text-green-700 text-xs dark:text-green-300">
-        <span class="mr-1 h-3.5 w-3.5 i-hugeicons-checkmark-badge-01"></span>
+        <span aria-hidden="true" class="mr-1 h-3.5 w-3.5 i-hugeicons-checkmark-badge-01"></span>
         Verified purchase
       </span>
     </template>

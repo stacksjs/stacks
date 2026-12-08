@@ -236,7 +236,7 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Receipt printers" description="Manage native PrintDevice records and inspect their persisted operational state.">
   <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadPrintDevices"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
+    <Button variant="secondary" :loading="loading()" @click="loadPrintDevices"><span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button variant="secondary" @click="exportFiltered()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export filtered</Button>
     <Button @click="openAdd()"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>Add printer</Button>
   </div>

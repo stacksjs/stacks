@@ -32,6 +32,7 @@ const sort = state('newest')
 const detailsRecord = state<PaymentRecord | null>(null)
 const refundRecord = state<PaymentRecord | null>(null)
 const refunding = state(false)
+const refundError = state('')
 
 /** The select's four orders, as the server's sort and direction. */
 const SELECT_SORTS: Record<string, { sort: string, direction: 'asc' | 'desc' }> = {
@@ -150,12 +151,15 @@ function openRefund(): void {
   if (!record)
     return
   detailsRecord.set(null)
+  refundError.set('')
   refundRecord.set(record)
 }
 
 function closeRefund(): void {
-  if (!refunding())
+  if (!refunding()) {
     refundRecord.set(null)
+    refundError.set('')
+  }
 }
 
 async function recordRefund(amount: number): Promise<void> {
@@ -163,6 +167,7 @@ async function recordRefund(amount: number): Promise<void> {
   if (!payment || refunding())
     return
   refunding.set(true)
+  refundError.set('')
   try {
     await dashboardApi(`/api/dashboard/commerce/payments/${encodeURIComponent(String(payment.id))}/refund`, {
       method: 'POST',
@@ -175,9 +180,9 @@ async function recordRefund(amount: number): Promise<void> {
     await loadPayments()
   }
   catch (error) {
-    pushToast('error', 'Could not record refund', {
-      detail: error instanceof Error ? error.message : String(error),
-    })
+    const detail = error instanceof Error ? error.message : String(error)
+    refundError.set(detail)
+    pushToast('error', 'Could not record refund', { detail })
   }
   finally {
     refunding.set(false)
@@ -192,7 +197,7 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Payments" description="Inspect native Payment records, export the current view, and record confirmed refunds.">
   <div class="flex flex-wrap gap-2">
-    <Button variant="secondary" :loading="loading()" @click="loadPayments"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
+    <Button variant="secondary" :loading="loading()" @click="loadPayments"><span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
     <Button :loading="exporting()" @click="exportFiltered()"><span :if="!exporting()" aria-hidden="true" class="h-4 w-4 i-hugeicons-download-04"></span>Export current view</Button>
   </div>
   </PageHeader>
@@ -224,4 +229,4 @@ onMount(() => {
 </div>
 
 <PaymentDetailsDialog :open="Boolean(detailsRecord())" :record="detailsRecord()" @request-refund="openRefund" @close="closeDetails()" />
-<PaymentRefundDialog :open="Boolean(refundRecord())" :record="refundRecord()" :busy="refunding()" @submit="recordRefund" @close="closeRefund()" />
+<PaymentRefundDialog :open="Boolean(refundRecord())" :record="refundRecord()" :busy="refunding()" :error="refundError()" @submit="recordRefund" @close="closeRefund()" />

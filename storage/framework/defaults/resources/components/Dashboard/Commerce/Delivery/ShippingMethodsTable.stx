@@ -65,6 +65,7 @@ function handleRowAction(payload: { action: string, row: ShippingMethodRow }): v
   while it loads.
 --}}
 <Table
+  :framed="false"
   :page-reset-key="pageResetKey()"
   :columns="columns()"
   :data="rows()"

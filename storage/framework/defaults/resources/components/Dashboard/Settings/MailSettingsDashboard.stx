@@ -1,4 +1,4 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/ErrorBanner')
 <script client>
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
 import { setUnsavedSettingsPane } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
@@ -344,10 +344,7 @@ onMount(() => void loadSettings())
     </SettingsRow>
   </SettingsGroup>
 
-  <div :if="errorMessage()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-xl dark:border-red-900" role="alert">
-    <p :text="errorMessage()"></p>
-    <Button :if="isLoading() === false && !revision()" class="mt-3" size="sm" variant="secondary" @click="loadSettings">Try again</Button>
-  </div>
+  <ErrorBanner :message="errorMessage()" :retryable="!isLoading() && !revision()" retryLabel="Try again" :loading="isLoading()" @retry="loadSettings()" />
 
   <div :if="overridden().length" class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900" role="note" data-mail-overridden>
     <p class="font-medium">Some values are also set, encrypted, in a file this server cannot decrypt.</p>
@@ -373,6 +370,7 @@ onMount(() => void loadSettings())
             v-model:value="fromName"
             label="Sender name"
             placeholder="Stacks"
+            :disabled="isBusy()"
             :error="fieldError('fromName')"
           />
           <div class="md:col-span-2">
@@ -382,6 +380,7 @@ onMount(() => void loadSettings())
               label="Sender email address"
               placeholder="no-reply@example.com"
               required
+              :disabled="isBusy()"
               :error="fieldError('fromAddress')"
             />
           </div>
@@ -394,9 +393,9 @@ onMount(() => void loadSettings())
         <div class="p-3">
           <p class="mb-3 mt-1 text-sm text-stone-500 dark:text-neutral-400">SMTP (Simple Mail Transfer Protocol) is the standard way servers send email. Use any SMTP server: the local catcher from <code>buddy mail:dev</code>, Postmark SMTP, or a hosted mail server.</p>
           <div class="grid gap-4 md:grid-cols-2">
-            <Input v-model:value="smtpHost" label="Host" placeholder="smtp.example.com" required :error="fieldError('smtp.host')" />
-            <Input v-model:value="smtpPort" type="number" label="Port" placeholder="587" required :error="fieldError('smtp.port')" />
-            <Input v-model:value="smtpUsername" label="Username" placeholder="mailer@example.com" :error="fieldError('smtp.username')" />
+            <Input v-model:value="smtpHost" label="Host" placeholder="smtp.example.com" required :disabled="isBusy()" :error="fieldError('smtp.host')" />
+            <Input v-model:value="smtpPort" type="number" label="Port" placeholder="587" required :disabled="isBusy()" :error="fieldError('smtp.port')" />
+            <Input v-model:value="smtpUsername" label="Username" placeholder="mailer@example.com" :disabled="isBusy()" :error="fieldError('smtp.username')" />
             <SettingsPicker :value="smtpEncryption()" :options="encryptionOptions" label="Encryption"
               hint="Most mail servers use STARTTLS on port 587." :disabled="isBusy()"
               :error="fieldError('smtp.encryption')" @change="smtpEncryption.set($event)" />
@@ -406,13 +405,13 @@ onMount(() => void loadSettings())
                 type="password"
                 label="Password"
                 autocomplete="new-password"
-                :disabled="clearSmtpPassword()"
+                :disabled="isBusy() || clearSmtpPassword()"
                 :placeholder="smtpPasswordConfigured() ? 'Stored secret' : 'Enter a password'"
                 :hint="secretHint(smtpPasswordConfigured(), clearSmtpPassword())"
                 :error="fieldError('smtp.password')"
               />
               <label :if="smtpPasswordConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-                <input x-model="clearSmtpPassword" type="checkbox" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+                <input x-model="clearSmtpPassword" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
                 Clear stored SMTP password
               </label>
             </div>
@@ -426,21 +425,21 @@ onMount(() => void loadSettings())
         <div class="p-3">
           <p class="mb-3 mt-1 text-sm text-stone-500 dark:text-neutral-400">Amazon SES (Simple Email Service) sends email through your AWS account. The access keys are optional when the server already has AWS credentials, from a local AWS profile or the role of the server it runs on.</p>
           <div class="grid gap-4 md:grid-cols-2">
-            <Input v-model:value="sesRegion" label="AWS region" placeholder="us-east-1" required :error="fieldError('ses.region')" />
-            <Input v-model:value="sesAccessKeyId" label="Access key ID" placeholder="AKIA..." :error="fieldError('ses.accessKeyId')" />
+            <Input v-model:value="sesRegion" label="AWS region" placeholder="us-east-1" required :disabled="isBusy()" :error="fieldError('ses.region')" />
+            <Input v-model:value="sesAccessKeyId" label="Access key ID" placeholder="AKIA..." :disabled="isBusy()" :error="fieldError('ses.accessKeyId')" />
             <div class="md:col-span-2">
               <Input
                 v-model:value="sesSecretAccessKey"
                 type="password"
                 label="Secret access key"
                 autocomplete="new-password"
-                :disabled="clearSesSecretAccessKey()"
+                :disabled="isBusy() || clearSesSecretAccessKey()"
                 :placeholder="sesSecretAccessKeyConfigured() ? 'Stored secret' : 'Optional with AWS profile or role'"
                 :hint="secretHint(sesSecretAccessKeyConfigured(), clearSesSecretAccessKey())"
                 :error="fieldError('ses.secretAccessKey')"
               />
               <label :if="sesSecretAccessKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-                <input x-model="clearSesSecretAccessKey" type="checkbox" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+                <input x-model="clearSesSecretAccessKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
                 Clear stored AWS secret access key
               </label>
             </div>
@@ -458,13 +457,13 @@ onMount(() => void loadSettings())
             type="password"
             label="API key"
             autocomplete="new-password"
-            :disabled="clearSendgridApiKey()"
+            :disabled="isBusy() || clearSendgridApiKey()"
             :placeholder="sendgridApiKeyConfigured() ? 'Stored secret' : 'SG...'"
             :hint="secretHint(sendgridApiKeyConfigured(), clearSendgridApiKey())"
             :error="fieldError('sendgrid.apiKey')"
           />
           <label :if="sendgridApiKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-            <input x-model="clearSendgridApiKey" type="checkbox" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+            <input x-model="clearSendgridApiKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
             Clear stored SendGrid API key
           </label>
         </div>
@@ -476,21 +475,21 @@ onMount(() => void loadSettings())
         <div class="p-3">
           <p class="mb-3 mt-1 text-sm text-stone-500 dark:text-neutral-400">Configure the verified sending domain and regional API host.</p>
           <div class="grid gap-4 md:grid-cols-2">
-            <Input v-model:value="mailgunDomain" label="Domain" placeholder="mg.example.com" required :error="fieldError('mailgun.domain')" />
-            <Input v-model:value="mailgunEndpoint" label="API host" placeholder="api.mailgun.net" required :error="fieldError('mailgun.endpoint')" />
+            <Input v-model:value="mailgunDomain" label="Domain" placeholder="mg.example.com" required :disabled="isBusy()" :error="fieldError('mailgun.domain')" />
+            <Input v-model:value="mailgunEndpoint" label="API host" placeholder="api.mailgun.net" required :disabled="isBusy()" :error="fieldError('mailgun.endpoint')" />
             <div class="md:col-span-2">
               <Input
                 v-model:value="mailgunApiKey"
                 type="password"
                 label="API key"
                 autocomplete="new-password"
-                :disabled="clearMailgunApiKey()"
+                :disabled="isBusy() || clearMailgunApiKey()"
                 :placeholder="mailgunApiKeyConfigured() ? 'Stored secret' : 'key-...'"
                 :hint="secretHint(mailgunApiKeyConfigured(), clearMailgunApiKey())"
                 :error="fieldError('mailgun.apiKey')"
               />
               <label :if="mailgunApiKeyConfigured()" class="inline-flex gap-2 items-center mt-3 text-sm text-stone-600 dark:text-neutral-300">
-                <input x-model="clearMailgunApiKey" type="checkbox" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+                <input x-model="clearMailgunApiKey" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
                 Clear stored Mailgun API key
               </label>
             </div>
@@ -505,21 +504,21 @@ onMount(() => void loadSettings())
           <p class="mb-3 mt-1 text-sm text-stone-500 dark:text-neutral-400">With an inbox ID, mail is captured in that testing inbox. Without one, it is delivered through the Sending API.</p>
           <div class="grid gap-4 md:grid-cols-2">
             <div class="md:col-span-2">
-              <Input v-model:value="mailtrapHost" type="url" label="API base URL (optional)" placeholder="Mailtrap's own host" :error="fieldError('mailtrap.host')" />
+              <Input v-model:value="mailtrapHost" type="url" label="API base URL (optional)" placeholder="Mailtrap's own host" :disabled="isBusy()" :error="fieldError('mailtrap.host')" />
             </div>
-            <Input v-model:value="mailtrapInboxId" label="Testing inbox ID (optional)" placeholder="123456" :error="fieldError('mailtrap.inboxId')" />
+            <Input v-model:value="mailtrapInboxId" label="Testing inbox ID (optional)" placeholder="123456" :disabled="isBusy()" :error="fieldError('mailtrap.inboxId')" />
             <Input
               v-model:value="mailtrapToken"
               type="password"
               label="API token"
               autocomplete="new-password"
-              :disabled="clearMailtrapToken()"
+              :disabled="isBusy() || clearMailtrapToken()"
               :placeholder="mailtrapTokenConfigured() ? 'Stored secret' : 'Enter a token'"
               :hint="secretHint(mailtrapTokenConfigured(), clearMailtrapToken())"
               :error="fieldError('mailtrap.token')"
             />
             <label :if="mailtrapTokenConfigured()" class="inline-flex gap-2 items-center md:col-span-2 text-sm text-stone-600 dark:text-neutral-300">
-              <input x-model="clearMailtrapToken" type="checkbox" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
+              <input x-model="clearMailtrapToken" type="checkbox" :disabled="isBusy()" class="h-4 w-4 text-red-600 border-stone-300 rounded dark:border-neutral-600" />
               Clear stored Mailtrap API token
             </label>
           </div>

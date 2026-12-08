@@ -107,6 +107,11 @@ function submit(): void {
     emit('invalid', 'Last active time is required.')
     return
   }
+  const parsedLastActive = toUnixTimestamp(lastActive())
+  if (!Number.isFinite(parsedLastActive)) {
+    emit('invalid', 'Enter a valid last active time.')
+    return
+  }
 
   emit('submit', {
     courier: courier.name,
@@ -115,7 +120,7 @@ function submit(): void {
     stops: parsedStops,
     deliveryTime: parsedDeliveryTime,
     totalDistance: parsedDistance,
-    lastActive: toUnixTimestamp(lastActive()),
+    lastActive: parsedLastActive,
   })
 }
 </script>
@@ -129,14 +134,14 @@ function submit(): void {
   @close="emit('close')"
 >
     <form id="delivery-route-form" @submit.prevent="submit()">
-        <div :if="error()" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
+        <div :if="error()" role="alert" class="mb-5 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
 
         <div class="space-y-4">
           <div>
             <Select v-model:value="courierId" label="Courier" :required="true" placeholder="Select a courier" :options="[...couriers().map(courier => ({ value: courier.id, label: `${courier.name} - ${courier.vehicle_number}` }))]" />
           </div>
           <div :if="selectedCourier()" class="flex gap-3 items-center p-3 text-gray-600 text-sm dark:text-neutral-300 bg-gray-50 dark:bg-neutral-900/60 border border-gray-200 rounded-lg dark:border-neutral-700">
-            <span class="h-5 w-5 text-blue-600 i-hugeicons-delivery-truck-02"></span>
+            <span aria-hidden="true" class="h-5 w-5 text-blue-600 i-hugeicons-delivery-truck-02"></span>
             <span><strong class="text-gray-900 dark:text-white">{{ selectedCourier()?.vehicle_number }}</strong> will be stored as the route vehicle snapshot.</span>
           </div>
           <div class="grid gap-4 grid-cols-1 sm:grid-cols-3">
