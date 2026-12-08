@@ -942,6 +942,8 @@ export function createPulseRecorder(options: PulseOptions = {}): PulseRecorder {
 /** Process-wide production-safe Pulse APM singleton. */
 export const Pulse: PulseRecorder = createPulseRecorder()
 
+;(globalThis as Record<symbol, unknown>)[Symbol.for('stacks.pulse.recorder')] = Pulse
+
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')

@@ -136,6 +136,7 @@ export function renderScalarDocsHtml(options: ScalarDocsOptions = {}): string {
   <body>
     <script
       id="api-reference"
+      type="application/json"
       data-url="${escapedSpecUrl}"
       data-configuration="${escapedConfigAttr}"
     >${options.spec ? safeInlineJson(options.spec) : ''}</script>${inlineSpecScript}

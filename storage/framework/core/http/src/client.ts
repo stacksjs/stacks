@@ -13,7 +13,7 @@
  * - Timeouts, connect timeouts, redirects, auth, JSON/form/multipart attachments, `sink()`
  */
 
-import { retryAfterMilliseconds } from './retry-after'
+import { DEFAULT_MAX_RETRY_AFTER_MS, retryAfterMilliseconds } from './retry-after'
 
 export const HTTP_INTERCEPTOR_SYMBOL: unique symbol = Symbol.for('stacks.http.interceptor')
 
@@ -141,7 +141,6 @@ interface PulseOutboundRecorder {
 }
 
 let cachedCircuitUtilsPromise: Promise<UtilsCircuitBreakerModule | null> | undefined
-let cachedPulsePromise: Promise<PulseOutboundRecorder | null> | undefined
 let cachedSecurityOutboundPromise: Promise<SecurityOutboundModule | null> | undefined
 
 function loadSecurityOutbound(): Promise<SecurityOutboundModule | null> {
@@ -206,30 +205,20 @@ function loadCircuitUtils(): Promise<UtilsCircuitBreakerModule | null> {
   return cachedCircuitUtilsPromise
 }
 
-function loadPulseRecorder(): Promise<PulseOutboundRecorder | null> {
-  if (!cachedPulsePromise) {
-    const spec = '@stacksjs/debugbar'
-    cachedPulsePromise = import(spec)
-      .then((mod: Record<string, unknown>) => {
-        const pulse = mod?.Pulse as PulseOutboundRecorder | undefined
-        if (pulse && typeof pulse.recordOutboundHttp === 'function')
-          return pulse
-        return null
-      })
-      .catch(() => null)
-  }
-  return cachedPulsePromise
-}
+const PULSE_RECORDER_SYMBOL = Symbol.for('stacks.pulse.recorder')
 
-async function recordOutboundHttpTelemetry(
+function recordOutboundHttpTelemetry(
   method: string,
   url: string,
   status: number,
   durationMs: number,
-): Promise<void> {
+): void {
   try {
-    const pulse = await loadPulseRecorder()
-    pulse?.recordOutboundHttp({ method, url, status, durationMs })
+    // Fast synchronous lookup on globalThis — zero dynamic import or event-loop
+    // overhead when @stacksjs/debugbar Pulse is not loaded in this process.
+    const pulse = (globalThis as Record<symbol, unknown>)[PULSE_RECORDER_SYMBOL] as PulseOutboundRecorder | undefined
+    if (pulse && typeof pulse.recordOutboundHttp === 'function')
+      pulse.recordOutboundHttp({ method, url, status, durationMs })
   }
   catch {
     // Telemetry must never break outbound HTTP calls.
@@ -1040,6 +1029,7 @@ export class PendingRequest {
   private _publicOnly?: PublicOutboundOptions
   private _sinkPath?: string
   private _retry?: RetryConfig
+  private _maxRetryAfterMs: number = DEFAULT_MAX_RETRY_AFTER_MS
   private _circuitBreaker?: {
     instance?: CircuitBreakerLike
     options: HttpCircuitBreakerOptions
@@ -1055,6 +1045,13 @@ export class PendingRequest {
 
   baseUrl(url: string): this {
     this._baseUrl = url
+    return this
+  }
+
+  maxRetryAfter(ms: number): this {
+    if (!Number.isFinite(ms) || ms < 0)
+      throw new RangeError('maxRetryAfter must be a non-negative finite number of milliseconds')
+    this._maxRetryAfterMs = Math.floor(ms)
     return this
   }
 
@@ -1456,7 +1453,14 @@ export class PendingRequest {
             throw new Error(`Exceeded maximum redirects (${maxRedirects})`)
           }
 
-          const nextParsed = new URL(location, currentUrl)
+          let nextParsed: URL
+          try {
+            nextParsed = new URL(location, currentUrl)
+          }
+          catch (urlErr) {
+            await fetchRes.body?.cancel()
+            throw urlErr
+          }
           if (nextParsed.protocol !== 'http:' && nextParsed.protocol !== 'https:') {
             await fetchRes.body?.cancel()
             throw new Error(`Refusing redirect to unsupported scheme: ${nextParsed.protocol}`)
@@ -1544,7 +1548,7 @@ export class PendingRequest {
           lastResponse = response
 
           if (!this._retry || attempt >= maxAttempts) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
+            recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
             if (this._retry && this._retry.throwOnFail && response.failed())
               response.throw()
             return response
@@ -1555,7 +1559,7 @@ export class PendingRequest {
             : (response.serverError() || response.tooManyRequests())
 
           if (!shouldRetry) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
+            recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), response.status(), performance.now() - startedAt)
             if (this._retry.throwOnFail && response.failed())
               response.throw()
             return response
@@ -1572,7 +1576,7 @@ export class PendingRequest {
           lastError = error
 
           if (!this._retry || attempt >= maxAttempts) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
+            recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
             throw error
           }
 
@@ -1581,7 +1585,7 @@ export class PendingRequest {
             : true
 
           if (!shouldRetry) {
-            await recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
+            recordOutboundHttpTelemetry(httpRequest.method(), httpRequest.url(), 0, performance.now() - startedAt)
             throw error
           }
 
@@ -1668,7 +1672,7 @@ export class PendingRequest {
 
   private computeRetryDelay(attempt: number, error: unknown, response?: HttpResponse): number {
     if (response && (response.tooManyRequests() || response.status() === 503)) {
-      const retryAfter = retryAfterMilliseconds(response.header('retry-after'))
+      const retryAfter = retryAfterMilliseconds(response.header('retry-after'), Date.now(), this._maxRetryAfterMs)
       if (retryAfter !== null)
         return retryAfter
     }
@@ -1703,6 +1707,7 @@ export class Pool {
   withHeaders(headers: Record<string, string>): PendingRequest { return this.unnamed().withHeaders(headers) }
   withToken(token: string, type?: string): PendingRequest { return this.unnamed().withToken(token, type) }
   withBasicAuth(user: string, pass: string): PendingRequest { return this.unnamed().withBasicAuth(user, pass) }
+  maxRetryAfter(ms: number): PendingRequest { return this.unnamed().maxRetryAfter(ms) }
   timeout(seconds: number): PendingRequest { return this.unnamed().timeout(seconds) }
   acceptJson(): PendingRequest { return this.unnamed().acceptJson() }
   asJson(): PendingRequest { return this.unnamed().asJson() }
@@ -1747,6 +1752,7 @@ export class Http {
   // --- Request factory helpers ---
   static create(): PendingRequest { return new PendingRequest() }
   static baseUrl(url: string): PendingRequest { return new PendingRequest().baseUrl(url) }
+  static maxRetryAfter(ms: number): PendingRequest { return new PendingRequest().maxRetryAfter(ms) }
   static timeout(seconds: number): PendingRequest { return new PendingRequest().timeout(seconds) }
   static connectTimeout(seconds: number): PendingRequest { return new PendingRequest().connectTimeout(seconds) }
   static withHeaders(headers: Record<string, string>): PendingRequest { return new PendingRequest().withHeaders(headers) }

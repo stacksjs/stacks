@@ -7499,7 +7499,7 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
       }
     }
     else if (mediaType.includes('application/x-www-form-urlencoded')) {
-      const text = await readBoundedTextBody(req.clone(), maxBytes)
+      const text = await readBoundedTextBody(req as unknown as Request, maxBytes)
       const params = new URLSearchParams(text)
       const formBody = Object.create(null) as NonNullable<EnhancedRequest['formBody']>
       params.forEach((value, key) => {
@@ -7508,13 +7508,14 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
       ;req.formBody = formBody
     }
     else if (mediaType.includes('multipart/form-data')) {
-      const bytes = await readBoundedBytes(req.clone(), maxBytes)
+      // Read directly from req without req.clone() or bytes.slice().buffer to avoid 4x memory amplification on uploads.
+      const bytes = await readBoundedBytes(req as unknown as Request, maxBytes)
       let formData: FormData
       try {
         const boundedReq = new Request(req.url, {
           method: req.method,
           headers: req.headers,
-          body: bytes.slice().buffer,
+          body: bytes as unknown as BodyInit,
         })
         formData = await boundedReq.formData()
       }

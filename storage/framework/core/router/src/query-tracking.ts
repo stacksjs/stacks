@@ -101,19 +101,24 @@ function getQueryTrackingAls(): AsyncLocalStorage<ScopedQueryTrack> {
 
 let fallbackTrack: QueryTrack | undefined
 let globalN1Config: N1DetectionConfig = {}
+let cachedConfigRuntime: { config?: { database?: { n1Threshold?: unknown } } } | null | undefined
 
 function readConfigThreshold(): number | undefined {
-  try {
-    // Lazy require avoids pulling `@stacksjs/config` into router cold-start graph.
-    // eslint-disable-next-line ts/no-require-imports
-    const mod = require('@stacksjs/config/runtime') as { config?: { database?: { n1Threshold?: unknown } } }
-    const raw = mod?.config?.database?.n1Threshold
-    if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1)
-      return Math.floor(raw)
+  if (cachedConfigRuntime === undefined) {
+    try {
+      // Lazy require avoids pulling `@stacksjs/config` into router cold-start graph;
+      // cache the module ref so we never re-run require() on every SQL query.
+      // eslint-disable-next-line ts/no-require-imports
+      cachedConfigRuntime = require('@stacksjs/config/runtime') as { config?: { database?: { n1Threshold?: unknown } } }
+    }
+    catch {
+      // Config runtime unavailable in isolated unit tests — fall back to default.
+      cachedConfigRuntime = null
+    }
   }
-  catch {
-    // Config runtime unavailable in isolated unit tests — fall back to default.
-  }
+  const raw = cachedConfigRuntime?.config?.database?.n1Threshold
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1)
+    return Math.floor(raw)
   return undefined
 }
 
@@ -281,13 +286,16 @@ export function trackQuery(query: string, time?: number, connection?: string): v
   // the whole process and only retains recent queries for error pages.
   if (!active) return
 
+  // Fast-path early return in production BEFORE resolving config/thresholds:
+  // implicit HTTP scopes with default warn mode and no custom listener pay zero cost.
+  const effectiveMode = options?.mode ?? globalN1Config.mode ?? 'warn'
+  if (effectiveMode === 'off') return
+  const effectiveOnViolation = options?.onViolation ?? globalN1Config.onViolation
+  if (!explicitScope && effectiveMode === 'warn' && !effectiveOnViolation && !isDebugAllowed())
+    return
+
   const resolved = resolveN1Config(options)
   if (resolved.mode === 'off') return
-
-  // For implicit HTTP request scopes in warn mode without a custom violation
-  // listener, preserve the dev-only guard so production traffic pays no cost.
-  if (!explicitScope && resolved.mode === 'warn' && !resolved.onViolation && !isDebugAllowed())
-    return
 
   if (!isReadQuery(query)) return
 

@@ -71,7 +71,7 @@ class FetcherResponseImpl<T> implements FetcherResponse<T> {
   tooManyRequests(): boolean { return this.status === 429 }
 
   // 5xx Server Errors
-  serverError(): boolean { return this.status === 500 }
+  serverError(): boolean { return this.status >= 500 && this.status < 600 }
 }
 
 class Fetcher {
@@ -377,13 +377,24 @@ class Fetcher {
       // the authenticated replay, including auth-int's entity-body digest.
       const bytes = prepared.body ? new Uint8Array(await prepared.arrayBuffer()) : undefined
       // Disable the browser's native HTTP-auth dialog; this client owns the challenge.
-      const send = (requestHeaders: Headers) => fetch(prepared.url, { method: ctx.method, headers: requestHeaders, body: bytes, credentials: 'omit', signal: AbortSignal.timeout(this.timeoutMsValue) })
+      const send = async (requestHeaders: Headers): Promise<Response> => {
+        const attemptReq = new Request(prepared.url, { method: ctx.method, headers: requestHeaders, body: bytes, credentials: 'omit' })
+        return await this.dispatchRequest(attemptReq, bytes)
+      }
       response = await send(prepared.headers)
       const target = new URL(prepared.url)
       target.hash = ''
-      const respondedAt = new URL(response.url)
-      respondedAt.hash = ''
-      if (response.status === 401 && respondedAt.href === target.href) {
+      const responseUrlStr = response.url || prepared.url
+      let respondedHref = target.href
+      try {
+        const respondedAt = new URL(responseUrlStr)
+        respondedAt.hash = ''
+        respondedHref = respondedAt.href
+      }
+      catch {
+        respondedHref = ''
+      }
+      if (response.status === 401 && respondedHref === target.href) {
         const challenge = response.headers.get('www-authenticate')
         if (challenge) {
           const { digestAuthorization } = await import('./digest')
@@ -434,7 +445,20 @@ class Fetcher {
     const text = await response.text()
     const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
     const json = contentType === 'application/json' || contentType.endsWith('+json')
-    const data = (text === '' ? null : json ? JSON.parse(text) : text) as T
+    let parsed: unknown = text
+    if (text === '') {
+      parsed = null
+    }
+    else if (json) {
+      try {
+        parsed = JSON.parse(text)
+      }
+      catch {
+        // Non-JSON body returned with an application/json Content-Type (e.g. proxy error page)
+        parsed = text
+      }
+    }
+    const data = parsed as T
     this.resetState() // Reset after use
 
     return new FetcherResponseImpl(

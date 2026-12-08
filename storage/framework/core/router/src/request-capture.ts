@@ -1,11 +1,35 @@
 import process from 'node:process'
 
+let cachedConfigRuntime: typeof import('@stacksjs/config/runtime') | null | undefined
+
 // Importing request helpers must also work in a copied native Action, without
 // reading the application's config files. Only the server's capture pipeline
-// needs this setting; resolve it when that pipeline actually runs.
+// needs this setting; resolve and cache the module reference once.
 function captureSetting() {
-  const { config } = require('@stacksjs/config/runtime') as typeof import('@stacksjs/config/runtime')
-  return config.server?.captureRequests
+  if (cachedConfigRuntime === undefined) {
+    try {
+      // eslint-disable-next-line ts/no-require-imports
+      cachedConfigRuntime = require('@stacksjs/config/runtime') as typeof import('@stacksjs/config/runtime')
+    }
+    catch {
+      cachedConfigRuntime = null
+    }
+  }
+  return cachedConfigRuntime?.config?.server?.captureRequests
+}
+
+// Sample heap usage periodically (~250ms) instead of walking the JS heap on every HTTP response.
+const MEMORY_SAMPLE_INTERVAL_MS = 250
+let lastMemorySampleAt = 0
+let cachedMemoryMb = 0
+
+function sampledMemoryUsageMb(): number {
+  const now = performance.now()
+  if (lastMemorySampleAt === 0 || (now - lastMemorySampleAt) >= MEMORY_SAMPLE_INTERVAL_MS) {
+    lastMemorySampleAt = now
+    cachedMemoryMb = Math.round(process.memoryUsage().heapUsed / 1024 / 1024)
+  }
+  return cachedMemoryMb
 }
 
 export interface CapturedRequest {
@@ -94,7 +118,7 @@ export function createRequestCapture(options: {
       method: request.method.slice(0, 255), path: start.path,
       status_code: response.status,
       duration_ms: Math.min(2147483647, Math.max(0, Math.round(performance.now() - start.time))),
-      memory_usage: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
+      memory_usage: sampledMemoryUsageMb(),
       ip_address: '', user_agent: '',
       error_message: response.status >= 500 ? `HTTP ${response.status}` : '',
       occurredAt: new Date(),

@@ -72,8 +72,27 @@ function defaultsForMode(mode: SiteMode): Partial<MaintenancePayload> {
   return mode === 'coming-soon' ? DEFAULT_COMING_SOON_PAYLOAD : DEFAULT_MAINTENANCE_PAYLOAD
 }
 
-// Cache filenames only. Gate checks still read the live files on every request.
+// Cache filenames and short-TTL payload snapshots to avoid 2x sync existsSync() per HTTP request.
 let siteModePaths: { cwd: string, maintenance?: string, comingSoon?: string } | undefined
+
+interface SiteModeCacheEntry {
+  exists: boolean
+  payload: MaintenancePayload | null
+  checkedAt: number
+}
+
+const SITE_MODE_CACHE_TTL_MS = 500
+const siteModeCache = new Map<string, SiteModeCacheEntry>()
+
+/** Clear cached maintenance / coming-soon file state (called on mode transitions and in tests). */
+export function clearSiteModeCache(): void {
+  siteModeCache.clear()
+}
+
+function shouldUseSiteModeCache(): boolean {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env !== 'test'
+}
 
 function currentSiteModePaths(): NonNullable<typeof siteModePaths> {
   const cwd = process.cwd()
@@ -163,15 +182,30 @@ function readSiteModePayload(mode: SiteMode): Promise<MaintenancePayload | null>
 
   try {
     const filePath = siteModeFilePath(mode)
+    const now = Date.now()
+    if (shouldUseSiteModeCache()) {
+      const cached = siteModeCache.get(filePath)
+      if (cached && (now - cached.checkedAt) < SITE_MODE_CACHE_TTL_MS) {
+        return cached.exists && cached.payload ? Promise.resolve(cached.payload) : null
+      }
+    }
 
-    if (!existsSync(filePath))
+    if (!existsSync(filePath)) {
+      if (shouldUseSiteModeCache())
+        siteModeCache.set(filePath, { exists: false, payload: null, checkedAt: now })
       return null
+    }
 
-    return Bun.file(filePath).text().then(content => ({
-      ...defaultsForMode(mode),
-      ...JSON.parse(content),
-      mode,
-    } as MaintenancePayload)).catch(() => null)
+    return Bun.file(filePath).text().then((content) => {
+      const parsed = {
+        ...defaultsForMode(mode),
+        ...JSON.parse(content),
+        mode,
+      } as MaintenancePayload
+      if (shouldUseSiteModeCache())
+        siteModeCache.set(filePath, { exists: true, payload: parsed, checkedAt: Date.now() })
+      return parsed
+    }).catch(() => null)
   }
   catch {
     return null
@@ -244,6 +278,7 @@ export async function down(options: Partial<MaintenancePayload> = {}): Promise<v
 
   // Write the maintenance file
   await Bun.write(maintenanceFilePath(), JSON.stringify(payload, null, 2))
+  clearSiteModeCache()
 
   log.info('Application is now in maintenance mode.')
 
@@ -268,6 +303,7 @@ export async function comingSoon(options: Partial<MaintenancePayload> = {}): Pro
   }
 
   await Bun.write(comingSoonFilePath(), JSON.stringify(payload, null, 2))
+  clearSiteModeCache()
 
   log.info('Application is now in coming soon mode.')
 
@@ -285,6 +321,7 @@ export async function up(): Promise<void> {
 
   if (existsSync(filePath)) {
     unlinkSync(filePath)
+    clearSiteModeCache()
     log.info('Application is now live.')
   }
   else {
@@ -298,6 +335,7 @@ export async function launch(): Promise<void> {
 
   if (existsSync(filePath)) {
     unlinkSync(filePath)
+    clearSiteModeCache()
     log.info('Application is out of coming soon mode.')
   }
   else {
