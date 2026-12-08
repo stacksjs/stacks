@@ -16,10 +16,20 @@ import { frontendBuildId } from './frontend-hmr'
 const BACKEND_SOURCE_RE = /\.(?:[cm]?[jt]sx?|json)$/i
 const DECLARATION_RE = /\.d\.[cm]?ts$/i
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i
-const CORE_SRC_SEGMENT_RE = /(?:^|[\\/])src[\\/]/
+// A core package's own source, as the core root's watcher names it:
+// `<package>/src/...`. The root is watched whole, one handle instead of one
+// per package, so a package's `dist`, its tests and its `node_modules` are
+// reported too, and a `src` directory deeper than the package's own is one
+// of those, not the package's source.
+const CORE_PACKAGE_SRC_RE = /^[^\\/]+[\\/]src[\\/]/
 
 export function isDashboardBackendSource(filename: string): boolean {
   return BACKEND_SOURCE_RE.test(filename) && !DECLARATION_RE.test(filename) && !TEST_FILE_RE.test(filename)
+}
+
+/** Whether a path under the core root, relative to it, is in a package's own `src`. */
+export function isDashboardCoreSource(filename: string): boolean {
+  return CORE_PACKAGE_SRC_RE.test(filename)
 }
 
 export function dashboardBackendWatchRoots(): string[] {
@@ -354,7 +364,7 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
         const isCoreRoot = path === coreRoot
         const watcher = watch(path, { recursive: true }, (_event, filename) => {
           const changed = filename ? String(filename) : ''
-          if (isCoreRoot && changed && !CORE_SRC_SEGMENT_RE.test(changed))
+          if (isCoreRoot && changed && !isDashboardCoreSource(changed))
             return
           if (!changed || isDashboardBackendSource(changed))
             scheduleRestart()

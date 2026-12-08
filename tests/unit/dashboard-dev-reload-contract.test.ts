@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import {
   dashboardBackendWatchRoots,
   isDashboardBackendSource,
+  isDashboardCoreSource,
 } from '../../storage/framework/core/actions/src/dev/dashboard-supervisor'
 
 describe('dashboard backend reload contract', () => {
@@ -14,8 +15,25 @@ describe('dashboard backend reload contract', () => {
     expect(roots).toContain(resolve('routes'))
     expect(roots).toContain(resolve('config'))
     expect(roots).toContain(resolve('storage/framework/defaults/app'))
-    expect(roots).toContain(resolve('storage/framework/core/auth/src'))
+    // Core is one root rather than a recursive watcher for each of its
+    // ninety-odd packages' `src`. What it reports is narrowed below.
+    expect(roots).toContain(resolve('storage/framework/core'))
     expect(roots.some(root => root.includes('/dist'))).toBeFalse()
+  })
+
+  test('of what the core root reports, only a package\'s own source restarts the backend', () => {
+    // The supervisor's watcher is handed paths relative to the core root.
+    expect(isDashboardCoreSource('auth/src/index.ts')).toBeTrue()
+    expect(isDashboardCoreSource('auth/src/drivers/session.ts')).toBeTrue()
+    expect(isDashboardCoreSource('auth\\src\\index.ts')).toBeTrue()
+    expect(isDashboardCoreSource('auth/dist/index.js')).toBeFalse()
+    expect(isDashboardCoreSource('auth/dist/src/index.js')).toBeFalse()
+    expect(isDashboardCoreSource('auth/tests/login.test.ts')).toBeFalse()
+    expect(isDashboardCoreSource('auth/package.json')).toBeFalse()
+    expect(isDashboardCoreSource('auth/node_modules/ts-auth/src/index.ts')).toBeFalse()
+
+    const source = readFileSync(resolve('storage/framework/core/actions/src/dev/dashboard-supervisor.ts'), 'utf8')
+    expect(source).toContain('if (isCoreRoot && changed && !isDashboardCoreSource(changed))')
   })
 
   test('restarts for runtime source without taking over STX template HMR', () => {
