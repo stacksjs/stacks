@@ -234,7 +234,15 @@ describe('Remember-Me cookie tokens', () => {
     const created = await createRememberToken(42, { store, maxAge: 3600, secure: true })
 
     expect(created.cookie).toBe(`${REMEMBER_COOKIE_NAME}=42|${created.selector}|${created.validator}`)
-    expect(created.setCookie).toContain(`${REMEMBER_COOKIE_NAME}=42|${created.selector}|${created.validator}`)
+    // The Set-Cookie value is percent-encoded so a user id can never close the
+    // cookie pair or add an attribute; the browser sends that form back and
+    // the parser decodes it to the same triplet.
+    expect(created.setCookie.startsWith(`${REMEMBER_COOKIE_NAME}=42%7C${created.selector}%7C${created.validator}; `)).toBe(true)
+    expect(parseRememberCookie(created.setCookie)).toEqual({
+      userId: '42',
+      selector: created.selector,
+      validator: created.validator,
+    })
     expect(created.setCookie).toContain('HttpOnly')
     expect(created.setCookie).toContain('SameSite=Lax')
     expect(created.setCookie).toContain('Max-Age=3600')
@@ -343,7 +351,12 @@ describe('Remember-Me cookie tokens', () => {
       const user = await Auth.user() as unknown as FakeUser
       expect(user).toEqual(users[42]!)
       expect(Auth.viaRemember()).toBe(true)
-      expect(web.rotatedRememberCookie()).toContain(`${REMEMBER_COOKIE_NAME}=42|`)
+      // The rotated cookie is a Set-Cookie header, so its value is encoded.
+      const rotated = web.rotatedRememberCookie()!
+      expect(rotated.startsWith(`${REMEMBER_COOKIE_NAME}=42%7C`)).toBe(true)
+      const reissued = parseRememberCookie(rotated)
+      expect(reissued?.userId).toBe('42')
+      expect(reissued?.selector).not.toBe(token.selector)
 
       // After logout, viaRemember returns false and tokens are revoked
       await Auth.logout()

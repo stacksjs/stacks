@@ -433,7 +433,8 @@ function formatRememberSetCookie(
 /**
  * Parse a remember-me cookie from any of:
  * - full `Cookie` header (`foo=1; stacks_remember=42|sel|val`)
- * - `Set-Cookie` header (`stacks_remember=42|sel|val; Path=/; HttpOnly`)
+ * - `Set-Cookie` header (`stacks_remember=42%7Csel%7Cval; Path=/; HttpOnly`),
+ *   whose value is percent-encoded when issued and decoded here
  * - cookie pair (`stacks_remember=42|sel|val`)
  * - raw value (`42|sel|val`)
  */
