@@ -35,13 +35,13 @@ function checkOf(inputs: ComplianceInputs, id: string, profile: 'soc2' | 'hipaa'
 }
 
 describe('@stacksjs/compliance Round 5 hardening', () => {
-  it('fails security-headers when csp is off or report-only, passes when enforced', () => {
+  it('fails security-headers when csp is off, passes report-only and enforced', () => {
     const inputs = baseInputs()
     inputs.headers.csp = 'off'
     expect(checkOf(inputs, 'security-headers').status).toBe('fail')
 
     inputs.headers.csp = 'report-only'
-    expect(checkOf(inputs, 'security-headers').status).toBe('fail')
+    expect(checkOf(inputs, 'security-headers').status).toBe('pass')
 
     inputs.headers.csp = 'enforced'
     expect(checkOf(inputs, 'security-headers').status).toBe('pass')

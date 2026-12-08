@@ -187,20 +187,20 @@ export function needsRehash(hash: string, options?: HashMakeOptions): boolean {
  * Similar to Laravel's Hash::make()
  */
 const MAX_PASSWORD_BYTES = 4096
-const MAX_BCRYPT_BYTES = 72
 
-function assertValidPasswordLength(value: string, algorithm: string): void {
+// One bound for every algorithm. bcrypt gets no 72-byte rule of its own: Bun
+// hashes a longer password with SHA-512 before bcrypt sees it, so nothing is
+// truncated, and refusing it would lock out every account that already has one.
+function assertValidPasswordLength(value: string): void {
   const byteLen = Buffer.byteLength(value, 'utf8')
   if (byteLen > MAX_PASSWORD_BYTES)
     throw new RangeError(`Password exceeds maximum allowed length of ${MAX_PASSWORD_BYTES} bytes.`)
-  if (algorithm === 'bcrypt' && byteLen > MAX_BCRYPT_BYTES)
-    throw new RangeError(`Password exceeds bcrypt's ${MAX_BCRYPT_BYTES}-byte limit; use argon2id or a shorter password.`)
 }
 
 export async function make(value: string, options?: HashMakeOptions): Promise<string> {
   const config = getHashingConfig()
   const algorithm = options?.algorithm || config.driver || 'bcrypt'
-  assertValidPasswordLength(value, algorithm)
+  assertValidPasswordLength(value)
 
   if (algorithm === 'bcrypt') {
     return await bcryptEncode(value, options?.rounds)
@@ -232,7 +232,7 @@ export async function make(value: string, options?: HashMakeOptions): Promise<st
 export function makeSync(value: string, options?: HashMakeOptions): string {
   const config = getHashingConfig()
   const algorithm = options?.algorithm || config.driver || 'bcrypt'
-  assertValidPasswordLength(value, algorithm)
+  assertValidPasswordLength(value)
 
   if (algorithm === 'bcrypt')
     return Bun.password.hashSync(value, { algorithm: 'bcrypt', cost: options?.rounds || config.bcrypt?.rounds || 12 })
@@ -263,8 +263,6 @@ export async function check(value: string, hash: string): Promise<boolean> {
     return false
 
   const algorithm = detectAlgorithm(hash)
-  if (algorithm === 'bcrypt' && byteLen > MAX_BCRYPT_BYTES)
-    return false
 
   if (algorithm === 'unknown') {
     // Try to verify anyway - the underlying library might handle it
@@ -284,7 +282,7 @@ export async function check(value: string, hash: string): Promise<boolean> {
  * Laravel uses $2y$ prefix, rounds 10-12 by default
  */
 export async function bcryptEncode(password: string, rounds?: number): Promise<string> {
-  assertValidPasswordLength(password, 'bcrypt')
+  assertValidPasswordLength(password)
   const config = getHashingConfig()
   const cost = rounds || config.bcrypt?.rounds || 12
 
