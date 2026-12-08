@@ -49,10 +49,19 @@ describe.skipIf(!dashboardE2EAvailable)('mail settings', () => {
 async function openSettings(e2e: DashboardE2E): Promise<void> {
   const { cdp } = e2e.browser
   await cdp.send('Page.navigate', { url: `${e2e.origin}/inbox/settings` })
-  await waitFor(async () => (await cdp.evaluate<string | null>(saveButtonBusy)) === 'false' || null, 20_000, { label: 'the settings form to load' })
+  await waitFor(async () => (await cdp.evaluate<boolean | null>(saveButtonReady)) === true || null, 20_000, { label: 'the settings form to load' })
 }
 
-const saveButtonBusy = `[...document.querySelectorAll('button')].find(button => button.textContent.includes('Save Changes'))?.getAttribute('aria-busy') ?? null`
+/**
+ * Whether Save Changes can be pressed. It is disabled until the stored
+ * preferences have loaded, and busy only while a save runs, so "not busy"
+ * alone is already true before the form has anything in it.
+ */
+const saveButtonReady = `(() => {
+  const button = [...document.querySelectorAll('button')].find(button => button.textContent.includes('Save Changes'))
+  if (!button) return null
+  return !button.disabled && button.getAttribute('aria-disabled') !== 'true' && button.getAttribute('aria-busy') !== 'true'
+})()`
 
 async function density(cdp: Cdp): Promise<string> {
   return await cdp.evaluate<string>(`document.getElementById('displayDensity')?.value ?? ''`)
