@@ -179,9 +179,9 @@ export function modelFormattedValue(value: unknown, display: ModelFieldDisplay, 
       return Number.isFinite(amount) ? { kind: 'text', text: modelDuration(amount, display.unit) } : plain
     case 'date':
     case 'datetime': {
-      // A number is a unix time, in seconds unless it is too large to be.
-      const at = typeof value === 'number' ? new Date(value < 1e12 ? value * 1000 : value) : parseDashboardDate(value)
-      if (Number.isNaN(at.getTime()))
+      // parseDashboardDate handles both seconds and milliseconds (including negative pre-1970 ms).
+      const at = parseDashboardDate(value)
+      if (!at || Number.isNaN(at.getTime()))
         return plain
       const options: Intl.DateTimeFormatOptions = display.format === 'date' ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }
       return { kind: 'text', text: new Intl.DateTimeFormat(undefined, options).format(at) }

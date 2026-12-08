@@ -22,18 +22,34 @@ function formatNumber(value: number): string {
 }
 
 function formatCurrency(value: number, currency: string): string {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value)
+  const amount = Number.isFinite(value) ? value : 0
+  const code = String(currency || 'USD').trim().toUpperCase() || 'USD'
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(amount)
+  }
+  catch {
+    return `${amount.toFixed(2)} ${code}`
+  }
 }
 
 function formatDate(value: string): string {
-  return value
-    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-    : 'Not recorded'
+  if (!value)
+    return 'Not recorded'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime()))
+    return value
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(parsed)
 }
 
-function formatDateRange(start: string, end: string): string {
+function formatDateRange(start?: string | null, end?: string | null): string {
+  if (!start || !end)
+    return 'Selected period'
+  const startDate = new Date(start)
+  const endDate = new Date(end)
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()))
+    return 'Selected period'
   const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-  return `${formatter.format(new Date(start))} to ${formatter.format(new Date(end))}`
+  return `${formatter.format(startDate)} to ${formatter.format(endDate)}`
 }
 
 function events(): EventAnalyticsResponse['events'] {

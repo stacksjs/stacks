@@ -214,9 +214,15 @@ async function changeRange(): Promise<void> {
   await loadOverview()
 }
 
+let destroyed = false
+
 onMount(async () => {
   await loadOverview(false)
+  if (destroyed)
+    return
   const { Chart, registerables } = await import('/__deps/charts.js')
+  if (destroyed)
+    return
   Chart.register(...registerables)
   const Ctor = Chart as unknown as ChartCtor
   const viewsHandle = useChart({
@@ -238,6 +244,7 @@ onMount(async () => {
 })
 
 onDestroy(() => {
+  destroyed = true
   viewsChart?.destroy()
   categoriesChart?.destroy()
   viewsChart = null

@@ -134,6 +134,9 @@ const paymentStore = defineStore('payment', () => {
       body: JSON.stringify(body),
     })
 
+    if (!response.ok)
+      throw new Error(`Failed to subscribe to plan: ${response.status}`)
+
     const client: any = await response.json()
 
     return client
@@ -147,6 +150,9 @@ const paymentStore = defineStore('payment', () => {
       headers: requestHeaders(true),
       body: JSON.stringify(body),
     })
+
+    if (!response.ok)
+      throw new Error(`Failed to update plan: ${response.status}`)
 
     const client: any = await response.json()
 
@@ -164,6 +170,9 @@ const paymentStore = defineStore('payment', () => {
       body: JSON.stringify(body),
     })
 
+    if (!response.ok)
+      throw new Error(`Failed to set default payment method: ${response.status}`)
+
     const res: any = await response.json()
 
     return res
@@ -179,6 +188,9 @@ const paymentStore = defineStore('payment', () => {
       headers: requestHeaders(true),
       body: JSON.stringify(body),
     })
+
+    if (!response.ok)
+      throw new Error(`Failed to set user default payment method: ${response.status}`)
 
     const res: any = await response.json()
 
@@ -196,6 +208,9 @@ const paymentStore = defineStore('payment', () => {
       body: JSON.stringify(body),
     })
 
+    if (!response.ok)
+      throw new Error(`Failed to store payment method: ${response.status}`)
+
     const res: any = await response.json()
 
     return res
@@ -212,20 +227,26 @@ const paymentStore = defineStore('payment', () => {
   async function fetchSubscriptions(): Promise<void> {
     setLoadingState('fetchSubscriptions')
 
-    const url = `${apiUrl}/payments/fetch-user-subscriptions/${authenticatedUserId()}`
+    try {
+      const url = `${apiUrl}/payments/fetch-user-subscriptions/${authenticatedUserId()}`
 
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: requestHeaders(),
-    })
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: requestHeaders(),
+      })
 
-    if (response.status !== 204) {
-      const res = await response.json() as any[]
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to fetch subscriptions: ${response.status}`)
 
-      subscriptions.value = res
+      if (response.status !== 204) {
+        const res = await response.json() as any[]
+
+        subscriptions.value = res
+      }
     }
-
-    removeLoadingState('fetchSubscriptions')
+    finally {
+      removeLoadingState('fetchSubscriptions')
+    }
   }
 
   async function cancelPlan(): Promise<void> {
@@ -240,6 +261,9 @@ const paymentStore = defineStore('payment', () => {
       body: JSON.stringify(body),
     })
 
+    if (!response.ok && response.status !== 204)
+      throw new Error(`Failed to cancel plan: ${response.status}`)
+
     if (response.status !== 204)
       await response.json()
   }
@@ -247,36 +271,48 @@ const paymentStore = defineStore('payment', () => {
   async function fetchUserPaymentMethods(id: number): Promise<void> {
     setLoadingState('fetchUserPaymentMethods')
 
-    const response: any = await fetch(`${apiUrl}/payments/payment-methods/${id}`, {
-      method: 'GET',
-      headers: requestHeaders(),
-    })
+    try {
+      const response: any = await fetch(`${apiUrl}/payments/payment-methods/${id}`, {
+        method: 'GET',
+        headers: requestHeaders(),
+      })
 
-    if (response.status !== 204) {
-      const res = await response.json()
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to fetch payment methods: ${response.status}`)
 
-      paymentMethods.value = res
+      if (response.status !== 204) {
+        const res = await response.json()
+
+        paymentMethods.value = res
+      }
     }
-
-    removeLoadingState('fetchUserPaymentMethods')
+    finally {
+      removeLoadingState('fetchUserPaymentMethods')
+    }
   }
 
   async function fetchTransactionHistory(id: number): Promise<void> {
     setLoadingState('fetchTransactionHistory')
 
-    const response: any = await fetch(`${apiUrl}/payments/fetch-transaction-history/${id}`, {
-      method: 'GET',
-      headers: requestHeaders(),
-    })
+    try {
+      const response: any = await fetch(`${apiUrl}/payments/fetch-transaction-history/${id}`, {
+        method: 'GET',
+        headers: requestHeaders(),
+      })
 
-    if (response.status !== 204) {
-      const res = await response.json()
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to fetch transaction history: ${response.status}`)
 
-      // The endpoint answers the rows themselves; `.data` was always undefined.
-      transactionHistory.value = Array.isArray(res) ? res : (res?.data ?? [])
+      if (response.status !== 204) {
+        const res = await response.json()
+
+        // The endpoint answers the rows themselves; `.data` was always undefined.
+        transactionHistory.value = Array.isArray(res) ? res : (res?.data ?? [])
+      }
     }
-
-    removeLoadingState('fetchTransactionHistory')
+    finally {
+      removeLoadingState('fetchTransactionHistory')
+    }
   }
 
   /** `paymentMethod` is the provider's id, as `paymentMethods` lists it. */
@@ -287,18 +323,21 @@ const paymentStore = defineStore('payment', () => {
     const body = { paymentMethod }
 
     try {
-      await fetch(url, {
+      const response = await fetch(url, {
         method: 'DELETE',
         headers: requestHeaders(true),
         body: JSON.stringify(body),
       })
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to delete payment method: ${response.status}`)
     }
     catch (err: any) {
       // eslint-disable-next-line no-console
       console.log(err)
     }
-
-    removeLoadingState('deletePaymentMethod')
+    finally {
+      removeLoadingState('deletePaymentMethod')
+    }
   }
 
   async function updateDefaultPaymentMethod(paymentMethod: string): Promise<void> {
@@ -309,87 +348,115 @@ const paymentStore = defineStore('payment', () => {
     const body = { paymentMethod }
 
     try {
-      await fetch(url, {
+      const response = await fetch(url, {
         method: 'PUT',
         headers: requestHeaders(true),
         body: JSON.stringify(body),
       })
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to update default payment method: ${response.status}`)
     }
     catch (err: any) {
       // eslint-disable-next-line no-console
       console.log(err)
     }
-
-    removeLoadingState('updateDefaultPaymentMethod')
+    finally {
+      removeLoadingState('updateDefaultPaymentMethod')
+    }
   }
 
   async function fetchStripeCustomer(id: number): Promise<void> {
     setLoadingState('fetchStripeCustomer')
 
-    const response: any = await fetch(`${apiUrl}/payments/fetch-customer/${id}`, {
-      method: 'GET',
-      headers: requestHeaders(),
-    })
+    try {
+      const response: any = await fetch(`${apiUrl}/payments/fetch-customer/${id}`, {
+        method: 'GET',
+        headers: requestHeaders(),
+      })
 
-    if (response.status !== 204) {
-      const res = await response.json()
-      stripeCustomer.value = res
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to fetch customer: ${response.status}`)
+
+      if (response.status !== 204) {
+        const res = await response.json()
+        stripeCustomer.value = res
+      }
     }
-
-    removeLoadingState('fetchStripeCustomer')
+    finally {
+      removeLoadingState('fetchStripeCustomer')
+    }
   }
 
   async function fetchDefaultPaymentMethod(id: number): Promise<void> {
     setLoadingState('fetchDefaultPaymentMethod')
 
-    const response: any = await fetch(`${apiUrl}/payments/default-payment-method/${id}`, {
-      method: 'GET',
-      headers: requestHeaders(),
-    })
+    try {
+      const response: any = await fetch(`${apiUrl}/payments/default-payment-method/${id}`, {
+        method: 'GET',
+        headers: requestHeaders(),
+      })
 
-    if (response.status !== 204) {
-      const res = await response.json()
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to fetch default payment method: ${response.status}`)
 
-      defaultPaymentMethod.value = res
+      if (response.status !== 204) {
+        const res = await response.json()
+
+        defaultPaymentMethod.value = res
+      }
     }
-
-    removeLoadingState('fetchDefaultPaymentMethod')
+    finally {
+      removeLoadingState('fetchDefaultPaymentMethod')
+    }
   }
 
   async function fetchProduct(id: number): Promise<void> {
     setLoadingState('fetchProduct')
 
-    const response: any = await fetch(`${apiUrl}/payments/fetch-product/${id}`, {
-      method: 'GET',
-      headers: requestHeaders(),
-    })
+    try {
+      const response: any = await fetch(`${apiUrl}/payments/fetch-product/${id}`, {
+        method: 'GET',
+        headers: requestHeaders(),
+      })
 
-    if (response.status !== 204) {
-      const res = await response.json()
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to fetch product: ${response.status}`)
 
-      product.value = res
+      if (response.status !== 204) {
+        const res = await response.json()
+
+        product.value = res
+      }
     }
-
-    removeLoadingState('fetchProduct')
+    finally {
+      removeLoadingState('fetchProduct')
+    }
   }
 
   async function fetchUserActivePlan(id: number): Promise<void> {
     setLoadingState('fetchActivePlan')
-    const response: any = await fetch(`${apiUrl}/payments/fetch-active-subscription/${id}`, {
-      method: 'GET',
-      headers: requestHeaders(),
-    })
 
-    if (response.status !== 204) {
-      const res = await response.json()
+    try {
+      const response: any = await fetch(`${apiUrl}/payments/fetch-active-subscription/${id}`, {
+        method: 'GET',
+        headers: requestHeaders(),
+      })
 
-      activeSubscription.value = res
+      if (!response.ok && response.status !== 204)
+        throw new Error(`Failed to fetch active subscription: ${response.status}`)
+
+      if (response.status !== 204) {
+        const res = await response.json()
+
+        activeSubscription.value = res
+      }
+      else {
+        activeSubscription.value = {}
+      }
     }
-    else {
-      activeSubscription.value = {}
+    finally {
+      removeLoadingState('fetchActivePlan')
     }
-
-    removeLoadingState('fetchActivePlan')
   }
 
   function setLoadingState(statusKey: string): void {

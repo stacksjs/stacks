@@ -30,15 +30,17 @@ interface RequestsResponse {
   stats: RequestStats
 }
 
-const requests = state<RequestRow[]>([])
-const stats = state<RequestStats>({
+const EMPTY_STATS: RequestStats = {
   total: 0,
   errorCount: 0,
   averageDurationMs: 0,
   successRate: 0,
   requestsLastHour: 0,
   requestsPerMinute: 0,
-})
+}
+
+const requests = state<RequestRow[]>([])
+const stats = state<RequestStats>({ ...EMPTY_STATS })
 const search = state('')
 const methodFilter = state('all')
 const statusFilter = state('all')
@@ -156,7 +158,7 @@ async function loadRequests(): Promise<void> {
   try {
     const response = await dashboardApi<RequestsResponse>('/api/dashboard/requests')
     requests.set(response.requests || [])
-    stats.set(response.stats)
+    stats.set({ ...EMPTY_STATS, ...(response.stats || {}) })
   }
   catch (error) {
     requests.set([])
@@ -194,10 +196,10 @@ onMount(() => {
       <template #value>{{ stats().total }}</template>
     </StatsCard>
     <StatsCard title="Success Rate" icon="i-hugeicons-checkmark-circle-02" iconBg="success">
-      <template #value>{{ stats().successRate.toFixed(1) }}%</template>
+      <template #value>{{ (Number(stats().successRate) || 0).toFixed(1) }}%</template>
     </StatsCard>
     <StatsCard title="Average Duration" icon="i-hugeicons-clock-01" iconBg="info">
-      <template #value>{{ stats().averageDurationMs.toFixed(1) }} ms</template>
+      <template #value>{{ (Number(stats().averageDurationMs) || 0).toFixed(1) }} ms</template>
     </StatsCard>
     <StatsCard title="Requests Last Hour" icon="i-hugeicons-activity-03" iconBg="warning">
       <template #value>{{ stats().requestsLastHour }}</template>
@@ -208,7 +210,7 @@ onMount(() => {
     <div class="flex flex-col gap-4 p-5 border-b border-neutral-200 dark:border-neutral-700">
       <div>
         <h2 class="font-semibold text-neutral-900 dark:text-white">Recent request records</h2>
-        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Showing up to 100 persisted records. Last-hour rate: {{ stats().requestsPerMinute.toFixed(2) }} per minute.</p>
+        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Showing up to 100 persisted records. Last-hour rate: {{ (Number(stats().requestsPerMinute) || 0).toFixed(2) }} per minute.</p>
       </div>
       <div class="grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <SearchFilter v-model:searchValue="search" placeholder="Search path, client, status, or error" ariaLabel="Search requests" />

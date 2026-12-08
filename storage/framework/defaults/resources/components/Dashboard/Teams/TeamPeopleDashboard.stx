@@ -55,8 +55,9 @@ const invitationToRevoke = state<TeamInvitation | null>(null)
 
 const teamId = derived(() => Number(route.params.id))
 
-function roleLabel(role: string): string {
-  return role.charAt(0).toUpperCase() + role.slice(1)
+function roleLabel(role: string | null | undefined): string {
+  const text = String(role || '').trim()
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Unknown'
 }
 
 function memberCountLabel(): string {
@@ -111,7 +112,7 @@ const INVITATION_ACTIONS = [
 
 const memberRows = derived(() => members().map(member => ({
   ...member,
-  initial: member.name.charAt(0).toUpperCase(),
+  initial: (member.name || member.email || '?').charAt(0).toUpperCase(),
   statusLabel: roleLabel(member.status),
   statusAction: member.role === 'owner' ? 'none' : member.status === 'active' ? 'suspend' : 'activate',
   removable: member.role !== 'owner',

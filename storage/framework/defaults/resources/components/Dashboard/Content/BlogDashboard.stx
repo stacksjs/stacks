@@ -331,8 +331,8 @@ function retryEditorBody() {
     void loadEditorBody(post)
 }
 
-function closeEditor() {
-  if (isSaving())
+function closeEditor(force = false) {
+  if (isSaving() && !force)
     return
 
   isEditorOpen.set(false)
@@ -358,7 +358,7 @@ async function submit(draft: BlogPostDraft) {
       ? list.map(p => (p.slug === original ? saved : p))
       : [saved, ...list]))
 
-    closeEditor()
+    closeEditor(true)
   }
   catch (error) {
     // Keep the editor open on failure so the author's work is not thrown away.
@@ -402,18 +402,27 @@ async function confirmDelete() {
   }
 }
 
+let loadSeq = 0
+
 async function load() {
+  const req = ++loadSeq
+  isLoading.set(true)
   loadError.set('')
 
   try {
     const { posts: list } = await fetchBlogPosts()
+    if (req !== loadSeq)
+      return
     posts.set(list)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(messageOf(error))
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

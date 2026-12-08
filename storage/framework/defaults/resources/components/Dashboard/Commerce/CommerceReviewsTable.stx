@@ -63,20 +63,26 @@ const ROW_ACTIONS = [
   { action: 'delete', label: 'Delete review' },
 ]
 
-const rows = derived(() => reviews().map(review => ({
-  ...review,
-  customerLabel: review.customerName || 'Guest customer',
-  productLabel: review.productName || 'Unlinked product',
-  titleLabel: review.title || 'Untitled review',
-  contentLabel: review.content || 'No review content recorded.',
-  stars: review.rating === null ? 'No rating' : `${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}`,
-  starsLabel: review.rating === null ? 'No star rating' : `${review.rating} out of 5 stars`,
-  helpfulLabel: `${review.helpfulVotes} helpful`,
-  unhelpfulLabel: `${review.unhelpfulVotes} not helpful`,
-  dateLabel: formatDate(review.createdAt),
-  moderation: review.approved ? 'approved' : 'pending',
-  featuredLabel: review.featured ? 'Featured' : '',
-})))
+const rows = derived(() => reviews().map((review) => {
+  const numericRating = review.rating === null || review.rating === undefined ? null : Number(review.rating)
+  const clampedRating = numericRating !== null && Number.isFinite(numericRating)
+    ? Math.min(5, Math.max(0, Math.round(numericRating)))
+    : null
+  return {
+    ...review,
+    customerLabel: review.customerName || 'Guest customer',
+    productLabel: review.productName || 'Unlinked product',
+    titleLabel: review.title || 'Untitled review',
+    contentLabel: review.content || 'No review content recorded.',
+    stars: clampedRating === null ? 'No rating' : `${'★'.repeat(clampedRating)}${'☆'.repeat(5 - clampedRating)}`,
+    starsLabel: clampedRating === null ? 'No star rating' : `${clampedRating} out of 5 stars`,
+    helpfulLabel: `${review.helpfulVotes} helpful`,
+    unhelpfulLabel: `${review.unhelpfulVotes} not helpful`,
+    dateLabel: formatDate(review.createdAt),
+    moderation: review.approved ? 'approved' : 'pending',
+    featuredLabel: review.featured ? 'Featured' : '',
+  }
+}))
 
 function handleRowAction(payload: { action: string, row: ReviewRecord }): void {
   emit(payload.action, payload.row)

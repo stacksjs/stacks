@@ -59,3 +59,27 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   textarea.remove()
   return copied
 }
+
+/**
+ * Return a trimmed URL only when it uses `http:`, `https:`, or a single-slash
+ * relative path (blocking `javascript:`, `data:`, `vbscript:`, and `//` hosts).
+ */
+export function safeHttpUrl(value: unknown): string {
+  if (typeof value !== 'string')
+    return ''
+  const trimmed = value.trim()
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
+    return ''
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//') || trimmed.startsWith('/\\'))
+      return ''
+    return trimmed
+  }
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? trimmed : ''
+  }
+  catch {
+    return ''
+  }
+}

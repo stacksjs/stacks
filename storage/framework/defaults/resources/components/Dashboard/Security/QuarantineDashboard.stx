@@ -75,6 +75,8 @@ const actionBusy = state(false)
 let loadSeq = 0
 
 function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0)
+    return '-'
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -87,7 +89,7 @@ const tableRows = derived(() => items().map(item => ({
   signatureLabel: item.signature || '-',
   surfaceLabel: item.surface || '-',
   sizeLabel: formatBytes(item.size),
-  sha256Short: `${item.sha256.slice(0, 16)}...`,
+  sha256Short: item.sha256 ? `${item.sha256.slice(0, 16)}...` : '-',
 })))
 
 async function loadQuarantine(): Promise<void> {

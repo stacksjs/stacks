@@ -37,15 +37,20 @@ function listTokens(value: SerializedList): string[] {
     return value.map(item => String(item).trim()).filter(Boolean)
   if (!value)
     return []
-  try {
-    const parsed = JSON.parse(value)
-    if (Array.isArray(parsed))
-      return parsed.map(item => String(item).trim()).filter(Boolean)
+  const trimmed = value.trim()
+  if (!trimmed)
+    return []
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (Array.isArray(parsed))
+        return parsed.map(item => String(item).trim()).filter(Boolean)
+    }
+    catch {
+      // Fall back to delimited token parsing when malformed JSON starts with '['.
+    }
   }
-  catch {
-    return value.split(/[\n,|;]+/).map(item => item.trim()).filter(Boolean)
-  }
-  return []
+  return trimmed.split(/[\n,|;]+/).map(item => item.trim()).filter(Boolean)
 }
 
 function serializedList(value: string): string {

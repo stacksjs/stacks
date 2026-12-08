@@ -250,7 +250,7 @@ function typeBarStyle(bytes: number): string {
 }
 
 function formatFileSize(bytes: number | null): string {
-  if (bytes === null)
+  if (bytes === null || !Number.isFinite(bytes) || bytes < 0)
     return 'Unavailable'
   if (bytes === 0)
     return '0 Bytes'

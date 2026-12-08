@@ -6,6 +6,7 @@ interface BlogPostRecord {
   description: string
   date: string
   author: string
+  authorBio?: string
   poster: string
   draft: boolean
   featured: boolean
@@ -42,6 +43,7 @@ const slug = state('')
 const descriptionText = state('')
 const date = state('')
 const author = state('')
+const authorBio = state('')
 const poster = state('')
 const body = state('')
 const draft = state(true)
@@ -74,6 +76,7 @@ effect(() => {
     descriptionText.set(record?.description || '')
     date.set(record?.date || new Date().toISOString().slice(0, 10))
     author.set(record?.author || '')
+    authorBio.set(record?.authorBio || '')
     poster.set(record?.poster || '')
     draft.set(record?.draft ?? true)
     featured.set(Boolean(record?.featured))
@@ -97,7 +100,7 @@ function close(): void {
 }
 
 function submit(): void {
-  if (!valid())
+  if (busy() || !valid())
     return
 
   const postDraft: BlogPostDraft = {
@@ -106,7 +109,7 @@ function submit(): void {
     description: descriptionText().trim(),
     date: date(),
     author: author().trim(),
-    authorBio: '',
+    authorBio: authorBio().trim(),
     poster: poster().trim(),
     featured: featured(),
     draft: draft(),
@@ -145,6 +148,9 @@ function submit(): void {
       </div>
       <Input v-model:value="date" name="date" label="Date" type="date" />
       <Input v-model:value="author" name="author" label="Author" />
+      <div class="sm:col-span-2">
+        <Input v-model:value="authorBio" name="author_bio" label="Author bio" hint="Optional short biography preserved in post frontmatter." />
+      </div>
       <div class="sm:col-span-2">
         <Input v-model:value="poster" name="poster" label="Poster image" placeholder="/assets/images/example.svg" />
       </div>

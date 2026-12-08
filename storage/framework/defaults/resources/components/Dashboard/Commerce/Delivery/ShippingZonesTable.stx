@@ -22,20 +22,23 @@ const emit = defineEmits(['edit', 'delete'])
 
 function parseList(value: SerializedList): string[] {
   if (Array.isArray(value))
-    return value
+    return value.map(item => String(item).trim()).filter(Boolean)
   if (!value)
     return []
-
-  try {
-    const parsed = JSON.parse(value)
-    if (Array.isArray(parsed))
-      return parsed.map(item => String(item))
+  const trimmed = value.trim()
+  if (!trimmed)
+    return []
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (Array.isArray(parsed))
+        return parsed.map(item => String(item).trim()).filter(Boolean)
+    }
+    catch {
+      // Fall back to delimited list parsing when malformed JSON starts with '['.
+    }
   }
-  catch {
-    return value.split(',').map(item => item.trim()).filter(Boolean)
-  }
-
-  return []
+  return trimmed.split(/[\n,|;]+/).map(item => item.trim()).filter(Boolean)
 }
 
 /** Countries and regions are slotted for their chips: the first three, then a count. */

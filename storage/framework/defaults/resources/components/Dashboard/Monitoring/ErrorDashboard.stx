@@ -409,7 +409,8 @@ function getStatusVariant(status: string): BadgeVariant {
 function formatDate(date: string): string {
   if (!date)
     return ''
-  return new Date(date).toLocaleString()
+  const parsed = new Date(date)
+  return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleString()
 }
 
 onMount(async () => {

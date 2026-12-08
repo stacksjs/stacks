@@ -93,12 +93,17 @@ const redeliveringId = state('')
 let endpointsSeq = 0
 let deliveriesSeq = 0
 
-const tableRows = derived(() => endpoints().map(endpoint => ({
-  ...endpoint,
-  ownerLabel: `${endpoint.owner_type}:${endpoint.owner_id}`,
-  eventsLabel: endpoint.events.length > 0 ? endpoint.events.join(', ') : 'All events',
-  createdAtDate: new Date(endpoint.created_at).toISOString(),
-})))
+const tableRows = derived(() => endpoints().map((endpoint) => {
+  const events = Array.isArray(endpoint.events) ? endpoint.events : []
+  const createdDate = Number.isFinite(endpoint.created_at) ? new Date(endpoint.created_at) : null
+  return {
+    ...endpoint,
+    events,
+    ownerLabel: `${endpoint.owner_type}:${endpoint.owner_id}`,
+    eventsLabel: events.length > 0 ? events.join(', ') : 'All events',
+    createdAtDate: createdDate && !Number.isNaN(createdDate.getTime()) ? createdDate.toISOString() : '',
+  }
+}))
 
 function formatEpoch(value: number | null | undefined): string {
   if (!value || !Number.isFinite(value))

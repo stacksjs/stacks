@@ -107,12 +107,15 @@ function statusClass(status: string): string {
 function formatDate(value: string): string {
   if (!value)
     return 'Unknown'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime()))
+    return value
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(value))
+  }).format(parsed)
 }
 
 function chartData(data: InboxActivity) {
@@ -171,8 +174,10 @@ const chartOptions: ChartOptions = {
   },
 }
 
+let destroyed = false
+
 function renderChart(data: InboxActivity): void {
-  if (!chartConstructor)
+  if (destroyed || !chartConstructor)
     return
   if (!volumeChart) {
     const chart = useChart({
@@ -248,12 +253,16 @@ function handleCompose(): void {
 
 onMount(async () => {
   const { Chart, registerables } = await import('/__deps/charts.js')
+  if (destroyed)
+    return
   Chart.register(...registerables)
   chartConstructor = Chart as unknown as ChartCtor
   await loadActivity(timeRange())
 })
 
 onDestroy(() => {
+  destroyed = true
+  loadSeq += 1
   volumeChart?.destroy()
   volumeChart = null
   chartConstructor = null

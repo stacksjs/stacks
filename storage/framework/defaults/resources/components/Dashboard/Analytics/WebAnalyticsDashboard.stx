@@ -195,9 +195,15 @@ const loadError = state('')
 
 let request = 0
 
-function formatDateRange(start: string, end: string): string {
+function formatDateRange(start?: string | null, end?: string | null): string {
+  if (!start || !end)
+    return 'Selected period'
+  const startDate = new Date(start)
+  const endDate = new Date(end)
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()))
+    return 'Selected period'
   const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-  return `${formatter.format(new Date(start))} to ${formatter.format(new Date(end))}`
+  return `${formatter.format(startDate)} to ${formatter.format(endDate)}`
 }
 
 function setAnalyticsRange(value: string | CustomEvent<string>): void {
