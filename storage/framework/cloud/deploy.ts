@@ -1,6 +1,7 @@
 import type { CloudConfig, EnvironmentType } from '@stacksjs/ts-cloud'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
+import { withComplianceDefaults } from '@stacksjs/cloud'
 import { config, determineAppEnv } from '@stacksjs/config'
 import { env } from '@stacksjs/env'
 import { slug as slugify } from '@stacksjs/strings'
@@ -48,7 +49,7 @@ const cloudConfig = tsCloud as CloudConfig
 
 // Generate CloudFormation template using ts-cloud
 const generator = new InfrastructureGenerator({
-  config: cloudConfig,
+  config: withComplianceDefaults(cloudConfig),
   environment: environment as EnvironmentType,
 })
 

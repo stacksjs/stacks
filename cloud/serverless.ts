@@ -1,4 +1,5 @@
 import type { CloudConfig, EnvironmentType } from '@stacksjs/ts-cloud'
+import { withComplianceDefaults } from '@stacksjs/cloud'
 import { config } from '@stacksjs/config'
 import {
   deployServerlessApp,
@@ -41,7 +42,7 @@ export class Cloud {
     this.environment = ((config.app.env === 'local' ? 'development' : config.app.env) || 'production') as EnvironmentType
 
     this.generator = new InfrastructureGenerator({
-      config: this.cloudConfig,
+      config: withComplianceDefaults(this.cloudConfig),
       environment: this.environment,
     })
   }

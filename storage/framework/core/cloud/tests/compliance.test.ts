@@ -7,6 +7,8 @@
  */
 import type { CloudConfig } from '@stacksjs/ts-cloud'
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { InfrastructureGenerator } from '@stacksjs/ts-cloud'
 import { withComplianceDefaults } from '../src/compliance'
 
@@ -71,5 +73,25 @@ describe('withComplianceDefaults', () => {
     }
     expect(multiAzOf(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'hipaa'))).toBe(true)
     expect(multiAzOf(withComplianceDefaults(app({ main: { engine: 'postgres' } }), false))).toBe(false)
+  })
+})
+
+describe('every place Stacks builds a stack applies the profile', () => {
+  test('each file that constructs an InfrastructureGenerator passes its config through withComplianceDefaults', () => {
+    const root = resolve(import.meta.dir, '../../../../..')
+    const grep = Bun.spawnSync({ cmd: ['git', 'grep', '-l', 'new InfrastructureGenerator(', '--', '*.ts'], cwd: root, stdout: 'pipe', stderr: 'pipe' })
+    expect(grep.exitCode, grep.stderr.toString()).toBe(0)
+
+    const sites = grep.stdout.toString().trim().split('\n').filter(file => !/(^|\/)(tests?|dist)\//.test(file) && !file.endsWith('.test.ts'))
+    // The deploy action, `buddy cloud --diff`, the Cloud class, and the older
+    // deploy entry points. Fewer means the search no longer finds them.
+    expect(sites.length).toBeGreaterThanOrEqual(6)
+
+    for (const file of sites) {
+      const source = readFileSync(resolve(root, file), 'utf8')
+      const constructed = source.match(/new InfrastructureGenerator\(/g)?.length ?? 0
+      const applied = source.match(/new InfrastructureGenerator\(\{\s*config: withComplianceDefaults\(/g)?.length ?? 0
+      expect([file, applied]).toEqual([file, constructed])
+    }
   })
 })
