@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import type { VerifyWebhookOptions, WebhookProvider } from './webhook'
 import { InvalidWebhookSignature, verifyWebhook } from './webhook'
@@ -59,6 +60,8 @@ export interface InboundWebhookMiddlewareOptions<TRequest extends WebhookRequest
   headerNames?: WebhookHeaderNames
   /** Optional hook invoked after signature verification & deduplication pass. */
   onVerified?: (ctx: VerifiedWebhookContext<TRequest>) => Promise<void> | void
+  /** Maximum allowed webhook payload size in bytes before verification (default 2 MiB). */
+  maxBodyBytes?: number
   /** Override current clock (ms) for deterministic tests. */
   now?: () => number
 }
@@ -69,7 +72,16 @@ export type InboundWebhookMiddleware<TRequest extends WebhookRequest = WebhookRe
 ) => Promise<Response>
 
 const DEFAULT_IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60
+const DEFAULT_MAX_WEBHOOK_BODY_BYTES = 2 * 1024 * 1024
 const MAX_MEMORY_IDEMPOTENCY_ENTRIES = 50_000
+const IDEMPOTENCY_SWEEP_COOLDOWN_MS = 5_000
+
+class WebhookBodyTooLargeError extends Error {
+  constructor(limit: number) {
+    super(`Webhook payload exceeds maximum allowed size of ${limit} bytes`)
+    this.name = 'WebhookBodyTooLargeError'
+  }
+}
 
 /**
  * Default in-memory {@link WebhookIdempotencyStore} with TTL expiration
@@ -78,17 +90,27 @@ const MAX_MEMORY_IDEMPOTENCY_ENTRIES = 50_000
 export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
   private readonly seen = new Map<string, number>()
   private readonly clock: () => number
+  private readonly maxEntries: number
+  private lastSweepAt = Number.NEGATIVE_INFINITY
 
-  constructor(options: { now?: () => number } = {}) {
+  constructor(options: { now?: () => number, maxEntries?: number } = {}) {
     this.clock = options.now ?? (() => Date.now())
+    this.maxEntries = Math.max(1, Math.floor(options.maxEntries ?? MAX_MEMORY_IDEMPOTENCY_ENTRIES))
   }
 
   private prune(now: number): void {
-    for (const [key, expiresAt] of this.seen) {
-      if (expiresAt <= now)
-        this.seen.delete(key)
+    if (now - this.lastSweepAt >= IDEMPOTENCY_SWEEP_COOLDOWN_MS) {
+      this.lastSweepAt = now
+      for (const [key, expiresAt] of this.seen) {
+        if (expiresAt <= now)
+          this.seen.delete(key)
+      }
     }
-    while (this.seen.size >= MAX_MEMORY_IDEMPOTENCY_ENTRIES) {
+    if (this.seen.size < this.maxEntries)
+      return
+
+    const targetSize = Math.max(0, this.maxEntries - Math.max(1, Math.ceil(this.maxEntries * 0.05)))
+    while (this.seen.size > targetSize) {
       const oldest = this.seen.keys().next().value
       if (oldest === undefined) break
       this.seen.delete(oldest)
@@ -112,7 +134,7 @@ export class MemoryWebhookIdempotencyStore implements WebhookIdempotencyStore {
       return
     }
     const now = this.clock()
-    if (!this.seen.has(deliveryId) && this.seen.size >= MAX_MEMORY_IDEMPOTENCY_ENTRIES)
+    if (!this.seen.has(deliveryId) && this.seen.size >= this.maxEntries)
       this.prune(now)
     this.seen.set(deliveryId, now + ttlSeconds * 1000)
   }
@@ -282,19 +304,69 @@ export function extractWebhookDeliveryId(
   return `${provider}:sha256:${digest}`
 }
 
+async function readStreamTextBounded(body: ReadableStream<Uint8Array>, maxBytes: number): Promise<string> {
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new WebhookBodyTooLargeError(maxBytes)
+      }
+      chunks.push(new Uint8Array(value))
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(merged)
+}
+
 /**
- * Read the raw request body without consuming the stream for downstream handlers.
+ * Read the raw request body without consuming the stream for downstream handlers,
+ * enforcing `maxBodyBytes` before signature verification to prevent OOM DoS.
  */
-async function readRawBodySafely(req: WebhookRequest): Promise<string> {
-  if (typeof req._rawBody === 'string')
+async function readRawBodySafely(req: WebhookRequest, maxBodyBytes: number): Promise<string> {
+  if (typeof req._rawBody === 'string') {
+    if (Buffer.byteLength(req._rawBody, 'utf8') > maxBodyBytes)
+      throw new WebhookBodyTooLargeError(maxBodyBytes)
     return req._rawBody
+  }
+
+  const contentLength = req.headers?.get('content-length')
+  if (contentLength !== null && contentLength !== undefined && /^\d+$/.test(contentLength.trim())) {
+    if (Number(contentLength.trim()) > maxBodyBytes) {
+      await req.body?.cancel().catch(() => {})
+      throw new WebhookBodyTooLargeError(maxBodyBytes)
+    }
+  }
 
   let rawBody: string
   if (typeof req.clone === 'function') {
-    rawBody = await req.clone().text()
+    const cloned = req.clone()
+    rawBody = cloned.body
+      ? await readStreamTextBounded(cloned.body, maxBodyBytes)
+      : await cloned.text()
+    if (Buffer.byteLength(rawBody, 'utf8') > maxBodyBytes)
+      throw new WebhookBodyTooLargeError(maxBodyBytes)
   }
   else {
-    rawBody = await req.text()
+    rawBody = req.body
+      ? await readStreamTextBounded(req.body, maxBodyBytes)
+      : await req.text()
+    if (Buffer.byteLength(rawBody, 'utf8') > maxBodyBytes)
+      throw new WebhookBodyTooLargeError(maxBodyBytes)
     // Preserve body readability for custom non-cloneable request objects.
     Object.defineProperty(req, 'text', {
       value: async () => rawBody,
@@ -333,9 +405,22 @@ export function createInboundWebhookMiddleware<TRequest extends WebhookRequest =
     ? null
     : (options.idempotencyStore ?? new MemoryWebhookIdempotencyStore({ now: options.now }))
   const ttlSeconds = options.idempotencyTtlSeconds ?? DEFAULT_IDEMPOTENCY_TTL_SECONDS
+  const maxBodyBytes = Math.max(1, Math.floor(options.maxBodyBytes ?? DEFAULT_MAX_WEBHOOK_BODY_BYTES))
 
   return async (req: TRequest, next: () => Promise<Response> | Response): Promise<Response> => {
-    const rawBody = await readRawBodySafely(req)
+    let rawBody: string
+    try {
+      rawBody = await readRawBodySafely(req, maxBodyBytes)
+    }
+    catch (err) {
+      if (err instanceof WebhookBodyTooLargeError) {
+        return new Response(JSON.stringify({ error: err.message, code: 'payload_too_large' }), {
+          status: 413,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      throw err
+    }
     const secrets = await resolveSecrets(options.secret)
     const { signature, timestamp, id } = readProviderHeaders(options.provider, req.headers, options.headerNames)
 

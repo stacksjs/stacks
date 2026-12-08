@@ -150,10 +150,15 @@ export function renderWafRules(settings: WafRuleSettings, read: (path: string) =
       warnings.push(`Bypass path "${rawPath}" was dropped: empty after normalization.`)
       continue
     }
+    if (normalized === '/') {
+      warnings.push(`Bypass path "${rawPath}" was dropped: "/" would disable the WAF for every route.`)
+      continue
+    }
     if (seenBypassPaths.has(normalized))
       continue
     seenBypassPaths.add(normalized)
-    lines.push(`SecRule REQUEST_FILENAME "@beginsWith ${escape(normalized)}" "id:${nextId(IDS.bypass)},phase:1,pass,nolog,ctl:ruleEngine=Off"`)
+    const regexEscaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    lines.push(`SecRule REQUEST_FILENAME "@rx ^${escape(regexEscaped)}(?:/|$)" "id:${nextId(IDS.bypass)},phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleEngine=Off"`)
   }
 
   // A path-scoped exclusion is a runtime ctl, so it has to run before the
@@ -166,7 +171,7 @@ export function renderWafRules(settings: WafRuleSettings, read: (path: string) =
       continue
     }
     if (exclusion.pathPattern)
-      lines.push(`SecRule REQUEST_FILENAME "@rx ${escape(exclusion.pathPattern)}" "id:${nextId(IDS.exclusion)},phase:1,pass,nolog,ctl:ruleRemoveById=${exclusion.ruleId}"`)
+      lines.push(`SecRule REQUEST_FILENAME "@rx ${escape(exclusion.pathPattern)}" "id:${nextId(IDS.exclusion)},phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleRemoveById=${exclusion.ruleId}"`)
     else
       removeAfter.push(exclusion.ruleId)
   }

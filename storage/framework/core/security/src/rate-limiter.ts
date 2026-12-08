@@ -43,6 +43,7 @@ export type NamedLimiterCallback<TContext = any> = (
 ) => Limit | Limit[] | Promise<Limit | Limit[]>
 
 const MAX_MEMORY_BUCKETS = 100_000
+const MEMORY_SWEEP_COOLDOWN_MS = 5_000
 
 function assertPositiveFinite(value: number, name: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
@@ -62,17 +63,36 @@ function assertNonNegativeFinite(value: number, name: string): number {
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly buckets = new Map<string, RateLimitBucket>()
   private readonly clock: () => number
+  private readonly maxBuckets: number
+  private lastSweepAt = Number.NEGATIVE_INFINITY
 
-  constructor(options: { now?: () => number } = {}) {
+  constructor(options: { now?: () => number, maxBuckets?: number } = {}) {
     this.clock = options.now ?? (() => Date.now())
+    this.maxBuckets = Math.max(1, Math.floor(options.maxBuckets ?? MAX_MEMORY_BUCKETS))
   }
 
   private evict(now: number): void {
+    if (now - this.lastSweepAt >= MEMORY_SWEEP_COOLDOWN_MS) {
+      this.lastSweepAt = now
+      for (const [key, bucket] of this.buckets) {
+        if (bucket.expiresAt <= now)
+          this.buckets.delete(key)
+      }
+    }
+    if (this.buckets.size < this.maxBuckets)
+      return
+
+    // Batch-evict 5% so repeated inserts at capacity stay amortized O(1),
+    // preferring low-hit buckets first so an attacker spraying unique keys
+    // cannot cheaply evict active high-hit/locked-out buckets.
+    const targetSize = Math.max(0, this.maxBuckets - Math.max(1, Math.ceil(this.maxBuckets * 0.05)))
     for (const [key, bucket] of this.buckets) {
-      if (bucket.expiresAt <= now)
+      if (this.buckets.size <= targetSize)
+        break
+      if (bucket.expiresAt <= now || bucket.hits <= 1)
         this.buckets.delete(key)
     }
-    while (this.buckets.size >= MAX_MEMORY_BUCKETS) {
+    while (this.buckets.size > targetSize) {
       const oldest = this.buckets.keys().next().value
       if (oldest === undefined) break
       this.buckets.delete(oldest)
@@ -92,7 +112,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
 
   set(key: string, bucket: RateLimitBucket): void {
     const now = this.clock()
-    if (!this.buckets.has(key) && this.buckets.size >= MAX_MEMORY_BUCKETS)
+    if (!this.buckets.has(key) && this.buckets.size >= this.maxBuckets)
       this.evict(now)
     this.buckets.set(key, { ...bucket })
   }

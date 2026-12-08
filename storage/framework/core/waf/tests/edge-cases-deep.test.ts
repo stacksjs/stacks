@@ -64,14 +64,14 @@ describe('WAF SecLang rule rendering & injection defense edge cases', () => {
     expect(res.text).toContain('inbound_anomaly_score_threshold=7,setvar:tx.outbound_anomaly_score_threshold=6')
 
     // Sequential unique bypass IDs
-    expect(res.text).toContain('@beginsWith /health" "id:100000,phase:1,pass,nolog,ctl:ruleEngine=Off"')
-    expect(res.text).toContain('@beginsWith /metrics" "id:100001,phase:1,pass,nolog,ctl:ruleEngine=Off"')
-    expect(res.text).toContain('@beginsWith /webhooks/stripe" "id:100002,phase:1,pass,nolog,ctl:ruleEngine=Off"')
+    expect(res.text).toContain('@rx ^/health(?:/|$)" "id:100000,phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleEngine=Off"')
+    expect(res.text).toContain('@rx ^/metrics(?:/|$)" "id:100001,phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleEngine=Off"')
+    expect(res.text).toContain('@rx ^/webhooks/stripe(?:/|$)" "id:100002,phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleEngine=Off"')
 
     // Path-scoped exclusions precede rules with unique sequential IDs; unscoped follow rules
     const rulesIdx = res.text.indexOf('# /rules/main.conf')
-    const scoped1 = res.text.indexOf('id:101000,phase:1,pass,nolog,ctl:ruleRemoveById=941100')
-    const scoped2 = res.text.indexOf('id:101001,phase:1,pass,nolog,ctl:ruleRemoveById=941160')
+    const scoped1 = res.text.indexOf('id:101000,phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleRemoveById=941100')
+    const scoped2 = res.text.indexOf('id:101001,phase:1,pass,nolog,t:urlDecodeUni,t:normalizePath,ctl:ruleRemoveById=941160')
     const unscoped1 = res.text.indexOf('SecRuleRemoveById 942100')
     const unscoped2 = res.text.indexOf('SecRuleRemoveById 942200')
 
@@ -97,7 +97,7 @@ describe('WAF SecLang rule rendering & injection defense edge cases', () => {
       allowedMethods: ['GET', 'HEAD', 'get', 'POST ', 'PUT\'', 'DELETE\nSecRuleEngine Off', '123', ''],
     }, mockRead)
 
-    expect(res.text).toContain('@beginsWith /a\\\\b\\"c  SecRuleEngine Off"')
+    expect(res.text).toContain('@rx ^/a\\\\\\\\b\\"c  SecRuleEngine Off(?:/|$)"')
     expect(res.text).toContain('@rx ^/api/\\"test\\"\\\\d+  SecRuleEngine Off"')
     expect(res.text).not.toMatch(/^SecRuleEngine Off$/m)
     expect(res.text).toContain("setvar:'tx.allowed_methods=GET HEAD'")

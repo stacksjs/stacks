@@ -387,11 +387,20 @@ export function verifyHmac(
   if (!signatureHeader)
     throw new InvalidWebhookSignature('Signature header is missing', 'missing')
 
-  // Tolerate an optional `algo=` prefix so callers can pass the raw header through.
+  // Tolerate an optional matching `algo=` prefix so callers can pass the raw header through,
+  // while rejecting mismatched algorithm prefixes (e.g. `md5=...` when expecting `sha256`).
   const eq = signatureHeader.indexOf('=')
-  const hex = eq !== -1 && /^[a-z0-9]+$/i.test(signatureHeader.slice(0, eq))
-    ? signatureHeader.slice(eq + 1)
-    : signatureHeader
+  let hex = signatureHeader
+  if (eq !== -1 && /^[a-z0-9]+$/i.test(signatureHeader.slice(0, eq))) {
+    const prefix = signatureHeader.slice(0, eq).toLowerCase()
+    if (prefix !== algorithm.toLowerCase()) {
+      throw new InvalidWebhookSignature(
+        `HMAC algorithm prefix "${prefix}" does not match expected "${algorithm}"`,
+        'malformed',
+      )
+    }
+    hex = signatureHeader.slice(eq + 1)
+  }
 
   const provided = hexToBuffer(hex)
   const expected = hmac(secret, body, algorithm)

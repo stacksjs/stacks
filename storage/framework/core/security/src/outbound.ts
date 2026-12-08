@@ -274,8 +274,11 @@ async function resolveBeforeAbort<T>(pending: () => Promise<T>, signal: AbortSig
     onAbort = () => reject(signal.reason)
     signal.addEventListener('abort', onAbort, { once: true })
   })
+  const work = Promise.resolve().then(pending)
+  // Suppress unhandled rejection if `aborted` wins the race and `work` rejects later.
+  work.catch(() => {})
   try {
-    return await Promise.race([Promise.resolve().then(pending), aborted])
+    return await Promise.race([work, aborted])
   }
   finally {
     signal.removeEventListener('abort', onAbort)

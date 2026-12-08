@@ -56,7 +56,7 @@ describe('renderWafRules', () => {
 
   test('a quote or newline in a configured path cannot end its argument early', () => {
     const { text } = renderWafRules({ rules: ['/a.conf'], bypassPaths: ['/x" "id:5,phase:1,deny\nSecRule'] }, read)
-    expect(text).toContain('@beginsWith /x\\" \\"id:5,phase:1,deny SecRule"')
+    expect(text).toContain('@rx ^/x\\" \\"id:5,phase:1,deny SecRule(?:/|$)"')
   })
 
   test('escapes single quotes and ModSecurity macro expansions %{...} to prevent SecLang injection', () => {
@@ -66,7 +66,7 @@ describe('renderWafRules', () => {
       bypassPaths: [`/cb/'%{TX.0}`],
       exclusions: [{ ruleId: 941100, pathPattern: `^/api/'%{ARGS.x}'` }],
     }, read)
-    expect(text).toContain(`@beginsWith /cb/\\'\\%{TX.0}"`)
+    expect(text).toContain(`@rx ^/cb/\\'%\\\\{TX\\\\.0\\\\}(?:/|$)"`)
     expect(text).toContain(`@rx ^/api/\\'\\%{ARGS.x}\\'"`)
   })
 
@@ -104,9 +104,9 @@ describe('renderWafRules', () => {
     // Deterministic output
     expect(first.text).toBe(second.text)
     // Deduplicated & canonicalized
-    expect(first.text).toContain('@beginsWith /api/health"')
-    expect(first.text).toContain('@beginsWith /status/ok"')
-    expect(first.text.match(/@beginsWith \/api\/health"/g)).toHaveLength(1)
+    expect(first.text).toContain('@rx ^/api/health(?:/|$)"')
+    expect(first.text).toContain('@rx ^/status/ok(?:/|$)"')
+    expect(first.text.match(/@rx \^\/api\/health\(\?:\/\|\$\)"/g)).toHaveLength(1)
     expect(first.warnings.some(w => w.includes('empty after normalization'))).toBe(true)
 
     // Skipped colliding user rule IDs 100000 and 101000

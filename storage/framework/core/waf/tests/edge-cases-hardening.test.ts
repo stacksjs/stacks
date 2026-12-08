@@ -82,8 +82,8 @@ describe('@stacksjs/waf — security & protocol hardening', () => {
 
     // NUL bytes stripped, backslash before %{ double-escaped so macro stays inert
     expect(res.text).not.toContain('\0')
-    expect(res.text).toContain('@beginsWith /ok/path"')
-    expect(res.text).toContain('@beginsWith /macro/\\\\\\%{TX.0}"')
+    expect(res.text).toContain('@rx ^/ok/path(?:/|$)"')
+    expect(res.text).toContain('@rx ^/macro/\\\\\\\\%\\\\{TX\\\\.0\\\\}(?:/|$)"')
 
     // u32 max accepted, > u32 rejected with warnings
     expect(res.text).toContain('SecRuleRemoveById 4294967295')
