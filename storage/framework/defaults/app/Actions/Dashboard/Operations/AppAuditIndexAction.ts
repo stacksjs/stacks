@@ -11,20 +11,25 @@ const AUDIT_FORCE_VERIFY_COOLDOWN_MS = 10_000
 let lastForcedVerifyAt = 0
 const SENSITIVE_KEY_PATTERN = /(?:password|secret|token|private_key|recovery_code|api_key|authorization|cookie|otp|totp|passphrase)/i
 
-const auditChainCache = cachedComputation<AppAuditChainSummary>(AUDIT_CHAIN_TTL_MS, async () => {
-  try {
-    const reports = await verifyAuditChains()
-    return summarizeAuditChainReports(reports)
-  }
-  catch (error) {
-    console.error('[dashboard/api] AppAuditIndexAction chain verification failed:', error)
-    return { healthy: false, chains: [] }
-  }
+const auditChainCache = cachedComputation<AppAuditChainSummary>({
+  ttlMs: AUDIT_CHAIN_TTL_MS,
+  compute: async () => {
+    try {
+      const reports = await verifyAuditChains()
+      return summarizeAuditChainReports(reports)
+    }
+    catch (error) {
+      console.error('[dashboard/api] AppAuditIndexAction chain verification failed:', error)
+      return { healthy: false, chains: [] }
+    }
+  },
 })
 
 export function redactAuditPayload(value: unknown, depth = 0): unknown {
-  if (value === null || value === undefined || typeof value !== 'object' || depth > 6)
+  if (value === null || value === undefined || typeof value !== 'object')
     return value
+  if (depth > 6)
+    return '[REDACTED_DEPTH_LIMIT]'
   if (Array.isArray(value))
     return value.map(item => redactAuditPayload(item, depth + 1))
 

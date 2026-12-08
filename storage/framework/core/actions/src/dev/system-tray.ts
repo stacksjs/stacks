@@ -40,9 +40,12 @@ async function forbidden(request: Request): Promise<Response | null> {
   if (!isTrustedTrayRequest(request, allowedOrigins))
     return Response.json({ ok: false, error: 'This request did not come from the system tray' }, { status: 403, headers: noStore })
   if (request.method !== 'GET' && request.method !== 'HEAD') {
-    const csrfError = await validateDevCsrfRequest(request)
-    if (csrfError)
-      return csrfError
+    try {
+      await validateDevCsrfRequest(request)
+    }
+    catch {
+      return Response.json({ ok: false, error: 'Invalid or missing CSRF token', code: 'CSRF_MISMATCH' }, { status: 403, headers: noStore })
+    }
   }
   return null
 }

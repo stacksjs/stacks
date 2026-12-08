@@ -255,6 +255,7 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
       writeJob(db, job)
       console.log(`\n${target.name}: buddy upgrade --version ${target.version}\n`)
       let buddyPid: number | undefined
+      let exited = false
       let timeoutHandle: ReturnType<typeof setTimeout> | undefined
       let killHandle: ReturnType<typeof setTimeout> | undefined
       try {
@@ -271,7 +272,6 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
         buddyPid = buddy.pid
         job.buddyPid = buddy.pid
         writeJob(db, job)
-        let exited = false
         let timedOut = false
         timeoutHandle = setTimeout(() => {
           timedOut = true

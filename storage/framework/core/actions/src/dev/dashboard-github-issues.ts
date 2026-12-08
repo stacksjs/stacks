@@ -53,15 +53,30 @@ const DEFAULT_MAX_ISSUE_PAGES = 10
 
 async function projectRepository(root: string): Promise<string | null> {
   let output: string
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+  let git: ReturnType<typeof Bun.spawn> | undefined
   try {
-    const git = Bun.spawn(['git', 'remote', '-v'], { cwd: root, stdout: 'pipe', stderr: 'ignore', timeout: 2_000 })
-    const [code, stdout] = await Promise.all([git.exited, new Response(git.stdout).text()])
-    if (code !== 0)
+    git = Bun.spawn(['git', 'remote', '-v'], { cwd: root, stdout: 'pipe', stderr: 'ignore' })
+    let timedOut = false
+    timeoutHandle = setTimeout(() => {
+      timedOut = true
+      try {
+        git?.kill('SIGKILL')
+      }
+      catch {}
+    }, 2_000)
+    timeoutHandle.unref?.()
+    const [code, stdout] = await Promise.all([git.exited, new Response(git.stdout as ReadableStream).text()])
+    if (timedOut || code !== 0)
       return null
     output = stdout
   }
   catch {
     return null
+  }
+  finally {
+    if (timeoutHandle)
+      clearTimeout(timeoutHandle)
   }
   const repositories = new Map<string, string>()
   for (const line of output.split('\n')) {

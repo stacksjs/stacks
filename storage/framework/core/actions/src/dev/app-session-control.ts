@@ -1,6 +1,13 @@
 import type { ProjectService } from '@stacksjs/path'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
 import { clearProjectService, listProjectServiceInstances, readProjectService, recordProjectService } from '@stacksjs/path'
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const hashA = createHash('sha256').update(a).digest()
+  const hashB = createHash('sha256').update(b).digest()
+  return timingSafeEqual(hashA, hashB)
+}
 
 const loopback = '127.0.0.1'
 const restartPath = '/restart'
@@ -39,7 +46,7 @@ export function serveAppRestart(root: string, serviceName: ServiceName, restart:
       if (request.method !== 'POST' || new URL(request.url).pathname !== restartPath)
         return new Response(null, { status: 404 })
       if (request.headers.has('origin') || request.headers.get('host') !== `${loopback}:${server.port}`
-        || request.headers.get('authorization') !== `Bearer ${token}`)
+        || !constantTimeEquals(request.headers.get('authorization') ?? '', `Bearer ${token}`))
         return new Response(null, { status: 403 })
 
       try {

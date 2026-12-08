@@ -374,10 +374,10 @@ describe('Linux: replacing the AppImage', () => {
 
 describe('Windows: running the MSI', () => {
   /** A stand-in for Get-AuthenticodeSignature. */
-  function authenticode(signers: Record<string, { status: string, subject?: string }>): (command: string[]) => UpdateCommandResult {
-    return (command) => {
-      const script = command.at(-1)!
-      const signer = Object.entries(signers).find(([file]) => script.includes(file))?.[1] ?? { status: 'NotSigned' }
+  function authenticode(signers: Record<string, { status: string, subject?: string }>): (command: string[], options?: { env?: Record<string, string | undefined> }) => UpdateCommandResult {
+    return (command, options) => {
+      const target = options?.env?.STACKS_SIGNER_FILE ?? command.at(-1)!
+      const signer = Object.entries(signers).find(([file]) => target.includes(file))?.[1] ?? { status: 'NotSigned' }
       return { exitCode: 0, stdout: `${signer.status}\r\n${signer.subject ?? ''}\r\n`, stderr: '' }
     }
   }

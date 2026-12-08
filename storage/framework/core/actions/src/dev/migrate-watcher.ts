@@ -16,6 +16,7 @@
  * and this watcher writes migration files / mutates the DB file — neither of
  * which is imported by the dev server — so applying changes won't restart it.
  */
+import type { FSWatcher } from 'node:fs'
 import { existsSync, watch } from 'node:fs'
 import process from 'node:process'
 import { log } from '@stacksjs/logging'
@@ -24,10 +25,28 @@ import { path } from '@stacksjs/path'
 let debounce: ReturnType<typeof setTimeout> | undefined
 let running = false
 let queued = false
+const activeWatchers: FSWatcher[] = []
 
-export function startModelMigrationWatcher(): void {
+export function stopModelMigrationWatcher(): void {
+  if (debounce) {
+    clearTimeout(debounce)
+    debounce = undefined
+  }
+  for (const watcher of activeWatchers.splice(0)) {
+    try {
+      watcher.close()
+    }
+    catch {}
+  }
+  queued = false
+}
+
+export function startModelMigrationWatcher(): () => void {
   if (['0', 'false', 'off'].includes(String(process.env.STACKS_DEV_AUTO_MIGRATE).toLowerCase()))
-    return
+    return stopModelMigrationWatcher
+
+  if (activeWatchers.length > 0)
+    return stopModelMigrationWatcher
 
   const dirs = [path.userModelsPath(''), path.storagePath('framework/models')].filter((d) => {
     try {
@@ -38,7 +57,7 @@ export function startModelMigrationWatcher(): void {
     }
   })
   if (dirs.length === 0)
-    return
+    return stopModelMigrationWatcher
 
   const schedule = (filename: string | null): void => {
     if (filename && !filename.endsWith('.ts'))
@@ -46,12 +65,14 @@ export function startModelMigrationWatcher(): void {
     if (debounce)
       clearTimeout(debounce)
     debounce = setTimeout(() => void reconcile(), 400)
+    debounce.unref?.()
   }
 
   let watching = 0
   for (const dir of dirs) {
     try {
-      watch(dir, { recursive: true }, (_event, filename) => schedule(filename))
+      const watcher = watch(dir, { recursive: true }, (_event, filename) => schedule(filename))
+      activeWatchers.push(watcher)
       watching += 1
     }
     catch (err) {
@@ -60,6 +81,7 @@ export function startModelMigrationWatcher(): void {
   }
   if (watching > 0)
     log.debug('[dev] auto-migrate watcher active - model edits will sync the database')
+  return stopModelMigrationWatcher
 }
 
 async function reconcile(): Promise<void> {
@@ -105,6 +127,7 @@ async function reconcile(): Promise<void> {
       if (debounce)
         clearTimeout(debounce)
       debounce = setTimeout(() => void reconcile(), 400)
+      debounce.unref?.()
     }
   }
 }

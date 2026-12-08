@@ -120,9 +120,13 @@ describe('@stacksjs/desktop round 4 fixes', () => {
   })
 
   describe('Windows MSI command safety', () => {
-    it('rejects shell metacharacters in installer or executable paths', () => {
+    it('rejects shell metacharacters in installer or executable paths before running PowerShell', () => {
       const spawned: string[][] = []
-      const unsignedRun = () => ({ exitCode: 0, stdout: 'NotSigned\r\n', stderr: '' })
+      let runCalls = 0
+      const unsignedRun = () => {
+        runCalls++
+        return { exitCode: 0, stdout: 'NotSigned\r\n', stderr: '' }
+      }
       const baseOptions = {
         manifest: { version: '1.0.0', url: 'https://example.test/app.msi' },
         run: unsignedRun,
@@ -135,6 +139,7 @@ describe('@stacksjs/desktop round 4 fixes', () => {
         'C:\\tmp\\update|evil.msi',
         'C:\\tmp\\%COMSPEC%.msi',
         'C:\\tmp\\update\ncalc.msi',
+        'C:\\tmp\\update\u2019; calc.exe #.msi',
       ]
 
       for (const badPath of maliciousPaths) {
@@ -151,11 +156,13 @@ describe('@stacksjs/desktop round 4 fixes', () => {
         installation: { kind: 'windows-msi', executable: 'C:\\App\\App.exe" && whoami' },
       })).toThrow('Unsafe characters')
 
+      expect(runCalls).toBe(0)
       expect(spawned).toEqual([])
 
-      // Safe paths including spaces and parentheses succeed
+      // Safe paths including spaces and parentheses succeed when allowUnsigned is opted in
       const ok = installDesktopUpdate({
         ...baseOptions,
+        allowUnsigned: true,
         staged: 'C:\\Users\\Ada\\AppData\\update.msi',
         installation: { kind: 'windows-msi', executable: 'C:\\Program Files (x86)\\App\\App.exe' },
       })

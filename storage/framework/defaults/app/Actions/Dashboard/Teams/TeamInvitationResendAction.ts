@@ -43,8 +43,9 @@ export default new Action({
     } | undefined
 
     try {
-      const txResult = await db.transaction(async (trx) => {
-        const current = await trx
+      const txResult = await db.transaction(async (rawTrx) => {
+        const trx = rawTrx as unknown as typeof db
+        const invitation = await (trx
           .selectFrom('team_invitations')
           .innerJoin('teams', 'teams.id', '=', 'team_invitations.team_id')
           .where('team_invitations.id', '=', invitationId)
@@ -57,15 +58,15 @@ export default new Action({
             'team_invitations.token_hash as token_hash',
             'team_invitations.expires_at as expires_at',
             'teams.name as team_name',
-          ])
+          ] as any) as any)
           .executeTakeFirst()
 
-        if (!current)
+        if (!invitation)
           return { error: response.json({ message: 'Invitation not found.' }, 404) }
-        if (!['pending', 'expired'].includes(String(current.status)))
+        if (!['pending', 'expired'].includes(String(invitation.status)))
           return { error: response.json({ message: 'Only pending or expired invitations can be resent.' }, 409) }
 
-        const normalizedEmail = String(current.email).trim().toLowerCase()
+        const normalizedEmail = String(invitation.email).trim().toLowerCase()
         const existingUser = await (trx.selectFrom('users') as any)
           .whereRaw('LOWER(email) = ?', normalizedEmail)
           .select(['id'])
@@ -81,7 +82,7 @@ export default new Action({
             return { error: response.json({ message: 'This person is already a member of the team.' }, 409) }
         }
 
-        const effectiveStatus = invitationStatus(String(current.status), current.expires_at)
+        const effectiveStatus = invitationStatus(String(invitation.status), invitation.expires_at)
         if (effectiveStatus === 'expired')
           await assertTeamSeatAvailable(teamId, trx)
 
@@ -99,12 +100,12 @@ export default new Action({
           })
           .where('id', '=', invitationId)
           .where('team_id', '=', teamId)
-          .where('token_hash', '=', String(current.token_hash))
+          .where('token_hash', '=', String(invitation.token_hash))
           .executeTakeFirst()
         if (changedRows(result) !== 1)
           return { error: response.json({ message: 'The invitation changed before it could be resent.' }, 409) }
 
-        return { invitation: current }
+        return { invitation }
       })
 
       if ('error' in txResult && txResult.error)
@@ -113,7 +114,7 @@ export default new Action({
     }
     catch (error) {
       if (error instanceof TeamSeatLimitError)
-        return response.json({ message: error.message }, 402)
+        return response.json({ message: error.message, seats: error.usage }, 402)
       if (isUniqueViolation(error))
         return response.json({ message: 'Another pending invitation already exists for this email.' }, 409)
       return teamOperationalError(error, 'Invitation could not be refreshed.', 'TeamInvitationResendAction.update', 500)

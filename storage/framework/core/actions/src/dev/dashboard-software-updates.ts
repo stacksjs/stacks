@@ -157,7 +157,14 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
 
     const projects = registeredInstalls(options.root)
     const check = new URL(request.url).searchParams.get('check') === '1'
-    const latest = check ? await checkReleases(projects) : checked?.latest
+    const hasCachedLatest = Boolean(checkedBySource.vendored || checkedBySource.package)
+    const cachedLatest: Latest | undefined = hasCachedLatest
+      ? {
+          vendored: checkedBySource.vendored?.version ?? null,
+          package: checkedBySource.package?.version ?? null,
+        }
+      : undefined
+    const latest = check ? await checkReleases(projects) : cachedLatest
     const update = readSoftwareUpdate(stateFile)
     return response({
       checked: Boolean(latest),

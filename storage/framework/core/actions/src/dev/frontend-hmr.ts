@@ -40,10 +40,19 @@ export function frontendHmrResponse(request: Request, response: Response, worker
   let opening = true
   const decoded = response.body.pipeThrough(new TextDecoderStream())
   let closeEvents: (() => void) | undefined
+  let closed = false
   const events = new TransformStream<string, string>({
     start(controller) {
       // Close the browser stream and cancel STX's upstream subscription.
-      closeEvents = () => controller.terminate()
+      closeEvents = () => {
+        if (closed)
+          return
+        closed = true
+        try {
+          controller.terminate()
+        }
+        catch {}
+      }
     },
     transform(chunk, controller) {
       pending += chunk

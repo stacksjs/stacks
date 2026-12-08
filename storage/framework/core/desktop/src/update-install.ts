@@ -57,10 +57,14 @@ export interface UpdateCommandResult {
   stdout: string
   stderr: string
 }
-export type RunUpdateCommand = (command: string[]) => UpdateCommandResult
+export type RunUpdateCommand = (command: string[], options?: { env?: Record<string, string | undefined> }) => UpdateCommandResult
 
-const runCommand: RunUpdateCommand = (command) => {
-  const result = Bun.spawnSync(command, { stdout: 'pipe', stderr: 'pipe' })
+const runCommand: RunUpdateCommand = (command, options) => {
+  const result = Bun.spawnSync(command, {
+    stdout: 'pipe',
+    stderr: 'pipe',
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {}),
+  })
   return { exitCode: result.exitCode ?? 1, stdout: result.stdout.toString(), stderr: result.stderr.toString() }
 }
 
@@ -159,8 +163,11 @@ export function replaceAppImage(staged: string, appImage: string): void {
 
 /** Who signed a Windows file, by Authenticode: the signer's subject when the signature is valid. */
 export function windowsSigner(file: string, run: RunUpdateCommand = runCommand): { valid: boolean, subject?: string } {
-  const script = `$s = Get-AuthenticodeSignature -LiteralPath '${file.replace(/'/g, '\'\'')}'; Write-Output $s.Status; if ($s.SignerCertificate) { Write-Output $s.SignerCertificate.Subject }`
-  const result = run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script])
+  assertSafeWindowsCmdPath(file, 'signer target')
+  const script = '$s = Get-AuthenticodeSignature -LiteralPath $env:STACKS_SIGNER_FILE; Write-Output $s.Status; if ($s.SignerCertificate) { Write-Output $s.SignerCertificate.Subject }'
+  const result = run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { STACKS_SIGNER_FILE: file },
+  })
   if (result.exitCode !== 0)
     throw new Error(`Windows Authenticode verification command failed (exit ${result.exitCode}): ${result.stderr || 'unknown error'}`)
   const [status, subject] = result.stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
@@ -206,8 +213,8 @@ export type InstallDesktopUpdateResult =
   /** Nothing was installed: the app says this instead. */
   | { status: 'notice', message: string }
 
-// Characters that can break out of double-quoted paths or trigger shell expansion/chaining in cmd.exe.
-const UNSAFE_WINDOWS_CMD_CHARS = /["&|<>^%!;`\x00-\x1F]/
+// Characters that can break out of double-quoted paths or trigger shell/PowerShell expansion/chaining.
+const UNSAFE_WINDOWS_CMD_CHARS = /["&|<>^%!;`\x00-\x1F\u2018-\u201B]/
 
 function assertSafeWindowsCmdPath(value: string, label: string): void {
   if (!value || UNSAFE_WINDOWS_CMD_CHARS.test(value))
@@ -231,11 +238,11 @@ export function installDesktopUpdate(options: InstallDesktopUpdateOptions): Inst
       return { status: 'installed', relaunch: () => spawn([installation.path!, `--wait-pid=${pid}`]) }
     }
     case 'windows-msi': {
-      assertWindowsInstallerTrusted(installation.executable, options.staged, { run: options.run, allowUnsigned: options.allowUnsigned })
       assertSafeWindowsCmdPath(options.staged, 'installer')
       assertSafeWindowsCmdPath(installation.executable, 'executable')
       if (!Number.isInteger(pid) || pid <= 0)
         throw new RangeError(`Invalid Windows updater PID: ${pid}`)
+      assertWindowsInstallerTrusted(installation.executable, options.staged, { run: options.run, allowUnsigned: options.allowUnsigned })
       // msiexec replaces files this process holds open only once it has exited, so the chain runs detached:
       // install, then start the new version. `/passive` shows progress and asks nothing.
       spawn(['cmd.exe', '/d', '/s', '/c', `msiexec /i "${options.staged}" /passive /norestart && start "" "${installation.executable}" --wait-pid=${pid}`])
