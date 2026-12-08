@@ -5,7 +5,7 @@
  */
 
 import { ref } from '@stacksjs/stx'
-import { get } from './api'
+import { fetchCapturedMail, fetchCapturedMailMessage } from './captured-mail'
 import { dashboardApi, dashboardDownload } from './dashboard-api'
 import { pushToast } from './toasts'
 
@@ -309,10 +309,21 @@ export function useInbox() {
     isLoading.value = true
     error.value = null
     try {
-      const data = await get<{ data: InboxEntry[], total: number, driver: string }>('/inbox')
-      emails.value = data.data || []
+      const data = await fetchCapturedMail()
+      emails.value = (data.messages || []).map(message => ({
+        id: message.id,
+        source: message.source,
+        from: message.from,
+        to: message.to,
+        subject: message.subject,
+        preview: message.preview,
+        sent_at: message.sentAt,
+        has_html: message.hasHtml,
+        has_text: message.hasText,
+        size: message.size,
+      }))
       total.value = data.total || 0
-      driver.value = data.driver || 'log'
+      driver.value = data.activeDriver || data.captureDriver || 'log'
     }
     catch (e) {
       error.value = 'Failed to load inbox.'
@@ -326,16 +337,22 @@ export function useInbox() {
   async function openEmail(id: string) {
     error.value = null
     try {
-      const data = await get<InboxBody>(`/inbox/${encodeURIComponent(id)}`)
-      if (data.error) {
-        error.value = data.error
-        selected.value = null
-        return
+      const message = await fetchCapturedMailMessage(id)
+      selected.value = {
+        id: message.id,
+        from: message.from,
+        to: message.to,
+        cc: message.cc,
+        bcc: message.bcc,
+        subject: message.subject,
+        sent_at: message.sentAt,
+        html: message.html,
+        text: message.text,
       }
-      selected.value = data
     }
     catch (e) {
       error.value = 'Failed to open email.'
+      selected.value = null
       console.error('Failed to fetch email:', e)
     }
   }

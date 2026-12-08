@@ -1,6 +1,14 @@
 @import('./UI/Avatar', './UI/Button', './UI/Dropdown', './UI/DropdownItem')
+<script server>
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+export const dashboardLinkAvailable = dashboardPageVisibility()
+</script>
+
 <script client>
+import { openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { useAuth } from '../../../functions/auth'
+import { pushToast } from '../../../functions/toasts'
 import { authStore } from '../../../views/dashboard/stores/auth'
 
 const auth = useAuth()
@@ -16,6 +24,11 @@ const roleLabel = derived(() => {
   return list.length > 0 ? list.join(', ') : 'client'
 })
 
+function openSettings(): void {
+  if (!openDashboardSettings('/settings'))
+    navigate('/settings')
+}
+
 async function handleSignOut(): Promise<void> {
   if (signingOut())
     return
@@ -25,6 +38,11 @@ async function handleSignOut(): Promise<void> {
     await authStore.refresh()
     navigate('/login', { replace: true, reload: true })
   }
+  catch (error) {
+    pushToast('error', 'Could not sign out', {
+      detail: error instanceof Error ? error.message : String(error),
+    })
+  }
   finally {
     signingOut.set(false)
   }
@@ -32,7 +50,7 @@ async function handleSignOut(): Promise<void> {
 </script>
 
 <div :if="visible()" data-dashboard-account-menu>
-  <Dropdown align="right" width="w-60">
+  <Dropdown align="right" width="md">
     <template #trigger>
       <Button
         variant="ghost"
@@ -49,13 +67,15 @@ async function handleSignOut(): Promise<void> {
     <div class="px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
       <p class="font-medium text-neutral-900 text-xs truncate dark:text-white">{{ displayName() }}</p>
       <p :if="displayEmail()" class="text-neutral-500 text-xs truncate dark:text-neutral-400">{{ displayEmail() }}</p>
-      <p class="mt-0.5 capitalize text-[11px] text-neutral-400 dark:text-neutral-500">{{ roleLabel() }}</p>
+      <p class="mt-0.5 capitalize text-[11px] text-neutral-500 dark:text-neutral-400">{{ roleLabel() }}</p>
     </div>
 
+    @if(dashboardLinkAvailable('/access-tokens'))
     <DropdownItem icon="i-hugeicons-key-01" @click="navigate('/access-tokens')">
       Access tokens
     </DropdownItem>
-    <DropdownItem icon="i-hugeicons-settings-01" @click="navigate('/settings')">
+    @endif
+    <DropdownItem icon="i-hugeicons-settings-01" @click="openSettings">
       Settings
     </DropdownItem>
     <DropdownItem icon="i-hugeicons-logout-01" danger :disabled="signingOut()" @click="handleSignOut">

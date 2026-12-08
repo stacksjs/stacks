@@ -1,3 +1,30 @@
+<script server>
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+const isPageAvailable = dashboardPageVisibility()
+const SPOTLIGHT_PATHS = [
+  '/',
+  '/models',
+  '/deployments',
+  '/queue',
+  '/queries',
+  '/errors',
+  '/inbox',
+  '/commerce/dashboard',
+  '/webhooks',
+  '/security/quarantine',
+  '/health',
+  '/insights',
+  '/operations/audit',
+  '/logs',
+  '/dependencies',
+  '/settings',
+  '/docs/api',
+]
+
+export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || path === '/docs/api' || isPageAvailable(path))
+</script>
+
 <script client>
 import type { SearchResultItem, SearchResults, SearchUnavailable } from '../../../functions/search'
 import { openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
@@ -49,7 +76,11 @@ const searchInput = useRef('globalSearchInput')
 let searchRequest: AbortController | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
+const availablePathSet = new Set(Array.isArray(availableSpotlightPaths) ? availableSpotlightPaths : [])
+
 function isSpotlightAllowed(item: SpotlightItem): boolean {
+  if (availablePathSet.size > 0 && !availablePathSet.has(item.href))
+    return false
   if (!item.roles?.length)
     return true
   if (!authStore.loaded() || authStore.unauthenticated())
@@ -87,25 +118,31 @@ const resultGroups = derived<Array<{ type: string, items: SearchResultItem[] }>>
   return groups
 })
 
-const flatResults = derived<SearchResultItem[]>(() => resultGroups().flatMap(group => group.items))
+const flatEntries = derived<Array<{ groupType: string, item: SearchResultItem }>>(() =>
+  resultGroups().flatMap(group => group.items.map(item => ({ groupType: group.type, item }))),
+)
 
-const resultIndexMap = derived<Map<SearchResultItem, number>>(() => {
-  const map = new Map<SearchResultItem, number>()
-  flatResults().forEach((item, index) => map.set(item, index))
+const flatResults = derived<SearchResultItem[]>(() => flatEntries().map(entry => entry.item))
+
+const resultIndexMap = derived<Map<string, number>>(() => {
+  const map = new Map<string, number>()
+  flatEntries().forEach((entry, index) => map.set(`${entry.groupType}:${entry.item.id}`, index))
   return map
 })
 
-function resultIndex(item: SearchResultItem): number {
-  return resultIndexMap().get(item) ?? -1
+function resultIndex(groupType: string, item: SearchResultItem): number {
+  return resultIndexMap().get(`${groupType}:${item.id}`) ?? -1
 }
 
-function optionId(item: SearchResultItem): string {
-  return `global-search-option-${String(item.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`
+function optionId(groupType: string, item: SearchResultItem): string {
+  const safeGroup = groupType.replace(/[^a-zA-Z0-9_-]/g, '-')
+  const safeId = String(item.id).replace(/[^a-zA-Z0-9_-]/g, '-')
+  return `global-search-option-${safeGroup}-${safeId}`
 }
 
 const activeOptionId = derived<string | null>(() => {
-  const item = flatResults()[selectedIndex()]
-  return item ? optionId(item) : null
+  const entry = flatEntries()[selectedIndex()]
+  return entry ? optionId(entry.groupType, entry.item) : null
 })
 
 function clearPendingSearch(): void {
@@ -289,14 +326,14 @@ onDestroy(() => {
             </h3>
           </div>
           <button :for="item in group.items"
-            :key="item.id"
-            :id="optionId(item)"
+            :key="group.type + ':' + item.id"
+            :id="optionId(group.type, item)"
             type="button"
             role="option"
-            :aria-selected="String(resultIndex(item) === selectedIndex())"
+            :aria-selected="String(resultIndex(group.type, item) === selectedIndex())"
             class="flex gap-3 items-center px-4 py-2.5 w-full text-left transition-colors"
-            :class="resultIndex(item) === selectedIndex() ? 'bg-blue-50 dark:bg-blue-950/40' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'"
-            @mouseenter="selectedIndex.set(resultIndex(item))"
+            :class="resultIndex(group.type, item) === selectedIndex() ? 'bg-blue-50 dark:bg-blue-950/40' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'"
+            @mouseenter="selectedIndex.set(resultIndex(group.type, item))"
             @click="openResult(item)"
           >
             <span aria-hidden="true" :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>

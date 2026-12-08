@@ -1,4 +1,9 @@
 @import('../UI/Button', '../UI/ErrorBanner')
+<script server>
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+export const inboxAvailable = dashboardPageVisibility()('/inbox')
+</script>
 <template>
 <div class="min-h-screen dark:bg-neutral-800">
   <div class="flex h-screen">
@@ -328,11 +333,11 @@ function setActiveSection(value: string | CustomEvent<string>): void {
 function handleFolderChange(event: CustomEvent<string>): void {
   const folder = event.detail
   activeFolder.set(folder)
-  navigate(`/inbox?folder=${encodeURIComponent(folder)}`)
+  navigate(inboxAvailable ? `/inbox?folder=${encodeURIComponent(folder)}` : '/inbox/captured')
 }
 
 function handleCompose(): void {
-  navigate('/inbox?compose=true')
+  navigate(inboxAvailable ? '/inbox?compose=true' : '/inbox/captured')
 }
 
 function parseStringList(value: string): string[] {

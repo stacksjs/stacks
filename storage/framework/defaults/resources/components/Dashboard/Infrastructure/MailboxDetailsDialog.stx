@@ -1,4 +1,10 @@
 @import('../UI/Button')
+<script server>
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+export const dashboardLinkAvailable = dashboardPageVisibility()
+</script>
+
 <script client>
 import type { DashboardMailbox } from '../../../../app/Actions/Dashboard/Infrastructure/mailbox-overview'
 
@@ -15,8 +21,12 @@ const emit = defineEmits(['close'])
     </dl>
   <template #footer>
     <div class="flex gap-3 justify-end w-full">
+      @if(dashboardLinkAvailable('/inbox/activity'))
       <Button tag="a" href="/inbox/activity" variant="secondary">Mail activity</Button>
+      @endif
+      @if(dashboardLinkAvailable('/inbox'))
       <Button tag="a" href="/inbox">Open inbox</Button>
+      @endif
     </div>
   </template>
 </Modal>

@@ -18,6 +18,7 @@ interface IssuesSnapshot {
   issues: Issue[]
   failures: Array<{ repository: string, message: string }>
   loading: boolean
+  truncated?: boolean
 }
 
 const snapshot = state<IssuesSnapshot | null>(null)
@@ -76,7 +77,7 @@ function formatUpdatedAt(value: string): string {
 function clearIssueFilters(): void {
   search.set('')
   projectId.set('')
-  status.set('open')
+  status.set('all')
   resetPage()
 }
 
@@ -142,6 +143,10 @@ onMount(() => { void load() })
     </ul>
   </aside>
 
+  <aside :if="snapshot()?.truncated" role="status" class="px-4 py-3 text-blue-900 text-sm dark:text-blue-200 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 rounded-lg dark:border-blue-900">
+    Some repositories reached the issue page limit. Use search or project filters to narrow the results.
+  </aside>
+
   <section aria-label="Issues" :aria-busy="loading()" class="overflow-hidden bg-white dark:bg-neutral-900 border border-gray-200 rounded-lg dark:border-neutral-800">
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,16rem)_9rem] p-4 border-b border-gray-200 dark:border-neutral-800">
       <SearchFilter v-model:searchValue="search" @search="resetPage" placeholder="Search issues" ariaLabel="Search issues" class="sm:col-span-2 lg:col-span-1" />
@@ -152,7 +157,7 @@ onMount(() => { void load() })
     <div :if="loading() && !filtered().length"><SkeletonList label="Loading GitHub issues" :rows="6" mark="avatar" :framed="false" /></div>
     <div :else-if="snapshot() && !filtered().length" role="status" class="flex flex-col gap-3 items-center px-4 py-14 text-center text-gray-500 text-sm dark:text-neutral-400">
       <p :text="emptyMessage()"></p>
-      <Button :if="search() || projectId() || status() !== 'open'" variant="secondary" size="sm" @click="clearIssueFilters">Clear filters</Button>
+      <Button :if="search() || projectId() || status() !== 'all'" variant="secondary" size="sm" @click="clearIssueFilters">Clear filters</Button>
     </div>
     <ul :else-if="snapshot()" class="divide-gray-200 divide-y dark:divide-neutral-800">
       <li :for="issue in visible()" :key="issue.url">

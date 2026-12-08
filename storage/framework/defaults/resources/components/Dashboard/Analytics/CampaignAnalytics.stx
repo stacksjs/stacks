@@ -1,5 +1,11 @@
 @import('../UI/Table')
 
+<script server>
+import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+
+export const dashboardLinkAvailable = dashboardPageVisibility()
+</script>
+
 <script client>
 import type { AnalyticsRange, CampaignAnalyticsResponse } from '../../../../functions/analytics'
 import { fetchCampaignAnalytics } from '../../../../functions/analytics'
@@ -161,10 +167,12 @@ onMount(() => {
     <p class="mt-2 mx-auto max-w-xl text-gray-500 text-sm dark:text-neutral-400">
       Create and send campaigns from Marketing to populate delivery, engagement, channel, and spend analytics.
     </p>
+    @if(dashboardLinkAvailable('/marketing/campaigns'))
     <StxLink to="/marketing/campaigns" class="inline-flex items-center mt-4 font-medium text-blue-600 text-sm dark:text-blue-400">
       Open campaigns
-      <span class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"></span>
+      <span aria-hidden="true" class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"></span>
     </StxLink>
+    @endif
   </div>
 
   <template :if="campaigns().length > 0">
