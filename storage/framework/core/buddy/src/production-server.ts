@@ -212,6 +212,16 @@ export async function startProductionServer(options?: { port?: string | number, 
   const { config, feature, overridesReady, resolveViewPatterns } = await import('@stacksjs/config')
   await overridesReady
 
+  // A database setting the compliance profile does not allow stops the server
+  // here, before it listens, rather than at the first request that queries
+  // (stacksjs/stacks#3616). `log.exit` so the reason is written before exit.
+  try {
+    await (await import('@stacksjs/database')).assertDatabaseTlsAtBoot()
+  }
+  catch (error) {
+    await log.exit(error instanceof Error ? error.message : String(error), ExitCode.FatalError)
+  }
+
   // Before anything reads the manifest. `resolveViewPatterns` appends each
   // discovered package's view roots and `injectGlobalAutoImports` builds the
   // barrel that carries their models, and both are below this line. Discovery

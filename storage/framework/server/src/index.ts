@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { config, overridesReady } from '@stacksjs/config'
+import { assertDatabaseTlsAtBoot } from '@stacksjs/database'
 import { log } from '@stacksjs/logging/runtime'
 import { serverResponse } from '@stacksjs/router/runtime'
 import {
@@ -14,6 +15,11 @@ import { retry } from '@stacksjs/utils/retry'
 // executing queue jobs.
 await overridesReady
 await injectGlobalAutoImports()
+
+// A database setting the compliance profile does not allow stops the server
+// and the queue job here, with the reason, before anything connects
+// (stacksjs/stacks#3616).
+await assertDatabaseTlsAtBoot()
 
 if (process.env.QUEUE_WORKER) {
   if (!process.env.JOB)
