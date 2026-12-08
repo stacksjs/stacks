@@ -5,13 +5,13 @@ import { isPrivateAddress, outboundUrlProblem } from '@stacksjs/security'
 const NATIVE_FETCH = globalThis.fetch
 const textDecoder = new TextDecoder()
 
-export type DnsResolver = (hostname: string) => Promise<string[]>
+export type SocialsDnsResolver = (hostname: string) => Promise<string[]>
 
 export interface SafePublicFetchOptions {
   label?: string
   timeoutMs?: number
   maxBytes?: number
-  resolve?: DnsResolver
+  resolve?: SocialsDnsResolver
 }
 
 async function systemResolve(hostname: string): Promise<string[]> {
@@ -48,7 +48,7 @@ export function assertSafePublicHttpsUrl(rawUrl: string, label = 'URL'): URL {
 export async function assertSafePublicHttpsUrlWithDns(
   rawUrl: string,
   label = 'URL',
-  resolve: DnsResolver = systemResolve,
+  resolve: SocialsDnsResolver = systemResolve,
 ): Promise<{ parsed: URL, addresses: string[] }> {
   const parsed = assertSafePublicHttpsUrl(rawUrl, label)
   const host = parsed.hostname.replace(/^\[|\]$/g, '')

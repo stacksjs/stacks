@@ -64,7 +64,7 @@ export default new Action({
       const user = await request.user()
       const createdByUserId = user && Number.isInteger(Number(user.id)) ? Number(user.id) : null
 
-      const card = await Card.create({
+      const card = await Card.forceCreate({
         columnId,
         boardId,
         title,

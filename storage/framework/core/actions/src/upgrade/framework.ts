@@ -181,7 +181,7 @@ try {
   // Root files (buddy / bootstrap) for the GitHub path. Skipped above; pulled
   // here in one shot via the same temp-dir mechanic the previous version used.
   if (!usingLocal) {
-    await syncRootFilesFromGitHub(ctx.ref, ctx.force)
+    await syncRootFilesFromGitHub(ctx.ref, !!options.force)
   }
 }
 catch (err: unknown) {

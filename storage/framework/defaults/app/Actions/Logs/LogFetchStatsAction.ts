@@ -50,7 +50,7 @@ export default new Action({
 
     if (!aggregatedInSql) {
       // Fallback: select only the timestamp column with a hard cap.
-      const logs = await Log.select(['timestamp'])
+      const logs = await Log.select('timestamp')
         .where('timestamp', '>=', twentyFourHoursAgo)
         .orderBy('timestamp', 'asc')
         .limit(MAX_FALLBACK_ROWS)

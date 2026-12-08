@@ -48,12 +48,12 @@ export default new Action({
     try {
       const cutoff = rangeCutoffSql(range, 2)
       const [orders, payments] = await Promise.all([
-        Order.select(['id', 'status', 'total_amount', 'currency', 'created_at'])
+        Order.select('id', 'status', 'total_amount', 'currency', 'created_at')
           .where('created_at', '>=', cutoff)
           .orderByDesc('id')
           .limit(10_000)
           .get(),
-        Payment.select(['id', 'method', 'status', 'amount', 'refund_amount', 'currency', 'created_at'])
+        Payment.select('id', 'method', 'status', 'amount', 'refund_amount', 'currency', 'created_at')
           .where('created_at', '>=', cutoff)
           .orderByDesc('id')
           .limit(10_000)
@@ -61,14 +61,14 @@ export default new Action({
       ])
 
       const orderIds = orders
-        .map(order => order.get('id'))
-        .filter((id): id is string | number => id !== null && id !== undefined)
+        .map(order => Number(order.get('id')))
+        .filter(id => Number.isFinite(id))
 
       const MAX_ORDER_ITEMS = 50_000
       const orderItems: Array<any> = []
       for (let i = 0; i < orderIds.length && orderItems.length < MAX_ORDER_ITEMS; i += 500) {
         const remaining = MAX_ORDER_ITEMS - orderItems.length
-        const chunk = await OrderItem.select(['id', 'order_id', 'product_id', 'quantity', 'price'])
+        const chunk = await OrderItem.select('id', 'order_id', 'product_id', 'quantity', 'price')
           .whereIn('order_id', orderIds.slice(i, i + 500))
           .limit(Math.min(10_000, remaining))
           .get()
@@ -77,12 +77,12 @@ export default new Action({
 
       const productIds = Array.from(new Set(
         orderItems
-          .map(item => item.get('product_id'))
-          .filter((id): id is string | number => id !== null && id !== undefined),
+          .map(item => Number(item.get('product_id')))
+          .filter(id => Number.isFinite(id)),
       ))
       const products: Array<any> = []
       for (let i = 0; i < productIds.length; i += 500) {
-        const chunk = await Product.select(['id', 'name', 'category_id'])
+        const chunk = await Product.select('id', 'name', 'category_id')
           .whereIn('id', productIds.slice(i, i + 500))
           .get()
         products.push(...chunk)
@@ -90,12 +90,12 @@ export default new Action({
 
       const categoryIds = Array.from(new Set(
         products
-          .map(product => product.get('category_id'))
-          .filter((id): id is string | number => id !== null && id !== undefined),
+          .map(product => Number(product.get('category_id')))
+          .filter(id => Number.isFinite(id)),
       ))
       const categories: Array<any> = []
       for (let i = 0; i < categoryIds.length; i += 500) {
-        const chunk = await Category.select(['id', 'name'])
+        const chunk = await Category.select('id', 'name')
           .whereIn('id', categoryIds.slice(i, i + 500))
           .get()
         categories.push(...chunk)

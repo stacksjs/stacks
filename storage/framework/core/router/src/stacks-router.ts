@@ -2891,7 +2891,7 @@ async function checkRouterIdempotencyBeforeHandler(req: EnhancedRequest): Promis
       if (replayed)
         return replayed
     }
-    await store.set(ctx.storageKey, pendingEntry, lockTtlSeconds)
+    await (store.set as (key: string, value: unknown, ttl?: number) => Promise<void>)(ctx.storageKey, pendingEntry, lockTtlSeconds)
     return null
   }
   catch (err) {
@@ -3578,9 +3578,9 @@ function createMiddlewareHandler(
               : wrappedBase!(enhancedReq))
         const contextWrappers = enhancedReq._contextWrappers
         const baseResult = contextWrappers && contextWrappers.length > 0
-          ? contextWrappers.reduceRight<() => Response | Promise<Response>>(
-              (nextFn, wrap) => () => wrap(nextFn),
-              invokeBase,
+          ? contextWrappers.reduceRight<() => unknown>(
+              (nextFn, wrap) => () => wrap(nextFn as () => Promise<Response> | Response),
+              invokeBase as () => unknown,
             )()
           : invokeBase()
 

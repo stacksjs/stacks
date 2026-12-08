@@ -200,8 +200,6 @@ export async function runTestSuites(suites: string[], timeout?: number, paths?: 
       log.info(`Tests ${at + 1}/${batches.length}: ${batch.length} file(s)`)
 
     const args = [process.execPath, 'test', '--isolate']
-    if (options.coverage)
-      args.push('--coverage')
     if (timeout)
       args.push('--timeout', String(timeout))
     args.push(...batch)

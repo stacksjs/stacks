@@ -186,7 +186,7 @@ export default new Action({
         ).execute() as Array<{ m: number }>
         const nextPosition = (Number(maxRow?.[0]?.m ?? -1) + 1) || 0
 
-        const created = await Card.create({
+        const created = await Card.forceCreate({
           columnId,
           boardId: verdict.boardId,
           title,

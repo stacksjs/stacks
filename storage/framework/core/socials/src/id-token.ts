@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import type { DnsResolver } from './url-guard'
+import type { SocialsDnsResolver } from './url-guard'
 import { assertSafePublicHttpsUrl, fetchSafePublicHttps } from './url-guard'
 
 /**
@@ -85,7 +85,7 @@ export interface VerifyIdTokenOptions {
   /** Milliseconds since the epoch; injectable so tests need no real clock. */
   now?: number
   /** Optional DNS resolver override for deterministic SSRF/rebinding tests. */
-  resolve?: DnsResolver
+  resolve?: SocialsDnsResolver
 }
 
 export interface IdTokenClaims {
@@ -141,7 +141,7 @@ function setCachedKeys(jwksUrl: string, keys: SigningKey[], fetchedAt: number): 
   keyCache.set(jwksUrl, { keys, fetchedAt })
 }
 
-async function fetchSigningKeys(jwksUrl: string, now: number, resolve?: DnsResolver): Promise<SigningKey[]> {
+async function fetchSigningKeys(jwksUrl: string, now: number, resolve?: SocialsDnsResolver): Promise<SigningKey[]> {
   const { response, text } = await fetchSafePublicHttps(jwksUrl, {}, {
     label: 'JWKS URL',
     timeoutMs: 15_000,
@@ -174,7 +174,7 @@ async function resolveSigningKey(
   kid: string,
   expectedAlg: SupportedIdTokenAlgorithm,
   now: number,
-  resolve?: DnsResolver,
+  resolve?: SocialsDnsResolver,
 ): Promise<SigningKey> {
   const cached = keyCache.get(jwksUrl)
   const fresh = cached !== undefined && now - cached.fetchedAt < CACHE_TTL_MS

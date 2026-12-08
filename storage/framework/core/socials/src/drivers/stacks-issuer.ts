@@ -1,6 +1,6 @@
 import type { ProviderInterface, SocialUser } from '../types'
 import type { ProviderConfig } from '../abstract'
-import type { DnsResolver } from '../url-guard'
+import type { SocialsDnsResolver } from '../url-guard'
 import { Buffer } from 'node:buffer'
 import { AbstractProvider } from '../abstract'
 import { ConfigException } from '../exceptions'
@@ -25,7 +25,7 @@ export interface StacksIssuerConfig extends ProviderConfig {
   /** The issuing application's userinfo endpoint (`oauthUserInfoResponse` in @stacksjs/auth). */
   userInfoUrl: string
   /** Optional DNS resolver override for deterministic SSRF/rebinding tests. */
-  resolve?: DnsResolver
+  resolve?: SocialsDnsResolver
 }
 
 export interface StacksIssuerTokens {

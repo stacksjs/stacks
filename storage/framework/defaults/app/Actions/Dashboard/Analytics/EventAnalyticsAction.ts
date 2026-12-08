@@ -41,7 +41,7 @@ export default new Action({
     try {
       const cutoff = sqlDateTime(new Date(Date.now() - (RANGE_DAYS[range] + 1) * 24 * 60 * 60 * 1000))
       const events = await AnalyticsEvent
-        .select(['id', 'name', 'category', 'path', 'value', 'currency', 'created_at'])
+        .select('id', 'name', 'category', 'path', 'value', 'currency', 'created_at')
         .where('created_at', '>=', cutoff)
         .orderByDesc('id')
         .limit(20_000)

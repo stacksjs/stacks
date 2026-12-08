@@ -716,11 +716,18 @@ export async function recordCampaignOpen(
       const affected = mutationCount(res)
       if (affected === 0) {
         // Verify if metadata was actually written (drivers that don't return affected count)
-        const check = await tx
-          .selectFrom('campaign_sends')
+        const check = await (tx as unknown as {
+          selectFrom: (table: string) => {
+            select: (cols: string[]) => {
+              where: (col: string, op: string, val: unknown) => {
+                executeTakeFirst: () => Promise<{ metadata?: unknown } | undefined>
+              }
+            }
+          }
+        }).selectFrom('campaign_sends')
           .select(['metadata'])
           .where('id', '=', sendId)
-          .executeTakeFirst() as { metadata?: unknown } | undefined
+          .executeTakeFirst()
         const currentMeta = typeof check?.metadata === 'string' ? check.metadata : ''
         if (currentMeta !== nextMeta)
           return { matched: false as const }
@@ -800,11 +807,18 @@ export async function recordCampaignClick(
       const res = await (tx as unknown as { unsafe: (sql: string, params: unknown[]) => Promise<unknown> }).unsafe(casSql, casParams)
       const affected = mutationCount(res)
       if (affected === 0) {
-        const check = await tx
-          .selectFrom('campaign_sends')
+        const check = await (tx as unknown as {
+          selectFrom: (table: string) => {
+            select: (cols: string[]) => {
+              where: (col: string, op: string, val: unknown) => {
+                executeTakeFirst: () => Promise<{ metadata?: unknown } | undefined>
+              }
+            }
+          }
+        }).selectFrom('campaign_sends')
           .select(['metadata'])
           .where('id', '=', sendId)
-          .executeTakeFirst() as { metadata?: unknown } | undefined
+          .executeTakeFirst()
         const currentMeta = typeof check?.metadata === 'string' ? check.metadata : ''
         if (currentMeta !== nextMeta)
           return { matched: false as const }

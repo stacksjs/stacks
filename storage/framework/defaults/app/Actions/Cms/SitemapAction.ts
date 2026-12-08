@@ -34,9 +34,9 @@ export default new Action({
   method: 'GET',
   async handle() {
     const [allPosts, allCategories, allPages] = await Promise.all([
-      Post.select(['id', 'slug', 'updated_at']).where('status', '=', 'published').limit(MAX_SITEMAP_URLS).get(),
-      Category.select(['id', 'slug']).limit(MAX_SITEMAP_URLS).get(),
-      Page.select(['id', 'path', 'updated_at']).where('status', '=', 'published').limit(MAX_SITEMAP_URLS).get(),
+      Post.select('id', 'slug', 'updated_at').where('status', '=', 'published').limit(MAX_SITEMAP_URLS).get(),
+      Category.select('id', 'slug').limit(MAX_SITEMAP_URLS).get(),
+      Page.select('id', 'path', 'updated_at').where('status', '=', 'published').limit(MAX_SITEMAP_URLS).get(),
     ])
     const siteUrl = normalizeSiteUrl(config.app.url || 'https://example.com')
 

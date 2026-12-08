@@ -34,7 +34,7 @@ export default new Action({
       const rangeDays = range === 'day' ? 1 : range === 'week' ? 7 : range === 'month' ? 30 : 365
       const cutoff = sqlDateTime(new Date(Date.now() - (rangeDays * 2 + 1) * 24 * 60 * 60 * 1000))
       const campaigns = await Campaign
-        .select([
+        .select(
           'id',
           'name',
           'type',
@@ -48,7 +48,7 @@ export default new Action({
           'spent',
           'currency',
           'created_at',
-        ])
+        )
         .where('created_at', '>=', cutoff)
         .orderByDesc('id')
         .limit(5_000)
