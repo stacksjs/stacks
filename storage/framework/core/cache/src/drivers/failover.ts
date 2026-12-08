@@ -54,6 +54,9 @@ function adaptStore(input: FailoverStoreInput): CacheBackend {
     add: <T>(key: string, value: T, ttl?: number) => driver.add<T>(key, value, ttl),
     increment: (key: string, amount?: number) => driver.increment(key, amount),
     decrement: (key: string, amount?: number) => driver.decrement(key, amount),
+    compareAndDelete: typeof (driver as unknown as { compareAndDelete?: CacheBackend['compareAndDelete'] }).compareAndDelete === 'function'
+      ? (key: string, expectedOwner: string) => (driver as unknown as { compareAndDelete: NonNullable<CacheBackend['compareAndDelete']> }).compareAndDelete(key, expectedOwner)
+      : undefined,
     close: () => driver.close(),
     emit: (event: string | symbol, ...args: unknown[]) => emitter.emit(event, ...args),
     getStats: async () => {
@@ -93,6 +96,10 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
         return await execute(store)
       }
       catch (error) {
+        // Validation / type errors (e.g. non-integer increment, invalid TTL) are caller errors,
+        // not backend store outages — rethrow immediately without failing over to secondary stores.
+        if (error instanceof TypeError || error instanceof RangeError)
+          throw error
         lastError = error
         const nextIndex = i + 1
         if (nextIndex < this.stores.length) {
@@ -162,6 +169,17 @@ export class FailoverCacheStore extends EventEmitter implements CacheBackend {
 
   decrement(key: string, amount?: number): Promise<number> {
     return this.runWithFailover('decrement', store => store.decrement(key, amount))
+  }
+
+  compareAndDelete(key: string, expectedOwner: string): Promise<boolean> {
+    return this.runWithFailover('compareAndDelete', async (store) => {
+      if (typeof store.compareAndDelete === 'function')
+        return await store.compareAndDelete(key, expectedOwner)
+      const current = await store.get<string>(key)
+      if (current !== expectedOwner)
+        return false
+      return (await store.del(key)) > 0
+    })
   }
 
   getStats(): Promise<{ hits: number, misses: number, keys: number, ksize: number, vsize: number }> {

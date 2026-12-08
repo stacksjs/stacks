@@ -110,7 +110,8 @@ export class SingleStoreCacheStore extends EventEmitter {
         + ` cache_key VARCHAR(255) NOT NULL,`
         + ` value LONGTEXT NOT NULL,`
         + ` expires_at BIGINT NULL,`
-        + ` PRIMARY KEY (cache_key)`
+        + ` PRIMARY KEY (cache_key),`
+        + ` KEY idx_expires_at (expires_at)`
         + ` )`,
       ).then(() => undefined).catch((error) => {
         this.ready = null
@@ -419,6 +420,14 @@ export class SingleStoreCacheStore extends EventEmitter {
 
     const runStep = async (runner: { unsafe: (q: string, p?: unknown[]) => Promise<unknown> }): Promise<number> => {
       const now = this.nowMs()
+      const defaultExpiry = this.expiryFor(undefined)
+      const inserted = await runner.unsafe(
+        `INSERT IGNORE INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`,
+        [fullKey, JSON.stringify(amount), defaultExpiry],
+      ) as { affectedRows?: number, changes?: number }
+      if (Number(inserted?.affectedRows ?? inserted?.changes ?? 0) > 0)
+        return amount
+
       const existing = await runner.unsafe(
         `SELECT value, expires_at FROM ${this.qualified} WHERE cache_key = ? LIMIT 1 FOR UPDATE`,
         [fullKey],
@@ -428,7 +437,7 @@ export class SingleStoreCacheStore extends EventEmitter {
         await runner.unsafe(
           `INSERT INTO ${this.qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
           + ` ON DUPLICATE KEY UPDATE value = VALUES(value), expires_at = VALUES(expires_at)`,
-          [fullKey, JSON.stringify(amount), this.expiryFor(undefined)],
+          [fullKey, JSON.stringify(amount), defaultExpiry],
         )
         return amount
       }

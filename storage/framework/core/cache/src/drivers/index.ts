@@ -350,10 +350,17 @@ export class StacksCache implements CacheDriver {
 
       if (now < cached.staleUntil) {
         if (!this.flexibleInflight.has(key)) {
+          const timeoutMs = this.inflightTimeoutMs
           let refresh!: Promise<void>
           refresh = (async () => {
+            let timer: ReturnType<typeof setTimeout> | undefined
             try {
-              const freshValue = await Promise.resolve().then(callback)
+              const deadline = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                  reject(new Error(`[cache] flexible('${key}') background refresh timed out after ${timeoutMs}ms`))
+                }, timeoutMs)
+              })
+              const freshValue = await Promise.race([Promise.resolve().then(callback), deadline])
               const refreshedAt = Date.now()
               const nextEnvelope: FlexibleEnvelope<T> = {
                 __stacks_flexible__: true,
@@ -367,6 +374,7 @@ export class StacksCache implements CacheDriver {
               // Swallow background refresh errors safely so stale callers never see unhandled rejections.
             }
             finally {
+              clearTimeout(timer)
               if (this.flexibleInflight.get(key) === refresh)
                 this.flexibleInflight.delete(key)
             }
@@ -381,8 +389,21 @@ export class StacksCache implements CacheDriver {
     if (existingCold)
       return await (existingCold as Promise<T>)
 
+    const timeoutMs = this.inflightTimeoutMs
     const computeCold = async (): Promise<T> => {
-      const value = await Promise.resolve().then(callback)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let value: T
+      try {
+        const deadline = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`[cache] flexible('${key}') timed out after ${timeoutMs}ms`))
+          }, timeoutMs)
+        })
+        value = await Promise.race([Promise.resolve().then(callback), deadline])
+      }
+      finally {
+        clearTimeout(timer)
+      }
       const storedAt = Date.now()
       const envelope: FlexibleEnvelope<T> = {
         __stacks_flexible__: true,

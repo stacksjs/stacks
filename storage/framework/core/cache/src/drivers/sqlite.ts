@@ -112,6 +112,8 @@ export class SqliteCacheStore extends EventEmitter {
     this.qualified = quoteIdent(options.table ?? 'stacks_cache')
     this.prefix = options.prefix ?? ''
     this.db.run(`CREATE TABLE IF NOT EXISTS ${this.qualified} (cache_key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NULL)`)
+    const idxName = quoteIdent(`idx_${options.table ?? 'stacks_cache'}_expires_at`)
+    this.db.run(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${this.qualified} (expires_at)`)
   }
 
   private k(key: string): string {

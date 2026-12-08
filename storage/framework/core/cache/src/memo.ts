@@ -22,6 +22,13 @@ interface MemoEntry {
   found: boolean
   hasValue: boolean
   value: unknown
+  expiresAt: number | null
+}
+
+function computeMemoExpiresAt(ttl?: number): number | null {
+  if (ttl === undefined || ttl === 0 || !Number.isFinite(ttl))
+    return null
+  return Date.now() + ttl * 1000
 }
 
 const requestMemoStorage = new AsyncLocalStorage<WeakMap<object, Map<string, MemoEntry>>>()
@@ -78,8 +85,18 @@ export class MemoizedCache implements CacheDriver {
     return this.entries.size
   }
 
+  private readEntry(key: string): MemoEntry | undefined {
+    const entry = this.entries.get(key)
+    if (!entry) return undefined
+    if (entry.expiresAt !== null && Date.now() >= entry.expiresAt) {
+      this.entries.delete(key)
+      return undefined
+    }
+    return entry
+  }
+
   async get<T>(key: string): Promise<T | undefined> {
-    const cached = this.entries.get(key)
+    const cached = this.readEntry(key)
     if (cached !== undefined && (!cached.found || cached.hasValue))
       return cached.found ? (cached.value as T) : undefined
 
@@ -88,6 +105,7 @@ export class MemoizedCache implements CacheDriver {
       found: value !== undefined,
       hasValue: true,
       value,
+      expiresAt: null,
     })
     return value
   }
@@ -97,7 +115,7 @@ export class MemoizedCache implements CacheDriver {
     const missingKeys: string[] = []
 
     for (const key of keys) {
-      const cached = this.entries.get(key)
+      const cached = this.readEntry(key)
       if (cached !== undefined && (!cached.found || cached.hasValue)) {
         if (cached.found)
           Object.defineProperty(result, key, { value: cached.value as T, enumerable: true, writable: true, configurable: true })
@@ -112,10 +130,10 @@ export class MemoizedCache implements CacheDriver {
       for (const key of missingKeys) {
         if (Object.prototype.hasOwnProperty.call(fetched, key) && fetched[key] !== undefined) {
           Object.defineProperty(result, key, { value: fetched[key], enumerable: true, writable: true, configurable: true })
-          this.entries.set(key, { found: true, hasValue: true, value: fetched[key] })
+          this.entries.set(key, { found: true, hasValue: true, value: fetched[key], expiresAt: null })
         }
         else {
-          this.entries.set(key, { found: false, hasValue: true, value: undefined })
+          this.entries.set(key, { found: false, hasValue: true, value: undefined, expiresAt: null })
         }
       }
     }
@@ -125,10 +143,16 @@ export class MemoizedCache implements CacheDriver {
 
   async set<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     const ok = await this.store.set(key, value, ttl)
-    if (ok) {
-      this.entries.set(key, { found: true, hasValue: true, value })
+    if (!ok) {
+      this.entries.delete(key)
+      return false
     }
-    return ok
+    if (value === undefined || (ttl !== undefined && ttl < 0)) {
+      this.entries.delete(key)
+      return true
+    }
+    this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
+    return true
   }
 
   async put<T>(key: string, value: T, ttl?: number): Promise<boolean> {
@@ -137,49 +161,68 @@ export class MemoizedCache implements CacheDriver {
 
   async mset<T>(entries: Array<{ key: string, value: T, ttl?: number }>): Promise<boolean> {
     const ok = await this.store.mset(entries)
-    if (ok) {
-      for (const entry of entries) {
-        this.entries.set(entry.key, { found: true, hasValue: true, value: entry.value })
+    if (!ok) {
+      for (const entry of entries)
+        this.entries.delete(entry.key)
+      return false
+    }
+    for (const entry of entries) {
+      if (entry.value === undefined || (entry.ttl !== undefined && entry.ttl < 0)) {
+        this.entries.delete(entry.key)
+      }
+      else {
+        this.entries.set(entry.key, { found: true, hasValue: true, value: entry.value, expiresAt: computeMemoExpiresAt(entry.ttl) })
       }
     }
-    return ok
+    return true
   }
 
   async setForever<T>(key: string, value: T): Promise<boolean> {
     const ok = await this.store.setForever(key, value)
-    if (ok) {
-      this.entries.set(key, { found: true, hasValue: true, value })
+    if (!ok || value === undefined) {
+      this.entries.delete(key)
+      return ok
     }
+    this.entries.set(key, { found: true, hasValue: true, value, expiresAt: null })
     return ok
   }
 
   async getOrSet<T>(key: string, fetcher: () => T | Promise<T>, ttl?: number): Promise<T> {
-    const cached = this.entries.get(key)
+    const cached = this.readEntry(key)
     if (cached !== undefined && cached.found && cached.hasValue)
       return cached.value as T
 
     const value = await this.store.getOrSet(key, fetcher, ttl)
-    this.entries.set(key, { found: value !== undefined, hasValue: true, value })
+    if (value === undefined)
+      this.entries.delete(key)
+    else
+      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
     return value
   }
 
   async remember<T>(key: string, ttl: number, callback: () => T | Promise<T>): Promise<T> {
-    const cached = this.entries.get(key)
+    const cached = this.readEntry(key)
     if (cached !== undefined && cached.found && cached.hasValue)
       return cached.value as T
 
     const value = await this.store.remember(key, ttl, callback)
-    this.entries.set(key, { found: value !== undefined, hasValue: true, value })
+    if (value === undefined)
+      this.entries.delete(key)
+    else
+      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
     return value
   }
 
   async rememberForever<T>(key: string, callback: () => T | Promise<T>): Promise<T> {
-    const cached = this.entries.get(key)
+    const cached = this.readEntry(key)
     if (cached !== undefined && cached.found && cached.hasValue)
       return cached.value as T
 
     const value = await this.store.rememberForever(key, callback)
-    this.entries.set(key, { found: value !== undefined, hasValue: true, value })
+    if (value === undefined)
+      this.entries.delete(key)
+    else
+      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: null })
     return value
   }
 
@@ -188,14 +231,17 @@ export class MemoizedCache implements CacheDriver {
   }
 
   async flexible<T>(key: string, ttl: [number, number], callback: () => T | Promise<T>): Promise<T> {
-    const cached = this.entries.get(key)
+    const cached = this.readEntry(key)
     if (cached !== undefined && cached.found && cached.hasValue)
       return cached.value as T
 
     const value = typeof this.store.flexible === 'function'
       ? await this.store.flexible(key, ttl, callback)
       : await this.store.remember(key, ttl[0], callback)
-    this.entries.set(key, { found: value !== undefined, hasValue: true, value })
+    if (value === undefined)
+      this.entries.delete(key)
+    else
+      this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl[0]) })
     return value
   }
 
@@ -216,7 +262,7 @@ export class MemoizedCache implements CacheDriver {
   }
 
   async has(key: string): Promise<boolean> {
-    const cached = this.entries.get(key)
+    const cached = this.readEntry(key)
     if (cached !== undefined)
       return cached.found
 
@@ -225,6 +271,7 @@ export class MemoizedCache implements CacheDriver {
       found: exists,
       hasValue: !exists,
       value: undefined,
+      expiresAt: null,
     })
     return exists
   }
@@ -264,7 +311,16 @@ export class MemoizedCache implements CacheDriver {
   }
 
   async ttl(key: string, ttl: number): Promise<boolean> {
-    return await this.store.ttl(key, ttl)
+    const ok = await this.store.ttl(key, ttl)
+    if (!ok || ttl < 0) {
+      this.entries.delete(key)
+    }
+    else {
+      const existing = this.entries.get(key)
+      if (existing)
+        existing.expiresAt = computeMemoExpiresAt(ttl)
+    }
+    return ok
   }
 
   async take<T>(key: string): Promise<T | undefined> {
@@ -276,11 +332,14 @@ export class MemoizedCache implements CacheDriver {
   async add<T>(key: string, value: T, ttl?: number): Promise<boolean> {
     const stored = await this.store.add<T>(key, value, ttl)
     if (stored) {
-      this.entries.set(key, { found: true, hasValue: true, value })
+      if (value === undefined)
+        this.entries.delete(key)
+      else
+        this.entries.set(key, { found: true, hasValue: true, value, expiresAt: computeMemoExpiresAt(ttl) })
     }
     else {
       // Underlying store already had a value; invalidate a stale negative memo entry
-      const cached = this.entries.get(key)
+      const cached = this.readEntry(key)
       if (cached && !cached.found)
         this.entries.delete(key)
     }
@@ -289,13 +348,15 @@ export class MemoizedCache implements CacheDriver {
 
   async increment(key: string, amount = 1): Promise<number> {
     const next = await this.store.increment(key, amount)
-    this.entries.set(key, { found: true, hasValue: true, value: next })
+    const existing = this.readEntry(key)
+    this.entries.set(key, { found: true, hasValue: true, value: next, expiresAt: existing?.expiresAt ?? null })
     return next
   }
 
   async decrement(key: string, amount = 1): Promise<number> {
     const next = await this.store.decrement(key, amount)
-    this.entries.set(key, { found: true, hasValue: true, value: next })
+    const existing = this.readEntry(key)
+    this.entries.set(key, { found: true, hasValue: true, value: next, expiresAt: existing?.expiresAt ?? null })
     return next
   }
 

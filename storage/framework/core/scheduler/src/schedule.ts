@@ -1444,6 +1444,7 @@ export class Schedule implements UntimedSchedule {
         let output: number | 'inherit' = 'inherit'
         if (outputPath) {
           try {
+            mkdirSync(dirname(outputPath), { recursive: true })
             output = openSync(outputPath, outputAppend ? 'a' : 'w')
           }
           catch (err) {
@@ -1932,36 +1933,73 @@ export class Schedule implements UntimedSchedule {
         log.info(`Executing command: ${cmd}`)
         if (outputPath || captureOutput) {
           const { spawn: childSpawn } = await import('node:child_process')
-          const { appendFileSync, writeFileSync: writeOutputSync } = await import('node:fs')
+          const { createWriteStream } = await import('node:fs')
+          const MAX_CAPTURED_OUTPUT_CHARS = 1024 * 1024 // 1 MiB capped memory tail
           let captured = ''
+          let fileStream: ReturnType<typeof createWriteStream> | null = null
+          if (outputPath) {
+            try {
+              mkdirSync(dirname(outputPath), { recursive: true })
+              fileStream = createWriteStream(outputPath, { flags: outputAppend ? 'a' : 'w' })
+              fileStream.on('error', () => { /* best-effort output file write */ })
+            }
+            catch {
+              fileStream = null
+            }
+          }
+
+          const appendChunk = (chunk: Buffer | string) => {
+            if (fileStream) {
+              try { fileStream.write(chunk) }
+              catch { /* best-effort */ }
+            }
+            const str = String(chunk)
+            if (captured.length + str.length <= MAX_CAPTURED_OUTPUT_CHARS) {
+              captured += str
+            }
+            else if (str.length >= MAX_CAPTURED_OUTPUT_CHARS) {
+              captured = str.slice(-MAX_CAPTURED_OUTPUT_CHARS)
+            }
+            else {
+              captured = captured.slice(captured.length + str.length - MAX_CAPTURED_OUTPUT_CHARS) + str
+            }
+          }
+
+          const closeFileStream = (): Promise<void> => new Promise((done) => {
+            if (!fileStream) {
+              done()
+              return
+            }
+            const stream = fileStream
+            fileStream = null
+            stream.once('finish', () => done())
+            stream.once('error', () => done())
+            try { stream.end() }
+            catch { done() }
+          })
+
           await new Promise<void>((resolve, reject) => {
             const child = childSpawn(cmd, {
               shell: true,
               stdio: ['ignore', 'pipe', 'pipe'],
             })
-            child.stdout?.on('data', (chunk: Buffer | string) => {
-              captured += String(chunk)
+            child.stdout?.on('data', appendChunk)
+            child.stderr?.on('data', appendChunk)
+            child.on('error', (err) => {
+              void closeFileStream().finally(() => reject(err))
             })
-            child.stderr?.on('data', (chunk: Buffer | string) => {
-              captured += String(chunk)
-            })
-            child.on('error', reject)
-            child.on('exit', (code) => {
-              if (outputPath) {
-                try {
-                  if (outputAppend) appendFileSync(outputPath, captured)
-                  else writeOutputSync(outputPath, captured)
+            // Listen to 'close' (not 'exit') so all buffered stdout/stderr chunks flush first.
+            child.on('close', (code) => {
+              void closeFileStream().then(() => {
+                if (code === 0) {
+                  resolve()
                 }
-                catch { /* best-effort output file write */ }
-              }
-              if (code === 0) {
-                resolve()
-              }
-              else {
-                const err = new Error(`Command '${cmd}' exited with code ${code}`) as Error & { output?: string }
-                err.output = captured
-                reject(err)
-              }
+                else {
+                  const err = new Error(`Command '${cmd}' exited with code ${code}`) as Error & { output?: string }
+                  err.output = captured
+                  reject(err)
+                }
+              })
             })
           })
           return captured

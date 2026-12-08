@@ -140,12 +140,16 @@ export class DatabaseCacheStore extends EventEmitter {
         const qualified = quoteIdent(this.tableName, dialect)
 
         if (this.autoCreate) {
+          const idxName = quoteIdent(`idx_${this.tableName}_expires_at`, dialect)
           const ddl = dialect === 'mysql'
-            ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) NOT NULL, value LONGTEXT NOT NULL, expires_at BIGINT NULL, PRIMARY KEY (cache_key))`
+            ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) NOT NULL, value LONGTEXT NOT NULL, expires_at BIGINT NULL, PRIMARY KEY (cache_key), INDEX ${idxName} (expires_at))`
             : dialect === 'postgres'
               ? `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key VARCHAR(255) PRIMARY KEY, value TEXT NOT NULL, expires_at BIGINT NULL)`
               : `CREATE TABLE IF NOT EXISTS ${qualified} (cache_key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NULL)`
           await client.unsafe(ddl)
+          if (dialect !== 'mysql') {
+            await client.unsafe(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${qualified} (expires_at)`)
+          }
         }
 
         return { db: client, dialect, qualified }
@@ -490,8 +494,9 @@ export class DatabaseCacheStore extends EventEmitter {
   }
 
   /**
-   * Atomically increment an integer entry inside a transaction (with row locking
-   * on Postgres/MySQL), creating it at `amount` when absent or expired.
+   * Atomically increment an integer entry inside a transaction (with cold-key
+   * conflict-free insertion, row locking on Postgres/MySQL, and BEGIN IMMEDIATE
+   * on SQLite), creating it at `amount` when absent or expired.
    */
   async increment(key: string, amount = 1): Promise<number> {
     if (!Number.isSafeInteger(amount))
@@ -502,6 +507,18 @@ export class DatabaseCacheStore extends EventEmitter {
 
     const step = async (client: DatabaseCacheClient): Promise<number> => {
       const now = Date.now()
+      const defaultExpiry = this.expiryFor(undefined)
+
+      // Cold-key atomic insert-if-absent eliminates lost updates when two concurrent
+      // callers both see no row before taking a row lock on Postgres/MySQL.
+      const insertSql = dialect === 'mysql'
+        ? `INSERT IGNORE INTO ${qualified} (cache_key, value, expires_at) VALUES (?, ?, ?)`
+        : `INSERT INTO ${qualified} (cache_key, value, expires_at) VALUES (${this.ph(dialect, 1)}, ${this.ph(dialect, 2)}, ${this.ph(dialect, 3)}) ON CONFLICT(cache_key) DO NOTHING`
+      const inserted = await client.unsafe(insertSql, [fullKey, JSON.stringify(amount), defaultExpiry])
+      if (affectedCount(inserted) > 0)
+        return amount
+
+      // Row exists: lock it exclusively on Postgres/MySQL (or inside BEGIN IMMEDIATE on SQLite).
       const lockSuffix = dialect === 'sqlite' ? '' : ' FOR UPDATE'
       const rows = extractRows<{ value: string, expires_at: number | null }>(
         await client.unsafe(
@@ -511,7 +528,7 @@ export class DatabaseCacheStore extends EventEmitter {
       )
       const row = rows[0]
       if (!row || (row.expires_at != null && Number(row.expires_at) <= now)) {
-        await this.upsert(client, dialect, qualified, fullKey, JSON.stringify(amount), this.expiryFor(undefined))
+        await this.upsert(client, dialect, qualified, fullKey, JSON.stringify(amount), defaultExpiry)
         return amount
       }
       const current = JSON.parse(row.value) as unknown
@@ -527,8 +544,12 @@ export class DatabaseCacheStore extends EventEmitter {
       return next
     }
 
-    if (typeof db.transaction === 'function')
-      return await db.transaction(step)
+    if (typeof db.transaction === 'function') {
+      const txFn = db.transaction as (cb: (tx: DatabaseCacheClient) => Promise<number>, opts?: { sqliteMode?: string }) => Promise<number>
+      return dialect === 'sqlite'
+        ? await txFn.call(db, step, { sqliteMode: 'immediate' })
+        : await txFn.call(db, step)
+    }
     return await step(db)
   }
 
