@@ -423,9 +423,10 @@ export default {
   },
 
   // Token settings
-  tokenExpiry: 30 _ 24 _ 60 _ 60 _ 1000, // 30 days
+  tokenExpiry: 60 * 60 * 1000, // an access token lasts 1 hour
+  refreshTokenExpiry: 30 * 24 * 60 * 60 * 1000, // its refresh token lasts 30 days
   defaultTokenName: 'auth-token',
-  defaultAbilities: ['_'],
+  defaultAbilities: ['*'],
 
   // Password settings
   passwords: {

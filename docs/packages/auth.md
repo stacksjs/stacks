@@ -62,23 +62,13 @@ export default {
     // domain: '.example.com',
     // secure: true, // defaults from the configured app URL
   },
-  tokenExpiry: 30 * 24 * 60 * 60 * 1000, // 30 days
-
-  // Password requirements
-  password: {
-    minLength: 8,
-    requireUppercase: true,
-    requireNumbers: true,
-    requireSpecialChars: false,
-  },
-
-  // Rate limiting
-  rateLimit: {
-    maxAttempts: 5,
-    decayMinutes: 15,
-  },
+  tokenExpiry: 60 * 60 * 1000, // an access token lasts 1 hour
+  refreshTokenExpiry: 30 * 24 * 60 * 60 * 1000, // its refresh token lasts 30 days, and works once
+  // idleTimeout: 15 * 60_000, // end a session unused for 15 minutes; off by default
 }
 ```
+
+The password length rule (8 to 255 characters) lives in `app/password-policy.ts`, and five failed sign-ins lock an address for 15 minutes without a setting. [Authentication](/security/authentication) covers what protects sign-in, and [Authorization](/security/authorization) covers gates, policies, roles and the middleware that guards a route.
 
 ## Authentication Methods
 
@@ -433,41 +423,50 @@ Gate.define('admin-access', async (user) => {
 ```typescript
 import { Gate } from '@stacksjs/auth'
 
-// Check authorization
-if (await Gate.allows('edit-post', post)) {
+// Check authorization: the user is the second argument
+if (await Gate.allows('edit-post', user, post)) {
   // User can edit
 }
 
-if (await Gate.denies('delete-post', post)) {
+if (await Gate.denies('delete-post', user, post)) {
   // User cannot delete
 }
 
 // Authorize or throw
-await Gate.authorize('admin-access')
+await Gate.authorize('admin-access', user)
 // Throws 403 if not authorized
 ```
+
+A gate nobody defined answers no. Declare an app's gates in `app/Gates.ts` with `defineGates()`: see [Authorization](/security/authorization#gates).
 
 ### Policies
 
 ```typescript
 // app/Policies/PostPolicy.ts
-import { Policy } from '@stacksjs/auth'
+import type { GateUser } from '@stacksjs/auth'
+import { BasePolicy } from '@stacksjs/auth'
 
-export default class PostPolicy extends Policy {
-  async view(user: User, post: Post) {
-    return post.published || user.id === post.userId
+interface Post {
+  id: number
+  user_id: number
+  published: boolean
+}
+
+export default class PostPolicy extends BasePolicy<Post> {
+  view(user: GateUser | null, post: Post): boolean {
+    return post.published || user?.id === post.user_id
   }
 
-  async create(user: User) {
-    return user.emailVerified
+  create(user: GateUser | null): boolean {
+    return user !== null
   }
 
-  async update(user: User, post: Post) {
-    return user.id === post.userId
+  update(user: GateUser | null, post: Post): boolean {
+    return user?.id === post.user_id
   }
 
-  async delete(user: User, post: Post) {
-    return user.id === post.userId || user.role === 'admin'
+  delete(user: GateUser | null, post: Post): boolean {
+    return user?.id === post.user_id
   }
 }
 ```
@@ -477,22 +476,23 @@ export default class PostPolicy extends Policy {
 ```typescript
 import { Gate } from '@stacksjs/auth'
 
-// Register policy
-Gate.policy(Post, PostPolicy)
+// A file named <Model>Policy.ts under app/Policies/ is found by its name.
+// Register one by hand only when the name does not match:
+Gate.policy('Post', PostPolicy)
 
-// Use policy
-if (await Gate.allows('update', post)) {
+// Name the model: a row from a query does not say which model it came from.
+// allowsFor reads a model with no policy as allowed.
+if (await Gate.allowsFor('Post', 'update', user, post)) {
   // Can update
 }
 
-// In route handler
-route.put('/posts/:id', async (req) => {
-  const post = await Post.find(req.params.id)
-  await Gate.authorize('update', post)
-
-  // Update post...
-})
+// inspectFor tells the two apart: null means the model has no policy
+const verdict = await Gate.inspectFor('Post', 'update', user, post)
+if (verdict && !verdict.isAllowed)
+  return response.json({ message: verdict.message }, 403)
 ```
+
+The routes a model's `useApi` trait generates ask its policy before they answer. See [Authorization](/security/authorization#policies).
 
 ## Two-Factor Authentication (TOTP)
 

@@ -440,7 +440,8 @@ export default {
 
   username: 'email',
   password: 'password',
-  tokenExpiry: 30 * 24 * 60 * 60 * 1000, // 30 days
+  tokenExpiry: 60 * 60 * 1000, // an access token lasts 1 hour
+  refreshTokenExpiry: 30 * 24 * 60 * 60 * 1000, // its refresh token lasts 30 days
 
   passwordReset: {
     expire: 60, // minutes
