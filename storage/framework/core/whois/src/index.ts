@@ -1,5 +1,6 @@
 import type { SocksClientOptions } from './socks'
 import type { ProxyData, WhoIsOptions, WhoIsResponse } from './types'
+import { lookup as dnsLookup } from 'node:dns/promises'
 import Net from 'node:net'
 import { log } from '@stacksjs/logging'
 import { IANA_CHK_URL, PARAMETERS, SERVERS } from './constants'
@@ -10,21 +11,47 @@ import { shallowCopy } from './utils'
 const DEFAULT_FETCH_TIMEOUT_MS = 10_000
 const DEFAULT_MAX_REFERRAL_HOPS = 3
 const DEFAULT_RDAP_BASE_URL = 'https://rdap.org/domain/'
+const MAX_RDAP_RESPONSE_BYTES = 1024 * 1024 // 1 MiB
+const MAX_RDAP_REDIRECTS = 3
 
+function parseIpv4Part(part: string): number | null {
+  if (!part) return null
+  if (/^0x[0-9a-f]+$/i.test(part)) return Number.parseInt(part.slice(2), 16)
+  if (/^0[0-7]+$/.test(part)) return Number.parseInt(part, 8)
+  if (/^\d+$/.test(part)) return Number.parseInt(part, 10)
+  return null
+}
+
+/** Parse standard dotted-quad AND shorthand/octal/hex/integer IPv4 forms (e.g. `127.1`, `0x7f000001`, `2130706433`). */
 function parseIpv4(host: string): [number, number, number, number] | null {
   const parts = host.split('.')
-  if (parts.length !== 4)
+  if (parts.length < 1 || parts.length > 4)
     return null
-  const octets: number[] = []
+  const nums: number[] = []
   for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part))
+    const n = parseIpv4Part(part)
+    if (n === null || !Number.isFinite(n) || n < 0)
       return null
-    const n = Number(part)
-    if (n < 0 || n > 255)
-      return null
-    octets.push(n)
+    nums.push(n)
   }
-  return [octets[0]!, octets[1]!, octets[2]!, octets[3]!]
+  let ip32 = 0
+  if (nums.length === 1) {
+    if (nums[0]! > 0xFFFFFFFF) return null
+    ip32 = nums[0]! >>> 0
+  }
+  else if (nums.length === 2) {
+    if (nums[0]! > 0xFF || nums[1]! > 0xFFFFFF) return null
+    ip32 = (((nums[0]! << 24) >>> 0) | nums[1]!) >>> 0
+  }
+  else if (nums.length === 3) {
+    if (nums[0]! > 0xFF || nums[1]! > 0xFF || nums[2]! > 0xFFFF) return null
+    ip32 = (((nums[0]! << 24) >>> 0) | (nums[1]! << 16) | nums[2]!) >>> 0
+  }
+  else {
+    if (nums.some(n => n > 0xFF)) return null
+    ip32 = (((nums[0]! << 24) >>> 0) | (nums[1]! << 16) | (nums[2]! << 8) | nums[3]!) >>> 0
+  }
+  return [(ip32 >>> 24) & 0xFF, (ip32 >>> 16) & 0xFF, (ip32 >>> 8) & 0xFF, ip32 & 0xFF]
 }
 
 function isPrivateIpv4([a, b]: [number, number, number, number]): boolean {
@@ -50,10 +77,14 @@ function isPrivateHost(rawHost: string): boolean {
 
   if (
     host === 'localhost'
+    || !host.includes('.') && !host.includes(':')
     || host.endsWith('.localhost')
     || host.endsWith('.local')
+    || host.endsWith('.localdomain')
+    || host.endsWith('.home.arpa')
     || host.endsWith('.internal')
     || host === 'metadata.goog'
+    || host === 'metadata.google.internal'
   ) {
     return true
   }
@@ -68,25 +99,40 @@ function isPrivateHost(rawHost: string): boolean {
       const groups: number[] = []
       for (let i = 0; i < 8; i++)
         groups.push(buf.readUInt16BE(i * 2))
+      const g0 = groups[0]!
+      const g1 = groups[1]!
+      const last4: [number, number, number, number] = [
+        (groups[6]! >> 8) & 0xFF,
+        groups[6]! & 0xFF,
+        (groups[7]! >> 8) & 0xFF,
+        groups[7]! & 0xFF,
+      ]
       if (groups.every(g => g === 0)) // ::
         return true
       if (groups.slice(0, 7).every(g => g === 0) && groups[7] === 1) // ::1
         return true
-      if ((groups[0]! & 0xFFC0) === 0xFE80) // fe80::/10
+      if ((g0 & 0xFFC0) === 0xFE80) // fe80::/10
         return true
-      if ((groups[0]! & 0xFE00) === 0xFC00) // fc00::/7
+      if ((g0 & 0xFFC0) === 0xFEC0) // fec0::/10
         return true
-      if ((groups[0]! & 0xFF00) === 0xFF00) // ff00::/8
+      if ((g0 & 0xFE00) === 0xFC00) // fc00::/7
         return true
-      if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF) {
-        const mapped: [number, number, number, number] = [
-          (groups[6]! >> 8) & 0xFF,
-          groups[6]! & 0xFF,
-          (groups[7]! >> 8) & 0xFF,
-          groups[7]! & 0xFF,
-        ]
-        return isPrivateIpv4(mapped)
-      }
+      if ((g0 & 0xFF00) === 0xFF00) // ff00::/8
+        return true
+      if (g0 === 0x2001 && g1 === 0x0DB8) // documentation 2001:db8::/32
+        return true
+      if (g0 === 0x2001 && g1 === 0x0000) // Teredo 2001::/32
+        return true
+      if (g0 === 0x2002) // 6to4 2002::/16
+        return true
+      if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF) // ::ffff:0:0/96
+        return isPrivateIpv4(last4)
+      if (groups.slice(0, 4).every(g => g === 0) && groups[4] === 0xFFFF && groups[5] === 0) // SIIT ::ffff:0:0:0/96
+        return isPrivateIpv4(last4)
+      if (groups.slice(0, 6).every(g => g === 0)) // IPv4-compatible ::/96
+        return isPrivateIpv4(last4)
+      if (g0 === 0x0064 && g1 === 0xFF9B && (groups[2] === 0 || groups[2] === 1)) // NAT64 64:ff9b::/96 & 64:ff9b:1::/48
+        return isPrivateIpv4(last4)
       return false
     }
     catch {
@@ -185,6 +231,59 @@ export async function findWhoIsServer(tld: string, timeoutMs = DEFAULT_FETCH_TIM
 /**
  * Perform an RDAP HTTPS lookup for a domain and normalize into WhoIsResponse shape.
  */
+async function resolveAndValidatePublicHost(host: string, allowPrivateHost?: boolean): Promise<string> {
+  const clean = host.trim().replace(/^\[|\]$/g, '')
+  if (allowPrivateHost) return clean
+  if (isPrivateHost(clean))
+    throw new Error(`Disallowed private or loopback host: "${host}"`)
+  if (Net.isIP(clean) !== 0)
+    return clean
+  const records = await dnsLookup(clean, { all: true })
+  if (!records || records.length === 0)
+    throw new Error(`Could not resolve host: "${host}"`)
+  for (const record of records) {
+    if (isPrivateHost(record.address))
+      throw new Error(`Host "${host}" resolved to disallowed private IP: ${record.address}`)
+  }
+  return records[0]!.address
+}
+
+async function readResponseTextBounded(res: Response, maxBytes: number): Promise<string> {
+  const cl = Number(res.headers.get('content-length'))
+  if (Number.isFinite(cl) && cl > maxBytes) {
+    void res.body?.cancel().catch(() => {})
+    throw new Error(`RDAP response exceeds maximum size (${maxBytes} bytes)`)
+  }
+  if (!res.body)
+    return ''
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        void reader.cancel().catch(() => {})
+        throw new Error(`RDAP response exceeds maximum size (${maxBytes} bytes)`)
+      }
+      chunks.push(value)
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+  const combined = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(combined)
+}
+
 export async function rdapLookup(
   domain: string,
   options?: { endpoint?: string, timeoutMs?: number, allowPrivateHost?: boolean, parse?: boolean },
@@ -192,24 +291,44 @@ export async function rdapLookup(
   assertSafeWhoisQueryToken(domain, 'domain')
   const base = options?.endpoint ?? DEFAULT_RDAP_BASE_URL
   const normalizedBase = base.endsWith('/') ? base : `${base}/`
-  const targetUrl = new URL(encodeURIComponent(domain.trim().toLowerCase()), normalizedBase)
+  let currentUrl = new URL(encodeURIComponent(domain.trim().toLowerCase()), normalizedBase)
 
-  if (targetUrl.protocol !== 'https:' && !(options?.allowPrivateHost && targetUrl.protocol === 'http:'))
-    throw new Error(`RDAP endpoint must use HTTPS: ${targetUrl.href}`)
-
-  if (!options?.allowPrivateHost && isPrivateHost(targetUrl.hostname))
-    throw new Error(`Disallowed private or loopback RDAP host: "${targetUrl.hostname}"`)
+  const validateRdapUrl = async (url: URL): Promise<void> => {
+    if (url.protocol !== 'https:' && !(options?.allowPrivateHost && url.protocol === 'http:'))
+      throw new Error(`RDAP endpoint must use HTTPS: ${url.href}`)
+    if (!options?.allowPrivateHost) {
+      if (isPrivateHost(url.hostname))
+        throw new Error(`Disallowed private or loopback RDAP host: "${url.hostname}"`)
+      await resolveAndValidatePublicHost(url.hostname, false)
+    }
+  }
 
   const timeoutMs = options?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS
-  const res = await fetch(targetUrl.href, {
-    headers: { Accept: 'application/rdap+json, application/json' },
-    signal: AbortSignal.timeout(timeoutMs),
-  })
+  let res: Response | undefined
+  for (let hop = 0; hop <= MAX_RDAP_REDIRECTS; hop++) {
+    await validateRdapUrl(currentUrl)
+    res = await fetch(currentUrl.href, {
+      headers: { Accept: 'application/rdap+json, application/json' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location')
+      void res.body?.cancel().catch(() => {})
+      if (!location)
+        throw new Error(`RDAP redirect (${res.status}) missing Location header`)
+      if (hop === MAX_RDAP_REDIRECTS)
+        throw new Error(`RDAP lookup exceeded maximum redirects (${MAX_RDAP_REDIRECTS})`)
+      currentUrl = new URL(location, currentUrl)
+      continue
+    }
+    break
+  }
 
-  if (!res.ok)
-    throw new Error(`RDAP lookup failed with HTTP ${res.status}`)
+  if (!res || !res.ok)
+    throw new Error(`RDAP lookup failed with HTTP ${res?.status ?? 'unknown'}`)
 
-  const rawText = await res.text()
+  const rawText = await readResponseTextBounded(res, MAX_RDAP_RESPONSE_BYTES)
   if (options?.parse === false) {
     return {
       _raw: rawText,
@@ -493,9 +612,16 @@ export async function tcpWhois(
     return new Promise((resolve, reject) => {
       try {
         readAllFromSocket(socket, resolve, reject)
-        socket.connect({ port, host: server }, () => {
-          socket.write(encoder.encode(wirePayload))
-        })
+        void resolveAndValidatePublicHost(server, targetOptions?.allowPrivateHost)
+          .then((resolvedIp) => {
+            socket.connect({ port, host: resolvedIp }, () => {
+              socket.write(encoder.encode(wirePayload))
+            })
+          })
+          .catch((err) => {
+            socket.destroy()
+            reject(err)
+          })
       }
       catch (e) {
         socket.destroy()
@@ -517,6 +643,8 @@ export async function tcpWhois(
       host: server,
       port,
     },
+
+    timeout: timeoutMs,
   }
 
   if (proxy.username && proxy.password) {

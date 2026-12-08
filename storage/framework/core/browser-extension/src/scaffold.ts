@@ -33,13 +33,33 @@ function safariAppName(name: string): string {
   return name.replace(/[^A-Za-z0-9]/g, '') || 'MyExtension'
 }
 
+function singleQuoteTsString(value: string): string {
+  const escaped = value
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, '\\\'')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+  return `'${escaped}'`
+}
+
 function quotedList(values: string[]): string {
-  return `[${values.map(value => `'${value}'`).join(', ')}]`
+  return `[${values.map(value => singleQuoteTsString(value)).join(', ')}]`
+}
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
 function extensionConfigSource(config: ExtensionConfig): string {
   const safari = config.targets?.includes('safari')
-    ? `\n  safariBundleId: '${config.safariBundleId}',\n  safariPlatforms: ${quotedList(config.safariPlatforms ?? ['macos', 'ios'])},\n  safariAppCategory: 'public.app-category.utilities',${config.safariTeamId ? `\n  safariTeamId: '${config.safariTeamId}',` : ''}`
+    ? `\n  safariBundleId: ${singleQuoteTsString(config.safariBundleId ?? '')},\n  safariPlatforms: ${quotedList(config.safariPlatforms ?? ['macos', 'ios'])},\n  safariAppCategory: 'public.app-category.utilities',${config.safariTeamId ? `\n  safariTeamId: ${singleQuoteTsString(config.safariTeamId)},` : ''}`
     : ''
   const firefox = config.targets?.includes('firefox')
     ? `\n  // Replace this before publishing to Mozilla Add-ons.\n  geckoId: 'extension@example.com',`
@@ -89,7 +109,7 @@ export async function scaffoldExtensionProject(options: ExtensionProjectScaffold
   await write('src/background/index.ts', `console.log(${JSON.stringify(`[${name}] background ready`)})\n`)
   await write('src/content/index.ts', `console.log(${JSON.stringify(`[${name}] content script loaded`)})\n`)
   await write('resources/scripts/popup.ts', `console.log(${JSON.stringify(`[${name}] popup ready`)})\n`)
-  await write('resources/views/popup.stx', `<main class="popup">\n  <h1>${name}</h1>\n  <p>Edit resources/views/popup.stx to build your popup.</p>\n  <script src="/popup.js"></script>\n</main>\n`)
+  await write('resources/views/popup.stx', `<main class="popup">\n  <h1>${escapeHtmlText(name)}</h1>\n  <p>Edit resources/views/popup.stx to build your popup.</p>\n  <script src="/popup.js"></script>\n</main>\n`)
   await mkdir(join(cwd, 'public'), { recursive: true })
 
   const safari = targets.includes('safari')

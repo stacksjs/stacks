@@ -134,16 +134,19 @@ export async function createProtectedAudioPlaylist(segments: AudioSegment[], pro
   if (!segments.length) throw new TypeError('Audio playlist requires segments')
   if (protection && /[\r\n"]/.test(protection.keyUri)) throw new TypeError('Invalid audio key URI')
   const files: Record<string, Uint8Array> = {}; const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...segments.map(item => item.duration)))}`, '#EXT-X-PLAYLIST-TYPE:VOD']
+  let cryptoKey: CryptoKey | undefined
+  if (protection) {
+    if (protection.key.byteLength !== 16) throw new TypeError('Audio HLS AES-128 key must contain 16 bytes')
+    const key = Uint8Array.from(protection.key)
+    cryptoKey = await crypto.subtle.importKey('raw', key.buffer, { name: 'AES-CBC' }, false, ['encrypt'])
+  }
   for (const [index, segment] of segments.entries()) {
     if (!Number.isFinite(segment.duration) || segment.duration <= 0 || /[\r\n"]/.test(segment.uri)) throw new TypeError(`Invalid audio segment ${index}`)
     let data = segment.data
-    if (protection) {
-      if (protection.key.byteLength !== 16) throw new TypeError('Audio HLS AES-128 key must contain 16 bytes')
+    if (protection && cryptoKey) {
       const iv = new Uint8Array(16)
       new DataView(iv.buffer).setBigUint64(8, BigInt(index))
-      const key = Uint8Array.from(protection.key)
       const input = Uint8Array.from(data)
-      const cryptoKey = await crypto.subtle.importKey('raw', key.buffer, { name: 'AES-CBC' }, false, ['encrypt'])
       data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: iv.buffer }, cryptoKey, input.buffer))
       const ivHex = [...iv].map(byte => byte.toString(16).padStart(2, '0')).join('')
       lines.push(`#EXT-X-KEY:METHOD=AES-128,URI="${protection.keyUri}",IV=0x${ivHex}`)

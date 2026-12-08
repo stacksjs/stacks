@@ -58,13 +58,13 @@ export function socialCardName(path: string): string {
  * does not match the ones on disk is worse than no card, because the
  * inconsistency only shows up in someone else's timeline.
  */
-async function socialCardTheme(images: ImagesConfig, root: string) {
+const SOCIAL_CARD_THEME_CACHE = new Map<string, Promise<Awaited<ReturnType<typeof buildSocialCardTheme>>>>()
+const MAX_SOCIAL_THEME_CACHE = 32
+
+async function buildSocialCardTheme(images: ImagesConfig, root: string) {
   const social = themed(images, images.social)
   const fonts = await loadFonts(images.fonts, root)
   const mark = await markPainter(social.mark, root, { colorScheme: social.markColorScheme })
-  // One card by default. The square and portrait crops are for URLs you
-  // reference directly; putting them in `og:image` is what made Discord
-  // collage the preview, so generating them unasked only invites that.
   const presets = social.presets?.length ? social.presets : (['og'] as SocialCardPreset[])
 
   return {
@@ -76,14 +76,7 @@ async function socialCardTheme(images: ImagesConfig, root: string) {
       bodyFont: fonts.body,
       brand: social.brand,
       drawMark: mark?.draw,
-      // Declared so a wordmark gets the width it needs rather than being fitted
-      // into a square and either shrunk or run over the text beside it.
       markAspect: mark?.aspect,
-      // `false` means no plate at all, not "use the default white one": white
-      // artwork on a white plate is invisible. ts-images 0.2.8 accepts null for
-      // exactly this; the cast is because its published bundle still surfaces
-      // the pre-0.2.8 `RGBA | undefined` for the card-SET options, so only the
-      // single-card type carries the wider signature.
       markPlate: (social.markPlate === false ? null : color(social.markPlate)) as never,
       surface: background(social.background, root),
       color: color(social.color),
@@ -94,6 +87,21 @@ async function socialCardTheme(images: ImagesConfig, root: string) {
       presets,
     },
   }
+}
+
+async function socialCardTheme(images: ImagesConfig, root: string) {
+  const key = `${root}\0${JSON.stringify({ fonts: images.fonts, social: images.social })}`
+  let pending = SOCIAL_CARD_THEME_CACHE.get(key)
+  if (!pending) {
+    if (SOCIAL_CARD_THEME_CACHE.size >= MAX_SOCIAL_THEME_CACHE)
+      SOCIAL_CARD_THEME_CACHE.clear()
+    pending = buildSocialCardTheme(images, root).catch((err) => {
+      SOCIAL_CARD_THEME_CACHE.delete(key)
+      throw err
+    })
+    SOCIAL_CARD_THEME_CACHE.set(key, pending)
+  }
+  return await pending
 }
 
 /**

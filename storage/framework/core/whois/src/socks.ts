@@ -202,8 +202,13 @@ export class SocksClient {
       })
     }
 
+    const MAX_HANDSHAKE_BYTES = 16 * 1024
     const onData = (chunk: Buffer | string): void => {
       const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+      if (buffered.length + buf.length > MAX_HANDSHAKE_BYTES) {
+        fail(new Error(`SOCKS proxy handshake exceeded maximum buffer (${MAX_HANDSHAKE_BYTES} bytes)`))
+        return
+      }
       buffered = buffered.length === 0 ? Buffer.from(buf) : Buffer.concat([buffered, buf])
       flushPendingRead()
     }
@@ -255,6 +260,9 @@ export class SocksClient {
     const { destination, proxy } = this.options
     const port = destination.port
     const userId = proxy.userId || ''
+
+    if (userId.includes('\0') || destination.host.includes('\0'))
+      throw new Error('SOCKS4 userId and destination host must not contain null bytes')
 
     const isV4 = this.isIPv4(destination.host)
     const ipBuffer = isV4

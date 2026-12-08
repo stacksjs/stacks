@@ -1,6 +1,6 @@
 import type { ImageData, ResizeFit } from 'ts-images'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
 import { decode, encode, imageToSplatHash, resize } from 'ts-images'
@@ -19,6 +19,65 @@ export * from './splash'
 export * from './theme'
 export * from './transform-url'
 export * from './upload'
+
+/**
+ * Fast header-only dimension probe for PNG, GIF, BMP, WebP, and JPEG so
+ * decompression bombs (e.g. 50000x50000 PNG) are rejected BEFORE `decode()`
+ * allocates gigabytes of RGBA pixel memory.
+ */
+export function probeImageHeaderDimensions(bytes: Uint8Array): { width: number, height: number } | null {
+  const len = bytes.byteLength
+  const view = new DataView(bytes.buffer, bytes.byteOffset, len)
+  // PNG: 8-byte signature + IHDR chunk (width at 16, height at 20, big-endian uint32)
+  if (len >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
+    return { width: view.getUint32(16, false), height: view.getUint32(20, false) }
+  }
+  // GIF: GIF87a / GIF89a (width at 6, height at 8, little-endian uint16)
+  if (len >= 10 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
+    return { width: view.getUint16(6, true), height: view.getUint16(8, true) }
+  }
+  // BMP: BM (width at 18, height at 22, signed int32 little-endian)
+  if (len >= 26 && bytes[0] === 0x42 && bytes[1] === 0x4D) {
+    return { width: Math.abs(view.getInt32(18, true)), height: Math.abs(view.getInt32(22, true)) }
+  }
+  // WebP: RIFF....WEBP
+  if (len >= 30 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+    const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!)
+    if (chunk === 'VP8X' && len >= 30) {
+      const w = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16))
+      const h = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16))
+      return { width: w, height: h }
+    }
+    if (chunk === 'VP8 ' && len >= 30) {
+      return { width: view.getUint16(26, true) & 0x3FFF, height: view.getUint16(28, true) & 0x3FFF }
+    }
+    if (chunk === 'VP8L' && len >= 25) {
+      const bits = view.getUint32(21, true)
+      return { width: (bits & 0x3FFF) + 1, height: ((bits >> 14) & 0x3FFF) + 1 }
+    }
+  }
+  // JPEG: scan SOF0..SOF15 markers (excluding DHT/DAC/RST)
+  if (len >= 4 && bytes[0] === 0xFF && bytes[1] === 0xD8) {
+    let offset = 2
+    while (offset + 4 < len) {
+      if (bytes[offset] !== 0xFF) break
+      while (offset < len && bytes[offset] === 0xFF) offset++
+      if (offset >= len) break
+      const marker = bytes[offset++]!
+      if (marker === 0xD9 || marker === 0xDA) break
+      if (offset + 2 > len) break
+      const segLen = view.getUint16(offset, false)
+      if (segLen < 2 || offset + segLen > len) break
+      const isSof = (marker >= 0xC0 && marker <= 0xCF) && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC
+      if (isSof && segLen >= 7) {
+        return { width: view.getUint16(offset + 5, false), height: view.getUint16(offset + 3, false) }
+      }
+      offset += segLen
+    }
+  }
+  return null
+}
 
 export type ImageFormat = 'avif' | 'webp' | 'jpeg' | 'png'
 export interface ImageVariant { width: number, height: number, bytes: number, format: ImageFormat, mimeType: string, path: string, url: string, cacheKey: string }
@@ -150,6 +209,9 @@ export class ImageBuilder {
     if (info.size > MAX_IMAGE_SOURCE_BYTES)
       throw new Error(`Image source exceeds maximum allowed size (${MAX_IMAGE_SOURCE_BYTES} bytes)`)
     const bytes = new Uint8Array(await readFile(realSource))
+    const probed = probeImageHeaderDimensions(bytes)
+    if (probed && probed.width * probed.height > MAX_IMAGE_PIXELS)
+      throw new Error(`Image dimensions (${probed.width}x${probed.height}) exceed maximum allowed pixel count`)
     const hash = createHash('sha256').update(bytes).digest('hex')
     const decoded = await decode(bytes)
     if (decoded.width * decoded.height > MAX_IMAGE_PIXELS)
@@ -194,8 +256,14 @@ export class ImageBuilder {
     const encoded = await encode(output, format, { quality: this.targetQuality, progressive: true })
     await mkdir(this.options.outputDir, { recursive: true })
     const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`
-    await writeFile(temporary, encoded)
-    await rename(temporary, path)
+    try {
+      await writeFile(temporary, encoded)
+      await rename(temporary, path)
+    }
+    catch (err) {
+      await rm(temporary, { force: true }).catch(() => {})
+      throw err
+    }
     return { width: output.width, height: output.height, bytes: encoded.byteLength, format, mimeType: mime[format], path, url: `${this.options.publicPath}/${filename}`, cacheKey }
   }
 }

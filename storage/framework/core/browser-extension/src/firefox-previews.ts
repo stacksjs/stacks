@@ -147,13 +147,32 @@ const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
  * How long AMO wants us to wait, from the `Retry-After` header or, failing
  * that, the sentence it puts in the body ("Expected available in 55 seconds").
  */
+const MAX_RETRY_AFTER_MS = 120_000
+
+function detectImageMimeType(path: string, bytes: Uint8Array): string {
+  if (bytes.byteLength >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF)
+    return 'image/jpeg'
+  if (bytes.byteLength >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50)
+    return 'image/webp'
+  if (bytes.byteLength >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46)
+    return 'image/gif'
+  if (bytes.byteLength >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47)
+    return 'image/png'
+  const lower = path.toLowerCase()
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
+  if (lower.endsWith('.webp')) return 'image/webp'
+  if (lower.endsWith('.gif')) return 'image/gif'
+  return 'image/png'
+}
+
 function retryAfterMs(response: Response, body: string): number | undefined {
   const header = Number(response.headers.get('retry-after'))
   if (Number.isFinite(header) && header > 0)
-    return header * 1000
+    return Math.min(header * 1000, MAX_RETRY_AFTER_MS)
 
   const stated = /available in (\d+) seconds?/i.exec(body)
-  return stated ? Number(stated[1]) * 1000 : undefined
+  return stated ? Math.min(Number(stated[1]) * 1000, MAX_RETRY_AFTER_MS) : undefined
 }
 
 /**
@@ -176,6 +195,7 @@ async function amo(
   const response = await fetch(`${AMO_API}${path}`, {
     ...init,
     headers: { Authorization: `JWT ${amoToken(auth.issuer, auth.secret)}`, ...init.headers },
+    signal: init.signal ?? AbortSignal.timeout(30_000),
   })
 
   if (response.ok || response.status === 404)
@@ -284,7 +304,7 @@ export async function syncFirefoxPreviews(
   const uploaded: FirefoxPreview[] = []
   for (const [index, file] of files.entries()) {
     const form = new FormData()
-    form.append('image', new Blob([file.bytes as BlobPart], { type: 'image/png' }), basename(file.path))
+    form.append('image', new Blob([file.bytes as BlobPart], { type: detectImageMimeType(file.path, file.bytes) }), basename(file.path))
     form.append('position', String(index))
 
     const response = await amo(`/addons/addon/${encodeURIComponent(config.geckoId)}/previews/`, auth, {

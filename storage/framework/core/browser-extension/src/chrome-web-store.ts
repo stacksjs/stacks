@@ -143,6 +143,7 @@ async function resolveChromeAccessToken(options: ChromeWebStoreClientOptions): P
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion: chromeWebStoreServiceAccountAssertion(serviceAccount, nowSeconds),
     }),
+    signal: AbortSignal.timeout(30_000),
   })
   const body = await response.json().catch(() => ({})) as GoogleTokenResponse
   if (!response.ok || !body.access_token)
@@ -209,6 +210,7 @@ export class ChromeWebStoreClient {
         Authorization: `Bearer ${token}`,
         ...init.headers,
       },
+      signal: init.signal ?? AbortSignal.timeout(60_000),
     })
     if (!response.ok) {
       const body = await response.json().catch(() => ({})) as { error?: { message?: string }, message?: string }

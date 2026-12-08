@@ -255,9 +255,16 @@ async function generateAppIcons(config: ExtensionConfig, dir: string, vars: Scaf
   ]
 
   for (const t of targets) {
-    const proc = Bun.spawn(['sips', '-z', String(t.size), String(t.size), largest, '--out', join(t.dir, t.name)], { stdout: 'ignore', stderr: 'pipe' })
-    if ((await proc.exited) !== 0) {
-      console.warn(`[browser-extension] sips failed for ${t.name} (macOS only). Generate the icon PNGs on a Mac.`)
+    try {
+      const proc = Bun.spawn(['sips', '-z', String(t.size), String(t.size), largest, '--out', join(t.dir, t.name)], { stdout: 'ignore', stderr: 'pipe' })
+      const [exitCode] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
+      if (exitCode !== 0) {
+        console.warn(`[browser-extension] sips failed for ${t.name} (macOS only). Generate the icon PNGs on a Mac.`)
+        return
+      }
+    }
+    catch {
+      console.warn(`[browser-extension] sips is unavailable on this platform (macOS only). Generate the icon PNGs on a Mac.`)
       return
     }
   }
@@ -466,7 +473,16 @@ export async function buildSafariApp(config: ExtensionConfig, options: SafariApp
 
   // xcodebuild needs full Xcode, not just the Command Line Tools. DEVELOPER_DIR
   // overrides xcode-select (e.g. /Applications/Xcode-beta.app/Contents/Developer).
-  const developerDir = (process.env.DEVELOPER_DIR ?? (await Bun.$`xcode-select -p`.text()).trim()).replace(/\/$/, '')
+  let rawDeveloperDir = process.env.DEVELOPER_DIR
+  if (!rawDeveloperDir) {
+    try {
+      rawDeveloperDir = (await Bun.$`xcode-select -p`.quiet().text()).trim()
+    }
+    catch {
+      rawDeveloperDir = ''
+    }
+  }
+  const developerDir = rawDeveloperDir.replace(/\/$/, '')
   if (!developerDir.includes('.app/Contents/Developer')) {
     console.error(`[browser-extension] full Xcode is required to build the app (active developer directory: ${developerDir}).`)
     console.error('Install Xcode, then: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer')
@@ -613,6 +629,15 @@ async function runXcodebuild(args: string[], cwd: string, operation: string): Pr
     throw new Error(`[browser-extension] ${operation} failed (${exitCode})`)
 }
 
+function escapeXmlPlist(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
 function exportOptionsPlist(method: 'app-store-connect' | 'validation', teamId: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -623,11 +648,11 @@ function exportOptionsPlist(method: 'app-store-connect' | 'validation', teamId: 
   <key>manageAppVersionAndBuildNumber</key>
   <false/>
   <key>method</key>
-  <string>${method}</string>
+  <string>${escapeXmlPlist(method)}</string>
   <key>signingStyle</key>
   <string>automatic</string>
   <key>teamID</key>
-  <string>${teamId}</string>
+  <string>${escapeXmlPlist(teamId)}</string>
   <key>uploadSymbols</key>
   <true/>
 </dict>

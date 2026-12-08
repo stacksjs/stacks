@@ -661,7 +661,17 @@ export function useAuth(): AuthComposable {
       body: JSON.stringify(payload),
     })
 
-    const data = await response.json() as RegisterResponse | RegisterError
+    const rawText = await response.text().catch(() => '')
+    let data: RegisterResponse | RegisterError
+    try {
+      data = rawText ? (JSON.parse(rawText) as RegisterResponse | RegisterError) : ({ errors: { _: [`HTTP error! status: ${response.status}`] } } as unknown as RegisterError)
+    }
+    catch {
+      return {
+        message: `HTTP error! status: ${response.status}`,
+        errors: { _: [`HTTP error! status: ${response.status}`] },
+      } as unknown as RegisterError
+    }
 
     if (!response.ok || isRegisterError(data)) {
       return data
@@ -726,11 +736,13 @@ export function useAuth(): AuthComposable {
       })
 
       if (!response.ok) {
-        const errorData = await response.json() as ErrorResponse
-        throw new Error(errorData.message || `HTTP error! status: ${response.status}`)
+        const errorData = await response.json().catch(() => null) as ErrorResponse | null
+        throw new Error(errorData?.message || `HTTP error! status: ${response.status}`)
       }
 
-      const data = await response.json() as LoginResult
+      const data = await response.json().catch(() => null) as LoginResult | null
+      if (!data)
+        throw new Error('The login response was not valid JSON.')
       if (isTwoFactorChallenge(data))
         return data
       if (!isLoginResponse(data))
@@ -754,12 +766,12 @@ export function useAuth(): AuthComposable {
         body: JSON.stringify({ challenge_token: challengeToken, code }),
       })
       if (!response.ok) {
-        const errorData = await response.json() as ErrorResponse
-        throw new Error(errorData.message || `HTTP error! status: ${response.status}`)
+        const errorData = await response.json().catch(() => null) as ErrorResponse | null
+        throw new Error(errorData?.message || `HTTP error! status: ${response.status}`)
       }
 
-      const data = await response.json() as LoginResponse
-      if (!isLoginResponse(data))
+      const data = await response.json().catch(() => null) as LoginResponse | null
+      if (!data || !isLoginResponse(data))
         throw new Error('The two-factor response did not contain a valid session.')
       storeTokenPack(data)
       await fetchAuthUser()

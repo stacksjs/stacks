@@ -47,7 +47,9 @@ function appendParam(search: URLSearchParams, key: string, value: unknown): void
 }
 
 function buildUrl(url: string, params?: Params): string {
-  const absolute = /^https?:\/\//i.test(url)
+  // Reject or preserve protocol-relative URLs (`//evil.com`) rather than stripping one slash
+  // or prepending baseURL inconsistently.
+  const absolute = /^https?:\/\//i.test(url) || url.startsWith('//')
   const full = absolute ? url : `${baseURL.replace(/\/$/, '')}/${url.replace(/^\//, '')}`
   if (!params || Object.keys(params).length === 0)
     return full
@@ -60,14 +62,45 @@ function buildUrl(url: string, params?: Params): string {
 }
 
 function isAuthTarget(url: string): boolean {
-  if (!/^https?:\/\//i.test(url))
+  const pageOrigin = typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+    ? window.location.origin
+    : undefined
+  const configuredBaseOrigin = /^https?:\/\//i.test(baseURL)
+    ? (() => {
+        try { return new URL(baseURL).origin }
+        catch { return undefined }
+      })()
+    : undefined
+
+  // Protocol-relative URLs (`//evil.com/steal`) specify an explicit authority and
+  // MUST be resolved against the page/base scheme and origin-checked, never blindly trusted.
+  if (url.startsWith('//')) {
+    const referenceOrigin = pageOrigin ?? configuredBaseOrigin
+    if (!referenceOrigin)
+      return false
+    try {
+      const resolved = new URL(url, referenceOrigin)
+      if (pageOrigin && resolved.origin === pageOrigin) return true
+      if (configuredBaseOrigin && resolved.origin === configuredBaseOrigin) return true
+      return false
+    }
+    catch {
+      return false
+    }
+  }
+
+  // Relative path without scheme/authority (e.g. `/api/me` or `users`)
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
     return true
-  const pageOrigin = typeof window !== 'undefined' ? window.location?.origin : undefined
+  }
+
   try {
-    const targetOrigin = new URL(url).origin
-    if (pageOrigin && targetOrigin === pageOrigin)
+    const target = new URL(url)
+    if (target.protocol !== 'http:' && target.protocol !== 'https:')
+      return false
+    if (pageOrigin && target.origin === pageOrigin)
       return true
-    if (/^https?:\/\//i.test(baseURL) && targetOrigin === new URL(baseURL).origin)
+    if (configuredBaseOrigin && target.origin === configuredBaseOrigin)
       return true
     return false
   }
@@ -87,7 +120,14 @@ function readCookieByName(name: string): string | null {
     if (part.slice(0, separator).trim() !== name)
       continue
     const value = part.slice(separator + 1).trim()
-    return value ? decodeURIComponent(value) : null
+    if (!value)
+      return null
+    try {
+      return decodeURIComponent(value)
+    }
+    catch {
+      return value
+    }
   }
 
   return null

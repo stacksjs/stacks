@@ -162,17 +162,42 @@ export function webkitBridgeSource(handler: string): string {
     }
     if (event.type !== 'runtime.message') return undefined
     return new Promise(function (resolve) {
-      var waiting = 0
+      var pending = 0
       var done = false
-      function respond(value) { if (!done) { done = true; resolve(value) } }
+      var timer
+      function finish(value) {
+        if (!done) {
+          done = true
+          if (timer) clearTimeout(timer)
+          resolve(value)
+        }
+      }
+      function settleOne() {
+        pending--
+        if (pending <= 0) finish(undefined)
+      }
+      function respond(value) { finish(value) }
       messageListeners.slice().forEach(function (fn) {
         var result
         try { result = fn(event.message, event.sender || { id: name }, respond) }
         catch (error) { console.error(error); return }
-        if (result === true) waiting++
-        else if (result && typeof result.then === 'function') { waiting++; result.then(respond, function () { respond(undefined) }) }
+        if (result === true) {
+          pending++
+        }
+        else if (result && typeof result.then === 'function') {
+          pending++
+          result.then(
+            function (val) { if (val !== undefined) finish(val); else settleOne() },
+            function () { settleOne() },
+          )
+        }
       })
-      if (!waiting) respond(undefined)
+      if (pending <= 0) {
+        finish(undefined)
+      }
+      else {
+        timer = setTimeout(function () { finish(undefined) }, 30000)
+      }
     })
   }
   registry[name] = { chrome: chrome, dispatch: dispatch, version: ${WEBKIT_BRIDGE_VERSION} }

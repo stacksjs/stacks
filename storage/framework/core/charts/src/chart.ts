@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartData, ChartDataset, ChartOptions, ChartType, TooltipCallbackContext } from './types'
-import { scaleBand, scaleLinear } from '@ts-charts/scale'
+import { scaleBand } from '@ts-charts/scale'
 import {
   arc as d3Arc,
   area as d3Area,
@@ -12,7 +12,6 @@ import { paletteColor, withAlpha } from './colors'
 import { formatTick, niceTicks } from './ticks'
 import { resolveCanvasCssSize } from './sizing'
 
-const createLinearScale = scaleLinear as unknown as (...args: unknown[]) => any
 const createBandScale = scaleBand as unknown as (...args: unknown[]) => any
 
 interface Box {
@@ -371,28 +370,25 @@ export class Chart {
   }
 
   /**
-   * X-axis pixel mapping. We delegate the math to `@ts-charts/scale`'s
-   * `scaleLinear` so categorical points distribute evenly across the plot
-   * the same way d3-scale would, including the degenerate single-point
-   * case (collapses to plot center).
+   * X-axis pixel mapping without per-point scale object allocation.
+   * Matches linear interpolation across `[0, count - 1] -> [plot.x, plot.x + plot.w]`,
+   * collapsing the single-point case to plot center.
    */
   private scaleX(plot: Box, count: number, i: number): number {
     if (count <= 1)
       return plot.x + plot.w / 2
-    const s = createLinearScale().domain([0, count - 1]).range([plot.x, plot.x + plot.w])
-    return s(i)
+    return plot.x + (i / (count - 1)) * plot.w
   }
 
   /**
-   * Y-axis pixel mapping built on `@ts-charts/scale`'s `scaleLinear`.
-   * Inverts the canvas Y axis by giving the larger pixel value to the
-   * smaller domain value, so the visual direction matches an SVG plot.
+   * Y-axis pixel mapping without per-point scale object allocation.
+   * Inverts the canvas Y axis so larger values map toward `plot.y`.
    */
   private scaleY(plot: Box, axis: AxisLayout, value: number): number {
-    if (axis.max === axis.min)
+    const span = axis.max - axis.min
+    if (span === 0)
       return plot.y + plot.h / 2
-    const s = createLinearScale().domain([axis.min, axis.max]).range([plot.y + plot.h, plot.y])
-    return s(value)
+    return plot.y + plot.h - ((value - axis.min) / span) * plot.h
   }
 
   private drawLines(plot: Box, labels: string[], datasets: ChartDataset[], yAxis: AxisLayout, yAxis1: AxisLayout | null): void {
