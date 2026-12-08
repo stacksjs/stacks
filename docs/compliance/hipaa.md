@@ -1,0 +1,130 @@
+---
+title: HIPAA
+description: What the HIPAA Security Rule asks of an app that holds health information - the agreement to accept with AWS, which safeguards a Stacks app provides for each section of the rule, and what stays with your organization.
+---
+# HIPAA
+
+HIPAA applies when an app holds protected health information (PHI): health data that can be tied to a person, kept by or for a health plan, a clearinghouse or a health care provider. If those organizations are your customers, you are their business associate, and the Security Rule applies to you as it does to them.
+
+There is no HIPAA certificate. Nobody certifies an app or a cloud as compliant. There is the rule, the safeguards your organization applies, and the record that shows you applied them.
+
+This page follows the Security Rule ([45 CFR Part 164, Subpart C](https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-C/part-164/subpart-C)) section by section: what a Stacks app does, and what stays with you. It is not legal advice, and it does not depend on any auditor or compliance platform.
+
+## Before any health data arrives
+
+Three agreements come before any code.
+
+1. **A business associate agreement with AWS.** AWS offers its Business Associate Addendum through AWS Artifact. In the console, open AWS Artifact, choose **Agreements**, and accept the addendum on the **Account agreements** tab. An organization's management account can accept it once on the **Organization agreements** tab, and that covers every account in the organization, present and future. AWS documents the steps under [Managing agreements in AWS Artifact](https://docs.aws.amazon.com/artifact/latest/ug/managing-agreements.html).
+2. **An agreement with every other vendor that receives PHI.** A mail or SMS provider, an AI model, a hosted search index, error tracking and analytics each see whatever you send them. Sign an agreement with the vendor, or keep PHI out of what it gets.
+3. **An agreement with your customer.** A health care organization will ask you to sign one with them. It says, among other things, how fast you tell them about a breach.
+
+### HIPAA-eligible services
+
+The addendum covers PHI only in the services on AWS's list of [HIPAA eligible services](https://aws.amazon.com/compliance/hipaa-eligible-services-reference/). As of the list dated November 16, 2026, it includes what a Stacks app usually runs on: EC2 and EBS, S3, CloudFront, Elastic Load Balancing, Lambda, ECS and Fargate, RDS, ElastiCache, SES, SQS, CloudWatch and Systems Manager.
+
+- The list changes. Read it, not this page, before you put PHI in a service.
+- Eligible is not compliant. AWS says the customer answers for its own compliance on every service: see [HIPAA on AWS](https://aws.amazon.com/compliance/hipaa-compliance/). The addendum covers AWS's side, and the settings are yours.
+- A server on another cloud, or one reached over SSH, needs the same agreement from whoever runs it.
+
+## Required and addressable
+
+Every specification in the Security Rule is marked required or addressable (164.306(d)).
+
+- **Required** means you do it.
+- **Addressable** does not mean optional. You decide whether the safeguard is reasonable and appropriate for you. If it is, you put it in place. If it is not, you write down why, and put an equivalent measure in place where one is reasonable.
+
+Encryption, automatic logoff and password management are all addressable. For an app on the public internet it is hard to argue that any of them is unreasonable, so these pages treat each as something to switch on.
+
+HHS [proposed a revision](https://www.federalregister.gov/documents/2025/01/06/2024-30983/hipaa-security-rule-to-strengthen-the-cybersecurity-of-electronic-protected-health-information) of the Security Rule in January 2025. It is not final, and these pages follow the rule in force.
+
+## Technical safeguards
+
+Section 164.312 is the part software answers. R is required and A is addressable; a section with neither is a standard.
+
+| Section | Asks | | What a Stacks app does | Not yet |
+| --- | --- | --- | --- | --- |
+| 164.312(a)(1) | Access control: only people and programs that were granted access reach PHI | | Routes generated for a model need a signed-in user and scope rows to their owner. Roles, permissions, gates and policies decide the rest. See [Authorization](/security/authorization). | |
+| 164.312(a)(2)(i) | Unique user identification | R | Every account has its own id and email address, and an audit row names the account that made the change. | Shared logins are a matter for your policy. |
+| 164.312(a)(2)(ii) | Emergency access procedure | R | Nothing. This is a written procedure for reaching PHI in an emergency. | Yours |
+| 164.312(a)(2)(iii) | Automatic logoff | A | `idleTimeout` in `config/auth.ts` ends a session that sits unused. The check holds a HIPAA app to 30 minutes or less. See [Authentication](/security/authentication#idle-timeout). | The profile does not set it for you ([#3602](https://github.com/stacksjs/stacks/issues/3602)). |
+| 164.312(a)(2)(iv) | Encryption and decryption | A | Model attributes marked `encrypted`, encrypted backups, encrypted buckets and disks. See [Encryption](/security/encryption). | Replacing the app key does not reach encrypted attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)). |
+| 164.312(b) | Audit controls: record and examine activity in systems that hold PHI | | `useAudit` writes every change to a hash chain, with the old and new values and the account. A `hipaa` profile keeps audit rows six years. See [Audit Logging](/compliance/audit-logging). | Reads are not recorded ([#3610](https://github.com/stacksjs/stacks/issues/3610)), nor are sign-ins ([#3608](https://github.com/stacksjs/stacks/issues/3608)). |
+| 164.312(c)(1) | Integrity: PHI is not altered or destroyed improperly | | Encrypted values are authenticated, so a changed value fails to decrypt. An edited audit row breaks its chain. Backups bring back what was destroyed. | |
+| 164.312(c)(2) | A mechanism to show PHI was not altered | A | The authentication tag on each encrypted value, and the checksum and row counts in each backup's manifest. | |
+| 164.312(d) | Person or entity authentication | | Hashed passwords, a lockout, passkeys and two-factor sign-in. See [Authentication](/security/authentication). | A second factor cannot be required ([#3601](https://github.com/stacksjs/stacks/issues/3601)). |
+| 164.312(e)(1) | Transmission security | | HSTS, TLS to the database, and buckets that refuse plain HTTP. See [Encryption](/security/encryption#in-transit). | |
+| 164.312(e)(2)(i) | Integrity controls in transit | A | TLS authenticates what it carries. | |
+| 164.312(e)(2)(ii) | Encryption in transit | A | The same TLS, and backups encrypted before they leave the server. | The profile does not require `DB_SSL` ([#3616](https://github.com/stacksjs/stacks/issues/3616)). |
+
+The gap that matters most for HIPAA is reads. The audit trail records who changed a record, not who looked at it, and the request log, when it is on, keeps the method, path, status and address of a request without the account that made it. If your risk analysis calls for a record of who viewed PHI, write it from your own actions until [#3610](https://github.com/stacksjs/stacks/issues/3610) lands.
+
+## Administrative safeguards
+
+Section 164.308 is mostly about how the organization is run. These are the parts a Stacks app has something to show for.
+
+| Section | Asks | | What a Stacks app gives you |
+| --- | --- | --- | --- |
+| 164.308(a)(1)(ii)(B) | Risk management | R | `buddy compliance:check` and `buddy security:scan` say which technical gaps are open. |
+| 164.308(a)(1)(ii)(D) | Information system activity review | R | `buddy audit-log:verify` and `audit-log:export` give the reviewer the audit trail. In AWS, `buddy cloud:harden` adds an alarm on use of the root user. |
+| 164.308(a)(3)(ii)(C) | Termination procedures | A | `buddy access:review` shows what an account can still do. Removing its roles or the account is the reviewer's step, since an account cannot be disabled yet ([#3605](https://github.com/stacksjs/stacks/issues/3605)). |
+| 164.308(a)(4)(ii)(B), (C) | Access is authorized, set up and changed by rule | A | Roles and permissions, and the access review. See [Access Reviews](/compliance/access-reviews). |
+| 164.308(a)(5)(ii)(B) | Protection from malicious software | A | Uploads and inbound attachments are scanned, and a detection goes to quarantine. See [Malware Scanning](/guide/malware-scanning). |
+| 164.308(a)(5)(ii)(C) | Log-in monitoring | A | The lockout after failed sign-ins. The attempts are not recorded as events yet ([#3608](https://github.com/stacksjs/stacks/issues/3608)). |
+| 164.308(a)(5)(ii)(D) | Password management | A | Passwords stored as hashes, with a length rule. In AWS, `buddy cloud:harden` sets the IAM password policy. |
+| 164.308(a)(7)(ii)(A) | Data backup plan | R | Under the profile, an encrypted dump every day with a copy offsite. See [Backups](/compliance/backups). |
+| 164.308(a)(7)(ii)(D) | Testing and revision of the contingency plan | A | Under the profile, a restore test every month with a dated receipt. |
+| 164.308(a)(8) | Evaluation, repeated | | `buddy compliance:check` in CI, and [`buddy compliance:evidence`](/compliance/evidence) for the record of each run. |
+
+The rest of 164.308 has no software answer. It is in the list under [What stays with your organization](#what-stays-with-your-organization).
+
+## Physical safeguards and documentation
+
+- **Physical safeguards** (164.310) cover buildings, workstations, and devices and media. AWS answers for its data centers under the addendum. Laptops, phones and offices are yours.
+- **Documentation** (164.316) asks for policies and procedures in writing, kept for six years from when they were written or last in effect, whichever is later. The `hipaa` profile keeps audit rows, the activity feed and the request log for 2,192 days for the same reason. See [Compliance Profile](/compliance/profile#what-each-profile-sets).
+
+## Where health data can leak
+
+Encrypting a column protects that column. PHI also travels, and these are the places to check in your own code:
+
+- **Logs.** The logger writes the context it is given as it is ([#3612](https://github.com/stacksjs/stacks/issues/3612)). Log an id, never the record.
+- **URLs.** The request log keeps the path of each request, not its query string or body. Put an id in the path, never a name or a diagnosis.
+- **Messages.** An email, an SMS or a push notification passes through its provider, and sits on a lock screen. Say that something is waiting, and show it after sign-in.
+- **Search.** `useSearch` copies attributes to the search engine: the ones its lists name, or with `useSearch: true` the whole row except attributes marked `hidden`. Marking an attribute `encrypted` does not keep it out. Name the fields, and leave PHI out of them unless the engine is covered by an agreement.
+- **AI.** A prompt goes to the model's provider. The same rule applies.
+- **The browser.** The `useAuth` helper keeps tokens in `localStorage` ([#3603](https://github.com/stacksjs/stacks/issues/3603)), and anything a page renders can be cached. Send `Cache-Control: no-store` on responses that carry PHI.
+- **Copies of production.** A dump restored on a laptop is PHI on a laptop. Test with seeded data.
+
+## What stays with your organization
+
+- **A security official**, named, who answers for all of this (164.308(a)(2)).
+- **A risk analysis**, written and kept current (164.308(a)(1)(ii)(A)). It is the first thing asked for, and it decides the answer to every addressable specification.
+- **Policies and procedures** in writing, including a sanction policy (164.308(a)(1)(ii)(C)), kept six years (164.316).
+- **Training** for the whole workforce, management included (164.308(a)(5)(i)).
+- **Agreements** with AWS, with every other vendor that receives PHI, and with your customers (164.308(b), 164.314(a)).
+- **Incident response** (164.308(a)(6)(ii)), and breach notification under Subpart D. That subpart is about unsecured PHI, which 164.402 defines as PHI not made unreadable by a method HHS's guidance names. Ask counsel whether your encryption counts before an incident, not after.
+- **Contingency plans**: disaster recovery and emergency operation (164.308(a)(7)(ii)(B), (C)), and the emergency access procedure (164.312(a)(2)(ii)). The backups and restore tests are their evidence, not the plans.
+- **Evaluation** (164.308(a)(8)): a technical and non-technical review, repeated. Penetration tests and vulnerability scans belong here.
+- **Access reviews**, signed by a person, for the app and for every other system that holds PHI.
+- **Devices and offices** (164.310): disk encryption, screen locks, and what happens to a laptop when someone leaves.
+- **The Privacy Rule.** What you may do with PHI, and what a person may ask of you, is a separate rule that this page does not cover.
+
+## Getting an app ready
+
+```ts
+// config/compliance.ts
+import type { ComplianceConfig } from '@stacksjs/types'
+
+export default {
+  profile: 'hipaa',
+} satisfies ComplianceConfig
+```
+
+1. **Accept the addendum** in AWS Artifact, and list the other vendors that will see PHI.
+2. **Set the profile.** `'hipaa'` does everything `'soc2'` does and keeps records six years. See [Compliance Profile](/compliance/profile).
+3. **Ask what is missing** with `buddy compliance:check`, run with the production env, and close each `fail`. See [Compliance Check](/guide/buddy/compliance).
+4. **Set what the profile does not**: an idle timeout of 30 minutes or less, a backup key and an offsite destination, `DB_SSL=true` for a remote database, and a Content-Security-Policy.
+5. **Encrypt and audit the models that hold PHI.** Mark each PHI attribute `encrypted: true`, and give the model `useAudit: true`. Read the limits of [encrypted attributes](/security/encryption#encrypted-model-attributes) first: they cannot be searched.
+6. **Harden the AWS account**: deploy, run `buddy cloud:harden` once for the account, and put the buckets that hold PHI under a KMS key of yours. See [Infrastructure](/compliance/infrastructure).
+7. **Keep the record.** Evidence bundles, access reviews, restore receipts and the audit chains' head hashes are the proof that the safeguards were on. Keep them six years.
+
+[SOC 2](/compliance/soc2#what-is-not-built-yet) lists everything that is still open, and the [Control Matrix](/compliance/controls) lists each control with its setting and its evidence.
