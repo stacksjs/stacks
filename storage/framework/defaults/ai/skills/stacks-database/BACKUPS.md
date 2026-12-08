@@ -19,7 +19,7 @@ restore commands, retention, destination, `resolveBackupPolicy`),
   or `disk://name/prefix`; a local path is refused. The dump is uploaded, then
   its manifest; receipts go under `receipts/`.
 - TLS: `backupTarget()` sets `ssl` from `resolveDatabaseTls()`, the app
-  connection's rule (`DB_SSL`, or a deployed profile; see SKILL.md), and
+  connection's rule (`DB_SSL`, or a deployed profile; see [TLS](TLS.md)), and
   `clientTls()` makes the tools require it: `PGSSLMODE=require` for `pg_dump`
   and `psql`, `--ssl-mode=REQUIRED` for the MySQL tools. Without it they would
   try TLS and fall back to plaintext (stacksjs/stacks#3616).
