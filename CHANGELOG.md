@@ -1,5 +1,82 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.800...v0.75.801)
+
+## ✨ Features
+
+- **dashboard**: add Outbound Webhooks dashboard UI, link Quarantine in sidebar, and dedupe /monitoring/errors ([f36d01e](https://github.com/stacksjs/stacks/commit/f36d01e)) _(by Chris Breuer)_
+- **dashboard**: fix silent errors, visual/contrast bugs, sortKey wiring, CopyButton, and CMS taxonomy editing ([d632ad5](https://github.com/stacksjs/stacks/commit/d632ad5)) _(by Chris Breuer)_
+- **dashboard**: add destructive confirmations, quarantine inspector, and visibility-gated update polling ([6157aa9](https://github.com/stacksjs/stacks/commit/6157aa9)) _(by Chris Breuer)_
+- **dashboard**: upgrade UI primitives, Table sortKey/CSV, WCAG a11y, and add ErrorBanner/CopyButton ([1ee1ddd](https://github.com/stacksjs/stacks/commit/1ee1ddd)) _(by Chris Breuer)_
+- **dashboard**: bound heavy queries, expose full queue API and webhook delete, and add deploy/env audit logging ([cd88c0f](https://github.com/stacksjs/stacks/commit/cd88c0f)) _(by Chris Breuer)_
+- **scheduler**: sync with Secureframe daily where the app is deployed ([6617ac5](https://github.com/stacksjs/stacks/commit/6617ac5)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **buddy**: compliance:sync secureframe sends the accounts and evidence ([a3f9e89](https://github.com/stacksjs/stacks/commit/a3f9e89)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **compliance**: an evidence file names the command that collected it ([1f8ff24](https://github.com/stacksjs/stacks/commit/1f8ff24)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **compliance**: read compliance.secureframe into checked settings ([640010b](https://github.com/stacksjs/stacks/commit/640010b)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **config**: compliance.secureframe, the Secureframe sync's settings ([e80a077](https://github.com/stacksjs/stacks/commit/e80a077)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **compliance**: a Secureframe API client and the accounts it sends ([a79f8b5](https://github.com/stacksjs/stacks/commit/a79f8b5)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **buddy**: compliance:evidence writes a dated evidence bundle ([d4f1948](https://github.com/stacksjs/stacks/commit/d4f1948)) _(by glennmichael123)_ ([stacksjs/stacks#3626](https://github.com/stacksjs/stacks/issues/3626))
+- **compliance**: the files of an evidence bundle and what each supports ([161630a](https://github.com/stacksjs/stacks/commit/161630a)) _(by glennmichael123)_ ([stacksjs/stacks#3626](https://github.com/stacksjs/stacks/issues/3626))
+
+## 🐛 Bug Fixes
+
+- **dashboard**: use bun-query-builder raw template for LIKE clauses, align Buddy action signatures, and fix copy/contract checks ([7381032](https://github.com/stacksjs/stacks/commit/7381032)) _(by Chris Breuer)_
+- **dashboard**: import resolveDashboardAccess, the name the router exports ([a4675ff](https://github.com/stacksjs/stacks/commit/a4675ff)) _(by Chris)_
+- **auth**: say what monitors should expect from default auth routes ([100e4eb](https://github.com/stacksjs/stacks/commit/100e4eb)) _(by Chris)_
+- **dashboard**: wire authenticated CSV exports, fix STX bindings, POS UUID, team invites, and cleanup ([684eba5](https://github.com/stacksjs/stacks/commit/684eba5)) _(by Chris Breuer)_
+- **dashboard**: harden shell layouts, GlobalSearch, MobileSidebar, ProjectSwitcher, and auth forms ([3670880](https://github.com/stacksjs/stacks/commit/3670880)) _(by Chris Breuer)_
+- **dashboard**: fix cross-bundle config dirty state, listener leaks, store races, list cleanup, and toast timers ([870ba09](https://github.com/stacksjs/stacks/commit/870ba09)) _(by Chris Breuer)_
+- **dashboard**: harden dashboardApi, useAuth, parseDashboardDate, search/error clients, and redirect checks ([6c77c74](https://github.com/stacksjs/stacks/commit/6c77c74)) _(by Chris Breuer)_
+- **dashboard**: enforce bounded subprocess process-group reaping, log tail reads, and SSH/SSE safety ([7ebd2a1](https://github.com/stacksjs/stacks/commit/7ebd2a1)) _(by Chris Breuer)_
+- **dashboard**: fix SQLite timestamp comparisons, LIKE wildcard escaping, dialect booleans, and input validation ([07a03c2](https://github.com/stacksjs/stacks/commit/07a03c2)) _(by Chris Breuer)_
+- **security**: harden operations admin gates, RBAC lockout, quarantine audit, per-user buddy chat, and rate limits ([bfcfdea](https://github.com/stacksjs/stacks/commit/bfcfdea)) _(by Chris Breuer)_
+- **commerce**: neutralize CSV formula injection across all dashboard CSV exporters ([4755664](https://github.com/stacksjs/stacks/commit/4755664)) _(by Chris Breuer)_
+- **security**: harden loopback detection, admin role parity, public upload filtering, and captured mail sanitization ([b964765](https://github.com/stacksjs/stacks/commit/b964765)) _(by Chris Breuer)_
+- **dashboard**: harden dev supervisor, asset ETag/HMR, locale cookies, config, projects, and issues routes ([0d3f5f1](https://github.com/stacksjs/stacks/commit/0d3f5f1)) _(by Chris Breuer)_
+- **buddy**: wire dashboard dev flags, port env parity, verbose propagation, and window titles ([a13d224](https://github.com/stacksjs/stacks/commit/a13d224)) _(by Chris Breuer)_
+- **desktop**: normalize staged bundle resource permissions for App Store installs and trace srcset assets ([500df21](https://github.com/stacksjs/stacks/commit/500df21)) _(by Chris Breuer)_
+- **compliance**: a failed listing says what it was looking for ([db8f5aa](https://github.com/stacksjs/stacks/commit/db8f5aa)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **buddy**: compliance:evidence probes TLS with verification on ([7942505](https://github.com/stacksjs/stacks/commit/7942505)) _(by glennmichael123)_ ([stacksjs/stacks#3626](https://github.com/stacksjs/stacks/issues/3626))
+- **defaults**: find the component library where an import would ([6aebd48](https://github.com/stacksjs/stacks/commit/6aebd48)) _(by glennmichael123)_ ([stacksjs/stacks#3593](https://github.com/stacksjs/stacks/issues/3593), [#3592](https://github.com/stacksjs/stacks/issues/3592))
+- **database**: getConfigFromEnv reads DB_SSL as the connection does ([91a4101](https://github.com/stacksjs/stacks/commit/91a4101)) _(by glennmichael123)_
+
+## 📝 Documentation
+
+- **skills**: the compliance skill without the Secureframe sync ([bc3bab7](https://github.com/stacksjs/stacks/commit/bc3bab7)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **compliance**: general SOC 2 and HIPAA support, no vendor page ([f99f792](https://github.com/stacksjs/stacks/commit/f99f792)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **skills**: the compliance skill covers compliance:sync secureframe ([c3f5802](https://github.com/stacksjs/stacks/commit/c3f5802)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **compliance**: syncing accounts and evidence to Secureframe ([a94f7c2](https://github.com/stacksjs/stacks/commit/a94f7c2)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **skills**: the compliance skill covers compliance:evidence ([7f6b792](https://github.com/stacksjs/stacks/commit/7f6b792)) _(by glennmichael123)_ ([stacksjs/stacks#3626](https://github.com/stacksjs/stacks/issues/3626))
+- **compliance**: collecting an evidence bundle ([9268224](https://github.com/stacksjs/stacks/commit/9268224)) _(by glennmichael123)_ ([stacksjs/stacks#3626](https://github.com/stacksjs/stacks/issues/3626))
+
+## ✅ Tests
+
+- **dashboard**: expand route/quality contracts, harden live audit script, and refresh docs/skills ([edb3393](https://github.com/stacksjs/stacks/commit/edb3393)) _(by Chris Breuer)_
+- **buddy**: compliance:sync secureframe against a fake Secureframe ([e794b4d](https://github.com/stacksjs/stacks/commit/e794b4d)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **buddy**: compliance:evidence in a scratch project ([75cb21b](https://github.com/stacksjs/stacks/commit/75cb21b)) _(by glennmichael123)_ ([stacksjs/stacks#3626](https://github.com/stacksjs/stacks/issues/3626))
+
+## 🔧 Chores
+
+- regenerate auto-imports, API artifacts, command docs and agent counts ([c23ed0f](https://github.com/stacksjs/stacks/commit/c23ed0f)) _(by Chris)_
+- **dashboard**: sync barrel exports, dashboard types, server SQL search, and prune dead skeletons ([36da528](https://github.com/stacksjs/stacks/commit/36da528)) _(by Chris Breuer)_
+- **compliance**: comments name no vendor ([65e71d1](https://github.com/stacksjs/stacks/commit/65e71d1)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- wip ([62c9b98](https://github.com/stacksjs/stacks/commit/62c9b98)) _(by Chris Breuer)_
+- **compliance**: say why the Secureframe upload checksum is MD5 ([32c2f13](https://github.com/stacksjs/stacks/commit/32c2f13)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- **deps**: pickier 0.1.103, which reads a regex in a declaration as one value ([b1d54e7](https://github.com/stacksjs/stacks/commit/b1d54e7)) _(by glennmichael123)_ ([stacksjs/stacks#3626](https://github.com/stacksjs/stacks/issues/3626))
+
+## ⏪ Reverts
+
+- compliance.secureframe and its env keys ([6790f3f](https://github.com/stacksjs/stacks/commit/6790f3f)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- the Secureframe API client ([a707bca](https://github.com/stacksjs/stacks/commit/a707bca)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- buddy compliance:sync secureframe ([80a1272](https://github.com/stacksjs/stacks/commit/80a1272)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+- sync with Secureframe daily where the app is deployed ([39e816f](https://github.com/stacksjs/stacks/commit/39e816f)) _(by glennmichael123)_ ([stacksjs/stacks#3627](https://github.com/stacksjs/stacks/issues/3627))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.799...v0.75.800)
 
 ## ✨ Features
