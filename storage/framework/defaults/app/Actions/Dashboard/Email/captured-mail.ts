@@ -301,8 +301,11 @@ export async function showCapturedMail(id: string, directory = capturedMailDirec
   if (memoryMatch) {
     const timestamp = Number(memoryMatch[1])
     const index = Number(memoryMatch[2])
-    const message = memoryMessages()[index]
-    return message && message.id === `mem:${timestamp}:${index}` ? message : null
+    const raw = LogEmailDriver.captured()[index]
+    if (!raw)
+      return null
+    const message = memoryMessage(raw, index)
+    return message.id === `mem:${timestamp}:${index}` ? message : null
   }
 
   throw new TypeError('Captured email id must use the disk or memory format.')

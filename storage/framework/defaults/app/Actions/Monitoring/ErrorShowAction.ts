@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
+import { dashboardOperationalError } from '../Dashboard/dashboard-response'
 import { readErrorById } from './error-provider'
 
 export default new Action({
@@ -12,12 +13,17 @@ export default new Action({
       return response.json({ error: 'A valid error id is required' }, 422)
 
     const id = /^\d+$/.test(rawId) ? Number(rawId) : rawId
-    const result = await readErrorById(id)
+    try {
+      const result = await readErrorById(id)
 
-    if (!result.data) {
-      return response.json({ error: 'Error not found' }, 404)
+      if (!result.data) {
+        return response.json({ error: 'Error not found' }, 404)
+      }
+
+      return response.json(result)
     }
-
-    return response.json(result)
+    catch (error) {
+      return dashboardOperationalError(error, 'Error record could not be loaded.', 'ErrorShowAction')
+    }
   },
 })

@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
+import { dashboardOperationalError } from '../Dashboard/dashboard-response'
 import { readErrorTimeline } from './error-provider'
 
 export default new Action({
@@ -7,6 +8,11 @@ export default new Action({
   description: 'Fetch error timeline (hourly counts for last 24 hours)',
   method: 'GET',
   async handle() {
-    return response.json(await readErrorTimeline())
+    try {
+      return response.json(await readErrorTimeline())
+    }
+    catch (error) {
+      return dashboardOperationalError(error, 'Error timeline could not be loaded.', 'ErrorTimelineAction')
+    }
   },
 })

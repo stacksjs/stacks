@@ -59,6 +59,22 @@ function isCancelled(status: string): boolean {
   return ['canceled', 'cancelled'].includes(status.toLowerCase())
 }
 
+const SETTLED_PAYMENT_STATUSES = new Set([
+  'completed',
+  'paid',
+  'succeeded',
+  'captured',
+  'settled',
+  'refunded',
+  'partially_refunded',
+  'partiallyrefunded',
+])
+
+function isSettledPayment(status: string): boolean {
+  const normalized = status.trim().toLowerCase()
+  return normalized === '' || SETTLED_PAYMENT_STATUSES.has(normalized)
+}
+
 function paymentRefund(payment: SalesPaymentRow): number {
   const status = payment.status.toLowerCase()
   if (status === 'refunded')
@@ -116,8 +132,9 @@ export function buildSalesAnalytics(
     }))
     .sort((left, right) => right.net - left.net)
 
+  const settledPayments = payments.filter(payment => isSettledPayment(payment.status))
   const paymentMap = new Map<string, { method: string, currency: string, amount: number, refunds: number, transactions: number }>()
-  for (const payment of payments) {
+  for (const payment of settledPayments) {
     const currency = normalizeCurrency(payment.currency)
     const key = `${payment.method}:${currency}`
     const total = paymentMap.get(key) || {
@@ -132,7 +149,7 @@ export function buildSalesAnalytics(
     total.transactions++
     paymentMap.set(key, total)
   }
-  const totalPaymentTransactions = payments.length
+  const totalPaymentTransactions = settledPayments.length
   const paymentMethods = [...paymentMap.values()]
     .map(method => ({
       ...method,
@@ -145,8 +162,9 @@ export function buildSalesAnalytics(
       || left.currency.localeCompare(right.currency),
     )
 
+  const activeOrders = orders.filter(order => !isCancelled(order.status))
   const dailyMap = new Map<string, { date: string, currency: string, value: number, orders: number }>()
-  for (const order of orders) {
+  for (const order of activeOrders) {
     const date = new Date(timestamp(order.createdAt)).toISOString().slice(0, 10)
     const currency = normalizeCurrency(order.currency)
     const key = `${date}:${currency}`
@@ -161,7 +179,7 @@ export function buildSalesAnalytics(
 
   const productMap = new Map(products.map(product => [product.id, product]))
   const categoryMap = new Map(categories.map(category => [category.id, category]))
-  const ordersById = new Map(orders.map(order => [order.id, order]))
+  const ordersById = new Map(activeOrders.map(order => [order.id, order]))
   const productTotals = new Map<string, { productId: string, name: string, quantity: number, revenue: number, categoryId: string, currency: string }>()
   for (const item of orderItems) {
     const order = ordersById.get(item.orderId)

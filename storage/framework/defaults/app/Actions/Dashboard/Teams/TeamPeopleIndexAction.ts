@@ -56,6 +56,7 @@ export default new Action({
             ...(hasLastLogin ? ['users.last_login_at as last_login_at'] : []),
           ] as any)
           .orderBy('users.name', 'asc')
+          .limit(1000)
           .execute(),
         db
           .selectFrom('team_invitations')
@@ -71,6 +72,7 @@ export default new Action({
             'created_at',
           ])
           .orderBy('created_at', 'desc')
+          .limit(500)
           .execute(),
       ])
 

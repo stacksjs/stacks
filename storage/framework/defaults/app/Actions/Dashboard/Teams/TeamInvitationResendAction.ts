@@ -66,9 +66,8 @@ export default new Action({
           return { error: response.json({ message: 'Only pending or expired invitations can be resent.' }, 409) }
 
         const normalizedEmail = String(current.email).trim().toLowerCase()
-        const existingUser = await trx
-          .selectFrom('users')
-          .where('email', '=', normalizedEmail)
+        const existingUser = await (trx.selectFrom('users') as any)
+          .whereRaw('LOWER(email) = ?', normalizedEmail)
           .select(['id'])
           .executeTakeFirst()
         if (existingUser) {
@@ -123,16 +122,6 @@ export default new Action({
     if (!invitation)
       return response.json({ message: 'Invitation not found.' }, 404)
 
-    // The old link stops working here, whether or not the new email arrives,
-    // so the rotation is what the audit log records.
-    await logActivity({
-      type: 'team.invitation_resent',
-      description: `Resent the invitation for ${String(invitation.email)}`,
-      subject: { type: 'TeamInvitation', id: invitationId },
-      teamId,
-      properties: { email: invitation.email, role: invitation.role },
-    })
-
     try {
       await deliverTeamInvitation({
         id: invitationId,
@@ -146,6 +135,18 @@ export default new Action({
     catch (error) {
       return teamOperationalError(error, 'The invitation was refreshed, but email delivery failed.', 'TeamInvitationResendAction.delivery', 502)
     }
+
+    // The old link stops working once rotated; activity logging is non-fatal so
+    // it never masks a successful resend or aborts email delivery.
+    await logActivity({
+      type: 'team.invitation_resent',
+      description: `Resent the invitation for ${String(invitation.email)}`,
+      subject: { type: 'TeamInvitation', id: invitationId },
+      teamId,
+      properties: { email: invitation.email, role: invitation.role },
+    }).catch((error) => {
+      console.warn('[dashboard/teams] Non-fatal activity log failure after resend:', error)
+    })
 
     return {
       invitation: {

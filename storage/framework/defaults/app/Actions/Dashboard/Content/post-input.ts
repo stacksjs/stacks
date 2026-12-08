@@ -52,6 +52,7 @@ function ids(value: unknown): number[] {
   return [...new Set(values
     .map(positiveIdOrNull)
     .filter((item): item is number => item !== null))]
+    .slice(0, 50)
 }
 
 function optionalId(value: unknown): number | null {

@@ -18,7 +18,7 @@ function logQuery(request: RequestInstance): DashboardLogQuery {
   return {
     page: Math.max(1, Number.parseInt(queryValue(request, 'page') || '1', 10) || 1),
     perPage: Math.min(100, Math.max(10, Number.parseInt(queryValue(request, 'per_page') || '25', 10) || 25)),
-    search: queryValue(request, 'search'),
+    search: queryValue(request, 'search').slice(0, 200),
     type: DASHBOARD_LOG_TYPES.includes(requestedType as typeof DASHBOARD_LOG_TYPES[number])
       ? requestedType
       : '',

@@ -66,15 +66,13 @@ export default new Action({
           return response.json({ message: 'Team not found.' }, 404)
 
         const [existingUser, pending] = await Promise.all([
-          trx
-            .selectFrom('users')
-            .where('email', '=', email)
+          (trx.selectFrom('users') as any)
+            .whereRaw('LOWER(email) = ?', email)
             .select(['id'])
             .executeTakeFirst(),
-          trx
-            .selectFrom('team_invitations')
+          (trx.selectFrom('team_invitations') as any)
             .where('team_id', '=', teamId)
-            .where('email', '=', email)
+            .whereRaw('LOWER(email) = ?', email)
             .where('status', '=', 'pending')
             .select(['id', 'expires_at', 'token_hash'])
             .executeTakeFirst(),
@@ -151,14 +149,6 @@ export default new Action({
     if (created instanceof Response)
       return created
 
-    await logActivity({
-      type: 'team.member_invited',
-      description: `Invited ${email} as ${role}`,
-      subject: { type: 'TeamInvitation', id: created.id },
-      teamId,
-      properties: { email, role },
-    })
-
     try {
       await deliverTeamInvitation({
         id: created.id,
@@ -172,6 +162,16 @@ export default new Action({
     catch (error) {
       return teamOperationalError(error, 'Invitation created, but email delivery failed. You can retry it from the invitation list.', 'TeamInviteAction.delivery', 502)
     }
+
+    await logActivity({
+      type: 'team.member_invited',
+      description: `Invited ${email} as ${role}`,
+      subject: { type: 'TeamInvitation', id: created.id },
+      teamId,
+      properties: { email, role },
+    }).catch((error) => {
+      console.warn('[dashboard/teams] Non-fatal activity log failure after invite:', error)
+    })
 
     return response.json({
       invitation: {

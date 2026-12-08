@@ -68,6 +68,8 @@ export default new Action({
       subject: { type: 'TeamInvitation', id: invitationId },
       teamId,
       properties: { email: invitation.email, role: invitation.role },
+    }).catch((error) => {
+      console.warn('[dashboard/teams] Non-fatal activity log failure after revoke:', error)
     })
     return response.noContent()
   },

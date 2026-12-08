@@ -32,7 +32,6 @@ export default new Action({
         await trx
           .deleteFrom('taggable_models')
           .where('tag_id', '=', id)
-          .where('taggable_type', '=', 'posts')
           .execute()
         await trx.deleteFrom('tags').where('id', '=', id).execute()
         return true

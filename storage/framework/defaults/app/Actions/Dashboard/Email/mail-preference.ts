@@ -58,6 +58,8 @@ export function normalizeStringList(value: string, field = 'list'): string {
     throw new RangeError(`${field} may contain at most 100 entries.`)
   if (parsed.some(item => typeof item !== 'string'))
     throw new TypeError(`${field} may contain only strings.`)
+  if (parsed.some(item => item.length > 255))
+    throw new RangeError(`${field} entries may be at most 255 characters each.`)
 
   const entries = parsed
     .map(item => item.trim())

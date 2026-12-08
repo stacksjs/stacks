@@ -68,16 +68,22 @@ export function validateCampaignDelivery(
 
   if (!['draft', 'scheduled', 'paused', 'failed'].includes(status))
     return `Campaigns in ${status || 'unknown'} status cannot enter delivery.`
-  if (!Number.isInteger(listId) || listId < 1)
+  const rawSegment = value(campaign, 'segment_definition', 'segmentDefinition')
+  const hasRecoverySegment = typeof rawSegment === 'string'
+    ? rawSegment.trim().length > 0 && rawSegment.trim() !== '{}' && rawSegment.trim() !== 'null'
+    : Boolean(rawSegment && typeof rawSegment === 'object')
+  if (!hasRecoverySegment && (!Number.isInteger(listId) || listId < 1))
     return 'Email campaigns require an email list.'
   if (!text(value(campaign, 'subject')).trim())
     return 'Email campaigns require a subject.'
   if (!text(value(campaign, 'template')).trim())
     return 'Email campaigns require a template name or raw HTML.'
-  if (listStatus !== 'active')
-    return 'Campaign delivery requires an active email list.'
-  if (activeMembers < 1)
-    return 'The selected email list has no active subscribers.'
+  if (!hasRecoverySegment) {
+    if (listStatus !== 'active')
+      return 'Campaign delivery requires an active email list.'
+    if (activeMembers < 1)
+      return 'The selected email list has no active subscribers.'
+  }
   return ''
 }
 

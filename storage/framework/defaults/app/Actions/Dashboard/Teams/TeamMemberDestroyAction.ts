@@ -66,6 +66,8 @@ export default new Action({
         subject: { type: 'TeamMember', id: memberId },
         teamId,
         properties: { user_id: userId, role },
+      }).catch((error) => {
+        console.warn('[dashboard/teams] Non-fatal activity log failure after member removal:', error)
       })
     }
     return response.noContent()

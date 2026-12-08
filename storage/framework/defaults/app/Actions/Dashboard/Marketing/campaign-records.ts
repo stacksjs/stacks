@@ -252,12 +252,16 @@ export function campaignWriteData(input: Record<string, unknown>, defaultCurrenc
 }
 
 export function validateCampaignWriteData(
-  data: ReturnType<typeof campaignWriteData>,
+  data: ReturnType<typeof campaignWriteData> & { segment_definition?: string | null },
   now = new Date(),
 ): string {
   if (data.name.length < 3)
     return 'Campaign names must contain at least 3 characters.'
-  if (data.type === 'email' && !data.email_list_id)
+  const hasRecoverySegment = typeof data.segment_definition === 'string'
+    && data.segment_definition.trim().length > 0
+    && data.segment_definition.trim() !== '{}'
+    && data.segment_definition.trim() !== 'null'
+  if (data.type === 'email' && !data.email_list_id && !hasRecoverySegment)
     return 'Email campaigns require an email list.'
   if (data.type === 'email' && !data.subject)
     return 'Email campaigns require a subject.'

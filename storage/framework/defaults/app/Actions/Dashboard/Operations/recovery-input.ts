@@ -23,7 +23,7 @@ export function stringList(value: unknown): string[] {
 
 export function positiveNumber(value: unknown, fallback: number, maximum = Number.MAX_SAFE_INTEGER): number {
   const number = Number(value)
-  return Number.isFinite(number) && number > 0 ? Math.min(maximum, number) : fallback
+  return Number.isSafeInteger(number) && number > 0 ? Math.min(maximum, number) : fallback
 }
 
 export function jsonObject(value: unknown): Record<string, JsonValue> {

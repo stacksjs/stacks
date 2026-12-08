@@ -1,4 +1,5 @@
-import { db } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { asText } from '../Commerce/commerce-sql'
 import { containsPattern } from '../Content/content-list'
 import type { DashboardJobStatus, ModelRecord, NormalizedJob } from './job-records'
 import { normalizeActiveJob, normalizeFailedJob, parseJobReference } from './job-records'
@@ -76,10 +77,11 @@ function activeQuery(query: JobListQuery): any | null {
       return chain
     const id = idNamed(term, 'job')
     const pattern = containsPattern(term)
+    const dialect = getDatabaseDialect()
     chain = chain.whereGroup((group: any) => {
       let match = group
-        .whereRaw(`LOWER(CAST(queue AS TEXT)) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(CAST(payload AS TEXT)) LIKE ? ESCAPE '!'`, pattern)
+        .whereRaw(`LOWER(${asText('queue', dialect)}) LIKE ? ESCAPE '!'`, pattern)
+        .orWhereRaw(`LOWER(${asText('payload', dialect)}) LIKE ? ESCAPE '!'`, pattern)
       if (id !== null)
         match = match.orWhere('id', '=', id)
       if (states.has('queued'))
@@ -104,12 +106,13 @@ function failedQuery(query: JobListQuery): any | null {
   if (term && !statesNamed(term).has('failed') && !'failed-'.includes(term)) {
     const id = idNamed(term, 'failed')
     const pattern = containsPattern(term)
+    const dialect = getDatabaseDialect()
     chain = chain.whereGroup((group: any) => {
       let match = group
-        .whereRaw(`LOWER(CAST(queue AS TEXT)) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(CAST(payload AS TEXT)) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(CAST(exception AS TEXT)) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(CAST(connection AS TEXT)) LIKE ? ESCAPE '!'`, pattern)
+        .whereRaw(`LOWER(${asText('queue', dialect)}) LIKE ? ESCAPE '!'`, pattern)
+        .orWhereRaw(`LOWER(${asText('payload', dialect)}) LIKE ? ESCAPE '!'`, pattern)
+        .orWhereRaw(`LOWER(${asText('exception', dialect)}) LIKE ? ESCAPE '!'`, pattern)
+        .orWhereRaw(`LOWER(${asText('connection', dialect)}) LIKE ? ESCAPE '!'`, pattern)
       if (id !== null)
         match = match.orWhere('id', '=', id)
       return match

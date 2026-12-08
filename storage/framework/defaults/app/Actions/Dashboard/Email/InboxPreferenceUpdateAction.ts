@@ -96,6 +96,24 @@ function inputFromRequest(
     }
   }
 
+  const vacationStartDate = stringInput(request, 'vacationStartDate', fields)
+  const vacationEndDate = stringInput(request, 'vacationEndDate', fields)
+  const validIsoDay = (value: string): boolean => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+    if (!match)
+      return false
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+    return date.getUTCFullYear() === Number(match[1])
+      && date.getUTCMonth() === Number(match[2]) - 1
+      && date.getUTCDate() === Number(match[3])
+  }
+  if (vacationStartDate && !validIsoDay(vacationStartDate))
+    fields.vacationStartDate = 'Vacation start date must be a valid YYYY-MM-DD date.'
+  if (vacationEndDate && !validIsoDay(vacationEndDate))
+    fields.vacationEndDate = 'Vacation end date must be a valid YYYY-MM-DD date.'
+  if (vacationStartDate && vacationEndDate && validIsoDay(vacationStartDate) && validIsoDay(vacationEndDate) && vacationEndDate < vacationStartDate)
+    fields.vacationEndDate = 'Vacation end date must be on or after the start date.'
+
   return {
     fields,
     input: {
@@ -117,8 +135,8 @@ function inputFromRequest(
       loadRemoteImages: booleanInput(request, 'loadRemoteImages', fields, false),
       showExternalContent: booleanInput(request, 'showExternalContent', fields, false),
       vacationEnabled: booleanInput(request, 'vacationEnabled', fields, false),
-      vacationStartDate: stringInput(request, 'vacationStartDate', fields),
-      vacationEndDate: stringInput(request, 'vacationEndDate', fields),
+      vacationStartDate,
+      vacationEndDate,
       vacationSubject,
       vacationMessage,
     },
@@ -144,19 +162,34 @@ export default new Action({
     if (Object.keys(fields).length)
       return response.json({ message: 'The mail settings are invalid.', fields }, 422)
 
-    const record = await MailPreference.where('mailbox', '=', mailbox).first()
-    const attributes = mailPreferenceAttributes(input)
-    if (record)
-      await record.update(attributes)
-    else
-      await MailPreference.create(attributes)
+    try {
+      const attributes = mailPreferenceAttributes(input)
+      const record = await MailPreference.where('mailbox', '=', mailbox).first()
+      if (record) {
+        await record.update(attributes)
+      }
+      else {
+        try {
+          await MailPreference.create(attributes)
+        }
+        catch {
+          const raced = await MailPreference.where('mailbox', '=', mailbox).first()
+          if (!raced)
+            throw new Error('Mail preferences could not be created.')
+          await raced.update(attributes)
+        }
+      }
 
-    return response.json({
-      success: true,
-      preference: serializeMailPreference(
-        await MailPreference.where('mailbox', '=', mailbox).first(),
-        mailbox,
-      ),
-    })
+      return response.json({
+        success: true,
+        preference: serializeMailPreference(
+          await MailPreference.where('mailbox', '=', mailbox).first(),
+          mailbox,
+        ),
+      })
+    }
+    catch (error) {
+      return inboxActionError(error, 'Mail settings could not be updated.')
+    }
   },
 })

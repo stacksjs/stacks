@@ -381,10 +381,16 @@ export function recoveryCampaignWriteData(
   scheduled_at: string | null
   currency: string
 } {
-  const idleHours = Math.max(1, Math.round(Number(input.idleHours)) || DEFAULT_IDLE_HOURS)
+  const rawIdle = Number(input.idleHours)
+  const idleHours = Number.isFinite(rawIdle) && rawIdle >= 1
+    ? Math.min(8_760, Math.round(rawIdle))
+    : DEFAULT_IDLE_HOURS
   // Minor units, like the cart totals it is compared against: a fraction of a
   // cent is not a threshold anybody set.
-  const minimumValue = Math.max(0, Math.round(Number(input.minimumValue)) || 0)
+  const rawMin = Number(input.minimumValue)
+  const minimumValue = Number.isFinite(rawMin) && rawMin >= 0
+    ? Math.min(Number.MAX_SAFE_INTEGER, Math.round(rawMin))
+    : 0
   const emailListId = Number(input.emailListId ?? input.email_list_id)
   const scheduledAt = text(input.scheduledAt ?? input.scheduled_at).trim()
 
