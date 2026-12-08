@@ -59,8 +59,8 @@ export default defineModel({
       routes: ['index', 'store', 'show'],
       // Registration is handled by the dedicated, rate-limited
       // `/register` action. The generated User CRUD surface exposes PII
-      // and must only be available to authenticated operators.
-      middleware: ['auth'],
+      // and must only be available to authenticated admin operators.
+      middleware: ['auth', 'role:admin'],
     },
   },
 

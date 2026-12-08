@@ -1,4 +1,4 @@
-import { defineModel } from '@stacksjs/orm'
+import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
 /**
@@ -41,6 +41,7 @@ export default defineModel({
   },
 
   belongsTo: ['BoardColumn', 'Board', 'User'],
+  ownership: parentOwnership('Board', 'board_id'),
   // Pivot relations land in Phase 3 (labels + assignees).
   // belongsToMany: {
   //   labels:    { model: 'Label', table: 'card_labels', foreignKey: 'card_id', relatedKey: 'label_id' },
@@ -92,7 +93,8 @@ export default defineModel({
 
     createdByUserId: {
       order: 6,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       // The user who created the card. Set server-side from
       // `request.user.id` on store; surfaced in the card detail.
       validation: { rule: schema.number() },

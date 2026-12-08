@@ -57,7 +57,8 @@ export default defineModel({
     verifiedAt: {
       required: false,
       order: 3,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.timestamp(),
       },
@@ -67,7 +68,8 @@ export default defineModel({
     sslStatus: {
       required: false,
       order: 4,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       default: 'pending',
       validation: {
         rule: schema.enum(['pending', 'issued', 'failed'] as const),

@@ -73,7 +73,8 @@ export default defineModel({
 
     status: {
       required: true,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       default: 'pending',
       validation: {
         rule: schema.enum(['pending', 'approved', 'spam', 'trash']),
@@ -84,7 +85,8 @@ export default defineModel({
     ipAddress: {
       personal: true,
       required: false,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.string().max(45),
       },
@@ -94,7 +96,8 @@ export default defineModel({
     userAgent: {
       personal: true,
       required: false,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.string().max(500),
       },
@@ -103,7 +106,8 @@ export default defineModel({
 
     isApproved: {
       required: false,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       default: false,
       validation: {
         rule: schema.boolean(),

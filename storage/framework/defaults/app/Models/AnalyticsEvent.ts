@@ -18,7 +18,7 @@ export default defineModel({
     useApi: {
       uri: 'analytics-events',
       routes: ['index', 'store', 'show', 'destroy'],
-      middleware: ['auth'],
+      middleware: ['auth', 'role:admin'],
     },
     observe: true,
   },

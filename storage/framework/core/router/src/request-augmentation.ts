@@ -92,6 +92,14 @@ export interface StacksRequestMarkers {
   _middlewareParams?: Record<string, string>
 
   /**
+   * AsyncLocalStorage / context wrappers registered by route-level middleware
+   * (e.g. `ResolveTenant` pushing `(fn) => Tenancy.run(tenantId, fn)`) so the
+   * route handler executes inside an isolated async context without mutating
+   * process-global fallback state.
+   */
+  _contextWrappers?: Array<(<T>(fn: () => T) => T)>
+
+  /**
    * Per-request unique ID stamped by the X-Request-ID middleware (or
    * generated server-side). Echoed back in response headers + every
    * log line for cross-system request correlation.

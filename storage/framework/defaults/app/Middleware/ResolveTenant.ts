@@ -77,26 +77,70 @@ export function extractSubdomainTenant(request: any): string | null {
   return candidate
 }
 
+const SUPERADMIN_ROLES = new Set(['superadmin', 'super-admin', 'platform-admin'])
+
+function collectUserTenantIds(user: Record<string, unknown>): Set<string> {
+  const allowed = new Set<string>()
+  const directFields = [
+    user.tenant_id,
+    user.tenantId,
+    user.current_team_id,
+    user.currentTeamId,
+    user.team_id,
+    user.teamId,
+  ]
+  for (const raw of directFields) {
+    const normalized = normalizeTenantValue(raw)
+    if (normalized !== null)
+      allowed.add(String(normalized))
+  }
+  const collections = [user.tenants, user.teams, user.tenantIds, user.teamIds]
+  for (const list of collections) {
+    if (!Array.isArray(list))
+      continue
+    for (const entry of list) {
+      const candidate = entry && typeof entry === 'object'
+        ? (entry as Record<string, unknown>).id ?? (entry as Record<string, unknown>).slug ?? (entry as Record<string, unknown>).tenant_id
+        : entry
+      const normalized = normalizeTenantValue(candidate)
+      if (normalized !== null)
+        allowed.add(String(normalized))
+    }
+  }
+  return allowed
+}
+
+function isPlatformSuperadmin(user: Record<string, unknown>): boolean {
+  const roleVal = user.role
+  if (typeof roleVal === 'string' && SUPERADMIN_ROLES.has(roleVal.trim().toLowerCase()))
+    return true
+  if (Array.isArray(user.roles)) {
+    for (const r of user.roles) {
+      const name = typeof r === 'string' ? r : (r && typeof r === 'object' ? String((r as Record<string, unknown>).name ?? (r as Record<string, unknown>).slug ?? '') : '')
+      if (SUPERADMIN_ROLES.has(name.trim().toLowerCase()))
+        return true
+    }
+  }
+  return user.is_superadmin === true || user.isSuperadmin === true
+}
+
 /**
  * Resolve the active tenant identifier for an HTTP request.
  *
- * Precedence:
- *   1. `X-Tenant-ID` request header
- *   2. Host subdomain (`acme.example.com` / `acme.localhost`)
- *   3. Authenticated user's `tenant_id`, `team_id`, or `current_team_id`
+ * Security model:
+ *   1. Resolve the authenticated user first.
+ *   2. Explicit `X-Tenant-ID` header is ONLY accepted when:
+ *      - an authenticated user belongs to that tenant (or is a platform superadmin), OR
+ *      - `request._trustedTenantHeader === true` / `process.env.TRUST_TENANT_HEADER === 'true'`
+ *        (explicitly opted-in internal gateway trust).
+ *      If an authenticated user supplies a mismatched `X-Tenant-ID`, throws `403`.
+ *   3. Host subdomain (`acme.example.com` / `acme.localhost`), verified against
+ *      the authenticated user's tenants when the user is tenant-scoped.
+ *   4. Authenticated user's `tenant_id`, `current_team_id`, or `team_id`.
  */
 export async function resolveTenantId(request: any): Promise<TenantId | null> {
-  // 1. Explicit X-Tenant-ID header
-  const headerTenant = normalizeTenantValue(readHeader(request, 'x-tenant-id'))
-  if (headerTenant !== null)
-    return headerTenant
-
-  // 2. Subdomain
-  const subdomainTenant = extractSubdomainTenant(request)
-  if (subdomainTenant !== null)
-    return subdomainTenant
-
-  // 3. Authenticated user's tenant_id / team_id
+  // Resolve authenticated user first so client-supplied headers/subdomains
+  // cannot override tenant isolation.
   let user: Record<string, unknown> | null = null
   if (request?._authenticatedUser && typeof request._authenticatedUser === 'object') {
     user = request._authenticatedUser as Record<string, unknown>
@@ -112,6 +156,32 @@ export async function resolveTenantId(request: any): Promise<TenantId | null> {
     }
   }
 
+  const trustedHeader = request?._trustedTenantHeader === true || process.env.TRUST_TENANT_HEADER === 'true'
+  const userTenants = user ? collectUserTenantIds(user) : new Set<string>()
+  const superadmin = user ? isPlatformSuperadmin(user) : false
+
+  // 1. Explicit X-Tenant-ID header (verified against authenticated membership)
+  const headerTenant = normalizeTenantValue(readHeader(request, 'x-tenant-id'))
+  if (headerTenant !== null) {
+    if (trustedHeader || superadmin)
+      return headerTenant
+    if (user) {
+      if (userTenants.has(String(headerTenant)))
+        return headerTenant
+      throw new HttpError(403, 'Forbidden: X-Tenant-ID does not match authenticated user tenant.')
+    }
+    // Unauthenticated callers cannot spoof arbitrary tenant IDs via X-Tenant-ID.
+  }
+
+  // 2. Subdomain
+  const subdomainTenant = extractSubdomainTenant(request)
+  if (subdomainTenant !== null) {
+    if (user && !superadmin && !trustedHeader && userTenants.size > 0 && !userTenants.has(String(subdomainTenant)))
+      throw new HttpError(403, 'Forbidden: tenant subdomain does not match authenticated user tenant.')
+    return subdomainTenant
+  }
+
+  // 3. Authenticated user's tenant_id / team_id
   if (user) {
     const fromUser = normalizeTenantValue(
       user.tenant_id ?? user.tenantId ?? user.current_team_id ?? user.currentTeamId ?? user.team_id ?? user.teamId,
@@ -170,15 +240,14 @@ const resolveTenant = new Middleware({
     }
 
     ;(request as unknown as Record<string, unknown>)._tenantId = tenantId
-    Tenancy.set(tenantId)
-
-    // Ensure the imperative fallback context is cleared once the request finishes.
-    const reqAny = request as unknown as { _afterResponse?: Array<() => void> }
-    if (!Array.isArray(reqAny._afterResponse))
-      reqAny._afterResponse = []
-    reqAny._afterResponse.push(() => {
-      Tenancy.clear()
-    })
+    // Never call process-global `Tenancy.set()` inside HTTP request handling —
+    // concurrent requests would overwrite and clear each other's tenant scope.
+    // Register an ALS context wrapper so the router runs the route handler
+    // inside `Tenancy.run(tenantId, ...)`.
+    const reqAny = request as unknown as { _contextWrappers?: Array<(<T>(fn: () => T) => T)> }
+    if (!Array.isArray(reqAny._contextWrappers))
+      reqAny._contextWrappers = []
+    reqAny._contextWrappers.push(<T>(fn: () => T) => Tenancy.run(tenantId, fn))
   },
 })
 

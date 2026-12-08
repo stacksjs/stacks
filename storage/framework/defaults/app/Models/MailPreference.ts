@@ -17,7 +17,7 @@ export default defineModel({
     useApi: {
       uri: 'mail-preferences',
       routes: ['index', 'store', 'show', 'update', 'destroy'],
-      middleware: ['auth'],
+      middleware: ['auth', 'role:admin'],
     },
   },
 

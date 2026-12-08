@@ -1,4 +1,4 @@
-import { defineModel } from '@stacksjs/orm'
+import { defineModel, parentOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
 /**
@@ -41,6 +41,7 @@ export default defineModel({
   },
 
   belongsTo: ['Card', 'User'],
+  ownership: parentOwnership('Card', 'card_id'),
 
   attributes: {
     cardId: {
@@ -51,7 +52,8 @@ export default defineModel({
 
     userId: {
       order: 2,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: { rule: schema.number() },
     },
 

@@ -10,9 +10,10 @@ import { route } from '@stacksjs/router'
 
 route.get('/versions', 'Actions/Buddy/VersionsAction') // your-domain.com/api/buddy/versions
 
-// Admin-dashboard backends, under /api/buddy/* so the same auth gate that
-// protects the rest of the buddy admin surface applies. The job list itself
-// is /api/dashboard/jobs.
-route.post('/jobs/{id}/retry', 'Actions/Buddy/JobRetryAction')
-route.post('/jobs/{id}/cancel', 'Actions/Buddy/JobCancelAction')
-route.get('/schedule', 'Actions/Buddy/ScheduleListAction')
+// Admin-dashboard backends, explicitly gated by auth + admin role so
+// operational job/schedule controls cannot be reached unauthenticated.
+route.group({ middleware: ['auth', 'role:admin'] }, () => {
+  route.post('/jobs/{id}/retry', 'Actions/Buddy/JobRetryAction')
+  route.post('/jobs/{id}/cancel', 'Actions/Buddy/JobCancelAction')
+  route.get('/schedule', 'Actions/Buddy/ScheduleListAction')
+})

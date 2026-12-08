@@ -3374,13 +3374,20 @@ function createMiddlewareHandler(
       const routeTimeoutMs = routeState?.timeoutMs
       let response: Response
       try {
-        const baseResult = hasPreparedBaseResult
+        const invokeBase = () => (hasPreparedBaseResult
           ? preparedBaseResult!
           : asynchronousInlineHandler
             ? asynchronousInlineHandler(enhancedReq)
             : synchronousInlineHandler
               ? invokeInlineHandler(enhancedReq, synchronousInlineHandler, undefined)
-              : wrappedBase!(enhancedReq)
+              : wrappedBase!(enhancedReq))
+        const contextWrappers = enhancedReq._contextWrappers
+        const baseResult = contextWrappers && contextWrappers.length > 0
+          ? contextWrappers.reduceRight<() => Response | Promise<Response>>(
+              (nextFn, wrap) => () => wrap(nextFn),
+              invokeBase,
+            )()
+          : invokeBase()
 
         let resolvedResult: unknown
         if (baseResult instanceof Response) {

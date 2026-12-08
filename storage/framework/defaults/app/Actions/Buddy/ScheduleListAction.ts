@@ -1,20 +1,23 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { log } from '@stacksjs/logging'
+
+const MAX_SCHEDULE_ROWS = 500
 
 /**
  * GET /api/buddy/schedule
  *
- * Snapshot of every registered scheduled task — pattern, last run,
- * next run, status — for the admin dashboard's schedule view.
- *
- * Reads from the queue/database scheduler's `scheduled_jobs` table
- * if it exists, falling back to an empty list otherwise so the
- * dashboard doesn't 500 on apps that don't use scheduled jobs.
+ * Bounded snapshot of registered scheduled tasks for the admin dashboard.
  */
 export default new Action({
   name: 'Buddy Schedule List',
   description: 'List registered scheduled tasks with their next/last run times.',
 
-  async handle() {
+  async handle(request) {
+    const rawLimit = Number(request?.get?.('limit', 100) ?? 100)
+    const rawOffset = Number(request?.get?.('offset', 0) ?? 0)
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), MAX_SCHEDULE_ROWS) : 100
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0
+
     try {
       const { db } = await import('@stacksjs/database/runtime')
       const dbAny = db as any
@@ -23,6 +26,8 @@ export default new Action({
         .selectFrom('scheduled_jobs')
         .selectAll()
         .orderBy('next_run_at', 'asc')
+        .limit(limit)
+        .offset(offset)
         .execute()
 
       return {
@@ -36,16 +41,15 @@ export default new Action({
           enabled: row.enabled !== false,
           consecutiveFailures: Number(row.consecutive_failures ?? 0),
         })),
+        limit,
+        offset,
       }
     }
     catch (err) {
-      // Most common cause: the scheduled_jobs table doesn't exist
-      // because the user hasn't run the scheduler migration. Return
-      // an empty list with a hint instead of a 500.
+      log.warn('[Buddy] ScheduleListAction query failed:', err)
       return {
         items: [],
-        error: err instanceof Error ? err.message : String(err),
-        hint: 'If you see "no such table: scheduled_jobs", run `buddy migrate`.',
+        hint: 'Ensure scheduler migrations have run (`buddy migrate`).',
       }
     }
   },

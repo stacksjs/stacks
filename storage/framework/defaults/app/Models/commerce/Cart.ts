@@ -29,6 +29,7 @@ export default defineModel({
 
     useApi: {
       uri: 'carts',
+      routes: ['index', 'show'],
       middleware: ['auth'],
     },
 
@@ -42,7 +43,8 @@ export default defineModel({
     status: {
       default: 'active',
       order: 1,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.enum(['active', 'abandoned', 'converted', 'expired']),
       },
@@ -52,7 +54,8 @@ export default defineModel({
     totalItems: {
       default: 0,
       order: 2,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.number().min(0),
       },
@@ -62,7 +65,8 @@ export default defineModel({
     subtotal: {
       default: 0,
       order: 3,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.number().min(0),
       },
@@ -73,7 +77,8 @@ export default defineModel({
     taxAmount: {
       default: 0,
       order: 4,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.number().min(0),
       },
@@ -83,7 +88,8 @@ export default defineModel({
     discountAmount: {
       default: 0,
       order: 5,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.number().min(0),
       },
@@ -93,7 +99,8 @@ export default defineModel({
     total: {
       default: 0,
       order: 6,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.number().min(0),
       },
@@ -134,7 +141,8 @@ export default defineModel({
 
     appliedCouponId: {
       order: 10,
-      fillable: true,
+      fillable: false,
+      guarded: true,
       validation: {
         // Optional: a cart without a coupon is the common case.
         rule: schema.string(),
@@ -154,6 +162,8 @@ export default defineModel({
       order: 11,
       unique: true,
       hidden: true,
+      fillable: false,
+      guarded: true,
       validation: {
         rule: schema.string().max(255),
       },
