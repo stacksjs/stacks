@@ -1,6 +1,7 @@
 import type { AuthOptions } from '@stacksjs/types'
 import { config } from '@stacksjs/config'
 import { authCookie } from './cookie'
+import { sessionLifetimeMs } from './session-policy'
 
 export interface ResolvedBrowserSessionPolicy {
   remembered: boolean
@@ -11,7 +12,7 @@ export interface ResolvedBrowserSessionPolicy {
   withRefreshToken: boolean
 }
 
-type BrowserSessionPolicyConfig = Pick<Partial<AuthOptions>, 'tokenExpiry' | 'browserSession'>
+type BrowserSessionPolicyConfig = Pick<Partial<AuthOptions>, 'tokenExpiry' | 'browserSession' | 'sessionLifetime'>
 
 const REMEMBERED_INPUTS = new Set(['1', 'true', 'on', 'yes'])
 
@@ -51,7 +52,11 @@ export function resolveBrowserSessionPolicy(
     throw new TypeError('[auth] config.auth.browserSession.withRefreshToken must be a boolean.')
 
   const remembered = browserSessionRemembered(remember)
-  const lifetimeMs = remembered ? rememberedLifetime : baselineLifetime
+  // No browser session outlives `auth.sessionLifetime`, which is 12 hours
+  // under a compliance profile, a remembered one included (stacksjs/stacks#3602).
+  const chosen = remembered ? rememberedLifetime : baselineLifetime
+  const cap = sessionLifetimeMs(auth)
+  const lifetimeMs = cap > 0 ? Math.min(chosen, cap) : chosen
 
   return {
     remembered,

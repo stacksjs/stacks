@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { shouldSecureAuthCookie } from './cookie'
+import { rememberMeAllowed } from './session-policy'
 
 /** Default cookie name for persistent remember-me authentication. */
 export const REMEMBER_COOKIE_NAME = 'stacks_remember'
@@ -93,7 +94,11 @@ export interface VerifyRememberCookieOptions {
 export interface VerifyRememberCookieResult {
   valid: boolean
   userId?: number | string
-  reason?: 'malformed' | 'not_found' | 'expired' | 'mismatch'
+  /**
+   * Why the cookie signed nobody in. `'disabled'`: remember-me is off, as it
+   * is under a compliance profile unless config/auth.ts turns it back on.
+   */
+  reason?: 'malformed' | 'not_found' | 'expired' | 'mismatch' | 'disabled'
   /** Freshly rotated remember token to send back to the browser when `valid && rotate !== false`. */
   rotated?: CreatedRememberToken
 }
@@ -585,6 +590,13 @@ export async function verifyRememberCookie(
   store: RememberTokenStore,
   options: VerifyRememberCookieOptions = {},
 ): Promise<VerifyRememberCookieResult> {
+  // A remembered sign-in would undo automatic logoff: the person it signed
+  // out would be signed straight back in. Under a compliance profile it signs
+  // nobody in unless config/auth.ts sets `rememberMe` (stacksjs/stacks#3602).
+  // The record is left as it is, for an app that turns it back on.
+  if (!rememberMeAllowed())
+    return { valid: false, reason: 'disabled' }
+
   const parsed = parseRememberCookie(cookieValue, options.cookieName)
   if (!parsed)
     return { valid: false, reason: 'malformed' }

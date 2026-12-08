@@ -10,6 +10,7 @@ import {
   revokeRememberTokens,
   verifyRememberCookie,
 } from './remember-me'
+import { rememberMeAllowed } from './session-policy'
 
 /**
  * Standard multi-guard authentication contract (Laravel Auth Guard parity).
@@ -224,8 +225,10 @@ export class StatefulAuthGuard<TUser = any> implements AuthGuard<TUser> {
 
     await this.options.onLogin?.(user, options)
 
+    // No cookie that could not sign anyone in: remember-me is off under a
+    // compliance profile unless config/auth.ts turns it on (stacksjs/stacks#3602).
     let rememberCookie: string | undefined
-    if (options?.remember) {
+    if (options?.remember && rememberMeAllowed()) {
       const uid = this.extractId(user)
       if (uid !== undefined) {
         const created = await createRememberToken(uid, {

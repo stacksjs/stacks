@@ -1,10 +1,10 @@
-import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { getCurrentRequest } from '@stacksjs/router'
 import { authCookie, authCookieToken } from './cookie'
 import { databaseSessionLifetimeMs, readRequestFingerprint, sessionLogout } from './session-auth'
 import { browserSessionIdentifier, createBrowserSessionCredential } from './session-credential'
+import { idleTimeoutMs } from './session-policy'
 import { findToken, parseScopes, revokeToken, revokeTokenById } from './tokens'
 
 export { browserSessionIdentifier } from './session-credential'
@@ -120,7 +120,8 @@ export async function browserSessions(userId: number, currentCredential = ''): P
   const current = browserSessionIdentifier(currentCredential)
   let query = db.primary.selectFrom('auth_browser_sessions').where('user_id', '=', userId)
     .where('id', 'like', 'bs1:%').where('expires_at', '>', sqlDateTime(new Date()))
-  const idle = config.auth?.idleTimeout ?? 0
+  // The idle timeout as the compliance profile resolves it (stacksjs/stacks#3602).
+  const idle = idleTimeoutMs()
   if (idle > 0) query = query.where('last_activity', '>=', Math.ceil((Date.now() - idle) / 1000))
   const rows = await query.select(['id', 'user_agent', 'ip_address', 'payload', 'last_activity', 'expires_at'])
     .orderBy('last_activity', 'desc').execute()
