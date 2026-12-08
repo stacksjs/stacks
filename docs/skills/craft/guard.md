@@ -43,11 +43,11 @@ Reference and scripts the skill reaches for on demand, rather than loading up fr
 
 ## Using it
 
-This one is **model-invoked**. Your agent reaches for it on its own when the task
-matches, and you can also call it by name:
+This one is **user-invoked**. Your agent does not reach for it on its own, so call
+it by name:
 
 ```
-/stacks-guard
+/stacks-guard [install | freeze | scan]
 ```
 
 Source: [`stacks-guard/SKILL.md`](https://github.com/stacksjs/stacks/blob/main/storage/framework/defaults/ai/skills/stacks-guard/SKILL.md).
