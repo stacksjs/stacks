@@ -1,6 +1,54 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import process from 'node:process'
+
+interface CachedFileValue {
+  mtimeMs: number
+  size: number
+  value: string | null
+}
+
+const fileReadCache = new Map<string, CachedFileValue>()
+
+function readCachedFileValue(filePath: string, parse: (source: string) => string | null): string | null {
+  if (!existsSync(filePath)) {
+    fileReadCache.delete(filePath)
+    return null
+  }
+  try {
+    const stats = statSync(filePath)
+    const cached = fileReadCache.get(filePath)
+    if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size)
+      return cached.value
+    const value = parse(readFileSync(filePath, 'utf8'))
+    fileReadCache.set(filePath, { mtimeMs: stats.mtimeMs, size: stats.size, value })
+    return value
+  }
+  catch {
+    return null
+  }
+}
+
+export function parseEnvAppName(source: string): string | null {
+  const match = source.match(/^[ \t]*(?:export[ \t]+)?APP_NAME[ \t]*=[ \t]*(.+)$/m)
+  if (!match?.[1])
+    return null
+  const rawValue = match[1].trim()
+  let parsed = ''
+  if ((rawValue.startsWith('"') && rawValue.includes('"', 1)) || (rawValue.startsWith('\'') && rawValue.includes('\'', 1))) {
+    const quote = rawValue[0]!
+    const endIdx = rawValue.indexOf(quote, 1)
+    parsed = rawValue.slice(1, endIdx).trim()
+  }
+  else {
+    // Strip unquoted inline `#` comments preceded by whitespace.
+    parsed = rawValue.replace(/\s+#.*$/, '').trim()
+  }
+  // Ignore encrypted or template placeholder values.
+  if (!parsed || parsed.startsWith('enc:') || parsed.startsWith('${'))
+    return null
+  return parsed
+}
 
 /**
  * What the dashboard layout needs to draw the project switcher on the first
@@ -20,38 +68,15 @@ export interface DashboardProjectIdentity {
 }
 
 function readEnvAppName(root: string): string | null {
-  const envFile = join(root, '.env')
-  if (!existsSync(envFile))
-    return null
-  try {
-    const source = readFileSync(envFile, 'utf8')
-    const match = source.match(/^\s*APP_NAME\s*=\s*(.+)$/m)
-    if (!match?.[1])
-      return null
-    const raw = match[1].trim().replace(/^(['"])(.*)\1$/, '$2').trim()
-    // Ignore encrypted or template placeholder values.
-    if (!raw || raw.startsWith('enc:') || raw.startsWith('${'))
-      return null
-    return raw
-  }
-  catch {
-    return null
-  }
+  return readCachedFileValue(join(root, '.env'), parseEnvAppName)
 }
 
 function readConfigAppName(root: string): string | null {
-  const configFile = join(root, 'config/app.ts')
-  if (!existsSync(configFile))
-    return null
-  try {
-    const source = readFileSync(configFile, 'utf8')
+  return readCachedFileValue(join(root, 'config/app.ts'), (source) => {
     const match = source.match(/\bname\s*:\s*(?:env\.APP_NAME\s*(?:\?\?|\|\|)\s*)?(['"])([^'"]+)\1/)
     const raw = match?.[2]?.trim()
     return raw || null
-  }
-  catch {
-    return null
-  }
+  })
 }
 
 /**

@@ -3,14 +3,32 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { findProjectRoot, forgetProject, isProjectRoot, listProjects, readProjectService, registerProject } from '@stacksjs/path'
 
+function parseEnvAppNameLine(source: string): string | null {
+  const match = source.match(/^[ \t]*(?:export[ \t]+)?APP_NAME[ \t]*=[ \t]*(.+)$/m)
+  if (!match?.[1])
+    return null
+  const rawValue = match[1].trim()
+  let parsed = ''
+  if ((rawValue.startsWith('"') && rawValue.includes('"', 1)) || (rawValue.startsWith('\'') && rawValue.includes('\'', 1))) {
+    const quote = rawValue[0]!
+    const endIdx = rawValue.indexOf(quote, 1)
+    parsed = rawValue.slice(1, endIdx).trim()
+  }
+  else {
+    parsed = rawValue.replace(/\s+#.*$/, '').trim()
+  }
+  if (!parsed || parsed.startsWith('enc:') || parsed.startsWith('${'))
+    return null
+  return parsed
+}
+
 function readProjectDisplayName(root: string, fallback: string): string {
   const envFile = join(root, '.env')
   if (existsSync(envFile)) {
     try {
-      const match = readFileSync(envFile, 'utf8').match(/^\s*APP_NAME\s*=\s*(.+)$/m)
-      const raw = match?.[1]?.trim().replace(/^(['"])(.*)\1$/, '$2').trim()
-      if (raw && !raw.startsWith('enc:') && !raw.startsWith('${'))
-        return raw
+      const parsed = parseEnvAppNameLine(readFileSync(envFile, 'utf8'))
+      if (parsed)
+        return parsed
     }
     catch {}
   }

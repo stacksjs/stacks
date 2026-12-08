@@ -55,7 +55,7 @@ async function resolveDashboardWindowTitle(): Promise<string> {
     await overridesReady
     const name = typeof app?.name === 'string' ? app.name.trim() : ''
     if (name && name.toLowerCase() !== 'stacks' && name.toLowerCase() !== 'stacks dashboard')
-      return `${name} — Stacks Dashboard`
+      return `${name} - Stacks Dashboard`
   }
   catch { /* fall back to default title */ }
   return 'Stacks Dashboard'

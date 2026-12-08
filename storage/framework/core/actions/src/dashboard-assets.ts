@@ -32,12 +32,20 @@ function assetResponse(request: Request, asset: CachedAsset, contentType: string
 
 export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string): Record<string, (request: Request) => Response | Promise<Response>> {
   let script: Promise<CachedAsset> | undefined
+  let scriptMtime = 0
+  let scriptLastChecked = 0
+  let themeCss: Promise<CachedAsset> | undefined
+  let themeCssKey = ''
+  let themeCssLastChecked = 0
   let iconCss: Promise<CachedAsset> | undefined
   let iconFingerprint = ''
   let iconLastChecked = 0
   let charts: Promise<CachedAsset> | undefined
   let analyticsFlow: Promise<CachedAsset> | undefined
   const isDev = process.env.NODE_ENV !== 'production' && process.env.APP_ENV !== 'production'
+  const bootstrapEntry = join(defaultsRoot, 'views/dashboard/composables/dashboard-theme-bootstrap.ts')
+  const projectThemeCss = join(projectRoot, 'resources/styles/dashboard-theme.css')
+  const defaultThemeCss = join(defaultsRoot, 'styles/dashboard-theme.css')
 
   const iconDirs = [...new Set([
     join(defaultsRoot, 'views/dashboard'),
@@ -87,8 +95,15 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
   }
 
   async function bundleBootstrap(): Promise<CachedAsset> {
+    try {
+      scriptMtime = statSync(bootstrapEntry).mtimeMs
+    }
+    catch {
+      scriptMtime = 0
+    }
+    scriptLastChecked = Date.now()
     const result = await Bun.build({
-      entrypoints: [join(defaultsRoot, 'views/dashboard/composables/dashboard-theme-bootstrap.ts')],
+      entrypoints: [bootstrapEntry],
       target: 'browser',
       format: 'iife',
       minify: true,
@@ -97,6 +112,24 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
     if (!result.success || !output)
       throw new Error('Could not build the dashboard theme bootstrap.')
     return makeAsset(await output.text())
+  }
+
+  function resolveThemeCssStat(): { path: string, key: string } {
+    const chosen = existsSync(projectThemeCss) ? projectThemeCss : defaultThemeCss
+    try {
+      const stats = statSync(chosen)
+      return { path: chosen, key: `${chosen}:${stats.mtimeMs}:${stats.size}` }
+    }
+    catch {
+      return { path: chosen, key: `${chosen}:0:0` }
+    }
+  }
+
+  async function readThemeCss(resolved = resolveThemeCssStat()): Promise<CachedAsset> {
+    themeCssKey = resolved.key
+    themeCssLastChecked = Date.now()
+    const text = await Bun.file(resolved.path).text()
+    return makeAsset(text)
   }
 
   // Dynamic Iconify bindings need a stylesheet that includes framework and
@@ -158,6 +191,15 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
       }
     },
     '/__deps/dashboard-theme.js': async (request) => {
+      if (isDev && script && Date.now() - scriptLastChecked > 1_000) {
+        scriptLastChecked = Date.now()
+        try {
+          const mtime = statSync(bootstrapEntry).mtimeMs
+          if (mtime !== scriptMtime)
+            script = bundleBootstrap()
+        }
+        catch { /* best-effort mtime check */ }
+      }
       script ??= bundleBootstrap()
       try {
         return assetResponse(request, await script, 'text/javascript; charset=utf-8')
@@ -168,8 +210,20 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
       }
     },
     '/__deps/dashboard-theme.css': async (request) => {
-      const text = await Bun.file(join(defaultsRoot, 'styles/dashboard-theme.css')).text()
-      return assetResponse(request, makeAsset(text), 'text/css; charset=utf-8')
+      if (isDev && themeCss && Date.now() - themeCssLastChecked > 1_000) {
+        themeCssLastChecked = Date.now()
+        const resolved = resolveThemeCssStat()
+        if (resolved.key !== themeCssKey)
+          themeCss = readThemeCss(resolved)
+      }
+      themeCss ??= readThemeCss()
+      try {
+        return assetResponse(request, await themeCss, 'text/css; charset=utf-8')
+      }
+      catch (error) {
+        themeCss = undefined
+        throw error
+      }
     },
   }
 }

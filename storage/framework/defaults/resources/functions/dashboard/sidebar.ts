@@ -92,6 +92,8 @@ export interface DiscoveredManifest {
   sections: DashboardSectionToggles
   /** Sections this application declared. Empty for a project that declared none. */
   nav: AppNavSection[]
+  /** True when the manifest explicitly recorded a `nav` key (even if empty). */
+  hasNav?: boolean
 }
 
 export const DEFAULT_DATA_TOGGLES: DataRowToggles = {
@@ -216,6 +218,7 @@ export function parseDiscoveredManifest(source: string): DiscoveredManifest {
     ...(envelope.schemaModels === undefined ? {} : { schemaModels: normalizeSchemaModels(envelope.schemaModels) }),
     sections: normalizeManifestToggles(envelope.sections),
     nav: normalizeManifestNav(envelope.nav),
+    hasNav: envelope.nav !== undefined,
   }
 }
 
@@ -1059,7 +1062,7 @@ function loadAppNavFromConfig(configPath = resolve(process.cwd(), 'config/dashbo
 
 export function buildWebSidebarSections(): WebSidebarSection[] {
   const manifest = loadDiscoveredManifest()
-  const appNav = manifest.nav.length > 0 ? manifest.nav : loadAppNavFromConfig()
+  const appNav = manifest.hasNav ? manifest.nav : (manifest.nav.length > 0 ? manifest.nav : loadAppNavFromConfig())
   const { sections: toggles, schemaModels, ...capabilities } = readDashboardPageAvailability()
   const sections = filterSchemaNavSections(buildNavSections(manifest.models, toggles, appNav), schemaModels, capabilities, toggles)
 

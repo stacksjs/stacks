@@ -324,10 +324,13 @@ async function startStxServer(): Promise<void> {
       projectPath('resources/functions'),
       defaultsPath('resources/functions'),
       defaultsPath('functions'),
+      defaultsPath('styles'),
+      projectPath('resources/styles'),
+      projectPath('locales'),
       // The sidebar reads these inputs without importing them.
       projectPath('config'),
       storagePath('framework/runtime/dashboard'),
-    ],
+    ].filter(existsSync),
     quiet: true,
     routes: configRoutes,
     // onRequest fires BEFORE the `routes` map and BEFORE STX page
@@ -349,7 +352,6 @@ async function startStxServer(): Promise<void> {
     //      collide with a page — e.g. `route.health()` registering a
     //      `/health` LB-probe at root — would intercept the page.
     onRequest: async (req: Request, server) => {
-      const localized = dashboardLocale?.(req)
       hmrRetirement?.trackServer(server)
       const peer = (relay?.wrap(server) ?? server).requestIP(req)?.address
       if (!peer || (peer !== '::1' && !/^(?:::ffff:)?127\./.test(peer)))
@@ -376,7 +378,7 @@ async function startStxServer(): Promise<void> {
       if (shouldDelegateDashboardRequest(pathname, req.method))
         return stacksRoute.handleRequest(req)
 
-      return localized ?? null
+      return dashboardLocale?.(req) ?? null
     },
     // The dashboard's login and registration views submit to CSRF-protected
     // framework routes. Seed the token on the HTML response, matching the
@@ -391,6 +393,8 @@ async function startStxServer(): Promise<void> {
 
   serverPromise.catch((err: Error) => {
     restoreConsole()
+    for (const line of bufferedLogs)
+      console.error(`  ${line}`)
     console.error(`\n  Failed to start dashboard server: ${err?.message || err}\n`)
     process.exit(1)
   })
@@ -402,11 +406,20 @@ const proxy = relay ? Promise.resolve(false) : startDashboardReverseProxy({
 })
 
 // Phase 1: Start STX server and discover models in parallel
-// eslint-disable-next-line ts/no-top-level-await
-const [, allDiscoveredModels] = await Promise.all([
-  startStxServer(),
-  discoverProjectModels(),
-])
+let allDiscoveredModels: Awaited<ReturnType<typeof discoverProjectModels>>
+try {
+  // eslint-disable-next-line ts/no-top-level-await
+  ;[, allDiscoveredModels] = await Promise.all([
+    startStxServer(),
+    discoverProjectModels(),
+  ])
+}
+catch (error) {
+  restoreConsole()
+  for (const line of bufferedLogs)
+    console.error(`  ${line}`)
+  throw error
+}
 
 const dashboardNav = resolveDashboardNav(config.dashboard)
 const { frameworkModelFeature } = await import('@stacksjs/orm')
@@ -446,6 +459,8 @@ const serverReady = await waitForServer(listenerPort, 15_000)
 restoreConsole()
 
 if (!serverReady) {
+  for (const line of bufferedLogs)
+    console.error(`  ${line}`)
   console.error('Dashboard server did not start listening.')
   process.exit(1)
 }

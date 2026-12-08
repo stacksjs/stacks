@@ -57,6 +57,37 @@ interface DashboardWorker {
   ready: Promise<DashboardReadiness>
 }
 
+const CRASH_BACKOFF_MS = [250, 1_000, 3_000] as const
+const NATIVE_WINDOW_EXIT_GRACE_MS = 3_000
+
+async function terminateProcessWithGrace(proc: ReturnType<typeof Bun.spawn>): Promise<void> {
+  try {
+    proc.kill()
+  }
+  catch {
+    return
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      proc.exited,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          try {
+            proc.kill('SIGKILL')
+          }
+          catch { /* already exited */ }
+          resolve()
+        }, NATIVE_WINDOW_EXIT_GRACE_MS)
+      }),
+    ])
+  }
+  finally {
+    if (timer)
+      clearTimeout(timer)
+  }
+}
+
 export async function runDashboardSupervisor(entry: string, args: string[]): Promise<number> {
   const root = projectPath()
   const configuredPort = process.env.PORT_DASHBOARD ?? process.env.PORT_ADMIN
@@ -158,9 +189,10 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
         crashTimestamps = crashTimestamps.filter(ts => now - ts < 30_000)
         crashTimestamps.push(now)
         if (crashTimestamps.length <= 3) {
-          console.error(`Dashboard worker exited unexpectedly (code ${code}). Restarting (${crashTimestamps.length}/3)...`)
+          const delayMs = CRASH_BACKOFF_MS[crashTimestamps.length - 1] ?? 3_000
+          console.error(`Dashboard worker exited unexpectedly (code ${code}). Restarting in ${delayMs}ms (${crashTimestamps.length}/3)...`)
           active = undefined
-          scheduleRestart()
+          scheduleRestart(delayMs)
         }
         else {
           console.error(`Dashboard worker crashed ${crashTimestamps.length} times in 30s. Stopping supervisor.`)
@@ -242,18 +274,34 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     return restarting
   }
 
-  function scheduleRestart(): void {
+  function scheduleRestart(delayMs = 100): void {
     if (shutdown.signal.aborted)
       return
     reloadPending = true
     if (restarting)
       return
     clearTimeout(restartTimer)
-    restartTimer = setTimeout(restartFromSignal, 100)
+    restartTimer = setTimeout(restartFromSignal, delayMs)
   }
 
   function restartFromSignal(): void {
-    void restart().catch(error => console.error('Dashboard restart failed:', error))
+    void restart().catch((error) => {
+      console.error('Dashboard restart failed:', error)
+      if (!active && !shutdown.signal.aborted) {
+        const now = Date.now()
+        crashTimestamps = crashTimestamps.filter(ts => now - ts < 30_000)
+        crashTimestamps.push(now)
+        if (crashTimestamps.length <= 3) {
+          const delayMs = CRASH_BACKOFF_MS[crashTimestamps.length - 1] ?? 3_000
+          console.error(`No active dashboard worker; retrying recovery in ${delayMs}ms (${crashTimestamps.length}/3)...`)
+          scheduleRestart(delayMs)
+        }
+        else {
+          console.error(`Dashboard worker failed to recover after ${crashTimestamps.length} attempts in 30s. Stopping supervisor.`)
+          stop(1)
+        }
+      }
+    })
   }
 
   function handleSignal(): void {
@@ -265,8 +313,21 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     finish(code)
   }
 
+  const parentPid = process.ppid
+  let parentWatch: ReturnType<typeof setInterval> | undefined
+  if (process.env.STACKS_DEV_DETACH !== '1' && parentPid !== 1) {
+    parentWatch = setInterval(() => {
+      if (process.ppid !== parentPid || process.ppid === 1) {
+        console.log(`  stacks saw the parent process (pid ${parentPid}) go away - stopping dashboard supervisor`)
+        stop(0)
+      }
+    }, 2_000)
+    parentWatch.unref?.()
+  }
+
   process.once('SIGINT', handleSignal)
   process.once('SIGTERM', handleSignal)
+  process.once('SIGHUP', handleSignal)
   try {
     publicPort = await relay.listening
     const initial = await startWorker()
@@ -316,8 +377,7 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
       if (!app)
         return
       if (shutdown.signal.aborted) {
-        app.kill()
-        await app.exited
+        await terminateProcessWithGrace(app)
         return
       }
       nativeWindow = app
@@ -340,20 +400,24 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     shutdown.abort()
     closeRestart?.()
     idle?.stop()
+    if (parentWatch)
+      clearInterval(parentWatch)
     if (restartTimer)
       clearTimeout(restartTimer)
     relay.stop()
     for (const watcher of watchers)
       watcher.close()
-    nativeWindow?.kill()
-    await Promise.allSettled([...workers].map(async (worker) => {
-      worker.target.close()
-      await worker.child.stop()
-    }))
-    await nativeWindow?.exited
+    await Promise.allSettled([
+      ...[...workers].map(async (worker) => {
+        worker.target.close()
+        await worker.child.stop()
+      }),
+      ...(nativeWindow ? [terminateProcessWithGrace(nativeWindow)] : []),
+    ])
     clearProjectService(root, 'dashboard', process.pid)
     process.off('SIGINT', handleSignal)
     process.off('SIGTERM', handleSignal)
+    process.off('SIGHUP', handleSignal)
     process.off('SIGUSR2', restartFromSignal)
   }
 }

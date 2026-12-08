@@ -479,11 +479,12 @@ export function applyDashboardDevOptions(options: DevOptions, env: Record<string
   if (options.withLocalhost || options['with-localhost'] || options.proxy === false)
     env.STACKS_DEV_LOCALHOST = '1'
   if (options.port !== undefined && options.port !== '') {
-    const parsed = Number(options.port)
-    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535) {
-      env.PORT_DASHBOARD = String(parsed)
-      env.PORT_ADMIN = String(parsed)
-    }
+    const raw = String(options.port).trim()
+    const parsed = /^\d+$/.test(raw) ? Number(raw) : Number.NaN
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535)
+      throw new Error(`Invalid --port value "${options.port}". Expected an integer between 0 and 65535.`)
+    env.PORT_DASHBOARD = String(parsed)
+    env.PORT_ADMIN = String(parsed)
   }
 }
 
@@ -534,6 +535,7 @@ export function dev(buddy: CLI): void {
     .option('--browser', descriptions.browser, { default: false })
     .option('--site', descriptions.site, { default: false })
     .option('--port <port>', descriptions.port)
+    .option('--no-native', descriptions.noNative)
     .option('--no-proxy', descriptions.noProxy)
     .option('-p, --project [project]', descriptions.project, { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
