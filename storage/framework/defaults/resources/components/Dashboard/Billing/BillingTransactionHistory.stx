@@ -21,7 +21,11 @@ const COLUMNS = [
 const rows = derived(() => transactions().map(transaction => ({
   ...transaction,
   typeLabel: (transaction.type || 'unknown').replace(/\b\w/g, letter => letter.toUpperCase()),
-  amountLabel: transaction.amount === null ? 'Not reported' : formatCurrency(transaction.amount, transaction.currency || 'USD'),
+  amountLabel: transaction.amount === null
+    ? 'Not reported'
+    : transaction.currency
+      ? formatCurrency(transaction.amount, transaction.currency)
+      : `${new Intl.NumberFormat().format(transaction.amount)} minor units`,
 })))
 </script>
 

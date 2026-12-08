@@ -1,5 +1,6 @@
-@import('../UI/Drawer')
+@import('../UI/Button', '../UI/Drawer')
 <script client>
+import { safeHttpUrl } from '../../../../functions/dashboard-browser-utils'
 import { ciStore } from '@stacksjs/defaults/views/dashboard/stores/ci'
 
 const ci = ciStore
@@ -61,6 +62,11 @@ function jobsForRun(runId: number) {
 function failedJobs(runId: number) {
   return jobsForRun(runId).filter(job => job.conclusion && job.conclusion !== 'success' && job.conclusion !== 'skipped' && job.conclusion !== 'neutral')
 }
+function retryDrilldown(): void {
+  const repo = target()
+  if (repo)
+    void ci.openDrilldown(repo)
+}
 </script>
 
 <Drawer
@@ -70,23 +76,29 @@ function failedJobs(runId: number) {
   size="lg"
   @close="ci.closeDrilldown()"
 >
-  <div :if="error()" class="mt-4 mx-5 px-4 py-3 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40">
+  <div :if="error()" role="alert" class="flex gap-3 items-center justify-between mt-4 mx-5 px-4 py-3 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40">
     <p class="text-red-700 text-xs dark:text-red-300" :text="error()"></p>
+    <Button variant="secondary" size="xs" :loading="loading()" @click="retryDrilldown()">Retry</Button>
   </div>
 
   <div :if="loading() && runs().length === 0" class="py-1"><SkeletonList label="Loading recent runs" :rows="6" mark="avatar" :framed="false" /></div>
 
   <ul :if="runs().length > 0" class="px-5 py-3">
     <li :for="run in runs" class="border-b border-zinc-100 dark:border-zinc-900 last:border-0">
-      <div @click="ci.toggleRunJobs(run.id)" :class="runRowClass(run.conclusion, run.status)">
+      <div :class="runRowClass(run.conclusion, run.status)">
         <div class="flex gap-3 items-start justify-between">
-          <div class="flex-1 min-w-0">
+          <button
+            type="button"
+            :aria-expanded="String(expandedRunId() === run.id)"
+            @click="ci.toggleRunJobs(run.id)"
+            class="flex-1 min-w-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded"
+          >
             <div class="flex gap-2 items-center">
               <span :class="`px-1.5 py-0.5 text-[10px] font-medium rounded ${runStatusBadge(run.conclusion, run.status).cls}`" :text="runStatusBadge(run.conclusion, run.status).label"></span>
               <span class="font-medium text-sm text-zinc-800 truncate dark:text-zinc-200" :text="run.name"></span>
             </div>
-            <p :if="run.commitMessage" class="mt-1 text-xs text-zinc-500 truncate" :text="truncate(run.commitMessage, 80)"></p>
-            <div class="flex gap-2 items-center mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+            <p :if="run.commitMessage" class="mt-1 text-xs text-zinc-600 dark:text-zinc-400 truncate" :text="truncate(run.commitMessage, 80)"></p>
+            <div class="flex gap-2 items-center mt-1 text-[10px] text-zinc-600 dark:text-zinc-400">
               <span class="font-mono" :text="run.headShaShort"></span>
               <span :if="run.headBranch" :text="run.headBranch"></span>
               <span :if="run.commitAuthor">·</span>
@@ -96,8 +108,8 @@ function failedJobs(runId: number) {
               <span :if="run.durationMs">·</span>
               <span :if="run.durationMs" :text="formatDuration(run.durationMs)"></span>
             </div>
-          </div>
-          <a :href="run.url" target="_blank" rel="noopener noreferrer" @click.stop class="flex-shrink-0 no-underline text-violet-600 text-xs dark:text-violet-400 hover:underline">View ↗</a>
+          </button>
+          <a :if="safeHttpUrl(run.url)" :href="safeHttpUrl(run.url)" target="_blank" rel="noopener noreferrer" class="flex-shrink-0 no-underline text-violet-700 text-xs dark:text-violet-400 hover:underline">View ↗</a>
         </div>
       </div>
 
@@ -107,10 +119,10 @@ function failedJobs(runId: number) {
           <span aria-hidden="true" data-dashboard-bone class="h-3 w-1/2"></span>
           <span aria-hidden="true" data-dashboard-bone class="h-3 w-1/3"></span>
         </div>
-        <div :if="loadingJobsRunId() !== run.id && jobsForRun(run.id).length === 0" class="py-1 italic text-xs text-zinc-500 dark:text-zinc-400">No job detail.</div>
+        <div :if="loadingJobsRunId() !== run.id && jobsForRun(run.id).length === 0" class="py-1 italic text-xs text-zinc-600 dark:text-zinc-400">No job detail.</div>
         <div :if="loadingJobsRunId() !== run.id && failedJobs(run.id).length > 0" class="space-y-1.5">
-          <p class="text-[10px] text-zinc-500 tracking-wide uppercase">Failed jobs</p>
-          <a :for="job in failedJobs(run.id)" :href="job.url" target="_blank" rel="noopener noreferrer" @click.stop class="flex gap-1.5 items-center no-underline text-red-700 text-xs dark:text-red-400 hover:underline">
+          <p class="text-[10px] text-zinc-600 dark:text-zinc-400 tracking-wide uppercase">Failed jobs</p>
+          <a :for="job in failedJobs(run.id)" :href="safeHttpUrl(job.url) || undefined" target="_blank" rel="noopener noreferrer" class="flex gap-1.5 items-center no-underline text-red-700 text-xs dark:text-red-400 hover:underline">
             <span aria-hidden="true" class="h-2.5 w-2.5 i-hugeicons-cancel-circle"></span>
             <span :text="job.name"></span>
             <span :if="job.durationMs" class="text-zinc-500 dark:text-zinc-400" :text="'(' + formatDuration(job.durationMs) + ')'"></span>

@@ -102,11 +102,17 @@ function clearData(): void {
   generatedAt.set('')
 }
 
+let inFlight = false
+
 async function loadLogs(showLoading = true): Promise<void> {
+  if (!showLoading && inFlight)
+    return
   const version = ++loadVersion
-  if (showLoading)
+  inFlight = true
+  if (showLoading) {
     loading.set(true)
-  loadError.set('')
+    loadError.set('')
+  }
   try {
     const params = new URLSearchParams({
       page: String(pagination().page),
@@ -125,6 +131,7 @@ async function loadLogs(showLoading = true): Promise<void> {
     const result = await dashboardApi<LogResponse>(`/api/dashboard/logs?${params}`)
     if (version !== loadVersion)
       return
+    loadError.set('')
     logs.set(Array.isArray(result.logs) ? result.logs : [])
     summary.set(result.summary || { ...EMPTY_SUMMARY })
     summaryKnown.set(true)
@@ -135,12 +142,15 @@ async function loadLogs(showLoading = true): Promise<void> {
   catch (error) {
     if (version !== loadVersion)
       return
-    clearData()
+    if (showLoading && logs().length === 0)
+      clearData()
     loadError.set(error instanceof Error ? error.message : 'Logs could not be loaded.')
   }
   finally {
-    if (version === loadVersion)
+    if (version === loadVersion) {
+      inFlight = false
       loading.set(false)
+    }
   }
 }
 
@@ -220,7 +230,7 @@ onDestroy(() => {
     </div>
     <div class="flex gap-2 items-center">
       <Button variant="secondary" interaction="toggle" :pressed="autoRefresh()" @click="toggleAutoRefresh">
-        <span :class="'h-4 w-4 i-hugeicons-refresh ' + (autoRefresh() ? 'animate-spin' : '')"></span>
+        <span aria-hidden="true" :class="'h-4 w-4 i-hugeicons-refresh ' + (autoRefresh() ? 'motion-safe:animate-spin' : '')"></span>
         {{ autoRefresh() ? 'Auto refresh on' : 'Auto refresh off' }}
       </Button>
       <Button variant="secondary" iconOnly :loading="loading()" ariaLabel="Refresh system logs" @click="loadLogs">

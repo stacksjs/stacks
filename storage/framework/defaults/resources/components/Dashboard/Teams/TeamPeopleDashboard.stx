@@ -52,6 +52,8 @@ const busyMemberId = state<number | null>(null)
 const busyInvitationId = state<number | null>(null)
 const memberToRemove = state<TeamMember | null>(null)
 const invitationToRevoke = state<TeamInvitation | null>(null)
+const removeError = state('')
+const revokeError = state('')
 
 const teamId = derived(() => Number(route.params.id))
 
@@ -229,6 +231,7 @@ async function removeMember(): Promise<void> {
     return
 
   busyMemberId.set(member.id)
+  removeError.set('')
   loadError.set('')
   try {
     await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/members/${encodeURIComponent(String(member.id))}`, {
@@ -238,7 +241,9 @@ async function removeMember(): Promise<void> {
     memberToRemove.set(null)
   }
   catch (error) {
-    loadError.set(error instanceof Error ? error.message : 'Member could not be removed.')
+    const msg = error instanceof Error ? error.message : 'Member could not be removed.'
+    removeError.set(msg)
+    loadError.set(msg)
   }
   finally {
     busyMemberId.set(null)
@@ -273,6 +278,7 @@ async function revokeInvitation(): Promise<void> {
     return
 
   busyInvitationId.set(invitation.id)
+  revokeError.set('')
   loadError.set('')
   try {
     await dashboardApi(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/invitations/${encodeURIComponent(String(invitation.id))}`, {
@@ -282,7 +288,9 @@ async function revokeInvitation(): Promise<void> {
     invitationToRevoke.set(null)
   }
   catch (error) {
-    loadError.set(error instanceof Error ? error.message : 'Invitation could not be revoked.')
+    const msg = error instanceof Error ? error.message : 'Invitation could not be revoked.'
+    revokeError.set(msg)
+    loadError.set(msg)
   }
   finally {
     busyInvitationId.set(null)
@@ -290,21 +298,32 @@ async function revokeInvitation(): Promise<void> {
 }
 
 function handleMemberAction(payload: { action: string, row: TeamMember }): void {
-  if (payload.action === 'remove')
+  if (payload.action === 'remove') {
+    removeError.set('')
     memberToRemove.set(payload.row)
-  else
+  }
+  else {
     void toggleMemberStatus(payload.row)
+  }
 }
 
 function handleInvitationAction(payload: { action: string, row: TeamInvitation }): void {
-  if (payload.action === 'resend')
+  if (payload.action === 'resend') {
     void resendInvitation(payload.row)
-  else if (payload.action === 'revoke')
+  }
+  else if (payload.action === 'revoke') {
+    revokeError.set('')
     invitationToRevoke.set(payload.row)
+  }
 }
 
-onMount(() => {
-  fetchPeople()
+let lastLoadedTeamId: number | null = null
+effect(() => {
+  const id = teamId()
+  if (Number.isFinite(id) && id > 0 && id !== lastLoadedTeamId) {
+    lastLoadedTeamId = id
+    void fetchPeople()
+  }
 })
 </script>
 
@@ -339,16 +358,18 @@ onMount(() => {
           type="email"
           x-model="inviteEmail"
           required
+          :disabled="isInviting()"
           autocomplete="email"
           placeholder="teammate@example.com"
-          class="block mt-1.5 px-3 h-9 w-full text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-950 border border-neutral-300 rounded-lg dark:border-neutral-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          class="block mt-1.5 px-3 h-9 w-full text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-950 border border-neutral-300 rounded-lg dark:border-neutral-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/40 disabled:opacity-50"
         />
       </label>
       <label class="block">
         <span class="font-medium text-neutral-700 text-sm dark:text-neutral-300">Role</span>
         <select
           x-model="inviteRole"
-          class="block mt-1.5 px-3 h-9 w-full text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-950 border border-neutral-300 rounded-lg dark:border-neutral-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          :disabled="isInviting()"
+          class="block mt-1.5 px-3 h-9 w-full text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-950 border border-neutral-300 rounded-lg dark:border-neutral-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/40 disabled:opacity-50"
         >
           <option value="admin">Admin</option>
           <option value="member">Member</option>
@@ -406,8 +427,8 @@ onMount(() => {
           <select
             :value="row.role"
             :aria-label="'Role for ' + row.name"
-            :disabled="busyMemberId() === row.id"
-            class="px-2.5 h-8 text-neutral-800 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-950 border border-neutral-300 rounded-lg dark:border-neutral-700"
+            :disabled="busyMemberId() !== null"
+            class="px-2.5 h-8 text-neutral-800 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-950 border border-neutral-300 rounded-lg dark:border-neutral-700 disabled:opacity-50"
             @change="updateMemberRole(row, $event)"
           >
             <option value="admin">Admin</option>
@@ -448,7 +469,8 @@ onMount(() => {
   :description="memberToRemove() ? `${memberToRemove()?.name} will immediately lose access to this team.` : ''"
   confirmLabel="Remove member"
   :busy="Boolean(busyMemberId())"
-  @close="busyMemberId() === null && memberToRemove.set(null)"
+  :error="removeError()"
+  @close="busyMemberId() === null && (memberToRemove.set(null), removeError.set(''))"
   @confirm="removeMember()"
 />
 
@@ -458,6 +480,7 @@ onMount(() => {
   :description="invitationToRevoke() ? `${invitationToRevoke()?.email} will no longer be able to use this invitation link.` : ''"
   confirmLabel="Revoke invitation"
   :busy="Boolean(busyInvitationId())"
-  @close="busyInvitationId() === null && invitationToRevoke.set(null)"
+  :error="revokeError()"
+  @close="busyInvitationId() === null && (invitationToRevoke.set(null), revokeError.set(''))"
   @confirm="revokeInvitation()"
 />

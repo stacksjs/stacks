@@ -299,11 +299,15 @@ async function toggleStatus(endpoint: WebhookEndpointRecord): Promise<void> {
   }
 }
 
+const rotateDialogError = state('')
+const deleteDialogError = state('')
+
 async function confirmRotate(): Promise<void> {
   const endpoint = pendingRotate()
   if (!endpoint || rotating())
     return
   rotating.set(true)
+  rotateDialogError.set('')
   busyId.set(endpoint.id)
   try {
     const result = await dashboardApi<{ secret: string, previous_secret_expires_at?: number | null }>(
@@ -321,9 +325,9 @@ async function confirmRotate(): Promise<void> {
     await loadEndpoints()
   }
   catch (err) {
-    pushToast('error', 'Could not rotate secret', {
-      detail: err instanceof Error ? err.message : String(err),
-    })
+    const msg = err instanceof Error ? err.message : String(err)
+    rotateDialogError.set(msg)
+    pushToast('error', 'Could not rotate secret', { detail: msg })
   }
   finally {
     rotating.set(false)
@@ -336,6 +340,7 @@ async function confirmDelete(): Promise<void> {
   if (!endpoint || deleting())
     return
   deleting.set(true)
+  deleteDialogError.set('')
   busyId.set(endpoint.id)
   try {
     await dashboardApi(`/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}`, {
@@ -348,9 +353,9 @@ async function confirmDelete(): Promise<void> {
     await loadEndpoints()
   }
   catch (err) {
-    pushToast('error', 'Could not delete endpoint', {
-      detail: err instanceof Error ? err.message : String(err),
-    })
+    const msg = err instanceof Error ? err.message : String(err)
+    deleteDialogError.set(msg)
+    pushToast('error', 'Could not delete endpoint', { detail: msg })
   }
   finally {
     deleting.set(false)
@@ -414,12 +419,16 @@ function handleRowAction(payload: { action: string, row: WebhookEndpointRecord }
     void sendTest(payload.row)
   else if (payload.action === 'edit')
     openEdit(payload.row)
-  else if (payload.action === 'rotate')
+  else if (payload.action === 'rotate') {
+    rotateDialogError.set('')
     pendingRotate.set(payload.row)
+  }
   else if (payload.action === 'toggle')
     void toggleStatus(payload.row)
-  else if (payload.action === 'delete')
+  else if (payload.action === 'delete') {
+    deleteDialogError.set('')
     pendingDelete.set(payload.row)
+  }
 }
 
 onMount(() => {
@@ -458,6 +467,7 @@ onMount(() => {
     :columns="COLUMNS"
     :data="tableRows()"
     :loading="loading()"
+    :page-reset-key="statusFilter()"
     row-key="id"
     :row-actions="ROW_ACTIONS"
     action-label-key="url"
@@ -481,15 +491,16 @@ onMount(() => {
   >
     <form id="webhook-endpoint-form" class="flex flex-col gap-4" @submit.prevent="saveEndpoint">
       <div :if="!editingEndpoint()" class="grid gap-3 grid-cols-1 sm:grid-cols-2">
-        <Input v-model:value="formOwnerType" name="owner_type" label="Owner type" placeholder="app" :required="true" />
-        <Input v-model:value="formOwnerId" name="owner_id" label="Owner ID" placeholder="default" :required="true" />
+        <Input v-model:value="formOwnerType" name="owner_type" label="Owner type" placeholder="app" :required="true" :disabled="saving()" />
+        <Input v-model:value="formOwnerId" name="owner_id" label="Owner ID" placeholder="default" :required="true" :disabled="saving()" />
       </div>
-      <Input v-model:value="formUrl" type="url" name="url" label="Endpoint URL" placeholder="https://example.com/webhooks/stacks" :required="true" :spellcheck="false" />
+      <Input v-model:value="formUrl" type="url" name="url" label="Endpoint URL" placeholder="https://example.com/webhooks/stacks" :required="true" :disabled="saving()" :spellcheck="false" />
       <Input
         v-model:value="formEventsText"
         name="events"
         label="Subscribed events"
         placeholder="order.created, invoice.paid (leave empty for all)"
+        :disabled="saving()"
         :hint="availableEvents().length > 0 ? 'Catalogue: ' + availableEvents().join(', ') : 'Comma-separated event names, or leave blank to subscribe to all events.'"
       />
       <div :if="editingEndpoint()">
@@ -498,6 +509,7 @@ onMount(() => {
           name="status"
           label="Status"
           placeholder=""
+          :disabled="saving()"
           :options="[{ value: 'active', label: 'Active' }, { value: 'disabled', label: 'Disabled' }]"
         />
       </div>
@@ -519,7 +531,8 @@ onMount(() => {
     :isOpen="Boolean(revealedSecret())"
     :title="revealedSecret()?.heading || 'Signing secret'"
     size="md"
-    @close="revealedSecret.set(null)"
+    :closable="false"
+    :showCloseButton="false"
   >
     <div :if="revealedSecret()" class="flex flex-col gap-4">
       <p class="text-neutral-600 text-sm dark:text-neutral-300">{{ revealedSecret()?.note }}</p>
@@ -600,7 +613,8 @@ onMount(() => {
     :description="'Issue a new signing secret for ' + (pendingRotate()?.url || 'this endpoint') + '. The previous secret stays valid during the overlap window.'"
     confirmLabel="Rotate secret"
     :busy="rotating()"
-    @close="pendingRotate.set(null)"
+    :error="rotateDialogError()"
+    @close="!rotating() && (pendingRotate.set(null), rotateDialogError.set(''))"
     @confirm="confirmRotate"
   />
 
@@ -611,7 +625,8 @@ onMount(() => {
     :description="'Permanently remove ' + (pendingDelete()?.url || 'this endpoint') + ' and its delivery history. This action cannot be undone.'"
     confirmLabel="Delete endpoint"
     :busy="deleting()"
-    @close="pendingDelete.set(null)"
+    :error="deleteDialogError()"
+    @close="!deleting() && (pendingDelete.set(null), deleteDialogError.set(''))"
     @confirm="confirmDelete"
   />
 </div>

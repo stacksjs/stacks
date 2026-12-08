@@ -19,16 +19,19 @@ const guard = useReactiveProp('guard', '')
 const guardOptions = useReactiveProp('guardOptions', [] as GuardOption[])
 const loading = useReactiveProp('loading', false)
 const busy = useReactiveProp('busy', false)
+const error = useReactiveProp('error', '')
 const emptyMessage = useReactiveProp('emptyMessage', 'No assignments are available.')
 const selected = state<string[]>([])
 const guardValue = state('')
 const emit = defineEmits(['guard-change', 'close', 'save'])
 
 effect(() => {
+  open()
   selected.set([...initialSelected()])
 })
 
 effect(() => {
+  open()
   guardValue.set(guard())
 })
 
@@ -63,9 +66,13 @@ function save(): void {
 >
   <div :if="guardOptions().length > 0" class="px-5 py-3 border-b border-zinc-200 dark:border-zinc-800">
     <label for="assignment-guard" class="block mb-1.5 font-medium text-xs text-zinc-600 dark:text-zinc-400">Guard</label>
-    <select id="assignment-guard" x-model="guardValue" name="guard" class="px-3 py-1.5 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-neutral-800 border border-zinc-300 rounded-md dark:border-zinc-700 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20" @change="changeGuard">
+    <select id="assignment-guard" x-model="guardValue" name="guard" :disabled="busy() || loading()" class="px-3 py-1.5 w-full text-sm text-zinc-900 dark:text-zinc-100 bg-white dark:bg-neutral-800 border border-zinc-300 rounded-md dark:border-zinc-700 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20 disabled:opacity-50" @change="changeGuard">
       <option :for="option in guardOptions()" :value="option.value">{{ option.label }}</option>
     </select>
+  </div>
+
+  <div :if="error()" role="alert" class="mx-5 mt-4 px-3 py-2 text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40">
+    {{ error() }}
   </div>
 
   <div class="flex flex-col gap-2 px-5 py-4">
@@ -76,12 +83,12 @@ function save(): void {
         <span data-dashboard-bone class="h-3.5" :style="'width: ' + (36 + (row % 3) * 16) + '%'"></span>
       </div>
     </div>
-    <div :if="!loading() && options().length === 0" class="text-sm text-zinc-500">{{ emptyMessage() }}</div>
+    <div :if="!loading() && options().length === 0" class="text-sm text-zinc-600 dark:text-zinc-400">{{ emptyMessage() }}</div>
     <div :if="!loading()" class="contents">
       <label :for="option in options()" class="flex gap-2 items-center px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-neutral-800 rounded-md cursor-pointer">
-        <input name="assignments" type="checkbox" :value="option.name" :checked="selected().includes(option.name)" class="h-4 w-4 text-violet-600 border-zinc-300 rounded dark:border-zinc-700 focus:ring-violet-500" @change="toggle(option.name)" />
+        <input name="assignments" type="checkbox" :value="option.name" :checked="selected().includes(option.name)" :disabled="busy()" class="h-4 w-4 text-violet-600 border-zinc-300 rounded dark:border-zinc-700 focus:ring-violet-500 disabled:opacity-50" @change="toggle(option.name)" />
         <span class="text-sm text-zinc-900 dark:text-zinc-100">{{ option.name }}</span>
-        <span class="text-xs text-zinc-500">{{ option.description || '' }}</span>
+        <span class="text-xs text-zinc-600 dark:text-zinc-400">{{ option.description || '' }}</span>
       </label>
     </div>
   </div>

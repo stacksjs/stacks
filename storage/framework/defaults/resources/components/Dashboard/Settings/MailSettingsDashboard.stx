@@ -160,12 +160,12 @@ const driverReady = derived(() => {
   if (driver() === 'ses')
     return Boolean(sesRegion())
   if (driver() === 'sendgrid')
-    return sendgridApiKeyConfigured() || Boolean(sendgridApiKey())
+    return (sendgridApiKeyConfigured() && !clearSendgridApiKey()) || Boolean(sendgridApiKey())
   if (driver() === 'mailgun')
     return Boolean(
       mailgunDomain()
       && mailgunEndpoint()
-      && (mailgunApiKeyConfigured() || mailgunApiKey()),
+      && ((mailgunApiKeyConfigured() && !clearMailgunApiKey()) || mailgunApiKey()),
     )
   if (driver() === 'mailtrap') {
     // Host and inbox are optional: no inbox delivers through the Sending API.
@@ -173,10 +173,26 @@ const driverReady = derived(() => {
     const sandbox = /sandbox\.api\.mailtrap\.io/i.test(mailtrapHost())
     return Boolean(
       (!sandbox || mailtrapInboxId())
-      && (mailtrapTokenConfigured() || mailtrapToken()),
+      && ((mailtrapTokenConfigured() && !clearMailtrapToken()) || mailtrapToken()),
     )
   }
   return true
+})
+
+effect(() => {
+  if (clearSmtpPassword() && smtpPassword()) smtpPassword.set('')
+  if (clearSesSecretAccessKey() && sesSecretAccessKey()) sesSecretAccessKey.set('')
+  if (clearSendgridApiKey() && sendgridApiKey()) sendgridApiKey.set('')
+  if (clearMailgunApiKey() && mailgunApiKey()) mailgunApiKey.set('')
+  if (clearMailtrapToken() && mailtrapToken()) mailtrapToken.set('')
+})
+
+useEventListener('keydown', (event: KeyboardEvent) => {
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+    event.preventDefault()
+    if (isDirty() && !isBusy())
+      void saveSettings()
+  }
 })
 
 function resetSecrets(): void {
@@ -235,19 +251,27 @@ function secretHint(configured: boolean, clear: boolean): string {
     : 'No secret is stored.'
 }
 
+let loadSeq = 0
+
 async function loadSettings(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   errorMessage.set('')
   fieldErrors.set({})
   try {
     const result = await dashboardApi<MailSettingsResponse>('/api/dashboard/mail-settings')
+    if (req !== loadSeq)
+      return
     applySettings(result.settings)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     errorMessage.set(describeError(error, 'Mail settings could not be loaded.'))
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

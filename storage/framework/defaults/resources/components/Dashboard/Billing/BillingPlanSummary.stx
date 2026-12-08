@@ -30,6 +30,16 @@ function date(value: string): string {
     ? value
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(parsed)
 }
+function statusBadgeClass(status: string | null | undefined): string {
+  const normalized = String(status || 'active').toLowerCase()
+  if (normalized === 'active' || normalized === 'trialing')
+    return 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40'
+  if (normalized === 'past_due' || normalized === 'incomplete' || normalized === 'paused')
+    return 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40'
+  if (normalized === 'unpaid' || normalized === 'canceled' || normalized === 'cancelled' || normalized === 'incomplete_expired')
+    return 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40'
+  return 'text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800'
+}
 </script>
 
 <SettingsGroup header="Subscription">
@@ -46,7 +56,7 @@ function date(value: string): string {
         <p class="font-semibold text-gray-900 text-xl dark:text-white">{{ title(subscription()?.plan || subscription()?.type || '') }}</p>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Subscription {{ subscription()?.id || 'without a local identifier' }}</p>
       </div>
-      <span class="inline-flex self-start px-2 py-1 capitalize font-medium text-emerald-700 text-xs dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 rounded-full">{{ subscription()?.status || 'active' }}</span>
+      <span :class="'inline-flex self-start px-2 py-1 capitalize font-medium text-xs rounded-full ' + statusBadgeClass(subscription()?.status)">{{ subscription()?.status || 'active' }}</span>
     </div>
 
     <dl class="grid gap-3 sm:grid-cols-3 mt-6">

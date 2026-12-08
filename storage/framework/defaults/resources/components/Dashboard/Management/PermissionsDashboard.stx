@@ -179,6 +179,7 @@
   const selectedUser = state<UserRow | null>(null)
   const selectedUserGuard = state('web')
   const savingUserRoles = state(false)
+  const userDrawerError = state('')
 
   async function loadSelectedUserRoles() {
     const user = selectedUser()
@@ -188,12 +189,14 @@
   }
 
   function selectUser(user: UserRow) {
+    userDrawerError.set('')
     selectedUser.set(user)
     selectedUserGuard.set('web')
     loadSelectedUserRoles()
   }
 
   function changeUserGuard(guardName: string) {
+    userDrawerError.set('')
     selectedUserGuard.set(guardName)
     loadSelectedUserRoles()
   }
@@ -202,8 +205,13 @@
     const user = selectedUser()
     if (!user || savingUserRoles()) return
     savingUserRoles.set(true)
+    userDrawerError.set('')
     try {
-      await rbac.syncUserRoles(user.id, roleNames, selectedUserGuard())
+      const ok = await rbac.syncUserRoles(user.id, roleNames, selectedUserGuard())
+      if (ok)
+        selectedUser.set(null)
+      else
+        userDrawerError.set(rbac.error() || 'Could not save role assignments.')
     }
     finally {
       savingUserRoles.set(false)
@@ -212,6 +220,7 @@
 
   function closeUserDrawer() {
     if (savingUserRoles()) return
+    userDrawerError.set('')
     selectedUser.set(null)
   }
 
@@ -233,8 +242,10 @@
 
   const selectedRole = state<RoleRow | null>(null)
   const savingRolePerms = state(false)
+  const roleDrawerError = state('')
 
   async function selectRole(role: RoleRow) {
+    roleDrawerError.set('')
     selectedRole.set(role)
     await rbac.loadRolePermissions(role.name, role.guardName)
   }
@@ -243,8 +254,13 @@
     const role = selectedRole()
     if (!role || savingRolePerms()) return
     savingRolePerms.set(true)
+    roleDrawerError.set('')
     try {
-      await rbac.syncRolePermissions(role.name, permissionNames, role.guardName)
+      const ok = await rbac.syncRolePermissions(role.name, permissionNames, role.guardName)
+      if (ok)
+        selectedRole.set(null)
+      else
+        roleDrawerError.set(rbac.error() || 'Could not save permission assignments.')
     }
     finally {
       savingRolePerms.set(false)
@@ -253,6 +269,7 @@
 
   function closeRoleDrawer() {
     if (savingRolePerms()) return
+    roleDrawerError.set('')
     selectedRole.set(null)
   }
 
@@ -266,7 +283,7 @@
   })
   const selectedRoleDescription = derived(() => {
     const role = selectedRole()
-    return role ? `Guard: ${role.guardName}` : ''
+    return role ? `${role.name} · Guard: ${role.guardName}` : ''
   })
 
   const rolePermissionsLoading = derived(() => {
@@ -537,6 +554,7 @@
     :guardOptions="guardOptions()"
     :loading="userRolesLoading()"
     :busy="savingUserRoles()"
+    :error="userDrawerError()"
     emptyMessage="No roles are defined for this guard."
     @guard-change="changeUserGuard"
     @close="closeUserDrawer"
@@ -551,6 +569,7 @@
     :selected="selectedRolePermissions()"
     :loading="rolePermissionsLoading()"
     :busy="savingRolePerms()"
+    :error="roleDrawerError()"
     emptyMessage="No permissions are defined for this guard."
     @close="closeRoleDrawer"
     @save="saveRolePerms"

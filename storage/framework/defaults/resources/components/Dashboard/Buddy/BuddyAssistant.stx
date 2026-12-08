@@ -11,6 +11,7 @@ const isLoading = state(true)
 const isSending = state(false)
 const isClearing = state(false)
 const confirmClearOpen = state(false)
+const clearError = state('')
 const loadError = state('')
 const messageLogRef = useRef<HTMLElement>('buddyMessageLog')
 const promptInputRef = useRef<HTMLTextAreaElement>('buddyPromptInput')
@@ -73,7 +74,7 @@ async function loadChat(): Promise<void> {
 
 async function sendMessage(): Promise<void> {
   const content = prompt().trim()
-  if (!content || isSending() || !chatState()?.configured)
+  if (content.length < 3 || isSending() || !chatState()?.configured)
     return
 
   const previous = messages()
@@ -98,6 +99,7 @@ async function clearHistory(): Promise<void> {
   if (isClearing())
     return
   isClearing.set(true)
+  clearError.set('')
   try {
     await clearBuddyChat()
     messages.set([])
@@ -105,7 +107,9 @@ async function clearHistory(): Promise<void> {
     pushToast('success', 'Buddy conversation cleared')
   }
   catch (error) {
-    pushToast('error', 'Could not clear conversation', { detail: String(error) })
+    const msg = error instanceof Error ? error.message : String(error)
+    clearError.set(msg)
+    pushToast('error', 'Could not clear conversation', { detail: msg })
   }
   finally {
     isClearing.set(false)
@@ -120,11 +124,11 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <PageHeader title="Buddy" description="Ask framework questions through your configured Stacks AI provider.">
   <div class="flex gap-2 items-center">
-    <span :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (chatState()?.configured ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-950')">
-      <span :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (chatState()?.configured ? 'bg-green-500' : 'bg-amber-500')"></span>
-      {{ providerName() }} {{ chatState()?.configured ? 'ready' : 'needs configuration' }}
+    <span :class="'inline-flex items-center px-2.5 py-1 font-medium text-xs rounded-full ' + (isLoading() && !chatState() ? 'text-neutral-700 bg-neutral-100 dark:text-neutral-300 dark:bg-neutral-800' : (chatState()?.configured ? 'text-green-700 bg-green-100 dark:text-green-300 dark:bg-green-950' : 'text-amber-700 bg-amber-100 dark:text-amber-300 dark:bg-amber-950'))">
+      <span aria-hidden="true" :class="'mr-1.5 h-1.5 w-1.5 rounded-full ' + (isLoading() && !chatState() ? 'bg-neutral-400' : (chatState()?.configured ? 'bg-green-500' : 'bg-amber-500'))"></span>
+      {{ isLoading() && !chatState() ? 'Checking provider...' : (providerName() + ' ' + (chatState()?.configured ? 'ready' : 'needs configuration')) }}
     </span>
-    <Button :if="messages().length > 0" variant="secondary" size="sm" :disabled="isSending() || isClearing()" @click="confirmClearOpen.set(true)">
+    <Button :if="messages().length > 0" variant="secondary" size="sm" :disabled="isSending() || isClearing()" @click="clearError.set(''); confirmClearOpen.set(true)">
       Clear
     </Button>
   </div>
@@ -166,7 +170,7 @@ onMount(() => {
     <div ref="buddyMessageLog" class="overflow-y-auto flex-1 p-5" role="log" aria-live="polite" aria-label="Buddy conversation">
       <div :if="isLoading()"><SkeletonList label="Loading Buddy" :rows="3" mark="avatar" :framed="false" /></div>
 
-      <div :if="!isLoading() && messages().length === 0" class="flex flex-col items-center justify-center h-full text-center">
+      <div :if="!isLoading() && !loadError() && messages().length === 0" class="flex flex-col items-center justify-center h-full text-center">
         <div aria-hidden="true" class="flex items-center justify-center h-11 w-11 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-lg i-hugeicons-ai-chat-02"></div>
         <h3 class="mt-4 font-semibold text-gray-900 dark:text-white">Start with a Stacks question</h3>
         <p class="mt-1 max-w-lg text-gray-500 text-sm dark:text-neutral-400">Buddy answers questions only from this page. It does not edit files or run commands.</p>
@@ -229,7 +233,8 @@ onMount(() => {
     description="This removes your saved Buddy chat history for the current session."
     confirmLabel="Clear conversation"
     :busy="isClearing()"
-    @close="confirmClearOpen.set(false)"
+    :error="clearError()"
+    @close="!isClearing() && (confirmClearOpen.set(false), clearError.set(''))"
     @confirm="clearHistory"
   />
 </div>
