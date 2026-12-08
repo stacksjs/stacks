@@ -64,6 +64,16 @@ describe('skills docs contract', () => {
 
       if (userInvoked !== claimed)
         failures.push(`${page}: skill is ${userInvoked ? 'user' : 'model'}-invoked, page says otherwise`)
+
+      // The "Using it" section repeats the claim in a sentence. Only the
+      // header line used to be checked, and 18 pages kept telling the reader
+      // that the agent picks a skill it never picks by itself.
+      const usage = body.split(/^## Using it$/m)[1]?.split(/^## /m)[0] ?? ''
+      const saysUser = usage.includes('**user-invoked**')
+      const saysModel = usage.includes('**model-invoked**')
+
+      if (usage && (saysUser === saysModel || saysUser !== userInvoked))
+        failures.push(`${page}: "Using it" does not say the skill is ${userInvoked ? 'user' : 'model'}-invoked`)
     }
 
     expect(failures).toEqual([])
