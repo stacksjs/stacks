@@ -40,13 +40,82 @@ import { DASHBOARD_ADMIN_ROLE_MIDDLEWARE } from '../app/Actions/Dashboard/dashbo
 const IS_LOCAL_ENV = isLocalDeployment()
 const dashboardAccess = resolveDashboardAccess(config.dashboard?.access)
 
+const DELEGABLE_DASHBOARD_API_GROUPS: ReadonlyArray<readonly [string, string]> = [
+  ['/api/dashboard/commerce', '/api/commerce'],
+  ['/api/dashboard/marketing', '/api/marketing'],
+  ['/api/dashboard/analytics', '/api/analytics'],
+  ['/api/dashboard/event-metrics', '/api/analytics'],
+  ['/api/dashboard/monitoring', '/api/monitoring'],
+  ['/api/dashboard/queries', '/api/queries'],
+  ['/api/dashboard/notification-deliveries', '/api/notifications'],
+  ['/api/dashboard/data', '/api/data'],
+  ['/api/dashboard/content', '/cms'],
+  ['/api/dashboard/posts', '/cms'],
+  ['/api/dashboard/authors', '/cms'],
+  ['/api/dashboard/categories', '/cms'],
+  ['/api/dashboard/tags', '/cms'],
+  ['/api/dashboard/pages', '/cms'],
+  ['/api/dashboard/comments', '/cms'],
+  ['/api/dashboard/files', '/cms'],
+  ['/api/dashboard/blog', '/cms'],
+  ['/api/dashboard/models', '/models'],
+  ['/api/dashboard/markdown', '/models'],
+  ['/api/dashboard/jobs', '/jobs'],
+  ['/api/dashboard/queue', '/queue'],
+  ['/api/dashboard/realtime', '/realtime'],
+  ['/api/dashboard/releases', '/releases'],
+  ['/api/dashboard/library', '/library'],
+  ['/api/dashboard/deployments', '/deployments'],
+  ['/api/dashboard/cloud', '/infrastructure'],
+  ['/api/dashboard/servers', '/infrastructure'],
+  ['/api/dashboard/serverless', '/infrastructure'],
+  ['/api/dashboard/dns', '/infrastructure'],
+  ['/api/dashboard/mailboxes', '/infrastructure'],
+  ['/api/dashboard/logs', '/infrastructure'],
+  ['/api/dashboard/requests', '/infrastructure'],
+  ['/api/dashboard/insights', '/infrastructure'],
+  ['/api/dashboard/mail-settings', '/api/settings'],
+  ['/api/dashboard/sidebar-order', '/api/settings'],
+]
+
+const DASHBOARD_API_RATE_LIMITS: Readonly<Record<string, readonly [number, string]>> = {
+  '/api/dashboard/search': [60, 'minute'],
+  '/api/dashboard/operations/scheduler/{name}/run': [10, 'minute'],
+  '/api/dashboard/models/{slug}/export': [15, 'minute'],
+  '/api/dashboard/models/{slug}/uploads': [30, 'minute'],
+  '/api/dashboard/markdown': [60, 'minute'],
+}
+
+function matchesPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`)
+}
+
+export function resolveDashboardApiAccessGroup(path: string | undefined): string | undefined {
+  if (!path)
+    return undefined
+  // Deploy script writes stay strictly admin-only even when deployments are delegated.
+  if (matchesPrefix(path, '/api/dashboard/deployments/script'))
+    return undefined
+  for (const [prefix, group] of DELEGABLE_DASHBOARD_API_GROUPS) {
+    if (matchesPrefix(path, prefix))
+      return group
+  }
+  return undefined
+}
+
 // Apply auth + admin-role middleware to a sensitive route outside local envs.
 // Honours an explicit `config/dashboard.ts` `access` group rule when one is
-// passed, falling back to the unified admin role set.
+// passed or inferred from the route path, falling back to the unified admin role set.
 function guard(r: any, accessGroup?: string): any {
+  const registeredPath = (route as { routes?: Array<{ path?: string }> }).routes?.at(-1)?.path
+  const rateLimitRule = registeredPath ? DASHBOARD_API_RATE_LIMITS[registeredPath] : undefined
+  if (rateLimitRule)
+    r.rateLimit(rateLimitRule[0], rateLimitRule[1])
+
   if (!IS_LOCAL_ENV) {
     r.middleware('auth')
-    const configured = accessGroup ? dashboardAccess.roles.get(accessGroup) : undefined
+    const effectiveGroup = accessGroup ?? resolveDashboardApiAccessGroup(registeredPath)
+    const configured = effectiveGroup ? dashboardAccess.roles.get(effectiveGroup) : undefined
     if (configured) {
       if (!configured.includes('*'))
         r.middleware(`role:${configured.join(',')}`)
@@ -595,7 +664,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // The file chosen for a field a model asks for as one (`input: 'upload'`):
   // stored, and its address answered for the form to hold. And how a field's
   // Markdown reads, for the preview beside its editor. Neither writes a record.
-  guard(route.post('/models/{slug}/uploads', 'Actions/Dashboard/Models/ModelUploadAction')).rateLimit(30, 'minute')
+  guard(route.post('/models/{slug}/uploads', 'Actions/Dashboard/Models/ModelUploadAction'))
   guard(route.post('/markdown', 'Actions/Dashboard/Models/ModelMarkdownAction'))
 
   // Error monitoring - the same native Error model aggregation exposed by

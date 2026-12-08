@@ -16,6 +16,7 @@
  * post written before this module existed keeps rendering.
  */
 import type { ResponseStatus } from '@stacksjs/router'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -114,6 +115,9 @@ export function slugify(input: string): string {
 function assertSafeSlug(slug: string): string {
   if (!slug)
     throw new BlogAdminError('A slug is required.')
+
+  if (slug.length > 80)
+    throw new BlogAdminError('Slug cannot exceed 80 characters.')
 
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
     throw new BlogAdminError(`Invalid slug "${slug}". Use lowercase letters, numbers, and hyphens.`)
@@ -314,9 +318,19 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
     mkdirSync(contentDir(), { recursive: true })
 
   const target = fileFor(slug)
-  const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`
-  writeFileSync(tempPath, toFileContents(post), 'utf-8')
-  renameSync(tempPath, target)
+  const tempPath = `${target}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    writeFileSync(tempPath, toFileContents(post), 'utf-8')
+    renameSync(tempPath, target)
+  }
+  finally {
+    if (existsSync(tempPath)) {
+      try {
+        unlinkSync(tempPath)
+      }
+      catch {}
+    }
+  }
 
   if (isRename)
     unlinkSync(fileFor(originalSlug))

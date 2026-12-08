@@ -1,5 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team-seats'
 import { db } from '@stacksjs/database/runtime'
 import { isUniqueViolation, logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
@@ -10,6 +11,7 @@ import {
   generateInvitationToken,
   hashInvitationToken,
   invitationExpiresAt,
+  invitationStatus,
   parsePositiveId,
   sqlTimestamp,
 } from './team-records'
@@ -26,59 +28,100 @@ export default new Action({
     if (!teamId || !invitationId)
       return response.json({ message: 'Invalid team or invitation id.' }, 400)
 
-    let invitation
-    try {
-      invitation = await db
-        .selectFrom('team_invitations')
-        .innerJoin('teams', 'teams.id', '=', 'team_invitations.team_id')
-        .where('team_invitations.id', '=', invitationId)
-        .where('team_invitations.team_id', '=', teamId)
-        .select([
-          'team_invitations.id as id',
-          'team_invitations.email as email',
-          'team_invitations.role as role',
-          'team_invitations.status as status',
-          'team_invitations.token_hash as token_hash',
-          'teams.name as team_name',
-        ])
-        .executeTakeFirst()
-    }
-    catch (error) {
-      return teamOperationalError(error, 'Invitation could not be loaded.', 'TeamInvitationResendAction.lookup', 500)
-    }
-    if (!invitation)
-      return response.json({ message: 'Invitation not found.' }, 404)
-    if (!['pending', 'expired'].includes(String(invitation.status)))
-      return response.json({ message: 'Only pending or expired invitations can be resent.' }, 409)
-
     const token = generateInvitationToken()
     const tokenHash = hashInvitationToken(token)
     const expiresAt = invitationExpiresAt()
+
+    let invitation: {
+      id: unknown
+      email: unknown
+      role: unknown
+      status: unknown
+      token_hash: unknown
+      expires_at: unknown
+      team_name: unknown
+    } | undefined
+
     try {
-      const result = await db
-        .updateTable('team_invitations')
-        .set({
-          token_hash: tokenHash,
-          pending_key: `${teamId}:${String(invitation.email).trim().toLowerCase()}`,
-          status: 'pending',
-          delivery_status: 'pending',
-          delivery_error: null,
-          expires_at: expiresAt,
-          delivered_at: null,
-          updated_at: sqlTimestamp(),
-        })
-        .where('id', '=', invitationId)
-        .where('team_id', '=', teamId)
-        .where('token_hash', '=', String(invitation.token_hash))
-        .executeTakeFirst()
-      if (changedRows(result) !== 1)
-        return response.json({ message: 'The invitation changed before it could be resent.' }, 409)
+      const txResult = await db.transaction(async (trx) => {
+        const current = await trx
+          .selectFrom('team_invitations')
+          .innerJoin('teams', 'teams.id', '=', 'team_invitations.team_id')
+          .where('team_invitations.id', '=', invitationId)
+          .where('team_invitations.team_id', '=', teamId)
+          .select([
+            'team_invitations.id as id',
+            'team_invitations.email as email',
+            'team_invitations.role as role',
+            'team_invitations.status as status',
+            'team_invitations.token_hash as token_hash',
+            'team_invitations.expires_at as expires_at',
+            'teams.name as team_name',
+          ])
+          .executeTakeFirst()
+
+        if (!current)
+          return { error: response.json({ message: 'Invitation not found.' }, 404) }
+        if (!['pending', 'expired'].includes(String(current.status)))
+          return { error: response.json({ message: 'Only pending or expired invitations can be resent.' }, 409) }
+
+        const normalizedEmail = String(current.email).trim().toLowerCase()
+        const existingUser = await trx
+          .selectFrom('users')
+          .where('email', '=', normalizedEmail)
+          .select(['id'])
+          .executeTakeFirst()
+        if (existingUser) {
+          const membership = await trx
+            .selectFrom('team_members')
+            .where('team_id', '=', teamId)
+            .where('user_id', '=', Number(existingUser.id))
+            .select(['id'])
+            .executeTakeFirst()
+          if (membership)
+            return { error: response.json({ message: 'This person is already a member of the team.' }, 409) }
+        }
+
+        const effectiveStatus = invitationStatus(String(current.status), current.expires_at)
+        if (effectiveStatus === 'expired')
+          await assertTeamSeatAvailable(teamId, trx)
+
+        const result = await trx
+          .updateTable('team_invitations')
+          .set({
+            token_hash: tokenHash,
+            pending_key: `${teamId}:${normalizedEmail}`,
+            status: 'pending',
+            delivery_status: 'pending',
+            delivery_error: null,
+            expires_at: expiresAt,
+            delivered_at: null,
+            updated_at: sqlTimestamp(),
+          })
+          .where('id', '=', invitationId)
+          .where('team_id', '=', teamId)
+          .where('token_hash', '=', String(current.token_hash))
+          .executeTakeFirst()
+        if (changedRows(result) !== 1)
+          return { error: response.json({ message: 'The invitation changed before it could be resent.' }, 409) }
+
+        return { invitation: current }
+      })
+
+      if ('error' in txResult && txResult.error)
+        return txResult.error
+      invitation = txResult.invitation
     }
     catch (error) {
+      if (error instanceof TeamSeatLimitError)
+        return response.json({ message: error.message }, 402)
       if (isUniqueViolation(error))
         return response.json({ message: 'Another pending invitation already exists for this email.' }, 409)
       return teamOperationalError(error, 'Invitation could not be refreshed.', 'TeamInvitationResendAction.update', 500)
     }
+
+    if (!invitation)
+      return response.json({ message: 'Invitation not found.' }, 404)
 
     // The old link stops working here, whether or not the new email arrives,
     // so the rotation is what the audit log records.

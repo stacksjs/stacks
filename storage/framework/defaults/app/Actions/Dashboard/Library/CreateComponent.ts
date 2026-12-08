@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { Action, createComponent as scaffoldComponent } from '@stacksjs/actions'
+import { isLocalDeployment } from '@stacksjs/env'
 import { userComponentsPath } from '@stacksjs/path'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
@@ -17,10 +18,13 @@ export default new Action({
     if (denied)
       return denied
 
+    if (!isLocalDeployment())
+      return response.json({ message: 'Scaffolding source files is only available on local deployments.' }, 403)
+
     const name = String(request.get('name') || '').trim()
 
-    if (!/^[A-Z][A-Za-z0-9]*$/.test(name))
-      return response.json({ message: 'Use a PascalCase component name.' }, 422)
+    if (!name || name.length > 80 || !/^[A-Z][A-Za-z0-9]*$/.test(name))
+      return response.json({ message: 'Use a PascalCase component name (up to 80 characters).' }, 422)
 
     try {
       const destination = userComponentsPath(`${name}.stx`)

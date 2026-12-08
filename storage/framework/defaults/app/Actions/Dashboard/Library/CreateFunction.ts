@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
 import { Action, createFunction as scaffoldFunction } from '@stacksjs/actions'
+import { isLocalDeployment } from '@stacksjs/env'
 import { userFunctionsPath } from '@stacksjs/path'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
@@ -17,10 +18,13 @@ export default new Action({
     if (denied)
       return denied
 
+    if (!isLocalDeployment())
+      return response.json({ message: 'Scaffolding source files is only available on local deployments.' }, 403)
+
     const name = String(request.get('name') || '').trim().toLowerCase()
 
-    if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name))
-      return response.json({ message: 'Use a lowercase kebab-case function name.' }, 422)
+    if (!name || name.length > 80 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name))
+      return response.json({ message: 'Use a lowercase kebab-case function name (up to 80 characters).' }, 422)
 
     try {
       const destination = userFunctionsPath(`${name}.ts`)

@@ -1,5 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { formatCurrency } from '@stacksjs/commerce/money'
 import { feature } from '@stacksjs/config'
+import { db } from '@stacksjs/database/runtime'
 import { Order, Product, User } from '@stacksjs/orm'
 import { checkApplicationHealth, type ApplicationHealthCheck } from '@stacksjs/router'
 import { formatRelative, loadModel, safeGet } from '../../../resources/functions/dashboard/data'
@@ -78,6 +80,30 @@ export function settleEach<T extends readonly (() => unknown)[]>(queries: T): Pr
 
 type Settled = PromiseSettledResult<unknown>
 
+export function formatHomeMoney(minorUnits: unknown, currency = 'USD'): string {
+  const numeric = Number(minorUnits || 0)
+  const code = String(currency || 'USD').trim().toUpperCase() || 'USD'
+  try {
+    return formatCurrency(Number.isFinite(numeric) ? numeric : 0, code, 'en-US')
+  }
+  catch {
+    return formatCurrency(Number.isFinite(numeric) ? numeric : 0, 'USD', 'en-US')
+  }
+}
+
+export function formatHomeRevenueSummary(totalsByCurrency: ReadonlyMap<string, number>): string {
+  if (totalsByCurrency.size === 0)
+    return formatHomeMoney(0, 'USD')
+  if (totalsByCurrency.size === 1) {
+    const [only] = totalsByCurrency.entries()
+    return formatHomeMoney(only![1], only![0])
+  }
+  return [...totalsByCurrency.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([code, amount]) => formatHomeMoney(amount, code))
+    .join(' / ')
+}
+
 /**
  * The headline numbers. Products, revenue and orders are commerce's, so with
  * commerce off they are left out rather than shown as "Unavailable" - there is
@@ -94,7 +120,11 @@ export function homeStats(
   if (commerce) {
     stats.push(
       { label: 'Products', value: value(results.products, String), color: 'green' },
-      { label: 'Revenue', value: value(results.revenue, raw => `$${Number(raw || 0).toLocaleString()}`), color: 'orange' },
+      {
+        label: 'Revenue',
+        value: value(results.revenue, raw => typeof raw === 'string' ? raw : formatHomeMoney(raw)),
+        color: 'orange',
+      },
       { label: 'Orders', value: value(results.orders, String), color: 'red' },
     )
   }
@@ -122,7 +152,21 @@ export default new Action({
       () => User.count(),
       commerce ? () => Product.count() : none,
       commerce ? () => Order.count() : none,
-      commerce ? () => Order.sum('totalAmount') : none,
+      commerce
+        ? async () => {
+            const rows = await (db as any)
+              .selectFrom('orders')
+              .whereRaw(`LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled', 'refunded')`)
+              .select(['total_amount', 'currency'])
+              .execute()
+            const totals = new Map<string, number>()
+            for (const row of Array.isArray(rows) ? rows : []) {
+              const code = String(row?.currency || 'USD').trim().toUpperCase() || 'USD'
+              totals.set(code, (totals.get(code) ?? 0) + Number(row?.total_amount || 0))
+            }
+            return formatHomeRevenueSummary(totals)
+          }
+        : none,
       commerce ? () => Order.orderBy('created_at', 'desc').limit(5).get() : async () => [],
       () => User.orderBy('created_at', 'desc').limit(5).get(),
       async () => {
@@ -160,7 +204,7 @@ export default new Action({
     const activities = [
       ...(recentOrders.status === 'fulfilled' ? recentOrders.value : []).map((order: any) => ({
         type: 'order',
-        message: `Order #${order.get('id')} - $${order.get('total_amount')} (${order.get('status')})`,
+        message: `Order #${order.get('id')} - ${formatHomeMoney(safeGet(order, 'total_amount', 0), String(safeGet(order, 'currency', 'USD') || 'USD'))} (${order.get('status')})`,
         time: formatRelative(safeGet(order, 'created_at')),
         timestamp: String(safeGet(order, 'created_at', '')),
         user: 'Commerce',

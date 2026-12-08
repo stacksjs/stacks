@@ -7,12 +7,11 @@ export default new Action({
   description: 'Fetch a single error by ID',
   method: 'GET',
   async handle(request: RequestInstance) {
-    // `getParamAsInt` returns null for a param that is not an integer, which
-    // is a bad request rather than a lookup for id `null`.
-    const id = request.getParamAsInt('id')
-    if (id === null)
-      return response.json({ error: 'A numeric error id is required' }, 422)
+    const rawId = String(request.getParam('id') ?? '').trim()
+    if (!rawId || !/^[A-Za-z0-9_:-]{1,128}$/.test(rawId))
+      return response.json({ error: 'A valid error id is required' }, 422)
 
+    const id = /^\d+$/.test(rawId) ? Number(rawId) : rawId
     const result = await readErrorById(id)
 
     if (!result.data) {
