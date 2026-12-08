@@ -17,12 +17,13 @@ function openSidebar(): void {
   })
 }
 
-function closeSidebar(): void {
+function closeSidebar(restoreFocus = true): void {
   if (!isOpen()) return
   isOpen.set(false)
   scrollLocked.value = false
   emit('close')
-  void nextTick(() => menuButton.current?.focus())
+  if (restoreFocus)
+    void nextTick(() => menuButton.current?.focus())
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -61,7 +62,7 @@ function handlePanelClick(event: MouseEvent): void {
   const target = event.target as HTMLElement | null
   const link = target?.closest<HTMLAnchorElement>('a[href]')
   if (link)
-    closeSidebar()
+    closeSidebar(false)
 }
 
 // Widening past the breakpoint closes the drawer the same way a tap does, so
@@ -69,16 +70,16 @@ function handlePanelClick(event: MouseEvent): void {
 // sidebar back. Setting the state alone did neither.
 effect(() => {
   if (isDesktop() && isOpen())
-    closeSidebar()
+    closeSidebar(false)
 })
 
 useEventListener('keydown', handleKeydown)
-useEventListener('stx:navigate', closeSidebar)
-useEventListener('stacks:close-mobile-sidebar', closeSidebar)
+useEventListener('stx:navigate', () => closeSidebar(false))
+useEventListener('stacks:close-mobile-sidebar', () => closeSidebar(false))
 
 onDestroy(() => {
   if (isOpen())
-    closeSidebar()
+    closeSidebar(false)
 })
 </script>
 
@@ -86,7 +87,7 @@ onDestroy(() => {
   <button
     ref="dashboardMobileMenuButton"
     type="button"
-    class="inline-flex items-center justify-center -ml-2 p-2 h-10 w-10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg"
+    class="inline-flex items-center justify-center -ml-2 p-2 h-10 w-10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
     aria-label="Open dashboard navigation"
     :aria-expanded="String(isOpen())"
     aria-controls="dashboard-mobile-navigation"
@@ -122,7 +123,7 @@ onDestroy(() => {
       <button
         ref="dashboardMobileCloseButton"
         type="button"
-        class="inline-flex absolute right-3 top-3 z-20 items-center justify-center p-2 h-10 w-10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg"
+        class="inline-flex absolute right-3 top-3 z-20 items-center justify-center p-2 h-10 w-10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
         aria-label="Close dashboard navigation"
         @click="closeSidebar()"
       >

@@ -116,6 +116,14 @@ function menuClass(): string {
 }
 
 useClickOutside(root, () => setOpen(false))
+
+effect(() => {
+  const triggerEl = triggerWrap.current?.querySelector<HTMLElement>('button, a, [tabindex]')
+  if (!triggerEl)
+    return
+  triggerEl.setAttribute('aria-haspopup', 'menu')
+  triggerEl.setAttribute('aria-expanded', String(isOpen()))
+})
 </script>
 
 <div ref="dropdownRoot" class="inline-block relative text-left" @keydown.escape="setOpen(false, true)">
@@ -123,8 +131,6 @@ useClickOutside(root, () => setOpen(false))
     ref="dropdownTrigger"
     class="inline-flex"
     :class="disabled() ? 'opacity-50 pointer-events-none' : ''"
-    :aria-expanded="String(isOpen())"
-    aria-haspopup="menu"
     @click="toggle"
     @keydown="handleTriggerKeydown"
   >

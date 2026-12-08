@@ -101,9 +101,10 @@ describe('commerce dialogs', () => {
  * now, which is how many native ones they had, so none was dropped.
  */
 const CONVERTED_AREAS: Record<string, { shared: number, checkboxes: number }> = {
-  // 29 native before: 26 fields, a post's categories and tags (one checkbox
-  // per option now), and the upload dialog's file picker, kept below.
-  'Content/': { shared: 26, checkboxes: 2 },
+  // 29 native before: 26 fields (+ Author bio added to BlogPostEditorDialog),
+  // a post's categories and tags (one checkbox per option now), and the upload
+  // dialog's file picker, kept below.
+  'Content/': { shared: 27, checkboxes: 2 },
   'Marketing/': { shared: 35, checkboxes: 0 },
   // 31 before: the restore's downtime acknowledgement is the shared Checkbox.
   'Operations/': { shared: 30, checkboxes: 1 },

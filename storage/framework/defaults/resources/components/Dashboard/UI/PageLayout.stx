@@ -62,8 +62,8 @@ const minHeightClasses = {
 }
 
 const widthClass = widthClasses[maxWidth] || widthClasses['7xl']
-const paddingClass = paddingClasses[padding] || paddingClasses.md
-const spacingClass = spacingClasses[spacing] || spacingClasses.md
+const paddingClass = paddingClasses[padding] ?? paddingClasses.md
+const spacingClass = spacingClasses[spacing] ?? spacingClasses.md
 const minHeightClass = minHeightClasses[minHeight] || minHeightClasses['80vh']
 
 const defaultClass = ['mx-auto', widthClass, paddingClass, spacingClass].filter(Boolean).join(' ')

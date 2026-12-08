@@ -807,7 +807,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
 }
 </script>
 
-<div data-dashboard-table :data-dashboard-framed="String(framed())" class="overflow-hidden relative bg-white dark:bg-neutral-900" :class="framed() ? 'border border-stone-200/80 rounded-xl dark:border-neutral-700 shadow-sm' : ''">
+<div data-dashboard-table :data-dashboard-framed="String(framed())" class="overflow-visible relative bg-white dark:bg-neutral-900" :class="framed() ? 'border border-stone-200/80 rounded-xl dark:border-neutral-700 shadow-sm' : ''">
   {{-- Loading. Before the first rows the body is the shape of rows under
        the real header; asked again, the rows already here stay, dimmed. See
        functions/dashboard-loading.ts. --}}
@@ -904,7 +904,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
     </div>
   </div>
 
-  <div class="overflow-x-auto">
+  <div :class="stickyHeader() ? 'overflow-x-auto overflow-y-auto max-h-[70vh]' : 'overflow-x-auto'" class="rounded-b-xl">
     <table class="w-full">
       <thead :class="'bg-stone-50/80 dark:bg-neutral-800/50 ' + (stickyHeader() ? 'sticky top-0 z-20' : '')">
         <tr>

@@ -47,7 +47,9 @@ const roundedClasses = {
 const hoverClass = hoverable || clickable
   ? 'hover:border-stone-300/80 dark:hover:border-white/15 hover:shadow-md hover:shadow-stone-300/60 dark:hover:shadow-black/25'
   : ''
-const clickableClass = clickable ? 'cursor-pointer active:scale-[0.98] active:shadow-sm' : ''
+const clickableClass = clickable
+  ? 'cursor-pointer active:scale-[0.98] active:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40'
+  : ''
 const cardClass = [
   'overflow-hidden transition-all duration-150',
   variantClasses[variant],
@@ -65,7 +67,7 @@ const liveSubtitle = useReactiveProp('subtitle', {{ subtitle }})
 const liveClickable = useReactiveProp('clickable', {{ clickable }})
 
 function handleCardKeydown(event: KeyboardEvent): void {
-  if (!liveClickable())
+  if (!liveClickable() || event.target !== event.currentTarget)
     return
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()

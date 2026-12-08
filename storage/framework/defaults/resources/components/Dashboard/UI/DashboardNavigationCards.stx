@@ -25,11 +25,12 @@ const visibleCards = derived(() => {
   <a
     data-stx-link
     :for="card in visibleCards()"
+    :key="card.href"
     :href="card.href"
     :data-section-id="card.section"
     data-dashboard-card="default"
     data-dashboard-navigation-card
-    class="flex overflow-hidden relative gap-3 items-start p-4 min-w-0 no-underline bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-800"
+    class="flex overflow-hidden relative gap-3 items-start p-4 min-w-0 no-underline bg-white dark:bg-neutral-900 border border-neutral-200 rounded-xl dark:border-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
   >
     <span class="dashboard-section-icon" aria-hidden="true">
       <span :class="card.icon"></span>

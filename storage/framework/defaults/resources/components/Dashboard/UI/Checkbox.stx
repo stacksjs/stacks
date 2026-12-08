@@ -54,13 +54,21 @@ const iconClass = derived(() => [
 const labelClass = derived(() => [
   sizeClasses[liveSize()]?.label || sizeClasses.md.label,
   'font-medium',
-  liveDisabled() ? 'text-neutral-500 dark:text-neutral-500' : 'text-neutral-700 dark:text-neutral-200',
+  liveDisabled() ? 'text-neutral-500 dark:text-neutral-400' : 'text-neutral-700 dark:text-neutral-200',
 ].join(' '))
 const descriptionClass = derived(() => [
   sizeClasses[liveSize()]?.description || sizeClasses.md.description,
   'mt-0.5',
-  liveDisabled() ? 'text-neutral-300 dark:text-neutral-600' : 'text-neutral-500 dark:text-neutral-400',
+  liveDisabled() ? 'text-neutral-400 dark:text-neutral-400' : 'text-neutral-500 dark:text-neutral-400',
 ].join(' '))
+
+const inputRef = useRef<HTMLInputElement>('dashboardCheckboxInput')
+
+effect(() => {
+  const input = inputRef.current
+  if (input)
+    input.indeterminate = Boolean(liveIndeterminate())
+})
 
 function handleChange(event: Event): void {
   const target = event.target as HTMLInputElement
@@ -74,15 +82,16 @@ function handleChange(event: Event): void {
 <div>
   <label :class="wrapperClass()">
     <input
+      ref="dashboardCheckboxInput"
       :id="checkboxId()"
       type="checkbox"
       :name="liveName() || null"
       :aria-label="liveAriaLabel() || liveLabel() || 'Checkbox'"
+      :aria-checked="liveIndeterminate() ? 'mixed' : undefined"
       :aria-invalid="liveError() ? 'true' : null"
       :aria-describedby="describedBy()"
       class="sr-only peer"
       x-model="liveChecked"
-      :indeterminate="liveIndeterminate()"
       :disabled="liveDisabled()"
       @change="handleChange"
     >

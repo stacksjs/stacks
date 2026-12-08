@@ -118,8 +118,8 @@ const statusColorClass = derived(() => {
         class="object-cover {{ sizeClasses[size] }} {{ radiusClasses[rounded] }}"
         @error="imgFailed.set(true)"
       >
-      <div :if="!showImage()" :class="avatarColor()" class="inline-flex items-center justify-center font-medium {{ sizeClasses[size] }} {{ radiusClasses[rounded] }}">
-          <span :if="avatarFallback()" :text="avatarFallback()">{{ initials }}</span>
+      <div :if="!showImage()" role="img" :aria-label="avatarDescription()" :class="avatarColor()" class="inline-flex items-center justify-center font-medium {{ sizeClasses[size] }} {{ radiusClasses[rounded] }}">
+          <span :if="avatarFallback()" aria-hidden="true" :text="avatarFallback()">{{ initials }}</span>
           <span :if="!avatarFallback()" aria-hidden="true" class="h-1/2 w-1/2 text-neutral-400 i-hugeicons-user"></span>
       </div>
 

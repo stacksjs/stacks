@@ -21,8 +21,18 @@ const statusEndpoint = useReactiveProp('statusEndpoint', '/api/auth/impersonatio
 const storedSession = useSessionStorage<ImpersonationState | null>('stacks_impersonation', null)
 const remoteSession = state<ImpersonationState | null>(null)
 const ending = state(false)
+const ended = state(false)
+const emit = defineEmits(['ended'])
+
+effect(() => {
+  void propActive()
+  void propSubject()
+  ended.set(false)
+})
 
 const currentSession = derived<ImpersonationState | null>(() => {
+  if (ended())
+    return null
   if (propActive() || propSubject()) {
     return {
       active: true,
@@ -77,8 +87,10 @@ async function endImpersonation(): Promise<void> {
   ending.set(true)
   try {
     await dashboardApi(stopEndpoint(), { method: 'POST' })
+    ended.set(true)
     remoteSession.set(null)
     storedSession.set(null)
+    emit('ended')
     await authStore.refresh()
     pushToast('success', 'Impersonation ended', { detail: 'Returned to your operator session.' })
     navigate('/')

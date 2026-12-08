@@ -42,14 +42,14 @@ function toneClass(link: QuickLink): string {
         :href="link.href"
         target="_blank"
         rel="noopener noreferrer"
-        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 hover:shadow-md transition-shadow"
+        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 hover:shadow-md transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
       >
         <div class="flex gap-4 items-center">
           <div :class="'flex flex-shrink-0 items-center justify-center h-11 w-11 text-white rounded-xl ' + toneClass(link)">
             <span :class="iconClass(link)" aria-hidden="true"></span>
           </div>
           <div class="flex-1 min-w-0">
-            <p data-dashboard-ink class="font-medium text-neutral-900 text-sm dark:text-white">{{ link.title }}</p>
+            <p data-dashboard-ink class="font-medium text-neutral-900 text-sm dark:text-white">{{ link.title }}<span class="sr-only"> (opens in a new tab)</span></p>
             <p data-dashboard-muted :if="link.description" class="mt-0.5 text-neutral-500 text-xs truncate dark:text-neutral-400">{{ link.description }}</p>
           </div>
         </div>
@@ -58,7 +58,7 @@ function toneClass(link: QuickLink): string {
         data-dashboard-card="default"
         :else
         :to="link.href"
-        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 hover:shadow-md transition-shadow"
+        class="block p-5 no-underline bg-white dark:bg-neutral-800 border border-neutral-200 rounded-xl dark:border-neutral-700 hover:shadow-md transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
       >
         <div class="flex gap-4 items-center">
           <div :class="'flex flex-shrink-0 items-center justify-center h-11 w-11 text-white rounded-xl ' + toneClass(link)">

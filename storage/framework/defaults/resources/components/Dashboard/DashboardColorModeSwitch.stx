@@ -16,7 +16,7 @@ const appearance = useAppearance()
   aria-label="Dark mode"
   :aria-pressed="String(appearance.isDark())"
   :title="appearance.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
-  class="inline-flex items-center justify-center h-10 w-10 lg:h-8 lg:w-8 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md"
+  class="inline-flex items-center justify-center h-10 w-10 lg:h-8 lg:w-8 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
   data-dashboard-color-mode-switch
   @click="appearance.toggleColorMode()"
 >

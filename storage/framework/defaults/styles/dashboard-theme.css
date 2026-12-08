@@ -17,7 +17,7 @@ html[data-dashboard-layout] body {
   font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 
-html[data-dashboard-layout] [data-stx-content][data-dashboard-content],
+html[data-dashboard-layout] [data-stx-content][data-dashboard-content]:not([data-dashboard-settings-content]),
 html[data-dashboard-layout] body[data-dashboard-guest] {
   background: var(--dashboard-canvas);
 }
@@ -358,9 +358,40 @@ html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] :is([da
   color: #ffe2ac;
 }
 
-html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] [data-dashboard-health-status="critical"] {
+html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] :is([data-dashboard-badge="danger"], [data-dashboard-health-status="critical"]) {
   background-color: #502838;
   color: #ffd1db;
+}
+
+html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] :is([data-dashboard-badge="info"], [data-dashboard-badge="primary"]) {
+  background-color: #1f3358;
+  color: #c8e0ff;
+}
+
+html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] [data-dashboard-badge="default"],
+html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] [data-dashboard-activity-type] {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #f3ecff;
+}
+
+html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] details.overview-panel {
+  color: #ffe2ac;
+}
+
+html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] [data-dashboard-service-detail] {
+  color: #ffd1db;
+}
+
+html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] {
+  color: #f6f1ff;
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] :is(span, kbd) {
+  color: #f6f1ff;
+  background-color: transparent;
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 /* The Original follows the dashboard's explicit appearance choice, including
@@ -1318,10 +1349,6 @@ html:has([data-dashboard-settings-content]) .dashboard-modal-layer {
   border: 1px solid var(--stx-mac-control-line);
   border-radius: 6px;
   font-size: 13px;
-}
-
-@media (max-width: 420px) {
-  .dashboard-config-field { grid-template-columns: minmax(0, 1fr); }
 }
 
 html .dashboard-settings [data-dashboard-field]:not(:disabled) {

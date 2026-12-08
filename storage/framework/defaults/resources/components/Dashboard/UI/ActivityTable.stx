@@ -1,3 +1,4 @@
+@import('../Skeleton/SkeletonList')
 <script client>
 interface ActivityItem {
   id: number | string
@@ -46,9 +47,10 @@ function statusIcon(status: string): string {
   <div :if="loading()"><SkeletonList label="Loading activity" :rows="3" :framed="false" /></div>
 
   <div :if="!loading() && activities().length > 0" class="divide-neutral-100 divide-y dark:divide-white/5">
-    <article :for="activity in activities()" class="flex gap-4 items-center px-5 py-3.5">
+    <article :for="activity in activities()" :key="activity.id" class="flex gap-4 items-center px-5 py-3.5">
       <div :class="'flex flex-shrink-0 items-center justify-center h-8 w-8 rounded-lg ' + statusClass(activity.status)">
         <span :class="'h-4 w-4 ' + statusIcon(activity.status)" aria-hidden="true"></span>
+        <span class="sr-only">{{ activity.status }}</span>
       </div>
       <div class="flex-1 min-w-0">
         <p data-dashboard-ink class="font-medium text-neutral-900 text-sm truncate dark:text-white">{{ activity.title }}</p>
@@ -56,7 +58,7 @@ function statusIcon(status: string): string {
           <span :if="activity.source">{{ activity.source }} · </span>{{ activity.time }}
         </p>
       </div>
-      <span class="flex-shrink-0 px-2 py-0.5 capitalize font-medium text-[10px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700 rounded-full">{{ activity.type }}</span>
+      <span data-dashboard-activity-type class="flex-shrink-0 px-2 py-0.5 capitalize font-medium text-[10px] text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-700 rounded-full">{{ activity.type }}</span>
     </article>
   </div>
 

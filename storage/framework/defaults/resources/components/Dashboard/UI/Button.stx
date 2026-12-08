@@ -18,6 +18,8 @@ interface ButtonProps {
   rel?: string
   ariaLabel?: string
   ariaCurrent?: string
+  ariaHasPopup?: string
+  ariaExpanded?: string
   /** Hover text. An icon-only button shows its `ariaLabel` when this is unset. */
   title?: string
   type?: string
@@ -157,6 +159,8 @@ function relAttr(): string | undefined {
         :aria-label="liveAriaLabel() || undefined"
         :aria-current="liveAriaCurrent() || undefined"
         :title="hoverTitle()"
+        :aria-haspopup="liveAriaHasPopup() || undefined"
+        :aria-expanded="liveAriaExpanded() || undefined"
         :aria-busy="liveLoading() ? 'true' : 'false'"
         :aria-pressed="String(livePressed())"
         :disabled="liveDisabled() || liveLoading()"
