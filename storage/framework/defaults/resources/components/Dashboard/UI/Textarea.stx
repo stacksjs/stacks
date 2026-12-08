@@ -1,3 +1,17 @@
+<script server>
+/*
+ * What the server can say before hydration. Every attribute below is bound
+ * again on the client, which takes over once mounted; until then the field is
+ * this HTML. Without it the field has no name for assistive tech, and a form
+ * posted without JavaScript sends nothing under the field's name. A prop bound
+ * to a client signal is not here (stx keeps it for the client), so only values
+ * the server knows are rendered.
+ */
+export const ssrName = typeof $props.name === 'string' ? $props.name : ''
+export const ssrLabel = [$props.ariaLabel, $props['aria-label'], $props.label].find(value => typeof value === 'string' && value !== '') ?? ''
+export const ssrPlaceholder = typeof $props.placeholder === 'string' ? $props.placeholder : ''
+</script>
+
 <script client>
 type TextareaResize = 'none' | 'vertical' | 'horizontal' | 'both'
 
@@ -106,6 +120,9 @@ function handleKeydown(event: KeyboardEvent): void {
   <div class="relative">
     <textarea
       data-dashboard-field
+      @if(ssrPlaceholder)placeholder="{{ ssrPlaceholder }}"@endif
+      @if(ssrName)name="{{ ssrName }}"@endif
+      @if(ssrLabel)aria-label="{{ ssrLabel }}"@endif
       :id="textareaId()"
       :name="liveName() || null"
       :rows="liveRows()"

@@ -1,3 +1,20 @@
+<script server>
+/*
+ * What the server can say before hydration. Every attribute below is bound
+ * again on the client, which takes over once mounted; until then the field is
+ * this HTML. Without it a password field is a plain text field that shows what
+ * is typed, the field has no name for assistive tech, and a form posted
+ * without JavaScript sends nothing under the field's name. A prop bound to a
+ * client signal is not here (stx keeps it for the client), so only values the
+ * server knows are rendered.
+ */
+export const ssrName = typeof $props.name === 'string' ? $props.name : ''
+export const ssrLabel = [$props.ariaLabel, $props['aria-label'], $props.label].find(value => typeof value === 'string' && value !== '') ?? ''
+export const ssrType = typeof $props.type === 'string' && $props.type !== '' ? $props.type : 'text'
+export const ssrPlaceholder = typeof $props.placeholder === 'string' ? $props.placeholder : ''
+export const ssrAutocomplete = typeof $props.autocomplete === 'string' ? $props.autocomplete : ''
+</script>
+
 <script client>
 type InputType = 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search' | 'date' | 'time' | 'datetime-local'
 type InputSize = 'xs' | 'sm' | 'md' | 'lg'
@@ -130,6 +147,11 @@ function handleKeydown(event: KeyboardEvent): void {
     @endif
     <input
       data-dashboard-field
+      type="{{ ssrType }}"
+      @if(ssrPlaceholder)placeholder="{{ ssrPlaceholder }}"@endif
+      @if(ssrAutocomplete)autocomplete="{{ ssrAutocomplete }}"@endif
+      @if(ssrName)name="{{ ssrName }}"@endif
+      @if(ssrLabel)aria-label="{{ ssrLabel }}"@endif
       :id="inputId()"
       :type="effectiveType()"
       x-model="liveValue"
