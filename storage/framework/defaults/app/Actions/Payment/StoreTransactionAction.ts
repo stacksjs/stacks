@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { isBillable } from '@stacksjs/orm'
 import { BILLING_NOT_ENABLED } from '@stacksjs/payments'
 import { response } from '@stacksjs/router'
+import { paymentFailure } from './payment-response'
 
 export default new Action({
   name: 'StoreTransactionAction',
@@ -31,12 +32,17 @@ export default new Action({
     if (!providerId.startsWith('pi_') && !providerId.startsWith('ch_'))
       return response.error('`providerId` must be a valid Stripe PaymentIntent (`pi_`) or Charge (`ch_`) identifier.', 422)
 
-    const transaction = await user.storeTransaction(productId, {
-      provider_id: providerId,
-      brand,
-      description: request.get('description') ? String(request.get('description')) : undefined,
-    })
+    try {
+      const transaction = await user.storeTransaction(productId, {
+        provider_id: providerId,
+        brand,
+        description: request.get('description') ? String(request.get('description')) : undefined,
+      })
 
-    return response.json(transaction)
+      return response.json(transaction)
+    }
+    catch (error) {
+      return paymentFailure(error)
+    }
   },
 })

@@ -76,17 +76,15 @@ export const manageCharge: ManageCharge = (() => {
       if (typeof options.amount !== 'number' || !Number.isFinite(options.amount) || options.amount <= 0) {
         throw new Error('[payments/refund] amount must be a positive finite number')
       }
-      try {
-        const original = await stripe.paymentIntents.retrieve(paymentIntentId)
-        const captured = original.amount_received ?? original.amount
-        if (captured && options.amount > captured) {
-          throw new Error(`[payments/refund] amount ${options.amount} exceeds captured amount ${captured}`)
-        }
+      const original = await stripe.paymentIntents.retrieve(paymentIntentId)
+      const captured = typeof original.amount_received === 'number'
+        ? original.amount_received
+        : original.amount
+      if (captured === 0) {
+        throw new Error('[payments/refund] PaymentIntent has no captured amount (amount_received === 0)')
       }
-      catch (err: unknown) {
-        // Re-throw our own validation error; pass through unknown errors so
-        // the original exception (network / Stripe outage) reaches the caller.
-        if (err instanceof Error && err.message.startsWith('[payments/refund]')) throw err
+      if (typeof captured === 'number' && options.amount > captured) {
+        throw new Error(`[payments/refund] amount ${options.amount} exceeds captured amount ${captured}`)
       }
     }
 
@@ -96,13 +94,14 @@ export const manageCharge: ManageCharge = (() => {
       ...rest,
     }
 
-    // Idempotency keys protect against double-refunds when a webhook
-    // retries or the caller's request times out and gets re-tried.
-    // Default to a deterministic key derived from the payment intent +
-    // amount so the same logical refund collapses; callers can override
-    // to control the dedup window themselves.
+    // For full refunds, a deterministic key safely collapses duplicate retries.
+    // For partial refunds, generate a fresh per-call key unless the caller supplies one
+    // so two legitimate equal-amount partial refunds are never silently collapsed.
     const requestOptions = {
-      idempotencyKey: idempotencyKey || `refund:${paymentIntentId}:${rest.amount ?? 'full'}`,
+      idempotencyKey: idempotencyKey
+        || (rest.amount != null
+          ? freshIdempotencyKey('refund.partial', paymentIntentId, rest.amount)
+          : `refund:${paymentIntentId}:full`),
     }
 
     return await stripe.refunds.create(refundParams, requestOptions)
