@@ -146,7 +146,8 @@ describe('which models are added by invitation', () => {
 describe('the invitation endpoint', () => {
   it('is a guarded endpoint of its own', () => {
     const routes = source('storage/framework/defaults/routes/dashboard-api.ts')
-    expect(routes).toContain('guard(route.post(\'/users/invitations\', \'Actions/Dashboard/Users/UserInviteAction\'))')
+    // Guarded, and limited: every call sends somebody an email.
+    expect(routes).toContain('guard(route.post(\'/users/invitations\', \'Actions/Dashboard/Users/UserInviteAction\').rateLimit(20, \'minute\'))')
     const action = source('storage/framework/defaults/app/Actions/Dashboard/Users/UserInviteAction.ts')
     expect(action).toContain('if (!modelWriteCapabilities(resolved.Model).invite)')
     expect(action).toContain('passwordResets(email).sendEmail({ purpose: \'setup\', expiresAt })')
