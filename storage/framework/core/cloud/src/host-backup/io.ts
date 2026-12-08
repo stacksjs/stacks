@@ -142,9 +142,17 @@ export function validateSqlite(path: string): void {
   db.query('SELECT count(*) FROM sqlite_schema').get()
 }
 
+const CONTROL_CHARS_RE = /[\x00-\x1F\x7F]/
+
 export async function sqliteSnapshot(source: string, target: string): Promise<void> {
+  if (CONTROL_CHARS_RE.test(source) || CONTROL_CHARS_RE.test(target))
+    throw new Error('SQLite snapshot paths must not contain control characters')
   await withScratch(join(dirname(target), '.sqlite-'), async (scratch) => {
-    const partial = join(scratch, basename(target))
+    // Use a fixed safe filename inside the scratch dir so untrusted basenames
+    // can never inject sqlite3 dot-commands (e.g. newline + `.shell ...`).
+    const partial = join(scratch, 'snapshot.sqlite')
+    if (CONTROL_CHARS_RE.test(partial))
+      throw new Error('SQLite snapshot scratch path contains control characters')
     // SQLite's online backup includes committed WAL pages. Use a child deadline
     // because a busy database can keep the online backup retrying.
     await command(['sqlite3', '-readonly', '-cmd', '.timeout 30000', source, `.backup "${partial.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`], { timeoutMs: 600_000 })

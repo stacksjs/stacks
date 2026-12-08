@@ -5,6 +5,8 @@ export interface TunnelOptions {
   port: number
   /** Tunnel server URL (default: api.localtunnel.dev) */
   server?: string
+  /** Explicitly allow connecting to a loopback tunnel server (for local tests/dev). */
+  allowLoopbackServer?: boolean
   /** Request a specific subdomain */
   subdomain?: string
   /** Enable verbose logging */
@@ -40,8 +42,47 @@ export function resolveTunnelPort(options?: Pick<TunnelOptions, 'port'>): number
   return port
 }
 
+function validateTunnelServer(rawServer: string, allowLoopback = false): void {
+  const trimmed = rawServer.trim()
+  if (!trimmed || /[\x00-\x1F\x7F\s]/.test(trimmed))
+    throw new RangeError(`Invalid tunnel server: ${JSON.stringify(rawServer)}.`)
+
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+  let parsed: URL
+  try {
+    parsed = new URL(hasScheme ? trimmed : `https://${trimmed}`)
+  }
+  catch {
+    throw new RangeError(`Invalid tunnel server URL: ${JSON.stringify(rawServer)}.`)
+  }
+  if (!['https:', 'http:', 'wss:', 'ws:'].includes(parsed.protocol))
+    throw new RangeError(`Unsupported tunnel server protocol: ${parsed.protocol}`)
+  if (parsed.username !== '' || parsed.password !== '')
+    throw new RangeError('Tunnel server URL must not contain embedded credentials.')
+  if (!hasScheme && (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== ''))
+    throw new RangeError(`Invalid tunnel server host: ${JSON.stringify(rawServer)}.`)
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const isMetadataOrWildcard = !host
+    || host === '0.0.0.0'
+    || host === '::'
+    || host.startsWith('169.254.')
+    || host === 'metadata.google.internal'
+    || host === 'fd00:ec2::254'
+  const isLoopback = host === 'localhost'
+    || host.endsWith('.localhost')
+    || host === '::1'
+    || host.startsWith('127.')
+
+  if (isMetadataOrWildcard || (!allowLoopback && isLoopback)) {
+    throw new RangeError(`Refusing unsafe loopback or metadata tunnel server host: ${JSON.stringify(host)}.`)
+  }
+}
+
 export function validateTunnelOptions(opts: TunnelOptions): void {
   resolveTunnelPort(opts)
+  if (opts.server !== undefined)
+    validateTunnelServer(opts.server, opts.allowLoopbackServer === true)
   if (opts.timeout !== undefined && (typeof opts.timeout !== 'number' || !Number.isFinite(opts.timeout) || opts.timeout <= 0))
     throw new RangeError(`Invalid tunnel timeout: ${String(opts.timeout)}. Expected a positive number.`)
   if (opts.maxReconnectAttempts !== undefined && (typeof opts.maxReconnectAttempts !== 'number' || !Number.isInteger(opts.maxReconnectAttempts) || opts.maxReconnectAttempts < 0))

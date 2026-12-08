@@ -1,5 +1,5 @@
 import type { LocalTunnel, TunnelOptions } from './tunnel'
-import { localTunnel, resolveTunnelPort } from './tunnel'
+import { localTunnel, resolveTunnelPort, validateTunnelOptions } from './tunnel'
 
 const activeTunnels = new Map<string, LocalTunnel>()
 
@@ -23,7 +23,11 @@ export async function createLocalTunnelHandle(portOrOptions: number | TunnelOpti
     },
   }
   handle[Symbol.asyncDispose] = handle.close
+  const previous = activeTunnels.get(tunnel.url)
   activeTunnels.set(tunnel.url, handle)
+  if (previous && previous !== handle) {
+    await previous.close().catch(() => {})
+  }
   return handle
 }
 
@@ -72,7 +76,7 @@ export async function deployTunnelServer(config: {
   porkbunApiKey?: string
   porkbunSecretKey?: string
   verbose?: boolean
-}) {
+}): Promise<unknown> {
   const { deployTunnelInfrastructure } = await import('localtunnels/cloud')
   return deployTunnelInfrastructure(config)
 }
@@ -85,10 +89,10 @@ export async function destroyTunnelServer(config: {
   region?: string
   prefix?: string
   verbose?: boolean
-}) {
+}): Promise<unknown> {
   const { destroyTunnelInfrastructure } = await import('localtunnels/cloud')
   return destroyTunnelInfrastructure(config)
 }
 
-export { localTunnel, resolveTunnelPort }
+export { localTunnel, resolveTunnelPort, validateTunnelOptions }
 export type { LocalTunnel, TunnelOptions }

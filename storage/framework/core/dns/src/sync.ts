@@ -203,6 +203,10 @@ export function isPublishable(record: DnsRecord): boolean {
       return false
     if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF) // IPv4-mapped ::ffff:0:0/96
       return false
+    if (groups[0] === 0x2001 && groups[1] === 0x0DB8) // Documentation 2001:db8::/32
+      return false
+    if (groups[0] === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0) // Discard-Only 0100::/64
+      return false
     return true
   }
   return true
@@ -295,6 +299,9 @@ export function dnsRecordSkipReason(record: DnsRecord, zone?: string): string | 
   if (zone && !dnsRecordInScope(record.name, zone))
     return `${record.name} is outside the ${zone} zone`
 
+  if (record.type === 'CNAME' && zone && normalizeName(record.name) === normalizeName(zone))
+    return `CNAME record cannot be placed at zone apex (${zone})`
+
   return null
 }
 
@@ -305,7 +312,14 @@ export function dnsRecordInScope(name: string, zone: string): boolean {
 }
 
 function equivalentDnsContent(type: DnsRecordType, value: string): string {
-  return type === 'CNAME' || type === 'MX' ? normalizeName(value) : unquote(value)
+  if (type === 'CNAME' || type === 'MX')
+    return normalizeName(value)
+  if (type === 'AAAA') {
+    const groups = parseIpv6Groups(value)
+    if (groups)
+      return groups.map(g => g.toString(16).padStart(4, '0')).join(':')
+  }
+  return unquote(value)
 }
 
 /**

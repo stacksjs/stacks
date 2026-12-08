@@ -38,7 +38,7 @@ export class Cloud {
   private environment: EnvironmentType
 
   constructor(cloudConfig?: CloudConfig) {
-    this.cloudConfig = cloudConfig || tsCloud as CloudConfig
+    this.cloudConfig = withComplianceDefaults(cloudConfig || tsCloud as CloudConfig)
     this.environment = ((config.app.env === 'local' ? 'development' : config.app.env) || 'production') as EnvironmentType
 
     this.generator = new InfrastructureGenerator({

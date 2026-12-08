@@ -107,7 +107,8 @@ async function backupProject(
   const sources = await options.hostSources?.(project, root) ?? []
   const mapping: Record<string, { source: string, engine: 'sqlite' | 'postgres' | 'mysql', sha256: string }> = {}
   for (const [index, source] of (selection.sqlite ?? []).entries()) {
-    const target = join(databases, `${index}-${basename(source)}`)
+    const safeName = basename(source).replace(/[^a-zA-Z0-9._-]/g, '_') || 'database.sqlite'
+    const target = join(databases, `${index}-${safeName}`)
     if (freeBytes(root) < statSync(source).size * 2 + GiB)
       throw new Error('Insufficient space for SQLite snapshot and recovery')
     await sqliteSnapshot(source, target)

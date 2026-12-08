@@ -41,6 +41,7 @@ describe('@stacksjs/tunnel', () => {
       const tunnel = await localTunnel({
         port: 8080,
         server: `ws://localhost:${serverPort}`,
+        allowLoopbackServer: true,
         subdomain: 'shape-test',
       })
 
@@ -65,6 +66,7 @@ describe('@stacksjs/tunnel', () => {
       const tunnel = await localTunnel({
         port: 8080,
         server: `ws://localhost:${serverPort}`,
+        allowLoopbackServer: true,
       })
 
       // Should not throw
@@ -92,6 +94,7 @@ describe('@stacksjs/tunnel', () => {
         const handle = await createLocalTunnelHandle({
           port: 8080,
           server: `ws://localhost:${serverPort}`,
+          allowLoopbackServer: true,
           subdomain: 'handle-test',
         })
         expect(typeof handle.url).toBe('string')
@@ -102,6 +105,7 @@ describe('@stacksjs/tunnel', () => {
         const url = await createLocalTunnel({
           port: 8081,
           server: `ws://localhost:${serverPort}`,
+          allowLoopbackServer: true,
           subdomain: 'compat-test',
         })
         expect(typeof url).toBe('string')

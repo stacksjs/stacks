@@ -45,7 +45,9 @@ export async function createMailBackup(): Promise<void> {
     }
     const files = ['mail', 'dkim', 'forwards.json', 'forwards.sieve', 'cert-backups'].filter(name => existsSync(join(mail, name)))
     const partial = join(scratch, 'mail.tgz')
-    await command(['tar', '--dereference', '-czf', partial, '-C', mail, ...files, '-C', scratch, ...snapshots], mailCommand)
+    // Do NOT pass --dereference: mail directories are writable by mail daemons,
+    // and dereferencing symlinks as root would allow arbitrary file exfiltration.
+    await command(['tar', '-czf', partial, '-C', mail, ...files, '-C', scratch, ...snapshots], mailCommand)
     await command(['tar', '-tzf', partial], mailCommand)
     const envArchive = join(scratch, 'env.tar')
     if (existsSync(envFile)) {

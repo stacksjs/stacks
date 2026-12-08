@@ -36,6 +36,7 @@ describe('@stacksjs/tunnel deep edge cases', () => {
       const handle = await createLocalTunnelHandle({
         port: 3001,
         server: `ws://localhost:${serverPort}`,
+        allowLoopbackServer: true,
         subdomain: 'deep-dispose',
       })
       expect(handle.subdomain).toBe('deep-dispose')

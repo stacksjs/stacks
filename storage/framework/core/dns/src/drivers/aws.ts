@@ -58,7 +58,9 @@ export async function deleteRecordsForZone(
   if (!hostedZones || !hostedZones.HostedZones || hostedZones.HostedZones.length === 0)
     return err(handleError(`No hosted zones found for domain: ${normalizedDomain}`))
 
-  const hostedZone = hostedZones.HostedZones.find((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
+  const exactZones = hostedZones.HostedZones.filter((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
+  // Prefer public hosted zones when both public and private zones exist for the same domain.
+  const hostedZone = exactZones.find((zone: any) => !zone.Config?.PrivateZone) ?? exactZones[0]
   if (!hostedZone)
     return err(handleError(`Hosted Zone not found for domain: ${normalizedDomain}`))
 
@@ -125,61 +127,77 @@ export async function deleteRecordsForZone(
 }
 
 export async function deleteHostedZone(domainName: string): Promise<Result<string, Error>> {
-  const route53 = new Route53Client()
+  try {
+    const route53 = new Route53Client()
 
-  const result = await deleteRecordsForZone(route53, domainName)
-  if (result.isErr) return err(handleError(`Failed to delete records for zone: ${domainName}`))
+    const result = await deleteRecordsForZone(route53, domainName)
+    if (result.isErr) return err(handleError(`Failed to delete records for zone: ${domainName}`))
 
-  const hostedZone = result.unwrap()
+    const hostedZone = result.unwrap()
 
-  // Delete the hosted zone itself
-  await route53.deleteHostedZone({ Id: hostedZone.Id })
+    // Delete the hosted zone itself
+    await route53.deleteHostedZone({ Id: hostedZone.Id })
 
-  log.info(`Deleted Hosted Zone for domain: ${domainName}`)
+    log.info(`Deleted Hosted Zone for domain: ${domainName}`)
 
-  return ok('success')
+    return ok('success')
+  }
+  catch (error) {
+    return err(handleError(`Failed to delete hosted zone for domain ${domainName}`, error))
+  }
 }
 
 // sometimes it's useful to delete all records but keep the hosted zone
 // for example, if you want to keep the nameservers
 export async function deleteHostedZoneRecords(domainName: string): Promise<Result<string, Error>> {
-  const route53 = new Route53Client()
+  try {
+    const route53 = new Route53Client()
 
-  const result = await deleteRecordsForZone(route53, domainName)
-  if (result.isErr) return err(handleError(`Failed to delete records for zone: ${domainName}`))
+    const result = await deleteRecordsForZone(route53, domainName)
+    if (result.isErr) return err(handleError(`Failed to delete records for zone: ${domainName}`))
 
-  log.info(`Deleted DNS records for domain: ${domainName}`)
+    log.info(`Deleted DNS records for domain: ${domainName}`)
 
-  return ok('success')
+    return ok('success')
+  }
+  catch (error) {
+    return err(handleError(`Failed to delete DNS records for domain ${domainName}`, error))
+  }
 }
 
 export async function createHostedZone(
   domainName: string,
 ): Promise<Result<HostedZone | CreateHostedZoneResult | string | null, Error>> {
-  const normalizedDomain = normalizeDomain(domainName) ?? domainName
-  const route53 = new Route53Client()
+  try {
+    const normalizedDomain = normalizeDomain(domainName) ?? domainName
+    const route53 = new Route53Client()
 
-  // Check if the hosted zone already exists
-  const existingHostedZones = await route53.listHostedZonesByName({
-    DNSName: normalizedDomain,
-  })
+    // Check if the hosted zone already exists (prefer public hosted zone)
+    const existingHostedZones = await route53.listHostedZonesByName({
+      DNSName: normalizedDomain,
+    })
 
-  const existingHostedZone = existingHostedZones.HostedZones?.find((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
+    const matchingZones = existingHostedZones.HostedZones?.filter((zone: any) => normalizeDomain(zone.Name) === normalizedDomain) ?? []
+    const existingHostedZone = matchingZones.find((zone: any) => !zone.Config?.PrivateZone) ?? matchingZones[0]
 
-  // if the hosted zone already exists, then return it
-  if (existingHostedZone)
-    return ok(existingHostedZone as HostedZone | CreateHostedZoneResult | string | null)
+    // if the hosted zone already exists, then return it
+    if (existingHostedZone)
+      return ok(existingHostedZone as HostedZone | CreateHostedZoneResult | string | null)
 
-  // Create the hosted zone
-  const createHostedZoneOutput = await route53.createHostedZone({
-    Name: normalizedDomain,
-    CallerReference: `${Date.now()}`,
-  })
+    // Create the hosted zone
+    const createHostedZoneOutput = await route53.createHostedZone({
+      Name: normalizedDomain,
+      CallerReference: `${Date.now()}`,
+    })
 
-  if (!createHostedZoneOutput.HostedZone)
-    return err(handleError('Failed to create hosted zone'))
+    if (!createHostedZoneOutput.HostedZone)
+      return err(handleError('Failed to create hosted zone'))
 
-  return ok(createHostedZoneOutput as HostedZone | CreateHostedZoneResult | string | null)
+    return ok(createHostedZoneOutput as HostedZone | CreateHostedZoneResult | string | null)
+  }
+  catch (error) {
+    return err(handleError(`Failed to create hosted zone for domain ${domainName}`, error))
+  }
 }
 
 function sanitizeNameserver(ns: string): string {
@@ -198,7 +216,9 @@ export function writeNameserversToConfig(nameservers: string[]): void {
       /nameservers: \[.*?\]/s,
       `nameservers: [${nameservers.map((ns: any) => `'${sanitizeNameserver(ns)}'`).join(', ')}]`,
     )
-    fs.writeFileSync(path, modifiedContent, 'utf-8')
+    const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`
+    fs.writeFileSync(tmpPath, modifiedContent, 'utf-8')
+    fs.renameSync(tmpPath, path)
 
     log.info('Nameservers have been set.')
   }
@@ -218,11 +238,11 @@ export async function findHostedZone(domain: string): Promise<Result<string | nu
     if (!HostedZones || HostedZones.length === 0)
       return err(handleError(`No hosted zones found for domain ${normalizedDomain}`))
 
-    // The API returns hosted zones sorted by name in ASCII order,
-    // so the desired hosted zone (if it exists) should be the first one in the list
-    const hostedZone = HostedZones[0]
+    // Prefer public hosted zones when multiple zones share the exact domain name.
+    const exactZones = HostedZones.filter((zone: any) => normalizeDomain(zone.Name) === normalizedDomain)
+    const hostedZone = exactZones.find((zone: any) => !zone.Config?.PrivateZone) ?? exactZones[0]
 
-    if (hostedZone && normalizeDomain(hostedZone.Name) === normalizedDomain)
+    if (hostedZone)
       return ok(hostedZone.Id) as unknown as Result<string | null | undefined, Error>
 
     return ok(null) as unknown as Result<string | null | undefined, Error>

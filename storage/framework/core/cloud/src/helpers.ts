@@ -687,33 +687,59 @@ export async function deleteIamUsers(teamName?: string, options: IamCleanupOptio
 
     log.info(`Deleting IAM user: ${userName}`)
 
-    // Get the list of policies attached to the user
-    const policies = await iam.listAttachedUserPolicies({ UserName: userName })
+    // Paginate all policies attached to the user
+    const attachedPolicies: Array<Record<string, unknown>> = []
+    let policyMarker: string | undefined
+    do {
+      const policies = await iam.listAttachedUserPolicies({
+        UserName: userName,
+        ...(policyMarker ? { Marker: policyMarker } : {}),
+      } as Parameters<typeof iam.listAttachedUserPolicies>[0]) as {
+        AttachedPolicies?: Array<Record<string, unknown>>
+        IsTruncated?: boolean
+        Marker?: string
+      }
+      if (policies.AttachedPolicies?.length)
+        attachedPolicies.push(...policies.AttachedPolicies)
+      policyMarker = policies.IsTruncated ? policies.Marker : undefined
+    } while (policyMarker)
 
-    // Detach each policy
-    await Promise.all(
-      policies.AttachedPolicies?.map((policy: unknown) => {
-        const p = policy as Record<string, unknown>
-        return iam.detachUserPolicy({
+    // Detach each policy with bounded concurrency
+    for (let i = 0; i < attachedPolicies.length; i += 20) {
+      await Promise.all(
+        attachedPolicies.slice(i, i + 20).map(p => iam.detachUserPolicy({
           UserName: userName,
           PolicyArn: (p.PolicyArn as string) || '',
-        })
-      }) || [],
-    )
+        })),
+      )
+    }
 
-    // Get the list of access keys for the user
-    const accessKeys = await iam.listAccessKeys({ UserName: userName })
+    // Paginate all access keys for the user
+    const allAccessKeys: Array<Record<string, unknown>> = []
+    let keyMarker: string | undefined
+    do {
+      const accessKeys = await iam.listAccessKeys({
+        UserName: userName,
+        ...(keyMarker ? { Marker: keyMarker } : {}),
+      } as Parameters<typeof iam.listAccessKeys>[0]) as {
+        AccessKeyMetadata?: Array<Record<string, unknown>>
+        IsTruncated?: boolean
+        Marker?: string
+      }
+      if (accessKeys.AccessKeyMetadata?.length)
+        allAccessKeys.push(...accessKeys.AccessKeyMetadata)
+      keyMarker = accessKeys.IsTruncated ? accessKeys.Marker : undefined
+    } while (keyMarker)
 
-    // Delete each access key
-    await Promise.all(
-      accessKeys.AccessKeyMetadata?.map((key: unknown) => {
-        const k = key as Record<string, unknown>
-        return iam.deleteAccessKey({
+    // Delete each access key with bounded concurrency
+    for (let i = 0; i < allAccessKeys.length; i += 20) {
+      await Promise.all(
+        allAccessKeys.slice(i, i + 20).map(k => iam.deleteAccessKey({
           UserName: userName,
           AccessKeyId: (k.AccessKeyId as string) || '',
-        })
-      }) || [],
-    )
+        })),
+      )
+    }
 
     // Now delete the user
     return iam.deleteUser({ UserName: userName })
@@ -748,44 +774,20 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
 
       log.info(`Deleting bucket ${bucketName}...`)
 
-      // List and delete all objects in the bucket with pagination
-      let continuationToken: string | undefined
-      let hasMoreObjects = true
-
-      while (hasMoreObjects) {
-        const objects = await s3.listObjects({
-          bucket: bucketName,
-          continuationToken,
-        })
-
-        // Delete all objects in this batch
-        if (objects.objects && objects.objects.length > 0) {
-          log.info(`Deleting ${objects.objects.length} objects from bucket ${bucketName}...`)
-
-          await Promise.all(
-            objects.objects.map((object: unknown) => {
-              const o = object as Record<string, unknown>
-              return s3.deleteObject(bucketName, (o.Key as string) || '')
-            }),
-          ).catch((error: unknown) => {
-            log.error(`Failed to delete objects from bucket ${bucketName}:`, error)
-            throw error
-          })
+      const runWithConcurrency = async <T>(items: readonly T[], limit: number, fn: (item: T) => Promise<unknown>): Promise<void> => {
+        for (let i = 0; i < items.length; i += limit) {
+          await Promise.all(items.slice(i, i + limit).map(fn))
         }
-
-        // Check if there are more objects
-        hasMoreObjects = !!objects.nextContinuationToken
-        continuationToken = objects.nextContinuationToken
       }
 
-      log.info(`Finished deleting objects from bucket ${bucketName}`)
-
-      log.info(`Deleting bucket ${bucketName} versions...`)
+      log.info(`Deleting bucket ${bucketName} versions and objects...`)
       try {
-        // Delete all versions and delete markers with pagination
+        // Delete all versions and delete markers first (also covers unversioned current
+        // objects without generating extra delete markers on versioned buckets).
         let keyMarker: string | undefined
         let versionIdMarker: string | undefined
         let hasMore = true
+        let deletedAnyVersions = false
 
         const deleteVersionBatch = async (items: Array<{ Key: string, VersionId?: string }>): Promise<void> => {
           if (items.length === 0) return
@@ -795,77 +797,104 @@ export async function deleteStacksBuckets(options: RegionalOptions<S3Client> = {
               await s3.deleteObjectVersions(bucketName, chunk)
             }
             else {
-              await Promise.all(
-                chunk.map(item =>
-                  (s3.deleteObject as unknown as (b: string, k: string, v?: string) => Promise<unknown>)(
-                    bucketName,
-                    item.Key,
-                    item.VersionId,
-                  ),
-                ),
-              )
+              await runWithConcurrency(chunk, 25, item =>
+                (s3.deleteObject as unknown as (b: string, k: string, v?: string) => Promise<unknown>)(
+                  bucketName,
+                  item.Key,
+                  item.VersionId,
+                ))
             }
           }
         }
 
-        while (hasMore) {
-          const versions = await s3.listObjectVersions({
-            bucket: bucketName,
-            keyMarker,
-            versionIdMarker,
-          })
+        if (typeof s3.listObjectVersions === 'function') {
+          while (hasMore) {
+            const versions = await s3.listObjectVersions({
+              bucket: bucketName,
+              keyMarker,
+              versionIdMarker,
+            })
 
-          // Delete versions in this batch (must include VersionId so versioned buckets actually empty)
-          if (versions.versions && versions.versions.length > 0) {
-            const versionItems = versions.versions
-              .map((version: unknown) => {
-                const v = version as Record<string, unknown>
-                const key = (v.Key as string) || ''
-                const versionId = v.VersionId as string | undefined
-                return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
-              })
-              .filter((item): item is { Key: string, VersionId?: string } => item !== null)
-            await deleteVersionBatch(versionItems)
-            log.info(`Deleted ${versions.versions.length} versions from bucket ${bucketName}`)
+            // Delete versions in this batch (must include VersionId so versioned buckets actually empty)
+            if (versions.versions && versions.versions.length > 0) {
+              const versionItems = versions.versions
+                .map((version: unknown) => {
+                  const v = version as Record<string, unknown>
+                  const key = (v.Key as string) || ''
+                  const versionId = v.VersionId as string | undefined
+                  return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
+                })
+                .filter((item): item is { Key: string, VersionId?: string } => item !== null)
+              await deleteVersionBatch(versionItems)
+              deletedAnyVersions = true
+              log.info(`Deleted ${versions.versions.length} versions from bucket ${bucketName}`)
+            }
+
+            // Delete delete markers in this batch
+            if (versions.deleteMarkers && versions.deleteMarkers.length > 0) {
+              const markerItems = versions.deleteMarkers
+                .map((marker: unknown) => {
+                  const m = marker as Record<string, unknown>
+                  const key = (m.Key as string) || ''
+                  const versionId = m.VersionId as string | undefined
+                  return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
+                })
+                .filter((item): item is { Key: string, VersionId?: string } => item !== null)
+              await deleteVersionBatch(markerItems)
+              deletedAnyVersions = true
+              log.info(`Deleted ${versions.deleteMarkers.length} delete markers from bucket ${bucketName}`)
+            }
+
+            // Check if there are more items
+            hasMore = !!versions.nextKeyMarker
+            keyMarker = versions.nextKeyMarker
+            versionIdMarker = versions.nextVersionIdMarker
           }
-
-          // Delete delete markers in this batch
-          if (versions.deleteMarkers && versions.deleteMarkers.length > 0) {
-            const markerItems = versions.deleteMarkers
-              .map((marker: unknown) => {
-                const m = marker as Record<string, unknown>
-                const key = (m.Key as string) || ''
-                const versionId = m.VersionId as string | undefined
-                return key ? { Key: key, ...(versionId ? { VersionId: versionId } : {}) } : null
-              })
-              .filter((item): item is { Key: string, VersionId?: string } => item !== null)
-            await deleteVersionBatch(markerItems)
-            log.info(`Deleted ${versions.deleteMarkers.length} delete markers from bucket ${bucketName}`)
-          }
-
-          // Check if there are more items
-          hasMore = !!versions.nextKeyMarker
-          keyMarker = versions.nextKeyMarker
-          versionIdMarker = versions.nextVersionIdMarker
         }
 
-        log.info(`Finished deleting all versions from bucket ${bucketName}`)
+        // Fall back to unversioned listObjects only if listObjectVersions found nothing
+        // (e.g. S3-compatible mock stubs that only implement listObjects).
+        if (!deletedAnyVersions && typeof s3.listObjects === 'function') {
+          let continuationToken: string | undefined
+          let hasMoreObjects = true
 
-        // If the bucket has uncompleted multipart uploads, abort them
+          while (hasMoreObjects) {
+            const objects = await s3.listObjects({
+              bucket: bucketName,
+              continuationToken,
+            })
+
+            if (objects.objects && objects.objects.length > 0) {
+              log.info(`Deleting ${objects.objects.length} objects from bucket ${bucketName}...`)
+              await runWithConcurrency(objects.objects, 25, (object: unknown) => {
+                const o = object as Record<string, unknown>
+                return s3.deleteObject(bucketName, (o.Key as string) || '')
+              }).catch((error: unknown) => {
+                log.error(`Failed to delete objects from bucket ${bucketName}:`, error)
+                throw error
+              })
+            }
+
+            hasMoreObjects = !!objects.nextContinuationToken
+            continuationToken = objects.nextContinuationToken
+          }
+        }
+
+        log.info(`Finished deleting all objects and versions from bucket ${bucketName}`)
+
+        // If the bucket has uncompleted multipart uploads, abort them with bounded concurrency
         const uploads = await s3.listMultipartUploads(bucketName)
         if (uploads && uploads.length > 0) {
           log.info('Aborting bucket multipart uploads...')
 
-          await Promise.all(
-            uploads.map((upload: unknown) => {
-              const u = upload as Record<string, unknown>
-              return s3.abortMultipartUpload(
-                bucketName,
-                (u.Key as string) || '',
-                (u.UploadId as string) || '',
-              )
-            }),
-          ).catch((error: unknown) => handleError(error as Error))
+          await runWithConcurrency(uploads, 25, (upload: unknown) => {
+            const u = upload as Record<string, unknown>
+            return s3.abortMultipartUpload(
+              bucketName,
+              (u.Key as string) || '',
+              (u.UploadId as string) || '',
+            )
+          }).catch((error: unknown) => handleError(error as Error))
 
           log.info(`Finished aborting multipart uploads from bucket ${bucketName}`)
         }
@@ -1174,10 +1203,11 @@ export async function hasBeenDeployed(options: RegionalOptions<Pick<S3Client, 'l
   const s3 = (options.client ?? (r => new S3Client(r)))(await stacksCloudRegion(options.config))
 
   try {
+    const { projectName, stackName } = await resolveStackScope(options.config)
     const response = await s3.listBuckets()
 
     return ok(
-      response.Buckets?.some(bucket => bucket.Name?.includes(config.app.name?.toLocaleLowerCase() || 'stacks'))
+      response.Buckets?.some(bucket => matchesStackResourceName(bucket.Name, projectName, stackName))
       || false,
     )
   }
@@ -1296,7 +1326,8 @@ export async function diffStackTemplate(localTemplate: string, options: Regional
 }
 
 export async function getOrCreateTimestamp(options: RegionalOptions<Pick<SSMClient, 'getParameter' | 'putParameter'>> = {}): Promise<string> {
-  const parameterName = `/stacks/timestamp`
+  const { stackName } = await resolveStackScope(options.config)
+  const parameterName = `/stacks/${stackName}/timestamp`
   const ssm = (options.client ?? (r => new SSMClient(r)))(await stacksCloudRegion(options.config))
 
   let needsCreate = false

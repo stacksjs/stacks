@@ -1,5 +1,5 @@
 import type { BackupStatus } from '../../storage/framework/core/cloud/src/host-backup/backup'
-import { existsSync, lstatSync, mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync } from 'node:fs'
 import { basename, isAbsolute, join } from 'node:path'
 import process from 'node:process'
 import { runHostBackup } from '../../storage/framework/core/cloud/src/host-backup/backup'
@@ -85,6 +85,8 @@ async function main(): Promise<void> {
   const drillDirectory = join(deploymentsVolume, 'host-restore-drills')
   if (action === 'drill') {
     mkdirSync(drillDirectory, { recursive: true, mode: 0o711 })
+    // Explicit chmod overrides process.umask(0o077) so postgres can traverse into drill staging.
+    chmodSync(drillDirectory, 0o711)
     const info = lstatSync(drillDirectory)
     if (!info.isDirectory() || info.uid !== 0 || (info.mode & 0o066)) throw new Error('Restore drills require a private root-owned directory')
   }

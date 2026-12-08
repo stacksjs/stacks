@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { extname, isAbsolute, join } from 'node:path'
+import { extname, isAbsolute, join, sep } from 'node:path'
 import { command, envValues } from './io'
 
 export interface MysqlSource {
@@ -47,13 +47,33 @@ function isDirectory(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
 }
 
-function* sqliteFiles(directory: string): Generator<string> {
+const CONTROL_CHARS_RE = /[\x00-\x1F\x7F]/
+
+function isRegularFile(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false
+}
+
+function isRealDirectory(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
+}
+
+function isContainedWithin(candidate: string, root: string): boolean {
+  return candidate === root || candidate.startsWith(`${root}${sep}`)
+}
+
+function* sqliteFiles(directory: string, root = realpathSync(directory)): Generator<string> {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (CONTROL_CHARS_RE.test(entry.name) || entry.isSymbolicLink())
+      continue
     const path = join(directory, entry.name)
-    if (entry.isDirectory())
-      yield* sqliteFiles(path)
-    else if (isSqlite(path) && isFile(path))
-      yield realpathSync(path)
+    if (entry.isDirectory()) {
+      yield* sqliteFiles(path, root)
+    }
+    else if (entry.isFile() && isSqlite(path) && isRegularFile(path)) {
+      const resolved = realpathSync(path)
+      if (!CONTROL_CHARS_RE.test(resolved) && isContainedWithin(resolved, root))
+        yield resolved
+    }
   }
 }
 
@@ -77,16 +97,19 @@ export function discoverManagedProjects(webRoot: string, stateRoot = '/var/lib')
     const env = join(shared, '.env')
     const values = isFile(env) ? envValues(env) : {}
     for (const file of [env, join(shared, '.env.keys')]) {
-      if (isFile(file))
+      if (isRegularFile(file))
         project.files.add(realpathSync(file))
     }
-    for (const name of ['public', 'stx-images', 'uploads', 'storage']) {
-      const directory = join(shared, name)
-      if (!isDirectory(directory))
+    for (const dirName of ['public', 'stx-images', 'uploads', 'storage']) {
+      const directory = join(shared, dirName)
+      if (!isRealDirectory(directory))
         continue
       const persistentDirectory = realpathSync(directory)
+      const sharedReal = realpathSync(shared)
+      if (!isContainedWithin(persistentDirectory, sharedReal))
+        continue
       project.files.add(persistentDirectory)
-      for (const database of sqliteFiles(persistentDirectory))
+      for (const database of sqliteFiles(persistentDirectory, persistentDirectory))
         project.sqlite.add(database)
     }
     const sharedDatabase = join(webRoot, `${name}-shared/database`)
@@ -96,20 +119,20 @@ export function discoverManagedProjects(webRoot: string, stateRoot = '/var/lib')
       if (configured && !configured.startsWith('encrypted:'))
         candidates.push(...(isAbsolute(configured) ? [configured] : [join(current, configured), join(shared, configured)]))
       for (const candidate of candidates) {
-        if (isSqlite(candidate) && isFile(candidate))
+        if (isSqlite(candidate) && isRegularFile(candidate))
           project.sqlite.add(realpathSync(candidate))
-        else if (isDirectory(candidate)) {
+        else if (isRealDirectory(candidate)) {
           for (const entry of readdirSync(candidate)) {
             const path = join(candidate, entry)
-            if (isSqlite(path) && isFile(path))
+            if (isSqlite(path) && isRegularFile(path))
               project.sqlite.add(realpathSync(path))
           }
         }
       }
     }
     const snapshots = join(sharedDatabase, 'snapshots')
-    if (isDirectory(snapshots))
-      project.files.add(snapshots)
+    if (isRealDirectory(snapshots))
+      project.files.add(realpathSync(snapshots))
   }
   return Object.fromEntries([...projects].map(([name, project]) => [name, {
     sqlite: [...project.sqlite].sort(),
