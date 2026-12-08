@@ -73,7 +73,8 @@ write(directory, {
   'config/app.ts': `export default { name: 'Fixture', env: 'test', key: '${KEY}', url: 'https://app.example.com' }\n`,
   'config/compliance.ts': `export default { profile: 'soc2' }\n`,
   'config/server.ts': 'export default { security: { csp: true } }\n',
-  'config/auth.ts': 'export default { idleTimeout: 15 * 60_000 }\n',
+  // Unset: the soc2 profile fills in automatic logoff (stacksjs/stacks#3602).
+  'config/auth.ts': 'export default {}\n',
   'config/database.ts': `export default { default: 'sqlite', backups: { destination: 's3://fixture-backups/db', key: '${BACKUP_KEY}' }, connections: { sqlite: { database: ${JSON.stringify(database)} } } }\n`,
   'config/logging.ts': 'export default { retentionDays: 400 }\n',
   'app/Models/User.ts': userModel('schema.string().min(8).max(255)', `{ algorithm: 'bcrypt', cost: 4 }`),
@@ -156,7 +157,7 @@ describe('buddy compliance:evidence', () => {
     expect(readme).toContain('| `authentication.json` | The idle timeout')
 
     expect(first['compliance-check'].data).toMatchObject({ version: 1, profile: 'soc2', configured: 'soc2' })
-    expect(first.authentication.data.sessions.idleTimeoutMinutes).toBe(15)
+    expect(first.authentication.data.sessions).toMatchObject({ idleTimeoutMinutes: 15, sessionLifetimeMinutes: 720, rememberMe: false })
     expect(first.authentication.data.sessionCookie).toMatchObject({ httpOnly: true, sameSite: 'Lax' })
     expect(first.authentication.data.passwords).toEqual([{ model: 'User', minLength: 8, maxLength: 255, hashing: { algorithm: 'bcrypt', cost: 4 } }])
     expect(first.transport.data).toEqual({
@@ -220,7 +221,7 @@ describe('buddy compliance:evidence', () => {
     const status = (files: Bundle, id: string) => files['compliance-check'].data.checks.find((check: { id: string }) => check.id === id)?.status
     expect([status(first, 'backup-recent'), status(second, 'backup-recent')]).toEqual(['manual', 'pass'])
 
-    expect(second.authentication.data.sessions.idleTimeoutMinutes).toBe(30)
+    expect(second.authentication.data.sessions).toMatchObject({ idleTimeoutMinutes: 30, sessionLifetimeMinutes: 720 })
     expect(second.authentication.data.signIn).toEqual({ password: true, twoFactor: 'optional, per user', passkeys: true, magicLink: { linkExpiresMinutes: 10 } })
     expect(second.authentication.data.passwords).toEqual([{
       model: 'User', minLength: 12, maxLength: 128,

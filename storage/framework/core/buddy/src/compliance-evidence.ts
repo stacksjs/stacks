@@ -103,15 +103,20 @@ async function passwordPolicies(root: string): Promise<Loose[]> {
 
 async function authentication(settings: Loose, root: string): Promise<Loose> {
   const auth: Loose = settings.auth ?? {}
-  const { authCookie, resolveBrowserSessionPolicy } = await import('@stacksjs/auth')
+  const { authCookie, idleTimeoutMs, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
   const browser = resolveBrowserSessionPolicy(false, auth as never)
   const remembered = resolveBrowserSessionPolicy(true, auth as never)
   return {
+    // What the app enforces: config/auth.ts, else its compliance profile (stacksjs/stacks#3602).
     sessions: {
       // Null: no idle limit, so a session left open works for its whole lifetime.
-      idleTimeoutMinutes: minutes(auth.idleTimeout ?? 0),
+      idleTimeoutMinutes: minutes(idleTimeoutMs(auth)),
+      // Null: no limit, so a session that keeps refreshing never has to sign in again.
+      sessionLifetimeMinutes: minutes(sessionLifetimeMs(auth)),
       browserSessionMinutes: browser.lifetimeMs / 60_000,
       rememberedBrowserSessionMinutes: remembered.lifetimeMs / 60_000,
+      // Whether a remember-me cookie can sign a person back in once their session ends.
+      rememberMe: rememberMeAllowed(auth),
       refreshTokens: browser.withRefreshToken,
       accessTokenMinutes: minutes(auth.tokenExpiry ?? 3_600_000),
       refreshTokenDays: Number(auth.refreshTokenExpiry ?? 30 * 86_400_000) / 86_400_000,
