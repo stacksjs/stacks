@@ -59,12 +59,12 @@ describe('signing a message', () => {
 
   test('From is signed whatever the caller asks for, and a message without one is refused', () => {
     const signed = signDkim(MESSAGE, { ...OPTIONS, headers: ['subject'] })
-    expect(signed).toContain('h=from:subject;')
+    expect(signed).toContain('h=from:subject:from:subject;')
     expect(() => signDkim('To: a@example.com\r\n\r\nhi', OPTIONS)).toThrow('no From field')
   })
 
-  test('only fields that are present are named, so a later added one is not covered by accident', () => {
-    expect(signDkim(MESSAGE, OPTIONS)).toContain('h=from:to:subject:date:message-id:mime-version:content-type;')
+  test('only fields that are present are named (with singleton headers oversigned)', () => {
+    expect(signDkim(MESSAGE, OPTIONS)).toContain('h=from:to:subject:date:message-id:mime-version:content-type:from:to:subject:date:message-id;')
   })
 
   test('a domain or selector that is not a DNS name is refused', () => {

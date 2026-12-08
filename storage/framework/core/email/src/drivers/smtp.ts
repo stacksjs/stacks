@@ -1,6 +1,7 @@
 import type { EmailAddress, EmailMessage, EmailResult } from '@stacksjs/types'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
+import { StringDecoder } from 'node:string_decoder'
 import * as tls from 'node:tls'
 import * as net from 'node:net'
 import { config } from '@stacksjs/config'
@@ -253,9 +254,13 @@ export class SMTPDriver extends BaseEmailDriver {
       }
 
       let buffer = ''
-      const _currentCommand = ''
-      const commandQueue: Array<{ cmd: string, resolve: (response: string) => void, reject: (error: Error) => void }> = []
-      const _isProcessing = false
+      const utf8Decoder = new StringDecoder('utf8')
+      const commandQueue: Array<{
+        cmd: string
+        expectedCodes?: readonly number[]
+        resolve: (response: string) => void
+        reject: (error: Error) => void
+      }> = []
       // Set once the message has been accepted by the server (250 after the
       // final "."). After this point a socket close/error is expected (the
       // server hangs up after QUIT) and must NOT reject the delivered message.
@@ -264,9 +269,9 @@ export class SMTPDriver extends BaseEmailDriver {
       const processResponse = (response: string) => {
         log.debug(`[SMTP] Server: ${response.trim()}`)
 
-        // Check for error responses
+        // Check for error or unexpected SMTP status codes
         const code = parseInt(response.substring(0, 3), 10)
-        if (code >= 400) {
+        if (!Number.isFinite(code) || code >= 400) {
           const error = new Error(`SMTP Error: ${response.trim()}`)
           if (commandQueue.length > 0) {
             const current = commandQueue.shift()
@@ -276,20 +281,24 @@ export class SMTPDriver extends BaseEmailDriver {
         }
 
         if (commandQueue.length > 0) {
-          const current = commandQueue.shift()
-          current?.resolve(response)
+          const current = commandQueue.shift()!
+          if (current.expectedCodes && !current.expectedCodes.includes(code)) {
+            current.reject(new Error(`SMTP Error: unexpected status ${code} for ${current.cmd} (expected ${current.expectedCodes.join('/')}): ${response.trim()}`))
+            return
+          }
+          current.resolve(response)
         }
       }
 
       let closed = false
 
-      const sendCommand = (cmd: string, sensitive = false): Promise<string> => {
+      const sendCommand = (cmd: string, expectedCodes?: readonly number[], sensitive = false): Promise<string> => {
         return new Promise((res, rej) => {
           if (!socket || closed) {
             rej(new Error('SMTP socket is not connected'))
             return
           }
-          commandQueue.push({ cmd: sensitive ? '[redacted authentication]' : cmd, resolve: res, reject: rej })
+          commandQueue.push({ cmd: sensitive ? '[redacted authentication]' : cmd, expectedCodes, resolve: res, reject: rej })
           log.debug(`[SMTP] Client: ${sensitive ? '[redacted authentication]' : cmd}`)
           socket.write(`${cmd}\r\n`)
         })
@@ -298,7 +307,7 @@ export class SMTPDriver extends BaseEmailDriver {
       const MAX_RESPONSE_BUFFER_BYTES = 64 * 1024
 
       const handleData = (data: Buffer) => {
-        buffer += data.toString()
+        buffer += utf8Decoder.write(data)
 
         if (Buffer.byteLength(buffer, 'utf8') > MAX_RESPONSE_BUFFER_BYTES) {
           const err = new Error(`SMTP server response exceeded ${MAX_RESPONSE_BUFFER_BYTES} byte buffer cap`)
@@ -328,15 +337,15 @@ export class SMTPDriver extends BaseEmailDriver {
         try {
           // Wait for greeting (queued before attaching 'data' listener)
           await (greetingPromise ?? new Promise<string>((res, rej) => {
-            commandQueue.push({ cmd: 'GREETING', resolve: res, reject: rej })
+            commandQueue.push({ cmd: 'GREETING', expectedCodes: [220], resolve: res, reject: rej })
           }))
 
           // Send EHLO
-          const _ehloResponse = await sendCommand(`EHLO ${config.email.domain || 'localhost'}`)
+          const _ehloResponse = await sendCommand(`EHLO ${config.email.domain || 'localhost'}`, [250])
 
           // Handle STARTTLS if needed
           if (smtpConfig.encryption === 'starttls' && !(socket instanceof tls.TLSSocket)) {
-            await sendCommand('STARTTLS')
+            await sendCommand('STARTTLS', [220])
 
             // RFC 3207 / STARTTLS response-injection defense: abort if any
             // plaintext bytes remained buffered after the 220 STARTTLS reply.
@@ -396,7 +405,7 @@ export class SMTPDriver extends BaseEmailDriver {
             })
 
             // Re-send EHLO after STARTTLS
-            await sendCommand(`EHLO ${config.email.domain || 'localhost'}`)
+            await sendCommand(`EHLO ${config.email.domain || 'localhost'}`, [250])
           }
 
           // Authenticate if credentials provided; refuse cleartext AUTH on non-loopback hosts unless explicitly opted in
@@ -405,9 +414,9 @@ export class SMTPDriver extends BaseEmailDriver {
             if (!isEncrypted && !smtpConfig.allowInsecureAuth && !isLoopbackHost(smtpConfig.host)) {
               throw new Error('[SMTP] Refusing to send AUTH LOGIN credentials in cleartext. Enable STARTTLS/SSL or set allowInsecureAuth.')
             }
-            await sendCommand('AUTH LOGIN')
-            await sendCommand(Buffer.from(smtpConfig.username).toString('base64'), true)
-            await sendCommand(Buffer.from(smtpConfig.password).toString('base64'), true)
+            await sendCommand('AUTH LOGIN', [334])
+            await sendCommand(Buffer.from(smtpConfig.username).toString('base64'), [334], true)
+            await sendCommand(Buffer.from(smtpConfig.password).toString('base64'), [235], true)
           }
 
           // SMTP command injection guard — see assertEnvelopeAddress below.
@@ -415,13 +424,13 @@ export class SMTPDriver extends BaseEmailDriver {
           for (const recipient of to) assertEnvelopeAddress(recipient, 'RCPT TO')
 
           // Send email
-          await sendCommand(`MAIL FROM:<${from}>`)
+          await sendCommand(`MAIL FROM:<${from}>`, [250])
 
           for (const recipient of to) {
-            await sendCommand(`RCPT TO:<${recipient}>`)
+            await sendCommand(`RCPT TO:<${recipient}>`, [250, 251])
           }
 
-          await sendCommand('DATA')
+          await sendCommand('DATA', [354])
 
           // Send email content (no response expected until final .)
           const normalized = content.replace(/\r\n|\r|\n/g, '\r\n')
@@ -430,16 +439,15 @@ export class SMTPDriver extends BaseEmailDriver {
             throw new Error('SMTP socket is not connected')
           socket.write(`${stuffed}\r\n.\r\n`)
           await new Promise<string>((res, rej) => {
-            commandQueue.push({ cmd: 'DATA_END', resolve: res, reject: rej })
+            commandQueue.push({ cmd: 'DATA_END', expectedCodes: [250], resolve: res, reject: rej })
           })
 
           // The message is accepted once the server replies 250 to the final
-          // ".". Mark complete and resolve now; QUIT is best-effort courtesy.
-          // Many servers (incl. the self-hosted Stacks mail server) drop the
-          // socket right after the message is queued, which would otherwise
-          // race the 'close' handler and reject an already-delivered message.
+          // ".". Mark complete and resolve with the actual Message-ID header
+          // sent in the MIME payload (falling back only if absent).
           completed = true
-          const messageId = `${Date.now()}.${Math.random().toString(36).substring(2)}@${smtpConfig.host}`
+          const headerMessageId = content.match(/^Message-ID:\s*<?([^>\r\n]+)>?/im)?.[1]?.trim()
+          const messageId = headerMessageId || `${Date.now()}.${Math.random().toString(36).substring(2)}@${smtpConfig.host}`
           try {
             socket?.write('QUIT\r\n')
           }
@@ -484,7 +492,7 @@ export class SMTPDriver extends BaseEmailDriver {
       // Register the GREETING waiter before attaching 'data' so an immediate
       // server banner arriving before the connect callback is never dropped.
       greetingPromise = new Promise<string>((res, rej) => {
-        commandQueue.push({ cmd: 'GREETING', resolve: res, reject: rej })
+        commandQueue.push({ cmd: 'GREETING', expectedCodes: [220], resolve: res, reject: rej })
       })
       // Avoid unhandled rejection if the connection fails before runSmtpSession awaits it.
       greetingPromise.catch(() => {})

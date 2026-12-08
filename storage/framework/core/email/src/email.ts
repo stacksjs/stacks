@@ -13,7 +13,9 @@ import { SendGridDriver } from './drivers/sendgrid'
 import { SESDriver } from './drivers/ses'
 import { SMTPDriver } from './drivers/smtp'
 import { StacksMailDriver } from './drivers/stacks-mail'
-import { findEmailByIdempotencyKey, recordEmailIdempotency } from './idempotency'
+import { realpathSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import { claimEmailIdempotency, completeEmailIdempotency, findEmailByIdempotencyKey, releaseEmailIdempotency } from './idempotency'
 import type { MailSent } from './observer'
 import { mailSentChannel } from './observer'
 import { checkSuppressionFor } from './suppression'
@@ -90,24 +92,46 @@ export class Email {
   private async renderTemplate(): Promise<string> {
     if (!this.template) return ''
 
-    try {
-      // Try to load the template file from resources/views/emails
-      const { path: p } = await import('@stacksjs/path')
-      const templatePath = p.resourcesPath(`views/emails/${this.template}.html`)
-      const file = Bun.file(templatePath)
-      if (await file.exists()) {
-        return await file.text()
+    const candidate = this.template.trim()
+    const isSafeTemplateName = !candidate.includes('\0')
+      && !candidate.includes('..')
+      && !candidate.includes('\\')
+      && !candidate.startsWith('/')
+      && !candidate.includes('<')
+
+    if (isSafeTemplateName) {
+      try {
+        // Load only from within resources/views/emails (realpath-verified containment).
+        const { path: p } = await import('@stacksjs/path')
+        const viewsRoot = resolve(p.resourcesPath('views/emails'))
+        const templatePath = resolve(viewsRoot, `${candidate}.html`)
+        if (templatePath.startsWith(`${viewsRoot}${sep}`)) {
+          const file = Bun.file(templatePath)
+          if (await file.exists()) {
+            const realRoot = realpathSync(viewsRoot)
+            const realTarget = realpathSync(templatePath)
+            if (realTarget.startsWith(`${realRoot}${sep}`)) {
+              return await file.text()
+            }
+          }
+        }
+      }
+      catch {
+        // Template file not found or outside views/emails root; fall back safely below.
       }
     }
-    catch {
-      // Template file not found, fall back to template as raw HTML
-    }
 
-    // If template looks like HTML, use it directly; otherwise wrap it
+    // If template looks like HTML, use it directly; otherwise escape plain text.
     if (this.template.includes('<')) {
       return this.template
     }
-    return `<p>${this.template}</p>`
+    const escaped = this.template
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+    return `<p>${escaped}</p>`
   }
 
   async send(to?: string | string[]): Promise<EmailHandlerResult> {
@@ -149,6 +173,7 @@ export class Email {
 }
 
 export class Mail {
+  private static readonly inFlightIdempotency = new Map<string, Promise<EmailResult>>()
   private drivers: Map<string, EmailDriver> = new Map()
   private defaultDriver: string
   private _alwaysTo?: EmailAddress
@@ -344,21 +369,79 @@ export class Mail {
       )
     }
 
-    // Idempotency-key short-circuit (stacksjs/stacks#1871 M-8). A
-    // retry with the same key returns the cached EmailResult from
-    // the first successful send instead of re-dispatching to the
-    // driver. Both the lookup and the recording silently degrade
-    // when the email_idempotency table isn't migrated yet — same
-    // opt-in pattern as #1879 Co-3's order dedup.
-    if (message.idempotencyKey) {
-      const cached = await findEmailByIdempotencyKey(message.idempotencyKey)
-      if (cached) return cached
-    }
-
     const outgoing = this.applyGlobalOverrides(message)
 
+    // Atomic idempotency claim (prevents TOCTOU duplicate sends under concurrency).
+    const idemKey = message.idempotencyKey
+    if (idemKey) {
+      const existingInFlight = Mail.inFlightIdempotency.get(idemKey)
+      if (existingInFlight)
+        return await existingInFlight
+
+      const work = (async (): Promise<EmailResult> => {
+        const claim = await claimEmailIdempotency(idemKey, outgoing)
+        if (claim === 'duplicate') {
+          const cached = await findEmailByIdempotencyKey(idemKey)
+          if (cached) return cached
+          return {
+            success: false,
+            message: `Idempotency key '${idemKey}' is already in flight`,
+            provider: 'idempotency',
+          }
+        }
+
+        // Suppression check runs after global overrides so `alwaysTo` evaluates
+        // against the actual recipient.
+        const suppressionType = await checkSuppressionForFirstRecipient(outgoing)
+        if (suppressionType) {
+          if (claim === 'claimed')
+            await releaseEmailIdempotency(idemKey).catch(() => {})
+          return {
+            success: false,
+            message: `suppressed:${suppressionType}`,
+            provider: 'suppression',
+          }
+        }
+
+        try {
+          const started = mailSentChannel.hasSubscribers ? performance.now() : 0
+          const result = await driver.send(outgoing)
+          if (mailSentChannel.hasSubscribers) {
+            mailSentChannel.publish({
+              message: outgoing,
+              result,
+              driver: this.defaultDriver,
+              durationMs: started ? performance.now() - started : 0,
+            } satisfies MailSent)
+          }
+
+          if (claim === 'claimed') {
+            if (result.success)
+              await completeEmailIdempotency(idemKey, result)
+            else
+              await releaseEmailIdempotency(idemKey).catch(() => {})
+          }
+          return result
+        }
+        catch (err) {
+          if (claim === 'claimed')
+            await releaseEmailIdempotency(idemKey).catch(() => {})
+          throw err
+        }
+      })()
+
+      Mail.inFlightIdempotency.set(idemKey, work)
+      try {
+        return await work
+      }
+      finally {
+        if (Mail.inFlightIdempotency.get(idemKey) === work)
+          Mail.inFlightIdempotency.delete(idemKey)
+      }
+    }
+
     // Suppression check (stacksjs/stacks#1880). Runs AFTER
-    // idempotency and global overrides so an `alwaysTo` redirect
+    // global overrides so an `alwaysTo` redirect
     // evaluates against the actual recipient receiving the message.
     const suppressionType = await checkSuppressionForFirstRecipient(outgoing)
     if (suppressionType) {
@@ -378,13 +461,6 @@ export class Mail {
         driver: this.defaultDriver,
         durationMs: started ? performance.now() - started : 0,
       } satisfies MailSent)
-    }
-
-    // Record AFTER the successful dispatch so a driver failure
-    // doesn't lock the key — the caller can retry. Failed results
-    // are filtered inside recordEmailIdempotency.
-    if (message.idempotencyKey) {
-      await recordEmailIdempotency(message.idempotencyKey, outgoing, result)
     }
 
     return result
@@ -475,11 +551,13 @@ export class Mail {
 
   /**
    * Queue an email for sending after a delay (in seconds).
+   * When `delaySeconds > 0`, never silently sends immediately on queue failure —
+   * throwing preserves the caller's delay contract.
    */
   public async later(delaySeconds: number, message: EmailMessage, options?: MailQueueOptions): Promise<void> {
     const queueName = options?.queue || 'emails'
     const payload = this.buildSendEmailPayload(message, options?.connection)
-    await this.dispatchOrFallback(message, async () => {
+    const dispatchDelayed = async (): Promise<void> => {
       const { job } = await import('@stacksjs/queue')
       let pending = job('SendEmailJob', payload)
         .onQueue(queueName)
@@ -488,7 +566,24 @@ export class Mail {
         pending = (pending as unknown as { onConnection: (c: string) => typeof pending }).onConnection(payload.connection)
       }
       await pending.dispatch()
-    }, { context: 'later', delaySeconds, queueName, ...(payload.connection ? { connection: payload.connection } : {}) })
+    }
+
+    if (typeof delaySeconds === 'number' && delaySeconds > 0) {
+      try {
+        await dispatchDelayed()
+        return
+      }
+      catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        log.error(
+          '[email] Delayed queue dispatch failed; refusing to send immediately to preserve delay contract.',
+          { context: 'later', delaySeconds, queueName, ...(payload.connection ? { connection: payload.connection } : {}), reason },
+        )
+        throw error
+      }
+    }
+
+    await this.dispatchOrFallback(message, dispatchDelayed, { context: 'later', delaySeconds, queueName, ...(payload.connection ? { connection: payload.connection } : {}) })
   }
 
   /**

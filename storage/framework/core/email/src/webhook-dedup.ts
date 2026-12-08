@@ -73,3 +73,25 @@ export async function recordWebhookEventOrSkip(
     throw err
   }
 }
+
+/**
+ * Release a webhook dedup claim when downstream processing fails so a provider
+ * retry can re-process the event instead of silently dropping it.
+ */
+export async function releaseWebhookEvent(
+  provider: 'mailgun' | 'postmark' | 'ses' | 'sendgrid',
+  eventId: string,
+): Promise<void> {
+  if (!eventId) return
+  try {
+    await db
+      .deleteFrom('email_webhook_events')
+      .where('provider', '=', provider)
+      .where('event_id', '=', eventId)
+      .execute()
+  }
+  catch (err) {
+    if (isMissingTableError(err)) return
+    throw err
+  }
+}

@@ -61,6 +61,16 @@ function isMissingTableError(err: unknown): boolean {
  * when it hasn't. Degrades to "always null" with a startup warn
  * when the `email_idempotency` dedup table isn't migrated yet.
  */
+const PENDING_PROVIDER = '__pending__'
+
+function formatRecipientList(to: EmailMessage['to']): string {
+  return Array.isArray(to)
+    ? to.map(t => typeof t === 'string' ? t : (t as { address: string }).address).join(', ')
+    : typeof to === 'string'
+      ? to
+      : (to as { address: string }).address
+}
+
 export async function findEmailByIdempotencyKey(key: string): Promise<EmailResult | null> {
   try {
     const row = await db
@@ -69,8 +79,9 @@ export async function findEmailByIdempotencyKey(key: string): Promise<EmailResul
       .selectAll()
       .executeTakeFirst()
     if (!row) return null
-    const message = `Idempotent replay - original send recorded ${row.created_at}`
     const provider = String(row.provider ?? 'cache')
+    if (provider === PENDING_PROVIDER) return null
+    const message = `Idempotent replay - original send recorded ${row.created_at}`
     // Only accepted sends are recorded, but the column is read back rather than
     // assumed, and a result is either sent or failed, never a bare boolean.
     if (!row.success)
@@ -90,6 +101,83 @@ export async function findEmailByIdempotencyKey(key: string): Promise<EmailResul
       warnOnceAboutMissingTable()
       return null
     }
+    throw err
+  }
+}
+
+/**
+ * Atomically claim an email idempotency key BEFORE calling the transport driver
+ * so two concurrent senders cannot both pass a SELECT check and double-send.
+ */
+export async function claimEmailIdempotency(
+  key: string,
+  message: EmailMessage,
+): Promise<'claimed' | 'duplicate' | 'unenforced'> {
+  try {
+    await db
+      .insertInto('email_idempotency')
+      .values({
+        idempotency_key: key,
+        message_id: null,
+        recipient: formatRecipientList(message.to),
+        subject: message.subject,
+        provider: PENDING_PROVIDER,
+        success: 0,
+        created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      })
+      .execute()
+    return 'claimed'
+  }
+  catch (err) {
+    if (isMissingTableError(err)) {
+      warnOnceAboutMissingTable()
+      return 'unenforced'
+    }
+    if (isDuplicateSuppressionError(err))
+      return 'duplicate'
+    throw err
+  }
+}
+
+/**
+ * Finalize a claimed idempotency row with the delivered message metadata.
+ */
+export async function completeEmailIdempotency(key: string, result: EmailResult): Promise<void> {
+  if (!result.success) return
+  try {
+    await db
+      .updateTable('email_idempotency')
+      .set({
+        message_id: result.messageId ?? null,
+        provider: result.provider,
+        success: 1,
+      })
+      .where('idempotency_key', '=', key)
+      .execute()
+  }
+  catch (err) {
+    if (isMissingTableError(err)) {
+      warnOnceAboutMissingTable()
+      return
+    }
+    throw err
+  }
+}
+
+/**
+ * Release an uncommitted/failed idempotency claim so a legitimate retry can re-claim.
+ */
+export async function releaseEmailIdempotency(key: string): Promise<void> {
+  try {
+    await db
+      .deleteFrom('email_idempotency')
+      .where('idempotency_key', '=', key)
+      .where('provider', '=', PENDING_PROVIDER)
+      .execute()
+  }
+  catch (err) {
+    if (isMissingTableError(err))
+      return
     throw err
   }
 }

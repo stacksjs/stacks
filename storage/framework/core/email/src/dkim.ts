@@ -116,6 +116,9 @@ function pick(headers: ParsedMessage['headers'], names: readonly string[]): stri
   return picked
 }
 
+/** Singleton RFC 5322 headers that must be oversigned in `h=` to prevent header-injection spoofing. */
+const OVERSIGNED_HEADERS = new Set(['from', 'subject', 'to', 'cc', 'date', 'reply-to', 'message-id'])
+
 function cleanDomain(value: string): string {
   return value.trim().toLowerCase().replace(/\.$/, '')
 }
@@ -146,9 +149,13 @@ export function signDkim(raw: string, options: DkimSigningOptions): string {
   const message = parse(raw)
   const present = new Set(message.headers.map(header => header.name))
   const wanted = [...new Set(['from', ...(options.headers ?? DEFAULT_SIGNED_HEADERS).map(name => name.toLowerCase())])]
-  const names = wanted.filter(name => present.has(name))
+  const baseNames = wanted.filter(name => present.has(name))
   if (!present.has('from'))
     throw new Error('[dkim] A message with no From field cannot be signed.')
+  // RFC 6376 §5.4.1 header oversigning: repeat singleton headers once in `h=` so
+  // any prepended spoofed From:/Subject:/To:/etc. header invalidates the signature.
+  const oversign = baseNames.filter(name => OVERSIGNED_HEADERS.has(name))
+  const names = [...baseNames, ...oversign]
 
   const unsigned = [
     'v=1',

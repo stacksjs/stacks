@@ -21,7 +21,7 @@
 
 import { createHash } from 'node:crypto'
 import { suppress } from './suppression'
-import { recordWebhookEventOrSkip } from './webhook-dedup'
+import { recordWebhookEventOrSkip, releaseWebhookEvent } from './webhook-dedup'
 import type { EmailEventClassification, EmailEventPayload } from './webhook-events'
 import {
   emitEmailBounceHard,
@@ -123,7 +123,8 @@ export async function handleMailgunWebhook(rawBody: string, config: MailgunWebho
   })
   if (!v.ok) return unauthorized(v.reason)
 
-  const freshToken = await recordWebhookEventOrSkip('mailgun', `token:${sig.token}`)
+  const tokenKey = `token:${sig.token}`
+  const freshToken = await recordWebhookEventOrSkip('mailgun', tokenKey)
   if (!freshToken) return OK_DUPLICATE
 
   const eventKey = resolveDedupKey('mailgun', event.id, rawBody)
@@ -133,12 +134,19 @@ export async function handleMailgunWebhook(rawBody: string, config: MailgunWebho
   const classification = classifyMailgunEvent(event.event, event.severity)
   if (!classification) return { status: 200, body: { ok: true, processed: false, reason: 'unhandled-event' } }
 
-  await dispatchClassifiedEvent(classification, {
-    email: event.recipient,
-    provider: 'mailgun',
-    reason: event.reason,
-    raw: event,
-  })
+  try {
+    await dispatchClassifiedEvent(classification, {
+      email: event.recipient,
+      provider: 'mailgun',
+      reason: event.reason,
+      raw: event,
+    })
+  }
+  catch (err) {
+    await releaseWebhookEvent('mailgun', eventKey).catch(() => {})
+    await releaseWebhookEvent('mailgun', tokenKey).catch(() => {})
+    throw err
+  }
 
   return { status: 200, body: { ok: true, processed: true, classification } }
 }
@@ -195,7 +203,15 @@ export async function handlePostmarkWebhook(
   try { parsed = JSON.parse(rawBody) as PostmarkWebhookPayload }
   catch { return badRequest('invalid-json') }
 
-  const eventId = resolveDedupKey('postmark', parsed.ID ?? parsed.MessageID, rawBody)
+  // Scope Postmark dedup keys by RecordType + timestamp when falling back to MessageID
+  // so a Delivery event never collides with a later SpamComplaint or SubscriptionChange.
+  const postmarkTimestamp = parsed.BouncedAt ?? parsed.DeliveredAt ?? parsed.ChangedAt ?? parsed.ReceivedAt ?? ''
+  const rawPostmarkId = parsed.ID !== undefined && parsed.ID !== null && String(parsed.ID).trim() !== ''
+    ? `${parsed.RecordType || 'event'}:${String(parsed.ID).trim()}`
+    : (parsed.MessageID
+        ? `${parsed.RecordType || 'event'}:${String(parsed.MessageID).trim()}${postmarkTimestamp ? `:${String(postmarkTimestamp)}` : ''}`
+        : undefined)
+  const eventId = resolveDedupKey('postmark', rawPostmarkId, rawBody)
   const email = String(parsed.Email ?? parsed.Recipient ?? '')
   if (!email) return badRequest('missing-recipient')
 
@@ -205,12 +221,18 @@ export async function handlePostmarkWebhook(
   const classification = classifyPostmarkEvent(parsed)
   if (!classification) return { status: 200, body: { ok: true, processed: false, reason: 'unhandled-event' } }
 
-  await dispatchClassifiedEvent(classification, {
-    email,
-    provider: 'postmark',
-    reason: parsed.Description,
-    raw: parsed,
-  })
+  try {
+    await dispatchClassifiedEvent(classification, {
+      email,
+      provider: 'postmark',
+      reason: parsed.Description,
+      raw: parsed,
+    })
+  }
+  catch (err) {
+    await releaseWebhookEvent('postmark', eventId).catch(() => {})
+    throw err
+  }
   return { status: 200, body: { ok: true, processed: true, classification } }
 }
 
@@ -332,44 +354,51 @@ export async function handleSesWebhook(rawBody: string, config: SesWebhookConfig
   try { innerMessage = JSON.parse(snsMessage.Message) }
   catch { return badRequest('invalid-inner-json') }
 
-  const fresh = await recordWebhookEventOrSkip('ses', resolveDedupKey('ses', snsMessage.MessageId, rawBody))
+  const sesDedupKey = resolveDedupKey('ses', snsMessage.MessageId, rawBody)
+  const fresh = await recordWebhookEventOrSkip('ses', sesDedupKey)
   if (!fresh) return OK_DUPLICATE
 
   // SES bounces / complaints can list multiple recipients. We
   // dispatch one event per recipient so listeners don't have to
   // unpack the SES envelope themselves.
   const dispatched: EmailEventClassification[] = []
-  if (innerMessage.notificationType === 'Bounce' && innerMessage.bounce && Array.isArray(innerMessage.bounce.bouncedRecipients)) {
-    const classification: EmailEventClassification = innerMessage.bounce.bounceType === 'Permanent' ? 'bounce-hard' : 'bounce-soft'
-    for (const r of innerMessage.bounce.bouncedRecipients) {
-      if (!r?.emailAddress) continue
-      await dispatchClassifiedEvent(classification, {
-        email: r.emailAddress,
-        provider: 'ses',
-        reason: r.diagnosticCode,
-        raw: innerMessage,
-      })
-      dispatched.push(classification)
+  try {
+    if (innerMessage.notificationType === 'Bounce' && innerMessage.bounce && Array.isArray(innerMessage.bounce.bouncedRecipients)) {
+      const classification: EmailEventClassification = innerMessage.bounce.bounceType === 'Permanent' ? 'bounce-hard' : 'bounce-soft'
+      for (const r of innerMessage.bounce.bouncedRecipients) {
+        if (!r?.emailAddress) continue
+        await dispatchClassifiedEvent(classification, {
+          email: r.emailAddress,
+          provider: 'ses',
+          reason: r.diagnosticCode,
+          raw: innerMessage,
+        })
+        dispatched.push(classification)
+      }
+    }
+    else if (innerMessage.notificationType === 'Complaint' && innerMessage.complaint && Array.isArray(innerMessage.complaint.complainedRecipients)) {
+      for (const r of innerMessage.complaint.complainedRecipients) {
+        if (!r?.emailAddress) continue
+        await dispatchClassifiedEvent('complaint', {
+          email: r.emailAddress,
+          provider: 'ses',
+          reason: innerMessage.complaint.complaintFeedbackType,
+          raw: innerMessage,
+        })
+        dispatched.push('complaint')
+      }
+    }
+    else if (innerMessage.notificationType === 'Delivery' && innerMessage.delivery && Array.isArray(innerMessage.delivery.recipients)) {
+      for (const r of innerMessage.delivery.recipients) {
+        if (typeof r !== 'string' || !r) continue
+        await dispatchClassifiedEvent('delivered', { email: r, provider: 'ses', raw: innerMessage })
+        dispatched.push('delivered')
+      }
     }
   }
-  else if (innerMessage.notificationType === 'Complaint' && innerMessage.complaint && Array.isArray(innerMessage.complaint.complainedRecipients)) {
-    for (const r of innerMessage.complaint.complainedRecipients) {
-      if (!r?.emailAddress) continue
-      await dispatchClassifiedEvent('complaint', {
-        email: r.emailAddress,
-        provider: 'ses',
-        reason: innerMessage.complaint.complaintFeedbackType,
-        raw: innerMessage,
-      })
-      dispatched.push('complaint')
-    }
-  }
-  else if (innerMessage.notificationType === 'Delivery' && innerMessage.delivery && Array.isArray(innerMessage.delivery.recipients)) {
-    for (const r of innerMessage.delivery.recipients) {
-      if (typeof r !== 'string' || !r) continue
-      await dispatchClassifiedEvent('delivered', { email: r, provider: 'ses', raw: innerMessage })
-      dispatched.push('delivered')
-    }
+  catch (err) {
+    await releaseWebhookEvent('ses', sesDedupKey).catch(() => {})
+    throw err
   }
 
   return {
@@ -434,12 +463,18 @@ export async function handleSendgridWebhook(
     const classification = classifySendgridEvent(ev.event, ev.type)
     if (!classification) continue
 
-    await dispatchClassifiedEvent(classification, {
-      email: ev.email,
-      provider: 'sendgrid',
-      reason: ev.reason,
-      raw: ev,
-    })
+    try {
+      await dispatchClassifiedEvent(classification, {
+        email: ev.email,
+        provider: 'sendgrid',
+        reason: ev.reason,
+        raw: ev,
+      })
+    }
+    catch (err) {
+      await releaseWebhookEvent('sendgrid', id).catch(() => {})
+      throw err
+    }
     processed++
     classifications.push(classification)
   }

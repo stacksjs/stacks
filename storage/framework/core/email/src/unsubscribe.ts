@@ -70,6 +70,17 @@ function getAppKey(): string {
   return ephemeralDevKey
 }
 
+function getVerificationKeys(): string[] {
+  const primary = getAppKey()
+  const rawPrev = process.env.APP_PREVIOUS_KEYS
+  if (!rawPrev) return [primary]
+  const prev = rawPrev
+    .split(',')
+    .map(k => k.trim())
+    .filter(k => k.length >= 16 && k !== primary)
+  return [primary, ...prev]
+}
+
 function b64UrlEncode(buf: Buffer): string {
   return buf.toString('base64url')
 }
@@ -120,11 +131,19 @@ export function verifyUnsubscribeToken(token: string): UnsubscribeVerification {
   if (parts.length !== 2) return { valid: false, reason: 'malformed' }
   const [payload, sig] = parts as [string, string]
 
-  const expectedSig = createHmac('sha256', getAppKey()).update(payload).digest()
   let provided: Buffer
   try { provided = b64UrlDecode(sig) }
   catch { return { valid: false, reason: 'malformed' } }
-  if (provided.length !== expectedSig.length || !timingSafeEqual(provided, expectedSig)) {
+
+  let verified = false
+  for (const key of getVerificationKeys()) {
+    const expectedSig = createHmac('sha256', key).update(payload).digest()
+    if (provided.length === expectedSig.length && timingSafeEqual(provided, expectedSig)) {
+      verified = true
+      break
+    }
+  }
+  if (!verified) {
     return { valid: false, reason: 'bad_signature' }
   }
 
@@ -158,9 +177,25 @@ export function verifyUnsubscribeToken(token: string): UnsubscribeVerification {
  */
 export function buildUnsubscribeUrl(email: string, ttlSeconds?: number, options: { baseUrl?: string, routePrefix?: string, scope?: string } = {}): string {
   const token = createUnsubscribeToken(email, ttlSeconds, options.scope)
-  const base = (options.baseUrl || process.env.APP_URL || 'http://localhost').replace(/\/$/, '')
-  const route = (options.routePrefix || DEFAULT_ROUTE).replace(/\/$/, '')
-  return `${base}${route}/${token}`
+  const rawBase = (options.baseUrl || process.env.APP_URL || 'http://localhost').trim()
+  if (/[\r\n\0<>]/.test(rawBase))
+    throw new Error('[email/unsubscribe] baseUrl contains unsafe header characters')
+  let parsedBase: URL
+  try {
+    parsedBase = new URL(rawBase)
+  }
+  catch {
+    throw new Error('[email/unsubscribe] baseUrl must be a valid http(s) URL')
+  }
+  if (parsedBase.protocol !== 'http:' && parsedBase.protocol !== 'https:')
+    throw new Error('[email/unsubscribe] baseUrl must use http:// or https://')
+  const base = rawBase.replace(/\/$/, '')
+  const rawRoute = (options.routePrefix || DEFAULT_ROUTE).trim()
+  if (/[\r\n\0<>]/.test(rawRoute))
+    throw new Error('[email/unsubscribe] routePrefix contains unsafe header characters')
+  const route = rawRoute.replace(/\/$/, '')
+  const normalizedRoute = route.startsWith('/') ? route : `/${route}`
+  return `${base}${normalizedRoute}/${token}`
 }
 
 /**

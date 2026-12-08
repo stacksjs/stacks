@@ -56,7 +56,45 @@ const DEFAULT_THEME: Required<MarkdownEmailTheme> = {
   panelBackgroundColor: '#f3f4f6',
   panelBorderColor: '#d1d5db',
   borderColor: '#e5e7eb',
-  fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+  fontFamily: '-apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, Helvetica, Arial, sans-serif',
+}
+
+const SAFE_CSS_COLOR_RE = /^(?:#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/+-]+\)|[a-zA-Z]{1,32})$/
+const SAFE_CSS_FONT_RE = /^[a-zA-Z0-9\s,'_-]+$/
+
+function sanitizeCssColor(value: string | undefined, fallback: string): string {
+  if (!value || typeof value !== 'string')
+    return fallback
+  const trimmed = value.trim()
+  return SAFE_CSS_COLOR_RE.test(trimmed) ? escapeHtml(trimmed) : fallback
+}
+
+function sanitizeCssFontFamily(value: string | undefined, fallback: string): string {
+  if (!value || typeof value !== 'string')
+    return fallback
+  // Convert double quotes to single quotes so font names stay safe inside style="..."
+  const normalized = value.trim().replace(/"/g, '\'')
+  if (!normalized || !SAFE_CSS_FONT_RE.test(normalized))
+    return escapeHtml(fallback)
+  return escapeHtml(normalized)
+}
+
+function resolveSafeTheme(overrides?: MarkdownEmailTheme): Required<MarkdownEmailTheme> {
+  return {
+    backgroundColor: sanitizeCssColor(overrides?.backgroundColor, DEFAULT_THEME.backgroundColor),
+    contentBackgroundColor: sanitizeCssColor(overrides?.contentBackgroundColor, DEFAULT_THEME.contentBackgroundColor),
+    textColor: sanitizeCssColor(overrides?.textColor, DEFAULT_THEME.textColor),
+    mutedTextColor: sanitizeCssColor(overrides?.mutedTextColor, DEFAULT_THEME.mutedTextColor),
+    headingColor: sanitizeCssColor(overrides?.headingColor, DEFAULT_THEME.headingColor),
+    linkColor: sanitizeCssColor(overrides?.linkColor, DEFAULT_THEME.linkColor),
+    primaryColor: sanitizeCssColor(overrides?.primaryColor, DEFAULT_THEME.primaryColor),
+    successColor: sanitizeCssColor(overrides?.successColor, DEFAULT_THEME.successColor),
+    errorColor: sanitizeCssColor(overrides?.errorColor, DEFAULT_THEME.errorColor),
+    panelBackgroundColor: sanitizeCssColor(overrides?.panelBackgroundColor, DEFAULT_THEME.panelBackgroundColor),
+    panelBorderColor: sanitizeCssColor(overrides?.panelBorderColor, DEFAULT_THEME.panelBorderColor),
+    borderColor: sanitizeCssColor(overrides?.borderColor, DEFAULT_THEME.borderColor),
+    fontFamily: sanitizeCssFontFamily(overrides?.fontFamily, DEFAULT_THEME.fontFamily),
+  }
 }
 
 function escapeHtml(str: string): string {
@@ -572,10 +610,7 @@ export function renderMarkdownEmail(
   data?: Record<string, unknown>,
   options: MarkdownEmailOptions = {},
 ): RenderedMarkdownEmail {
-  const theme: Required<MarkdownEmailTheme> = {
-    ...DEFAULT_THEME,
-    ...options.theme,
-  }
+  const theme = resolveSafeTheme(options.theme)
 
   // Extract trusted template `@component(...)` blocks BEFORE interpolating
   // user variables so untrusted variable values can never inject components.

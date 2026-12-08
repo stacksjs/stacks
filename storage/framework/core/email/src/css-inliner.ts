@@ -24,6 +24,8 @@
 /**
  * Options accepted by {@link inlineCss}.
  */
+import { randomBytes } from 'node:crypto'
+
 export interface InlineCssOptions {
   /**
    * When `false`, returns the HTML unchanged. Production-default ON,
@@ -58,14 +60,15 @@ export function inlineCss(html: string, options: InlineCssOptions = {}): string 
   let working = html
 
   // First pass: replace every `<style data-inline="false">...</style>`
-  // block with a placeholder so we don't accidentally consume it. We
-  // restore the placeholder at the very end.
+  // block with a per-call random-nonce placeholder so untrusted HTML cannot
+  // forge a marker and trigger unintended style substitution.
   const passthroughBlocks: string[] = []
+  const passthroughNonce = randomBytes(8).toString('hex')
   working = working.replace(
     /<style\b[^>]*\bdata-inline=["']false["'][^>]*>[\s\S]*?<\/style>/gi,
     (match) => {
       passthroughBlocks.push(match)
-      return `\0STX_PASSTHROUGH_${passthroughBlocks.length - 1}\0`
+      return `\0STX_PASSTHROUGH_${passthroughNonce}_${passthroughBlocks.length - 1}\0`
     },
   )
 
@@ -78,7 +81,7 @@ export function inlineCss(html: string, options: InlineCssOptions = {}): string 
     return ''
   })
   if (styleBlocks.length === 0) {
-    return restorePassthroughs(working, passthroughBlocks)
+    return restorePassthroughs(working, passthroughBlocks, passthroughNonce)
   }
 
   // Parse each style block into rules. Inlinable rules get
@@ -121,7 +124,7 @@ export function inlineCss(html: string, options: InlineCssOptions = {}): string 
       : `${styleTag}\n${working}`
   }
 
-  return restorePassthroughs(working, passthroughBlocks)
+  return restorePassthroughs(working, passthroughBlocks, passthroughNonce)
 }
 
 /**
@@ -129,9 +132,10 @@ export function inlineCss(html: string, options: InlineCssOptions = {}): string 
  * blocks. Kept as a separate step so the early-return path can use it
  * without duplicating the logic.
  */
-function restorePassthroughs(html: string, blocks: string[]): string {
+function restorePassthroughs(html: string, blocks: string[], nonce: string): string {
   if (blocks.length === 0) return html
-  return html.replace(/\0STX_PASSTHROUGH_(\d+)\0/g, (_match, idx: string) => {
+  const tokenRe = new RegExp(`\\0STX_PASSTHROUGH_${nonce}_(\\d+)\\0`, 'g')
+  return html.replace(tokenRe, (_match, idx: string) => {
     return blocks[Number.parseInt(idx, 10)] ?? ''
   })
 }
@@ -180,6 +184,8 @@ function splitRules(body: string): Array<{ selector: string, body: string, decla
   return rules
 }
 
+const VALID_CSS_PROP_RE = /^(?:--[a-zA-Z0-9_-]+|[a-zA-Z][a-zA-Z-]*)$/
+
 /** Parse a flat declaration block (`color: red; font-size: 14px`). */
 function parseDeclarations(body: string): Array<{ prop: string, value: string }> {
   return body
@@ -189,10 +195,10 @@ function parseDeclarations(body: string): Array<{ prop: string, value: string }>
     .map((decl) => {
       const colon = decl.indexOf(':')
       if (colon === -1) return null
-      return {
-        prop: decl.slice(0, colon).trim(),
-        value: decl.slice(colon + 1).trim(),
-      }
+      const prop = decl.slice(0, colon).trim()
+      const value = decl.slice(colon + 1).trim()
+      if (!VALID_CSS_PROP_RE.test(prop) || !value) return null
+      return { prop, value }
     })
     .filter((d): d is { prop: string, value: string } => d !== null)
 }
@@ -237,11 +243,17 @@ function applyRule(html: string, selector: string, decls: Array<{ prop: string, 
   // Match every opening tag (greedy on attrs but bounded by `>`).
   const tagRe = new RegExp(`<(${tagPattern})\\b([^>]*?)(/?)>`, 'gi')
 
-  const escapeAttr = (value: string): string => value.replace(/"/g, '&quot;')
+  const escapeAttr = (value: string): string => value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
 
   const newDeclString = decls
+    .filter(d => VALID_CSS_PROP_RE.test(d.prop))
     .map(d => `${d.prop}:${escapeAttr(d.value)}${important && !/!important\b/i.test(d.value) ? ' !important' : ''};`)
     .join('')
+  if (!newDeclString) return html
 
   return html.replace(tagRe, (match, _tagName: string, attrs: string) => {
     if (!elementMatches(attrs, classes, ids)) return match
@@ -306,9 +318,13 @@ function elementMatches(attrs: string, classes: string[], ids: string[]): boolea
  * one wins, so existing inline styles override.
  */
 function mergeStyleAttr(originalTag: string, attrs: string, newDeclString: string): string {
-  const styleMatch = attrs.match(/\bstyle\s*=\s*["']([^"']*)["']/i)
+  const styleMatch = attrs.match(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i)
   if (styleMatch) {
-    const existing = styleMatch[1]!.trim().replace(/"/g, '&quot;')
+    const rawExisting = (styleMatch[1] ?? styleMatch[2] ?? '').trim()
+    const existing = rawExisting
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
     const merged = `${newDeclString}${existing}${existing.endsWith(';') || existing === '' ? '' : ';'}`
     const replaced = attrs.replace(styleMatch[0], () => `style="${merged}"`)
     return originalTag.replace(attrs, () => replaced)

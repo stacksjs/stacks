@@ -48,9 +48,10 @@ export class FailoverEmailDriver extends BaseEmailDriver {
   }
 
   public async send(message: EmailMessage, options?: TemplateOptions): Promise<EmailResult> {
-    this.lastErrors = []
+    const attemptErrors: FailoverAttemptError[] = []
 
     if (this.drivers.length === 0) {
+      this.lastErrors = attemptErrors
       return {
         success: false,
         provider: this.name,
@@ -62,10 +63,11 @@ export class FailoverEmailDriver extends BaseEmailDriver {
       try {
         const result = await driver.send(message, options as EmailTemplateOptions | undefined)
         if (result.success) {
+          this.lastErrors = attemptErrors
           return result
         }
         const errMsg = result.message || 'Driver returned unsuccessful result'
-        this.lastErrors.push({ driver: driver.name, message: errMsg })
+        attemptErrors.push({ driver: driver.name, message: errMsg })
         log.warn(`[${this.name}] Driver '${driver.name}' failed; failing over to next driver`, {
           driver: driver.name,
           reason: errMsg,
@@ -73,7 +75,7 @@ export class FailoverEmailDriver extends BaseEmailDriver {
       }
       catch (error: unknown) {
         const errMsg = error instanceof Error ? error.message : String(error)
-        this.lastErrors.push({ driver: driver.name, message: errMsg })
+        attemptErrors.push({ driver: driver.name, message: errMsg })
         log.warn(`[${this.name}] Driver '${driver.name}' threw; failing over to next driver`, {
           driver: driver.name,
           reason: errMsg,
@@ -81,7 +83,8 @@ export class FailoverEmailDriver extends BaseEmailDriver {
       }
     }
 
-    const summary = this.lastErrors
+    this.lastErrors = attemptErrors
+    const summary = attemptErrors
       .map(e => `${e.driver}: ${e.message}`)
       .join('; ')
 
