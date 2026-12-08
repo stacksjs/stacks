@@ -59,9 +59,9 @@ export async function exerciseClient(client: typeof fetcher, base: string): Prom
   equal((await client.delete(`${base}/empty`)).data, null)
   equal((await client.accept('text/plain').get(`${base}/text`)).data, 'healthy')
   equal((await client.get(`${base}/problem`)).data, { title: 'problem' })
-  rejected = false
-  try { await client.withToken('discard').get(`${base}/invalid`) }
-  catch { rejected = true }
-  equal(rejected, true)
+  // A body that is not JSON under a JSON content type (a proxy's error page,
+  // say) is answered as its text, so the status that came with it stays readable.
+  const invalid = await client.withToken('discard').get(`${base}/invalid`)
+  equal(invalid.status, 200); equal(invalid.data, 'invalid')
   equal((await client.get<{ auth: null }>(`${base}/echo`)).data.auth, null)
 }
