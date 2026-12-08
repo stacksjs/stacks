@@ -342,9 +342,15 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
   }
 
   // Priced here, from the catalog, never from what the page posted.
-  const regular = variant?.price != null ? Math.round(Number(variant.price)) : Math.round(Number(product.price ?? 0))
-  const unitPrice = regular - percentOf(regular, Number(offer.discount_percent ?? 0))
-  const amount = unitPrice * input.quantity
+  const regular = Math.max(0, variant?.price != null ? Math.round(Number(variant.price)) : Math.round(Number(product.price ?? 0)))
+  const rawDiscount = Number(offer.discount_percent ?? 0)
+  const clampedDiscount = Number.isFinite(rawDiscount) ? Math.min(100, Math.max(0, rawDiscount)) : 0
+  const unitPrice = Math.max(0, regular - percentOf(regular, clampedDiscount))
+  const subtotal = unitPrice * input.quantity
+  // Compute tax BEFORE charging so the card charge matches what is recorded on
+  // orders and payments, and persists cleanly across async 3DS webhook completions.
+  const tax = Math.max(0, Math.round(input.taxFor?.(subtotal, order) ?? 0))
+  const chargeTotal = subtotal + tax
   const currency = String(order.currency || 'USD').toUpperCase()
 
   // 1. Claim the offer and reserve the stock, together.
@@ -358,7 +364,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
         quantity: input.quantity,
         unit_price: unitPrice,
         compare_at_price: regular,
-        amount,
+        amount: chargeTotal,
         currency,
         payment_reference: null,
         payment_provider: null,
@@ -387,12 +393,12 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
 
   // 2. Take the payment, outside any transaction.
   if (input.charge === 'collect-later')
-    return await finishAccepted(response, { taxFor: input.taxFor })
+    return await finishAccepted(response, { tax })
 
   let charged: UpsellChargeResult
   try {
     charged = await input.charge({
-      amount,
+      amount: chargeTotal,
       currency,
       orderId: input.orderId,
       offerId: offer.id,
@@ -410,7 +416,7 @@ export async function acceptOffer(input: AcceptOfferInput): Promise<AcceptOfferR
 
   // 3. Finish according to what the provider said.
   if (charged.status === 'succeeded')
-    return await finishAccepted(response, { reference: charged.reference, provider: charged.provider, taxFor: input.taxFor })
+    return await finishAccepted(response, { reference: charged.reference, provider: charged.provider, tax })
 
   if (charged.status === 'failed' || charged.status === 'canceled') {
     const message = charged.failureReason || 'The payment did not go through.'
@@ -682,7 +688,7 @@ async function adjustStock(trx: any, productId: number, variantId: number | null
  * retry, a webhook racing the request that charged): the second call finds
  * nothing pending and returns what the first did.
  */
-async function finishAccepted(response: ResponseRow, payment: { reference?: string | null, provider?: string | null, taxFor?: AcceptOfferInput['taxFor'] }): Promise<AcceptOfferResult> {
+async function finishAccepted(response: ResponseRow, payment: { reference?: string | null, provider?: string | null, tax?: number, taxFor?: AcceptOfferInput['taxFor'] }): Promise<AcceptOfferResult> {
   const now = formatDate(new Date())
   const outcome = await db.transaction(async (trx: any) => {
     const order = await trx.selectFrom('orders').where('id', '=', response.order_id).selectAll().executeTakeFirst()
@@ -698,8 +704,18 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
     if (mutationCount(moved) === 0)
       return null
 
-    const amount = Number(response.amount ?? 0)
-    const tax = Math.max(0, Math.round(payment.taxFor?.(amount, order) ?? 0))
+    const lineSubtotal = Math.max(0, Math.round(Number(response.unit_price ?? 0) * Number(response.quantity ?? 0)))
+    const recordedAmount = Math.max(0, Math.round(Number(response.amount ?? lineSubtotal)))
+    // `response.amount` already persists `subtotal + tax` when accepted through
+    // acceptOffer(); recover persisted tax on async 3DS webhook completions even
+    // when `taxFor` is not re-supplied.
+    const persistedTax = Math.max(0, recordedAmount - lineSubtotal)
+    const tax = payment.tax !== undefined
+      ? Math.max(0, Math.round(payment.tax))
+      : persistedTax > 0
+        ? persistedTax
+        : Math.max(0, Math.round(payment.taxFor?.(lineSubtotal, order) ?? 0))
+    const totalAdded = lineSubtotal + tax
 
     await trx.insertInto('order_items').values({
       order_id: response.order_id,
@@ -718,22 +734,25 @@ async function finishAccepted(response: ResponseRow, payment: { reference?: stri
       .selectAll()
       .executeTakeFirst()
 
-    await trx
-      .updateTable('orders')
-      .set({
-        total_amount: Number(order.total_amount ?? 0) + amount + tax,
-        tax_amount: Number(order.tax_amount ?? 0) + tax,
-        updated_at: now,
-      })
-      .where('id', '=', response.order_id)
-      .execute()
+    // Atomic SQL increment prevents lost updates when two upsell acceptances
+    // on the same order finish concurrently.
+    const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+    const p = dialect.param
+    await trx.unsafe(
+      `UPDATE orders
+       SET total_amount = COALESCE(total_amount, 0) + ${p(1)},
+           tax_amount = COALESCE(tax_amount, 0) + ${p(2)},
+           updated_at = ${p(3)}
+       WHERE id = ${p(4)}`,
+      [totalAdded, tax, now, Number(response.order_id)],
+    )
 
     if (payment.reference) {
       await trx.insertInto('payments').values({
         uuid: randomUUIDv7(),
         order_id: response.order_id,
         customer_id: order.customer_id ?? null,
-        amount: amount + tax,
+        amount: totalAdded,
         currency: response.currency ?? order.currency ?? 'USD',
         method: 'creditCard',
         status: 'succeeded',

@@ -11,7 +11,7 @@
  */
 
 import type { OrderStatus } from './events'
-import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, lockRow, mutationCount, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 import { allocateRefund, refundTaxDelta } from '../refund-allocation'
@@ -185,11 +185,30 @@ async function findRefundByIdempotencyKey(conn: any, idempotencyKey: string): Pr
       .executeTakeFirst() as ExistingRefundRow | undefined
     if (!row || row.status === 'failed')
       return null
+    if (row.status === 'pending')
+      throw new Error(`Refund with idempotency key "${idempotencyKey}" is currently in progress; retry shortly`)
     return row
   }
   catch (err) {
     if (isMissingTableError(err))
       return null
+    throw err
+  }
+}
+
+async function sumRecordedOrderRefunds(conn: any, orderId: number): Promise<number> {
+  try {
+    const rows = await conn
+      .selectFrom('refunds')
+      .where('order_id', '=', orderId)
+      .where('status', '!=', 'failed')
+      .select(['amount'])
+      .execute() as Array<{ amount?: number | string | null }>
+    return rows.reduce((sum, r) => sum + Math.max(0, Math.round(Number(r.amount ?? 0))), 0)
+  }
+  catch (err) {
+    if (isMissingTableError(err))
+      return 0
     throw err
   }
 }
@@ -297,6 +316,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
           throw new IdempotentRefundHit(await buildIdempotentRefundResult(trx, existing))
       }
 
+      await lockRow(trx, 'orders', { id: input.orderId })
       const order = await trx
         .selectFrom('orders')
         .where('id', '=', input.orderId)
@@ -314,7 +334,9 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
 
       const currentStatus = String(order.status ?? 'PENDING') as OrderStatus
       const orderTotalCents = Math.round(Number(payment?.amount ?? order.total_amount ?? 0))
-      const alreadyRefundedCents = Math.round(Number(payment?.refund_amount ?? 0))
+      const alreadyRefundedCents = payment
+        ? Math.round(Number(payment.refund_amount ?? 0))
+        : await sumRecordedOrderRefunds(trx, input.orderId)
       const remainingBeforeCents = Math.max(0, orderTotalCents - alreadyRefundedCents)
 
       if (remainingBeforeCents <= 0)
@@ -359,7 +381,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
       let refundRecordId: number | null = null
       let persistedRefundRecord = false
       try {
-        const written = await trx
+        const insertBuilder = trx
           .insertInto('refunds')
           .values({
             order_id: input.orderId,
@@ -374,9 +396,21 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
             status: 'pending',
             created_at: now,
             updated_at: now,
-          })
-          .executeTakeFirst()
-        const id = insertedId(written)
+          }) as {
+          returning?: (cols: string | string[]) => { executeTakeFirst: () => Promise<unknown> }
+          executeTakeFirst: () => Promise<unknown>
+        }
+        const written = typeof insertBuilder.returning === 'function'
+          ? await insertBuilder.returning(['id']).executeTakeFirst()
+          : await insertBuilder.executeTakeFirst()
+        let id = insertedId(written)
+        if (id == null) {
+          const fallbackRow = idempotencyKey
+            ? await trx.selectFrom('refunds').where('idempotency_key', '=', idempotencyKey).select(['id']).executeTakeFirst() as { id?: number | string } | undefined
+            : await trx.selectFrom('refunds').where('order_id', '=', input.orderId).orderBy('id', 'desc').select(['id']).executeTakeFirst() as { id?: number | string } | undefined
+          if (fallbackRow?.id != null && Number.isFinite(Number(fallbackRow.id)))
+            id = Number(fallbackRow.id)
+        }
         refundRecordId = id ?? null
         persistedRefundRecord = true
       }
@@ -408,7 +442,7 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
         refundRecordId,
         persistedRefundRecord,
       }
-    })
+    }, sqliteWriteOptions())
   }
   catch (err) {
     if (err instanceof IdempotentRefundHit)

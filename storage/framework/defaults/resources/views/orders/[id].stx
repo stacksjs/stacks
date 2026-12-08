@@ -80,7 +80,7 @@ if (order) {
 
   const rows = await (db as any)
     .selectFrom('order_items')
-    .leftJoin('products', 'products.id', 'order_items.product_id')
+    .leftJoin('products', 'products.id', '=', 'order_items.product_id')
     .where('order_items.order_id', '=', order.id)
     .select(['order_items.quantity as quantity', 'order_items.price as price', 'products.name as name', 'products.image_url as image_url', 'products.slug as slug', 'products.weight_grams as weight_grams'])
     .orderBy('order_items.id', 'asc')

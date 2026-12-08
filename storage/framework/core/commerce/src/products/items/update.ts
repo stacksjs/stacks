@@ -146,8 +146,8 @@ export async function adjustInventory(
   id: number,
   delta: number,
 ): Promise<ProductJsonResponse | null> {
-  if (!Number.isFinite(delta) || delta === 0) {
-    throw new Error('[commerce/inventory] adjustInventory delta must be a non-zero finite number')
+  if (!Number.isSafeInteger(delta) || delta === 0) {
+    throw new Error('[commerce/inventory] adjustInventory delta must be a non-zero safe integer')
   }
 
   const affected = await adjustInventoryOnConnection(db, id, delta, formatDate(new Date()))
@@ -206,8 +206,8 @@ export async function adjustInventoryMany(
       const out: ProductJsonResponse[] = []
       for (let i = 0; i < updates.length; i++) {
         const { id, delta } = updates[i]!
-        if (!Number.isFinite(delta) || delta === 0)
-          throw new Error('[commerce/inventory] adjustInventoryMany delta must be a non-zero finite number')
+        if (!Number.isSafeInteger(delta) || delta === 0)
+          throw new Error('[commerce/inventory] adjustInventoryMany delta must be a non-zero safe integer')
 
         // Same atomic UPDATE as adjustInventory, but routed through
         // the transaction handle so all decrements share a single

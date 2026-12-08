@@ -69,7 +69,9 @@ function minorAmountResponse(field: string, message: string): Response {
 
 /**
  * Validate a money column that may arrive under either snake_case or camelCase.
- * Returns a 422 response when the value is not a safe integer >= `min`.
+ * Validates EVERY supplied alias and rejects conflicting values with 422 so
+ * callers cannot bypass validation by pairing a valid snake_case field with an
+ * invalid camelCase alias that later overwrites it during key normalization.
  */
 export function commerceMinorAmountAliasError(
   request: RequestInstance,
@@ -77,12 +79,20 @@ export function commerceMinorAmountAliasError(
   label: string,
   options: CommerceMinorAmountOptions = {},
 ): Response | undefined {
+  let seenValue: number | undefined
   for (const field of fields) {
     const raw = request.get(field) as unknown
-    if (raw !== undefined && raw !== null && raw !== '')
-      return commerceMinorAmountError(request, field, label, options)
+    if (raw === undefined || raw === null || raw === '')
+      continue
+    const err = commerceMinorAmountError(request, field, label, options)
+    if (err)
+      return err
+    const numeric = Number(raw)
+    if (seenValue !== undefined && seenValue !== numeric)
+      return minorAmountResponse(fields[0], `Conflicting values provided for ${label}.`)
+    seenValue = numeric
   }
-  if (options.required)
+  if (seenValue === undefined && options.required)
     return minorAmountResponse(fields[0], `${label} is required.`)
   return undefined
 }
@@ -114,15 +124,38 @@ export function commerceOrderStatusError(request: RequestInstance): Response | u
   return undefined
 }
 
+function resolveAliasedValue(
+  request: RequestInstance,
+  fields: readonly [string, ...string[]],
+  label: string,
+): { value: unknown, error?: Response } {
+  let seen = false
+  let resolved: unknown
+  for (const field of fields) {
+    const raw = request.get(field) as unknown
+    if (raw === undefined || raw === null || raw === '')
+      continue
+    if (seen && String(resolved) !== String(raw))
+      return { value: undefined, error: minorAmountResponse(fields[0], `Conflicting values provided for ${label}.`) }
+    seen = true
+    resolved = raw
+  }
+  return { value: seen ? resolved : undefined }
+}
+
 export function commerceCouponBoundsError(
   request: RequestInstance,
   existing?: Record<string, unknown> | null,
 ): Response | undefined {
-  const rawType = (request.get('discount_type') ?? request.get('discountType') ?? existing?.discount_type) as unknown
-  const incomingValue = (request.get('discount_value') ?? request.get('discountValue')) as unknown
-  const rawValue = incomingValue !== undefined && incomingValue !== null && incomingValue !== ''
-    ? incomingValue
-    : existing?.discount_value
+  const typeAlias = resolveAliasedValue(request, ['discount_type', 'discountType'], 'Discount type')
+  if (typeAlias.error)
+    return typeAlias.error
+  const valueAlias = resolveAliasedValue(request, ['discount_value', 'discountValue'], 'Discount value')
+  if (valueAlias.error)
+    return valueAlias.error
+
+  const rawType = typeAlias.value ?? existing?.discount_type
+  const rawValue = valueAlias.value !== undefined ? valueAlias.value : existing?.discount_value
   const discountType = typeof rawType === 'string' ? rawType.trim().toLowerCase() : ''
 
   if (rawValue !== undefined && rawValue !== null && rawValue !== '') {
@@ -143,8 +176,15 @@ export function commerceCouponBoundsError(
   if (maxErr)
     return maxErr
 
-  const rawStart = (request.get('start_date') ?? request.get('startDate') ?? existing?.start_date) as unknown
-  const rawEnd = (request.get('end_date') ?? request.get('endDate') ?? existing?.end_date) as unknown
+  const startAlias = resolveAliasedValue(request, ['start_date', 'startDate'], 'Start date')
+  if (startAlias.error)
+    return startAlias.error
+  const endAlias = resolveAliasedValue(request, ['end_date', 'endDate'], 'End date')
+  if (endAlias.error)
+    return endAlias.error
+
+  const rawStart = startAlias.value ?? existing?.start_date
+  const rawEnd = endAlias.value ?? existing?.end_date
   if (rawStart && rawEnd) {
     const startMs = new Date(String(rawStart)).getTime()
     const endMs = new Date(String(rawEnd)).getTime()

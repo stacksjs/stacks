@@ -32,15 +32,24 @@ const SIG_CHARS = 22 // 16 bytes → 22 base64url chars (no padding)
  * resulting signature is predictable and easy to forge, so the
  * sentinel doubles as a "fix your env" smell in dev.
  */
-function getKey(): string {
-  const raw = process.env.APP_KEY || ''
+function getKey(): string | null {
+  const raw = (process.env.APP_KEY ?? '').trim()
+  if (!raw)
+    return null
   if (raw.startsWith('base64:'))
-    return raw.slice('base64:'.length)
-  return raw || 'unsigned-fallback-set-APP_KEY'
+    return raw.slice('base64:'.length) || null
+  return raw
+}
+
+function requireKey(): string {
+  const key = getKey()
+  if (!key)
+    throw new Error('[storefront] APP_KEY must be configured to sign cart cookies')
+  return key
 }
 
 function sign(token: string): string {
-  const sig = createHmac('sha256', getKey())
+  const sig = createHmac('sha256', requireKey())
     .update(token)
     .digest('base64url')
     .slice(0, SIG_CHARS)
@@ -71,6 +80,9 @@ function timingSafeEqual(a: string, b: string): boolean {
 export function verifyCartCookie(value: string | null | undefined): string | null {
   if (!value || typeof value !== 'string') return null
 
+  const key = getKey()
+  if (!key) return null
+
   const dot = value.lastIndexOf('.')
   if (dot < 0) return null
 
@@ -78,7 +90,7 @@ export function verifyCartCookie(value: string | null | undefined): string | nul
   const presented = value.slice(dot + 1)
   if (!token || presented.length !== SIG_CHARS) return null
 
-  const expected = createHmac('sha256', getKey())
+  const expected = createHmac('sha256', key)
     .update(token)
     .digest('base64url')
     .slice(0, SIG_CHARS)
@@ -88,18 +100,11 @@ export function verifyCartCookie(value: string | null | undefined): string | nul
 
 /**
  * Pull a verified cart token out of the request, or null if the
- * cookie is missing/malformed/forged. Legacy unsigned tokens
- * (no `.`) are accepted once and re-signed on the next write.
+ * cookie is missing, unsigned, malformed, or forged.
  */
 export function readCartCookie(request: any, cookieName: string): string | null {
   const raw = request.cookies?.get?.(cookieName)
   if (!raw || typeof raw !== 'string') return null
-
-  // Legacy: unsigned UUID. Accept and let the caller re-sign on write.
-  // We can't tell apart "valid legacy" from "client-forged garbage",
-  // but the action's existing flow already does a DB lookup that
-  // returns no row for unknown tokens — same fallback path.
-  if (!raw.includes('.')) return raw
 
   return verifyCartCookie(raw)
 }

@@ -49,7 +49,7 @@ const found = token
       const currency = storefrontCurrency(row.currency)
       const lineRows: CartItemRow[] = await db
         .selectFrom('cart_items as ci')
-        .leftJoin('products as p', 'p.slug', 'ci.product_sku')
+        .leftJoin('products as p', 'p.slug', '=', 'ci.product_sku')
         .select([
           'ci.id',
           'ci.quantity',

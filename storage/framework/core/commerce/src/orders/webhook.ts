@@ -44,7 +44,8 @@
 
 import type { PaymentDriver, PaymentEvent } from '@stacksjs/payments'
 import type { OrderStatus } from './events'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRow, mutationCount, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 import { handleLicensePaymentEvent } from '../licensing/service'
 import { completeUpsellPayment } from '../upsells'
@@ -195,15 +196,20 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<void> {
   let updated = false
 
   await db.transaction(async (trx: any) => {
-    isNew = await recordEventOrSkip(event, trx)
-    if (!isNew) return // already processed
-
+    // Look up payment BEFORE recording the webhook dedup row so webhooks that
+    // arrive before the order/payment transaction commits are never permanently
+    // swallowed and dropped on provider retries.
     const payment = await trx
       .selectFrom('payments')
       .where('transaction_id', '=', paymentIntentId)
       .selectAll()
       .executeTakeFirst()
-    if (!payment) return // payment row not yet inserted; commerce path will catch up
+    if (!payment) return
+
+    isNew = await recordEventOrSkip(event, trx)
+    if (!isNew) return // already processed
+
+    await lockRow(trx, 'payments', { id: Number(payment.id) })
 
     const now = formatDate(new Date())
     await trx
@@ -230,7 +236,7 @@ async function handlePaymentSucceeded(event: PaymentEvent): Promise<void> {
         .execute()
       updated = true
     }
-  })
+  }, sqliteWriteOptions())
 
   // Fire-and-forget event emission AFTER the transaction commits ONLY when
   // this delivery was new AND actually transitioned the order.
@@ -253,15 +259,17 @@ async function handlePaymentFailed(event: PaymentEvent): Promise<void> {
   let updated = false
 
   await db.transaction(async (trx: any) => {
-    isNew = await recordEventOrSkip(event, trx)
-    if (!isNew) return
-
     const payment = await trx
       .selectFrom('payments')
       .where('transaction_id', '=', paymentIntentId)
       .selectAll()
       .executeTakeFirst()
     if (!payment) return
+
+    isNew = await recordEventOrSkip(event, trx)
+    if (!isNew) return
+
+    await lockRow(trx, 'payments', { id: Number(payment.id) })
 
     const now = formatDate(new Date())
     await trx
@@ -284,7 +292,7 @@ async function handlePaymentFailed(event: PaymentEvent): Promise<void> {
       await restoreOrderInventory(trx, Number(order.id), now)
       updated = true
     }
-  })
+  }, sqliteWriteOptions())
 
   if (!isNew || !updated) return
   const order = await findOrderByPaymentIntent(paymentIntentId)
@@ -322,12 +330,20 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<void> {
   let refundAmount = 0
 
   await db.transaction(async (trx: any) => {
+    const initialPayment = await trx
+      .selectFrom('payments')
+      .where('transaction_id', '=', paymentIntentId)
+      .select(['id'])
+      .executeTakeFirst()
+    if (!initialPayment) return
+
     isNew = await recordEventOrSkip(event, trx)
     if (!isNew) return
 
+    await lockRow(trx, 'payments', { id: Number(initialPayment.id) })
     const payment = await trx
       .selectFrom('payments')
-      .where('transaction_id', '=', paymentIntentId)
+      .where('id', '=', initialPayment.id)
       .selectAll()
       .executeTakeFirst()
     if (!payment) return
@@ -344,11 +360,19 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<void> {
 
     fullyRefunded = total === Number(payment.amount)
     const now = formatDate(new Date())
-    await trx
-      .updateTable('payments')
-      .set({ status: fullyRefunded ? 'refunded' : 'partiallyRefunded', refund_amount: total, updated_at: now })
-      .where('id', '=', payment.id)
-      .execute()
+    const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+    const p = dialect.param
+    // Compare-and-swap on `refund_amount` so a concurrent refundOrder() or
+    // overlapping webhook delivery can never double-count or double-restock.
+    const cas = await trx.unsafe(
+      `UPDATE payments
+       SET status = ${p(1)}, refund_amount = ${p(2)}, updated_at = ${p(3)}
+       WHERE id = ${p(4)}
+         AND COALESCE(refund_amount, 0) = ${p(5)}`,
+      [fullyRefunded ? 'refunded' : 'partiallyRefunded', total, now, Number(payment.id), already],
+    )
+    if (mutationCount(cas) === 0)
+      return
     applied = true
 
     if (!fullyRefunded) return
@@ -365,7 +389,7 @@ async function handleRefundSucceeded(event: PaymentEvent): Promise<void> {
         .execute()
       await restoreOrderInventory(trx, Number(order.id), now)
     }
-  })
+  }, sqliteWriteOptions())
 
   if (!isNew || !applied) return
   const order = await findOrderByPaymentIntent(paymentIntentId)

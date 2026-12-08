@@ -233,32 +233,49 @@ export function breakdownFor(
   }
 
   if (options.taxInclusive) {
-    // Compute combined effective multiplier from active (non-exempted) components:
-    // gross = net * (1 + sum(nonCompoundRates)) * product(1 + compoundRate_i)
-    let nonCompoundRateSum = 0
+    // Compute BOTH the full tax-inclusive factor (all applicable rates, so
+    // exempted tax is extracted from the true pre-tax net rather than the
+    // unexempted gross) and the active (non-exempted) factor.
+    let activeNonCompoundSum = 0
     const activeCompoundRates: number[] = []
+    let fullNonCompoundSum = 0
+    const fullCompoundRates: number[] = []
 
     for (let i = 0; i < applicable.length; i++) {
       const row = applicable[i]!
+      const rate = multiplierOf(row.rate)
+      const comp = isComponentCompound(row, i)
+      if (comp)
+        fullCompoundRates.push(rate)
+      else
+        fullNonCompoundSum += rate
+
       const lifted = Boolean(options.exempt && row.exemptible)
       if (lifted)
         continue
-      const rate = multiplierOf(row.rate)
-      if (isComponentCompound(row, i))
+      if (comp)
         activeCompoundRates.push(rate)
       else
-        nonCompoundRateSum += rate
+        activeNonCompoundSum += rate
     }
 
-    let combinedFactor = 1 + nonCompoundRateSum
-    for (const rate of activeCompoundRates)
-      combinedFactor *= (1 + rate)
+    let fullFactor = 1 + fullNonCompoundSum
+    for (const rate of fullCompoundRates)
+      fullFactor *= (1 + rate)
 
-    const net = combinedFactor > 0 ? Math.round(inputAmount / combinedFactor) : inputAmount
-    const targetTax = Math.max(0, inputAmount - net)
+    let activeFactor = 1 + activeNonCompoundSum
+    for (const rate of activeCompoundRates)
+      activeFactor *= (1 + rate)
+
+    const hasExemption = fullFactor !== activeFactor
+    const net = fullFactor > 0 ? Math.round(inputAmount / fullFactor) : inputAmount
+    const targetTax = hasExemption
+      ? Math.max(0, Math.round(net * (activeFactor - 1)))
+      : Math.max(0, inputAmount - net)
 
     const components: TaxComponent[] = []
     let runningTax = 0
+    let fullRunningTax = 0
     let exempted = 0
 
     for (let i = 0; i < applicable.length; i++) {
@@ -266,8 +283,9 @@ export function breakdownFor(
       const rate = multiplierOf(row.rate)
       const comp = isComponentCompound(row, i)
       const lifted = Boolean(options.exempt && row.exemptible)
-      const componentBase = comp ? net + runningTax : net
+      const componentBase = comp ? net + (lifted ? fullRunningTax : runningTax) : net
       const full = Math.round(componentBase * rate)
+      fullRunningTax += full
 
       if (lifted)
         exempted += full

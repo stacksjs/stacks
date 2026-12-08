@@ -1,6 +1,7 @@
 import type { ModelRow, Payment, UpdateModelData } from '@stacksjs/orm'
 import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
+import { isUniqueViolation } from '@stacksjs/error-handling'
 import { formatDate } from '@stacksjs/orm'
 import { fetchById } from './fetch'
 
@@ -40,12 +41,10 @@ export async function update(id: number, data: Omit<PaymentUpdate, 'id'>): Promi
     return await fetchById(id)
   }
   catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new Error('A payment with this transaction ID already exists')
+    }
     if (error instanceof Error) {
-      // Same uniqueness collision the store path can hit — surface it
-      // with the same wording so callers can pattern-match.
-      if (error.message.includes('Duplicate entry') && error.message.includes('transaction_id')) {
-        throw new Error('A payment with this transaction ID already exists')
-      }
       throw new Error(`Failed to update payment: ${error.message}`)
     }
     throw error

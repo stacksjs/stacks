@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 
-import { orders } from '@stacksjs/commerce'
+import { InvalidOrderTransitionError, orders } from '@stacksjs/commerce'
 import { toSnakeCaseKeys } from '@stacksjs/orm'
 
 import { response } from '@stacksjs/router'
@@ -60,7 +60,15 @@ export default new Action({
       'appliedCouponId',
     ]))
 
-    const model = await orders.update(id, data)
+    let model: unknown
+    try {
+      model = await orders.update(id, data)
+    }
+    catch (error) {
+      if (error instanceof InvalidOrderTransitionError)
+        return response.json({ message: error.message, errors: { status: [error.message] } }, 422)
+      throw error
+    }
     if (!model)
       return commerceNotFound('Order', id)
 

@@ -80,7 +80,13 @@ export function readDiscountRules(db: Database, codes: readonly string[] = []): 
   }
 
   try {
-    for (const row of db.query<DiscountRow, []>(`SELECT * FROM discounts`).all()) {
+    const wantedList = [...wanted]
+    const discountRows = wantedList.length > 0
+      ? db.query<DiscountRow, string[]>(
+          `SELECT * FROM discounts WHERE code IS NULL OR code = '' OR UPPER(code) IN (${wantedList.map((_, i) => `?${i + 1}`).join(', ')})`,
+        ).all(...wantedList)
+      : db.query<DiscountRow, []>(`SELECT * FROM discounts WHERE code IS NULL OR code = ''`).all()
+    for (const row of discountRows) {
       if (!row.code || wanted.has(row.code.toUpperCase()))
         keep(() => ruleFromDiscount(row))
     }
@@ -91,7 +97,11 @@ export function readDiscountRules(db: Database, codes: readonly string[] = []): 
 
   if (wanted.size) {
     try {
-      for (const row of db.query<CouponRow, []>(`SELECT * FROM coupons`).all()) {
+      const wantedList = [...wanted]
+      const couponRows = db.query<CouponRow, string[]>(
+        `SELECT * FROM coupons WHERE UPPER(code) IN (${wantedList.map((_, i) => `?${i + 1}`).join(', ')})`,
+      ).all(...wantedList)
+      for (const row of couponRows) {
         if (row.code && wanted.has(row.code.toUpperCase()) && !rules.some(r => r.code?.toUpperCase() === row.code.toUpperCase()))
           keep(() => ruleFromCoupon(row))
       }
@@ -211,7 +221,7 @@ export async function storefrontCartSummaryAsync(db: any, cartId: number, curren
     try {
       lineRows = await db
         .selectFrom('cart_items as ci')
-        .leftJoin('products as p', 'p.slug', 'ci.product_sku')
+        .leftJoin('products as p', 'p.slug', '=', 'ci.product_sku')
         .select(['ci.id', 'ci.quantity', 'ci.unit_price', 'p.id as product_id', 'p.category_id as category_id'])
         .where('ci.cart_id', '=', cartId)
         .orderBy('ci.id', 'asc')
@@ -220,7 +230,7 @@ export async function storefrontCartSummaryAsync(db: any, cartId: number, curren
     catch {
       lineRows = await db
         .selectFrom('cart_items as ci')
-        .leftJoin('products as p', 'p.slug', 'ci.product_sku')
+        .leftJoin('products as p', 'p.slug', '=', 'ci.product_sku')
         .select(['ci.id', 'ci.quantity', 'ci.unit_price', 'p.id as product_id'])
         .where('ci.cart_id', '=', cartId)
         .orderBy('ci.id', 'asc')
@@ -249,7 +259,11 @@ export async function storefrontCartSummaryAsync(db: any, cartId: number, curren
     }
 
     try {
-      const discountRows: DiscountRow[] = await db.selectFrom('discounts').selectAll().execute()
+      const wantedCodes = [...wanted]
+      const discountQuery = db.selectFrom('discounts').selectAll()
+      const discountRows: DiscountRow[] = wantedCodes.length === 0
+        ? await discountQuery.whereNull('code').execute()
+        : await discountQuery.execute()
       for (const row of discountRows) {
         if (!row.code || wanted.has(row.code.toUpperCase()))
           keep(() => ruleFromDiscount(row))
@@ -261,7 +275,8 @@ export async function storefrontCartSummaryAsync(db: any, cartId: number, curren
 
     if (wanted.size) {
       try {
-        const couponRows: CouponRow[] = await db.selectFrom('coupons').selectAll().execute()
+        const couponCodes = [...new Set([...codes, ...wanted])]
+        const couponRows: CouponRow[] = await db.selectFrom('coupons').whereIn('code', couponCodes).selectAll().execute()
         for (const row of couponRows) {
           if (row.code && wanted.has(row.code.toUpperCase()) && !rules.some(r => r.code?.toUpperCase() === row.code.toUpperCase()))
             keep(() => ruleFromCoupon(row))

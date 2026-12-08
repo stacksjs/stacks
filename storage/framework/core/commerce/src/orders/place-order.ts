@@ -38,7 +38,7 @@ import type { ModelRow, NewModelData, Order, OrderItem, Payment } from '@stacksj
  */
 
 import { randomUUIDv7 } from 'bun'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRows } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { formatDate, isUniqueViolation } from '@stacksjs/orm'
 import { emitOrderCreated, emitOrderPaid } from './events'
@@ -265,10 +265,13 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       // concurrent placeOrders for the same last-in-stock item don't
       // both succeed.
       if (input.inventory && input.inventory.length > 0) {
+        // Acquire product row locks in deterministic sorted ID order to prevent
+        // AB/BA deadlocks between concurrent multi-item checkouts.
+        await lockRows(trx, 'products', input.inventory.map(item => item.id))
         for (let i = 0; i < input.inventory.length; i++) {
           const { id, delta } = input.inventory[i]!
-          if (!Number.isFinite(delta) || delta === 0)
-            throw Object.assign(new Error('inventory delta must be a non-zero finite number'), { __placeFail: true, failedAt: 'inventory', reason: 'unknown' })
+          if (!Number.isSafeInteger(delta) || delta === 0)
+            throw Object.assign(new Error('inventory delta must be a non-zero safe integer'), { __placeFail: true, failedAt: 'inventory', reason: 'unknown' })
 
           const affected = await adjustInventoryOnConnection(trx, id, delta, now)
           if (!affected)

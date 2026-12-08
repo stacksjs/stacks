@@ -102,6 +102,16 @@ export interface InventoryHoldStore {
     nowMs: number
     expiresAt: number
   }) => Promise<ReserveInventoryResult>
+  /**
+   * Optional single-transaction confirmation + physical stock decrement so
+   * concurrent reservations never see a gap between confirming the hold and
+   * deducting physical inventory.
+   */
+  confirmHold?: (input: {
+    holdId: string
+    nowMs: number
+    decrementStock: boolean
+  }) => Promise<ConfirmInventoryHoldResult>
   updateHoldStatus: (
     holdId: string,
     status: InventoryHoldStatus,
@@ -398,6 +408,61 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
         } as ReserveInventoryResult
       }, sqliteWriteOptions())
     },
+    async confirmHold({ holdId, nowMs, decrementStock }) {
+      await ensureTable()
+      const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+      const p = dialect.param
+      return await db.transaction(async (trx: any) => {
+        const row = await trx
+          .selectFrom('inventory_holds')
+          .where('id', '=', holdId)
+          .selectAll()
+          .executeTakeFirst() as Record<string, unknown> | undefined
+        if (!row)
+          return { ok: false, reason: 'not-found' } as ConfirmInventoryHoldResult
+
+        const fresh = rowToHold(row)
+        await lockRow(trx, 'products', { id: fresh.productId })
+
+        const lockedRow = await trx
+          .selectFrom('inventory_holds')
+          .where('id', '=', holdId)
+          .selectAll()
+          .executeTakeFirst() as Record<string, unknown> | undefined
+        if (!lockedRow)
+          return { ok: false, reason: 'not-found' } as ConfirmInventoryHoldResult
+
+        const current = rowToHold(lockedRow)
+        if (current.status !== 'active')
+          return { ok: false, reason: 'invalid-status', status: current.status } as ConfirmInventoryHoldResult
+
+        if (current.expiresAt <= nowMs) {
+          await trx.unsafe(
+            `UPDATE inventory_holds SET status = ${p(1)}, updated_at = ${p(2)} WHERE id = ${p(3)} AND status = ${p(4)} AND expires_at <= ${p(5)}`,
+            ['expired', nowMs, holdId, 'active', nowMs],
+          )
+          return { ok: false, reason: 'expired', status: 'expired' } as ConfirmInventoryHoldResult
+        }
+
+        if (decrementStock) {
+          const affected = await adjustInventoryOnConnection(trx, current.productId, -current.quantity, formatDate(new Date(nowMs)))
+          if (affected <= 0)
+            return { ok: false, reason: 'stock-decrement-failed' } as ConfirmInventoryHoldResult
+        }
+
+        const updated = await trx.unsafe(
+          `UPDATE inventory_holds SET status = ${p(1)}, updated_at = ${p(2)} WHERE id = ${p(3)} AND status = ${p(4)} AND expires_at > ${p(5)}`,
+          ['confirmed', nowMs, holdId, 'active', nowMs],
+        )
+        if (mutationCount(updated) === 0)
+          throw new Error('Concurrent inventory hold confirmation conflict')
+
+        return {
+          ok: true,
+          hold: { ...current, status: 'confirmed', updatedAt: nowMs },
+        } as ConfirmInventoryHoldResult
+      }, sqliteWriteOptions())
+    },
     async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number, guard?: UpdateHoldStatusGuard) {
       await ensureTable()
       const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
@@ -550,6 +615,14 @@ export async function confirmInventoryHold(
     return { ok: false, reason: 'not-found' }
 
   return withProductLock(hold.productId, async () => {
+    if (store.confirmHold) {
+      return await store.confirmHold({
+        holdId,
+        nowMs,
+        decrementStock: Boolean(options.decrementStock),
+      })
+    }
+
     const fresh = await store.getHold(holdId)
     if (!fresh)
       return { ok: false, reason: 'not-found' }
@@ -611,6 +684,14 @@ export async function releaseInventoryHold(
     return { ok: false, reason: 'not-found' }
 
   return withProductLock(hold.productId, async () => {
+    if (store.confirmHold) {
+      return await store.confirmHold({
+        holdId,
+        nowMs,
+        decrementStock: Boolean(options.decrementStock),
+      })
+    }
+
     const fresh = await store.getHold(holdId)
     if (!fresh)
       return { ok: false, reason: 'not-found' }

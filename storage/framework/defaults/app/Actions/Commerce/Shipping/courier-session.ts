@@ -41,7 +41,7 @@ export async function courierFromSession(request: RequestInstance): Promise<Cour
 export async function assertStopBelongsToCourier(stopId: number, courierId: number): Promise<Response | null> {
   const row = await db
     .selectFrom('delivery_stops')
-    .innerJoin('delivery_routes', 'delivery_routes.id', 'delivery_stops.delivery_route_id')
+    .innerJoin('delivery_routes', 'delivery_routes.id', '=', 'delivery_stops.delivery_route_id')
     .where('delivery_stops.id', '=', stopId)
     .select(['delivery_routes.courier_id as courier_id'])
     .executeTakeFirst() as { courier_id: number | null } | undefined

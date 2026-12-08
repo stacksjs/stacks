@@ -241,14 +241,38 @@ export function priceMarketplaceOrder(input: MarketplacePricingInput): Marketpla
  */
 export function orderLedgerShares(pricing: MarketplacePricing): readonly OrderLedgerShare[] {
   const deliveryParty: 'business' | 'courier' = pricing.merchantDelivery ? 'business' : 'courier'
+  const netSubtotal = pricing.subtotalCents - pricing.discountCents
 
-  return [
-    { partyType: 'business', kind: 'order_revenue', key: 'food_and_drink', cents: pricing.subtotalCents - pricing.discountCents },
+  // For inclusive VAT/GST, withhold each party's proportional share of the
+  // inclusive tax rather than charging the merchant for platform and delivery VAT.
+  let businessTaxWithheld = 0
+  let platformTaxWithheld = 0
+  let deliveryTaxWithheld = 0
+  if (pricing.taxMode === 'inclusive' && pricing.taxCents > 0) {
+    const taxableBase = netSubtotal + pricing.split.platformCents + pricing.deliveryFeeCents
+    if (taxableBase > 0) {
+      platformTaxWithheld = Math.round((pricing.taxCents * pricing.split.platformCents) / taxableBase)
+      deliveryTaxWithheld = Math.round((pricing.taxCents * pricing.deliveryFeeCents) / taxableBase)
+      businessTaxWithheld = pricing.taxCents - platformTaxWithheld - deliveryTaxWithheld
+    }
+    else {
+      businessTaxWithheld = pricing.taxCents
+    }
+  }
+
+  const shares: OrderLedgerShare[] = [
+    { partyType: 'business', kind: 'order_revenue', key: 'food_and_drink', cents: netSubtotal },
     { partyType: 'platform', kind: 'service_fee', key: 'service_fee', cents: pricing.split.platformCents },
     { partyType: 'business', kind: 'order_revenue', key: 'kitchen_tip', cents: pricing.storeTipCents },
     { partyType: deliveryParty, kind: 'delivery_fee', key: 'delivery', cents: pricing.deliveryFeeCents },
     { partyType: deliveryParty, kind: 'tip', key: 'tip', cents: pricing.tipCents },
     { partyType: 'tax', kind: 'tax_collected', key: 'party_tax', cents: pricing.taxCents },
-    { partyType: 'business', kind: 'tax_withheld', key: 'tax_inside', cents: pricing.taxMode === 'inclusive' ? -pricing.taxCents : 0 },
-  ] as const
+    { partyType: 'business', kind: 'tax_withheld', key: 'tax_inside', cents: -businessTaxWithheld },
+  ]
+  if (platformTaxWithheld > 0)
+    shares.push({ partyType: 'platform', kind: 'tax_withheld', key: 'platform_tax_inside', cents: -platformTaxWithheld })
+  if (deliveryTaxWithheld > 0)
+    shares.push({ partyType: deliveryParty, kind: 'tax_withheld', key: 'delivery_tax_inside', cents: -deliveryTaxWithheld })
+
+  return shares
 }
