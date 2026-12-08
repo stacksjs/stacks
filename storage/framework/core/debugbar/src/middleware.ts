@@ -11,7 +11,7 @@ import process from 'node:process'
 import { peerAddress } from '@stacksjs/router'
 import { recordException } from './collectors/exceptions'
 import { runWithCollection } from './context'
-import { isLocalRequest } from './guard'
+import { authorizeDebugbarRequest, isLocalRequest } from './guard'
 import { DEBUGBAR_ID_HEADER, withRecordId } from './inject'
 import { beginCollection, bootDebugbar, finishCollection, shouldCollect } from './runtime'
 
@@ -36,6 +36,7 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
     allowRemote: runtime.config.allowRemote,
     allowedIps: runtime.config.allowedIps,
     hasAuthorize: typeof runtime.config.authorize === 'function',
+    authorize: runtime.config.authorize,
     trustedProxies: runtime.config.trustedProxies,
     appUrl: runtime.appUrl,
   }
@@ -49,7 +50,13 @@ export function createApiDebugbarMiddleware(runtime: DebugbarRuntime): DebugbarM
       return next()
     }
     const peer = peerAddress(request)
-    if (request.method === 'OPTIONS' || !shouldCollect(runtime, path) || !isLocalRequest(request, peer ? { ...local, peer } : local))
+    if (request.method === 'OPTIONS' || !shouldCollect(runtime, path))
+      return next()
+    const opts = peer ? { ...local, peer } : local
+    const allowed = local.allowRemote === true
+      ? await authorizeDebugbarRequest(request, opts)
+      : isLocalRequest(request, opts)
+    if (!allowed)
       return next()
 
     const collection = beginCollection(runtime, request)

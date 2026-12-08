@@ -10,7 +10,7 @@ import type { BootOptions, DebugbarRuntime } from './runtime'
 import { clientBundle, clientVersion } from './assets'
 import { enterCollection } from './context'
 import { handleDebugbarRequest, isDebugbarPath } from './endpoints'
-import { isLocalRequest } from './guard'
+import { authorizeDebugbarRequest, isLocalRequest } from './guard'
 import { DEBUGBAR_ID_HEADER, injectDebugbarResponse, withRecordId } from './inject'
 import { beginCollection, bootDebugbar, debugbarToken, finishCollection, shouldCollect } from './runtime'
 
@@ -58,9 +58,12 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
     return undefined
 
   const collections = new WeakMap<Request, Collection>()
+  const remoteAuthorizations = new WeakMap<Request, Promise<boolean>>()
   const client = {
     shortcut: runtime.config.shortcut ?? 'alt+shift+d',
-    signInAs: runtime.config.signInAs?.enabled !== false,
+    signInAs: runtime.config.allowRemote
+      ? runtime.config.signInAs?.enabled === true
+      : runtime.config.signInAs?.enabled !== false,
     tokenStorageKey: runtime.config.signInAs?.tokenStorageKey,
     slowQueryMs: runtime.config.queries.slowThresholdMs,
   }
@@ -103,15 +106,27 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
         return handleDebugbarRequest(request, runtime, { peer: peerOf(request, server) })
       if (!shouldCollect(runtime, path))
         return undefined
+      const peer = peerOf(request, server)
       if (!isLocalRequest(request, {
         allowRemote: runtime.config.allowRemote,
         allowedIps: runtime.config.allowedIps,
         hasAuthorize: typeof runtime.config.authorize === 'function',
         trustedProxies: runtime.config.trustedProxies,
         appUrl: runtime.appUrl,
-        peer: peerOf(request, server),
+        peer,
       }))
         return undefined
+
+      if (runtime.config.allowRemote === true) {
+        remoteAuthorizations.set(request, authorizeDebugbarRequest(request, {
+          allowRemote: true,
+          allowedIps: runtime.config.allowedIps,
+          authorize: runtime.config.authorize,
+          trustedProxies: runtime.config.trustedProxies,
+          appUrl: runtime.appUrl,
+          peer,
+        }))
+      }
 
       const collection = beginCollection(runtime, request)
       collections.set(request, collection)
@@ -125,59 +140,79 @@ export function createViewsDebugbar(options: ViewsDebugbarOptions = {}): ViewsDe
         return undefined
       collections.delete(request)
 
-      try {
-        // Answered by the API process through the proxy, which collected it
-        // and stamped its own id. That record is the request's; this process
-        // only carried it.
-        if (response.headers.has(DEBUGBAR_ID_HEADER)) {
-          collection.finished = true
-          return undefined
-        }
+      const authCheck = remoteAuthorizations.get(request)
+      remoteAuthorizations.delete(request)
 
-        const type = response.headers.get('content-type')?.toLowerCase() ?? ''
-        const html = type.startsWith('text/html')
-        const redirect = response.status >= 300 && response.status < 400 && response.headers.has('location')
-        // A static file that slipped past the path filter.
-        if (!html && !type.includes('json') && !redirect) {
-          collection.finished = true
-          return undefined
-        }
-
-        const fragment = response.headers.get('x-stx-fragment') === 'true'
-        const kind = fragment ? 'fragment' : (html || redirect) ? 'page' : 'api'
-        const finalize = (candidate: Response): Response => {
-          try {
-            const stamped = withRecordId(candidate, collection.id)
-            void finishCollection(runtime, collection, stamped, kind)
-            return stamped
-          }
-          catch {
+      const applyResponse = (): Response | Promise<Response> | undefined => {
+        try {
+          // Answered by the API process through the proxy, which collected it
+          // and stamped its own id. That record is the request's; this process
+          // only carried it.
+          if (response.headers.has(DEBUGBAR_ID_HEADER)) {
             collection.finished = true
-            return candidate
+            return undefined
           }
-        }
 
-        if (kind === 'page' && html) {
-          const injected = injectDebugbarResponse(response, {
-            id: collection.id,
-            token: debugbarToken(runtime),
-            version: clientVersion(),
-            client,
-          })
-          if (injected instanceof Promise) {
-            return injected.then(finalize, () => {
-              collection.finished = true
-              return response
-            })
+          const type = response.headers.get('content-type')?.toLowerCase() ?? ''
+          const html = type.startsWith('text/html')
+          const redirect = response.status >= 300 && response.status < 400 && response.headers.has('location')
+          // A static file that slipped past the path filter.
+          if (!html && !type.includes('json') && !redirect) {
+            collection.finished = true
+            return undefined
           }
-          return finalize(injected ?? response)
+
+          const fragment = response.headers.get('x-stx-fragment') === 'true'
+          const kind = fragment ? 'fragment' : (html || redirect) ? 'page' : 'api'
+          const finalize = (candidate: Response): Response => {
+            try {
+              const stamped = withRecordId(candidate, collection.id)
+              void finishCollection(runtime, collection, stamped, kind)
+              return stamped
+            }
+            catch {
+              collection.finished = true
+              return candidate
+            }
+          }
+
+          if (kind === 'page' && html) {
+            const injected = injectDebugbarResponse(response, {
+              id: collection.id,
+              token: debugbarToken(runtime),
+              version: clientVersion(),
+              client,
+            })
+            if (injected instanceof Promise) {
+              return injected.then(finalize, () => {
+                collection.finished = true
+                return response
+              })
+            }
+            return finalize(injected ?? response)
+          }
+          return finalize(response)
         }
-        return finalize(response)
+        catch {
+          collection.finished = true
+          return undefined
+        }
       }
-      catch {
-        collection.finished = true
-        return undefined
+
+      if (authCheck) {
+        return authCheck.then((allowed) => {
+          if (!allowed) {
+            collection.finished = true
+            return response
+          }
+          return applyResponse() ?? response
+        }, () => {
+          collection.finished = true
+          return response
+        })
       }
+
+      return applyResponse()
     },
   }
 }
