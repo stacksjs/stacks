@@ -12,7 +12,10 @@
  * a profile changes.
  */
 import type { ComplianceProfile } from '@stacksjs/types'
-import { config } from './config'
+import process from 'node:process'
+// The runtime entry, not `./config`: that one also re-exports `defineEvents`,
+// which would load @stacksjs/events into the router and views server.
+import { config } from './runtime'
 
 export type { ComplianceProfile }
 
@@ -89,6 +92,21 @@ export interface ComplianceDefaults {
    * lifetime has ended the session, so a profile turns it off.
    */
   rememberMe: boolean
+  /**
+   * The page Content-Security-Policy when `server.security.csp` is unset
+   * (stacksjs/stacks#3616). A profile sends it report-only: the browser
+   * reports what the policy would block and blocks nothing, because an
+   * enforced policy stops stx pages that compile their bindings in the
+   * browser. `csp: true` enforces it once the reports are quiet.
+   */
+  pageCsp: boolean | 'report-only'
+  /**
+   * The Content-Security-Policy on JSON API responses when neither
+   * `STACKS_CSP` nor `STACKS_CSP_REPORT_ONLY` is set. A browser never runs
+   * JSON, so the strictest policy breaks nothing, and it stops a response
+   * opened as a page from loading anything or being framed.
+   */
+  apiCsp: string | false
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -110,6 +128,8 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   idleTimeout: 15 * MINUTE,
   sessionLifetime: 12 * HOUR,
   rememberMe: false,
+  pageCsp: 'report-only',
+  apiCsp: "default-src 'none'; frame-ancestors 'none'",
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
@@ -153,4 +173,87 @@ export function complianceDefault<K extends keyof ComplianceDefaults>(
   if (explicit !== undefined)
     return explicit
   return profile === false ? fallback : COMPLIANCE_PROFILES[profile][key]
+}
+
+/** A host only a developer's machine answers to: loopback, `*.localhost` or a `.test` name. */
+function isDevelopmentHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  return host.endsWith('.localhost') || host.endsWith('.test') || isLocalHost(host)
+}
+
+/**
+ * Is this where an app is deployed? Not a developer's machine, where
+ * `buddy dev` runs, and not a test.
+ *
+ * The rule the dashboard gate and the auth cookie policy follow
+ * (stacksjs/stacks#2275), because `.env.example` ships
+ * `APP_ENV=development` and an app deployed from it keeps that name:
+ *
+ * - `production`, `prod`, `staging` and `stage` are deployed;
+ * - otherwise an `APP_URL` decides: deployed unless its host is this machine
+ *   (loopback, `*.localhost` or a `.test` name);
+ * - without one, `local`, `dev`, `development`, `test`, `testing` and an
+ *   unset `APP_ENV` are not deployed, and any other name is.
+ */
+export function isDeployedEnvironment(appEnv: string | undefined, appUrl?: string): boolean {
+  const env = (appEnv ?? '').trim().toLowerCase()
+  if (['production', 'prod', 'staging', 'stage'].includes(env))
+    return true
+
+  const url = (appUrl ?? '').trim()
+  if (url) {
+    try {
+      return !isDevelopmentHost(new URL(url.includes('://') ? url : `https://${url}`).hostname)
+    }
+    catch {
+      // Unreadable: the name decides.
+    }
+  }
+
+  return !['', 'local', 'dev', 'development', 'test', 'testing'].includes(env)
+}
+
+/**
+ * The profile whose production rules apply here: the app's profile where the
+ * app is deployed, `false` anywhere else (stacksjs/stacks#3616).
+ *
+ * A profile's defaults apply everywhere. Its production rules are the ones
+ * that refuse or override something an app asked for, so they wait for a
+ * deployed environment: a remote MySQL or Postgres connection always uses
+ * TLS, and `STACKS_SECURITY_HEADERS_DISABLE` is ignored. On a developer's
+ * machine a database container without TLS still works, and so does a local
+ * proxy that sets its own headers.
+ */
+export function deployedComplianceProfile(env: Record<string, string | undefined> = process.env, profile: ComplianceProfile = complianceProfile()): ComplianceProfile {
+  return profile !== false && isDeployedEnvironment(env.APP_ENV, env.APP_URL) ? profile : false
+}
+
+/**
+ * A host on this machine: loopback, or a Unix socket path. A connection to
+ * one never crosses a network, so the profile does not ask it for TLS. Any
+ * other name is another host, a container's name included: nothing in a
+ * hostname says where it runs.
+ */
+export function isLocalHost(host: string | undefined): boolean {
+  if (!host) return false
+  if (host.startsWith('/') && !host.startsWith('//')) return true
+  const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
+  if (bare === 'localhost' || bare === '::1') return true
+  const parts = bare.split('.')
+  if (parts.length === 4 && parts[0] === '127') {
+    return parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255)
+  }
+  return false
+}
+
+/**
+ * Whether `STACKS_SECURITY_HEADERS_DISABLE=true` turns the security headers
+ * off. It does on a developer's machine and with no profile. Where a
+ * profile's production rules apply it is ignored (stacksjs/stacks#3616): the
+ * headers are part of what the profile promises an auditor.
+ */
+export function securityHeadersDisabled(env: Record<string, string | undefined> = process.env, profile?: ComplianceProfile): boolean {
+  if (env.STACKS_SECURITY_HEADERS_DISABLE !== 'true')
+    return false
+  return deployedComplianceProfile(env, profile) === false
 }

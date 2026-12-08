@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
-import { COMPLIANCE_PROFILES, complianceDefault, complianceProfile } from '../src/compliance'
+import { COMPLIANCE_PROFILES, complianceDefault, complianceProfile, deployedComplianceProfile, isDeployedEnvironment, isLocalHost, securityHeadersDisabled } from '../src/compliance'
 import { config } from '../src/config'
 import { defaults } from '../src/defaults'
 import { validateConfig } from '../src/validators'
@@ -80,6 +80,75 @@ describe('the profiles', () => {
     expect(complianceDefault('idleTimeout', undefined, 0, false)).toBe(0)
     expect(complianceDefault('sessionLifetime', undefined, 0, false)).toBe(0)
     expect(complianceDefault('rememberMe', undefined, true, false)).toBe(true)
+  })
+
+  test('both send pages a report-only CSP and API responses a strict one, unless the app set its own (stacksjs/stacks#3616)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile]).toMatchObject({ pageCsp: 'report-only', apiCsp: "default-src 'none'; frame-ancestors 'none'" })
+      // An app that turned the page policy off, or wrote its own, keeps it.
+      expect(complianceDefault('pageCsp', false, false, profile)).toBe(false)
+      expect(complianceDefault('apiCsp', "default-src 'self'", false, profile)).toBe("default-src 'self'")
+    }
+    // Without a profile, neither is sent, as before.
+    expect(complianceDefault('pageCsp', undefined, false, false)).toBe(false)
+    expect(complianceDefault('apiCsp', undefined, false, false)).toBe(false)
+  })
+})
+
+describe('where a profile\'s production rules apply (stacksjs/stacks#3616)', () => {
+  test('a deployed environment is anything but a developer\'s machine or a test', () => {
+    for (const env of ['production', 'prod', 'staging', 'stage', ' Production ', 'live'])
+      expect([env, isDeployedEnvironment(env)]).toEqual([env, true])
+    for (const env of [undefined, '', '  ', 'local', 'dev', 'development', 'test', 'testing', 'LOCAL'])
+      expect([env, isDeployedEnvironment(env)]).toEqual([env, false])
+  })
+
+  test('a public APP_URL is a deployment whatever APP_ENV says, as for the dashboard gate (stacksjs/stacks#2275)', () => {
+    // `.env.example` ships APP_ENV=development, and an app deployed from it keeps that name.
+    for (const [env, url] of [['development', 'https://app.example.com'], [undefined, 'app.example.com'], ['local', 'http://10.0.0.5:3000'], ['qa', 'https://qa.example.com']] as const)
+      expect([env, url, isDeployedEnvironment(env, url)]).toEqual([env, url, true])
+    // A URL only this machine answers to is a developer's machine.
+    for (const [env, url] of [['development', 'http://localhost:3000'], ['local', 'https://stacks.localhost'], [undefined, 'stacks.localhost'], ['development', 'https://app.test'], ['local', 'http://127.0.0.1:3000'], ['dev', 'http://[::1]:3000']] as const)
+      expect([env, url, isDeployedEnvironment(env, url)]).toEqual([env, url, false])
+    // A deployment's name is never overruled by its URL, and an unreadable URL leaves the name to decide.
+    expect(isDeployedEnvironment('production', 'http://localhost:3000')).toBe(true)
+    expect(isDeployedEnvironment('development', 'http://')).toBe(false)
+    expect(isDeployedEnvironment('development', '  ')).toBe(false)
+  })
+
+  test('the profile\'s production rules apply only where the app is deployed', () => {
+    expect(deployedComplianceProfile({ APP_ENV: 'production' }, 'hipaa')).toBe('hipaa')
+    expect(deployedComplianceProfile({ APP_ENV: 'staging' }, 'soc2')).toBe('soc2')
+    expect(deployedComplianceProfile({ APP_ENV: 'development', APP_URL: 'https://app.example.com' }, 'hipaa')).toBe('hipaa')
+    expect(deployedComplianceProfile({ APP_ENV: 'local' }, 'hipaa')).toBe(false)
+    expect(deployedComplianceProfile({ APP_ENV: 'local', APP_URL: 'https://stacks.localhost' }, 'hipaa')).toBe(false)
+    expect(deployedComplianceProfile({}, 'hipaa')).toBe(false)
+    expect(deployedComplianceProfile({ APP_ENV: 'production' }, false)).toBe(false)
+    // With no profile passed, the app's.
+    config.compliance.profile = 'soc2'
+    expect(deployedComplianceProfile({ APP_ENV: 'production' })).toBe('soc2')
+    config.compliance.profile = false
+    expect(deployedComplianceProfile({ APP_ENV: 'production' })).toBe(false)
+  })
+
+  test('a host on this machine is loopback or a Unix socket', () => {
+    for (const host of ['localhost', 'LOCALHOST', '127.0.0.1', '127.1.2.3', '::1', '[::1]', '/var/run/postgresql'])
+      expect([host, isLocalHost(host)]).toEqual([host, true])
+    for (const host of [undefined, '', 'db', 'db.internal', 'localhost.example.com', '10.0.0.5', '127.0.0.256', '0.0.0.0', '//share/db'])
+      expect([host, isLocalHost(host)]).toEqual([host, false])
+  })
+
+  test('STACKS_SECURITY_HEADERS_DISABLE is ignored where the production rules apply', () => {
+    const disable = { STACKS_SECURITY_HEADERS_DISABLE: 'true' }
+    expect(securityHeadersDisabled({ ...disable, APP_ENV: 'production' }, 'hipaa')).toBe(false)
+    expect(securityHeadersDisabled({ ...disable, APP_ENV: 'staging' }, 'soc2')).toBe(false)
+    expect(securityHeadersDisabled({ ...disable, APP_ENV: 'development', APP_URL: 'https://app.example.com' }, 'hipaa')).toBe(false)
+    // Honoured on a developer's machine, and with no profile, as before.
+    expect(securityHeadersDisabled({ ...disable, APP_ENV: 'local' }, 'hipaa')).toBe(true)
+    expect(securityHeadersDisabled({ ...disable, APP_ENV: 'production' }, false)).toBe(true)
+    // Only `true` turns them off, as before.
+    expect(securityHeadersDisabled({ STACKS_SECURITY_HEADERS_DISABLE: '1', APP_ENV: 'local' }, false)).toBe(false)
+    expect(securityHeadersDisabled({ APP_ENV: 'local' }, false)).toBe(false)
   })
 })
 

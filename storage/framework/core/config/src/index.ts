@@ -42,4 +42,4 @@ export {
   type ConfigCacheWriteResult,
 } from './config-cache'
 export * from './capabilities'
-export { COMPLIANCE_PROFILES, complianceDefault, complianceProfile, type ComplianceDefaults, type ComplianceStandard } from './compliance'
+export { COMPLIANCE_PROFILES, complianceDefault, complianceProfile, type ComplianceDefaults, type ComplianceStandard, deployedComplianceProfile, isDeployedEnvironment, isLocalHost, securityHeadersDisabled } from './compliance'
