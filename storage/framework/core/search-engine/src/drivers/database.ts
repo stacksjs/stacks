@@ -46,7 +46,32 @@ import { assertSafeField, isObjectFilter, resolveSearchParams, sortToList } from
 import { unsupportedFeature } from '../errors'
 
 const SAFE_SQL_IDENT = /^[a-z_][a-z0-9_]*$/i
+const SENSITIVE_COLUMN_RE = /(?:^|_)(?:password|passwd|secret|token|private_key|api_key|two_factor_recovery_codes|salt)(?:$|_)/i
+const MAX_SEARCH_TOKENS = 16
+const MAX_SEARCH_COLUMNS = 32
 const indexSettings = new Map<string, Settings>()
+
+function isSensitiveColumn(name: string): boolean {
+  return SENSITIVE_COLUMN_RE.test(name)
+}
+
+function stripSensitiveRowColumns(row: Record<string, unknown>, explicitDisplayed?: Set<string>): Record<string, unknown> {
+  let hasSensitive = false
+  for (const key of Object.keys(row)) {
+    if (isSensitiveColumn(key) && !explicitDisplayed?.has(key)) {
+      hasSensitive = true
+      break
+    }
+  }
+  if (!hasSensitive) return row
+  const cleaned: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(row)) {
+    if (isSensitiveColumn(key) && !explicitDisplayed?.has(key))
+      continue
+    cleaned[key] = value
+  }
+  return cleaned
+}
 const tableAliases = new Map<string, string>()
 const presets = new Map<string, SearchPreset>()
 let taskCounter = 0
@@ -125,10 +150,49 @@ async function runSql(sql: string, params: unknown[] = []): Promise<Record<strin
 
 const COLUMN_CACHE_TTL_MS = 60_000
 const introspectedColumnsCache = new Map<string, { columns: string[], fetchedAt: number }>()
+const introspectedAllColumnsCache = new Map<string, { columns: string[], fetchedAt: number }>()
 
 /** Clear cached schema-introspected text columns (useful in tests or after migrations). */
 export function clearDatabaseSearchColumnCache(): void {
   introspectedColumnsCache.clear()
+  introspectedAllColumnsCache.clear()
+}
+
+async function introspectNonSensitiveColumns(table: string): Promise<string[]> {
+  const dialect = getDatabaseDialect()
+  const cacheKey = `${dialect}:${table}`
+  const now = Date.now()
+  const cached = introspectedAllColumnsCache.get(cacheKey)
+  if (cached && (now - cached.fetchedAt) < COLUMN_CACHE_TTL_MS)
+    return cached.columns
+
+  try {
+    let cols: string[]
+    if (dialect === 'sqlite') {
+      const rows = await runSql(`PRAGMA table_info(${quoteDatabaseSearchIdent(table, 'sqlite')})`)
+      cols = [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
+    }
+    else if (dialect === 'postgres') {
+      const rows = await runSql(
+        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?`,
+        [table],
+      )
+      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
+    }
+    else {
+      const rows = await runSql(
+        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?`,
+        [table],
+      )
+      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
+    }
+    if (cols.length > 0)
+      introspectedAllColumnsCache.set(cacheKey, { columns: cols, fetchedAt: now })
+    return cols
+  }
+  catch {
+    return []
+  }
 }
 
 async function introspectTextColumns(table: string): Promise<string[]> {
@@ -149,24 +213,24 @@ async function introspectTextColumns(table: string): Promise<string[]> {
           return type === '' || type.includes('TEXT') || type.includes('CHAR') || type.includes('CLOB')
         })
         .map(r => String(r.name))
-        .filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name))
+        .filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name))
       cols = textCols.length > 0
         ? [...new Set(textCols)]
-        : [...new Set(rows.map(r => String(r.name)).filter(name => SAFE_SQL_IDENT.test(name)))]
+        : [...new Set(rows.map(r => String(r.name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
     else if (dialect === 'postgres') {
       const rows = await runSql(
         `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND data_type IN ('text', 'character varying', 'character')`,
         [table],
       )
-      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name)))]
+      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
     else {
       const rows = await runSql(
         `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND data_type IN ('varchar', 'text', 'char', 'mediumtext', 'longtext')`,
         [table],
       )
-      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name)))]
+      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => !isSensitiveColumn(name) && SAFE_SQL_IDENT.test(name)))]
     }
     if (cols.length > 0)
       introspectedColumnsCache.set(cacheKey, { columns: cols, fetchedAt: now })
@@ -283,6 +347,7 @@ function buildFilterSql(
   filter: SearchFilter | undefined,
   params: unknown[],
   dialect: string = getDatabaseDialect(),
+  allowedFields?: Set<string>,
 ): string | null {
   if (filter == null) return null
 
@@ -294,6 +359,10 @@ function buildFilterSql(
     }
     assertSafeField('database', field)
     assertSafeIdent(field, 'filter column')
+    if (allowedFields && !allowedFields.has(field))
+      throw new Error(`[search/database] Field "${field}" is not filterable`)
+    if (!allowedFields && isSensitiveColumn(field))
+      throw new Error(`[search/database] Refusing filter on sensitive column "${field}"`)
     const col = quoteDatabaseSearchIdent(field, dialect)
     if (value === null) {
       return op === '=' ? `${col} IS NULL` : `${col} IS NOT NULL`
@@ -481,7 +550,9 @@ export function buildDatabaseFilterSql(
 }
 
 function escapeLike(token: string): string {
-  return token.replace(/[%_\\]/g, ch => `\\${ch}`)
+  // Use '!' as the LIKE ESCAPE character so SQLite, PostgreSQL, and MySQL all
+  // interpret ESCAPE '!' identically without MySQL backslash-literal syntax errors.
+  return token.replace(/[!%_]/g, ch => `!${ch}`)
 }
 
 export function configureDatabaseSearch(options: { tableAliases?: Record<string, string> }): void {
@@ -528,7 +599,17 @@ const databaseDriver: SearchEngineDriver = {
     const whereClauses: string[] = []
     const sqlParams: unknown[] = []
 
-    const tokens = resolved.query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    const configuredSearchable = Array.isArray(settings?.searchableAttributes) && settings.searchableAttributes.length > 0 && !settings.searchableAttributes.includes('*')
+      ? new Set(settings.searchableAttributes.filter(c => SAFE_SQL_IDENT.test(c)))
+      : undefined
+    const configuredFilterable = Array.isArray(settings?.filterableAttributes) && settings.filterableAttributes.length > 0
+      ? new Set(settings.filterableAttributes.filter((c): c is string => typeof c === 'string' && SAFE_SQL_IDENT.test(c)))
+      : undefined
+    const configuredSortable = Array.isArray(settings?.sortableAttributes) && settings.sortableAttributes.length > 0
+      ? new Set(settings.sortableAttributes.filter(c => SAFE_SQL_IDENT.test(c)))
+      : undefined
+
+    const tokens = resolved.query.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_TOKENS)
     if (tokens.length > 0) {
       let columns: string[] = []
       const rawQueryBy = params.query_by ?? params.queryBy
@@ -538,27 +619,33 @@ const databaseDriver: SearchEngineDriver = {
       else if (Array.isArray(rawQueryBy) && rawQueryBy.length > 0) {
         columns = rawQueryBy.map(String).filter(Boolean)
       }
-      else if (Array.isArray(settings?.searchableAttributes) && settings.searchableAttributes.length > 0 && !settings.searchableAttributes.includes('*')) {
-        columns = settings.searchableAttributes
+      else if (configuredSearchable) {
+        columns = [...configuredSearchable]
       }
       else {
         columns = await introspectTextColumns(table)
       }
 
-      const validColumns = columns.filter(col => SAFE_SQL_IDENT.test(col))
+      const validColumns = columns
+        .filter((col) => {
+          if (!SAFE_SQL_IDENT.test(col)) return false
+          if (configuredSearchable) return configuredSearchable.has(col)
+          return !isSensitiveColumn(col)
+        })
+        .slice(0, MAX_SEARCH_COLUMNS)
       if (validColumns.length > 0) {
         for (const token of tokens) {
           const pattern = `%${escapeLike(token)}%`
           const orParts = validColumns.map((col) => {
             sqlParams.push(pattern)
-            return `LOWER(${castAsTextExpr(col, dialect)}) LIKE ? ESCAPE '\\'`
+            return `LOWER(${castAsTextExpr(col, dialect)}) LIKE ? ESCAPE '!'`
           })
           whereClauses.push(`(${orParts.join(' OR ')})`)
         }
       }
     }
 
-    const filterSql = buildFilterSql(resolved.filter, sqlParams, dialect)
+    const filterSql = buildFilterSql(resolved.filter, sqlParams, dialect, configuredFilterable)
     if (filterSql) whereClauses.push(`(${filterSql})`)
 
     const whereSql = whereClauses.length > 0 ? ` WHERE ${whereClauses.join(' AND ')}` : ''
@@ -570,25 +657,37 @@ const databaseDriver: SearchEngineDriver = {
       const [col, dir] = rule.split(':').map(s => s.trim())
       if (!col) continue
       assertSafeIdent(col, 'sort column')
+      if (configuredSortable && !configuredSortable.has(col))
+        throw new Error(`[search/database] Field "${col}" is not sortable`)
+      if (!configuredSortable && isSensitiveColumn(col))
+        throw new Error(`[search/database] Refusing sort on sensitive column "${col}"`)
       orderParts.push(`${quoteDatabaseSearchIdent(col, dialect)} ${dir?.toLowerCase() === 'desc' ? 'DESC' : 'ASC'}`)
     }
     const orderSql = orderParts.length > 0 ? ` ORDER BY ${orderParts.join(', ')}` : ''
 
     const displayed = settings?.displayedAttributes
+    let explicitDisplayed: Set<string> | undefined
     let selectSql = '*'
     if (Array.isArray(displayed) && displayed.length > 0 && !displayed.includes('*')) {
       const safeCols = displayed.filter(c => SAFE_SQL_IDENT.test(c))
       if (safeCols.length > 0) {
         if (!safeCols.includes('id')) safeCols.unshift('id')
+        explicitDisplayed = new Set(safeCols)
         selectSql = safeCols.map(c => quoteDatabaseSearchIdent(c, dialect)).join(', ')
       }
+    }
+    else {
+      const safeTableCols = await introspectNonSensitiveColumns(table)
+      if (safeTableCols.length > 0)
+        selectSql = safeTableCols.map(c => quoteDatabaseSearchIdent(c, dialect)).join(', ')
     }
 
     const countRows = await runSql(`SELECT COUNT(*) AS __total FROM ${quotedTable}${whereSql}`, [...sqlParams])
     const total = Number(countRows[0]?.__total ?? 0)
 
     const limitSql = ` LIMIT ${resolved.limit} OFFSET ${resolved.offset}`
-    const rows = await runSql(`SELECT ${selectSql} FROM ${quotedTable}${whereSql}${orderSql}${limitSql}`, [...sqlParams])
+    const rows = (await runSql(`SELECT ${selectSql} FROM ${quotedTable}${whereSql}${orderSql}${limitSql}`, [...sqlParams]))
+      .map(row => stripSensitiveRowColumns(row, explicitDisplayed))
 
     return {
       hits: rows,

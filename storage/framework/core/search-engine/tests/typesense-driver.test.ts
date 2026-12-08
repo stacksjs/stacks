@@ -79,14 +79,18 @@ describe('Typesense search', () => {
     expect(params.get('q')).toBe('*')
   })
 
-  test('an object filter is quoted and escaped', async () => {
+  test('an object filter is backtick-quoted and rejects backtick breakout', async () => {
     fetchStub = stubFetch(emptySearch)
 
-    await typesense.search('products', { q: '', query_by: ['name', 'brand'], filter: { status: 'pub`lished', brand: ['a', 'b'] } })
+    await typesense.search('products', { q: '', query_by: ['name', 'brand'], filter: { status: 'in:stock && ready', brand: ['a', 'b'] } })
 
     const params = searchQuery()
     expect(params.get('query_by')).toBe('name,brand')
-    expect(params.get('filter_by')).toBe('status:=`pub\\`lished` && brand:=[`a`,`b`]')
+    expect(params.get('filter_by')).toBe('status:=`in:stock && ready` && brand:=[`a`,`b`]')
+
+    await expect(
+      typesense.search('products', { q: '', query_by: ['name'], filter: { status: 'pub`lished' } }),
+    ).rejects.toThrow(/backtick|control/i)
   })
 })
 

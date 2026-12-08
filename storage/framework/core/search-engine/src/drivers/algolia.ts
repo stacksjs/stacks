@@ -165,6 +165,13 @@ function getHeaders(): Record<string, string> {
   }
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+
+function withDefaultTimeout(signal?: AbortSignal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -175,7 +182,7 @@ async function request<T>(
     method,
     headers: getHeaders(),
     body: body ? JSON.stringify(body) : undefined,
-    ...(init.signal ? { signal: init.signal } : {}),
+    signal: withDefaultTimeout(init.signal),
   })
 
   if (!response.ok) {
@@ -801,7 +808,11 @@ function algoliaSearchRequest(params: SearchEngineSearchParams): { body: Record<
     body.length = limit
   }
 
-  const filters = (params.filters as string | undefined) || toAlgoliaFilters(filter)
+  const rawFilters = typeof params.filters === 'string' && params.filters.trim() !== '' ? params.filters.trim() : undefined
+  const structuredFilters = toAlgoliaFilters(filter)
+  const filters = rawFilters && structuredFilters
+    ? `(${rawFilters}) AND (${structuredFilters})`
+    : (rawFilters || structuredFilters)
   if (filters)
     body.filters = filters
 

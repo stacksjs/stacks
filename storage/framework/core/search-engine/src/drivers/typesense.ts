@@ -113,12 +113,20 @@ function isNotFound(error: unknown): boolean {
   return error instanceof TypesenseRequestError && error.status === 404
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+const MAX_IMPORT_LINE_BYTES = 16 * 1024 * 1024
+
+function withDefaultTimeout(signal?: AbortSignal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+}
+
 async function request<T>(method: string, path: string, body?: unknown, init: { signal?: AbortSignal } = {}): Promise<T> {
   const res = await fetch(`${baseUrl()}${path}`, {
     method,
     headers: headers(),
     body: body == null ? undefined : JSON.stringify(body),
-    ...(init.signal ? { signal: init.signal } : {}),
+    signal: withDefaultTimeout(init.signal),
   })
 
   if (!res.ok) {
@@ -152,7 +160,14 @@ function convertToFilterBy(filter: SearchFilter | undefined): string | undefined
   if (!isObjectFilter(filter))
     throw new TypeError(`[search/typesense] Unsupported filter: ${JSON.stringify(filter)}`)
 
-  const quote = (value: unknown) => `\`${String(value).replace(/\\/g, '\\\\').replace(/`/g, '\\`')}\``
+  const quote = (value: unknown) => {
+    const str = String(value)
+    // Typesense backtick-quoted literals do not support backslash escaping of
+    // backticks; reject backticks and control characters to prevent filter breakout.
+    if (/[`\r\n\0]/.test(str))
+      throw new TypeError(`[search/typesense] Filter value contains disallowed backtick or control character`)
+    return `\`${str}\``
+  }
   const parts: string[] = []
 
   for (const [key, value] of Object.entries(filter)) {
@@ -487,7 +502,16 @@ const PORTABLE_KEYS: ReadonlySet<string> = new Set([
   'filter_by',
   'sort_by',
   'geo',
+  'collection',
 ])
+
+function combineFilterBy(rawFilterBy: string | undefined, structuredFilter: SearchFilter | undefined): string | undefined {
+  const raw = typeof rawFilterBy === 'string' && rawFilterBy.trim() !== '' ? rawFilterBy.trim() : undefined
+  const structured = convertToFilterBy(structuredFilter)
+  if (raw && structured)
+    return `(${raw}) && (${structured})`
+  return raw || structured
+}
 
 /** The geo filter clauses: a radius around `near`, and a box as a four-corner polygon. */
 function typesenseGeoFilter(geo: ResolvedGeo): string | undefined {
@@ -527,7 +551,7 @@ function passThroughValue(key: string, value: unknown): string {
  */
 function buildSearchParameters(index: string, params: SearchEngineSearchParams, options: { requireQueryBy?: boolean } = {}): { parameters: Record<string, string>, query: string, limit: number, offset: number } {
   const { query, limit, offset, filter, sort, geo } = resolveSearchParams(params, searchEngine.perPage ?? DEFAULT_SEARCH_LIMIT)
-  const callerFilter = (params.filter_by as string | undefined) || convertToFilterBy(filter)
+  const callerFilter = combineFilterBy(params.filter_by as string | undefined, filter)
   const geoFilter = geo ? typesenseGeoFilter(geo) : undefined
   // Both must hold. The caller's clause is parenthesised so an `||` in it
   // cannot swallow the geo clause.
@@ -682,7 +706,7 @@ async function search(index: string, params: SearchEngineSearchParams = {}): Pro
   }
 
   const path = '/multi_search'
-  const { results } = await request<{ results: TypesenseSearchResult[] }>('POST', path, { searches: [{ collection: index, ...parameters }] })
+  const { results } = await request<{ results: TypesenseSearchResult[] }>('POST', path, { searches: [{ ...parameters, collection: index }] })
   const result = results?.[0]
   if (!result)
     throw new TypesenseRequestError(500, 'POST', path, 'no result for the search')
@@ -718,7 +742,7 @@ async function multiSearch(
     return { index, ...buildSearchParameters(index, { ...common, ...params }) }
   })
 
-  const body: Record<string, unknown> = { searches: built.map(b => ({ collection: b.index, ...b.parameters })) }
+  const body: Record<string, unknown> = { searches: built.map(b => ({ ...b.parameters, collection: b.index })) }
   let path = '/multi_search'
   if (options.union) {
     body.union = true
@@ -919,6 +943,13 @@ export function deriveScopedKey(parentKey: string, embedded: Record<string, unkn
 async function createScopedSearchKey(parentKey: string, options: ScopedSearchKeyOptions = {}): Promise<string> {
   if (typeof parentKey !== 'string' || parentKey.length < 4)
     throw new TypeError('[search/typesense] createScopedSearchKey needs the search-only parent key')
+  if (options.indexes && options.indexes.length > 0 && !(options.indexes.length === 1 && options.indexes[0] === '*')) {
+    unsupportedFeature(
+      'typesense',
+      'Restricting scoped search keys via `options.indexes`',
+      'Typesense scoped keys inherit collection access from the parent key; create a parent search key restricted to those collections via `createSearchKey({ indexes })` instead.',
+    )
+  }
   const embedded: Record<string, unknown> = {}
   const filterBy = convertToFilterBy(options.filter)
   if (filterBy) embedded.filter_by = filterBy
@@ -1026,6 +1057,8 @@ async function* documentsFrom(source: SearchImportSource): AsyncGenerator<{ doc?
     }
     for await (const chunk of source as ReadableStream<Uint8Array>) {
       buffered += decoder.decode(chunk, { stream: true })
+      if (buffered.length > MAX_IMPORT_LINE_BYTES)
+        throw new Error(`[search/typesense] NDJSON import line exceeds maximum length of ${MAX_IMPORT_LINE_BYTES} bytes`)
       let newline = buffered.indexOf('\n')
       while (newline !== -1) {
         const entry = parse(buffered.slice(0, newline).replace(/\r$/, ''))
@@ -1033,6 +1066,8 @@ async function* documentsFrom(source: SearchImportSource): AsyncGenerator<{ doc?
         if (entry) yield entry
         newline = buffered.indexOf('\n')
       }
+      if (buffered.length > MAX_IMPORT_LINE_BYTES)
+        throw new Error(`[search/typesense] NDJSON import line exceeds maximum length of ${MAX_IMPORT_LINE_BYTES} bytes`)
     }
     buffered += decoder.decode()
     if (buffered.length > 0) {
@@ -1563,7 +1598,7 @@ function presetValue(params: SearchEngineSearchParams): Record<string, string> {
   if (q !== undefined) value.q = String(q)
   const queryBy = queryByFrom(params)
   if (queryBy) value.query_by = queryBy
-  const filterBy = (params.filter_by as string | undefined) || convertToFilterBy(params.filter)
+  const filterBy = combineFilterBy(params.filter_by as string | undefined, params.filter)
   if (filterBy) value.filter_by = filterBy
   const sortBy = (params.sort_by as string | undefined) || sortToList('typesense', params.sort).join(',')
   if (sortBy) value.sort_by = sortBy

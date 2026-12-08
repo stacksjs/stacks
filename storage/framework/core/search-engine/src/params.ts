@@ -32,6 +32,7 @@ export interface ResolvedGeo {
 }
 
 export const DEFAULT_SEARCH_LIMIT = 20
+export const MAX_SEARCH_LIMIT = 1000
 
 function nonNegativeInteger(name: string, value: unknown): number {
   const n = Number(value)
@@ -50,7 +51,8 @@ export function resolveSearchParams(
   const query = rawQuery == null ? '' : String(rawQuery)
 
   const rawLimit = p.limit ?? p.perPage
-  const limit = rawLimit == null ? defaultLimit : nonNegativeInteger(p.limit != null ? 'limit' : 'perPage', rawLimit)
+  const parsedLimit = rawLimit == null ? defaultLimit : nonNegativeInteger(p.limit != null ? 'limit' : 'perPage', rawLimit)
+  const limit = Math.min(parsedLimit, MAX_SEARCH_LIMIT)
 
   let offset = 0
   if (p.offset != null) {

@@ -114,7 +114,10 @@ describe('Typesense multiSearch', () => {
     try {
       const controller = new AbortController()
       await typesense.multiSearch([{ index: 'a', q: 'x', query_by: 'name' }], {}, { signal: controller.signal })
-      expect(seen).toBe(controller.signal)
+      expect(seen).toBeInstanceOf(AbortSignal)
+      expect(seen?.aborted).toBe(false)
+      controller.abort()
+      expect(seen?.aborted).toBe(true)
     }
     finally {
       globalThis.fetch = originalFetch

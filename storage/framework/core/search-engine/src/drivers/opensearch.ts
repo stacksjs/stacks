@@ -83,6 +83,13 @@ function headers(contentType = 'application/json'): Record<string, string> {
   }
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+
+function withDefaultTimeout(signal?: AbortSignal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -95,7 +102,7 @@ async function request<T>(
     method,
     headers: headers(contentType),
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-    ...(signal ? { signal } : {}),
+    signal: withDefaultTimeout(signal),
   })
 
   if (!result.ok) {
@@ -228,7 +235,7 @@ function openSearchRequest(params: SearchEngineSearchParams | string): OpenSearc
     ? { bool: { must: [textQuery], filter: filters } }
     : textQuery
 
-  const normalizeSortEntry = (entry: unknown): unknown => {
+  const normalizeSortEntry = (entry: unknown): Record<string, { order: 'asc' | 'desc' }> => {
     if (typeof entry === 'string') {
       const idx = entry.lastIndexOf(':')
       if (idx > 0) {
@@ -242,7 +249,24 @@ function openSearchRequest(params: SearchEngineSearchParams | string): OpenSearc
       assertSafeField('opensearch', entry)
       return { [entry]: { order: 'asc' } }
     }
-    return entry
+    if (isObjectFilter(entry)) {
+      const keys = Object.keys(entry)
+      if (keys.length === 1) {
+        const field = keys[0]!
+        // Block Painless `_script` and any non-field sort DSL injection.
+        if (field.startsWith('_'))
+          throw new TypeError(`[search/opensearch] Disallowed sort field "${field}"`)
+        assertSafeField('opensearch', field)
+        const spec = (entry as Record<string, unknown>)[field]
+        const rawOrder = typeof spec === 'string'
+          ? spec
+          : (isObjectFilter(spec) && typeof spec.order === 'string' ? spec.order : undefined)
+        const dir = rawOrder?.toLowerCase()
+        if (dir === 'asc' || dir === 'desc')
+          return { [field]: { order: dir } }
+      }
+    }
+    throw new TypeError(`[search/opensearch] Unsupported sort entry: ${JSON.stringify(entry)}`)
   }
 
   const callerSort = sort

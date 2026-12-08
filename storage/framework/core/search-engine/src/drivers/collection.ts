@@ -443,19 +443,69 @@ function projectDisplayed(doc: Record<string, unknown>, displayed?: string[] | n
   return out
 }
 
-async function collectImportDocs(source: SearchImportSource): Promise<Record<string, unknown>[]> {
+const MAX_COLLECTION_IMPORT_LINE_BYTES = 16 * 1024 * 1024
+
+async function* streamImportDocs(
+  source: SearchImportSource,
+): AsyncGenerator<{ doc?: Record<string, unknown>, line: number, error?: string }> {
+  let line = 0
   if (source instanceof ReadableStream) {
-    const text = await new Response(source).text()
-    return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => JSON.parse(l) as Record<string, unknown>)
+    const decoder = new TextDecoder()
+    let buffered = ''
+    const parseLine = (raw: string): { doc?: Record<string, unknown>, line: number, error?: string } | undefined => {
+      line++
+      const trimmed = raw.trim()
+      if (!trimmed) return undefined
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+          return { line, error: 'Not a JSON object' }
+        return { doc: parsed as Record<string, unknown>, line }
+      }
+      catch (err) {
+        return { line, error: `Invalid JSON: ${(err as Error).message}` }
+      }
+    }
+    for await (const chunk of source as ReadableStream<Uint8Array>) {
+      buffered += decoder.decode(chunk, { stream: true })
+      if (buffered.length > MAX_COLLECTION_IMPORT_LINE_BYTES)
+        throw new Error(`[search/collection] NDJSON import line exceeds maximum length of ${MAX_COLLECTION_IMPORT_LINE_BYTES} bytes`)
+      let nl = buffered.indexOf('\n')
+      while (nl !== -1) {
+        const entry = parseLine(buffered.slice(0, nl).replace(/\r$/, ''))
+        buffered = buffered.slice(nl + 1)
+        if (entry) yield entry
+        nl = buffered.indexOf('\n')
+      }
+      if (buffered.length > MAX_COLLECTION_IMPORT_LINE_BYTES)
+        throw new Error(`[search/collection] NDJSON import line exceeds maximum length of ${MAX_COLLECTION_IMPORT_LINE_BYTES} bytes`)
+    }
+    buffered += decoder.decode()
+    if (buffered.length > 0) {
+      const entry = parseLine(buffered)
+      if (entry) yield entry
+    }
+    return
   }
-  const out: Record<string, unknown>[] = []
+
   if (Symbol.asyncIterator in source) {
-    for await (const doc of source as AsyncIterable<Record<string, unknown>>) out.push(doc)
+    for await (const doc of source as AsyncIterable<Record<string, unknown>>) {
+      line++
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc))
+        yield { line, error: 'Not a document object' }
+      else
+        yield { doc, line }
+    }
   }
   else {
-    for (const doc of source as Iterable<Record<string, unknown>>) out.push(doc)
+    for (const doc of source as Iterable<Record<string, unknown>>) {
+      line++
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc))
+        yield { line, error: 'Not a document object' }
+      else
+        yield { doc, line }
+    }
   }
-  return out
 }
 
 /** Clear all in-memory indexes, aliases, and presets (primarily for tests). */
@@ -700,32 +750,41 @@ const collectionDriver: SearchEngineDriver = {
 
   async importDocuments(indexName: string, source: SearchImportSource, options?: SearchImportOptions): Promise<SearchImportResult> {
     const state = ensureIndexState(indexName)
-    const docs = await collectImportDocs(source)
     const sampleSize = options?.failureSampleSize ?? 20
     const failureSample: SearchImportFailure[] = []
     let imported = 0
     let failed = 0
+    const batchSize = Math.max(1, options?.batchSize ?? 1000)
 
-    for (let i = 0; i < docs.length; i++) {
-      const doc = docs[i]
-      const key = doc?.[state.primaryKey] ?? doc?.id
-      if (!doc || key == null) {
+    for await (const entry of streamImportDocs(source)) {
+      if (entry.error || !entry.doc) {
         failed++
         if (failureSample.length < sampleSize)
-          failureSample.push({ line: i + 1, error: `Missing primary key "${state.primaryKey}"` })
+          failureSample.push({ line: entry.line, error: entry.error ?? 'Invalid document' })
+        continue
+      }
+      const doc = entry.doc
+      const key = doc[state.primaryKey] ?? doc.id
+      if (key == null) {
+        failed++
+        if (failureSample.length < sampleSize)
+          failureSample.push({ line: entry.line, error: `Missing primary key "${state.primaryKey}"` })
         continue
       }
       if (options?.action === 'create' && state.documents.has(String(key))) {
         failed++
         if (failureSample.length < sampleSize)
-          failureSample.push({ line: i + 1, id: key, error: 'Document already exists' })
+          failureSample.push({ line: entry.line, id: key, error: 'Document already exists' })
         continue
       }
       const existing = options?.action === 'update' ? (state.documents.get(String(key)) ?? {}) : {}
       state.documents.set(String(key), { ...existing, ...doc })
       imported++
+      if ((imported + failed) % batchSize === 0)
+        options?.onProgress?.({ imported, failed })
     }
 
+    state.updatedAt = new Date().toISOString()
     options?.onProgress?.({ imported, failed })
     return { imported, failed, failureSample }
   },

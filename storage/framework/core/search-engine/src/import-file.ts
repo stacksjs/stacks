@@ -10,9 +10,18 @@ import { createGunzip, createZstdDecompress } from 'node:zlib'
 export function jsonlFileStream(path: string): ReadableStream<Uint8Array> {
   if (!/\.(?:jsonl|ndjson)(?:\.(?:zstd?|gz))?$/i.test(path))
     throw new TypeError(`[search] ${path}: expected a .jsonl or .ndjson file, optionally .zst or .gz compressed`)
-  let stream: Readable = createReadStream(path)
-  if (/\.zstd?$/i.test(path)) stream = stream.pipe(createZstdDecompress())
-  else if (/\.gz$/i.test(path)) stream = stream.pipe(createGunzip())
+  const source = createReadStream(path)
+  let stream: Readable = source
+  if (/\.zstd?$/i.test(path) || /\.gz$/i.test(path)) {
+    const decompressor = /\.zstd?$/i.test(path) ? createZstdDecompress() : createGunzip()
+    // Node `pipe()` does not propagate source errors; forward them so missing/unreadable
+    // files reject the Web ReadableStream instead of crashing with an unhandled 'error' event.
+    source.on('error', err => decompressor.destroy(err))
+    decompressor.on('close', () => {
+      if (!source.destroyed) source.destroy()
+    })
+    stream = source.pipe(decompressor)
+  }
   return Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>
 }
 

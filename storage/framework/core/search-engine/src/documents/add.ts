@@ -9,7 +9,8 @@ import { searchIndexName, settingsFromSearchTrait } from './trait-settings'
 export async function importModelDocuments(modelOption?: string): Promise<Result<string, string>> {
   try {
     const models = await selectedSearchModels(modelOption)
-    const { addDocument, createIndex, updateSettings } = useSearchEngine()
+    const { addDocument, addDocuments, createIndex, updateSettings } = useSearchEngine()
+    const IMPORT_BATCH_SIZE = 500
 
     for (const { file: model, model: modelInstance } of models) {
       const searchable = modelInstance.traits?.useSearch
@@ -32,6 +33,8 @@ export async function importModelDocuments(modelOption?: string): Promise<Result
         type SearchableRow = { toSearchableObject?: () => Record<string, unknown> | null, id?: unknown }
         type QueryBuilder = {
           with: (...names: string[]) => QueryBuilder
+          limit?: (count: number) => QueryBuilder
+          offset?: (count: number) => QueryBuilder
           get: () => Promise<SearchableRow[]>
         }
         const ModelClass = modelInstance as typeof modelInstance & {
@@ -80,38 +83,98 @@ export async function importModelDocuments(modelOption?: string): Promise<Result
           ? Array.from(new Set(Object.values(denormalize).map(path => path.split('.')[0]).filter((path): path is string => Boolean(path))))
           : []
 
-        let documents: SearchableRow[]
-        if (eagerRelations.length > 0 && typeof ModelClass.query === 'function') {
-          try {
-            documents = await ModelClass.query().with(...eagerRelations).get()
+        let imported = 0
+        let skipped = 0
+
+        const flushBatch = async (batch: Array<{ rowId: unknown, doc: Record<string, unknown> }>): Promise<void> => {
+          if (batch.length === 0) return
+          if (typeof addDocuments === 'function') {
+            try {
+              await addDocuments(tableName, batch.map(item => item.doc))
+              imported += batch.length
+              return
+            }
+            catch (batchErr) {
+              log.warn(`[search] ${modelName}: batch indexing failed (${(batchErr as Error).message}); retrying rows individually`)
+            }
           }
-          catch (err) {
-            log.warn(`[search] ${modelName}: eager-load of [${eagerRelations.join(', ')}] failed - falling back to .all(); denormalized fields will be null. (${(err as Error).message})`)
-            documents = await ModelClass.all()
+          for (const item of batch) {
+            try {
+              await addDocument(tableName, item.doc)
+              imported++
+            }
+            catch (err) {
+              skipped++
+              log.warn(`[search] Skipped ${modelName}#${item.rowId ?? '?'}: ${(err as Error).message}`)
+            }
+          }
+        }
+
+        const indexRows = async (rows: SearchableRow[]): Promise<void> => {
+          let batch: Array<{ rowId: unknown, doc: Record<string, unknown> }> = []
+          for (const document of rows) {
+            try {
+              const projected = document.toSearchableObject?.()
+              if (projected == null) { skipped++; continue }
+              batch.push({ rowId: document.id, doc: projected })
+              if (batch.length >= IMPORT_BATCH_SIZE) {
+                await flushBatch(batch)
+                batch = []
+              }
+            }
+            catch (err) {
+              skipped++
+              log.warn(`[search] Skipped ${modelName}#${document.id ?? '?'}: ${(err as Error).message}`)
+            }
+          }
+          if (batch.length > 0)
+            await flushBatch(batch)
+        }
+
+        // Paginate when the model's query builder supports limit+offset so large
+        // tables are never buffered wholesale into RAM.
+        const probeQuery = typeof ModelClass.query === 'function' ? ModelClass.query() : undefined
+        const canPaginate = Boolean(probeQuery && typeof probeQuery.limit === 'function' && typeof probeQuery.offset === 'function')
+
+        if (canPaginate && typeof ModelClass.query === 'function') {
+          let useEager = eagerRelations.length > 0
+          let offset = 0
+          while (true) {
+            let chunk: SearchableRow[]
+            try {
+              let qb = ModelClass.query()
+              if (useEager) qb = qb.with(...eagerRelations)
+              chunk = await qb.limit!(IMPORT_BATCH_SIZE).offset!(offset).get()
+            }
+            catch (err) {
+              if (useEager) {
+                log.warn(`[search] ${modelName}: eager-load of [${eagerRelations.join(', ')}] failed - falling back without eager relations; denormalized fields will be null. (${(err as Error).message})`)
+                useEager = false
+                continue
+              }
+              throw err
+            }
+            if (chunk.length === 0) break
+            await indexRows(chunk)
+            if (chunk.length < IMPORT_BATCH_SIZE) break
+            offset += chunk.length
           }
         }
         else {
-          documents = await ModelClass.all()
-        }
-
-        // Per-document try/catch so one bad row doesn't abort the entire
-        // re-index. The previous behavior was: hit a malformed
-        // toSearchableObject() return value, throw out of the inner loop,
-        // and skip every remaining model. Now we count and report skipped
-        // rows so operators know what didn't make it.
-        let imported = 0
-        let skipped = 0
-        for (const document of documents) {
-          try {
-            const searchable = document.toSearchableObject?.()
-            if (searchable == null) { skipped++; continue }
-            await addDocument(tableName, searchable)
-            imported++
+          let documents: SearchableRow[]
+          if (eagerRelations.length > 0 && typeof ModelClass.query === 'function') {
+            try {
+              documents = await ModelClass.query().with(...eagerRelations).get()
+            }
+            catch (err) {
+              log.warn(`[search] ${modelName}: eager-load of [${eagerRelations.join(', ')}] failed - falling back to .all(); denormalized fields will be null. (${(err as Error).message})`)
+              documents = await ModelClass.all()
+            }
           }
-          catch (err) {
-            skipped++
-            log.warn(`[search] Skipped ${modelName}#${document.id ?? '?'}: ${(err as Error).message}`)
+          else {
+            documents = await ModelClass.all()
           }
+          await indexRows(documents)
         }
         log.info(`[search] ${modelName}: imported ${imported}, skipped ${skipped}`)
       }
