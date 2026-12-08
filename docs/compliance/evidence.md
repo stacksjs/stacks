@@ -1,10 +1,10 @@
 ---
 title: Compliance Evidence
-description: Collect the evidence a SOC 2 or HIPAA platform asks you to upload by hand. buddy compliance:evidence writes a dated bundle, one file per control, each naming the criteria it supports.
+description: Collect the evidence a SOC 2 or HIPAA audit asks for and no cloud API can show. buddy compliance:evidence writes a dated bundle, one file per control, each naming the criteria it supports.
 ---
 # Compliance Evidence
 
-A compliance platform such as Vanta or Drata connects to your cloud account and GitHub and checks most controls by itself. Some tests stay manual, because no API can show them: the session timeout, encryption in transit, how long logs are kept, the access review, the last backup restore. The platform asks for a fresh upload of each one every few months.
+An auditor, or a compliance platform working for one, can read many controls from your cloud account and GitHub. Some cannot be read there, because no API shows them: the session timeout, encryption in transit, how long logs are kept, the access review, the last backup restore. Each of those is asked for as a file, and asked for again every few months.
 
 `buddy compliance:evidence` collects all of them in one run. It writes a dated folder with one file per control, and each file names the SOC 2 criteria and HIPAA sections it supports.
 
@@ -122,12 +122,14 @@ So a scheduled job can fail loudly when, for example, the audit tables are missi
 
 `retention.json` always reports what the app does, which is its own profile's retention. A `--profile hipaa` run of an app on the `soc2` profile reports audit rows kept 366 days, the soc2 value, and `compliance-check.json` flags that as short of HIPAA's six years.
 
-## Uploading it
+## Handing it over
 
-Upload each file to the test or control in your platform whose criteria match its `supports` list, and collect a new bundle each time the platform asks for fresh evidence.
+Give the folder to your auditor: its README says what each file supports. With a compliance platform, upload each file to the test or control whose criteria match the file's `supports` list. Collect a new bundle each time fresh evidence is asked for.
+
+The [Control Matrix](/compliance/controls) names the file that shows each control.
 
 ## What it does not cover
 
-- It collects what the app can show. Your cloud account, GitHub organization, written policies, training, vendor agreements and risk analysis need their own evidence. See [Compliance Profile](/compliance/profile) and [Secure Development](/compliance/secure-development).
+- It collects what the app can show. Your cloud account, GitHub organization, written policies, training, vendor agreements and risk analysis need their own evidence. See [SOC 2](/compliance/soc2#what-stays-with-your-organization), [HIPAA](/compliance/hipaa#what-stays-with-your-organization) and [Secure Development](/compliance/secure-development).
 - `authentication.json` records two-factor sign-in as each user's choice. Nothing can require it yet ([#3601](https://github.com/stacksjs/stacks/issues/3601)).
 - `access-review.json` is the list for a review, not the review. A person still checks every account and keeps the sign-off. See [Access Reviews](/compliance/access-reviews).

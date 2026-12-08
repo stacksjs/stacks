@@ -4,7 +4,7 @@ description: One setting that holds a Stacks app to SOC 2 or HIPAA defaults, wit
 ---
 # Compliance Profile
 
-Most of what a SOC 2 or HIPAA auditor asks about is a setting somewhere in a Stacks app: how long audit records are kept, whether sign-in needs a second factor, when an idle session ends. Each has a default that suits most apps. The compliance profile is one switch that moves those defaults to what the standard expects.
+Much of what a SOC 2 or HIPAA auditor asks about is a setting somewhere in a Stacks app: how long audit records are kept, whether backups are encrypted and copied offsite, whether a restore is tested. Each has a default that suits most apps. The compliance profile is one switch that moves those defaults to what the standard expects. [SOC 2](/compliance/soc2) and [HIPAA](/compliance/hipaa) say what each standard asks.
 
 ```ts
 // config/compliance.ts
@@ -63,4 +63,6 @@ The profiles and their values are exported as `COMPLIANCE_PROFILES`.
 
 ## What a profile cannot do
 
-A profile configures software. SOC 2 and HIPAA also need things no framework can provide: written policies, security training, a risk analysis, vendor agreements (a Business Associate Agreement with AWS and every other vendor that handles PHI), access reviews and penetration tests. For access reviews, Stacks gives the reviewer the list: see [Access Reviews](/compliance/access-reviews). See [Secure Development](/compliance/secure-development) for the GitHub side.
+A profile configures software, and only the settings in the table above. It does not set an idle timeout, require a second factor or switch on TLS to the database: [`buddy compliance:check`](/guide/buddy/compliance) says which of those are still open.
+
+SOC 2 and HIPAA also need things no framework can provide: written policies, security training, a risk analysis, vendor agreements (a Business Associate Agreement with AWS and every other vendor that handles PHI), access reviews and penetration tests. [SOC 2](/compliance/soc2#what-stays-with-your-organization) and [HIPAA](/compliance/hipaa#what-stays-with-your-organization) list them. For access reviews, Stacks gives the reviewer the list: see [Access Reviews](/compliance/access-reviews). See [Secure Development](/compliance/secure-development) for the GitHub side.

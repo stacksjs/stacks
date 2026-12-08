@@ -51,7 +51,7 @@ Checked against SOC 2 (the profile in config/compliance.ts).
 - Without the flag, the check uses the profile in `config/compliance.ts`. See [Compliance Profile](/compliance/profile).
 - With no profile set there, it checks against SOC 2 as a baseline and says so on the first line.
 
-HIPAA holds the app to everything SOC 2 does, with longer retention.
+HIPAA holds the app to everything SOC 2 does, with longer retention and a shorter idle timeout. [SOC 2](/compliance/soc2) and [HIPAA](/compliance/hipaa) say what each standard asks, and the [Control Matrix](/compliance/controls) lists every control with the check that reports on it.
 
 ## Check the production settings
 
@@ -92,7 +92,7 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 | `security-headers` | `Cross-Origin-Opener-Policy` and `Permissions-Policy` are not turned off in `server.security`, and pages send a Content-Security-Policy: `csp` there is `'report-only'` or `true`. The frame, MIME and referrer headers are always sent. | CC6.6 | 164.312(c)(1) |
 | `hsts` | Pages send `Strict-Transport-Security`: `APP_URL` is https on a public host and `server.security.hsts` is not `false`. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
 | `database-tls` | The default connection is encrypted in transit. SQLite passes (it is a local file), as does a server on the same host. Postgres and MySQL need `DB_SSL=true`. Turso and DynamoDB need an `https://`, `wss://` or `libsql://` address. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
-| `idle-timeout` | `auth.idleTimeout` is set, so an unused session stops working. The detail gives the value. | CC6.1 | 164.312(a)(2)(iii) |
+| `idle-timeout` | `auth.idleTimeout` is set, so an unused session stops working, and is no longer than 60 minutes for SOC 2 or 30 minutes for HIPAA. The detail gives the value. | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | Always `manual` for now: users can turn on two-factor sign-in and passkeys, but nothing can require them yet ([#3601](https://github.com/stacksjs/stacks/issues/3601)). | CC6.1 | 164.312(d) |
 | `access-review` | Always `manual`: a person reviews every account at least each quarter. `buddy access:review` lists them with their roles, direct permissions, second factors and last sign-in. See [Access Reviews](/compliance/access-reviews). | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | Every loaded model with the `useAuth` trait (`User`, and CMS `Author` when the CMS is on) has `useAudit` or `useActivityLog`. | CC6.2, CC7.2 | 164.312(b) |
