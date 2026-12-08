@@ -129,7 +129,8 @@ export type ImportInput =
   | Uint8Array
   | string
 
-const FORMULA_INJECTION_RE = /^[=+\-@\t\r]/
+// eslint-disable-next-line no-control-regex
+const FORMULA_INJECTION_RE = /^(?:[\s\u0000-\u001F]*[=+\-@]|[\t\r])/
 const UTF8_BOM = new Uint8Array([0xEF, 0xBB, 0xBF])
 
 function extractPlainRecord(row: unknown): Record<string, unknown> {
@@ -188,24 +189,26 @@ export function formatDelimitedCell(
   if (value === null || value === undefined) return ''
 
   let text: string
-  let isString = false
+  let isNumericOrBoolean = false
 
   if (typeof value === 'string') {
     text = value
-    isString = true
+  }
+  else if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    text = String(value)
+    isNumericOrBoolean = true
   }
   else if (value instanceof Date) {
     text = value.toISOString()
   }
   else if (typeof value === 'object') {
     text = JSON.stringify(value)
-    isString = true
   }
   else {
     text = String(value)
   }
 
-  if (neutralizeFormulas && isString) {
+  if (neutralizeFormulas && !isNumericOrBoolean) {
     text = neutralizeFormulaCell(text)
   }
 
@@ -674,13 +677,17 @@ async function* parseInputRecords(
         if (text.startsWith('\uFEFF')) text = text.slice(1)
       }
       buffer += text
-      let nlIdx = buffer.indexOf('\n')
+      let start = 0
+      let nlIdx = buffer.indexOf('\n', start)
       while (nlIdx !== -1) {
-        const line = buffer.slice(0, nlIdx).replace(/\r$/, '')
-        buffer = buffer.slice(nlIdx + 1)
+        const line = buffer.slice(start, nlIdx).replace(/\r$/, '')
+        start = nlIdx + 1
         const item = processLine(line)
         if (item) yield item
-        nlIdx = buffer.indexOf('\n')
+        nlIdx = buffer.indexOf('\n', start)
+      }
+      if (start > 0) {
+        buffer = buffer.slice(start)
       }
     }
     if (buffer.length > 0) {

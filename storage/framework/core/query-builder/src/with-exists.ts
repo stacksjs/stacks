@@ -255,19 +255,30 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
   const qLocalKey = quoteSqlIdentifier(rel.localKey, dialect)
   const qAlias = quoteSqlIdentifier(alias, dialect)
 
+  // Alias the inner table when self-referencing so the subquery correlates against the outer table
+  // rather than tautologically comparing the inner table to itself.
+  const isSelfRef = rel.relatedTable === table
+  const qInnerRef = isSelfRef ? quoteSqlIdentifier(`${rel.relatedTable}_exists_sub`, dialect) : qRelTable
+  const fromClause = isSelfRef ? `${qRelTable} AS ${qInnerRef}` : qRelTable
+
   if (rel.type === 'belongsTo') {
-    return `EXISTS (SELECT 1 FROM ${qRelTable} WHERE ${qRelTable}.${qLocalKey} = ${qTable}.${qForeignKey}) AS ${qAlias}`
+    return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qLocalKey} = ${qTable}.${qForeignKey}) AS ${qAlias}`
   }
   if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
     assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
     assertSafeIdentifier(rel.pivotFkParent, { context: 'withExists pivotFkParent' })
     assertSafeIdentifier(rel.pivotFkRelated, { context: 'withExists pivotFkRelated' })
     const qPivotTable = quoteSqlIdentifier(rel.pivotTable, dialect)
+    const isSelfPivot = rel.pivotTable === table
+    const qPivotRef = isSelfPivot ? quoteSqlIdentifier(`${rel.pivotTable}_pivot_sub`, dialect) : qPivotTable
+    const pivotFrom = isSelfPivot ? `${qPivotTable} AS ${qPivotRef}` : qPivotTable
     const qPivotFkParent = quoteSqlIdentifier(rel.pivotFkParent, dialect)
-    return `EXISTS (SELECT 1 FROM ${qPivotTable} WHERE ${qPivotTable}.${qPivotFkParent} = ${qTable}.${qLocalKey}) AS ${qAlias}`
+    return `EXISTS (SELECT 1 FROM ${pivotFrom} WHERE ${qPivotRef}.${qPivotFkParent} = ${qTable}.${qLocalKey}) AS ${qAlias}`
   }
-  return `EXISTS (SELECT 1 FROM ${qRelTable} WHERE ${qRelTable}.${qForeignKey} = ${qTable}.${qLocalKey}) AS ${qAlias}`
+  return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qForeignKey} = ${qTable}.${qLocalKey}) AS ${qAlias}`
 }
+
+const WITH_EXISTS_IN_CHUNK_SIZE = 500
 
 async function applyConstrainedWithExists(
   qb: any,
@@ -284,48 +295,51 @@ async function applyConstrainedWithExists(
       continue
     }
 
-    let sub: any
-    let matchCol: string
-    if (rel.type === 'belongsTo') {
-      matchCol = rel.localKey
-      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.localKey, parentKeys)
-      if (typeof sub.select === 'function')
-        sub = sub.select([matchCol])
-    }
-    else if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
-      const relatedPk = rel.relatedKey || 'id'
-      assertSafeIdentifier(rel.relatedTable, { context: 'withExists relatedTable' })
-      assertSafeIdentifier(relatedPk, { context: 'withExists relatedKey' })
-      assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
-      assertSafeIdentifier(rel.pivotFkParent, { context: 'withExists pivotFkParent' })
-      assertSafeIdentifier(rel.pivotFkRelated, { context: 'withExists pivotFkRelated' })
-      sub = qb.selectFrom(rel.relatedTable)
-        .innerJoin(rel.pivotTable, `${rel.pivotTable}.${rel.pivotFkRelated}`, '=', `${rel.relatedTable}.${relatedPk}`)
-        .whereIn(`${rel.pivotTable}.${rel.pivotFkParent}`, parentKeys)
-        .select([`${rel.pivotTable}.${rel.pivotFkParent} as __exists_parent_key`])
-      matchCol = '__exists_parent_key'
-    }
-    else {
-      matchCol = rel.foreignKey
-      sub = qb.selectFrom(rel.relatedTable).whereIn(rel.foreignKey, parentKeys)
-      if (typeof sub.select === 'function')
-        sub = sub.select([matchCol])
-    }
-
-    if (typeof sub.distinct === 'function')
-      sub = sub.distinct()
-
-    if (spec.constraint) {
-      const constrained = spec.constraint(sub)
-      if (constrained && typeof constrained === 'object') sub = constrained
-    }
-
-    const matchedRows = await sub.execute()
     const present = new Set<string>()
-    if (Array.isArray(matchedRows)) {
-      for (const matched of matchedRows) {
-        if (matched && matched[matchCol] != null)
-          present.add(String(matched[matchCol]))
+    for (let start = 0; start < parentKeys.length; start += WITH_EXISTS_IN_CHUNK_SIZE) {
+      const keyChunk = parentKeys.slice(start, start + WITH_EXISTS_IN_CHUNK_SIZE)
+      let sub: any
+      let matchCol: string
+      if (rel.type === 'belongsTo') {
+        matchCol = rel.localKey
+        sub = qb.selectFrom(rel.relatedTable).whereIn(rel.localKey, keyChunk)
+        if (typeof sub.select === 'function')
+          sub = sub.select([matchCol])
+      }
+      else if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
+        const relatedPk = rel.relatedKey || 'id'
+        assertSafeIdentifier(rel.relatedTable, { context: 'withExists relatedTable' })
+        assertSafeIdentifier(relatedPk, { context: 'withExists relatedKey' })
+        assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
+        assertSafeIdentifier(rel.pivotFkParent, { context: 'withExists pivotFkParent' })
+        assertSafeIdentifier(rel.pivotFkRelated, { context: 'withExists pivotFkRelated' })
+        sub = qb.selectFrom(rel.relatedTable)
+          .innerJoin(rel.pivotTable, `${rel.pivotTable}.${rel.pivotFkRelated}`, '=', `${rel.relatedTable}.${relatedPk}`)
+          .whereIn(`${rel.pivotTable}.${rel.pivotFkParent}`, keyChunk)
+          .select([`${rel.pivotTable}.${rel.pivotFkParent} as __exists_parent_key`])
+        matchCol = '__exists_parent_key'
+      }
+      else {
+        matchCol = rel.foreignKey
+        sub = qb.selectFrom(rel.relatedTable).whereIn(rel.foreignKey, keyChunk)
+        if (typeof sub.select === 'function')
+          sub = sub.select([matchCol])
+      }
+
+      if (typeof sub.distinct === 'function')
+        sub = sub.distinct()
+
+      if (spec.constraint) {
+        const constrained = spec.constraint(sub)
+        if (constrained && typeof constrained === 'object') sub = constrained
+      }
+
+      const matchedRows = await sub.execute()
+      if (Array.isArray(matchedRows)) {
+        for (const matched of matchedRows) {
+          if (matched && matched[matchCol] != null)
+            present.add(String(matched[matchCol]))
+        }
       }
     }
 

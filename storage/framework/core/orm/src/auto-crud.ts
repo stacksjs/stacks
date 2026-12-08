@@ -293,13 +293,13 @@ export function filterFillable(body: Record<string, unknown> | null | undefined,
   const result: Record<string, unknown> = {}
   let snakeByField: Map<string, string> | undefined
   for (const field of fillableFields) {
-    if (field in body) {
+    if (Object.hasOwn(body, field)) {
       result[field] = body[field]
       continue
     }
     snakeByField ??= resolveFieldSpellingMap(fillableFields)
     const snake = snakeByField.get(field)!
-    if (snake !== field && snake in body) result[field] = body[snake]
+    if (snake !== field && Object.hasOwn(body, snake)) result[field] = body[snake]
   }
   return result
 }

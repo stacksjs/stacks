@@ -1,4 +1,4 @@
-import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 
 export type CastType = 'string' | 'number' | 'boolean' | 'json' | 'datetime' | 'date' | 'array' | 'integer' | 'float'
 
@@ -49,12 +49,17 @@ export class InvalidEnumCastError extends TypeError {
   }
 }
 
+const MAX_JSON_PARSE_FAILURE_SEEN = 1024
 const jsonParseFailureSeen = new Set<string>()
 
 function logJsonParseFailure(raw: unknown, err: unknown): void {
   const preview = typeof raw === 'string' ? raw.slice(0, 80) : String(raw)
   const key = `${typeof raw}:${preview}`
   if (jsonParseFailureSeen.has(key)) return
+  if (jsonParseFailureSeen.size >= MAX_JSON_PARSE_FAILURE_SEEN) {
+    const oldest = jsonParseFailureSeen.values().next().value
+    if (oldest !== undefined) jsonParseFailureSeen.delete(oldest)
+  }
   jsonParseFailureSeen.add(key)
   const message = err instanceof Error ? err.message : String(err)
   // eslint-disable-next-line no-console
@@ -88,7 +93,10 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
   },
   boolean: {
     get: (v) => v === 1 || v === '1' || v === true || v === 'true',
-    set: (v) => (v === true || v === 1 || v === '1' || v === 'true') ? 1 : 0,
+    set: (v) => {
+      const bool = v === true || v === 1 || v === '1' || v === 'true'
+      return getDatabaseDialect() === 'postgres' ? bool : (bool ? 1 : 0)
+    },
   },
   json: {
     get: (v) => {

@@ -55,8 +55,8 @@ describe('ORM relations-runtime & tenancy hardening', () => {
       callback: (q: any) => q.where('status', 'approved'),
     })
 
-    // Self-reference alias is `audit_self_comments_rel`; constraint column `status` MUST be qualified to it!
-    expect(clause.sql).toContain('audit_self_comments_rel."status" = ?')
+    // Self-reference alias is `audit_self_comments_rel_1`; constraint column `status` MUST be qualified to it!
+    expect(clause.sql).toContain('audit_self_comments_rel_1."status" = ?')
     expect(clause.params).toEqual(['approved'])
   })
 

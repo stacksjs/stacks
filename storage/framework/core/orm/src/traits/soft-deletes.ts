@@ -274,12 +274,14 @@ async function cascadeChildren(
         const q = where.call(childModel, foreignKey, parentId)
         const rows: unknown[] = typeof q?.get === 'function' ? await q.get() : (Array.isArray(q) ? q : [])
         const childPk = (childModel as { primaryKey?: string }).primaryKey || 'id'
-        for (const r of rows) {
-          const id = (r as Record<string, unknown>)?.[childPk] as number | string | undefined
-          if (id != null) {
-            // eslint-disable-next-line no-await-in-loop
-            await childSoftDelete.call(childModel, id)
-          }
+        const ids = rows
+          .map(r => (r as Record<string, unknown>)?.[childPk] as number | string | undefined)
+          .filter((id): id is number | string => id != null)
+        // Process in bounded concurrent batches instead of N+1 sequential awaits
+        const BATCH = 16
+        for (let i = 0; i < ids.length; i += BATCH) {
+          // eslint-disable-next-line no-await-in-loop
+          await Promise.all(ids.slice(i, i + BATCH).map(id => childSoftDelete.call(childModel, id)))
         }
         return
       }
@@ -311,12 +313,13 @@ async function cascadeChildren(
       const q = (baseQ as { where?: (...a: unknown[]) => any }).where?.(foreignKey, parentId)
       const rows: unknown[] = typeof q?.get === 'function' ? await q.get() : []
       const childPk = (childModel as { primaryKey?: string }).primaryKey || 'id'
-      for (const r of rows) {
-        const id = (r as Record<string, unknown>)?.[childPk] as number | string | undefined
-        if (id != null) {
-          // eslint-disable-next-line no-await-in-loop
-          await childRestore.call(childModel, id)
-        }
+      const ids = rows
+        .map(r => (r as Record<string, unknown>)?.[childPk] as number | string | undefined)
+        .filter((id): id is number | string => id != null)
+      const BATCH = 16
+      for (let i = 0; i < ids.length; i += BATCH) {
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.all(ids.slice(i, i + BATCH).map(id => childRestore.call(childModel, id)))
       }
     }
   }

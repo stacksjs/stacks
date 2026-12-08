@@ -1,4 +1,5 @@
 import type { BoundSqlFragment } from 'bun-query-builder'
+import * as bunQueryBuilder from 'bun-query-builder'
 import { raw } from 'bun-query-builder'
 
 export type KeysetValue = string | number | boolean | null
@@ -8,6 +9,13 @@ export interface KeysetOrder {
   /** Selected row property holding the column's exact value (an alias for joins). */
   key?: string
   direction?: 'asc' | 'desc'
+  /**
+   * Whether the column may contain NULL values (default: `true` for leading
+   * sort columns, `false` for the final tie-breaker column). Setting `false`
+   * omits `CASE WHEN ... IS NULL` and `OR col IS NULL` so B-tree index scans
+   * are used natively.
+   */
+  nullable?: boolean
 }
 interface KeysetQuery<Row> {
   where(fragment: BoundSqlFragment): KeysetQuery<Row>
@@ -39,6 +47,24 @@ function value(input: unknown): KeysetValue {
 }
 
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function activeKeysetDialect(): string {
+  return String((bunQueryBuilder as { config?: { dialect?: string } }).config?.dialect ?? 'sqlite').toLowerCase()
+}
+
+function quoteKeysetColumn(column: string, dialect: string): string {
+  const quoteSeg = (seg: string) => (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess')
+    ? `\`${seg.replace(/`/g, '``')}\``
+    : `"${seg.replace(/"/g, '""')}"`
+  return column.split('.').map(quoteSeg).join('.')
+}
+
+function isOrderPartNullable(part: KeysetOrder, index: number, total: number): boolean {
+  if (typeof part.nullable === 'boolean') return part.nullable
+  // Final tie-breaker column (usually the primary key) defaults to non-nullable
+  // so single-column PK pagination uses a clean B-tree index scan.
+  return index < total - 1
+}
 
 /**
  * Forward keyset pagination over a unique ordered tuple. The final column must
@@ -78,27 +104,47 @@ export async function keysetPage<Row extends Record<string, unknown>>(query: Key
     }
     catch { throw new InvalidCursorError() }
   }
+  const dialect = activeKeysetDialect()
   if (position) {
     const parameters: KeysetValue[] = []
     const terms = order.map((part, index) => {
       const conditions = order.slice(0, index).map((previous, prefix) => {
-        if (position![prefix] === null) return `${previous.column} IS NULL`
+        const qPrev = quoteKeysetColumn(previous.column, dialect)
+        if (position![prefix] === null) return `${qPrev} IS NULL`
         parameters.push(position![prefix]!)
-        return `${previous.column} = ?`
+        return `${qPrev} = ?`
       })
       const current = position![index]!
+      const qCol = quoteKeysetColumn(part.column, dialect)
+      const partNullable = isOrderPartNullable(part, index, order.length)
       if (current === null) conditions.push('1 = 0')
       else {
         parameters.push(current)
-        conditions.push(`(${part.column} ${(part.direction ?? 'desc') === 'desc' ? '<' : '>'} ? OR ${part.column} IS NULL)`)
+        const op = (part.direction ?? 'desc') === 'desc' ? '<' : '>'
+        conditions.push(partNullable ? `(${qCol} ${op} ? OR ${qCol} IS NULL)` : `${qCol} ${op} ?`)
       }
       return `(${conditions.join(' AND ')})`
     })
     query = query.where({ sql: `(${terms.join(' OR ')})`, parameters })
   }
-  for (const part of order) {
-    query = query.orderByRaw(raw(`CASE WHEN ${part.column} IS NULL THEN 1 ELSE 0 END ASC`))
-    query = query.orderBy(part.column, part.direction ?? 'desc')
+  for (let i = 0; i < order.length; i++) {
+    const part = order[i]!
+    const qCol = quoteKeysetColumn(part.column, dialect)
+    const dir = part.direction ?? 'desc'
+    const partNullable = isOrderPartNullable(part, i, order.length)
+    if (partNullable) {
+      if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
+        query = query.orderByRaw(raw(`CASE WHEN ${qCol} IS NULL THEN 1 ELSE 0 END ASC`))
+        query = query.orderBy(part.column, dir)
+      }
+      else {
+        // SQLite >= 3.30 and PostgreSQL support native NULLS LAST with index scans
+        query = query.orderByRaw(raw(`${qCol} ${dir.toUpperCase()} NULLS LAST`))
+      }
+    }
+    else {
+      query = query.orderBy(part.column, dir)
+    }
   }
   const rows = await query.limit(perPage + 1).execute()
   const hasMore = rows.length > perPage

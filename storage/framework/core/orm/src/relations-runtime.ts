@@ -1856,9 +1856,12 @@ export function buildRelationExistsClause(
   const dialect = getDatabaseDialect()
   const q = (ident: string) => quoteSqlIdent(ident, dialect)
 
-  // Use an alias if self-referencing to prevent ambiguous table references
-  const isSelfRef = relatedTable === outerTable
-  const innerRef = isSelfRef ? `${relatedTable}_rel` : relatedTable
+  // Use a unique depth-qualified alias whenever self-referencing (including 3+ levels deep
+  // like `parent.parent.parent`) so nested EXISTS subqueries never collide on the same alias.
+  const isSelfRef = relatedTable === outerTable || outerTable.startsWith(`${relatedTable}_rel`)
+  const aliasDepthMatch = outerTable.match(/_rel_(\d+)$/)
+  const nextDepth = aliasDepthMatch ? Number(aliasDepthMatch[1]) + 1 : 1
+  const innerRef = isSelfRef ? `${relatedTable}_rel_${nextDepth}` : relatedTable
   const qOuter = q(outerTable)
   const qInner = q(innerRef)
   const fromClause = isSelfRef ? `${q(relatedTable)} AS ${qInner}` : q(relatedTable)

@@ -8,7 +8,10 @@ export interface CsvOptions {
 export function csvCell(value: unknown, options: CsvOptions = {}): string {
   if (value === null || value === undefined) return ''
   let text = String(value)
-  if (options.spreadsheetSafe !== false && typeof value === 'string' && /^[\s\u0000-\u001F]*[=+@-]/.test(text)) text = `'${text}`
+  const isNumericOrBoolean = typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
+  // eslint-disable-next-line no-control-regex
+  if (options.spreadsheetSafe !== false && !isNumericOrBoolean && /^(?:[\s\u0000-\u001F]*[=+@-]|[\t\r])/.test(text))
+    text = `'${text}`
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 export function toCsv(header: readonly string[], rows: readonly (readonly unknown[])[], options: CsvOptions = {}): string {
