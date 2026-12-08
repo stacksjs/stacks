@@ -1,6 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, sqlDateTime } from '@stacksjs/database/runtime'
 import { dashboardOperationalError } from '../dashboard-response'
 
 const ALLOWED_RANGES = new Set([1, 7, 30, 90, 365])
@@ -197,12 +197,15 @@ function requestedDays(request: RequestInstance): number {
   return ALLOWED_RANGES.has(value) ? value : 30
 }
 
+const MAX_OVERVIEW_ROWS = 5_000
+const WHERE_IN_CHUNK_SIZE = 400
+
 function threshold(days: number): string | null {
   if (days === 0)
     return null
   const date = new Date()
   date.setUTCDate(date.getUTCDate() - days)
-  return date.toISOString()
+  return sqlDateTime(date)
 }
 
 export default new Action({
@@ -219,30 +222,39 @@ export default new Action({
       const postQuery = db
         .selectFrom('posts')
         .select(['id', 'title', 'status', 'views', 'author_id', 'published_at', 'created_at', 'updated_at'])
+        .orderBy('created_at', 'desc')
+        .limit(MAX_OVERVIEW_ROWS)
       const pageQuery = db
         .selectFrom('pages')
         .select(['id', 'title', 'views', 'published_at', 'created_at'])
+        .orderBy('created_at', 'desc')
+        .limit(MAX_OVERVIEW_ROWS)
       const commentQuery = db
         .selectFrom('comments')
         .select(['id', 'author_name', 'author_email', 'content', 'post_id', 'post_title', 'status', 'created_at'])
+        .orderBy('created_at', 'desc')
+        .limit(MAX_OVERVIEW_ROWS)
 
       const [posts, pages, comments, categories, authors] = await Promise.all([
         (since ? postQuery.where('created_at', '>=', since) : postQuery).execute() as unknown as Promise<ContentOverviewPostRow[]>,
         (since ? pageQuery.where('created_at', '>=', since) : pageQuery).execute() as unknown as Promise<ContentOverviewPageRow[]>,
         (since ? commentQuery.where('created_at', '>=', since) : commentQuery).execute() as unknown as Promise<ContentOverviewCommentRow[]>,
-        db.selectFrom('categorizables').where('categorizable_type', '=', 'posts').select(['id', 'name']).execute() as unknown as Promise<NamedRow[]>,
-        db.selectFrom('authors').select(['id', 'name']).execute() as unknown as Promise<NamedRow[]>,
+        db.selectFrom('categorizables').where('categorizable_type', '=', 'posts').select(['id', 'name']).limit(MAX_OVERVIEW_ROWS).execute() as unknown as Promise<NamedRow[]>,
+        db.selectFrom('authors').select(['id', 'name']).limit(MAX_OVERVIEW_ROWS).execute() as unknown as Promise<NamedRow[]>,
       ])
 
-      const postIds = posts.map(post => Number(post.id))
-      const categoryRelations = postIds.length > 0
-        ? await db
-            .selectFrom('categorizable_models')
-            .whereIn('categorizable_id', postIds)
-            .where('categorizable_type', '=', 'posts')
-            .select(['categorizable_id as postId', 'category_id as categoryId'])
-            .execute() as unknown as ContentOverviewRelationRow[]
-        : []
+      const postIds = posts.map(post => Number(post.id)).filter(Number.isSafeInteger)
+      const categoryRelations: ContentOverviewRelationRow[] = []
+      for (let i = 0; i < postIds.length; i += WHERE_IN_CHUNK_SIZE) {
+        const chunk = postIds.slice(i, i + WHERE_IN_CHUNK_SIZE)
+        const rows = await db
+          .selectFrom('categorizable_models')
+          .whereIn('categorizable_id', chunk)
+          .where('categorizable_type', '=', 'posts')
+          .select(['categorizable_id as postId', 'category_id as categoryId'])
+          .execute() as unknown as ContentOverviewRelationRow[]
+        categoryRelations.push(...rows)
+      }
 
       return buildContentOverview({
         posts,

@@ -45,22 +45,31 @@ export default new Action({
         .orderByDesc('created_at')
         .limit(500)
         .get()
-      const deliveries = records.map(record => ({
-        id: Number(record.get('id')),
-        user_id: record.get('user_id') ? Number(record.get('user_id')) : null,
-        channel,
-        recipient: String(record.get('recipient') || ''),
-        subject: String(record.get('subject') || ''),
-        body: String(record.get('body') || ''),
-        status: String(record.get('status') || 'pending'),
-        error: String(record.get('error') || ''),
-        metadata: parseDeliveryMetadata(
-          record.get('metadata'),
-          `notification delivery ${record.get('id')} metadata`,
-        ),
-        sent_at: String(record.get('sent_at') || record.get('created_at') || ''),
-        created_at: String(record.get('created_at') || ''),
-      }))
+      const deliveries = records.map((record) => {
+        let metadata: Record<string, unknown> = {}
+        try {
+          metadata = parseDeliveryMetadata(
+            record.get('metadata'),
+            `notification delivery ${record.get('id')} metadata`,
+          )
+        }
+        catch (error) {
+          console.warn(`[dashboard/notifications] Corrupt metadata on delivery ${record.get('id')}:`, error)
+        }
+        return {
+          id: Number(record.get('id')),
+          user_id: record.get('user_id') ? Number(record.get('user_id')) : null,
+          channel,
+          recipient: String(record.get('recipient') || ''),
+          subject: String(record.get('subject') || ''),
+          body: String(record.get('body') || ''),
+          status: String(record.get('status') || 'pending'),
+          error: String(record.get('error') || ''),
+          metadata,
+          sent_at: String(record.get('sent_at') || record.get('created_at') || ''),
+          created_at: String(record.get('created_at') || ''),
+        }
+      })
 
       return response.json(deliveries)
     }

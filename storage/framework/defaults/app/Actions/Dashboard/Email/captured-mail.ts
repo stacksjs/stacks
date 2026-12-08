@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { log as logDriver } from '@stacksjs/email'
 import { decodeHtmlEntities } from '@stacksjs/strings'
@@ -84,8 +84,13 @@ function validTimestamp(value: string, source: string): string {
   return new Date(time).toISOString()
 }
 
+const MAX_CAPTURED_FILE_BYTES = 2 * 1024 * 1024
+
 function reasonFor(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  if (error instanceof TypeError)
+    return error.message
+  const code = (error as NodeJS.ErrnoException)?.code
+  return code ? `Could not read captured email (${code}).` : 'Could not read captured email.'
 }
 
 function headerValue(header: string, label: string): string {
@@ -102,10 +107,12 @@ async function diskMessage(name: string, directory: string): Promise<CapturedMai
   let body: string
   let metadata
   try {
-    [body, metadata] = await Promise.all([
-      readFile(filePath, 'utf8'),
-      stat(filePath),
-    ])
+    metadata = await lstat(filePath)
+    if (metadata.isSymbolicLink() || !metadata.isFile())
+      throw new TypeError(`Captured mail file ${safeName} must be a regular file.`)
+    if (metadata.size > MAX_CAPTURED_FILE_BYTES)
+      throw new TypeError(`Captured mail file ${safeName} exceeds the 2 MB preview limit.`)
+    body = await readFile(filePath, 'utf8')
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')

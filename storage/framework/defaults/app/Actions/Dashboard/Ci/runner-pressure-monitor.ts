@@ -159,11 +159,17 @@ function buildPayload(action: PressureAction): { subject: string, body: string, 
   }
 }
 
+let pressureInFlight: Promise<void> | null = null
+let lastSampledAtMs = 0
+const MIN_SAMPLE_INTERVAL_MS = 30_000
+
 export async function runRunnerPressureMonitor(snapshot: DashboardData): Promise<void> {
   const ci = dashboardConfig?.ci
   const alerts = ci?.alerts
   if (!alerts?.enabled || !snapshot.runners || Object.keys(snapshot.runners).length === 0)
     return
+  if (pressureInFlight)
+    return pressureInFlight
 
   const queuedThreshold = alerts.queuedThreshold ?? 8
   const windowMinutes = alerts.windowMinutes ?? 10
@@ -172,62 +178,72 @@ export async function runRunnerPressureMonitor(snapshot: DashboardData): Promise
   const recipients = alerts.recipients ?? []
 
   const nowMs = Date.now()
+  if (nowMs - lastSampledAtMs < MIN_SAMPLE_INTERVAL_MS)
+    return
   const nowIso = new Date(nowMs).toISOString()
 
-  try {
-    // Step 1+2: append the new sample, prune old.
-    await appendSamples(snapshot, nowIso)
-    await pruneOldSamples(retentionHours, nowMs)
+  pressureInFlight = (async () => {
+    try {
+      lastSampledAtMs = nowMs
+      // Step 1+2: append the new sample, prune old.
+      await appendSamples(snapshot, nowIso)
+      await pruneOldSamples(retentionHours, nowMs)
 
-    // Step 3+4: load window + alert states.
-    const [windowSamples, states] = await Promise.all([
-      loadWindowSamples(windowMinutes, nowMs),
-      loadAlertStates(),
-    ])
+      // Step 3+4: load window + alert states.
+      const [windowSamples, states] = await Promise.all([
+        loadWindowSamples(windowMinutes, nowMs),
+        loadAlertStates(),
+      ])
 
-    // Step 5: detect.
-    const actions = detectRunnerPressure(windowSamples, states, {
-      queuedThreshold,
-      windowMinutes,
-      now: nowMs,
-    })
+      // Step 5: detect.
+      const actions = detectRunnerPressure(windowSamples, states, {
+        queuedThreshold,
+        windowMinutes,
+        now: nowMs,
+      })
 
-    // Step 6: act on each transition.
-    for (const a of actions) {
-      // State write first so the next refresh has the right baseline
-      // even if the notification fan-out throws.
-      await upsertAlertState(a.org, a.action === 'fire', nowIso)
+      // Step 6: act on each transition.
+      for (const a of actions) {
+        // State write first so the next refresh has the right baseline
+        // even if the notification fan-out throws.
+        await upsertAlertState(a.org, a.action === 'fire', nowIso)
 
-      if (a.action !== 'fire')
-        continue
+        if (a.action !== 'fire')
+          continue
 
-      const payload = buildPayload(a)
-      const broadcastChannels = channels.filter(c => c === 'chat')
-      const recipientChannels = channels.filter(c => c !== 'chat')
+        const payload = buildPayload(a)
+        const broadcastChannels = channels.filter(c => c === 'chat')
+        const recipientChannels = channels.filter(c => c !== 'chat')
 
-      if (broadcastChannels.length > 0) {
-        try {
-          await notify({}, payload, broadcastChannels, { ignorePreferences: true })
-        }
-        catch (err) {
-          console.warn('[runner-pressure-monitor] chat broadcast failed:', err)
-        }
-      }
-      if (recipientChannels.length > 0 && recipients.length > 0) {
-        for (const r of recipients) {
+        if (broadcastChannels.length > 0) {
           try {
-            await notify(r, payload, recipientChannels, { ignorePreferences: true })
+            await notify({}, payload, broadcastChannels, { ignorePreferences: true })
           }
           catch (err) {
-            console.warn('[runner-pressure-monitor] notify failed:', err)
+            console.warn('[runner-pressure-monitor] chat broadcast failed:', err)
+          }
+        }
+        if (recipientChannels.length > 0 && recipients.length > 0) {
+          for (const r of recipients) {
+            try {
+              await notify(r, payload, recipientChannels, { ignorePreferences: true })
+            }
+            catch (err) {
+              console.warn('[runner-pressure-monitor] notify failed:', err)
+            }
           }
         }
       }
     }
-  }
-  catch (err) {
-    console.warn('[runner-pressure-monitor] cycle failed:', err)
-  }
+    catch (err) {
+      console.warn('[runner-pressure-monitor] cycle failed:', err)
+    }
+    finally {
+      pressureInFlight = null
+    }
+  })()
+
+  return pressureInFlight
 }
 
 /**

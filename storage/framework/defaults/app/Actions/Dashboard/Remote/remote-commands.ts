@@ -173,6 +173,8 @@ export function sshTerminalArgv(host: RemoteHost, knownHostsPath: string): strin
 }
 
 function sshConnectionArgv(host: RemoteHost, knownHostsPath: string): string[] {
+  assertSafeSshPart(host.user, 'user', { forbidAt: true })
+  assertSafeSshPart(host.host, 'host', { forbidAt: true })
   const argv = [
     'ssh',
     '-o', 'StrictHostKeyChecking=yes',
@@ -181,17 +183,23 @@ function sshConnectionArgv(host: RemoteHost, knownHostsPath: string): string[] {
     '-o', 'ConnectTimeout=10',
   ]
 
-  if (host.port !== undefined)
+  if (host.port !== undefined) {
+    if (!Number.isSafeInteger(host.port) || host.port < 1 || host.port > 65_535)
+      throw new RemoteCommandError('Configured host port must be an integer between 1 and 65535.', 422)
     argv.push('-p', String(host.port))
-  if (host.identityFile)
+  }
+  if (host.identityFile) {
+    if (host.identityFile.startsWith('-') || /[\u0000-\u001f\u007f]/.test(host.identityFile))
+      throw new RemoteCommandError('Configured host identityFile is invalid.', 422)
     argv.push('-i', host.identityFile, '-o', 'IdentitiesOnly=yes')
+  }
 
   argv.push(`${host.user}@${host.host}`)
   return argv
 }
 
-function assertSafeSshPart(value: string, label: string): void {
-  if (!value || value.startsWith('-') || /[\s\u0000-\u001f\u007f]/.test(value))
+function assertSafeSshPart(value: string, label: string, options: { forbidAt?: boolean } = {}): void {
+  if (!value || value.startsWith('-') || /[\s\u0000-\u001f\u007f]/.test(value) || (options.forbidAt && value.includes('@')))
     throw new RemoteCommandError(`Configured host ${label} is invalid.`, 422)
 }
 

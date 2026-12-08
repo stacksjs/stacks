@@ -33,6 +33,11 @@ export default new Action({
     if (!delivery)
       return response.json({ message: 'Notification delivery not found.' }, 404)
 
+    const status = String(delivery.get('status') || '').toLowerCase()
+    const force = request.get('force') === true || request.get('force') === 'true'
+    if ((status === 'sent' || status === 'delivered') && !force)
+      return response.json({ message: 'This notification was already delivered. Pass force=true to resend intentionally.' }, 409)
+
     const channel = String(delivery.get('channel') || '').toLowerCase()
     if (!isRetryChannel(channel))
       return response.json({ message: 'Only email and SMS deliveries can be retried here.' }, 422)

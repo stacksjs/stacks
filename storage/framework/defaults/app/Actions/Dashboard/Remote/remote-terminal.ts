@@ -180,6 +180,8 @@ export class TerminalSessions {
       throw new RemoteCommandError(`You are not permitted to open a terminal on "${host.key}".`, 403)
 
     const size = normalizeSize(input.cols, input.rows)
+    if (this.sessions.size >= 32)
+      throw new RemoteCommandError('Too many active terminal sessions on this server; close one first.', 429)
     const held = [...this.sessions.values()].filter(session => session.owner === owner).length
     if (held >= this.options.maxSessionsPerUser)
       throw new RemoteCommandError(`You already have ${held} terminal sessions open; close one first.`, 429)
@@ -227,6 +229,7 @@ export class TerminalSessions {
     this.sessions.set(id, session)
 
     session.maxTimer = setTimeout(() => void this.end(session, 'max-duration'), this.options.maxDurationMs)
+    session.maxTimer.unref?.()
     this.touch(session)
     // Nobody is watching yet: if no viewer attaches, the shell does not stay.
     this.armDetach(session)

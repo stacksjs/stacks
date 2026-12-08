@@ -163,56 +163,60 @@ function buildPayload(t: FailedTransition): { subject: string, body: string, dat
  * Errors at any step are logged and swallowed — a broken notifier
  * must never take down the dashboard's read path.
  */
+let notifierInFlight: Promise<void> | null = null
+
 export async function runCiFailureNotifier(snapshot: DashboardData): Promise<void> {
   const ci = dashboardConfig?.ci
   const notifs = ci?.notifications
   if (!notifs?.enabled || !snapshot.repos?.length)
     return
+  if (notifierInFlight)
+    return notifierInFlight
 
   const channels = (notifs.channels ?? ['chat']) as Array<'email' | 'sms' | 'chat' | 'database'>
   const cooldownMs = (notifs.cooldownMinutes ?? 5) * 60_000
   const recipients = notifs.recipients ?? []
 
-  try {
-    const previousStates = await loadPreviousStates()
-    const transitions = detectNewlyFailedRuns(snapshot, previousStates, { cooldownMs })
+  notifierInFlight = (async () => {
+    try {
+      const previousStates = await loadPreviousStates()
+      const transitions = detectNewlyFailedRuns(snapshot, previousStates, { cooldownMs })
 
-    // Fan out. Each transition fires once per (recipient × channel)
-    // combination. For channels that don't need a recipient (chat),
-    // we still fire once per transition with an empty recipient
-    // record — the chat driver ignores recipient fields.
-    for (const t of transitions) {
-      const payload = buildPayload(t)
-      const broadcastChannels = channels.filter(c => c === 'chat')
-      const recipientChannels = channels.filter(c => c !== 'chat')
+      for (const t of transitions) {
+        const payload = buildPayload(t)
+        const broadcastChannels = channels.filter(c => c === 'chat')
+        const recipientChannels = channels.filter(c => c !== 'chat')
 
-      if (broadcastChannels.length > 0) {
-        try {
-          await notify({}, payload, broadcastChannels, { ignorePreferences: true })
-        }
-        catch (err) {
-          console.warn('[ci-failure-notifier] chat broadcast failed:', err)
-        }
-      }
-      if (recipientChannels.length > 0 && recipients.length > 0) {
-        for (const r of recipients) {
+        if (broadcastChannels.length > 0) {
           try {
-            await notify(r, payload, recipientChannels, { ignorePreferences: true })
+            await notify({}, payload, broadcastChannels, { ignorePreferences: true })
           }
           catch (err) {
-            console.warn('[ci-failure-notifier] notify failed:', err)
+            console.warn('[ci-failure-notifier] chat broadcast failed:', err)
+          }
+        }
+        if (recipientChannels.length > 0 && recipients.length > 0) {
+          for (const r of recipients) {
+            try {
+              await notify(r, payload, recipientChannels, { ignorePreferences: true })
+            }
+            catch (err) {
+              console.warn('[ci-failure-notifier] notify failed:', err)
+            }
           }
         }
       }
-    }
 
-    // Order matters: upsert states FIRST so the next refresh sees
-    // the current conclusion + run id, then mark-notified to update
-    // `last_notified_at` on the rows we fired on.
-    await upsertSnapshotStates(snapshot)
-    await markNotified(transitions)
-  }
-  catch (err) {
-    console.warn('[ci-failure-notifier] cycle failed:', err)
-  }
+      await upsertSnapshotStates(snapshot)
+      await markNotified(transitions)
+    }
+    catch (err) {
+      console.warn('[ci-failure-notifier] cycle failed:', err)
+    }
+    finally {
+      notifierInFlight = null
+    }
+  })()
+
+  return notifierInFlight
 }

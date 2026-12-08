@@ -149,14 +149,23 @@ export async function appendOperatorEvent(
 
 export function recentOperatorOperations(prefix: string, limit = 20): Array<ControlPlaneOperation & { actorName: string }> {
   const controlPlane = operationsControlPlane()
+  const actorNames = new Map<string, string>()
+  const resolveActorName = (actorId?: string): string => {
+    if (!actorId)
+      return 'System'
+    const cached = actorNames.get(actorId)
+    if (cached !== undefined)
+      return cached
+    const name = controlPlane.store.getActor(actorId)?.displayName || 'Unknown operator'
+    actorNames.set(actorId, name)
+    return name
+  }
   return controlPlane.store
     .listOperations({ projectId: controlPlane.project.id, limit: Math.max(limit * 5, 100) })
     .filter(operation => operation.kind.startsWith(prefix))
     .slice(0, limit)
     .map(operation => ({
       ...operation,
-      actorName: operation.actorId
-        ? controlPlane.store.getActor(operation.actorId)?.displayName || 'Unknown operator'
-        : 'System',
+      actorName: resolveActorName(operation.actorId),
     }))
 }

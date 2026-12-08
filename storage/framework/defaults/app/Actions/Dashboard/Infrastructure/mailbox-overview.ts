@@ -132,6 +132,7 @@ export function getDashboardMailboxSnapshot(
         .filter(([, port]) => typeof port === 'number' && Number.isFinite(port))
         .map(([name, port]) => ({ name, port: port as number })),
       storage: Object.entries(storage)
+        .filter(([name]) => ['driver', 'bucket', 'region', 'prefix', 'mode', 'retentionDays'].includes(name))
         .map(([name, storageValue]) => {
           const normalized = stringValue(storageValue)
           return normalized === null ? null : { name, value: normalized }

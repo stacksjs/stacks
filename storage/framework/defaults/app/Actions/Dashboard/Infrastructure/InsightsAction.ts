@@ -122,8 +122,8 @@ export default new Action({
       .limit(5)
       .execute()
 
-    const filesystemQuery = statfs(process.cwd())
-    const databaseFileQuery = databaseDriver === 'sqlite'
+    const filesystemQuery = () => statfs(process.cwd())
+    const databaseFileQuery = () => databaseDriver === 'sqlite'
       ? stat(resolve(process.cwd(), String(config.database?.connections?.sqlite?.database || 'database/stacks.sqlite')))
       : Promise.resolve(null)
 
@@ -151,8 +151,8 @@ export default new Action({
       inspectSource(recentErrorsQuery, [], 'Error telemetry is unavailable.', 'errors.recent'),
       inspectSource(() => checkQueueHealth(), null, 'Queue telemetry is unavailable.', 'queue'),
       inspectSource(() => cache.getStats(), null, 'Cache telemetry is unavailable.', 'cache'),
-      inspectSource(() => filesystemQuery, null, 'Filesystem telemetry is unavailable.', 'filesystem'),
-      inspectSource(() => databaseFileQuery, null, 'Database file telemetry is unavailable.', 'database-file'),
+      inspectSource(filesystemQuery, null, 'Filesystem telemetry is unavailable.', 'filesystem'),
+      inspectSource(databaseFileQuery, null, 'Database file telemetry is unavailable.', 'database-file'),
     ])
 
     const requestTotal = countValue(requestSummary.value?.total)

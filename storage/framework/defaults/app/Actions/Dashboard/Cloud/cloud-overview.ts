@@ -185,6 +185,8 @@ function details(...values: Array<DashboardCloudResourceDetail | null>): Dashboa
   return values.filter((value): value is DashboardCloudResourceDetail => value !== null)
 }
 
+const MAX_CLOUD_STATE_BYTES = 2 * 1024 * 1024
+
 async function readStateFiles(stateDir: string): Promise<StateFile[]> {
   const directory = join(stateDir, 'state')
   let names: string[] = []
@@ -197,23 +199,32 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
     throw new Error(`Could not read cloud state directory: ${error instanceof Error ? error.message : String(error)}`)
   }
 
-  return await Promise.all(names.map(async (name): Promise<StateFile> => {
+  const results: StateFile[] = []
+  for (const name of names) {
     const path = join(directory, name)
     try {
-      const [contents, metadata] = await Promise.all([readFile(path, 'utf8'), stat(path)])
+      const metadata = await stat(path)
+      if (!metadata.isFile() || metadata.size > MAX_CLOUD_STATE_BYTES) {
+        console.warn(`[dashboard/cloud] Skipping cloud state file ${name}: invalid or oversized (${metadata.size} bytes).`)
+        continue
+      }
+      const contents = await readFile(path, 'utf8')
       const parsed = JSON.parse(contents)
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-        throw new TypeError('state root must be an object')
-      return {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        console.warn(`[dashboard/cloud] Skipping malformed cloud state file ${name}: root must be an object.`)
+        continue
+      }
+      results.push({
         path,
         modifiedAt: metadata.mtime.toISOString(),
         value: parsed as CloudRecord,
-      }
+      })
     }
     catch (error) {
-      throw new Error(`Could not read cloud state ${name}: ${error instanceof Error ? error.message : String(error)}`)
+      console.warn(`[dashboard/cloud] Skipping unreadable cloud state file ${name}:`, error)
     }
-  }))
+  }
+  return results
 }
 
 function operationFromState(value: CloudRecord): DashboardCloudOperation | null {

@@ -66,12 +66,19 @@ export default new Action({
       // Only the sends belonging to those campaigns matter, and there is no
       // point reading a newsletter's hundred thousand rows to find out.
       const campaignIds = campaigns.map(campaign => Number(campaign.id)).filter(Number.isFinite)
+      const customerEmails = [...new Set(
+        customers
+          .map(customer => String((customer as Record<string, unknown>).email ?? '').trim().toLowerCase())
+          .filter(Boolean),
+      )]
+      let sendsQuery = db.selectFrom('campaign_sends')
+        .select(['campaign_id', 'recipient', 'sent_at', 'created_at'])
+        .where('campaign_id', 'in', campaignIds)
+        .where('status', 'in', ['sent', 'delivered'])
+      if (customerEmails.length > 0 && customerEmails.length <= 500)
+        sendsQuery = sendsQuery.where('recipient', 'in', customerEmails)
       const sends = campaignIds.length > 0
-        ? await db.selectFrom('campaign_sends')
-            .select(['campaign_id', 'recipient', 'sent_at', 'created_at'])
-            .where('campaign_id', 'in', campaignIds)
-            .where('status', 'in', ['sent', 'delivered'])
-            .execute()
+        ? await sendsQuery.orderBy('id', 'desc').limit(5_000).execute()
         : []
 
       return normalizeAbandonedCarts(carts, items, customers, campaigns, sends, {

@@ -188,7 +188,7 @@ export function buildSalesAnalytics(
     .slice(0, 10)
 
   const categoryTotals = new Map<string, { categoryId: string, name: string, quantity: number, revenue: number, currency: string }>()
-  for (const product of topProducts) {
+  for (const product of productTotals.values()) {
     const categoryId = product.categoryId || 'uncategorized'
     const id = `${categoryId}:${product.currency}`
     const current = categoryTotals.get(id) || {

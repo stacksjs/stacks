@@ -1,9 +1,10 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { open } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { logging } from '@stacksjs/config'
+import { response } from '@stacksjs/router'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { tailLines } from './deployment-input'
 
@@ -46,10 +47,14 @@ export default new Action({
     const configuredPath = logging.deploymentsPath || 'storage/logs/deployments.log'
     const filePath = resolve(process.cwd(), configuredPath)
     const relativePath = relative(process.cwd(), filePath)
-    const publicPath = relativePath && relativePath !== '..' && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)
-      ? relativePath
-      : 'deployments.log'
+    const withinWorkspace = Boolean(relativePath) && relativePath !== '..' && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)
+    const publicPath = withinWorkspace ? relativePath : 'deployments.log'
+    if (!withinWorkspace)
+      return response.json({ message: 'Configured deployment log path must stay within the project workspace.' }, 403)
     try {
+      const meta = await lstat(filePath)
+      if (meta.isSymbolicLink() || !meta.isFile())
+        return response.json({ message: 'Configured deployment log path must be a regular file.' }, 403)
       return {
         path: publicPath,
         output: tailLines(await readTailSlice(filePath)),

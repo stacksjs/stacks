@@ -16,7 +16,7 @@
  * post written before this module existed keeps rendering.
  */
 import type { ResponseStatus } from '@stacksjs/router'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
@@ -287,6 +287,11 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
     throw new BlogAdminError('Date must be in YYYY-MM-DD format.')
 
   const body = String(input.body ?? '').trim()
+  if (Buffer.byteLength(body, 'utf-8') > 512 * 1024)
+    throw new BlogAdminError('Post body must be 512 KB or smaller.', 422)
+  const poster = String(input.poster ?? '').trim()
+  if (poster && !/^(?:https?:\/\/|\/(?!\/))/i.test(poster))
+    throw new BlogAdminError('Poster URL must be an http(s) URL or site-relative path.', 422)
   const { wordCount, readingTime } = readingTimeFor(body)
 
   const post: BlogPost = {
@@ -296,7 +301,7 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
     date,
     author: String(input.author ?? '').trim(),
     authorBio: String(input.authorBio ?? '').trim(),
-    poster: String(input.poster ?? '').trim(),
+    poster,
     featured: input.featured === true,
     draft: input.draft === true,
     body,
@@ -308,7 +313,10 @@ export function saveBlogPost(input: BlogPostInput): BlogPost {
   if (!existsSync(contentDir()))
     mkdirSync(contentDir(), { recursive: true })
 
-  writeFileSync(fileFor(slug), toFileContents(post), 'utf-8')
+  const target = fileFor(slug)
+  const tempPath = `${target}.${process.pid}.${Date.now()}.tmp`
+  writeFileSync(tempPath, toFileContents(post), 'utf-8')
+  renameSync(tempPath, target)
 
   if (isRename)
     unlinkSync(fileFor(originalSlug))

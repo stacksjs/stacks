@@ -7,6 +7,7 @@ export default new Action({
   name: 'RequestIndexAction',
   description: 'Returns request history data for the dashboard.',
   method: 'GET',
+  apiResponse: true,
   async handle() {
     try {
       const Request = await loadModel('Request')
