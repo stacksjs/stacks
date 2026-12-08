@@ -272,6 +272,20 @@ export interface AuthOptions {
   rememberMe?: boolean
 
   /**
+   * Whether security events are written to the `security_events` table:
+   * sign-ins and failed sign-ins, sign-outs, password resets and changes, MFA
+   * turned on or off, roles and permissions granted or revoked, and tokens and
+   * API keys created or revoked, each with the account, who acted, the IP
+   * address, the user agent and the request id. The table is a hash chain, so
+   * `buddy audit-log:verify` shows a row that was changed or deleted.
+   *
+   * Unset, it is on under a compliance profile and off without one
+   * (stacksjs/stacks#3608). The events are dispatched either way, so an app's
+   * own listeners hear them whatever this says.
+   */
+  securityEvents?: boolean
+
+  /**
    * How long a user's roles and permissions are cached, in milliseconds.
    * Defaults to 30 seconds; zero turns the cache off.
    *

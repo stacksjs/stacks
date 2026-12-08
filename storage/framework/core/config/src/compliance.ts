@@ -116,6 +116,14 @@ export interface ComplianceDefaults {
    * audit takes on, so its profile does not pay for a standby.
    */
   multiAzDatabases: boolean
+  /**
+   * Whether sign-ins, failed sign-ins, sign-outs, password, MFA, role,
+   * permission, token and API key changes are written to `security_events`
+   * (`auth.securityEvents`, stacksjs/stacks#3608). SOC 2 CC7.2 asks for
+   * monitoring that detects anomalies, and HIPAA for audit controls
+   * (164.312(b)) and for monitoring log-in attempts (164.308(a)(5)(ii)(C)).
+   */
+  securityEvents: boolean
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -140,6 +148,7 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   pageCsp: 'report-only',
   apiCsp: "default-src 'none'; frame-ancestors 'none'",
   multiAzDatabases: false,
+  securityEvents: true,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({

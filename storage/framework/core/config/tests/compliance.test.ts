@@ -94,6 +94,16 @@ describe('the profiles', () => {
     expect(complianceDefault('apiCsp', undefined, false, false)).toBe(false)
   })
 
+  test('both record security events, and an app that turned them off keeps them off (stacksjs/stacks#3608)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile].securityEvents).toBe(true)
+      expect(complianceDefault('securityEvents', false, false, profile)).toBe(false)
+    }
+    // Without a profile nothing is recorded, as before, unless the app asks.
+    expect(complianceDefault('securityEvents', undefined, false, false)).toBe(false)
+    expect(complianceDefault('securityEvents', true, false, false)).toBe(true)
+  })
+
   test('only hipaa runs its databases Multi-AZ, and a database that says otherwise keeps its answer (stacksjs/stacks#3623)', () => {
     expect(complianceDefault('multiAzDatabases', undefined, false, 'hipaa')).toBe(true)
     expect(complianceDefault('multiAzDatabases', undefined, false, 'soc2')).toBe(false)

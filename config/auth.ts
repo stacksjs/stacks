@@ -81,6 +81,13 @@ export default {
   // rememberMe: false,
 
   /**
+   * Record sign-ins, failed sign-ins, sign-outs, password, MFA, role,
+   * permission, token and API key changes in the `security_events` table.
+   * Left unset, it follows the compliance profile: on with one, off without.
+   */
+  // securityEvents: true,
+
+  /**
    * First-party browser-session policy. Lifetimes are absolute milliseconds.
    *
    * Matching the ordinary access-token lifetime preserves existing behavior.
