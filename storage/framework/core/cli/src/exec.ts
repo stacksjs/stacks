@@ -162,7 +162,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
 
   const cwd = options?.cwd ?? process.cwd()
   const timeoutMs = options?.timeoutMs
-  const ownProcessGroup = Boolean(timeoutMs && process.platform !== 'win32')
+  const ownProcessGroup = Boolean((timeoutMs || options?.forwardSignals) && process.platform !== 'win32')
 
   // Each stream as the caller asked for it, from `stdin`/`stdout`/`stderr` or a
   // `stdio` triple. stdout used to follow stdin whenever stdin was set - and
@@ -232,10 +232,12 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
 
   // Check if we need to write to stdin
   // this is currently only used for `buddy aws:configure`
-  if (options?.stdin === 'pipe' && options.input) {
+  if (options?.stdin === 'pipe' && options.input !== undefined) {
     if (proc.stdin) {
-      // @ts-expect-error - this works even though there is a type error
-      proc.stdin.write(options.input)
+      if (options.input.length > 0) {
+        // @ts-expect-error - this works even though there is a type error
+        proc.stdin.write(options.input)
+      }
       // @ts-expect-error - this works even though there is a type error
       proc.stdin.end()
     }

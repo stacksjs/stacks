@@ -56,7 +56,7 @@ function parseLongOption(
     options[key] = parseValue(value, coerceValues)
   }
   else if (index + 1 < argv.length && !argv[index + 1]?.startsWith('-')) {
-    options[key] = argv[index + 1] as string
+    options[key] = parseValue(argv[index + 1] as string, coerceValues)
     index++
   }
   else {
@@ -147,18 +147,28 @@ export function parseOptions(options?: CliOptions): CliOptions {
     if (arg === '--')
       break
     if (arg?.startsWith('--')) {
-      const key = arg.substring(2) // remove the --
+      const raw = arg.substring(2) // remove the --
+      const eqIdx = raw.indexOf('=')
+      const key = eqIdx === -1 ? raw : raw.slice(0, eqIdx)
+      const inlineValue = eqIdx === -1 ? undefined : raw.slice(eqIdx + 1)
       const camelCaseKey = key.replace(
         /-([a-z])/gi,
         g => (g[1] ? g[1].toUpperCase() : ''), // convert kebab-case to camelCase
       )
       if (!camelCaseKey || FORBIDDEN_OPTION_KEYS.has(camelCaseKey) || FORBIDDEN_OPTION_KEYS.has(key)) {
-        if (i + 1 < args.length && !args?.[i + 1]?.startsWith('--'))
+        if (inlineValue === undefined && i + 1 < args.length && !args?.[i + 1]?.startsWith('-'))
           i++
         continue
       }
 
-      if (i + 1 < args.length && !args?.[i + 1]?.startsWith('--')) {
+      if (inlineValue !== undefined) {
+        options[camelCaseKey] = inlineValue === 'true'
+          ? true
+          : inlineValue === 'false'
+            ? false
+            : inlineValue
+      }
+      else if (i + 1 < args.length && !args?.[i + 1]?.startsWith('-')) {
         // if the next arg exists and is not an option
         if (args?.[i + 1] === 'true' || args?.[i + 1] === 'false') {
           // if the next arg is a boolean

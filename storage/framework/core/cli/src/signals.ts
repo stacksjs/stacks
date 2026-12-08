@@ -24,31 +24,65 @@ const SIGNALS: readonly Signal[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
 const handlers = new Map<string, () => void | Promise<void>>()
 
 /**
- * One installed listener per signal, regardless of how many cleanups
- * are registered. The listener iterates `handlers` and runs each in
- * registration order.
+ * One installed listener per signal, attached only while at least one cleanup
+ * handler is registered. Detached automatically when `handlers.size === 0` so
+ * default OS signal termination is restored once cleanups are disposed.
  */
-let installed = false
+const listeners = new Map<Signal, () => void>()
+let shuttingDown = false
 
-function installOnce(): void {
-  if (installed) return
-  installed = true
+function detachListeners(): void {
+  for (const [sig, listener] of listeners)
+    process.off(sig, listener)
+  listeners.clear()
+}
+
+function uninstallIfEmpty(): void {
+  if (handlers.size === 0)
+    detachListeners()
+}
+
+function installIfNeeded(): void {
+  if (listeners.size > 0) return
   for (const sig of SIGNALS) {
-    process.on(sig, async () => {
-      // Run cleanups in registration order so dependencies (e.g. "stop
-      // accepting requests" before "drain the queue") fire correctly.
-      // Errors from one cleanup don't block the next — this is a
-      // best-effort shutdown path, not a transactional one.
-      for (const [name, fn] of handlers) {
-        try {
-          await fn()
-        }
-        catch (err) {
-          // eslint-disable-next-line no-console
-          console.error(`[signals] cleanup '${name}' threw:`, err)
+    const listener = async () => {
+      if (shuttingDown) return
+      shuttingDown = true
+      // Snapshot handlers so cleanups that dispose themselves don't mutate iteration
+      const snapshot = [...handlers.entries()]
+      try {
+        // Run cleanups in registration order so dependencies (e.g. "stop
+        // accepting requests" before "drain the queue") fire correctly.
+        // Errors from one cleanup don't block the next — this is a
+        // best-effort shutdown path, not a transactional one.
+        for (const [name, fn] of snapshot) {
+          try {
+            await fn()
+          }
+          catch (err) {
+            // eslint-disable-next-line no-console
+            console.error(`[signals] cleanup '${name}' threw:`, err)
+          }
         }
       }
-    })
+      finally {
+        handlers.clear()
+        detachListeners()
+        shuttingDown = false
+      }
+      // Re-raise the signal so default OS termination semantics apply after
+      // cleanups finish (unless another external listener is still attached).
+      if (process.listenerCount(sig) === 0) {
+        try {
+          process.kill(process.pid, sig)
+        }
+        catch {
+          process.exit(128 + (sig === 'SIGINT' ? 2 : sig === 'SIGTERM' ? 15 : 1))
+        }
+      }
+    }
+    listeners.set(sig, listener)
+    process.on(sig, listener)
   }
 }
 
@@ -70,10 +104,13 @@ function installOnce(): void {
  * ```
  */
 export function onSignal(name: string, cleanup: () => void | Promise<void>): () => void {
-  installOnce()
   handlers.set(name, cleanup)
+  installIfNeeded()
   return () => {
-    if (handlers.get(name) === cleanup) handlers.delete(name)
+    if (handlers.get(name) === cleanup) {
+      handlers.delete(name)
+      uninstallIfEmpty()
+    }
   }
 }
 
@@ -83,6 +120,7 @@ export function onSignal(name: string, cleanup: () => void | Promise<void>): () 
  */
 export function offSignal(name: string): void {
   handlers.delete(name)
+  uninstallIfEmpty()
 }
 
 /**

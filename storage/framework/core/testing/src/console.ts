@@ -1,4 +1,5 @@
 import process from 'node:process'
+import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 
 /**
  * Running and testing buddy / console commands (stacksjs/stacks#2581).
@@ -343,29 +344,31 @@ export class PendingCommand implements CommandBuilder {
       stdinLines.push(...this.extraInputLines)
 
     const stdin = stdinLines.length > 0
-      ? new TextEncoder().encode(stdinLines.map(line => `${line}\n`).join(''))
+      ? new Blob([stdinLines.map(line => `${line}\n`).join('')])
       : 'ignore'
 
-    const proc = Bun.spawn([...this.executable, ...this.args], {
+    const proc = spawnOwnedProcess([...this.executable, ...this.args], {
       cwd: this.cwd,
       env: { ...process.env, ...this.env },
       stdin,
       stdout: 'pipe',
       stderr: 'pipe',
+      stopGraceMs: 250,
     })
 
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
-      proc.kill()
+      void proc.stop()
     }, this.timeoutMs)
 
     try {
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
+      const [stdout, stderr, exit] = await Promise.all([
+        proc.stdout ? new Response(proc.stdout).text() : Promise.resolve(''),
+        proc.stderr ? new Response(proc.stderr).text() : Promise.resolve(''),
         proc.exited,
       ])
+      const exitCode = exit.code
 
       const result: CommandResult = { exitCode, stdout, stderr, output: stdout + stderr, timedOut }
 
@@ -395,6 +398,7 @@ export class PendingCommand implements CommandBuilder {
     }
     finally {
       clearTimeout(timer)
+      await proc.stop().catch(() => {})
     }
   }
 

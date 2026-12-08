@@ -243,7 +243,15 @@ process.send({ type: 'ready' })
         else {
           if (!completed && grace) {
             signalGroup('SIGTERM')
-            await Bun.sleep(grace)
+            let graceTimer: ReturnType<typeof setTimeout> | undefined
+            await Promise.race([
+              completion.catch(() => {}),
+              new Promise<void>((resolve) => {
+                graceTimer = setTimeout(resolve, grace)
+              }),
+            ])
+            if (graceTimer !== undefined)
+              clearTimeout(graceTimer)
           }
           signalGroup('SIGKILL')
         }

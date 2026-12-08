@@ -43,15 +43,12 @@ export function outro(text: string, options?: OutroOptions, error?: Error | stri
 
   return new Promise((resolve) => {
     if (error) {
-      // Log the failure, then RESOLVE — previously this branch returned
-      // `handleError(error)` without ever settling the promise, so every
-      // `await outro(msg, opts, err)` hung at the await. With the event
-      // loop drained the process then exited 0, masking real failures:
-      // `buddy migrate` (and ~10 other commands) reported success when the
-      // underlying action had failed. Resolving lets the caller reach its
-      // own `process.exit(ExitCode.FatalError)` on the next line.
+      // Log the failure, drain queued log writes, then RESOLVE — previously this
+      // branch returned without settling (or resolved before `log.flush()`), so
+      // `process.exit(ExitCode.FatalError)` could drop the error output.
       handleError(error)
-      return resolve(ExitCode.FatalError)
+      void log.flush().catch(() => {}).then(() => resolve(ExitCode.FatalError))
+      return
     }
 
     if (opts?.startTime) {
@@ -65,14 +62,11 @@ export function outro(text: string, options?: OutroOptions, error?: Error | stri
       if (opts.quiet === true)
         return resolve(ExitCode.Success)
 
-      if (error) {
-        log.error(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}] Failed`)
-      }
       // `OutroOptions` has declared these two for as long as it has existed and
       // nothing here read them, so a command that ended in failure and said so
       // through `type` still closed with a green success line. The exit code was
       // right; the line an operator actually reads was not.
-      else if (opts.type === 'error') {
+      if (opts.type === 'error') {
         log.error(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}] ${opts.message ?? 'Failed'}`)
       }
       else if (opts.type === 'warning') {
