@@ -3,6 +3,7 @@ import type { ModelOption } from './model-relations'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
+import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError } from '../dashboard-response'
 import { optionsFromRows } from './model-options'
 import { modelHintColumn, modelLabelColumn } from './model-relations'
@@ -76,11 +77,12 @@ export default new Action({
       }
       else if (q) {
         const numeric = /^\d+$/.test(q) ? Number(q) : null
+        const pattern = containsPattern(q)
         const conditions: Array<[string, string | number]> = [labelColumn, hintColumn]
           .filter((column): column is string => Boolean(column))
-          // Lowercased on both sides: a model query's LIKE is case-sensitive
-          // on PostgreSQL (stacksjs/stacks#3202).
-          .map(column => [`LOWER(${column}) LIKE LOWER(?)`, `%${q}%`])
+          // Lowercased on both sides with escaped wildcards so `_` and `%`
+          // match literally on every SQL dialect (stacksjs/stacks#3202).
+          .map(column => [`LOWER(${column}) LIKE ? ESCAPE '!'`, pattern])
         // The record's own key, typed in: an id, or a declared key's value.
         if (keyedByString)
           conditions.push([`${key} = ?`, q])

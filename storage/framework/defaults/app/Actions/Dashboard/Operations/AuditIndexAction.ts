@@ -11,8 +11,19 @@ export default new Action({
     const controlPlane = operationsControlPlane()
     const events = controlPlane.store.listEvents({ projectId: controlPlane.project.id, limit: 500 })
     const operations = controlPlane.store.listOperations({ projectId: controlPlane.project.id, limit: 200 })
+    const actorNames = new Map<string, string>()
+    const resolveActorName = (actorId: string | null | undefined): string => {
+      if (!actorId)
+        return 'System'
+      const cached = actorNames.get(actorId)
+      if (cached !== undefined)
+        return cached
+      const name = controlPlane.store.getActor(actorId)?.displayName || 'Unknown operator'
+      actorNames.set(actorId, name)
+      return name
+    }
     return {
-      events: events.map(event => ({ ...event, actorName: event.actorId ? controlPlane.store.getActor(event.actorId)?.displayName || 'Unknown operator' : 'System' })),
+      events: events.map(event => ({ ...event, actorName: resolveActorName(event.actorId) })),
       operations,
       summary: {
         events: events.length,

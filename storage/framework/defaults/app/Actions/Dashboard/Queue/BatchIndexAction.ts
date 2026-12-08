@@ -1,11 +1,23 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { db, tableExists } from '@stacksjs/database/runtime'
 import { Batch } from '@stacksjs/queue'
 import { response } from '@stacksjs/router'
 import { resolveIndexPagination } from '../../Commerce/commerce-action'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 
-function batchStatus(record: { cancelled_at: string | null, finished_at: string | null, failed_jobs: number, pending_jobs: number, total_jobs: number }): string {
+interface BatchRow {
+  id: string
+  name: string
+  total_jobs: number
+  pending_jobs: number
+  failed_jobs: number
+  cancelled_at: string | null
+  finished_at: string | null
+  created_at: string
+}
+
+function batchStatus(record: Pick<BatchRow, 'cancelled_at' | 'finished_at' | 'failed_jobs' | 'pending_jobs' | 'total_jobs'>): string {
   if (record.cancelled_at)
     return 'cancelled'
   if (record.finished_at)
@@ -13,6 +25,33 @@ function batchStatus(record: { cancelled_at: string | null, finished_at: string 
   if (record.pending_jobs < record.total_jobs)
     return 'processing'
   return 'pending'
+}
+
+function serializeBatch(record: BatchRow) {
+  const totalJobs = Number(record.total_jobs || 0)
+  const pendingJobs = Number(record.pending_jobs || 0)
+  const failedJobs = Number(record.failed_jobs || 0)
+  const completed = Math.max(0, totalJobs - pendingJobs)
+  const progress = totalJobs > 0 ? Math.round((completed / totalJobs) * 100) : 0
+  return {
+    id: record.id,
+    name: record.name,
+    status: batchStatus({
+      cancelled_at: record.cancelled_at,
+      finished_at: record.finished_at,
+      failed_jobs: failedJobs,
+      pending_jobs: pendingJobs,
+      total_jobs: totalJobs,
+    }),
+    total_jobs: totalJobs,
+    pending_jobs: pendingJobs,
+    failed_jobs: failedJobs,
+    completed_jobs: completed,
+    progress,
+    cancelled_at: record.cancelled_at,
+    finished_at: record.finished_at,
+    created_at: record.created_at,
+  }
 }
 
 export default new Action({
@@ -29,31 +68,32 @@ export default new Action({
     const { page, perPage, offset } = resolveIndexPagination(request, 25)
 
     try {
-      const batches = await Batch.all()
-      const total = batches.length
-      const pageSlice = batches.slice(offset, offset + perPage)
-      const records = await Promise.all(pageSlice.map(async (batch) => {
-        const record = await batch.fresh()
-        if (!record)
-          return null
-        const completed = Math.max(0, record.total_jobs - record.pending_jobs)
-        const progress = record.total_jobs > 0 ? Math.round((completed / record.total_jobs) * 100) : 0
-        return {
-          id: record.id,
-          name: record.name,
-          status: batchStatus(record),
-          total_jobs: record.total_jobs,
-          pending_jobs: record.pending_jobs,
-          failed_jobs: record.failed_jobs,
-          completed_jobs: completed,
-          progress,
-          cancelled_at: record.cancelled_at,
-          finished_at: record.finished_at,
-          created_at: record.created_at,
-        }
-      }))
+      let total = 0
+      let data: ReturnType<typeof serializeBatch>[] = []
 
-      const data = records.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      if (await tableExists('job_batches')) {
+        const [countRow, rows] = await Promise.all([
+          db.selectFrom('job_batches').select(db.fn.count('id').as('total')).executeTakeFirst() as Promise<{ total?: unknown } | undefined>,
+          db.selectFrom('job_batches')
+            .select(['id', 'name', 'total_jobs', 'pending_jobs', 'failed_jobs', 'cancelled_at', 'finished_at', 'created_at'])
+            .orderBy('created_at', 'desc')
+            .limit(perPage)
+            .offset(offset)
+            .execute() as Promise<BatchRow[]>,
+        ])
+        total = Number(countRow?.total ?? 0) || 0
+        data = (Array.isArray(rows) ? rows : []).map(serializeBatch)
+      }
+      else {
+        const batches = await Batch.all()
+        total = batches.length
+        const pageSlice = batches.slice(offset, offset + perPage)
+        const records = await Promise.all(pageSlice.map(batch => batch.fresh()))
+        data = records
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+          .map(record => serializeBatch(record as unknown as BatchRow))
+      }
+
       return response.json({
         data,
         meta: {

@@ -7,7 +7,7 @@ import { hiddenModelColumns } from '../../../../resources/functions/dashboard/mo
 import { containsPattern } from '../Content/content-list'
 import { escapeCsvCell } from '../dashboard-csv'
 import { dashboardOperationalError } from '../dashboard-response'
-import { applyModelFilters, type ModelFilterValue, modelFilters, parseFilters, withStoredChoices } from './model-filters'
+import { applyModelFilters, type ModelFilterValue, modelFilters, modelSortableColumns, parseFilters, withStoredChoices } from './model-filters'
 import { isUnmigratedTable } from './model-migration'
 import { isValidModelSlug, modelColumnLabel, modelSchemaColumns, slugToPascal } from './model-write'
 import { searchColumnsFor } from './ModelShowAction'
@@ -144,11 +144,14 @@ export default new Action({
       const unknownFilter = Object.keys(filters).find(column => !isSafeColumn(column, allowed))
       if (unknownFilter)
         return routerResponse.json({ message: `Unknown model filter column "${unknownFilter}".` }, 422)
+      const sortableSet = new Set(modelSortableColumns(Model, columns))
       if (requestedSort && !isSafeColumn(requestedSort, allowed))
         return routerResponse.json({ message: `Unknown model sort column "${requestedSort}".` }, 422)
+      if (requestedSort && !sortableSet.has(requestedSort))
+        return routerResponse.json({ message: `Model column "${requestedSort}" cannot be sorted.` }, 422)
 
-      const sort = isSafeColumn(requestedSort, allowed) ? requestedSort : primaryKey
-      const searchColumns = searchColumnsFor(allowed, first)
+      const sort = requestedSort && sortableSet.has(requestedSort) ? requestedSort : primaryKey
+      const searchColumns = searchColumnsFor(allowed, first, Model)
 
       const offered = modelFilters(Model, columns)
       offered.filters = await withStoredChoices(tableName, offered.filters)

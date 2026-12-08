@@ -1,37 +1,56 @@
-import { Action } from '@stacksjs/actions/runtime'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { Action } from '@stacksjs/actions/runtime'
 import { dashboardOperationalError } from '../dashboard-response'
 
-function dependencySnapshot() {
+interface DependencySnapshot {
+  available: boolean
+  source: string
+  declared: Array<Record<string, unknown>>
+  thirdParty: Array<Record<string, unknown>>
+  workspace: Array<Record<string, unknown>>
+  transitive: Array<Record<string, unknown>>
+  stats: Array<{ label: string, value: string }>
+  totalCount: number
+  transitiveCount: number
+  workspaceCount: number
+  thirdPartyCount: number
+}
+
+let cachedSnapshot: { key: string, value: DependencySnapshot } | null = null
+
+async function dependencySnapshot(): Promise<DependencySnapshot> {
   const projectRoot = process.cwd()
   const lockPath = join(projectRoot, 'bun.lock')
 
-  const declared: Array<Record<string, unknown>> = []
-  const transitive: Array<Record<string, unknown>> = []
-  let workspaceCount = 0
-  let thirdPartyCount = 0
-  let transitiveCount = 0
-  let totalCount = 0
-
-  if (!existsSync(lockPath)) {
+  let lockStat
+  try {
+    lockStat = await stat(lockPath)
+  }
+  catch {
     return {
       available: false,
       source: 'bun.lock',
-      declared,
+      declared: [],
       thirdParty: [],
       workspace: [],
-      transitive,
+      transitive: [],
       stats: [],
-      totalCount,
-      transitiveCount,
-      workspaceCount,
-      thirdPartyCount,
+      totalCount: 0,
+      transitiveCount: 0,
+      workspaceCount: 0,
+      thirdPartyCount: 0,
     }
   }
 
-  const declaredSet: Record<string, boolean> = {}
-  const lockfile = Bun.JSONC.parse(readFileSync(lockPath, 'utf-8')) as {
+  const cacheKey = `${lockPath}:${lockStat.mtimeMs}:${lockStat.size}`
+  if (cachedSnapshot?.key === cacheKey)
+    return cachedSnapshot.value
+
+  const declared: Array<Record<string, unknown>> = []
+  const transitive: Array<Record<string, unknown>> = []
+  const declaredSet = new Set<string>()
+  const lockfile = Bun.JSONC.parse(await readFile(lockPath, 'utf-8')) as {
     workspaces?: Record<string, { name?: string, dependencies?: Record<string, string>, devDependencies?: Record<string, string> }>
     packages?: Record<string, [string, ...unknown[]]>
   }
@@ -47,8 +66,8 @@ function dependencySnapshot() {
     if (!ws) continue
     const allDeps = { ...ws.dependencies, ...ws.devDependencies }
     for (const depName of Object.keys(allDeps)) {
-      if (declaredSet[depName]) continue
-      declaredSet[depName] = true
+      if (declaredSet.has(depName)) continue
+      declaredSet.add(depName)
       const version = allDeps[depName]
       const isWorkspace = workspaceNames.has(depName)
       declared.push({ name: depName, version, isWorkspace, isScoped: depName.includes('/') })
@@ -66,16 +85,16 @@ function dependencySnapshot() {
     if (versionSeparator <= 0) continue
     const name = resolution.slice(0, versionSeparator)
     const version = resolution.slice(versionSeparator + 1)
-    if (declaredSet[name] || transitiveSet.has(name)) continue
+    if (declaredSet.has(name) || transitiveSet.has(name)) continue
     transitiveSet.add(name)
     transitive.push({ name, version, isScoped: name.includes('/') })
   }
   transitive.sort((a, b) => String(a.name).localeCompare(String(b.name)))
 
-  workspaceCount = declared.filter(p => p.isWorkspace).length
-  thirdPartyCount = declared.length - workspaceCount
-  transitiveCount = transitive.length
-  totalCount = declared.length + transitiveCount
+  const workspaceCount = declared.filter(p => p.isWorkspace).length
+  const thirdPartyCount = declared.length - workspaceCount
+  const transitiveCount = transitive.length
+  const totalCount = declared.length + transitiveCount
 
   const thirdParty = declared.filter(p => !p.isWorkspace)
   const workspace = declared.filter(p => p.isWorkspace)
@@ -87,7 +106,21 @@ function dependencySnapshot() {
     { label: 'Transitive', value: String(transitiveCount) },
   ]
 
-  return { available: true, source: 'bun.lock', declared, thirdParty, workspace, transitive, stats, totalCount, transitiveCount, workspaceCount, thirdPartyCount }
+  const snapshot: DependencySnapshot = {
+    available: true,
+    source: 'bun.lock',
+    declared,
+    thirdParty,
+    workspace,
+    transitive,
+    stats,
+    totalCount,
+    transitiveCount,
+    workspaceCount,
+    thirdPartyCount,
+  }
+  cachedSnapshot = { key: cacheKey, value: snapshot }
+  return snapshot
 }
 
 export default new Action({
@@ -97,7 +130,7 @@ export default new Action({
   apiResponse: true,
   async handle() {
     try {
-      return dependencySnapshot()
+      return await dependencySnapshot()
     }
     catch (error) {
       return dashboardOperationalError(error, 'Dependency data could not be loaded.', 'DependencyIndexAction')

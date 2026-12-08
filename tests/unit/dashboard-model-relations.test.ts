@@ -200,8 +200,8 @@ describe('the options endpoint', () => {
     globals.Gadget = Model
     await ask('gadget', { q: '  Ada ' })
     expect(calls.slice(0, 2)).toEqual([
-      { method: 'whereRaw', args: ['LOWER(name) LIKE LOWER(?)', '%Ada%'] },
-      { method: 'orWhereRaw', args: ['LOWER(email) LIKE LOWER(?)', '%Ada%'] },
+      { method: 'whereRaw', args: ["LOWER(name) LIKE ? ESCAPE '!'", '%ada%'] },
+      { method: 'orWhereRaw', args: ["LOWER(email) LIKE ? ESCAPE '!'", '%ada%'] },
     ])
     calls.length = 0
     await ask('gadget', { q: '13' })

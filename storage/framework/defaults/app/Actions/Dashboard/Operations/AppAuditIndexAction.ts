@@ -1,6 +1,42 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db, tableExists, verifyAuditChains } from '@stacksjs/database/runtime'
+import { response } from '@stacksjs/router'
+import { SENSITIVE_MODEL_COLUMNS } from '../../../../resources/functions/dashboard/model-columns'
+import { cachedComputation } from './cached-computation'
+
+const AUDIT_CHAIN_TTL_MS = 60_000
+const SENSITIVE_KEY_PATTERN = /(?:password|secret|token|private_key|recovery_code|api_key|authorization|cookie|otp|totp|passphrase)/i
+
+const auditChainCache = cachedComputation<AppAuditChainSummary>(AUDIT_CHAIN_TTL_MS, async () => {
+  try {
+    const reports = await verifyAuditChains()
+    return summarizeAuditChainReports(reports)
+  }
+  catch (error) {
+    console.error('[dashboard/api] AppAuditIndexAction chain verification failed:', error)
+    return { healthy: false, chains: [] }
+  }
+})
+
+export function redactAuditPayload(value: unknown, depth = 0): unknown {
+  if (value === null || value === undefined || typeof value !== 'object' || depth > 6)
+    return value
+  if (Array.isArray(value))
+    return value.map(item => redactAuditPayload(item, depth + 1))
+
+  const redacted: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    const snake = key.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase()
+    if (SENSITIVE_MODEL_COLUMNS.has(snake) || SENSITIVE_KEY_PATTERN.test(snake)) {
+      redacted[key] = '[REDACTED]'
+    }
+    else {
+      redacted[key] = redactAuditPayload(entry, depth + 1)
+    }
+  }
+  return redacted
+}
 
 export type AppAuditSource = 'model' | 'auth'
 
@@ -118,8 +154,8 @@ export function normalizeModelAuditRow(row: Record<string, unknown>): AppAuditEn
     actorId: nullableString(row.user_id),
     subjectId: null,
     occurredAt: normalizeTimestamp(row.created_at),
-    oldValues: safeParseJson(row.old_values),
-    newValues: safeParseJson(row.new_values),
+    oldValues: redactAuditPayload(safeParseJson(row.old_values)),
+    newValues: redactAuditPayload(safeParseJson(row.new_values)),
     details: null,
     chainSeq: nullableNumber(row.chain_seq),
     chainHash: nullableString(row.chain_hash),
@@ -141,7 +177,7 @@ export function normalizeAuthAuditRow(row: Record<string, unknown>): AppAuditEnt
     occurredAt: normalizeTimestamp(row.occurred_at),
     oldValues: null,
     newValues: null,
-    details: safeParseJson(row.details),
+    details: redactAuditPayload(safeParseJson(row.details)),
     chainSeq: nullableNumber(row.chain_seq),
     chainHash: nullableString(row.chain_hash),
   }
@@ -272,15 +308,11 @@ export default new Action({
     const page = Math.max(1, Number.parseInt(queryParam(request, 'page', '1'), 10) || 1)
     const perPage = Math.min(MAX_PER_PAGE, Math.max(1, Number.parseInt(queryParam(request, 'per_page', String(DEFAULT_PER_PAGE)), 10) || DEFAULT_PER_PAGE))
 
+    const forceVerify = queryParam(request, 'verify').trim() === '1'
     const [modelRows, authRows, chainIntegrity] = await Promise.all([
       fetchTableRows('model_audits').catch(() => []),
       fetchTableRows('auth_privileged_audits').catch(() => []),
-      verifyAuditChains()
-        .then(reports => summarizeAuditChainReports(reports))
-        .catch((error): AppAuditChainSummary => {
-          console.error('[dashboard/api] AppAuditIndexAction chain verification failed:', error)
-          return { healthy: false, chains: [] }
-        }),
+      auditChainCache.get({ fresh: forceVerify }),
     ])
 
     const normalizedModel = modelRows.map(normalizeModelAuditRow)
@@ -296,7 +328,7 @@ export default new Action({
       perPage,
     })
 
-    return {
+    return response.json({
       entries: paginated.entries,
       pagination: {
         total: paginated.total,
@@ -315,6 +347,8 @@ export default new Action({
         chainsHealthy: chainIntegrity.healthy,
       },
       chainIntegrity,
-    }
+    }, {
+      headers: { 'Cache-Control': 'private, no-store' },
+    })
   },
 })

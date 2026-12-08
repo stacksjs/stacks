@@ -155,10 +155,30 @@ function typeForColumn(column: string, values: unknown[]): ColumnMeta['type'] {
  * search failed with `operator does not exist: bigint ~~ unknown` on any
  * table with a row in it: `/models/team?q=PrimeSoft` answered 503.
  */
-export function searchColumnsFor(columns: Iterable<string>, sample: unknown): string[] {
+const SEARCHABLE_RULE_NAMES = new Set(['string', 'email', 'url', 'enum', 'uuid', 'text'])
+
+function modelTextColumns(Model: any): Set<string> {
+  const result = new Set<string>()
+  for (const [name, rawDef] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
+    const column = name.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase()
+    const ruleName = String(rawDef?.validation?.rule?.name ?? rawDef?.type ?? '').toLowerCase()
+    const isStringDefault = typeof rawDef?.default === 'string'
+    const isTextRule = SEARCHABLE_RULE_NAMES.has(ruleName)
+    if ((isTextRule || isStringDefault) && typeForColumn(column, ['sample']) === 'text')
+      result.add(column)
+  }
+  return result
+}
+
+export function searchColumnsFor(columns: Iterable<string>, sample: unknown, Model?: any): string[] {
+  const schemaText = Model ? modelTextColumns(Model) : null
   return [...columns].filter((column) => {
     const value = safeGet(sample, column, null)
-    return typeof value === 'string' && typeForColumn(column, [value]) === 'text'
+    if (typeof value === 'string')
+      return typeForColumn(column, [value]) === 'text'
+    if (value == null && schemaText?.has(column))
+      return true
+    return false
   })
 }
 
@@ -272,14 +292,18 @@ export default new Action({
       const unknownFilter = Object.keys(filters).find(column => !isSafeColumn(column, allowed))
       if (unknownFilter)
         return routerResponse.json({ message: `Unknown model filter column "${unknownFilter}".` }, 422)
+      const sortableColumns = modelSortableColumns(Model, response.columns)
+      const sortableSet = new Set(sortableColumns)
       if (requestedSort && !isSafeColumn(requestedSort, allowed))
         return routerResponse.json({ message: `Unknown model sort column "${requestedSort}".` }, 422)
+      if (requestedSort && !sortableSet.has(requestedSort))
+        return routerResponse.json({ message: `Model column "${requestedSort}" cannot be sorted.` }, 422)
 
-      const sort = isSafeColumn(requestedSort, allowed)
+      const sort = requestedSort && sortableSet.has(requestedSort)
         ? requestedSort
         : primaryKey
       response.sort = sort
-      const searchColumns = searchColumnsFor(allowed, first)
+      const searchColumns = searchColumnsFor(allowed, first, Model)
 
       // What the list offers to be narrowed and ordered by, from the model's
       // own fields. Read before the query: a comparison that does not suit a
@@ -287,7 +311,7 @@ export default new Action({
       const offered = modelFilters(Model, response.columns)
       offered.filters = await withStoredChoices(response.tableName, offered.filters)
       response.filterable = offered.filters
-      response.sortable = modelSortableColumns(Model, response.columns)
+      response.sortable = sortableColumns
       if (offered.problems.length > 0 && !warnedFilters.has(modelName)) {
         warnedFilters.add(modelName)
         for (const problem of offered.problems)
