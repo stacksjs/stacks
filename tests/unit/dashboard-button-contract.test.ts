@@ -323,7 +323,22 @@ describe('dashboard button contract', () => {
       // `<Table` counts too: a table that declares its row actions through
       // UI/Table renders them as Buttons there. AnalyticsPageHeader owns Refresh.
       expect(source).toMatch(/<(?:Button|Modal|Drawer|Table|AnalyticsPageHeader)\b/)
-      expect(nativeButtons.every(button => button.includes('inset-0'))).toBe(true)
+      const handRolled = nativeButtons.filter(button => !button.includes('inset-0'))
+      // One disclosure is not an action: a run in the CI history is a row of
+      // badge, name, commit and timings that opens its jobs. It was a `<div>`
+      // with a click handler, which no keyboard reached; it is a real button
+      // now, with the shared focus ring, and says whether it is open.
+      if (file === 'Ci/CiRunHistoryDrawer.stx') {
+        expect(handRolled).toHaveLength(1)
+        expect(handRolled[0]).toContain('type="button"')
+        expect(handRolled[0]).toContain(':aria-expanded="String(expandedRunId() === run.id)"')
+        expect(handRolled[0]).toContain('@click="ci.toggleRunJobs(run.id)"')
+        expect(handRolled[0]).toContain('focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40')
+        // What the drawer does (retry a failed load) still goes through Button.
+        expect(source).toContain('<Button variant="secondary" size="xs" :loading="loading()" @click="retryDrilldown()">Retry</Button>')
+        continue
+      }
+      expect(handRolled, `${file} hand-rolls a button`).toEqual([])
     }
   })
 
@@ -411,6 +426,9 @@ describe('dashboard button contract', () => {
     expect(drawer).toContain('<Drawer')
     expect(source).toContain(':aria-selected="String(activeTab() === org)"')
     expect(nativeButtons.every(button => button.includes('tabClass(') || button.includes('filterClass('))).toBe(true)
+    // Opening a repository's runs is an action, so it is the shared Button and
+    // not a tab or a filter styled by hand.
+    expect(source).toContain('<Button variant="secondary" size="xs" class="shrink-0" :ariaLabel="\'Inspect CI runs for \' + repo.name" @click="ci.openDrilldown(repo)">Runs</Button>')
   })
 
   test('keeps model sorting semantic while sharing record actions', () => {

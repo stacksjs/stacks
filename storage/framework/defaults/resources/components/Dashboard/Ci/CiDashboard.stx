@@ -288,14 +288,7 @@
               <span :if="repo.commitSha" class="font-mono text-xs text-zinc-600 dark:text-zinc-400" :text="repo.commitSha"></span>
               <span :if="repo.updatedAt" class="text-xs text-zinc-600 dark:text-zinc-400" :text="timeAgo(repo.updatedAt)"></span>
             </div>
-            <button
-              type="button"
-              :aria-label="'Inspect CI runs for ' + repo.name"
-              @click="ci.openDrilldown(repo)"
-              class="shrink-0 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/40 hover:bg-violet-100 dark:hover:bg-violet-900/40 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-            >
-              Runs
-            </button>
+            <Button variant="secondary" size="xs" class="shrink-0" :ariaLabel="'Inspect CI runs for ' + repo.name" @click="ci.openDrilldown(repo)">Runs</Button>
           </div>
 
           <div :if="repo.commitMessage" class="mt-1">

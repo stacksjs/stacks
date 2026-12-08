@@ -53,7 +53,17 @@ describe('Phase 6b: Operator & Feature Dashboard polish', () => {
 
     const ci = readComponent('Ci/CiDashboard.stx')
     expect(ci).toContain('minmax(min(340px, 100%), 1fr)')
-    expect(ci).toContain('role="button"')
+    // A repository's runs open from the keyboard. The card was a
+    // `role="button"` around the repository's links, a control inside a
+    // control; the card is now an article and a button of its own opens them.
+    expect(ci).not.toContain('role="button"')
+    expect(ci).toMatch(/<article\s+:for="repo in repos"/)
+    // A real button, the element or the dashboard's own component, with a
+    // name that says which repository's runs it opens.
+    const opener = ci.match(/<[Bb]utton\b[^>]*@click="ci\.openDrilldown\(repo\)"[^>]*>/)
+    expect(opener).not.toBeNull()
+    expect(opener![0]).toMatch(/:(?:aria-label|ariaLabel)="'Inspect CI runs for ' \+ repo\.name"/)
+    expect(ci.match(/@click="ci\.openDrilldown\(repo\)"/g)?.length).toBe(1)
     expect(ci).toContain('motion-safe:animate-spin')
 
     const dns = readComponent('Infrastructure/DnsDashboard.stx')
