@@ -50,11 +50,25 @@ function getQueueDriver(): string {
 export type BatchStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled'
 
 /**
- * A pending job within a batch (job + optional payload)
+ * A pending job within a batch (job + optional payload).
+ *
+ * Generic over the job's payload so a typed `Job<T>` can be batched: `Job`
+ * alone means `Job<unknown>`, and a job whose `handle` takes a specific
+ * payload is not assignable to that (handlers are contravariant in their
+ * payload). Build entries with {@link batchable} to have the payload checked
+ * against the job.
  */
-export interface BatchableJob {
-  job: Job
-  payload?: any
+export interface BatchableJob<T = any> {
+  job: Job<T>
+  payload?: T
+}
+
+/**
+ * One batch entry whose payload is type-checked against its job:
+ * `Batch.create(countries.map(c => batchable(BuildCountryJob, { country: c })))`.
+ */
+export function batchable<T>(job: Job<T>, payload: T): BatchableJob<T> {
+  return { job, payload }
 }
 
 /**
@@ -145,7 +159,7 @@ export class PendingBatch {
     progressCallbacks: [],
   }
 
-  constructor(jobs: Array<Job | BatchableJob>) {
+  constructor(jobs: Array<Job<any> | BatchableJob>) {
     this.jobs = jobs.map(j => 'job' in j ? j : { job: j })
   }
 
@@ -518,7 +532,7 @@ export class DispatchedBatch {
   /**
    * Add more jobs to the batch
    */
-  async add(jobs: Array<Job | BatchableJob>): Promise<void> {
+  async add(jobs: Array<Job<any> | BatchableJob>): Promise<void> {
     const record = await this.fresh()
     if (!record) throw new Error(`Batch ${this.id} not found`)
     if (record.cancelled_at) throw new Error(`Batch ${this.id} has been cancelled`)
@@ -576,7 +590,7 @@ export class Batch {
   /**
    * Create a new pending batch from an array of jobs
    */
-  static create(jobs: Array<Job | BatchableJob>): PendingBatch {
+  static create(jobs: Array<Job<any> | BatchableJob>): PendingBatch {
     return new PendingBatch(jobs)
   }
 

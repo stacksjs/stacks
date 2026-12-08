@@ -863,7 +863,7 @@ export const Jobs = {
  *   .dispatch()
  * ```
  */
-export function jobBatch(jobs: Array<import('./action').Job | import('./batch').BatchableJob>): import('./batch').PendingBatch {
+export function jobBatch(jobs: Array<import('./action').Job<any> | import('./batch').BatchableJob>): import('./batch').PendingBatch {
   // Use inline require for synchronous access - batch module is local
   // eslint-disable-next-line ts/no-require-imports
   const { PendingBatch } = require('./batch') as typeof import('./batch')

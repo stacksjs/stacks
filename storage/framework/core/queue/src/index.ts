@@ -289,6 +289,7 @@ export {
 // =============================================================================
 export {
   Batch,
+  batchable,
   DispatchedBatch,
   PendingBatch,
   getBatchCallbacks,

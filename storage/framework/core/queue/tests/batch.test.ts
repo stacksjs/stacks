@@ -3,8 +3,10 @@ import { describe, expect, mock, test } from 'bun:test'
 // Import real batch classes
 const {
   Batch,
+  batchable,
   PendingBatch,
 } = await import('../src/batch')
+const { Job } = await import('../src/action')
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -22,6 +24,23 @@ function makeFakeJob(name: string): any {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+describe('Batch - typed jobs', () => {
+  // A job whose handler takes a specific payload is not a `Job<unknown>`;
+  // batches take `Job<any>` entries so typed jobs need no cast.
+  const typed = new Job<{ country: string }>({ name: 'TypedJob', handle: async (_payload: { country: string }) => {} })
+
+  test('a typed job goes into a batch as it is, and with its payload', () => {
+    const batch = Batch.create([typed, { job: typed, payload: { country: 'FR' } }])
+    expect(batch.getJobs()).toHaveLength(2)
+  })
+
+  test('batchable() pairs a job with a payload of its own type', () => {
+    const entry = batchable(typed, { country: 'LU' })
+    expect(entry).toEqual({ job: typed, payload: { country: 'LU' } })
+    expect(Batch.create([entry]).getJobs()[0]!.payload).toEqual({ country: 'LU' })
+  })
+})
 
 describe('Batch - PendingBatch', () => {
   test('Batch.create() returns a PendingBatch', () => {
