@@ -132,13 +132,15 @@ function setEditorError(message: string): void {
 }
 
 async function saveKey(payload: LicenseKeyPayload): Promise<void> {
+  if (saving())
+    return
   saving.set(true)
   editorError.set('')
   try {
     const current = editing()
     const updated = await dashboardApi<LicenseKeyRecord>(
       current
-        ? `/api/dashboard/commerce/license-keys/${current.id}`
+        ? `/api/dashboard/commerce/license-keys/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/license-keys',
       {
         method: current ? 'PATCH' : 'POST',
@@ -160,12 +162,12 @@ async function saveKey(payload: LicenseKeyPayload): Promise<void> {
 
 async function confirmDelete(): Promise<void> {
   const current = deleting()
-  if (!current)
+  if (!current || deleteBusy())
     return
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/license-keys/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/license-keys/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     deleting.set(null)

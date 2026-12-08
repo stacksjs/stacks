@@ -48,6 +48,8 @@ effect(() => {
 })
 
 function submit(): void {
+  if (busy())
+    return
   const parsedDownloadLimit = downloadLimit() === '' ? null : Number(downloadLimit())
   const parsedExpiryDays = Number(expiryDays())
 

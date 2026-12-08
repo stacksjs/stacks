@@ -151,6 +151,8 @@ function closeDialog(): void {
 }
 
 async function saveCoupon(payload: CouponWritePayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   const body = {
@@ -160,7 +162,7 @@ async function saveCoupon(payload: CouponWritePayload): Promise<void> {
   saving.set(true)
   validationErrors.set({})
   try {
-    await dashboardApi(editing ? `/api/dashboard/commerce/coupons/${current.id}` : '/api/dashboard/commerce/coupons', {
+    await dashboardApi(editing ? `/api/dashboard/commerce/coupons/${encodeURIComponent(String(current.id))}` : '/api/dashboard/commerce/coupons', {
       method: editing ? 'PATCH' : 'POST',
       body,
     })
@@ -200,11 +202,11 @@ function closeDelete(): void {
 
 async function deleteCoupon(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/coupons/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/coupons/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     detailsRecord.set(null)
     pushToast('success', 'Coupon deleted', { detail: current.code })

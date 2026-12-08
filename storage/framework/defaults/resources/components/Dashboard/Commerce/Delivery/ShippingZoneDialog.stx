@@ -76,6 +76,8 @@ effect(() => {
 })
 
 function submit(): void {
+  if (busy())
+    return
   const selectedMethodId = Number(methodId())
   const serializedCountries = serializedList(countries())
   const serializedRegions = serializedList(regions())

@@ -174,11 +174,11 @@ function closeDelete(): void {
 
 async function confirmDelete(): Promise<void> {
   const record = deleteRecord()
-  if (!record)
+  if (!record || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/print-logs/${record.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/print-logs/${encodeURIComponent(String(record.id))}`, { method: 'DELETE' })
     deleteRecord.set(null)
     detailsRecord.set(null)
     pushToast('success', 'Print log deleted', { detail: record.document || `Print log #${record.id}` })

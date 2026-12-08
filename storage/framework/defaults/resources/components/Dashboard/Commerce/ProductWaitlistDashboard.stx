@@ -121,10 +121,12 @@ async function loadHasProducts(): Promise<void> {
 }
 
 async function saveRecord(payload: ProductWaitlistWritePayload): Promise<void> {
+  if (isSaving())
+    return
   const current = editingRecord()
   const isEditing = entryDialogMode() === 'edit' && current !== null
   const path = isEditing
-    ? `/api/dashboard/commerce/waitlist-products/${current.id}`
+    ? `/api/dashboard/commerce/waitlist-products/${encodeURIComponent(String(current.id))}`
     : '/api/dashboard/commerce/waitlist-products'
   const method = isEditing ? 'PATCH' : 'POST'
 
@@ -151,12 +153,12 @@ async function saveRecord(payload: ProductWaitlistWritePayload): Promise<void> {
 
 async function deleteSelectedRecord(): Promise<void> {
   const current = deleteRecord()
-  if (!current)
+  if (!current || isDeleting())
     return
 
   isDeleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/waitlist-products/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/waitlist-products/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deleteRecord.set(null)
     pushToast('success', 'Waitlist entry deleted')
     await loadRecords()

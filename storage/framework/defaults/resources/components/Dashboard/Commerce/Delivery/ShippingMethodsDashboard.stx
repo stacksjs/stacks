@@ -124,7 +124,7 @@ async function saveMethod(payload: ShippingMethodPayload): Promise<void> {
     const current = editing()
     const updated = await dashboardApi<ShippingMethodRecord>(
       current
-        ? `/api/dashboard/commerce/shipping-methods/${current.id}`
+        ? `/api/dashboard/commerce/shipping-methods/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/shipping-methods',
       {
         method: current ? 'PATCH' : 'POST',
@@ -172,7 +172,7 @@ async function confirmDelete(): Promise<void> {
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/shipping-methods/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/shipping-methods/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     records.set(records().filter(record => record.id !== current.id))

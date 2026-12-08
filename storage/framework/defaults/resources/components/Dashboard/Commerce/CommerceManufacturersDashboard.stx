@@ -114,10 +114,12 @@ function closeDialog(): void {
 }
 
 async function saveManufacturer(payload: ManufacturerWritePayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   const path = editing
-    ? `/api/dashboard/commerce/manufacturers/${current.id}`
+    ? `/api/dashboard/commerce/manufacturers/${encodeURIComponent(String(current.id))}`
     : '/api/dashboard/commerce/manufacturers'
   saving.set(true)
   validationErrors.set({})
@@ -151,11 +153,11 @@ function closeDelete(): void {
 
 async function deleteManufacturer(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/manufacturers/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/manufacturers/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     pushToast('success', 'Manufacturer deleted')
     await loadManufacturers()

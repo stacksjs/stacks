@@ -32,7 +32,7 @@ effect(() => {
 })
 
 function submit(): void {
-  if (!name().trim() || !country().trim())
+  if (busy() || !name().trim() || !country().trim())
     return
   emit('submit', {
     manufacturer: name().trim(),

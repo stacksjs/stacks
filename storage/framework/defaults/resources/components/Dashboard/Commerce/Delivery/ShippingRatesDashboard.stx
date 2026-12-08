@@ -145,7 +145,7 @@ async function saveRate(payload: ShippingRatePayload): Promise<void> {
     const current = editing()
     const updated = await dashboardApi<ShippingRateRecord>(
       current
-        ? `/api/dashboard/commerce/shipping-rates/${current.id}`
+        ? `/api/dashboard/commerce/shipping-rates/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/shipping-rates',
       {
         method: current ? 'PATCH' : 'POST',
@@ -175,7 +175,7 @@ async function confirmDelete(): Promise<void> {
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/shipping-rates/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/shipping-rates/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     remove(current)

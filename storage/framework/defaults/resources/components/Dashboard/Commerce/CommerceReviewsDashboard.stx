@@ -118,9 +118,11 @@ function loadReviews(): Promise<void> {
 }
 
 async function patchReview(review: ReviewRecord, payload: Record<string, unknown>, successMessage: string): Promise<void> {
+  if (busyId())
+    return
   busyId.set(review.id)
   try {
-    await dashboardApi(`/api/dashboard/commerce/reviews/${review.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/reviews/${encodeURIComponent(String(review.id))}`, {
       method: 'PATCH',
       body: {
         title: review.title,
@@ -172,12 +174,12 @@ function closeEdit(): void {
 
 async function saveReview(payload: ReviewEditPayload): Promise<void> {
   const review = editingReview()
-  if (!review)
+  if (!review || saving())
     return
   saving.set(true)
   validationErrors.set({})
   try {
-    await dashboardApi(`/api/dashboard/commerce/reviews/${review.id}`, { method: 'PATCH', body: payload })
+    await dashboardApi(`/api/dashboard/commerce/reviews/${encodeURIComponent(String(review.id))}`, { method: 'PATCH', body: payload })
     editingReview.set(null)
     pushToast('success', 'Review updated')
     await loadReviews()
@@ -205,11 +207,11 @@ function closeDelete(): void {
 
 async function deleteSelectedReview(): Promise<void> {
   const review = deletingReview()
-  if (!review)
+  if (!review || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/reviews/${review.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/reviews/${encodeURIComponent(String(review.id))}`, { method: 'DELETE' })
     deletingReview.set(null)
     pushToast('success', 'Review deleted')
     await loadReviews()

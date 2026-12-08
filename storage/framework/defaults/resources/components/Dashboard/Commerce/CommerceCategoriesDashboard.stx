@@ -154,12 +154,14 @@ function closeDialog(): void {
 }
 
 async function saveCategory(payload: CategoryWritePayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   saving.set(true)
   validationErrors.set({})
   try {
-    await dashboardApi(editing ? `/api/dashboard/commerce/categories/${current.id}` : '/api/dashboard/commerce/categories', {
+    await dashboardApi(editing ? `/api/dashboard/commerce/categories/${encodeURIComponent(String(current.id))}` : '/api/dashboard/commerce/categories', {
       method: editing ? 'PATCH' : 'POST',
       body: payload,
     })
@@ -199,11 +201,11 @@ function closeDelete(): void {
 
 async function deleteCategory(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/categories/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/categories/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     detailsRecord.set(null)
     pushToast('success', 'Category deleted', { detail: current.name })

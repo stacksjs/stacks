@@ -33,7 +33,7 @@ effect(() => {
 })
 
 function submit(): void {
-  if (!reviewTitle().trim() || !content().trim())
+  if (busy() || !reviewTitle().trim() || !content().trim())
     return
   emit('submit', {
     title: reviewTitle().trim(),

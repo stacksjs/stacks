@@ -110,13 +110,15 @@ function setEditorError(message: string): void {
 }
 
 async function saveMethod(payload: DigitalDeliveryPayload): Promise<void> {
+  if (saving())
+    return
   saving.set(true)
   editorError.set('')
   try {
     const current = editing()
     const updated = await dashboardApi<DigitalDeliveryRecord>(
       current
-        ? `/api/dashboard/commerce/digital-deliveries/${current.id}`
+        ? `/api/dashboard/commerce/digital-deliveries/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/digital-deliveries',
       {
         method: current ? 'PATCH' : 'POST',
@@ -156,12 +158,12 @@ function closeDelete(): void {
 
 async function confirmDelete(): Promise<void> {
   const current = deleting()
-  if (!current)
+  if (!current || deleteBusy())
     return
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/digital-deliveries/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/digital-deliveries/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     records.set(records().filter(record => record.id !== current.id))

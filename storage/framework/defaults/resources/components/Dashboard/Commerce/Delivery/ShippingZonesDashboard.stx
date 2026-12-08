@@ -141,13 +141,15 @@ function setEditorError(message: string): void {
 }
 
 async function saveZone(payload: ShippingZonePayload): Promise<void> {
+  if (saving())
+    return
   saving.set(true)
   editorError.set('')
   try {
     const current = editing()
     const updated = await dashboardApi<ShippingZoneRecord>(
       current
-        ? `/api/dashboard/commerce/shipping-zones/${current.id}`
+        ? `/api/dashboard/commerce/shipping-zones/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/shipping-zones',
       {
         method: current ? 'PATCH' : 'POST',
@@ -172,12 +174,12 @@ async function saveZone(payload: ShippingZonePayload): Promise<void> {
 
 async function confirmDelete(): Promise<void> {
   const current = deleting()
-  if (!current)
+  if (!current || deleteBusy())
     return
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/shipping-zones/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/shipping-zones/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     remove(current)

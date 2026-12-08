@@ -127,10 +127,12 @@ function closeDialog(): void {
 }
 
 async function saveTax(payload: TaxRateWritePayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   const path = editing
-    ? `/api/dashboard/commerce/taxes/${current.id}`
+    ? `/api/dashboard/commerce/taxes/${encodeURIComponent(String(current.id))}`
     : '/api/dashboard/commerce/taxes'
   const body = {
     name: payload.name,
@@ -180,11 +182,11 @@ function closeDelete(): void {
 
 async function deleteTax(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/taxes/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/taxes/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     pushToast('success', 'Tax rate deleted')
     await loadTaxes()

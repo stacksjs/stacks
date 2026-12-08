@@ -164,7 +164,7 @@ async function recordRefund(amount: number): Promise<void> {
     return
   refunding.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/payments/${payment.id}/refund`, {
+    await dashboardApi(`/api/dashboard/commerce/payments/${encodeURIComponent(String(payment.id))}/refund`, {
       method: 'POST',
       body: { amount },
     })

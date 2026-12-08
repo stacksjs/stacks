@@ -106,3 +106,69 @@ describe('Phase 4c-1: mutation double-submit guards, busy close locks, and URL e
     expect(read('storage/framework/defaults/functions/notifications/deliveries.ts')).toContain('encodeURIComponent(String(delivery.id))')
   })
 })
+
+describe('Phase 4c-2: Commerce and Delivery mutation guards and URL encoding', () => {
+  it('all Commerce and Delivery dashboards guard concurrent saves/deletes/patches and URL-encode dynamic IDs', () => {
+    const base = 'storage/framework/defaults/resources/components/Dashboard/Commerce'
+    const saveDeleteDashboards = [
+      'CommerceCategoriesDashboard.stx',
+      'CommerceCouponsDashboard.stx',
+      'CommerceCustomersDashboard.stx',
+      'CommerceDiscountsDashboard.stx',
+      'CommerceGiftCardsDashboard.stx',
+      'CommerceManufacturersDashboard.stx',
+      'CommerceOrdersDashboard.stx',
+      'CommerceProductsDashboard.stx',
+      'CommerceReviewsDashboard.stx',
+      'CommerceTaxesDashboard.stx',
+      'CommerceUnitsDashboard.stx',
+      'CommerceUpsellsDashboard.stx',
+      'CommerceVariantsDashboard.stx',
+      'PrintDevicesDashboard.stx',
+      'ProductWaitlistDashboard.stx',
+      'RestaurantWaitlistDashboard.stx',
+      'Delivery/CouriersDashboard.stx',
+      'Delivery/DeliveryRoutesDashboard.stx',
+      'Delivery/DigitalDeliveriesDashboard.stx',
+      'Delivery/LicenseKeysDashboard.stx',
+      'Delivery/ShippingMethodsDashboard.stx',
+      'Delivery/ShippingRatesDashboard.stx',
+      'Delivery/ShippingZonesDashboard.stx',
+    ]
+    for (const file of saveDeleteDashboards) {
+      const src = read(`${base}/${file}`)
+      expect(src).toMatch(/if \((?:!review \|\| )?(?:saving|isSaving)\(\)\)/)
+      expect(src).toMatch(/\|\| (?:deleting|isDeleting|deleteBusy)\(\)\)/)
+      expect(src).toContain('encodeURIComponent(String(')
+      expect(src).not.toMatch(/\/api\/dashboard\/commerce\/[^`]*\$\{(?:current|review|record|payment)\.id\}/)
+    }
+
+    expect(read(`${base}/PrintLogsDashboard.stx`)).toContain('if (!record || deleting())')
+    expect(read(`${base}/PrintLogsDashboard.stx`)).toContain('encodeURIComponent(String(record.id))')
+    expect(read(`${base}/CommerceReviewsDashboard.stx`)).toContain('if (busyId())')
+    expect(read(`${base}/RestaurantWaitlistDashboard.stx`)).toContain('if (busyId())')
+    expect(read(`${base}/CommercePaymentsDashboard.stx`)).toContain('encodeURIComponent(String(payment.id))')
+    expect(read(`${base}/CommercePosDashboard.stx`)).toContain('?ids=${encodeURIComponent(ids.join(\',\'))}')
+  })
+
+  it('all 11 Commerce and Delivery dialogs guard submit() with busy()', () => {
+    const base = 'storage/framework/defaults/resources/components/Dashboard/Commerce'
+    const dialogs = [
+      'CommerceCategoryDialog.stx',
+      'CommerceCustomerDialog.stx',
+      'CommerceDiscountDialog.stx',
+      'CommerceManufacturerDialog.stx',
+      'CommerceProductDialog.stx',
+      'CommerceReviewEditDialog.stx',
+      'CommerceTaxDialog.stx',
+      'PrintDeviceDialog.stx',
+      'Delivery/CourierDialog.stx',
+      'Delivery/DigitalDeliveryDialog.stx',
+      'Delivery/ShippingZoneDialog.stx',
+    ]
+    for (const file of dialogs) {
+      const src = read(`${base}/${file}`)
+      expect(src).toMatch(/function submit\(\): void \{\s*if \(busy\(\)/)
+    }
+  })
+})

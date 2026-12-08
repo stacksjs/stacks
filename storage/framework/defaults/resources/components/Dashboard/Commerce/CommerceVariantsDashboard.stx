@@ -128,12 +128,14 @@ function closeDialog(): void {
 }
 
 async function saveVariant(payload: ProductVariantWritePayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   saving.set(true)
   validationErrors.set({})
   try {
-    await dashboardApi(editing ? `/api/dashboard/commerce/variants/${current.id}` : '/api/dashboard/commerce/variants', {
+    await dashboardApi(editing ? `/api/dashboard/commerce/variants/${encodeURIComponent(String(current.id))}` : '/api/dashboard/commerce/variants', {
       method: editing ? 'PATCH' : 'POST',
       body: {
         variant: payload.variant,
@@ -172,11 +174,11 @@ function closeDelete(): void {
 
 async function deleteVariant(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/variants/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/variants/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     pushToast('success', 'Product variant deleted')
     await loadVariants()

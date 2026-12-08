@@ -52,6 +52,8 @@ effect(() => {
 })
 
 function submit(): void {
+  if (busy())
+    return
   const selectedUserId = userId() ? Number(userId()) : null
   if (!name().trim()) {
     emit('invalid', 'Courier name is required.')

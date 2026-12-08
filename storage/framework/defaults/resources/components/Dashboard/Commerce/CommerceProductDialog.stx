@@ -115,7 +115,7 @@ function valid(): boolean {
 }
 
 function submit(): void {
-  if (!valid())
+  if (busy() || !valid())
     return
   emit('submit', productWritePayload({
     name: name(),

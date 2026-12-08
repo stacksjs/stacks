@@ -186,12 +186,14 @@ function closeDialog(): void {
 }
 
 async function saveOrder(payload: OrderWritePayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   saving.set(true)
   validationErrors.set({})
   try {
-    await dashboardApi(editing ? `/api/dashboard/commerce/orders/${current.id}` : '/api/dashboard/commerce/orders', {
+    await dashboardApi(editing ? `/api/dashboard/commerce/orders/${encodeURIComponent(String(current.id))}` : '/api/dashboard/commerce/orders', {
       method: editing ? 'PATCH' : 'POST',
       body: payload,
     })
@@ -231,11 +233,11 @@ function closeDelete(): void {
 
 async function deleteOrder(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/orders/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/orders/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     detailsRecord.set(null)
     pushToast('success', 'Order deleted', { detail: `Order ${current.id}` })

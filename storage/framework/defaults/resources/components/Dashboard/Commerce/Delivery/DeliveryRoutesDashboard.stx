@@ -155,13 +155,15 @@ function setEditorError(message: string): void {
 }
 
 async function saveRoute(payload: DeliveryRoutePayload): Promise<void> {
+  if (saving())
+    return
   saving.set(true)
   editorError.set('')
   try {
     const current = editing()
     const updated = await dashboardApi<DeliveryRouteRecord>(
       current
-        ? `/api/dashboard/commerce/delivery-routes/${current.id}`
+        ? `/api/dashboard/commerce/delivery-routes/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/delivery-routes',
       {
         method: current ? 'PATCH' : 'POST',
@@ -184,12 +186,12 @@ async function saveRoute(payload: DeliveryRoutePayload): Promise<void> {
 
 async function confirmDelete(): Promise<void> {
   const current = deleting()
-  if (!current)
+  if (!current || deleteBusy())
     return
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/delivery-routes/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/delivery-routes/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     deleting.set(null)

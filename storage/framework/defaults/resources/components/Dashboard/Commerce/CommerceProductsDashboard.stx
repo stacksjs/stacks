@@ -160,12 +160,14 @@ function closeDialog(): void {
 }
 
 async function saveProduct(payload: ProductWritePayload): Promise<void> {
+  if (saving())
+    return
   const current = editingRecord()
   const editing = dialogMode() === 'edit' && current !== null
   saving.set(true)
   validationErrors.set({})
   try {
-    await dashboardApi(editing ? `/api/dashboard/commerce/products/${current.id}` : '/api/dashboard/commerce/products', {
+    await dashboardApi(editing ? `/api/dashboard/commerce/products/${encodeURIComponent(String(current.id))}` : '/api/dashboard/commerce/products', {
       method: editing ? 'PATCH' : 'POST',
       body: payload,
     })
@@ -187,7 +189,7 @@ async function saveProduct(payload: ProductWritePayload): Promise<void> {
 }
 
 function viewProduct(record: CommerceProductRecord): void {
-  navigate(`/commerce/products/${record.id}`)
+  navigate(`/commerce/products/${encodeURIComponent(String(record.id))}`)
 }
 
 function openDelete(record: CommerceProductRecord): void {
@@ -201,11 +203,11 @@ function closeDelete(): void {
 
 async function deleteProduct(): Promise<void> {
   const current = deletingRecord()
-  if (!current)
+  if (!current || deleting())
     return
   deleting.set(true)
   try {
-    await dashboardApi(`/api/dashboard/commerce/products/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/products/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deletingRecord.set(null)
     pushToast('success', 'Product deleted', { detail: current.name })
     await loadProducts()

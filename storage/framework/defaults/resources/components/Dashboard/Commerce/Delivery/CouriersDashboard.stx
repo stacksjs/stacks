@@ -125,13 +125,15 @@ function setEditorError(message: string): void {
 }
 
 async function saveCourier(payload: CourierPayload): Promise<void> {
+  if (saving())
+    return
   saving.set(true)
   editorError.set('')
   try {
     const current = editing()
     const updated = await dashboardApi<CourierRecord>(
       current
-        ? `/api/dashboard/commerce/couriers/${current.id}`
+        ? `/api/dashboard/commerce/couriers/${encodeURIComponent(String(current.id))}`
         : '/api/dashboard/commerce/couriers',
       {
         method: current ? 'PATCH' : 'POST',
@@ -154,12 +156,12 @@ async function saveCourier(payload: CourierPayload): Promise<void> {
 
 async function confirmDelete(): Promise<void> {
   const current = deleting()
-  if (!current)
+  if (!current || deleteBusy())
     return
   deleteBusy.set(true)
   deleteError.set('')
   try {
-    await dashboardApi(`/api/dashboard/commerce/couriers/${current.id}`, {
+    await dashboardApi(`/api/dashboard/commerce/couriers/${encodeURIComponent(String(current.id))}`, {
       method: 'DELETE',
     })
     remove(current)

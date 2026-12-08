@@ -48,7 +48,7 @@ effect(() => {
 })
 
 function submit(): void {
-  if (!name().trim() || !type().trim() || !country().trim() || !rateValid())
+  if (busy() || !name().trim() || !type().trim() || !country().trim() || !rateValid())
     return
   emit('submit', {
     name: name().trim(),

@@ -157,7 +157,7 @@ async function refreshCart(): Promise<void> {
   const ids = cartLines().map(line => line.productId)
   if (ids.length === 0)
     return
-  const data = await dashboardApi<{ records?: CommercePosProduct[] }>(`/api/dashboard/commerce/pos/products?ids=${ids.join(',')}`)
+  const data = await dashboardApi<{ records?: CommercePosProduct[] }>(`/api/dashboard/commerce/pos/products?ids=${encodeURIComponent(ids.join(','))}`)
   const currentProducts = new Map((data.records ?? []).map(product => [product.id, product]))
   cartLines.set(cartLines().flatMap((line) => {
     const product = currentProducts.get(line.productId)

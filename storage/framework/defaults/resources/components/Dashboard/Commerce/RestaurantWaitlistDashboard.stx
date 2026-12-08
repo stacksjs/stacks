@@ -141,10 +141,12 @@ function loadRecords(): Promise<void> {
 }
 
 async function saveRecord(payload: RestaurantWaitlistWritePayload): Promise<void> {
+  if (isSaving())
+    return
   const current = editingRecord()
   const isEditing = entryDialogMode() === 'edit' && current !== null
   const path = isEditing
-    ? `/api/dashboard/commerce/waitlist-restaurants/${current.id}`
+    ? `/api/dashboard/commerce/waitlist-restaurants/${encodeURIComponent(String(current.id))}`
     : '/api/dashboard/commerce/waitlist-restaurants'
   const method = isEditing ? 'PATCH' : 'POST'
 
@@ -170,12 +172,14 @@ async function saveRecord(payload: RestaurantWaitlistWritePayload): Promise<void
 }
 
 async function changeStatus(record: RestaurantWaitlistRecord, nextStatus: 'seated' | 'no_show'): Promise<void> {
+  if (busyId())
+    return
   busyId.set(record.id)
   try {
     const payload = writePayload(record, nextStatus)
     if (nextStatus === 'seated' && payload.actual_wait_time === undefined)
       payload.actual_wait_time = elapsedMinutes(record.checkInTime)
-    await dashboardApi(`/api/dashboard/commerce/waitlist-restaurants/${record.id}`, { method: 'PATCH', body: payload })
+    await dashboardApi(`/api/dashboard/commerce/waitlist-restaurants/${encodeURIComponent(String(record.id))}`, { method: 'PATCH', body: payload })
     pushToast('success', nextStatus === 'seated' ? 'Party marked as seated' : 'Party marked as no show')
     await loadRecords()
   }
@@ -191,13 +195,13 @@ async function changeStatus(record: RestaurantWaitlistRecord, nextStatus: 'seate
 
 async function deleteSelectedRecord(): Promise<void> {
   const current = deleteRecord()
-  if (!current)
+  if (!current || isDeleting())
     return
 
   isDeleting.set(true)
   busyId.set(current.id)
   try {
-    await dashboardApi(`/api/dashboard/commerce/waitlist-restaurants/${current.id}`, { method: 'DELETE' })
+    await dashboardApi(`/api/dashboard/commerce/waitlist-restaurants/${encodeURIComponent(String(current.id))}`, { method: 'DELETE' })
     deleteRecord.set(null)
     pushToast('success', 'Waitlist party deleted')
     await loadRecords()
