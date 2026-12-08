@@ -21,6 +21,43 @@ import {
   toDialectPlaceholders,
 } from '@stacksjs/query-builder'
 import { snakeCase } from '@stacksjs/strings'
+import { resolveTenancyConfig, Tenancy } from './tenancy'
+
+function resolveRegisteredModelByTable(tableName: string): Record<string, any> | undefined {
+  const registry = getModelRegistry() as Map<string, any> | Record<string, any> | undefined
+  if (!registry) return undefined
+  const entries = registry instanceof Map ? registry.values() : Object.values(registry)
+  for (const model of entries) {
+    const def = typeof model?.getDefinition === 'function' ? model.getDefinition() : model?._definition
+    if (def?.table === tableName) return def
+  }
+  return undefined
+}
+
+function throughTableScopeClauses(
+  throughTable: string,
+  tableAliasSql: string,
+  dialect: ReturnType<typeof getDatabaseDialect>,
+): { clauses: string[], params: unknown[] } {
+  const clauses: string[] = []
+  const params: unknown[] = []
+  const throughDef = resolveRegisteredModelByTable(throughTable)
+  if (!throughDef) return { clauses, params }
+  const q = (ident: string) => quoteSqlIdent(ident, dialect)
+  if (throughDef.traits?.useSoftDeletes || throughDef.traits?.softDeletable) {
+    clauses.push(`${tableAliasSql}.${q('deleted_at')} IS NULL`)
+  }
+  const tenancyCfg = resolveTenancyConfig(throughDef.traits as Record<string, unknown> | undefined)
+  if (tenancyCfg && !Tenancy.isSuspended()) {
+    const tenantId = Tenancy.current()
+    if (tenantId !== null) {
+      assertSafeIdentifier(tenancyCfg.column, { context: 'through tenancy column' })
+      clauses.push(`${tableAliasSql}.${q(tenancyCfg.column)} = ?`)
+      params.push(tenantId)
+    }
+  }
+  return { clauses, params }
+}
 
 // =============================================================================
 // Global Morph Map
@@ -288,7 +325,7 @@ export function qualifySqlWhereColumns(
       const nextNonSpace = peekNextNonSpace(j)
       const rest = whereSql.slice(j)
       if (prevNonSpace !== '.' && nextNonSpace !== '.' && nextNonSpace !== '(' && COMPARISON_LOOKAHEAD.test(rest)) {
-        out += `${alias}.${token}`
+        out += `${quoteSqlIdent(alias, dialect)}.${token}`
       }
       else {
         out += token
@@ -314,7 +351,7 @@ export function qualifySqlWhereColumns(
         && nextNonSpace !== '('
         && COMPARISON_LOOKAHEAD.test(rest)
       ) {
-        out += `${alias}.${quoteSqlIdent(word, dialect)}`
+        out += `${quoteSqlIdent(alias, dialect)}.${quoteSqlIdent(word, dialect)}`
       }
       else {
         out += word
@@ -1155,9 +1192,108 @@ function hydrateWithModel(relatedModel: any, rows: Record<string, unknown>[]): a
   })
 }
 
+function countSqlPlaceholders(sql: string): number {
+  let count = 0
+  let inSingle = false
+  let inDouble = false
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!
+    const next = sql[i + 1]
+    if (inSingle) {
+      if (ch === '\'' && next === '\'') { i++; continue }
+      if (ch === '\'') inSingle = false
+      continue
+    }
+    if (inDouble) {
+      if (ch === '"' && next === '"') { i++; continue }
+      if (ch === '"') inDouble = false
+      continue
+    }
+    if (ch === '\'') { inSingle = true; continue }
+    if (ch === '"') { inDouble = true; continue }
+    if (ch === '?') count++
+    else if (ch === '$' && next && /\d/.test(next)) {
+      count++
+      while (i + 1 < sql.length && /\d/.test(sql[i + 1]!)) i++
+    }
+  }
+  return count
+}
+
+function extractTopLevelWhere(sql: string): { beforeWhere: string, whereSql: string } {
+  let depth = 0
+  let inSingle = false
+  let inDouble = false
+  let inBacktick = false
+  let whereStart = -1
+  let whereBodyStart = -1
+  let whereEnd = sql.length
+
+  const isWordChar = (c: string | undefined) => Boolean(c && /[a-z0-9_]/i.test(c))
+  const matchKeywordAt = (pos: number, kw: string): boolean => {
+    if (pos + kw.length > sql.length) return false
+    if (pos > 0 && isWordChar(sql[pos - 1])) return false
+    if (pos + kw.length < sql.length && isWordChar(sql[pos + kw.length])) return false
+    return sql.slice(pos, pos + kw.length).toUpperCase() === kw
+  }
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!
+    const next = sql[i + 1]
+    if (inSingle) {
+      if (ch === '\'' && next === '\'') { i++; continue }
+      if (ch === '\'') inSingle = false
+      continue
+    }
+    if (inDouble) {
+      if (ch === '"' && next === '"') { i++; continue }
+      if (ch === '"') inDouble = false
+      continue
+    }
+    if (inBacktick) {
+      if (ch === '`' && next === '`') { i++; continue }
+      if (ch === '`') inBacktick = false
+      continue
+    }
+    if (ch === '\'') { inSingle = true; continue }
+    if (ch === '"') { inDouble = true; continue }
+    if (ch === '`') { inBacktick = true; continue }
+    if (ch === '(') { depth++; continue }
+    if (ch === ')') { depth = Math.max(0, depth - 1); continue }
+    if (depth !== 0) continue
+
+    if (whereStart === -1 && matchKeywordAt(i, 'WHERE')) {
+      whereStart = i
+      whereBodyStart = i + 5
+      i += 4
+      continue
+    }
+
+    if (whereStart !== -1) {
+      if (
+        matchKeywordAt(i, 'GROUP')
+        || matchKeywordAt(i, 'HAVING')
+        || matchKeywordAt(i, 'ORDER')
+        || matchKeywordAt(i, 'LIMIT')
+        || matchKeywordAt(i, 'OFFSET')
+        || matchKeywordAt(i, 'UNION')
+      ) {
+        whereEnd = i
+        break
+      }
+    }
+  }
+
+  if (whereStart === -1) return { beforeWhere: sql, whereSql: '' }
+  return {
+    beforeWhere: sql.slice(0, whereStart),
+    whereSql: sql.slice(whereBodyStart, whereEnd).trim(),
+  }
+}
+
 /**
- * Extract the WHERE clause and bound params produced by running a constraint
- * callback against a model's query builder.
+ * Extract the top-level WHERE clause and its exact slice of bound params
+ * produced by running a constraint callback against a model's query builder.
  */
 function extractConstraintWhere(relatedModel: any, constraint?: WithConstraint): { whereSql: string, params: unknown[] } {
   const baseQb = typeof relatedModel?.query === 'function' ? relatedModel.query() : null
@@ -1165,10 +1301,14 @@ function extractConstraintWhere(relatedModel: any, constraint?: WithConstraint):
   const constrained = constraint ? (constraint(baseQb) ?? baseQb) : baseQb
   if (typeof constrained.toSql !== 'function') return { whereSql: '', params: [] }
   const built = constrained.toSql() as { sql: string, params: unknown[] }
-  const match = built.sql.match(/\bWHERE\s+([\s\S]+?)(?:\s+ORDER\s+BY|\s+LIMIT|\s+OFFSET|$)/i)
+  const { beforeWhere, whereSql } = extractTopLevelWhere(built.sql)
+  if (!whereSql) return { whereSql: '', params: [] }
+  const allParams = built.params ?? []
+  const skipCount = countSqlPlaceholders(beforeWhere)
+  const whereParamCount = countSqlPlaceholders(whereSql)
   return {
-    whereSql: match ? match[1]!.trim() : '',
-    params: built.params ?? [],
+    whereSql,
+    params: allParams.slice(skipCount, skipCount + whereParamCount),
   }
 }
 
@@ -1449,12 +1589,15 @@ async function loadSingleNode(
         assertSafeIdentifier(rel.throughLocalKey!, { context: 'through local key' })
         const dialect = getDatabaseDialect()
         const q = (ident: string) => quoteSqlIdent(ident, dialect)
+        const qThroughTbl = q(rel.throughTable)
+        const throughScope = throughTableScopeClauses(rel.throughTable, qThroughTbl, dialect)
+        const extraThroughSql = throughScope.clauses.length > 0 ? ` AND ${throughScope.clauses.join(' AND ')}` : ''
         const throughRows: Record<string, unknown>[] = []
         for (const idChunk of chunkIds(parentIds)) {
           const placeholders = idChunk.map(() => '?').join(', ')
           throughRows.push(...await executeOrmSql(
-            `SELECT ${q(rel.throughForeignKey!)}, ${q(rel.throughLocalKey!)} FROM ${q(rel.throughTable)} WHERE ${q(rel.throughForeignKey!)} IN (${placeholders})`,
-            idChunk,
+            `SELECT ${q(rel.throughForeignKey!)}, ${q(rel.throughLocalKey!)} FROM ${qThroughTbl} WHERE ${q(rel.throughForeignKey!)} IN (${placeholders})${extraThroughSql}`,
+            [...idChunk, ...throughScope.params],
           ))
         }
         const throughKeys = [...new Set(throughRows.map(r => r[rel.throughLocalKey!]).filter(v => v != null))]
@@ -1570,9 +1713,12 @@ export async function loadRelationTree(
   options: { missingOnly?: boolean } = {},
 ): Promise<void> {
   if (instances.length === 0 || tree.size === 0) return
-  for (const node of tree.values()) {
-    await loadSingleNode(instances, definition, node, Boolean(options.missingOnly))
+  const nodes = [...tree.values()]
+  if (nodes.length === 1) {
+    await loadSingleNode(instances, definition, nodes[0]!, Boolean(options.missingOnly))
+    return
   }
+  await Promise.all(nodes.map(node => loadSingleNode(instances, definition, node, Boolean(options.missingOnly))))
 }
 
 /** Batch-eager-load relations onto a collection of already-fetched model instances. */
@@ -1709,7 +1855,7 @@ export async function attachRelationAggregates(
     return raw
   }
 
-  for (const spec of specs) {
+  const processSpec = async (spec: AggregateSpec): Promise<void> => {
     const rel = resolveOrmRelation(definition, spec.relation)
     if (!rel)
       throw new Error(`[ORM] Unknown relation '${spec.relation}' on model '${definition.name}'`)
@@ -1718,7 +1864,7 @@ export async function attachRelationAggregates(
     const parentKeys = [...new Set(instances.map(i => getRawAttr(i, parentKeyCol)).filter(v => v != null))]
     if (parentKeys.length === 0) {
       for (const inst of instances) setAggAttr(inst, spec.alias, defaultValueFor(spec.kind))
-      continue
+      return
     }
 
     const relatedModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
@@ -1773,10 +1919,15 @@ export async function attachRelationAggregates(
         assertSafeIdentifier(rel.throughLocalKey!, { context: 'aggregate through local key' })
         assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
         assertSafeIdentifier(rel.targetForeignKey!, { context: 'aggregate target FK' })
-        const extraWhere = constraintWhere ? ` AND (${constraintWhere})` : ''
+        const throughScope = throughTableScopeClauses(rel.throughTable!, 't', dialect)
+        const whereParts = [`t.${q(rel.throughForeignKey!)} IN (${placeholders})`, ...throughScope.clauses]
+        sqlParams = [...keyChunk, ...throughScope.params]
+        if (constraintWhere) {
+          whereParts.push(`(${constraintWhere})`)
+          sqlParams.push(...constraintParams)
+        }
         const qThroughFk = q(rel.throughForeignKey!)
-        sql = `SELECT t.${qThroughFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.throughTable!)} t INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(rel.targetForeignKey!)} = t.${q(rel.throughLocalKey!)} WHERE t.${qThroughFk} IN (${placeholders})${extraWhere} GROUP BY t.${qThroughFk}`
-        sqlParams = [...keyChunk, ...constraintParams]
+        sql = `SELECT t.${qThroughFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.throughTable!)} t INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(rel.targetForeignKey!)} = t.${q(rel.throughLocalKey!)} WHERE ${whereParts.join(' AND ')} GROUP BY t.${qThroughFk}`
       }
       else {
         // hasMany, hasOne, morphMany, morphOne, hasOneOfMany
@@ -1810,6 +1961,12 @@ export async function attachRelationAggregates(
       setAggAttr(inst, spec.alias, val)
     }
   }
+
+  if (specs.length === 1) {
+    await processSpec(specs[0]!)
+    return
+  }
+  await Promise.all(specs.map(processSpec))
 }
 
 // =============================================================================
@@ -1901,6 +2058,9 @@ export function buildRelationExistsClause(
     const qThrough = q(rel.throughTable!)
     joinClause = ` INNER JOIN ${qThrough} ON ${qThrough}.${q(rel.throughLocalKey!)} = ${qInner}.${q(rel.targetForeignKey!)}`
     whereParts.push(`${qThrough}.${q(rel.throughForeignKey!)} = ${qOuter}.${q(rel.localKey)}`)
+    const throughScope = throughTableScopeClauses(rel.throughTable!, qThrough, dialect)
+    whereParts.push(...throughScope.clauses)
+    params.push(...throughScope.params)
   }
   else {
     // hasMany, hasOne, morphMany, morphOne, hasOneOfMany

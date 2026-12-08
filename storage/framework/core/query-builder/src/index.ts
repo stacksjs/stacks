@@ -150,6 +150,7 @@ export function setConfig(config: QueryBuilderConfig): void {
   replaceQueryHooks(activeQueryHooks())
   if (Object.prototype.hasOwnProperty.call(config, 'dialect') || Object.prototype.hasOwnProperty.call(config, 'database')) {
     connectionConfigured = true
+    lastAppliedQbPragmaSig = null
     // A new connection is a new executor handle for an observer to follow.
     ensureModelQueryObservation()
   }
@@ -256,6 +257,7 @@ export function applySqlitePragmas(instance: SqlitePragmaExecutor): void {
  * configuration is applied to the existing connection too.
  */
 const bootstrappedRawDbs = new WeakMap<object, string>()
+let lastAppliedQbPragmaSig: string | null = null
 
 /**
  * Bootstrap the MODEL-EXECUTOR connection — the raw `bun:sqlite` `Database`
@@ -310,6 +312,7 @@ export function bootstrapModelExecutorPragmas(): void {
 export function configureOrm(options: Parameters<typeof bunQueryBuilder.configureOrm>[0]): void {
   bunQueryBuilder.configureOrm(options)
   connectionConfigured = true
+  lastAppliedQbPragmaSig = null
   bootstrapModelExecutorPragmas()
 }
 
@@ -339,7 +342,12 @@ export function createQueryBuilder<DB extends DatabaseSchema<Record<string, unkn
   // connection: it enforces foreign keys itself, refuses the WAL and
   // busy-timeout pragmas, and each pragma here would be a network request.
   if (!state?.sql && bunQbConfig.dialect === 'sqlite' && !bunQueryBuilder.resolveLibSQLTarget()) {
-    applySqlitePragmas(qb as unknown as SqlitePragmaExecutor)
+    const dbTarget = String((bunQbConfig as { database?: { database?: unknown } }).database?.database ?? '')
+    const pragmaSig = `${dbTarget}:${JSON.stringify(sqliteBootstrapPragmas())}`
+    if (lastAppliedQbPragmaSig !== pragmaSig) {
+      applySqlitePragmas(qb as unknown as SqlitePragmaExecutor)
+      lastAppliedQbPragmaSig = pragmaSig
+    }
     bootstrapModelExecutorPragmas()
   }
   return attachWithExistsToQueryBuilder(qb)

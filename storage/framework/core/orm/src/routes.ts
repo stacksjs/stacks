@@ -32,6 +32,7 @@ import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
 import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
+import { resolveOptimisticLockingConfig, resolveTenancyConfig, Tenancy } from './tenancy'
 import { collectEncryptedAttributes, decryptRowForRead, encryptRowForWrite } from './utils/encrypted'
 
 /**
@@ -460,7 +461,7 @@ async function getRequestBody(req: EnhancedRequest): Promise<Record<string, any>
 
   try {
     const text = await req.clone().text()
-    if (text.length > MAX_BODY_BYTES)
+    if (Buffer.byteLength(text, 'utf8') > MAX_BODY_BYTES)
       throw new HttpError(413, `Request body exceeds ${MAX_BODY_BYTES}-byte limit`)
     if (!text) return {}
     const parsed = JSON.parse(text)
@@ -913,48 +914,76 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           })
           .slice(0, 5)
         const escapedSearch = searchTerm ? searchTerm.replace(/[\\%_]/g, ch => `\\${ch}`) : ''
+        const likePattern = `%${escapedSearch}%`
         if (searchTerm && searchableFields.length > 0) {
           query = query.where((qb: DynamicQuery) => {
             for (const field of searchableFields) {
-              qb = qb.orWhere(toSnakeCase(field), 'like', `%${escapedSearch}%`)
+              const col = toSnakeCase(field)
+              if (typeof qb.orWhereRaw === 'function')
+                qb = qb.orWhereRaw(`"${col}" LIKE ? ESCAPE '\\'`, [likePattern])
+              else
+                qb = qb.orWhere(col, 'like', likePattern)
             }
             return qb
           })
         }
 
-        // Apply field selection: ?fields=id,name,email. Tokens are mapped
-        // through toSnakeCase so attribute spellings select the real column;
-        // no allowlist here — undeclared-but-real columns (FK `user_id`)
-        // stay selectable, and hidden fields are stripped post-query anyway.
+        // Apply field selection: ?fields=id,name,email restricted to declared model
+        // attributes, relation foreign keys, and standard system columns so callers
+        // cannot probe arbitrary undeclared columns via 200 vs 500 responses.
+        const allowedSelectableFields = new Set<string>(['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'])
+        for (const attrName of Object.keys(model.attributes || {}))
+          allowedSelectableFields.add(toSnakeCase(attrName))
+        for (const rel of belongsToEntries(model)) {
+          if (rel.foreignKey) allowedSelectableFields.add(toSnakeCase(rel.foreignKey))
+        }
+        const tenancyCfgIndex = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+        if (tenancyCfgIndex) allowedSelectableFields.add(tenancyCfgIndex.column)
+        const optLockCfgIndex = resolveOptimisticLockingConfig(model.traits as Record<string, unknown> | undefined)
+        if (optLockCfgIndex) allowedSelectableFields.add(optLockCfgIndex.column)
+
         const fieldsParam = url.searchParams.get('fields')
         if (fieldsParam) {
           const selectedFields = fieldsParam.split(',')
             .map(f => f.trim())
             .filter(f => /^[a-z_][a-z0-9_]*$/i.test(f))
             .map(f => toSnakeCase(f))
+            .filter(f => allowedSelectableFields.has(f))
           if (selectedFields.length > 0) {
             query = query.select(selectedFields)
           }
         }
 
-        // Soft-delete filtering. By default the index hides deleted_at IS NOT NULL
-        // rows; ?withTrashed=true includes them, ?onlyTrashed=true returns only
-        // them (admin/audit views). Skip silently if the trait isn't enabled.
-        const usesSoftDeletes = !!model.traits?.useSoftDeletes
-        const withTrashed = url.searchParams.get('withTrashed') === 'true'
-        const onlyTrashed = url.searchParams.get('onlyTrashed') === 'true'
+        // Row-level ownership scoping (resolved before trashed-query authorization
+        // so only authorized admin/bypass callers can inspect soft-deleted records).
+        const authedForIndex = (rowScoped || url.searchParams.get('withTrashed') === 'true' || url.searchParams.get('onlyTrashed') === 'true')
+          ? await authedUserFromRequest(req)
+          : null
+        const own = rowScoped
+          ? await resolveOwnership(model, authedForIndex, req)
+          : { enforced: false, value: null as unknown, field: '', bypass: false }
+
+        // Soft-delete filtering. Honors both `useSoftDeletes` and `softDeletable`.
+        // ?withTrashed=true / ?onlyTrashed=true are strictly gated behind admin
+        // bypass or explicit `allowTrashedQueries: true` + authenticated caller.
+        const usesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
+        const allowTrashed = Boolean(own.bypass || ((apiConfig as { allowTrashedQueries?: boolean }).allowTrashedQueries && authedForIndex))
+        const withTrashed = allowTrashed && url.searchParams.get('withTrashed') === 'true'
+        const onlyTrashed = allowTrashed && url.searchParams.get('onlyTrashed') === 'true'
         if (usesSoftDeletes && !withTrashed) {
           query = onlyTrashed ? query.whereNotNull('deleted_at') : query.whereNull('deleted_at')
         }
 
-        // Row-level ownership scoping. For owned/team tables, restrict the
-        // listing to rows the caller owns — applied AFTER the ?<col>= filter
-        // loop so a `?team_id=<other>` probe can only narrow, never widen,
-        // the caller's own scope. Public tables (rowScoped === false) skip
-        // this entirely and pay no auth-resolution cost.
-        const own = rowScoped
-          ? await resolveOwnership(model, await authedUserFromRequest(req), req)
-          : { enforced: false, value: null as unknown, field: '', bypass: false }
+        // Active multi-tenancy scoping (belongsToTenant)
+        const activeTenantIdIndex = tenancyCfgIndex && !Tenancy.isSuspended() ? Tenancy.current() : null
+        if (tenancyCfgIndex && !Tenancy.isSuspended()) {
+          if (activeTenantIdIndex !== null) {
+            query = query.where(tenancyCfgIndex.column, '=', activeTenantIdIndex)
+          }
+          else if (tenancyCfgIndex.required) {
+            return jsonResponse({ error: 'Tenant context required' }, 403)
+          }
+        }
         if (own.enforced && !own.bypass) {
           if (own.value == null || (Array.isArray(own.value) && own.value.length === 0)) {
             // Authed but owns nothing (e.g. no active team membership) — an
@@ -1009,13 +1038,21 @@ for (const [modelName, model] of Object.entries(apiModels)) {
               countQuery = countQuery.where(col, '=', value)
             if (searchTerm && searchableFields.length > 0) {
               countQuery = countQuery.where((qb: DynamicQuery) => {
-                for (const field of searchableFields)
-                  qb = qb.orWhere(toSnakeCase(field), 'like', `%${escapedSearch}%`)
+                for (const field of searchableFields) {
+                  const col = toSnakeCase(field)
+                  if (typeof qb.orWhereRaw === 'function')
+                    qb = qb.orWhereRaw(`"${col}" LIKE ? ESCAPE '\\'`, [likePattern])
+                  else
+                    qb = qb.orWhere(col, 'like', likePattern)
+                }
                 return qb
               })
             }
             if (usesSoftDeletes && !withTrashed) {
               countQuery = onlyTrashed ? countQuery.whereNotNull('deleted_at') : countQuery.whereNull('deleted_at')
+            }
+            if (tenancyCfgIndex && !Tenancy.isSuspended() && activeTenantIdIndex !== null) {
+              countQuery = countQuery.where(tenancyCfgIndex.column, '=', activeTenantIdIndex)
             }
             if (own.enforced && !own.bypass && own.value != null) {
               countQuery = Array.isArray(own.value)
@@ -1077,20 +1114,33 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           return jsonResponse({ error: `${modelName} not found` }, 404)
         }
 
-        // Mirror the soft-delete filter from the index handler — without
-        // this, GET /api/cars/123 would happily return a row that was
-        // soft-deleted, even though it doesn't appear in the listing.
+        // Row-level ownership + multi-tenancy enforcement for show.
         const url = new URL(req.url)
-        if (model.traits?.useSoftDeletes && (result).deleted_at && url.searchParams.get('withTrashed') !== 'true') {
+        const authedForShow = (rowScoped || url.searchParams.get('withTrashed') === 'true')
+          ? await authedUserFromRequest(req)
+          : null
+        const own = rowScoped
+          ? await resolveOwnership(model, authedForShow, req)
+          : { enforced: false, value: null as unknown, field: '', bypass: false }
+
+        const showUsesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
+        const showAllowTrashed = Boolean(own.bypass || ((apiConfig as { allowTrashedQueries?: boolean }).allowTrashedQueries && authedForShow))
+        const showWithTrashed = showAllowTrashed && url.searchParams.get('withTrashed') === 'true'
+        if (showUsesSoftDeletes && (result).deleted_at && !showWithTrashed) {
           return jsonResponse({ error: `${modelName} not found` }, 404)
         }
 
-        // Row-level ownership enforcement for owned/team tables. A row that
-        // belongs to another tenant is reported as 404 (not 403) so this
-        // endpoint can't be used to probe which ids exist in other teams.
-        const own = rowScoped
-          ? await resolveOwnership(model, await authedUserFromRequest(req), req)
-          : { enforced: false, value: null as unknown, field: '', bypass: false }
+        const showTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+        if (showTenancyCfg && !Tenancy.isSuspended()) {
+          const activeTenant = Tenancy.current()
+          if (activeTenant !== null && String((result as Record<string, unknown>)[showTenancyCfg.column]) !== String(activeTenant)) {
+            return jsonResponse({ error: `${modelName} not found` }, 404)
+          }
+          if (activeTenant === null && showTenancyCfg.required) {
+            return jsonResponse({ error: 'Tenant context required' }, 403)
+          }
+        }
+
         if (own.enforced && !own.bypass) {
           if (own.value == null || !ownsRow((result as Record<string, unknown>)[own.field], own.value)) {
             return jsonResponse({ error: `${modelName} not found` }, 404)
@@ -1114,27 +1164,34 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           payload = withRel
         }
 
-        // ETag derived from updated_at (or created_at) lets SPAs send
-        // If-None-Match and short-circuit re-renders. The 304 response is
-        // empty per spec — the client keeps its cached copy. Skip when the
-        // request is authed because per-user variants would poison shared
-        // caches.
+        const isPublicShow = showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
+        const cacheControl = isPublicShow
+          ? 'public, max-age=30, must-revalidate'
+          : 'private, no-store'
+
+        // ETag incorporates updated_at plus query variant (`include`, `withTrashed`)
+        // so changing includes never hits a stale 304, and 304 responses always
+        // carry Cache-Control and Vary headers.
         const lastWrite = (payload)?.updated_at || (payload)?.created_at
-        const etag = lastWrite ? `W/"${(payload).id}-${String(lastWrite)}"` : undefined
+        const variantSuffix = `${includeParam ? `:inc=${includeParam}` : ''}${showWithTrashed ? ':trashed' : ''}`
+        const etag = lastWrite && isPublicShow
+          ? `W/"${(payload).id}-${String(lastWrite)}${variantSuffix}"`
+          : undefined
         const ifNoneMatch = req.headers?.get?.('if-none-match')
         if (etag && ifNoneMatch && ifNoneMatch === etag) {
-          return new Response(null, { status: 304, headers: { ETag: etag } })
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ETag: etag,
+              'Cache-Control': cacheControl,
+              Vary: 'Authorization, Cookie',
+            },
+          })
         }
 
         const headers: Record<string, string> = { 'Content-Type': 'application/json' }
         if (etag) headers.ETag = etag
-        // Only emit public caching for unauthenticated, unscoped, policy-free
-        // models. Admin bypass responses on row-scoped tables and authed/policy
-        // models MUST stay `private, no-store`.
-        const isPublicShow = showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
-        headers['Cache-Control'] = isPublicShow
-          ? 'public, max-age=30, must-revalidate'
-          : 'private, no-store'
+        headers['Cache-Control'] = cacheControl
         headers.Vary = 'Authorization, Cookie'
         return new Response(JSON.stringify({ data: payload }), { status: 200, headers })
       }
@@ -1168,8 +1225,29 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         if (authedUser) {
           const stamped = await resolveAuthedFill(model, 'creating', authedUser, req)
           for (const [k, v] of Object.entries(stamped)) {
-            if (v !== undefined && v !== null && data[k] === undefined)
+            if (v !== undefined && v !== null) {
+              const snakeK = toSnakeCase(k)
+              for (const existingKey of Object.keys(data)) {
+                if (toSnakeCase(existingKey) === snakeK && existingKey !== k)
+                  delete data[existingKey]
+              }
               data[k] = v
+            }
+          }
+        }
+
+        const storeTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+        if (storeTenancyCfg && !Tenancy.isSuspended()) {
+          const activeTenant = Tenancy.current()
+          if (activeTenant !== null) {
+            for (const existingKey of Object.keys(data)) {
+              if (toSnakeCase(existingKey) === storeTenancyCfg.column)
+                delete data[existingKey]
+            }
+            data[storeTenancyCfg.column] = activeTenant
+          }
+          else if (storeTenancyCfg.required) {
+            return jsonResponse({ error: 'Tenant context required' }, 403)
           }
         }
 
@@ -1278,13 +1356,20 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const safeBody = dropHiddenInputs(body, hiddenFields)
         const data = filterFillable(safeBody, fillableFields)
 
-        // Apply authedFill.updating stamps (mirror of the Store path).
+        // Apply authedFill.updating stamps authoritatively so clients cannot
+        // override server-stamped ownership or actor columns.
         const authedUser = await authedUserFromRequest(req)
         if (authedUser) {
           const stamped = await resolveAuthedFill(model, 'updating', authedUser, req)
           for (const [k, v] of Object.entries(stamped)) {
-            if (v !== undefined && v !== null && data[k] === undefined)
+            if (v !== undefined && v !== null) {
+              const snakeK = toSnakeCase(k)
+              for (const existingKey of Object.keys(data)) {
+                if (toSnakeCase(existingKey) === snakeK && existingKey !== k)
+                  delete data[existingKey]
+              }
               data[k] = v
+            }
           }
         }
 
@@ -1297,47 +1382,54 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const v = validateWriteBody(data, model, 'updating')
         if (!v.valid) return jsonResponse({ success: false, message: 'Validation failed', errors: v.errors }, 422)
 
+        const updateUsesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
+        const updateTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+        const updateOptLockCfg = resolveOptimisticLockingConfig(model.traits as Record<string, unknown> | undefined)
+        const activeUpdateTenant = updateTenancyCfg && !Tenancy.isSuspended() ? Tenancy.current() : null
+        if (updateTenancyCfg && !Tenancy.isSuspended() && activeUpdateTenant === null && updateTenancyCfg.required) {
+          return jsonResponse({ error: 'Tenant context required' }, 403)
+        }
+
         // 404 fast if the row doesn't exist — previously the UPDATE silently
         // matched zero rows and we returned the request body as if it had
         // succeeded, which masked legit "deleted between read and write" bugs.
-        const existing = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
-        if (!existing || (model.traits?.useSoftDeletes && (existing as Record<string, unknown>).deleted_at != null)) {
+        let existingQuery = dynamicDb().selectFrom(table).where({ id })
+        if (updateTenancyCfg && !Tenancy.isSuspended() && activeUpdateTenant !== null)
+          existingQuery = existingQuery.where(updateTenancyCfg.column, '=', activeUpdateTenant)
+        const existing = await existingQuery.executeTakeFirst()
+        if (!existing || (updateUsesSoftDeletes && (existing as Record<string, unknown>).deleted_at != null)) {
           return jsonResponse({ error: `${modelName} not found` }, 404)
         }
-
-        // Ownership check: when the model declares `ownership`, only the row's
-        // owner (or an admin via `bypass`) can update it. Without this, any
-        // authed user could PATCH /api/cars/{id} and re-parent another host's
-        // car to themselves. `authedFill.updating` ALSO can't defend on its
-        // own because it only fills missing fields, not replaces submitted ones.
-        const refusedUpdate = await policyRefusal(modelName, 'update', req, existing)
-        if (refusedUpdate) return refusedUpdate
 
         const own = await resolveOwnership(model, authedUser, req)
         if (own.enforced && !own.bypass) {
           if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
           const rowOwner = (existing as Record<string, unknown>)[own.field]
           if (!ownsRow(rowOwner, own.value)) {
-            return jsonResponse({ error: `Not your ${modelName}` }, 403)
+            // Return 404 (matching show) so callers cannot probe foreign record IDs
+            return jsonResponse({ error: `${modelName} not found` }, 404)
           }
-          // Also defend against the request trying to re-parent ownership.
-          // Payload keys are attribute names (possibly camelCase) — compare
-          // via the snake_case column spelling so `hostProfileId` can't
-          // sneak past a `host_profile_id` ownership field.
           const submittedOwnerKey = Object.keys(data).find(k => toSnakeCase(k) === toSnakeCase(own.field))
           if (submittedOwnerKey !== undefined && !ownsRow(data[submittedOwnerKey], own.value)) {
             return jsonResponse({ error: `Cannot reassign ${modelName} ownership` }, 403)
           }
         }
 
+        if (updateTenancyCfg && !Tenancy.isSuspended() && activeUpdateTenant !== null) {
+          const submittedTenantKey = Object.keys(data).find(k => toSnakeCase(k) === updateTenancyCfg.column)
+          if (submittedTenantKey !== undefined && String(data[submittedTenantKey]) !== String(activeUpdateTenant)) {
+            return jsonResponse({ error: `Cannot reassign ${modelName} tenant` }, 403)
+          }
+        }
+
+        const refusedUpdate = await policyRefusal(modelName, 'update', req, existing)
+        if (refusedUpdate) return refusedUpdate
+
         // Add updated_at timestamp
         if (model.traits?.useTimestamps !== false) {
           data.updated_at = writeTimestamp()
         }
 
-        // Same hook+cast pass as the create path — and crucially the set-hooks
-        // must run too, otherwise `PATCH /api/users/{id}` with a password
-        // field would store plaintext. Key mapping runs LAST (see store path).
         const modelEncryptedKeys = encryptedKeysForModel(model)
         const hookedData = await applyDefinedSetters(data, model)
         const rawWriteData = toSnakeCaseKeys(applySetCasts(hookedData, model))
@@ -1345,7 +1437,39 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys)
           : rawWriteData
 
-        await dynamicDb().updateTable(table).set(writeData).where({ id }).execute()
+        // Enforce optimistic locking version check when declared
+        let expectedVersion: number | undefined
+        if (updateOptLockCfg) {
+          const vCol = updateOptLockCfg.column
+          const clientVer = body[vCol] ?? body[vCol.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())]
+          const currentVer = Number((existing as Record<string, unknown>)[vCol] ?? 1)
+          expectedVersion = clientVer !== undefined && clientVer !== null ? Number(clientVer) : currentVer
+          if (!Number.isFinite(expectedVersion) || expectedVersion !== currentVer) {
+            return jsonResponse({ error: `${modelName} was modified concurrently; please reload and retry.` }, 409)
+          }
+          writeData[vCol] = currentVer + 1
+        }
+
+        // Predicate-scoped UPDATE eliminates TOCTOU races on ownership, tenancy,
+        // soft-delete state, and optimistic-lock version.
+        let updateQuery = dynamicDb().updateTable(table).set(writeData).where({ id })
+        if (updateUsesSoftDeletes)
+          updateQuery = updateQuery.whereNull('deleted_at')
+        if (updateTenancyCfg && !Tenancy.isSuspended() && activeUpdateTenant !== null)
+          updateQuery = updateQuery.where(updateTenancyCfg.column, '=', activeUpdateTenant)
+        if (own.enforced && !own.bypass && own.value != null) {
+          updateQuery = Array.isArray(own.value)
+            ? updateQuery.where(own.field, 'in', own.value)
+            : updateQuery.where(own.field, '=', own.value)
+        }
+        if (updateOptLockCfg && expectedVersion !== undefined)
+          updateQuery = updateQuery.where(updateOptLockCfg.column, '=', expectedVersion)
+
+        const updateResult = await updateQuery.execute()
+        const affectedRows = Number(updateResult?.numUpdatedRows ?? updateResult?.changes ?? updateResult?.affectedRows ?? 1)
+        if (affectedRows === 0) {
+          return jsonResponse({ error: updateOptLockCfg ? `${modelName} was modified concurrently; please reload and retry.` : `${modelName} not found` }, updateOptLockCfg ? 409 : 404)
+        }
 
         // Return the full updated record
         let updated: any = { ...existing, ...writeData }
@@ -1375,8 +1499,8 @@ for (const [modelName, model] of Object.entries(apiModels)) {
     }
   }
 
-  // DELETE /api/{uri}/{id} — delete record (or soft-delete if model has useSoftDeletes).
-  const usesSoftDeletes = !!model.traits?.useSoftDeletes
+  // DELETE /api/{uri}/{id} — delete record (or soft-delete if model has useSoftDeletes/softDeletable).
+  const usesSoftDeletes = Boolean(model.traits?.useSoftDeletes || model.traits?.softDeletable)
   if (!skipMutatingRoutes && enabledRoutes.includes('destroy') && !routeClaimed('DELETE', `${basePath}/{id}`)) {
     applyMiddleware(route.delete(`${basePath}/{id}`, async (req: EnhancedRequest) => {
       try {
@@ -1385,9 +1509,18 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           return jsonResponse({ error: 'Invalid ID parameter' }, 400)
         }
 
+        const destroyTenancyCfg = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
+        const activeDestroyTenant = destroyTenancyCfg && !Tenancy.isSuspended() ? Tenancy.current() : null
+        if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant === null && destroyTenancyCfg.required) {
+          return jsonResponse({ error: 'Tenant context required' }, 403)
+        }
+
         // Need the row both for the 404 fast-path and the ownership check.
-        const existing = await dynamicDb().selectFrom(table).where({ id }).executeTakeFirst()
-        if (!existing || (model.traits?.useSoftDeletes && (existing as Record<string, unknown>).deleted_at != null)) {
+        let existingQuery = dynamicDb().selectFrom(table).where({ id })
+        if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant !== null)
+          existingQuery = existingQuery.where(destroyTenancyCfg.column, '=', activeDestroyTenant)
+        const existing = await existingQuery.executeTakeFirst()
+        if (!existing || (usesSoftDeletes && (existing as Record<string, unknown>).deleted_at != null)) {
           return jsonResponse({ error: `${modelName} not found` }, 404)
         }
 
@@ -1397,7 +1530,8 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           if (!authedUser) return jsonResponse({ error: 'Auth required' }, 401)
           const rowOwner = (existing as Record<string, unknown>)[own.field]
           if (!ownsRow(rowOwner, own.value)) {
-            return jsonResponse({ error: `Not your ${modelName}` }, 403)
+            // Return 404 (matching show/update) to avoid cross-tenant ID enumeration
+            return jsonResponse({ error: `${modelName} not found` }, 404)
           }
         }
 
@@ -1405,17 +1539,30 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         if (refusedDelete) return refusedDelete
 
         if (usesSoftDeletes) {
-          // Soft delete: stamp deleted_at + updated_at instead of dropping the row.
-          // Reads in the index handler filter `WHERE deleted_at IS NULL` unless
-          // the caller passes ?withTrashed=true.
           const now = writeTimestamp()
-          await dynamicDb().updateTable(table)
+          let softDelQ = dynamicDb().updateTable(table)
             .set({ deleted_at: now, updated_at: now })
             .where({ id })
-            .execute()
+            .whereNull('deleted_at')
+          if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant !== null)
+            softDelQ = softDelQ.where(destroyTenancyCfg.column, '=', activeDestroyTenant)
+          if (own.enforced && !own.bypass && own.value != null) {
+            softDelQ = Array.isArray(own.value)
+              ? softDelQ.where(own.field, 'in', own.value)
+              : softDelQ.where(own.field, '=', own.value)
+          }
+          await softDelQ.execute()
         }
         else {
-          await dynamicDb().deleteFrom(table).where({ id }).execute()
+          let delQ = dynamicDb().deleteFrom(table).where({ id })
+          if (destroyTenancyCfg && !Tenancy.isSuspended() && activeDestroyTenant !== null)
+            delQ = delQ.where(destroyTenancyCfg.column, '=', activeDestroyTenant)
+          if (own.enforced && !own.bypass && own.value != null) {
+            delQ = Array.isArray(own.value)
+              ? delQ.where(own.field, 'in', own.value)
+              : delQ.where(own.field, '=', own.value)
+          }
+          await delQ.execute()
         }
 
         return new Response(null, { status: 204 })

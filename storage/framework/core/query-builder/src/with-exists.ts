@@ -261,8 +261,13 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
   const qInnerRef = isSelfRef ? quoteSqlIdentifier(`${rel.relatedTable}_exists_sub`, dialect) : qRelTable
   const fromClause = isSelfRef ? `${qRelTable} AS ${qInnerRef}` : qRelTable
 
+  const relatedDef = rel.relatedModelName ? getModel(rel.relatedModelName) as { traits?: Record<string, unknown>, primaryKey?: string } | undefined : undefined
+  const relatedSoftDeletes = Boolean(relatedDef?.traits?.useSoftDeletes || relatedDef?.traits?.softDeletable)
+  const qDeletedAt = quoteSqlIdentifier('deleted_at', dialect)
+  const softDeleteAnd = relatedSoftDeletes ? ` AND ${qInnerRef}.${qDeletedAt} IS NULL` : ''
+
   if (rel.type === 'belongsTo') {
-    return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qLocalKey} = ${qTable}.${qForeignKey}) AS ${qAlias}`
+    return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qLocalKey} = ${qTable}.${qForeignKey}${softDeleteAnd}) AS ${qAlias}`
   }
   if (rel.type === 'belongsToMany' && rel.pivotTable && rel.pivotFkParent && rel.pivotFkRelated) {
     assertSafeIdentifier(rel.pivotTable, { context: 'withExists pivotTable' })
@@ -273,9 +278,16 @@ export function buildExistsSqlExpression(table: string, rel: ResolvedQbRelation,
     const qPivotRef = isSelfPivot ? quoteSqlIdentifier(`${rel.pivotTable}_pivot_sub`, dialect) : qPivotTable
     const pivotFrom = isSelfPivot ? `${qPivotTable} AS ${qPivotRef}` : qPivotTable
     const qPivotFkParent = quoteSqlIdentifier(rel.pivotFkParent, dialect)
+    if (relatedSoftDeletes) {
+      const relPk = relatedDef?.primaryKey || 'id'
+      assertSafeIdentifier(relPk, { context: 'withExists related primaryKey' })
+      const qPivotFkRelated = quoteSqlIdentifier(rel.pivotFkRelated, dialect)
+      const qRelPk = quoteSqlIdentifier(relPk, dialect)
+      return `EXISTS (SELECT 1 FROM ${pivotFrom} INNER JOIN ${fromClause} ON ${qInnerRef}.${qRelPk} = ${qPivotRef}.${qPivotFkRelated} WHERE ${qPivotRef}.${qPivotFkParent} = ${qTable}.${qLocalKey} AND ${qInnerRef}.${qDeletedAt} IS NULL) AS ${qAlias}`
+    }
     return `EXISTS (SELECT 1 FROM ${pivotFrom} WHERE ${qPivotRef}.${qPivotFkParent} = ${qTable}.${qLocalKey}) AS ${qAlias}`
   }
-  return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qForeignKey} = ${qTable}.${qLocalKey}) AS ${qAlias}`
+  return `EXISTS (SELECT 1 FROM ${fromClause} WHERE ${qInnerRef}.${qForeignKey} = ${qTable}.${qLocalKey}${softDeleteAnd}) AS ${qAlias}`
 }
 
 const WITH_EXISTS_IN_CHUNK_SIZE = 500
