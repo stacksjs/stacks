@@ -129,7 +129,7 @@ onMount(() => {
       <p class="mt-1 max-w-3xl text-neutral-500 text-sm dark:text-neutral-400">{{ description() }}</p>
     </div>
     <Button variant="secondary" :loading="refreshing()" :disabled="loading()" @click="loadModels">
-      <span :if="!refreshing()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!refreshing()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
   </header>
@@ -152,7 +152,7 @@ onMount(() => {
   </div>
 
   <div :if="!loadError() && unavailableModels() > 0" role="status" class="flex gap-3 items-start px-4 py-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 rounded-lg dark:border-amber-900">
-    <span class="flex-none mt-0.5 h-4 w-4 i-hugeicons-alert-02"></span>
+    <span aria-hidden="true" class="flex-none mt-0.5 h-4 w-4 i-hugeicons-alert-02"></span>
     <span>{{ unavailableModels() }} model {{ unavailableModels() === 1 ? 'count is' : 'counts are' }} unavailable. Affected cards remain unavailable instead of reporting zero records.</span>
   </div>
 
@@ -201,7 +201,7 @@ onMount(() => {
                   <p class="font-mono text-neutral-500 text-xs truncate dark:text-neutral-400">{{ model.table }}</p>
                 </div>
               </div>
-              <span class="flex-none h-5 w-5 text-neutral-300 dark:text-neutral-600 group-hover:text-blue-500 i-hugeicons-arrow-right-01"></span>
+              <span aria-hidden="true" class="flex-none h-5 w-5 text-neutral-300 dark:text-neutral-600 group-hover:text-blue-500 i-hugeicons-arrow-right-01"></span>
             </div>
 
             <dl class="grid gap-3 grid-cols-2 mt-5 pt-4 border-neutral-100 border-t dark:border-neutral-800">

@@ -160,7 +160,7 @@ onMount(() => {
   </section>
 
   <div :if="!isLoading() && !loadError() && campaigns().length === 0" class="px-6 py-14 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
-    <div class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-marketing"></div>
+    <div aria-hidden="true" class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-marketing"></div>
     <h2 class="font-semibold text-gray-900 dark:text-white">No campaigns in this period</h2>
     <p class="mt-2 mx-auto max-w-xl text-gray-500 text-sm dark:text-neutral-400">
       Create and send campaigns from Marketing to populate delivery, engagement, channel, and spend analytics.

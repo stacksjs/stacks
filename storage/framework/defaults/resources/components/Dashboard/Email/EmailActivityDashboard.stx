@@ -324,7 +324,7 @@ onDestroy(() => {
               <h2 class="font-semibold text-gray-900 text-sm dark:text-neutral-100">Message volume</h2>
               <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Received, sent, and failed messages in the selected period.</p>
             </div>
-            <span :if="isLoading" class="h-4 w-4 text-blue-600 animate-spin i-hugeicons-loading-03"></span>
+            <span aria-hidden="true" :if="isLoading" class="h-4 w-4 text-blue-600 animate-spin i-hugeicons-loading-03"></span>
           </div>
           <div class="relative mt-4 h-72">
             <canvas id="inbox-activity-volume"></canvas>
@@ -404,7 +404,7 @@ onDestroy(() => {
                 <tr :for="item in activity.recent">
                   <td class="px-4 py-3">
                     <span class="inline-flex gap-2 items-center text-gray-700 text-sm dark:text-neutral-300">
-                      <span :class="'h-4 w-4 ' + (item.direction === 'received' ? 'i-hugeicons-mail-receive-02' : 'i-hugeicons-mail-send-02')"></span>
+                      <span aria-hidden="true" :class="'h-4 w-4 ' + (item.direction === 'received' ? 'i-hugeicons-mail-receive-02' : 'i-hugeicons-mail-send-02')"></span>
                       <span class="capitalize">{{ item.direction }}</span>
                     </span>
                   </td>

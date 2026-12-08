@@ -87,7 +87,7 @@ onMount(() => {
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Application job definitions, queued work, failures and shared worker metrics.</p>
     </div>
     <Button variant="secondary" :loading="isLoading()" @click="loadDashboard">
-      <span :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
   </header>
@@ -131,7 +131,7 @@ onMount(() => {
       </div>
       <StxLink to="/jobs/history" class="inline-flex items-center font-medium text-blue-600 text-sm dark:text-blue-400">
         Full history
-        <span class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"></span>
+        <span aria-hidden="true" class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"></span>
       </StxLink>
     </div>
     <JobTable :jobs="jobs" :loading="isLoading" emptyTitle="No jobs have been recorded" @retry="handleRetry" />

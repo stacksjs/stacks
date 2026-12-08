@@ -46,7 +46,7 @@ function listClass(): string {
     <div :if="loading()"><SkeletonList label="Loading messages" :rows="6" mark="none" :framed="false" /></div>
     <div :if="error() && !loading()" role="alert" class="p-8 text-center text-red-600 text-sm dark:text-red-300">{{ error() }}</div>
     <div :if="!loading() && !error() && rows().length === 0" aria-live="polite" class="p-8 text-center">
-      <span class="block mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-mail-02"></span>
+      <span aria-hidden="true" class="block mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-mail-02"></span>
       <p class="font-semibold text-gray-900 dark:text-white">{{ emptyTitle() }}</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Try another filter or wait for mail to arrive.</p>
     </div>

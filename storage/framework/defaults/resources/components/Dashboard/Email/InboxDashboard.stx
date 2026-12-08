@@ -259,7 +259,7 @@ onMount(() => {
               <button type="button" :aria-pressed="String(filter() === 'unread')" :class="'px-3 py-1.5 font-medium text-sm rounded ' + (filter() === 'unread' ? 'text-gray-900 dark:text-white bg-white dark:bg-neutral-700 shadow-sm' : 'text-gray-600 dark:text-neutral-300')" @click="setFilter('unread')">Unread</button>
             </div>
             <Button variant="secondary" :loading="isLoading()" @click="loadInbox">
-              <span :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+              <span aria-hidden="true" :if="!isLoading()" class="h-4 w-4 i-hugeicons-refresh"></span>
               Refresh
             </Button>
           </div>
@@ -312,11 +312,11 @@ onMount(() => {
 
         <section :if="!selectedEmail() && !isComposing()" aria-label="Inbox empty selection" class="hidden md:flex flex-col items-center justify-center p-8 md:w-3/5 bg-white dark:bg-neutral-700">
           <div class="text-center">
-            <span class="block mb-5 mx-auto h-16 w-16 text-blue-500 i-hugeicons-mail-02"></span>
+            <span aria-hidden="true" class="block mb-5 mx-auto h-16 w-16 text-blue-500 i-hugeicons-mail-02"></span>
             <h2 class="font-semibold text-gray-900 text-xl dark:text-white">No message selected</h2>
             <p class="mt-2 max-w-md text-gray-500 text-sm dark:text-neutral-400">Select a message to read it, or compose a new email.</p>
             <Button class="mt-5" @click="compose">
-              <span class="h-4 w-4 i-hugeicons-plus-sign"></span>
+              <span aria-hidden="true" class="h-4 w-4 i-hugeicons-plus-sign"></span>
               Compose email
             </Button>
           </div>

@@ -99,7 +99,7 @@ function diskLabel(value: ServerDefinition | null): string {
     <div class="flex justify-end w-full">
       <Button tag="a" :href="detailsPath()" @click="emit('close')">
         Open full details
-        <span class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
       </Button>
     </div>
   </template>

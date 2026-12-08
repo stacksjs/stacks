@@ -86,8 +86,8 @@ function navRowClass(active: boolean): string {
   </div>
 
   <nav aria-label="Storage folders" class="overflow-y-auto flex-1 p-2">
-    <button type="button" :class="navRowClass(currentPath() === '')" @click="emit('navigate', '')"><span class="h-[18px] w-[18px] text-blue-500 i-hugeicons-home-02"></span>Home</button>
-    <button :for="folder in folders" type="button" :class="navRowClass(currentPath() === folder.path)" @click="emit('navigate', folder.path)"><span class="h-[18px] w-[18px] text-amber-500 i-hugeicons-folder-02"></span><span class="truncate">{{ folder.name }}</span><span class="ml-auto tabular-nums text-[11px] text-stone-500 dark:text-neutral-500">{{ folder.count }}</span></button>
+    <button type="button" :class="navRowClass(currentPath() === '')" @click="emit('navigate', '')"><span aria-hidden="true" class="h-[18px] w-[18px] text-blue-500 i-hugeicons-home-02"></span>Home</button>
+    <button :for="folder in folders" type="button" :class="navRowClass(currentPath() === folder.path)" @click="emit('navigate', folder.path)"><span aria-hidden="true" class="h-[18px] w-[18px] text-amber-500 i-hugeicons-folder-02"></span><span class="truncate">{{ folder.name }}</span><span class="ml-auto tabular-nums text-[11px] text-stone-500 dark:text-neutral-500">{{ folder.count }}</span></button>
   </nav>
 
   <div class="p-3 border-black/[0.06] border-t dark:border-white/[0.08]">

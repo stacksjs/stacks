@@ -161,7 +161,7 @@ onMount(() => {
     </div>
     <div class="flex flex-none gap-2 items-center">
       <Button variant="secondary" :loading="loading()" @click="loadRecords">
-        <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+        <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
         Refresh
       </Button>
     </div>

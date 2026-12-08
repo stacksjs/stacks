@@ -337,7 +337,7 @@ effect(() => {
 
   <form class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/70 rounded-xl dark:border-neutral-800" @submit.prevent="handleInvite">
     <div class="flex gap-3 items-start">
-      <span class="shrink-0 mt-0.5 h-5 w-5 text-blue-500 i-hugeicons-user-add-02"></span>
+      <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 text-blue-500 i-hugeicons-user-add-02"></span>
       <div>
         <h2 class="font-semibold text-neutral-900 dark:text-white">Invite a teammate</h2>
         <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">They will receive a secure link that expires after seven days.</p>

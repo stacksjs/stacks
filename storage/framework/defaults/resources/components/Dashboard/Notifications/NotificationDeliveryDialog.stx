@@ -10,15 +10,20 @@ function formatDate(value?: string): string {
   if (!value)
     return 'Not recorded'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-US', {
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'medium',
   }).format(date)
 }
 
+function hasMetadata(): boolean {
+  const value = delivery()?.metadata
+  return Boolean(value && Object.keys(value).length > 0)
+}
+
 function metadataText(): string {
   const value = delivery()?.metadata
-  return value && Object.keys(value).length > 0 ? JSON.stringify(value, null, 2) : 'No provider metadata was recorded.'
+  return hasMetadata() ? JSON.stringify(value, null, 2) : 'No provider metadata was recorded.'
 }
 </script>
 
@@ -59,7 +64,7 @@ function metadataText(): string {
     <div class="sm:col-span-2">
       <div class="flex items-center justify-between">
         <dt class="font-medium text-gray-500 text-xs uppercase dark:text-neutral-400">Metadata</dt>
-        <CopyButton :value="metadataText()" label="Copy JSON" ariaLabel="Copy metadata JSON" />
+        <CopyButton :if="hasMetadata()" :value="metadataText()" label="Copy JSON" ariaLabel="Copy metadata JSON" />
       </div>
       <dd class="overflow-x-auto mt-1 p-3 font-mono text-gray-700 text-xs whitespace-pre dark:text-neutral-300 bg-gray-50 dark:bg-neutral-900 rounded-md">{{ metadataText() }}</dd>
     </div>

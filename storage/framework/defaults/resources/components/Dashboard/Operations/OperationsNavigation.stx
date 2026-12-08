@@ -10,22 +10,22 @@ function linkClass(name: string): string {
 
 <nav aria-label="Operations sections" class="overflow-x-auto">
   <div class="inline-flex gap-1 p-1 min-w-max bg-gray-100 dark:bg-neutral-900 rounded-lg">
-    <StxLink to="/operations/changes" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('changes')">
+    <StxLink to="/operations/changes" :aria-current="active() === 'changes' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('changes')">
       Changes
     </StxLink>
-    <StxLink to="/operations/scheduler" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('scheduler')">
+    <StxLink to="/operations/scheduler" :aria-current="active() === 'scheduler' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('scheduler')">
       Scheduler
     </StxLink>
-    <StxLink to="/operations/recovery" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('recovery')">
+    <StxLink to="/operations/recovery" :aria-current="active() === 'recovery' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('recovery')">
       Recovery
     </StxLink>
-    <StxLink to="/operations/migrations" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('migrations')">
+    <StxLink to="/operations/migrations" :aria-current="active() === 'migrations' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('migrations')">
       Migrations
     </StxLink>
-    <StxLink to="/operations/incidents" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('incidents')">
+    <StxLink to="/operations/incidents" :aria-current="active() === 'incidents' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('incidents')">
       Incidents
     </StxLink>
-    <StxLink to="/operations/audit" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('audit')">
+    <StxLink to="/operations/audit" :aria-current="active() === 'audit' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('audit')">
       Audit
     </StxLink>
   </div>

@@ -128,7 +128,7 @@ function retryDrilldown(): void {
             <span :if="job.durationMs" class="text-zinc-500 dark:text-zinc-400" :text="'(' + formatDuration(job.durationMs) + ')'"></span>
           </a>
         </div>
-        <div :if="loadingJobsRunId() !== run.id && jobsForRun(run.id).length > 0 && failedJobs(run.id).length === 0" class="py-1 text-xs text-zinc-500">
+        <div :if="loadingJobsRunId() !== run.id && jobsForRun(run.id).length > 0 && failedJobs(run.id).length === 0" class="py-1 text-xs text-zinc-600 dark:text-zinc-400">
           All <span :text="jobsForRun(run.id).length"></span> jobs passed.
         </div>
       </div>
@@ -136,6 +136,6 @@ function retryDrilldown(): void {
   </ul>
 
   <div :if="!loading() && !error() && runs().length === 0" class="px-5 py-12 text-center">
-    <p class="text-sm text-zinc-500">No recent runs.</p>
+    <p class="text-sm text-zinc-600 dark:text-zinc-400">No recent runs.</p>
   </div>
 </Drawer>

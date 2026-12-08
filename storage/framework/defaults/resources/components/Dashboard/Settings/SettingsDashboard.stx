@@ -169,10 +169,12 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   </div>
 
   <div :if="loading()"><SkeletonDetail label="Loading configuration" :fields="6" :columns="1" /></div>
-  <div :if="error()" class="text-red-700 text-sm dark:text-red-400" role="alert">
+  <div :if="error()" class="flex flex-wrap gap-3 items-center justify-between my-1 px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/50" role="alert">
     <p :text="error()"></p>
-    <Button :if="!current() && !loading()" variant="secondary" size="sm" @click="selected() ? openFile(selected(), true) : loadSection()">Retry</Button>
-    <Button :if="current() && isDirty()" variant="secondary" size="sm" @click="requestDiscard('reload')">Reopen file</Button>
+    <div class="flex flex-wrap gap-2 items-center">
+      <Button :if="!current() && !loading()" variant="secondary" size="sm" @click="selected() ? openFile(selected(), true) : loadSection()">Retry</Button>
+      <Button :if="current() && isDirty()" variant="secondary" size="sm" @click="requestDiscard('reload')">Reopen file</Button>
+    </div>
   </div>
   <p :if="!loading() && !error() && files().length === 0" class="dashboard-config-intro">This project has no configuration files in this section.</p>
   <p :if="message()" class="text-green-700 text-sm dark:text-green-400" role="status" :text="message()"></p>

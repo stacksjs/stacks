@@ -41,7 +41,7 @@ function attemptsLabel(job: DashboardJob): string {
 <div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
   <div :if="loading()"><SkeletonTable label="Loading jobs" :framed="false" :rows="6" :columns="7" /></div>
   <div :if="!loading() && rows().length === 0" class="px-5 py-12 text-center">
-    <div class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-layers-01"></div>
+    <div aria-hidden="true" class="mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-layers-01"></div>
     <p class="font-semibold text-gray-900 dark:text-white">{{ emptyTitle() }}</p>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Jobs appear here after they are dispatched through the configured queue.</p>
   </div>

@@ -9,16 +9,16 @@ function linkClass(name: string): string {
 </script>
 
 <nav aria-label="Notification sections" class="inline-flex gap-1 p-1 bg-gray-100 dark:bg-neutral-900 rounded-lg">
-  <StxLink to="/notifications/dashboard" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('overview')">
+  <StxLink to="/notifications/dashboard" :aria-current="active() === 'overview' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('overview')">
     Overview
   </StxLink>
-  <StxLink to="/notifications/email" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('email')">
+  <StxLink to="/notifications/email" :aria-current="active() === 'email' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('email')">
     Email
   </StxLink>
-  <StxLink to="/notifications/sms" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('sms')">
+  <StxLink to="/notifications/sms" :aria-current="active() === 'sms' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('sms')">
     SMS
   </StxLink>
-  <StxLink to="/notifications/history" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('history')">
+  <StxLink to="/notifications/history" :aria-current="active() === 'history' ? 'page' : undefined" :class="'px-3 py-1.5 font-medium text-sm rounded-md transition-colors ' + linkClass('history')">
     History
   </StxLink>
 </nav>

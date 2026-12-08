@@ -81,7 +81,7 @@ onDestroy(() => {
         </span>
       </div>
       <div class="flex gap-1.5 items-center mt-1">
-        <p class="font-mono text-neutral-500 text-xs">{{ filePath() }}</p>
+        <p class="font-mono text-neutral-400 text-xs">{{ filePath() }}</p>
         <CopyButton :value="filePath()" iconOnly ariaLabel="Copy deployment log path" />
       </div>
     </div>
@@ -111,7 +111,7 @@ onDestroy(() => {
     <div :if="!isLoading() && !loadError() && !output()" class="flex flex-col items-center justify-center px-6 py-20 min-h-[26rem] text-center">
       <span aria-hidden="true" class="h-8 w-8 text-neutral-700 i-hugeicons-command-line"></span>
       <p class="mt-3 font-medium text-neutral-300">No deployment output yet</p>
-      <p class="mt-1 max-w-sm text-neutral-500 text-sm">
+      <p class="mt-1 max-w-sm text-neutral-400 text-sm">
         {{ exists() ? 'The deployment log is empty.' : 'Start a deployment to create the log.' }}
       </p>
     </div>

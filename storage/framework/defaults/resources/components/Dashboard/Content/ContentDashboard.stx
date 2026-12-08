@@ -262,7 +262,7 @@ onDestroy(() => {
     <div class="flex gap-2">
       <Select v-model:value="selectedRange" ariaLabel="Content reporting period" placeholder="" :options="rangeOptions" @change="changeRange" />
       <Button variant="secondary" :loading="loading()" @click="loadOverview()">
-        <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+        <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
         Refresh
       </Button>
     </div>

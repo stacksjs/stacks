@@ -53,8 +53,9 @@ function close(): void {
 }
 
 function submit(): void {
-  if (valid())
-    emit('submit', sourceName().trim())
+  if (busy() || !valid())
+    return
+  emit('submit', sourceName().trim())
 }
 </script>
 
@@ -67,7 +68,7 @@ function submit(): void {
   @close="close"
 >
   <form id="source-scaffold-form" @submit.prevent="submit">
-    <Input v-model:value="sourceName" name="name" label="Name" :required="true" :pattern="pattern()" :placeholder="placeholder()" :hint="hint()" :spellcheck="false" :monospace="true" />
+    <Input v-model:value="sourceName" name="name" label="Name" :disabled="busy()" :required="true" :pattern="pattern()" :placeholder="placeholder()" :hint="hint()" :spellcheck="false" :monospace="true" />
   </form>
 
   <div :if="error()" role="alert" class="mt-4 p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
@@ -77,7 +78,7 @@ function submit(): void {
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
       <Button type="button" variant="secondary" :disabled="busy()" @click="close">Cancel</Button>
-      <Button type="submit" form="source-scaffold-form" :loading="busy()" :disabled="!valid()">
+      <Button type="submit" form="source-scaffold-form" :loading="busy()" :disabled="busy() || !valid()">
         {{ actionLabel() }}
       </Button>
     </div>

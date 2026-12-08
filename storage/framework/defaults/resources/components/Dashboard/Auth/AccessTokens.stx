@@ -279,7 +279,7 @@ onMount(() => {
     >
       <template #action>
         <Button tag="a" href="/login?redirect=/access-tokens">
-          <span class="h-4 w-4 i-hugeicons-login-03"></span>
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
           Sign in
         </Button>
       </template>
@@ -293,7 +293,7 @@ onMount(() => {
     >
       <template #action>
         <Button @click="openCreate">
-          <span class="h-4 w-4 i-hugeicons-add-01"></span>
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
           Create Token
         </Button>
       </template>

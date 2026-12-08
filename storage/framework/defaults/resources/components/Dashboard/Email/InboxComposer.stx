@@ -17,7 +17,7 @@ function submit(): void {
   <div class="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-neutral-600">
     <h2 class="font-medium text-gray-900 text-lg dark:text-white">New message</h2>
     <Button variant="ghost" iconOnly ariaLabel="Cancel compose" @click="emit('cancel')">
-      <span class="block h-5 w-5 i-hugeicons-cancel-circle"></span>
+      <span aria-hidden="true" class="block h-5 w-5 i-hugeicons-cancel-circle"></span>
     </Button>
   </div>
 

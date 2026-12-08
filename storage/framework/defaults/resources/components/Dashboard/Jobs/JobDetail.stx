@@ -96,7 +96,7 @@ onMount(() => {
   <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div>
       <StxLink to="/jobs" class="inline-flex gap-1 items-center mb-3 font-medium text-neutral-500 text-sm dark:text-neutral-400 hover:text-blue-600 dark:hover:text-blue-400">
-        <span class="h-4 w-4 i-hugeicons-arrow-left-02"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-left-02"></span>
         Jobs
       </StxLink>
       <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Job details</h1>
@@ -104,7 +104,7 @@ onMount(() => {
     </div>
     <Button :if="canRetry()" :disabled="isRetrying()" variant="primary" @click="handleRetry">
       <template #iconLeft>
-        <span :class="'h-4 w-4 ' + (isRetrying() ? 'animate-spin i-hugeicons-loading-03' : 'i-hugeicons-refresh')"></span>
+        <span aria-hidden="true" :class="'h-4 w-4 ' + (isRetrying() ? 'animate-spin i-hugeicons-loading-03' : 'i-hugeicons-refresh')"></span>
       </template>
       Retry job
     </Button>

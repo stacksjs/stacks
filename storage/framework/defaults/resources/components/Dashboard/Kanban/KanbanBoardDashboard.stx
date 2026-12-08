@@ -380,7 +380,7 @@
 
   <div :if="canView">
     <StxLink to="/kanban" prefetch class="inline-flex gap-1 items-center mb-4 no-underline text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
-      <span class="h-3 w-3 i-hugeicons-arrow-left-02"></span>
+      <span aria-hidden="true" class="h-3 w-3 i-hugeicons-arrow-left-02"></span>
       All boards
     </StxLink>
 
@@ -455,7 +455,7 @@
               <div class="flex gap-1 items-center">
                 <span class="font-mono text-xs text-zinc-500" :text="col.cards.length"></span>
                 <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Delete column ' + col.name" @click="requestDelete('column', col.id, col.cards.length > 0)">
-                  <span class="block h-3 w-3 text-red-500 i-hugeicons-delete-02"></span>
+                  <span aria-hidden="true" class="block h-3 w-3 text-red-500 i-hugeicons-delete-02"></span>
                 </Button>
               </div>
             </div>
@@ -490,7 +490,7 @@
                 <!-- Footer: due date + assignee avatars -->
                 <span :if="card.dueDate || (card.assignees && card.assignees.length > 0)" class="flex gap-2 items-center justify-between mt-1.5 pt-1.5 border-t border-zinc-200/50 dark:border-zinc-800/50">
                   <span :if="card.dueDate" class="flex gap-1 items-center text-[10px] text-zinc-500">
-                    <span class="h-2.5 w-2.5 i-hugeicons-calendar-03"></span>
+                    <span aria-hidden="true" class="h-2.5 w-2.5 i-hugeicons-calendar-03"></span>
                     <span :text="formatDueDate(card.dueDate)"></span>
                   </span>
                   <span :if="!card.dueDate"></span>
@@ -506,7 +506,7 @@
               </button>
               <span class="absolute right-1.5 top-1.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100 transition-opacity">
                 <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Delete ' + card.title" @click="requestDelete('card', card.id)">
-                  <span class="block h-3 w-3 text-red-500 i-hugeicons-cancel-01"></span>
+                  <span aria-hidden="true" class="block h-3 w-3 text-red-500 i-hugeicons-cancel-01"></span>
                 </Button>
               </span>
             </div>

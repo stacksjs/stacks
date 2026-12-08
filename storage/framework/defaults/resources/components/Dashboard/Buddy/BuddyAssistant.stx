@@ -149,7 +149,7 @@ onMount(() => {
         </code>
         <StxLink to="/settings/environment" class="inline-flex items-center ml-3 font-medium text-amber-800 text-sm dark:text-amber-300">
           Open environment
-          <span class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"></span>
+          <span aria-hidden="true" class="ml-1 h-4 w-4 i-hugeicons-arrow-right-02"></span>
         </StxLink>
       </div>
     </div>

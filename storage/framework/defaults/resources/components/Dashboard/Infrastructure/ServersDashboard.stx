@@ -229,7 +229,7 @@ onMount(() => {
       <p class="mt-1 max-w-2xl text-neutral-500 text-sm dark:text-neutral-400">Compute declarations from config/cloud.ts and deployment state recorded by ts-cloud.</p>
     </div>
     <Button variant="secondary" :loading="loading()" @click="loadServers">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
   </header>
@@ -261,7 +261,7 @@ onMount(() => {
   <section :if="attentionDeployments().length > 0" aria-label="Cloud operations needing attention" class="space-y-3">
     <article :for="deployment in attentionDeployments()" class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-4 text-amber-900 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900/70">
       <div class="flex gap-3 items-start">
-        <span class="shrink-0 mt-0.5 h-5 w-5 text-amber-600 dark:text-amber-400 i-hugeicons-alert-02"></span>
+        <span aria-hidden="true" class="shrink-0 mt-0.5 h-5 w-5 text-amber-600 dark:text-amber-400 i-hugeicons-alert-02"></span>
         <div>
           <p class="font-semibold text-sm">{{ deployment.serverName }} needs attention</p>
           <p class="mt-1 text-amber-700 text-sm dark:text-amber-300">Resize from {{ deployment.operation?.sourceType || 'current size' }} to {{ deployment.operation?.targetType || 'requested size' }} is {{ deployment.operation?.status || 'pending' }}.</p>
@@ -318,9 +318,9 @@ onMount(() => {
         </div>
         <div class="divide-neutral-100 divide-y dark:divide-neutral-800">
           <button :for="server in filteredServers()" type="button" class="flex gap-4 items-center px-5 py-4 w-full text-left hover:bg-neutral-50 dark:hover:bg-neutral-800/70" @click="inspectServer(server)">
-            <span class="flex items-center justify-center shrink-0 h-10 w-10 text-violet-600 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/30 rounded-xl"><span class="h-5 w-5 i-hugeicons-server-stack-01"></span></span>
+            <span class="flex items-center justify-center shrink-0 h-10 w-10 text-violet-600 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/30 rounded-xl"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-server-stack-01"></span></span>
             <span class="flex-1 min-w-0"><span class="flex gap-2 items-center"><span class="font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ server.name }}</span><CloudStatusBadge :status="server.status" /></span><span class="block mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ server.role }} · {{ server.size }} · {{ diskLabel(server) }}</span></span>
-            <span class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+            <span aria-hidden="true" class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
           </button>
           <p :if="!loading() && !loadError() && filteredServers().length === 0" class="px-5 py-10 text-center text-neutral-500 text-sm dark:text-neutral-400">No definitions match this search.</p>
         </div>
@@ -333,9 +333,9 @@ onMount(() => {
         </div>
         <div class="divide-neutral-100 divide-y dark:divide-neutral-800">
           <button :for="deployment in filteredDeployments()" type="button" class="flex gap-4 items-center px-5 py-4 w-full text-left hover:bg-neutral-50 dark:hover:bg-neutral-800/70" @click="inspectDeployment(deployment)">
-            <span class="flex items-center justify-center shrink-0 h-10 w-10 text-green-600 dark:text-green-300 bg-green-50 dark:bg-green-950/30 rounded-xl"><span class="h-5 w-5 i-hugeicons-cloud-server"></span></span>
+            <span class="flex items-center justify-center shrink-0 h-10 w-10 text-green-600 dark:text-green-300 bg-green-50 dark:bg-green-950/30 rounded-xl"><span aria-hidden="true" class="h-5 w-5 i-hugeicons-cloud-server"></span></span>
             <span class="flex-1 min-w-0"><span class="flex gap-2 items-center"><span class="font-semibold text-neutral-900 text-sm truncate dark:text-white">{{ deployment.serverName }}</span><CloudStatusBadge :status="deployment.status" /></span><span class="block mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ deployment.provider }} · {{ deployment.environment || 'unmapped environment' }} · {{ deployment.publicIp || 'no public IPv4' }}</span></span>
-            <span class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+            <span aria-hidden="true" class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
           </button>
           <p :if="!loading() && !loadError() && filteredDeployments().length === 0" class="px-5 py-10 text-center text-neutral-500 text-sm dark:text-neutral-400">No persisted deployments match this search.</p>
         </div>
@@ -354,7 +354,7 @@ onMount(() => {
         <article :for="event in events()" class="flex gap-3 px-5 py-4">
           <span :class="'mt-0.5 h-5 w-5 shrink-0 ' + eventIcon(event)"></span>
           <div class="flex-1 min-w-0"><p class="font-medium text-neutral-900 text-sm dark:text-white">{{ event.service }}</p><p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ event.message }}</p></div>
-          <time class="shrink-0 text-neutral-500 text-xs dark:text-neutral-500">{{ formatDate(event.timestamp) }}</time>
+          <time class="shrink-0 text-neutral-500 text-xs dark:text-neutral-400">{{ formatDate(event.timestamp) }}</time>
         </article>
       </div>
     </div>
@@ -368,7 +368,7 @@ onMount(() => {
         </div>
         <p :if="!loading() && !loadError() && environments().length === 0" class="text-neutral-500 text-sm dark:text-neutral-400">No environments configured.</p>
       </div>
-      <p :if="generatedAt()" class="mt-5 pt-4 text-neutral-500 text-xs dark:text-neutral-500 border-neutral-100 border-t dark:border-neutral-800">Snapshot {{ formatDate(generatedAt()) }}</p>
+      <p :if="generatedAt()" class="mt-5 pt-4 text-neutral-500 text-xs dark:text-neutral-400 border-neutral-100 border-t dark:border-neutral-800">Snapshot {{ formatDate(generatedAt()) }}</p>
     </div>
   </section>
 

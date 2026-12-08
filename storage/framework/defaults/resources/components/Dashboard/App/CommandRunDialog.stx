@@ -112,7 +112,7 @@ async function run(): Promise<void> {
     <div class="flex gap-2 justify-end w-full">
       <Button :disabled="running()" variant="secondary" @click="close">Close</Button>
       <Button type="submit" form="command-run-form" :disabled="!allowed()" :loading="running()">
-        <span :if="!running()" class="h-4 w-4 i-hugeicons-play"></span>
+        <span aria-hidden="true" :if="!running()" class="h-4 w-4 i-hugeicons-play"></span>
         Run
       </Button>
     </div>

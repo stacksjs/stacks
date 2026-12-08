@@ -14,9 +14,17 @@ const boundedPercent = derived(() => Math.max(0, Math.min(100, Number(percent())
       <p class="font-medium text-neutral-500 text-xs uppercase dark:text-neutral-400">{{ label() }}</p>
       <p class="mt-2 font-semibold text-lg text-neutral-900 dark:text-white">{{ value() }}</p>
     </div>
-    <span :class="'h-5 w-5 text-neutral-400 ' + icon()"></span>
+    <span aria-hidden="true" :class="'h-5 w-5 text-neutral-400 ' + icon()"></span>
   </div>
-  <div :if="percent() >= 0" class="overflow-hidden mt-4 h-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full">
+  <div
+    :if="percent() >= 0"
+    role="progressbar"
+    :aria-label="label()"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    :aria-valuenow="boundedPercent()"
+    class="overflow-hidden mt-4 h-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full"
+  >
     <div class="h-full bg-blue-500 rounded-full duration-300 transition-[width]" :style="'width: ' + boundedPercent() + '%'"></div>
   </div>
   <p class="mt-3 text-neutral-500 text-xs dark:text-neutral-400">{{ detail() }}</p>

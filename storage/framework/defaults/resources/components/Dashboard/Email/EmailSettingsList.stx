@@ -28,7 +28,7 @@ function addItem(): void {
       class="block flex-1 px-3 py-2 min-w-0 text-gray-900 text-sm dark:text-neutral-100 bg-white dark:bg-neutral-600 border border-gray-300 rounded-md dark:border-neutral-600 focus:border-blue-500 focus:outline-none focus:ring-blue-500"
     />
     <Button type="submit">
-      <span class="h-4 w-4 i-hugeicons-plus-sign"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-plus-sign"></span>
       Add
     </Button>
   </form>
@@ -37,7 +37,7 @@ function addItem(): void {
     <li :for="item in items" class="flex items-center justify-between py-3">
       <span class="min-w-0 text-gray-700 text-sm truncate dark:text-neutral-200">{{ item }}</span>
       <Button variant="danger" size="sm" iconOnly :ariaLabel="'Remove ' + item" @click="emit('remove', item)">
-        <span class="h-4 w-4 i-hugeicons-cancel-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
       </Button>
     </li>
   </ul>

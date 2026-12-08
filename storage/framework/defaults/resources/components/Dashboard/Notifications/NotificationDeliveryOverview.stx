@@ -98,7 +98,7 @@ onMount(loadOverview)
       </div>
       <Button href="/notifications/history" variant="secondary">
         View History
-        <span class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
       </Button>
     </div>
 

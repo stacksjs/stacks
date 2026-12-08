@@ -122,7 +122,7 @@ onMount(() => {
   >
     <template #action>
       <Button tag="a" href="/login?redirect=/remote">
-        <span class="h-4 w-4 i-hugeicons-login-03"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
         Sign in
       </Button>
     </template>
@@ -161,7 +161,7 @@ onMount(() => {
     <div class="flex items-center justify-between px-4 py-2 border-b border-neutral-800">
       <p class="font-mono text-neutral-300 text-sm">{{ terminalHost() }}</p>
       <Button variant="ghost" size="sm" @click="hideTerminal()">
-        <span class="h-4 w-4 i-hugeicons-cancel-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
         Close
       </Button>
     </div>

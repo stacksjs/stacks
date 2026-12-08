@@ -52,7 +52,7 @@ function mailboxLabel(): string {
   <div class="p-3 border-b border-gray-200 dark:border-neutral-600">
     <div class="flex items-center space-x-2">
       <div class="flex flex-shrink-0 items-center justify-center h-8 w-8 text-gray-700 dark:text-white bg-gray-200 dark:bg-neutral-700 rounded">
-        <i class="text-sm i-hugeicons-mail-02"></i>
+        <i aria-hidden="true" class="text-sm i-hugeicons-mail-02"></i>
       </div>
       <div class="min-w-0">
         <p class="font-medium text-gray-900 text-sm truncate dark:text-white">Mailbox</p>
@@ -64,7 +64,7 @@ function mailboxLabel(): string {
       fullWidth
       @click="emit('compose')"
     >
-      <span class="h-4 w-4 i-hugeicons-plus-sign"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-plus-sign"></span>
       Compose Email
     </Button>
   </div>

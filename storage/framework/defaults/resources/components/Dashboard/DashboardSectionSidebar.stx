@@ -74,7 +74,7 @@ onMount(() => {
 <div data-dashboard-section-sidebar ref="dashboardSectionSidebar" @keydown="handleKeydown($event)">
   <div data-dashboard-section-sidebar-links>
     <a href="/" data-stx-link data-dashboard-section-entry data-section-id="top">
-      <span class="dashboard-section-icon" aria-hidden="true"><span class="i-f7-house"></span></span>
+      <span class="dashboard-section-icon" aria-hidden="true"><span aria-hidden="true" class="i-f7-house"></span></span>
       <span>Home</span>
     </a>
     @foreach(sectionHubs as hub)
@@ -86,7 +86,7 @@ onMount(() => {
   </div>
   <div data-dashboard-section-sidebar-footer>
     <a href="/settings" data-stx-link data-dashboard-section-entry data-section-id="settings">
-      <span class="dashboard-section-icon" aria-hidden="true"><span class="i-f7-gear-alt"></span></span>
+      <span class="dashboard-section-icon" aria-hidden="true"><span aria-hidden="true" class="i-f7-gear-alt"></span></span>
       <span>Settings</span>
     </a>
   </div>

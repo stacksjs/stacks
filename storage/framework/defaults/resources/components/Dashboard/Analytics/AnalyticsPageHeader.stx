@@ -27,7 +27,7 @@ function emitRange(next: string): void {
     <span :if="dateRange()" class="text-gray-500 text-sm dark:text-neutral-400">{{ dateRange() }}</span>
     <Select v-model:value="selectedRange" ariaLabel="Analytics date range" placeholder="" :options="[{ value: 'day', label: 'Last 24 hours' }, { value: 'week', label: 'Last 7 days' }, { value: 'month', label: 'Last 30 days' }, { value: 'year', label: 'Last year' }]" @change="emitRange" />
     <Button variant="secondary" :loading="loading()" @click="emit('refresh')">
-      <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+      <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
       Refresh
     </Button>
   </div>

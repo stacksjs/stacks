@@ -124,7 +124,7 @@ function handleChange(event: Event): void {
       </option>
     </select>
     <div aria-hidden="true" class="flex absolute inset-y-0 right-0 items-center pr-2 pointer-events-none">
-      <div class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"></div>
+      <div aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"></div>
     </div>
   </div>
 

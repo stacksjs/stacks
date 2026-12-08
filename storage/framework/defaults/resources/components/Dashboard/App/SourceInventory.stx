@@ -225,11 +225,11 @@ onMount(() => {
     </div>
     <div class="flex gap-2 items-center">
       <Button variant="secondary" :loading="loading()" @click="loadInventory">
-        <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+        <span aria-hidden="true" :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
         Refresh
       </Button>
       <Button @click="copyScaffoldCommand">
-        <span class="h-4 w-4 i-hugeicons-copy-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-copy-01"></span>
         Copy scaffold command
       </Button>
     </div>

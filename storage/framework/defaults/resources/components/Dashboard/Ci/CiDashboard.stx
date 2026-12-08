@@ -47,7 +47,30 @@
     const base = 'px-4 py-2 font-medium text-sm whitespace-nowrap bg-transparent border-b-2 transition-colors cursor-pointer '
     return activeTab() === id
       ? base + 'border-violet-400 text-violet-600 dark:text-violet-400'
-      : base + 'border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+      : base + 'border-transparent text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+  }
+
+  function handleOrgTabKeydown(event: KeyboardEvent) {
+    const list = orgs()
+    if (!list.length)
+      return
+    const current = Math.max(0, list.indexOf(activeTab()))
+    let nextIndex = -1
+    if (event.key === 'ArrowRight')
+      nextIndex = (current + 1) % list.length
+    else if (event.key === 'ArrowLeft')
+      nextIndex = (current - 1 + list.length) % list.length
+    else if (event.key === 'Home')
+      nextIndex = 0
+    else if (event.key === 'End')
+      nextIndex = list.length - 1
+    if (nextIndex < 0)
+      return
+    event.preventDefault()
+    ci.setActiveTab(list[nextIndex])
+    const tablist = (event.currentTarget as HTMLElement | null)?.closest('[role="tablist"]')
+    const tabs = tablist?.querySelectorAll<HTMLElement>('[role="tab"]')
+    tabs?.[nextIndex]?.focus()
   }
 
   function filterClass(id: string) {
@@ -158,7 +181,7 @@
   <header class="flex flex-wrap gap-3 items-start justify-between mb-6">
     <div>
       <h1 class="font-bold text-2xl text-zinc-900 dark:text-zinc-100">CI Status</h1>
-      <p class="mt-1 text-sm text-zinc-500">GitHub Actions health across the configured orgs. Configure in <code class="text-xs">config/dashboard.ts</code>.</p>
+      <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">GitHub Actions health across the configured orgs. Configure in <code class="text-xs">config/dashboard.ts</code>.</p>
     </div>
     <Button :if="!disabled" variant="secondary" size="sm" :loading="loading" @click="ci.load()">
       <span :if="!loading" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
@@ -169,7 +192,7 @@
   <!-- Disabled state - the surface is off in config/dashboard.ts -->
   <div :if="disabled" class="px-5 py-8 text-center bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 rounded-lg dark:border-zinc-800">
     <p class="text-sm text-zinc-600 dark:text-zinc-400">CI tracking is disabled.</p>
-    <p class="mt-1 text-xs text-zinc-500">Enable it in <code>config/dashboard.ts</code> by setting <code>ci.enabled = true</code> and listing one or more orgs.</p>
+    <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">Enable it in <code>config/dashboard.ts</code> by setting <code>ci.enabled = true</code> and listing one or more orgs.</p>
   </div>
 
   <!-- Loading state -->
@@ -188,7 +211,7 @@
   <div :if="error && !loading && !disabled" class="px-5 py-4 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900/40">
     <p class="font-medium text-red-700 text-sm dark:text-red-300">Snapshot failed</p>
     <p class="mt-1 text-red-600 text-xs dark:text-red-400" :text="error"></p>
-    <p class="mt-2 text-xs text-zinc-500">Most often: <code>GITHUB_TOKEN</code> is missing or lacks <code>public_repo</code> scope.</p>
+    <p class="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Most often: <code>GITHUB_TOKEN</code> is missing or lacks <code>public_repo</code> scope.</p>
   </div>
 
   <!-- Loaded state -->
@@ -199,8 +222,10 @@
         :for="org in orgs"
         type="button"
         role="tab"
+        :tabindex="activeTab() === org ? 0 : -1"
         :aria-selected="String(activeTab() === org)"
         @click="ci.setActiveTab(org)"
+        @keydown="handleOrgTabKeydown($event)"
         :class="tabClass(org)"
         :text="org"
       ></button>
@@ -218,17 +243,17 @@
     <div class="flex flex-wrap gap-x-4 gap-y-1 items-center mb-2 text-sm">
       <span class="font-medium text-emerald-600 dark:text-emerald-400" :text="passingText"></span>
       <span class="font-medium text-red-500 dark:text-red-400" :text="failingText"></span>
-      <span class="text-zinc-500 dark:text-zinc-400" :text="totalText"></span>
-      <span class="text-zinc-300 dark:text-zinc-700">·</span>
-      <span class="text-zinc-500 dark:text-zinc-400" :text="runnersText"></span>
+      <span class="text-zinc-600 dark:text-zinc-400" :text="totalText"></span>
+      <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-700">·</span>
+      <span class="text-zinc-600 dark:text-zinc-400" :text="runnersText"></span>
     </div>
     <!-- Sparkline showing recent queue depth for the active org -
         appears only when alerts are on (history collection is gated
         on `ci.alerts.enabled`). Drawn inline as a single SVG path
         so we don't pull a chart library for 20 datapoints. -->
     <div :if="hasHistory()" class="flex gap-2 items-center mb-5">
-      <span class="text-[10px] text-zinc-500 tracking-wide uppercase dark:text-zinc-400">Queue depth (last hour)</span>
-      <svg width="200" height="24" viewBox="0 0 200 24" class="text-violet-400">
+      <span class="text-[10px] text-zinc-600 tracking-wide uppercase dark:text-zinc-400">Queue depth (last hour)</span>
+      <svg role="img" :aria-label="'Queue depth over the last hour for ' + activeTab()" width="200" height="24" viewBox="0 0 200 24" class="text-violet-500 dark:text-violet-400">
         <path :d="sparklinePath()" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
       </svg>
     </div>
@@ -310,7 +335,7 @@
     </div>
 
     <!-- Empty filter result -->
-    <div :if="repos.length === 0" class="px-4 py-8 text-center text-sm text-zinc-500">
+    <div :if="repos.length === 0" class="px-4 py-8 text-center text-sm text-zinc-600 dark:text-zinc-400">
       No repos match the current filter.
     </div>
   </div>

@@ -35,14 +35,14 @@ function rowClass(id: string): string {
       <h2 class="font-semibold text-gray-900 text-sm dark:text-white">Outbound captures</h2>
       <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ rows().length }} recorded</p>
     </div>
-    <span class="h-5 w-5 text-gray-400 i-hugeicons-mail-send-02"></span>
+    <span aria-hidden="true" class="h-5 w-5 text-gray-400 i-hugeicons-mail-send-02"></span>
   </div>
 
   <div class="overflow-y-auto flex-1">
     <div :if="loading()"><SkeletonList label="Loading captured mail" :rows="6" mark="none" :framed="false" /></div>
     <div :if="error() && !loading()" role="alert" class="p-8 text-center text-red-600 text-sm dark:text-red-300">{{ error() }}</div>
     <div :if="!loading() && !error() && rows().length === 0" aria-live="polite" class="p-8 text-center">
-      <span class="block mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-mail-send-02"></span>
+      <span aria-hidden="true" class="block mb-3 mx-auto h-9 w-9 text-gray-400 i-hugeicons-mail-send-02"></span>
       <p class="font-semibold text-gray-900 dark:text-white">No captured mail</p>
       <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Messages sent through the log driver will appear here.</p>
     </div>

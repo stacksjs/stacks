@@ -323,7 +323,7 @@ function formatTimestamp(iso: string | null | undefined): string {
     <Input v-model:value="titleDraft" name="card_title" label="Title" :required="true" :autofocus="true" @blur="commitTitle" @keydown="blurOnEnter" />
 
     <div :if="loadingCard()" role="status" class="flex gap-2 items-center text-sm text-zinc-500">
-      <span class="h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
+      <span aria-hidden="true" class="h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
       Refreshing card details
     </div>
 
@@ -348,7 +348,7 @@ function formatTimestamp(iso: string | null | undefined): string {
               </a>
               <!-- Listed even without a URL: a screenshot nobody can open is worth chasing, and is not the same as no screenshot. -->
               <div :else class="flex items-center justify-center h-28 bg-zinc-50 dark:bg-zinc-900">
-                <span class="h-5 w-5 text-zinc-400 i-hugeicons-image-not-found-01"></span>
+                <span aria-hidden="true" class="h-5 w-5 text-zinc-400 i-hugeicons-image-not-found-01"></span>
               </div>
               <div class="px-2 py-1.5">
                 <p class="text-[10px] text-zinc-500 dark:text-zinc-400" :text="attachment.mimeType"></p>
@@ -416,7 +416,7 @@ function formatTimestamp(iso: string | null | undefined): string {
                 <span :if="cardLabels().some(cardLabel => cardLabel.id === label.id)" class="h-3 w-3 i-hugeicons-tick-02"></span>
               </button>
               <Button variant="ghost" size="xs" iconOnly :ariaLabel="'Delete label ' + label.name" @click="requestDelete('label', label.id)">
-                <span class="block h-3 w-3 text-red-500 i-hugeicons-cancel-01"></span>
+                <span aria-hidden="true" class="block h-3 w-3 text-red-500 i-hugeicons-cancel-01"></span>
               </Button>
             </div>
 
