@@ -85,8 +85,11 @@ buddy docs:native-skills --check
 ```
 
 The corresponding command without `:check` regenerates an inventory where
-supported. `docs:links` reports links. `docs:snippets` writes an exception
-baseline, so fix broken examples instead of using it to accept regressions.
+supported. `docs:links` reports links to missing pages, `#anchors` their page
+does not render, and sidebar or nav entries in `config/docs.ts` that lead
+nowhere, so there is no need to script those checks. `docs:snippets` writes an
+exception baseline, so fix broken examples instead of using it to accept
+regressions.
 
 In a fresh contributor checkout, install the frozen dependency graph and build
 the packages listed by `.github/scripts/subpath-packages.ts`, as CI does, before
