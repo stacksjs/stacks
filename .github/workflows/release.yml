@@ -612,6 +612,7 @@ jobs:
     if: "!startsWith(needs.publish.outputs.npm-tag, 'backfill-')"
     # Hashing release archives and updating a formula does not execute binaries.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: oven-sh/setup-bun@v2
         with:
@@ -743,11 +744,16 @@ jobs:
           VERSION=${GITHUB_REF#refs/tags/}
           bash .github/scripts/update-homebrew-formula.sh $VERSION
 
+      - name: Checkout Homebrew Tap Repository
+        uses: actions/checkout@v6
+        with:
+          repository: stacksjs/homebrew-tap
+          path: homebrew-tap
+          token: ${{ steps.generate-token.outputs.token }}
+          persist-credentials: true
+
       - name: Push to Homebrew Tap Repository
         run: |
-          # Clone the tap repo using GitHub App token
-          git clone https://x-access-token:${{ steps.generate-token.outputs.token }}@github.com/stacksjs/homebrew-tap.git
-
           # Set up Git config
           cd homebrew-tap
           git config user.name "github-actions[bot]"

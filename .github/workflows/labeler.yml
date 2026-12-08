@@ -3,11 +3,19 @@ name: Pull Request Labeler
 on:
   - pull_request_target
 
+permissions:
+  contents: read
+
+concurrency:
+  group: labeler-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   triage:
     permissions:
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/labeler@v6

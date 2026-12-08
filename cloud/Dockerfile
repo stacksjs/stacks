@@ -10,12 +10,7 @@ COPY ./app ./app
 COPY ./config ./config
 COPY ./docs ./docs
 COPY ./dist ./dist
-COPY ./tsconfig.docker.json ./tsconfig.json
-
-# [optional] Run tests and build
-# ENV NODE_ENV=production
-# RUN bun test
-# RUN bun run build
+COPY ./tsconfig.json ./tsconfig.json
 
 FROM oven/bun:${BUN_VERSION}-alpine AS release
 WORKDIR /usr/src
@@ -36,6 +31,8 @@ USER bun
 ENV APP_ENV=production
 ENV NODE_ENV=production
 
-# Expose port and set entrypoint
+# Expose port and set healthcheck + entrypoint
 EXPOSE 3000/tcp
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD bun -e "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 ENTRYPOINT ["bun", "run", "dist/index.js"]

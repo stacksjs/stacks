@@ -177,11 +177,13 @@ jobs:
 
       - name: Build pinned Craft runtime
         working-directory: .craft-contract
+        env:
+          CRAFT_REVISION: ${{ inputs.craft-revision }}
         run: |
           set -euo pipefail
           bun install --frozen-lockfile
           bun run build:core
-          test "$(git rev-parse HEAD)" = "${{ inputs.craft-revision }}"
+          test "$(git rev-parse HEAD)" = "$CRAFT_REVISION"
           test -x packages/zig/zig-out/bin/craft
 
       # The runner is Apple Silicon, so the build above is the arm64 slice. The
