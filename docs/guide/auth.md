@@ -197,8 +197,11 @@ not part of this profile.
 `browserSession` controls credentials issued by the default `/login`,
 `/register`, and `/verify-two-factor-login` actions. Dedicated personal access
 token and OAuth issuance keep using their existing token settings. Every
-lifetime in this block is an absolute duration in milliseconds. `idleTimeout`,
-when set, is a separate limit on how long a live session may go unused.
+lifetime in this block is an absolute duration in milliseconds. Two separate
+limits sit on top: `idleTimeout` ends a session that goes unused for that long,
+and `sessionLifetime` ends it that long after sign-in, which caps both tiers
+below. A compliance profile sets them to 15 minutes and 12 hours when they are
+unset. See [Automatic logoff](/security/authentication#automatic-logoff).
 
 This example gives ordinary browser sessions seven days, remembered sessions
 30 days, and does not mint a refresh credential the browser will never use:
@@ -253,6 +256,18 @@ callback, and one `authGuard` redirect to `/login`, not one per request.
 ```ts
 const { onSessionExpired } = useAuth()
 onSessionExpired(({ reason }) => toast(`Signed out (${reason})`))
+```
+
+When the server's automatic logoff ended the session, the event also carries
+`ended`, `'idle'` or `'lifetime'`, and the server's `message` for the person.
+`authGuard` then sends the browser to `/login?signed_out=idle` or
+`/login?signed_out=lifetime`, and the default sign-in page says why:
+
+```ts
+onSessionExpired(({ ended, message }) => {
+  if (ended && message)
+    toast(message)
+})
 ```
 
 After upgrading an app that copied the default login, registration, two-factor,

@@ -64,7 +64,10 @@ export default {
   },
   tokenExpiry: 60 * 60 * 1000, // an access token lasts 1 hour
   refreshTokenExpiry: 30 * 24 * 60 * 60 * 1000, // its refresh token lasts 30 days, and works once
-  // idleTimeout: 15 * 60_000, // end a session unused for 15 minutes; off by default
+  // Automatic logoff: off by default, and set by a compliance profile when unset.
+  // idleTimeout: 15 * 60_000, // end a session unused for 15 minutes
+  // sessionLifetime: 12 * 60 * 60_000, // end every session 12 hours after sign-in
+  // rememberMe: false, // and let no remember-me cookie sign anyone back in
 }
 ```
 
