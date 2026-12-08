@@ -12,6 +12,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 - Core package: `storage/framework/core/security/src/`
 - Security config: `config/security.ts`
 - Hashing config: `config/hashing.ts`
+- Operator docs: `docs/security.md` and `docs/security/` (authentication, authorization, encryption). What each control answers in a SOC 2 or HIPAA audit is in `docs/compliance/controls.md`; see `stacks-compliance`.
 
 ## Source Files
 ```
@@ -24,7 +25,7 @@ security/src/
 
 ## Scanning a project: `buddy security:scan`
 
-`buddy security:scan` (alias `buddy audit`) checks a project for security problems and exits non-zero on findings at or above `--fail-on` (default `high`), so it drops into CI. Five checks, each runnable alone with `--only` or left out with `--skip`:
+`buddy security:scan` checks a project for security problems and exits non-zero on findings at or above `--fail-on` (default `high`), so it drops into CI. `buddy audit` is a different command, `security:audit`: an OSV advisory audit of the lockfile's dependencies through Buddy Bot. Five checks, each runnable alone with `--only` or left out with `--skip`:
 
 | Check | Finds |
 |---|---|
@@ -75,7 +76,7 @@ import { make, makeSync, check, needsRehash, info, detectAlgorithm } from '@stac
 
 // Hash a password
 const hash = await make('password123')                          // bcrypt (default)
-const hash = await make('password123', { algorithm: 'argon2' })
+const hash = await make('password123', { algorithm: 'argon2' }) // argon2id
 const hash = await make('password123', { rounds: 14 })          // bcrypt rounds
 
 // The same hash, answered in place. For a model `set:` hook, so the write it
@@ -90,8 +91,8 @@ const valid = await check('password123', hash)  // true/false
 const needs = needsRehash(hash, { rounds: 14 })
 
 // Inspect hash
-const hashInfo = info(hash)         // { algorithm, options }
-const algo = detectAlgorithm(hash)  // 'bcrypt' | 'argon2' | 'argon2id' | ...
+const hashInfo = info(hash)         // { algorithm, options }; an argon2 hash reports its time cost as options.rounds
+const algo = detectAlgorithm(hash)  // 'bcrypt' | 'argon2id' | 'argon2i' | 'argon2d' | 'unknown'
 ```
 
 ### Aliases
@@ -114,21 +115,26 @@ base64Encode(value)               // base64
 ## HashMakeOptions
 ```typescript
 interface HashMakeOptions {
-  algorithm?: 'bcrypt' | 'argon2' | 'argon2id' | 'argon2i' | 'argon2d'
+  algorithm?: 'bcrypt' | 'argon2' | 'argon2id' | 'argon2i' | 'argon2d' // 'argon2' means argon2id
   rounds?: number      // bcrypt (default: 12)
-  memory?: number      // argon2 (default: 65536)
-  time?: number        // argon2 (default: 3)
+  memory?: number      // argon2, in KiB (default: 65536)
+  time?: number        // argon2 (default: 2)
 }
 ```
 
 ## config/hashing.ts
 ```typescript
 {
-  driver: 'bcrypt',
+  driver: 'bcrypt',     // or 'argon2' | 'argon2id' | 'argon2i' | 'argon2d'
+  rehashOnLogin: true,  // a correct sign-in re-hashes a password stored under other settings
   bcrypt: { rounds: 12 },
-  argon2: { memory: 65536, time: 3 }
+  argon2: { memory: 65536, time: 2 }
 }
 ```
+
+Registration and the built-in `User` model's `set.password` hook hash with
+bcrypt whatever the driver; a password change and a reset use the configured
+driver, and `rehashOnLogin` moves the rest at the next sign-in.
 
 ## config/security.ts
 ```typescript
@@ -139,16 +145,16 @@ interface HashMakeOptions {
   // Proxies whose forwarding headers name the client (clientAddress()).
   // Unset = loopback/private/link-local; [] = trust none.
   trustedProxies: ['10.0.0.0/8'],
+  // Displayed by the dashboard and enforced by nothing: see Gotchas.
   firewall: {
     enabled: true,
-    countryCodes: [],                // block by country
-    ipAddresses: {
-      allowlist: [],
-      blocklist: []
-    },
-    rateLimitPerMinute: 500,
+    countryCodes: ['RU', 'IR'],
+    ipAddresses: [],                 // string[]
+    rateLimitPerMinute: 100,         // the framework default is 1000
     useIpReputationLists: true,
-    useKnownBadInputsRuleSet: true
+    useKnownBadInputsRuleSet: true,
+    queryString: [],
+    httpHeaders: []
   }
 }
 ```
@@ -208,19 +214,20 @@ import { eraseSubject, exportSubjectData, pruneRetainedData } from '@stacksjs/or
 - Default hashing is bcrypt with 12 rounds - sufficient for most applications
 - `needsRehash()` compares current hash options against provided options - useful after config changes
 - APP_KEY is used for `encrypt()`/`decrypt()` - generate via `buddy key:generate`
-- APP_KEY format is colon-separated (validated during deployment)
+- APP_KEY is `base64:` followed by 32 random bytes, as `buddy key:generate` writes it. `buddy deploy` refuses an environment whose env file has no APP_KEY, and `buddy compliance:check` fails `app-key` on a missing, placeholder or short key.
 - Argon2 requires more memory/time but is more resistant to GPU attacks
 - Base64 is encoding, not hashing. Never use `base64Encode()` for credentials.
 - MD5 and base64 password verification are intentionally absent from the main security API.
-- The firewall config is used by cloud deployment for WAF rules
+- `security.firewall` is enforced by nothing. No deploy turns it into WAF rules and no middleware reads it: only the dashboard's permissions and settings pages display it. Do not tell a user it blocks a country or an address, or limits requests. What does limit requests is `.rateLimit()` on a route, a `throttle:<name>` limiter and the login lockout (`stacks-router`, `stacks-auth`); the web application firewall is `security.waf`, next.
 - `security.waf` configures the zig-waf web application firewall on box deploys (Hetzner, `ssh`):
   `mode` (`off` | `detection` | `blocking`, default `detection`), `paranoiaLevel`, thresholds,
   `maxBodyBytes`, `bypassPaths`, reviewed `exclusions` (`{ ruleId, pathPattern?, reason }`) and
   `forward` (Guardian ingest URL and per-host token, usually from `GUARDIAN_INGEST_URL` /
   `GUARDIAN_INGEST_TOKEN`). It becomes ts-cloud's `infrastructure.compute.waf`; an explicit
   `compute.waf` in `config/cloud.ts` still wins field by field and the deploy warns about it.
-  Nothing ever switches to `blocking` by itself: read the detection log first. On AWS deploys the
-  zig-waf-only options are reported, not applied.
+  Nothing ever switches to `blocking` by itself: read the detection log first. An AWS deploy applies
+  none of `security.waf`: it warns about the zig-waf-only options and deploys as before (a firewall
+  on the load balancer is stacksjs/stacks#3622).
 - An app not behind rpx (`buddy dev`, serverless, a host of your own) can run the same engine in
   process: add the `waf` middleware to a route or group (`.middleware('waf')`). It is
   `@stacksjs/waf`, zig-waf's C ABI through `bun:ffi`, and reads the same `security.waf` plus two
@@ -237,16 +244,22 @@ import { eraseSubject, exportSubjectData, pruneRetainedData } from '@stacksjs/or
   costs about 15 us per request and full CRS about 10 ms for a GET, most of it zig-waf recompiling
   operators per request (zig-utils/zig-waf#83). A form post costs more, mostly zig-regex backtracking
   over the body (zig-utils/zig-regex#53); see `core/waf/README.md`.
-- The firewall rate limit is per-minute per-IP at the WAF (`firewall.rateLimitPerMinute`)
 - Application rate limits (`.rateLimit()`, `rateLimit()`, the login lockout) share the Redis cache when it is configured and count per process otherwise; see `stacks-router`
 
 
 ## Encryption and webhook contracts
 
-New `encrypt()` ciphertext uses the versioned AES-256-GCM envelope and
-PBKDF2-SHA-256 derivation in `core/security/src/crypt.ts`; decrypt retains
-legacy formats for upgrades. The base64: APP_KEY prefix is normalized by that
-implementation. Encryption/hashing/encoding are distinct APIs; use the exported
+New `encrypt()` ciphertext uses the versioned AES-256-GCM envelope in
+`core/security/src/crypt.ts`, with a 16-byte salt and a 12-byte IV for each
+value. A generated key (`base64:` followed by at least 32 bytes, which is what
+`buddy key:generate` writes) derives the message key with HKDF-SHA-256
+(version 2, info `stacks:encrypt:v2`). An APP_KEY that is a passphrase keeps
+PBKDF2-SHA-256 at 600,000 iterations (version 1). `decrypt()` retains legacy
+formats for upgrades, and after the current key it tries each previous one:
+`APP_PREVIOUS_KEYS` (comma-separated), then `config.app.previousKeys`
+(`getPreviousAppKeys()`). `needsReencryption(value)` says which values to
+encrypt again under the current key. Encrypted model attributes do not use
+previous keys (stacksjs/stacks#3614). Encryption/hashing/encoding are distinct APIs; use the exported
 webhook helpers from `core/security/src/webhook.ts` for signed callback
 validation rather than inventing a string comparison. To SEND signed webhooks,
 `signWebhook(secret | secrets[], body, { timestamp? })` returns the
@@ -311,7 +324,7 @@ a security default freezes that code: framework security fixes to it never run.
 The API server (`buddy dev` and `serve`) warns once at boot, and `buddy doctor`
 reports a "Security overrides" warning, for every file in
 `SECURITY_DEFAULT_FILES` (`@stacksjs/server`) that the app shadows. That list
-covers the Auth, Guest, Csrf, Cors, Throttle, Signed, Abilities, Can,
+covers the Auth, Guest, Csrf, Cors, Throttle, Honeypot, Signed, Abilities, Can,
 Permission, Role and EnsureEmailIsVerified middleware; the sign-in, session,
 token, OAuth, passkey, magic-link, social and session-handoff actions with their
 helpers; and the password-reset actions.

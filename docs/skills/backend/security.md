@@ -1,27 +1,32 @@
 ---
 title: "Security skill"
-description: "Use when implementing security in Stacks - password hashing (bcrypt/argon2), app key generation, AES encryption/decryption, hash verification, rehashing detection, security configuration (firewall, rate limiting, IP allowlists), or GDPR data-subject requests (access export, erasure, retention, the processing register). Covers @stacksjs/security, config/security.ts and the GDPR layer in @stacksjs/orm."
+description: "Use when implementing security in Stacks - password hashing (bcrypt/argon2), app key generation, AES encryption and sealed secrets, buddy security:scan, the page security headers, the web application firewall settings, or GDPR data-subject requests (access export, erasure, retention, the processing register). Covers @stacksjs/security, config/security.ts and the GDPR layer in @stacksjs/orm."
 ---
 # Security
 
 `stacks-security` · Native Stacks · model-invoked
 
-Use when implementing security in Stacks - password hashing (bcrypt/argon2), app key generation, AES encryption/decryption, hash verification, rehashing detection, security configuration (firewall, rate limiting, IP allowlists), or GDPR data-subject requests (access export, erasure, retention, the processing register). Covers @stacksjs/security, config/security.ts and the GDPR layer in @stacksjs/orm.
+Use when implementing security in Stacks - password hashing (bcrypt/argon2), app key generation, AES encryption and sealed secrets, buddy security:scan, the page security headers, the web application firewall settings, or GDPR data-subject requests (access export, erasure, retention, the processing register). Covers @stacksjs/security, config/security.ts and the GDPR layer in @stacksjs/orm.
 
 Read the skill for the implementation workflow and its current signatures. The
 [Native capabilities](/skills/platform/native) catalog maps the package to
 source and retained evidence; driver limits are explicit.
 
+Operators should read [Security](/security): [Authentication](/security/authentication),
+[Authorization](/security/authorization) and [Encryption](/security/encryption).
+
 ## Inside the skill
 
 - Key Paths
 - Source Files
+- Scanning a project: `buddy security:scan`
 - App Key Generation
 - Encryption / Decryption
 - Password Hashing
 - HashMakeOptions
 - config/hashing.ts
 - config/security.ts
+- Page security headers (`config.server.security`)
 - Personal data and GDPR
 - Gotchas
 - Encryption and webhook contracts

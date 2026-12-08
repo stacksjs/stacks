@@ -34,7 +34,7 @@ background work, events, caching and storage.
 | [Router](/skills/backend/router) | The routing layer in full: HTTP methods, groups, middleware, named routes and URL generation, plus the Laravel-style request helpers, the response helpers, route model binding and rate limiting. |
 | [Routes](/skills/backend/routes) | Where route files live and how they get registered. The organisational half of routing: files under `routes/`, the `app/Routes.ts` registry, prefixes and middleware groups. |
 | [Scheduler](/skills/backend/scheduler) | Scheduled tasks in `app/Scheduler.ts`, with a cron-like fluent surface over the low-level parsing in [Cron](/skills/backend/cron). |
-| [Security](/skills/backend/security) | The primitives underneath auth: password hashing, app key generation, AES encryption, hash verification and rehashing, plus the firewall, rate limit and IP allowlist configuration. |
+| [Security](/skills/backend/security) | The primitives underneath auth: password hashing, app key generation, AES encryption and sealed secrets, hash verification and rehashing, plus `buddy security:scan`, the page security headers and the web application firewall settings. |
 | [Socials](/skills/backend/socials) | OAuth2 sign-in with GitHub, Google, Facebook and Twitter. Covers the provider base class, PKCE, state handling, scopes and the social profile shape. |
 | [Storage](/skills/backend/storage) | Files, local or on S3, behind one `Storage` facade: put, get, delete, copy, move and list, plus uploads, visibility, checksums, temporary URLs and the disk configuration. |
 | [Validation](/skills/backend/validation) | Type guards, numeric checks, and the schema builder that model attributes and request validation are both written against. |
