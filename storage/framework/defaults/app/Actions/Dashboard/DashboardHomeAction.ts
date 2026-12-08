@@ -1,10 +1,11 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { formatCurrency } from '@stacksjs/commerce/money'
 import { feature } from '@stacksjs/config'
-import { db } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
 import { Order, Product, User } from '@stacksjs/orm'
 import { checkApplicationHealth, type ApplicationHealthCheck } from '@stacksjs/router'
 import { formatRelative, loadModel, safeGet } from '../../../resources/functions/dashboard/data'
+import { asText } from './Commerce/commerce-sql'
 import { dashboardOperationalIssue } from './dashboard-response'
 
 /** Totals over every captured request, counted by the database. */
@@ -154,15 +155,14 @@ export default new Action({
       commerce ? () => Order.count() : none,
       commerce
         ? async () => {
+            const statusText = asText('status', getDatabaseDialect())
             const rows = await (db as any)
-              .selectFrom('orders')
-              .whereRaw(`LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled', 'refunded')`)
-              .select(['total_amount', 'currency'])
+              .unsafe(`SELECT currency, SUM(total_amount) AS total FROM orders WHERE LOWER(COALESCE(${statusText}, '')) NOT IN ('cancelled', 'canceled', 'refunded') GROUP BY currency`)
               .execute()
             const totals = new Map<string, number>()
             for (const row of Array.isArray(rows) ? rows : []) {
               const code = String(row?.currency || 'USD').trim().toUpperCase() || 'USD'
-              totals.set(code, (totals.get(code) ?? 0) + Number(row?.total_amount || 0))
+              totals.set(code, (totals.get(code) ?? 0) + Number(row?.total || 0))
             }
             return formatHomeRevenueSummary(totals)
           }

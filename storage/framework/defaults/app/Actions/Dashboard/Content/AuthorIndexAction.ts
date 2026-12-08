@@ -32,18 +32,21 @@ export default new Action({
   apiResponse: true,
   async handle() {
     try {
-      const [rows, postAuthors] = await Promise.all([
-        db.selectFrom('authors').selectAll().orderBy('created_at', 'desc').execute() as unknown as Promise<AuthorRow[]>,
-        db.selectFrom('posts').select(['author_id']).execute() as unknown as Promise<Array<{ author_id: number | null }>>,
+      const [rows, countRows] = await Promise.all([
+        db.selectFrom('authors').selectAll().orderBy('created_at', 'desc').limit(1000).execute() as unknown as Promise<AuthorRow[]>,
+        db
+          .selectFrom('posts')
+          .select(['author_id', db.fn.count('id').as('count')])
+          .whereNotNull('author_id')
+          .groupBy('author_id')
+          .execute() as unknown as Promise<Array<{ author_id: number | null, count: number | string }>>,
       ])
 
       const postCounts = new Map<number, number>()
-      for (const post of postAuthors) {
-        if (post.author_id == null)
+      for (const row of countRows) {
+        if (row.author_id == null)
           continue
-
-        const id = Number(post.author_id)
-        postCounts.set(id, (postCounts.get(id) || 0) + 1)
+        postCounts.set(Number(row.author_id), Number(row.count || 0))
       }
 
       const authors = rows.map(row => ({

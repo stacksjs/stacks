@@ -1,6 +1,7 @@
 import type { HqClient } from '@stacksjs/hq/client'
 import type { DashboardProviderUnavailable } from '../dashboard-provider'
 import type { AnalyticsRange, AnalyticsScope } from './request-analytics'
+import { sqlDateTime } from '@stacksjs/database/runtime'
 import { Request } from '@stacksjs/orm'
 import { dashboardHqClient, hqUnavailableReason, readThroughProvider, resolveDashboardDriver } from '../dashboard-provider'
 import { buildWebAnalytics, requestAnalyticsRow } from './request-analytics'
@@ -79,10 +80,19 @@ function isWebAnalyticsPayload(payload: unknown): boolean {
  */
 export const localWebAnalyticsProvider: DashboardWebAnalyticsProvider = {
   async webAnalytics(query: DashboardWebAnalyticsQuery): Promise<DashboardWebAnalyticsPayload> {
-    const records = await Request.orderByDesc('id').limit(ROW_CEILING).get()
+    const days = RANGE_DAYS[query.range] ?? 7
+    const cutoff = sqlDateTime(new Date(Date.now() - (days * 2 + 1) * 24 * 60 * 60 * 1000))
+    const records = await Request
+      .where('created_at', '>=', cutoff)
+      .orderByDesc('id')
+      .limit(ROW_CEILING)
+      .get()
     const rows = records.map(requestAnalyticsRow)
 
-    return buildWebAnalytics(rows, query.range, new Date(), query.scope)
+    return {
+      ...buildWebAnalytics(rows, query.range, new Date(), query.scope),
+      ...(records.length >= ROW_CEILING ? { truncated: true } : {}),
+    } as DashboardWebAnalyticsPayload
   },
 }
 

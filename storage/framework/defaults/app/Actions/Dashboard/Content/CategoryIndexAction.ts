@@ -24,6 +24,7 @@ export default new Action({
         .selectFrom('categorizables').where('categorizable_type', '=', 'posts')
         .selectAll()
         .orderBy('created_at', 'desc')
+        .limit(1000)
         .execute() as unknown as CategoryRow[]
 
       const categories = rows.map(row => ({

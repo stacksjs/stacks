@@ -7,6 +7,9 @@ import { sqlHelpers } from '@stacksjs/database/runtime'
  * SQLite, PostgreSQL and MySQL alike.
  */
 
+/** Maximum rows materialized by a single commerce CSV export request. */
+export const MAX_COMMERCE_EXPORT_ROWS = 25_000
+
 /** What runs the queries: the configured `db`, or a test's own connection. */
 export interface CommerceSqlRunner {
   unsafe: (sql: string, values?: unknown[]) => { execute: () => unknown }

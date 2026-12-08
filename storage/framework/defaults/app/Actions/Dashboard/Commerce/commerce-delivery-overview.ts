@@ -57,17 +57,19 @@ export async function readDeliveryOverview(
   const [methods, topZones, activeZones, routes, couriers] = await Promise.all([
     run.unsafe(`SELECT * FROM shipping_methods ${activeFirst(dialect)} LIMIT 5`).execute(),
     run.unsafe(`SELECT * FROM shipping_zones ${activeFirst(dialect)} LIMIT 5`).execute(),
-    // Every active zone, for the count and its country assignments.
-    run.unsafe(`SELECT * FROM shipping_zones WHERE ${status} = 'active'`).execute(),
-    run.unsafe(`SELECT * FROM delivery_routes${recent.where}`, recent.values).execute(),
+    // Bounded active zones & recent routes to prevent OOM on large stores.
+    run.unsafe(`SELECT * FROM shipping_zones WHERE ${status} = 'active' LIMIT 1000`).execute(),
+    run.unsafe(`SELECT * FROM delivery_routes${recent.where} LIMIT 2000`, recent.values).execute(),
     run.unsafe(`SELECT ${status} AS value, COUNT(*) AS item_count FROM couriers GROUP BY ${status}`).execute(),
   ])
 
   const routeRows = sqlRows(routes)
   const courierIds = referencedIds(routeRows, 'courier_id')
-  const linked = courierIds.length > 0
-    ? sqlRows(await run.unsafe(`SELECT * FROM couriers WHERE id IN (${idPlaceholders(courierIds, dialect)})`, courierIds).execute())
-    : []
+  const linked: Array<Record<string, unknown>> = []
+  for (let i = 0; i < courierIds.length; i += 500) {
+    const chunk = courierIds.slice(i, i + 500)
+    linked.push(...sqlRows(await run.unsafe(`SELECT * FROM couriers WHERE id IN (${idPlaceholders(chunk, dialect)})`, chunk).execute()))
+  }
 
   const byStatus = new Map(sqlRows(couriers).map(row => [String(row.value ?? ''), countOf(row.item_count)]))
   const courierCounts = {

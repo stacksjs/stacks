@@ -9,24 +9,28 @@ export default new Action({
 
   async handle() {
     try {
-      const rows = await db
+      const row = await db
         .selectFrom('releases')
-        .select(['created_at'])
+        .select([
+          db.fn.count('created_at').as('total_count'),
+          db.fn.min('created_at').as('first_at'),
+          db.fn.max('created_at').as('last_at'),
+        ])
         .whereNotNull('created_at')
-        .orderBy('created_at')
-        .execute() as unknown as Array<{ created_at: string }>
+        .executeTakeFirst() as { total_count?: number | string, first_at?: string | null, last_at?: string | null } | undefined
 
-      const timestamps = rows
-        .map(row => new Date(row.created_at).getTime())
-        .filter(Number.isFinite)
-
-      if (timestamps.length < 2)
+      const count = Number(row?.total_count ?? 0)
+      if (!Number.isFinite(count) || count < 2 || !row?.first_at || !row?.last_at)
         return { averageSeconds: null, intervals: 0 }
 
-      const elapsed = timestamps.slice(1).reduce((total, value, index) => total + value - timestamps[index]!, 0)
+      const firstMs = new Date(row.first_at).getTime()
+      const lastMs = new Date(row.last_at).getTime()
+      if (!Number.isFinite(firstMs) || !Number.isFinite(lastMs) || lastMs < firstMs)
+        return { averageSeconds: null, intervals: 0 }
+
       return {
-        averageSeconds: Math.round(elapsed / (timestamps.length - 1) / 1000),
-        intervals: timestamps.length - 1,
+        averageSeconds: Math.round((lastMs - firstMs) / (count - 1) / 1000),
+        intervals: count - 1,
       }
     }
     catch (error) {

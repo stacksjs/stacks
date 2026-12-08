@@ -4,7 +4,7 @@ import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from '../Content/content-list'
 import { commerceCurrency, commerceIdentifier, commerceValue, referencedIds } from './commerce-record'
 import type { CommerceSqlRunner } from './commerce-sql'
-import { asText, binder, idPlaceholders, sqlRows } from './commerce-sql'
+import { asText, binder, idPlaceholders, MAX_COMMERCE_EXPORT_ROWS, sqlRows } from './commerce-sql'
 import type { PaymentRecord, PaymentSummary } from './payment-records'
 import { normalizePaymentRecord } from './payment-records'
 
@@ -257,16 +257,19 @@ export async function readPaymentsForExport(
   dialect: QueryBuilderDialect = getDatabaseDialect(),
   now: Date = new Date(),
   batchSize: number = 500,
+  maxRows: number = MAX_COMMERCE_EXPORT_ROWS,
 ): Promise<PaymentRecord[]> {
   const { where, values } = paymentFilter(query, dialect, now)
   const records: PaymentRecord[] = []
-  for (let offset = 0; ; offset += batchSize) {
+  for (let offset = 0; records.length < maxRows; offset += batchSize) {
+    const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
-      `SELECT * FROM payments${where}${orderBy(query, dialect)} LIMIT ${batchSize} OFFSET ${offset}`,
+      `SELECT * FROM payments${where}${orderBy(query, dialect)} LIMIT ${take} OFFSET ${offset}`,
       values,
     ).execute())
     records.push(...await recordsFor(batch, run, dialect))
-    if (batch.length < batchSize)
+    if (batch.length < take)
       return records
   }
+  return records
 }

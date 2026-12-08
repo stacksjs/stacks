@@ -137,7 +137,7 @@ export interface DashboardErrorsProvider {
   grouped: (query: DashboardErrorGroupQuery) => Promise<DashboardGroupedErrorPage>
   stats: () => Promise<DashboardErrorStats>
   timeline: () => Promise<DashboardErrorTimelinePoint[]>
-  byGroup: (type: string, message: string) => Promise<DashboardErrorRecord[]>
+  byGroup: (type: string, message: string, options?: { page?: number, perPage?: number }) => Promise<DashboardErrorRecord[]>
   byId: (id: string | number) => Promise<DashboardErrorRecord | undefined>
 }
 
@@ -198,8 +198,13 @@ function toGroupedError(row: Awaited<ReturnType<typeof errors.fetchGroupedPage>>
  * accepted (stacksjs/stacks#2915).
  */
 export function localErrorId(id: string | number): number | undefined {
-  const numeric = typeof id === 'number' ? id : Number.parseInt(String(id), 10)
-  return Number.isInteger(numeric) ? numeric : undefined
+  if (typeof id === 'number')
+    return Number.isSafeInteger(id) && id > 0 ? id : undefined
+  const text = String(id).trim()
+  if (!/^[1-9]\d*$/.test(text))
+    return undefined
+  const numeric = Number(text)
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : undefined
 }
 
 export const localErrorsProvider: DashboardErrorsProvider = {
@@ -209,7 +214,7 @@ export const localErrorsProvider: DashboardErrorsProvider = {
   },
   stats: () => errors.fetchStats(),
   timeline: () => errors.fetchTimeline(),
-  byGroup: (type, message) => errors.fetchByGroup(type, message),
+  byGroup: (type, message, options) => errors.fetchByGroup(type, message, options),
   byId: async (id) => {
     const numeric = localErrorId(id)
     return numeric === undefined ? undefined : errors.fetchById(numeric)
@@ -429,8 +434,12 @@ export function readErrorTimeline(): Promise<DashboardErrorsEnvelope<DashboardEr
   return readErrors([], provider => provider.timeline(), Array.isArray)
 }
 
-export function readErrorsByGroup(type: string, message: string): Promise<DashboardErrorsEnvelope<DashboardErrorRecord[]>> {
-  return readErrors([], provider => provider.byGroup(type, message), Array.isArray)
+export function readErrorsByGroup(
+  type: string,
+  message: string,
+  options?: { page?: number, perPage?: number },
+): Promise<DashboardErrorsEnvelope<DashboardErrorRecord[]>> {
+  return readErrors([], provider => provider.byGroup(type, message, options), Array.isArray)
 }
 
 export function readErrorById(id: string | number): Promise<DashboardErrorsEnvelope<DashboardErrorRecord | undefined>> {

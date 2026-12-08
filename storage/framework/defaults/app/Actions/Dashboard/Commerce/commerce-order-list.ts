@@ -12,7 +12,7 @@ import {
 } from './commerce-order-records'
 import { commerceCurrency, commerceIdentifier, commerceValue, referencedIds } from './commerce-record'
 import type { CommerceSqlRunner } from './commerce-sql'
-import { asText, binder, idPlaceholders, sqlRows as rows } from './commerce-sql'
+import { asText, binder, idPlaceholders, MAX_COMMERCE_EXPORT_ROWS, sqlRows as rows } from './commerce-sql'
 
 /**
  * One page of orders, searched, filtered, sorted, counted and summarised by the
@@ -235,18 +235,21 @@ export async function readOrdersForExport(
   run: OrderListRunner = db,
   dialect: QueryBuilderDialect = getDatabaseDialect(),
   batchSize: number = EXPORT_BATCH,
+  maxRows: number = MAX_COMMERCE_EXPORT_ROWS,
 ): Promise<CommerceOrderRecord[]> {
   const { where, values } = orderFilter(query, dialect)
   const records: CommerceOrderRecord[] = []
-  for (let offset = 0; ; offset += batchSize) {
+  for (let offset = 0; records.length < maxRows; offset += batchSize) {
+    const take = Math.min(batchSize, maxRows - records.length)
     const batch = rows(await run.unsafe(
-      `SELECT o.*${FROM}${where}${orderBy(query)} LIMIT ${batchSize} OFFSET ${offset}`,
+      `SELECT o.*${FROM}${where}${orderBy(query)} LIMIT ${take} OFFSET ${offset}`,
       values,
     ).execute())
     records.push(...await recordsFor(batch, run, dialect))
-    if (batch.length < batchSize)
+    if (batch.length < take)
       return records
   }
+  return records
 }
 
 const CSV_HEADER = ['Order ID', 'Customer', 'Customer email', 'Status', 'Order type', 'Items', 'Total', 'Currency', 'Tax', 'Discount', 'Delivery fee', 'Tip', 'Delivery address', 'Created at']

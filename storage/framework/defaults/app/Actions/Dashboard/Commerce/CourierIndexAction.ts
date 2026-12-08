@@ -13,9 +13,11 @@ export default new Action({
     try {
       // Read whole: store configuration, which the page searches in full. The
       // first 500 left the rest unlisted and unsearchable (stacksjs/stacks#3218).
-      const couriers = await Courier.orderBy('name', 'asc').get()
+      const couriers = await Courier.orderBy('name', 'asc').limit(1000).get()
       const userIds = [...new Set(couriers.map(courier => courier.get('user_id')).filter(Boolean))]
-      const users = userIds.length ? await User.whereIn('id', userIds).get() : []
+      const users = []
+      for (let i = 0; i < userIds.length; i += 500)
+        users.push(...await User.whereIn('id', userIds.slice(i, i + 500)).get())
       const usersById = indexCourierUsers(users)
       return couriers.map(courier => normalizeCourierRecord(courier, usersById))
     }

@@ -22,7 +22,7 @@ export default new Action({
         clickedRows,
       ] = await Promise.all([
         Campaign.orderByDesc('id').limit(500).get(),
-        EmailList.orderBy('name', 'asc').get(),
+        EmailList.orderBy('name', 'asc').limit(500).get(),
         db
           .selectFrom('email_list_subscribers')
           .select(['email_list_id', db.fn.count('id').as('count')])

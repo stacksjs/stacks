@@ -7,7 +7,7 @@ import type { CommerceProductRecord, CommerceProductSummary, ProductOption } fro
 import { normalizeCommerceProductRecord, normalizeManufacturerOption, normalizeProductOption } from './commerce-product-records'
 import { referencedIds } from './commerce-record'
 import type { CommerceSqlRunner } from './commerce-sql'
-import { asText, binder, idPlaceholders, isTrue, sqlRows } from './commerce-sql'
+import { asText, binder, idPlaceholders, isTrue, MAX_COMMERCE_EXPORT_ROWS, sqlRows } from './commerce-sql'
 
 /**
  * One page of products, searched, filtered, sorted and counted by the database,
@@ -237,18 +237,21 @@ export async function readProductsForExport(
   run: CommerceSqlRunner = db,
   dialect: QueryBuilderDialect = getDatabaseDialect(),
   batchSize: number = 500,
+  maxRows: number = MAX_COMMERCE_EXPORT_ROWS,
 ): Promise<CommerceProductRecord[]> {
   const { where, values } = productFilter(query, dialect)
   const records: CommerceProductRecord[] = []
-  for (let offset = 0; ; offset += batchSize) {
+  for (let offset = 0; records.length < maxRows; offset += batchSize) {
+    const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
-      `SELECT p.*${FROM}${where}${orderBy(query, dialect)} LIMIT ${batchSize} OFFSET ${offset}`,
+      `SELECT p.*${FROM}${where}${orderBy(query, dialect)} LIMIT ${take} OFFSET ${offset}`,
       values,
     ).execute())
     records.push(...await productRecordsFor(batch, run, dialect))
-    if (batch.length < batchSize)
+    if (batch.length < take)
       return records
   }
+  return records
 }
 
 const CSV_HEADER = ['Product ID', 'Name', 'Description', 'Price', 'Currency', 'Availability', 'Inventory', 'Preparation minutes', 'Category', 'Manufacturer', 'Allergens', 'Variants', 'Units', 'Reviews', 'Created at']

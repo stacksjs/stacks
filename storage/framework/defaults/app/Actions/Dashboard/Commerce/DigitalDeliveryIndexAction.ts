@@ -13,7 +13,7 @@ export default new Action({
     try {
       // Read whole: store configuration, which the page searches in full. The
       // first 500 left the rest unlisted and unsearchable (stacksjs/stacks#3218).
-      const records = await DigitalDelivery.orderByDesc('id').get()
+      const records = await DigitalDelivery.orderByDesc('id').limit(1000).get()
       return records.map(normalizeDigitalDeliveryRecord)
     }
     catch (error) {

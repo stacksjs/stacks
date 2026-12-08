@@ -35,6 +35,7 @@ export default new Action({
           .selectFrom('tags')
           .select(['id', 'name', 'slug', 'description', 'color', 'created_at', 'updated_at'])
           .orderBy('created_at', 'desc')
+          .limit(1000)
           .execute() as unknown as Promise<TagRow[]>,
         db
           .selectFrom('taggable_models')

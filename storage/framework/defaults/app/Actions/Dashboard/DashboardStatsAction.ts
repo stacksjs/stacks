@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
 import { Customer, Order, Post, User } from '@stacksjs/orm'
+import { asText } from './Commerce/commerce-sql'
 import { dashboardOperationalIssue } from './dashboard-response'
 
 interface DashboardStatDefinition {
@@ -63,9 +64,10 @@ export default new Action({
         icon: 'i-hugeicons-shopping-cart-02',
         iconBg: 'success',
         count: async () => {
+          const statusText = asText('status', getDatabaseDialect())
           const row = await (db as any)
             .selectFrom('orders')
-            .whereRaw(`LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'canceled', 'refunded')`)
+            .whereRaw(`LOWER(COALESCE(${statusText}, '')) NOT IN ('cancelled', 'canceled', 'refunded')`)
             .select([(db as any).fn.count('id').as('total')])
             .executeTakeFirst()
           return Number(row?.total ?? 0)

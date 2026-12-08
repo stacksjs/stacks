@@ -4,7 +4,7 @@ import type { QueryReader } from '../Content/content-list'
 import { containsPattern, countOf, pageWithin, queryText } from '../Content/content-list'
 import { commerceIdentifier, commerceValue, referencedIds } from './commerce-record'
 import type { CommerceSqlRunner } from './commerce-sql'
-import { asText, binder, idPlaceholders, sqlRows } from './commerce-sql'
+import { asText, binder, idPlaceholders, MAX_COMMERCE_EXPORT_ROWS, sqlRows } from './commerce-sql'
 import type { PrintLogRecord, PrintLogStatus, PrintLogSummary } from './print-log-records'
 import { normalizePrintLogRecord } from './print-log-records'
 
@@ -271,16 +271,19 @@ export async function readPrintLogsForExport(
   dialect: QueryBuilderDialect = getDatabaseDialect(),
   now: Date = new Date(),
   batchSize: number = 500,
+  maxRows: number = MAX_COMMERCE_EXPORT_ROWS,
 ): Promise<PrintLogRecord[]> {
   const { where, values } = printLogFilter(query, dialect, now)
   const records: PrintLogRecord[] = []
-  for (let offset = 0; ; offset += batchSize) {
+  for (let offset = 0; records.length < maxRows; offset += batchSize) {
+    const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
-      `SELECT * FROM receipts${where}${orderBy(query.sort, dialect)} LIMIT ${batchSize} OFFSET ${offset}`,
+      `SELECT * FROM receipts${where}${orderBy(query.sort, dialect)} LIMIT ${take} OFFSET ${offset}`,
       values,
     ).execute())
     records.push(...await recordsFor(batch, run, dialect))
-    if (batch.length < batchSize)
+    if (batch.length < take)
       return records
   }
+  return records
 }

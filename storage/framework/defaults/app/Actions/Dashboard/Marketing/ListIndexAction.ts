@@ -18,7 +18,7 @@ export default new Action({
 
     try {
       const [lists, membershipRows, newMembershipRows, campaignRows] = await Promise.all([
-        EmailList.orderBy('name', 'asc').get(),
+        EmailList.orderBy('name', 'asc').limit(500).get(),
         db
           .selectFrom('email_list_subscribers')
           .select(['email_list_id', 'status', db.fn.count('id').as('count')])

@@ -297,13 +297,22 @@ async function fetchStacks(ids: number[]): Promise<Map<number, string | null>> {
 /**
  * Fetch errors for a specific group (by type and message)
  */
-export async function fetchByGroup(type: string, message: string): Promise<ErrorRecord[]> {
+export async function fetchByGroup(
+  type: string,
+  message: string,
+  options?: { page?: number, perPage?: number },
+): Promise<ErrorRecord[]> {
+  const page = Math.max(1, Math.trunc(options?.page ?? 1))
+  const perPage = Math.min(100, Math.max(1, Math.trunc(options?.perPage ?? 100)))
+  const offset = (page - 1) * perPage
   return await db
     .selectFrom('errors')
     .where('type', '=', type)
     .where('message', '=', message)
     .selectAll()
     .orderBy('created_at', 'desc')
+    .limit(perPage)
+    .offset(offset)
     .execute() as unknown as ErrorRecord[]
 }
 

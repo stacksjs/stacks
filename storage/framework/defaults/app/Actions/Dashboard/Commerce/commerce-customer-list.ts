@@ -6,7 +6,7 @@ import { containsPattern, countOf, LIST_PAGE_SIZES, pageWithin, queryText } from
 import type { CommerceCustomerRecord, CommerceCustomerStatus, CommerceCustomerSummary } from './commerce-customer-records'
 import { normalizeCommerceCustomerRecord } from './commerce-customer-records'
 import type { CommerceSqlRunner } from './commerce-sql'
-import { asText, binder, sqlRows } from './commerce-sql'
+import { asText, binder, MAX_COMMERCE_EXPORT_ROWS, sqlRows } from './commerce-sql'
 
 /**
  * One page of customers, searched, filtered, sorted and counted by the
@@ -153,18 +153,21 @@ export async function readCustomersForExport(
   run: CommerceSqlRunner = db,
   dialect: QueryBuilderDialect = getDatabaseDialect(),
   batchSize: number = 500,
+  maxRows: number = MAX_COMMERCE_EXPORT_ROWS,
 ): Promise<CommerceCustomerRecord[]> {
   const { where, values } = customerFilter(query, dialect)
   const records: CommerceCustomerRecord[] = []
-  for (let offset = 0; ; offset += batchSize) {
+  for (let offset = 0; records.length < maxRows; offset += batchSize) {
+    const take = Math.min(batchSize, maxRows - records.length)
     const batch = sqlRows(await run.unsafe(
-      `SELECT * FROM customers${where}${orderBy(query, dialect)} LIMIT ${batchSize} OFFSET ${offset}`,
+      `SELECT * FROM customers${where}${orderBy(query, dialect)} LIMIT ${take} OFFSET ${offset}`,
       values,
     ).execute())
     records.push(...batch.map(normalizeCommerceCustomerRecord))
-    if (batch.length < batchSize)
+    if (batch.length < take)
       return records
   }
+  return records
 }
 
 /** A byte order mark, so spreadsheet apps read the file as UTF-8. */

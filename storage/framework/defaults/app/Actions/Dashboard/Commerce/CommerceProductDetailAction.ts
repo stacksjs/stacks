@@ -35,9 +35,9 @@ export default new Action({
       // product in a later one failed its page (stacksjs/stacks#3218).
       const [options, variants, units, reviews] = await Promise.all([
         readProductOptions(),
-        ProductVariant.where('product_id', id).get(),
-        ProductUnit.where('product_id', id).get(),
-        Review.where('product_id', id).get(),
+        ProductVariant.where('product_id', id).limit(500).get(),
+        ProductUnit.where('product_id', id).limit(500).get(),
+        Review.where('product_id', id).orderByDesc('id').limit(500).get(),
       ])
       const categoryOptions = options.categories
       const manufacturerOptions = options.manufacturers

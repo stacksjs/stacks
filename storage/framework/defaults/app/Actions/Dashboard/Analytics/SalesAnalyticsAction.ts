@@ -1,5 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { sqlDateTime } from '@stacksjs/database/runtime'
 import { Category, Order, OrderItem, Payment, Product } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { dashboardOperationalError } from '../dashboard-response'
@@ -22,10 +23,10 @@ const RANGE_DAYS = {
   year: 365,
 } as const
 
-function rangeCutoffIso(range: keyof typeof RANGE_DAYS, multiplier = 2): string {
+function rangeCutoffSql(range: keyof typeof RANGE_DAYS, multiplier = 2): string {
   // Include 2x window + 1 day buffer for period-over-period comparisons and TZ skew.
   const ms = (RANGE_DAYS[range] * multiplier + 1) * 24 * 60 * 60 * 1000
-  return new Date(Date.now() - ms).toISOString()
+  return sqlDateTime(new Date(Date.now() - ms))
 }
 
 export default new Action({
@@ -45,7 +46,7 @@ export default new Action({
       }, 422)
     }
     try {
-      const cutoff = rangeCutoffIso(range, 2)
+      const cutoff = rangeCutoffSql(range, 2)
       const [orders, payments] = await Promise.all([
         Order.select(['id', 'status', 'total_amount', 'currency', 'created_at'])
           .where('created_at', '>=', cutoff)
@@ -63,11 +64,13 @@ export default new Action({
         .map(order => order.get('id'))
         .filter((id): id is string | number => id !== null && id !== undefined)
 
+      const MAX_ORDER_ITEMS = 50_000
       const orderItems: Array<any> = []
-      for (let i = 0; i < orderIds.length; i += 500) {
+      for (let i = 0; i < orderIds.length && orderItems.length < MAX_ORDER_ITEMS; i += 500) {
+        const remaining = MAX_ORDER_ITEMS - orderItems.length
         const chunk = await OrderItem.select(['id', 'order_id', 'product_id', 'quantity', 'price'])
           .whereIn('order_id', orderIds.slice(i, i + 500))
-          .limit(20_000)
+          .limit(Math.min(10_000, remaining))
           .get()
         orderItems.push(...chunk)
       }

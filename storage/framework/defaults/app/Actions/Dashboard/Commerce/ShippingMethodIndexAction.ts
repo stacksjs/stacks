@@ -17,11 +17,12 @@ export default new Action({
     try {
       // Read whole: store configuration, which the page searches in full. The
       // first 500 left the rest unlisted and unsearchable (stacksjs/stacks#3218).
-      const methods = await ShippingMethod.orderBy('name', 'asc').get()
+      const methods = await ShippingMethod.orderBy('name', 'asc').limit(1000).get()
       const methodIds = shippingMethodIds(methods)
-      const zones = methodIds.size
-        ? await ShippingZone.whereIn('shipping_method_id', [...methodIds]).orderBy('name', 'asc').get()
-        : []
+      const methodIdList = [...methodIds]
+      const zones = []
+      for (let i = 0; i < methodIdList.length; i += 500)
+        zones.push(...await ShippingZone.whereIn('shipping_method_id', methodIdList.slice(i, i + 500)).orderBy('name', 'asc').limit(2000).get())
       const zonesByMethodId = groupShippingMethodZones(zones, methodIds)
       return methods.map(method => normalizeShippingMethodRecord(method, zonesByMethodId))
     }
