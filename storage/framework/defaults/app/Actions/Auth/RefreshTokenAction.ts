@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { authCookieForBrowserSession, refreshToken } from '@stacksjs/auth'
+import { authCookieForBrowserSession, refreshToken, SessionEndedError } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -42,6 +42,11 @@ export default new Action({
       })
     }
     catch (error: any) {
+      // A session automatic logoff ended goes out as the 401 it is, with
+      // `details.sessionEnded` saying why, which the browser client reads to
+      // tell the person (stacksjs/stacks#3602).
+      if (error instanceof SessionEndedError)
+        throw error
       return response.unauthorized(error.message || 'Invalid or expired refresh token')
     }
   },

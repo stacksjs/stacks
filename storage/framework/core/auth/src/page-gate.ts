@@ -1,5 +1,6 @@
 import { Auth } from './authentication'
 import { authCookieName } from './cookie-auth'
+import { sessionEndOf } from './tokens'
 
 /**
  * The stx page gate, with the token actually validated.
@@ -29,7 +30,11 @@ interface StxPageContext {
 export interface PageGateOptions {
   /** Cookie carrying the session token. Defaults to {@link authCookieName}. */
   cookieName?: string
-  /** Where `auth` sends an unauthenticated visitor. Defaults to `/login`. */
+  /**
+   * Where `auth` sends an unauthenticated visitor. Defaults to `/login`. A
+   * visitor automatic logoff signed out arrives with `signed_out=idle` or
+   * `signed_out=lifetime` added, so the page can say why.
+   */
   redirectTo?: string
   /** Where `guest` sends a signed-in visitor. Defaults to `/`. */
   home?: string
@@ -82,6 +87,17 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
     return undefined
   }
 
+  /**
+   * The sign-in page, saying why when automatic logoff ended the session the
+   * cookie's token belonged to (stacksjs/stacks#3602). Only for the default
+   * validation: a custom one has tokens of its own.
+   */
+  async function signInPage(ctx: StxPageContext): Promise<string> {
+    const token = ctx.cookies[authCookieName({ name: options.cookieName })]
+    const ended = token && !options.validate ? await sessionEndOf(token) : null
+    return ended ? `${redirectTo}${redirectTo.includes('?') ? '&' : '?'}signed_out=${ended}` : redirectTo
+  }
+
   const auth = Object.assign(async (req: Request, ctx: StxPageContext) => {
       const user = await signedInUser(ctx)
       if (user) {
@@ -96,7 +112,7 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
         return null
       }
 
-      return ctx.redirect(redirectTo)
+      return ctx.redirect(await signInPage(ctx))
   }, { priority: 1 })
 
   const guest = Object.assign(async (_req: Request, ctx: StxPageContext) => {

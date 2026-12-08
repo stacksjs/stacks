@@ -8,6 +8,8 @@ import {
   verifyRememberCookie,
 } from '@stacksjs/auth/remember-me'
 import { sessionUser } from '@stacksjs/auth/session-auth'
+import { SessionEndedError } from '@stacksjs/auth/session-policy'
+import { sessionEndOf } from '@stacksjs/auth/tokens'
 import { HttpError } from '@stacksjs/error-handling'
 import { Middleware, parseBearerToken } from '@stacksjs/router'
 
@@ -27,8 +29,12 @@ function authorizationHeader(request: any): string | null {
 
 async function stampTokenUser(request: any, token: string): Promise<void> {
   const user = await Auth.getUserFromToken(token)
-  if (!user)
-    throw new HttpError(401, 'Unauthorized. Invalid or expired token.')
+  if (!user) {
+    // A token automatic logoff ended says so, and why, so the client can tell
+    // the person instead of only sending them to sign in (stacksjs/stacks#3602).
+    const ended = await sessionEndOf(token)
+    throw ended ? new SessionEndedError(ended) : new HttpError(401, 'Unauthorized. Invalid or expired token.')
+  }
 
   Auth.setUser(user)
   request._authenticatedUser = user

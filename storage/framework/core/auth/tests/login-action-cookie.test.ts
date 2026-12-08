@@ -313,6 +313,43 @@ describe('POST /login sets the auth cookie (#2306)', () => {
   })
 })
 
+describe('POST /auth/refresh after automatic logoff (stacksjs/stacks#3602)', () => {
+  test('an idle session is refused with a 401 that says why, not exchanged', async () => {
+    // The class the action itself reaches, through the package entrypoint.
+    const { SessionEndedError } = await import('@stacksjs/auth')
+    const originalPolicy = config.auth.browserSession
+    const originalIdle = config.auth.idleTimeout
+    config.auth.browserSession = { baselineLifetime: 60 * 60 * 1000, rememberedLifetime: 60 * 60 * 1000, withRefreshToken: true }
+    const signedIn = new Date('2030-03-04T05:06:07.000Z')
+    setSystemTime(signedIn)
+    try {
+      const login = await LoginAction.handle(loginRequest(EMAIL, PASSWORD)) as Response
+      const { refresh_token } = await login.json() as { refresh_token: string }
+      config.auth.idleTimeout = 60_000
+
+      setSystemTime(new Date(signedIn.getTime() + 2 * 60_000))
+      let refused: unknown
+      try {
+        await RefreshTokenAction.handle(refreshRequest(refresh_token))
+      }
+      catch (error) {
+        refused = error
+      }
+
+      expect(refused).toBeInstanceOf(SessionEndedError)
+      const ended = refused as InstanceType<typeof SessionEndedError>
+      expect(ended.status).toBe(401)
+      expect(ended.details).toEqual({ sessionEnded: 'idle' })
+      expect(ended.message).toContain('after 1 minute without activity')
+    }
+    finally {
+      setSystemTime()
+      config.auth.browserSession = originalPolicy
+      config.auth.idleTimeout = originalIdle
+    }
+  })
+})
+
 describe('POST /auth/refresh keeps token and configured cookie policy aligned (#2795)', () => {
   test('issued lifetime overrides a conflicting configured fallback Max-Age', async () => {
     const originalPolicy = config.auth.browserSession

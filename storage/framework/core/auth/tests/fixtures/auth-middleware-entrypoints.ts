@@ -9,6 +9,8 @@ const auth = await import('@stacksjs/auth')
 const { Auth } = await import('@stacksjs/auth/authentication')
 const cookie = await import('@stacksjs/auth/cookie')
 const sessions = await import('@stacksjs/auth/session-auth')
+const tokens = await import('@stacksjs/auth/tokens')
+const { SessionEndedError } = await import('@stacksjs/auth/session-policy')
 assert.equal(Auth, auth.Auth)
 assert.equal(cookie.authCookieName, auth.authCookieName)
 assert.equal(sessions.sessionUser, auth.sessionUser)
@@ -24,6 +26,8 @@ const accessSpy = spyOn(Auth, 'currentAccessToken').mockResolvedValue(accessToke
 const sessionSpy = spyOn(sessions, 'sessionUser').mockImplementation(async id =>
   (id === 'valid-session' ? sessionUser : undefined) as Awaited<ReturnType<typeof sessions.sessionUser>>,
 )
+// The one token here automatic logoff ended (stacksjs/stacks#3602).
+const endSpy = spyOn(tokens, 'sessionEndOf').mockImplementation(async token => (token === 'idle-bearer' ? 'idle' : null))
 
 try {
   const cookieName = cookie.authCookieName()
@@ -58,7 +62,15 @@ try {
       assert.equal(req._authenticatedUser, undefined)
     })
   }
-  assert.equal(tokenSpy.mock.calls.length, 7)
+  // A token automatic logoff ended is refused saying why; the rest stay generic.
+  const idleRequest = enhanceRequest(new Request('https://example.test/protected', { headers: { authorization: 'Bearer idle-bearer' } }) as EnhancedRequest)
+  await runWithRequest(idleRequest, async () => {
+    await assert.rejects(async () => middleware.handle(idleRequest), (error: unknown) =>
+      error instanceof SessionEndedError && error.status === 401 && /without activity/.test(error.message)
+      && JSON.stringify(error.details) === JSON.stringify({ sessionEnded: 'idle' }))
+  })
+  assert.deepEqual(endSpy.mock.calls.map(([token]) => token), ['invalid', 'invalid', 'invalid', 'idle-bearer'])
+  assert.equal(tokenSpy.mock.calls.length, 8)
   assert.equal(sessionSpy.mock.calls.length, 2)
   console.log('PASS entrypoint identity, credential precedence, request state and refusals')
 }
@@ -66,4 +78,5 @@ finally {
   tokenSpy.mockRestore()
   accessSpy.mockRestore()
   sessionSpy.mockRestore()
+  endSpy.mockRestore()
 }
