@@ -68,6 +68,8 @@ export interface SlackTransportOptions {
   level?: LogLevel
   /** Custom fetch implementation for tests. */
   fetch?: AlertFetch
+  /** Request timeout in milliseconds. Defaults to `5000`. */
+  timeoutMs?: number
 }
 
 /**
@@ -111,13 +113,17 @@ export function createSlackTransport(options: SlackTransportOptions): LogTranspo
         ],
       }
 
+      const timeoutMs = options.timeoutMs ?? 5000
       const task = Promise.resolve()
         .then(() => send(options.webhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs),
         }))
-        .then(() => {})
+        .then(async (res) => {
+          await (res as Response | undefined)?.body?.cancel?.().catch(() => {})
+        })
         .catch(() => {
           // Alert transport failures must never interrupt application execution.
         })
@@ -144,6 +150,8 @@ export interface DiscordTransportOptions {
   level?: LogLevel
   /** Custom fetch implementation for tests. */
   fetch?: AlertFetch
+  /** Request timeout in milliseconds. Defaults to `5000`. */
+  timeoutMs?: number
 }
 
 /**
@@ -185,13 +193,17 @@ export function createDiscordTransport(options: DiscordTransportOptions): LogTra
         ],
       }
 
+      const timeoutMs = options.timeoutMs ?? 5000
       const task = Promise.resolve()
         .then(() => send(options.webhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs),
         }))
-        .then(() => {})
+        .then(async (res) => {
+          await (res as Response | undefined)?.body?.cancel?.().catch(() => {})
+        })
         .catch(() => {
           // Alert transport failures must never interrupt application execution.
         })
@@ -219,6 +231,8 @@ export interface WebhookTransportOptions {
   method?: string
   /** Custom fetch implementation for tests. */
   fetch?: AlertFetch
+  /** Request timeout in milliseconds. Defaults to `5000`. */
+  timeoutMs?: number
 }
 
 /**
@@ -247,6 +261,7 @@ export function createWebhookTransport(options: WebhookTransportOptions): LogTra
         args: safeSerializeArgs(record.args),
       }
 
+      const timeoutMs = options.timeoutMs ?? 5000
       const task = Promise.resolve()
         .then(() => send(options.url, {
           method,
@@ -255,8 +270,11 @@ export function createWebhookTransport(options: WebhookTransportOptions): LogTra
             ...(options.headers ?? {}),
           },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs),
         }))
-        .then(() => {})
+        .then(async (res) => {
+          await (res as Response | undefined)?.body?.cancel?.().catch(() => {})
+        })
         .catch(() => {
           // Alert transport failures must never interrupt application execution.
         })

@@ -7,7 +7,7 @@
  */
 
 import type { StacksConfig } from '@stacksjs/types'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { projectPath } from '@stacksjs/path'
@@ -197,15 +197,53 @@ export function userConfigUrl(name: string, root = projectPath()): string {
 // module is evaluated twice. Without this anchor, two parallel loads each
 // kick off their own `loadUserConfigs()` and only one of them mutates the
 // `overrides` instance the live config proxy reads from.
+const FORBIDDEN_CACHE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function sanitizeCacheValue(value: unknown): unknown {
+  if (Array.isArray(value))
+    return value.map(sanitizeCacheValue)
+  if (value !== null && typeof value === 'object') {
+    const clean: Record<string, unknown> = Object.create(null)
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (!FORBIDDEN_CACHE_KEYS.has(k))
+        clean[k] = sanitizeCacheValue(v)
+    }
+    return clean
+  }
+  return value
+}
+
+function readCachedConfigSnapshot(root: string): Record<string, unknown> | null {
+  const cachePath = resolve(root, 'storage', 'framework', 'cache', 'config.json')
+  if (!existsSync(cachePath))
+    return null
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(cachePath, 'utf-8'))
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+      return null
+    return sanitizeCacheValue(parsed) as Record<string, unknown>
+  }
+  catch {
+    return null
+  }
+}
+
 const sharedReady = globalScope[READY_KEY] as Promise<StacksConfig> | undefined
 export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
   // A compiled app registers its config before this module is evaluated
   // (`registerBundledConfig`): it has no config/ to read (stacksjs/stacks#3368).
   const bundled = bundledConfig()
+  const skipConfigCache = process.env.SKIP_CONFIG_CACHE === 'true'
   const root = bundled ? undefined : projectPath()
+  const cachedSnapshot = (!skipConfigLoading && !bundled && !skipConfigCache && root)
+    ? readCachedConfigSnapshot(root)
+    : null
+
   const source: ConfigSource = skipConfigLoading
     ? { from: 'skipped', loaded: [], failed: [] }
-    : bundled ? { from: 'bundled', loaded: [], failed: [] } : { from: 'files', root, loaded: [], failed: [] }
+    : cachedSnapshot
+      ? { from: 'cache', root, loaded: Object.keys(cachedSnapshot), failed: [] }
+      : bundled ? { from: 'bundled', loaded: [], failed: [] } : { from: 'files', root, loaded: [], failed: [] }
 
   /** Every loaded file's `validate` export, run with the framework validators. */
   const validators: Array<{ key: string, name: string, validate: (section: unknown) => unknown }> = []
@@ -240,22 +278,59 @@ export const overridesReady: Promise<StacksConfig> = sharedReady ?? (() => {
     }
   }
 
+  // Read the config directory once so we only dynamically import files that
+  // actually exist on disk instead of firing ~35 failing `import()` calls on
+  // every boot.
+  const presentConfigFiles = (!skipConfigLoading && !bundled && !cachedSnapshot && root)
+    ? new Set(listConfigDirectory(root))
+    : null
+
   const promise = skipConfigLoading
     ? Promise.resolve(overrides).then((loaded) => {
       recordConfigSource(source)
       return loaded
     })
-    : Promise.all(USER_CONFIG_FILES.map(async ([key, ...names]) => {
-      const name = bundled ? bundledConfigName(bundled, names) : resolveUserConfigName(names as [string, ...string[]], root)
-      if (name === undefined) return
-      await loadConfigFile(key, name)
-    })).then(async () => {
-      // The app's own namespaces load after the framework's, so a framework
-      // section is complete before any app file could read it
-      // (stacksjs/stacks#3582). A name that cannot be a key, or that is a
-      // framework key, is reported and never loaded: it must not shadow the
-      // framework section.
-      const { names, issues: namespaceIssues, skipped } = appConfigNamespaces(bundled ? Object.keys(bundled).map(name => `${name}.ts`) : listConfigDirectory(root!))
+    : cachedSnapshot
+      ? Promise.resolve().then(() => {
+        for (const [key, section] of Object.entries(cachedSnapshot)) {
+          if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+          ;(overrides as Record<string, unknown>)[key] = section
+        }
+        recordConfigSource(source)
+        return overrides
+      })
+      : Promise.all(USER_CONFIG_FILES.map(async ([key, ...names]) => {
+        if (bundled) {
+          const name = bundledConfigName(bundled, names)
+          if (name === undefined) return
+          await loadConfigFile(key, name)
+          return
+        }
+        if (presentConfigFiles) {
+          const present = names.filter(candidate => presentConfigFiles.has(`${candidate}.ts`))
+          if (present.length === 0) return
+          if (present.length > 1) {
+            console.warn(
+              `[config] config/${present.join('.ts and config/')}.ts both exist and configure the same thing. `
+              + `Using config/${present[0]}.ts; delete the other so every consumer agrees on one.`,
+            )
+          }
+          await loadConfigFile(key, present[0]!)
+          return
+        }
+        const name = resolveUserConfigName(names as [string, ...string[]], root)
+        if (name === undefined) return
+        await loadConfigFile(key, name)
+      })).then(async () => {
+        // The app's own namespaces load after the framework's, so a framework
+        // section is complete before any app file could read it
+        // (stacksjs/stacks#3582). A name that cannot be a key, or that is a
+        // framework key, is reported and never loaded: it must not shadow the
+        // framework section.
+        const dirEntries = bundled
+          ? Object.keys(bundled).map(name => `${name}.ts`)
+          : presentConfigFiles ? [...presentConfigFiles] : listConfigDirectory(root!)
+        const { names, issues: namespaceIssues, skipped } = appConfigNamespaces(dirEntries)
       // A file whose name cannot be a key is left alone, as before namespaces
       // existed; say why it is not config.<name>.
       for (const skip of skipped) {

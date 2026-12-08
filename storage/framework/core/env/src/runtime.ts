@@ -19,8 +19,13 @@ function getDecryptionRuntime(): DecryptionRuntime {
   return decryptionRuntime
 }
 
-// Report an undecryptable key once, not on every read in the hot path.
-const warnedUndecryptable = new Set<string>()
+// Report an undecryptable key once across module instances, not on every read in the hot path.
+const WARNED_UNDECRYPTABLE_KEY = Symbol.for('stacks.env.warnedUndecryptable')
+const warnedUndecryptable: Set<string> = ((globalThis as Record<symbol, unknown>)[WARNED_UNDECRYPTABLE_KEY] as Set<string> | undefined) ?? (() => {
+  const set = new Set<string>()
+  ;(globalThis as Record<symbol, unknown>)[WARNED_UNDECRYPTABLE_KEY] = set
+  return set
+})()
 
 function warnUndecryptable(key: string): void {
   if (warnedUndecryptable.has(key))
@@ -131,10 +136,11 @@ export function writeEnv(key: EnvKey, value: string, options?: { path: string })
   // Find the line with the variable we want to update
   const index = lines.findIndex(line => line.startsWith(`${key}=`))
 
-  // Quote value if it contains spaces, quotes, newlines, or special characters
+  // Quote value if it contains spaces, quotes, newlines, or special characters.
+  // Escape `$` as `\$` inside double quotes so `$2b$...` / `$VAR` values survive reload verbatim.
   const needsQuoting = /[\s"'#$\\]/.test(value)
   const quotedValue = needsQuoting
-    ? `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`
+    ? `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`
     : value
 
   // If the variable exists, update it

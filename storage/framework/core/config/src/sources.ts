@@ -162,8 +162,8 @@ export type BundledConfig = Record<string, () => unknown>
 
 /** Which config the process booted with, recorded by the loader once it has run. */
 export interface ConfigSource {
-  /** `bundled`: compiled into the app. `files`: read from `config/` under `root`. `skipped`: `SKIP_CONFIG_LOADING`. */
-  from: 'bundled' | 'files' | 'skipped'
+  /** `bundled`: compiled into the app. `files`: read from `config/` under `root`. `cache`: cached snapshot. `skipped`: `SKIP_CONFIG_LOADING`. */
+  from: 'bundled' | 'files' | 'skipped' | 'cache'
   /** The project root the files were looked for under (`files` only). */
   root?: string
   /** The `config/<name>.ts` files that loaded, by name. Every other section is the framework default. */
@@ -222,8 +222,9 @@ export function recordConfigSource(source: ConfigSource): void {
 
 /** One line saying which config the process booted with, for a log. */
 export function describeConfigSource(source: ConfigSource): string {
-  const where = source.from === 'bundled' ? 'compiled into the app' : `from ${source.root ?? '.'}/config`
   if (source.from === 'skipped') return 'config: not loaded (SKIP_CONFIG_LOADING), framework defaults throughout'
+  if (source.from === 'cache') return `config: ${source.loaded.length} section(s) loaded from config cache`
+  const where = source.from === 'bundled' ? 'compiled into the app' : `from ${source.root ?? '.'}/config`
   const failed = source.failed.length ? `; failed: ${source.failed.map(file => `${file.name}.ts (${file.error})`).join(', ')}` : ''
   if (!source.loaded.length) return `config: no config/*.ts ${source.from === 'bundled' ? 'compiled into the app' : `under ${source.root ?? '.'}`}, framework defaults throughout${failed}`
   const app = source.app?.length ? `; app namespaces: ${source.app.map(name => `config.${name}`).join(', ')}` : ''

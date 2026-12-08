@@ -238,7 +238,8 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
       .filter((entry): entry is [string, string] => entry[1] !== undefined),
   )
 
-  // Determine which private key to use
+  // Determine which private key to use: explicit option > .env.keys > process.env
+  // Preserves local `.env.keys` priority over a scoped process key (#2595).
   let privateKey = customPrivateKey
 
   if (!privateKey && keysFile) {
@@ -306,9 +307,22 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
 
         const keyName = envName ? `DOTENV_PRIVATE_KEY_${envName.toUpperCase()}` : 'DOTENV_PRIVATE_KEY'
         const reason = privateKey ? 'decryption failed' : `${keyName} not set`
-        const preview = skippedEncrypted.slice(0, 5).join(', ')
-        const rest = skippedEncrypted.length > 5 ? `, … +${skippedEncrypted.length - 5} more` : ''
-        console.warn(`[env] warning: skipped ${skippedEncrypted.length} encrypted value(s) in ${envPath} (${reason}; existing plaintext or defaults apply): ${preview}${rest}`)
+        const warnKey = `${fullPath}::${reason}`
+        const reportedSkips = ((globalThis as Record<symbol, unknown>)[Symbol.for('stacks.env.reportedSkipWarnings')] as Set<string> | undefined) ?? (() => {
+          const set = new Set<string>()
+          ;(globalThis as Record<symbol, unknown>)[Symbol.for('stacks.env.reportedSkipWarnings')] = set
+          return set
+        })()
+        const parentWarned = (process.env.__STACKS_ENV_SKIP_WARNED__ || '').split('|').includes(warnKey)
+        if (!reportedSkips.has(warnKey) && !parentWarned) {
+          reportedSkips.add(warnKey)
+          process.env.__STACKS_ENV_SKIP_WARNED__ = process.env.__STACKS_ENV_SKIP_WARNED__
+            ? `${process.env.__STACKS_ENV_SKIP_WARNED__}|${warnKey}`
+            : warnKey
+          const preview = skippedEncrypted.slice(0, 5).join(', ')
+          const rest = skippedEncrypted.length > 5 ? `, … +${skippedEncrypted.length - 5} more` : ''
+          console.warn(`[env] warning: skipped ${skippedEncrypted.length} encrypted value(s) in ${envPath} (${reason}; existing plaintext or defaults apply): ${preview}${rest}`)
+        }
       }
 
       // Inject parsed values into process.env

@@ -154,8 +154,17 @@ function encryptedEnvContent(envContent: string, publicKey: string, publicKeyNam
     }
     const key = match[1].trim()
     let value = match[2].trim()
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith(`'`) && value.endsWith(`'`)))
+    if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+      value = value.slice(1, -1).replace(/\\([\\nrt"$])/g, (_m, ch: string) => {
+        if (ch === 'n') return '\n'
+        if (ch === 'r') return '\r'
+        if (ch === 't') return '\t'
+        return ch
+      })
+    }
+    else if (value.startsWith(`'`) && value.endsWith(`'`) && value.length >= 2) {
       value = value.slice(1, -1)
+    }
     const selected = inEncryptScope(key, options)
     if (selected && !isEncryptedValue(value)) value = encryptValue(value, publicKey)
     encryptedLines.push(`${key}="${escapeEnvDoubleQuoted(value)}"`)
@@ -331,7 +340,9 @@ export function reusableEnvPublicKey(envContent: string, publicKeyName: string):
 export function encryptEnv(options: EncryptOptions = {}): { success: boolean, output?: string, error?: string } {
   const cwd = options.cwd || process.cwd()
   const envPath = resolve(cwd, options.file || '.env')
-  const keysPath = resolve(cwd, options.keysFile || '.env.keys')
+  const keysPath = options.keysFile
+    ? resolve(cwd, options.keysFile)
+    : resolve(dirname(envPath), '.env.keys')
 
   if (!existsSync(envPath)) {
     return { success: false, error: `File not found: ${envPath}` }
@@ -343,12 +354,14 @@ export function encryptEnv(options: EncryptOptions = {}): { success: boolean, ou
     let publicKey: string
     let privateKey: string
 
-    // The file's own public key wins. See reusableEnvPublicKey: resolving from
-    // `.env.keys` alone is what produced a file holding two key generations.
-    const existingPublicKey = reusableEnvPublicKey(
-      readFileSync(envPath, 'utf-8'),
-      envKeyNames(options.file).publicKeyName,
-    )
+    // The file's own public key wins whenever the file already holds ciphertext,
+    // regardless of whether it was declared as `DOTENV_PUBLIC_KEY` or
+    // `DOTENV_PUBLIC_KEY_<ENV>`. This prevents stranding existing ciphertext
+    // under an older key generation.
+    const rawEnvContent = readFileSync(envPath, 'utf-8')
+    const existingPublicKey = envHasCiphertext(rawEnvContent)
+      ? (declaredEnvPublicKey(rawEnvContent, options.file)?.key ?? reusableEnvPublicKey(rawEnvContent, envKeyNames(options.file).publicKeyName))
+      : undefined
 
     if (existingPublicKey) {
       // Deliberately no write to `.env.keys`: we hold only the public half, and

@@ -1233,26 +1233,39 @@ export const log: Log = {
     //   log.error(err, { shouldExit }) — legacy fatal options path
     const legacyOptions = isLegacyErrorOptions(error) ? error : undefined
 
+    const shouldScrub = isScrubbingEnabled()
+    const scrubbedMessage = shouldScrub
+      ? (message instanceof Error ? message : scrubValue(message))
+      : message
+    const scrubbedError = shouldScrub && error !== undefined && !legacyOptions
+      ? (error instanceof Error ? error : scrubValue(error))
+      : error
+
     // Resolve the human-readable line.
     let line: string
-    if (typeof message === 'string') {
-      line = message
+    if (typeof scrubbedMessage === 'string') {
+      line = scrubbedMessage
     }
     else {
       // First arg is itself the thrown value.
-      line = renderNormalizedError(normalizeError(message))
+      const normalized = normalizeError(scrubbedMessage)
+      line = shouldScrub ? String(scrubValue(renderNormalizedError(normalized))) : renderNormalizedError(normalized)
     }
 
     // Fold in the attached error (when the 2nd arg isn't legacy options).
     if (error !== undefined && !legacyOptions) {
-      line = `${line} ${renderNormalizedError(normalizeError(error))}`
+      const normalizedErr = normalizeError(scrubbedError)
+      const rendered = renderNormalizedError(normalizedErr)
+      line = `${line} ${shouldScrub ? String(scrubValue(rendered)) : rendered}`
     }
 
     // Attach structured context (explicit arg merged over request-scoped ctx).
     const mergedCtx = { ...getLogContext(), ...context }
-    if (Object.keys(mergedCtx).length > 0) {
+    const safeCtx = Object.keys(mergedCtx).length > 0
+      ? (shouldScrub ? scrubValue(mergedCtx) as LogContext : mergedCtx)
+      : undefined
+    if (safeCtx) {
       try {
-        const safeCtx = isScrubbingEnabled() ? scrubValue(mergedCtx) : mergedCtx
         line = `${line} ${safeJsonStringify(normalizeContext(safeCtx))}`
       }
       catch {
@@ -1260,10 +1273,8 @@ export const log: Log = {
       }
     }
 
-    // The raw call, not the assembled line: a transport building structured
-    // output wants the `Error` itself and the context as an object, which is
-    // exactly what `line` has just finished flattening into a string.
-    dispatch('error', line, legacyOptions ? [message] : [message, error, context].filter(a => a !== undefined))
+    // Pass scrubbed arguments so transports never receive raw secrets.
+    dispatch('error', line, legacyOptions ? [scrubbedMessage] : [scrubbedMessage, scrubbedError, safeCtx].filter(a => a !== undefined))
     await writeLine('error', line, logger => logger.error(line))
 
     // Legacy fatal path: only exit when explicitly asked.
@@ -1347,7 +1358,8 @@ export const log: Log = {
     const start = performance.now()
     return async (metadata?: LogContext) => {
       const duration = performance.now() - start
-      const meta = metadata ? ` ${safeJsonStringify(normalizeContext(metadata))}` : ''
+      const safeMetadata = metadata && isScrubbingEnabled() ? scrubValue(metadata) as LogContext : metadata
+      const meta = safeMetadata ? ` ${safeJsonStringify(normalizeContext(safeMetadata))}` : ''
       const line = `${label}: ${duration.toFixed(2)}ms${meta}`
       await writeLine('info', line, logger => logger.info(line))
     }
@@ -1526,12 +1538,12 @@ export function report(error: unknown, options: ReportOptions = {}): void {
   const context: LogContext = { ...options.context, ...(status != null ? { status } : {}) }
 
   if (isClientError) {
-    void log.debug(`${message} (client error ${status}): ${normalizeError(error).message}`)
+    track(log.debug(`${message} (client error ${status}): ${normalizeError(error).message}`))
     return
   }
 
   captureError(error, { ...context, ...(options.label ? { label: options.label } : {}) })
-  void log.error(message, error, context)
+  track(log.error(message, error, context))
 }
 
 /**

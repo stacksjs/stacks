@@ -46,9 +46,12 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
       continue
     }
 
+    // Strip optional POSIX `export ` prefix
+    const normalizedLine = line.replace(/^export\s+/, '')
+
     // Handle DOTENV_PUBLIC_KEY specially
-    if (line.startsWith('DOTENV_PUBLIC_KEY=')) {
-      const match = line.match(/^DOTENV_PUBLIC_KEY=["']?([^"'\n]+)["']?/)
+    if (normalizedLine.startsWith('DOTENV_PUBLIC_KEY=')) {
+      const match = normalizedLine.match(/^DOTENV_PUBLIC_KEY=["']?([^"'\n]+)["']?/)
       if (match && match[1] !== undefined) {
         parsed.DOTENV_PUBLIC_KEY = match[1]
       }
@@ -56,7 +59,7 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
     }
 
     // Parse key=value
-    const match = line.match(/^([^=]+)=(.*)$/)
+    const match = normalizedLine.match(/^([^=]+)=(.*)$/)
     if (!match || match[1] === undefined || match[2] === undefined) {
       continue
     }
@@ -68,20 +71,28 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
     let value = match[2].trim()
     let isSingleQuoted = false
     let wasDecrypted = false
+    const ESCAPED_DOLLAR_SENTINEL = '\u0000__STACKS_ESC_DOLLAR__\u0000'
 
-    // Handle quoted values
+    // Handle quoted values vs unquoted inline `#` comments
     if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
       value = value.slice(1, -1)
-        .replace(/\\([\\nrt"])/g, (_m, ch: string) => {
+        .replace(/\\([\\nrt"$])/g, (_m, ch: string) => {
           if (ch === 'n') return '\n'
           if (ch === 'r') return '\r'
           if (ch === 't') return '\t'
+          if (ch === '$') return ESCAPED_DOLLAR_SENTINEL
           return ch
         })
     }
     else if (value.startsWith(`'`) && value.endsWith(`'`) && value.length >= 2) {
       isSingleQuoted = true
       value = value.slice(1, -1)
+    }
+    else {
+      // Strip inline `# ...` comments preceded by whitespace in unquoted values
+      const commentIdx = value.search(/\s+#/)
+      if (commentIdx !== -1)
+        value = value.slice(0, commentIdx).trimEnd()
     }
 
     // Handle encrypted values. Both prefixes are accepted:
@@ -121,6 +132,9 @@ export function parse(src: string, options: ParseOptions = {}): ParseResult {
       value = expandCommands(value)
       value = expandVariables(value, { ...processEnv, ...parsed })
     }
+
+    if (value.includes(ESCAPED_DOLLAR_SENTINEL))
+      value = value.replaceAll(ESCAPED_DOLLAR_SENTINEL, '$')
 
     parsed[key] = value
   }
