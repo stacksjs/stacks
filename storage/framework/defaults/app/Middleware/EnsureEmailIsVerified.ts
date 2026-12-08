@@ -8,6 +8,10 @@ import { Middleware } from '@stacksjs/router'
  * Checks that the authenticated user has a verified email address.
  * Must be used after the 'auth' middleware.
  *
+ * The refusal carries `details.code: 'email_not_verified'` and the address
+ * that sends a new link (`details.resend_url`), so a client can tell it from
+ * any other 403 and offer to resend instead of showing a dead end.
+ *
  * Usage:
  * route.get('/dashboard', 'DashboardAction').middleware('auth').middleware('verified')
  */
@@ -23,7 +27,10 @@ export default new Middleware({
     }
 
     if (!user.email_verified_at) {
-      throw new HttpError(403, 'Your email address is not verified.')
+      throw new HttpError(403, 'Your email address is not verified.', {
+        code: 'email_not_verified',
+        resend_url: '/email/verification-notification',
+      })
     }
   },
 })

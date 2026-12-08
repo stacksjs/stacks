@@ -142,10 +142,12 @@ route.group({ middleware: 'auth' }, () => {
   // portability, stacksjs/stacks#365). Reads every table the user touches,
   // so it is held to a few an hour; each one is recorded in gdpr_requests.
   route.get('/me/data-export', 'Actions/Auth/DataExportAction').rateLimit(3, 'hour')
-  route.post('/logout', 'Actions/Auth/LogoutAction')
+  // Signing out revokes tokens and writes a row per session, so it is limited
+  // like every other auth route; no person signs out thirty times a minute.
+  route.post('/logout', 'Actions/Auth/LogoutAction').rateLimit(30, 'minute')
   // Sign out everywhere: revoke every access/refresh token AND destroy
   // every session for the authenticated user (stacksjs/stacks#1957).
-  route.post('/logout-all', 'Actions/Auth/LogoutAllAction')
+  route.post('/logout-all', 'Actions/Auth/LogoutAllAction').rateLimit(10, 'minute')
 
   // Account settings: the signed-in person's own name, password, email
   // address, sessions and connected provider accounts. A scoped token is

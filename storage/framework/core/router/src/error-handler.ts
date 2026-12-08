@@ -589,11 +589,16 @@ export async function createMiddlewareErrorResponse(
   if (status >= 400 && status < 500) {
     if (wantsJson) {
       const headers = getJsonHeaders(effectiveError.headers)
+      // An HttpError's `details` reach the client, as they do when an action
+      // throws one: a middleware refusal can say which refusal it is (the
+      // `email_not_verified` code from `verified`) rather than only a sentence.
+      const errDetails = (effectiveError as { details?: unknown }).details
       return new Response(
         buildErrorJson({
           error: effectiveError.name || 'ClientError',
           message: effectiveError.message,
           status,
+          details: errDetails && typeof errDetails === 'object' ? errDetails as Record<string, unknown> : undefined,
         }),
         { status, headers },
       )

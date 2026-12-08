@@ -755,7 +755,7 @@ const ROUTE_ACTION_SKIPS_CSRF = 0x20
  * separate registry lookups. Rate-limit state remains per route, allowing two
  * routes for the same action to declare different quotas.
  */
-interface RouteRateLimitConfig {
+export interface RouteRateLimitConfig {
   max: number
   windowSeconds: number
 }
@@ -1493,7 +1493,7 @@ export function listRedirectRoutes(): RedirectRoute[] {
  * taking no input at all. The registry has known the real answer the whole
  * time; it was simply not being reported.
  */
-export function listRegisteredRoutes(): Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption, deprecation?: ResolvedRouteDeprecation, version?: string }> {
+export function listRegisteredRoutes(): Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption, rateLimit?: RouteRateLimitConfig, deprecation?: ResolvedRouteDeprecation, version?: string }> {
   // Index once per snapshot, preserving the first alias in insertion order.
   // Rebuild on every call so assigning an existing name to a new path is live.
   const namesByPath = namedRouteRegistry ? new Map<string, string>() : undefined
@@ -1503,7 +1503,7 @@ export function listRegisteredRoutes(): Array<{ method: string, path: string, na
         namesByPath.set(named.path, name)
     }
   }
-  const out: Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption, deprecation?: ResolvedRouteDeprecation, version?: string }> = []
+  const out: Array<{ method: string, path: string, name?: string, handler?: string, action?: RouterAction, middleware?: string[], monitor?: RouteMonitorOption, rateLimit?: RouteRateLimitConfig, deprecation?: ResolvedRouteDeprecation, version?: string }> = []
   // Route-state keys look like 'METHOD:/path'. We intentionally walk them
   // (not bunRouter.routes) so this works before serve() is called.
   const seen = new Set<string>()
@@ -1530,6 +1530,9 @@ export function listRegisteredRoutes(): Array<{ method: string, path: string, na
         middleware: state?.middleware,
         // The route's own word on how it may be monitored (`.monitor()`).
         monitor: state?.monitor,
+        // `.rateLimit(max, window)`: what an app or a test checks to know a
+        // route is limited, which its path and middleware do not show.
+        ...(state?.rateLimit ? { rateLimit: { ...state.rateLimit } } : {}),
         ...(state?.deprecation ? { deprecation: state.deprecation } : {}),
         ...(state?.version ? { version: state.version } : {}),
       })

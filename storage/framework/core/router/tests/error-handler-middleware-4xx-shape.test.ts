@@ -95,4 +95,14 @@ describe('createMiddlewareErrorResponse - what a 4xx looks like', () => {
     expect(res.status).toBe(500)
     expect(await res.text()).not.toContain('connection string')
   })
+
+  test('a refusal\'s details reach the script, as they do from an action', async () => {
+    const res = await createMiddlewareErrorResponse(new HttpError(403, 'Your email address is not verified.', { code: 'email_not_verified' }), spaFetch())
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ error: 'Forbidden', message: 'Your email address is not verified.', details: { code: 'email_not_verified' } })
+
+    // No details, no key: the body is what it always was.
+    const plain = await createMiddlewareErrorResponse(new HttpError(403, 'Nope'), spaFetch())
+    expect(await plain.json()).not.toHaveProperty('details')
+  })
 })
