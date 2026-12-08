@@ -113,8 +113,9 @@ describe('verifyIdToken', () => {
     await expect(verify(signedToken(validClaims({ iss: 'https://evil.example' })))).rejects.toThrow('issuer is')
     await expect(verify(signedToken(validClaims({ aud: 'com.someone.else' })))).rejects.toThrow('addressed to a different client')
     await expect(verify(signedToken(validClaims({ nonce: 'wrong' })), { nonce: 'expected' })).rejects.toThrow('nonce does not match')
-    // An audience array is satisfied by any one of its entries.
-    expect((await verify(signedToken(validClaims({ aud: ['other', AUDIENCE] })))).sub).toBe('subject-001')
+    // An audience array requires a matching azp claim (OIDC Core §3.1.3.7).
+    await expect(verify(signedToken(validClaims({ aud: ['other', AUDIENCE] })))).rejects.toThrow('azp')
+    expect((await verify(signedToken(validClaims({ aud: ['other', AUDIENCE], azp: AUDIENCE })))).sub).toBe('subject-001')
   })
 
   test('accepts any one of several issuers, and still refuses the rest', async () => {

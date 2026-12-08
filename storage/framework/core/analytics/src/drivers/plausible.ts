@@ -14,7 +14,7 @@
  */
 
 import type { AnalyticsHeadTag } from './shared'
-import { renderHeadTags } from './shared'
+import { renderHeadTags, validateScriptUrl } from './shared'
 
 export interface PlausibleConfig {
   /** Your domain (e.g., example.com) */
@@ -35,7 +35,7 @@ export const PLAUSIBLE_DEFAULT_HOST = 'https://plausible.io'
  */
 export function plausibleScriptUrl(config: PlausibleConfig): string {
   if (config.scriptUrl)
-    return config.scriptUrl
+    return validateScriptUrl(config.scriptUrl, 'Plausible scriptUrl')
 
   const extensions = [
     config.hashMode ? 'hash' : '',

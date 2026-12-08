@@ -110,10 +110,14 @@ function normalizeRoutePath(slug: string): { path: string, normalizedSlug: strin
  * pages never touches it at all.
  */
 export async function provisionSite(input: SiteProvisionInput): Promise<SiteProvisionResult> {
+  const normalizedSubdomain = input.subdomain.trim().toLowerCase()
+  if (!normalizedSubdomain)
+    throw new Error('Site subdomain must not be empty')
+
   const { siteId, created } = await db.transaction(async (trx: any) => {
     const existing = input.siteId
       ? await trx.selectFrom('sites').selectAll().where('id', '=', input.siteId).executeTakeFirst()
-      : await trx.selectFrom('sites').selectAll().where('subdomain', '=', input.subdomain).executeTakeFirst()
+      : await trx.selectFrom('sites').selectAll().where('subdomain', '=', normalizedSubdomain).executeTakeFirst()
 
     if (existing) {
       const id = Number((existing as { id: number }).id)
@@ -140,7 +144,7 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
       .values({
         uuid,
         name: input.name,
-        subdomain: input.subdomain,
+        subdomain: normalizedSubdomain,
         status: 'active',
         settings: JSON.stringify(input.settings ?? {}),
         ...(input.teamId !== undefined ? { team_id: input.teamId } : {}),
@@ -154,7 +158,7 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
       const row = await trx
         .selectFrom('sites')
         .select('id')
-        .where('subdomain', '=', input.subdomain)
+        .where('subdomain', '=', normalizedSubdomain)
         .executeTakeFirst() as { id?: number } | undefined
       id = Number(row?.id)
     }
@@ -197,5 +201,5 @@ export async function provisionSite(input: SiteProvisionInput): Promise<SiteProv
     }
   }
 
-  return { siteId, subdomain: input.subdomain, created, pagesCreated, pagesKept }
+  return { siteId, subdomain: normalizedSubdomain, created, pagesCreated, pagesKept }
 }

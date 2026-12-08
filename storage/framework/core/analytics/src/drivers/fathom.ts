@@ -13,7 +13,7 @@
  */
 
 import type { AnalyticsHeadTag } from './shared'
-import { renderHeadTags } from './shared'
+import { renderHeadTags, validateScriptUrl } from './shared'
 
 export interface FathomConfig {
   /** Fathom site ID */
@@ -38,8 +38,12 @@ export function getFathomAnalyticsHead(config: FathomConfig): AnalyticsHeadTag[]
   if (!config.siteId)
     return []
 
+  const src = config.scriptUrl
+    ? validateScriptUrl(config.scriptUrl, 'Fathom scriptUrl')
+    : FATHOM_DEFAULT_SCRIPT_URL
+
   const attrs: Record<string, string> = {
-    'src': config.scriptUrl || FATHOM_DEFAULT_SCRIPT_URL,
+    'src': src,
     'data-site': config.siteId,
     'defer': '',
   }

@@ -1,9 +1,12 @@
 import type { ProviderInterface, SocialUser } from '../types'
 import type { ProviderConfig } from '../abstract'
+import type { DnsResolver } from '../url-guard'
 import { Buffer } from 'node:buffer'
 import { AbstractProvider } from '../abstract'
 import { ConfigException } from '../exceptions'
-import { assertSafePublicHttpsUrl } from '../url-guard'
+import { assertSafePublicHttpsUrl, fetchSafePublicHttps } from '../url-guard'
+
+const MAX_ISSUER_RESPONSE_BYTES = 1024 * 1024
 
 export interface StacksIssuerConfig extends ProviderConfig {
   /** The other application's provider issuer, e.g. `https://hq.example/api/platform/oauth`. */
@@ -21,6 +24,8 @@ export interface StacksIssuerConfig extends ProviderConfig {
   revokeUrl?: string
   /** The issuing application's userinfo endpoint (`oauthUserInfoResponse` in @stacksjs/auth). */
   userInfoUrl: string
+  /** Optional DNS resolver override for deterministic SSRF/rebinding tests. */
+  resolve?: DnsResolver
 }
 
 export interface StacksIssuerTokens {
@@ -109,8 +114,7 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
   }
 
   private async post(url: string, form: URLSearchParams): Promise<any> {
-    assertSafePublicHttpsUrl(url, 'Stacks issuer endpoint URL')
-    const response = await fetch(url, {
+    const { response, text } = await fetchSafePublicHttps(url, {
       method: 'POST',
       headers: {
         'Authorization': `Basic ${Buffer.from(`${encodeURIComponent(this.clientId)}:${encodeURIComponent(this.clientSecret)}`).toString('base64')}`,
@@ -118,10 +122,21 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
         'Accept': 'application/json',
       },
       body: form.toString(),
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
+    }, {
+      label: 'Stacks issuer endpoint URL',
+      timeoutMs: 15_000,
+      maxBytes: MAX_ISSUER_RESPONSE_BYTES,
+      resolve: this.settings.resolve,
     })
-    const body = await response.json().catch(() => ({})) as Record<string, unknown>
+    let body: Record<string, unknown> = {}
+    try {
+      const parsed = text ? JSON.parse(text) : {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        body = parsed as Record<string, unknown>
+    }
+    catch {
+      body = {}
+    }
     if (!response.ok) throw new StacksIssuerError(typeof body.error === 'string' ? body.error : 'server_error', response.status)
     return body
   }
@@ -166,13 +181,23 @@ export class StacksIssuerProvider extends AbstractProvider implements ProviderIn
   /** The claims the person released to this client, by the issuer's own names. */
   public async getClaims(token: string): Promise<Record<string, unknown>> {
     this.validateConfig()
-    assertSafePublicHttpsUrl(this.settings.userInfoUrl, 'Stacks userinfo URL')
-    const response = await fetch(this.settings.userInfoUrl, {
+    const { response, text } = await fetchSafePublicHttps(this.settings.userInfoUrl, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
+    }, {
+      label: 'Stacks userinfo URL',
+      timeoutMs: 15_000,
+      maxBytes: MAX_ISSUER_RESPONSE_BYTES,
+      resolve: this.settings.resolve,
     })
-    const body = await response.json().catch(() => ({})) as Record<string, unknown>
+    let body: Record<string, unknown> = {}
+    try {
+      const parsed = text ? JSON.parse(text) : {}
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        body = parsed as Record<string, unknown>
+    }
+    catch {
+      body = {}
+    }
     if (!response.ok) throw new StacksIssuerError(typeof body.error === 'string' ? body.error : 'invalid_token', response.status)
     if (typeof body.sub !== 'string' || !body.sub) throw new StacksIssuerError('invalid_userinfo', 502)
     return body

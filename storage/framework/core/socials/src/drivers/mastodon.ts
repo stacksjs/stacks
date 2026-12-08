@@ -105,6 +105,7 @@ export const MASTODON_DEFAULT_LIMITS: MastodonLimits = { characters: 500, charac
 const LIMITS_TTL_MS = 60 * 60 * 1000
 /** How soon an instance that could not be asked is asked again. */
 const LIMITS_RETRY_MS = 60 * 1000
+const MAX_LIMITS_CACHE_ENTRIES = 256
 const VIDEO_PROCESSING_TIMEOUT_MS = 60_000
 
 interface MastodonMediaAttachment {
@@ -147,14 +148,19 @@ function statusAddress(value: string | null | undefined): string | null {
 }
 
 /** Normalize "mastodon.social" / "https://mastodon.social/" → "https://mastodon.social". */
-export function normalizeInstance(value: string): string {
+export function normalizeInstance(value: string, options: { allowHttp?: boolean } = {}): string {
   const trimmed = String(value || '').trim().replace(/\/+$/, '')
   if (!trimmed)
     throw new Error('Mastodon instance URL is required.')
   if (/\s/.test(trimmed))
     throw new Error('Mastodon instance URL is invalid.')
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed))
-    throw new Error('Mastodon instance URL must use https:// or http://.')
+
+  const allowHttp = options.allowHttp === true
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    const allowedScheme = allowHttp ? /^https?:\/\//i : /^https:\/\//i
+    if (!allowedScheme.test(trimmed))
+      throw new Error(allowHttp ? 'Mastodon instance URL must use https:// or http://.' : 'Mastodon instance URL must use https://.')
+  }
 
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
   let url: URL
@@ -164,6 +170,8 @@ export function normalizeInstance(value: string): string {
   catch {
     throw new Error('Mastodon instance URL is invalid.')
   }
+  if (!allowHttp && url.protocol !== 'https:')
+    throw new Error('Mastodon instance URL must use https://.')
   if (url.username || url.password)
     throw new Error('Mastodon instance URL must not contain credentials.')
   if (!url.hostname)
@@ -194,6 +202,24 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
 
   private readonly limits = new Map<string, { value: MastodonLimits, expires: number }>()
 
+  private cacheLimits(instance: string, value: MastodonLimits, ttlMs: number): void {
+    const now = Date.now()
+    this.limits.delete(instance)
+    if (this.limits.size >= MAX_LIMITS_CACHE_ENTRIES) {
+      for (const [key, entry] of this.limits) {
+        if (entry.expires <= now)
+          this.limits.delete(key)
+      }
+      while (this.limits.size >= MAX_LIMITS_CACHE_ENTRIES) {
+        const oldest = this.limits.keys().next().value
+        if (oldest === undefined)
+          break
+        this.limits.delete(oldest)
+      }
+    }
+    this.limits.set(instance, { value, expires: now + ttlMs })
+  }
+
   /**
    * The instance's limits, from `/api/v2/instance`, remembered for an hour.
    * An instance that cannot be reached, or an older one without that
@@ -204,7 +230,11 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
   async instanceLimits(identity: SocialIdentityCredentials): Promise<MastodonLimits> {
     const instance = this.instanceOf(identity)
     const cached = this.limits.get(instance)
-    if (cached && Date.now() < cached.expires) return cached.value
+    if (cached && Date.now() < cached.expires) {
+      this.limits.delete(instance)
+      this.limits.set(instance, cached)
+      return cached.value
+    }
 
     try {
       const response = await fetchPublicUrl(`${instance}/api/v2/instance`, {}, { maxRedirects: 0, timeoutMs: 5_000 })
@@ -230,11 +260,11 @@ export class MastodonPublishingDriver implements SocialPublishingDriver, SocialD
         charactersPerUrl: positive(statuses.characters_reserved_per_url, MASTODON_DEFAULT_LIMITS.charactersPerUrl),
         mediaAttachments: positive(statuses.max_media_attachments, MASTODON_DEFAULT_LIMITS.mediaAttachments),
       }
-      this.limits.set(instance, { value, expires: Date.now() + LIMITS_TTL_MS })
+      this.cacheLimits(instance, value, LIMITS_TTL_MS)
       return value
     }
     catch {
-      this.limits.set(instance, { value: MASTODON_DEFAULT_LIMITS, expires: Date.now() + LIMITS_RETRY_MS })
+      this.cacheLimits(instance, MASTODON_DEFAULT_LIMITS, LIMITS_RETRY_MS)
       return MASTODON_DEFAULT_LIMITS
     }
   }

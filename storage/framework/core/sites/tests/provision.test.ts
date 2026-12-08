@@ -164,4 +164,15 @@ describe('provisionSite', () => {
     const keptSettings = typeof keptRow.settings === 'string' ? JSON.parse(keptRow.settings) : keptRow.settings
     expect(keptSettings.analyticsId).toBe('G-KEEPME')
   })
+
+  it('normalizes mixed-case and padded subdomains so lookups match on case-sensitive databases', async () => {
+    const first = await provisionSite({ name: 'Mixed Case Site', subdomain: `  ${SUBDOMAIN.toUpperCase()}  ` })
+    expect(first.created).toBe(true)
+    expect(first.subdomain).toBe(SUBDOMAIN)
+
+    const second = await provisionSite({ name: 'Mixed Case Site', subdomain: SUBDOMAIN })
+    expect(second.created).toBe(false)
+    expect(second.siteId).toBe(first.siteId)
+    expect(second.subdomain).toBe(SUBDOMAIN)
+  })
 })

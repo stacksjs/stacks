@@ -1,6 +1,10 @@
 import type { CloseConversationInput, ConversationPage, ConversationSummary, CustomerSession, MessagePage, MessageQuery, ReplyInput, SupportClient, SupportClientOptions, SupportErrorCode, SupportMessage } from './types'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 
 export type * from './types'
+
+const NATIVE_FETCH = globalThis.fetch
 
 const DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024
 const DEFAULT_WEBHOOK_TOLERANCE_SECONDS = 300
@@ -48,17 +52,25 @@ function parseIpv4Octets(host: string): [number, number, number, number] | null 
   return out as [number, number, number, number]
 }
 
-function isBlockedPrivateIpv4(octets: [number, number, number, number], allowLoopbackExact: boolean): boolean {
-  const [a, b, c, d] = octets
-  if (allowLoopbackExact && a === 127 && b === 0 && c === 0 && d === 1)
-    return false
+function isBlockedPrivateIpv4(octets: [number, number, number, number]): boolean {
+  const [a, b, c] = octets
   if (a === 0 || a === 10 || a === 127)
     return true
   if (a === 169 && b === 254)
     return true
   if (a === 172 && b >= 16 && b <= 31)
     return true
+  if (a === 192 && b === 0 && (c === 0 || c === 2))
+    return true
+  if (a === 192 && b === 88 && c === 99)
+    return true
   if (a === 192 && b === 168)
+    return true
+  if (a === 198 && (b === 18 || b === 19))
+    return true
+  if (a === 198 && b === 51 && c === 100)
+    return true
+  if (a === 203 && b === 0 && c === 113)
     return true
   if (a === 100 && b >= 64 && b <= 127)
     return true
@@ -67,21 +79,97 @@ function isBlockedPrivateIpv4(octets: [number, number, number, number], allowLoo
   return false
 }
 
+function parseIpv6Groups(address: string): number[] | null {
+  let text = address.toLowerCase()
+  const zone = text.indexOf('%')
+  if (zone !== -1)
+    text = text.slice(0, zone)
+  const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
+  if (dotted) {
+    const v4 = parseIpv4Octets(dotted[2]!)
+    if (!v4)
+      return null
+    text = `${dotted[1]}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`
+  }
+  const halves = text.split('::')
+  if (halves.length > 2)
+    return null
+  const head = halves[0] ? halves[0].split(':') : []
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  const missing = 8 - head.length - tail.length
+  if ((halves.length === 1 && missing !== 0) || missing < 0)
+    return null
+  const groups = [...head, ...Array.from({ length: halves.length === 2 ? missing : 0 }, () => '0'), ...tail]
+  if (groups.length !== 8 || groups.some(group => !/^[0-9a-f]{1,4}$/.test(group)))
+    return null
+  return groups.map(group => Number.parseInt(group, 16))
+}
+
+function isBlockedPrivateIpv6(address: string): boolean {
+  const g = parseIpv6Groups(address)
+  if (!g)
+    return true
+  const embeddedV4: [number, number, number, number] = [
+    (g[6]! >> 8) & 0xFF,
+    g[6]! & 0xFF,
+    (g[7]! >> 8) & 0xFF,
+    g[7]! & 0xFF,
+  ]
+  // ::/96 — unspecified (::), loopback (::1), and deprecated IPv4-compatible (::127.0.0.1)
+  if (g.slice(0, 6).every(n => n === 0))
+    return true
+  // IPv4-mapped ::ffff:0:0/96
+  if (g.slice(0, 5).every(n => n === 0) && g[5] === 0xFFFF)
+    return isBlockedPrivateIpv4(embeddedV4)
+  // IPv4-translated SIIT ::ffff:0:0:0/96 (RFC 2765)
+  if (g.slice(0, 4).every(n => n === 0) && g[4] === 0xFFFF && g[5] === 0)
+    return true
+  // Local-use NAT64 64:ff9b:1::/48 (RFC 8215)
+  if (g[0] === 0x64 && g[1] === 0xFF9B && g[2] === 0x0001)
+    return true
+  // Well-known NAT64 64:ff9b::/96 (RFC 6052)
+  if (g[0] === 0x64 && g[1] === 0xFF9B && g.slice(2, 6).every(n => n === 0))
+    return isBlockedPrivateIpv4(embeddedV4)
+  // 6to4 2002::/16
+  if (g[0] === 0x2002)
+    return isBlockedPrivateIpv4([(g[1]! >> 8) & 0xFF, g[1]! & 0xFF, (g[2]! >> 8) & 0xFF, g[2]! & 0xFF])
+  return (g[0]! & 0xFE00) === 0xFC00 // ULA fc00::/7
+    || (g[0]! & 0xFFC0) === 0xFE80 // link-local fe80::/10
+    || (g[0]! & 0xFFC0) === 0xFEC0 // deprecated site-local fec0::/10
+    || (g[0]! & 0xFF00) === 0xFF00 // multicast ff00::/8
+    || (g[0] === 0x2001 && g[1] === 0x0DB8) // documentation 2001:db8::/32
+    || (g[0] === 0x2001 && g[1]! < 0x0200) // Teredo 2001::/32 & IETF protocol assignments
+    || g[0] === 0x0100 // discard-only 0100::/64
+}
+
+function isBlockedIpAddress(ip: string): boolean {
+  const unwrapped = ip.trim().replace(/^\[|\]$/g, '')
+  const family = isIP(unwrapped.split('%')[0]!)
+  if (family === 4) {
+    const octets = parseIpv4Octets(unwrapped)
+    return octets ? isBlockedPrivateIpv4(octets) : true
+  }
+  if (family === 6)
+    return isBlockedPrivateIpv6(unwrapped)
+  return true
+}
+
 function isBlockedSsrfHost(hostname: string): boolean {
   const lower = hostname.toLowerCase()
   const unwrapped = lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower
 
-  // Local dev loopbacks are explicitly allowed (checked by protocol rule too).
-  if (unwrapped === 'localhost' || unwrapped === '127.0.0.1' || unwrapped === '::1')
-    return false
-
   // Cloud metadata & internal-only DNS suffixes (strip trailing FQDN dots)
   const fqdnStripped = unwrapped.replace(/\.+$/, '')
   if (
-    fqdnStripped === 'metadata.google.internal'
+    !fqdnStripped
+    || fqdnStripped === 'localhost'
+    || fqdnStripped.endsWith('.localhost')
+    || fqdnStripped === 'metadata.google.internal'
     || fqdnStripped === 'metadata.goog'
     || fqdnStripped.endsWith('.internal')
     || fqdnStripped.endsWith('.local')
+    || fqdnStripped.endsWith('.localdomain')
+    || fqdnStripped.endsWith('.home.arpa')
   ) {
     return true
   }
@@ -89,30 +177,14 @@ function isBlockedSsrfHost(hostname: string): boolean {
   // IPv4 literal check
   const ipv4 = parseIpv4Octets(unwrapped)
   if (ipv4)
-    return isBlockedPrivateIpv4(ipv4, true)
+    return isBlockedPrivateIpv4(ipv4)
 
-  // IPv6 literal checks (link-local fe80::/10, ULA fc00::/7, multicast ff00::/8, unspecified, IPv4-mapped)
-  if (unwrapped.includes(':')) {
-    if (unwrapped === '::' || unwrapped === '0:0:0:0:0:0:0:0')
-      return true
-    if (/^fe[89ab][0-9a-f]:/.test(unwrapped))
-      return true
-    if (/^f[cd][0-9a-f]{2}:/.test(unwrapped))
-      return true
-    if (/^ff[0-9a-f]{2}:/.test(unwrapped))
-      return true
-    const mappedMatch = unwrapped.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/)
-    if (mappedMatch) {
-      const mapped = parseIpv4Octets(mappedMatch[1]!)
-      return mapped ? isBlockedPrivateIpv4(mapped, false) : true
-    }
-    const mappedHex = unwrapped.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
-    if (mappedHex) {
-      const hi = Number.parseInt(mappedHex[1]!, 16)
-      const lo = Number.parseInt(mappedHex[2]!, 16)
-      return isBlockedPrivateIpv4([(hi >> 8) & 0xFF, hi & 0xFF, (lo >> 8) & 0xFF, lo & 0xFF], false)
-    }
-  }
+  // IPv6 literal checks (link-local, ULA, multicast, unspecified, loopback, IPv4-mapped/compat, SIIT, NAT64, 6to4, Teredo)
+  if (unwrapped.includes(':'))
+    return isBlockedPrivateIpv6(unwrapped)
+
+  if (!fqdnStripped.includes('.'))
+    return true
 
   return false
 }
@@ -121,12 +193,31 @@ function serviceUrl(input: string, allowPrivateHosts = false): string {
   let url: URL
   try { url = new URL(input) }
   catch { throw new SupportError('configuration') }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (url.username || url.password || url.search || url.hash || (url.protocol !== 'https:' && !(local && url.protocol === 'http:')))
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname.toLowerCase())
+  const allowHttpLoopback = allowPrivateHosts && local && url.protocol === 'http:'
+  if (url.username || url.password || url.search || url.hash || (url.protocol !== 'https:' && !allowHttpLoopback))
     throw new SupportError('configuration')
   if (!allowPrivateHosts && isBlockedSsrfHost(url.hostname))
     throw new SupportError('configuration')
   return url.toString().replace(/\/$/, '')
+}
+
+async function resolveSystemAddresses(hostname: string): Promise<string[]> {
+  const records = await lookup(hostname, { all: true, verbatim: true })
+  return records.map(r => r.address)
+}
+
+function pinRequestTarget(parsed: URL, address: string | undefined, init: RequestInit): [string, RequestInit] {
+  if (!address)
+    return [parsed.href, init]
+  const pinned = new URL(parsed.href)
+  pinned.hostname = isIP(address) === 6 ? `[${address}]` : address
+  const headers = new Headers(init.headers)
+  headers.set('Host', parsed.host)
+  const withSni: RequestInit & { tls?: { serverName: string } } = { ...init, headers }
+  if (parsed.protocol === 'https:')
+    withSni.tls = { serverName: parsed.hostname.replace(/^\[|\]$/g, '') }
+  return [pinned.href, withSni]
 }
 
 function summary(value: unknown): value is ConversationSummary {
@@ -253,11 +344,39 @@ export function createSupportClient(options: SupportClientOptions): SupportClien
     if (retryKey) headers.set('Idempotency-Key', retryKey)
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
+    const fullUrl = `${base}${path}`
+    const parsedTarget = new URL(fullUrl)
+    const usingNativeFetch = !options.fetch && fetcher === NATIVE_FETCH
     try {
-      const response = await fetcher(`${base}${path}`, {
-        method: input === undefined ? 'GET' : 'POST', headers, signal: controller.signal,
-        body: input === undefined ? undefined : JSON.stringify(input), redirect: 'error',
-      })
+      let pinnedAddress: string | undefined
+      if (!options.allowPrivateHosts && (options.resolve || usingNativeFetch)) {
+        const host = parsedTarget.hostname.replace(/^\[|\]$/g, '')
+        if (!isIP(host.split('%')[0]!)) {
+          let addresses: string[]
+          try {
+            addresses = await (options.resolve ?? resolveSystemAddresses)(host)
+          }
+          catch {
+            throw new SupportError('network', 0, 'upstream')
+          }
+          if (!addresses.length || addresses.some(isBlockedIpAddress))
+            throw new SupportError('configuration', 0, 'local')
+          pinnedAddress = addresses[0]
+        }
+      }
+
+      const init: RequestInit = {
+        method: input === undefined ? 'GET' : 'POST',
+        headers,
+        signal: controller.signal,
+        body: input === undefined ? undefined : JSON.stringify(input),
+        redirect: 'error',
+      }
+      const [targetUrl, finalInit] = usingNativeFetch
+        ? pinRequestTarget(parsedTarget, pinnedAddress, init)
+        : [fullUrl, init]
+
+      const response = await fetcher(targetUrl, finalInit)
       if (!response.ok) {
         await response.body?.cancel().catch(() => {})
         throw new SupportError(statusCode(response.status), response.status, 'upstream')

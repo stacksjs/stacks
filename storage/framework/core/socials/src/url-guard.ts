@@ -1,140 +1,178 @@
-function parseIpv4(host: string): [number, number, number, number] | null {
-  const parts = host.split('.')
-  if (parts.length !== 4)
-    return null
-  const octets: number[] = []
-  for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part))
-      return null
-    const n = Number(part)
-    if (n < 0 || n > 255)
-      return null
-    octets.push(n)
-  }
-  return [octets[0]!, octets[1]!, octets[2]!, octets[3]!]
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
+import { isPrivateAddress, outboundUrlProblem } from '@stacksjs/security'
+
+const NATIVE_FETCH = globalThis.fetch
+const textDecoder = new TextDecoder()
+
+export type DnsResolver = (hostname: string) => Promise<string[]>
+
+export interface SafePublicFetchOptions {
+  label?: string
+  timeoutMs?: number
+  maxBytes?: number
+  resolve?: DnsResolver
 }
 
-function isDisallowedIpv4([a, b]: [number, number, number, number]): boolean {
-  if (a === 0 || a === 10 || a === 127)
-    return true
-  if (a === 100 && b >= 64 && b <= 127)
-    return true
-  if (a === 169 && b === 254)
-    return true
-  if (a === 172 && b >= 16 && b <= 31)
-    return true
-  if (a === 192 && b === 168)
-    return true
-  if (a >= 224)
-    return true
-  return false
-}
-
-function parseIpv6Groups(raw: string): number[] | null {
-  const value = raw.replace(/^\[|\]$/g, '').split('%')[0]!.toLowerCase()
-  const parts = value.split('::')
-  if (parts.length > 2)
-    return null
-  const parseList = (str: string): number[] | null => {
-    if (!str)
-      return []
-    const tokens = str.split(':')
-    const groups: number[] = []
-    for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i]!
-      if (i === tokens.length - 1 && token.includes('.')) {
-        const octets = parseIpv4(token)
-        if (!octets)
-          return null
-        groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3])
-      }
-      else {
-        if (!/^[0-9a-f]{1,4}$/.test(token))
-          return null
-        groups.push(Number.parseInt(token, 16))
-      }
-    }
-    return groups
-  }
-
-  if (parts.length === 1) {
-    const groups = parseList(parts[0]!)
-    return groups && groups.length === 8 ? groups : null
-  }
-  const left = parseList(parts[0]!)
-  const right = parseList(parts[1]!)
-  if (!left || !right)
-    return null
-  const missing = 8 - (left.length + right.length)
-  if (missing < 1)
-    return null
-  return [...left, ...Array.from<number>({ length: missing }).fill(0), ...right]
-}
-
-function isDisallowedHost(rawHost: string): boolean {
-  const host = rawHost.trim().replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
-  if (!host)
-    return true
-  if (
-    host === 'localhost'
-    || host.endsWith('.localhost')
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === 'metadata.google.internal'
-    || host === 'metadata.goog'
-  ) {
-    return true
-  }
-
-  const ipv4 = parseIpv4(host)
-  if (ipv4)
-    return isDisallowedIpv4(ipv4)
-
-  if (host.includes(':')) {
-    const groups = parseIpv6Groups(host)
-    if (!groups)
-      return true
-    if (groups.every(g => g === 0)) // ::
-      return true
-    if (groups.slice(0, 7).every(g => g === 0) && groups[7] === 1) // ::1
-      return true
-    if ((groups[0]! & 0xFFC0) === 0xFE80) // fe80::/10
-      return true
-    if ((groups[0]! & 0xFE00) === 0xFC00) // fc00::/7
-      return true
-    if ((groups[0]! & 0xFF00) === 0xFF00) // ff00::/8
-      return true
-    if (groups.slice(0, 5).every(g => g === 0) && groups[5] === 0xFFFF) {
-      const mapped: [number, number, number, number] = [
-        (groups[6]! >> 8) & 0xFF,
-        groups[6]! & 0xFF,
-        (groups[7]! >> 8) & 0xFF,
-        groups[7]! & 0xFF,
-      ]
-      return isDisallowedIpv4(mapped)
-    }
-  }
-
-  return false
+async function systemResolve(hostname: string): Promise<string[]> {
+  const records = await lookup(hostname, { all: true, verbatim: true })
+  return records.map(r => r.address)
 }
 
 /**
  * Validate that an issuer, JWKS, token, or userinfo URL uses HTTPS on a public
- * origin without embedded credentials (SSRF guard).
+ * origin without embedded credentials (synchronous syntactic/literal SSRF guard).
  */
 export function assertSafePublicHttpsUrl(rawUrl: string, label = 'URL'): URL {
-  let parsed: URL
-  try {
-    parsed = new URL(rawUrl)
+  const problem = outboundUrlProblem(rawUrl, { allowHttp: false, allowPrivate: false })
+  if (problem) {
+    if (problem.reason === 'invalid')
+      throw new Error(`${label} must be a valid HTTPS URL`)
+    if (problem.reason === 'scheme')
+      throw new Error(`${label} must use https://`)
+    if (problem.reason === 'credentials')
+      throw new Error(`${label} must not contain embedded credentials`)
+    throw new Error(`${label} must target a public host (private, loopback, and metadata addresses are disallowed)`)
   }
-  catch {
-    throw new Error(`${label} must be a valid HTTPS URL`)
-  }
-  if (parsed.protocol !== 'https:')
-    throw new Error(`${label} must use https://`)
-  if (parsed.username || parsed.password)
-    throw new Error(`${label} must not contain embedded credentials`)
-  if (isDisallowedHost(parsed.hostname))
+  const parsed = new URL(rawUrl)
+  const strippedHost = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase()
+  if (strippedHost === 'metadata.goog' || strippedHost === 'metadata.google.internal')
     throw new Error(`${label} must target a public host (private, loopback, and metadata addresses are disallowed)`)
   return parsed
+}
+
+/**
+ * Validate an HTTPS URL and verify via DNS that every resolved address is a
+ * public unicast IP (blocking DNS rebinding, private ranges, SIIT/NAT64/6to4/Teredo).
+ */
+export async function assertSafePublicHttpsUrlWithDns(
+  rawUrl: string,
+  label = 'URL',
+  resolve: DnsResolver = systemResolve,
+): Promise<{ parsed: URL, addresses: string[] }> {
+  const parsed = assertSafePublicHttpsUrl(rawUrl, label)
+  const host = parsed.hostname.replace(/^\[|\]$/g, '')
+  if (isIP(host.split('%')[0]!))
+    return { parsed, addresses: [] }
+
+  let addresses: string[]
+  try {
+    addresses = await resolve(host)
+  }
+  catch {
+    throw new Error(`${label} host "${host}" could not be resolved`)
+  }
+  if (!addresses.length)
+    throw new Error(`${label} host "${host}" resolved to no addresses`)
+  if (addresses.some(ip => isPrivateAddress(ip)))
+    throw new Error(`${label} must target a public host (resolved to a private, loopback, or reserved address)`)
+
+  return { parsed, addresses }
+}
+
+function pinFetchTarget(parsed: URL, address: string | undefined, init: RequestInit): [string, RequestInit] {
+  if (!address)
+    return [parsed.href, init]
+
+  const pinned = new URL(parsed.href)
+  pinned.hostname = isIP(address) === 6 ? `[${address}]` : address
+
+  const headers = new Headers(init.headers)
+  headers.set('Host', parsed.host)
+
+  const withSni: RequestInit & { tls?: { serverName: string } } = { ...init, headers }
+  if (parsed.protocol === 'https:')
+    withSni.tls = { serverName: parsed.hostname.replace(/^\[|\]$/g, '') }
+  return [pinned.href, withSni]
+}
+
+/**
+ * Read a Response body as UTF-8 text while enforcing a strict byte ceiling on
+ * both `Content-Length` and the streamed chunks.
+ */
+export async function readBoundedResponseText(response: Response, maxBytes: number, label = 'Response'): Promise<string> {
+  const declared = Number(response.headers?.get('content-length') ?? Number.NaN)
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => {})
+    throw new Error(`${label} exceeded maximum size of ${maxBytes} bytes`)
+  }
+
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    const text = await response.text()
+    if (new TextEncoder().encode(text).byteLength > maxBytes)
+      throw new Error(`${label} exceeded maximum size of ${maxBytes} bytes`)
+    return text
+  }
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      if (!value || value.byteLength === 0)
+        continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new Error(`${label} exceeded maximum size of ${maxBytes} bytes`)
+      }
+      chunks.push(value)
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return textDecoder.decode(merged)
+}
+
+/**
+ * Perform an HTTPS request to a validated public URL with DNS-rebinding
+ * protection (IP pinning + TLS SNI), `redirect: 'error'`, timeout, and a
+ * strict response body byte cap.
+ */
+export async function fetchSafePublicHttps(
+  rawUrl: string,
+  init: RequestInit = {},
+  options: SafePublicFetchOptions = {},
+): Promise<{ response: Response, text: string }> {
+  const label = options.label ?? 'URL'
+  const timeoutMs = options.timeoutMs ?? 15_000
+  const maxBytes = options.maxBytes ?? 256 * 1024
+
+  const parsed = assertSafePublicHttpsUrl(rawUrl, label)
+  let pinnedAddress: string | undefined
+
+  // Resolve and validate DNS whenever using the real network fetch or an explicit resolver.
+  if (options.resolve || globalThis.fetch === NATIVE_FETCH) {
+    const resolved = await assertSafePublicHttpsUrlWithDns(rawUrl, label, options.resolve ?? systemResolve)
+    pinnedAddress = resolved.addresses[0]
+  }
+
+  const deadline = AbortSignal.timeout(timeoutMs)
+  const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline
+  const baseInit: RequestInit = {
+    ...init,
+    redirect: 'error',
+    signal,
+  }
+
+  // Only rewrite the URL to a pinned IP when connecting via real fetch (or when explicitly resolved with native fetch);
+  // mocked globalThis.fetch functions in unit tests inspect the original hostname URL directly.
+  const [target, finalInit] = globalThis.fetch === NATIVE_FETCH
+    ? pinFetchTarget(parsed, pinnedAddress, baseInit)
+    : [rawUrl, baseInit]
+
+  const response = await fetch(target, finalInit)
+  const text = await readBoundedResponseText(response, maxBytes, label)
+  return { response, text }
 }

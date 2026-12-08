@@ -13,9 +13,11 @@ describe('support client & authenticated session deep edge cases', () => {
     expect(() => createSupportClient({ key: 'k', project: 'p', timeoutMs: 0 })).toThrow(SupportError)
     expect(() => createSupportClient({ key: 'k', project: 'p', timeoutMs: 120001 })).toThrow(SupportError)
 
-    // Localhost HTTP is explicitly permitted for dev
-    expect(() => createSupportClient({ key: 'k', project: 'p', url: 'http://localhost:4000/' })).not.toThrow()
-    expect(() => createSupportClient({ key: 'k', project: 'p', url: 'http://127.0.0.1:4000' })).not.toThrow()
+    // Loopback HTTP is blocked by default (SSRF) and only permitted with allowPrivateHosts: true
+    expect(() => createSupportClient({ key: 'k', project: 'p', url: 'http://localhost:4000/' })).toThrow(SupportError)
+    expect(() => createSupportClient({ key: 'k', project: 'p', url: 'http://127.0.0.1:4000' })).toThrow(SupportError)
+    expect(() => createSupportClient({ key: 'k', project: 'p', url: 'http://localhost:4000/', allowPrivateHosts: true })).not.toThrow()
+    expect(() => createSupportClient({ key: 'k', project: 'p', url: 'http://127.0.0.1:4000', allowPrivateHosts: true })).not.toThrow()
   })
 
   it('uses readKey for list, write key + Idempotency-Key for mutations, maps HTTP statuses, and rejects bad payloads', async () => {

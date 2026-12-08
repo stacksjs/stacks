@@ -14,7 +14,7 @@
  */
 
 import type { AnalyticsHeadTag } from './shared'
-import { renderHeadTags } from './shared'
+import { renderHeadTags, validateScriptUrl } from './shared'
 
 export interface AnalyticsHqConfig {
   /** The site id AnalyticsHQ minted (the `data-site` value in its snippet). */
@@ -52,8 +52,12 @@ export function getAnalyticsHqHead(config: AnalyticsHqConfig, context: Analytics
   if (!config.siteId)
     return []
 
+  const src = config.scriptUrl
+    ? validateScriptUrl(config.scriptUrl, 'AnalyticsHQ scriptUrl')
+    : ANALYTICSHQ_DEFAULT_SCRIPT
+
   const attributes: Record<string, string> = {
-    'src': config.scriptUrl || ANALYTICSHQ_DEFAULT_SCRIPT,
+    'src': src,
     'data-site': config.siteId,
     'defer': '',
   }

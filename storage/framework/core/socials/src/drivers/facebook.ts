@@ -1,4 +1,5 @@
 import type { ProviderInterface, SocialUser } from '../types'
+import { createHmac } from 'node:crypto'
 import { fetcher } from '@stacksjs/api'
 import { config } from '@stacksjs/config'
 import { AbstractProvider } from '../abstract'
@@ -16,6 +17,13 @@ interface FacebookTokenResponse {
   }
 }
 
+interface FacebookAppInfo {
+  id?: string
+  error?: {
+    message?: string
+  }
+}
+
 interface FacebookUser {
   id: string
   email?: string
@@ -24,6 +32,9 @@ interface FacebookUser {
     data: {
       url: string
     }
+  }
+  error?: {
+    message?: string
   }
 }
 
@@ -96,23 +107,62 @@ export class FacebookProvider extends AbstractProvider implements ProviderInterf
   }
 
   /**
+   * Compute Meta's `appsecret_proof` (`HMAC-SHA256(access_token, client_secret)`).
+   * Binds Graph API calls to this app's secret without ever placing the token or
+   * secret in any URL.
+   */
+  private appSecretProof(token: string, clientSecret: string): string {
+    return createHmac('sha256', clientSecret).update(token).digest('hex')
+  }
+
+  /**
    * Get the user details from Facebook using the access token.
    * Maps the Facebook-specific user data to our normalized SocialUser type.
+   *
+   * Defends against OAuth confused-deputy token substitution by:
+   * 1. Attaching `appsecret_proof` (`HMAC-SHA256(token, clientSecret)`) so Meta
+   *    cryptographically verifies the token was minted by this app.
+   * 2. Verifying `GET /{graphVersion}/app?fields=id` returns our configured
+   *    `clientId` before accepting profile claims.
    */
   public async getUserByToken(token: string): Promise<SocialUser> {
+    const { clientId, clientSecret } = this.getConfig()
+    if (!clientId)
+      throw new ConfigException('Facebook client ID not provided')
+    if (!clientSecret)
+      throw new ConfigException('Facebook client secret not provided')
+
+    const proof = this.appSecretProof(token, clientSecret)
+    const authHeaders = { Authorization: `Bearer ${token}` }
+
+    const appResponse = await fetcher
+      .withHeaders(authHeaders)
+      .get<FacebookAppInfo>(`${this.apiUrl}/${this.graphVersion}/app?${new URLSearchParams({
+        fields: 'id',
+        appsecret_proof: proof,
+      }).toString()}`)
+
+    if (appResponse.data?.error) {
+      throw new Error(`Facebook OAuth error: ${appResponse.data.error.message || 'token verification failed'}`)
+    }
+    if (!appResponse.data?.id || String(appResponse.data.id) !== String(clientId)) {
+      throw new Error('Facebook OAuth error: access token was not issued to this application')
+    }
+
     // The token goes in a header, not the query string. A URL is logged by
     // everything it passes through, and this driver was the only one of its
     // siblings still putting a credential in one - Google's reads the profile
-    // exactly this way (stacksjs/stacks#2882). The Graph API takes either
-    // form: probed live, a bad token in this header answers
-    // `code 190 Cannot parse access token`, the same as the query form.
+    // exactly this way (stacksjs/stacks#2882).
     const response = await fetcher
-      .withHeaders({
-        Authorization: `Bearer ${token}`,
-      })
+      .withHeaders(authHeaders)
       .get<FacebookUser>(`${this.apiUrl}/${this.graphVersion}/me?${new URLSearchParams({
         fields: 'id,name,email,picture',
+        appsecret_proof: proof,
       }).toString()}`)
+
+    if (response.data?.error) {
+      throw new Error(`Facebook OAuth error: ${response.data.error.message || 'could not fetch profile'}`)
+    }
 
     return {
       id: response.data.id,

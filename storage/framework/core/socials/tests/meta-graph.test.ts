@@ -35,7 +35,7 @@ describe('Meta Graph API version', () => {
     // Every Graph and dialog URL, including the login dialog on www.facebook.com.
     const versioned = [...source.matchAll(/\$\{this\.(?:apiUrl|baseUrl)\}\/\$\{this\.graphVersion\}/g)]
 
-    expect(versioned).toHaveLength(4)
+    expect(versioned).toHaveLength(5)
   })
 
   it('lets an application pin its own version', async () => {

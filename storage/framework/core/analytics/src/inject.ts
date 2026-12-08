@@ -19,9 +19,26 @@
 
 import type { AnalyticsConfig } from '@stacksjs/types'
 import type { AnalyticsHeadTag } from './drivers/shared'
-import { brotliCompressSync, brotliDecompressSync, deflateSync, gunzipSync, gzipSync, inflateSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { brotliCompress, brotliDecompress, constants as zlibConstants, deflate, gunzip, gzip, inflate } from 'node:zlib'
 import { renderHeadTags } from './drivers/shared'
 import { getAnalyticsHead } from './registry'
+
+const brotliCompressAsync = promisify(brotliCompress)
+const brotliDecompressAsync = promisify(brotliDecompress)
+const gzipAsync = promisify(gzip)
+const gunzipAsync = promisify(gunzip)
+const deflateAsync = promisify(deflate)
+const inflateAsync = promisify(inflate)
+
+const DEFAULT_MAX_INJECT_BYTES = 5 * 1024 * 1024
+const DYNAMIC_BROTLI_OPTIONS = {
+  params: {
+    [zlibConstants.BROTLI_PARAM_QUALITY]: 4,
+  },
+}
+const textDecoder = new TextDecoder()
+const textEncoder = new TextEncoder()
 
 /** Paths that get no tag unless `injectHeadExcept` says otherwise. */
 export const DEFAULT_INJECT_HEAD_EXCEPT: readonly string[] = ['/dashboard/**']
@@ -262,19 +279,80 @@ function encodingOf(response: Response): Encoding | null | undefined {
   return raw === 'gzip' || raw === 'br' || raw === 'deflate' ? raw : undefined
 }
 
-function decode(bytes: Uint8Array, encoding: Encoding | null): string {
-  const raw = encoding === 'gzip' ? gunzipSync(bytes) : encoding === 'br' ? brotliDecompressSync(bytes) : encoding === 'deflate' ? inflateSync(bytes) : bytes
-  return new TextDecoder().decode(raw)
+async function readBoundedBytes(response: Response, maxBytes: number): Promise<Uint8Array | null> {
+  const declared = Number(response.headers.get('content-length') ?? Number.NaN)
+  if (Number.isFinite(declared) && declared > maxBytes)
+    return null
+
+  const clone = response.clone()
+  if (!clone.body || typeof clone.body.getReader !== 'function') {
+    const buf = new Uint8Array(await clone.arrayBuffer())
+    return buf.byteLength > maxBytes ? null : buf
+  }
+
+  const reader = clone.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done)
+        break
+      if (!value || value.byteLength === 0)
+        continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
+        return null
+      }
+      chunks.push(value)
+    }
+  }
+  finally {
+    reader.releaseLock()
+  }
+
+  if (chunks.length === 1)
+    return chunks[0]!
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return merged
 }
 
-function encode(html: string, encoding: Encoding | null): Uint8Array<ArrayBuffer> {
-  const bytes = new TextEncoder().encode(html)
-  return encoding === null ? bytes : new Uint8Array(encoding === 'gzip' ? gzipSync(bytes) : encoding === 'br' ? brotliCompressSync(bytes) : deflateSync(bytes))
+async function decode(bytes: Uint8Array, encoding: Encoding | null, maxBytes: number): Promise<string> {
+  let raw: Uint8Array
+  if (encoding === 'gzip')
+    raw = new Uint8Array(await gunzipAsync(bytes, { maxOutputLength: maxBytes }))
+  else if (encoding === 'br')
+    raw = new Uint8Array(await brotliDecompressAsync(bytes, { maxOutputLength: maxBytes }))
+  else if (encoding === 'deflate')
+    raw = new Uint8Array(await inflateAsync(bytes, { maxOutputLength: maxBytes }))
+  else
+    raw = bytes
+  return textDecoder.decode(raw)
+}
+
+async function encode(html: string, encoding: Encoding | null): Promise<Uint8Array<ArrayBuffer>> {
+  const bytes = textEncoder.encode(html)
+  if (encoding === null)
+    return bytes
+  const compressed = encoding === 'gzip'
+    ? await gzipAsync(bytes)
+    : encoding === 'br'
+      ? await brotliCompressAsync(bytes, DYNAMIC_BROTLI_OPTIONS)
+      : await deflateAsync(bytes)
+  return new Uint8Array(compressed)
 }
 
 export interface InjectAnalyticsHeadOptions {
   /** Told about a page that already carries the tag, and a driver that could not build one. */
   onWarning?: (message: string) => void
+  /** Maximum HTML response size (compressed or decompressed) to buffer for head injection. Default 5 MiB. */
+  maxBodyBytes?: number
 }
 
 const MAX_WARNED_KEYS = 500
@@ -332,9 +410,15 @@ export async function injectAnalyticsHead(
   if (tags.length === 0)
     return undefined
 
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_INJECT_BYTES
+  const rawMaxBytes = Number.isFinite(maxBodyBytes) && maxBodyBytes > 0 ? Math.floor(maxBodyBytes) : DEFAULT_MAX_INJECT_BYTES
+
   let html: string
   try {
-    html = decode(new Uint8Array(await response.clone().arrayBuffer()), encoding)
+    const rawBytes = await readBoundedBytes(response, rawMaxBytes)
+    if (!rawBytes)
+      return undefined
+    html = await decode(rawBytes, encoding, rawMaxBytes)
   }
   catch {
     return undefined
@@ -350,7 +434,7 @@ export async function injectAnalyticsHead(
   const headers = new Headers(response.headers)
   headers.delete('content-length')
   headers.delete('etag')
-  return new Response(encode(inserted.html, encoding), {
+  return new Response(await encode(inserted.html, encoding), {
     status: response.status,
     statusText: response.statusText,
     headers,

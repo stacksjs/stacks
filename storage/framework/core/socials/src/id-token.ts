@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
-import { assertSafePublicHttpsUrl } from './url-guard'
+import type { DnsResolver } from './url-guard'
+import { assertSafePublicHttpsUrl, fetchSafePublicHttps } from './url-guard'
 
 /**
  * Verify an OIDC `id_token` against its issuer's published signing keys.
@@ -83,11 +84,14 @@ export interface VerifyIdTokenOptions {
   clockSkewSeconds?: number
   /** Milliseconds since the epoch; injectable so tests need no real clock. */
   now?: number
+  /** Optional DNS resolver override for deterministic SSRF/rebinding tests. */
+  resolve?: DnsResolver
 }
 
 export interface IdTokenClaims {
   iss: string
   aud: string | string[]
+  azp?: string
   exp: number
   sub: string
   iat?: number
@@ -96,7 +100,10 @@ export interface IdTokenClaims {
   [key: string]: unknown
 }
 
-/** Cached JWKS responses, keyed by endpoint. */
+/** Cached JWKS responses, keyed by endpoint (bounded LRU). */
+const MAX_KEY_CACHE_ENTRIES = 64
+const MAX_JWKS_BODY_BYTES = 256 * 1024
+const MAX_JWKS_KEYS = 128
 const keyCache = new Map<string, { keys: SigningKey[], fetchedAt: number }>()
 
 /** How long a fetched key set is reused before it is fetched again. */
@@ -117,19 +124,42 @@ export function clearSigningKeyCache(): void {
   keyCache.clear()
 }
 
-async function fetchSigningKeys(jwksUrl: string, now: number): Promise<SigningKey[]> {
-  assertSafePublicHttpsUrl(jwksUrl, 'JWKS URL')
+function setCachedKeys(jwksUrl: string, keys: SigningKey[], fetchedAt: number): void {
+  keyCache.delete(jwksUrl)
+  if (keyCache.size >= MAX_KEY_CACHE_ENTRIES) {
+    for (const [key, entry] of keyCache) {
+      if (fetchedAt - entry.fetchedAt >= CACHE_TTL_MS)
+        keyCache.delete(key)
+    }
+    while (keyCache.size >= MAX_KEY_CACHE_ENTRIES) {
+      const oldest = keyCache.keys().next().value
+      if (oldest === undefined)
+        break
+      keyCache.delete(oldest)
+    }
+  }
+  keyCache.set(jwksUrl, { keys, fetchedAt })
+}
 
-  const response = await fetch(jwksUrl, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(15_000),
+async function fetchSigningKeys(jwksUrl: string, now: number, resolve?: DnsResolver): Promise<SigningKey[]> {
+  const { response, text } = await fetchSafePublicHttps(jwksUrl, {}, {
+    label: 'JWKS URL',
+    timeoutMs: 15_000,
+    maxBytes: MAX_JWKS_BODY_BYTES,
+    resolve,
   })
   if (!response.ok)
     throw new Error(`id_token verification failed: could not fetch signing keys from ${jwksUrl} (HTTP ${response.status})`)
 
-  const body = await response.json() as { keys?: SigningKey[] }
-  const keys = Array.isArray(body.keys) ? body.keys : []
-  keyCache.set(jwksUrl, { keys, fetchedAt: now })
+  let body: { keys?: SigningKey[] }
+  try {
+    body = JSON.parse(text) as { keys?: SigningKey[] }
+  }
+  catch {
+    throw new Error(`id_token verification failed: invalid JWKS JSON from ${jwksUrl}`)
+  }
+  const keys = Array.isArray(body?.keys) ? body.keys.slice(0, MAX_JWKS_KEYS) : []
+  setCachedKeys(jwksUrl, keys, now)
   return keys
 }
 
@@ -139,15 +169,26 @@ async function fetchSigningKeys(jwksUrl: string, now: number): Promise<SigningKe
  * A miss against a cached set is retried once against a fresh one, so a key
  * rotation does not reject valid tokens until the TTL happens to expire.
  */
-async function resolveSigningKey(jwksUrl: string, kid: string, expectedAlg: SupportedIdTokenAlgorithm, now: number): Promise<SigningKey> {
+async function resolveSigningKey(
+  jwksUrl: string,
+  kid: string,
+  expectedAlg: SupportedIdTokenAlgorithm,
+  now: number,
+  resolve?: DnsResolver,
+): Promise<SigningKey> {
   const cached = keyCache.get(jwksUrl)
   const fresh = cached !== undefined && now - cached.fetchedAt < CACHE_TTL_MS
+  if (fresh) {
+    // Refresh LRU recency on hit
+    keyCache.delete(jwksUrl)
+    keyCache.set(jwksUrl, cached)
+  }
 
-  let keys = fresh ? cached.keys : await fetchSigningKeys(jwksUrl, now)
+  let keys = fresh ? cached.keys : await fetchSigningKeys(jwksUrl, now, resolve)
   let key = keys.find(candidate => candidate.kid === kid)
 
   if (!key && fresh && now - cached.fetchedAt >= REFETCH_FLOOR_MS) {
-    keys = await fetchSigningKeys(jwksUrl, now)
+    keys = await fetchSigningKeys(jwksUrl, now, resolve)
     key = keys.find(candidate => candidate.kid === kid)
   }
 
@@ -231,7 +272,7 @@ export async function verifyIdToken(token: string, options: VerifyIdTokenOptions
     throw new Error('id_token verification failed: header has no kid')
 
   const now = options.now ?? Date.now()
-  const key = await resolveSigningKey(options.jwksUrl, header.kid, verifiedAlg, now)
+  const key = await resolveSigningKey(options.jwksUrl, header.kid, verifiedAlg, now, options.resolve)
   const cryptoKey = await importVerificationKey(key, verifiedAlg)
 
   const signed = await crypto.subtle.verify(
@@ -256,6 +297,17 @@ export async function verifyIdToken(token: string, options: VerifyIdTokenOptions
   const presented = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
   if (!presented.some(one => accepted.includes(one)))
     throw new Error('id_token verification failed: token is addressed to a different client')
+
+  // OIDC Core §3.1.3.7 rules 4 & 5: multi-audience tokens MUST carry a matching
+  // `azp` (authorized party), and whenever `azp` is present it MUST match our client.
+  if (Array.isArray(claims.aud) && claims.aud.length > 1) {
+    if (typeof claims.azp !== 'string' || !accepted.includes(claims.azp))
+      throw new Error('id_token verification failed: multi-audience token requires an azp claim matching this client')
+  }
+  else if (claims.azp !== undefined) {
+    if (typeof claims.azp !== 'string' || !accepted.includes(claims.azp))
+      throw new Error('id_token verification failed: authorized party (azp) does not match this client')
+  }
 
   if (typeof claims.exp !== 'number' || claims.exp * 1000 + skewMs <= now)
     throw new Error('id_token verification failed: token has expired')

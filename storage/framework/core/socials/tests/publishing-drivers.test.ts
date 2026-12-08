@@ -850,10 +850,11 @@ describe('Mastodon normalizeInstance', () => {
     expect(normalizeInstance('https://mastodon.social/users/alice/')).toBe('https://mastodon.social')
   })
 
-  it('rejects non-HTTP(S) schemes, credentials, whitespace, and empty values', () => {
+  it('rejects non-HTTPS schemes, credentials, whitespace, and empty values', () => {
     expect(() => normalizeInstance('')).toThrow('required')
-    expect(() => normalizeInstance('ftp://mastodon.social')).toThrow('https:// or http://')
-    expect(() => normalizeInstance('mailto:alice@mastodon.social')).toThrow('https:// or http://')
+    expect(() => normalizeInstance('http://mastodon.social')).toThrow('https://')
+    expect(() => normalizeInstance('ftp://mastodon.social')).toThrow('https://')
+    expect(() => normalizeInstance('mailto:alice@mastodon.social')).toThrow('https://')
     expect(() => normalizeInstance('https://user:pass@mastodon.social')).toThrow('credentials')
     expect(() => normalizeInstance('mastodon.social /foo')).toThrow('invalid')
   })

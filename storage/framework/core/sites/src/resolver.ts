@@ -291,18 +291,28 @@ function evictIfNeeded<V extends { expiresAt: number }>(map: Map<string, V>, max
 }
 
 function setPositiveCache(cacheKey: string, site: SiteContext, ttlSeconds: number): void {
+  if (Number.isFinite(ttlSeconds) && ttlSeconds <= 0) {
+    positiveCache.delete(cacheKey)
+    negativeCache.delete(cacheKey)
+    return
+  }
   const now = Date.now()
   negativeCache.delete(cacheKey)
   evictIfNeeded(positiveCache, MAX_POSITIVE_CACHE_ENTRIES, now)
-  const safeTtl = Number.isFinite(ttlSeconds) ? Math.max(1, ttlSeconds) : 60
+  const safeTtl = Number.isFinite(ttlSeconds) ? ttlSeconds : 60
   positiveCache.set(cacheKey, { site, expiresAt: now + safeTtl * 1000 })
 }
 
 function setNegativeCache(cacheKey: string, ttlSeconds: number): void {
+  if (Number.isFinite(ttlSeconds) && ttlSeconds <= 0) {
+    positiveCache.delete(cacheKey)
+    negativeCache.delete(cacheKey)
+    return
+  }
   const now = Date.now()
   positiveCache.delete(cacheKey)
   evictIfNeeded(negativeCache, MAX_NEGATIVE_CACHE_ENTRIES, now)
-  const safeTtl = Number.isFinite(ttlSeconds) ? Math.max(1, ttlSeconds) : 60
+  const safeTtl = Number.isFinite(ttlSeconds) ? ttlSeconds : 60
   const effectiveTtl = Math.min(safeTtl, MAX_NEGATIVE_TTL_SECONDS)
   negativeCache.set(cacheKey, { expiresAt: now + effectiveTtl * 1000 })
 }
@@ -324,27 +334,34 @@ export async function resolveSiteByHost(
   if (!host)
     return null
 
+  const cacheEnabled = !Number.isFinite(options.cacheTtlSeconds) || options.cacheTtlSeconds > 0
   const cacheKey = buildCacheKey(host, store, options)
   const now = Date.now()
 
-  const pos = positiveCache.get(cacheKey)
-  if (pos) {
-    if (pos.expiresAt > now) {
-      // Refresh LRU recency on hit.
+  if (cacheEnabled) {
+    const pos = positiveCache.get(cacheKey)
+    if (pos) {
+      if (pos.expiresAt > now) {
+        // Refresh LRU recency on hit.
+        positiveCache.delete(cacheKey)
+        positiveCache.set(cacheKey, pos)
+        return pos.site
+      }
       positiveCache.delete(cacheKey)
-      positiveCache.set(cacheKey, pos)
-      return pos.site
     }
-    positiveCache.delete(cacheKey)
-  }
 
-  const neg = negativeCache.get(cacheKey)
-  if (neg) {
-    if (neg.expiresAt > now) {
+    const neg = negativeCache.get(cacheKey)
+    if (neg) {
+      if (neg.expiresAt > now) {
+        negativeCache.delete(cacheKey)
+        negativeCache.set(cacheKey, neg)
+        return null
+      }
       negativeCache.delete(cacheKey)
-      negativeCache.set(cacheKey, neg)
-      return null
     }
+  }
+  else {
+    positiveCache.delete(cacheKey)
     negativeCache.delete(cacheKey)
   }
 
@@ -355,10 +372,12 @@ export async function resolveSiteByHost(
   else if (kind.kind === 'subdomain')
     site = await store.bySubdomain(kind.subdomain)
 
-  if (site)
-    setPositiveCache(cacheKey, site, options.cacheTtlSeconds)
-  else
-    setNegativeCache(cacheKey, options.cacheTtlSeconds)
+  if (cacheEnabled) {
+    if (site)
+      setPositiveCache(cacheKey, site, options.cacheTtlSeconds)
+    else
+      setNegativeCache(cacheKey, options.cacheTtlSeconds)
+  }
 
   return site
 }

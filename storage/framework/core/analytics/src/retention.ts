@@ -63,6 +63,10 @@ export interface RollupDailyAnalyticsOptions {
   tableName?: string
   /** Cursor pagination batch size when scanning `analytics_events`. Default 5,000. */
   batchSize?: number
+  /** Maximum distinct keys retained per rollup map (overflow folded into `'(other)'`). Default 10,000. */
+  maxCardinality?: number
+  /** Maximum distinct visitor hashes tracked in memory. Default 250,000. */
+  maxUniqueVisitors?: number
   /** Injectable database client (defaults to `@stacksjs/database/runtime` `db`). */
   db?: typeof db
 }
@@ -114,19 +118,47 @@ function parseProperties(raw: unknown): Record<string, unknown> {
   return {}
 }
 
-function increment(map: Record<string, number>, key: string | null | undefined): void {
+const OTHER_BUCKET = '(other)'
+
+function incrementBounded(map: Map<string, number>, key: string | null | undefined, maxKeys: number): void {
   if (!key)
     return
-  const current = Object.hasOwn(map, key) ? map[key]! : 0
-  Object.defineProperty(map, key, {
-    value: current + 1,
-    writable: true,
-    enumerable: true,
-    configurable: true,
-  })
+  const existing = map.get(key)
+  if (existing !== undefined) {
+    map.set(key, existing + 1)
+    return
+  }
+  if (map.size >= maxKeys) {
+    map.set(OTHER_BUCKET, (map.get(OTHER_BUCKET) ?? 0) + 1)
+    return
+  }
+  map.set(key, 1)
+}
+
+function mapToNullSafeRecord(map: Map<string, number>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [key, value] of map) {
+    Object.defineProperty(out, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    })
+  }
+  return out
+}
+
+function cursorAdvances(prev: number | string | null, next: number | string): boolean {
+  if (prev === null)
+    return true
+  if (typeof prev === 'number' && typeof next === 'number')
+    return next > prev
+  return String(next) > String(prev)
 }
 
 const DEFAULT_ROLLUP_BATCH_SIZE = 5_000
+const DEFAULT_MAX_CARDINALITY = 10_000
+const DEFAULT_MAX_UNIQUE_VISITORS = 250_000
 
 /**
  * Compute a daily analytics rollup from `analytics_events` for a single UTC
@@ -152,32 +184,42 @@ export async function rollupDailyAnalytics(
     throw new RangeError('[analytics] batchSize must be a finite number >= 1')
   const batchSize = Math.floor(rawBatchSize)
 
+  const rawMaxCardinality = options.maxCardinality ?? DEFAULT_MAX_CARDINALITY
+  if (typeof rawMaxCardinality !== 'number' || !Number.isFinite(rawMaxCardinality) || rawMaxCardinality < 1)
+    throw new RangeError('[analytics] maxCardinality must be a finite number >= 1')
+  const maxCardinality = Math.floor(rawMaxCardinality)
+
+  const rawMaxVisitors = options.maxUniqueVisitors ?? DEFAULT_MAX_UNIQUE_VISITORS
+  if (typeof rawMaxVisitors !== 'number' || !Number.isFinite(rawMaxVisitors) || rawMaxVisitors < 1)
+    throw new RangeError('[analytics] maxUniqueVisitors must be a finite number >= 1')
+  const maxUniqueVisitors = Math.floor(rawMaxVisitors)
+
   let totalEvents = 0
   let pageviews = 0
   let customEvents = 0
   const visitors = new Set<string>()
-  const pageCounts: Record<string, number> = {}
-  const referrerCounts: Record<string, number> = {}
-  const devices: Record<string, number> = {}
-  const browsers: Record<string, number> = {}
-  const eventsByName: Record<string, number> = {}
-  const utmSources: Record<string, number> = {}
-  const utmCampaigns: Record<string, number> = {}
+  const pageCounts = new Map<string, number>()
+  const referrerCounts = new Map<string, number>()
+  const devicesMap = new Map<string, number>()
+  const browsersMap = new Map<string, number>()
+  const eventsByNameMap = new Map<string, number>()
+  const utmSourcesMap = new Map<string, number>()
+  const utmCampaignsMap = new Map<string, number>()
 
-  let lastId = 0
+  let lastId: number | string | null = null
   while (true) {
+    interface PaginatedQuery {
+      where?: (col: string, op: string, val: unknown) => PaginatedQuery
+      orderBy?: (col: string, dir: string) => PaginatedQuery
+      limit?: (n: number) => { execute: () => Promise<unknown[]> }
+      execute: () => Promise<unknown[]>
+    }
+
     const baseQuery = targetDb
       .selectFrom('analytics_events')
       .select(['id', 'name', 'category', 'path', 'properties', 'created_at'])
       .where('created_at', '>=', dayStart)
-      .where('created_at', '<', nextDayStart) as unknown as {
-      where?: (col: string, op: string, val: unknown) => {
-        orderBy?: (col: string, dir: string) => {
-          limit?: (n: number) => { execute: () => Promise<unknown[]> }
-        }
-      }
-      execute: () => Promise<unknown[]>
-    }
+      .where('created_at', '<', nextDayStart) as unknown as PaginatedQuery
 
     let paginated = false
     let batch: Array<{
@@ -189,17 +231,15 @@ export async function rollupDailyAnalytics(
       created_at?: string | null
     }>
 
-    if (typeof baseQuery.where === 'function') {
-      const afterWhere = baseQuery.where('id', '>', lastId)
-      if (typeof afterWhere?.orderBy === 'function') {
-        const afterOrder = afterWhere.orderBy('id', 'asc')
-        if (typeof afterOrder?.limit === 'function') {
-          paginated = true
-          batch = await afterOrder.limit(batchSize).execute() as typeof batch
-        }
-        else {
-          batch = await baseQuery.execute() as typeof batch
-        }
+    const cursorQuery = lastId !== null && typeof baseQuery.where === 'function'
+      ? baseQuery.where('id', '>', lastId)
+      : baseQuery
+
+    if (typeof cursorQuery?.orderBy === 'function') {
+      const afterOrder = cursorQuery.orderBy('id', 'asc')
+      if (typeof afterOrder?.limit === 'function') {
+        paginated = true
+        batch = await afterOrder.limit(batchSize).execute() as typeof batch
       }
       else {
         batch = await baseQuery.execute() as typeof batch
@@ -216,47 +256,67 @@ export async function rollupDailyAnalytics(
 
     for (const row of batch) {
       const props = parseProperties(row.properties)
-      increment(eventsByName, row.name)
+      incrementBounded(eventsByNameMap, row.name, maxCardinality)
 
       if (row.name === 'pageview') {
         pageviews++
         if (row.path)
-          increment(pageCounts, row.path)
+          incrementBounded(pageCounts, row.path, maxCardinality)
       }
       else {
         customEvents++
       }
 
-      if (typeof props.visitorHash === 'string' && props.visitorHash.trim())
-        visitors.add(props.visitorHash.trim())
+      if (typeof props.visitorHash === 'string') {
+        const visitor = props.visitorHash.trim()
+        if (visitor && (visitors.has(visitor) || visitors.size < maxUniqueVisitors))
+          visitors.add(visitor)
+      }
       if (typeof props.referrer === 'string' && props.referrer.trim())
-        increment(referrerCounts, props.referrer.trim())
+        incrementBounded(referrerCounts, props.referrer.trim(), maxCardinality)
       if (typeof props.device === 'string' && props.device.trim())
-        increment(devices, props.device.trim())
+        incrementBounded(devicesMap, props.device.trim(), maxCardinality)
       if (typeof props.browser === 'string' && props.browser.trim())
-        increment(browsers, props.browser.trim())
+        incrementBounded(browsersMap, props.browser.trim(), maxCardinality)
       if (typeof props.utm_source === 'string' && props.utm_source.trim())
-        increment(utmSources, props.utm_source.trim())
+        incrementBounded(utmSourcesMap, props.utm_source.trim(), maxCardinality)
       if (typeof props.utm_campaign === 'string' && props.utm_campaign.trim())
-        increment(utmCampaigns, props.utm_campaign.trim())
+        incrementBounded(utmCampaignsMap, props.utm_campaign.trim(), maxCardinality)
     }
 
     if (!paginated || batch.length < batchSize)
       break
 
-    const tailId = Number(batch[batch.length - 1]!.id)
-    if (!Number.isFinite(tailId) || tailId <= lastId)
+    const rawTailId = batch[batch.length - 1]!.id
+    let nextCursor: number | string | null = null
+    if (typeof rawTailId === 'number' && Number.isFinite(rawTailId)) {
+      nextCursor = rawTailId
+    }
+    else if (typeof rawTailId === 'string' && rawTailId.length > 0) {
+      // Preserve string/UUID cursors as strings; only coerce pure numeric strings if previous cursor was numeric
+      nextCursor = typeof lastId === 'number' && /^\d+$/.test(rawTailId) && Number.isSafeInteger(Number(rawTailId))
+        ? Number(rawTailId)
+        : rawTailId
+    }
+
+    if (nextCursor === null || !cursorAdvances(lastId, nextCursor))
       break
-    lastId = tailId
+    lastId = nextCursor
   }
 
-  const topPages = Object.entries(pageCounts)
+  const topPages = [...pageCounts.entries()]
     .map(([path, count]) => ({ path, count }))
     .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path))
 
-  const topReferrers = Object.entries(referrerCounts)
+  const topReferrers = [...referrerCounts.entries()]
     .map(([referrer, count]) => ({ referrer, count }))
     .sort((a, b) => b.count - a.count || a.referrer.localeCompare(b.referrer))
+
+  const devices = mapToNullSafeRecord(devicesMap)
+  const browsers = mapToNullSafeRecord(browsersMap)
+  const eventsByName = mapToNullSafeRecord(eventsByNameMap)
+  const utmSources = mapToNullSafeRecord(utmSourcesMap)
+  const utmCampaigns = mapToNullSafeRecord(utmCampaignsMap)
 
   const rollup: DailyAnalyticsRollup = {
     date: day,

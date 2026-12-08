@@ -87,8 +87,10 @@ export interface SupportClientOptions {
   timeoutMs?: number
   /** Maximum response body size in bytes. Defaults to 1 MiB (1_048_576). */
   maxResponseBytes?: number
-  /** Allow private/internal network hostnames (disabled by default to prevent SSRF). */
+  /** Allow private/internal/loopback network hostnames (disabled by default to prevent SSRF). */
   allowPrivateHosts?: boolean
+  /** Optional DNS resolver override for deterministic SSRF/rebinding verification. */
+  resolve?: (hostname: string) => Promise<string[]>
   fetch?: SupportFetch
 }
 
