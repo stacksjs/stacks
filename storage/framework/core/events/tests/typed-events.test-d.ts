@@ -54,4 +54,37 @@ listen('user:deleting', () => false)
 listen('user:registered', (user) => { void user.email })
 listen('user:logged-in', (user) => { void user.id })
 
+// ── security events (stacksjs/stacks#3608) ────────────────────────────────
+
+listen('user:login-failed', (attempt) => {
+  const id: number | string | null = attempt.id
+  const email: string | null = attempt.email
+  const reason: 'invalid-credentials' | 'locked' | 'invalid-two-factor-code' = attempt.reason
+  void [id, email, reason]
+})
+
+listen('user:role-assigned', (change) => {
+  const scope: string | undefined = change.scope
+  void [change.id, change.role, change.guard, scope]
+})
+listen('user:role-removed', (change) => { void [change.id, change.role] })
+listen('user:permission-granted', (change) => { void [change.id, change.permission, change.guard] })
+listen('user:permission-revoked', (change) => { void [change.id, change.permission] })
+listen('role:permission-granted', (change) => { void [change.role, change.permission, change.guard] })
+listen('role:permission-revoked', (change) => { void [change.role, change.permission] })
+
+listen('user:token-created', (token) => { void [token.id, token.tokenId, token.name] })
+listen('user:token-revoked', (token) => { void [token.id, token.tokenId] })
+
+listen('api-key:created', (key) => {
+  const owner: { type: string, id: number | string } = key.owner
+  void [key.keyId, key.name, owner]
+})
+listen('api-key:revoked', (key) => { void [key.keyId, key.owner.type] })
+
+export function securityEventPayloads(): void {
+  // @ts-expect-error a failed sign-in says why it failed
+  listen('user:login-failed', attempt => attempt.reason === 'wrong-password')
+}
+
 export const ok = true

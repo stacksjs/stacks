@@ -857,6 +857,59 @@ export interface UserEmailChangedEvent {
 }
 
 /**
+ * A sign-in, or a password or second-factor check, that failed
+ * (stacksjs/stacks#3608). `locked` is an attempt refused because the account
+ * is locked out after too many failures, whatever was typed.
+ */
+export interface UserLoginFailedEvent {
+  /** The account the attempt was for, or null when no account has that email. */
+  id: number | string | null
+  /** The email as typed, normalized. Null for a second-factor code, which names the account by id. */
+  email: string | null
+  reason: 'invalid-credentials' | 'locked' | 'invalid-two-factor-code'
+}
+
+/** A role given to a user, or taken away. */
+export interface UserRoleEvent {
+  /** The user. */
+  id: number | string
+  role: string
+  guard: string
+  /** The team or tenant the role is held in (`team:7`), when it is not held everywhere. */
+  scope?: string
+}
+
+/** A permission given to a user directly, or taken away. */
+export interface UserPermissionEvent {
+  /** The user. */
+  id: number | string
+  permission: string
+  guard: string
+}
+
+/** A permission given to a role, or taken away. Everyone who holds the role gains or loses it. */
+export interface RolePermissionEvent {
+  role: string
+  permission: string
+  guard: string
+}
+
+/** A personal access token created, or revoked. */
+export interface UserTokenEvent {
+  /** The user the token belongs to. */
+  id: number | string
+  tokenId: number | string
+  name?: string
+}
+
+/** An API key created, or revoked. Its owner may be a user, a team or anything else that holds keys. */
+export interface ApiKeyEvent {
+  keyId: number | string
+  name: string
+  owner: { type: string, id: number | string }
+}
+
+/**
  * What an application declares about its own events.
  *
  * Model events are the bulk of them and their payloads are the model rows,
@@ -900,6 +953,17 @@ export interface AuthEvents {
   'user:recovery-codes-regenerated': UserSecurityEvent
   'user:passkey-added': UserSecurityEvent
   'user:passkey-removed': UserSecurityEvent
+  'user:login-failed': UserLoginFailedEvent
+  'user:role-assigned': UserRoleEvent
+  'user:role-removed': UserRoleEvent
+  'user:permission-granted': UserPermissionEvent
+  'user:permission-revoked': UserPermissionEvent
+  'role:permission-granted': RolePermissionEvent
+  'role:permission-revoked': RolePermissionEvent
+  'user:token-created': UserTokenEvent
+  'user:token-revoked': UserTokenEvent
+  'api-key:created': ApiKeyEvent
+  'api-key:revoked': ApiKeyEvent
 }
 
 /**
