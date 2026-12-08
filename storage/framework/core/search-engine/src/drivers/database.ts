@@ -105,14 +105,15 @@ function getSettingsState(index: string): Settings {
 async function runSql(sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
   const dialect = getDatabaseDialect()
   if (dialect === 'sqlite') {
+    let sqliteDb: ReturnType<typeof getDatabase> | undefined
     try {
-      const sqliteDb = getDatabase()
-      if (sqliteDb && typeof sqliteDb.query === 'function')
-        return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
+      sqliteDb = getDatabase()
     }
     catch {
-      // Fall through to db.unsafe when no ORM sqlite handle is bound
+      // Direct ORM sqlite handle unavailable — fall through to db.unsafe
     }
+    if (sqliteDb && typeof sqliteDb.query === 'function')
+      return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
   }
   const adapted = toDialectPlaceholders(sql, dialect as 'sqlite' | 'postgres' | 'mysql')
   const raw = await db.unsafe(adapted, params).execute()
@@ -122,9 +123,24 @@ async function runSql(sql: string, params: unknown[] = []): Promise<Record<strin
   return []
 }
 
+const COLUMN_CACHE_TTL_MS = 60_000
+const introspectedColumnsCache = new Map<string, { columns: string[], fetchedAt: number }>()
+
+/** Clear cached schema-introspected text columns (useful in tests or after migrations). */
+export function clearDatabaseSearchColumnCache(): void {
+  introspectedColumnsCache.clear()
+}
+
 async function introspectTextColumns(table: string): Promise<string[]> {
   const dialect = getDatabaseDialect()
+  const cacheKey = `${dialect}:${table}`
+  const now = Date.now()
+  const cached = introspectedColumnsCache.get(cacheKey)
+  if (cached && (now - cached.fetchedAt) < COLUMN_CACHE_TTL_MS)
+    return cached.columns
+
   try {
+    let cols: string[]
     if (dialect === 'sqlite') {
       const rows = await runSql(`PRAGMA table_info(${quoteDatabaseSearchIdent(table, 'sqlite')})`)
       const textCols = rows
@@ -134,37 +150,133 @@ async function introspectTextColumns(table: string): Promise<string[]> {
         })
         .map(r => String(r.name))
         .filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name))
-      if (textCols.length > 0) return textCols
-      return rows.map(r => String(r.name)).filter(name => SAFE_SQL_IDENT.test(name))
+      cols = textCols.length > 0
+        ? [...new Set(textCols)]
+        : [...new Set(rows.map(r => String(r.name)).filter(name => SAFE_SQL_IDENT.test(name)))]
     }
-    if (dialect === 'postgres') {
+    else if (dialect === 'postgres') {
       const rows = await runSql(
-        `SELECT column_name FROM information_schema.columns WHERE table_name = ? AND data_type IN ('text', 'character varying', 'character')`,
+        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND data_type IN ('text', 'character varying', 'character')`,
         [table],
       )
-      return rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name))
+      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name)))]
     }
-    const rows = await runSql(
-      `SELECT column_name FROM information_schema.columns WHERE table_name = ? AND data_type IN ('varchar', 'text', 'char', 'mediumtext', 'longtext')`,
-      [table],
-    )
-    return rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name))
+    else {
+      const rows = await runSql(
+        `SELECT DISTINCT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND data_type IN ('varchar', 'text', 'char', 'mediumtext', 'longtext')`,
+        [table],
+      )
+      cols = [...new Set(rows.map(r => String(r.column_name)).filter(name => name !== 'password' && SAFE_SQL_IDENT.test(name)))]
+    }
+    if (cols.length > 0)
+      introspectedColumnsCache.set(cacheKey, { columns: cols, fetchedAt: now })
+    return cols
   }
   catch {
     return []
   }
 }
 
-function parseScalarLiteral(raw: string): unknown {
-  const trimmed = raw.trim()
-  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith('\'') && trimmed.endsWith('\'')))
-    return trimmed.slice(1, -1)
-  if (trimmed === 'true') return true
-  if (trimmed === 'false') return false
-  if (trimmed === 'null') return null
-  const num = Number(trimmed)
-  if (trimmed !== '' && Number.isFinite(num)) return num
-  return trimmed
+type FilterToken =
+  | { type: 'lparen' }
+  | { type: 'rparen' }
+  | { type: 'lbracket' }
+  | { type: 'rbracket' }
+  | { type: 'comma' }
+  | { type: 'op', value: string }
+  | { type: 'string', value: string }
+  | { type: 'word', value: string }
+
+function tokenizeFilter(input: string): FilterToken[] {
+  const tokens: FilterToken[] = []
+  let i = 0
+  const len = input.length
+
+  while (i < len) {
+    const ch = input[i]!
+    if (/\s/.test(ch)) {
+      i++
+      continue
+    }
+    if (ch === '(') { tokens.push({ type: 'lparen' }); i++; continue }
+    if (ch === ')') { tokens.push({ type: 'rparen' }); i++; continue }
+    if (ch === '[') { tokens.push({ type: 'lbracket' }); i++; continue }
+    if (ch === ']') { tokens.push({ type: 'rbracket' }); i++; continue }
+    if (ch === ',') { tokens.push({ type: 'comma' }); i++; continue }
+
+    // Quoted string literals ('...' or "...")
+    if (ch === '\'' || ch === '"') {
+      const quote = ch
+      i++
+      let val = ''
+      let closed = false
+      while (i < len) {
+        const c = input[i]!
+        if (c === '\\' && i + 1 < len) {
+          val += input[i + 1]!
+          i += 2
+          continue
+        }
+        if (c === quote) {
+          if (i + 1 < len && input[i + 1] === quote) {
+            val += quote
+            i += 2
+            continue
+          }
+          i++
+          closed = true
+          break
+        }
+        val += c
+        i++
+      }
+      if (!closed)
+        throw new Error(`[search-engine/database] Unterminated quoted string in filter expression: ${input}`)
+      tokens.push({ type: 'string', value: val })
+      continue
+    }
+
+    // Two-character operators
+    const two = input.slice(i, i + 2)
+    if (two === ':=' || two === '!=' || two === '<>' || two === '>=' || two === '<=' || two === '&&') {
+      tokens.push({ type: 'op', value: two })
+      i += 2
+      continue
+    }
+
+    // Single-character operators
+    if (ch === '=' || ch === '>' || ch === '<' || ch === ':') {
+      tokens.push({ type: 'op', value: ch })
+      i++
+      continue
+    }
+
+    // Bare word / identifier / number
+    let word = ''
+    while (i < len && !/[\s()[\],=<>!:'"&]/.test(input[i]!)) {
+      word += input[i]!
+      i++
+    }
+    if (!word)
+      throw new Error(`[search-engine/database] Unexpected character '${ch}' in filter expression: ${input}`)
+    tokens.push({ type: 'word', value: word })
+  }
+
+  return tokens
+}
+
+function bindBoolean(value: boolean, dialect: string): boolean | number {
+  return dialect === 'postgres' ? value : (value ? 1 : 0)
+}
+
+function convertBareWordLiteral(word: string): unknown {
+  const lower = word.toLowerCase()
+  if (lower === 'true') return true
+  if (lower === 'false') return false
+  if (lower === 'null') return null
+  const num = Number(word)
+  if (word !== '' && Number.isFinite(num)) return num
+  return word
 }
 
 function buildFilterSql(
@@ -187,45 +299,146 @@ function buildFilterSql(
       return op === '=' ? `${col} IS NULL` : `${col} IS NOT NULL`
     }
     if (Array.isArray(value)) {
-      if (value.length === 0) return '1 = 0'
+      if (value.length === 0) return op === 'NOT IN' ? '1 = 1' : '1 = 0'
       const placeholders = value.map(() => '?').join(', ')
-      params.push(...value)
-      return `${col} IN (${placeholders})`
+      for (const v of value)
+        params.push(typeof v === 'boolean' ? bindBoolean(v, dialect) : v)
+      return `${col} ${op === 'NOT IN' ? 'NOT IN' : 'IN'} (${placeholders})`
     }
-    params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value)
+    params.push(typeof value === 'boolean' ? bindBoolean(value, dialect) : value)
     return `${col} ${op} ?`
   }
 
   const parseStringExpr = (expr: string): string | null => {
     const trimmed = expr.trim()
     if (!trimmed) return null
-    const orParts = trimmed.split(/\s+OR\s+/i)
-    const renderedOr: string[] = []
-    for (const orPart of orParts) {
-      const andParts = orPart.split(/\s+(?:AND|&&)\s+/i)
-      const renderedAnd: string[] = []
-      for (const rawClause of andParts) {
-        const clause = rawClause.trim().replace(/^\(+|\)+$/g, '')
-        const nullMatch = clause.match(/^([a-z_][a-z0-9_]*)\s+IS\s+(NOT\s+)?NULL$/i)
-        if (nullMatch) {
-          assertSafeIdent(nullMatch[1]!, 'filter column')
-          const col = quoteDatabaseSearchIdent(nullMatch[1]!, dialect)
-          renderedAnd.push(`${col} IS ${nullMatch[2] ? 'NOT ' : ''}NULL`)
-          continue
-        }
-        const opMatch = clause.match(/^([a-z_][a-z0-9_]*)\s*(:=|!=|<>|>=|<=|=|>|<|:)\s*(.+)$/)
-        if (!opMatch) continue
-        const field = opMatch[1]!
-        const rawOp = opMatch[2]!
-        const sqlOp = rawOp === ':=' || rawOp === ':' ? '=' : rawOp
-        const val = parseScalarLiteral(opMatch[3]!)
-        renderedAnd.push(pushClause(field, sqlOp, val))
-      }
-      if (renderedAnd.length > 0)
-        renderedOr.push(renderedAnd.length === 1 ? renderedAnd[0]! : `(${renderedAnd.join(' AND ')})`)
+    const tokens = tokenizeFilter(trimmed)
+    if (tokens.length === 0) return null
+
+    let pos = 0
+    const peek = (): FilterToken | undefined => tokens[pos]
+    const consume = (): FilterToken => {
+      const tok = tokens[pos]
+      if (!tok)
+        throw new Error(`[search-engine/database] Unexpected end of filter expression: ${expr}`)
+      pos++
+      return tok
     }
-    if (renderedOr.length === 0) return null
-    return renderedOr.length === 1 ? renderedOr[0]! : `(${renderedOr.join(' OR ')})`
+    const isKeyword = (tok: FilterToken | undefined, kw: string): boolean =>
+      tok?.type === 'word' && tok.value.toUpperCase() === kw
+
+    const parseLiteral = (): unknown => {
+      const tok = consume()
+      if (tok.type === 'string') return tok.value
+      if (tok.type === 'word') return convertBareWordLiteral(tok.value)
+      throw new Error(`[search-engine/database] Expected literal value in filter expression: ${expr}`)
+    }
+
+    const parseOr = (): string => {
+      let left = parseAnd()
+      while (isKeyword(peek(), 'OR')) {
+        consume()
+        const right = parseAnd()
+        left = `(${left} OR ${right})`
+      }
+      return left
+    }
+
+    const parseAnd = (): string => {
+      let left = parseNot()
+      while (isKeyword(peek(), 'AND') || (peek()?.type === 'op' && (peek() as { value: string }).value === '&&')) {
+        consume()
+        const right = parseNot()
+        left = `(${left} AND ${right})`
+      }
+      return left
+    }
+
+    const parseNot = (): string => {
+      if (isKeyword(peek(), 'NOT')) {
+        consume()
+        const inner = parseNot()
+        return `(NOT (${inner}))`
+      }
+      return parsePrimary()
+    }
+
+    const parsePrimary = (): string => {
+      const tok = peek()
+      if (!tok)
+        throw new Error(`[search-engine/database] Unexpected end of filter expression: ${expr}`)
+
+      if (tok.type === 'lparen') {
+        consume()
+        const inner = parseOr()
+        const closing = peek()
+        if (!closing || closing.type !== 'rparen')
+          throw new Error(`[search-engine/database] Unbalanced parentheses in filter expression: ${expr}`)
+        consume()
+        return `(${inner})`
+      }
+
+      if (tok.type !== 'word')
+        throw new Error(`[search-engine/database] Expected field name in filter expression: ${expr}`)
+
+      const field = consume() as { type: 'word', value: string }
+
+      // `field IS [NOT] NULL`
+      if (isKeyword(peek(), 'IS')) {
+        consume()
+        let negated = false
+        if (isKeyword(peek(), 'NOT')) {
+          consume()
+          negated = true
+        }
+        if (!isKeyword(peek(), 'NULL'))
+          throw new Error(`[search-engine/database] Expected NULL after IS in filter expression: ${expr}`)
+        consume()
+        return pushClause(field.value, negated ? '!=' : '=', null)
+      }
+
+      // `field [NOT] IN [a, b, c]`
+      let negatedIn = false
+      if (isKeyword(peek(), 'NOT')) {
+        consume()
+        negatedIn = true
+        if (!isKeyword(peek(), 'IN'))
+          throw new Error(`[search-engine/database] Expected IN after NOT in filter expression: ${expr}`)
+      }
+      if (isKeyword(peek(), 'IN')) {
+        consume()
+        const openBracket = peek()
+        if (!openBracket || (openBracket.type !== 'lbracket' && openBracket.type !== 'lparen'))
+          throw new Error(`[search-engine/database] Expected '[' or '(' after IN in filter expression: ${expr}`)
+        const closeType = openBracket.type === 'lbracket' ? 'rbracket' : 'rparen'
+        consume()
+        const items: unknown[] = []
+        if (peek()?.type !== closeType) {
+          items.push(parseLiteral())
+          while (peek()?.type === 'comma') {
+            consume()
+            items.push(parseLiteral())
+          }
+        }
+        if (peek()?.type !== closeType)
+          throw new Error(`[search-engine/database] Unterminated IN list in filter expression: ${expr}`)
+        consume()
+        return pushClause(field.value, negatedIn ? 'NOT IN' : 'IN', items)
+      }
+
+      const opTok = peek()
+      if (!opTok || opTok.type !== 'op' || opTok.value === '&&')
+        throw new Error(`[search-engine/database] Expected comparison operator after '${field.value}' in filter expression: ${expr}`)
+      consume()
+      const sqlOp = opTok.value === ':=' || opTok.value === ':' ? '=' : opTok.value
+      const value = parseLiteral()
+      return pushClause(field.value, sqlOp, value)
+    }
+
+    const sql = parseOr()
+    if (pos < tokens.length)
+      throw new Error(`[search-engine/database] Unexpected trailing token in filter expression: ${expr}`)
+    return sql
   }
 
   if (typeof filter === 'string')
@@ -255,6 +468,16 @@ function buildFilterSql(
   }
 
   return null
+}
+
+/** Exported for unit testing and SQL filter generation diagnostics. */
+export function buildDatabaseFilterSql(
+  filter: SearchFilter | undefined,
+  dialect: string = getDatabaseDialect(),
+): { sql: string | null, params: unknown[] } {
+  const params: unknown[] = []
+  const sql = buildFilterSql(filter, params, dialect)
+  return { sql, params }
 }
 
 function escapeLike(token: string): string {
