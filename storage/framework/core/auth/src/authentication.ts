@@ -16,6 +16,7 @@ import { formatDate, User } from '@stacksjs/orm'
 import { getCurrentRequest, request } from '@stacksjs/router'
 import { requestToken } from './request-token'
 import { sessionDestroyAll, sessionLogout, sessionUser } from './session-auth'
+import { idleTooLong } from './session-policy'
 import { revokeTokenPair, revokeTokenPairs } from './token-revocation'
 import { Buffer } from 'node:buffer'
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -123,13 +124,9 @@ interface AccessTokenActivity {
   updated_at?: unknown
 }
 
+/** Whether the token sat unused past the idle timeout, as the compliance profile resolves it (stacksjs/stacks#3602). */
 function accessTokenExceededIdleTimeout(accessToken: AccessTokenActivity): boolean {
-  const idleMs = config.auth?.idleTimeout ?? 0
-  if (idleMs <= 0)
-    return false
-
-  const lastSeen = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
-  return lastSeen !== null && Date.now() - lastSeen.getTime() > idleMs
+  return idleTooLong(parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at))
 }
 
 async function revokeObservedIdleAccessToken(accessToken: AccessTokenActivity): Promise<void> {
@@ -1142,10 +1139,11 @@ export class Auth {
      * on a machine somebody walked away from. `updated_at` is touched on every
      * validation just below, so it is genuinely last-seen.
      *
-     * Off unless configured, and that is the honest default: an idle timeout is
-     * a policy about a deployment's physical security, not a property of the
-     * framework, and one imposed by surprise reads as being logged out at
-     * random.
+     * Off unless config/auth.ts or the compliance profile sets it, and that is
+     * the honest default: an idle timeout is a policy about a deployment's
+     * physical security, not a property of the framework, and one imposed by
+     * surprise reads as being logged out at random. An app that declares a
+     * compliance profile has asked for it: 15 minutes (stacksjs/stacks#3602).
      */
     if (accessTokenExceededIdleTimeout(accessToken)) {
       // Revoked rather than deleted, unlike the absolute-expiry branch above.
@@ -1264,9 +1262,7 @@ export class Auth {
     if (accessToken.expires_at != null && (parseSqlDateTime(accessToken.expires_at) ?? new Date(0)) <= new Date())
       return undefined
 
-    const idleMs = config.auth?.idleTimeout ?? 0
-    const lastSeen = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
-    if (idleMs > 0 && lastSeen && Date.now() - lastSeen.getTime() > idleMs)
+    if (accessTokenExceededIdleTimeout(accessToken))
       return undefined
 
     if (!await ordinaryAuthorizationIntact(Number(accessToken.id)))

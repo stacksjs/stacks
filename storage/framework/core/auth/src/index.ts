@@ -71,6 +71,10 @@ export * from './email-change'
 // Session-based Authentication (SPA Cookie Auth)
 export * from './session-auth'
 
+// Automatic logoff: the idle timeout, the session lifetime and remember-me,
+// each following the compliance profile when the app left it unset.
+export * from './session-policy'
+
 // Cookie-carried access tokens, for server-rendered pages.
 export * from './cookie-auth'
 export * from './browser-session'

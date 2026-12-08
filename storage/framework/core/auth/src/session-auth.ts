@@ -14,6 +14,7 @@ import { withVerifiedPassword } from './credential-version'
 import { recordSignIn } from './last-login'
 import { schedulePasswordRehash } from './password-rehash'
 import { sessionCredentialIdentifier } from './session-credential'
+import { idleTimeoutMs, sessionLifetimeMs } from './session-policy'
 
 function sessionTable(identifier: string): 'sessions' | 'auth_browser_sessions' {
   return identifier.startsWith('bs1:') ? 'auth_browser_sessions' : 'sessions'
@@ -118,12 +119,16 @@ const DEFAULT_DATABASE_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000
  * `override`, else `auth.session.lifetime`, else 24 hours. Every path that
  * writes a `sessions` row reads it here, so a lifetime set to meet an access
  * policy applies to all of them (stacksjs/stacks#3597).
+ *
+ * None lasts longer than `auth.sessionLifetime`, which is 12 hours under a
+ * compliance profile (stacksjs/stacks#3602).
  */
 export function databaseSessionLifetimeMs(override?: number): number {
   const lifetime = override ?? config.auth?.session?.lifetime ?? DEFAULT_DATABASE_SESSION_LIFETIME_MS
   if (!Number.isFinite(lifetime) || lifetime < 1000)
     throw new TypeError('[auth] Database browser-session lifetime must be at least one second in milliseconds.')
-  return lifetime
+  const cap = sessionLifetimeMs()
+  return cap > 0 ? Math.min(lifetime, cap) : lifetime
 }
 
 /**
@@ -348,7 +353,8 @@ async function sessionOwnerExists(userId: number, lock = false): Promise<boolean
 }
 
 function sessionIdleTimeoutExceeded(lastActivity: unknown): boolean {
-  const idleMs = config.auth?.idleTimeout ?? 0
+  // The idle timeout as the compliance profile resolves it (stacksjs/stacks#3602).
+  const idleMs = idleTimeoutMs()
   if (idleMs <= 0)
     return false
 
@@ -418,7 +424,7 @@ async function touchSessionActivity(
   lastActivity: unknown,
   touchIntervalMs?: number,
 ): Promise<boolean> {
-  const idleMs = config.auth?.idleTimeout ?? 0
+  const idleMs = idleTimeoutMs()
   if (idleMs <= 0 && !sessionId.startsWith('bs1:'))
     return false
 
@@ -549,6 +555,11 @@ export async function sessionCheck(
 /**
  * Refresh a session's expiry time.
  * Non-positive or non-finite TTLs are rejected without changing the session.
+ *
+ * Under a session lifetime (`auth.sessionLifetime`, 12 hours under a
+ * compliance profile) a refresh counts as activity and never moves the
+ * deadline later, so no session outlives the lifetime its sign-in set
+ * (stacksjs/stacks#3602).
  */
 export async function sessionRefresh(sessionId: string, ttlMs = 24 * 60 * 60 * 1000): Promise<boolean> {
   const identifier = sessionCredentialIdentifier(sessionId)
@@ -596,7 +607,8 @@ export async function sessionRefresh(sessionId: string, ttlMs = 24 * 60 * 60 * 1
         await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
         return false
       }
-      const newExpiry = new Date(Date.now() + ttlMs)
+      const requestedExpiry = Date.now() + ttlMs
+      const newExpiry = new Date(sessionLifetimeMs() > 0 ? Math.min(requestedExpiry, expiresAt) : requestedExpiry)
       // MySQL's whole-second TIMESTAMP must not round the promised deadline
       // upward. An unrepresentably short TTL must leave the session intact.
       // UTC avoids reinterpreting the repeated local hour at DST fallback.
