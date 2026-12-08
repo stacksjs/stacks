@@ -36,10 +36,14 @@ const drafts = state<ModelDrafts>({})
 // The row form open in a panel: a listed row by its id, or one added here by its key.
 const rowEditor = state<{ panel: ModelRelatedPanel, key: string } | null>(null)
 const rowValues = state<ModelFormValues>({})
+const rowInitialValues = state<ModelFormValues>({})
+const pendingRowSwitch = state<{ panel: ModelRelatedPanel, key: string } | null>(null)
 // Where the last save was refused, when it was a row: shown on that row and in its form.
 const refusedAt = state<ModelSaveLocation | null>(null)
 const refusedErrors = state<Record<string, string[]>>({})
 const confirmingLeave = state(false)
+const pendingLeaveHref = state('')
+const relatedDraftFormId = useId('related-draft-form')
 let loadSeq = 0
 
 // `/models/{slug}/{id}/edit`
@@ -121,9 +125,37 @@ function canRemoveRow(panel: ModelRelatedPanel, row: ModelDraftListRow): boolean
   return row.state !== 'removed' && (modelDraftIsNew(row.key) || Boolean(panel.canDestroy))
 }
 
-function openRow(panel: ModelRelatedPanel, key: string): void {
-  rowValues.set(modelDraftValues(panel, drafts(), key))
+const rowEditorDirty = derived(() => {
+  if (!rowEditor())
+    return false
+  const current = rowValues()
+  const start = rowInitialValues()
+  return Object.keys({ ...start, ...current }).some(key => current[key] !== start[key])
+})
+
+function applyOpenRow(panel: ModelRelatedPanel, key: string): void {
+  const initialRow = modelDraftValues(panel, drafts(), key)
+  rowInitialValues.set({ ...initialRow })
+  rowValues.set({ ...initialRow })
   rowEditor.set({ panel, key })
+}
+
+function openRow(panel: ModelRelatedPanel, key: string): void {
+  const current = rowEditor()
+  if (current && current.panel.slug === panel.slug && current.key === key)
+    return
+  if (current && rowEditorDirty()) {
+    pendingRowSwitch.set({ panel, key })
+    return
+  }
+  applyOpenRow(panel, key)
+}
+
+function confirmRowSwitch(): void {
+  const next = pendingRowSwitch()
+  pendingRowSwitch.set(null)
+  if (next)
+    applyOpenRow(next.panel, next.key)
 }
 
 function addRow(panel: ModelRelatedPanel): void {
@@ -311,10 +343,22 @@ async function saveTogether(current: ModelRecord, fields: Record<string, unknown
   navigate(returnHref())
 }
 
+function requestLeave(event: MouseEvent, href: string): void {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return
+  if (!isDirty() || saving())
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  pendingLeaveHref.set(href)
+  confirmingLeave.set(true)
+}
+
 function cancel(): void {
   if (saving())
     return
   if (isDirty()) {
+    pendingLeaveHref.set(returnHref())
     confirmingLeave.set(true)
     return
   }
@@ -322,12 +366,29 @@ function cancel(): void {
 }
 
 function confirmLeave(): void {
+  const destination = pendingLeaveHref() || returnHref()
   confirmingLeave.set(false)
+  pendingLeaveHref.set('')
   initial.set({ ...values() })
   drafts.set({})
   rowEditor.set(null)
-  navigate(returnHref())
+  navigate(destination)
 }
+
+useEventListener('click', (event: MouseEvent) => {
+  if (!isDirty() || saving() || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return
+  const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+  if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self'))
+    return
+  const href = link.getAttribute('href') || ''
+  if (!href.startsWith('/') || href.startsWith('//'))
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  pendingLeaveHref.set(href)
+  confirmingLeave.set(true)
+}, { capture: true })
 
 useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
   if (isDirty() && !saving()) {
@@ -344,9 +405,9 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <header class="min-w-0">
     <nav aria-label="Breadcrumb" class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400">
-      <StxLink :to="listHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400">{{ listLabel() }}</StxLink>
+      <StxLink :to="listHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400" @click="requestLeave($event, listHref())">{{ listLabel() }}</StxLink>
       <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
-      <StxLink :to="viewHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400">View</StxLink>
+      <StxLink :to="viewHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400" @click="requestLeave($event, viewHref())">View</StxLink>
       <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
       <span aria-current="page">Edit</span>
     </nav>
@@ -437,7 +498,7 @@ onMount(() => {
           </ul>
           <p :if="listRows(panel).length === 0 && !editingIn(panel)" class="px-6 py-5 text-neutral-500 text-sm dark:text-neutral-400">{{ 'No ' + panel.title.toLowerCase() + ' yet' }}</p>
 
-          <form :if="editingIn(panel)" id="related-draft-form" class="flex flex-col gap-5 px-6 py-5 bg-neutral-50 dark:bg-neutral-900/40 border-neutral-200 border-t dark:border-neutral-700" data-related-draft-editor @submit.prevent="keepRow">
+          <form :if="editingIn(panel)" :id="relatedDraftFormId" class="flex flex-col gap-5 px-6 py-5 bg-neutral-50 dark:bg-neutral-900/40 border-neutral-200 border-t dark:border-neutral-700" data-related-draft-editor @submit.prevent="keepRow">
             <h3 class="font-medium text-neutral-900 text-sm dark:text-white">{{ rowEditorTitle() }}</h3>
             <ModelFieldInputs
               :fields="rowEditor()?.panel.fields ?? []"
@@ -469,7 +530,17 @@ onMount(() => {
     description="Your changes to this record have not been saved and will be lost."
     variant="warning"
     confirmLabel="Discard"
-    @close="confirmingLeave.set(false)"
+    @close="confirmingLeave.set(false); pendingLeaveHref.set('')"
     @confirm="confirmLeave"
+  />
+
+  <ConfirmDialog
+    :isOpen="Boolean(pendingRowSwitch())"
+    title="Discard edits to this related row?"
+    description="You have un-kept edits in the open related row form. Switching rows will discard them."
+    variant="warning"
+    confirmLabel="Discard row edits"
+    @close="pendingRowSwitch.set(null)"
+    @confirm="confirmRowSwitch"
   />
 </div>

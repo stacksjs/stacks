@@ -21,6 +21,7 @@ const creating = state(false)
 const createError = state('')
 const createErrors = state<Record<string, string[]>>({})
 const confirmingLeave = state(false)
+const pendingLeaveHref = state('')
 
 const isDirty = derived(() => {
   const start = initial()
@@ -96,10 +97,22 @@ async function create(): Promise<void> {
   }
 }
 
+function requestLeave(event: MouseEvent, href: string): void {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return
+  if (!isDirty() || creating())
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  pendingLeaveHref.set(href)
+  confirmingLeave.set(true)
+}
+
 function cancel(): void {
   if (creating())
     return
   if (isDirty()) {
+    pendingLeaveHref.set(listHref())
     confirmingLeave.set(true)
     return
   }
@@ -107,10 +120,27 @@ function cancel(): void {
 }
 
 function confirmLeave(): void {
+  const destination = pendingLeaveHref() || listHref()
   confirmingLeave.set(false)
+  pendingLeaveHref.set('')
   initial.set({ ...values() })
-  navigate(listHref())
+  navigate(destination)
 }
+
+useEventListener('click', (event: MouseEvent) => {
+  if (!isDirty() || creating() || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return
+  const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+  if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self'))
+    return
+  const href = link.getAttribute('href') || ''
+  if (!href.startsWith('/') || href.startsWith('//'))
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  pendingLeaveHref.set(href)
+  confirmingLeave.set(true)
+}, { capture: true })
 
 useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
   if (isDirty() && !creating()) {
@@ -127,7 +157,7 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <header class="min-w-0">
     <nav aria-label="Breadcrumb" class="flex gap-2 items-center mb-2 text-neutral-500 text-sm dark:text-neutral-400">
-      <StxLink :to="listHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400">{{ listLabel() }}</StxLink>
+      <StxLink :to="listHref()" class="font-medium hover:text-blue-600 dark:hover:text-blue-400" @click="requestLeave($event, listHref())">{{ listLabel() }}</StxLink>
       <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
       <span aria-current="page">Create</span>
     </nav>
@@ -186,7 +216,7 @@ onMount(() => {
     description="Your changes on this form have not been saved and will be lost."
     variant="warning"
     confirmLabel="Discard"
-    @close="confirmingLeave.set(false)"
+    @close="confirmingLeave.set(false); pendingLeaveHref.set('')"
     @confirm="confirmLeave"
   />
 </div>

@@ -23,6 +23,7 @@ const busyLabel = useReactiveProp('busyLabel', '')
 const error = useReactiveProp('error', '')
 const errors = useReactiveProp<Record<string, string[]>>('errors', {})
 const emit = defineEmits(['submit', 'close'])
+const formId = useId('model-action-form')
 
 const values = state<ModelFormValues>({})
 // Which action the values belong to, so each opening starts blank.
@@ -67,7 +68,7 @@ function submit(): void {
   size="lg"
   @close="close"
 >
-  <form id="model-action-form" class="flex flex-col gap-5" data-action-form @submit.prevent="submit">
+  <form :id="formId" class="flex flex-col gap-5" data-action-form @submit.prevent="submit">
     <div :if="error()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
     <ModelFieldInputs
       :fields="fields()"
@@ -82,8 +83,8 @@ function submit(): void {
   <template #footer>
     <div class="flex gap-2 items-center justify-end w-full">
       <Button variant="secondary" :disabled="busy()" @click="close">Cancel</Button>
-      <Button :if="!destructive()" variant="primary" type="submit" form="model-action-form" :loading="busy()">{{ submitLabel() }}</Button>
-      <Button :if="destructive()" variant="danger" type="submit" form="model-action-form" :loading="busy()">{{ submitLabel() }}</Button>
+      <Button :if="!destructive()" variant="primary" type="submit" :form="formId" :loading="busy()">{{ submitLabel() }}</Button>
+      <Button :if="destructive()" variant="danger" type="submit" :form="formId" :loading="busy()">{{ submitLabel() }}</Button>
     </div>
   </template>
 </Modal>

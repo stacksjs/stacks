@@ -9,6 +9,7 @@
 // people, email) matches, and the arrow keys and Enter pick one.
 import type { ModelOption } from '../../../../functions/dashboard-model-record'
 import { fetchModelOptions } from '../../../../functions/dashboard-model-record'
+import { scrollElementIntoView } from '../../../../functions/search'
 
 const slug = useReactiveProp('slug', '')
 const value = useReactiveProp('value', '')
@@ -169,11 +170,15 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'ArrowDown') {
     event.preventDefault()
     open.set(true)
-    active.set(Math.min(active() + 1, Math.max(0, options().length - 1)))
+    const nextIndex = Math.min(active() + 1, Math.max(0, options().length - 1))
+    active.set(nextIndex)
+    void nextTick(() => scrollElementIntoView(optionId(nextIndex)))
   }
   else if (event.key === 'ArrowUp') {
     event.preventDefault()
-    active.set(Math.max(active() - 1, 0))
+    const nextIndex = Math.max(active() - 1, 0)
+    active.set(nextIndex)
+    void nextTick(() => scrollElementIntoView(optionId(nextIndex)))
   }
   else if (event.key === 'Enter') {
     // Never the form's submit: Enter in a search box picks from its list.
@@ -253,28 +258,34 @@ effect(() => {
 
     <div
       :if="open()"
-      :id="listId()"
-      role="listbox"
-      :aria-label="label() || 'Records'"
       class="absolute left-0 overflow-y-auto right-0 top-full z-30 mt-1 max-h-64 bg-white dark:bg-neutral-900 border border-stone-200 rounded-lg dark:border-white/15 shadow-lg"
     >
-      <button
-        :for="(option, index) in options()"
-        :id="optionId(index)"
-        type="button"
-        role="option"
-        :aria-selected="index === active() ? 'true' : 'false'"
-        :class="optionClass(index)"
-        @mousedown.prevent="choose(option)"
+      <div
+        :id="listId()"
+        role="listbox"
+        :aria-label="label() || 'Records'"
       >
-        <span class="font-medium text-[13px] text-stone-900 truncate dark:text-neutral-100" :text="option.label"></span>
-        <span :if="option.hint" class="text-[12px] text-stone-500 truncate dark:text-neutral-400" :text="option.hint"></span>
-      </button>
-      <p :if="searching() && options().length === 0" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400">Searching</p>
-      <p :if="!searching() && !failed() && options().length === 0" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400" :text="emptyText()"></p>
+        <button
+          :for="(option, index) in options()"
+          :id="optionId(index)"
+          type="button"
+          role="option"
+          tabindex="-1"
+          :aria-selected="index === active() ? 'true' : 'false'"
+          :class="optionClass(index)"
+          @mousedown.prevent
+          @click="choose(option)"
+        >
+          <span class="font-medium text-[13px] text-stone-900 truncate dark:text-neutral-100" :text="option.label"></span>
+          <span :if="option.hint" class="text-[12px] text-stone-500 truncate dark:text-neutral-400" :text="option.hint"></span>
+        </button>
+      </div>
+      <p :if="options().length >= 20" role="status" class="px-3 py-1.5 text-[11px] text-stone-500 dark:text-neutral-400 border-t border-stone-100 dark:border-white/10">Showing first 20 matches. Type to narrow results.</p>
+      <p :if="searching() && options().length === 0" role="status" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400">Searching</p>
+      <p :if="!searching() && !failed() && options().length === 0" role="status" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400" :text="emptyText()"></p>
       <div :if="failed()" role="alert" class="flex gap-2 items-center justify-between px-3 py-2 text-[12px] text-red-600 dark:text-red-400">
         <span :text="failed()"></span>
-        <button type="button" class="underline font-medium shrink-0" @mousedown.prevent="search()">Try again</button>
+        <button type="button" class="underline font-medium shrink-0" @mousedown.prevent @click="search()">Try again</button>
       </div>
     </div>
   </div>

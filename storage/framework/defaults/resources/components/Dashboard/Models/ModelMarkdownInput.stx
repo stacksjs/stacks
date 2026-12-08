@@ -23,6 +23,8 @@ const emit = defineEmits(['update:value'])
 const generatedId = useId('markdown')
 
 const area = useRef<HTMLTextAreaElement>('modelMarkdownArea')
+const writeTabButton = useRef<HTMLButtonElement>('modelMarkdownWriteTab')
+const previewTabButton = useRef<HTMLButtonElement>('modelMarkdownPreviewTab')
 const previewing = state(false)
 const rendered = state('')
 const rendering = state(false)
@@ -31,6 +33,10 @@ const renderFailed = state('')
 let asked = 0
 
 const inputId = derived(() => `${generatedId}-input`)
+const writeTabId = derived(() => `${generatedId}-tab-write`)
+const previewTabId = derived(() => `${generatedId}-tab-preview`)
+const writePanelId = derived(() => `${generatedId}-panel-write`)
+const previewPanelId = derived(() => `${generatedId}-panel-preview`)
 const errorId = derived(() => `${generatedId}-error`)
 const hintId = derived(() => `${generatedId}-hint`)
 const describedBy = derived(() => error() ? errorId() : (hint() ? hintId() : null))
@@ -38,10 +44,20 @@ const frame = derived(() => markdownPreviewDocument(rendered(), isDark()))
 const boxClass = derived(() => error() ? 'border-red-400/60 dark:border-red-500/60' : 'border-stone-200/80 dark:border-white/15')
 
 function handleTabKeydown(event: KeyboardEvent): void {
-  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-    event.preventDefault()
-    void show(!previewing())
-  }
+  let nextPreview: boolean | null = null
+  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft')
+    nextPreview = !previewing()
+  else if (event.key === 'Home')
+    nextPreview = false
+  else if (event.key === 'End')
+    nextPreview = true
+  if (nextPreview === null)
+    return
+  event.preventDefault()
+  void show(nextPreview)
+  void nextTick(() => {
+    ;(nextPreview ? previewTabButton.current : writeTabButton.current)?.focus()
+  })
 }
 
 function press(mark: MarkdownMark): void {
@@ -109,28 +125,29 @@ function tabClass(active: boolean): string {
         </span>
       </div>
       <div role="tablist" aria-orientation="horizontal" aria-label="Write or preview" class="flex gap-0.5 items-center p-0.5 bg-neutral-200/70 dark:bg-white/10 rounded-lg">
-        <button type="button" role="tab" :tabindex="previewing() ? -1 : 0" :aria-selected="String(!previewing())" :class="tabClass(!previewing())" @click="show(false)" @keydown="handleTabKeydown">Write</button>
-        <button type="button" role="tab" :tabindex="previewing() ? 0 : -1" :aria-selected="String(previewing())" :class="tabClass(previewing())" @click="show(true)" @keydown="handleTabKeydown">Preview</button>
+        <button ref="modelMarkdownWriteTab" :id="writeTabId()" type="button" role="tab" :aria-controls="writePanelId()" :tabindex="previewing() ? -1 : 0" :aria-selected="String(!previewing())" :class="tabClass(!previewing())" @click="show(false)" @keydown="handleTabKeydown">Write</button>
+        <button ref="modelMarkdownPreviewTab" :id="previewTabId()" type="button" role="tab" :aria-controls="previewPanelId()" :tabindex="previewing() ? 0 : -1" :aria-selected="String(previewing())" :class="tabClass(previewing())" @click="show(true)" @keydown="handleTabKeydown">Preview</button>
       </div>
     </div>
 
-    <textarea
-      :show="!previewing()"
-      ref="modelMarkdownArea"
-      :id="inputId()"
-      :name="name()"
-      :value="value()"
-      :required="required()"
-      :disabled="disabled()"
-      :aria-invalid="error() ? 'true' : null"
-      :aria-describedby="describedBy()"
-      rows="10"
-      class="block px-3 py-2 w-full font-mono leading-relaxed text-[13px] text-stone-900 dark:text-neutral-100 placeholder:text-stone-400 dark:placeholder:text-neutral-500 bg-transparent border-0 focus:outline-none focus:ring-0 resize-y"
-      placeholder="Write in Markdown"
-      @input="emit('update:value', $event.target.value)"
-    ></textarea>
+    <div :show="!previewing()" :id="writePanelId()" role="tabpanel" :aria-labelledby="writeTabId()">
+      <textarea
+        ref="modelMarkdownArea"
+        :id="inputId()"
+        :name="name()"
+        :value="value()"
+        :required="required()"
+        :disabled="disabled()"
+        :aria-invalid="error() ? 'true' : null"
+        :aria-describedby="describedBy()"
+        rows="10"
+        class="block px-3 py-2 w-full font-mono leading-relaxed text-[13px] text-stone-900 dark:text-neutral-100 placeholder:text-stone-400 dark:placeholder:text-neutral-500 bg-transparent border-0 focus:outline-none focus:ring-0 resize-y"
+        placeholder="Write in Markdown"
+        @input="emit('update:value', $event.target.value)"
+      ></textarea>
+    </div>
 
-    <div :if="previewing()" class="min-h-[15.5rem]" data-markdown-preview>
+    <div :if="previewing()" :id="previewPanelId()" role="tabpanel" :aria-labelledby="previewTabId()" class="min-h-[15.5rem]" data-markdown-preview>
       <p :if="rendering()" class="px-3 py-2 text-neutral-500 text-sm dark:text-neutral-400">Making the preview</p>
       <p :if="!rendering() && renderFailed()" role="alert" class="px-3 py-2 text-red-600 text-sm dark:text-red-400">{{ renderFailed() }}</p>
       <p :if="!rendering() && !renderFailed() && !rendered().trim()" class="px-3 py-2 text-neutral-500 text-sm dark:text-neutral-400">Nothing to preview yet.</p>
