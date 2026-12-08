@@ -4,19 +4,14 @@ import { NotificationDelivery } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { dashboardRequestValue } from '../dashboard-request'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
-import { parseDeliveryMetadata } from './notification-delivery'
+import { parseDeliveryMetadata, sanitizeNotificationBodyPreview } from './notification-delivery'
+
+export { sanitizeNotificationBodyPreview }
 
 type DashboardDeliveryChannel = 'email' | 'sms'
 
 function isDashboardChannel(value: string): value is DashboardDeliveryChannel {
   return value === 'email' || value === 'sms'
-}
-
-export function sanitizeNotificationBodyPreview(body: string): string {
-  const redacted = body
-    .replace(/([?&](?:token|code|secret|signature|key|otp)=)[^&\s"'<>]+/gi, '$1[REDACTED]')
-    .replace(/\b((?:verification|security|one-time|login|reset|otp|2fa)\s+code(?:\s+is)?[:\s]+)\d{4,10}\b/gi, '$1[REDACTED]')
-  return redacted.length > 500 ? `${redacted.slice(0, 500)}...` : redacted
 }
 
 export function resolveDashboardDeliveryChannel(

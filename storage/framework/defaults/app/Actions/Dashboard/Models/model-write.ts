@@ -567,6 +567,23 @@ function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rul
   return value
 }
 
+export function isSafeUploadUrl(value: unknown): boolean {
+  if (typeof value !== 'string')
+    return false
+  const trimmed = value.trim()
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed))
+    return false
+  if (trimmed.startsWith('/'))
+    return !trimmed.startsWith('//') && !trimmed.includes('\\')
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  }
+  catch {
+    return false
+  }
+}
+
 function normalizeValidationValue(rule: any, value: unknown): unknown {
   if (typeof value !== 'string')
     return value
@@ -633,6 +650,11 @@ export function prepareModelFields(
       : typeof value === 'number' && Number.isSafeInteger(value) && value > 0
     if (field.type === 'relation' && !validLink) {
       errors[field.name] = [`${field.label} must be chosen from the list.`]
+      continue
+    }
+
+    if (field.type === 'upload' && !isSafeUploadUrl(value)) {
+      errors[field.name] = [`${field.label} must be an http(s) URL or a relative upload path.`]
       continue
     }
 

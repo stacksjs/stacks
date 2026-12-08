@@ -4,6 +4,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { createDatabaseImpersonationStore, IMPERSONATION_HEADER, requestImpersonation } from '@stacksjs/auth'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
+import { hasFullAccountAccess } from './token-request'
 
 const IMPERSONATION_COOKIE_NAME = 'stacks_impersonation'
 
@@ -97,6 +98,8 @@ export default new Action({
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A full-access session is required to read impersonation status.')
 
     const userId = Number(user.id)
     const now = Date.now()

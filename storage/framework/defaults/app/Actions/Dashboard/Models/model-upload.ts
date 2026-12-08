@@ -47,34 +47,59 @@ export function uploadedType(file: { type?: string, bytes?: Uint8Array }): strin
  * any file is one.
  */
 const BLOCKED_ACTIVE_EXTENSIONS = new Set([
-  '.html', '.htm', '.xhtml', '.shtml', '.svg', '.svgz',
+  '.html', '.htm', '.xhtml', '.shtml', '.mhtml', '.svg', '.svgz',
+  '.xml', '.xsl', '.xslt',
   '.js', '.mjs', '.cjs', '.jsx', '.php', '.phtml', '.asp', '.aspx', '.jsp', '.swf',
 ])
 const BLOCKED_ACTIVE_MIMES = new Set([
   'text/html', 'application/xhtml+xml', 'image/svg+xml',
+  'text/xml', 'application/xml',
   'text/javascript', 'application/javascript', 'application/x-javascript',
   'application/x-httpd-php',
 ])
+
+function hasPdfMagicBytes(bytes?: Uint8Array): boolean {
+  if (!bytes || bytes.byteLength < 5)
+    return false
+  // %PDF-
+  return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2D
+}
 
 export function uploadAccepts(accept: string | undefined, file: { type?: string, name?: string, bytes?: Uint8Array }): boolean {
   const type = uploadedType(file)
   const name = (file.name ?? '').toLowerCase()
   const dot = name.lastIndexOf('.')
   const ext = dot >= 0 ? name.slice(dot) : ''
+  const isBlockedActive = BLOCKED_ACTIVE_EXTENSIONS.has(ext) || BLOCKED_ACTIVE_MIMES.has(type)
   const entries = (accept ?? '').split(',').map(entry => entry.trim().toLowerCase()).filter(Boolean)
   if (entries.length === 0)
-    return !BLOCKED_ACTIVE_EXTENSIONS.has(ext) && !BLOCKED_ACTIVE_MIMES.has(type)
+    return !isBlockedActive
   return entries.some((entry) => {
     if (entry.startsWith('.')) {
-      // An image's extension is its type; any other is the name's to say,
-      // unless the bytes turn out to be an image after all.
-      return IMAGE_EXTENSIONS[entry] ? type === IMAGE_EXTENSIONS[entry] : name.endsWith(entry) && !type.startsWith('image/')
+      if (IMAGE_EXTENSIONS[entry])
+        return type === IMAGE_EXTENSIONS[entry]
+      // Never permit active web files via an extension list unless explicitly named,
+      // and never allow active MIME types to masquerade under a safe extension.
+      if (BLOCKED_ACTIVE_MIMES.has(type) || (BLOCKED_ACTIVE_EXTENSIONS.has(ext) && entry !== ext))
+        return false
+      if (!name.endsWith(entry) || type.startsWith('image/'))
+        return false
+      if (entry === '.pdf' && file.bytes)
+        return hasPdfMagicBytes(file.bytes)
+      return true
     }
-    // A family takes what is of it. An SVG can carry script, so it is taken
-    // only where it is named.
+    // Wildcard families (image/*, text/*, application/*) always reject active web content.
     if (entry.endsWith('/*'))
-      return type.startsWith(entry.slice(0, -1)) && type !== 'image/svg+xml'
-    return type === entry
+      return !isBlockedActive && type.startsWith(entry.slice(0, -1))
+    // Explicit MIME opt-in (e.g. `image/svg+xml`): require exact MIME match and reject
+    // mismatched active extensions (such as `.html` or `.php` sent as `text/plain`).
+    if (type !== entry)
+      return false
+    if (entry === 'application/pdf' && file.bytes && !hasPdfMagicBytes(file.bytes))
+      return false
+    if (BLOCKED_ACTIVE_EXTENSIONS.has(ext))
+      return (entry === 'image/svg+xml' && ext === '.svg') || BLOCKED_ACTIVE_MIMES.has(entry)
+    return true
   })
 }
 

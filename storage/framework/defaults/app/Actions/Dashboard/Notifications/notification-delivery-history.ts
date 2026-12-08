@@ -1,5 +1,9 @@
-import { db } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
 import type { NotificationDeliveryRow } from './notification-delivery'
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[!%_]/g, char => `!${char}`)
+}
 
 export const DELIVERY_CHANNELS = ['email', 'sms', 'chat', 'database', 'push', 'broadcast'] as const
 export const DELIVERY_STATUSES = ['sent', 'delivered', 'failed', 'pending'] as const
@@ -23,6 +27,8 @@ export interface DeliveryHistoryPage {
   rows: NotificationDeliveryRow[]
   /** How many rows match, across every page, as the database counted them. */
   total: unknown
+  /** Clamped page actually queried. */
+  page: number
 }
 
 /**
@@ -48,27 +54,30 @@ export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<
     if (query.status)
       filtered = filtered.where('status', '=', query.status)
     if (query.search) {
-      const pattern = `%${query.search}%`
-      filtered = filtered.whereGroup((group: any) => {
-        for (const [index, column] of DELIVERY_SEARCH_COLUMNS.entries())
-          group = index === 0 ? group.whereILike(column, pattern) : group.orWhereILike(column, pattern)
-        return group
-      })
+      const pattern = `%${escapeLikePattern(query.search.toLowerCase())}%`
+      const dialect = getDatabaseDialect()
+      const castType = dialect === 'mysql' ? 'CHAR' : 'TEXT'
+      const clauses = DELIVERY_SEARCH_COLUMNS.map(col => `LOWER(COALESCE(CAST(${col} AS ${castType}), '')) LIKE ? ESCAPE '!'`)
+      filtered = filtered.whereRaw(`(${clauses.join(' OR ')})`, DELIVERY_SEARCH_COLUMNS.map(() => pattern))
     }
     return filtered
   }
+
+  const countRow = await applyFilters(
+    db.selectFrom('notification_deliveries').select(db.fn.count('id').as('count')),
+  ).executeTakeFirst() as { count: number | string } | undefined
+  const totalCount = Number(countRow?.count ?? 0)
+  const totalPages = Math.max(1, Math.ceil((Number.isSafeInteger(totalCount) && totalCount > 0 ? totalCount : 0) / query.perPage))
+  const effectivePage = Math.min(Math.max(1, query.page), totalPages)
 
   let rowsQuery = applyFilters(db.selectFrom('notification_deliveries').selectAll())
     .orderBy(query.sort, query.direction)
   if (query.sort !== 'id')
     rowsQuery = rowsQuery.orderBy('id', query.direction)
 
-  const [countRow, rows] = await Promise.all([
-    applyFilters(db.selectFrom('notification_deliveries').select(db.fn.count('id').as('count'))).executeTakeFirst() as Promise<{ count: number | string } | undefined>,
-    rowsQuery
-      .limit(query.perPage)
-      .offset((query.page - 1) * query.perPage)
-      .execute() as Promise<NotificationDeliveryRow[]>,
-  ])
-  return { rows, total: countRow?.count ?? 0 }
+  const rows = await rowsQuery
+    .limit(query.perPage)
+    .offset((effectivePage - 1) * query.perPage)
+    .execute() as NotificationDeliveryRow[]
+  return { rows, total: countRow?.count ?? 0, page: effectivePage }
 }

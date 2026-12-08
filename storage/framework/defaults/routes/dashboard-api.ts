@@ -60,7 +60,6 @@ const DELEGABLE_DASHBOARD_API_GROUPS: ReadonlyArray<readonly [string, string]> =
   ['/api/dashboard/event-metrics', '/api/analytics'],
   ['/api/dashboard/monitoring', '/api/monitoring'],
   ['/api/dashboard/queries', '/api/queries'],
-  ['/api/dashboard/notification-deliveries', '/api/notifications'],
   ['/api/dashboard/data', '/api/data'],
   ['/api/dashboard/content', '/cms'],
   ['/api/dashboard/posts', '/cms'],

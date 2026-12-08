@@ -7,6 +7,7 @@
 // Nothing about the record changes until the form is saved, so a file chosen
 // and then abandoned costs nothing but its place in storage. What the field
 // holds is shown, as a picture when it is one, and can be replaced or removed.
+import { safeHttpUrl } from '../../../../functions/dashboard-browser-utils'
 import { modelFileName, modelFileIsImage, uploadModelFile } from '../../../../functions/dashboard-model-record'
 
 // The model the field belongs to, in a dashboard URL: where the file is sent.
@@ -32,10 +33,26 @@ const scan = state<string | null>(null)
 const scanNote = derived(() => scan() === 'done' ? 'Checked for malware.' : scan() === 'queued' || scan() === 'running' ? 'Malware scan pending.' : '')
 
 const inputId = derived(() => `${generatedId}-input`)
-const isImage = derived(() => modelFileIsImage(value()) || /^image\//i.test(accept()))
+const errorId = derived(() => `${generatedId}-error`)
+const scanId = derived(() => `${generatedId}-scan`)
+const hintId = derived(() => `${generatedId}-hint`)
+const safeValue = derived(() => safeHttpUrl(value()))
+const isImage = derived(() => modelFileIsImage(safeValue()) || /^image\//i.test(accept()))
 const fileName = derived(() => modelFileName(value()))
 const chooseLabel = derived(() => uploading() ? 'Uploading' : value() ? 'Replace file' : 'Choose file')
 const problem = derived(() => failed() || error())
+const describedBy = derived(() => {
+  if (problem())
+    return errorId()
+  const ids: string[] = []
+  if (scanNote())
+    ids.push(scanId())
+  if (hint())
+    ids.push(hintId())
+  return ids.length ? ids.join(' ') : null
+})
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 async function choose(event: Event): Promise<void> {
   const file = (event.target as HTMLInputElement).files?.[0]
@@ -44,6 +61,11 @@ async function choose(event: Event): Promise<void> {
     chooser.current.value = ''
   if (!file || uploading() || disabled())
     return
+  if (file.size > MAX_UPLOAD_BYTES) {
+    scan.set(null)
+    failed.set('The file must be 10 MB or smaller.')
+    return
+  }
   uploading.set(true)
   failed.set('')
   try {
@@ -82,14 +104,15 @@ function remove(): void {
   </label>
 
   <div class="flex gap-3 items-center p-2 border rounded-lg" :class="problem() ? 'border-red-400/60 dark:border-red-500/60' : 'border-stone-200/80 dark:border-white/15'">
-    <a :if="value() && isImage()" :href="value()" target="_blank" rel="noopener noreferrer" class="flex-none">
-      <img :src="value()" alt="" class="block object-cover h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded" />
+    <a :if="safeValue() && isImage()" :href="safeValue()" target="_blank" rel="noopener noreferrer" class="flex-none">
+      <img :src="safeValue()" alt="" class="block object-cover h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded" />
     </a>
-    <span :if="value() && !isImage()" aria-hidden="true" class="flex-none h-6 w-6 text-neutral-400 i-hugeicons-file-01"></span>
+    <span :if="value() && (!isImage() || !safeValue())" aria-hidden="true" class="flex-none h-6 w-6 text-neutral-400 i-hugeicons-file-01"></span>
     <span :if="!value()" aria-hidden="true" class="flex-none h-6 w-6 text-neutral-400 i-hugeicons-upload-01"></span>
 
     <div class="flex-1 min-w-0 text-[13px]">
-      <a :if="value()" :href="value()" target="_blank" rel="noopener noreferrer" class="block text-blue-600 truncate dark:text-blue-400 hover:underline" data-upload-current>{{ fileName() }}</a>
+      <a :if="safeValue()" :href="safeValue()" target="_blank" rel="noopener noreferrer" class="block text-blue-600 truncate dark:text-blue-400 hover:underline" data-upload-current>{{ fileName() }}</a>
+      <span :else-if="value()" class="block text-neutral-600 truncate dark:text-neutral-300" data-upload-current>{{ fileName() }}</span>
       <span :if="!value()" class="text-neutral-500 dark:text-neutral-400">No file chosen</span>
     </div>
 
@@ -101,15 +124,17 @@ function remove(): void {
         type="file"
         class="sr-only"
         :accept="accept() || null"
+        :required="required() && !value()"
         :disabled="disabled() || uploading()"
         :aria-invalid="problem() ? 'true' : null"
+        :aria-describedby="describedBy()"
         @change="choose($event)"
       />
     </label>
     <Button :if="value()" variant="ghost" size="sm" :disabled="disabled() || uploading()" @click="remove">Remove</Button>
   </div>
 
-  <p :if="problem()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="problem()"></p>
-  <p :if="!problem() && scanNote()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="scanNote()" data-upload-scan></p>
-  <p :if="!problem() && hint()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="hint()"></p>
+  <p :if="problem()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="problem()"></p>
+  <p :if="!problem() && scanNote()" :id="scanId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="scanNote()" data-upload-scan></p>
+  <p :if="!problem() && hint()" :id="hintId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="hint()"></p>
 </div>

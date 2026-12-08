@@ -54,17 +54,32 @@ export function parseDeliveryMetadata(
   return parsed as Record<string, unknown>
 }
 
+export function sanitizeNotificationBodyPreview(body: string): string {
+  const redacted = body
+    .replace(/([?&](?:token|code|secret|signature|key|otp)=)[^&\s"'<>]+/gi, '$1[REDACTED]')
+    .replace(/\b((?:verification|security|one-time|login|reset|otp|2fa)\s+code(?:\s+is)?[:\s]+)\d{4,10}\b/gi, '$1[REDACTED]')
+  return redacted.length > 500 ? `${redacted.slice(0, 500)}...` : redacted
+}
+
 export function serializeNotificationDelivery(row: NotificationDeliveryRow): DashboardNotificationDelivery {
+  let metadata: Record<string, unknown> = {}
+  try {
+    metadata = parseDeliveryMetadata(row.metadata, `notification delivery ${row.id} metadata`)
+  }
+  catch (error) {
+    console.warn(`[dashboard/notifications] Corrupt metadata on delivery ${row.id}:`, error)
+  }
+
   return {
     id: Number(row.id),
     user_id: row.user_id === null ? null : Number(row.user_id),
     channel: String(row.channel || ''),
     recipient: String(row.recipient || ''),
     subject: String(row.subject || ''),
-    body: String(row.body || ''),
+    body: sanitizeNotificationBodyPreview(String(row.body || '')),
     status: String(row.status || 'pending'),
     error: String(row.error || ''),
-    metadata: parseDeliveryMetadata(row.metadata, `notification delivery ${row.id} metadata`),
+    metadata,
     sent_at: String(row.sent_at || row.created_at || ''),
     created_at: String(row.created_at || ''),
   }

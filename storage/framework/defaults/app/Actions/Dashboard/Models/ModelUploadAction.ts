@@ -63,7 +63,10 @@ export default new Action({
     if (bytes && bytes.byteLength > MODEL_UPLOAD_BYTES)
       return response.json({ message: 'The file must be 10 MB or smaller.', fields: { [field.name]: 'The file must be 10 MB or smaller.' } }, 422)
     if (!uploadAccepts(field.accept, { type: file.mimeType ?? file.mimetype, name: file.name ?? file.originalName, bytes })) {
-      const message = `${field.label} takes ${describeAccept(field.accept ?? '')}.`
+      const acceptList = (field.accept ?? '').trim()
+      const message = acceptList
+        ? `${field.label} takes ${describeAccept(acceptList)}.`
+        : `${field.label} does not allow active web files (HTML, SVG, XML, or scripts).`
       return response.json({ message, fields: { [field.name]: message } }, 422)
     }
 

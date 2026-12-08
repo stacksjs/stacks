@@ -5,8 +5,17 @@ import { createDatabaseImpersonationStore, IMPERSONATION_HEADER, requestImperson
 import { clearRequestImpersonation } from '@stacksjs/auth/impersonation-auth'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
+import { hasFullAccountAccess } from './token-request'
 
 const IMPERSONATION_COOKIE_NAME = 'stacks_impersonation'
+
+function isHttpsRequest(request: RequestInstance): boolean {
+  const req = request as unknown as { url?: string, header?: (name: string) => string | undefined, headers?: Headers }
+  const proto = req.header?.('x-forwarded-proto') ?? req.headers?.get?.('x-forwarded-proto')
+  if (typeof proto === 'string' && proto.split(',')[0]?.trim().toLowerCase() === 'https')
+    return true
+  return typeof req.url === 'string' && req.url.startsWith('https://')
+}
 
 function isMissingTableError(err: unknown): boolean {
   const e = err as { message?: string, code?: string } | null
@@ -96,10 +105,16 @@ export default new Action({
     const user = await request.user()
     if (!user)
       return response.unauthorized('Unauthorized')
+    if (!await hasFullAccountAccess(request))
+      return response.forbidden('A full-access session is required to manage impersonation.')
 
-    const actorId = Number(user.id)
+    // When `requestImpersonation()` is present, `Auth.getUserFromToken()` has already
+    // verified the underlying bearer/session belongs to `verifiedImpersonation.actorId`,
+    // while `request.user()` resolves to the impersonated subject (`subjectId`).
+    const verifiedImpersonation = requestImpersonation()
+    const actorId = verifiedImpersonation ? verifiedImpersonation.actorId : Number(user.id)
     const store = createDatabaseImpersonationStore()
-    let session: ImpersonationSession | null = requestImpersonation()
+    let session: ImpersonationSession | null = verifiedImpersonation
 
     if (!session) {
       const credential = readImpersonationCredential(request)
@@ -121,9 +136,10 @@ export default new Action({
       session = await findActiveSessionForActor(actorId, requestedSessionId)
     }
 
+    const secureAttr = isHttpsRequest(request) ? '; Secure' : ''
     const headers: Record<string, string> = {
       'Cache-Control': 'private, no-store',
-      'Set-Cookie': `${IMPERSONATION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
+      'Set-Cookie': `${IMPERSONATION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secureAttr}`,
     }
 
     if (!session) {
