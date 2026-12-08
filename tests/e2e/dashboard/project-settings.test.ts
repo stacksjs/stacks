@@ -91,7 +91,8 @@ describe.skipIf(!dashboardE2EAvailable)('settings that write the project', () =>
     expect(await cdp.evaluate<string>(`document.querySelector('[data-env-read-elsewhere]')?.textContent ?? ''`)).toContain('MAIL_HOST (.env.test)')
 
     await choose(cdp, filePicker, '.env.test')
-    const sourceEditor = '[role="group"][aria-label=".env.test"] textarea[aria-label="Source text"]'
+    // The editor's text box is named for the file it holds since 561beafaf7.
+    const sourceEditor = '[role="group"][aria-label=".env.test"] textarea[aria-label=".env.test"]'
     await waitFor(async () => await valueOf(cdp, sourceEditor) === testBefore || null, 10_000, { label: '.env.test in the editor' })
     expect(await cdp.evaluate<boolean>(`Boolean(document.querySelector('[data-env-read-elsewhere]'))`)).toBe(false)
 
