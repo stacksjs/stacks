@@ -1781,13 +1781,14 @@ Drop all tables (and optionally views) from the active database
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--drop-views` | Also drop database views | boolean, optional | `false` |
+| `-f`, `--force` | Skip interactive confirmation before dropping all tables | boolean, optional | `false` |
 | `--json` | Output wipe result as JSON | boolean, optional | `false` |
 
 Examples:
 
 ```bash
 buddy db:wipe
-buddy db:wipe --drop-views --json
+buddy db:wipe --drop-views --force --json
 ```
 
 ### `deploy`
