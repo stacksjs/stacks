@@ -76,9 +76,31 @@ describe('Phase 3a dev server, assets, HMR & CLI', () => {
     expect(supervisor).toContain('SIGKILL')
 
     const server = readFileSync(join(ROOT, 'storage/framework/core/actions/src/dev/dashboard.ts'), 'utf8')
-    const delegateIndex = server.indexOf('shouldDelegateDashboardRequest(pathname, req.method)')
-    const localeIndex = server.indexOf('return dashboardLocale?.(req) ?? null')
-    expect(delegateIndex).toBeGreaterThan(0)
+    const hook = server.slice(
+      server.indexOf('onRequest: async (req: Request, server) => {'),
+      server.indexOf('onResponse: async (req, response) => {'),
+    )
+    expect(hook.length).toBeGreaterThan(0)
+
+    // The locale is negotiated once, and only for a request this server is
+    // going to render: after the loopback and Host refusals, and after the
+    // requests handed to the Stacks router have left.
+    const hostGuardIndex = hook.indexOf('isAllowedDashboardHost(req, allowedDashboardOrigins())')
+    const delegateIndex = hook.indexOf('shouldDelegateDashboardRequest(pathname, req.method)')
+    const localeCalls = [...hook.matchAll(/dashboardLocale\?\.\(req\)/g)]
+    expect(localeCalls).toHaveLength(1)
+    const localeIndex = localeCalls[0]!.index
+    expect(hostGuardIndex).toBeGreaterThan(0)
+    expect(delegateIndex).toBeGreaterThan(hostGuardIndex)
     expect(localeIndex).toBeGreaterThan(delegateIndex)
+
+    // And still before the hook's first `await`, in a scope entered there: a
+    // scope entered after one reaches no server script, so the page would
+    // render in the default locale (core/actions/tests/dashboard-locale.test.ts).
+    const scopeIndex = hook.indexOf('enterRequestScope(req)')
+    const firstAwait = hook.search(/\bawait\s/)
+    expect(scopeIndex).toBeGreaterThan(delegateIndex)
+    expect(localeIndex).toBeGreaterThan(scopeIndex)
+    expect(firstAwait).toBeGreaterThan(localeIndex)
   })
 })
