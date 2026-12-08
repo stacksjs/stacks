@@ -163,11 +163,11 @@ describe('actions write only the fields the request sent', () => {
   })
 
   it('changes only the post fields an edit sends', async () => {
-    await run(`INSERT INTO posts (title, excerpt, content, status, poster)
-      VALUES ('Spring menu', 'What is new', 'The long version', 'draft', 'https://example.com/p.png')`)
+    await run(`INSERT INTO posts (author_id, title, excerpt, content, status, poster)
+      VALUES (1, 'Spring menu', 'What is new', 'The long version', 'draft', 'https://example.com/p.png')`)
     const { id } = await one(`SELECT id FROM posts WHERE title = 'Spring menu'`)
 
-    await PostUpdateAction.handle(request({ id: String(id) }, { status: 'published' }))
+    await PostUpdateAction.handle(request({ id: String(id) }, { status: 'published' }, 1))
 
     const row = await one(`SELECT * FROM posts WHERE id = ?`, id)
     expect(row).toMatchObject({

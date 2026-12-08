@@ -63,17 +63,24 @@ export default new Action({
       const hadAdmin = before.some(role => ADMIN_ROLE_SET.has(role.name.toLowerCase()))
       const keepsAdmin = nextRoles.some(name => ADMIN_ROLE_SET.has(name.toLowerCase()))
       if (hadAdmin && !keepsAdmin) {
-        const otherAdmins = await (db as any)
-          .selectFrom('user_roles')
-          .innerJoin('roles', 'roles.id', 'user_roles.role_id')
-          .where('roles.guard_name', '=', guardName)
-          .where('user_roles.user_id', '!=', userId)
-          .whereIn('roles.name', [...DASHBOARD_ADMIN_ROLES])
-          .select(['user_roles.user_id'])
-          .limit(1)
-          .execute()
-          .catch(() => null)
-        if (Array.isArray(otherAdmins) && otherAdmins.length === 0) {
+        let otherAdmins: unknown[]
+        try {
+          otherAdmins = await (db as any)
+            .selectFrom('user_roles')
+            .innerJoin('roles', 'roles.id', 'user_roles.role_id')
+            .where('roles.guard_name', '=', guardName)
+            .where('user_roles.user_id', '!=', userId)
+            .whereIn('roles.name', [...DASHBOARD_ADMIN_ROLES])
+            .select(['user_roles.user_id'])
+            .limit(1)
+            .execute()
+        }
+        catch (checkErr) {
+          log.error('[dashboard/rbac] failed to verify remaining administrators before role sync', checkErr)
+          const msg = 'Could not verify remaining administrators; refusing to remove admin role.'
+          return response.json({ message: msg, error: msg }, 503)
+        }
+        if (!Array.isArray(otherAdmins) || otherAdmins.length === 0) {
           const msg = 'Cannot remove the administrator role from the last remaining administrator.'
           return response.json({ message: msg, error: msg }, 409)
         }

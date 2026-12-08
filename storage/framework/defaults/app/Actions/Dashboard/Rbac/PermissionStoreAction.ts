@@ -2,6 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { createPermission, findPermission } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { requireDashboardAdmin } from '../dashboard-response'
 import { rbacActionError } from './rbac-response'
 
 interface PermissionInput {
@@ -23,6 +24,10 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance<PermissionInput>) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const body = request.all()
 
     const name = typeof body.name === 'string' ? body.name.trim() : ''

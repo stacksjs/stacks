@@ -169,15 +169,10 @@ export default new Middleware({
     ;(request as unknown as Record<string, unknown>)._encryptCookiesOptions = options
 
     const decrypted = await decryptRequestCookies(request as unknown as Request, options)
-    if (Object.keys(decrypted).length > 0) {
-      const target = request as unknown as { cookies?: Record<string, string>, _decryptedCookies?: Record<string, string> }
-      target._decryptedCookies = decrypted
-      if (target.cookies && typeof target.cookies === 'object') {
-        Object.assign(target.cookies, decrypted)
-      }
-      else {
-        target.cookies = { ...decrypted }
-      }
-    }
+    const target = request as unknown as { cookies?: Record<string, string>, _decryptedCookies?: Record<string, string> }
+    target._decryptedCookies = decrypted
+    // Unconditionally replace `request.cookies` so any tampered or plaintext
+    // non-exempt cookie that failed decryption is stripped instead of left intact.
+    target.cookies = { ...decrypted }
   },
 })

@@ -87,10 +87,11 @@ export function resolveTrustedHostPatterns(options: TrustHostsOptions = {}): Tru
       patterns.push(...configured)
     }
     else {
-      const appUrl = config.app?.url || process.env.APP_URL
+      const appUrl = (config.app?.url || process.env.APP_URL || '').trim()
       if (appUrl) {
         try {
-          const parsed = new URL(appUrl)
+          const withScheme = /^https?:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`
+          const parsed = new URL(withScheme)
           if (parsed.hostname) {
             patterns.push(parsed.hostname)
             patterns.push(`*.${parsed.hostname}`)
@@ -103,7 +104,7 @@ export function resolveTrustedHostPatterns(options: TrustHostsOptions = {}): Tru
     }
   }
 
-  const isProd = ['production', 'prod'].includes((process.env.APP_ENV || config.app?.env || '').toLowerCase())
+  const isProd = ['production', 'prod', 'live'].includes((process.env.APP_ENV || config.app?.env || '').toLowerCase())
   const allowLocal = options.allowLocalhost ?? !isProd
   if (allowLocal)
     patterns.push(...LOCALHOST_PATTERNS)
@@ -132,8 +133,16 @@ export function createTrustHostsMiddleware(options: TrustHostsOptions = {}) {
     next: (req: TRequest) => Promise<Response> | Response,
   ): Promise<Response> => {
     const patterns = resolveTrustedHostPatterns(options)
-    if (patterns.length === 0)
+    if (patterns.length === 0) {
+      const isProd = ['production', 'prod', 'live'].includes((process.env.APP_ENV || config.app?.env || '').toLowerCase())
+      if (isProd) {
+        return Response.json(
+          { error: 'Trusted hosts are not configured.' },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } },
+        )
+      }
       return await next(request)
+    }
 
     const hostHeader = request.headers.get('host') ?? (() => {
       try {
@@ -172,8 +181,12 @@ export default new Middleware({
       : undefined
 
     const patterns = resolveTrustedHostPatterns(paramHosts ? { hosts: paramHosts } : {})
-    if (patterns.length === 0)
+    if (patterns.length === 0) {
+      const isProd = ['production', 'prod', 'live'].includes((process.env.APP_ENV || config.app?.env || '').toLowerCase())
+      if (isProd)
+        throw new HttpError(400, 'Trusted hosts are not configured.')
       return
+    }
 
     const hostHeader = request.headers.get('host') ?? (() => {
       try {
