@@ -78,7 +78,18 @@ export function keepAlive(everyMs: number | null): () => void {
     return () => {}
 
   const timer = setInterval(reportAlive, everyMs)
-  return () => clearInterval(timer)
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && !document.hidden)
+      reportAlive()
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function')
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+  return () => {
+    clearInterval(timer)
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function')
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+  }
 }
 
 /**

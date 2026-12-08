@@ -60,7 +60,7 @@ export function openDashboardSettings(href = '/settings'): boolean {
     if (!browserWindow)
       return false
   }
-  else if (url.pathname !== '/settings' || url.search) {
+  else {
     // An authentication redirect can temporarily take the popup off-origin.
     // Its URL is writeable even when its current value cannot be read.
     let current: string | undefined

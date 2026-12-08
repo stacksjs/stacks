@@ -1,7 +1,7 @@
 import type { ApiErrorBody } from '@stacksjs/browser/composables/request-error'
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { describeResponseError } from '@stacksjs/browser/composables/request-error'
-import { useAuth } from './auth'
+import { clearDashboardClientCaches, useAuth } from './auth'
 
 /**
  * Dashboard API client.
@@ -79,16 +79,7 @@ function clearRejectedBearerToken(sentToken: string | null): void {
     auth.token.value = ''
     auth.user.value = null
     auth.isAuthenticated.value = false
-    try {
-      const g = globalThis as Record<string, unknown>
-      if (typeof g.forgetKeptState === 'function')
-        (g.forgetKeptState as () => void)()
-      if (typeof g.clearServerData === 'function')
-        (g.clearServerData as () => void)()
-    }
-    catch {
-      // Non-browser test runtime
-    }
+    clearDashboardClientCaches()
     if (typeof globalThis.dispatchEvent === 'function')
       globalThis.dispatchEvent(new Event('stacks:auth-changed'))
   }
@@ -159,7 +150,9 @@ async function dashboardResponseError(res: Response, sentToken: string | null = 
  */
 export async function dashboardApi<T = unknown>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
-  let { res, sentToken } = await dashboardResponse(path, options, 'application/json')
+  const sharedSignal = composedSignal(options.signal, options.timeoutMs)
+  const requestOptions: ApiRequestOptions = { ...options, signal: sharedSignal, timeoutMs: 0 }
+  let { res, sentToken } = await dashboardResponse(path, requestOptions, 'application/json')
 
   let text = await res.text()
   let payload: any = null
@@ -175,23 +168,25 @@ export async function dashboardApi<T = unknown>(path: string, options: ApiReques
   // Single automatic CSRF recovery when a mutating request hits a missing or stale cookie.
   if (!res.ok && method !== 'GET' && method !== 'HEAD' && isCsrfFailure(res.status, payload as ApiErrorBody | null)) {
     try {
-      await fetch('/', {
+      const refreshRes = await fetch('/', {
         method: 'HEAD',
         credentials: 'same-origin',
         headers: { 'X-Stacks-Csrf-Refresh': '1' },
-        signal: composedSignal(options.signal, options.timeoutMs),
+        signal: sharedSignal,
       })
-      const retried = await dashboardResponse(path, options, 'application/json')
-      res = retried.res
-      sentToken = retried.sentToken
-      text = await res.text()
-      parseFailed = false
-      try {
-        payload = text ? JSON.parse(text) : null
-      }
-      catch {
-        payload = null
-        parseFailed = Boolean(text.trim())
+      if (refreshRes.ok) {
+        const retried = await dashboardResponse(path, requestOptions, 'application/json')
+        res = retried.res
+        sentToken = retried.sentToken
+        text = await res.text()
+        parseFailed = false
+        try {
+          payload = text ? JSON.parse(text) : null
+        }
+        catch {
+          payload = null
+          parseFailed = Boolean(text.trim())
+        }
       }
     }
     catch {

@@ -7,6 +7,7 @@
 export interface DashboardShortcutItem {
   keys: string[]
   description: string
+  href?: string
 }
 
 export interface DashboardShortcutGroup {
@@ -28,18 +29,34 @@ export const DASHBOARD_SHORTCUT_GROUPS: DashboardShortcutGroup[] = [
   {
     title: 'Go to (press g, then key)',
     items: [
-      { keys: ['g', 'h'], description: 'Go to Home' },
-      { keys: ['g', 'd'], description: 'Go to Deployments' },
-      { keys: ['g', 'l'], description: 'Go to Logs' },
-      { keys: ['g', 's'], description: 'Go to Settings' },
+      { keys: ['g', 'h'], description: 'Go to Home', href: '/' },
+      { keys: ['g', 'd'], description: 'Go to Deployments', href: '/deployments' },
+      { keys: ['g', 'l'], description: 'Go to Logs', href: '/logs' },
+      { keys: ['g', 's'], description: 'Go to Settings', href: '/settings' },
     ],
   },
 ]
+
+export function filterDashboardShortcutGroups(availablePaths?: readonly string[]): DashboardShortcutGroup[] {
+  if (!availablePaths)
+    return DASHBOARD_SHORTCUT_GROUPS
+  const allowed = new Set(availablePaths)
+  return DASHBOARD_SHORTCUT_GROUPS
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => !item.href || item.href === '/' || allowed.has(item.href)),
+    }))
+    .filter(group => group.items.length > 0)
+}
 
 export interface DashboardShortcutActions {
   openSearch: () => void
   openHelp: () => void
   openSettings: () => boolean
+  /** True when the native Craft menu already handles Cmd/Ctrl+, so the web listener should not double-fire. */
+  isSettingsShortcutHandledByNative?: () => boolean
+  /** Optional list of available dashboard paths used to suppress unavailable `g <key>` targets. */
+  availablePaths?: readonly string[]
   isReordering: () => boolean
   exitReorderMode: () => void
   isHelpOpen: () => boolean
@@ -80,6 +97,7 @@ export function isShortcutEditableTarget(target: EventTarget | null): boolean {
 export function createDashboardShortcutHandler(actions: DashboardShortcutActions) {
   let pendingChord: { key: string, at: number } | null = null
   const now = actions.now ?? (() => Date.now())
+  const allowedPaths = actions.availablePaths ? new Set(actions.availablePaths) : null
 
   function reset(): void {
     pendingChord = null
@@ -90,7 +108,7 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
       return
 
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key === ',') {
-      if (actions.openSettings())
+      if (!actions.isSettingsShortcutHandledByNative?.() && actions.openSettings())
         event.preventDefault()
       reset()
       return
@@ -126,7 +144,7 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
     if (pendingChord && pendingChord.key === 'g' && now() - pendingChord.at <= CHORD_WINDOW_MS) {
       reset()
       const href = GO_TARGETS[lower]
-      if (href) {
+      if (href && (!allowedPaths || href === '/' || allowedPaths.has(href))) {
         event.preventDefault()
         if (href === '/settings') {
           if (!actions.openSettings())

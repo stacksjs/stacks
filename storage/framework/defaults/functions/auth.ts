@@ -7,28 +7,43 @@ import { readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composabl
 import { useStorage } from '@stacksjs/browser/composables/useStorage'
 import { ref } from '@stacksjs/stx'
 
-const token = useStorage('token', '')
-const user = useStorage<UserData | null>('user', null, undefined, {
+interface SharedDashboardAuthState {
+  token: ReturnType<typeof useStorage<string>>
+  user: ReturnType<typeof useStorage<UserData | null>>
+  isAuthenticated: Ref<boolean>
+}
 
-  serializer: {
-    read: (v: string): UserData | null => {
-      try {
-        return v ? (JSON.parse(v) as UserData | null) : null
-      }
-      catch {
-        return null
-      }
-    },
-    write: (v: UserData | null): string => JSON.stringify(v),
-  },
-})
+const AUTH_STATE_KEY = Symbol.for('stacks.dashboard.authState')
+const sharedGlobal = globalThis as typeof globalThis & { [AUTH_STATE_KEY]?: SharedDashboardAuthState }
+
+function resolveSharedAuthState(): SharedDashboardAuthState {
+  if (!sharedGlobal[AUTH_STATE_KEY]) {
+    sharedGlobal[AUTH_STATE_KEY] = {
+      token: useStorage('token', ''),
+      user: useStorage<UserData | null>('user', null, undefined, {
+        serializer: {
+          read: (v: string): UserData | null => {
+            try {
+              return v ? (JSON.parse(v) as UserData | null) : null
+            }
+            catch {
+              return null
+            }
+          },
+          write: (v: UserData | null): string => JSON.stringify(v),
+        },
+      }),
+      isAuthenticated: ref(false),
+    }
+  }
+  return sharedGlobal[AUTH_STATE_KEY]!
+}
+
+const { token, user, isAuthenticated } = resolveSharedAuthState()
 
 // The framework's auth routes are intentionally mounted at /login,
 // /register, /me, and /logout rather than under the generated /api surface.
 const baseUrl = resolveApiBaseUrl('')
-
-// Create singleton state
-const isAuthenticated = ref(false)
 
 export function isTwoFactorChallenge(data: unknown): data is TwoFactorLoginChallenge {
   if (!data || typeof data !== 'object')
@@ -111,7 +126,7 @@ function authSignal(): AbortSignal | undefined {
     : undefined
 }
 
-function clearDashboardClientCaches(): void {
+export function clearDashboardClientCaches(): void {
   try {
     const g = globalThis as Record<string, unknown>
     if (typeof g.forgetKeptState === 'function')
@@ -124,6 +139,7 @@ function clearDashboardClientCaches(): void {
   }
   try {
     if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('stacks-dashboard-auth')
       sessionStorage.removeItem('stacks-dashboard-kanban')
       sessionStorage.removeItem('stacks-dashboard-ci')
     }
@@ -336,6 +352,7 @@ export function useAuth(): AuthComposable {
       credentials: 'same-origin',
       headers: withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
       body: JSON.stringify({ code }),
+      signal: authSignal(),
     }).catch(() => null)
     if (!response)
       return { error: 'Sign-in could not be completed. Please try again.' } as LoginError

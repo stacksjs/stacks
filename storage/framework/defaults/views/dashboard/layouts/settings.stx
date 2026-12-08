@@ -12,9 +12,6 @@ defineClientPayload({ builtInPanes, settingsPaneLabels })
 <link rel="icon" href="/images/logos/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/__deps/dashboard-theme.css">
 <link rel="stylesheet" href="/__deps/dashboard-icons.css">
-<script src="/__deps/dashboard-theme.js" data-settings-router></script>
-@endhead
-
 @appearanceBootstrap({
   storageKey: 'stacks-dashboard-appearance',
   appearance: {
@@ -29,6 +26,8 @@ defineClientPayload({ builtInPanes, settingsPaneLabels })
     default: 'system',
   },
 })
+<script src="/__deps/dashboard-theme.js" data-settings-router></script>
+@endhead
 
 <script client>
 import type { ToastType } from '@stacksjs/defaults/functions/toasts'
@@ -94,10 +93,13 @@ const searchResults = derived(() => {
     .sort((left, right) => Number(right.label.toLowerCase() === terms.join(' ')) - Number(left.label.toLowerCase() === terms.join(' ')))
 })
 
+const settingsMain = useRef<HTMLElement>('settingsMain')
+
 function navigateSearchResult(href: string): void {
   query.set('')
   browserNavOpen.set(false)
   navigate(href, { instant: true })
+  void nextTick(() => settingsMain.current?.focus({ preventScroll: true }))
 }
 
 function openSearchResult(): void {
@@ -113,8 +115,21 @@ function activateSearchLink(event: MouseEvent, href: string): void {
   navigateSearchResult(href)
 }
 
+let stopListening: (() => void) | undefined
+
+function attachSettingsPaneListener(): void {
+  stopListening?.()
+  stopListening = listenForSettingsPane((href) => {
+    navigate(href, { instant: true })
+    void nextTick(() => settingsMain.current?.focus({ preventScroll: true }))
+  })
+}
+
 onMount(() => { void inventory.load() })
-useEventListener('craft:ready', () => native.set(isNativeSettingsWindow()))
+useEventListener('craft:ready', () => {
+  native.set(isNativeSettingsWindow())
+  attachSettingsPaneListener()
+})
 useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
   if (hasUnsavedProjectConfig()) {
     event.preventDefault()
@@ -122,9 +137,9 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
   }
 })
 const appearance = useAppearance()
-let stopListening: (() => void) | undefined
 
 effect(() => {
+  native()
   const mode = appearance.colorMode()
   setSettingsWindowAppearance(mode)
 })
@@ -152,7 +167,7 @@ effect(() => {
 
 onMount(() => {
   settingsWindow.listen()
-  stopListening = listenForSettingsPane(href => navigate(href, { instant: true }))
+  attachSettingsPaneListener()
 })
 onDestroy(() => stopListening?.())
 </script>
@@ -221,7 +236,7 @@ onDestroy(() => stopListening?.())
       </div>
       <h1 :text="settingsPaneLabel(activePath(), settingsPaneLabels)"></h1>
     </header>
-    <main id="settings-main" tabindex="-1" class="dashboard-settings-outlet" data-stx-content data-dashboard-content data-dashboard-settings-content>
+    <main id="settings-main" ref="settingsMain" tabindex="-1" class="dashboard-settings-outlet" data-stx-content data-dashboard-content data-dashboard-settings-content>
       <div class="dashboard-settings-pane" data-stx-scroll="settings">
         <div class="dashboard-settings-inner">
           @slot('content')

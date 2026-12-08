@@ -38,7 +38,10 @@ export const useSettingsWindow = defineStore('dashboard-settings-window', () => 
       activePath.set(next)
     })
     window.addEventListener('stx:load', syncHistory)
-    window.addEventListener('popstate', syncHistory)
+    window.addEventListener('popstate', () => {
+      activePath.set(settingsPanePath(location.pathname))
+      syncHistory()
+    })
   }
 
   return { query, activePath, browserNavOpen, index, lastIndex, listen }

@@ -69,16 +69,29 @@ export function createDashboardSidebarOrder(options: {
     // Mutations are serialized, so an older slow response cannot overwrite the final drop.
     writes = writes.then(async () => {
       try {
-        const result = await dashboardApi<{ order: SidebarOrder }>('/api/dashboard/sidebar-order', { method: 'PUT', body: { order: next, scope: writeScope } })
+        const result = await dashboardApi<{ order: SidebarOrder }>('/api/dashboard/sidebar-order', {
+          method: 'PUT',
+          body: { order: next, scope: writeScope },
+          signal: abort.signal,
+        })
         acknowledged = parseSidebarOrder(result.order)
         if (mine === revision) message = 'Order saved on this machine.'
       }
       catch (error) {
+        if (abort.signal.aborted)
+          return
         if (error instanceof DashboardApiError && error.status === 409) ready = false
-        if (mine === revision) { order = acknowledged; apply() }
-        message = error instanceof Error ? error.message : 'Sidebar order could not be saved.'
+        if (mine === revision) {
+          order = acknowledged
+          apply()
+          message = error instanceof Error ? error.message : 'Sidebar order could not be saved.'
+        }
       }
-      finally { pending--; status() }
+      finally {
+        pending--
+        if (!abort.signal.aborted)
+          status()
+      }
     })
   }
 

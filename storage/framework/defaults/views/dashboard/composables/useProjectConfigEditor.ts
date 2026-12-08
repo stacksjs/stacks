@@ -10,7 +10,9 @@ export const useProjectConfigInventory = defineStore('dashboard-project-config-i
   const error = state('')
   let request: Promise<void> | undefined
 
-  function load(): Promise<void> {
+  function load(force = false): Promise<void> {
+    if (force)
+      request = undefined
     request ??= (async () => {
       loading.set(true)
       error.set('')
@@ -29,7 +31,7 @@ export const useProjectConfigInventory = defineStore('dashboard-project-config-i
     return request
   }
 
-  return { files, loading, error, load }
+  return { files, loading, error, load, refresh: () => load(true) }
 })
 
 export interface ConfigField {

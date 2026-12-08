@@ -124,6 +124,8 @@ export function useCraft() {
  * bootstraps dispatch through `_sidebarSelectHandler`; keeping that protocol
  * inside this composable prevents STX templates from reaching into globals.
  */
+const boundCraftSidebarBridges = new WeakMap<object, (event: CraftSidebarSelectEvent) => void>()
+
 export function useCraftSidebarSelection(
   handler: (event: CraftSidebarSelectEvent) => void,
 ): () => void {
@@ -131,8 +133,17 @@ export function useCraftSidebarSelection(
   if (!craft) return () => {}
 
   if (craft.sidebar?.onSelect) {
+    const sidebarObj = craft.sidebar as object
+    if (boundCraftSidebarBridges.get(sidebarObj) === handler)
+      return () => {}
     const unsubscribe = craft.sidebar.onSelect(handler)
-    return typeof unsubscribe === 'function' ? unsubscribe : () => {}
+    if (typeof unsubscribe === 'function')
+      return unsubscribe
+    boundCraftSidebarBridges.set(sidebarObj, handler)
+    return () => {
+      if (boundCraftSidebarBridges.get(sidebarObj) === handler)
+        boundCraftSidebarBridges.delete(sidebarObj)
+    }
   }
 
   const previousHandler = craft._sidebarSelectHandler

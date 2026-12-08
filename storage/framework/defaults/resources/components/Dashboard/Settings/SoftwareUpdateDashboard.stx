@@ -108,10 +108,13 @@ async function pollUpdate(): Promise<void> {
   try {
     await refresh()
     pollFailureCount = 0
+    if (failure().startsWith('Lost connection to Buddy'))
+      failure.set('')
   }
   catch {
     pollFailureCount += 1
-    if (pollFailureCount >= 6)
+    const maxFailures = restarting() ? 30 : 6
+    if (pollFailureCount >= maxFailures)
       failure.set('Lost connection to Buddy while polling update status. Wait for services to restart, then click Check for Updates.')
   }
   finally {
@@ -167,6 +170,7 @@ async function restartProjects(): Promise<void> {
     else {
       // Buddy can accept the restart just before this connection goes down.
       // Keep polling until the dashboard can report what happened.
+      pollFailureCount = 0
       snapshot.set({ ...previous, update: { ...update, running: true, restarting: true } })
     }
   }
@@ -256,7 +260,8 @@ onMount(() => {
       :description="'Update ' + selectedProjects().length + ' selected project(s), install framework dependencies, and run upgrade hooks.'"
       confirmLabel="Update Now"
       :busy="starting()"
-      @close="confirmUpdateOpen.set(false)"
+      :error="failure()"
+      @close="if (!starting()) confirmUpdateOpen.set(false)"
       @confirm="installUpdates()"
     />
 

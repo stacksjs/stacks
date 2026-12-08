@@ -47,19 +47,28 @@ const activeOptionId = derived<string | null>(() => {
   return item ? projectOptionId(item.id) : null
 })
 
+let loadSeq = 0
+let destroyed = false
+
 async function load(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   try {
     const listing = await fetchProjects()
+    if (destroyed || req !== loadSeq)
+      return
     projects.set(listing.projects)
     stopKeepAlive()
     stopKeepAlive = keepAlive(listing.keepAliveMs)
   }
   catch (reason) {
+    if (destroyed || req !== loadSeq)
+      return
     error.set(reason instanceof Error ? reason.message : 'The project list could not be loaded.')
   }
   finally {
-    isLoading.set(false)
+    if (!destroyed && req === loadSeq)
+      isLoading.set(false)
   }
 }
 
@@ -95,17 +104,32 @@ async function choose(project: SwitcherProject): Promise<void> {
   // Up already: go straight there. Otherwise ask for it to be started and
   // wait until it answers.
   if (project.running && project.url) {
-    goToProject(project.url)
+    try {
+      goToProject(project.url)
+    }
+    catch (reason) {
+      error.set(reason instanceof Error ? reason.message : `${project.name} could not be opened.`)
+    }
     return
   }
 
   opening.set(project.id)
   try {
-    goToProject(await openProject(project.id))
+    const targetUrl = await openProject(project.id)
+    if (destroyed)
+      return
+    goToProject(targetUrl)
+    // Reset if navigation is cancelled (e.g. via beforeunload) so the switcher never wedges.
+    setTimeout(() => {
+      if (!destroyed && opening() === project.id)
+        opening.set('')
+    }, 4_000)
   }
   catch (reason) {
-    opening.set('')
-    error.set(reason instanceof Error ? reason.message : `${project.name} could not be opened.`)
+    if (!destroyed) {
+      opening.set('')
+      error.set(reason instanceof Error ? reason.message : `${project.name} could not be opened.`)
+    }
   }
 }
 
@@ -204,6 +228,8 @@ onMount(() => {
 })
 
 onDestroy(() => {
+  destroyed = true
+  loadSeq++
   stopKeepAlive()
 })
 </script>

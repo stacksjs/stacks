@@ -46,7 +46,6 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
   }
 
   function save(next: DashboardThemePreferences): void {
-    apply(next)
     try {
       if (typeof window !== 'undefined')
         window.localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, JSON.stringify(next))
@@ -54,6 +53,7 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
     catch {
       throw new Error('The browser could not save your dashboard themes.')
     }
+    apply(next)
   }
 
   function select(id: string): void {
