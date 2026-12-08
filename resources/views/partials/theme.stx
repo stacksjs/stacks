@@ -1,15 +1,8 @@
 <script client>
-const colorMode = useColorMode({
+// useColorMode keeps `data-theme` and the `dark` class on <html> in step with
+// the stored preference, and follows the system when nothing is stored.
+useColorMode({
   storageKey: 'theme',
   attribute: 'data-theme',
-  modes: { light: 'light', dark: 'dark' },
-})
-effect(() => {
-  const active = colorMode.value
-  const root = (globalThis as { document?: { documentElement?: { setAttribute: (k: string, v: string) => void, classList: { toggle: (c: string, force?: boolean) => void } } } }).document?.documentElement
-  if (root) {
-    root.setAttribute('data-theme', active)
-    root.classList.toggle('dark', active === 'dark')
-  }
 })
 </script>
