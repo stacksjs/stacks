@@ -34,9 +34,19 @@ describe('dashboard kanban model contract', () => {
       expect(source).not.toContain('follow-up read')
       expect(source).not.toContain('best-effort')
 
+      // `forceCreate` is the model's own create for a column it guards.
       for (const model of models)
-        expect(source).toMatch(new RegExp(`\\b${model}\\.(?:create|find|where)\\(`))
+        expect(source).toMatch(new RegExp(`\\b${model}\\.(?:create|forceCreate|find|where)\\(`))
     }
+  })
+
+  test('a card is created with the column the model guards', () => {
+    // `createdByUserId` is not fillable: it is the signed-in user, read on
+    // the server, and never a field of the request. `Card.create` refuses it.
+    const source = readFileSync(resolve(actions, 'CardStoreAction.ts'), 'utf8')
+    expect(source).toContain('await Card.forceCreate({')
+    expect(source).toContain('const user = await request.user()')
+    expect(source).not.toMatch(/body\.createdByUserId|body\.created_by_user_id/)
   })
 
   test('updates Kanban records through model instances', () => {
