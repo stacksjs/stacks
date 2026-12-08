@@ -90,7 +90,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/source/commands', 'Actions/Dashboard/Infrastructure/CommandIndexAction'))
   // Runs a process: a signed-in user even locally (authenticatedGuard, not
   // guard()), and the action refuses unless the dashboard runs locally.
-  authenticatedGuard(route.post('/source/commands/run', 'Actions/Dashboard/Infrastructure/CommandRunAction'))
+  authenticatedGuard(route.post('/source/commands/run', 'Actions/Dashboard/Infrastructure/CommandRunAction').rateLimit(15, 'minute'))
   guard(route.get('/environment', 'Actions/Dashboard/Infrastructure/EnvironmentIndexAction'))
   guard(route.put('/environment', 'Actions/Dashboard/Infrastructure/EnvironmentUpdateAction'))
   guard(route.get('/mail-settings', 'Actions/Dashboard/Settings/MailSettingsGetAction'))
@@ -231,10 +231,10 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
     guard(route.delete('/commerce/print-logs/{id}', 'Actions/Commerce/ReceiptDestroyAction'))
   }
   guard(route.get('/deployments', 'Actions/Dashboard/Deployments/GetDeployments'))
-  guard(route.post('/deployments', 'Actions/Dashboard/Deployments/CreateDeployment'))
-  guard(route.post('/deployments/preview', 'Actions/Dashboard/Deployments/PreviewDeployment'))
-  guard(route.post('/deployments/rollback/preview', 'Actions/Dashboard/Deployments/PreviewDeploymentRollback'))
-  guard(route.post('/deployments/rollback', 'Actions/Dashboard/Deployments/CreateDeploymentRollback'))
+  guard(route.post('/deployments', 'Actions/Dashboard/Deployments/CreateDeployment').rateLimit(10, 'minute'))
+  guard(route.post('/deployments/preview', 'Actions/Dashboard/Deployments/PreviewDeployment').rateLimit(15, 'minute'))
+  guard(route.post('/deployments/rollback/preview', 'Actions/Dashboard/Deployments/PreviewDeploymentRollback').rateLimit(15, 'minute'))
+  guard(route.post('/deployments/rollback', 'Actions/Dashboard/Deployments/CreateDeploymentRollback').rateLimit(10, 'minute'))
   guard(route.get('/deployments/count', 'Actions/Dashboard/Deployments/GetDeploymentCount'))
   guard(route.get('/deployments/recent', 'Actions/Dashboard/Deployments/GetRecentDeployments'))
   guard(route.get('/deployments/avg-time', 'Actions/Dashboard/Deployments/GetAverageDeploymentTime'))
@@ -251,11 +251,11 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.post('/operations/recovery/policies', 'Actions/Dashboard/Operations/RecoveryPolicyStoreAction'))
   guard(route.post('/operations/recovery/policies/{id}/run', 'Actions/Dashboard/Operations/RecoveryRunAction'))
   guard(route.post('/operations/recovery/points/{id}/verify', 'Actions/Dashboard/Operations/RecoveryVerifyAction'))
-  guard(route.post('/operations/recovery/points/{id}/restore', 'Actions/Dashboard/Operations/RecoveryRestoreAction'))
+  guard(route.post('/operations/recovery/points/{id}/restore', 'Actions/Dashboard/Operations/RecoveryRestoreAction').rateLimit(10, 'minute'))
   guard(route.patch('/operations/recovery/points/{id}/protection', 'Actions/Dashboard/Operations/RecoveryProtectAction'))
-  guard(route.post('/operations/recovery/retention', 'Actions/Dashboard/Operations/RecoveryRetentionAction'))
+  guard(route.post('/operations/recovery/retention', 'Actions/Dashboard/Operations/RecoveryRetentionAction').rateLimit(10, 'minute'))
   guard(route.get('/operations/migrations', 'Actions/Dashboard/Operations/MigrationIndexAction'))
-  guard(route.post('/operations/migrations/apply', 'Actions/Dashboard/Operations/MigrationApplyAction'))
+  guard(route.post('/operations/migrations/apply', 'Actions/Dashboard/Operations/MigrationApplyAction').rateLimit(10, 'minute'))
   guard(route.post('/operations/migrations/reconcile', 'Actions/Dashboard/Operations/MigrationReconcileAction'))
   guard(route.get('/operations/changes', 'Actions/Dashboard/Operations/ChangeIndexAction'))
   guard(route.post('/operations/changes/releases/{id}/decision', 'Actions/Dashboard/Operations/ChangeApprovalAction'))
@@ -267,12 +267,12 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/data/users', 'Actions/Dashboard/Data/UserIndexAction'))
   // Adding a user: the account is created and its holder is mailed a link to
   // choose their password, since no form can supply one.
-  guard(route.post('/users/invitations', 'Actions/Dashboard/Users/UserInviteAction'))
+  guard(route.post('/users/invitations', 'Actions/Dashboard/Users/UserInviteAction').rateLimit(20, 'minute'))
   guard(route.get('/data/teams', 'Actions/Dashboard/Data/TeamIndexAction'))
   guard(route.get('/data/subscribers', 'Actions/Dashboard/Data/SubscriberIndexAction'))
   guard(route.get('/teams/{id}/people', 'Actions/Dashboard/Teams/TeamPeopleIndexAction'))
-  guard(route.post('/teams/{id}/invitations', 'Actions/Dashboard/Teams/TeamInviteAction'))
-  guard(route.post('/teams/{id}/invitations/{invitationId}/resend', 'Actions/Dashboard/Teams/TeamInvitationResendAction'))
+  guard(route.post('/teams/{id}/invitations', 'Actions/Dashboard/Teams/TeamInviteAction').rateLimit(20, 'minute'))
+  guard(route.post('/teams/{id}/invitations/{invitationId}/resend', 'Actions/Dashboard/Teams/TeamInvitationResendAction').rateLimit(20, 'minute'))
   guard(route.delete('/teams/{id}/invitations/{invitationId}', 'Actions/Dashboard/Teams/TeamInvitationDestroyAction'))
   guard(route.patch('/teams/{id}/members/{memberId}', 'Actions/Dashboard/Teams/TeamMemberUpdateAction'))
   guard(route.delete('/teams/{id}/members/{memberId}', 'Actions/Dashboard/Teams/TeamMemberDestroyAction'))
@@ -324,7 +324,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
 
   guard(route.get('/files', 'Actions/Dashboard/Content/FileIndexAction'))
   guard(route.post('/files/directories', 'Actions/Dashboard/Content/FileDirectoryStoreAction'))
-  guard(route.post('/files/uploads', 'Actions/Dashboard/Content/FileUploadAction'))
+  guard(route.post('/files/uploads', 'Actions/Dashboard/Content/FileUploadAction').rateLimit(30, 'minute'))
   guard(route.patch('/files', 'Actions/Dashboard/Content/FileRenameAction'))
   guard(route.put('/files/visibility', 'Actions/Dashboard/Content/FileVisibilityAction'))
   // Favourites and tags are the metadata layer, not a storage operation: a disk
@@ -353,16 +353,16 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
    * per command inside the action. Being authenticated is not being allowed.
    */
   authenticatedGuard(route.get('/remote/commands', 'Actions/Dashboard/Remote/RemoteCommandIndexAction'))
-  authenticatedGuard(route.post('/remote/run', 'Actions/Dashboard/Remote/RemoteCommandRunAction'))
+  authenticatedGuard(route.post('/remote/run', 'Actions/Dashboard/Remote/RemoteCommandRunAction').rateLimit(20, 'minute'))
   // Interactive terminals into hosts that opt in with `terminal: true`,
   // authorized by the `open-remote-terminal` gate. Same guard, same reason.
-  authenticatedGuard(route.post('/remote/terminals', 'Actions/Dashboard/Remote/RemoteTerminalOpenAction'))
+  authenticatedGuard(route.post('/remote/terminals', 'Actions/Dashboard/Remote/RemoteTerminalOpenAction').rateLimit(15, 'minute'))
   authenticatedGuard(route.get('/remote/terminals/{id}/stream', 'Actions/Dashboard/Remote/RemoteTerminalStreamAction'))
   authenticatedGuard(route.post('/remote/terminals/{id}/input', 'Actions/Dashboard/Remote/RemoteTerminalInputAction'))
   authenticatedGuard(route.post('/remote/terminals/{id}/resize', 'Actions/Dashboard/Remote/RemoteTerminalResizeAction'))
   authenticatedGuard(route.delete('/remote/terminals/{id}', 'Actions/Dashboard/Remote/RemoteTerminalCloseAction'))
 
-  guard(route.get('/ci/status', 'Actions/Dashboard/Ci/StatusAction'))
+  guard(route.get('/ci/status', 'Actions/Dashboard/Ci/StatusAction').rateLimit(60, 'minute'))
   // CI drilldown (stacksjs/stacks#1848): per-repo run history + per-run
   // job detail. On-demand reads so the polled snapshot stays cheap.
   // `name` is the URL-meaningful identifier here; bun-router segments
@@ -547,7 +547,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   guard(route.get('/notification-deliveries', 'Actions/Dashboard/Notifications/NotificationDeliveryIndexAction'))
   guard(route.get('/notification-deliveries/overview', 'Actions/Dashboard/Notifications/NotificationDeliveryOverviewAction'))
   guard(route.get('/notification-deliveries/history', 'Actions/Dashboard/Notifications/NotificationDeliveryHistoryAction'))
-  guard(route.post('/notification-deliveries/{id}/retry', 'Actions/Dashboard/Notifications/NotificationDeliveryRetryAction'))
+  guard(route.post('/notification-deliveries/{id}/retry', 'Actions/Dashboard/Notifications/NotificationDeliveryRetryAction').rateLimit(20, 'minute'))
 
   // Outbound customer webhooks (stacksjs/stacks#3573). Operators manage any
   // owner's endpoints here; an app's own customer-facing routes call the same
@@ -595,7 +595,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // The file chosen for a field a model asks for as one (`input: 'upload'`):
   // stored, and its address answered for the form to hold. And how a field's
   // Markdown reads, for the preview beside its editor. Neither writes a record.
-  guard(route.post('/models/{slug}/uploads', 'Actions/Dashboard/Models/ModelUploadAction'))
+  guard(route.post('/models/{slug}/uploads', 'Actions/Dashboard/Models/ModelUploadAction').rateLimit(30, 'minute'))
   guard(route.post('/markdown', 'Actions/Dashboard/Models/ModelMarkdownAction'))
 
   // Error monitoring - the same native Error model aggregation exposed by

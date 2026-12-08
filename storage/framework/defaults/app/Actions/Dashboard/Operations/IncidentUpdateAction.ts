@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
+import { requireDashboardAdmin } from '../dashboard-response'
 import { dashboardOperator, operationsControlPlane, trackOperatorOperation } from './control-plane'
 import { stringValue } from './recovery-input'
 import { alertStore } from './operations-runtime'
@@ -11,6 +12,10 @@ export default new Action({
   method: 'PATCH',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const body = request.all() as Record<string, unknown>
     const action = stringValue(body.action)
     if (!['acknowledge', 'assign_self', 'unassign', 'silence'].includes(action))

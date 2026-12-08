@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { rotateWebhookSecret } from '@stacksjs/notifications/webhooks'
 import { response } from '@stacksjs/router'
 import { dashboardRequestValue } from '../dashboard-request'
+import { requireDashboardAdmin } from '../dashboard-response'
 import { webhookErrorResponse, webhookId } from './webhook-records'
 
 export default new Action({
@@ -11,6 +12,10 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const id = webhookId(request)
     if (!id)
       return response.json({ message: 'A valid endpoint id is required.' }, 400)

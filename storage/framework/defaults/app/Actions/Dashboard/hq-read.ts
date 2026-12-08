@@ -34,6 +34,23 @@ export const HQ_DEFAULT_TIMEOUT_MS = 10_000
 /** The upper bound on a configured timeout, so one cannot hold a section open. */
 export const HQ_MAX_TIMEOUT_MS = 60_000
 
+/** Maximum response payload accepted from a hosted HQ read (10 MiB). */
+export const HQ_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+
+function assertSafeHqUrl(raw: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  }
+  catch {
+    throw new HqReadError('The hosted provider baseUrl is not a valid URL.', raw)
+  }
+  const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]'
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback))
+    throw new HqReadError('The hosted provider URL must use HTTPS.', raw)
+  return parsed.toString()
+}
+
 /**
  * A hosted read that did not produce a payload.
  *
@@ -105,10 +122,11 @@ export async function hqRead<T = unknown>(
     throw new HqReadError('The hosted provider has no baseUrl and token configured.', '')
   }
 
-  const url = hqUrl(options!.baseUrl!, path, query)
+  const url = assertSafeHqUrl(hqUrl(options!.baseUrl!, path, query))
   let answer: Response
   try {
     answer = await fetchImpl(url, {
+      redirect: 'manual',
       headers: {
         // The read key, and only here. See the note at the top of this file.
         authorization: `Bearer ${options!.token}`,
@@ -130,13 +148,29 @@ export async function hqRead<T = unknown>(
     )
   }
 
+  if (answer.status >= 300 && answer.status < 400) {
+    await answer.body?.cancel().catch(() => {})
+    throw new HqReadError(`The hosted provider attempted a redirect (${answer.status}), which is refused.`, url, answer.status)
+  }
+
   if (!answer.ok)
     throw new HqReadError(`The hosted provider answered ${answer.status}.`, url, answer.status)
 
-  try {
-    return await answer.json() as T
+  const declaredLength = Number(answer.headers.get('content-length') || '0')
+  if (Number.isFinite(declaredLength) && declaredLength > HQ_MAX_RESPONSE_BYTES) {
+    await answer.body?.cancel().catch(() => {})
+    throw new HqReadError('The hosted provider response exceeded the maximum allowed size.', url, answer.status)
   }
-  catch {
+
+  try {
+    const text = await answer.text()
+    if (Buffer.byteLength(text, 'utf8') > HQ_MAX_RESPONSE_BYTES)
+      throw new HqReadError('The hosted provider response exceeded the maximum allowed size.', url, answer.status)
+    return JSON.parse(text) as T
+  }
+  catch (error) {
+    if (error instanceof HqReadError)
+      throw error
     // A 2xx that is not JSON is usually a sign-in page or a proxy's error
     // document, which is a configuration problem wearing a success code.
     throw new HqReadError('The hosted provider answered with something that is not JSON.', url, answer.status)

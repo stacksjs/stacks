@@ -33,6 +33,8 @@ const DEFAULT_MAX_ENTRIES = 1000
 const MAX_PATH_LENGTH = 2048
 const MAX_COMPONENT_LENGTH = 255
 const STAT_CONCURRENCY = 24
+/** Upper bound on files touched in one folder rename, duplicate, or visibility pass. */
+const MAX_DIRECTORY_MUTATION_ENTRIES = 1_000
 /** Bounds on what a caller may attach, so one file cannot fill the tag table. */
 const MAX_TAGS = 32
 const MAX_TAG_LENGTH = 60
@@ -157,6 +159,28 @@ function normalizeListedPath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/')
 }
 
+function assertPublicDiskSafeFilename(
+  selected: { name: string, public: boolean },
+  filePath: string,
+  options: { mime?: string, visibility?: Visibility, field?: string } = {},
+): void {
+  const isPublicTarget = selected.public || selected.name === 'public' || options.visibility === 'public'
+  if (!isPublicTarget)
+    return
+
+  const trimmed = filePath.trim().toLowerCase()
+  const ext = posix.extname(trimmed)
+  const fileMime = (options.mime ?? '').split(';')[0]!.trim().toLowerCase()
+  if (BLOCKED_PUBLIC_EXTENSIONS.has(ext) || (fileMime && BLOCKED_PUBLIC_MIMES.has(fileMime))) {
+    const field = options.field ?? 'files'
+    throw new DashboardFileError(
+      `Active web files (${ext || fileMime}) are not allowed on a public disk or with public visibility.`,
+      422,
+      { [field]: 'Active HTML, SVG, and script files cannot be served publicly.' },
+    )
+  }
+}
+
 function containsHiddenComponent(path: string): boolean {
   return path.split('/').some(component => component.startsWith('.'))
 }
@@ -182,8 +206,8 @@ export function normalizeDashboardFilePath(value: unknown, options: { allowEmpty
     throw new DashboardFileError('Path contains a control character.', 422, { path: 'Control characters are not allowed.' })
 
   const components = path.split('/')
-  if (components.some(component => !component || component === '.' || component === '..'))
-    throw new DashboardFileError('Path contains an invalid segment.', 422, { path: 'Empty and traversal segments are not allowed.' })
+  if (components.some(component => !component || component === '.' || component === '..' || component.startsWith('.')))
+    throw new DashboardFileError('Path contains an invalid or hidden segment.', 422, { path: 'Empty, hidden, and traversal segments are not allowed.' })
   if (components.some(component => component.length > MAX_COMPONENT_LENGTH))
     throw new DashboardFileError(`Path segments must not exceed ${MAX_COMPONENT_LENGTH} characters.`, 422, { path: 'A path segment is too long.' })
 
@@ -668,6 +692,7 @@ export async function renameDashboardFile(
     throw new DashboardFileError(`An item named "${name}" already exists.`, 409, { name: 'Choose a different name.' })
 
   if (await selected.adapter.fileExists(from)) {
+    assertPublicDiskSafeFilename(selected, to, { field: 'name' })
     await selected.adapter.moveFile(from, to)
     // After the move, so a failed move does not leave the metadata describing a
     // path with no file at it.
@@ -684,16 +709,24 @@ export async function renameDashboardFile(
   const files: string[] = []
   for await (const entry of selected.adapter.list(from, { deep: true })) {
     const path = normalizeListedPath(String(entry.path))
-    if (entry.type === 'file' && path)
+    if (entry.type === 'file' && path) {
       files.push(path)
+      if (files.length > MAX_DIRECTORY_MUTATION_ENTRIES) {
+        throw new DashboardFileError(
+          `Directories with more than ${MAX_DIRECTORY_MUTATION_ENTRIES} files cannot be renamed in one request.`,
+          422,
+          { path: 'Too many files in directory.' },
+        )
+      }
+    }
   }
 
-  for (const file of files) {
+  await mapInBatches(files, STAT_CONCURRENCY, async (file) => {
     // `list` may answer absolute-from-root or relative-to-`from` paths
     // depending on the adapter; both end with the part that has to be kept.
     const relative = file.startsWith(`${from}/`) ? file.slice(from.length + 1) : file
     await selected.adapter.moveFile(file.startsWith(`${from}/`) ? file : `${from}/${relative}`, `${to}/${relative}`)
-  }
+  })
 
   // An empty source is what is left, and it should not be: a rename leaves one
   // item, not two. Directories are implicit on object storage, so this is a
@@ -738,6 +771,7 @@ export async function setDashboardFileVisibility(
   const visibility = input.visibility as Visibility
 
   if (await selected.adapter.fileExists(path)) {
+    assertPublicDiskSafeFilename(selected, path, { visibility, field: 'visibility' })
     await selected.adapter.changeVisibility(path, visibility)
     return { path, visibility, type: 'file', changed: 1 }
   }
@@ -745,18 +779,30 @@ export async function setDashboardFileVisibility(
   if (!(await selected.adapter.directoryExists(path)))
     throw new DashboardFileError(`Storage item "${path}" was not found.`, 404)
 
-  let changed = 0
+  const targets: string[] = []
   for await (const entry of selected.adapter.list(path, { deep: true })) {
     if (entry.type !== 'file')
       continue
     const listed = normalizeListedPath(String(entry.path))
     if (!listed)
       continue
-    await selected.adapter.changeVisibility(listed.startsWith(`${path}/`) ? listed : `${path}/${listed}`, visibility)
-    changed++
+    const targetPath = listed.startsWith(`${path}/`) ? listed : `${path}/${listed}`
+    assertPublicDiskSafeFilename(selected, targetPath, { visibility, field: 'visibility' })
+    targets.push(targetPath)
+    if (targets.length > MAX_DIRECTORY_MUTATION_ENTRIES) {
+      throw new DashboardFileError(
+        `Directories with more than ${MAX_DIRECTORY_MUTATION_ENTRIES} files cannot change visibility in one request.`,
+        422,
+        { path: 'Too many files in directory.' },
+      )
+    }
   }
 
-  return { path, visibility, type: 'directory', changed }
+  await mapInBatches(targets, STAT_CONCURRENCY, async (targetPath) => {
+    await selected.adapter.changeVisibility(targetPath, visibility)
+  })
+
+  return { path, visibility, type: 'directory', changed: targets.length }
 }
 
 /**
@@ -827,6 +873,7 @@ export async function duplicateDashboardFile(
     throw new DashboardFileError(`An item named "${name}" already exists.`, 409, { name: 'Choose a different name.' })
 
   if (await selected.adapter.fileExists(from)) {
+    assertPublicDiskSafeFilename(selected, to, { field: 'name' })
     await selected.adapter.copyFile(from, to)
     // The star and tags come with the copy. A duplicate that silently lost them
     // reads as the copy having half-failed.
@@ -843,15 +890,24 @@ export async function duplicateDashboardFile(
   const files: string[] = []
   for await (const entry of selected.adapter.list(from, { deep: true })) {
     const listed = normalizeListedPath(String(entry.path))
-    if (entry.type === 'file' && listed)
+    if (entry.type === 'file' && listed) {
       files.push(listed.startsWith(`${from}/`) ? listed : `${from}/${listed}`)
+      if (files.length > MAX_DIRECTORY_MUTATION_ENTRIES) {
+        throw new DashboardFileError(
+          `Directories with more than ${MAX_DIRECTORY_MUTATION_ENTRIES} files cannot be duplicated in one request.`,
+          422,
+          { path: 'Too many files in directory.' },
+        )
+      }
+    }
   }
 
-  for (const file of files) {
+  await mapInBatches(files, STAT_CONCURRENCY, async (file) => {
     const destination = `${to}/${file.slice(from.length + 1)}`
+    assertPublicDiskSafeFilename(selected, destination, { field: 'name' })
     await selected.adapter.copyFile(file, destination)
     await followCopy(store, selected.name, file, destination)
-  }
+  })
 
   // The folder's own record, separately: it is not among the files copied.
   await followCopy(store, selected.name, from, to)
@@ -1191,17 +1247,9 @@ export async function uploadDashboardFiles(
 
   try {
     for (const file of input.files) {
-      const fileName = String(file.name ?? file.originalName ?? '').toLowerCase()
-      const fileMime = String(file.mimeType ?? file.mimetype ?? '').split(';')[0]!.trim().toLowerCase()
-      const dot = fileName.lastIndexOf('.')
-      const ext = dot >= 0 ? fileName.slice(dot) : ''
-      if (selected.name === 'public' && (BLOCKED_PUBLIC_EXTENSIONS.has(ext) || BLOCKED_PUBLIC_MIMES.has(fileMime))) {
-        throw new DashboardFileError(
-          `Uploading active web files (${ext || fileMime}) to the public disk is not allowed.`,
-          422,
-          { files: 'Active HTML, SVG, and script files cannot be uploaded to the public disk.' },
-        )
-      }
+      const fileName = String(file.name ?? file.originalName ?? '').trim()
+      const fileMime = String(file.mimeType ?? file.mimetype ?? '')
+      assertPublicDiskSafeFilename(selected, fileName, { mime: fileMime, field: 'files' })
       const reportedSize = Number((file as UploadedFileLike & { size?: number }).size || 0)
       if (reportedSize > MAX_UPLOAD_BYTES) {
         throw new DashboardFileError(

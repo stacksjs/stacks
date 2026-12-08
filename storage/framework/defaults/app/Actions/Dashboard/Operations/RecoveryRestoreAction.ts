@@ -48,8 +48,14 @@ export default new Action({
         : { ...jsonObject(input.target), targetId: targetName, inPlace: mode === 'in_place' }
     const user = await request.user().catch(() => null)
     const lastAuthAt = (user as { last_authenticated_at?: string | number | Date } | null)?.last_authenticated_at
+    const lastAuthMs = lastAuthAt ? new Date(lastAuthAt).getTime() : Number.NaN
     const recentAuth = isLocalDeployment()
-      || (lastAuthAt ? (Date.now() - new Date(lastAuthAt).getTime()) <= 15 * 60_000 : Boolean(input.confirm && input.downtimeAcknowledged === true))
+      || (Number.isFinite(lastAuthMs) && (Date.now() - lastAuthMs) <= 15 * 60_000)
+    if (mode === 'in_place' && execute && !recentAuth) {
+      return response.json({
+        message: 'Recent authentication (within 15 minutes) is required before executing an in-place restore. Sign in again and retry.',
+      }, 403)
+    }
     const restoreInput = {
       mode: mode as 'isolated' | 'in_place',
       target,

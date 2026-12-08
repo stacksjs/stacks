@@ -277,7 +277,10 @@ export default new Action({
       fetchTableRows('auth_privileged_audits').catch(() => []),
       verifyAuditChains()
         .then(reports => summarizeAuditChainReports(reports))
-        .catch((): AppAuditChainSummary => ({ healthy: true, chains: [] })),
+        .catch((error): AppAuditChainSummary => {
+          console.error('[dashboard/api] AppAuditIndexAction chain verification failed:', error)
+          return { healthy: false, chains: [] }
+        }),
     ])
 
     const normalizedModel = modelRows.map(normalizeModelAuditRow)

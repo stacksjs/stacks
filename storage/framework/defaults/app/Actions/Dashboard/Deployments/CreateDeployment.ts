@@ -20,6 +20,22 @@ function gitValue(args: string[]): string {
 }
 
 let activeDeploymentPid: number | null = null
+let deploymentStarting = false
+const DEPLOYMENT_MAX_DURATION_MS = 30 * 60_000
+
+function killProcessGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal)
+  }
+  catch {
+    try {
+      process.kill(pid, signal)
+    }
+    catch {
+      // Process already exited
+    }
+  }
+}
 
 export default new Action({
   name: 'CreateDeployment',
@@ -83,13 +99,14 @@ export default new Action({
       }, { status: 422 })
     }
 
-    if (activeDeploymentPid !== null) {
+    if (deploymentStarting || activeDeploymentPid !== null) {
       return response.json({
         success: false,
         message: 'A deployment is already running. Wait for it to finish before starting another.',
       }, { status: 409 })
     }
 
+    deploymentStarting = true
     let deployment: Awaited<ReturnType<typeof Deployment.create>>
     const startedAt = Date.now()
     try {
@@ -103,20 +120,41 @@ export default new Action({
       })
     }
     catch (error) {
+      deploymentStarting = false
       return dashboardOperationalError(error, 'Deployment record could not be created.', 'CreateDeployment.record', 500)
     }
 
     let child: ReturnType<typeof Bun.spawn>
+    let timedOut = false
+    let killTimer: ReturnType<typeof setTimeout> | null = null
+    let forceKillTimer: ReturnType<typeof setTimeout> | null = null
     try {
       child = Bun.spawn([join(process.cwd(), 'buddy'), ...args], {
         cwd: process.cwd(),
         stdout: 'inherit',
         stderr: 'inherit',
+        detached: process.platform !== 'win32',
       })
       activeDeploymentPid = child.pid
+      deploymentStarting = false
       child.unref()
+
+      killTimer = setTimeout(() => {
+        timedOut = true
+        killProcessGroup(child.pid, 'SIGTERM')
+        forceKillTimer = setTimeout(() => {
+          killProcessGroup(child.pid, 'SIGKILL')
+        }, 5_000)
+        forceKillTimer.unref?.()
+      }, DEPLOYMENT_MAX_DURATION_MS)
+      killTimer.unref?.()
     }
     catch (error) {
+      deploymentStarting = false
+      if (killTimer)
+        clearTimeout(killTimer)
+      if (forceKillTimer)
+        clearTimeout(forceKillTimer)
       try {
         await deployment.update({
           status: 'failed',
@@ -130,18 +168,34 @@ export default new Action({
       return dashboardOperationalError(error, 'Deployment process could not be started.', 'CreateDeployment.process', 500)
     }
 
+    const actor = await request.user().catch(() => null)
+    console.info('[dashboard/deployments] deployment started', {
+      actorId: actor?.id ?? 'local',
+      deploymentId: (deployment as { id?: unknown }).id ?? null,
+      environment: args[2],
+      pid: child.pid,
+    })
+
     void child.exited
       .then(async (exitCode) => {
         await deployment.update({
-          status: exitCode === 0 ? 'success' : 'failed',
+          status: !timedOut && exitCode === 0 ? 'success' : 'failed',
           duration: Math.max(0, Math.round((Date.now() - startedAt) / 1000)),
-          errorLog: exitCode === 0 ? '' : `buddy deploy exited with code ${exitCode}`,
+          errorLog: timedOut
+            ? `buddy deploy timed out after ${Math.round(DEPLOYMENT_MAX_DURATION_MS / 60_000)} minutes`
+            : exitCode === 0
+              ? ''
+              : `buddy deploy exited with code ${exitCode}`,
         })
       })
       .catch((error) => {
         dashboardOperationalIssue(error, 'Deployment completion could not be recorded.', 'CreateDeployment.completionRecord')
       })
       .finally(() => {
+        if (killTimer)
+          clearTimeout(killTimer)
+        if (forceKillTimer)
+          clearTimeout(forceKillTimer)
         if (activeDeploymentPid === child.pid)
           activeDeploymentPid = null
       })
