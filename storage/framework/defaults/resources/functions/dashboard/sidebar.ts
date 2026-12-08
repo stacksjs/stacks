@@ -129,6 +129,8 @@ interface NavItem {
    * viewers who do not hold a matching role.
    */
   roles?: string[]
+  /** Sibling route prefixes that should also highlight this sidebar item. */
+  matchPrefixes?: string[]
 }
 
 /**
@@ -614,7 +616,7 @@ export function buildNavSections(
   // clean dropdowns so the sidebar stays compact and scannable.
   sections.push(['app', 'app', [
     { to: '/deployments', icon: 'rocket', text: 'Deployments' },
-    { to: '/operations/scheduler', icon: 'calendar-03', text: 'Operations' },
+    { to: '/operations/scheduler', icon: 'calendar-03', text: 'Operations', matchPrefixes: ['/operations'] },
     { to: '/requests', icon: 'api', text: 'Requests' },
     { to: '/realtime', icon: 'link', text: 'Realtime' },
     { to: '/actions', icon: 'bolt', text: 'Actions' },
@@ -641,7 +643,7 @@ export function buildNavSections(
       ],
     },
     { to: '/errors', icon: 'log', text: 'Errors' },
-    { to: '/notifications/dashboard', icon: 'bell', text: 'Notifications' },
+    { to: '/notifications/dashboard', icon: 'bell', text: 'Notifications', matchPrefixes: ['/notifications'] },
     { to: '/webhooks', icon: 'link', text: 'Webhooks', roles: ['admin', 'dev'] },
     {
       to: '/inbox',
@@ -668,7 +670,7 @@ export function buildNavSections(
   if (dataRows.dashboard) dataNav.push({ to: '/data/dashboard', icon: 'dashboard', text: 'Dashboard' })
   if (dataRows.activity) dataNav.push({ to: '/data/activity', icon: 'activity', text: 'Activity' })
   if (dataRows.users) dataNav.push({ to: '/data/users', icon: 'users', text: 'Users' })
-  if (dataRows.teams) dataNav.push({ to: '/data/teams', icon: 'group', text: 'Teams' })
+  if (dataRows.teams) dataNav.push({ to: '/data/teams', icon: 'group', text: 'Teams', matchPrefixes: ['/teams', '/team-invitations'] })
   if (dataRows.subscribers) dataNav.push({ to: '/data/subscribers', icon: 'mail', text: 'Subscribers' })
   const pinnedModels: NavItem[] = []
   const modelChildren: NavItem[] = []
@@ -992,6 +994,8 @@ export interface WebSidebarItem {
   children?: WebSidebarItem[]
   expanded?: boolean
   roles?: string[]
+  /** Sibling route prefixes that should also highlight this sidebar item. */
+  matchPrefixes?: string[]
 }
 
 export interface WebSidebarSection {
@@ -1091,6 +1095,7 @@ export function buildWebSidebarSections(): WebSidebarSection[] {
       iconColor: 'blue',
       ...(item.to ? { href: item.to } : {}),
       ...(item.roles?.length ? { roles: item.roles } : {}),
+      ...(item.matchPrefixes?.length ? { matchPrefixes: item.matchPrefixes } : {}),
       ...(item.children ? { children: item.children.map(webItem), expanded: item.expanded ?? false } : {}),
     }
   }
@@ -1127,4 +1132,18 @@ export function webSidebarRoleMap(sections: WebSidebarSection[]): Record<string,
   }
   for (const section of sections) visit(section.items)
   return roles
+}
+
+/** Sibling route prefixes that map onto each sidebar row's `href`. */
+export function webSidebarMatchPrefixMap(sections: WebSidebarSection[]): Record<string, string[]> {
+  const prefixes: Record<string, string[]> = Object.create(null)
+  const visit = (items: WebSidebarItem[]) => {
+    for (const item of items) {
+      if (item.href && item.matchPrefixes?.length)
+        prefixes[item.href] = item.matchPrefixes
+      if (item.children) visit(item.children)
+    }
+  }
+  for (const section of sections) visit(section.items)
+  return prefixes
 }

@@ -59,10 +59,10 @@ const dataPages = {
   dashboard: '/data/dashboard',
   activity: '/data/activity',
   users: '/data/users',
-  teams: '/data/teams',
+  teams: ['/data/teams', '/teams', '/team-invitations'],
   subscribers: '/data/subscribers',
   allModels: '/models',
-} as const satisfies Record<keyof ResolvedDashboardToggles['data'], string>
+} as const satisfies Record<keyof ResolvedDashboardToggles['data'], string | readonly string[]>
 
 export function unavailableDashboardPages({ sections, schemaModels, inbox, remote, providers }: DashboardPageAvailability): DashboardPageExclusion[] {
   const unavailable = new Map<string, DashboardPageExclusion>()
@@ -78,9 +78,12 @@ export function unavailableDashboardPages({ sections, schemaModels, inbox, remot
           exclude(path)
       }
     }
-    for (const [row, path] of Object.entries(dataPages)) {
-      if (!sections.data[row as keyof typeof dataPages])
-        exclude(path, row === 'allModels')
+    for (const [row, entry] of Object.entries(dataPages)) {
+      if (!sections.data[row as keyof typeof dataPages]) {
+        const paths = Array.isArray(entry) ? entry : [entry]
+        for (const path of paths)
+          exclude(path, row === 'allModels')
+      }
     }
   }
 

@@ -10,18 +10,29 @@ const elements = useReactiveProp('elements', [] as DropdownNavigationElement[])
 const disabled = useReactiveProp('disabled', false)
 const isOpen = state(requestedOpen())
 const listId = useId('dropdown-nav')
+const triggerButton = useRef<HTMLButtonElement>('dropdownNavTrigger')
 const emit = defineEmits(['update:open', 'open', 'close'])
 
 effect(() => {
   isOpen.set(requestedOpen())
 })
 
-function setOpen(next: boolean): void {
+function setOpen(next: boolean, restoreFocus = false): void {
   if (disabled() && next)
     return
   isOpen.set(next)
   emit('update:open', next)
   emit(next ? 'open' : 'close')
+  if (!next && restoreFocus)
+    void nextTick(() => triggerButton.current?.focus())
+}
+
+function handleEscape(event: KeyboardEvent): void {
+  if (!isOpen())
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  setOpen(false, true)
 }
 
 function toggle(): void {
@@ -29,8 +40,9 @@ function toggle(): void {
 }
 </script>
 
-<nav class="flex overflow-hidden flex-col gap-y-2" :aria-label="label() || 'Dropdown navigation'" @keydown.escape="setOpen(false)">
+<nav class="flex overflow-hidden flex-col gap-y-2" :aria-label="label() || 'Dropdown navigation'" @keydown.escape="handleEscape($event)">
   <button
+    ref="dropdownNavTrigger"
     type="button"
     class="flex gap-x-2 items-center justify-between w-full text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
     :aria-expanded="String(isOpen())"

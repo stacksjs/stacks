@@ -7,6 +7,7 @@ export interface DashboardNavigationCard {
   icon: string
   description?: string
   section: string
+  matchPrefixes?: string[]
   /** Each option is a path through the navigation tree. Every role group on one path must pass. */
   roleOptions: string[][][]
 }
@@ -40,9 +41,9 @@ export function buildDashboardSectionHubs(sections: readonly WebSidebarSection[]
         const children = destinations(item.children ?? [], roles)
         if (!item.href)
           return children
-        const { id, href, label, icon } = item
+        const { id, href, label, icon, matchPrefixes } = item
         const description = href.startsWith('/models/') ? 'Model records' : undefined
-        return [{ id, href, label, icon, description, section: section.id, roleOptions: [roles] }, ...children]
+        return [{ id, href, label, icon, description, section: section.id, ...(matchPrefixes?.length ? { matchPrefixes } : {}), roleOptions: [roles] }, ...children]
       })
     }
 
@@ -81,13 +82,16 @@ export function activeDashboardSection(hubs: readonly DashboardNavigationHub[], 
   let matched: string | undefined
   let longest = 0
   for (const hub of hubs) {
-    for (const { href } of [hub, ...hub.destinations]) {
-      if (!href.startsWith('/') || href.startsWith('//'))
-        continue
-      const candidate = dashboardNavigationPath(href)
-      if (candidate !== '/' && (current === candidate || current.startsWith(`${candidate}/`)) && candidate.length > longest) {
-        matched = hub.id
-        longest = candidate.length
+    for (const card of [hub, ...hub.destinations]) {
+      const candidates = [card.href, ...(card.matchPrefixes ?? [])]
+      for (const href of candidates) {
+        if (!href.startsWith('/') || href.startsWith('//'))
+          continue
+        const candidate = dashboardNavigationPath(href)
+        if (candidate !== '/' && (current === candidate || current.startsWith(`${candidate}/`)) && candidate.length > longest) {
+          matched = hub.id
+          longest = candidate.length
+        }
       }
     }
   }

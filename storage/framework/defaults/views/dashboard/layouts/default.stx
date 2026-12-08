@@ -19,7 +19,7 @@
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
 import { dashboardProjectIdentity } from '@stacksjs/defaults/resources/functions/dashboard/project-switcher'
 import { buildDashboardSectionHubs } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
-import { buildWebSidebarSections, webSidebarRoleMap } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
+import { buildWebSidebarSections, webSidebarMatchPrefixMap, webSidebarRoleMap } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
 
 export const sidebarSections = buildWebSidebarSections()
 export const sectionHubs = buildDashboardSectionHubs(sidebarSections)
@@ -43,10 +43,11 @@ export const dashboardProject = dashboardProjectIdentity()
 // pairs, and called `.some()` on a single character. Every dashboard load
 // threw inside applyRoleFilter before it could filter anything.
 export const sidebarRoleMap: Record<string, string[]> = webSidebarRoleMap(sidebarSections)
+export const sidebarMatchPrefixes: Record<string, string[]> = webSidebarMatchPrefixMap(sidebarSections)
 
 // Declared, so the client block below gets the map typed rather than inferred
 // off the implicit bridge - which is what let the mismatch above go unseen.
-defineClientPayload({ sidebarRoleMap, sidebarSections, availableShortcutPaths })
+defineClientPayload({ sidebarRoleMap, sidebarMatchPrefixes, sidebarSections, availableShortcutPaths })
 </script>
 
 @head
@@ -697,10 +698,13 @@ function syncActiveSidebarRow(url?: string): void {
     for (const link of links) {
       const href = link.getAttribute('href') || ''
       if (href.startsWith('http')) continue
-      const candidatePath = dashboardNavigationPath(href)
-      if (`${currentPath}/`.startsWith(`${candidatePath}/`) && candidatePath.length > bestLength) {
-        bestMatch = link
-        bestLength = candidatePath.length
+      const prefixes = [href, ...(sidebarMatchPrefixes[href] ?? [])]
+      for (const prefix of prefixes) {
+        const candidatePath = dashboardNavigationPath(prefix)
+        if (`${currentPath}/`.startsWith(`${candidatePath}/`) && candidatePath.length > bestLength) {
+          bestMatch = link
+          bestLength = candidatePath.length
+        }
       }
     }
 

@@ -20,53 +20,67 @@ const lockRegistry = new WeakMap<HTMLElement, ScrollLockEntry>()
  */
 export function useScrollLock(element?: MaybeRef<HTMLElement | null>): Ref<boolean> {
   const isLocked = ref(false)
-  let lockedEl: HTMLElement | null = null
+  let lockedEls: HTMLElement[] = []
 
-  function getElement(): HTMLElement | null {
+  function getElements(): HTMLElement[] {
     if (element) {
-      return unref(element)
+      const target = unref(element)
+      return target ? [target] : []
     }
-    if (typeof document !== 'undefined') {
-      return document.body
-    }
-    return null
+    if (typeof document === 'undefined')
+      return []
+    const targets: HTMLElement[] = []
+    if (document.body)
+      targets.push(document.body)
+    // In Arc appearance and Inset themes, `body` is already overflow:hidden and
+    // scrolling happens inside the dashboard's inner scroll container.
+    const innerScroll = typeof document.querySelector === 'function'
+      ? document.querySelector<HTMLElement>('[data-stx-scroll="dashboard"]')
+      : null
+    if (innerScroll && !targets.includes(innerScroll))
+      targets.push(innerScroll)
+    return targets
   }
 
   function lock(): void {
-    const el = getElement()
-    if (!el || lockedEl === el)
+    const targets = getElements()
+    if (targets.length === 0)
       return
 
-    if (lockedEl && lockedEl !== el)
+    if (lockedEls.length > 0)
       unlock()
 
-    const existing = lockRegistry.get(el)
-    if (existing) {
-      existing.count += 1
+    for (const el of targets) {
+      const existing = lockRegistry.get(el)
+      if (existing) {
+        existing.count += 1
+      }
+      else {
+        lockRegistry.set(el, {
+          count: 1,
+          originalOverflow: el.style.overflow,
+        })
+        el.style.overflow = 'hidden'
+      }
     }
-    else {
-      lockRegistry.set(el, {
-        count: 1,
-        originalOverflow: el.style.overflow,
-      })
-      el.style.overflow = 'hidden'
-    }
-    lockedEl = el
+    lockedEls = targets
   }
 
   function unlock(): void {
-    const el = lockedEl
-    if (!el)
+    if (lockedEls.length === 0)
       return
-    lockedEl = null
+    const targets = lockedEls
+    lockedEls = []
 
-    const entry = lockRegistry.get(el)
-    if (!entry)
-      return
-    entry.count -= 1
-    if (entry.count <= 0) {
-      el.style.overflow = entry.originalOverflow
-      lockRegistry.delete(el)
+    for (const el of targets) {
+      const entry = lockRegistry.get(el)
+      if (!entry)
+        continue
+      entry.count -= 1
+      if (entry.count <= 0) {
+        el.style.overflow = entry.originalOverflow
+        lockRegistry.delete(el)
+      }
     }
   }
 

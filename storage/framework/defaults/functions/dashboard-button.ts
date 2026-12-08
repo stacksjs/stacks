@@ -13,9 +13,9 @@ export const buttonVariantClasses: Record<string, string> & { primary: string } 
   secondary: 'bg-white/80 dark:bg-white/10 text-neutral-800 dark:text-neutral-100 border border-black/10 dark:border-white/10 shadow-sm hover:bg-white dark:hover:bg-white/15 active:bg-neutral-100 dark:active:bg-white/5',
   outline: 'bg-transparent text-neutral-700 dark:text-neutral-200 border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/8 active:bg-black/10 dark:active:bg-white/10',
   ghost: 'bg-transparent text-neutral-600 dark:text-neutral-300 hover:bg-black/5 dark:hover:bg-white/8 active:bg-black/10 dark:active:bg-white/12',
-  danger: 'bg-gradient-to-b from-red-500 to-red-600 text-white shadow-sm shadow-red-600/25 hover:from-red-400 hover:to-red-500 active:from-red-600 active:to-red-700',
-  success: 'bg-gradient-to-b from-green-500 to-green-600 text-white shadow-sm shadow-green-600/25 hover:from-green-400 hover:to-green-500 active:from-green-600 active:to-green-700',
-  warning: 'bg-gradient-to-b from-orange-500 to-orange-600 text-white shadow-sm shadow-orange-600/25 hover:from-orange-400 hover:to-orange-500 active:from-orange-600 active:to-orange-700',
+  danger: 'bg-gradient-to-b from-red-600 to-red-700 text-white shadow-sm shadow-red-700/25 hover:from-red-500 hover:to-red-600 active:from-red-700 active:to-red-800',
+  success: 'bg-gradient-to-b from-green-700 to-green-800 text-white shadow-sm shadow-green-800/25 hover:from-green-600 hover:to-green-700 active:from-green-800 active:to-green-900',
+  warning: 'bg-gradient-to-b from-amber-700 to-amber-800 text-white shadow-sm shadow-amber-800/25 hover:from-amber-600 hover:to-amber-700 active:from-amber-800 active:to-amber-900',
   /**
    * No chrome at all: the caller supplies every visual through `class`.
    *

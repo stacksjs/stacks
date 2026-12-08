@@ -60,7 +60,7 @@ function statusClass(status: string): string {
           {{ service.status }}
         </span>
       </div>
-      <p :if="service.detail" data-dashboard-service-detail :class="'mt-2 text-xs ' + detailClass(service.status)">{{ service.detail }}</p>
+      <p :if="service.detail" :data-dashboard-service-detail="service.status" :class="'mt-2 text-xs ' + detailClass(service.status)">{{ service.detail }}</p>
     </article>
   </div>
 

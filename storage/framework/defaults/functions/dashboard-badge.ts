@@ -20,21 +20,21 @@ const sizeClasses: Record<string, string> = {
 }
 
 const solidVariants: Record<string, string> = {
-  default: 'bg-black/[0.06] text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
-  primary: 'bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-400',
-  success: 'bg-green-500/15 text-green-600 dark:bg-green-400/20 dark:text-green-400',
-  warning: 'bg-orange-500/15 text-orange-600 dark:bg-orange-400/20 dark:text-orange-400',
-  danger: 'bg-red-500/15 text-red-600 dark:bg-red-400/20 dark:text-red-400',
-  info: 'bg-cyan-500/15 text-cyan-600 dark:bg-cyan-400/20 dark:text-cyan-400'
+  default: 'bg-black/[0.06] text-neutral-700 dark:bg-white/10 dark:text-neutral-200',
+  primary: 'bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-300',
+  success: 'bg-green-500/15 text-green-800 dark:bg-green-400/20 dark:text-green-300',
+  warning: 'bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-300',
+  danger: 'bg-red-500/15 text-red-700 dark:bg-red-400/20 dark:text-red-300',
+  info: 'bg-cyan-500/15 text-cyan-800 dark:bg-cyan-400/20 dark:text-cyan-300'
 }
 
 const outlineVariants: Record<string, string> = {
-  default: 'border border-black/15 text-neutral-600 dark:border-white/20 dark:text-neutral-300',
-  primary: 'border border-blue-500/40 text-blue-600 dark:border-blue-400/50 dark:text-blue-400',
-  success: 'border border-green-500/40 text-green-600 dark:border-green-400/50 dark:text-green-400',
-  warning: 'border border-orange-500/40 text-orange-600 dark:border-orange-400/50 dark:text-orange-400',
-  danger: 'border border-red-500/40 text-red-600 dark:border-red-400/50 dark:text-red-400',
-  info: 'border border-cyan-500/40 text-cyan-600 dark:border-cyan-400/50 dark:text-cyan-400'
+  default: 'border border-black/15 text-neutral-700 dark:border-white/20 dark:text-neutral-200',
+  primary: 'border border-blue-600/40 text-blue-700 dark:border-blue-400/50 dark:text-blue-300',
+  success: 'border border-green-700/40 text-green-800 dark:border-green-400/50 dark:text-green-300',
+  warning: 'border border-amber-700/40 text-amber-800 dark:border-amber-400/50 dark:text-amber-300',
+  danger: 'border border-red-600/40 text-red-700 dark:border-red-400/50 dark:text-red-300',
+  info: 'border border-cyan-700/40 text-cyan-800 dark:border-cyan-400/50 dark:text-cyan-300'
 }
 
 const dotColors: Record<string, string> = {

@@ -7,7 +7,7 @@ const section = projectConfigSection(typeof params === 'undefined' ? '' : params
 export const configPane = section?.id ?? 'general'
 export const settingsTitle = section ? `Dashboard - ${section.label}` : 'Dashboard - Settings'
 export const knownConfigPane = Boolean(section && section.id !== 'general')
-if (!knownConfigPane)
+if (!knownConfigPane && typeof setResponseStatus === 'function')
   setResponseStatus(404)
 </script>
 

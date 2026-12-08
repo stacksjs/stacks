@@ -183,7 +183,9 @@ onMount(() => {
   </section>
   @endif
 
-  <ErrorBanner :message="dashboard.error.value || ''" :loading="dashboard.isLoading.value" @retry="loadDashboard" />
+  <div :if="dashboard.error.value" class="mb-4">
+    <ErrorBanner :message="dashboard.error.value || ''" :loading="dashboard.isLoading.value" @retry="loadDashboard" />
+  </div>
 
   <details :if="!dashboard.error.value && issues().length > 0" class="mb-4 px-4 py-3 text-amber-800 text-sm dark:text-amber-200 overview-panel">
     <summary class="font-medium cursor-pointer">Some dashboard data is unavailable</summary>
