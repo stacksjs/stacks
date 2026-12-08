@@ -26,10 +26,21 @@ function closeSidebar(restoreFocus = true): void {
     void nextTick(() => menuButton.current?.focus())
 }
 
+function isElementFocusableVisible(element: HTMLElement): boolean {
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+  if (style && (style.display === 'none' || style.visibility === 'hidden'))
+    return false
+  return element.getClientRects().length > 0
+}
+
 function handleKeydown(event: KeyboardEvent): void {
-  if (!isOpen()) return
+  if (!isOpen() || event.defaultPrevented) return
+  // Defer to any top-layer modal <dialog> stacked above the mobile drawer.
+  if (dialog.current?.ownerDocument.querySelector('dialog[open]'))
+    return
   if (event.key === 'Escape') {
     event.preventDefault()
+    event.stopPropagation()
     closeSidebar()
     return
   }
@@ -37,7 +48,7 @@ function handleKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Tab') return
   const focusable = [...(dialog.current?.querySelectorAll<HTMLElement>(
     'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])',
-  ) || [])].filter(element => element.offsetParent !== null)
+  ) || [])].filter(isElementFocusableVisible)
   if (focusable.length === 0) return
 
   const first = focusable[0]
@@ -108,13 +119,11 @@ onDestroy(() => {
     aria-modal="true"
     aria-label="Dashboard navigation"
   >
-    <button
-      type="button"
+    <div
+      aria-hidden="true"
       class="absolute inset-0 h-full w-full bg-neutral-950/55 backdrop-blur-sm cursor-default"
-      aria-label="Close dashboard navigation"
-      tabindex="-1"
       @click="closeSidebar()"
-    ></button>
+    ></div>
 
     <div
       class="overflow-hidden relative h-full max-w-[calc(100vw-3rem)] w-80 bg-white dark:bg-neutral-950 border-neutral-200 border-r dark:border-neutral-800 shadow-2xl"

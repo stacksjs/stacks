@@ -82,7 +82,12 @@ const generatedId = useId('input')
 const passwordRevealed = state(false)
 
 const canRevealPassword = derived(() => liveType() === 'password' && liveRevealable() && !liveDisabled())
-const effectiveType = derived(() => (liveType() === 'password' && passwordRevealed()) ? 'text' : liveType())
+const effectiveType = derived(() => (canRevealPassword() && passwordRevealed()) ? 'text' : liveType())
+
+effect(() => {
+  if (liveDisabled() && passwordRevealed())
+    passwordRevealed.set(false)
+})
 
 function togglePasswordVisibility(): void {
   passwordRevealed.set(!passwordRevealed())
@@ -106,7 +111,7 @@ const inputClass = derived(() => [
   'text-stone-900 dark:text-neutral-100',
   'placeholder:text-stone-400 dark:placeholder:text-neutral-500',
   'transition-all duration-150',
-  'focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:ring-offset-0',
+  'focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:ring-offset-0',
   sizeClasses[liveSize()] || sizeClasses.md,
   canRevealPassword() ? 'pr-9' : '',
   liveMonospace() ? 'font-mono' : '',

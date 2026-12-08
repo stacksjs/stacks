@@ -251,24 +251,50 @@ onDestroy(() => {
 </div>
 
 <div ref="settingsToastHost" popover="manual" class="flex fixed inset-auto right-4 top-4 z-[110] m-0 p-0 flex-col gap-2 max-w-sm w-full bg-transparent border-0 overflow-visible pointer-events-none">
-  <div
-    :for="toast in toasts"
-    :key="toast.id"
-    :role="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
-    :aria-live="toast.type === 'error' || toast.type === 'warning' ? 'assertive' : 'polite'"
-    :class="toastWrapperClass(toast.type)"
-    @mouseenter="pauseToast(toast.id)"
-    @mouseleave="resumeToast(toast.id)"
-  >
-    <div class="flex gap-3 items-start p-4">
-      <div aria-hidden="true" :class="toastIconClass(toast.type)"></div>
-      <div class="flex-1 min-w-0">
-        <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
-        <p :if="toast.detail" class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400">{{ toast.detail }}</p>
+  <div aria-live="assertive" aria-atomic="false" class="flex flex-col gap-2">
+    <div
+      :for="toast in toasts().filter(item => item.type === 'error' || item.type === 'warning')"
+      :key="toast.id"
+      role="alert"
+      :class="toastWrapperClass(toast.type)"
+      @mouseenter="pauseToast(toast.id)"
+      @mouseleave="resumeToast(toast.id)"
+      @focusin="pauseToast(toast.id)"
+      @focusout="resumeToast(toast.id)"
+    >
+      <div class="flex gap-3 items-start p-4">
+        <div aria-hidden="true" :class="toastIconClass(toast.type)"></div>
+        <div class="flex-1 min-w-0">
+          <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
+          <p :if="toast.detail" class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400">{{ toast.detail }}</p>
+        </div>
+        <Button variant="ghost" size="xs" iconOnly ariaLabel="Dismiss notification" @click="dismissToast(toast.id)">
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
+        </Button>
       </div>
-      <Button variant="ghost" size="xs" iconOnly ariaLabel="Dismiss notification" @click="dismissToast(toast.id)">
-        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
-      </Button>
+    </div>
+  </div>
+  <div aria-live="polite" aria-atomic="false" class="flex flex-col gap-2">
+    <div
+      :for="toast in toasts().filter(item => item.type !== 'error' && item.type !== 'warning')"
+      :key="toast.id"
+      role="status"
+      :class="toastWrapperClass(toast.type)"
+      @mouseenter="pauseToast(toast.id)"
+      @mouseleave="resumeToast(toast.id)"
+      @focusin="pauseToast(toast.id)"
+      @focusout="resumeToast(toast.id)"
+    >
+      <div class="flex gap-3 items-start p-4">
+        <div aria-hidden="true" :class="toastIconClass(toast.type)"></div>
+        <div class="flex-1 min-w-0">
+          <p class="font-medium text-gray-900 text-sm dark:text-neutral-100">{{ toast.title }}</p>
+          <p :if="toast.detail" class="mt-1 break-words text-gray-500 text-xs dark:text-neutral-400">{{ toast.detail }}</p>
+        </div>
+        <Button variant="ghost" size="xs" iconOnly ariaLabel="Dismiss notification" @click="dismissToast(toast.id)">
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-cancel-01"></span>
+        </Button>
+      </div>
     </div>
   </div>
 </div>

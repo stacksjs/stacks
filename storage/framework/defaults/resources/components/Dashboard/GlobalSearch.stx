@@ -207,6 +207,7 @@ async function runSearch(value: string): Promise<void> {
 }
 
 function scheduleSearch(value: string): void {
+  selectedIndex.set(0)
   if (debounceTimer)
     clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
@@ -309,7 +310,7 @@ onDestroy(() => {
       </kbd>
     </div>
 
-    <div id="global-search-listbox" role="listbox" aria-label="Search results" class="overflow-y-auto max-h-96">
+    <div class="overflow-y-auto max-h-96">
       <div :if="error()" role="alert" class="mt-3 mx-3 px-3 py-2 text-red-600 text-xs dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">
         {{ error() }}
       </div>
@@ -318,39 +319,42 @@ onDestroy(() => {
         {{ unavailable().length }} searchable {{ unavailable().length === 1 ? 'model is' : 'models are' }} unavailable. Run migrations or fix the reported model configuration.
       </div>
 
-      <template :if="resultGroups().length > 0">
-        <div :for="group in resultGroups()" :key="group.type" class="contents">
-          <div class="pb-1 pt-3 px-3">
-            <h3 class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
-              {{ group.type }}
-            </h3>
+      <div id="global-search-listbox" role="listbox" aria-label="Search results">
+        <template :if="resultGroups().length > 0">
+          <div :for="group in resultGroups()" :key="group.type" role="group" :aria-label="group.type">
+            <div class="pb-1 pt-3 px-3" role="presentation">
+              <h3 class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
+                {{ group.type }}
+              </h3>
+            </div>
+            <button :for="item in group.items"
+              :key="group.type + ':' + item.id"
+              :id="optionId(group.type, item)"
+              type="button"
+              role="option"
+              tabindex="-1"
+              :aria-selected="String(resultIndex(group.type, item) === selectedIndex())"
+              class="flex gap-3 items-center px-4 py-2.5 w-full text-left transition-colors"
+              :class="resultIndex(group.type, item) === selectedIndex() ? 'bg-blue-50 dark:bg-blue-950/40' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'"
+              @mouseenter="selectedIndex.set(resultIndex(group.type, item))"
+              @click="openResult(item)"
+            >
+              <span aria-hidden="true" :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>
+              <span class="flex-1 min-w-0">
+                <span class="block font-medium text-neutral-900 text-sm truncate dark:text-white">
+                  {{ item.title }}
+                </span>
+                <span :if="item.subtitle" class="block text-neutral-500 text-xs truncate dark:text-neutral-400">
+                  {{ item.subtitle }}
+                </span>
+              </span>
+              <span aria-hidden="true" class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+            </button>
           </div>
-          <button :for="item in group.items"
-            :key="group.type + ':' + item.id"
-            :id="optionId(group.type, item)"
-            type="button"
-            role="option"
-            :aria-selected="String(resultIndex(group.type, item) === selectedIndex())"
-            class="flex gap-3 items-center px-4 py-2.5 w-full text-left transition-colors"
-            :class="resultIndex(group.type, item) === selectedIndex() ? 'bg-blue-50 dark:bg-blue-950/40' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'"
-            @mouseenter="selectedIndex.set(resultIndex(group.type, item))"
-            @click="openResult(item)"
-          >
-            <span aria-hidden="true" :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>
-            <span class="flex-1 min-w-0">
-              <span class="block font-medium text-neutral-900 text-sm truncate dark:text-white">
-                {{ item.title }}
-              </span>
-              <span :if="item.subtitle" class="block text-neutral-500 text-xs truncate dark:text-neutral-400">
-                {{ item.subtitle }}
-              </span>
-            </span>
-            <span aria-hidden="true" class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
-          </button>
-        </div>
-      </template>
+        </template>
+      </div>
 
-      <div :if="!error() && query().trim() && !isSearching() && resultGroups().length === 0" class="px-4 py-8 text-center">
+      <div :if="!error() && query().trim() && !isSearching() && resultGroups().length === 0" role="status" class="px-4 py-8 text-center">
         <span aria-hidden="true" class="mb-2 mx-auto h-8 w-8 text-neutral-300 dark:text-neutral-600 i-hugeicons-search-02"></span>
         <p class="text-neutral-500 text-sm dark:text-neutral-400">No pages, actions, or records found for "{{ query() }}"</p>
       </div>

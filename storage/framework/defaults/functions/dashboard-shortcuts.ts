@@ -88,10 +88,16 @@ export function isShortcutEditableTarget(target: EventTarget | null): boolean {
   if (el.isContentEditable)
     return true
   if (typeof el.closest === 'function') {
-    if (el.closest('input, textarea, select, [contenteditable="true"], .cm-editor, [data-code-editor], dialog[open]'))
+    if (el.closest('input, textarea, select, [contenteditable="true"], .cm-editor, [data-code-editor], dialog[open], [data-dashboard-overlay], .dashboard-mobile-sidebar-open'))
       return true
   }
   return false
+}
+
+function hasBlockingDashboardOverlay(): boolean {
+  if (typeof document === 'undefined' || typeof document.querySelector !== 'function')
+    return false
+  return Boolean(document.querySelector('dialog[open], .dashboard-mobile-sidebar-open'))
 }
 
 export function createDashboardShortcutHandler(actions: DashboardShortcutActions) {
@@ -136,7 +142,7 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
       return
     }
 
-    if (isShortcutEditableTarget(event.target)) {
+    if (isShortcutEditableTarget(event.target) || hasBlockingDashboardOverlay()) {
       reset()
       return
     }

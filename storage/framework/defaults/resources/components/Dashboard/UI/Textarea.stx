@@ -60,7 +60,7 @@ const textareaClass = derived(() => [
   'bg-white dark:bg-white/10',
   'text-stone-900 dark:text-neutral-100',
   'placeholder:text-stone-400 dark:placeholder:text-neutral-500',
-  'focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:ring-offset-0',
+  'focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:ring-offset-0',
   liveMonospace() ? 'font-mono text-[12px]' : 'text-[13px]',
   resizeClasses[liveResize()] || resizeClasses.vertical,
   liveError()

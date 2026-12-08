@@ -1,12 +1,13 @@
 <script server>
 interface DropdownItemProps {
   href?: string
+  icon?: string
   disabled?: boolean
   danger?: boolean
   active?: boolean
 }
 
-const { href = '', disabled = false, danger = false, active = false } = defineProps<DropdownItemProps>()
+const { href = '', icon = '', disabled = false, danger = false, active = false } = defineProps<DropdownItemProps>()
 
 function getClasses() {
   const base = [
@@ -40,16 +41,60 @@ function getClasses() {
 
 const classes = getClasses()
 </script>
+<script client>
+const liveHref = useReactiveProp('href', '')
+const liveIcon = useReactiveProp('icon', '')
+const liveDisabled = useReactiveProp('disabled', false)
+const liveDanger = useReactiveProp('danger', false)
+const liveActive = useReactiveProp('active', false)
+
+const itemClass = derived(() => {
+  const base = [
+    'w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 text-[13px]',
+    'flex items-center gap-2.5',
+    'transition-colors duration-100',
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+    'rounded-md',
+  ]
+
+  if (liveDisabled()) {
+    base.push('opacity-40 cursor-not-allowed pointer-events-none')
+  }
+  else if (liveDanger()) {
+    base.push(
+      'text-red-600 dark:text-red-400',
+      'hover:bg-red-500 hover:text-white',
+      'focus:bg-red-500 focus:text-white',
+    )
+  }
+  else if (liveActive()) {
+    base.push('bg-blue-500 text-white')
+  }
+  else {
+    base.push(
+      'text-neutral-700 dark:text-neutral-200',
+      'hover:bg-black/5 dark:hover:bg-white/10',
+      'focus:bg-black/5 dark:focus:bg-white/10',
+    )
+  }
+
+  return base.join(' ')
+})
+</script>
 @if(href && !disabled)
     <a
       role="menuitem"
       tabindex="-1"
-      href="{{ href }}"
+      :href="liveDisabled() ? undefined : (liveHref() || '{{ href }}')"
+      :aria-disabled="liveDisabled() ? 'true' : undefined"
       class="{{ classes }}"
+      :class="itemClass()"
     >
-      <!-- Leading icon slot -->
-      <span aria-hidden="true" class="flex items-center justify-center h-4 w-4 text-current opacity-70">
-        <slot name="icon" />
+      <!-- Leading icon slot or icon prop -->
+      <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-4 w-4 text-current opacity-70">
+        <slot name="icon">
+          <span :if="liveIcon()" :class="'h-4 w-4 ' + liveIcon()"></span>
+        </slot>
       </span>
 
       <!-- Content -->
@@ -66,11 +111,16 @@ const classes = getClasses()
       type="button"
       tabindex="-1"
       class="{{ classes }}"
+      :class="itemClass()"
+      :disabled="liveDisabled()"
+      :aria-disabled="liveDisabled() ? 'true' : undefined"
       @if(disabled) disabled aria-disabled="true" @endif
     >
-      <!-- Leading icon slot -->
-      <span aria-hidden="true" class="flex items-center justify-center h-4 w-4 text-current opacity-70">
-        <slot name="icon" />
+      <!-- Leading icon slot or icon prop -->
+      <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-4 w-4 text-current opacity-70">
+        <slot name="icon">
+          <span :if="liveIcon()" :class="'h-4 w-4 ' + liveIcon()"></span>
+        </slot>
       </span>
 
       <!-- Content -->

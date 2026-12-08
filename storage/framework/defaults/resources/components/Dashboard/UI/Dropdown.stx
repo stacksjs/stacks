@@ -10,6 +10,9 @@ const isOpen = state(requestedOpen())
 const root = useRef<HTMLElement>('dropdownRoot')
 const triggerWrap = useRef<HTMLElement>('dropdownTrigger')
 const menu = useRef<HTMLElement>('dropdownMenu')
+const dropdownId = useId('dropdown')
+const triggerId = `${dropdownId}-trigger`
+const menuId = `${dropdownId}-menu`
 const emit = defineEmits(['update:open', 'open', 'close'])
 
 const widthClasses: Record<DropdownWidth, string> = {
@@ -78,20 +81,22 @@ function handleMenuKeydown(event: KeyboardEvent): void {
   }
   if (event.key === 'Escape') {
     event.preventDefault()
+    event.stopPropagation()
     setOpen(false, true)
     return
   }
   const items = menuItems()
   if (items.length === 0)
     return
-  const currentIndex = items.indexOf(event.target as HTMLElement)
+  const activeItem = (event.target as HTMLElement | null)?.closest<HTMLElement>('[role="menuitem"]')
+  const currentIndex = activeItem ? items.indexOf(activeItem) : -1
   if (event.key === 'ArrowDown') {
     event.preventDefault()
-    items[(currentIndex + 1) % items.length].focus()
+    items[currentIndex < 0 ? 0 : (currentIndex + 1) % items.length].focus()
   }
   else if (event.key === 'ArrowUp') {
     event.preventDefault()
-    items[(currentIndex - 1 + items.length) % items.length].focus()
+    items[currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length].focus()
   }
   else if (event.key === 'Home') {
     event.preventDefault()
@@ -101,6 +106,14 @@ function handleMenuKeydown(event: KeyboardEvent): void {
     event.preventDefault()
     items[items.length - 1].focus()
   }
+}
+
+function handleRootEscape(event: KeyboardEvent): void {
+  if (!isOpen())
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  setOpen(false, true)
 }
 
 function handleMenuClick(event: MouseEvent): void {
@@ -121,12 +134,15 @@ effect(() => {
   const triggerEl = triggerWrap.current?.querySelector<HTMLElement>('button, a, [tabindex]')
   if (!triggerEl)
     return
+  if (!triggerEl.id)
+    triggerEl.id = triggerId
   triggerEl.setAttribute('aria-haspopup', 'menu')
   triggerEl.setAttribute('aria-expanded', String(isOpen()))
+  triggerEl.setAttribute('aria-controls', menuId)
 })
 </script>
 
-<div ref="dropdownRoot" class="inline-block relative text-left" @keydown.escape="setOpen(false, true)">
+<div ref="dropdownRoot" class="inline-block relative text-left" @keydown.escape="handleRootEscape($event)">
   <div
     ref="dropdownTrigger"
     class="inline-flex"
@@ -139,6 +155,8 @@ effect(() => {
 
   <div
     :if="isOpen()"
+    :id="menuId"
+    :aria-labelledby="triggerId"
     ref="dropdownMenu"
     role="menu"
     tabindex="-1"

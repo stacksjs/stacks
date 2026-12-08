@@ -310,33 +310,45 @@ onDestroy(() => {
       <span :if="isLoading()" aria-hidden="true" class="shrink-0 h-4 w-4 opacity-60 motion-safe:animate-spin i-hugeicons-loading-03"></span>
     </div>
 
-    <div id="project-switcher-listbox" role="listbox" aria-label="Projects on this machine" class="overflow-y-auto p-1 max-h-72">
-      <button
-        :for="(project, index) in visibleProjects()"
-        :key="project.id"
-        :id="projectOptionId(project.id)"
-        type="button"
-        role="option"
-        :aria-selected="String(index === selectedIndex())"
-        :data-project-id="project.id"
-        :title="project.path"
-        :disabled="Boolean(opening())"
-        :class="rowClass(project, index)"
-        @mouseenter="selectedIndex.set(index)"
-        @click="choose(project)"
-      >
-        <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-6 w-6 font-semibold text-[11px] text-neutral-700 dark:text-neutral-200 bg-black/8 dark:bg-white/12 rounded-md">{{ (project.name[0] || '?').toUpperCase() }}</span>
-        <span class="flex-1 min-w-0">
-          <span class="block font-medium text-[13px] truncate">{{ project.name }}</span>
-          <span class="block text-[11px] truncate opacity-60">{{ projectLocation(project.path) }}</span>
-        </span>
-        <span :if="opening() === project.id" role="status" aria-label="Starting" class="shrink-0 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
-        <span :if="project.current && opening() !== project.id" aria-label="Current project" class="shrink-0 h-4 w-4 text-blue-500 i-hugeicons-tick-02"></span>
-        <span :if="project.running && !project.current && opening() !== project.id" title="Dashboard running" aria-label="Dashboard running" class="shrink-0 h-2 w-2 bg-green-500 rounded-full"></span>
-      </button>
+    <div class="overflow-y-auto p-1 max-h-72">
+      <div id="project-switcher-listbox" role="listbox" aria-label="Projects on this machine">
+        <button
+          :for="(project, index) in visibleProjects()"
+          :key="project.id"
+          :id="projectOptionId(project.id)"
+          type="button"
+          role="option"
+          tabindex="-1"
+          :aria-selected="String(index === selectedIndex())"
+          :data-project-id="project.id"
+          :title="project.path"
+          :disabled="Boolean(opening())"
+          :class="rowClass(project, index)"
+          @mouseenter="selectedIndex.set(index)"
+          @click="choose(project)"
+        >
+          <span aria-hidden="true" class="flex items-center justify-center shrink-0 h-6 w-6 font-semibold text-[11px] text-neutral-700 dark:text-neutral-200 bg-black/8 dark:bg-white/12 rounded-md">{{ (project.name[0] || '?').toUpperCase() }}</span>
+          <span class="flex-1 min-w-0">
+            <span class="block font-medium text-[13px] truncate">{{ project.name }}</span>
+            <span class="block text-[11px] truncate opacity-60">{{ projectLocation(project.path) }}</span>
+          </span>
+          <span :if="opening() === project.id" role="status" aria-label="Starting" class="shrink-0 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
+          <span :if="project.current && opening() !== project.id" class="shrink-0 inline-flex items-center">
+            <span aria-hidden="true" class="h-4 w-4 text-blue-500 i-hugeicons-tick-02"></span>
+            <span class="sr-only">Current project</span>
+          </span>
+          <span :if="project.running && !project.current && opening() !== project.id" title="Dashboard running" class="shrink-0 inline-flex items-center">
+            <span aria-hidden="true" class="h-2 w-2 bg-green-500 rounded-full"></span>
+            <span class="sr-only">Dashboard running</span>
+          </span>
+        </button>
+      </div>
 
-      <p :if="!isLoading() && projects().length > 0 && visibleProjects().length === 0" class="px-2 py-4 text-[12px] text-center opacity-60">
+      <p :if="!isLoading() && projects().length > 0 && visibleProjects().length === 0" role="status" class="px-2 py-4 text-[12px] text-center opacity-60">
         No project matches "{{ query() }}".
+      </p>
+      <p :if="!isLoading() && !error() && projects().length === 0" role="status" class="px-2 py-4 text-[12px] text-center opacity-60">
+        No projects registered yet.
       </p>
     </div>
 

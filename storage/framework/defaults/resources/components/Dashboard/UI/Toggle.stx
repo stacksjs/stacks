@@ -1,3 +1,10 @@
+<script server>
+export const ssrName = typeof $props.name === 'string' ? $props.name : ''
+export const ssrLabel = [$props.ariaLabel, $props['aria-label'], $props.label].find(value => typeof value === 'string' && value !== '') ?? 'Toggle'
+export const ssrLabelText = typeof $props.label === 'string' ? $props.label : ''
+export const ssrDescription = typeof $props.description === 'string' ? $props.description : ''
+</script>
+
 <script client>
 type ToggleSize = 'sm' | 'md' | 'lg'
 type ToggleLabelPosition = 'left' | 'right'
@@ -78,7 +85,9 @@ function handleChange(event: Event): void {
     :id="toggleId()"
     type="checkbox"
     role="switch"
+    @if(ssrName) name="{{ ssrName }}" @endif
     :name="liveName() || null"
+    aria-label="{{ ssrLabel }}"
     :aria-label="liveAriaLabel() || liveLabel() || 'Toggle'"
     :aria-invalid="liveError() ? 'true' : null"
     :aria-describedby="describedBy()"
@@ -88,13 +97,13 @@ function handleChange(event: Event): void {
     @change="handleChange"
   >
 
-  <span aria-hidden="true" :class="trackClass()">
-    <span :class="thumbClass()"></span>
+  <span aria-hidden="true" data-dashboard-toggle-track :class="trackClass()">
+    <span data-dashboard-toggle-thumb :class="thumbClass()"></span>
   </span>
 
   <span :if="hasCopy()" class="flex-1 min-w-0">
-    <span :if="liveLabel()" class="block" :class="labelClass()" :text="liveLabel()"></span>
-    <span :if="liveDescription() && !liveError()" :id="descriptionId()" class="block mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400" :text="liveDescription()"></span>
+    <span :if="liveLabel()" class="block" :class="labelClass()" :text="liveLabel()">{{ ssrLabelText }}</span>
+    <span :if="liveDescription() && !liveError()" :id="descriptionId()" class="block mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400" :text="liveDescription()">{{ ssrDescription }}</span>
     <span :if="liveError()" :id="errorId()" role="alert" class="block mt-0.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></span>
   </span>
 </label>

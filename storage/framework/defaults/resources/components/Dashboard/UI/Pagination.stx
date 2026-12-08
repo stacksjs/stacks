@@ -37,7 +37,7 @@ const rangeEnd = derived(() => Math.min(effectivePage() * itemsPerPage(), totalI
 
 const visiblePages = derived(() => {
   const total = totalPages()
-  const current = currentPage()
+  const current = effectivePage()
   const maximum = Math.max(3, maxVisiblePages())
   if (total <= maximum)
     return Array.from({ length: total }, (_, index) => index + 1)
@@ -59,23 +59,23 @@ const visiblePages = derived(() => {
 })
 
 function goToPage(page: number): void {
-  if (page < 1 || page > totalPages() || page === currentPage())
+  if (page < 1 || page > totalPages() || page === effectivePage())
     return
   emit('page', page)
 }
 
 function previousPage(): void {
-  if (currentPage() <= 1)
+  if (effectivePage() <= 1)
     return
   emit('prev')
-  emit('page', currentPage() - 1)
+  emit('page', effectivePage() - 1)
 }
 
 function nextPage(): void {
-  if (currentPage() >= totalPages())
+  if (effectivePage() >= totalPages())
     return
   emit('next')
-  emit('page', currentPage() + 1)
+  emit('page', effectivePage() + 1)
 }
 
 function emitItemsPerPage(event: Event): void {
@@ -102,21 +102,21 @@ function emitItemsPerPage(event: Event): void {
   </div>
 
   <nav class="flex gap-1 items-center" aria-label="Pagination">
-    <Button variant="secondary" iconOnly :disabled="currentPage() <= 1" ariaLabel="Previous page" @click="previousPage">
+    <Button variant="secondary" iconOnly :disabled="effectivePage() <= 1" ariaLabel="Previous page" @click="previousPage">
       <span aria-hidden="true" class="block h-5 w-5 i-hugeicons-arrow-left-01"></span>
     </Button>
 
-    <div :for="page in visiblePages()" class="contents">
+    <div :for="page in visiblePages()" :key="String(page)" class="contents">
       <span :if="typeof page !== 'number'" aria-hidden="true" class="px-2 text-neutral-500 dark:text-neutral-400">...</span>
-      <Button :if="typeof page === 'number' && page === currentPage()" ariaCurrent="page" @click="goToPage(page)">
+      <Button :if="typeof page === 'number' && page === effectivePage()" ariaCurrent="page" :ariaLabel="'Page ' + page" @click="goToPage(page)">
         {{ page }}
       </Button>
-      <Button :if="typeof page === 'number' && page !== currentPage()" variant="secondary" @click="goToPage(page)">
+      <Button :if="typeof page === 'number' && page !== effectivePage()" variant="secondary" :ariaLabel="'Page ' + page" @click="goToPage(page)">
         {{ page }}
       </Button>
     </div>
 
-    <Button variant="secondary" iconOnly :disabled="currentPage() >= totalPages()" ariaLabel="Next page" @click="nextPage">
+    <Button variant="secondary" iconOnly :disabled="effectivePage() >= totalPages()" ariaLabel="Next page" @click="nextPage">
       <span aria-hidden="true" class="block h-5 w-5 i-hugeicons-arrow-right-01"></span>
     </Button>
   </nav>
