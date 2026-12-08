@@ -122,14 +122,21 @@ export class CacheCheck extends BaseHealthCheck {
       const expected = `ok-${Date.now()}`
 
       const store: CacheProbeStore = this.store ?? (await import('@stacksjs/cache') as unknown as { cache: CacheProbeStore }).cache
+      let actual: unknown
       await store.set(probeKey, expected, 30)
-      const actual = await store.get(probeKey)
-
-      if (typeof store.delete === 'function') {
-        await store.delete(probeKey)
+      try {
+        actual = await store.get(probeKey)
       }
-      else if (typeof store.del === 'function') {
-        await store.del(probeKey)
+      finally {
+        try {
+          if (typeof store.delete === 'function')
+            await store.delete(probeKey)
+          else if (typeof store.del === 'function')
+            await store.del(probeKey)
+        }
+        catch {
+          // Best-effort cleanup of probe key
+        }
       }
 
       if (actual !== expected) {

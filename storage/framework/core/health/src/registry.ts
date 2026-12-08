@@ -222,7 +222,14 @@ export class HealthRegistry {
    * optional TTL caching, and in-flight promise coalescing) and return a complete {@link HealthReport}.
    */
   async run(options: HealthRunOptions = {}): Promise<HealthReport> {
-    const cacheKey = options.only ? [...new Set(options.only)].sort().join('\0') : '*'
+    // Canonicalize `options.only` against registered check names so arbitrary
+    // caller query strings cannot cause unbounded reportCache memory growth.
+    let cacheKey = '*'
+    if (options.only) {
+      const registered = new Set(this.registered.map(c => c.name))
+      const validOnly = [...new Set(options.only)].filter(name => registered.has(name)).sort()
+      cacheKey = validOnly.length > 0 ? validOnly.join('\0') : '__none__'
+    }
     const cacheTtlMs = options.cacheTtlMs ?? this.defaultCacheTtlMs
 
     if (!options.fresh && cacheTtlMs > 0) {
@@ -230,6 +237,8 @@ export class HealthRegistry {
       if (cached && Date.now() < cached.expiresAt) {
         return cached.report
       }
+      if (cached)
+        this.reportCache.delete(cacheKey)
     }
 
     if (!options.fresh) {
@@ -241,9 +250,18 @@ export class HealthRegistry {
 
     const runPromise = this.executeRun(options).then((report) => {
       if (cacheTtlMs > 0) {
+        const now = Date.now()
+        if (!this.reportCache.has(cacheKey) && this.reportCache.size >= 128) {
+          for (const [k, entry] of this.reportCache) {
+            if (entry.expiresAt <= now || this.reportCache.size >= 128)
+              this.reportCache.delete(k)
+            if (this.reportCache.size < 128)
+              break
+          }
+        }
         this.reportCache.set(cacheKey, {
           report,
-          expiresAt: Date.now() + cacheTtlMs,
+          expiresAt: now + cacheTtlMs,
         })
       }
       return report

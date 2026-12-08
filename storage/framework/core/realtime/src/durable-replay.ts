@@ -21,12 +21,19 @@ export function createMemoryDurableReplayStore(
   const channels = new Map<string, ChannelEntry>()
 
   function pruneChannelEntries(value: ChannelEntry, now: number): void {
-    value.prunedThrough = Math.max(
-      value.prunedThrough,
-      value.highWaterMark - configuration.policy.maxEvents,
-      ...value.entries.filter(entry => entry.ts <= now - configuration.policy.ttlMs).map(entry => entry.seq),
-    )
-    value.entries = value.entries.filter(entry => entry.seq > value.prunedThrough)
+    const cutoffTs = now - configuration.policy.ttlMs
+    let maxPruned = Math.max(value.prunedThrough, value.highWaterMark - configuration.policy.maxEvents)
+    for (let i = 0; i < value.entries.length; i++) {
+      const entry = value.entries[i]!
+      if (entry.ts <= cutoffTs && entry.seq > maxPruned)
+        maxPruned = entry.seq
+    }
+    value.prunedThrough = maxPruned
+    let firstKeep = 0
+    while (firstKeep < value.entries.length && value.entries[firstKeep]!.seq <= maxPruned)
+      firstKeep++
+    if (firstKeep > 0)
+      value.entries = value.entries.slice(firstKeep)
   }
 
   function isIdleEmpty(value: ChannelEntry, now: number): boolean {
@@ -105,7 +112,7 @@ export function createMemoryDurableReplayStore(
         value.highWaterMark = entry.seq
         value.lastRecordedAt = entry.ts
         value.entries.push(entry)
-        state(prepared.channel, true)
+        pruneChannelEntries(value, entry.ts)
       }
       return {
         message: { seq: entry.seq, ts: entry.ts, event: entry.event, data: JSON.parse(entry.payload) },

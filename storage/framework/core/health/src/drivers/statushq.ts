@@ -74,6 +74,14 @@ export async function pingStatusHqHeartbeat(
       signal: AbortSignal.timeout(timeoutMs),
     })
 
+    // Always cancel/drain the response body so the underlying keep-alive socket returns to the pool.
+    try {
+      await response.body?.cancel()
+    }
+    catch {
+      // Ignore cancel errors
+    }
+
     if (!response.ok)
       return { ok: false, url, status: response.status, error: `StatusHQ answered ${response.status}.` }
 

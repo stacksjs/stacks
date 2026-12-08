@@ -226,41 +226,101 @@ function ipv6ToBigInt(ip: string): bigint | null {
   return out
 }
 
-function ipMatchesTrustedProxy(rawIp: string, rawPattern: string): boolean {
-  const pattern = rawPattern.trim().toLowerCase()
-  if (!pattern) return false
-  if (pattern === '*') return true
+type CompiledRealtimeProxy =
+  | { kind: 'wildcard' }
+  | { kind: 'exact', value: string }
+  | { kind: 'cidr4', net: number, mask: number }
+  | { kind: 'cidr6', net: bigint, shift: bigint }
 
-  const ip = normalizeIp(rawIp)
-  const slash = pattern.indexOf('/')
-  if (slash === -1)
-    return ip === normalizeIp(pattern)
+const compiledProxyCache = new Map<string, CompiledRealtimeProxy[]>()
 
-  const netStr = normalizeIp(pattern.slice(0, slash))
-  const prefix = Number(pattern.slice(slash + 1))
-  if (!Number.isInteger(prefix) || prefix < 0) return false
-
-  const ip4 = ipv4ToInt(ip)
-  const net4 = ipv4ToInt(netStr)
-  if (ip4 !== null && net4 !== null) {
-    if (prefix > 32) return false
-    const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
-    return (ip4 & mask) === (net4 & mask)
+function canonicalizeIp(rawIp: string): string {
+  const norm = normalizeIp(rawIp)
+  const v4 = ipv4ToInt(norm)
+  if (v4 !== null) {
+    return `${(v4 >>> 24) & 255}.${(v4 >>> 16) & 255}.${(v4 >>> 8) & 255}.${v4 & 255}`
   }
-
-  const ip6 = ipv6ToBigInt(ip)
-  const net6 = ipv6ToBigInt(netStr)
-  if (ip6 !== null && net6 !== null) {
-    if (prefix > 128) return false
-    const shift = BigInt(128 - prefix)
-    return prefix === 0 ? true : (ip6 >> shift) === (net6 >> shift)
+  const v6 = ipv6ToBigInt(norm)
+  if (v6 !== null) {
+    // Handle IPv4-mapped IPv6 written in hex (e.g. ::ffff:c000:0201 -> 192.0.2.1)
+    if ((v6 >> 32n) === 0xFFFFn) {
+      const lo = Number(v6 & 0xFFFFFFFFn)
+      return `${(lo >>> 24) & 255}.${(lo >>> 16) & 255}.${(lo >>> 8) & 255}.${lo & 255}`
+    }
+    const groups: string[] = []
+    for (let shift = 112n; shift >= 0n; shift -= 16n) {
+      groups.push(((v6 >> shift) & 0xFFFFn).toString(16))
+    }
+    return groups.join(':')
   }
-
-  return false
+  return norm
 }
 
-function isTrustedProxyIp(ip: string, proxies: readonly string[]): boolean {
-  return proxies.some(p => ipMatchesTrustedProxy(ip, p))
+function compileTrustedProxies(proxies: readonly string[]): CompiledRealtimeProxy[] {
+  const cacheKey = proxies.join('\0')
+  const cached = compiledProxyCache.get(cacheKey)
+  if (cached)
+    return cached
+
+  const compiled: CompiledRealtimeProxy[] = []
+  for (const rawPattern of proxies) {
+    const pattern = rawPattern.trim().toLowerCase()
+    if (!pattern) continue
+    if (pattern === '*') {
+      compiled.push({ kind: 'wildcard' })
+      continue
+    }
+    const slash = pattern.indexOf('/')
+    if (slash === -1) {
+      compiled.push({ kind: 'exact', value: canonicalizeIp(pattern) })
+      continue
+    }
+    const netStr = normalizeIp(pattern.slice(0, slash))
+    const prefix = Number(pattern.slice(slash + 1))
+    if (!Number.isInteger(prefix) || prefix < 0) continue
+
+    const net4 = ipv4ToInt(netStr)
+    if (net4 !== null && prefix <= 32) {
+      const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
+      compiled.push({ kind: 'cidr4', net: (net4 & mask) >>> 0, mask })
+      continue
+    }
+    const net6 = ipv6ToBigInt(netStr)
+    if (net6 !== null && prefix <= 128) {
+      const shift = BigInt(128 - prefix)
+      compiled.push({ kind: 'cidr6', net: prefix === 0 ? 0n : (net6 >> shift), shift })
+    }
+  }
+  if (compiledProxyCache.size >= 256)
+    compiledProxyCache.clear()
+  compiledProxyCache.set(cacheKey, compiled)
+  return compiled
+}
+
+function isTrustedProxyIp(rawIp: string, proxies: readonly string[]): boolean {
+  const compiled = compileTrustedProxies(proxies)
+  if (compiled.length === 0) return false
+  const norm = normalizeIp(rawIp)
+  const canon = canonicalizeIp(norm)
+  const ip4 = ipv4ToInt(canon)
+  const ip6 = ip4 === null ? ipv6ToBigInt(norm) : null
+  for (let i = 0; i < compiled.length; i++) {
+    const rule = compiled[i]!
+    switch (rule.kind) {
+      case 'wildcard':
+        return true
+      case 'exact':
+        if (canon === rule.value) return true
+        break
+      case 'cidr4':
+        if (ip4 !== null && (((ip4 & rule.mask) >>> 0) === rule.net)) return true
+        break
+      case 'cidr6':
+        if (ip6 !== null && (rule.shift === 128n || (ip6 >> rule.shift) === rule.net)) return true
+        break
+    }
+  }
+  return false
 }
 
 let cachedConfigTrustedProxies: readonly string[] | null | undefined
@@ -303,16 +363,16 @@ export function resolveTrustedClientIp(
       const forwarded = req.headers.get('x-forwarded-for')
       if (forwarded) {
         const hops = forwarded.split(',').map(s => s.trim()).filter(Boolean)
-        if (hops.length > 0) return hops[hops.length - 1]!
+        if (hops.length > 0) return canonicalizeIp(hops[hops.length - 1]!)
       }
       const realIp = req.headers.get('x-real-ip')?.trim()
-      if (realIp) return realIp
+      if (realIp) return canonicalizeIp(realIp)
     }
     return 'unknown'
   }
 
   if (!isTrustedProxyIp(directPeer, proxies))
-    return directPeer
+    return canonicalizeIp(directPeer)
 
   const forwarded = req.headers.get('x-forwarded-for')
   if (forwarded) {
@@ -320,17 +380,17 @@ export function resolveTrustedClientIp(
     for (let i = hops.length - 1; i >= 0; i--) {
       const hop = hops[i]!
       if (!isTrustedProxyIp(hop, proxies))
-        return hop
+        return canonicalizeIp(hop)
     }
     if (hops.length > 0)
-      return hops[0]!
+      return canonicalizeIp(hops[0]!)
   }
 
   const realIp = req.headers.get('x-real-ip')?.trim()
   if (realIp)
-    return realIp
+    return canonicalizeIp(realIp)
 
-  return directPeer
+  return canonicalizeIp(directPeer)
 }
 
 function defaultResolveClientIp(
@@ -740,7 +800,13 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
     }
   }
 
-  await server.start()
+  try {
+    await server.start()
+  }
+  catch (err) {
+    cleanupTracker?.()
+    throw err
+  }
   activeIpTrackerCleanup?.()
   activeIpTrackerCleanup = cleanupTracker
   setServer(server)

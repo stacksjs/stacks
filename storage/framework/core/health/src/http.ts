@@ -16,7 +16,7 @@ export interface HealthResponseOptions {
 
 function isProductionEnv(): boolean {
   const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
-  return env === 'production' || env === 'prod'
+  return env === 'production' || env === 'prod' || env === 'live' || env === 'staging' || env === 'stage'
 }
 
 function redactCheckResult(check: HealthCheckResult): HealthCheckResult {

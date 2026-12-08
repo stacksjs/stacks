@@ -30,7 +30,11 @@ export interface BroadcastStreamOptions {
   onClose?: () => void
 }
 
-type ChannelBroadcastListener = (payload: BroadcastStreamMetadata) => void
+const sharedStreamEncoder = new TextEncoder()
+const HEARTBEAT_FRAME_BYTES = sharedStreamEncoder.encode(': heartbeat\n\n')
+const CONNECTED_FRAME_BYTES = sharedStreamEncoder.encode(': connected\n\n')
+
+type ChannelBroadcastListener = (payload: BroadcastStreamMetadata, encodedFrame: Uint8Array) => void
 
 interface ServerChannelDispatcher {
   subscribersByChannel: Map<string, Set<ChannelBroadcastListener>>
@@ -59,8 +63,23 @@ function subscribeChannels(
       const listeners = active.subscribersByChannel.get(channel)
       if (!listeners || listeners.size === 0)
         return
-      for (const subscriber of [...listeners])
-        subscriber({ channel, event, data })
+      // Serialize & UTF-8 encode once per broadcast across all subscribers on this channel.
+      let encoded: Uint8Array
+      try {
+        encoded = sharedStreamEncoder.encode(`data: ${JSON.stringify({ channel, event, data })}\n\n`)
+      }
+      catch {
+        return
+      }
+      const meta: BroadcastStreamMetadata = { channel, event, data }
+      for (const subscriber of [...listeners]) {
+        try {
+          subscriber(meta, encoded)
+        }
+        catch {
+          // Isolate each subscriber so one failure never drops sibling listeners.
+        }
+      }
     })
   }
 
@@ -106,7 +125,6 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
   let lastAuthorizedAt = Date.now()
   const server = getServer()
   if (!server) throw new Error('Broadcast server not initialized')
-  const encoder = new TextEncoder()
   const maxPending = options.maxPending ?? 64
   const reauthorizeIntervalMs = options.reauthorizeIntervalMs ?? 60_000
   if (
@@ -152,10 +170,9 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
         }
         catch { /* observer failure must not interrupt cleanup */ }
       }
-      function enqueue(frame: string, broadcast: BroadcastStreamMetadata | null = null) {
+      function enqueue(chunk: Uint8Array, broadcast: BroadcastStreamMetadata | null = null) {
         if (closed) return
         if ((controller.desiredSize ?? 0) <= 0) { close(); return }
-        const chunk = encoder.encode(frame)
         controller.enqueue(chunk)
         try {
           const result: unknown = enqueueObserver?.(chunk, broadcast)
@@ -163,7 +180,7 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
         }
         catch { close() }
       }
-      function deliver(frame: string, broadcast: BroadcastStreamMetadata | null = null, checkAuth = true) {
+      function deliver(chunk: Uint8Array, broadcast: BroadcastStreamMetadata | null = null, checkAuth = true) {
         if (closed) return
         if (++pending > maxPending) { close(); return }
         chain = chain.then(async () => {
@@ -172,23 +189,29 @@ export async function createBroadcastResponse(options: BroadcastStreamOptions): 
             if (!await authorize()) { close(); return }
             lastAuthorizedAt = Date.now()
           }
-          enqueue(frame, broadcast)
+          enqueue(chunk, broadcast)
         }).catch(close).finally(() => { pending-- })
       }
       cleanup = close
-      remove = subscribeChannels(server, channels, ({ channel, event, data }) => {
-        deliver(`data: ${JSON.stringify({ channel, event, data })}\n\n`, { channel, event, data }, true)
+      remove = subscribeChannels(server, channels, (meta, encodedFrame) => {
+        deliver(encodedFrame, meta, true)
       })
       hintDelivery = (notice) => {
-        for (const channel of notice.channels) if (channels.has(channel)) deliver(`data: ${JSON.stringify({ channel, event: 'invalidated', data: null })}\n\n`, { channel, event: 'invalidated', data: null }, true)
+        for (const channel of notice.channels) {
+          if (channels.has(channel)) {
+            const frame = sharedStreamEncoder.encode(`data: ${JSON.stringify({ channel, event: 'invalidated', data: null })}\n\n`)
+            deliver(frame, { channel, event: 'invalidated', data: null }, true)
+          }
+        }
       }
-      enqueue(': connected\n\n')
+      enqueue(CONNECTED_FRAME_BYTES)
       if (pendingResync) hintDelivery({ channels: [...channels], reason: 'resync' })
       if (!closed) {
         timer = setInterval(() => {
           const shouldReauthorize = Date.now() - lastAuthorizedAt >= reauthorizeIntervalMs
-          deliver(': heartbeat\n\n', null, shouldReauthorize)
+          deliver(HEARTBEAT_FRAME_BYTES, null, shouldReauthorize)
         }, options.heartbeatMs ?? 15000)
+        timer.unref?.()
         options.signal?.addEventListener('abort', close, { once: true })
         if (options.signal?.aborted) close()
       }

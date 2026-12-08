@@ -174,9 +174,16 @@ export function recordBroadcast(channel: string, event: string, data: unknown): 
     registry.state.set(channel, state)
   }
   else {
-    // Drop expired entries from this channel before appending.
-    while (state.messages.length > 0 && now - state.messages[0]!.ts > registry.ttlMs)
-      state.messages.shift()
+    // True LRU: move active channel to the back of Map iteration order so hot
+    // channels are never evicted before idle ones.
+    registry.state.delete(channel)
+    registry.state.set(channel, state)
+    // Drop expired entries in one O(n) splice instead of O(k^2) shift() loop.
+    let expiredCount = 0
+    while (expiredCount < state.messages.length && now - state.messages[expiredCount]!.ts > registry.ttlMs)
+      expiredCount++
+    if (expiredCount > 0)
+      state.messages.splice(0, expiredCount)
   }
 
   const msg: BufferedMessage = {

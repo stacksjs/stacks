@@ -152,14 +152,35 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
   const Client = globalThis.Bun.RedisClient
   const publisher: RedisClient = new Client(redisUrl)
   const subscriber: RedisClient = new Client(redisUrl)
+  const activeSubscriptions = new Map<string, (message: string, topic: string) => void>()
   let connected = false
   let closed = false
+  let connectingPromise: Promise<void> | null = null
 
   async function ensureConnected(): Promise<void> {
     if (closed) throw new Error('[realtime/cluster] Redis cluster transport is closed')
     if (connected && publisher.connected && subscriber.connected) return
-    await Promise.all([publisher.connect(), subscriber.connect()])
-    connected = true
+    if (connectingPromise) {
+      await connectingPromise
+      return
+    }
+    const wasConnected = connected
+    connectingPromise = (async () => {
+      await Promise.all([
+        publisher.connected ? Promise.resolve() : publisher.connect(),
+        subscriber.connected ? Promise.resolve() : subscriber.connect(),
+      ])
+      connected = true
+      // Re-subscribe active topics after a reconnect so remote fan-out never silently stops.
+      if (wasConnected && activeSubscriptions.size > 0) {
+        for (const [topic, handler] of activeSubscriptions) {
+          await subscriber.subscribe(topic, (msg: string, ch: string) => handler(msg, ch))
+        }
+      }
+    })().finally(() => {
+      connectingPromise = null
+    })
+    await connectingPromise
   }
 
   return {
@@ -171,12 +192,14 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
       return await publisher.publish(topic, message)
     },
     async subscribe(topic: string, onMessage: (message: string, topic: string) => void): Promise<void> {
+      activeSubscriptions.set(topic, onMessage)
       await ensureConnected()
       await subscriber.subscribe(topic, (msg: string, ch: string) => {
         onMessage(msg, ch)
       })
     },
     async unsubscribe(topic: string): Promise<void> {
+      activeSubscriptions.delete(topic)
       if (closed || !subscriber.connected) return
       await subscriber.unsubscribe(topic)
     },
@@ -184,6 +207,7 @@ export function createBunRedisClusterTransport(redisUrl: string): ClusterPubSubT
       if (closed) return
       closed = true
       connected = false
+      activeSubscriptions.clear()
       publisher.close()
       subscriber.close()
     },
@@ -331,8 +355,12 @@ export function createRedisClusterFanout(options: RedisClusterFanoutOptions = {}
       started = false
       remoteListeners.clear()
       seenIds.clear()
-      await transport.unsubscribe?.(topic)
-      await transport.close()
+      try {
+        await transport.unsubscribe?.(topic)
+      }
+      finally {
+        await transport.close()
+      }
     },
   }
 }
