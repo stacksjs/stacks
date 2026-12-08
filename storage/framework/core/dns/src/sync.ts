@@ -182,13 +182,13 @@ export function isPublishable(record: DnsRecord): boolean {
   if (record.type === 'A') {
     const octets = parseIpv4Octets(record.content)
     if (!octets)
-      return !/^(?:0\.|10\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|2(?:2[4-9]|3\d|4\d|5[0-5])\.)/.test(record.content.trim())
+      return false
     return isPublicIpv4Octets(octets)
   }
   if (record.type === 'AAAA') {
     const groups = parseIpv6Groups(record.content)
     if (!groups)
-      return !/^(?:::1$|::$|fe[89ab][0-9a-f]:|f[cd]|ff|::ffff:)/i.test(record.content.trim())
+      return false
     const allZero = groups.every(g => g === 0)
     if (allZero) // Unspecified ::
       return false

@@ -35,14 +35,25 @@ export interface LocalTunnel {
 
 export function resolveTunnelPort(options?: Pick<TunnelOptions, 'port'>): number {
   const port = options?.port ?? 3000
-  if (typeof port !== 'number' || !Number.isInteger(port) || port < 0 || port > 65535)
-    throw new RangeError(`Invalid tunnel port: ${String(port)}. Expected an integer between 0 and 65535.`)
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new RangeError(`Invalid tunnel port: ${String(port)}. Expected an integer between 1 and 65535.`)
   return port
+}
+
+export function validateTunnelOptions(opts: TunnelOptions): void {
+  resolveTunnelPort(opts)
+  if (opts.timeout !== undefined && (typeof opts.timeout !== 'number' || !Number.isFinite(opts.timeout) || opts.timeout <= 0))
+    throw new RangeError(`Invalid tunnel timeout: ${String(opts.timeout)}. Expected a positive number.`)
+  if (opts.maxReconnectAttempts !== undefined && (typeof opts.maxReconnectAttempts !== 'number' || !Number.isInteger(opts.maxReconnectAttempts) || opts.maxReconnectAttempts < 0))
+    throw new RangeError(`Invalid maxReconnectAttempts: ${String(opts.maxReconnectAttempts)}. Expected a non-negative integer.`)
+  if (opts.subdomain !== undefined && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(opts.subdomain))
+    throw new RangeError(`Invalid tunnel subdomain: ${JSON.stringify(opts.subdomain)}.`)
 }
 
 export async function localTunnel(options?: TunnelOptions | { port: number }): Promise<LocalTunnel> {
   const { startLocalTunnel } = await import('localtunnels')
   const opts: TunnelOptions = options ?? { port: 3000 }
+  validateTunnelOptions(opts)
   const port = resolveTunnelPort(opts)
 
   const tunnelOpts: Parameters<typeof startLocalTunnel>[0] = {
@@ -62,11 +73,19 @@ export async function localTunnel(options?: TunnelOptions | { port: number }): P
   const client = await startLocalTunnel(tunnelOpts)
 
   let closed = false
+  let closing: Promise<void> | null = null
   const close = async (): Promise<void> => {
     if (closed)
       return
-    closed = true
-    await client.disconnect()
+    if (closing)
+      return closing
+    closing = (async () => {
+      await client.disconnect()
+      closed = true
+    })().finally(() => {
+      closing = null
+    })
+    return closing
   }
 
   return {

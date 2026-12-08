@@ -70,7 +70,7 @@ describe('cleanup helpers use the stack\'s region', () => {
   it('deleteVpcs lists and deletes in the same region', async () => {
     const requests: Array<[string, string]> = []
     const { regions, client } = recording(() => ({
-      describeVpcs: async () => ({ Vpcs: [{ VpcId: 'vpc-1', Tags: [{ Key: 'Name', Value: `${appName}-` }] }] }),
+      describeVpcs: async () => ({ Vpcs: [{ VpcId: 'vpc-1', Tags: [{ Key: 'Name', Value: 'acme-vpc' }] }] }),
     }))
 
     await deleteVpcs({ config: cloud, client: client as never, request: async (region, action) => { requests.push([region, action]); return {} } })
@@ -82,7 +82,7 @@ describe('cleanup helpers use the stack\'s region', () => {
   it('deleteSubnets lists, detaches and deletes in the same region', async () => {
     const requests: Array<[string, string]> = []
     const { regions, client } = recording(() => ({
-      describeSubnets: async () => ({ Subnets: [{ SubnetId: 'subnet-1', Tags: [{ Key: 'Name', Value: `${appName}-public-a` }] }] }),
+      describeSubnets: async () => ({ Subnets: [{ SubnetId: 'subnet-1', Tags: [{ Key: 'Name', Value: 'acme-public-a' }] }] }),
     }))
 
     await deleteSubnets({

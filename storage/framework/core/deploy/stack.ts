@@ -74,6 +74,10 @@ export interface StackDeployOptions {
   waitForCompletion?: boolean
   verbose?: boolean
   timeoutMinutes?: number
+  /** Opt in to deleting unmanaged Route53 records that collide with template records. */
+  cleanupOrphanedDns?: boolean
+  /** Opt in to removing BOUNCE-only SES suppressions for configured mailboxes. */
+  cleanupSesSuppressions?: boolean
 }
 
 /**
@@ -153,34 +157,51 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
       () => cfn.describeStacks({ stackName: finalStackName }),
       { label: 'state check' },
     )
-    const currentStatus = stateCheck.Stacks?.[0]?.StackStatus || ''
+    let currentStatus = stateCheck.Stacks?.[0]?.StackStatus || ''
 
     // Wait for any in-progress operation to finish
     if (currentStatus.endsWith('_IN_PROGRESS')) {
       console.log(`   Stack is busy (${currentStatus}). Waiting...`)
       const waitType = currentStatus.startsWith('DELETE')
         ? 'DELETE_COMPLETE'
-        : currentStatus.startsWith('CREATE')
-          ? 'CREATE_COMPLETE'
-          : 'UPDATE_COMPLETE'
-      await waitForStackComplete(cfn, finalStackName, waitType)
-      // Re-check after operation completes
-      const refreshed = await cfn.describeStacks({ stackName: finalStackName })
-      if (!refreshed.Stacks?.length || refreshed.Stacks[0]?.StackStatus === 'DELETE_COMPLETE') {
-        stackExists = false
+        : currentStatus.startsWith('UPDATE_ROLLBACK')
+          ? 'UPDATE_ROLLBACK_COMPLETE'
+          : currentStatus.startsWith('ROLLBACK')
+            ? 'ROLLBACK_COMPLETE'
+            : currentStatus.startsWith('CREATE')
+              ? 'CREATE_COMPLETE'
+              : 'UPDATE_COMPLETE'
+      await waitForStackComplete(cfn, finalStackName, waitType, options.timeoutMinutes)
+      // Re-check and refresh currentStatus after operation completes
+      try {
+        const refreshed = await cfn.describeStacks({ stackName: finalStackName })
+        currentStatus = refreshed.Stacks?.[0]?.StackStatus || ''
+        if (!refreshed.Stacks?.length || currentStatus === 'DELETE_COMPLETE') {
+          stackExists = false
+        }
+      }
+      catch (err: unknown) {
+        const msg = getErrorMessage(err)
+        if (msg.includes('does not exist') || msg.includes('not found')) {
+          stackExists = false
+          currentStatus = 'DELETE_COMPLETE'
+        }
+        else {
+          throw err
+        }
       }
     }
 
     // UPDATE_ROLLBACK_COMPLETE is safe -- previous update rolled back, ready for new update
-    if (currentStatus === 'UPDATE_ROLLBACK_COMPLETE') {
+    if (stackExists && currentStatus === 'UPDATE_ROLLBACK_COMPLETE') {
       console.log('   Stack rolled back from a previous update. Re-deploying...')
       // Fall through to update below
     }
     // Failed initial creation -- must delete and recreate
-    else if (currentStatus === 'ROLLBACK_COMPLETE' || currentStatus === 'ROLLBACK_FAILED' || currentStatus === 'CREATE_FAILED') {
+    else if (stackExists && (currentStatus === 'ROLLBACK_COMPLETE' || currentStatus === 'ROLLBACK_FAILED' || currentStatus === 'CREATE_FAILED')) {
       console.log(`   Stack is in ${currentStatus} state. Deleting before recreating...`)
       await cfn.deleteStack(finalStackName)
-      await waitForStackDelete(cfn, finalStackName)
+      await waitForStackDelete(cfn, finalStackName, options.timeoutMinutes)
       stackExists = false
     }
     // Fully deleted -- treat as non-existent
@@ -189,14 +210,14 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
     }
   }
 
-  // Pre-deploy: clean up orphaned Route53 records that would conflict with the template
-  // This handles records created by previous failed deployments that CF rolled back
-  // but didn't delete from Route53
-  await cleanupOrphanedRoute53Records(template, cfn, finalStackName, region)
+  // Opt-in pre-deploy cleanups (never run destructively by default)
+  if (options.cleanupOrphanedDns) {
+    await cleanupOrphanedRoute53Records(template, cfn, finalStackName, region)
+  }
 
-  // Pre-deploy: clean up SES suppression list for email recipients
-  // Addresses may get suppressed due to bounces during setup (e.g., before MX record exists)
-  await cleanupSesSuppressionList(cloudConfig, region)
+  if (options.cleanupSesSuppressions) {
+    await cleanupSesSuppressionList(cloudConfig, region)
+  }
 
   if (stackExists) {
     console.log('   📦 Stack exists, updating...')
@@ -217,7 +238,7 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
       console.log(`   Stack ID: ${result.StackId}`)
 
       if (waitForCompletion) {
-        await waitForStackComplete(cfn, finalStackName, 'UPDATE_COMPLETE')
+        await waitForStackComplete(cfn, finalStackName, 'UPDATE_COMPLETE', options.timeoutMinutes)
       }
     } catch (error: unknown) {
       if (getErrorMessage(error)?.includes('No updates are to be performed')) {
@@ -245,7 +266,7 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
     console.log(`   Stack ID: ${result.StackId}`)
 
     if (waitForCompletion) {
-      await waitForStackComplete(cfn, finalStackName, 'CREATE_COMPLETE')
+      await waitForStackComplete(cfn, finalStackName, 'CREATE_COMPLETE', options.timeoutMinutes)
     }
   }
 
@@ -507,16 +528,32 @@ async function cleanupOrphanedRoute53Records(
 
     if (route53Records.length === 0) return
 
-    // Get resources currently managed by the stack
+    // Paginate ALL resources currently managed by the stack. If listing fails
+    // for any reason other than stack-not-found, abort cleanup so we NEVER
+    // accidentally treat managed production DNS records as orphaned.
     const managedResources = new Set<string>()
     try {
-      const stackResources = await cfn.listStackResources(stackName)
-      const summaries = (stackResources as any).StackResourceSummaries || []
-      for (const r of summaries) {
-        managedResources.add(r.LogicalResourceId)
+      let nextToken: string | undefined
+      do {
+        const stackResources = await (cfn as unknown as {
+          listStackResources: (name: string, nextToken?: string) => Promise<{
+            StackResourceSummaries?: Array<{ LogicalResourceId?: string }>
+            NextToken?: string
+          }>
+        }).listStackResources(stackName, nextToken)
+        const summaries = stackResources.StackResourceSummaries || []
+        for (const r of summaries) {
+          if (r.LogicalResourceId)
+            managedResources.add(r.LogicalResourceId)
+        }
+        nextToken = stackResources.NextToken
+      } while (nextToken)
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err)
+      if (!msg.includes('does not exist') && !msg.includes('not found')) {
+        console.warn(`   ⚠ Aborting Route53 orphan cleanup because stack resources could not be listed: ${msg}`)
+        return
       }
-    } catch {
-      // Stack might not exist yet - all records would be orphaned
     }
 
     // Check each record: if it exists in Route53 but ISN'T managed by the stack, delete it
@@ -580,26 +617,20 @@ async function cleanupSesSuppressionList(
     const domain = emailConfig.domain || cloudConfig.infrastructure?.dns?.domain
     if (!domain) return
 
-    // Check common mailbox addresses for suppression
-    const mailboxes = emailConfig.mailboxes || []
-    const commonAddresses = [
-      `chris@${domain}`,
-      `blake@${domain}`,
-      `glenn@${domain}`,
-      `admin@${domain}`,
-      `noreply@${domain}`,
-      `test@${domain}`,
-      ...mailboxes,
-    ]
+    // Only inspect explicitly configured mailboxes (never hardcoded personal addresses)
+    const mailboxes: string[] = Array.isArray(emailConfig.mailboxes)
+      ? emailConfig.mailboxes.filter((m: unknown): m is string => typeof m === 'string' && m.includes('@'))
+      : []
+    if (mailboxes.length === 0) return
 
-    // Deduplicate
-    const addresses = [...new Set(commonAddresses)]
+    const addresses = [...new Set(mailboxes)]
 
     const ses = new SESClient(region)
     for (const address of addresses) {
       try {
         const suppressed = await ses.getSuppressedDestination(address)
-        if (suppressed) {
+        // Only clear transient BOUNCE suppressions — NEVER remove COMPLAINT suppressions
+        if (suppressed && suppressed.Reason === 'BOUNCE') {
           console.log(`   🧹 Removing ${address} from SES suppression list (was: ${suppressed.Reason})`)
           await ses.deleteSuppressedDestination(address)
         }

@@ -6,12 +6,13 @@ afterEach(async () => {
 })
 
 describe('@stacksjs/tunnel deep edge cases', () => {
-  test('resolveTunnelPort validates port range and rejects NaN, Infinity, floats, and out-of-range ports', () => {
+  test('resolveTunnelPort validates port range and rejects port 0, NaN, Infinity, floats, and out-of-range ports', () => {
     expect(resolveTunnelPort()).toBe(3000)
-    expect(resolveTunnelPort({ port: 0 })).toBe(0)
+    expect(resolveTunnelPort({ port: 1 })).toBe(1)
     expect(resolveTunnelPort({ port: 65535 })).toBe(65535)
     expect(resolveTunnelPort({ port: 8080 })).toBe(8080)
 
+    expect(() => resolveTunnelPort({ port: 0 })).toThrow(RangeError)
     expect(() => resolveTunnelPort({ port: -1 })).toThrow(RangeError)
     expect(() => resolveTunnelPort({ port: 65536 })).toThrow(RangeError)
     expect(() => resolveTunnelPort({ port: 3000.5 })).toThrow(RangeError)

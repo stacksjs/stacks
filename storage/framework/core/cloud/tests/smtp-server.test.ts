@@ -67,6 +67,7 @@ describe('SmtpServer', () => {
       host: '127.0.0.1',
       domain: TEST_DOMAIN,
       users: TEST_USERS,
+      allowInsecureAuth: true,
     })
     await server.start()
     // Give the server a moment to bind

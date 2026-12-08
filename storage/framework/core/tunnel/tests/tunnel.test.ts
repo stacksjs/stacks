@@ -74,31 +74,11 @@ describe('@stacksjs/tunnel', () => {
       server.stop()
     })
 
-    it('should preserve port 0 instead of falling back to 3000', async () => {
-      const { TunnelServer } = await import('localtunnels')
-      const server = new TunnelServer({ port: 0, verbose: false })
-      await server.start()
-      const serverPort = (server as any).server?.port
-
+    it('should reject port 0 instead of silently falling back to 3000', async () => {
       const { localTunnel, resolveTunnelPort } = await import('../src/index')
-      expect(resolveTunnelPort({ port: 0 })).toBe(0)
+      expect(() => resolveTunnelPort({ port: 0 })).toThrow(RangeError)
       expect(resolveTunnelPort()).toBe(3000)
-
-      const tunnel = await localTunnel({
-        port: 0,
-        server: `ws://localhost:${serverPort}`,
-        subdomain: 'ephemeral-port-test',
-      })
-
-      try {
-        const clientAny = tunnel.client as any
-        const configuredPort = clientAny.options?.localPort ?? clientAny.localPort ?? clientAny.options?.port ?? clientAny.port
-        expect(configuredPort).not.toBe(3000)
-      }
-      finally {
-        await tunnel.close()
-        server.stop()
-      }
+      await expect(localTunnel({ port: 0 })).rejects.toThrow(RangeError)
     })
 
     it('createLocalTunnelHandle returns a closeable handle and createLocalTunnel can be closed via closeLocalTunnel', async () => {

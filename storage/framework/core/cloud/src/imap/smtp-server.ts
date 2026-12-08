@@ -32,6 +32,8 @@ export interface SmtpServerConfig {
   sentPrefix?: string
   /** Maximum number of RCPT TO recipients allowed per message (default: 100). */
   maxRecipients?: number
+  /** Explicitly opt in to plaintext AUTH without TLS (unsafe on public networks; default: false). */
+  allowInsecureAuth?: boolean
 }
 
 interface SmtpSession {
@@ -373,13 +375,19 @@ export class SmtpServer {
       isServer: true,
     }
 
-    // Upgrade the connection to TLS
+    // Upgrade the connection to TLS; mark `session.secure = true` ONLY once the
+    // TLS handshake actually completes (`secure` event).
     const tlsSocket = new tls.TLSSocket(rawSocket, tlsOptions)
 
     // Replace the socket in the session and attach listeners to the TLS socket
     session.socket = tlsSocket
-    session.secure = true
     session.tlsUpgraded = true
+    tlsSocket.once('secure', () => {
+      session.secure = true
+    })
+    tlsSocket.once('error', () => {
+      session.secure = false
+    })
     this.attachSocketListeners(session, tlsSocket)
 
     // Reset session state after STARTTLS
@@ -390,7 +398,7 @@ export class SmtpServer {
    * Handle AUTH command
    */
   private async handleAuth(session: SmtpSession, args: string): Promise<void> {
-    if (!session.secure && this.config.tls?.key) {
+    if (!session.secure && !this.config.allowInsecureAuth) {
       this.send(session, '530 Must issue a STARTTLS command first')
       return
     }

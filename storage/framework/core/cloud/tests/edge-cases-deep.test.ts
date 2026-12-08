@@ -258,7 +258,7 @@ describe('cloud helpers edge cases', () => {
         terminateInstances: async () => ({}),
         describeSubnets: async () => ({
           Subnets: [
-            { SubnetId: 'subnet-upper', Tags: [{ Key: 'Name', Value: 'Stacks-Public-1' }] },
+            { SubnetId: 'subnet-upper', Tags: [{ Key: 'Name', Value: 'Demo-Public-1' }] },
             { SubnetId: 'subnet-nonstring', Tags: [{ Key: 'Name', Value: 123 as unknown as string }] },
             { SubnetId: 'subnet-other', Tags: [{ Key: 'Name', Value: 'unrelated-subnet' }] },
           ],
@@ -685,6 +685,7 @@ describe('smtp-server edge cases', () => {
       host: '127.0.0.1',
       domain: 'smtp.test',
       users: { alice: { password: 'secret', email: 'alice@smtp.test' } },
+      allowInsecureAuth: true,
     })
     // Shrink max message bytes for fast deterministic overflow test
     ;(server as unknown as { MAX_MESSAGE_BYTES: number }).MAX_MESSAGE_BYTES = 32

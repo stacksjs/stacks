@@ -644,6 +644,8 @@ export interface IamCleanupOptions {
 
 export interface LogGroupCleanupOptions extends RegionalOptions<Pick<CloudWatchLogsClient, 'describeLogGroups'>> {
   regions?: string[]
+  /** Sweep every AWS region only when explicitly requested. Defaults to the configured stack region only. */
+  allRegions?: boolean
   deleteLogGroup?: (region: string, logGroupName: string) => Promise<unknown>
 }
 
@@ -938,11 +940,11 @@ export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Pro
   try {
     const { projectName, stackName } = await resolveStackScope(options.config)
     const regions: string[] = []
-    if (options.regions) {
+    if (options.regions && options.regions.length > 0) {
       regions.push(...options.regions)
     }
-    else {
-      // Use raw EC2 API call for describeRegions since EC2Client doesn't expose it
+    else if (options.allRegions) {
+      // Use raw EC2 API call for describeRegions only when caller explicitly requests allRegions
       const regionsResult = await ec2Request(await stacksCloudRegion(options.config), 'DescribeRegions')
       const regionSet = regionsResult.regionInfo as unknown as Record<string, unknown>
       const regionItems = (regionSet?.item ?? regionsResult.Regions ?? regionsResult.regionSet ?? []) as unknown as Array<Record<string, unknown>>
@@ -953,6 +955,9 @@ export async function deleteLogGroups(options: LogGroupCleanupOptions = {}): Pro
             regions.push(name)
         }
       }
+    }
+    else {
+      regions.push(await stacksCloudRegion(options.config))
     }
 
     const clientFactory = options.client ?? (r => new CloudWatchLogsClient(r))
@@ -1029,9 +1034,10 @@ export async function deleteParameterStore(options: RegionalOptions<Pick<SSMClie
 
 export async function deleteVpcs(options: Ec2CleanupOptions = {}): Promise<Result<string, Error>> {
   const region = await stacksCloudRegion(options.config)
+  const { projectName, stackName } = await resolveStackScope(options.config)
   const ec2 = (options.client ?? (r => new EC2Client(r)))(region)
   const request = options.request ?? ec2Request
-  const vpcNamePattern = config.app.name ? `${config.app.name.toLowerCase()}-` : 'stacks-'
+  const namePrefixes = [...new Set([`${projectName.toLowerCase()}-`, `${stackName.toLowerCase()}-`])]
 
   try {
     const { Vpcs } = await ec2.describeVpcs()
@@ -1040,28 +1046,29 @@ export async function deleteVpcs(options: Ec2CleanupOptions = {}): Promise<Resul
       return ok('No VPCs found')
     }
 
-    // Filter VPCs based on the name pattern
+    // Scope strictly to VPCs tagged for this stack or matching the resolved project/stack prefix
     const vpcsToDel = Vpcs.filter((vpc: unknown) => {
       const v = vpc as Record<string, unknown>
       const tags = v.Tags as Array<Record<string, unknown>> | undefined
       return tags?.some((tag: Record<string, unknown>) =>
-        tag.Key === 'Name' && typeof tag.Value === 'string' && tag.Value.toLowerCase().startsWith(vpcNamePattern),
+        (tag.Key === 'aws:cloudformation:stack-name' && tag.Value === stackName)
+        || (tag.Key === 'Name' && typeof tag.Value === 'string' && namePrefixes.some(prefix => (tag.Value as string).toLowerCase().startsWith(prefix))),
       )
     })
 
     if (vpcsToDel.length === 0) {
-      return ok(`No VPCs found matching the pattern: ${vpcNamePattern}`)
+      return ok(`No VPCs found matching stack scope: ${stackName}`)
     }
 
     // Delete each matching VPC using raw EC2 API call
     for (const vpc of vpcsToDel) {
       if (vpc.VpcId) {
         await request(region, 'DeleteVpc', { VpcId: vpc.VpcId })
-        log.info(`Deleted VPC: ${vpc.VpcId} (${vpcNamePattern})`)
+        log.info(`Deleted VPC: ${vpc.VpcId} (${stackName})`)
       }
     }
 
-    return ok(`Deleted ${vpcsToDel.length} VPCs matching the pattern: ${vpcNamePattern}`)
+    return ok(`Deleted ${vpcsToDel.length} VPCs matching stack scope: ${stackName}`)
   }
   catch (error) {
     return err(handleError(`Error deleting VPCs: ${error}`))
@@ -1080,9 +1087,10 @@ export async function deleteCdkRemnants(): Promise<Result<string, Error>> {
 
 export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Result<string, Error>> {
   const region = await stacksCloudRegion(options.config)
+  const { projectName, stackName } = await resolveStackScope(options.config)
   const ec2 = (options.client ?? (r => new EC2Client(r)))(region)
   const request = options.request ?? ec2Request
-  const subnetNamePattern = config.app.name ? `${config.app.name.toLowerCase()}-` : 'stacks-'
+  const namePrefixes = [...new Set([`${projectName.toLowerCase()}-`, `${stackName.toLowerCase()}-`])]
 
   try {
     const { Subnets } = await ec2.describeSubnets()
@@ -1091,17 +1099,18 @@ export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Re
       return ok('No subnets found')
     }
 
-    // Filter subnets based on the name pattern
+    // Scope strictly to subnets tagged for this stack or matching the resolved project/stack prefix
     const subnetsToDel = Subnets.filter((subnet: unknown) => {
       const s = subnet as Record<string, unknown>
       const tags = s.Tags as Array<Record<string, unknown>> | undefined
       return tags?.some((tag: Record<string, unknown>) =>
-        tag.Key === 'Name' && typeof tag.Value === 'string' && tag.Value.toLowerCase().startsWith(subnetNamePattern),
+        (tag.Key === 'aws:cloudformation:stack-name' && tag.Value === stackName)
+        || (tag.Key === 'Name' && typeof tag.Value === 'string' && namePrefixes.some(prefix => (tag.Value as string).toLowerCase().startsWith(prefix))),
       )
     })
 
     if (subnetsToDel.length === 0) {
-      return ok(`No subnets found matching the pattern: ${subnetNamePattern}`)
+      return ok(`No subnets found matching stack scope: ${stackName}`)
     }
 
     // Delete dependencies and subnets
@@ -1154,7 +1163,7 @@ export async function deleteSubnets(options: Ec2CleanupOptions = {}): Promise<Re
       }
     }
 
-    return ok(`Deleted ${subnetsToDel.length} subnets matching the pattern: ${subnetNamePattern}`)
+    return ok(`Deleted ${subnetsToDel.length} subnets matching stack scope: ${stackName}`)
   }
   catch (error) {
     return err(handleError(`Error deleting subnets: ${error}`))
@@ -1320,7 +1329,22 @@ export async function getOrCreateTimestamp(options: RegionalOptions<Pick<SSMClie
   throw new Error('Unable to resolve timestamp parameter')
 }
 
-// get the CloudFront distribution ID of the current stack
-export async function getCloudFrontDistributionId(): Promise<string> {
-  return ''
+// Resolve the CloudFront distribution ID from the current CloudFormation stack outputs
+export async function getCloudFrontDistributionId(options: RegionalOptions<Pick<CloudFormationClient, 'describeStacks'>> = {}): Promise<string> {
+  try {
+    const region = await stacksCloudRegion(options.config)
+    const { stackName } = await resolveStackScope(options.config)
+    const cfn = (options.client ?? (r => new CloudFormationClient(r)))(region)
+    const result = await cfn.describeStacks({ stackName })
+    const outputs = result.Stacks?.[0]?.Outputs ?? []
+    const match = outputs.find(o =>
+      o.OutputKey === 'CloudFrontDistributionId'
+      || o.OutputKey === 'DistributionId'
+      || o.OutputKey?.endsWith('DistributionId'),
+    )
+    return match?.OutputValue ?? ''
+  }
+  catch {
+    return ''
+  }
 }

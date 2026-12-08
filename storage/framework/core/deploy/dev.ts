@@ -5,8 +5,38 @@
  */
 
 import { deployFrontend, buildFrontend } from './deploy'
-import { watch } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, realpathSync, watch } from 'node:fs'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+
+/**
+ * Resolve a URL pathname to a file strictly inside `distRoot`, rejecting
+ * traversal (`..`), null bytes, and symlinks pointing outside `distRoot`.
+ */
+export function resolveSafeStaticFile(distRoot: string, rawPathname: string): string | null {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rawPathname)
+  }
+  catch {
+    return null
+  }
+  if (decoded.includes('\0'))
+    return null
+  const rel = (decoded === '/' ? 'index.html' : decoded).replace(/^\/+/, '')
+  const canonicalRoot = existsSync(distRoot) ? realpathSync(distRoot) : resolve(distRoot)
+  const candidate = resolve(canonicalRoot, rel)
+  const diff = relative(canonicalRoot, candidate)
+  if (diff.startsWith('..') || isAbsolute(diff))
+    return null
+  if (existsSync(candidate)) {
+    const realCandidate = realpathSync(candidate)
+    const realDiff = relative(canonicalRoot, realCandidate)
+    if (realDiff.startsWith('..') || isAbsolute(realDiff))
+      return null
+    return realCandidate
+  }
+  return candidate
+}
 
 export interface DevServerOptions {
   environment: string
@@ -35,6 +65,8 @@ export async function startDevServer(options: DevServerOptions): Promise<void> {
   console.log(`   Environment: ${environment}`)
   console.log(`   Auto-deploy: ${autoDeploy ? 'enabled' : 'disabled'}\n`)
 
+  const distRoot = resolve(process.cwd(), 'dist')
+
   // Start the development server using Bun
   const server = Bun.serve({
     port,
@@ -43,8 +75,11 @@ export async function startDevServer(options: DevServerOptions): Promise<void> {
       const url = new URL(req.url)
       const path = url.pathname
 
-      // Serve static files from dist directory
-      const filePath = join(process.cwd(), 'dist', path === '/' ? 'index.html' : path)
+      // Serve static files strictly within dist directory
+      const filePath = resolveSafeStaticFile(distRoot, path)
+      if (!filePath) {
+        return new Response('Forbidden', { status: 403 })
+      }
 
       try {
         const file = Bun.file(filePath)
@@ -55,8 +90,9 @@ export async function startDevServer(options: DevServerOptions): Promise<void> {
         }
 
         // Fall back to index.html for SPA routing
-        const indexFile = Bun.file(join(process.cwd(), 'dist', 'index.html'))
-        if (await indexFile.exists()) {
+        const indexPath = resolveSafeStaticFile(distRoot, '/index.html')
+        const indexFile = indexPath ? Bun.file(indexPath) : null
+        if (indexFile && await indexFile.exists()) {
           return new Response(indexFile)
         }
 

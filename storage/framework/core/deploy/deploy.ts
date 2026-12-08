@@ -176,11 +176,12 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
     throw new Error(`Bucket ${fullBucketName} does not exist`)
   }
 
-  // Sync build directory to S3 (do not mark HTML entrypoints immutable for 1 year)
+  // Sync build directory to S3 (do not mark HTML entrypoints immutable for 1 year).
+  // Omit deprecated `public-read` ACL so modern BucketOwnerEnforced S3 buckets
+  // with OAC/CloudFront do not fail with AccessControlListNotSupported.
   await s3.sync({
     source: buildPath,
     bucket: fullBucketName,
-    acl: 'public-read',
     cacheControl: 'public, max-age=31536000, immutable',
     exclude: ['*.html'],
     delete: true, // Delete files not in source
@@ -188,7 +189,6 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
   await s3.sync({
     source: buildPath,
     bucket: fullBucketName,
-    acl: 'public-read',
     cacheControl: 'no-cache, must-revalidate',
     include: ['*.html'],
   })
@@ -228,17 +228,29 @@ export async function deployFrontend(options: DeployOptions): Promise<void> {
 }
 
 /**
+ * Exact bucket-origin matcher so `my-app` never matches `my-app-staging.s3...`.
+ */
+export function matchesBucketOriginDomain(domainName: string | undefined, bucketName: string): boolean {
+  if (!domainName) return false
+  const lower = domainName.toLowerCase()
+  const target = bucketName.toLowerCase()
+  return lower === `${target}.s3.amazonaws.com`
+    || lower.startsWith(`${target}.s3.`)
+    || lower.startsWith(`${target}.s3-website.`)
+    || lower.startsWith(`${target}.s3-website-`)
+}
+
+/**
  * Find CloudFront distribution for a bucket
  */
 async function findDistribution(cloudfront: CloudFrontClient, bucketName: string): Promise<string | null> {
   try {
     const distributions = await cloudfront.listDistributions()
 
-    // Find distribution whose S3 origin domain (or distribution domain) matches the bucket name
+    // Find distribution whose S3 origin domain matches the exact bucket hostname
     const distribution = distributions.find((dist: any) => {
       const originItems: Array<{ DomainName?: string }> = dist.Origins?.Items ?? dist.origins ?? []
-      return originItems.some(origin => origin.DomainName?.includes(bucketName))
-        || dist.DomainName?.includes(bucketName)
+      return originItems.some(origin => matchesBucketOriginDomain(origin.DomainName, bucketName))
     })
 
     return distribution?.Id || null
