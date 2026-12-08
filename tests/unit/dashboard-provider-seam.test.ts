@@ -141,7 +141,8 @@ describe('dashboard provider seam', () => {
     )
 
     expect(source).toContain("db.selectFrom('logs')")
-    expect(source).toContain("whereAny(['message', 'project', 'file', 'stacktrace'], 'like', searchPattern)")
+    expect(source).toContain("raw`LOWER(message) LIKE ${searchPattern} ESCAPE '!'`")
+    expect(source).toContain("raw`LOWER(stacktrace) LIKE ${searchPattern} ESCAPE '!'`")
     expect(source).toContain("orderBy('timestamp', 'desc')")
     expect(source).toContain('Math.min(query.page, totalPages)')
     expect(typeof localLogsProvider.logs).toBe('function')

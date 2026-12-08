@@ -298,8 +298,8 @@ async function confirmRotate(): Promise<void> {
       secret: result.secret,
       heading: 'New signing secret issued',
       note: result.previous_secret_expires_at
-        ? `Previous secret remains valid until ${formatEpoch(result.previous_secret_expires_at)}. Save this new secret now — it will not be shown again.`
-        : 'Save this new secret now — it will not be shown again.',
+        ? `Previous secret remains valid until ${formatEpoch(result.previous_secret_expires_at)}. Save this new secret now - it will not be shown again.`
+        : 'Save this new secret now - it will not be shown again.',
     })
     await loadEndpoints()
   }

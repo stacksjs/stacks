@@ -9,7 +9,7 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
 
-  async handle(request?: RequestInstance) {
+  async handle(request: RequestInstance) {
     const scope = await buddyUserScope(request)
     clearScopedBuddyHistory(scope, () => buddyState.clearHistory())
     return { success: true }

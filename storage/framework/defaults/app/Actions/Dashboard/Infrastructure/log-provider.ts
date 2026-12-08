@@ -2,6 +2,7 @@ import type { HqClient } from '@stacksjs/hq/client'
 import type { DashboardProviderUnavailable } from '../dashboard-provider'
 import type { DashboardLogRecord, DashboardLogSummary } from './log-dashboard'
 import { containsPattern } from '../Content/content-list'
+import { raw } from 'bun-query-builder'
 import { db } from '@stacksjs/database/runtime'
 import { dashboardHqClient, hqUnavailableReason, readThroughProvider, resolveDashboardDriver } from '../dashboard-provider'
 import { DASHBOARD_LOG_TYPES, normalizeDashboardLog, summarizeDashboardLogTypes } from './log-dashboard'
@@ -121,10 +122,10 @@ export const localLogsProvider: DashboardLogsProvider = {
         filtered = filtered.where('project', '=', query.project)
       if (searchPattern) {
         filtered = filtered.whereGroup((group: any) => group
-          .whereRaw(`LOWER(message) LIKE ? ESCAPE '!'`, [searchPattern])
-          .orWhereRaw(`LOWER(project) LIKE ? ESCAPE '!'`, [searchPattern])
-          .orWhereRaw(`LOWER(file) LIKE ? ESCAPE '!'`, [searchPattern])
-          .orWhereRaw(`LOWER(stacktrace) LIKE ? ESCAPE '!'`, [searchPattern]))
+          .whereRaw(raw`LOWER(message) LIKE ${searchPattern} ESCAPE '!'`)
+          .orWhereRaw(raw`LOWER(project) LIKE ${searchPattern} ESCAPE '!'`)
+          .orWhereRaw(raw`LOWER(file) LIKE ${searchPattern} ESCAPE '!'`)
+          .orWhereRaw(raw`LOWER(stacktrace) LIKE ${searchPattern} ESCAPE '!'`))
       }
       return filtered
     }

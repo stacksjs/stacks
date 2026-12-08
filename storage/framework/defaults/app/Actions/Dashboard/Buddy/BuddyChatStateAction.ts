@@ -11,7 +11,7 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
 
-  async handle(request?: RequestInstance) {
+  async handle(request: RequestInstance) {
     const aiConfig = (config.ai || {}) as ConfiguredAIOptions
     const state = buddyState.getState()
     const scope = await buddyUserScope(request)

@@ -315,7 +315,8 @@ describe('the pages', () => {
     const components = 'storage/framework/defaults/resources/components/Dashboard/Models'
     const page = readFileSync(`${components}/ModelRecordDetail.stx`, 'utf8')
     expect(page).toContain('const actions = derived(() => record()?.actions ?? [])')
-    expect(page).toContain('<Button :for="action in actions()" variant="outline" :disabled="running() !== \'\'" @click="startAction(action)">')
+    expect(page).toContain('<span :for="action in actions()" class="contents">')
+    expect(page).toContain('<Button variant="outline" :disabled="running() !== \'\'" @click="startAction(action)">')
     expect(page).toContain('const result = await runModelAction(slug(), recordId(), action.name, input)')
     expect(page).toContain(':description="confirmingAction()?.confirm || \'\'"')
 

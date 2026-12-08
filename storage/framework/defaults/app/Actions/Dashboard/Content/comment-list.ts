@@ -1,3 +1,4 @@
+import { raw } from 'bun-query-builder'
 import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import type { CommentableRow, CommentStatus, DashboardComment } from './comment-input'
 import { COMMENT_STATUSES, commentableRecord, dashboardStatusForCommentable, isMissingTableError, isSafeTableName, newestFirst, normalizeCommentStatus, parseCommentableRow } from './comment-input'
@@ -97,11 +98,11 @@ function legacyFiltered(query: CommentListQuery): any {
   if (query.search) {
     const term = containsPattern(query.search)
     chain = chain.whereGroup((group: any) => group
-      .whereRaw(`LOWER(content) LIKE ? ESCAPE '!'`, [term])
-      .orWhereRaw(`LOWER(body) LIKE ? ESCAPE '!'`, [term])
-      .orWhereRaw(`LOWER(author_name) LIKE ? ESCAPE '!'`, [term])
-      .orWhereRaw(`LOWER(author_email) LIKE ? ESCAPE '!'`, [term])
-      .orWhereRaw(`LOWER(post_title) LIKE ? ESCAPE '!'`, [term]))
+      .whereRaw(raw`LOWER(content) LIKE ${term} ESCAPE '!'`)
+      .orWhereRaw(raw`LOWER(body) LIKE ${term} ESCAPE '!'`)
+      .orWhereRaw(raw`LOWER(author_name) LIKE ${term} ESCAPE '!'`)
+      .orWhereRaw(raw`LOWER(author_email) LIKE ${term} ESCAPE '!'`)
+      .orWhereRaw(raw`LOWER(post_title) LIKE ${term} ESCAPE '!'`))
   }
   return chain
 }

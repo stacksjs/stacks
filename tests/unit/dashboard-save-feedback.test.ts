@@ -16,7 +16,7 @@ const edit = readFileSync(resolve('storage/framework/defaults/resources/componen
 
 describe('feedback after Save changes', () => {
   test('the dashboard\'s toasts stack in the top right', () => {
-    const container = layout.match(/<div class="([^"]*)">\s*<div :for="toast in toasts"/)
+    const container = layout.match(/<div\b[^>]*\bclass="([^"]*)"[^>]*>\s*<div\s+:for="toast in toasts"/)
     expect(container).not.toBeNull()
     const classes = container![1]!.split(/\s+/)
     expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4', 'top-4']))

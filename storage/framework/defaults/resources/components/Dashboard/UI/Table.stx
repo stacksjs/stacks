@@ -309,7 +309,7 @@ const visibleColumns = derived(() =>
 )
 
 // Seed from `hidden` once, so a column can ship hidden without the parent
-// having to manage the list — and unchecking every hidden column does not
+// having to manage the list - and unchecking every hidden column does not
 // snap them back into `hiddenColumns`.
 effect(() => {
   if (seededHiddenColumns)
