@@ -60,7 +60,8 @@ A sign-in issues an access token and a refresh token.
 | --- | --- | --- | --- |
 | Access token | 1 hour | `tokenExpiry`, in milliseconds | `AUTH_TOKEN_EXPIRY` |
 | Refresh token | 30 days | `refreshTokenExpiry`, in milliseconds | `AUTH_REFRESH_TOKEN_EXPIRY` |
-| Idle timeout | none | `idleTimeout`, in milliseconds | |
+| Idle timeout | none, 15 minutes under a [compliance profile](/compliance/profile) | `idleTimeout`, in milliseconds | |
+| Session lifetime | none, 12 hours under a compliance profile | `sessionLifetime`, in milliseconds | |
 
 - **Tokens are stored as SHA-256 hashes.** The database holds nothing that can be presented as a token.
 - **A refresh token works once.** Using it revokes it and the access token it came with, and issues a new pair.
@@ -68,16 +69,44 @@ A sign-in issues an access token and a refresh token.
 - **A token can be limited to abilities.** A token made without any gets `['*']`, every ability. See [Authorization](/security/authorization#token-abilities).
 - **The `useAuth` helper keeps a copy in the browser.** `useAuth` from `@stacksjs/browser` also stores the access and refresh tokens in `localStorage`, where a script injected into the page could read them ([#3603](https://github.com/stacksjs/stacks/issues/3603)). A Content-Security-Policy narrows what an injected script can do: see [Encryption](/security/encryption#to-the-browser).
 
-### Idle timeout
+### Automatic logoff
 
-By default a session works until its token expires, however long it sits unused. `idleTimeout` ends a session that has not been used for that long:
+Without settings, a session works until its tokens expire, and a browser that keeps refreshing stays signed in for good. Two limits end a session on its own:
+
+- **The idle timeout** ends a session nobody has used for that long. Every request the access token signs in counts as use. A refresh does not, so a browser that slept through the timeout cannot refresh its way back in: the refresh is refused and the pair is revoked.
+- **The session lifetime** ends a session that long after sign-in, however busy it is. The start of the session carries over each refresh, every refresh issues tokens that expire by its end, and a refresh after the end is refused. It also caps browser sessions and database sessions. A token issued without a refresh token, such as an API token with an expiry of its own, is not a session, so the lifetime leaves it alone.
+
+A remember-me cookie signs a person back in without a password, which would undo both limits. `rememberMe: false` stops it: the cookie no longer signs anyone in, and a sign-in that asks to be remembered does not set one.
+
+All three are off without a [compliance profile](/compliance/profile). With one, a session ends after 15 minutes unused or 12 hours after sign-in, and remember-me cookies are off. A value set in `config/auth.ts` wins either way, `0` and `true` included:
 
 ```ts
 // config/auth.ts
-idleTimeout: 15 * 60_000, // 15 minutes
+idleTimeout: 15 * 60_000,          // a session unused for 15 minutes ends
+sessionLifetime: 12 * 60 * 60_000, // every session ends 12 hours after sign-in
+rememberMe: false,                 // and no cookie signs the person back in
 ```
 
-`buddy compliance:check` fails its `idle-timeout` check when this is not set, and also when it is longer than 60 minutes under SOC 2 or 30 minutes under HIPAA. Neither standard names a number. Those are the limits the check holds an app to. The compliance profile does not set an idle timeout for you yet ([#3602](https://github.com/stacksjs/stacks/issues/3602)).
+Sessions from before an upgrade start counting their lifetime at their next refresh. That needs the `session_started_at` column on `oauth_refresh_tokens`, which `buddy migrate` adds.
+
+#### What the person sees
+
+The API answers a request from a session that ended this way with a 401 that says why. Its `details.sessionEnded` is `idle` or `lifetime`, and its message reads like "You were signed out after 15 minutes without activity. Sign in again to continue."
+
+- The `useAuth` helper passes `ended` and `message` to `onSessionExpired`, and its guard sends the browser to `/login?signed_out=idle` or `/login?signed_out=lifetime`.
+- A page behind the `auth` page middleware sends the visitor to the sign-in page with the same `signed_out` value.
+- The dashboard's sign-in page reads `signed_out` and says why the person has to sign in again.
+
+Any other refusal, such as a wrong token or one revoked by signing out, gets the plain 401.
+
+#### What `compliance:check` holds an app to
+
+`buddy compliance:check` reports the values that apply, the profile's included:
+
+- `idle-timeout` fails when no idle timeout applies, and also when it is longer than 60 minutes under SOC 2 or 30 minutes under HIPAA.
+- `session-lifetime` fails when no session lifetime applies, and also when it is longer than 24 hours, the limit NIST SP 800-63B-4 recommends for its middle assurance level.
+
+Neither SOC 2 nor HIPAA names a number. The profile's 15 minutes and 12 hours are what NIST SP 800-63B-4 asks of its highest assurance level.
 
 ### What signs an account out
 
@@ -131,8 +160,9 @@ Sign-ins, failed sign-ins and lockouts are not written as events yet ([#3608](ht
 | --- | --- | --- | --- |
 | Each person signs in as themselves | CC6.1 | 164.312(a)(2)(i), 164.312(d) | one account for each email address, and a password, passkey or link that proves it |
 | Passwords are protected and have rules | CC6.1 | 164.308(a)(5)(ii)(D) | bcrypt or argon2id hashes, the length rule, the lockout |
-| An unused session ends | CC6.1 | 164.312(a)(2)(iii) | `idleTimeout` |
+| An unused session ends | CC6.1 | 164.312(a)(2)(iii) | `idleTimeout`, 15 minutes under a compliance profile |
+| A session ends a fixed time after sign-in | CC6.1 | 164.312(a)(2)(iii) | `sessionLifetime`, 12 hours under a compliance profile, with remember-me cookies off |
 | Sign-in needs more than a password | CC6.1 | 164.312(d) | two-factor sign-in and passkeys, not yet enforceable |
 | Sign-in attempts are watched | CC7.2 | 164.308(a)(5)(ii)(C) | the lockout; events are not recorded yet |
 
-`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session and token lifetimes, the session cookie's flags, the sign-in methods, the reset link's lifetime, the length rule and how a password is hashed. See [Compliance Evidence](/compliance/evidence).
+`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods, the reset link's lifetime, the length rule and how a password is hashed. See [Compliance Evidence](/compliance/evidence).

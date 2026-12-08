@@ -618,6 +618,39 @@ Search the log for `encrypted attribute: decrypt failed` from before the upgrade
 
 Run the app with the key the values were encrypted with. To keep reading them as `null` meanwhile, set `throwOnDecryptFailure: false` under `encryptedAttributes` in `config/database.ts`. See [Encryption](/security/encryption#when-a-value-does-not-decrypt).
 
+## Sessions end on their own under a compliance profile (#3602)
+
+### What changed
+
+Three settings in `config/auth.ts` decide how a session ends on its own. A compliance profile now sets each one the app leaves unset, and a value the app sets still wins:
+
+| Setting | Under a profile | Without one |
+| --- | --- | --- |
+| `idleTimeout` | 15 minutes | off |
+| `sessionLifetime` (new) | 12 hours | off |
+| `rememberMe` (new) | off | on |
+
+- **An idle session can no longer be refreshed back.** `/refresh` used to issue a new pair for a session whose access token had sat unused past `idleTimeout`. It now refuses it and revokes the pair. This applies to every app that sets `idleTimeout`, with or without a profile.
+- **`sessionLifetime` ends a session a fixed time after sign-in**, however often it is refreshed. Refresh tokens, the access tokens beside them, browser sessions and database sessions all end by then.
+- **`rememberMe: false` stops remember-me cookies.** They no longer sign anyone in, and a sign-in that asks to be remembered does not set one.
+- **A refusal says why.** The 401 for a session that ended this way has `details.sessionEnded` set to `idle` or `lifetime` and a message for the person, where `/refresh` used to answer "Invalid or expired refresh token".
+- **`oauth_refresh_tokens` has a new column**, `session_started_at`, carried over each refresh.
+
+### Who is affected
+
+- Apps with a compliance profile: people are signed out after 15 minutes unused and 12 hours after sign-in, and remember-me cookies stop working.
+- Apps that set `idleTimeout`: a browser that slept through it now has to sign in again instead of refreshing.
+- Every app: sign-in writes the new column, so it fails until `./buddy migrate` adds it. A deploy runs that step for you.
+- Client code that matched the text of the `/refresh` refusal.
+
+### Detect
+
+`./buddy compliance:check` names the idle timeout and session lifetime that apply, the profile's included.
+
+### Remediate
+
+Run `./buddy migrate`. To give people longer under a profile, set `idleTimeout` and `sessionLifetime` in `config/auth.ts`; `compliance:check` passes up to 60 minutes idle for SOC 2, 30 for HIPAA, and 24 hours from sign-in. To tell the person why they were signed out, read `ended` and `message` in `useAuth`'s `onSessionExpired`, or `details.sessionEnded` in your own client. See [Authentication](/security/authentication#automatic-logoff).
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:

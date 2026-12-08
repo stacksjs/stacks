@@ -46,7 +46,7 @@ Section 164.312 is the part software answers. R is required and A is addressable
 | 164.312(a)(1) | Access control: only people and programs that were granted access reach PHI | | Routes generated for a model need a signed-in user and scope rows to their owner. Roles, permissions, gates and policies decide the rest. See [Authorization](/security/authorization). | |
 | 164.312(a)(2)(i) | Unique user identification | R | Every account has its own id and email address, and an audit row names the account that made the change. | Shared logins are a matter for your policy. |
 | 164.312(a)(2)(ii) | Emergency access procedure | R | Nothing. This is a written procedure for reaching PHI in an emergency. | Yours |
-| 164.312(a)(2)(iii) | Automatic logoff | A | `idleTimeout` in `config/auth.ts` ends a session that sits unused. The check holds a HIPAA app to 30 minutes or less. See [Authentication](/security/authentication#idle-timeout). | The profile does not set it for you ([#3602](https://github.com/stacksjs/stacks/issues/3602)). |
+| 164.312(a)(2)(iii) | Automatic logoff | A | A `hipaa` profile ends a session after 15 minutes unused or 12 hours after sign-in, and turns off remember-me cookies. `idleTimeout` and `sessionLifetime` in `config/auth.ts` change the limits, and the check holds a HIPAA app to 30 minutes idle and 24 hours from sign-in. See [Authentication](/security/authentication#automatic-logoff). | |
 | 164.312(a)(2)(iv) | Encryption and decryption | A | Model attributes marked `encrypted`, encrypted backups, encrypted buckets and disks. See [Encryption](/security/encryption). | Replacing the app key does not reach encrypted attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)). |
 | 164.312(b) | Audit controls: record and examine activity in systems that hold PHI | | `useAudit` writes every change to a hash chain, with the old and new values and the account. A `hipaa` profile keeps audit rows six years. See [Audit Logging](/compliance/audit-logging). | Reads are not recorded ([#3610](https://github.com/stacksjs/stacks/issues/3610)), nor are sign-ins ([#3608](https://github.com/stacksjs/stacks/issues/3608)). |
 | 164.312(c)(1) | Integrity: PHI is not altered or destroyed improperly | | Encrypted values are authenticated, so a changed value fails to decrypt: the failure is reported, and a `hipaa` profile fails the read rather than return the value as empty. An edited audit row breaks its chain. Backups bring back what was destroyed. | |
@@ -120,9 +120,9 @@ export default {
 ```
 
 1. **Accept the addendum** in AWS Artifact, and list the other vendors that will see PHI.
-2. **Set the profile.** `'hipaa'` does everything `'soc2'` does and keeps records six years. See [Compliance Profile](/compliance/profile).
+2. **Set the profile.** `'hipaa'` does everything `'soc2'` does, automatic logoff included, and keeps records six years. See [Compliance Profile](/compliance/profile).
 3. **Ask what is missing** with `buddy compliance:check`, run with the production env, and close each `fail`. See [Compliance Check](/guide/buddy/compliance).
-4. **Set what the profile does not**: an idle timeout of 30 minutes or less, a backup key and an offsite destination, `DB_SSL=true` for a remote database, and a Content-Security-Policy.
+4. **Set what the profile does not**: a backup key and an offsite destination, `DB_SSL=true` for a remote database, and a Content-Security-Policy.
 5. **Encrypt and audit the models that hold PHI.** Mark each PHI attribute `encrypted: true`, and give the model `useAudit: true`. Read the limits of [encrypted attributes](/security/encryption#encrypted-model-attributes) first: they cannot be searched.
 6. **Harden the AWS account**: deploy, run `buddy cloud:harden` once for the account, and put the buckets that hold PHI under a KMS key of yours. See [Infrastructure](/compliance/infrastructure).
 7. **Keep the record.** Evidence bundles, access reviews, restore receipts and the audit chains' head hashes are the proof that the safeguards were on. Keep them six years.
