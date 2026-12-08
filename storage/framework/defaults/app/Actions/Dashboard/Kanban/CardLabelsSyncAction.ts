@@ -29,17 +29,19 @@ export default new Action({
   apiResponse: true,
   async handle(request: RequestInstance<SyncInput>) {
     const cardId = Number(request.getParam('id'))
-    if (!Number.isFinite(cardId) || cardId <= 0)
+    if (!Number.isSafeInteger(cardId) || cardId <= 0)
       return kanbanError('Invalid card id', 400)
 
     const body = request.all()
     if (!Array.isArray(body.labelIds))
       return kanbanError('`labelIds` must be an array of label ids (possibly empty).', 400)
+    if (body.labelIds.length > 200)
+      return kanbanError('`labelIds` cannot exceed 200 entries.', 422)
 
     const labelIds: number[] = []
     for (const v of body.labelIds) {
       const n = Number(v)
-      if (!Number.isFinite(n) || n <= 0)
+      if (!Number.isSafeInteger(n) || n <= 0)
         return kanbanError('`labelIds` contains an invalid id.', 400)
       labelIds.push(n)
     }

@@ -1,7 +1,8 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { response } from '@stacksjs/router'
 import { retryFailedJob } from '@stacksjs/queue'
+import { response } from '@stacksjs/router'
+import { dashboardOperationalError } from '../dashboard-response'
 import { parseJobReference } from './job-records'
 
 export default new Action({
@@ -15,7 +16,7 @@ export default new Action({
     if (parsed.source === 'job') {
       return response.json({ message: 'Only failed jobs can be retried.' }, 409)
     }
-    if (!Number.isFinite(id) || id <= 0) {
+    if (!Number.isSafeInteger(id) || id <= 0) {
       return response.json({ message: 'Job id must identify a failed job.' }, 422)
     }
 
@@ -23,9 +24,11 @@ export default new Action({
       await retryFailedJob(id)
       return { success: true, message: `Job ${id} re-queued` }
     }
-    catch (e) {
-      const message = (e as Error).message || 'Failed job could not be retried.'
-      return response.json({ message }, message.includes('not found') ? 404 : 500)
+    catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      if (message.toLowerCase().includes('not found'))
+        return response.json({ message: 'Failed job not found.' }, 404)
+      return dashboardOperationalError(error, 'Failed job could not be retried.', 'JobRetryAction', 500)
     }
   },
 })

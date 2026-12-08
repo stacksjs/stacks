@@ -32,16 +32,19 @@ export default new Action({
     const body = request.all()
 
     const boardId = Number(body.boardId)
-    if (!Number.isFinite(boardId) || boardId <= 0) {
+    if (!Number.isSafeInteger(boardId) || boardId <= 0) {
       return kanbanError('`boardId` is required.', 400)
     }
     if (!Array.isArray(body.order) || body.order.length === 0) {
       return kanbanError('`order` must be a non-empty array of column ids.', 400)
     }
+    if (body.order.length > 200) {
+      return kanbanError('`order` cannot exceed 200 column ids.', 422)
+    }
     const ids: number[] = []
     for (const v of body.order) {
       const n = Number(v)
-      if (!Number.isFinite(n) || n <= 0) {
+      if (!Number.isSafeInteger(n) || n <= 0) {
         return kanbanError('`order` contains an invalid id.', 400)
       }
       ids.push(n)

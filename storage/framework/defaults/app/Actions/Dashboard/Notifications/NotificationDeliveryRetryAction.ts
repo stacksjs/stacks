@@ -4,7 +4,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { notify } from '@stacksjs/notifications'
 import { NotificationDelivery } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError } from '../dashboard-response'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { parseDeliveryMetadata } from './notification-delivery'
 
 type RetryChannel = 'email' | 'sms'
@@ -19,6 +19,10 @@ export default new Action({
   method: 'POST',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const id = Number(request.getParam('id'))
     if (!Number.isSafeInteger(id) || id <= 0)
       return response.json({ message: 'A valid delivery ID is required.' }, 400)

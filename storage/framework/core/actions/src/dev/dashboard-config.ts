@@ -358,18 +358,41 @@ function isUpdate(value: unknown): value is ConfigUpdate {
   )
 }
 
-async function dnsSettings(directory: string, path: string, version: string) {
+const MAX_CONFIG_SOURCE_BYTES = 256 * 1024
+const MAX_CONFIG_UPDATES = 200
+const dnsSettingsCache = new Map<string, Awaited<ReturnType<typeof loadDnsSettings>>>()
+
+async function loadDnsSettings(path: string, version: string, cloudPath: string, cloudVersion: string) {
   const { dashboardDnsConfiguration } = await import('./dashboard-dns-records')
   // Bun preserves a cache key's query on an absolute import path. A file URL
   // is canonicalized and would keep serving the pre-save module.
   const module = await import(`${path}?revision=${version}`)
-  const cloudPath = join(directory, 'cloud.ts')
-  const cloud = lstatSync(cloudPath, { throwIfNoEntry: false })?.isFile()
-    ? await import(`${cloudPath}?revision=${revision(readFileSync(cloudPath, 'utf8'))}`)
+  const cloud = cloudVersion
+    ? await import(`${cloudPath}?revision=${cloudVersion}`)
     : {}
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
   return dashboardDnsConfiguration((module.default ?? module.dns ?? {}) as DnsConfig, cloud.tsCloud ?? cloud.default?.tsCloud ?? cloud.default ?? {}, config.app.url)
+}
+
+async function dnsSettings(directory: string, path: string, version: string) {
+  const cloudPath = join(directory, 'cloud.ts')
+  const cloudVersion = lstatSync(cloudPath, { throwIfNoEntry: false })?.isFile()
+    ? revision(readFileSync(cloudPath, 'utf8'))
+    : ''
+  const cacheKey = `${path}:${version}:${cloudVersion}`
+  const cached = dnsSettingsCache.get(cacheKey)
+  if (cached)
+    return cached
+
+  const computed = await loadDnsSettings(path, version, cloudPath, cloudVersion)
+  if (dnsSettingsCache.size >= 4) {
+    const oldest = dnsSettingsCache.keys().next().value
+    if (oldest)
+      dnsSettingsCache.delete(oldest)
+  }
+  dnsSettingsCache.set(cacheKey, computed)
+  return computed
 }
 
 interface ConfigRoutesOptions {
@@ -455,6 +478,10 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
       const fieldEdit = body.source === undefined && Array.isArray(body.updates) && body.updates.length > 0 && body.updates.every(isUpdate)
       if (!sourceEdit && !fieldEdit)
         throw new ConfigError('Supply either TypeScript source or changed form values.', 400)
+      if (sourceEdit && Buffer.byteLength(body.source, 'utf8') > MAX_CONFIG_SOURCE_BYTES)
+        throw new ConfigError('Configuration source must be 256 KB or smaller.', 422)
+      if (fieldEdit && body.updates.length > MAX_CONFIG_UPDATES)
+        throw new ConfigError(`Cannot update more than ${MAX_CONFIG_UPDATES} fields at once.`, 422)
       const path = locateConfig(directory, body.file)
       // No await between the revision check and rename. Concurrent dashboard
       // requests cannot both save against the same revision.

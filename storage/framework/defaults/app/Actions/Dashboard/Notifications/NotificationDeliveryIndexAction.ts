@@ -2,14 +2,21 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { NotificationDelivery } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
-import { dashboardOperationalError } from '../dashboard-response'
 import { dashboardRequestValue } from '../dashboard-request'
+import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
 import { parseDeliveryMetadata } from './notification-delivery'
 
 type DashboardDeliveryChannel = 'email' | 'sms'
 
 function isDashboardChannel(value: string): value is DashboardDeliveryChannel {
   return value === 'email' || value === 'sms'
+}
+
+export function sanitizeNotificationBodyPreview(body: string): string {
+  const redacted = body
+    .replace(/([?&](?:token|code|secret|signature|key|otp)=)[^&\s"'<>]+/gi, '$1[REDACTED]')
+    .replace(/\b((?:verification|security|one-time|login|reset|otp|2fa)\s+code(?:\s+is)?[:\s]+)\d{4,10}\b/gi, '$1[REDACTED]')
+  return redacted.length > 500 ? `${redacted.slice(0, 500)}...` : redacted
 }
 
 export function resolveDashboardDeliveryChannel(
@@ -31,6 +38,10 @@ export default new Action({
   method: 'GET',
   apiResponse: true,
   async handle(request: RequestInstance) {
+    const denied = await requireDashboardAdmin(request)
+    if (denied)
+      return denied
+
     const channel = resolveDashboardDeliveryChannel(
       request.url,
       dashboardRequestValue(request, 'channel'),
@@ -62,7 +73,7 @@ export default new Action({
           channel,
           recipient: String(record.get('recipient') || ''),
           subject: String(record.get('subject') || ''),
-          body: String(record.get('body') || ''),
+          body: sanitizeNotificationBodyPreview(String(record.get('body') || '')),
           status: String(record.get('status') || 'pending'),
           error: String(record.get('error') || ''),
           metadata,
@@ -71,7 +82,9 @@ export default new Action({
         }
       })
 
-      return response.json(deliveries)
+      return response.json(deliveries, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      })
     }
     catch (error) {
       return dashboardOperationalError(error, 'Notification deliveries could not be loaded.', 'NotificationDeliveryIndexAction')

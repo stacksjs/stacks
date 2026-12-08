@@ -469,7 +469,7 @@ route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
   // authenticated user + their role names so the dashboard's `useRole()`
   // composable can gate dev-mode surfaces. Tolerates unauthenticated
   // requests — see the action for the soft-fallback shape.
-  route.get('/auth/me', 'Actions/Dashboard/Auth/MeAction')
+  route.get('/auth/me', 'Actions/Dashboard/Auth/MeAction').cache({ private: true, noStore: true })
 
   // Kanban reads and mutations share the guarded dashboard surface.
   // Kanban data is local-only without authentication. Outside local

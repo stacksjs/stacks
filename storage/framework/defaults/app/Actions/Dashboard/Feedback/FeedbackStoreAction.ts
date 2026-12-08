@@ -115,39 +115,17 @@ export default new Action({
       return response.json({ message: `The description must be ${MAX_DESCRIPTION} characters or fewer.` }, 400)
     const description = rawDescription || undefined
 
-    // The screenshot is judged BEFORE anything is written. Filing the card
-    // first and then refusing the file would show the reviewer an error for a
-    // report that was in fact saved, and the obvious thing to do about an
-    // error is to send it again.
+    // Authorize the public feedback token BEFORE buffering screenshot bytes in RAM.
     const sent = request.getFiles('screenshot')
     const screenshot = sent.length > 0 ? sent[0] : request.file('screenshot')
     if (sent.length > FEEDBACK_ATTACHMENT_MAX_FILES)
       return response.json({ message: `Attach ${FEEDBACK_ATTACHMENT_MAX_FILES === 1 ? 'one screenshot' : `${FEEDBACK_ATTACHMENT_MAX_FILES} screenshots`} at most.` }, 400)
 
-    let attachment: { bytes: Uint8Array, mimeType: string, extension: string } | undefined
     if (screenshot) {
-      // Size first, and on its own. The router hands this an `UploadedFile`
-      // wrapper, which reports `size` synchronously and has no `slice`, so
-      // reading the leading bytes means reading the whole file. Sniffing
-      // first would load a 2 GB upload into memory to decide it was too
-      // large.
       const size = Number(screenshot.size || 0)
       const sized = acceptAttachmentSize(size)
       if (!sized.ok)
         return response.json({ message: sized.message }, 400)
-
-      const bytes = await screenshot.bytes()
-      const verdict = acceptAttachment({ size: bytes.byteLength, head: bytes.subarray(0, SNIFF_BYTES) })
-      if (!verdict.ok)
-        return response.json({ message: verdict.message }, 400)
-
-      attachment = {
-        bytes,
-        // From the bytes, never from `screenshot.mimeType`, which the
-        // submitter writes. The dashboard serves the file as this.
-        mimeType: verdict.type,
-        extension: verdict.extension,
-      }
     }
 
     try {
@@ -164,6 +142,22 @@ export default new Action({
         // live credential.
         console.warn(`[FeedbackStoreAction] refused a submission: ${verdict.reason}`)
         return response.json({ message: refusalMessage() }, 404)
+      }
+
+      let attachment: { bytes: Uint8Array, mimeType: string, extension: string } | undefined
+      if (screenshot) {
+        const bytes = await screenshot.bytes()
+        const fileVerdict = acceptAttachment({ size: bytes.byteLength, head: bytes.subarray(0, SNIFF_BYTES) })
+        if (!fileVerdict.ok)
+          return response.json({ message: fileVerdict.message }, 400)
+
+        attachment = {
+          bytes,
+          // From the bytes, never from `screenshot.mimeType`, which the
+          // submitter writes. The dashboard serves the file as this.
+          mimeType: fileVerdict.type,
+          extension: fileVerdict.extension,
+        }
       }
 
       const { param } = sqlHelpers(getDatabaseDialect())

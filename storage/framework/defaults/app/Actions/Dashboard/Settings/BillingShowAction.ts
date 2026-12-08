@@ -1,5 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { log } from '@stacksjs/logging'
 import { PaymentTransaction, User } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { forBrowser } from '../../Payment/payment-response'
@@ -9,12 +10,19 @@ interface SettledBillingRead {
   result: PromiseSettledResult<unknown>
 }
 
+const SENSITIVE_BILLING_ERROR = /(?:sk_(?:live|test)_|rk_(?:live|test)_|whsec_|bearer\s+|select\s+.+\s+from\s+|\/Users\/|\/home\/|\/var\/|ECONNREFUSED|ETIMEDOUT|at\s+\S+:\d+:\d+)/i
+
 export function billingReadFailures(reads: SettledBillingRead[]): string[] {
   return reads
     .filter((read): read is SettledBillingRead & { result: PromiseRejectedResult } => read.result.status === 'rejected')
     .map((read) => {
       const reason = read.result.reason
-      const detail = reason instanceof Error ? reason.message : String(reason || '')
+      const raw = reason instanceof Error ? reason.message : String(reason || '')
+      if (raw && SENSITIVE_BILLING_ERROR.test(raw)) {
+        log.error(`[dashboard/billing] ${read.label} provider read failed`, reason)
+        return `${read.label}: Provider unavailable`
+      }
+      const detail = raw.trim().slice(0, 180)
       return detail ? `${read.label}: ${detail}` : read.label
     })
 }
@@ -86,12 +94,14 @@ export default new Action({
     // The provider's own objects stay on the server; the page reads the
     // provider-neutral fields beside them.
     const active = subscription.status === 'fulfilled' ? subscription.value as { subscription?: unknown, providerSubscription?: unknown } | undefined : undefined
-    return {
+    return response.json({
       subscription: active ? { subscription: active.subscription, providerSubscription: forBrowser(active.providerSubscription) } : null,
       paymentMethods: paymentMethods.status === 'fulfilled' ? forBrowser(paymentMethods.value as unknown[]) : [],
       defaultPaymentMethod: defaultPaymentMethod.status === 'fulfilled' ? forBrowser(defaultPaymentMethod.value) : null,
       transactions: transactions.map(serializeBillingTransaction),
       unavailable: billingReadFailures(providerReads),
-    }
+    }, {
+      headers: { 'Cache-Control': 'private, no-store' },
+    })
   },
 })

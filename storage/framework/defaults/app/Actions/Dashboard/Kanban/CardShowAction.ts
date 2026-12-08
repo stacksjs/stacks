@@ -44,7 +44,7 @@ export default new Action({
   apiResponse: true,
   async handle(request: RequestInstance) {
     const id = Number(request.getParam('id'))
-    if (!Number.isFinite(id) || id <= 0) {
+    if (!Number.isSafeInteger(id) || id <= 0) {
       return kanbanError('Invalid card id', 400)
     }
 

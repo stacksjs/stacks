@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { executeFailedJobs } from '@stacksjs/queue'
 import { FailedJob } from '@stacksjs/orm'
-import { response } from '@stacksjs/router'
+import { executeFailedJobs } from '@stacksjs/queue'
+import { dashboardOperationalError } from '../dashboard-response'
 
 export default new Action({
   name: 'QueueRetryFailedAction',
@@ -16,10 +16,8 @@ export default new Action({
 
       return { success: true, message: `Re-queued ${requeued} failed job${requeued === 1 ? '' : 's'}`, count: requeued }
     }
-    catch (e) {
-      return response.json({
-        message: (e as Error).message || 'Failed jobs could not be retried.',
-      }, 500)
+    catch (error) {
+      return dashboardOperationalError(error, 'Failed jobs could not be retried.', 'QueueRetryFailedAction', 500)
     }
   },
 })
