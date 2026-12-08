@@ -3183,6 +3183,13 @@ export interface MigrationContent {
 
 const IDENTIFIER = SQL_IDENTIFIER
 const NEUTRAL_STATEMENT = /^(?:BEGIN|COMMIT|END|PRAGMA|SET|SELECT\s+1\s*$|COMMENT\s+ON)\b/i
+const MIG_CREATE_TYPE_ENUM_RE = new RegExp(String.raw`^CREATE\s+TYPE\s+${IDENTIFIER}\s+AS\s+ENUM\b`, 'i')
+const MIG_ALTER_TYPE_ADD_VALUE_RE = new RegExp(String.raw`^ALTER\s+TYPE\s+${IDENTIFIER}\s+ADD\s+VALUE\b`, 'i')
+const MIG_DROP_TYPE_RE = new RegExp(String.raw`^DROP\s+TYPE\s+(?:IF\s+EXISTS\s+)?${IDENTIFIER}`, 'i')
+const MIG_DROP_INDEX_RE = new RegExp(String.raw`^DROP\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?${IDENTIFIER}`, 'i')
+const MIG_DML_TABLE_RE = new RegExp(String.raw`^(?:DELETE\s+FROM|UPDATE|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?${IDENTIFIER}`, 'i')
+const MIG_COPY_FROM_RE = new RegExp(String.raw`^COPY\s+${IDENTIFIER}[\s\S]*\bFROM\b`, 'i')
+const MIG_INSERT_INTO_RE = new RegExp(String.raw`^INSERT\s+(?:OR\s+\w+\s+)?INTO\s+${IDENTIFIER}`, 'i')
 
 export function describeMigrationContent(sql: string): MigrationContent {
   const content: MigrationContent = {
@@ -3213,38 +3220,38 @@ export function describeMigrationContent(sql: string): MigrationContent {
       return
     }
 
-    let m = new RegExp(String.raw`^CREATE\s+TYPE\s+${IDENTIFIER}\s+AS\s+ENUM\b`, 'i').exec(stmt)
-      ?? new RegExp(String.raw`^ALTER\s+TYPE\s+${IDENTIFIER}\s+ADD\s+VALUE\b`, 'i').exec(stmt)
+    let m = MIG_CREATE_TYPE_ENUM_RE.exec(stmt)
+      ?? MIG_ALTER_TYPE_ADD_VALUE_RE.exec(stmt)
     if (m) {
       add(content.types, m[1])
       return
     }
 
-    m = new RegExp(String.raw`^DROP\s+TYPE\s+(?:IF\s+EXISTS\s+)?${IDENTIFIER}`, 'i').exec(stmt)
+    m = MIG_DROP_TYPE_RE.exec(stmt)
     if (m) {
       add(content.droppedTypes, m[1])
       return
     }
 
-    m = new RegExp(String.raw`^DROP\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?${IDENTIFIER}`, 'i').exec(stmt)
+    m = MIG_DROP_INDEX_RE.exec(stmt)
     if (m) {
       add(content.droppedIndexes, m[1])
       return
     }
 
-    m = new RegExp(String.raw`^(?:DELETE\s+FROM|UPDATE|TRUNCATE(?:\s+TABLE)?)\s+(?:ONLY\s+)?${IDENTIFIER}`, 'i').exec(stmt)
+    m = MIG_DML_TABLE_RE.exec(stmt)
     if (m) {
       add(content.dataTables, m[1])
       return
     }
 
-    m = new RegExp(String.raw`^COPY\s+${IDENTIFIER}[\s\S]*\bFROM\b`, 'i').exec(stmt)
+    m = MIG_COPY_FROM_RE.exec(stmt)
     if (m) {
       add(content.seedTables, m[1])
       return
     }
 
-    m = new RegExp(String.raw`^INSERT\s+(?:OR\s+\w+\s+)?INTO\s+${IDENTIFIER}`, 'i').exec(stmt)
+    m = MIG_INSERT_INTO_RE.exec(stmt)
     if (m) {
       // `INSERT ... SELECT ... FROM other` moves rows that already exist - a
       // SQLite table rebuild is the common case - so it is not reference data.

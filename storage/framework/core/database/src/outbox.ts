@@ -174,17 +174,13 @@ export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
       last_error TEXT NULL,
       created_at VARCHAR(64) NOT NULL
     )`)
-    try {
+    const cols = await execQuery(dbHandle, `SHOW COLUMNS FROM outbox_messages LIKE 'locked_until'`)
+    if (cols.length === 0) {
       await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN locked_until VARCHAR(64) NULL')
     }
-    catch {
-      // Column already exists
-    }
-    try {
+    const idxs = await execQuery(dbHandle, `SHOW INDEX FROM outbox_messages WHERE Key_name = 'idx_outbox_messages_status_available'`)
+    if (idxs.length === 0) {
       await execWrite(dbHandle, 'CREATE INDEX idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
-    }
-    catch {
-      // Index already exists on MySQL
     }
     return
   }
@@ -204,11 +200,18 @@ export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
     created_at TEXT NOT NULL
   )`)
 
-  try {
-    await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN locked_until TEXT')
+  if (dialect === 'postgres') {
+    // Postgres supports ADD COLUMN IF NOT EXISTS natively, avoiding 42701 errors
+    // that would abort an active surrounding transaction (SQLSTATE 25P02).
+    await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN IF NOT EXISTS locked_until TEXT')
   }
-  catch {
-    // Column already exists
+  else {
+    // SQLite: inspect table_info before ALTER TABLE so we never raise an error inside a transaction.
+    const cols = await execQuery(dbHandle, 'PRAGMA table_info(outbox_messages)')
+    const hasLockedUntil = cols.some(c => String(c.name ?? '').toLowerCase() === 'locked_until')
+    if (!hasLockedUntil) {
+      await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN locked_until TEXT')
+    }
   }
 
   await execWrite(dbHandle, 'CREATE INDEX IF NOT EXISTS idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
@@ -398,24 +401,28 @@ export const Outbox = {
       try {
         await handler(message)
         const publishedAt = new Date(nowDate.getTime()).toISOString()
-        await execWrite(
+        // Fence on active lease (status + attempt number + locked_until) so a stalled
+        // worker whose lease was reclaimed cannot overwrite a peer's newer attempt.
+        const updated = await execWrite(
           dbHandle,
-          `UPDATE outbox_messages SET status = 'published', locked_until = NULL, published_at = ?, last_error = NULL WHERE id = ?`,
-          [publishedAt, row.id],
+          `UPDATE outbox_messages SET status = 'published', locked_until = NULL, published_at = ?, last_error = NULL WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
+          [publishedAt, row.id, attemptNumber, leaseUntilIso],
         )
-        result.published++
+        if (updated > 0)
+          result.published++
       }
       catch (err) {
         const errorMessage = err instanceof Error ? err.message : String(err)
         result.errors.push({ id: row.id, error: errorMessage })
 
         if (attemptNumber >= maxAttempts) {
-          await execWrite(
+          const updated = await execWrite(
             dbHandle,
-            `UPDATE outbox_messages SET status = 'failed', locked_until = NULL, last_error = ? WHERE id = ?`,
-            [errorMessage, row.id],
+            `UPDATE outbox_messages SET status = 'failed', locked_until = NULL, last_error = ? WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
+            [errorMessage, row.id, attemptNumber, leaseUntilIso],
           )
-          result.failed++
+          if (updated > 0)
+            result.failed++
         }
         else {
           const safeBase = Number.isFinite(baseBackoffMs) ? Math.max(0, baseBackoffMs) : 1000
@@ -423,12 +430,13 @@ export const Outbox = {
           const rawDelay = safeBase === 0 ? 0 : safeBase * (2 ** Math.min(60, Math.max(0, attemptNumber - 1)))
           const delayMs = Math.min(safeMax, Number.isFinite(rawDelay) ? rawDelay : safeMax)
           const nextAvailable = new Date(nowDate.getTime() + delayMs).toISOString()
-          await execWrite(
+          const updated = await execWrite(
             dbHandle,
-            `UPDATE outbox_messages SET status = 'pending', locked_until = NULL, available_at = ?, last_error = ? WHERE id = ?`,
-            [nextAvailable, errorMessage, row.id],
+            `UPDATE outbox_messages SET status = 'pending', locked_until = NULL, available_at = ?, last_error = ? WHERE id = ? AND status = 'processing' AND attempts = ? AND locked_until = ?`,
+            [nextAvailable, errorMessage, row.id, attemptNumber, leaseUntilIso],
           )
-          result.retried++
+          if (updated > 0)
+            result.retried++
         }
       }
     }

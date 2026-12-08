@@ -17,6 +17,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { assertSafeIdentifier, toDialectPlaceholders } from '@stacksjs/query-builder'
 import { assertDestructiveCommandAllowed } from './destructive-commands'
+import { acquireMigrationLock, type Dialect as LockDialect } from './migration-lock'
 import { resolveMigrationDirectory } from './migration-path'
 import { recordPretendedQuery } from './pretend'
 import { db, getDatabaseDialect } from './utils'
@@ -27,6 +28,10 @@ export interface RollbackOptions {
   pretend?: boolean
   migrationsDir?: string
   dialect?: string
+  /** Skip acquiring the distributed migration lock (e.g. when caller already holds it). */
+  skipLock?: boolean
+  /** Allow deleting ledger rows when the migration SQL file is missing on disk. Defaults to `false`. */
+  allowMissingFiles?: boolean
 }
 
 export interface RollbackStatement {
@@ -84,30 +89,56 @@ async function runQuery(sql: string, params: unknown[] = [], dialectOverride?: s
   return normalizeRows(await db.unsafe(adapted, params).execute())
 }
 
-async function runExec(sql: string, params: unknown[] = [], dialectOverride?: string): Promise<void> {
+async function runExec(
+  sql: string,
+  params: unknown[] = [],
+  dialectOverride?: string,
+  executor?: { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } },
+): Promise<void> {
   const dialect = (dialectOverride ?? getDatabaseDialect()) as 'sqlite' | 'postgres' | 'mysql'
   const adapted = toDialectPlaceholders(sql, dialect)
-  await db.unsafe(adapted, params).execute()
+  const target = executor ?? db
+  await target.unsafe(adapted, params).execute()
 }
+
+const ROLLBACK_DOLLAR_TAG_RE = /\$(?:[A-Za-z_]\w*)?\$/y
+const ROLLBACK_BEGIN_RE = /BEGIN\b/iy
+const ROLLBACK_CASE_RE = /CASE\b/iy
+const ROLLBACK_END_RE = /END\b/iy
+const ROLLBACK_TRIGGER_RE = /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i
 
 /**
  * Split a SQL script into executable statements, respecting string literals,
- * quoted identifiers, SQL comments, and `BEGIN ... END` trigger blocks.
+ * dollar-quoted Postgres blocks (`DO $$ ... END $$;`), quoted identifiers,
+ * SQL comments, and `BEGIN ... END` trigger blocks in O(N) time.
  */
-export function splitSqlStatements(sql: string): string[] {
+export function splitSqlStatements(sql: string, options?: { dialect?: string }): string[] {
   const statements: string[] = []
   let current = ''
   let inSingleQuote = false
+  let singleQuoteAllowsBackslash = false
   let inDoubleQuote = false
   let inBacktick = false
   let inLineComment = false
   let inBlockComment = false
+  let dollarTag: string | null = null
   let beginDepth = 0
+  const isMysql = options?.dialect === 'mysql' || options?.dialect === 'vitess'
 
   const len = sql.length
   for (let i = 0; i < len; i++) {
     const ch = sql[i]!
     const next = i + 1 < len ? sql[i + 1] : ''
+
+    if (dollarTag) {
+      current += ch
+      if (ch === '$' && sql.startsWith(dollarTag, i)) {
+        current += sql.slice(i + 1, i + dollarTag.length)
+        i += dollarTag.length - 1
+        dollarTag = null
+      }
+      continue
+    }
 
     if (inLineComment) {
       if (ch === '\n') {
@@ -126,6 +157,11 @@ export function splitSqlStatements(sql: string): string[] {
     }
 
     if (inSingleQuote) {
+      if (singleQuoteAllowsBackslash && ch === '\\' && i + 1 < len) {
+        current += ch + next
+        i++
+        continue
+      }
       current += ch
       if (ch === '\'' && next === '\'') {
         current += next
@@ -133,6 +169,7 @@ export function splitSqlStatements(sql: string): string[] {
       }
       else if (ch === '\'') {
         inSingleQuote = false
+        singleQuoteAllowsBackslash = false
       }
       continue
     }
@@ -173,8 +210,23 @@ export function splitSqlStatements(sql: string): string[] {
       continue
     }
 
+    if (ch === '$') {
+      ROLLBACK_DOLLAR_TAG_RE.lastIndex = i
+      const dollar = ROLLBACK_DOLLAR_TAG_RE.exec(sql)
+      if (dollar) {
+        dollarTag = dollar[0]
+        current += dollarTag
+        i += dollarTag.length - 1
+        continue
+      }
+    }
+
     if (ch === '\'') {
       inSingleQuote = true
+      const prev = i > 0 ? sql[i - 1] : ''
+      const beforePrev = i > 1 ? sql[i - 2] : ''
+      const isPgEscapeString = (prev === 'E' || prev === 'e') && !/[\w$]/.test(beforePrev ?? '')
+      singleQuoteAllowsBackslash = isMysql || isPgEscapeString
       current += ch
       continue
     }
@@ -192,19 +244,25 @@ export function splitSqlStatements(sql: string): string[] {
     }
 
     // Track BEGIN ... END and nested CASE ... END blocks (e.g. CREATE TRIGGER ... BEGIN ...; END;)
-    if (/[a-z]/i.test(ch)) {
-      const prevChar = i > 0 ? sql[i - 1]! : ' '
-      if (!/[a-z0-9_]/i.test(prevChar)) {
-        const rest = sql.slice(i)
-        if (/^BEGIN\b/i.test(rest) && /\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(current)) {
+    // using O(1) sticky regex matches instead of O(N) sql.slice(i) copies.
+    if (
+      (ch === 'B' || ch === 'b' || ch === 'C' || ch === 'c' || ch === 'E' || ch === 'e')
+      && (i === 0 || !/[a-z0-9_]/i.test(sql[i - 1]!))
+    ) {
+      if (ch === 'B' || ch === 'b') {
+        ROLLBACK_BEGIN_RE.lastIndex = i
+        if (ROLLBACK_BEGIN_RE.test(sql) && ROLLBACK_TRIGGER_RE.test(current))
           beginDepth++
-        }
-        else if (/^CASE\b/i.test(rest) && beginDepth > 0) {
+      }
+      else if (beginDepth > 0 && (ch === 'C' || ch === 'c')) {
+        ROLLBACK_CASE_RE.lastIndex = i
+        if (ROLLBACK_CASE_RE.test(sql))
           beginDepth++
-        }
-        else if (/^END\b/i.test(rest) && beginDepth > 0) {
+      }
+      else if (beginDepth > 0 && (ch === 'E' || ch === 'e')) {
+        ROLLBACK_END_RE.lastIndex = i
+        if (ROLLBACK_END_RE.test(sql))
           beginDepth--
-        }
       }
     }
 
@@ -265,7 +323,7 @@ export function extractDownStatements(sqlContent: string, dialect: string = getD
   const match = DOWN_SECTION_MARKER.exec(sqlContent)
   if (match) {
     const downSql = sqlContent.slice(match.index + match[0].length).trim()
-    return splitSqlStatements(downSql)
+    return splitSqlStatements(downSql, { dialect })
   }
 
   const createdTables = extractCreatedTables(sqlContent)
@@ -289,22 +347,26 @@ interface MigrationsTableShape {
   hasExecutedAt: boolean
 }
 
-async function inspectMigrationsTable(): Promise<MigrationsTableShape> {
-  const dialect = getDatabaseDialect()
+async function inspectMigrationsTable(dialectOverride?: string): Promise<MigrationsTableShape> {
+  const dialect = dialectOverride ?? getDatabaseDialect()
   let rows: Record<string, unknown>[]
 
   if (dialect === 'postgres') {
     rows = await runQuery(
       `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'migrations'`,
+      [],
+      dialect,
     )
   }
   else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
     rows = await runQuery(
       `SELECT COLUMN_NAME AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'migrations'`,
+      [],
+      dialect,
     )
   }
   else {
-    rows = await runQuery('PRAGMA table_info(migrations)')
+    rows = await runQuery('PRAGMA table_info(migrations)', [], dialect)
   }
 
   const colNames = new Set(
@@ -330,9 +392,9 @@ async function inspectMigrationsTable(): Promise<MigrationsTableShape> {
  * and legacy / `bun-query-builder` `(name TEXT PRIMARY KEY)` tables without
  * clobbering legacy tables during read-only / no-op migration checks.
  */
-export async function ensureMigrationBatchColumn(options: { forceAddBatch?: boolean } = {}): Promise<void> {
-  const dialect = getDatabaseDialect()
-  const shape = await inspectMigrationsTable()
+export async function ensureMigrationBatchColumn(options: { forceAddBatch?: boolean, dialect?: string } = {}): Promise<void> {
+  const dialect = options.dialect ?? getDatabaseDialect()
+  const shape = await inspectMigrationsTable(dialect)
 
   if (!shape.exists) {
     if (dialect === 'postgres') {
@@ -341,7 +403,7 @@ export async function ensureMigrationBatchColumn(options: { forceAddBatch?: bool
         migration TEXT NOT NULL UNIQUE,
         batch INTEGER NOT NULL DEFAULT 1,
         executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )`)
+      )`, [], dialect)
     }
     else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
       await runExec(`CREATE TABLE IF NOT EXISTS migrations (
@@ -349,7 +411,7 @@ export async function ensureMigrationBatchColumn(options: { forceAddBatch?: bool
         migration VARCHAR(255) NOT NULL UNIQUE,
         batch INT NOT NULL DEFAULT 1,
         executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )`)
+      )`, [], dialect)
     }
     else {
       await runExec(`CREATE TABLE IF NOT EXISTS migrations (
@@ -357,7 +419,7 @@ export async function ensureMigrationBatchColumn(options: { forceAddBatch?: bool
         migration TEXT NOT NULL UNIQUE,
         batch INTEGER NOT NULL DEFAULT 1,
         executed_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )`)
+      )`, [], dialect)
     }
     return
   }
@@ -372,17 +434,17 @@ export async function ensureMigrationBatchColumn(options: { forceAddBatch?: bool
 
   if (dialect === 'postgres') {
     try {
-      await runExec('ALTER TABLE migrations ADD COLUMN IF NOT EXISTS batch INTEGER NOT NULL DEFAULT 1')
+      await runExec('ALTER TABLE migrations ADD COLUMN IF NOT EXISTS batch INTEGER NOT NULL DEFAULT 1', [], dialect)
     }
     catch {
       // Column already exists
     }
   }
   else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
-    await runExec('ALTER TABLE migrations ADD COLUMN batch INT NOT NULL DEFAULT 1')
+    await runExec('ALTER TABLE migrations ADD COLUMN batch INT NOT NULL DEFAULT 1', [], dialect)
   }
   else {
-    await runExec('ALTER TABLE migrations ADD COLUMN batch INTEGER NOT NULL DEFAULT 1')
+    await runExec('ALTER TABLE migrations ADD COLUMN batch INTEGER NOT NULL DEFAULT 1', [], dialect)
   }
 }
 
@@ -405,13 +467,13 @@ export async function getLastMigrationBatch(): Promise<number> {
 /**
  * Return applied migrations ordered by `batch DESC, id DESC`.
  */
-export async function getAppliedMigrations(): Promise<AppliedMigrationRecord[]> {
-  await ensureMigrationBatchColumn()
-  const shape = await inspectMigrationsTable()
+export async function getAppliedMigrations(dialectOverride?: string): Promise<AppliedMigrationRecord[]> {
+  const dialect = dialectOverride ?? getDatabaseDialect()
+  await ensureMigrationBatchColumn({ dialect })
+  const shape = await inspectMigrationsTable(dialect)
   if (!shape.exists)
     return []
 
-  const dialect = getDatabaseDialect()
   const isSqlite = dialect === 'sqlite'
   const idExpr = shape.hasId ? 'id' : (isSqlite ? 'rowid AS id' : '0 AS id')
   const nameCol = shape.nameColumn
@@ -420,7 +482,7 @@ export async function getAppliedMigrations(): Promise<AppliedMigrationRecord[]> 
   const secondaryOrder = shape.hasId ? 'id DESC' : (isSqlite ? 'rowid DESC' : `${nameCol} DESC`)
   const orderBy = shape.hasBatch ? `batch DESC, ${secondaryOrder}` : secondaryOrder
 
-  const rows = await runQuery(`SELECT ${idExpr}, ${nameCol} AS migration, ${batchExpr}, ${executedAtExpr} FROM migrations ORDER BY ${orderBy}`)
+  const rows = await runQuery(`SELECT ${idExpr}, ${nameCol} AS migration, ${batchExpr}, ${executedAtExpr} FROM migrations ORDER BY ${orderBy}`, [], dialect)
   return rows.map(row => ({
     id: Number(row.id ?? 0),
     migration: String(row.migration ?? ''),
@@ -493,63 +555,105 @@ export function findMigrationFilePath(dir: string, migrationName: string): strin
 export async function rollbackMigrations(options: RollbackOptions = {}): Promise<RollbackResult> {
   assertDestructiveCommandAllowed('migrate:rollback')
 
-  await ensureMigrationBatchColumn()
-  const applied = await getAppliedMigrations()
-  if (applied.length === 0) {
-    return { rolledBack: [], statements: [], pretended: Boolean(options.pretend) }
-  }
-
-  let targets: AppliedMigrationRecord[]
-  let targetBatch: number | undefined
-
-  if (options.step !== undefined) {
-    const count = Math.max(0, Math.floor(options.step))
-    targets = applied.slice(0, count)
-  }
-  else if (options.batch !== undefined) {
-    targetBatch = Math.floor(options.batch)
-    targets = applied.filter(row => row.batch === targetBatch)
-  }
-  else {
-    targetBatch = applied[0]!.batch
-    targets = applied.filter(row => row.batch === targetBatch)
-  }
-
-  const migrationsDir = options.migrationsDir ?? resolveMigrationDirectory(getDatabaseDialect())
+  const dialect = options.dialect ?? getDatabaseDialect()
   const pretendMode = Boolean(options.pretend)
-  const rolledBack: string[] = []
-  const statements: RollbackStatement[] = []
+  const lockDialect: LockDialect | null = (dialect === 'sqlite' || dialect === 'postgres' || dialect === 'mysql' || dialect === 'vitess')
+    ? dialect
+    : null
+  const lock = !pretendMode && !options.skipLock && lockDialect
+    ? await acquireMigrationLock(
+        lockDialect,
+        lockDialect === 'sqlite' ? null : (db as unknown as { unsafe: (sql: string) => Promise<unknown> }),
+      )
+    : null
 
-  const shape = await inspectMigrationsTable()
-  const nameCol = shape.nameColumn
+  try {
+    await ensureMigrationBatchColumn({ dialect })
+    const applied = await getAppliedMigrations(dialect)
+    if (applied.length === 0) {
+      return { rolledBack: [], statements: [], pretended: pretendMode }
+    }
 
-  for (const record of targets) {
-    const filePath = migrationsDir ? findMigrationFilePath(migrationsDir, record.migration) : null
-    const downStatements = filePath && existsSync(filePath)
-      ? extractDownStatements(readFileSync(filePath, 'utf8'))
-      : []
+    let targets: AppliedMigrationRecord[]
+    let targetBatch: number | undefined
 
-    for (const stmt of downStatements) {
-      statements.push({ migration: record.migration, sql: stmt })
+    if (options.step !== undefined) {
+      const count = Math.max(0, Math.floor(options.step))
+      targets = applied.slice(0, count)
+    }
+    else if (options.batch !== undefined) {
+      targetBatch = Math.floor(options.batch)
+      targets = applied.filter(row => row.batch === targetBatch)
+    }
+    else {
+      targetBatch = applied[0]!.batch
+      targets = applied.filter(row => row.batch === targetBatch)
+    }
+
+    const migrationsDir = options.migrationsDir ?? resolveMigrationDirectory(dialect)
+    const rolledBack: string[] = []
+    const statements: RollbackStatement[] = []
+
+    const shape = await inspectMigrationsTable(dialect)
+    const nameCol = shape.nameColumn
+    assertSafeIdentifier(nameCol, { context: 'rollback migrations column' })
+
+    for (const record of targets) {
+      const filePath = migrationsDir ? findMigrationFilePath(migrationsDir, record.migration) : null
+      if (!filePath || !existsSync(filePath)) {
+        if (!options.allowMissingFiles) {
+          throw new Error(
+            `[rollback] Migration file for '${record.migration}' was not found in '${migrationsDir ?? ''}'. `
+            + 'Refusing to delete ledger record without executing down migration (pass allowMissingFiles: true to override).',
+          )
+        }
+      }
+      const downStatements = filePath && existsSync(filePath)
+        ? extractDownStatements(readFileSync(filePath, 'utf8'), dialect)
+        : []
+
+      for (const stmt of downStatements) {
+        statements.push({ migration: record.migration, sql: stmt })
+      }
+
       if (pretendMode) {
-        recordPretendedQuery(stmt, [])
+        for (const stmt of downStatements) {
+          recordPretendedQuery(stmt, [])
+        }
       }
       else {
-        await runExec(stmt)
+        const executeMigrationRollback = async (executor?: { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } }): Promise<void> => {
+          for (const stmt of downStatements) {
+            await runExec(stmt, [], dialect, executor)
+          }
+          await runExec(`DELETE FROM migrations WHERE ${nameCol} = ?`, [record.migration], dialect, executor)
+        }
+
+        if (typeof db.transaction === 'function') {
+          await db.transaction(async (tx: unknown) => {
+            const txExec = tx && typeof (tx as { unsafe?: unknown }).unsafe === 'function'
+              ? (tx as { unsafe: (q: string, p?: unknown[]) => { execute: () => Promise<unknown> } })
+              : undefined
+            await executeMigrationRollback(txExec)
+          })
+        }
+        else {
+          await executeMigrationRollback()
+        }
       }
+
+      rolledBack.push(record.migration)
     }
 
-    if (!pretendMode) {
-      await runExec(`DELETE FROM migrations WHERE ${nameCol} = ?`, [record.migration])
+    return {
+      rolledBack,
+      statements,
+      batch: targetBatch,
+      pretended: pretendMode,
     }
-    rolledBack.push(record.migration)
   }
-
-  return {
-    rolledBack,
-    statements,
-    batch: targetBatch,
-    pretended: pretendMode,
+  finally {
+    await lock?.release()
   }
 }
 

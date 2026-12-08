@@ -36,6 +36,7 @@ import type { PretendedQuery } from './pretend'
 import { extractBuilderSql, isPretending, pretend, recordPretendedQuery } from './pretend'
 import type { SlowQueryCallback, WhenQueryingForLongerThanOptions } from './slow-query'
 import { hasActiveQueryObservers, onSlowQueryRegistryChange, recordQueryExecution, whenQueryingForLongerThan } from './slow-query'
+import { sqlStatementsOf } from './sql-statements'
 
 interface DbConnectionConfig {
   database?: string
@@ -3253,19 +3254,74 @@ function selectFromExplicitReadDatabase(table: string): unknown {
   return wrapDbBuilder(instance.selectFrom(table))
 }
 
-function isReadOnlyRawSql(query: string): boolean {
-  const stripped = query
+const READ_ONLY_LOCKING_OR_WRITE_SELECT_RE = /\b(?:INTO\s+(?:OUTFILE|DUMPFILE|TEMP|TEMPORARY)?|FOR\s+(?:UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)|LOCK\s+IN\s+SHARE\s+MODE)\b/i
+const READ_ONLY_MUTATING_FN_RE = /\b(?:pg_advisory_(?:xact_)?lock(?:_shared)?|pg_try_advisory_(?:xact_)?lock(?:_shared)?|pg_advisory_unlock(?:_all|_shared)?|get_lock|release_lock|release_all_locks|setval|nextval|pg_terminate_backend|pg_cancel_backend|lo_import|lo_export|lo_unlink|pg_reload_conf|pg_rotate_logfile)\s*\(/i
+const READ_ONLY_CTE_MUTATION_RE = /\b(?:INSERT|UPDATE|DELETE|MERGE|REPLACE|CALL|DO|INTO|FOR\s+(?:UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)|LOCK\s+IN\s+SHARE\s+MODE)\b/i
+const SAFE_READ_ONLY_PRAGMA_NAMES = new Set([
+  'table_info',
+  'table_xinfo',
+  'table_list',
+  'index_list',
+  'index_info',
+  'index_xinfo',
+  'foreign_key_list',
+  'foreign_key_check',
+  'database_list',
+  'collation_list',
+  'function_list',
+  'module_list',
+  'pragma_list',
+  'compile_options',
+  'integrity_check',
+  'quick_check',
+  'stats',
+  'freelist_count',
+  'page_count',
+  'page_size',
+  'schema_version',
+  'data_version',
+  'user_version',
+  'application_id',
+  'journal_mode',
+  'synchronous',
+  'foreign_keys',
+  'busy_timeout',
+  'cache_size',
+  'wal_autocheckpoint',
+  'query_only',
+  'encoding',
+])
+
+export function isReadOnlyRawSql(query: string): boolean {
+  const statements = sqlStatementsOf(query, { dialect: getDialect() })
+  if (statements.length === 0) return true
+  // Any multi-statement batch must be treated as potentially mutating
+  // (e.g. `SELECT 1; UPDATE users SET ...`).
+  if (statements.length > 1) return false
+
+  const stripped = statements[0]!
     .replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/, '')
     .trim()
   if (!stripped) return true
+  if (READ_ONLY_MUTATING_FN_RE.test(stripped))
+    return false
   if (/^(?:SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i.test(stripped)) {
-    // Reject SELECT ... FOR UPDATE / FOR SHARE or SELECT INTO writes
-    return !/\b(?:INTO\s+(?:OUTFILE|DUMPFILE|TEMP|TEMPORARY)?|FOR\s+UPDATE)\b/i.test(stripped)
+    // Reject SELECT ... FOR UPDATE / FOR SHARE / LOCK IN SHARE MODE or SELECT INTO writes
+    return !READ_ONLY_LOCKING_OR_WRITE_SELECT_RE.test(stripped)
   }
-  if (/^PRAGMA\b/i.test(stripped))
-    return !stripped.includes('=')
+  if (/^PRAGMA\b/i.test(stripped)) {
+    if (stripped.includes('=')) return false
+    const pragmaMatch = /^PRAGMA\s+(?:["'`\[]?[\w$]+["'`\]]?\.)?["'`\[]?([\w$]+)["'`\]]?\s*(\([^)]*\))?\s*$/i.exec(stripped)
+    if (!pragmaMatch?.[1]) return false
+    const pragmaName = pragmaMatch[1].toLowerCase()
+    if (!SAFE_READ_ONLY_PRAGMA_NAMES.has(pragmaName)) return false
+    // Function-call PRAGMA syntax `PRAGMA query_only(0)` mutates settings unless it's a schema introspection PRAGMA.
+    if (pragmaMatch[2] && !pragmaName.startsWith('table_') && !pragmaName.startsWith('index_') && !pragmaName.startsWith('foreign_key_'))
+      return false
+    return true
+  }
   if (/^WITH\b/i.test(stripped))
-    return !/\b(?:INSERT|UPDATE|DELETE|MERGE|REPLACE)\b/i.test(stripped)
+    return !READ_ONLY_CTE_MUTATION_RE.test(stripped)
   return false
 }
 

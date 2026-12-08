@@ -205,20 +205,73 @@ export function postgresIdentifier(name: string, max = 63): string {
   return name.slice(0, max - suffix.length) + suffix
 }
 
-/** Split a CREATE TABLE body on its top-level commas. */
+/** Strip SQL comments outside quotes while preserving string literals. */
+function stripSqlComments(sql: string): string {
+  let out = ''
+  let quote: string | null = null
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!
+    const next = i + 1 < sql.length ? sql[i + 1] : ''
+    if (quote) {
+      out += ch
+      if (ch === quote) {
+        if (next === quote) {
+          out += next
+          i++
+        }
+        else {
+          quote = null
+        }
+      }
+      continue
+    }
+    if (ch === '-' && next === '-') {
+      const nl = sql.indexOf('\n', i + 2)
+      if (nl === -1) break
+      out += '\n'
+      i = nl
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      const end = sql.indexOf('*/', i + 2)
+      if (end === -1) break
+      out += ' '
+      i = end + 1
+      continue
+    }
+    if (ch === '\'' || ch === '"' || ch === '`') {
+      quote = ch
+      out += ch
+      continue
+    }
+    out += ch
+  }
+  return out
+}
+
+/** Split a CREATE TABLE body on its top-level commas, respecting comments and escaped quotes. */
 function topLevelParts(body: string): string[] {
+  const clean = stripSqlComments(body)
   const parts: string[] = []
   let depth = 0
   let current = ''
   let quoted: string | null = null
-  for (const char of body) {
+  for (let i = 0; i < clean.length; i++) {
+    const char = clean[i]!
     if (quoted) {
       current += char
-      if (char === quoted)
-        quoted = null
+      if (char === quoted) {
+        if (clean[i + 1] === quoted) {
+          current += clean[i + 1]!
+          i++
+        }
+        else {
+          quoted = null
+        }
+      }
       continue
     }
-    if (char === '\'' || char === '"') {
+    if (char === '\'' || char === '"' || char === '`') {
       quoted = char
       current += char
       continue
@@ -244,7 +297,8 @@ function topLevelParts(body: string): string[] {
  */
 export function columnDefinitionsOf(createStatement: string): Map<string, string> {
   const definitions = new Map<string, string>()
-  const body = createStatement.match(/\(([\s\S]*)\)\s*;?\s*$/)?.[1]
+  const clean = stripSqlComments(createStatement)
+  const body = clean.match(/\(([\s\S]*)\)\s*;?\s*$/)?.[1]
   if (!body)
     return definitions
   const constraint = /^\s*(?:PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK|CONSTRAINT|KEY|INDEX)\b/i
@@ -258,23 +312,39 @@ export function columnDefinitionsOf(createStatement: string): Map<string, string
   return definitions
 }
 
-/** The column list of a CREATE INDEX and whatever follows it, bracket-aware. */
+/** The column list of a CREATE INDEX and whatever follows it, bracket- and quote-aware. */
 function indexColumnsAndPredicate(statement: string): [string, string, string] | undefined {
-  const open = /\bON\s+\S+\s*\(/i.exec(statement)
+  const clean = stripSqlComments(statement)
+  const open = /\bON\s+\S+\s*\(/i.exec(clean)
   if (!open)
     return undefined
   const start = open.index + open[0].length
   let depth = 1
   let end = start
-  for (; end < statement.length && depth > 0; end++) {
-    if (statement[end] === '(')
+  let quote: string | null = null
+  for (; end < clean.length && depth > 0; end++) {
+    const ch = clean[end]!
+    if (quote) {
+      if (ch === quote) {
+        if (clean[end + 1] === quote)
+          end++
+        else
+          quote = null
+      }
+      continue
+    }
+    if (ch === '\'' || ch === '"' || ch === '`') {
+      quote = ch
+      continue
+    }
+    if (ch === '(')
       depth++
-    else if (statement[end] === ')')
+    else if (ch === ')')
       depth--
   }
   if (depth > 0)
     return undefined
-  return [statement, statement.slice(start, end - 1), statement.slice(end).trim()]
+  return [statement, clean.slice(start, end - 1), clean.slice(end).trim()]
 }
 
 /** What the models want, read off the generator's own SQL and plan. */

@@ -317,6 +317,24 @@ export function logicalName(file: string): string {
  * Only drops in a LATER file count when this is applied; an earlier drop is
  * unrelated history.
  */
+const DROP_INDEX_RE = new RegExp(String.raw`^DROP\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
+const DROP_TABLE_RE = new RegExp(String.raw`^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
+const DROP_TYPE_RE = new RegExp(String.raw`^DROP\s+TYPE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
+const ALTER_TABLE_RE = new RegExp(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}\s+(.*)$`, 'is')
+const DROP_CONSTRAINT_RE = new RegExp(String.raw`^\s*DROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
+const DROP_COLUMN_RE = new RegExp(String.raw`^\s*DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
+const NON_COLUMN_DROP_KEYWORD_RE = /^(?:constraint|index|key|primary|foreign|unique|check|default|partition)$/i
+const CREATE_TABLE_RE = new RegExp(String.raw`^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}`, 'i')
+const RENAME_TABLE_RE = new RegExp(String.raw`^ALTER\s+TABLE\s+${IDENT}\s+RENAME\s+TO\s+${IDENT}`, 'i')
+const CREATE_INDEX_RE = new RegExp(String.raw`^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}(?:\s+ON\s+${IDENT})?`, 'i')
+const CREATE_TYPE_ENUM_LEDGER_RE = new RegExp(String.raw`^CREATE\s+TYPE\s+${IDENT}\s+AS\s+ENUM`, 'i')
+const ADD_COLUMN_RE = new RegExp(String.raw`\bADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}`, 'gi')
+const ADD_CONSTRAINT_RE = new RegExp(String.raw`\bADD\s+CONSTRAINT\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}`, 'gi')
+const ADD_BARE_COLUMN_RE = new RegExp(
+  String.raw`\bADD\s+(?!COLUMN\b|CONSTRAINT\b|INDEX\b|KEY\b|PRIMARY\b|UNIQUE\b|FOREIGN\b|FULLTEXT\b|SPATIAL\b|CHECK\b)${IDENT}\s+\w`,
+  'gi',
+)
+
 export function migrationRemovals(sql: string): MigrationEffect[] {
   const removals: MigrationEffect[] = []
   const seen = new Set<string>()
@@ -329,41 +347,41 @@ export function migrationRemovals(sql: string): MigrationEffect[] {
   }
 
   for (const statement of statementsOf(sql)) {
-    const index = new RegExp(String.raw`^DROP\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?${IDENT}`, 'i').exec(statement)
+    const index = DROP_INDEX_RE.exec(statement)
     if (index?.[1]) {
       push({ kind: 'index', name: index[1] })
       continue
     }
 
-    const table = new RegExp(String.raw`^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i').exec(statement)
+    const table = DROP_TABLE_RE.exec(statement)
     if (table?.[1]) {
       push({ kind: 'table', name: table[1] })
       continue
     }
 
-    const enumType = new RegExp(String.raw`^DROP\s+TYPE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i').exec(statement)
+    const enumType = DROP_TYPE_RE.exec(statement)
     if (enumType?.[1]) {
       push({ kind: 'enum', name: enumType[1] })
       continue
     }
 
-    const alter = new RegExp(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}\s+(.*)$`, 'is').exec(statement)
+    const alter = ALTER_TABLE_RE.exec(statement)
     if (!alter?.[1]) continue
     const owner = alter[1]
     for (const clause of (alter[2] ?? '').split(',')) {
       // Constraints first, and the COLUMN keyword is optional in the pattern
       // below: `DROP CONSTRAINT x` otherwise matches it too, with the literal
       // word "CONSTRAINT" captured as the column name.
-      const constraint = new RegExp(String.raw`^\s*DROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i').exec(clause)
+      const constraint = DROP_CONSTRAINT_RE.exec(clause)
       if (constraint?.[1]) {
         push({ kind: 'constraint', table: owner, name: constraint[1] })
         continue
       }
 
-      const column = new RegExp(String.raw`^\s*DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?${IDENT}`, 'i').exec(clause)
+      const column = DROP_COLUMN_RE.exec(clause)
       // Anything else that can follow DROP in an ALTER TABLE is a different
       // kind of object, not a bare column name.
-      if (column?.[1] && !/^(?:constraint|index|key|primary|foreign|unique|check|default|partition)$/i.test(column[1]))
+      if (column?.[1] && !NON_COLUMN_DROP_KEYWORD_RE.test(column[1]))
         push({ kind: 'column', table: owner, name: column[1] })
     }
   }
@@ -403,7 +421,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
   }
 
   for (const statement of statementsOf(sql)) {
-    const create = new RegExp(String.raw`^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}`, 'i').exec(statement)
+    const create = CREATE_TABLE_RE.exec(statement)
     if (create?.[1]) {
       push({ kind: 'table', name: create[1] })
       continue
@@ -411,14 +429,14 @@ export function migrationEffects(sql: string): MigrationEffect[] {
 
     // SQLite rebuilds a table by creating `_qb_tmp_<name>` and renaming it into
     // place, so the rename is what actually leaves the final table behind.
-    const rename = new RegExp(String.raw`^ALTER\s+TABLE\s+${IDENT}\s+RENAME\s+TO\s+${IDENT}`, 'i').exec(statement)
+    const rename = RENAME_TABLE_RE.exec(statement)
     if (rename?.[2]) {
       if (rename[1]) renamedAway.add(rename[1].toLowerCase())
       push({ kind: 'table', name: rename[2] })
       continue
     }
 
-    const index = new RegExp(String.raw`^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}(?:\s+ON\s+${IDENT})?`, 'i').exec(statement)
+    const index = CREATE_INDEX_RE.exec(statement)
     if (index?.[1]) {
       // The owning table is captured so `effectPresent` can recognise the
       // legacy `<table>_<name>` spelling of the same index.
@@ -432,37 +450,34 @@ export function migrationEffects(sql: string): MigrationEffect[] {
       continue
     }
 
-    const enumType = new RegExp(String.raw`^CREATE\s+TYPE\s+${IDENT}\s+AS\s+ENUM`, 'i').exec(statement)
+    const enumType = CREATE_TYPE_ENUM_LEDGER_RE.exec(statement)
     if (enumType?.[1]) {
       push({ kind: 'enum', name: enumType[1] })
       continue
     }
 
-    const alter = new RegExp(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}\s+(.*)$`, 'is').exec(statement)
+    const alter = ALTER_TABLE_RE.exec(statement)
     if (!alter?.[1] || !alter[2]) continue
     const table = alter[1]
 
     // One ALTER may carry several comma-separated actions. Matching globally
     // over the remainder catches all of them; anchoring would find only the
     // first and quietly under-report what the file does.
-    const addColumn = new RegExp(String.raw`\bADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}`, 'gi')
-    for (const m of alter[2].matchAll(addColumn)) {
+    ADD_COLUMN_RE.lastIndex = 0
+    for (const m of alter[2].matchAll(ADD_COLUMN_RE)) {
       if (m[1]) push({ kind: 'column', table, name: m[1] })
     }
 
-    const addConstraint = new RegExp(String.raw`\bADD\s+CONSTRAINT\s+(?:IF\s+NOT\s+EXISTS\s+)?${IDENT}`, 'gi')
-    for (const m of alter[2].matchAll(addConstraint)) {
+    ADD_CONSTRAINT_RE.lastIndex = 0
+    for (const m of alter[2].matchAll(ADD_CONSTRAINT_RE)) {
       if (m[1]) push({ kind: 'constraint', table, name: m[1] })
     }
 
     // MySQL's short form: `ADD <column> <type>`, no COLUMN keyword. Excluded
     // above by the explicit keyword; match it here, taking care not to re-read
     // CONSTRAINT / INDEX / KEY / PRIMARY / UNIQUE / FOREIGN as a column name.
-    const addBare = new RegExp(
-      String.raw`\bADD\s+(?!COLUMN\b|CONSTRAINT\b|INDEX\b|KEY\b|PRIMARY\b|UNIQUE\b|FOREIGN\b|FULLTEXT\b|SPATIAL\b|CHECK\b)${IDENT}\s+\w`,
-      'gi',
-    )
-    for (const m of alter[2].matchAll(addBare)) {
+    ADD_BARE_COLUMN_RE.lastIndex = 0
+    for (const m of alter[2].matchAll(ADD_BARE_COLUMN_RE)) {
       if (m[1]) push({ kind: 'column', table, name: m[1] })
     }
   }

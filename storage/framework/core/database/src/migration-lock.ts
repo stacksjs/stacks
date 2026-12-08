@@ -135,17 +135,33 @@ function lockKeysForPostgres(): { key1: number, key2: number } {
 }
 
 interface LockSession {
-  unsafe: (sql: string) => Promise<unknown>
+  unsafe: (sql: string) => unknown
   release?: () => void | Promise<void>
 }
 
 interface LockableDb extends LockSession {
   reserve?: () => LockSession | Promise<LockSession>
+  sql?: { reserve?: () => LockSession | Promise<LockSession> }
+  client?: { reserve?: () => LockSession | Promise<LockSession> }
+}
+
+async function execLockSql(session: LockSession, sql: string): Promise<unknown> {
+  const result = session.unsafe(sql)
+  if (result && typeof result === 'object' && typeof (result as { execute?: unknown }).execute === 'function')
+    return await (result as { execute: () => Promise<unknown> }).execute()
+  return await result
 }
 
 async function openLockSession(adminDb: LockableDb): Promise<LockSession> {
   if (typeof adminDb.reserve === 'function')
     return await adminDb.reserve()
+  // bun-query-builder instances expose the underlying Bun.SQL pool at `.sql` (or `.client`).
+  // Reserving a dedicated connection ensures session-scoped advisory/named locks are acquired
+  // and released on the exact same physical connection rather than leaking across pooled ones.
+  if (adminDb.sql && typeof adminDb.sql.reserve === 'function')
+    return await adminDb.sql.reserve()
+  if (adminDb.client && typeof adminDb.client.reserve === 'function')
+    return await adminDb.client.reserve()
   return adminDb
 }
 
@@ -160,7 +176,7 @@ async function acquirePostgresLock(
 
   try {
     while (true) {
-      const result = await session.unsafe(`SELECT pg_try_advisory_lock(${key1}, ${key2}) AS acquired`)
+      const result = await execLockSql(session, `SELECT pg_try_advisory_lock(${key1}, ${key2}) AS acquired`)
       const acquired = extractFirstBool(result, 'acquired')
 
       if (acquired) {
@@ -170,7 +186,7 @@ async function acquirePostgresLock(
             if (released) return
             released = true
             try {
-              await session.unsafe(`SELECT pg_advisory_unlock(${key1}, ${key2})`)
+              await execLockSql(session, `SELECT pg_advisory_unlock(${key1}, ${key2})`)
             }
             catch {
               // Best effort. If the connection died we've already lost the
@@ -209,7 +225,7 @@ async function acquireMySqlLock(
       // MySQL's GET_LOCK returns 1 on success, 0 on timeout, NULL on
       // error. Pass timeout=0 so each attempt returns immediately and
       // our outer loop owns the backoff schedule.
-      const result = await session.unsafe(`SELECT GET_LOCK('${LOCK_NAME}', 0) AS acquired`)
+      const result = await execLockSql(session, `SELECT GET_LOCK('${LOCK_NAME}', 0) AS acquired`)
       const acquired = extractFirstInt(result, 'acquired') === 1
 
       if (acquired) {
@@ -219,7 +235,7 @@ async function acquireMySqlLock(
             if (released) return
             released = true
             try {
-              await session.unsafe(`SELECT RELEASE_LOCK('${LOCK_NAME}')`)
+              await execLockSql(session, `SELECT RELEASE_LOCK('${LOCK_NAME}')`)
             }
             catch {
               // Same best-effort rationale as PG.
@@ -261,18 +277,24 @@ async function acquireSqliteLock(
   let backoff = INITIAL_BACKOFF_MS
 
   while (true) {
-    if (tryCreateLockFile(path)) {
+    const token = randomUUID()
+    if (tryCreateLockFile(path, token)) {
       let released = false
       return {
         release: async () => {
           if (released) return
           released = true
           try {
+            // Verify we still own the lock file before unlinking it so a
+            // stalled holder cannot delete a peer's freshly reclaimed lock.
+            const raw = readFileSync(path, 'utf8')
+            const parsed = JSON.parse(raw) as { token?: unknown }
+            if (parsed.token !== token)
+              return
             unlinkSync(path)
           }
           catch {
-            // Lock file already gone — likely we crashed and a peer
-            // reclaimed it. Nothing more to do.
+            // Lock file already gone or unreadable — nothing more to do.
           }
         },
       }
@@ -297,11 +319,11 @@ async function acquireSqliteLock(
  * captures the holder's PID and start time for forensic debugging
  * when a deploy gets stuck and someone has to look at what's holding it.
  */
-function tryCreateLockFile(path: string): boolean {
+function tryCreateLockFile(path: string, token: string): boolean {
   try {
     const fd = openSync(path, 'wx')
     try {
-      const payload = JSON.stringify({ pid: process.pid, host: hostname(), startedAt: new Date().toISOString() })
+      const payload = JSON.stringify({ pid: process.pid, host: hostname(), token, startedAt: new Date().toISOString() })
       writeFileSync(fd, Buffer.from(payload, 'utf8'))
     }
     finally {

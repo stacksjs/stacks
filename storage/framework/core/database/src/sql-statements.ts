@@ -14,11 +14,20 @@
  * ADD COLUMN reconciliation below would happily record a file as fully
  * applied while its first column had never been created.
  */
-export function sqlStatementsOf(content: string): string[] {
+const DOLLAR_TAG_STICKY = /\$(?:[A-Za-z_]\w*)?\$/y
+
+export interface SqlStatementsOptions {
+  /** SQL dialect. Backslash escapes in single-quoted strings are only enabled for MySQL/Vitess (or Postgres `E'...'` strings). */
+  dialect?: string
+}
+
+export function sqlStatementsOf(content: string, options?: SqlStatementsOptions): string[] {
   const statements: string[] = []
   let current = ''
   let quote: 'single' | 'double' | 'backtick' | null = null
+  let singleQuoteAllowsBackslash = false
   let dollarTag: string | null = null
+  const isMysql = options?.dialect === 'mysql' || options?.dialect === 'vitess'
 
   for (let i = 0; i < content.length; i++) {
     const char = content[i]!
@@ -38,7 +47,7 @@ export function sqlStatementsOf(content: string): string[] {
     }
 
     if (quote) {
-      if (quote === 'single' && char === '\\' && i + 1 < content.length) {
+      if (quote === 'single' && singleQuoteAllowsBackslash && char === '\\' && i + 1 < content.length) {
         current += char + content[i + 1]!
         i += 1
         continue
@@ -55,6 +64,7 @@ export function sqlStatementsOf(content: string): string[] {
           continue
         }
         quote = null
+        singleQuoteAllowsBackslash = false
       }
       continue
     }
@@ -78,16 +88,25 @@ export function sqlStatementsOf(content: string): string[] {
       continue
     }
 
-    const dollar = char === '$' ? /^\$(?:[A-Za-z_]\w*)?\$/.exec(content.slice(i)) : null
-    if (dollar) {
-      dollarTag = dollar[0]
-      current += dollarTag
-      i += dollarTag.length - 1
-      continue
+    if (char === '$') {
+      DOLLAR_TAG_STICKY.lastIndex = i
+      const dollar = DOLLAR_TAG_STICKY.exec(content)
+      if (dollar) {
+        dollarTag = dollar[0]
+        current += dollarTag
+        i += dollarTag.length - 1
+        continue
+      }
     }
 
     if (char === '\'') {
       quote = 'single'
+      // Standard SQL (SQLite, PostgreSQL with standard_conforming_strings=on) treats `\` literally
+      // inside `'...'` unless explicitly prefixed with `E'...'` / `e'...'` or running on MySQL.
+      const prev = i > 0 ? content[i - 1] : ''
+      const beforePrev = i > 1 ? content[i - 2] : ''
+      const isPgEscapeString = (prev === 'E' || prev === 'e') && !/[\w$]/.test(beforePrev ?? '')
+      singleQuoteAllowsBackslash = isMysql || isPgEscapeString
       current += char
       continue
     }
@@ -146,10 +165,13 @@ export const SQL_IDENTIFIER = String.raw`(?:["'\`[]?[\w$]+["'\`\]]?\.)?["'\`[]?(
  * having no verifiable effects: unclassifiable, so neither recorded as already
  * applied nor reported as pending (stacksjs/stacks#2900).
  */
+const CREATE_TYPE_ENUM_RE = new RegExp(String.raw`\bCREATE\s+TYPE\s+${SQL_IDENTIFIER}\s+AS\s+ENUM\b`, 'gi')
+
 export function enumTypesCreatedBy(statements: readonly string[]): Set<string> {
   const types = new Set<string>()
   for (const statement of statements) {
-    for (const match of statement.matchAll(new RegExp(String.raw`\bCREATE\s+TYPE\s+${SQL_IDENTIFIER}\s+AS\s+ENUM\b`, 'gi'))) {
+    CREATE_TYPE_ENUM_RE.lastIndex = 0
+    for (const match of statement.matchAll(CREATE_TYPE_ENUM_RE)) {
       if (match[1])
         types.add(match[1].toLowerCase())
     }
