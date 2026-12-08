@@ -51,7 +51,10 @@ export const CSP_PRESETS: Readonly<Record<CspPresetName, Readonly<Record<string,
   stx: {
     'default-src': ['\'self\''],
     'script-src': ['\'self\'', '\'nonce\''],
-    'style-src': ['\'self\'', '\'nonce\'', '\'unsafe-inline\''],
+    // Do not combine `'nonce'` with `'unsafe-inline'` in `style-src` — per CSP
+    // Level 2/3, browsers ignore `'unsafe-inline'` whenever a nonce is present,
+    // breaking inline `style="..."` attributes used by stx and ts-css.
+    'style-src': ['\'self\'', '\'unsafe-inline\''],
     'img-src': ['\'self\'', 'data:', 'blob:'],
     'font-src': ['\'self\'', 'data:'],
     'connect-src': ['\'self\'', 'ws:', 'wss:'],
@@ -118,17 +121,28 @@ function escapeHtmlAttr(value: string): string {
 }
 
 /**
- * Inject `nonce="<nonce>"` onto `<script>` and `<style>` opening tags in an HTML
- * string that do not already declare a `nonce` attribute.
+ * Inject `nonce="<nonce>"` onto real HTML `<script>` and `<style>` opening tags
+ * that do not already declare a `nonce` attribute, while skipping HTML comments,
+ * `<textarea>` contents, and the bodies of `<script>`/`<style>` blocks so string
+ * literals containing `<script>` are never mutated.
  */
 export function stampHtmlCspNonces(html: string, nonce: string | undefined = getCspNonce()): string {
   if (!nonce || !html)
     return html
 
   const safeNonce = escapeHtmlAttr(nonce)
+  // Match HTML comments, raw-text elements (textarea, script, style) as atomic units
+  // so inner JS/CSS strings and comments are never touched by tag matching.
   return html.replace(
-    /<(script|style)(?=[\s>])(?![^>]*\bnonce\s*=)([^>]*)>/gi,
-    (_match, tag: string, attrs: string) => `<${tag} nonce="${safeNonce}"${attrs}>`,
+    /<!--[\s\S]*?-->|<textarea\b[^>]*>[\s\S]*?<\/textarea>|<(script|style)(?=[\s>])([^>]*)>([\s\S]*?<\/\1\s*>)?/gi,
+    (full, tag?: string, attrs?: string, bodyAndClose?: string) => {
+      if (!tag)
+        return full
+      const rawAttrs = attrs ?? ''
+      if (/\bnonce\s*=/i.test(rawAttrs))
+        return full
+      return `<${tag} nonce="${safeNonce}"${rawAttrs}>${bodyAndClose ?? ''}`
+    },
   )
 }
 
@@ -160,12 +174,22 @@ export function cspOptionsUseNonce(options: CspBuilderOptions): boolean {
  * Compose presets + custom directives into a Content-Security-Policy header string,
  * substituting any `'nonce'` token with `'nonce-<nonce>'`.
  */
+function sanitizeCspToken(value: string): string {
+  // Reject any token containing CR/LF, NUL, or `;` so a hostile value cannot
+  // inject new CSP directives, HTTP headers, or wildcard source tokens.
+  // eslint-disable-next-line no-control-regex
+  if (/[\r\n\0;]/.test(value))
+    return ''
+  return value.trim()
+}
+
 export function buildCspHeader(options: CspBuilderOptions, nonce: string | undefined = getCspNonce()): string {
   const merged = new Map<string, string[]>()
+  const safeNonce = nonce ? sanitizeCspToken(nonce).replace(/['\s]/g, '') : undefined
 
   const appendValues = (directive: string, values: readonly string[]) => {
-    const key = directive.trim().toLowerCase()
-    if (!key)
+    const key = sanitizeCspToken(directive).toLowerCase()
+    if (!key || !/^[a-z0-9-]+$/.test(key))
       return
     let list = merged.get(key)
     if (!list) {
@@ -173,12 +197,12 @@ export function buildCspHeader(options: CspBuilderOptions, nonce: string | undef
       merged.set(key, list)
     }
     for (const raw of values) {
-      const trimmed = raw.trim()
+      const trimmed = sanitizeCspToken(raw)
       if (!trimmed)
         continue
       let resolved: string | null = trimmed
       if (trimmed === '\'nonce\'' || trimmed === 'nonce') {
-        resolved = nonce ? `'nonce-${nonce}'` : null
+        resolved = safeNonce ? `'nonce-${safeNonce}'` : null
       }
       if (resolved && !list.includes(resolved))
         list.push(resolved)

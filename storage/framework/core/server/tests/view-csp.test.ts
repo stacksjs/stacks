@@ -21,8 +21,13 @@ describe('the page CSP', () => {
     expect(res.headers.get('Content-Security-Policy-Report-Only')).toBeNull()
   })
 
-  test('stamps one fresh nonce on every script, and allows exactly it', async () => {
-    const rules = resolveViewSecurityRules({ csp: true }, undefined)
+  test('emits a fresh per-response nonce without auto-stamping by default, and stamps when stampHtmlNonces is true', async () => {
+    const defaultRules = resolveViewSecurityRules({ csp: true }, undefined)
+    const safeFirst = await served(defaultRules)
+    expect(safeFirst.res.headers.get('Content-Security-Policy')).toMatch(/'nonce-[^']+'/)
+    expect(safeFirst.body).not.toContain('nonce=')
+
+    const rules = resolveViewSecurityRules({ csp: { stampHtmlNonces: true } }, undefined)
     const first = await served(rules)
     const policy = first.res.headers.get('Content-Security-Policy')!
     const nonce = /'nonce-([^']+)'/.exec(policy)?.[1]

@@ -8362,9 +8362,18 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         throw new TypeError(`[Router] redirect(): ${status} is not a redirect status (use 301, 302, 303, 307 or 308)`)
       if (!to)
         throw new TypeError(`[Router] redirect(): '${from}' needs somewhere to go`)
+      // eslint-disable-next-line no-control-regex
+      if (/[\x00-\x1F\x7F]/.test(to))
+        throw new TypeError(`[Router] redirect(): target '${to}' must not contain control characters`)
+      if (to.startsWith('//') || to.startsWith('/\\'))
+        throw new TypeError(`[Router] redirect(): protocol-relative target '${to}' is not allowed`)
+      if (/^[a-z][a-z0-9+.-]*:/i.test(to) && !/^https?:/i.test(to))
+        throw new TypeError(`[Router] redirect(): unsupported target scheme in '${to}' (only http/https or relative paths allowed)`)
       const handler = (request: Request) => {
         const search = new URL(request.url).search
-        const location = search && !to.includes('?') ? `${to}${search}` : to
+        const location = search
+          ? (to.includes('?') ? `${to}&${search.slice(1)}` : `${to}${search}`)
+          : to
         return new Response(null, { status, headers: { Location: location } })
       }
       const { fullPath, baseKey, routeKey, shadowed, domain } = registerRoute('GET', from, handler)

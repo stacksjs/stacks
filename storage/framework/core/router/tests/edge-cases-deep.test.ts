@@ -252,12 +252,13 @@ describe('HTTP Middleware deep edge cases', () => {
     expect(untrusted._forwardedHost).toBeUndefined()
     expect(untrusted._forwardedPort).toBeUndefined()
 
-    // Trusted peer via uppercase IPv6-mapped IPv4 + multi-hop XFF with spoofed leftmost entry
+    // Trusted peer via uppercase IPv6-mapped IPv4 + multi-hop XFF with spoofed leftmost entry;
+    // rightmost X-Forwarded-Proto/Host is the value written by the trusted proxy.
     const chained = enhanceRequest(new Request('http://localhost/test', {
       headers: {
         'X-Forwarded-For': '6.6.6.6, 198.51.100.25, ::ffff:192.168.10.7, 10.20.30.40',
-        'X-Forwarded-Proto': 'https, http',
-        'X-Forwarded-Host': 'app.example.com, internal.local',
+        'X-Forwarded-Proto': 'http, https',
+        'X-Forwarded-Host': 'spoofed.evil, app.example.com',
         'X-Forwarded-Port': '8443',
       },
     }) as any) as any
@@ -344,10 +345,21 @@ describe('HTTP Middleware deep edge cases', () => {
     )
     expect(ifMatchFail?.status).toBe(412)
 
-    // GET with matching If-Match -> 200
-    const ifMatchOk = await mw(
+    // GET with weak ETag in If-Match -> 412 per RFC 9110 §13.1.1 (strong comparison)
+    const weakIfMatch = await mw(
       enhanceRequest(new Request('http://localhost/item', { headers: { 'If-Match': etag! } }) as any),
       handler,
+    )
+    expect(weakIfMatch?.status).toBe(412)
+
+    // GET with strong ETag matching If-Match -> 200
+    const strongHandler = async () => new Response('hello-body', {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain', 'ETag': '"v1"', 'Last-Modified': lastMod },
+    })
+    const ifMatchOk = await mw(
+      enhanceRequest(new Request('http://localhost/item', { headers: { 'If-Match': '"v1"' } }) as any),
+      strongHandler,
     )
     expect(ifMatchOk?.status).toBe(200)
 

@@ -43,12 +43,20 @@ export type PageCspOption = boolean | 'report-only' | {
   directives?: CspDirectives
   /** Where the browser posts violation reports. */
   reportUri?: string
+  /**
+   * Opt-in post-render HTMLRewriter pass that stamps `nonce="..."` on every
+   * `<script>` tag. Defaults to `false` because blindly noncing post-render
+   * HTML also nonces attacker-injected `<script>` tags; prefer passing
+   * `cspNonce()` directly into trusted templates.
+   */
+  stampHtmlNonces?: boolean
 }
 
 interface ResolvedPageCsp {
   reportOnly: boolean
   directives: CspDirectives
   reportUri?: string
+  stampHtmlNonces: boolean
 }
 
 /** The page security settings in `config.server.security`. */
@@ -114,8 +122,8 @@ export function resolveViewSecurityRules(security: ViewSecurityOptions | undefin
   rules.csp = !csp
     ? null
     : csp === true || csp === 'report-only'
-      ? { reportOnly: csp === 'report-only', directives: {} }
-      : { reportOnly: csp.reportOnly === true, directives: csp.directives ?? {}, reportUri: csp.reportUri }
+      ? { reportOnly: csp === 'report-only', directives: {}, stampHtmlNonces: false }
+      : { reportOnly: csp.reportOnly === true, directives: csp.directives ?? {}, reportUri: csp.reportUri, stampHtmlNonces: csp.stampHtmlNonces === true }
 
   return rules
 }
@@ -193,15 +201,17 @@ function withPageCsp(response: Response, csp: ResolvedPageCsp, embeddable: boole
     return response
 
   const nonce = newNonce()
-  const rewritten = new HTMLRewriter()
-    .on('script', { element(element) { element.setAttribute('nonce', nonce) } })
-    .transform(response)
-  const headers = new Headers(rewritten.headers)
+  const baseResponse = csp.stampHtmlNonces
+    ? new HTMLRewriter()
+        .on('script', { element(element) { element.setAttribute('nonce', nonce) } })
+        .transform(response)
+    : response
+  const headers = new Headers(baseResponse.headers)
   headers.set(header, pageContentSecurityPolicy(csp.directives, nonce, embeddable, csp.reportUri))
   headers.set('Cache-Control', 'private, no-store')
-  // The body changed length; let the server count it again.
-  headers.delete('Content-Length')
-  return new Response(rewritten.body, { status: response.status, statusText: response.statusText, headers })
+  if (csp.stampHtmlNonces)
+    headers.delete('Content-Length')
+  return new Response(baseResponse.body, { status: response.status, statusText: response.statusText, headers })
 }
 
 let _isDisabledCache: boolean | undefined

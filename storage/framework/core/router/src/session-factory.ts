@@ -97,9 +97,9 @@ export function createStacksSessionStore(config: StacksSessionConfig): SessionSt
 function resolveEncryptionMode(mode: StacksSessionConfig['encrypt']): boolean {
   if (mode === true) return true
   if (mode === false) return false
-  // 'auto' or undefined — production-default-on
+  // 'auto' or undefined — deployed-environment default-on
   const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
-  return env === 'production'
+  return env === 'production' || env === 'prod' || env === 'live' || env === 'staging' || env === 'stage'
 }
 
 // Re-export bun-router's session types so app code only has to

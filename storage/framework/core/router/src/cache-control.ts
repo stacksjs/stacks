@@ -260,14 +260,13 @@ export async function applyCachePolicy(request: Request, response: Response, pol
   if ((request.method !== 'GET' && request.method !== 'HEAD') || !CACHEABLE_STATUSES.has(response.status))
     return response
 
-  // The safety rule: never share what may be one visitor's. Incoming browser
-  // auth/session cookies (or an already-authenticated request) make the
-  // response visitor-specific even when no `Authorization` or outgoing
-  // `Set-Cookie` header is present.
-  const incomingCookie = request.headers.get('cookie') ?? ''
-  const hasAuthCookie = /(?:^|;\s*)(?:auth-token|session_id|stacks_session)=/i.test(incomingCookie)
+  // The safety rule: never share what may be one visitor's. Any incoming Cookie
+  // header (including customized session/auth cookie names) or authenticated user
+  // makes the response visitor-specific unless `policy.allowCookies` opts in.
+  const incomingCookie = (request.headers.get('cookie') ?? '').trim()
+  const hasIncomingCookie = incomingCookie.length > 0
   const hasAuthenticatedUser = Boolean((request as { _authenticatedUser?: unknown })._authenticatedUser)
-  const unsafeCookies = (response.headers.has('set-cookie') || hasAuthCookie) && !policy.allowCookies
+  const unsafeCookies = (response.headers.has('set-cookie') || hasIncomingCookie) && !policy.allowCookies
   const unsafeAuthorization = (request.headers.has('authorization') || hasAuthenticatedUser) && !policy.allowAuthorization
   const shared = isSharedCachePolicy(policy) && !unsafeCookies && !unsafeAuthorization
 
@@ -284,15 +283,22 @@ export async function applyCachePolicy(request: Request, response: Response, pol
   mergeVary(headers, [
     ...(policy.vary ?? []),
     ...(unsafeAuthorization ? ['Authorization'] : []),
-    ...(hasAuthCookie && !policy.allowCookies ? ['Cookie'] : []),
+    ...(hasIncomingCookie && !policy.allowCookies ? ['Cookie'] : []),
   ])
 
   let body: ArrayBuffer | ReadableStream<Uint8Array> | null = response.body
-  const isStream = (headers.get('content-type') ?? '').includes('text/event-stream')
-  if (policy.etag !== false && !policy.noStore && response.body && !isStream) {
+  const contentType = (headers.get('content-type') ?? '').toLowerCase()
+  const isStreamOrBinary = contentType.includes('text/event-stream')
+    || contentType.startsWith('application/octet-stream')
+    || contentType.startsWith('video/')
+    || contentType.startsWith('audio/')
+  const declaredLen = Number(headers.get('content-length') ?? Number.NaN)
+  const MAX_AUTO_ETAG_BYTES = 2 * 1024 * 1024
+  const tooLargeForEtag = Number.isFinite(declaredLen) && declaredLen > MAX_AUTO_ETAG_BYTES
+  if (policy.etag !== false && !policy.noStore && response.body && !isStreamOrBinary && !tooLargeForEtag) {
     const bytes = await response.arrayBuffer()
     body = bytes
-    if (!headers.has('etag'))
+    if (!headers.has('etag') && bytes.byteLength <= MAX_AUTO_ETAG_BYTES)
       headers.set('etag', weakEtag(bytes))
   }
 

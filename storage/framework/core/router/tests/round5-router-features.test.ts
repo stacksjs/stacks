@@ -304,7 +304,7 @@ describe('Per-request CSP Nonce Builder, Security Headers Middleware & Report Ha
 
   it('applies full security headers middleware including CSP nonce stamping, Permissions-Policy, COOP/CORP/COEP, HSTS, and Reporting-Endpoints', async () => {
     const mw = createSecurityHeadersMiddleware({
-      csp: { presets: ['stx', 'stripe'], reportTo: 'csp' },
+      csp: { presets: ['stx', 'stripe'], reportTo: 'csp', stampHtmlNonces: true },
       permissionsPolicy: { camera: [], microphone: [], geolocation: ['self'] },
       coop: 'same-origin',
       corp: 'same-origin',

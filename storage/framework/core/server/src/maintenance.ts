@@ -707,8 +707,12 @@ function parseCookieHeader(header: string | null): Record<string, string> {
  * A request with neither a socket peer nor a forwarding header was built
  * in-process, so it is local.
  */
-function clientIp(req: Request): string {
-  return clientAddress(req) ?? '127.0.0.1'
+function clientIp(req: Request, trustLocalhost: boolean): string {
+  const resolved = clientAddress(req)
+  if (resolved)
+    return resolved
+  // Fail closed when peer cannot be determined in deployed environments.
+  return trustLocalhost ? '127.0.0.1' : ''
 }
 
 /**
@@ -779,8 +783,8 @@ function applyMaintenanceGate(req: Request, payload: MaintenancePayload | null):
   const cookies = parseCookieHeader(req.headers.get('cookie'))
   const hasCookie = !!payload.secret && hasValidBypassCookie(cookies, payload.secret, mode)
   const appEnv = (process.env.APP_ENV || process.env.NODE_ENV || '').toLowerCase()
-  const trustLocalhost = !['production', 'staging'].includes(appEnv)
-  const ipAllowed = isAllowedIp(clientIp(req), payload.allowed, trustLocalhost)
+  const trustLocalhost = !['production', 'prod', 'live', 'staging', 'stage'].includes(appEnv)
+  const ipAllowed = isAllowedIp(clientIp(req, trustLocalhost), payload.allowed, trustLocalhost)
 
   if (hasCookie || ipAllowed)
     return null

@@ -52,10 +52,18 @@ describe('createStacksSessionStore', () => {
   })
 
   test('APP_ENV wins over NODE_ENV when both are set', () => {
-    process.env.APP_ENV = 'staging'
+    process.env.APP_ENV = 'development'
     process.env.NODE_ENV = 'production'
     const store = createStacksSessionStore({ driver: 'memory' })
     expect(store instanceof EncryptedSessionStore).toBe(false)
+  })
+
+  test('auto-encrypts in prod and staging environments', () => {
+    for (const env of ['prod', 'live', 'staging']) {
+      process.env.APP_ENV = env
+      const store = createStacksSessionStore({ driver: 'memory' })
+      expect(store instanceof EncryptedSessionStore).toBe(true)
+    }
   })
 
   test('throws when encryption requested but APP_KEY is missing', () => {

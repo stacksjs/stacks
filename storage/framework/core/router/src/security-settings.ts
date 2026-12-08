@@ -135,8 +135,9 @@ interface CacheRateLimitEntry {
  * are shared across worker processes even without Redis.
  */
 export class CacheRateLimitStorage implements StorageProvider {
-  private readonly store: RateLimitCacheStore
+  private readonly store: RateLimitCacheStore & { increment?: (key: string, amount?: number, ttlSeconds?: number) => Promise<number> | number }
   private readonly keyPrefix: string
+  private readonly keyLocks = new Map<string, Promise<unknown>>()
 
   constructor(store: RateLimitCacheStore, options: { keyPrefix?: string } = {}) {
     this.store = store
@@ -147,32 +148,64 @@ export class CacheRateLimitStorage implements StorageProvider {
     return `${this.keyPrefix}${key}`
   }
 
-  async increment(key: string, windowMs: number): Promise<{ count: number, resetTime: number }> {
-    const now = Date.now()
-    const storageKey = this.fullKey(key)
-    const raw = await this.store.get<CacheRateLimitEntry | string>(storageKey)
-    let existing: CacheRateLimitEntry | null = null
-    if (typeof raw === 'string') {
+  private runLocked<T>(storageKey: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.keyLocks.get(storageKey) ?? Promise.resolve()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tail = prev.then(() => gate, () => gate)
+    this.keyLocks.set(storageKey, tail)
+    return prev.catch(() => {}).then(async () => {
       try {
-        const parsed = JSON.parse(raw) as CacheRateLimitEntry
-        if (parsed && typeof parsed.count === 'number' && typeof parsed.resetTime === 'number')
-          existing = parsed
+        return await fn()
       }
-      catch {
-        existing = null
+      finally {
+        release()
+        if (this.keyLocks.get(storageKey) === tail)
+          this.keyLocks.delete(storageKey)
       }
-    }
-    else if (raw && typeof raw === 'object' && typeof raw.count === 'number' && typeof raw.resetTime === 'number') {
-      existing = raw
+    })
+  }
+
+  async increment(key: string, windowMs: number): Promise<{ count: number, resetTime: number }> {
+    const storageKey = this.fullKey(key)
+    const ttlSeconds = Math.max(1, Math.ceil(windowMs / 1000))
+    // Use the backing store's atomic increment primitive when available (SQLite/DB/Redis)
+    // so concurrent workers never suffer read-modify-write lost updates.
+    if (typeof this.store.increment === 'function') {
+      const windowBucket = Math.floor(Date.now() / Math.max(1, windowMs))
+      const bucketKey = `${storageKey}:w:${windowBucket}`
+      const count = await this.store.increment(bucketKey, 1, ttlSeconds)
+      return { count, resetTime: (windowBucket + 1) * Math.max(1, windowMs) }
     }
 
-    const next: CacheRateLimitEntry = existing && existing.resetTime > now
-      ? { count: existing.count + 1, resetTime: existing.resetTime }
-      : { count: 1, resetTime: now + windowMs }
+    return await this.runLocked(storageKey, async () => {
+      const now = Date.now()
+      const raw = await this.store.get<CacheRateLimitEntry | string>(storageKey)
+      let existing: CacheRateLimitEntry | null = null
+      if (typeof raw === 'string') {
+        try {
+          const parsed = JSON.parse(raw) as CacheRateLimitEntry
+          if (parsed && typeof parsed.count === 'number' && typeof parsed.resetTime === 'number')
+            existing = parsed
+        }
+        catch {
+          existing = null
+        }
+      }
+      else if (raw && typeof raw === 'object' && typeof raw.count === 'number' && typeof raw.resetTime === 'number') {
+        existing = raw
+      }
 
-    const ttlSeconds = Math.max(1, Math.ceil((next.resetTime - now) / 1000))
-    await this.store.set(storageKey, next, ttlSeconds)
-    return next
+      const next: CacheRateLimitEntry = existing && existing.resetTime > now
+        ? { count: existing.count + 1, resetTime: existing.resetTime }
+        : { count: 1, resetTime: now + windowMs }
+
+      const nextTtl = Math.max(1, Math.ceil((next.resetTime - now) / 1000))
+      await this.store.set(storageKey, next, nextTtl)
+      return next
+    })
   }
 
   async reset(key: string): Promise<void> {
@@ -208,27 +241,35 @@ const SHARED_CACHE_DRIVERS = new Set(['database', 'sqlite', 'singlestore'])
  * ts-rate-limiter's in-memory default.
  */
 export function sharedRateLimitStorage(): Promise<StorageProvider | null> {
-  return sharedStorage ??= (async () => {
-    const cacheCfg = (config as { cache?: CacheSettings }).cache
-    const connection = cacheRedisConnection(cacheCfg)
-    if (connection) {
-      const [{ RedisClient }, { MemoryStorage, RedisStorage }] = await Promise.all([import('bun'), import('ts-rate-limiter')])
-      const client = new RedisClient(connection.url)
-      const shared = new RedisStorage({ client, keyPrefix: `${connection.prefix}:ratelimit:` })
-      return fallbackStorage(shared, new MemoryStorage())
-    }
+  if (!sharedStorage) {
+    const pending = (async () => {
+      const cacheCfg = (config as { cache?: CacheSettings }).cache
+      const connection = cacheRedisConnection(cacheCfg)
+      if (connection) {
+        const [{ RedisClient }, { MemoryStorage, RedisStorage }] = await Promise.all([import('bun'), import('ts-rate-limiter')])
+        const client = new RedisClient(connection.url)
+        const shared = new RedisStorage({ client, keyPrefix: `${connection.prefix}:ratelimit:` })
+        return fallbackStorage(shared, new MemoryStorage())
+      }
 
-    if (cacheCfg?.driver && SHARED_CACHE_DRIVERS.has(cacheCfg.driver)) {
-      const [{ cache }, { MemoryStorage }] = await Promise.all([import('@stacksjs/cache'), import('ts-rate-limiter')])
-      const prefix = cacheCfg.prefix ?? 'stacks'
-      const shared = new CacheRateLimitStorage(cache as unknown as RateLimitCacheStore, {
-        keyPrefix: `${prefix}:ratelimit:`,
-      })
-      return fallbackStorage(shared, new MemoryStorage())
-    }
+      if (cacheCfg?.driver && SHARED_CACHE_DRIVERS.has(cacheCfg.driver)) {
+        const [{ cache }, { MemoryStorage }] = await Promise.all([import('@stacksjs/cache'), import('ts-rate-limiter')])
+        const prefix = cacheCfg.prefix ?? 'stacks'
+        const shared = new CacheRateLimitStorage(cache as unknown as RateLimitCacheStore, {
+          keyPrefix: `${prefix}:ratelimit:`,
+        })
+        return fallbackStorage(shared, new MemoryStorage())
+      }
 
-    return null
-  })()
+      return null
+    })()
+    sharedStorage = pending.catch((err) => {
+      if (sharedStorage === pending)
+        sharedStorage = undefined
+      throw err
+    })
+  }
+  return sharedStorage
 }
 
 /**

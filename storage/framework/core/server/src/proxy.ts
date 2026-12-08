@@ -295,6 +295,36 @@ function combineAbortSignals(signals: readonly AbortSignal[]): { signal: AbortSi
  * appended to `X-Forwarded-For`: `req` itself, or - when `req` is a rewritten
  * copy, which has no socket - the request that arrived.
  */
+const HOP_BY_HOP_HEADERS = [
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+] as const
+
+function stripHopByHopHeaders(headers: Headers): void {
+  const connection = headers.get('connection')
+  if (connection) {
+    for (const token of connection.split(',')) {
+      const name = token.trim().toLowerCase()
+      if (name)
+        headers.delete(name)
+    }
+  }
+  for (const name of HOP_BY_HOP_HEADERS)
+    headers.delete(name)
+}
+
+function isLoopbackPeer(peer: string | null): boolean {
+  if (!peer) return false
+  const clean = peer.replace(/^::ffff:/i, '').trim().toLowerCase()
+  return clean === '127.0.0.1' || clean === '::1' || clean.startsWith('127.')
+}
 export async function proxyToBackend(
   req: Request,
   backendBase: string,
@@ -310,20 +340,23 @@ export async function proxyToBackend(
   const target = `${backendBase}${pathname}${incoming.search}`
 
   const fwd = new Headers(req.headers)
+  stripHopByHopHeaders(fwd)
   fwd.delete('host')
   fwd.delete('content-length')
   // Name the hop this process saw. The backend trusts this process (it
   // connects over loopback), so the last X-Forwarded-For entry is the one it
-  // believes. Forwarding the header untouched let a client that reached this
-  // port directly write that entry itself.
+  // believes. Only preserve client-supplied X-Forwarded-Host/Proto when the
+  // immediate peer is a trusted loopback proxy; otherwise overwrite them from
+  // the incoming request URL so direct callers cannot spoof them.
   const peer = peerAddress(peerOf)
+  const trustedPeer = isLoopbackPeer(peer)
   if (peer) {
     const forwardedFor = fwd.get('x-forwarded-for')
     fwd.set('x-forwarded-for', forwardedFor ? `${forwardedFor}, ${peer}` : peer)
   }
-  if (!fwd.has('x-forwarded-host'))
+  if (!trustedPeer || !fwd.has('x-forwarded-host'))
     fwd.set('x-forwarded-host', incoming.host)
-  if (!fwd.has('x-forwarded-proto'))
+  if (!trustedPeer || !fwd.has('x-forwarded-proto'))
     fwd.set('x-forwarded-proto', incoming.protocol.replace(':', ''))
 
   const body = req.method === 'GET' || req.method === 'HEAD'
@@ -382,6 +415,7 @@ export async function proxyToBackend(
   // content-encoding — the body we forward may be re-chunked, and
   // letting the original headers through breaks the response.
   const out = new Headers(upstream.headers)
+  stripHopByHopHeaders(out)
   out.delete('content-length')
   out.delete('content-encoding')
 

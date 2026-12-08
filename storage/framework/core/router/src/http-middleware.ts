@@ -155,6 +155,47 @@ function ipv4ToInt(ip: string): number | null {
   return result
 }
 
+function ipv6ToBigInt(ip: string): bigint | null {
+  const clean = ip.replace(/^\[|\]$/g, '').split('%')[0]!.toLowerCase()
+  if (!clean.includes(':'))
+    return null
+  const halves = clean.split('::')
+  if (halves.length > 2)
+    return null
+  const parsePart = (part: string): number[] | null => {
+    if (!part)
+      return []
+    const tokens = part.split(':')
+    const out: number[] = []
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i]!
+      if (tok.includes('.')) {
+        if (i !== tokens.length - 1) return null
+        const v4 = ipv4ToInt(tok)
+        if (v4 === null) return null
+        out.push((v4 >>> 16) & 0xFFFF, v4 & 0xFFFF)
+      }
+      else {
+        if (!/^[0-9a-f]{1,4}$/.test(tok)) return null
+        out.push(Number.parseInt(tok, 16))
+      }
+    }
+    return out
+  }
+  const left = parsePart(halves[0]!)
+  if (left === null) return null
+  const right = halves.length === 2 ? parsePart(halves[1]!) : []
+  if (right === null) return null
+  if (halves.length === 1 && left.length !== 8) return null
+  if (halves.length === 2 && left.length + right.length >= 8) return null
+  const zeros = halves.length === 2 ? 8 - left.length - right.length : 0
+  const groups = [...left, ...Array<number>(zeros).fill(0), ...right]
+  let acc = 0n
+  for (const g of groups)
+    acc = (acc << 16n) | BigInt(g)
+  return acc
+}
+
 function ipMatchesRule(ip: string, rule: string): boolean {
   const normIp = normalizeIp(ip)
   const normRule = normalizeIp(rule)
@@ -173,6 +214,13 @@ function ipMatchesRule(ip: string, rule: string): boolean {
       if (prefixLen === 0) return true
       const mask = (~0 << (32 - prefixLen)) >>> 0
       return (ipInt & mask) === (netInt & mask)
+    }
+    const ip6 = ipv6ToBigInt(normIp)
+    const net6 = ipv6ToBigInt(netStr)
+    if (ip6 !== null && net6 !== null && Number.isInteger(prefixLen) && prefixLen >= 0 && prefixLen <= 128) {
+      if (prefixLen === 0) return true
+      const shift = BigInt(128 - prefixLen)
+      return (ip6 >> shift) === (net6 >> shift)
     }
   }
   return false
@@ -195,8 +243,6 @@ function readPeerAddress(req: EnhancedRequest): string | undefined {
     return rec._peerAddress
   if (typeof rec.remoteAddress === 'string' && rec.remoteAddress)
     return rec.remoteAddress
-  if (typeof rec.ip === 'string' && rec.ip)
-    return rec.ip
   return undefined
 }
 
@@ -251,21 +297,21 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
     }
 
     if (allowed.has('proto')) {
-      const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+      const proto = req.headers.get('x-forwarded-proto')?.split(',').at(-1)?.trim().toLowerCase()
       if (proto === 'http' || proto === 'https') {
         rec._forwardedProto = proto
       }
     }
 
     if (allowed.has('host')) {
-      const host = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+      const host = req.headers.get('x-forwarded-host')?.split(',').at(-1)?.trim()
       if (host && !/[\r\n\s]/.test(host)) {
         rec._forwardedHost = host
       }
     }
 
     if (allowed.has('port')) {
-      const port = req.headers.get('x-forwarded-port')?.split(',')[0]?.trim()
+      const port = req.headers.get('x-forwarded-port')?.split(',').at(-1)?.trim()
       if (port && isValidPort(port)) {
         rec._forwardedPort = Number(port)
       }
@@ -343,12 +389,30 @@ export function createTrustHostsMiddleware(options: TrustHostsOptions): BunMiddl
   }
 }
 
+/**
+ * RFC 9110 §13.1.1: `If-Match` MUST use strong comparison — weak ETags (`W/...`)
+ * never match, except against `*` when a current representation exists.
+ */
 function ifMatchMatches(header: string | null, etag: string | null): boolean {
   if (!header) return true
   if (!etag) return false
-  const stripWeak = (v: string) => v.trim().replace(/^W\//, '')
-  const target = stripWeak(etag)
-  return header.split(',').some(tag => tag.trim() === '*' || stripWeak(tag) === target)
+  const target = etag.trim()
+  const isTargetWeak = target.startsWith('W/')
+  return header.split(',').some((rawTag) => {
+    const tag = rawTag.trim()
+    if (tag === '*') return true
+    if (isTargetWeak || tag.startsWith('W/')) return false
+    return tag === target
+  })
+}
+
+export interface SetCacheHeadersOptions {
+  /**
+   * Optional pre-handler state resolver for mutating requests (`PUT`/`PATCH`/`DELETE`),
+   * evaluated BEFORE `next()` so `If-Match` / `If-Unmodified-Since` / `If-None-Match`
+   * reject stale writes with `412 Precondition Failed` without committing mutations.
+   */
+  resolvePreconditionState?: (req: EnhancedRequest) => Promise<{ etag?: string | null, lastModified?: string | Date | null } | null> | { etag?: string | null, lastModified?: string | Date | null } | null
 }
 
 /**
@@ -357,10 +421,36 @@ function ifMatchMatches(header: string | null, etag: string | null): boolean {
  * - `If-None-Match` / `If-Modified-Since` -> `304 Not Modified`
  * - `If-Match` / `If-Unmodified-Since` -> `412 Precondition Failed`
  */
-export function createSetCacheHeadersMiddleware(policy: CachePolicy): BunMiddlewareHandler {
+export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: SetCacheHeadersOptions = {}): BunMiddlewareHandler {
   validateCachePolicy(policy)
 
   return async (req: EnhancedRequest, next: NextFunction): Promise<Response | null> => {
+    const method = req.method.toUpperCase()
+    const isSafeRead = method === 'GET' || method === 'HEAD'
+
+    if (options.resolvePreconditionState) {
+      const ifMatch = req.headers.get('if-match')
+      const ifUnmodifiedSince = req.headers.get('if-unmodified-since')
+      const ifNoneMatch = !isSafeRead ? req.headers.get('if-none-match') : null
+      if (ifMatch || ifUnmodifiedSince || ifNoneMatch) {
+        const state = await options.resolvePreconditionState(req)
+        const currentEtag = state?.etag ?? null
+        const currentLm = state?.lastModified instanceof Date
+          ? state.lastModified.toUTCString()
+          : (state?.lastModified ?? null)
+        if (ifMatch && !ifMatchMatches(ifMatch, currentEtag))
+          return new Response(null, { status: 412 })
+        if (ifUnmodifiedSince && !ifMatch && currentLm) {
+          const iusMs = Date.parse(ifUnmodifiedSince)
+          const lmMs = Date.parse(currentLm)
+          if (Number.isFinite(iusMs) && Number.isFinite(lmMs) && lmMs > iusMs)
+            return new Response(null, { status: 412 })
+        }
+        if (ifNoneMatch && currentEtag && ifNoneMatchMatches(ifNoneMatch, currentEtag))
+          return new Response(null, { status: 412 })
+      }
+    }
+
     const rawResponse = await next()
     if (!rawResponse)
       return rawResponse
@@ -368,11 +458,10 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy): BunMiddlew
     const response = await applyCachePolicy(req as unknown as Request, rawResponse, policy)
 
     // Evaluate `If-Modified-Since` -> 304 when `If-None-Match` was not present
-    const method = req.method.toUpperCase()
     const lastModified = response.headers.get('last-modified')
     if (
       response.status === 200
-      && (method === 'GET' || method === 'HEAD')
+      && isSafeRead
       && !req.headers.get('if-none-match')
       && lastModified
     ) {
@@ -389,31 +478,32 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy): BunMiddlew
       }
     }
 
-    // Evaluate `If-Match` -> 412 Precondition Failed
-    const ifMatch = req.headers.get('if-match')
-    if (ifMatch) {
-      const etag = response.headers.get('etag')
-      if (!ifMatchMatches(ifMatch, etag)) {
-        return new Response(null, { status: 412 })
+    // Evaluate post-handler preconditions only when not already checked pre-handler.
+    if (!options.resolvePreconditionState) {
+      const ifMatch = req.headers.get('if-match')
+      if (ifMatch && isSafeRead) {
+        const etag = response.headers.get('etag')
+        if (!ifMatchMatches(ifMatch, etag)) {
+          return new Response(null, { status: 412 })
+        }
       }
-    }
 
-    // Evaluate `If-Unmodified-Since` -> 412 Precondition Failed
-    const ifUnmodifiedSince = req.headers.get('if-unmodified-since')
-    if (ifUnmodifiedSince && !ifMatch && lastModified) {
-      const iusMs = Date.parse(ifUnmodifiedSince)
-      const lmMs = Date.parse(lastModified)
-      if (Number.isFinite(iusMs) && Number.isFinite(lmMs) && lmMs > iusMs) {
-        return new Response(null, { status: 412 })
+      const ifUnmodifiedSince = req.headers.get('if-unmodified-since')
+      if (ifUnmodifiedSince && !ifMatch && isSafeRead && lastModified) {
+        const iusMs = Date.parse(ifUnmodifiedSince)
+        const lmMs = Date.parse(lastModified)
+        if (Number.isFinite(iusMs) && Number.isFinite(lmMs) && lmMs > iusMs) {
+          return new Response(null, { status: 412 })
+        }
       }
-    }
 
-    // Also handle `If-None-Match` when response already had an ETag on non-GET/HEAD -> 412
-    const ifNoneMatch = req.headers.get('if-none-match')
-    if (ifNoneMatch && method !== 'GET' && method !== 'HEAD') {
-      const etag = response.headers.get('etag')
-      if (etag && ifNoneMatchMatches(ifNoneMatch, etag)) {
-        return new Response(null, { status: 412 })
+      // Preserve existing non-GET `If-None-Match` handling when no pre-handler resolver was supplied.
+      const ifNoneMatch = req.headers.get('if-none-match')
+      if (ifNoneMatch && !isSafeRead) {
+        const etag = response.headers.get('etag')
+        if (etag && ifNoneMatchMatches(ifNoneMatch, etag)) {
+          return new Response(null, { status: 412 })
+        }
       }
     }
 
@@ -433,6 +523,11 @@ export interface IdempotencyRecord {
 export interface IdempotencyStore {
   get: (key: string) => IdempotencyRecord | undefined | Promise<IdempotencyRecord | undefined>
   set: (key: string, record: IdempotencyRecord, ttlSeconds: number) => void | Promise<void>
+  /**
+   * Optional atomic claim (`SET NX EX`): stores `record` and returns `true` only if `key`
+   * does not exist or is expired; returns `false` if another request already claimed it.
+   */
+  setIfAbsent?: (key: string, record: IdempotencyRecord, ttlSeconds: number) => boolean | Promise<boolean>
   delete: (key: string) => void | Promise<void>
 }
 
@@ -463,6 +558,13 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     this.entries.set(key, record)
   }
 
+  setIfAbsent(key: string, record: IdempotencyRecord): boolean {
+    if (this.get(key) !== undefined)
+      return false
+    this.set(key, record)
+    return true
+  }
+
   delete(key: string): void {
     this.entries.delete(key)
   }
@@ -483,6 +585,31 @@ export interface IdempotencyOptions {
   headerName?: string
   /** Whether to cache 5xx responses (default: `false` so server failures can be retried). */
   cacheServerErrors?: boolean
+  /**
+   * Maximum response body bytes to cache for replay (default: 1 MiB).
+   * Larger responses are returned directly without caching to prevent OOM.
+   */
+  maxBodyBytes?: number
+  /**
+   * Custom caller-identity scoping function so keys are isolated per user/tenant.
+   * Defaults to authenticated user ID, else hashed Authorization/Cookie credential, else `'anon'`.
+   */
+  scopeKey?: (req: EnhancedRequest) => string | undefined | Promise<string | undefined>
+}
+
+const DEFAULT_IDEMPOTENCY_MAX_BODY_BYTES = 1024 * 1024
+
+function defaultIdempotencyScope(req: EnhancedRequest): string {
+  const user = (req as unknown as { _authenticatedUser?: { id?: string | number } })._authenticatedUser
+  if (user?.id !== undefined && user.id !== null)
+    return `user:${String(user.id)}`
+  const auth = req.headers.get('authorization')?.trim()
+  if (auth)
+    return `auth:${new Bun.CryptoHasher('sha256').update(auth).digest('hex').slice(0, 24)}`
+  const cookie = req.headers.get('cookie')?.trim()
+  if (cookie)
+    return `cookie:${new Bun.CryptoHasher('sha256').update(cookie).digest('hex').slice(0, 24)}`
+  return 'anon'
 }
 
 async function computeRequestFingerprint(req: EnhancedRequest): Promise<string> {
@@ -510,12 +637,45 @@ async function computeRequestFingerprint(req: EnhancedRequest): Promise<string> 
   return new Bun.CryptoHasher('sha256').update(payload).digest('hex')
 }
 
+function replayOrRejectExisting(existing: IdempotencyRecord, fingerprint: string, headerName: string): Response {
+  if (existing.fingerprint !== fingerprint) {
+    return Response.json(
+      {
+        error: 'Unprocessable Entity',
+        message: `${headerName} was already used with a different request payload.`,
+      },
+      { status: 422 },
+    )
+  }
+
+  if (existing.state === 'in-flight') {
+    return Response.json(
+      {
+        error: 'Conflict',
+        message: `A request with this ${headerName} is currently in progress.`,
+      },
+      { status: 409 },
+    )
+  }
+
+  const replayHeaders = new Headers(existing.headers ?? [])
+  replayHeaders.set('Idempotency-Replayed', 'true')
+  const status = existing.status ?? 200
+  if (status === 204 || status === 205 || status === 304)
+    return new Response(null, { status, headers: replayHeaders })
+
+  const bodyBytes = existing.bodyBase64 ? Buffer.from(existing.bodyBase64, 'base64') : new Uint8Array(0)
+  return new Response(bodyBytes, { status, headers: replayHeaders })
+}
+
 /**
  * RFC draft `Idempotency-Key` middleware:
+ * - Scopes keys by caller identity (user/auth/cookie) to prevent cross-user replay or probing
+ * - Atomically claims in-flight keys via `setIfAbsent` (or in-process serialization fallback)
  * - Fingerprints `method + path + body` via SHA-256
  * - Rejects mismatched fingerprint on same key with `422 Unprocessable Entity`
  * - Rejects concurrent in-flight duplicate with `409 Conflict`
- * - Caches and replays completed responses with `Idempotency-Replayed: true`
+ * - Bounds cached response size (`maxBodyBytes`) and replays completed responses with `Idempotency-Replayed: true`
  */
 export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): BunMiddlewareHandler {
   const store = options.store ?? new MemoryIdempotencyStore()
@@ -523,6 +683,8 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
   const methods = new Set((options.methods ?? ['POST', 'PUT', 'PATCH', 'DELETE']).map(m => m.toUpperCase()))
   const headerName = options.headerName ?? 'Idempotency-Key'
   const cacheServerErrors = options.cacheServerErrors ?? false
+  const maxBodyBytes = Math.max(0, Math.floor(options.maxBodyBytes ?? DEFAULT_IDEMPOTENCY_MAX_BODY_BYTES))
+  const inProcessClaims = new Set<string>()
 
   return async (req: EnhancedRequest, next: NextFunction): Promise<Response | null> => {
     if (!methods.has(req.method.toUpperCase()))
@@ -532,62 +694,89 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
     if (!rawKey)
       return await next()
 
+    const customScope = options.scopeKey ? await options.scopeKey(req) : undefined
+    const scope = customScope && customScope.length > 0 ? customScope : defaultIdempotencyScope(req)
+    const scopedKey = `${scope}:${rawKey}`
+
     const fingerprint = await computeRequestFingerprint(req)
-    const existing = await store.get(rawKey)
-
-    if (existing) {
-      if (existing.fingerprint !== fingerprint) {
-        return Response.json(
-          {
-            error: 'Unprocessable Entity',
-            message: `${headerName} was already used with a different request payload.`,
-          },
-          { status: 422 },
-        )
-      }
-
-      if (existing.state === 'in-flight') {
-        return Response.json(
-          {
-            error: 'Conflict',
-            message: `A request with this ${headerName} is currently in progress.`,
-          },
-          { status: 409 },
-        )
-      }
-
-      const replayHeaders = new Headers(existing.headers ?? [])
-      replayHeaders.set('Idempotency-Replayed', 'true')
-      const status = existing.status ?? 200
-      if (status === 204 || status === 205 || status === 304)
-        return new Response(null, { status, headers: replayHeaders })
-
-      const bodyBytes = existing.bodyBase64 ? Buffer.from(existing.bodyBase64, 'base64') : new Uint8Array(0)
-      return new Response(bodyBytes, { status, headers: replayHeaders })
-    }
-
     const expiresAt = Date.now() + ttlSeconds * 1000
-    await store.set(rawKey, {
+    const inFlightRecord: IdempotencyRecord = {
       state: 'in-flight',
       fingerprint,
       expiresAt,
-    }, ttlSeconds)
+    }
+
+    let claimed = false
+    if (typeof store.setIfAbsent === 'function') {
+      claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
+      if (!claimed) {
+        const existing = await store.get(scopedKey)
+        if (existing)
+          return replayOrRejectExisting(existing, fingerprint, headerName)
+        // Expired between setIfAbsent and get — retry claim once.
+        claimed = await store.setIfAbsent(scopedKey, inFlightRecord, ttlSeconds)
+        if (!claimed) {
+          const retryExisting = await store.get(scopedKey)
+          if (retryExisting)
+            return replayOrRejectExisting(retryExisting, fingerprint, headerName)
+          return Response.json(
+            { error: 'Conflict', message: `A request with this ${headerName} is currently in progress.` },
+            { status: 409 },
+          )
+        }
+      }
+    }
+    else {
+      if (inProcessClaims.has(scopedKey)) {
+        const existing = await store.get(scopedKey)
+        if (existing)
+          return replayOrRejectExisting(existing, fingerprint, headerName)
+        return Response.json(
+          { error: 'Conflict', message: `A request with this ${headerName} is currently in progress.` },
+          { status: 409 },
+        )
+      }
+      inProcessClaims.add(scopedKey)
+      const existing = await store.get(scopedKey)
+      if (existing) {
+        inProcessClaims.delete(scopedKey)
+        return replayOrRejectExisting(existing, fingerprint, headerName)
+      }
+      await store.set(scopedKey, inFlightRecord, ttlSeconds)
+      claimed = true
+    }
 
     try {
       const response = await next()
       if (!response) {
-        await store.delete(rawKey)
+        await store.delete(scopedKey)
         return response
       }
 
       if (!cacheServerErrors && response.status >= 500) {
-        await store.delete(rawKey)
+        await store.delete(scopedKey)
         return response
       }
 
-      const rawBytes = response.status === 204 || response.status === 205 || response.status === 304
+      const contentLength = Number(response.headers.get('content-length') ?? Number.NaN)
+      if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
+        await store.delete(scopedKey)
+        return response
+      }
+
+      const noBody = response.status === 204 || response.status === 205 || response.status === 304
+      const rawBytes = noBody
         ? new Uint8Array(0)
         : new Uint8Array(await response.arrayBuffer())
+
+      if (rawBytes.byteLength > maxBodyBytes) {
+        await store.delete(scopedKey)
+        return new Response(noBody ? null : rawBytes, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        })
+      }
 
       const storedHeaders: Array<[string, string]> = []
       response.headers.forEach((value, key) => {
@@ -595,7 +784,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
           storedHeaders.push([key, value])
       })
 
-      await store.set(rawKey, {
+      await store.set(scopedKey, {
         state: 'completed',
         fingerprint,
         expiresAt: Date.now() + ttlSeconds * 1000,
@@ -605,7 +794,7 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
       }, ttlSeconds)
 
       return new Response(
-        response.status === 204 || response.status === 205 || response.status === 304 ? null : rawBytes,
+        noBody ? null : rawBytes,
         {
           status: response.status,
           statusText: response.statusText,
@@ -614,8 +803,12 @@ export function createIdempotencyMiddleware(options: IdempotencyOptions = {}): B
       )
     }
     catch (err) {
-      await store.delete(rawKey)
+      await store.delete(scopedKey)
       throw err
+    }
+    finally {
+      if (claimed)
+        inProcessClaims.delete(scopedKey)
     }
   }
 }

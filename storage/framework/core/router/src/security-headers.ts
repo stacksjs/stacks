@@ -55,7 +55,7 @@ function isProduction(): boolean {
   if (_isProductionCache !== undefined)
     return _isProductionCache
   const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
-  _isProductionCache = env === 'production'
+  _isProductionCache = env === 'production' || env === 'prod' || env === 'live'
   return _isProductionCache
 }
 
@@ -368,7 +368,7 @@ export function createSecurityHeadersMiddleware(
   const override = options.override === true
   const cspObj = options.csp && typeof options.csp === 'object' ? options.csp : null
   const needsNonce = Boolean(cspObj && cspOptionsUseNonce(cspObj))
-  const shouldStampHtml = Boolean(needsNonce && cspObj?.stampHtmlNonces !== false)
+  const shouldStampHtml = Boolean(needsNonce && cspObj?.stampHtmlNonces === true)
   const permissionsHeader = options.permissionsPolicy
     ? formatPermissionsPolicy(options.permissionsPolicy)
     : null
@@ -423,12 +423,18 @@ export function createSecurityHeadersMiddleware(
           setIfAllowed(headers, headerName, cspValue)
       }
 
-      if (shouldStampHtml && activeNonce) {
+      if (activeNonce) {
         const contentType = headers.get('content-type') ?? ''
         if (contentType.toLowerCase().includes('text/html')) {
-          const html = await response.text()
-          bodyToSend = stampHtmlCspNonces(html, activeNonce)
-          headers.delete('content-length')
+          // A per-request CSP nonce must never be stored in a shared cache.
+          const cc = headers.get('cache-control') ?? ''
+          if (!/\bno-store\b/i.test(cc))
+            headers.set('Cache-Control', 'private, no-store')
+          if (shouldStampHtml) {
+            const html = await response.text()
+            bodyToSend = stampHtmlCspNonces(html, activeNonce)
+            headers.delete('content-length')
+          }
         }
       }
 
