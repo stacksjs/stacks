@@ -4,6 +4,7 @@ import { formatCurrency } from '@stacksjs/commerce/money'
 import { escapeDashboardCsvCell, triggerCsvBlobDownload } from '../../../../functions/dashboard-browser-utils'
 import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { dashboardReloadingClass, skeletonRange, skeletonSize } from '../../../../functions/dashboard-loading'
+import { compareTableValues, formatTableCsvValue, matchesTableColumnFilter } from '../../../../functions/dashboard-table-utils'
 /**
  * The data table.
  *
@@ -296,6 +297,7 @@ effect(() => {
     page.set(Math.max(1, Number(currentPage()) || 1))
 })
 const columnMenuOpen = state(false)
+const columnMenuId = `dashboard-table-cols-${Math.random().toString(36).slice(2, 9)}`
 const columnMenuRef = useRef<HTMLElement>('tableColumnMenu')
 let seededHiddenColumns = false
 const emit = defineEmits(['column-visibility-change', 'page-change', 'page-size-change', 'update:selectedKeys', 'selection-change', 'sort', 'filter-change', 'search', 'export', 'row-action'])
@@ -426,11 +428,10 @@ const filtered = derived(() => {
   if (!active.length)
     return searched()
 
+  const colsByKey = new Map(columns().map(column => [column.key, column]))
   return searched().filter(row => active.every(([key, value]) => {
-    const cell = rawValue(row, key)
-    if (cell === null || cell === undefined)
-      return false
-    return String(cell).toLowerCase().includes(String(value).toLowerCase())
+    const col = colsByKey.get(key)
+    return matchesTableColumnFilter(rawValue(row, key), String(value), Boolean(col?.filterOptions?.length))
   }))
 })
 
@@ -476,29 +477,6 @@ function badgeLabel(row: DashboardTableRow, column: DashboardTableColumn): strin
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-function compare(a: any, b: any, type: DashboardTableColumn['type']): number {
-  const aMissing = a === null || a === undefined || a === ''
-  const bMissing = b === null || b === undefined || b === ''
-  if (aMissing && bMissing)
-    return 0
-  if (aMissing)
-    return 1
-  if (bMissing)
-    return -1
-
-  if (type === 'number' || type === 'currency')
-    return Number(a) - Number(b)
-  // `datetime` sorts as a date too. Left out, it fell through to the string
-  // comparison below, which is only accidentally right for ISO timestamps and
-  // wrong for every other format.
-  if (type === 'date' || type === 'datetime')
-    return parseDashboardDate(a).getTime() - parseDashboardDate(b).getTime()
-  if (type === 'boolean')
-    return (a ? 1 : 0) - (b ? 1 : 0)
-
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' })
-}
-
 const sorted = derived(() => {
   const key = sortKey()
   if (!key || manualSort())
@@ -509,7 +487,7 @@ const sorted = derived(() => {
   const direction = sortDirection() === 'asc' ? 1 : -1
 
   // Copy first: sorting the prop array in place would mutate the parent's data.
-  return filtered().slice().sort((a, b) => direction * compare(rawValue(a, compareKey), rawValue(b, compareKey), column?.type))
+  return filtered().slice().sort((a, b) => compareTableValues(rawValue(a, compareKey), rawValue(b, compareKey), column?.type, direction))
 })
 
 /* ------------------------------------------------------------- pagination */
@@ -578,16 +556,17 @@ const someSelected = derived(() =>
 )
 
 /*
- * Drop selections whose row is gone from the data entirely. Deliberately
- * checked against every row rather than the visible page: paginating or
- * filtering must not silently discard a selection the viewer made two pages
- * back, which is what a "select all" then "delete" would act on.
+ * Drop selections whose row is gone from the data entirely (for client-side
+ * tables). Skipped for manualPagination tables because `rows()` holds only
+ * the active server page and pruning would discard cross-page selections.
  */
 effect(() => {
+  if (manualPagination())
+    return
   const present = new Set(rows().map(row => row[rowKey()] as TableKey))
   const next = selectedKeys().filter(key => present.has(key))
   if (next.length !== selectedKeys().length)
-    selectedKeys.set(next)
+    emitSelection(next)
 })
 
 function emitSelection(next: TableKey[]): void {
@@ -687,7 +666,11 @@ function exportCsv(): void {
   const rowsToExport = sorted()
   const lines = [
     cols.map(column => escapeDashboardCsvCell(column.label)).join(','),
-    ...rowsToExport.map(row => cols.map(column => escapeDashboardCsvCell(rawValue(row, column.key))).join(',')),
+    ...rowsToExport.map(row => cols.map((column) => {
+      const perRow = column.currencyKey ? rawValue(row, column.currencyKey) : undefined
+      const code = typeof perRow === 'string' && perRow ? perRow : column.currency
+      return escapeDashboardCsvCell(formatTableCsvValue(rawValue(row, column.key), column.type, code))
+    }).join(',')),
   ]
   triggerCsvBlobDownload(lines, exportFilename())
   emit('export', rowsToExport.length)
@@ -715,12 +698,14 @@ function edgePadding(index: number): string {
 }
 
 function headerClass(column: DashboardTableColumn, index: number): string {
+  const stickyLeft = selectable() ? 'left-12' : 'left-0'
+  const stickyZ = stickyHeader() ? 'z-30' : 'z-20'
   return [
     edgePadding(index),
     'font-semibold text-xs uppercase tracking-wider text-stone-500 dark:text-neutral-400',
     compact() ? 'py-2' : 'py-3.5',
     alignClass(column.align),
-    index === 0 && stickyFirstColumn() ? 'sticky left-0 z-20 bg-stone-50 dark:bg-neutral-800' : '',
+    index === 0 && stickyFirstColumn() ? `sticky ${stickyLeft} ${stickyZ} bg-stone-50 dark:bg-neutral-800` : '',
   ].filter(Boolean).join(' ')
 }
 
@@ -795,14 +780,31 @@ function rowActionIconClass(action: DashboardTableRowAction): string {
 }
 
 function cellClass(column: DashboardTableColumn, index: number): string {
+  const stickyLeft = selectable() ? 'left-12' : 'left-0'
   return [
     edgePadding(index),
     'text-sm text-stone-700 dark:text-neutral-200',
     compact() ? 'py-2' : 'py-3.5',
     alignClass(column.align),
     column.type === 'number' || column.type === 'currency' ? 'tabular-nums' : '',
-    index === 0 && stickyFirstColumn() ? 'sticky left-0 z-10 bg-white dark:bg-neutral-900' : '',
+    index === 0 && stickyFirstColumn() ? `sticky ${stickyLeft} z-10 bg-white dark:bg-neutral-900` : '',
     column.class || '',
+  ].filter(Boolean).join(' ')
+}
+
+function selectHeaderClass(): string {
+  const stickyZ = stickyHeader() ? 'z-30' : 'z-20'
+  return [
+    'pl-6 pr-2 py-3 w-12',
+    stickyFirstColumn() ? `sticky left-0 ${stickyZ} bg-stone-50 dark:bg-neutral-800` : '',
+  ].filter(Boolean).join(' ')
+}
+
+function selectCellClass(): string {
+  return [
+    'pl-6 pr-2 w-12',
+    compact() ? 'py-2' : 'py-3.5',
+    stickyFirstColumn() ? 'sticky left-0 z-10 bg-white dark:bg-neutral-900' : '',
   ].filter(Boolean).join(' ')
 }
 </script>
@@ -855,7 +857,8 @@ function cellClass(column: DashboardTableColumn, index: number): string {
         <Button
           variant="outline"
           size="sm"
-          ariaHasPopup="true"
+          ariaHasPopup="menu"
+          :ariaControls="columnMenuId"
           :ariaExpanded="columnMenuOpen() ? 'true' : 'false'"
           @click="columnMenuOpen.set(!columnMenuOpen())"
         >
@@ -865,6 +868,9 @@ function cellClass(column: DashboardTableColumn, index: number): string {
 
         <div
           :if="columnMenuOpen()"
+          :id="columnMenuId"
+          role="menu"
+          aria-label="Toggle columns"
           class="absolute right-0 z-40 mt-1 p-2 w-52 bg-white dark:bg-neutral-800 border border-stone-200 rounded-lg dark:border-neutral-700 shadow-lg"
         >
           <label :for="column in columns()" class="flex gap-2 items-center px-2 py-1.5 text-neutral-700 text-sm dark:text-neutral-200 hover:bg-stone-50 dark:hover:bg-neutral-700 rounded cursor-pointer">
@@ -904,11 +910,11 @@ function cellClass(column: DashboardTableColumn, index: number): string {
     </div>
   </div>
 
-  <div :class="stickyHeader() ? 'overflow-x-auto overflow-y-auto max-h-[70vh]' : 'overflow-x-auto'" class="rounded-b-xl">
+  <div tabindex="0" role="region" aria-label="Scrollable data table" :class="stickyHeader() ? 'overflow-x-auto overflow-y-auto max-h-[70vh]' : 'overflow-x-auto'" class="rounded-b-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
     <table class="w-full">
       <thead :class="'bg-stone-50/80 dark:bg-neutral-800/50 ' + (stickyHeader() ? 'sticky top-0 z-20' : '')">
         <tr>
-          <th :if="selectable()" scope="col" class="pl-6 pr-2 py-3 w-12">
+          <th :if="selectable()" scope="col" :class="selectHeaderClass()">
             <input
               type="checkbox"
               aria-label="Select all rows on this page"
@@ -996,7 +1002,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
       </tbody>
       <tbody :else :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
         <tr :for="(row, rowIndex) in visibleRows()" :class="rowClass(rowIndex)" :data-row-id="String(row[rowKey()])">
-            <td :if="selectable()" class="pl-6 pr-2 w-12" :class="compact() ? 'py-2' : 'py-3.5'">
+            <td :if="selectable()" :class="selectCellClass()">
               <input
                 type="checkbox"
                 :aria-label="'Select ' + String(row[actionLabelKey()] || row[rowKey()])"

@@ -51,7 +51,7 @@ const clickableClass = clickable
   ? 'cursor-pointer active:scale-[0.98] active:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40'
   : ''
 const cardClass = [
-  'overflow-hidden transition-all duration-150',
+  'overflow-visible transition-all duration-150',
   variantClasses[variant],
   roundedClasses[rounded],
   hoverClass,
@@ -84,7 +84,7 @@ function handleCardKeydown(event: KeyboardEvent): void {
   @elseif($slots.actions)
     <header class="flex gap-4 items-start justify-between px-5 py-4 border-b border-stone-200/80 dark:border-white/5">
       <div>
-        <h3 :if="liveTitle()" class="font-semibold text-base text-neutral-900 dark:text-white">{{ liveTitle() }}</h3>
+        <h2 :if="liveTitle()" class="font-semibold text-base text-neutral-900 dark:text-white">{{ liveTitle() }}</h2>
         <p :if="liveSubtitle()" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveSubtitle() }}</p>
       </div>
       <div class="flex gap-2 items-center">
@@ -94,7 +94,7 @@ function handleCardKeydown(event: KeyboardEvent): void {
   @else
     <header :if="liveTitle() || liveSubtitle()" class="flex gap-4 items-start justify-between px-5 py-4 border-b border-stone-200/80 dark:border-white/5">
       <div>
-        <h3 :if="liveTitle()" class="font-semibold text-base text-neutral-900 dark:text-white">{{ liveTitle() }}</h3>
+        <h2 :if="liveTitle()" class="font-semibold text-base text-neutral-900 dark:text-white">{{ liveTitle() }}</h2>
         <p :if="liveSubtitle()" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveSubtitle() }}</p>
       </div>
     </header>

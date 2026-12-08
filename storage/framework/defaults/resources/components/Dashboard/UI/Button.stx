@@ -20,6 +20,7 @@ interface ButtonProps {
   ariaCurrent?: string
   ariaHasPopup?: string
   ariaExpanded?: string
+  ariaControls?: string
   /** Hover text. An icon-only button shows its `ariaLabel` when this is unset. */
   title?: string
   type?: string
@@ -112,6 +113,7 @@ function hoverTitle(): string | undefined {
  */
 const liveAriaHasPopup = useReactiveProp('ariaHasPopup', '')
 const liveAriaExpanded = useReactiveProp('ariaExpanded', '')
+const liveAriaControls = useReactiveProp('ariaControls', '')
 const liveAriaCurrent = useReactiveProp('ariaCurrent', '')
 
 function downloadAttr(): string | undefined {
@@ -161,6 +163,7 @@ function relAttr(): string | undefined {
         :title="hoverTitle()"
         :aria-haspopup="liveAriaHasPopup() || undefined"
         :aria-expanded="liveAriaExpanded() || undefined"
+        :aria-controls="liveAriaControls() || undefined"
         :aria-busy="liveLoading() ? 'true' : 'false'"
         :aria-pressed="String(livePressed())"
         :disabled="liveDisabled() || liveLoading()"
@@ -182,6 +185,7 @@ function relAttr(): string | undefined {
         :title="hoverTitle()"
         :aria-haspopup="liveAriaHasPopup() || undefined"
         :aria-expanded="liveAriaExpanded() || undefined"
+        :aria-controls="liveAriaControls() || undefined"
         :aria-busy="liveLoading() ? 'true' : 'false'"
         :disabled="liveDisabled() || liveLoading()"
       >
