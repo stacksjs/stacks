@@ -15,6 +15,12 @@
  * The cases below that break the read check both halves: the page still
  * degrades to its empty cart, and a warning names the page and the reason.
  *
+ * The pages read through the app's own connection (`readStorefrontAsync`, the
+ * `db` every action uses), so a store on PostgreSQL or MySQL lists its carts
+ * too. They used to open the SQLite file themselves; that reader
+ * (`readStorefront`) is still exported, and its own two refusals are checked
+ * against it directly at the end.
+ *
  * This runs each page's own `<script server>` block through
  * `extractVariables`, the call stx serve makes, with `requestContext`
  * installed by the factory both servers use, and checks what the page ends up
@@ -28,9 +34,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { ensureDatabaseConfigLoaded, initializeDbConfig, resolvedDatabaseConfig } from '@stacksjs/database/runtime'
 import { extractVariables } from '@stacksjs/stx'
 import { installRequestContext } from '../../storage/framework/core/config/src/request-context'
 import { cartCookie } from '../../storage/framework/defaults/app/Storefront/CartCookie'
+import { readStorefront } from '../../storage/framework/defaults/app/Storefront/StorefrontDatabase'
 
 const resources = new URL('../../storage/framework/defaults/resources/', import.meta.url).pathname
 const TOKEN = 'storefront-test-token'
@@ -40,6 +48,12 @@ let dir: string
 let cookies: Record<string, string> = {}
 const saved: Record<string, string | undefined> = {}
 let previousContext: StacksRequestContext | undefined
+let previousDatabase: ReturnType<typeof resolvedDatabaseConfig> | undefined
+
+/** Point the app's connection, the one the pages read through, at `file`. */
+function useDatabase(file: string): void {
+  initializeDbConfig({ database: { default: 'sqlite', connections: { sqlite: { database: file } } } })
+}
 
 /** Set an env var for the rest of the file, restored in afterAll. */
 function setEnv(name: string, value: string | undefined): void {
@@ -81,11 +95,16 @@ function database(name: string, columns: 'pages' | 'migrated'): string {
   return file
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'stacks-storefront-cart-'))
   setEnv('APP_KEY', 'base64:c3RvcmVmcm9udC1jYXJ0LWNvb2tpZS10ZXN0')
   setEnv('DB_CONNECTION', 'sqlite')
   setEnv('DB_DATABASE_PATH', database('storefront', 'pages'))
+
+  // After the checkout's own config has loaded, or it lands on top of this.
+  await ensureDatabaseConfigLoaded()
+  previousDatabase = resolvedDatabaseConfig()
+  useDatabase(join(dir, 'storefront.sqlite'))
 
   previousContext = (globalThis as { requestContext?: StacksRequestContext }).requestContext
   installRequestContext(() => ({ cookies }))
@@ -94,6 +113,7 @@ beforeAll(() => {
 afterEach(() => {
   setEnv('DB_CONNECTION', 'sqlite')
   setEnv('DB_DATABASE_PATH', join(dir, 'storefront.sqlite'))
+  useDatabase(join(dir, 'storefront.sqlite'))
 })
 
 afterAll(() => {
@@ -103,6 +123,9 @@ afterAll(() => {
     else
       process.env[name] = value
   }
+
+  if (previousDatabase)
+    initializeDbConfig({ database: { default: previousDatabase.driver, connections: previousDatabase.connections } })
 
   const scope = globalThis as { requestContext?: StacksRequestContext }
   if (previousContext === undefined)
@@ -168,8 +191,7 @@ describe('the storefront pages read the signed cart cookie', () => {
 
 describe('the storefront pages say why they cannot read the cart', () => {
   it('names the page and the missing column on the schema the migrations create', async () => {
-    const file = database('migrated', 'migrated')
-    setEnv('DB_DATABASE_PATH', file)
+    useDatabase(database('migrated', 'migrated'))
 
     for (const page of [...PAGES, 'layouts/storefront.stx']) {
       const { context, warnings } = await render(page, signed())
@@ -177,38 +199,20 @@ describe('the storefront pages say why they cannot read the cart', () => {
       expect(context.cartCount ?? 0).toBe(0)
       expect(warnings).toHaveLength(1)
       expect(warnings[0]).toContain(`[storefront] ${page} shows no cart`)
-      expect(warnings[0]).toContain(file)
       expect(warnings[0]).toContain('session_token')
     }
   })
 
   it('warns once per process for the same failure, not once per request', async () => {
-    const file = database('migrated-twice', 'migrated')
-    setEnv('DB_DATABASE_PATH', file)
+    // No `carts` table at all: a failure nothing above has reported yet.
+    const file = join(dir, 'no-carts.sqlite')
+    new Database(file, { create: true }).close()
+    useDatabase(file)
 
-    expect((await render('views/cart.stx', signed())).warnings).toHaveLength(1)
+    const first = (await render('views/cart.stx', signed())).warnings
+    expect(first).toHaveLength(1)
+    expect(first[0]).toContain('carts')
     expect((await render('views/cart.stx', signed())).warnings).toEqual([])
-  })
-
-  it('says so when the database file is missing, and does not create it', async () => {
-    const file = join(dir, 'missing.sqlite')
-    setEnv('DB_DATABASE_PATH', file)
-
-    const { context, warnings } = await render('views/cart.stx', signed())
-    expect(context.items).toEqual([])
-    expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toContain(file)
-    expect(existsSync(file)).toBe(false)
-  })
-
-  it('says so when the app does not use SQLite, instead of reading a file that is not its database', async () => {
-    setEnv('DB_CONNECTION', 'postgres')
-
-    const { context, warnings } = await render('views/checkout/contact.stx', signed())
-    expect(context.items).toEqual([])
-    expect(warnings).toEqual([
-      '[storefront] views/checkout/contact.stx shows no cart: it reads carts from SQLite, and DB_CONNECTION is postgres.',
-    ])
   })
 })
 
@@ -224,10 +228,43 @@ describe('the storefront pages read a WAL-mode database', () => {
     writer.run('PRAGMA journal_mode = WAL')
     writer.close()
     expect(existsSync(`${file}-shm`)).toBe(false)
-    setEnv('DB_DATABASE_PATH', file)
+    useDatabase(file)
 
     const { context, warnings } = await render('views/cart.stx', signed())
     expect(warnings).toEqual([])
     expect(context.items.map((item: { name: string }) => item.name)).toEqual(['Test Bowl'])
+  })
+})
+
+describe('the synchronous SQLite reader', () => {
+  /** What `read` warned about, the storefront's own lines only. */
+  function warningsOf(read: () => void): string[] {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      read()
+      return warn.mock.calls.map(call => String(call[0])).filter(message => message.startsWith('[storefront]'))
+    }
+    finally {
+      warn.mockRestore()
+    }
+  }
+
+  it('says so when the database file is missing, and does not create it', () => {
+    const file = join(dir, 'missing.sqlite')
+    setEnv('DB_DATABASE_PATH', file)
+
+    const warnings = warningsOf(() => expect(readStorefront('views/cart.stx', 'no cart', () => 'a cart')).toBe('no cart'))
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain(file)
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it('says so when the app does not use SQLite, instead of reading a file that is not its database', () => {
+    setEnv('DB_CONNECTION', 'postgres')
+
+    const warnings = warningsOf(() => expect(readStorefront('views/checkout/contact.stx', 'no cart', () => 'a cart')).toBe('no cart'))
+    expect(warnings).toEqual([
+      '[storefront] views/checkout/contact.stx shows no cart: sync readStorefront only supports sqlite (DB_CONNECTION=postgres); use readStorefrontAsync.',
+    ])
   })
 })
