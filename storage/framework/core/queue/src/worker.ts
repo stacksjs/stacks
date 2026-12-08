@@ -10,7 +10,7 @@ import { resolveQueueDriver } from './driver'
 
 import type { Result } from '@stacksjs/error-handling'
 import { err, ok } from '@stacksjs/error-handling'
-import { isTracingExporterEnabled, log, parseTraceparent, runWithTraceContext, withSpan } from '@stacksjs/logging'
+import { isTracingExporterEnabled, log, parseTraceparent, report, runWithTraceContext, withSpan } from '@stacksjs/logging'
 import process from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { UniqueLockClaim } from './unique-lock'
@@ -990,6 +990,15 @@ async function processJob(job: any): Promise<void> {
         log.info(`[Queue] Job ${jobId} failed with non-retryable error - skipping remaining retries`)
       else
         log.info(`[Queue] Job ${jobId} exceeded max attempts (${currentAttempts}/${maxAttempts})`)
+      reportFailedJob(jobError, {
+        job: parsedJobName,
+        jobId,
+        queue: queueName,
+        connection: 'database',
+        attempts: currentAttempts,
+        maxAttempts,
+        traceId: parsedEnvelopeObj?.traceId,
+      })
       // Only delete the job from `jobs` once it is durably recorded somewhere.
       // Previously `deleteJob` ran unconditionally even when the failed_jobs
       // insert failed (missing table, lock, disk) — the exhausted job was then
@@ -1199,6 +1208,43 @@ interface FailedJobMetrics {
   attempts: number
   maxAttempts: number
   durationMs: number
+}
+
+interface FailedJobReport {
+  job?: string
+  jobId: string | number
+  queue: string
+  connection: string
+  attempts: number
+  maxAttempts: number
+  /** The dispatcher's trace id, carried in the envelope, so the report joins the request that queued the job. */
+  traceId?: string
+}
+
+/**
+ * Send a job that has failed for good to the error reporters (BugHQ and any
+ * other registered reporter) through the logging `report()` chokepoint, the
+ * way the router reports a failed request. Retried attempts are not reported:
+ * only the failure nobody will retry needs a person (stacksjs/stacks#3656).
+ *
+ * A job has no client to blame, so an `HttpError` it throws is reported
+ * whatever its status.
+ */
+function reportFailedJob(error: Error, failure: FailedJobReport): void {
+  const name = failure.job || `job ${failure.jobId}`
+  report(error, {
+    label: `[Queue] ${name} failed`,
+    reportClientErrors: true,
+    context: {
+      job: name,
+      jobId: String(failure.jobId),
+      queue: failure.queue,
+      connection: failure.connection,
+      attempts: failure.attempts,
+      maxAttempts: failure.maxAttempts,
+      ...(failure.traceId ? { trace_id: failure.traceId } : {}),
+    },
+  })
 }
 
 async function moveToFailedJobs(job: any, error: Error, metrics: FailedJobMetrics): Promise<boolean> {
@@ -1582,6 +1628,17 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
 
       log.error(`[Queue] Redis job ${bunJob.id} failed: ${e}`)
       const finalAttempt = isNonRetryableError(e) || Number(bunJob.attemptsMade ?? 0) + 1 >= Number(bunJob.opts?.attempts ?? 1)
+      if (finalAttempt) {
+        reportFailedJob(errObj, {
+          job: data.jobName,
+          jobId: String(bunJob.id),
+          queue: queueName,
+          connection: 'redis',
+          attempts: Number(bunJob.attemptsMade ?? 0) + 1,
+          maxAttempts: Number(bunJob.opts?.attempts ?? 1),
+          traceId: data.traceId,
+        })
+      }
       if (heldLock && finalAttempt)
         await releaseLock()
       if (finalAttempt && data.chain) {
@@ -1870,6 +1927,15 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
 
       const maxTries = item.maxTries ?? parsedEnvelope?.options?.tries ?? 1
       if (isNonRetryableError(errObj) || item.attempts >= maxTries) {
+        reportFailedJob(errObj, {
+          job: parsedEnvelope?.jobName,
+          jobId: item.id,
+          queue: queueName,
+          connection: 'memory',
+          attempts: item.attempts,
+          maxAttempts: maxTries,
+          traceId: parsedEnvelope?.traceId,
+        })
         mem.fail(item.id, errObj)
         if (parsedEnvelope?.chain) {
           await failJobChain(parsedEnvelope.chain, errObj)
@@ -2053,6 +2119,15 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 startedAt: startTime,
               })
               if (isNonRetryableError(errObj) || attempts >= maxTries) {
+                reportFailedJob(errObj, {
+                  job: parsedEnvelope?.jobName,
+                  jobId: msg.messageId,
+                  queue: q,
+                  connection: 'sqs',
+                  attempts,
+                  maxAttempts: maxTries,
+                  traceId: parsedEnvelope?.traceId,
+                })
                 const persisted = await moveToFailedJobs(
                   { queue: q, payload: msg.body },
                   errObj,

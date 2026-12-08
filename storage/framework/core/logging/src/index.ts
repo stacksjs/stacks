@@ -130,6 +130,11 @@ let _loggerInitPromise: Promise<void> | null = null
 const pendingWrites = new Set<Promise<unknown>>()
 
 function track<T>(p: Promise<T>): Promise<T> {
+  // `log` is a shared singleton that tests and apps replace or spy on, often
+  // with a function that returns nothing. A write that is not a promise has
+  // nothing to drain, and `report()` - the error path - must not throw on it.
+  if (!p || typeof (p as { then?: unknown }).then !== 'function')
+    return Promise.resolve(p)
   pendingWrites.add(p)
   // Always detach on settle so the set doesn't grow unbounded.
   p.finally(() => pendingWrites.delete(p)).catch(() => {})
@@ -1502,6 +1507,12 @@ export interface ReportOptions {
   context?: LogContext
   /** Short label prefixed to the message (e.g. the handler path). */
   label?: string
+  /**
+   * Report a 4xx error too. A request's 4xx is the client's mistake, so it is
+   * logged at debug and not reported; a queued job or scheduled task has no
+   * client, so the same error there is the app's own failure.
+   */
+  reportClientErrors?: boolean
 }
 
 /** Extract an HTTP status from a thrown value, if it carries one. */
@@ -1533,7 +1544,7 @@ function statusOf(error: unknown): number | undefined {
  */
 export function report(error: unknown, options: ReportOptions = {}): void {
   const status = options.status ?? statusOf(error)
-  const isClientError = typeof status === 'number' && status >= 400 && status < 500
+  const isClientError = !options.reportClientErrors && typeof status === 'number' && status >= 400 && status < 500
   const message = options.label ?? 'Unhandled error'
   const context: LogContext = { ...options.context, ...(status != null ? { status } : {}) }
 
@@ -1542,7 +1553,12 @@ export function report(error: unknown, options: ReportOptions = {}): void {
     return
   }
 
-  captureError(error, { ...context, ...(options.label ? { label: options.label } : {}) })
+  // The reporter is sent what the log line carries: the ambient context (trace
+  // id, shared and request context) under the caller's, so a BugHQ event can be
+  // joined to its logs. It leaves the process, so it is scrubbed whenever log
+  // lines are (stacksjs/stacks#3656).
+  const captured = { ...getLogContext(), ...context, ...(options.label ? { label: options.label } : {}) }
+  captureError(error, isScrubbingEnabled() ? scrubValue(captured) : captured)
   track(log.error(message, error, context))
 }
 

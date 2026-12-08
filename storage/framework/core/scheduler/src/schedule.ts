@@ -21,6 +21,7 @@ import { runNamedAction } from '@stacksjs/action-runner'
 import { log, runCommand } from '@stacksjs/cli'
 import { config } from '@stacksjs/config'
 import { parse } from '@stacksjs/cron'
+import { report } from '@stacksjs/logging'
 import { frameworkPath } from '@stacksjs/path'
 import { job as queuedJob, runJob } from '@stacksjs/queue'
 import type { Dialect, SchedulerLockHandle } from './scheduler-lock'
@@ -29,6 +30,29 @@ import { acquireSchedulerLock } from './scheduler-lock'
 import type { ScheduleInterruptOptions } from './interrupt'
 import { shouldInterruptSchedule } from './interrupt'
 import { emitScheduleHeartbeat, recordScheduledTaskObservability, runInScheduledTaskScopes } from './observability'
+
+/**
+ * Send a failed scheduled task to the error reporters (BugHQ and any other
+ * registered reporter) through the logging `report()` chokepoint, which also
+ * writes the error log line. A `withErrorHandler()` callback still runs; it is
+ * no longer the only way a failure leaves the process (stacksjs/stacks#3656).
+ *
+ * A task has no client to blame, so an `HttpError` it throws is reported
+ * whatever its status.
+ */
+function reportFailedTask(error: unknown, taskName: string, expression?: string, slot?: Date): void {
+  report(error, {
+    label: slot
+      ? `[scheduler] task ${taskName} runMissed slot ${slot.toISOString()} failed`
+      : `[scheduler] task ${taskName} failed`,
+    reportClientErrors: true,
+    context: {
+      task: taskName,
+      ...(expression ? { expression } : {}),
+      ...(slot ? { slot: slot.toISOString() } : {}),
+    },
+  })
+}
 
 /**
  * A stable name for a scheduled notification: the same notification gets the
@@ -1119,7 +1143,7 @@ export class Schedule implements UntimedSchedule {
         })
       }
       catch (err) {
-        log.error(`[scheduler] runMissed slot ${slot.toISOString()} failed: ${err instanceof Error ? err.message : String(err)}`)
+        reportFailedTask(err, taskName, this.cronPattern || undefined, slot)
         await emitScheduleHeartbeat()
         await recordScheduledTaskObservability({
           name: taskName,
@@ -1793,12 +1817,9 @@ export class Schedule implements UntimedSchedule {
       }
     }
     const reportFailure = (error: unknown): void => {
-      if (this.options.catch) {
+      reportFailedTask(error, taskName, taskExpression)
+      if (this.options.catch)
         this.options.catch(error as Error)
-      }
-      else {
-        log.error(`[scheduler] task ${taskName} failed (no withErrorHandler() installed): ${error instanceof Error ? error.message : String(error)}`)
-      }
     }
     const executeTask = (slot: number): Promise<void> => runTask(task, slot)
 
