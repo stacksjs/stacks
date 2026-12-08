@@ -46,10 +46,14 @@ describe('Phase 2a: operations, .env, subprocess, deploy script, and software up
   })
 
   it('serializes concurrent .env saves so a second stale writer gets a conflict instead of overwriting', async () => {
-    const initial = await readEnvironmentFile({ root: tempDir })
+    const envOptions = {
+      envPath: join(tempDir, '.env'),
+      backupPath: join(tempDir, '.env.backup'),
+    }
+    const initial = await readEnvironmentFile(envOptions)
     const [first, second] = await Promise.all([
-      updateEnvironmentFile('APP_NAME=First\n', initial.revision, { root: tempDir }),
-      updateEnvironmentFile('APP_NAME=Second\n', initial.revision, { root: tempDir }),
+      updateEnvironmentFile('APP_NAME=First\n', initial.revision, envOptions),
+      updateEnvironmentFile('APP_NAME=Second\n', initial.revision, envOptions),
     ])
 
     const successes = [first, second].filter(res => Boolean(res.state))
