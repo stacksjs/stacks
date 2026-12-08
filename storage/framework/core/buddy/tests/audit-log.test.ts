@@ -100,7 +100,7 @@ describe('buddy audit-log:*', () => {
     const json = run(['audit-log:verify', '--json'])
     expect(json.code, json.stderr).toBe(0)
     const reports = JSON.parse(json.stdout) as AuditChainReport[]
-    expect(reports.map(entry => [entry.chain, entry.status, entry.checked, entry.head?.seq])).toEqual([['model_audits', 'ok', 4, 4], ['auth_privileged_audits', 'absent', 0, undefined]])
+    expect(reports.map(entry => [entry.chain, entry.status, entry.checked, entry.head?.seq])).toEqual([['model_audits', 'ok', 4, 4], ['auth_privileged_audits', 'absent', 0, undefined], ['security_events', 'absent', 0, undefined]])
 
     const text = run(['audit-log:verify'])
     expect(text.code, text.stderr).toBe(0)

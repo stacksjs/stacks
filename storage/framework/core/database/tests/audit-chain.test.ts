@@ -67,6 +67,13 @@ describe('audit chain hashing', () => {
     expect(() => auditChainSpec('activities')).toThrow(/not an audit chain/)
   })
 
+  test('security events are a chain, hashed on everything a record carries (stacksjs/stacks#3608)', () => {
+    const security = auditChainSpec('security_events')
+    expect(security.columns.map(column => column.name)).toEqual(['id', 'event', 'user_id', 'actor_id', 'ip_address', 'user_agent', 'request_id', 'details', 'created_at'])
+    expect(security.time).toEqual({ column: 'created_at', kind: 'datetime' })
+    expect(AUDIT_CHAIN_SPECS.map(candidate => candidate.table)).toEqual(['model_audits', 'auth_privileged_audits', 'security_events'])
+  })
+
   test('the DDL per dialect', () => {
     expect(auditChainColumnSql('model_audits', 'sqlite')).toEqual({
       columns: ['ALTER TABLE model_audits ADD COLUMN chain_seq INTEGER', 'ALTER TABLE model_audits ADD COLUMN chain_hash VARCHAR(64)'],

@@ -118,7 +118,7 @@ export function auditLog(buddy: CLI): void {
 
   buddy
     .command('audit-log:export', 'Write audit rows with their hashes as JSON lines, for an auditor to check without the database')
-    .option('--chain [table]', 'Export only this table: model_audits or auth_privileged_audits')
+    .option('--chain [table]', 'Export only this table: model_audits, auth_privileged_audits or security_events')
     .option('--from [date]', 'Rows written at or after this date, e.g. 2030-04-01')
     .option('--to [date]', 'Rows written before this date')
     .option('--out [path]', 'Write to this file instead of standard output')

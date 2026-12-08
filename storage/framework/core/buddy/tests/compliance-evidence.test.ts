@@ -133,7 +133,7 @@ describe('buddy compliance:evidence', () => {
     expect(result.directory).toBe(out)
     expect(result.profile).toBe('soc2')
     expect(result.files.map(file => [file.file, file.status])).toEqual(EVIDENCE_ITEMS.map(item => [item.file, item.id === 'audit-log' ? 'unavailable' : 'collected']))
-    expect(result.files.find(file => file.file === 'audit-log.json')?.reason).toBe('None of the audit tables (model_audits, auth_privileged_audits) is in this database. Run `buddy migrate`.')
+    expect(result.files.find(file => file.file === 'audit-log.json')?.reason).toBe('None of the audit tables (model_audits, auth_privileged_audits, security_events) is in this database. Run `buddy migrate`.')
 
     expect(readdirSync(out).sort()).toEqual([...EVIDENCE_ITEMS.map(item => item.file), 'README.md'].sort())
     expect(statSync(out).mode & 0o777).toBe(0o700)

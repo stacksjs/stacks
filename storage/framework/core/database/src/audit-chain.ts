@@ -84,6 +84,15 @@ export const AUDIT_CHAIN_SPECS: readonly AuditChainSpec[] = Object.freeze([
     time: { column: 'occurred_at', kind: 'epoch-ms' },
     order: ['occurred_at', 'id'],
   },
+  {
+    // Sign-ins, failed sign-ins, and changes to how an account signs in or
+    // what it may do (auth/src/security-events.ts, stacksjs/stacks#3608).
+    table: 'security_events',
+    key: 'id',
+    columns: [text('id'), text('event'), text('user_id'), text('actor_id'), text('ip_address'), text('user_agent'), text('request_id'), text('details'), { name: 'created_at', kind: 'datetime' }],
+    time: { column: 'created_at', kind: 'datetime' },
+    order: ['created_at', 'id'],
+  },
 ])
 
 export function auditChainSpec(table: string): AuditChainSpec {
