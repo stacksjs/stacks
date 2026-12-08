@@ -679,49 +679,76 @@ export class EntityQueryBuilder<T = unknown> {
    */
   async getAll(): Promise<T[]> {
     const allItems: T[] = []
+    const originalStartKey = this._startKey
     let lastKey: Record<string, unknown> | undefined
 
-    do {
-      if (lastKey) {
-        this._startKey = lastKey
-      }
+    try {
+      do {
+        if (lastKey) {
+          this._startKey = lastKey
+        }
 
-      const request = this.toRequest()
-      const client = this.client
-      if (!client) throw new Error('DynamoDB client is not configured')
-      const isQuery = this._pkValue !== undefined
-      const response = isQuery
-        ? await client.query(request)
-        : await client.scan(request)
+        const request = this.toRequest()
+        const client = this.client
+        if (!client) throw new Error('DynamoDB client is not configured')
+        const isQuery = this._pkValue !== undefined
+        const response = isQuery
+          ? await client.query(request)
+          : await client.scan(request)
 
-      const items = (response.Items ?? []).map(item => unmarshall(item)) as T[]
-      allItems.push(...items)
+        const items = (response.Items ?? []).map(item => unmarshall(item)) as T[]
+        allItems.push(...items)
 
-      lastKey = response.LastEvaluatedKey
-        ? (unmarshall(response.LastEvaluatedKey) as Record<string, unknown>)
-        : undefined
-    } while (lastKey)
+        lastKey = response.LastEvaluatedKey
+          ? (unmarshall(response.LastEvaluatedKey) as Record<string, unknown>)
+          : undefined
+      } while (lastKey)
+    }
+    finally {
+      this._startKey = originalStartKey
+    }
 
     return allItems
   }
 
   /**
-   * Count matching items
+   * Count matching items (auto-paginating across LastEvaluatedKey)
    */
   async count(): Promise<number> {
     if (!this.client) {
       throw new Error('DynamoDB client not configured. Call dynamo.connection() first.')
     }
 
-    const request = this.toRequest()
-    request.Select = 'COUNT'
+    const originalStartKey = this._startKey
+    let total = 0
+    let lastKey: Record<string, unknown> | undefined
 
-    const isQuery = this._pkValue !== undefined
-    const response = isQuery
-      ? await this.client.query(request)
-      : await this.client.scan(request)
+    try {
+      do {
+        if (lastKey) {
+          this._startKey = lastKey
+        }
 
-    return response.Count ?? 0
+        const request = this.toRequest()
+        request.Select = 'COUNT'
+
+        const isQuery = this._pkValue !== undefined
+        const response = isQuery
+          ? await this.client.query(request)
+          : await this.client.scan(request)
+
+        total += response.Count ?? 0
+
+        lastKey = response.LastEvaluatedKey
+          ? (unmarshall(response.LastEvaluatedKey) as Record<string, unknown>)
+          : undefined
+      } while (lastKey)
+    }
+    finally {
+      this._startKey = originalStartKey
+    }
+
+    return total
   }
 }
 

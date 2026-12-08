@@ -256,11 +256,16 @@ export function initializeDbConfig(config: DbConfigSource | null | undefined): v
   // from mysql back to sqlite otherwise executes `NOW()`-style SQL against
   // the sqlite connection (cross-file test interference).
   _dbInstance = null
-  // Replica builders own their own connections to hosts named in the old
-  // config, so a reconfigured replica list must not keep being served by
-  // them. Dropped rather than closed: the pools are garbage-collected with
-  // the builders, and closing here would race any read still in flight.
-  _replicaInstances = new Map()
+  // Retire old replica builders cleanly instead of leaking open connection pools
+  // when initializeDbConfig() reconfigures database hosts.
+  if (_replicaInstances.size > 0) {
+    retireDatabaseConnections(
+      _retiredConnectionClosures,
+      [..._replicaInstances.values()],
+      error => console.error(`[database] Failed to close retired replica connection: ${(error as Error).message}`),
+    )
+    _replicaInstances = new Map()
+  }
 }
 
 // Simple functions with defensive defaults
@@ -1172,6 +1177,9 @@ export function closeDatabaseConnection(): Promise<void> {
  * itself points somewhere else.
  */
 function getReplicaDb(replica: ReplicaConfig): ReturnType<typeof createQueryBuilder> {
+  if (_databaseClosePromise)
+    throw new Error('[database] Cannot open a replica connection while database connections are closing.')
+
   const primary = getDbConfig()
   const resolved = resolveReplicaConnection(replica, primary)
   const key = replicaConnectionKey(resolved)
@@ -1185,7 +1193,10 @@ function getReplicaDb(replica: ReplicaConfig): ReturnType<typeof createQueryBuil
     ? `${encodeURIComponent(resolved.username)}:${encodeURIComponent(resolved.password ?? '')}@`
     : ''
   const authority = resolved.host.includes(':') && !resolved.host.startsWith('[') ? `[${resolved.host}]` : resolved.host
-  const url = `${scheme}://${auth}${authority}:${resolved.port}/${encodeURIComponent(resolved.database ?? '')}`
+  const portSegment = resolved.port != null && Number.isFinite(Number(resolved.port)) && Number(resolved.port) > 0
+    ? `:${resolved.port}`
+    : ''
+  const url = `${scheme}://${auth}${authority}${portSegment}/${encodeURIComponent(resolved.database ?? '')}`
 
   const sql = new SQL(url, replicaSqlOptions(scheme, toBunPoolOptions(getPoolConfig()), resolved.database))
   const instance = createQueryBuilder({ sql })
@@ -3191,9 +3202,27 @@ function selectFromExplicitReadDatabase(table: string): unknown {
   return wrapDbBuilder(instance.selectFrom(table))
 }
 
+function isReadOnlyRawSql(query: string): boolean {
+  const stripped = query
+    .replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)+/, '')
+    .trim()
+  if (!stripped) return true
+  if (/^(?:SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i.test(stripped)) {
+    // Reject SELECT ... FOR UPDATE / FOR SHARE or SELECT INTO writes
+    return !/\b(?:INTO\s+(?:OUTFILE|DUMPFILE|TEMP|TEMPORARY)?|FOR\s+UPDATE)\b/i.test(stripped)
+  }
+  if (/^PRAGMA\b/i.test(stripped))
+    return !stripped.includes('=')
+  if (/^WITH\b/i.test(stripped))
+    return !/\b(?:INSERT|UPDATE|DELETE|MERGE|REPLACE)\b/i.test(stripped)
+  return false
+}
+
 function unsafeDatabase<TRow = UnsafeRow>(query: string, params?: unknown[]): UnsafeReturn<TRow> {
   if (isPretending())
     return createPretendUnsafeHandle(query, params) as unknown as UnsafeReturn<TRow>
+  if (!isReadOnlyRawSql(query))
+    markContextWrote()
   return wrapBeforeQueryBuilder(guardTransactionQuery(getDb().unsafe(query, params))) as unknown as UnsafeReturn<TRow>
 }
 

@@ -78,14 +78,14 @@ function normalizeRows(raw: unknown): Record<string, unknown>[] {
   return []
 }
 
-async function runQuery(sql: string, params: unknown[] = []): Promise<Record<string, unknown>[]> {
-  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+async function runQuery(sql: string, params: unknown[] = [], dialectOverride?: string): Promise<Record<string, unknown>[]> {
+  const dialect = (dialectOverride ?? getDatabaseDialect()) as 'sqlite' | 'postgres' | 'mysql'
   const adapted = toDialectPlaceholders(sql, dialect)
   return normalizeRows(await db.unsafe(adapted, params).execute())
 }
 
-async function runExec(sql: string, params: unknown[] = []): Promise<void> {
-  const dialect = getDatabaseDialect() as 'sqlite' | 'postgres' | 'mysql'
+async function runExec(sql: string, params: unknown[] = [], dialectOverride?: string): Promise<void> {
+  const dialect = (dialectOverride ?? getDatabaseDialect()) as 'sqlite' | 'postgres' | 'mysql'
   const adapted = toDialectPlaceholders(sql, dialect)
   await db.unsafe(adapted, params).execute()
 }
@@ -628,51 +628,64 @@ export async function wipeDatabase(options: WipeOptions = {}): Promise<WipeResul
 
   if (dialect === 'postgres') {
     if (dropViews) {
-      const views = await runQuery(`SELECT table_name FROM information_schema.views WHERE table_schema = 'public'`)
+      const views = await runQuery(`SELECT table_name FROM information_schema.views WHERE table_schema = current_schema()`, [], dialect)
       for (const row of views) {
         const name = String(row.table_name ?? '')
         if (!name) continue
         assertSafeIdentifier(name, { context: 'wipe view' })
-        await runExec(`DROP VIEW IF EXISTS "${name}" CASCADE`)
+        await runExec(`DROP VIEW IF EXISTS "${name}" CASCADE`, [], dialect)
         droppedViews.push(name)
       }
     }
-    const tables = await runQuery(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`)
+    const tables = await runQuery(`SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'`, [], dialect)
     for (const row of tables) {
       const name = String(row.table_name ?? '')
       if (!name) continue
       assertSafeIdentifier(name, { context: 'wipe table' })
-      await runExec(`DROP TABLE IF EXISTS "${name}" CASCADE`)
+      await runExec(`DROP TABLE IF EXISTS "${name}" CASCADE`, [], dialect)
       droppedTables.push(name)
     }
     return { droppedTables, droppedViews }
   }
 
   if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
-    await runExec('SET FOREIGN_KEY_CHECKS = 0')
-    try {
-      if (dropViews) {
-        const views = await runQuery(`SELECT table_name FROM information_schema.views WHERE table_schema = DATABASE()`)
-        for (const row of views) {
+    const execMysqlOnSingleConn = async (fn: (exec: (q: string) => Promise<Record<string, unknown>[]>) => Promise<void>): Promise<void> => {
+      const maybeTx = (db as unknown as { transaction?: (cb: (tx: { unsafe: (q: string) => { execute: () => Promise<unknown> } }) => Promise<void>) => Promise<void> }).transaction
+      if (typeof maybeTx === 'function') {
+        await maybeTx.call(db, async (tx) => {
+          await fn(async q => normalizeRows(await tx.unsafe(q).execute()))
+        })
+        return
+      }
+      await fn(async q => await runQuery(q, [], dialect))
+    }
+
+    await execMysqlOnSingleConn(async (exec) => {
+      await exec('SET FOREIGN_KEY_CHECKS = 0')
+      try {
+        if (dropViews) {
+          const views = await exec(`SELECT table_name FROM information_schema.views WHERE table_schema = DATABASE()`)
+          for (const row of views) {
+            const name = String(row.table_name ?? row.TABLE_NAME ?? '')
+            if (!name) continue
+            assertSafeIdentifier(name, { context: 'wipe view' })
+            await exec(`DROP VIEW IF EXISTS \`${name}\``)
+            droppedViews.push(name)
+          }
+        }
+        const tables = await exec(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`)
+        for (const row of tables) {
           const name = String(row.table_name ?? row.TABLE_NAME ?? '')
           if (!name) continue
-          assertSafeIdentifier(name, { context: 'wipe view' })
-          await runExec(`DROP VIEW IF EXISTS \`${name}\``)
-          droppedViews.push(name)
+          assertSafeIdentifier(name, { context: 'wipe table' })
+          await exec(`DROP TABLE IF EXISTS \`${name}\``)
+          droppedTables.push(name)
         }
       }
-      const tables = await runQuery(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'`)
-      for (const row of tables) {
-        const name = String(row.table_name ?? row.TABLE_NAME ?? '')
-        if (!name) continue
-        assertSafeIdentifier(name, { context: 'wipe table' })
-        await runExec(`DROP TABLE IF EXISTS \`${name}\``)
-        droppedTables.push(name)
+      finally {
+        await exec('SET FOREIGN_KEY_CHECKS = 1')
       }
-    }
-    finally {
-      await runExec('SET FOREIGN_KEY_CHECKS = 1')
-    }
+    })
     return { droppedTables, droppedViews }
   }
 

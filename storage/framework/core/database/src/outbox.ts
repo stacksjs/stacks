@@ -44,6 +44,8 @@ export interface OutboxRelayOptions<TPayload = unknown> {
   now?: Date | string
   baseBackoffMs?: number
   maxBackoffMs?: number
+  /** Milliseconds a claimed `'processing'` row may be held before a crashed worker's lease is reclaimed (default: 300000 = 5m). */
+  leaseTimeoutMs?: number
   db?: unknown
 }
 
@@ -70,6 +72,7 @@ interface OutboxRow {
   attempts: number
   max_attempts: number
   available_at: string
+  locked_until?: string | null
   published_at: string | null
   last_error: string | null
   created_at: string
@@ -150,19 +153,6 @@ function rowToMessage<TPayload = unknown>(row: OutboxRow): OutboxMessage<TPayloa
   }
 }
 
-function isUniqueConstraintError(error: unknown): boolean {
-  const msg = String((error as { message?: unknown })?.message ?? error ?? '')
-  const code = String((error as { code?: unknown, errno?: unknown })?.code ?? (error as { errno?: unknown })?.errno ?? '')
-  return (
-    code === 'SQLITE_CONSTRAINT_UNIQUE'
-    || code === 'SQLITE_CONSTRAINT_PRIMARYKEY'
-    || code === '23505'
-    || code === 'ER_DUP_ENTRY'
-    || code === '1062'
-    || /UNIQUE constraint failed|duplicate key value violates unique|Duplicate entry/i.test(msg)
-  )
-}
-
 /**
  * Ensure the `outbox_messages` table and scheduling index exist.
  */
@@ -179,10 +169,17 @@ export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
       attempts INT NOT NULL DEFAULT 0,
       max_attempts INT NOT NULL DEFAULT 5,
       available_at VARCHAR(64) NOT NULL,
+      locked_until VARCHAR(64) NULL,
       published_at VARCHAR(64) NULL,
       last_error TEXT NULL,
       created_at VARCHAR(64) NOT NULL
     )`)
+    try {
+      await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN locked_until VARCHAR(64) NULL')
+    }
+    catch {
+      // Column already exists
+    }
     try {
       await execWrite(dbHandle, 'CREATE INDEX idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
     }
@@ -201,10 +198,18 @@ export async function ensureOutboxTable(dbHandle?: unknown): Promise<void> {
     attempts INTEGER NOT NULL DEFAULT 0,
     max_attempts INTEGER NOT NULL DEFAULT 5,
     available_at TEXT NOT NULL,
+    locked_until TEXT,
     published_at TEXT,
     last_error TEXT,
     created_at TEXT NOT NULL
   )`)
+
+  try {
+    await execWrite(dbHandle, 'ALTER TABLE outbox_messages ADD COLUMN locked_until TEXT')
+  }
+  catch {
+    // Column already exists
+  }
 
   await execWrite(dbHandle, 'CREATE INDEX IF NOT EXISTS idx_outbox_messages_status_available ON outbox_messages (status, available_at)')
 }
@@ -245,27 +250,27 @@ export const Outbox = {
     const idempotencyKey = input.idempotencyKey ?? null
     const serialized = serializePayload(input.payload)
 
-    if (idempotencyKey !== null) {
-      const existing = await execQuery(
-        tx,
-        'SELECT * FROM outbox_messages WHERE idempotency_key = ? LIMIT 1',
-        [idempotencyKey],
-      )
-      if (existing.length > 0)
-        return rowToMessage<TPayload>(existing[0] as unknown as OutboxRow)
-    }
+    const dialect = isBunSqliteHandle(tx) ? 'sqlite' : getDatabaseDialect()
 
-    try {
-      await execWrite(
+    if (idempotencyKey !== null) {
+      // Use dialect-native conflict-ignoring INSERT so concurrent duplicate
+      // idempotency keys never raise 23505 and abort a surrounding Postgres
+      // transaction (SQLSTATE 25P02).
+      const insertSql = dialect === 'mysql'
+        ? `INSERT IGNORE INTO outbox_messages (
+            id, topic, payload, idempotency_key, status, attempts, max_attempts, available_at, published_at, last_error, created_at
+          ) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, NULL, NULL, ?)`
+        : `INSERT INTO outbox_messages (
+            id, topic, payload, idempotency_key, status, attempts, max_attempts, available_at, published_at, last_error, created_at
+          ) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, NULL, NULL, ?)
+          ON CONFLICT (idempotency_key) DO NOTHING`
+
+      const inserted = await execWrite(
         tx,
-        `INSERT INTO outbox_messages (
-          id, topic, payload, idempotency_key, status, attempts, max_attempts, available_at, published_at, last_error, created_at
-        ) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, NULL, NULL, ?)`,
+        insertSql,
         [id, input.topic, serialized, idempotencyKey, maxAttempts, availableAt, createdAt],
       )
-    }
-    catch (error) {
-      if (idempotencyKey !== null && isUniqueConstraintError(error)) {
+      if (inserted === 0) {
         const existing = await execQuery(
           tx,
           'SELECT * FROM outbox_messages WHERE idempotency_key = ? LIMIT 1',
@@ -274,7 +279,15 @@ export const Outbox = {
         if (existing.length > 0)
           return rowToMessage<TPayload>(existing[0] as unknown as OutboxRow)
       }
-      throw error
+    }
+    else {
+      await execWrite(
+        tx,
+        `INSERT INTO outbox_messages (
+          id, topic, payload, idempotency_key, status, attempts, max_attempts, available_at, published_at, last_error, created_at
+        ) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, NULL, NULL, ?)`,
+        [id, input.topic, serialized, idempotencyKey, maxAttempts, availableAt, createdAt],
+      )
     }
 
     return {
@@ -307,6 +320,7 @@ export const Outbox = {
       topic,
       baseBackoffMs = 1000,
       maxBackoffMs = 3_600_000,
+      leaseTimeoutMs = 300_000,
       db: dbHandle,
     } = options
 
@@ -319,7 +333,29 @@ export const Outbox = {
         ? new Date(options.now)
         : new Date()
     const nowIso = nowDate.toISOString()
+    const safeLeaseMs = Number.isFinite(leaseTimeoutMs) && leaseTimeoutMs > 0 ? Math.floor(leaseTimeoutMs) : 300_000
+    const leaseUntilIso = new Date(nowDate.getTime() + safeLeaseMs).toISOString()
     const limit = Number.isFinite(batchSize) ? Math.max(1, Math.floor(batchSize)) : 50
+
+    // Reclaim stale 'processing' rows whose worker crashed past locked_until.
+    try {
+      const topicFilter = topic ? ' AND topic = ?' : ''
+      const reclaimParams = topic ? [nowIso, nowIso, topic] : [nowIso, nowIso]
+      await execWrite(
+        dbHandle,
+        `UPDATE outbox_messages SET status = 'pending', locked_until = NULL, available_at = ? WHERE status = 'processing' AND (locked_until IS NULL OR locked_until <= ?) AND attempts < max_attempts${topicFilter}`,
+        reclaimParams,
+      )
+      const failParams = topic ? [nowIso, topic] : [nowIso]
+      await execWrite(
+        dbHandle,
+        `UPDATE outbox_messages SET status = 'failed', locked_until = NULL, last_error = COALESCE(last_error, 'Processing lease expired') WHERE status = 'processing' AND (locked_until IS NULL OR locked_until <= ?) AND attempts >= max_attempts${topicFilter}`,
+        failParams,
+      )
+    }
+    catch {
+      // Legacy table without locked_until column — continue relaying pending rows.
+    }
 
     const whereClause = topic
       ? `status = 'pending' AND available_at <= ? AND topic = ?`
@@ -342,11 +378,11 @@ export const Outbox = {
 
     for (const rawRow of candidates) {
       const row = rawRow as unknown as OutboxRow
-      // Atomic claim prevents duplicate concurrent processing.
+      // Atomic claim with lease prevents duplicate concurrent processing and enables crash recovery.
       const claimedCount = await execWrite(
         dbHandle,
-        `UPDATE outbox_messages SET status = 'processing', attempts = attempts + 1 WHERE id = ? AND status = 'pending'`,
-        [row.id],
+        `UPDATE outbox_messages SET status = 'processing', attempts = attempts + 1, locked_until = ? WHERE id = ? AND status = 'pending'`,
+        [leaseUntilIso, row.id],
       )
       if (claimedCount === 0) continue
 
@@ -364,7 +400,7 @@ export const Outbox = {
         const publishedAt = new Date(nowDate.getTime()).toISOString()
         await execWrite(
           dbHandle,
-          `UPDATE outbox_messages SET status = 'published', published_at = ?, last_error = NULL WHERE id = ?`,
+          `UPDATE outbox_messages SET status = 'published', locked_until = NULL, published_at = ?, last_error = NULL WHERE id = ?`,
           [publishedAt, row.id],
         )
         result.published++
@@ -376,7 +412,7 @@ export const Outbox = {
         if (attemptNumber >= maxAttempts) {
           await execWrite(
             dbHandle,
-            `UPDATE outbox_messages SET status = 'failed', last_error = ? WHERE id = ?`,
+            `UPDATE outbox_messages SET status = 'failed', locked_until = NULL, last_error = ? WHERE id = ?`,
             [errorMessage, row.id],
           )
           result.failed++
@@ -389,7 +425,7 @@ export const Outbox = {
           const nextAvailable = new Date(nowDate.getTime() + delayMs).toISOString()
           await execWrite(
             dbHandle,
-            `UPDATE outbox_messages SET status = 'pending', available_at = ?, last_error = ? WHERE id = ?`,
+            `UPDATE outbox_messages SET status = 'pending', locked_until = NULL, available_at = ?, last_error = ? WHERE id = ?`,
             [nextAvailable, errorMessage, row.id],
           )
           result.retried++

@@ -439,7 +439,21 @@ function openHandle(connection: ResolvedNamedConnection): Handle {
         create: !connection.readonly,
       } as ConstructorParameters<typeof SQL>[0])
     // Bun's PGDATABASE/MYSQL_DATABASE defaults otherwise override the URL path.
-    : new SQL(networkUrl(connection), { database: networkDatabase(connection) })
+    // On Postgres read-only pools, pass pool-wide `default_transaction_read_only: 'on'`
+    // so EVERY pooled socket enforces read-only, not just the one socket that ran `ready`.
+    : new SQL(networkUrl(connection), {
+        database: networkDatabase(connection),
+        ...(connection.driver === 'postgres' && connection.readonly
+          ? { connection: { default_transaction_read_only: 'on' } }
+          : {}),
+        ...(connection.driver === 'mysql' && connection.readonly
+          ? {
+              onconnect: (conn: { unsafe?: (s: string) => Promise<unknown> }) => {
+                void conn?.unsafe?.('SET SESSION TRANSACTION READ ONLY')?.catch?.(() => {})
+              },
+            }
+          : {}),
+      } as ConstructorParameters<typeof SQL>[1])
   const ready = (async () => {
     if (connection.driver === 'sqlite') {
       for (const statement of pragmaStatements(connection))
@@ -580,12 +594,20 @@ function connectionFacade(state: ConnectionState): unknown {
           return value
         if (prop === 'begin' || prop === 'transaction') {
           // Statements inside a transaction run on the transaction's own
-          // connection; guard it the same way.
+          // connection; guard it the same way and enforce read-only on MySQL.
           return (...args: unknown[]) => {
             const callback = args.findIndex(arg => typeof arg === 'function')
             if (callback >= 0) {
               const original = args[callback] as (tx: unknown) => unknown
-              args[callback] = (tx: unknown) => original(wrap(() => ({ sql: tx })))
+              args[callback] = async (tx: unknown) => {
+                if (state.config.readonly && state.config.driver === 'mysql') {
+                  try {
+                    await (tx as { unsafe?: (s: string) => Promise<unknown> }).unsafe?.('SET TRANSACTION READ ONLY')
+                  }
+                  catch { /* MySQL may disallow changing mode after BEGIN; statement guard still enforces read-only */ }
+                }
+                return await original(wrap(() => ({ sql: tx })))
+              }
             }
             return (value as (...a: unknown[]) => unknown).apply(sql, args)
           }
