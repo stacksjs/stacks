@@ -165,8 +165,8 @@ export interface BootstrapOptions {
   session?: NpmSession
   /** Where GitHub says a repository lives now; asked of the GitHub API by default. */
   repositoryLocation?: (repository: string) => Promise<string | undefined>
-  /** A package's trusted publishers, or `unknown` when npm could not say; `npm trust list --json` by default. */
-  trustedPublishers?: (name: string) => TrustedPublisher[] | 'unknown'
+  /** A package's trusted publishers, or `unknown` when npm could not say; `npm trust list --json` in the session by default. */
+  trustedPublishers?: (name: string, session: NpmSession) => TrustedPublisher[] | 'unknown'
 }
 
 /** One entry of `npm trust list --json`. */
@@ -192,8 +192,10 @@ export function parseTrustedPublishers(stdout: string): TrustedPublisher[] {
   return (Array.isArray(parsed) ? parsed : [parsed]).filter(entry => entry && typeof entry.id === 'string')
 }
 
-const npmTrustedPublishers = (name: string): TrustedPublisher[] | 'unknown' => {
-  const listed = spawnSync('npm', ['trust', 'list', name, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+// Listing a package's publishers is refused (401) to a 2FA-bypassing token
+// too, so it runs in the signed-in session like the changes it decides.
+const npmTrustedPublishers = (name: string, session: NpmSession): TrustedPublisher[] | 'unknown' => {
+  const listed = spawnSync('npm', ['trust', 'list', name, '--json'], { cwd: session.dir, env: session.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   if (listed.status !== 0) return 'unknown'
   try {
     return parseTrustedPublishers(listed.stdout)
@@ -237,35 +239,13 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
   if (!/^[\w.-]+\.ya?ml$/.test(options.workflow)) throw new Error(`Expected a workflow file name like release.yml, got "${options.workflow}"`)
   const steps = bootstrapSteps(options)
   if (options.dryRun || !steps.length) return steps
-  // A package that exists may already trust the workflow, or trust another
-  // one, which npm will not let a second GitHub configuration sit beside.
-  // Both are settled before anything is published or anyone is asked to sign in.
-  const listTrusted = options.trustedPublishers ?? npmTrustedPublishers
-  const locate = options.repositoryLocation ?? githubRepositoryLocation
-  for (const pkg of options.packages.filter(pkg => pkg.exists)) {
-    const trusted = listTrusted(pkg.name)
-    if (trusted === 'unknown') continue
-    const step = steps.find(step => step.package === pkg.name && step.action === 'trust')!
-    if (trusted.some(publisher => trustsWorkflow(publisher, options.repository, options.workflow))) {
-      step.action = 'already-trusted'
-      continue
-    }
-    const other = trusted.find(publisher => publisher.type === 'github')
-    // The same workflow in a repository that has since moved to this one.
-    if (other?.repository && other.file === options.workflow && !other.environment
-      && (await locate(other.repository))?.toLowerCase() === options.repository.toLowerCase()) {
-      steps.splice(steps.indexOf(step), 0, { package: pkg.name, action: 'revoke-moved', command: ['npm', 'trust', 'revoke', pkg.name, `--id=${other.id}`, '--yes'] })
-      continue
-    }
-    if (other)
-      throw new Error(`${pkg.name} already trusts ${other.repository ?? 'another repository'}/${other.file ?? 'a workflow'}${other.environment ? ` (environment ${other.environment})` : ''}, not ${options.repository}/${options.workflow}. Remove it with \`npm trust revoke ${pkg.name} --id=${other.id}\` if the release workflow should publish it instead, then run this again.`)
-  }
   const run = options.run ?? interactive
   const session = options.session ?? isolatedNpmSession()
   try {
     const signedIn = options.signedIn ?? (s => spawnSync('npm', ['whoami'], { cwd: s.dir, env: s.env, stdio: 'ignore' }).status === 0)
     if (!signedIn(session) && run('npm', ['login', '--auth-type=web'], { cwd: session.dir, env: session.env }) !== 0)
       throw new Error('npm sign-in did not complete')
+    await settleExistingTrust(steps, options, session)
     for (const pkg of options.packages) {
       const dir = mkdtempSync(join(tmpdir(), 'stacks-npm-bootstrap-'))
       try {
@@ -285,6 +265,34 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
     if (!options.session) session.dispose()
   }
   return steps
+}
+
+/**
+ * A package that exists may already trust the workflow, or trust another
+ * one, which npm will not let a second GitHub configuration sit beside.
+ * Both are settled before anything is published or trusted.
+ */
+async function settleExistingTrust(steps: BootstrapStep[], options: BootstrapOptions, session: NpmSession): Promise<void> {
+  const listTrusted = options.trustedPublishers ?? npmTrustedPublishers
+  const locate = options.repositoryLocation ?? githubRepositoryLocation
+  for (const pkg of options.packages.filter(pkg => pkg.exists)) {
+    const trusted = listTrusted(pkg.name, session)
+    if (trusted === 'unknown') continue
+    const step = steps.find(step => step.package === pkg.name && step.action === 'trust')!
+    if (trusted.some(publisher => trustsWorkflow(publisher, options.repository, options.workflow))) {
+      step.action = 'already-trusted'
+      continue
+    }
+    const other = trusted.find(publisher => publisher.type === 'github')
+    // The same workflow in a repository that has since moved to this one.
+    if (other?.repository && other.file === options.workflow && !other.environment
+      && (await locate(other.repository))?.toLowerCase() === options.repository.toLowerCase()) {
+      steps.splice(steps.indexOf(step), 0, { package: pkg.name, action: 'revoke-moved', command: ['npm', 'trust', 'revoke', pkg.name, `--id=${other.id}`, '--yes'] })
+      continue
+    }
+    if (other)
+      throw new Error(`${pkg.name} already trusts ${other.repository ?? 'another repository'}/${other.file ?? 'a workflow'}${other.environment ? ` (environment ${other.environment})` : ''}, not ${options.repository}/${options.workflow}. Remove it with \`npm trust revoke ${pkg.name} --id=${other.id}\` if the release workflow should publish it instead, then run this again.`)
+  }
 }
 
 /** `owner/name` of a GitHub remote URL (https or ssh), or undefined. */

@@ -151,7 +151,8 @@ test('account changes run in an isolated npm config with no token, after a brows
       workflow: 'release.yml',
       session,
       signedIn: s => { askedAbout = s.env.npm_config_userconfig; return false },
-      trustedPublishers: () => [],
+      // npm refuses even the listing to a 2FA-bypassing token, so it runs in the session too.
+      trustedPublishers: (_name, s) => { expect(s).toBe(session); expect(calls.map(call => call.line)).toEqual(['npm login --auth-type=web']); return [] },
       run: (command, args, { env }) => { calls.push({ line: [command, ...args].join(' '), env }); return 0 },
     })
     expect(askedAbout).toBe(session.env.npm_config_userconfig)
