@@ -46,6 +46,10 @@ review. `.agents/skills/`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/` and
 `.github/copilot-instructions.md` are gitignored and regenerated on demand,
 because which agent a developer uses is their own choice.
 
+An app created before `.agents/skills` existed has no rule for it. `buddy
+setup:ai` adds `/.agents/skills` to such a `.gitignore`, and leaves alone one
+that already names the directory.
+
 ## How a skill fires
 
 Most skills are **model-invoked**. They carry a concise `description` written
