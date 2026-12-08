@@ -358,20 +358,37 @@ export function limit(str: string, max = 100, end = '...', preserveWords = false
   return cut.trimEnd() + end
 }
 
+const WHITESPACE_CHAR_RE = /\s/u
+
 /**
- * Limit the number of words in a string.
+ * Limit the number of words in a string (linear O(N) scan — no ReDoS).
  */
 export function words(str: string, maxWords = 100, end = '...'): string {
   if (maxWords === Number.POSITIVE_INFINITY) return str
   const cap = Number.isFinite(maxWords) ? Math.max(0, Math.floor(maxWords)) : 0
   if (cap === 0) return str.trim() === '' ? str : end
 
-  const regex = new RegExp(`^\\s*(?:\\S+\\s*){1,${cap}}`, 'u')
-  const match = regex.exec(str)
-  if (!match || match[0].length === str.length) {
+  const len = str.length
+  let i = 0
+  // Skip leading whitespace
+  while (i < len && WHITESPACE_CHAR_RE.test(str[i]!)) i++
+  if (i === len) return str
+
+  let count = 0
+  let endOfWord = 0
+  while (i < len && count < cap) {
+    // Advance through non-whitespace word
+    while (i < len && !WHITESPACE_CHAR_RE.test(str[i]!)) i++
+    endOfWord = i
+    count++
+    // Advance through trailing whitespace
+    while (i < len && WHITESPACE_CHAR_RE.test(str[i]!)) i++
+  }
+
+  if (i >= len) {
     return str
   }
-  return match[0].trimEnd() + end
+  return str.slice(0, endOfWord) + end
 }
 
 /**
@@ -406,46 +423,54 @@ export function wordWrap(str: string, characters = 75, breakStr = '\n', cutLongW
 
     const tokens = line.split(' ')
     let current = ''
+    let currentLen = 0
 
     for (const token of tokens) {
       const tokenChars = Array.from(token)
-      const currentLen = Array.from(current).length
 
       if (currentLen === 0) {
         if (cutLongWords && tokenChars.length > width) {
           for (let i = 0; i < tokenChars.length; i += width) {
-            const slice = tokenChars.slice(i, i + width).join('')
+            const sliceChars = tokenChars.slice(i, i + width)
+            const slice = sliceChars.join('')
             if (i + width < tokenChars.length) {
               wrappedLines.push(slice)
             }
             else {
               current = slice
+              currentLen = sliceChars.length
             }
           }
         }
         else {
           current = token
+          currentLen = tokenChars.length
         }
       }
       else if (currentLen + 1 + tokenChars.length <= width) {
         current += ` ${token}`
+        currentLen += 1 + tokenChars.length
       }
       else {
         wrappedLines.push(current)
         if (cutLongWords && tokenChars.length > width) {
           current = ''
+          currentLen = 0
           for (let i = 0; i < tokenChars.length; i += width) {
-            const slice = tokenChars.slice(i, i + width).join('')
+            const sliceChars = tokenChars.slice(i, i + width)
+            const slice = sliceChars.join('')
             if (i + width < tokenChars.length) {
               wrappedLines.push(slice)
             }
             else {
               current = slice
+              currentLen = sliceChars.length
             }
           }
         }
         else {
           current = token
+          currentLen = tokenChars.length
         }
       }
     }
@@ -806,18 +831,20 @@ function escapeHtml(text: string): string {
 
 function stripHtmlTags(text: string): string {
   let current = text
-  for (let pass = 0; pass < 16; pass++) {
+  // Loop until fixed point (each pass strictly shrinks `current.length` when a tag/comment is removed).
+  while (true) {
     const next = current
       // Remove complete HTML comments and unclosed comment tails
       .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
       // Remove complete tags (including declarations/instructions)
-      .replace(/<\/?[a-z!?][^>]*>/gi, '')
+      .replace(/<\/?[a-z!?][^<>]*>/gi, '')
       // Remove unclosed opening/closing tags at the end of a string
-      .replace(/<\/?[a-z!?][^>]*$/gi, '')
+      .replace(/<\/?[a-z!?][^<>]*$/gi, '')
     if (next === current) break
     current = next
   }
-  return current
+  // Defuse any residual `<` that could form a tag opener when combined with surrounding text
+  return current.replace(/<(?=\/?[a-z!?])/gi, '&lt;')
 }
 
 const SAFE_RASTER_DATA_URI = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif)(?:;[^,]*)?,/i
@@ -1036,15 +1063,89 @@ function renderInline(text: string, options: MarkdownOptions): string {
   return processed
 }
 
+/**
+ * Apply inline delimiter formatting in O(N) time without regex catastrophic
+ * backtracking on repeated unmatched markers (e.g. `***a***a...`).
+ */
+function replaceInlineDelimiter(
+  text: string,
+  delim: string,
+  openTag: string,
+  closeTag: string,
+  options?: { requireWordBoundary?: boolean, rejectAdjacentSpace?: boolean },
+): string {
+  const dLen = delim.length
+  if (!text.includes(delim)) return text
+  const out: string[] = []
+  let i = 0
+  const len = text.length
+
+  while (i < len) {
+    const start = text.indexOf(delim, i)
+    if (start === -1) {
+      out.push(text.slice(i))
+      break
+    }
+
+    const prevCh = start > 0 ? text[start - 1]! : ''
+    const afterStart = start + dLen
+    const nextCh = afterStart < len ? text[afterStart]! : ''
+
+    const validOpen = (
+      (!options?.requireWordBoundary || !/[\w_]/.test(prevCh))
+      && (!options?.rejectAdjacentSpace || (nextCh !== '' && !/\s/.test(nextCh)))
+      && !(dLen === 1 && (prevCh === delim || nextCh === delim))
+    )
+
+    if (!validOpen) {
+      out.push(text.slice(i, afterStart))
+      i = afterStart
+      continue
+    }
+
+    let searchFrom = afterStart
+    let end = -1
+    while (searchFrom < len) {
+      const candidate = text.indexOf(delim, searchFrom)
+      if (candidate === -1) break
+      const beforeEnd = text[candidate - 1]!
+      const afterEndIdx = candidate + dLen
+      const afterEnd = afterEndIdx < len ? text[afterEndIdx]! : ''
+      const validClose = (
+        candidate > afterStart
+        && (!options?.rejectAdjacentSpace || !/\s/.test(beforeEnd))
+        && (!options?.requireWordBoundary || !/[\w_]/.test(afterEnd))
+        && !(dLen === 1 && (beforeEnd === delim || afterEnd === delim))
+      )
+      if (validClose) {
+        end = candidate
+        break
+      }
+      searchFrom = candidate + 1
+    }
+
+    if (end === -1) {
+      // No valid closing delimiter anywhere in the rest of the string
+      out.push(text.slice(i))
+      break
+    }
+
+    out.push(text.slice(i, start), openTag, text.slice(afterStart, end), closeTag)
+    i = end + dLen
+  }
+
+  return out.join('')
+}
+
 function renderInlineFormatting(text: string): string {
-  return text
-    .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
-    .replace(/___(.+?)___/g, '<strong><em>$1</em></strong>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/__(.+?)__/g, '<strong>$1</strong>')
-    .replace(/~~(.+?)~~/g, '<del>$1</del>')
-    .replace(/(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, '<em>$1</em>')
-    .replace(/(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])/g, '<em>$1</em>')
+  let out = replaceInlineDelimiter(text, '***', '<strong><em>', '</em></strong>')
+  out = replaceInlineDelimiter(out, '___', '<strong><em>', '</em></strong>')
+  out = replaceInlineDelimiter(out, '**', '<strong>', '</strong>')
+  out = replaceInlineDelimiter(out, '__', '<strong>', '</strong>')
+  out = replaceInlineDelimiter(out, '~~', '<del>', '</del>')
+  out = replaceInlineDelimiter(out, '*', '<em>', '</em>', { rejectAdjacentSpace: true })
+  out = replaceInlineDelimiter(out, '_', '<em>', '</em>', { requireWordBoundary: true, rejectAdjacentSpace: true })
+  return out
 }
 
 /**

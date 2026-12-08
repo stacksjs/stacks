@@ -20,9 +20,10 @@ function mergeWithVisited(objects: unknown[], seen: WeakSet<object>): Record<str
     seen.add(obj)
 
     for (const key of Object.keys(obj)) {
-      if (key === '__proto__') continue
+      if (key === '__proto__' || key === 'prototype') continue
 
       const value = (obj as Record<string, unknown>)[key]
+      if (key === 'constructor' && isPlainObject(value) && Object.hasOwn(value, 'prototype')) continue
       const existing = Object.hasOwn(result, key) ? result[key] : undefined
 
       if (value === undefined) continue

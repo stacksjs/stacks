@@ -62,14 +62,51 @@ function blobOf(file: FileLike): Blob | undefined {
 async function leadingBytes(file: FileLike, count: number): Promise<Uint8Array | undefined> {
   const blob = blobOf(file)
   if (blob) return new Uint8Array(await blob.slice(0, count).arrayBuffer())
-  const shaped = file as { bytes?: () => Promise<Uint8Array>, arrayBuffer?: () => Promise<ArrayBuffer>, buffer?: ArrayBuffer | Uint8Array }
-  if (typeof shaped.bytes === 'function') return (await shaped.bytes()).slice(0, count)
-  if (typeof shaped.arrayBuffer === 'function') return new Uint8Array(await shaped.arrayBuffer()).slice(0, count)
+  const shaped = file as {
+    slice?: (start?: number, end?: number) => { arrayBuffer?: () => Promise<ArrayBuffer>, bytes?: () => Promise<Uint8Array> }
+    stream?: () => ReadableStream<Uint8Array>
+    bytes?: () => Promise<Uint8Array>
+    arrayBuffer?: () => Promise<ArrayBuffer>
+    buffer?: ArrayBuffer | Uint8Array
+  }
+  if (typeof shaped.slice === 'function') {
+    const sliced = shaped.slice(0, count)
+    if (sliced && typeof sliced.bytes === 'function')
+      return (await sliced.bytes()).slice(0, count)
+    if (sliced && typeof sliced.arrayBuffer === 'function')
+      return new Uint8Array(await sliced.arrayBuffer()).slice(0, count)
+  }
+  if (typeof shaped.stream === 'function') {
+    const reader = shaped.stream().getReader()
+    const chunks: Uint8Array[] = []
+    let collected = 0
+    try {
+      while (collected < count) {
+        const { done, value } = await reader.read()
+        if (done || !value) break
+        const needed = count - collected
+        chunks.push(value.byteLength > needed ? value.subarray(0, needed) : value)
+        collected += Math.min(value.byteLength, needed)
+      }
+    }
+    finally {
+      void reader.cancel().catch(() => {})
+    }
+    const out = new Uint8Array(collected)
+    let offset = 0
+    for (const chunk of chunks) {
+      out.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return out
+  }
   if (shaped.buffer) {
     return shaped.buffer instanceof ArrayBuffer
       ? new Uint8Array(shaped.buffer, 0, Math.min(shaped.buffer.byteLength, count))
       : new Uint8Array(shaped.buffer.buffer, shaped.buffer.byteOffset, Math.min(shaped.buffer.byteLength, count))
   }
+  if (typeof shaped.bytes === 'function') return (await shaped.bytes()).slice(0, count)
+  if (typeof shaped.arrayBuffer === 'function') return new Uint8Array(await shaped.arrayBuffer()).slice(0, count)
   return undefined
 }
 

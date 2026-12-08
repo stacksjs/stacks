@@ -127,6 +127,33 @@ export class I18n implements I18nInstance {
     this.notify()
   }
 
+  private readonly _dateFormatCache = new Map<string, Intl.DateTimeFormat>()
+  private readonly _numberFormatCache = new Map<string, Intl.NumberFormat>()
+
+  private getDateTimeFormatter(locale: string, key: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    const cacheKey = `${locale}\0${key}\0${JSON.stringify(options)}`
+    let fmt = this._dateFormatCache.get(cacheKey)
+    if (!fmt) {
+      if (this._dateFormatCache.size >= 128)
+        this._dateFormatCache.clear()
+      fmt = new Intl.DateTimeFormat(locale, options)
+      this._dateFormatCache.set(cacheKey, fmt)
+    }
+    return fmt
+  }
+
+  private getNumberFormatter(locale: string, key: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+    const cacheKey = `${locale}\0${key}\0${JSON.stringify(options)}`
+    let fmt = this._numberFormatCache.get(cacheKey)
+    if (!fmt) {
+      if (this._numberFormatCache.size >= 128)
+        this._numberFormatCache.clear()
+      fmt = new Intl.NumberFormat(locale, options)
+      this._numberFormatCache.set(cacheKey, fmt)
+    }
+    return fmt
+  }
+
   /**
    * Format a date
    */
@@ -137,7 +164,7 @@ export class I18n implements I18nInstance {
       : undefined
     const key = format || 'short'
     const options = localeFormats && Object.hasOwn(localeFormats, key) ? localeFormats[key] || {} : {}
-    return new Intl.DateTimeFormat(this.locale, options).format(date)
+    return this.getDateTimeFormatter(this.locale, key, options).format(date)
   }
 
   /**
@@ -149,7 +176,7 @@ export class I18n implements I18nInstance {
       : undefined
     const key = format || 'decimal'
     const options = localeFormats && Object.hasOwn(localeFormats, key) ? localeFormats[key] || {} : {}
-    return new Intl.NumberFormat(this.locale, options).format(value)
+    return this.getNumberFormatter(this.locale, key, options).format(value)
   }
 
   /**

@@ -97,30 +97,64 @@ export function deepMerge<T extends object = object, S extends object = T>(
 ): DeepMerge<T, S> {
   for (const source of sources) {
     if (isMergeableObject(target) && isMergeableObject(source))
-      mergeGraph(target as Record<string, unknown>, source as Record<string, unknown>, new WeakMap())
+      mergeGraph(target as Record<string, unknown>, source as Record<string, unknown>, new WeakMap(), new WeakMap())
   }
   return target as DeepMerge<T, S>
 }
 
-/** A source node maps to its first destination within each source overlay. */
-function mergeGraph(into: Record<string, unknown>, from: Record<string, unknown>, seen: WeakMap<object, object>): void {
-  seen.set(from, into)
-  for (const key of Object.keys(from)) {
-    if (key === '__proto__') continue
-    const value = from[key]
-    let merged = value
-    if (isPlainObject(value)) {
-      const mapped = seen.get(value)
-      if (mapped) merged = mapped
-      else {
-        const existing = Object.hasOwn(into, key) ? into[key] : undefined
-        const child = isPlainObject(existing) ? existing : {}
-        mergeGraph(child, value, seen)
-        merged = child
+/**
+ * Merge `from` into `into`:
+ * - Blocks `__proto__` and `prototype` keys (and `constructor.prototype` gadgets) so
+ *   untrusted payloads can never pollute prototypes while preserving safe own data keys.
+ * - Tracks `ancestors` for cycle breaking and `clones` only for freshly created nodes
+ *   (when target had no pre-existing plain object at `key`), so shared source DAG nodes
+ *   remain shared on clean targets without leaking unrelated pre-existing target keys
+ *   across sibling properties.
+ */
+function mergeGraph(
+  into: Record<string, unknown>,
+  from: Record<string, unknown>,
+  ancestors: WeakMap<object, object>,
+  clones: WeakMap<object, object>,
+): void {
+  ancestors.set(from, into)
+  try {
+    for (const key of Object.keys(from)) {
+      if (key === '__proto__' || key === 'prototype') continue
+      const value = from[key]
+      if (key === 'constructor' && isPlainObject(value) && Object.hasOwn(value, 'prototype')) continue
+      let merged = value
+      if (isPlainObject(value)) {
+        const ancestorMapped = ancestors.get(value)
+        if (ancestorMapped) {
+          merged = ancestorMapped
+        }
+        else {
+          const existing = Object.hasOwn(into, key) ? into[key] : undefined
+          if (isPlainObject(existing)) {
+            mergeGraph(existing, value, ancestors, clones)
+            merged = existing
+          }
+          else {
+            const cachedClone = clones.get(value)
+            if (cachedClone) {
+              merged = cachedClone
+            }
+            else {
+              const child: Record<string, unknown> = {}
+              clones.set(value, child)
+              mergeGraph(child, value, ancestors, clones)
+              merged = child
+            }
+          }
+        }
       }
+      if (Object.hasOwn(into, key)) into[key] = merged
+      else Object.defineProperty(into, key, { value: merged, writable: true, enumerable: true, configurable: true })
     }
-    if (Object.hasOwn(into, key)) into[key] = merged
-    else Object.defineProperty(into, key, { value: merged, writable: true, enumerable: true, configurable: true })
+  }
+  finally {
+    ancestors.delete(from)
   }
 }
 

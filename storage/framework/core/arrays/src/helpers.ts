@@ -30,8 +30,21 @@ export function toArray<T>(array?: Nullable<Arrayable<T>>): Array<T> {
  * flatten([1, [2, [3, [4, [5]]]]]) // [1, 2, 3, 4, 5]
  * ```
  */
+function pushFlattened<T>(items: readonly unknown[], out: T[]): void {
+  for (let i = 0; i < items.length; i++) {
+    if (!(i in items)) continue
+    const val = items[i]
+    if (Array.isArray(val))
+      pushFlattened(val, out)
+    else
+      out.push(val as T)
+  }
+}
+
 export function flatten<T>(array?: Nullable<Arrayable<T | T[]>>): T[] {
-  return toArray(array).reduce((acc: T[], val) => acc.concat(Array.isArray(val) ? flatten(val) : (val as T)), [])
+  const out: T[] = []
+  pushFlattened(toArray(array), out)
+  return out
 }
 
 /**

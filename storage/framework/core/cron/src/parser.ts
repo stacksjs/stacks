@@ -343,18 +343,32 @@ export function parseCron(expression: string, relativeDate?: Date | number, opti
  * The day-of-week is computed via the `weekday: 'short'` field
  * mapped to 0-6 (Sunday = 0) to match the cron convention.
  */
+const TZ_PARTS_FORMATTER_CACHE = new Map<string, Intl.DateTimeFormat>()
+const MAX_TZ_FORMATTERS = 64
+const DOW_MAP: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }
+
+function getCachedTzFormatter(tz: string): Intl.DateTimeFormat {
+  let fmt = TZ_PARTS_FORMATTER_CACHE.get(tz)
+  if (!fmt) {
+    if (TZ_PARTS_FORMATTER_CACHE.size >= MAX_TZ_FORMATTERS)
+      TZ_PARTS_FORMATTER_CACHE.clear()
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      weekday: 'short',
+    })
+    TZ_PARTS_FORMATTER_CACHE.set(tz, fmt)
+  }
+  return fmt
+}
+
 function makeTzPartsExtractor(tz: string): (d: Date) => { year: number, month: number, day: number, hour: number, minute: number, dow: number } {
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    weekday: 'short',
-  })
-  const DOW_MAP: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }
+  const fmt = getCachedTzFormatter(tz)
   return (d: Date) => {
     const parts = fmt.formatToParts(d)
     let year = 0

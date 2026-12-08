@@ -64,7 +64,9 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
   assertSafeIdentifier(spec.column, 'database rule column')
 
   const { db } = await import('@stacksjs/database/runtime')
-  let query: any = db.selectFrom(spec.table).where(spec.column, '=', spec.value)
+  // Always read from primary so uniqueness/existence checks don't race stale read replicas.
+  const conn: any = (db as any).primary ?? db
+  let query: any = conn.selectFrom(spec.table).where(spec.column, '=', spec.value)
   if (spec.ignore !== undefined && spec.ignore.id !== undefined && spec.ignore.id !== null) {
     assertSafeIdentifier(spec.ignore.idColumn, 'database rule ignore idColumn')
     query = query.where(spec.ignore.idColumn, '!=', spec.ignore.id)
@@ -82,7 +84,7 @@ async function defaultDatabaseRunner(spec: DbRuleQuerySpec): Promise<boolean> {
       query = query.where(cond.column, 'is not', null)
   }
 
-  const existing = await query.selectAll().executeTakeFirst()
+  const existing = await query.select([spec.column]).limit(1).executeTakeFirst()
   return Boolean(existing)
 }
 
@@ -231,8 +233,16 @@ export class UniqueRule extends BaseDbRule {
   }
 
   async validateAsync(value: unknown, fieldName?: string): Promise<ValidationResult> {
-    if (value === undefined || value === null || value === '')
+    if (value === undefined || value === null || value === '') {
+      if (this.isRequired) {
+        const col = this.column ?? fieldName ?? 'value'
+        return {
+          valid: false,
+          errors: [{ message: this.customMessage ?? `The ${col} field is required.`, rule: 'required' } as { message: string }],
+        }
+      }
       return { valid: true, errors: [] }
+    }
 
     const spec = this.buildSpec(value, fieldName)
     const existsInDb = await this.runQuery(spec)
@@ -265,8 +275,16 @@ export class ExistsRule extends BaseDbRule {
   }
 
   async validateAsync(value: unknown, fieldName?: string): Promise<ValidationResult> {
-    if (value === undefined || value === null || value === '')
+    if (value === undefined || value === null || value === '') {
+      if (this.isRequired) {
+        const col = this.column ?? fieldName ?? 'value'
+        return {
+          valid: false,
+          errors: [{ message: this.customMessage ?? `The ${col} field is required.`, rule: 'required' } as { message: string }],
+        }
+      }
       return { valid: true, errors: [] }
+    }
 
     const spec = this.buildSpec(value, fieldName)
     const existsInDb = await this.runQuery(spec)

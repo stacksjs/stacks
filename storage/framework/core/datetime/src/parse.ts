@@ -1,6 +1,73 @@
 import { zonedFormatter } from './intl'
 import { dateFromParts } from './parts'
 
+const TOKEN_DEFS: Record<string, { regex: string, field: string }> = {
+  YYYY: { regex: '(\\d{4})', field: 'year' },
+  YY: { regex: '(\\d{2})', field: 'shortYear' },
+  MMMM: { regex: '(.+?)', field: 'monthName' },
+  MMM: { regex: '(.+?)', field: 'monthNameShort' },
+  MM: { regex: '(\\d{2})', field: 'month' },
+  M: { regex: '(\\d{1,2})', field: 'month' },
+  DD: { regex: '(\\d{2})', field: 'day' },
+  D: { regex: '(\\d{1,2})', field: 'day' },
+  HH: { regex: '(\\d{2})', field: 'hours' },
+  H: { regex: '(\\d{1,2})', field: 'hours' },
+  hh: { regex: '(\\d{2})', field: 'hours12' },
+  h: { regex: '(\\d{1,2})', field: 'hours12' },
+  mm: { regex: '(\\d{2})', field: 'minutes' },
+  m: { regex: '(\\d{1,2})', field: 'minutes' },
+  ss: { regex: '(\\d{2})', field: 'seconds' },
+  s: { regex: '(\\d{1,2})', field: 'seconds' },
+  A: { regex: '(AM|PM)', field: 'ampm' },
+  a: { regex: '(am|pm)', field: 'ampm' },
+  Z: { regex: '([+-]\\d{4})', field: 'tz' },
+}
+
+const SORTED_TOKENS = Object.keys(TOKEN_DEFS).sort((a, b) => b.length - a.length)
+// Match bracket-escaped literals `[...]` first so tokens inside brackets are kept literal.
+const TOKEN_OR_LITERAL_RE = new RegExp(
+  `\\[([^\\]]*)\\]|${SORTED_TOKENS.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}`,
+  'g',
+)
+
+const COMPILED_FORMAT_CACHE = new Map<string, { regex: RegExp, fields: string[] }>()
+const MAX_COMPILED_FORMATS = 128
+
+function escapeRegexLiteral(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function compileFormat(formatStr: string): { regex: RegExp, fields: string[] } {
+  const cached = COMPILED_FORMAT_CACHE.get(formatStr)
+  if (cached) return cached
+
+  const fields: string[] = []
+  let regexStr = ''
+  let cursor = 0
+  TOKEN_OR_LITERAL_RE.lastIndex = 0
+  for (const match of formatStr.matchAll(TOKEN_OR_LITERAL_RE)) {
+    regexStr += escapeRegexLiteral(formatStr.slice(cursor, match.index))
+    if (match[1] !== undefined) {
+      // Bracket-escaped literal segment `[...]`
+      regexStr += escapeRegexLiteral(match[1])
+    }
+    else {
+      const token = match[0]
+      const def = TOKEN_DEFS[token]!
+      fields.push(def.field)
+      regexStr += def.regex
+    }
+    cursor = match.index + match[0].length
+  }
+  regexStr += escapeRegexLiteral(formatStr.slice(cursor))
+
+  const compiled = { regex: new RegExp(`^${regexStr}$`), fields }
+  if (COMPILED_FORMAT_CACHE.size >= MAX_COMPILED_FORMATS)
+    COMPILED_FORMAT_CACHE.clear()
+  COMPILED_FORMAT_CACHE.set(formatStr, compiled)
+  return compiled
+}
+
 function validateCalendar(year: number, month: number, day: number): void {
   const date = dateFromParts(year, month, day, 0, 0, 0, 0, true)
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month || date.getUTCDate() !== day)
@@ -44,49 +111,7 @@ export function parse(dateStr: string, formatStr?: string, locale = 'en'): Date 
     return d
   }
 
-  // Token patterns for extraction
-  const tokenDefs: Record<string, { regex: string, field: string }> = {
-    YYYY: { regex: '(\\d{4})', field: 'year' },
-    YY: { regex: '(\\d{2})', field: 'shortYear' },
-    MMMM: { regex: '(.+?)', field: 'monthName' },
-    MMM: { regex: '(.+?)', field: 'monthNameShort' },
-    MM: { regex: '(\\d{2})', field: 'month' },
-    M: { regex: '(\\d{1,2})', field: 'month' },
-    DD: { regex: '(\\d{2})', field: 'day' },
-    D: { regex: '(\\d{1,2})', field: 'day' },
-    HH: { regex: '(\\d{2})', field: 'hours' },
-    H: { regex: '(\\d{1,2})', field: 'hours' },
-    hh: { regex: '(\\d{2})', field: 'hours12' },
-    h: { regex: '(\\d{1,2})', field: 'hours12' },
-    mm: { regex: '(\\d{2})', field: 'minutes' },
-    m: { regex: '(\\d{1,2})', field: 'minutes' },
-    ss: { regex: '(\\d{2})', field: 'seconds' },
-    s: { regex: '(\\d{1,2})', field: 'seconds' },
-    A: { regex: '(AM|PM)', field: 'ampm' },
-    a: { regex: '(am|pm)', field: 'ampm' },
-    Z: { regex: '([+-]\\d{4})', field: 'tz' },
-  }
-
-  // Sort tokens longest-first to avoid partial matching
-  const sortedTokens = Object.keys(tokenDefs).sort((a, b) => b.length - a.length)
-  const tokenRegex = new RegExp(sortedTokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
-
-  // Build a regex from the format string, capturing each token
-  const fields: string[] = []
-  const escape = (literal: string) => literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  let regexStr = ''
-  let cursor = 0
-  for (const match of formatStr.matchAll(tokenRegex)) {
-    regexStr += escape(formatStr.slice(cursor, match.index))
-    const token = match[0]
-    const def = tokenDefs[token]!
-    fields.push(def.field)
-    regexStr += def.regex
-    cursor = match.index + token.length
-  }
-  regexStr += escape(formatStr.slice(cursor))
-
-  const finalRegex = new RegExp(`^${regexStr}$`)
+  const { regex: finalRegex, fields } = compileFormat(formatStr)
   const result = finalRegex.exec(dateStr)
 
   if (!result) {

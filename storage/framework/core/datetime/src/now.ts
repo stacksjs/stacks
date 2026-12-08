@@ -335,9 +335,31 @@ export class DateTime {
   get dayOfWeek(): number { return this.getParts().dayOfWeek }
   get timestamp(): number { return this.date.getTime() }
 
+  private fromZonedParts(
+    year: number,
+    month: number,
+    day: number,
+    hour: number,
+    minute: number,
+    second: number,
+    ms = this.date.getUTCMilliseconds(),
+  ): DateTime {
+    const tz = this._tz!
+    const norm = dateFromParts(year, month - 1, day, hour, minute, second, ms, true)
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const iso = `${String(norm.getUTCFullYear()).padStart(4, '0')}-${pad2(norm.getUTCMonth() + 1)}-${pad2(norm.getUTCDate())}T${pad2(norm.getUTCHours())}:${pad2(norm.getUTCMinutes())}:${pad2(norm.getUTCSeconds())}`
+    const utcDate = zonedTimeToUtc(iso, tz)
+    const remMs = norm.getUTCMilliseconds()
+    return this.cloneWithDate(remMs === 0 ? utcDate : new Date(utcDate.getTime() + remMs))
+  }
+
   // ── Setters (return new instance) ────────────────────
 
   setYear(year: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(year, p.month, p.day, p.hour, p.minute, p.second)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCFullYear(year)
     else d.setFullYear(year)
@@ -345,6 +367,10 @@ export class DateTime {
   }
 
   setMonth(month: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, month, p.day, p.hour, p.minute, p.second)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMonth(month - 1)
     else d.setMonth(month - 1)
@@ -352,6 +378,10 @@ export class DateTime {
   }
 
   setDay(day: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, day, p.hour, p.minute, p.second)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCDate(day)
     else d.setDate(day)
@@ -359,6 +389,10 @@ export class DateTime {
   }
 
   setHour(hour: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day, hour, p.minute, p.second)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCHours(hour)
     else d.setHours(hour)
@@ -366,6 +400,10 @@ export class DateTime {
   }
 
   setMinute(minute: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day, p.hour, minute, p.second)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMinutes(minute)
     else d.setMinutes(minute)
@@ -373,6 +411,10 @@ export class DateTime {
   }
 
   setSecond(second: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day, p.hour, p.minute, second)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCSeconds(second)
     else d.setSeconds(second)
@@ -398,6 +440,10 @@ export class DateTime {
   }
 
   addDays(n: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day + n, p.hour, p.minute, p.second)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCDate(d.getUTCDate() + n)
     else d.setDate(d.getDate() + n)
@@ -409,11 +455,25 @@ export class DateTime {
   }
 
   addMonths(n: number): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      const virtualUtc = dateFromParts(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, this.date.getUTCMilliseconds(), true)
+      const shifted = addCalendarMonths(virtualUtc, n, { utc: true })
+      return this.fromZonedParts(
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth() + 1,
+        shifted.getUTCDate(),
+        shifted.getUTCHours(),
+        shifted.getUTCMinutes(),
+        shifted.getUTCSeconds(),
+        shifted.getUTCMilliseconds(),
+      )
+    }
     return this.cloneWithDate(addCalendarMonths(this.date, n, { utc: this._tz === 'UTC' }))
   }
 
   addMonthsNoOverflow(n: number): DateTime {
-    return this.cloneWithDate(addCalendarMonths(this.date, n, { utc: this._tz === 'UTC' }))
+    return this.addMonths(n)
   }
 
   addYears(n: number): DateTime {
@@ -458,6 +518,10 @@ export class DateTime {
   // ── Start/End of period ──────────────────────────────
 
   startOfMinute(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day, p.hour, p.minute, 0, 0)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCSeconds(0, 0)
     else d.setSeconds(0, 0)
@@ -465,6 +529,10 @@ export class DateTime {
   }
 
   endOfMinute(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day, p.hour, p.minute, 59, 999)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCSeconds(59, 999)
     else d.setSeconds(59, 999)
@@ -472,6 +540,10 @@ export class DateTime {
   }
 
   startOfHour(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day, p.hour, 0, 0, 0)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMinutes(0, 0, 0)
     else d.setMinutes(0, 0, 0)
@@ -479,6 +551,10 @@ export class DateTime {
   }
 
   endOfHour(): DateTime {
+    if (this._tz && this._tz !== 'UTC') {
+      const p = this.getParts()
+      return this.fromZonedParts(p.year, p.month, p.day, p.hour, 59, 59, 999)
+    }
     const d = new Date(this.date)
     if (this._tz === 'UTC') d.setUTCMinutes(59, 59, 999)
     else d.setMinutes(59, 59, 999)
@@ -627,19 +703,33 @@ export class DateTime {
     return this.date.getTime() === otherTime
   }
 
+  private alignOther(other: DateTime | Date): DateTime {
+    if (other instanceof DateTime) {
+      if (this._tz !== undefined && other._tz !== this._tz)
+        return other.tz(this._tz)
+      if (this._tz === undefined && other._tz !== undefined)
+        return new DateTime(new Date(other.timestamp))
+      return other
+    }
+    return new DateTime(other, undefined, this._tz)
+  }
+
   isSameDay(other: DateTime | Date): boolean {
-    const o = other instanceof DateTime ? other : new DateTime(other, undefined, this._tz)
-    return this.year === o.year && this.month === o.month && this.day === o.day
+    const p = this.getParts()
+    const op = this.alignOther(other).getParts()
+    return p.year === op.year && p.month === op.month && p.day === op.day
   }
 
   isSameMonth(other: DateTime | Date): boolean {
-    const o = other instanceof DateTime ? other : new DateTime(other, undefined, this._tz)
-    return this.year === o.year && this.month === o.month
+    const p = this.getParts()
+    const op = this.alignOther(other).getParts()
+    return p.year === op.year && p.month === op.month
   }
 
   isSameYear(other: DateTime | Date): boolean {
-    const o = other instanceof DateTime ? other : new DateTime(other, undefined, this._tz)
-    return this.year === o.year
+    const p = this.getParts()
+    const op = this.alignOther(other).getParts()
+    return p.year === op.year
   }
 
   isBetween(start: DateTime | Date, end: DateTime | Date): boolean {
@@ -681,9 +771,11 @@ export class DateTime {
 
   isBirthday(other?: DateTime | Date): boolean {
     const ref = other !== undefined
-      ? (other instanceof DateTime ? other : new DateTime(other, undefined, this._tz))
+      ? this.alignOther(other)
       : (this._tz ? DateTime.now().tz(this._tz) : DateTime.now())
-    return this.month === ref.month && this.day === ref.day
+    const p = this.getParts()
+    const rp = ref.getParts()
+    return p.month === rp.month && p.day === rp.day
   }
 
   isWeekend(): boolean {
@@ -717,28 +809,35 @@ export class DateTime {
 
   diffInSeconds(other: DateTime | Date): number {
     const otherTime = other instanceof DateTime ? other.timestamp : other.getTime()
-    return Math.floor((this.date.getTime() - otherTime) / 1000)
+    const val = Math.trunc((this.date.getTime() - otherTime) / 1000)
+    return val === 0 ? 0 : val
   }
 
   diffInMinutes(other: DateTime | Date): number {
-    return Math.floor(this.diffInSeconds(other) / 60)
+    const val = Math.trunc(this.diffInSeconds(other) / 60)
+    return val === 0 ? 0 : val
   }
 
   diffInHours(other: DateTime | Date): number {
-    return Math.floor(this.diffInSeconds(other) / 3600)
+    const val = Math.trunc(this.diffInSeconds(other) / 3600)
+    return val === 0 ? 0 : val
   }
 
   diffInDays(other: DateTime | Date): number {
-    return Math.floor(this.diffInSeconds(other) / 86400)
+    const val = Math.trunc(this.diffInSeconds(other) / 86400)
+    return val === 0 ? 0 : val
   }
 
   diffInWeeks(other: DateTime | Date): number {
-    return Math.trunc(this.diffInDays(other) / 7)
+    const val = Math.trunc(this.diffInDays(other) / 7)
+    return val === 0 ? 0 : val
   }
 
   diffInMonths(other: DateTime | Date): number {
-    const o = other instanceof DateTime ? other : new DateTime(other, undefined, this._tz)
-    let months = (this.year - o.year) * 12 + (this.month - o.month)
+    const o = this.alignOther(other)
+    const p = this.getParts()
+    const op = o.getParts()
+    let months = (p.year - op.year) * 12 + (p.month - op.month)
 
     if (months > 0) {
       const anchor = o.addMonthsNoOverflow(months)

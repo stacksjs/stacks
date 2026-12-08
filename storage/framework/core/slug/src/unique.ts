@@ -40,6 +40,14 @@ export interface SlugifyOptions {
  * hammering the DB if 1000+ records share the same base slug (e.g.
  * "untitled" for unsaved drafts).
  */
+const SAFE_SQL_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+function assertSafeSlugIdentifier(name: string, label: string): void {
+  if (!name || typeof name !== 'string' || !SAFE_SQL_IDENTIFIER_RE.test(name)) {
+    throw new Error(`[slug] Refusing to use unsafe SQL identifier ${JSON.stringify(name)} as ${label}`)
+  }
+}
+
 export async function uniqueSlug(value: string, options?: SlugifyOptions): Promise<string> {
   // A title with no letters or digits at all ("!!!", an emoji) slugs to "",
   // and "", "-2", "-3" are not addresses anyone can use: it gets a random slug.
@@ -48,17 +56,75 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
   if (!options?.table || !options?.column)
     return baseSlug
 
-  const connection = options.connection ?? db
   const idColumn = options.idColumn || 'id'
+  assertSafeSlugIdentifier(String(options.table), 'table')
+  assertSafeSlugIdentifier(options.column, 'column')
+  assertSafeSlugIdentifier(idColumn, 'idColumn')
+
+  const connection = options.connection ?? db
   const hasExcludeId = options.excludeId !== undefined && options.excludeId !== null
   const claim = (slug: string): string => {
     options.claimed?.add(slug)
     return slug
   }
 
+  const MAX_ATTEMPTS = 1000
+
+  // Short-circuit before touching the DB if every candidate in 1..MAX_ATTEMPTS
+  // is already claimed in this batch.
+  if (options.claimed && options.claimed.size >= MAX_ATTEMPTS) {
+    let anyUnclaimed = false
+    for (let c = 1; c <= MAX_ATTEMPTS; c++) {
+      const candidate = c === 1 ? baseSlug : `${baseSlug}-${c}`
+      if (!options.claimed.has(candidate)) {
+        anyUnclaimed = true
+        break
+      }
+    }
+    if (!anyUnclaimed)
+      return claim(`${baseSlug}-${randomSlugPart()}`)
+  }
+
+  // Batched path: when the connection's query builder supports multi-row
+  // `.execute()` / `.get()`, fetch all existing candidates matching `baseSlug%`
+  // in a single query instead of issuing up to 1,000 sequential SELECTs.
+  const rootQuery = connection.selectFrom(options.table)
+  const canBatch = typeof rootQuery?.execute === 'function' || typeof rootQuery?.get === 'function'
+  if (canBatch) {
+    let batchQuery = rootQuery
+      .select([options.column])
+      .where(options.column, 'like', `${baseSlug}%`)
+
+    if (hasExcludeId && typeof batchQuery.where === 'function')
+      batchQuery = batchQuery.where(idColumn, '!=', options.excludeId)
+
+    const rawRows: unknown = typeof batchQuery.execute === 'function'
+      ? await batchQuery.execute()
+      : await batchQuery.get()
+    const rows = Array.isArray(rawRows) ? rawRows : []
+    const existingSlugs = new Set<string>()
+    for (const row of rows) {
+      if (row && typeof row === 'object') {
+        const val = (row as Record<string, unknown>)[options.column]
+        if (typeof val === 'string')
+          existingSlugs.add(val)
+      }
+    }
+
+    let slug = baseSlug
+    let counter = 1
+    while (counter <= MAX_ATTEMPTS) {
+      if (!options.claimed?.has(slug) && !existingSlugs.has(slug))
+        return claim(slug)
+      counter++
+      slug = `${baseSlug}-${counter}`
+    }
+    return claim(`${baseSlug}-${randomSlugPart()}`)
+  }
+
+  // Fallback for minimal mock connections that only implement `executeTakeFirst`.
   let slug = baseSlug
   let counter = 1
-  const MAX_ATTEMPTS = 1000
 
   while (counter <= MAX_ATTEMPTS) {
     let exists: unknown = options.claimed?.has(slug)
@@ -82,15 +148,6 @@ export async function uniqueSlug(value: string, options?: SlugifyOptions): Promi
     slug = `${baseSlug}-${counter}`
   }
 
-  // Fall back to a randomized suffix so the caller still gets *a* unique
-  // slug instead of looping forever — collisions past 1000 attempts are
-  // almost always pathological (test data fixtures, mass imports).
-  //
-  // Uses crypto.randomInt rather than Math.random because slugs end up
-  // in URLs and an attacker who can enumerate "next likely" slugs could
-  // probe for unsaved drafts or scraping-blocked pages by guessing the
-  // suffix. A uniform sample from the eight-digit base36 space is padded
-  // to exactly eight characters; its range is below randomInt's 2^48 bound.
   return claim(`${baseSlug}-${randomSlugPart()}`)
 }
 

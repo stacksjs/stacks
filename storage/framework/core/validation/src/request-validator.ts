@@ -42,9 +42,20 @@ export async function gatherRequestInput(
   const adapter = options.source === 'request' || (options.source !== 'data' && (Object.hasOwn(source, 'jsonBody') || Object.hasOwn(source, 'formBody')))
   if (!native && !adapter) return source as Record<string, unknown>
   const request = source as RequestLike
+  const appendMultiValue = (target: Record<string, unknown>, key: string, value: unknown): void => {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return
+    if (Object.hasOwn(target, key)) {
+      const prev = target[key]
+      target[key] = Array.isArray(prev) ? [...prev, value] : [prev, value]
+    }
+    else {
+      target[key] = value
+    }
+  }
+
   const input: Record<string, unknown> = Object.create(null)
   if (request.url) {
-    try { new URL(request.url).searchParams.forEach((value, key) => { input[key] = value }) }
+    try { new URL(request.url).searchParams.forEach((value, key) => { appendMultiValue(input, key, value) }) }
     catch { throw new HttpError(422, 'Invalid request URL') }
   }
   if (native && !['GET', 'HEAD'].includes(source.method) && source.body !== null) {
@@ -56,7 +67,9 @@ export async function gatherRequestInput(
         Object.assign(input, body)
       }
       else if (type === 'application/x-www-form-urlencoded' || type === 'multipart/form-data') {
-        for (const [key, value] of await source.formData()) input[key] = value
+        const formAccumulator: Record<string, unknown> = Object.create(null)
+        for (const [key, value] of await source.formData()) appendMultiValue(formAccumulator, key, value)
+        Object.assign(input, formAccumulator)
       }
       else throw new Error('Unsupported media type')
     }

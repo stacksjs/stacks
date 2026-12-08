@@ -218,20 +218,26 @@ export function isISBN(isbn: string): boolean {
   return false
 }
 
+const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)'
+const IPV4_REGEX = new RegExp(`^${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}$`)
+const IPV6_REGEX = new RegExp(
+  `^(?:(?:[0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?:(?::[0-9a-fA-F]{1,4}){1,6})|:(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(?::[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(?:ffff(?::0{1,4}){0,1}:){0,1}(?:${IPV4_OCTET}\\.){3,3}${IPV4_OCTET}|(?:[0-9a-fA-F]{1,4}:){1,4}:(?:${IPV4_OCTET}\\.){3,3}${IPV4_OCTET})$`,
+)
+const MAC_ADDRESS_REGEX = /^(?:[0-9A-Fa-f]{2}[:-]){5}(?:[0-9A-Fa-f]{2})$/
+const CURRENCY_REGEX = /^(?:-[$£€¥]?|[$£€¥]-?)?(?:(?:\d{1,3}(?:,\d{3})+)|\d+)(?:\.\d{2})?$/
+const DATA_URI_TOKEN = '[a-z0-9!#$&^_.+-]+'
+const DATA_URI_MEDIA_TYPE_REGEX = new RegExp(`^${DATA_URI_TOKEN}/${DATA_URI_TOKEN}$`, 'i')
+const DATA_URI_ATTR_REGEX = new RegExp(`^${DATA_URI_TOKEN}=[^;,]*$`, 'i')
+const MIME_TYPE_REGEX = /^[a-z]+\/[a-z0-9\-+.]+$/i
+const FQDN_REGEX = /^(?=.{1,253}$)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]{2,59}(?<!-))$/i
+const SHARED_TEXT_ENCODER = new TextEncoder()
+
 /**
  * IP address validation (IPv4 and IPv6)
  */
 export function isIP(ip: string): boolean {
-  // IPv4 (no leading-zero octets such as 0177.0.0.1 which can bypass SSRF checks)
-  const octet = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)'
-  const ipv4Regex = new RegExp(`^${octet}\\.${octet}\\.${octet}\\.${octet}$`)
-  if (ipv4Regex.test(ip)) return true
-
-  // IPv6 (with non-leading-zero embedded IPv4 octets)
-  const ipv6Regex = new RegExp(
-    `^(?:(?:[0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,5}(?::[0-9a-fA-F]{1,4}){1,2}|(?:[0-9a-fA-F]{1,4}:){1,4}(?::[0-9a-fA-F]{1,4}){1,3}|(?:[0-9a-fA-F]{1,4}:){1,3}(?::[0-9a-fA-F]{1,4}){1,4}|(?:[0-9a-fA-F]{1,4}:){1,2}(?::[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(?:(?::[0-9a-fA-F]{1,4}){1,6})|:(?:(?::[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(?::[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(?:ffff(?::0{1,4}){0,1}:){0,1}(?:${octet}\\.){3,3}${octet}|(?:[0-9a-fA-F]{1,4}:){1,4}:(?:${octet}\\.){3,3}${octet})$`,
-  )
-  return ipv6Regex.test(ip)
+  if (IPV4_REGEX.test(ip)) return true
+  return IPV6_REGEX.test(ip)
 }
 
 /**
@@ -262,8 +268,7 @@ export function isIPRange(ip: string): boolean {
  * MAC address validation
  */
 export function isMACAddress(macAddress: string): boolean {
-  const macRegex = /^(?:[0-9A-Fa-f]{2}[:-]){5}(?:[0-9A-Fa-f]{2})$/
-  return macRegex.test(macAddress)
+  return MAC_ADDRESS_REGEX.test(macAddress)
 }
 
 /**
@@ -292,8 +297,7 @@ export function isLatLong(latlong: string): boolean {
  * Currency validation
  */
 export function isCurrency(currency: string): boolean {
-  const currencyRegex = /^(?:-[$£€¥]?|[$£€¥]-?)?(?:(?:\d{1,3}(?:,\d{3})+)|\d+)(?:\.\d{2})?$/
-  return currencyRegex.test(currency.trim())
+  return CURRENCY_REGEX.test(currency.trim())
 }
 
 /**
@@ -312,10 +316,9 @@ export function isDataURI(dataURI: string): boolean {
   const base64 = params.length > 1 && params[params.length - 1]!.toLowerCase() === 'base64'
   if (base64) params.pop()
 
-  const token = '[a-z0-9!#$&^_.+-]+'
   const [mediaType = '', ...attributes] = params
-  if (mediaType !== '' && !new RegExp(`^${token}/${token}$`, 'i').test(mediaType)) return false
-  if (!attributes.every(attribute => new RegExp(`^${token}=[^;,]*$`, 'i').test(attribute))) return false
+  if (mediaType !== '' && !DATA_URI_MEDIA_TYPE_REGEX.test(mediaType)) return false
+  if (!attributes.every(attribute => DATA_URI_ATTR_REGEX.test(attribute))) return false
 
   const data = match[2] ?? ''
   return base64
@@ -327,8 +330,7 @@ export function isDataURI(dataURI: string): boolean {
  * MIME type validation
  */
 export function isMimeType(mimeType: string): boolean {
-  const mimeTypeRegex = /^[a-z]+\/[a-z0-9\-+.]+$/i
-  return mimeTypeRegex.test(mimeType)
+  return MIME_TYPE_REGEX.test(mimeType)
 }
 
 /**
@@ -370,7 +372,7 @@ export function isBase32(base32: string): boolean {
 export function isByteLength(str: string, options?: { min?: number, max?: number }): boolean {
   const min = options?.min ?? 0
   const max = options?.max ?? Infinity
-  const byteLength = new TextEncoder().encode(str).length
+  const byteLength = SHARED_TEXT_ENCODER.encode(str).length
   return byteLength >= min && byteLength <= max
 }
 
@@ -378,8 +380,7 @@ export function isByteLength(str: string, options?: { min?: number, max?: number
  * FQDN validation (Fully Qualified Domain Name)
  */
 export function isFQDN(fqdn: string): boolean {
-  const fqdnRegex = /^(?=.{1,253}$)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]{2,59}(?<!-))$/i
-  return fqdnRegex.test(fqdn)
+  return FQDN_REGEX.test(fqdn)
 }
 
 /**

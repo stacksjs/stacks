@@ -709,23 +709,32 @@ export function deepEqual(a: unknown, b: unknown): boolean {
         return finish(false)
       if (left.size !== right.size)
         return finish(false)
-      const remaining = Array.from(right.entries())
+      // O(N) fast path for identical/primitive keys via Map.has(), falling back to
+      // deep key matching only for unmatched object keys.
+      const unmatchedLeft: Array<[unknown, unknown]> = []
+      const matchedRightKeys = new Set<unknown>()
       for (const [k, v] of left.entries()) {
-        const directIdx = Number.isNaN(k)
-          ? remaining.findIndex(([rk]) => Number.isNaN(rk))
-          : remaining.findIndex(([rk]) => rk === k)
-        if (directIdx !== -1) {
-          const [, rv] = remaining[directIdx]!
-          if (!eq(v, rv))
+        if (right.has(k) && !matchedRightKeys.has(k)) {
+          if (!eq(v, right.get(k)))
             return finish(false)
-          remaining.splice(directIdx, 1)
+          matchedRightKeys.add(k)
         }
         else {
-          const matchIdx = remaining.findIndex(([rk, rv]) => eq(k, rk) && eq(v, rv))
-          if (matchIdx === -1)
-            return finish(false)
-          remaining.splice(matchIdx, 1)
+          unmatchedLeft.push([k, v])
         }
+      }
+      if (unmatchedLeft.length === 0)
+        return true
+      const remainingRight: Array<[unknown, unknown]> = []
+      for (const entry of right.entries()) {
+        if (!matchedRightKeys.has(entry[0]))
+          remainingRight.push(entry)
+      }
+      for (const [k, v] of unmatchedLeft) {
+        const matchIdx = remainingRight.findIndex(([rk, rv]) => eq(k, rk) && eq(v, rv))
+        if (matchIdx === -1)
+          return finish(false)
+        remainingRight.splice(matchIdx, 1)
       }
       return true
     }
@@ -735,19 +744,30 @@ export function deepEqual(a: unknown, b: unknown): boolean {
         return finish(false)
       if (left.size !== right.size)
         return finish(false)
-      const remaining = Array.from(right.values())
+      // O(N) fast path for identical/primitive values via Set.has(), falling back to
+      // deep equality only for unmatched object members.
+      const unmatchedLeft: unknown[] = []
+      const matchedRight = new Set<unknown>()
       for (const item of left.values()) {
-        const directIdx = Number.isNaN(item)
-          ? remaining.findIndex(v => Number.isNaN(v))
-          : remaining.indexOf(item)
-        if (directIdx !== -1) {
-          remaining.splice(directIdx, 1)
-          continue
+        if (right.has(item) && !matchedRight.has(item)) {
+          matchedRight.add(item)
         }
-        const matchIdx = remaining.findIndex(candidate => eq(item, candidate))
+        else {
+          unmatchedLeft.push(item)
+        }
+      }
+      if (unmatchedLeft.length === 0)
+        return true
+      const remainingRight: unknown[] = []
+      for (const item of right.values()) {
+        if (!matchedRight.has(item))
+          remainingRight.push(item)
+      }
+      for (const item of unmatchedLeft) {
+        const matchIdx = remainingRight.findIndex(candidate => eq(item, candidate))
         if (matchIdx === -1)
           return finish(false)
-        remaining.splice(matchIdx, 1)
+        remainingRight.splice(matchIdx, 1)
       }
       return true
     }

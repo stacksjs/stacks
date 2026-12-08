@@ -65,12 +65,12 @@ export interface TranslationLoader {
   loadLocale: (locale: string, filename: string) => Promise<TranslationMessages>
 }
 
-function assertSafeContainedPath(rootDir: string, filename: string): string {
+function assertSafeContainedPath(rootDir: string, filename: string, options?: { allowAbsoluteWithinRoot?: boolean }): string {
   if (!filename || typeof filename !== 'string')
     throw new Error('[i18n] Invalid translation filename: path must be a non-empty string')
   if (filename.includes('\0') || rootDir.includes('\0'))
     throw new Error('[i18n] Invalid translation path: null bytes are not allowed')
-  if (isAbsolute(filename))
+  if (isAbsolute(filename) && !options?.allowAbsoluteWithinRoot)
     throw new Error(`[i18n] Path traversal rejected: absolute path "${filename}" is not allowed`)
 
   const root = resolve(rootDir)
@@ -232,14 +232,7 @@ export function loadFileSync(filePath: string, options: LoadFileOptions = {}): T
     throw new Error('[i18n] Invalid translation file path')
 
   const resolvedPath = options.rootDir
-    ? (() => {
-        const root = resolve(options.rootDir)
-        const target = resolve(root, filePath)
-        const rel = relative(root, target)
-        if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel))
-          throw new Error(`[i18n] Path traversal rejected: "${filePath}" escapes "${root}"`)
-        return target
-      })()
+    ? assertSafeContainedPath(options.rootDir, filePath, { allowAbsoluteWithinRoot: true })
     : filePath
 
   const ext = extname(resolvedPath).toLowerCase()
@@ -381,15 +374,10 @@ export async function loadFile(filePath: string, options: LoadFileOptions = {}):
     throw new Error('[i18n] Invalid translation file path')
 
   const resolvedPath = options.rootDir
-    ? (() => {
-        const root = resolve(options.rootDir)
-        const target = resolve(root, filePath)
-        const rel = relative(root, target)
-        if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel))
-          throw new Error(`[i18n] Path traversal rejected: "${filePath}" escapes "${root}"`)
-        return target
-      })()
+    ? assertSafeContainedPath(options.rootDir, filePath, { allowAbsoluteWithinRoot: true })
     : filePath
+
+  const allowCodeExecution = options.allowCodeExecution ?? !options.rootDir
 
   const ext = extname(resolvedPath).toLowerCase()
 
@@ -412,7 +400,7 @@ export async function loadFile(filePath: string, options: LoadFileOptions = {}):
 
     case '.ts':
     case '.js': {
-      if (options.allowCodeExecution === false)
+      if (!allowCodeExecution)
         throw new Error(`[i18n] Refusing to execute JS/TS translation module "${resolvedPath}" without allowCodeExecution: true`)
       // Dynamic import for JS/TS files
       const module = await import(resolvedPath)
