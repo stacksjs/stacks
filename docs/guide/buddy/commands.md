@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **451 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **452 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -20,7 +20,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `build` | 17 |
 | `cache` | 3 |
 | `cdn` | 1 |
-| `cloud` | 14 |
+| `cloud` | 15 |
 | `cms` | 2 |
 | `coming-soon` | 1 |
 | `comments` | 4 |
@@ -937,6 +937,32 @@ Show the diff of the current, undeployed cloud changes
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `cloud:harden`
+
+Set the AWS account's password policy and an alarm on use of the root user
+
+- Usage: `$ buddy cloud:harden`
+- Namespace: `cloud`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--email` | Address to tell when the root user is used | value, required | - |
+| `--env` | Use the AWS credentials and Region a deploy to this environment uses | value, required | - |
+| `--region` | Region to look for the account's CloudTrail trail from (default: the project's) | value, required | - |
+| `--dry-run` | Show what would change and change nothing | boolean, optional | `false` |
+| `--yes` | Make the displayed changes without prompting | boolean, optional | `false` |
+| `-J`, `--json` | Print the plan, and the outcome of applying it, as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy cloud:harden --dry-run
+buddy cloud:harden --env production --email security@example.com
+buddy cloud:harden --env production --yes --email security@example.com
+```
 
 ### `cloud:invalidate-cache`
 

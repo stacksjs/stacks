@@ -898,6 +898,24 @@ export function cloud(buddy: CLI): void {
       }
     })
 
+  // Account-wide settings no stack owns: the IAM password policy and the alarm on
+  // use of the root user (stacksjs/stacks#3625). Shows the plan, then asks.
+  buddy
+    .command('cloud:harden', 'Set the AWS account\'s password policy and an alarm on use of the root user')
+    .option('--email <address>', 'Address to tell when the root user is used')
+    .option('--env <environment>', 'Use the AWS credentials and Region a deploy to this environment uses')
+    .option('--region <region>', 'Region to look for the account\'s CloudTrail trail from (default: the project\'s)')
+    .option('--dry-run', 'Show what would change and change nothing', { default: false })
+    .option('--yes', 'Make the displayed changes without prompting', { default: false })
+    .option('-J, --json', 'Print the plan, and the outcome of applying it, as JSON', { default: false })
+    .example('buddy cloud:harden --dry-run')
+    .example('buddy cloud:harden --env production --email security@example.com')
+    .example('buddy cloud:harden --env production --yes --email security@example.com')
+    .action(async (options: { email?: string, env?: string, region?: string, dryRun?: boolean, yes?: boolean, json?: boolean }) => {
+      const { cloudHarden, hardenRetryCommand } = await import('./cloud-harden')
+      process.exitCode = await cloudHarden(options, question => confirmCloudChange(options, hardenRetryCommand(options), question, 'change the AWS account'))
+    })
+
   const descriptions = {
     cloud: 'Interact with the Stacks Cloud',
     ssh: 'SSH into the Stacks Cloud',

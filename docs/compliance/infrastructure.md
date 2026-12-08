@@ -1,6 +1,6 @@
 ---
 title: Infrastructure
-description: What a compliance platform tests in the AWS account an app runs in, and what a Stacks deploy sets there without being asked - IMDSv2 on every instance, buckets that refuse plain HTTP, and roles that reach only the app's own resources.
+description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, roles that reach only the app's own resources, and the account's password policy and root-user alarm.
 ---
 # Infrastructure
 
@@ -11,6 +11,8 @@ A compliance platform reads the live AWS account through a read-only role and te
 - the roles an app's servers and containers run as reach the app's own buckets, mail domain and parameters, not the whole account.
 
 None of it is behind the [compliance profile](/compliance/profile). An app without a profile gets the same account.
+
+Two more tests are about the account, not about anything a deploy creates: the IAM password policy, and an alarm that tells someone when the root user is used. [`buddy cloud:harden`](#the-account-itself) sets those, once for each account.
 
 This page is about AWS. A server on Hetzner, or a host reached over SSH, has no instance role and no bucket policy to set.
 
@@ -23,6 +25,8 @@ This page is about AWS. A server on Hetzner, or a host reached over SSH, has no 
 | A role reaches only what it needs | CC6.1, CC6.3 | 164.308(a)(4), 164.312(a)(1) | | roles that name the app's own buckets, mail domain and parameters |
 | Data is encrypted at rest | CC6.1 | 164.312(a)(2)(iv) | | every bucket is encrypted, under a key of yours with `encryption: 'kms'` |
 | Logs outlive the stack that wrote them | CC7.2 | 164.312(b) | | `retain: true` on a bucket |
+| IAM passwords are long, mixed and not reused | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(d) | 1.8 and 1.9 in v3.0.0, 1.7 and 1.8 in v5.0.0 | `buddy cloud:harden` |
+| Someone is told when the root user is used | CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.3 in v1.2.0, 4.3 in v1.4.0 | `buddy cloud:harden` |
 
 The benchmark's own test for roles looks for a policy that allows every action on every resource. A role that names its actions and allows them on `*`, which is what a server's role used to be, passes it. Least privilege is what an auditor asks about, and it decides how far a break-in reaches.
 
@@ -216,9 +220,126 @@ The next deploy of a stack built by an earlier version narrows its roles. A serv
 
 AWS notes that the restrictions of the SES sandbox keep some IAM policies for SES from working. If mail is refused with an authorization error in an account that is still in the sandbox, look there before concluding the grant is wrong.
 
+## The account itself
+
+Two of the benchmark's tests are about the AWS account and nothing a deploy creates, so no deploy can pass them: the IAM password policy, and an alarm that tells someone when the root user is used. `buddy cloud:harden` sets both. A person runs it once for each account, and again whenever they want to check.
+
+```bash
+buddy cloud:harden --env production --email security@example.com
+```
+
+It reads the account, prints what is there and what it would change, and asks before it changes anything:
+
+```text
+AWS account 123456789012
+
+Already in place
+  - The trail management-events records every Region and delivers to the log group aws-cloudtrail-logs (us-east-1).
+
+Changes
+  1. Give the account an IAM password policy. It has none, so AWS's default applies.
+     - minimum length 14 characters (AWS's default is 8)
+     - require an uppercase letter, a lowercase letter, a number and a symbol (AWS's default asks for three of the four)
+     - refuse the last 24 passwords (none are remembered now)
+  2. Create the metric filter root-account-usage on the log group aws-cloudtrail-logs (us-east-1), counting use of the root user as LogMetrics/RootAccountUsage.
+  3. Create the SNS topic account-security-alarms (us-east-1).
+  4. Subscribe security@example.com to the topic account-security-alarms.
+  5. Create the alarm root-account-usage: any use of the root user within five minutes notifies the topic account-security-alarms.
+
+None of these creates, changes or deletes a password, an access key or an MFA device.
+
+Left for you
+  - AWS sends security@example.com a message from AWS Notifications. The alarm reaches that address once the link in it is opened.
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--dry-run` | Prints the plan and changes nothing. Exits 0 whatever it finds. |
+| `--email <address>` | Subscribes the address to the alarm's topic. Needed only while the alarm reaches nobody. |
+| `--env <environment>` | Uses the AWS credentials and the Region a deploy to that environment uses. See [Which account](#which-account). |
+| `--yes` | Makes the changes without asking. A shell that cannot answer a question, such as CI, is refused without it. |
+| `--region <region>` | Where to look for the account's trail from. Defaults to `project.region` in `config/cloud.ts`, then `AWS_REGION`, `AWS_DEFAULT_REGION` and `us-east-1`. |
+| `-J`, `--json` | Prints one JSON document: the plan, and with `--yes` what applying it did. Needs `--dry-run` or `--yes`. |
+
+Running it again is safe. It reads the account first and changes only what is missing, so a finished account gets `Nothing to change.`
+
+It exits 0 when the account has both, including when the only thing left is a confirmation link nobody has opened yet. It exits 1 when AWS refuses a change, or when something is left that only a person can do. `Left for you` says what. A dry run exits 0 whatever it finds, and so does answering no to the question: nothing was asked of the account.
+
+It creates, changes and deletes no credential: no password, access key or MFA device, the root user's included. It deletes nothing at all, and making the plan only reads.
+
+### Which account
+
+The command acts on the account its AWS credentials belong to, and names that account before it asks.
+
+`--env` picks the account a deploy to that environment uses. The environment's env file, `.env.production` for production, is loaded and decrypted the way `buddy deploy` loads it, over whatever the shell had:
+
+```bash
+buddy cloud:harden --env production --email security@example.com
+```
+
+Without `--env` the command uses the credentials already in the environment it runs in: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from the shell, and otherwise a profile in `~/.aws/credentials`. That is how to run it as an administrator when the credentials a deploy uses may not change the account's settings.
+
+### The password policy
+
+| Setting | Value | CIS AWS Foundations |
+| --- | --- | --- |
+| Minimum length | 14 characters | 1.8 in v3.0.0, 1.7 in v5.0.0 |
+| Passwords remembered | 24 | 1.9 in v3.0.0, 1.8 in v5.0.0 |
+| Uppercase letter, lowercase letter, number, symbol | all four required | 1.5 to 1.8 in v1.2.0 |
+
+AWS replaces the whole policy on every write, and a setting left out goes back to its default. So the command reads the policy the account has and writes it back with these settings raised. Nothing gets weaker: a longer minimum stays, and so do an expiry period and whether users may change their own password.
+
+It adds no expiry. Only v1.2.0 of the benchmark asks for one, and AWS enforces a new expiry period at once, on every password already older than it.
+
+The policy covers the passwords of IAM users. It does not apply to the root user's password or to access keys, and no existing password changes: the new rules apply the next time one is set.
+
+### The alarm on use of the root user
+
+The benchmark's test (3.3 in v1.2.0, 4.3 in v1.4.0, and CloudWatch.1 in AWS Security Hub) wants a chain of four things. The command creates whichever are missing:
+
+| Piece | What is created | Why it is that way |
+| --- | --- | --- |
+| Metric filter | `root-account-usage` on the trail's log group, publishing `LogMetrics/RootAccountUsage` | The benchmark's filter pattern, written exactly. Security Hub fails a filter that adds a term to it. |
+| Topic | the SNS topic `account-security-alarms` | It carries the alarm's notification and nothing else. |
+| Subscription | the address given with `--email` | AWS mails it a confirmation link. Until someone opens it, the alarm reaches nobody. |
+| Alarm | `root-account-usage`: any use of the root user within five minutes | No events at all is not root use, so missing data is not a breach. |
+
+A filter, an alarm or a topic that already does the job is used under its own name, and nothing is created beside it. An account set up by hand, or by another tool, is finished and not duplicated. One thing is replaced, and the plan says so: an alarm named `root-account-usage` that watches this metric and notifies nobody.
+
+All four are created in the Region of the trail's log group, whichever Region the command started from. A metric filter lives on its log group, and the alarm and its topic go beside it.
+
+#### It needs a trail
+
+The alarm is raised from CloudTrail's record of the account. That takes a trail that applies to all Regions, is logging, records read and write management events, and delivers to a CloudWatch Logs log group in the same account. The command does not create one. Without one it still sets the password policy, says there is nothing to raise the alarm from, and exits 1.
+
+A trail created in the CloudTrail console applies to all Regions. While creating it, choose **Enabled** under **CloudWatch Logs**, and both **Read** and **Write** for the API activity of management events. Then run `buddy cloud:harden` again. AWS charges for delivering a trail to CloudWatch Logs, both for the delivery and for the logs taken in.
+
+#### What it leaves to you
+
+| It says | What to do |
+| --- | --- |
+| The alarm reaches nobody | Run it again with `--email <address>`. |
+| An address has not confirmed its subscription | Open the link in the message from AWS Notifications. |
+| No trail can carry the alarm | Create a trail as above, or change the one it names, and run it again. |
+| CloudTrail reports an error delivering to CloudWatch Logs | Fix what the error names. The alarm is set up all the same, and cannot fire until events arrive. |
+| A filter or alarm named `root-account-usage` does something else | Rename or delete it, and run it again. The command leaves it as it is. |
+
+Two things a scan may still report afterwards:
+
+- Security Hub's SNS.1 flags a topic that is not encrypted with a KMS key. Encrypting this one takes a customer managed key whose policy lets CloudWatch use it.
+- A trail that belongs to another account, such as an organization's, delivers to a log group in that account. Its alarm belongs there, and the command says so.
+
+### The permissions it needs
+
+To look: `iam:GetAccountPasswordPolicy`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `logs:DescribeMetricFilters`, `cloudwatch:DescribeAlarms`, `cloudwatch:DescribeAlarmsForMetric` and `sns:ListSubscriptionsByTopic`. It also asks which account the credentials belong to (`sts:GetCallerIdentity`), which AWS allows every identity.
+
+To change: `iam:UpdateAccountPasswordPolicy`, `logs:PutMetricFilter`, `sns:CreateTopic`, `sns:Subscribe` and `cloudwatch:PutMetricAlarm`.
+
+A read that AWS refuses stops the command before it changes anything, and the message names the call. A policy it could not read is never taken for one that is not there.
+
 ## What stays your job
 
-- **The rest of the account.** A deploy hardens what it creates. IAM users, access keys, the root account and resources made in the console are yours. [Access Reviews](/compliance/access-reviews) covers the app's own accounts.
-- **What is not covered yet.** CloudTrail with the benchmark's alarms, GuardDuty and AWS Config, VPC flow logs, and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each.
+- **The rest of the account.** A deploy hardens what it creates, and `buddy cloud:harden` sets the password policy and the root-user alarm. IAM users, access keys, MFA on the root user and resources made in the console are yours. [Access Reviews](/compliance/access-reviews) covers the app's own accounts.
+- **What is not covered yet.** The CloudTrail trail itself and the benchmark's other alarms, GuardDuty and AWS Config, VPC flow logs, and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each.
 - **Other roles in a stack.** A function's role, and the serverless realtime handler's, are as they were.
 - **A box that is already running.** Its metadata setting and its role's agent policy change when it is replaced, or with the commands above.
