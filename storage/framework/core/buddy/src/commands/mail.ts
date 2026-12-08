@@ -60,6 +60,7 @@ async function resolveOperationalMailHost(): Promise<string | undefined> {
   try {
     const response = await fetch(`https://api.hetzner.cloud/v1/servers?name=${encodeURIComponent(`${appName}-production-app`)}`, {
       headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(15_000),
     })
     const data = await response.json()
     const ip = data.servers?.[0]?.public_net?.ipv4?.ip
@@ -281,6 +282,7 @@ async function waitForHetznerAction(token: string, actionId: number): Promise<vo
   while (Date.now() < deadline) {
     const response = await fetch(`https://api.hetzner.cloud/v1/actions/${actionId}`, {
       headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(15_000),
     })
     const data = await response.json()
     if (!response.ok)
@@ -307,7 +309,10 @@ async function ensureMailStorageVolume(
   }
   const names = mailStorageNames(options)
   const host = await mailStorageHost(options)
-  const serverResponse = await fetch(`https://api.hetzner.cloud/v1/servers?name=${encodeURIComponent(names.serverName)}`, { headers })
+  const serverResponse = await fetch(`https://api.hetzner.cloud/v1/servers?name=${encodeURIComponent(names.serverName)}`, {
+    headers,
+    signal: AbortSignal.timeout(15_000),
+  })
   const serverData = await serverResponse.json()
   const server = serverData.servers?.[0]
   if (!server)
@@ -319,13 +324,17 @@ async function ensureMailStorageVolume(
   if (!Number.isFinite(requestedSize) || requestedSize < 10 || requestedSize > 1024)
     throw new Error('Mail volume size must be between 10 and 1024 GiB.')
 
-  const volumesResponse = await fetch(`https://api.hetzner.cloud/v1/volumes?name=${encodeURIComponent(name)}`, { headers })
+  const volumesResponse = await fetch(`https://api.hetzner.cloud/v1/volumes?name=${encodeURIComponent(name)}`, {
+    headers,
+    signal: AbortSignal.timeout(15_000),
+  })
   const volumesData = await volumesResponse.json()
   let volume = volumesData.volumes?.[0]
   if (!volume) {
     const createResponse = await fetch('https://api.hetzner.cloud/v1/volumes', {
       method: 'POST',
       headers,
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         name,
         size: requestedSize,
@@ -349,6 +358,7 @@ async function ensureMailStorageVolume(
     const attachResponse = await fetch(`https://api.hetzner.cloud/v1/volumes/${volume.id}/actions/attach`, {
       method: 'POST',
       headers,
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({ server: server.id, automount: false }),
     })
     const attachData = await attachResponse.json()
@@ -360,7 +370,10 @@ async function ensureMailStorageVolume(
     throw new Error(`Hetzner volume ${name} is attached to a different server.`)
   }
 
-  const refreshed = await (await fetch(`https://api.hetzner.cloud/v1/volumes/${volume.id}`, { headers })).json()
+  const refreshed = await (await fetch(`https://api.hetzner.cloud/v1/volumes/${volume.id}`, {
+    headers,
+    signal: AbortSignal.timeout(15_000),
+  })).json()
   volume = refreshed.volume || volume
   if (!volume.linux_device)
     throw new Error(`Hetzner volume ${name} has no Linux device path yet.`)
@@ -1537,6 +1550,7 @@ export function mailCommands(buddy: CLI): void {
           headers: {
             'Authorization': `Basic ${Buffer.from(`test@${domain}:test`).toString('base64')}`,
           },
+          signal: AbortSignal.timeout(15_000),
         })
 
         if (response.status === 401) {
@@ -1745,6 +1759,7 @@ export function mailCommands(buddy: CLI): void {
               .catch(e => log.error('Log polling failed:', e))
               .finally(() => { polling = false })
           }, 5000)
+          poll.unref?.()
 
           await new Promise<void>((resolve) => {
             process.on('SIGINT', () => {
@@ -2617,6 +2632,7 @@ async function requestHetznerPort25(
   try {
     const res = await fetch('https://api.hetzner.cloud/v1/servers', {
       headers: { Authorization: `Bearer ${hetznerToken}` },
+      signal: AbortSignal.timeout(15_000),
     })
     const data = await res.json()
     const mailServer = data.servers?.find((s: any) => s.name?.includes('mail'))
@@ -2661,6 +2677,7 @@ async function requestHetznerPort25(
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ ip: serverIp, dns_ptr: rdns }),
+          signal: AbortSignal.timeout(15_000),
         },
       )
       const rdnsData = await rdnsRes.json()

@@ -983,7 +983,12 @@ async function postImportBatch(indexName: string, body: string, query: string): 
   for (let attempt = 1; ; attempt++) {
     let res: Response
     try {
-      res = await fetch(`${baseUrl()}${path}`, { method: 'POST', headers: { ...headers(), 'Content-Type': 'text/plain' }, body })
+      res = await fetch(`${baseUrl()}${path}`, {
+        method: 'POST',
+        headers: { ...headers(), 'Content-Type': 'text/plain' },
+        body,
+        signal: AbortSignal.timeout(60_000),
+      })
     }
     catch (error) {
       if (attempt >= MAX_IMPORT_ATTEMPTS) throw error

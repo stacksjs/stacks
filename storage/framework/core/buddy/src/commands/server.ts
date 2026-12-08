@@ -109,7 +109,7 @@ async function listFlashableDisks(): Promise<DiskInfo[]> {
 
 /** Fetch the catalogue and pick the requested image out of it. */
 async function resolveImage(os: ServerOsId): Promise<ServerImage> {
-  const response = await fetch(OS_CATALOGUE_URL)
+  const response = await fetch(OS_CATALOGUE_URL, { signal: AbortSignal.timeout(15_000) })
   if (!response.ok)
     throw new Error(`Could not read the image catalogue (HTTP ${response.status}). Check the network and try again.`)
 

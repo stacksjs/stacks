@@ -4096,6 +4096,7 @@ export async function resolveAttachTargetBox(
     try {
       const res = await fetch(`https://api.hetzner.cloud/v1/servers?${qs}`, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(15_000),
       })
       if (!res.ok) {
         const body = await res.text().catch(() => '')

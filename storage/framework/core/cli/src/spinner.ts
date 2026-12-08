@@ -44,6 +44,7 @@ export function spinner(message?: string): Spinner {
       if (isInteractive) {
         render()
         intervalId = setInterval(render, 80)
+        ;(intervalId as ReturnType<typeof setInterval> & { unref?: () => void }).unref?.()
       } else {
         // Non-interactive mode: just print the message
         if (currentMessage) console.log(`  ${currentMessage}`)

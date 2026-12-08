@@ -130,6 +130,7 @@ async function generateImageOpenAI(
       response_format: options.responseFormat,
       style: options.style,
     }),
+    signal: AbortSignal.timeout(120_000),
   })
 
   if (!response.ok) {
@@ -192,6 +193,7 @@ export async function editImage(
       'Authorization': `Bearer ${apiKey}`,
     },
     body: formData,
+    signal: AbortSignal.timeout(120_000),
   })
 
   if (!response.ok) {
@@ -247,6 +249,7 @@ export async function createImageVariation(
       'Authorization': `Bearer ${apiKey}`,
     },
     body: formData,
+    signal: AbortSignal.timeout(120_000),
   })
 
   if (!response.ok) {
@@ -505,6 +508,7 @@ async function analyzeImageOllama(
       images: [data],
       stream: false,
     }),
+    signal: AbortSignal.timeout(120_000),
   })
 
   if (!response.ok) {

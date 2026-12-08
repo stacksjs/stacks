@@ -498,7 +498,7 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
       if (stxStartupError)
         throw stxStartupError instanceof Error ? stxStartupError : new Error(String(stxStartupError))
       try {
-        await fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual' })
+        await fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual', signal: AbortSignal.timeout(2_000) })
         bound = true
         break
       }

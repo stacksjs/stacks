@@ -135,7 +135,7 @@ export async function fetchCraftRuntime(options: FetchCraftRuntimeOptions): Prom
   if (existsSync(binary) && existsSync(stamp) && readFileSync(stamp, 'utf8').split(' ')[0] === tag)
     return { binary, version, fetched: false }
 
-  const fetcher = options.fetcher ?? (url => fetch(url))
+  const fetcher = options.fetcher ?? (url => fetch(url, { signal: AbortSignal.timeout(60_000) }))
   const base = `https://github.com/${CRAFT_RELEASE_REPOSITORY}/releases/download/${tag}`
   const get = async (name: string): Promise<Response> => {
     const url = `${base}/${name}`

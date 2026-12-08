@@ -327,6 +327,7 @@ export function createIdleExit(idleMs: number, onIdle: () => void, now: () => nu
       onIdle()
     }
   }, checkEveryMs)
+  ;(timer as ReturnType<typeof setInterval> & { unref?: () => void }).unref?.()
 
   return {
     touch: () => {
