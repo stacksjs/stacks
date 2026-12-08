@@ -36,7 +36,8 @@ describe('Phase 5b: Shared UI primitives accessibility & ergonomics', () => {
     expect(input).toContain("useReactiveProp('revealable', true)")
     expect(input).toContain('togglePasswordVisibility')
     expect(input).toContain("passwordRevealed() ? 'Hide password' : 'Show password'")
-    expect(input).toContain("'!pl-8'")
+    // Appended to the box classes the server renders, hence the leading space.
+    expect(input).toContain("class=\"{{ ssrBoxClass }}{{ $slots.iconLeft ? ' !pl-8' : '' }}\"")
   })
 
   it('Toggle, SearchFilter, Tabs, ConfirmDialog, CopyButton, StatsCard, ChartCard, and Table meet WCAG 2.1 AA contracts', () => {
