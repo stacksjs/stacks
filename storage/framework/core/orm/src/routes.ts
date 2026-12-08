@@ -30,9 +30,10 @@ import { log } from '@stacksjs/logging/runtime'
 import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
 import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
+import { resolveOptimisticLockingConfig } from './optimistic-lock'
 import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
-import { resolveOptimisticLockingConfig, resolveTenancyConfig, Tenancy } from './tenancy'
+import { resolveTenancyConfig, Tenancy } from './tenancy'
 import { collectEncryptedAttributes, decryptRowForRead, encryptRowForWrite } from './utils/encrypted'
 
 /**
