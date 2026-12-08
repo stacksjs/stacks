@@ -15,18 +15,11 @@ export default new Action({
 
   async handle(request: RequestInstance) {
     try {
-      // Debug: log what we're receiving
-      const allInput = request.all ? request.all() : {}
-      console.log('[BuddyRepoOpenAction] All input:', JSON.stringify(allInput))
-      console.log('[BuddyRepoOpenAction] jsonBody:', JSON.stringify((request as any).jsonBody))
-
       // Accept multiple field names for flexibility
       const input = request.get<string>('path')
         || request.get<string>('input')
         || request.get<string>('repo')
         || request.get<string>('repository')
-
-      console.log('[BuddyRepoOpenAction] Resolved input:', input)
 
       if (!input) {
         return response.unprocessableEntity('Repository input is required', {

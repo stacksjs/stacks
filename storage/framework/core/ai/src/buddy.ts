@@ -221,7 +221,7 @@ export function getDriver(driverName: string): AIDriver {
       return createClaudeAgentSDKDriver({
         cwd: currentState.repo?.path,
         maxTurns: 25,
-        permissionMode: 'bypassPermissions',
+        permissionMode: process.env.BUDDY_ALLOW_BYPASS_PERMISSIONS === 'true' ? 'bypassPermissions' : 'default',
       })
 
     case 'mock':
@@ -250,23 +250,86 @@ export async function getRepoContext(repoPath: string): Promise<string> {
   return buildProjectContext(repoPath).text
 }
 
+export interface OpenRepositoryOptions {
+  /** Allowlisted git remote hostnames (defaults to `['github.com']` + `BUDDY_ALLOWED_GIT_HOSTS`). */
+  allowedHosts?: string[]
+  /** Allowlisted local root directories for opening local repos (defaults to `CONFIG.workDir`, `process.cwd()`, and `BUDDY_ALLOWED_REPO_ROOTS`). */
+  allowedRoots?: string[]
+}
+
+function getAllowedGitHosts(explicit?: string[]): Set<string> {
+  const hosts = new Set<string>(['github.com'])
+  const envHosts = (process.env.BUDDY_ALLOWED_GIT_HOSTS || '')
+    .split(',')
+    .map(h => h.trim().toLowerCase())
+    .filter(Boolean)
+  for (const h of envHosts) hosts.add(h)
+  if (explicit) {
+    for (const h of explicit) {
+      const normalized = h.trim().toLowerCase()
+      if (normalized) hosts.add(normalized)
+    }
+  }
+  return hosts
+}
+
+function getAllowedLocalRoots(explicit?: string[]): string[] {
+  const candidates = [
+    CONFIG.workDir,
+    process.cwd(),
+    ...(process.env.BUDDY_ALLOWED_REPO_ROOTS || '').split(',').map(p => p.trim()).filter(Boolean),
+    ...(explicit || []),
+  ]
+  const resolved: string[] = []
+  for (const candidate of candidates) {
+    const expanded = candidate.startsWith('~') ? candidate.replace(/^~/, homedir()) : candidate
+    const abs = resolve(expanded)
+    try {
+      resolved.push(existsSync(abs) ? realpathSync(abs) : abs)
+    }
+    catch {
+      resolved.push(abs)
+    }
+  }
+  return resolved
+}
+
+function isWithinAllowedRoots(targetPath: string, allowedRoots: string[]): boolean {
+  const targetReal = realpathSync(targetPath)
+  for (const root of allowedRoots) {
+    const rel = relative(root, targetReal)
+    if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)))
+      return true
+  }
+  return false
+}
+
 /**
  * Clone or open a repository
  */
-export async function openRepository(input: string): Promise<RepoState> {
+export async function openRepository(input: string, options: OpenRepositoryOptions = {}): Promise<RepoState> {
   const { $: _$ } = await import('bun')
   let repoPath: string
   let repoName: string
 
-  if (input.includes('github.com') || input.startsWith('git@')) {
-    const trimmedInput = input.trim()
-    const isAllowedRemote = /^https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\.git)?$/.test(trimmedInput)
-      || /^git@[A-Za-z0-9.-]+:[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:\.git)?$/.test(trimmedInput)
-    if (!isAllowedRemote || trimmedInput.startsWith('-')) {
+  const trimmedInput = input.trim()
+  if (trimmedInput.startsWith('https://') || trimmedInput.startsWith('http://') || trimmedInput.startsWith('git@') || trimmedInput.includes('github.com')) {
+    if (trimmedInput.startsWith('-')) {
       throw new Error(`Invalid repository URL: ${trimmedInput}`)
     }
+    const allowedHosts = getAllowedGitHosts(options.allowedHosts)
+    const httpsMatch = trimmedInput.match(/^https:\/\/([A-Za-z0-9.-]+)\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/)
+    const sshMatch = trimmedInput.match(/^git@([A-Za-z0-9.-]+):([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/)
+    const match = httpsMatch || sshMatch
+    if (!match) {
+      throw new Error(`Invalid repository URL: ${trimmedInput}`)
+    }
+    const remoteHost = match[1]!.toLowerCase()
+    if (!allowedHosts.has(remoteHost)) {
+      throw new Error(`Repository host "${remoteHost}" is not in the allowed git hosts list`)
+    }
 
-    repoName = trimmedInput.split('/').pop()?.replace(/\.git$/, '') || 'repo'
+    repoName = match[3] || 'repo'
     if (!/^[A-Za-z0-9._-]+$/.test(repoName) || repoName === '.' || repoName === '..') {
       throw new Error(`Invalid repository name: ${repoName}`)
     }
@@ -285,17 +348,25 @@ export async function openRepository(input: string): Promise<RepoState> {
     }
   }
   else {
-    repoPath = input.startsWith('~') ? input.replace('~', homedir()) : input
+    const expandedPath = trimmedInput.startsWith('~') ? trimmedInput.replace(/^~/, homedir()) : trimmedInput
+    repoPath = resolve(expandedPath)
 
     if (!existsSync(repoPath)) {
       throw new Error(`Local path does not exist: ${repoPath}`)
     }
 
+    const allowedRoots = getAllowedLocalRoots(options.allowedRoots)
+    if (!isWithinAllowedRoots(repoPath, allowedRoots)) {
+      throw new Error(`Local repository path is outside the allowed workspace roots: ${repoPath}`)
+    }
+
+    repoPath = realpathSync(repoPath)
+
     if (!existsSync(join(repoPath, '.git'))) {
       throw new Error(`Not a git repository: ${repoPath}`)
     }
 
-    repoName = repoPath.split('/').pop() || 'repo'
+    repoName = repoPath.split(sep).filter(Boolean).pop() || 'repo'
   }
 
   const branchResult = await _$`cd ${repoPath} && git branch --show-current`.quiet()
@@ -519,10 +590,13 @@ export async function buddyProcessStreaming(
 
   const result = await claudeAgent.processStreaming(contextualCommand, currentState.repo.path)
 
-  // Update history when streaming completes
+  // Update history when streaming completes; catch rejections so stream failures
+  // never surface as unhandled promise rejections.
   result.fullResponse.then((response) => {
     buddyState.addToHistory({ role: 'user', content: command })
     buddyState.addToHistory({ role: 'assistant', content: response })
+  }).catch(() => {
+    // Stream consumer handles the error directly.
   })
 
   return result

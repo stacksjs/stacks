@@ -19,18 +19,55 @@
 
 import type { AIMessage, AIMessageContent } from '../types'
 
+const IMAGE_DATA_URI_RE = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i
+
+/**
+ * Validate an image URL before forwarding to an AI provider.
+ * Permits only `https:`, `http:`, and `data:image/*;base64,...` URIs;
+ * rejects `file:`, `javascript:`, `ftp:`, and non-image `data:` URIs.
+ */
+export function validateImageUrl(url: string): string {
+  const trimmed = url.trim()
+  if (trimmed.startsWith('data:')) {
+    if (!IMAGE_DATA_URI_RE.test(trimmed))
+      throw new Error('Invalid image data URI: expected data:image/<type>;base64,<data>')
+    return trimmed
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  }
+  catch {
+    throw new Error(`Invalid image URL: ${trimmed}`)
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`Unsupported image URL protocol "${parsed.protocol}": only https:, http:, and data:image/* URIs are allowed`)
+  }
+  return trimmed
+}
+
 /**
  * Normalize a message-content block for the OpenAI wire format.
  * Pass-through for `image_url` blocks; converts Anthropic-style
- * `{ type: 'image', source: {...} }` to OpenAI's `image_url` shape.
+ * `{ type: 'image', source: {...} }` (both `base64` and `url`) to
+ * OpenAI's `image_url` shape.
  */
 function toOpenAIContent(block: AIMessageContent): unknown {
   if (block.type === 'text') return { type: 'text', text: block.text ?? '' }
-  if (block.type === 'image_url') return { type: 'image_url', image_url: block.image_url }
+  if (block.type === 'image_url' && block.image_url) {
+    return {
+      type: 'image_url',
+      image_url: { ...block.image_url, url: validateImageUrl(block.image_url.url) },
+    }
+  }
   if (block.type === 'image' && block.source) {
     if (block.source.type === 'base64') {
       const dataUri = `data:${block.source.media_type};base64,${block.source.data}`
-      return { type: 'image_url', image_url: { url: dataUri } }
+      return { type: 'image_url', image_url: { url: validateImageUrl(dataUri) } }
+    }
+    if (block.source.type === 'url' && typeof (block.source as { url?: string }).url === 'string') {
+      const safeUrl = validateImageUrl((block.source as { url: string }).url)
+      return { type: 'image_url', image_url: { url: safeUrl } }
     }
   }
   // Unknown block type — pass through and let the API surface the error.
@@ -54,12 +91,19 @@ function toAnthropicContent(block: AIMessageContent): unknown {
       ...(block.toolResult.isError ? { is_error: true } : {}),
     }
   }
-  if (block.type === 'image' && block.source)
+  if (block.type === 'image' && block.source) {
+    if (block.source.type === 'url' && typeof (block.source as { url?: string }).url === 'string') {
+      return {
+        type: 'image',
+        source: { ...block.source, url: validateImageUrl((block.source as { url: string }).url) },
+      }
+    }
     return { type: 'image', source: block.source }
+  }
   if (block.type === 'image_url' && block.image_url) {
-    const url = block.image_url.url
+    const url = validateImageUrl(block.image_url.url)
     // data: URIs unwrap to Anthropic's base64 source shape.
-    const dataMatch = url.match(/^data:([^;]+);base64,(.+)$/)
+    const dataMatch = url.match(IMAGE_DATA_URI_RE)
     if (dataMatch) {
       return {
         type: 'image',
@@ -120,7 +164,7 @@ export function buildMessageWithImages(
     else if (img.url) {
       blocks.push({
         type: 'image_url',
-        image_url: { url: img.url, detail: img.detail },
+        image_url: { url: validateImageUrl(img.url), detail: img.detail },
       })
     }
   }

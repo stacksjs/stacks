@@ -72,6 +72,13 @@ export interface DevMCPTableSchema {
 export interface DevMCPQueryRunner {
   driver?: string
   query: (sql: string) => Promise<Record<string, unknown>[]>
+  /**
+   * Optional isolated read-only execution hook (e.g. a dedicated `{ readonly: true }`
+   * SQLite connection or a single pooled Postgres/MySQL `db.transaction` with
+   * `SET TRANSACTION READ ONLY`). Preferred over mutating connection-wide PRAGMAs.
+   */
+  queryReadOnly?: (sql: string) => Promise<Record<string, unknown>[]>
+  close?: () => void | Promise<void>
 }
 
 export interface DevMCPEvalResult {
@@ -466,6 +473,9 @@ async function executeReadOnlyQuery(
   runner: DevMCPQueryRunner,
   sql: string,
 ): Promise<Record<string, unknown>[]> {
+  if (typeof runner.queryReadOnly === 'function')
+    return await runner.queryReadOnly(sql)
+
   const driver = (runner.driver ?? '').toLowerCase()
 
   if (driver === 'sqlite' || driver === 'sqlite3') {
@@ -1117,26 +1127,72 @@ async function inspectModelFile(
 // Database Introspection & Querying
 // ============================================================================
 
+function normalizeQueryRows(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result))
+    return result as Record<string, unknown>[]
+  if (result && typeof result === 'object' && 'rows' in result && Array.isArray((result as { rows: unknown[] }).rows))
+    return (result as { rows: Record<string, unknown>[] }).rows
+  return []
+}
+
 async function createDefaultQueryRunner(projectRoot: string, env: Record<string, string | undefined>): Promise<DevMCPQueryRunner | null> {
+  const sqliteFile = env.DB_DATABASE && existsSync(resolve(projectRoot, env.DB_DATABASE))
+    ? resolve(projectRoot, env.DB_DATABASE)
+    : join(projectRoot, 'database/stacks.sqlite')
+
   try {
     const dbMod = await import('@stacksjs/database') as unknown as {
-      db?: { raw?: (sql: string) => Promise<unknown>, unsafe?: (sql: string) => Promise<unknown>, selectFrom?: unknown }
+      db?: {
+        raw?: (sql: string) => Promise<unknown>
+        unsafe?: (sql: string) => Promise<unknown>
+        transaction?: <T>(fn: (tx: { raw?: (sql: string) => Promise<unknown>, unsafe?: (sql: string) => Promise<unknown> }) => Promise<T>) => Promise<T>
+      }
       detectDriver?: () => string
     }
-    const driver = typeof dbMod.detectDriver === 'function' ? dbMod.detectDriver() : (env.DB_CONNECTION ?? 'sqlite')
-    const rawFn = (dbMod.db as { unsafe?: (sql: string) => Promise<unknown>, raw?: (sql: string) => Promise<unknown> } | undefined)?.unsafe
-      ?? (dbMod.db as { raw?: (sql: string) => Promise<unknown> } | undefined)?.raw
+    const driver = (typeof dbMod.detectDriver === 'function' ? dbMod.detectDriver() : (env.DB_CONNECTION ?? 'sqlite')).toLowerCase()
+
+    // For SQLite, use a dedicated `{ readonly: true }` connection opened and closed
+    // per query so we never mutate `PRAGMA query_only` on the shared write pool
+    // and never leak an unclosed file descriptor.
+    if ((driver === 'sqlite' || driver === 'sqlite3') && existsSync(sqliteFile)) {
+      const { Database } = await import('bun:sqlite')
+      const runIsolatedReadOnly = async (sql: string): Promise<Record<string, unknown>[]> => {
+        const sqlite = new Database(sqliteFile, { readonly: true })
+        try {
+          return sqlite.query(sql).all() as Record<string, unknown>[]
+        }
+        finally {
+          sqlite.close()
+        }
+      }
+      return {
+        driver: 'sqlite',
+        query: runIsolatedReadOnly,
+        queryReadOnly: runIsolatedReadOnly,
+      }
+    }
+
+    const rawFn = dbMod.db?.unsafe ?? dbMod.db?.raw
     if (typeof rawFn === 'function') {
+      const txFn = dbMod.db?.transaction
+      const queryReadOnly = (typeof txFn === 'function' && (driver === 'postgres' || driver === 'postgresql' || driver === 'mysql' || driver === 'mariadb'))
+        ? async (sql: string): Promise<Record<string, unknown>[]> => {
+          return await txFn.call(dbMod.db, async (tx) => {
+            const txExec = tx.unsafe ?? tx.raw
+            if (typeof txExec !== 'function')
+              return normalizeQueryRows(await rawFn.call(dbMod.db, sql))
+            await txExec.call(tx, 'SET TRANSACTION READ ONLY')
+            return normalizeQueryRows(await txExec.call(tx, sql))
+          })
+        }
+        : undefined
+
       return {
         driver,
         async query(sql: string) {
-          const result = await rawFn.call(dbMod.db, sql)
-          if (Array.isArray(result))
-            return result as Record<string, unknown>[]
-          if (result && typeof result === 'object' && 'rows' in result && Array.isArray((result as { rows: unknown[] }).rows))
-            return (result as { rows: Record<string, unknown>[] }).rows
-          return []
+          return normalizeQueryRows(await rawFn.call(dbMod.db, sql))
         },
+        queryReadOnly,
       }
     }
   }
@@ -1144,17 +1200,21 @@ async function createDefaultQueryRunner(projectRoot: string, env: Record<string,
     // Fallback to direct SQLite file if configured.
   }
 
-  const sqliteFile = env.DB_DATABASE && existsSync(resolve(projectRoot, env.DB_DATABASE))
-    ? resolve(projectRoot, env.DB_DATABASE)
-    : join(projectRoot, 'database/stacks.sqlite')
   if (existsSync(sqliteFile)) {
     const { Database } = await import('bun:sqlite')
-    const sqlite = new Database(sqliteFile, { readonly: true })
+    const runIsolatedReadOnly = async (sql: string): Promise<Record<string, unknown>[]> => {
+      const sqlite = new Database(sqliteFile, { readonly: true })
+      try {
+        return sqlite.query(sql).all() as Record<string, unknown>[]
+      }
+      finally {
+        sqlite.close()
+      }
+    }
     return {
       driver: 'sqlite',
-      async query(sql: string) {
-        return sqlite.query(sql).all() as Record<string, unknown>[]
-      },
+      query: runIsolatedReadOnly,
+      queryReadOnly: runIsolatedReadOnly,
     }
   }
 

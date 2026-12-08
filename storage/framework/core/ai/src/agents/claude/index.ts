@@ -19,6 +19,11 @@ export interface ClaudeAgentConfig {
   ec2User?: string
   /** Path to EC2 SSH key */
   ec2Key?: string
+  /**
+   * Explicitly opt in to `--dangerously-skip-permissions`. Disabled by default
+   * unless set to `true` or `BUDDY_ALLOW_BYPASS_PERMISSIONS=true`.
+   */
+  allowDangerouslySkipPermissions?: boolean
 }
 
 /**
@@ -78,20 +83,25 @@ export function createClaudeLocalAgent(config: ClaudeAgentConfig = {}): AIDriver
         : command
 
       const cwd = config.cwd || process.cwd()
+      const skipPermissions = config.allowDangerouslySkipPermissions
+        ?? (process.env.BUDDY_ALLOW_BYPASS_PERMISSIONS === 'true')
 
-      try {
-        const result = await _$`cd ${cwd} && claude --print --dangerously-skip-permissions -- ${fullPrompt}`.quiet()
-        return result.text().trim()
-      }
-      catch {
-        // Try with allowedTools flag as alternative
+      if (skipPermissions) {
         try {
-          const result = await _$`cd ${cwd} && claude --print --allowedTools "Write,Edit,Bash" -- ${fullPrompt}`.quiet()
+          const result = await _$`cd ${cwd} && claude --print --dangerously-skip-permissions -- ${fullPrompt}`.quiet()
           return result.text().trim()
         }
-        catch (innerError) {
-          throw new Error(`Claude CLI error: ${(innerError as Error).message}`)
+        catch {
+          // Fall through to explicit allowedTools mode below
         }
+      }
+
+      try {
+        const result = await _$`cd ${cwd} && claude --print --allowedTools "Write,Edit,Bash" -- ${fullPrompt}`.quiet()
+        return result.text().trim()
+      }
+      catch (innerError) {
+        throw new Error(`Claude CLI error: ${(innerError as Error).message}`)
       }
     },
   }
@@ -167,19 +177,23 @@ export function createClaudeEC2Agent(config: ClaudeAgentConfig): AIDriver {
 export async function processCommandStreaming(
   command: string,
   cwd: string,
+  options?: { allowDangerouslySkipPermissions?: boolean },
 ): Promise<StreamingResult> {
   const { spawn } = await import('bun')
+  const skipPermissions = options?.allowDangerouslySkipPermissions
+    ?? (process.env.BUDDY_ALLOW_BYPASS_PERMISSIONS === 'true')
 
   // Spawn Claude CLI process with stream-json output format
-  const proc = spawn([
+  const args = [
     'claude',
     '--print',
     '--verbose',
     '--output-format', 'stream-json',
-    '--dangerously-skip-permissions',
+    ...(skipPermissions ? ['--dangerously-skip-permissions'] : ['--allowedTools', 'Write,Edit,Bash']),
     '--',
     command,
-  ], {
+  ]
+  const proc = spawn(args, {
     cwd,
     stdout: 'pipe',
     stderr: 'ignore',
