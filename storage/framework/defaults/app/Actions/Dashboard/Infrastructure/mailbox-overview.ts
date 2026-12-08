@@ -132,7 +132,9 @@ export function getDashboardMailboxSnapshot(
         .filter(([, port]) => typeof port === 'number' && Number.isFinite(port))
         .map(([name, port]) => ({ name, port: port as number })),
       storage: Object.entries(storage)
-        .filter(([name]) => ['driver', 'bucket', 'region', 'prefix', 'mode', 'retentionDays'].includes(name))
+        // The settings a mail store has, by name: anything else under
+        // `storage` (a credential someone put there) is not for a page.
+        .filter(([name]) => ['driver', 'bucket', 'region', 'prefix', 'mode', 'retentionDays', 'archiveAfterDays'].includes(name))
         .map(([name, storageValue]) => {
           const normalized = stringValue(storageValue)
           return normalized === null ? null : { name, value: normalized }

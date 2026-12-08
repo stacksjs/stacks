@@ -17,7 +17,7 @@ describe('dashboard mailbox overview', () => {
         subdomain: 'mail',
         features: { imap: true, webmail: false, ignored: 'yes' },
         ports: { smtp: 25, imaps: 993, ignored: '443' },
-        storage: { retentionDays: 90, archive: true, ignored: {} },
+        storage: { retentionDays: 90, archiveAfterDays: 30, ignored: {}, secretAccessKey: 'not-for-a-page' },
       },
     }, () => new Date('2026-07-30T12:00:00.000Z'))
 
@@ -41,7 +41,7 @@ describe('dashboard mailbox overview', () => {
     ])
     expect(snapshot.server.storage).toEqual([
       { name: 'retentionDays', value: '90' },
-      { name: 'archive', value: 'true' },
+      { name: 'archiveAfterDays', value: '30' },
     ])
     expect(snapshot.generatedAt).toBe('2026-07-30T12:00:00.000Z')
   })
