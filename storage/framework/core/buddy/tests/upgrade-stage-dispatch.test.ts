@@ -149,16 +149,20 @@ for (const [command, selected] of [['upgrade:all', stages], ['upgrade:dependenci
   })
 }
 
-test('upgrade:binary --dry-run preserves its existing authorization boundary', async () => {
-  const result = await campaign(['upgrade:binary', '--dry-run'])
+test('upgrade:binary previews without root, and still refuses to install without it', async () => {
+  // A preview compiles and installs nothing, so it does not need the rights
+  // the install does.
+  const preview = await campaign(['upgrade:binary', '--dry-run'])
+  expect(preview.code, preview.stdout + preview.stderr).toBe(0)
+  expect(preview.observations).toEqual([])
+  expect(preview.stdout).toContain('would compile and install the Stacks binary')
+
+  // The install itself keeps its boundary. Only asked as a user it refuses:
+  // as root this would be the real upgrade.
   if (process.getuid && process.getuid() !== 0) {
-    expect(result.code).not.toBe(0)
-    expect(result.observations).toEqual([])
-    expect(result.stdout + result.stderr).toContain('sudo, or as root')
-  }
-  else {
-    expect(result.code, result.stdout + result.stderr).toBe(0)
-    expect(result.observations).toEqual([])
-    expect(result.stdout).toContain('would compile and install the Stacks binary')
+    const install = await campaign(['upgrade:binary'])
+    expect(install.code).not.toBe(0)
+    expect(install.observations).toEqual([])
+    expect(install.stdout + install.stderr).toContain('sudo, or as root')
   }
 })
