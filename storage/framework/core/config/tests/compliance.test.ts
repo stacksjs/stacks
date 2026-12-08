@@ -93,6 +93,13 @@ describe('the profiles', () => {
     expect(complianceDefault('pageCsp', undefined, false, false)).toBe(false)
     expect(complianceDefault('apiCsp', undefined, false, false)).toBe(false)
   })
+
+  test('only hipaa runs its databases Multi-AZ, and a database that says otherwise keeps its answer (stacksjs/stacks#3623)', () => {
+    expect(complianceDefault('multiAzDatabases', undefined, false, 'hipaa')).toBe(true)
+    expect(complianceDefault('multiAzDatabases', undefined, false, 'soc2')).toBe(false)
+    expect(complianceDefault('multiAzDatabases', undefined, false, false)).toBe(false)
+    expect(complianceDefault('multiAzDatabases', false, false, 'hipaa')).toBe(false)
+  })
 })
 
 describe('where a profile\'s production rules apply (stacksjs/stacks#3616)', () => {

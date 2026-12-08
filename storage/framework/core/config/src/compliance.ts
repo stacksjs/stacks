@@ -107,6 +107,15 @@ export interface ComplianceDefaults {
    * opened as a page from loading anything or being framed.
    */
   apiCsp: string | false
+  /**
+   * Whether a Postgres or MySQL database in `config/cloud.ts` runs Multi-AZ
+   * when its entry leaves `multiAZ` unset (stacksjs/stacks#3623): a standby
+   * in a second availability zone that RDS fails over to. HIPAA asks for a
+   * contingency plan that keeps PHI available in an emergency
+   * (164.308(a)(7)(ii)(C)); SOC 2 leaves availability to the criteria an
+   * audit takes on, so its profile does not pay for a standby.
+   */
+  multiAzDatabases: boolean
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -130,6 +139,7 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   rememberMe: false,
   pageCsp: 'report-only',
   apiCsp: "default-src 'none'; frame-ancestors 'none'",
+  multiAzDatabases: false,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
@@ -138,6 +148,7 @@ const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
   auditRetentionDays: SIX_YEARS,
   activityRetentionDays: SIX_YEARS,
   requestRetentionDays: SIX_YEARS,
+  multiAzDatabases: true,
 })
 
 /** What each profile sets. `hipaa` always includes every key `soc2` has. */
