@@ -977,7 +977,8 @@ export async function migrateAuthTables(options: { verbose?: boolean } = {}): Pr
     `).execute()
 
     if ((existing as unknown[])?.length === 0) {
-      const secret = randomBytes(40).toString('hex')
+      // 32 bytes -> 64 hex chars (256 bits), safely under bcrypt's 72-byte limit.
+      const secret = randomBytes(32).toString('hex')
       const hashedSecret = await makeHash(secret, { algorithm: 'bcrypt' })
 
       if (isPostgres) {

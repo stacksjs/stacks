@@ -169,37 +169,54 @@ export class MemoryRateLimitStore implements RateLimitStore {
  * Adapt any `@stacksjs/cache`-compatible async store to {@link RateLimitStore}.
  */
 export function createCacheRateLimitStore(
-  cache: CacheLikeStore,
+  cache: CacheLikeStore & { increment?: (key: string, amount?: number, ttl?: number) => Promise<number> },
   options: { prefix?: string, now?: () => number } = {},
 ): RateLimitStore {
   const prefix = options.prefix ?? 'ratelimit:'
   const clock = options.now ?? (() => Date.now())
+  const keyLocks = new Map<string, Promise<unknown>>()
+
+  const runSerialized = async <T>(key: string, fn: () => Promise<T>): Promise<T> => {
+    const prev = keyLocks.get(key) ?? Promise.resolve()
+    const next = prev.then(fn, fn)
+    const tail = next.then(() => undefined, () => undefined)
+    keyLocks.set(key, tail)
+    try {
+      return await next
+    }
+    finally {
+      if (keyLocks.get(key) === tail)
+        keyLocks.delete(key)
+    }
+  }
+
+  const readBucket = async (key: string): Promise<RateLimitBucket | undefined> => {
+    const raw = await cache.get<RateLimitBucket | string>(`${prefix}${key}`)
+    if (!raw)
+      return undefined
+    let parsed: RateLimitBucket
+    if (typeof raw === 'string') {
+      try {
+        parsed = JSON.parse(raw) as RateLimitBucket
+      }
+      catch {
+        return undefined
+      }
+    }
+    else {
+      parsed = raw
+    }
+    if (!parsed || typeof parsed.hits !== 'number' || typeof parsed.expiresAt !== 'number')
+      return undefined
+    if (parsed.expiresAt <= clock()) {
+      await (cache.delete ? cache.delete(`${prefix}${key}`) : cache.forget?.(`${prefix}${key}`))
+      return undefined
+    }
+    return parsed
+  }
 
   return {
-    async get(key: string): Promise<RateLimitBucket | undefined> {
-      const raw = await cache.get<RateLimitBucket | string>(`${prefix}${key}`)
-      if (!raw)
-        return undefined
-      let parsed: RateLimitBucket
-      if (typeof raw === 'string') {
-        try {
-          parsed = JSON.parse(raw) as RateLimitBucket
-        }
-        catch {
-          return undefined
-        }
-      }
-      else {
-        parsed = raw
-      }
-      if (!parsed || typeof parsed.hits !== 'number' || typeof parsed.expiresAt !== 'number')
-        return undefined
-      if (parsed.expiresAt <= clock()) {
-        await (cache.delete ? cache.delete(`${prefix}${key}`) : cache.forget?.(`${prefix}${key}`))
-        return undefined
-      }
-      return parsed
-    },
+    get: readBucket,
     async set(key: string, bucket: RateLimitBucket, ttlSeconds: number): Promise<void> {
       await cache.set(`${prefix}${key}`, bucket, Math.max(1, Math.ceil(ttlSeconds)))
     },
@@ -208,6 +225,47 @@ export function createCacheRateLimitStore(
         await cache.delete(`${prefix}${key}`)
       else if (cache.forget)
         await cache.forget(`${prefix}${key}`)
+    },
+    async increment(key: string, amount: number, decaySeconds: number): Promise<RateLimitBucket> {
+      const safeDecay = Math.max(1, Math.ceil(decaySeconds))
+      if (typeof cache.increment === 'function') {
+        const windowMs = safeDecay * 1000
+        const windowBucket = Math.floor(clock() / windowMs)
+        const hits = await cache.increment(`${prefix}${key}:w:${windowBucket}`, amount, safeDecay)
+        return { hits, expiresAt: (windowBucket + 1) * windowMs }
+      }
+      return await runSerialized(key, async () => {
+        const now = clock()
+        const existing = await readBucket(key)
+        const next: RateLimitBucket = existing
+          ? { hits: existing.hits + amount, expiresAt: existing.expiresAt }
+          : { hits: amount, expiresAt: now + safeDecay * 1000 }
+        const ttl = Math.max(1, Math.ceil((next.expiresAt - now) / 1000))
+        await cache.set(`${prefix}${key}`, next, ttl)
+        return next
+      })
+    },
+    async attemptIncrement(key: string, maxAttempts: number, decaySeconds: number): Promise<{ allowed: boolean, bucket: RateLimitBucket }> {
+      const safeDecay = Math.max(1, Math.ceil(decaySeconds))
+      if (typeof cache.increment === 'function') {
+        const windowMs = safeDecay * 1000
+        const windowBucket = Math.floor(clock() / windowMs)
+        const hits = await cache.increment(`${prefix}${key}:w:${windowBucket}`, 1, safeDecay)
+        const bucket: RateLimitBucket = { hits, expiresAt: (windowBucket + 1) * windowMs }
+        return { allowed: hits <= maxAttempts, bucket }
+      }
+      return await runSerialized(key, async () => {
+        const now = clock()
+        const existing = await readBucket(key)
+        if (existing && existing.hits >= maxAttempts)
+          return { allowed: false, bucket: existing }
+        const next: RateLimitBucket = existing
+          ? { hits: existing.hits + 1, expiresAt: existing.expiresAt }
+          : { hits: 1, expiresAt: now + safeDecay * 1000 }
+        const ttl = Math.max(1, Math.ceil((next.expiresAt - now) / 1000))
+        await cache.set(`${prefix}${key}`, next, ttl)
+        return { allowed: true, bucket: next }
+      })
     },
   }
 }

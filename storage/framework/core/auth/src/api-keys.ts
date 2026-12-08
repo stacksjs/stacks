@@ -354,18 +354,23 @@ interface CachedLookup {
 }
 
 const cache = new Map<string, CachedLookup>()
+const negativeCache = new Map<string, number>()
 const MAX_CACHED = 10_000
+const MAX_NEGATIVE_CACHED = 2_000
+const MAX_PENDING_USE = 1_000
 let cacheGeneration = 0
 
 function forgetCached(hash: string): void {
   cacheGeneration++
   cache.delete(hash)
+  negativeCache.delete(hash)
 }
 
 /** Forget every cached lookup (tests, or after changing keys out of band). */
 export function clearApiKeyCache(): void {
   cacheGeneration++
   cache.clear()
+  negativeCache.clear()
 }
 
 async function lookup(hash: string): Promise<ApiKeyRecord | null> {
@@ -374,15 +379,29 @@ async function lookup(hash: string): Promise<ApiKeyRecord | null> {
   if (cached && cached.until > now)
     return cached.key
 
+  const negUntil = negativeCache.get(hash)
+  if (negUntil !== undefined) {
+    if (negUntil > now)
+      return null
+    negativeCache.delete(hash)
+  }
+
   const generation = cacheGeneration
   const row = await (db.primary as any).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
   const key = row ? decode(row) : null
   if (generation !== cacheGeneration)
     return key
   const { cacheTtlSeconds, negativeCacheTtlSeconds } = settings()
-  if (cache.size >= MAX_CACHED)
-    cache.delete(cache.keys().next().value!)
-  cache.set(hash, { key, until: now + (key ? cacheTtlSeconds : negativeCacheTtlSeconds) * 1000 })
+  if (key) {
+    if (cache.size >= MAX_CACHED)
+      cache.delete(cache.keys().next().value!)
+    cache.set(hash, { key, until: now + cacheTtlSeconds * 1000 })
+  }
+  else {
+    if (negativeCache.size >= MAX_NEGATIVE_CACHED)
+      negativeCache.delete(negativeCache.keys().next().value!)
+    negativeCache.set(hash, now + negativeCacheTtlSeconds * 1000)
+  }
   return key
 }
 
@@ -452,7 +471,8 @@ export function ipAllowed(address: string | null, allowed: readonly string[]): b
     return true
   if (!address)
     return false
-  const plain = address.startsWith('::ffff:') && isIP(address.slice(7)) === 4 ? address.slice(7) : address
+  const lowerAddr = address.toLowerCase()
+  const plain = lowerAddr.startsWith('::ffff:') && isIP(lowerAddr.slice(7)) === 4 ? lowerAddr.slice(7) : address
   const family = isIP(plain)
   if (!family)
     return false
@@ -542,6 +562,10 @@ let flushTimer: ReturnType<typeof setTimeout> | undefined
 
 function noteApiKeyUse(id: number): void {
   pendingUse.set(id, sqlDateTime())
+  if (pendingUse.size >= MAX_PENDING_USE) {
+    void flushApiKeyUsage().catch(error => console.error(`[api-keys] Could not record key usage: ${(error as Error).message}`))
+    return
+  }
   if (!flushTimer) {
     flushTimer = setTimeout(() => {
       flushTimer = undefined
@@ -563,7 +587,13 @@ export async function flushApiKeyUsage(): Promise<number> {
   }
   const batch = [...pendingUse]
   pendingUse.clear()
-  for (const [id, usedAt] of batch)
-    await (db as any).updateTable(TABLE).set({ last_used_at: usedAt }).where('id', '=', id).execute()
+  const CHUNK = 16
+  for (let i = 0; i < batch.length; i += CHUNK) {
+    await Promise.all(
+      batch.slice(i, i + CHUNK).map(([id, usedAt]) =>
+        (db as any).updateTable(TABLE).set({ last_used_at: usedAt }).where('id', '=', id).execute(),
+      ),
+    )
+  }
   return batch.length
 }

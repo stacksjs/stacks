@@ -380,9 +380,12 @@ async function decryptWithSingleKey(
 
   // Legacy fallback for ciphertexts produced before stacksjs/stacks#1866
   // by ts-security-crypto (100k PBKDF2, no version byte, format
-  // [salt 16][iv 12][cipher N]). That format is AES-GCM, so accepting it is
-  // not a downgrade to unauthenticated plaintext - it is authenticated, just
-  // stretched less.
+  // [salt 16][iv 12][cipher N + 16-byte GCM tag]). Skip PBKDF2 entirely when
+  // the input is not valid base64 or shorter than the minimum AES-GCM frame.
+  const decodedLegacy = Buffer.from(encrypted, 'base64')
+  if (decodedLegacy.length < SALT_BYTES + IV_BYTES + 16) {
+    throw new Error('Failed to decrypt ciphertext: invalid or truncated payload')
+  }
   try {
     return await cryptoDecrypt(encrypted, normalized)
   }
@@ -457,19 +460,19 @@ async function decrypt(
 async function needsReencryption(
   encrypted: string,
   customPassphraseOrOptions?: string | DecryptOptions,
-  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean },
+  options?: { previousKeys?: string[], allowLegacyFallbackForV2?: boolean, allowLegacyFallbackForV1?: boolean },
 ): Promise<boolean> {
   if (!encrypted) {
     return false
   }
 
-  const { primaryKey, previousKeys, allowLegacyFallbackForV2 } = parseDecryptArgs(customPassphraseOrOptions, options)
+  const { primaryKey, previousKeys, allowLegacyFallbackForV2, allowLegacyFallbackForV1 } = parseDecryptArgs(customPassphraseOrOptions, options)
   if (previousKeys.length === 0) {
     return false
   }
 
   try {
-    await decryptWithSingleKey(encrypted, primaryKey, allowLegacyFallbackForV2)
+    await decryptWithSingleKey(encrypted, primaryKey, allowLegacyFallbackForV2, allowLegacyFallbackForV1)
     return false
   }
   catch {
@@ -479,7 +482,7 @@ async function needsReencryption(
   for (const previousKey of previousKeys) {
     if (previousKey === primaryKey) continue
     try {
-      await decryptWithSingleKey(encrypted, previousKey, allowLegacyFallbackForV2)
+      await decryptWithSingleKey(encrypted, previousKey, allowLegacyFallbackForV2, allowLegacyFallbackForV1)
       return true
     }
     catch {

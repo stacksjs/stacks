@@ -148,12 +148,7 @@ async function pivotDetach(
 }
 
 async function probeUserRolesScopeColumn(): Promise<boolean> {
-  try {
-    return await tableHasColumn('user_roles', 'scope_key', db.primary)
-  }
-  catch {
-    return false
-  }
+  return await tableHasColumn('user_roles', 'scope_key', db.primary)
 }
 
 async function pivotDetachAll(
@@ -217,9 +212,9 @@ export function createBqbRbacStore(): RbacStore {
   let scopeColumnPromise: Promise<boolean> | null = null
   const hasUserRolesScopeColumn = (): Promise<boolean> => {
     if (!scopeColumnPromise) {
-      scopeColumnPromise = probeUserRolesScopeColumn().catch(() => {
+      scopeColumnPromise = probeUserRolesScopeColumn().catch((error) => {
         scopeColumnPromise = null
-        return false
+        throw error
       })
     }
     return scopeColumnPromise

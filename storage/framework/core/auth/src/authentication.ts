@@ -1067,10 +1067,17 @@ export class Auth {
     // available to userland: callers (e.g., an `/auth/refresh`
     // endpoint) take the new bearer and return it to the client in
     // the response. See stacksjs/stacks#1860 A-3.
-    await db.updateTable('oauth_access_tokens')
-      .set({ updated_at: formatDate(new Date()) })
-      .where('id', '=', accessToken.id)
-      .execute()
+    // Throttle last-seen `updated_at` writes (at most once per 60s, or 1/4 of
+    // idle timeout if shorter) so high-QPS API traffic avoids write amplification
+    // and SQLite lock contention on every authenticated request.
+    const lastTouched = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
+    const touchThresholdMs = 60_000
+    if (!lastTouched || (Date.now() - lastTouched.getTime()) >= touchThresholdMs) {
+      await db.updateTable('oauth_access_tokens')
+        .set({ updated_at: formatDate(new Date()) })
+        .where('id', '=', accessToken.id)
+        .execute()
+    }
 
     log.debug(`[auth] Token validated for token#${accessToken.id}`)
     return true
@@ -1175,11 +1182,19 @@ export class Auth {
     if (isIssuedBeforePasswordChange(accessToken.created_at, await getPasswordChangedAt(accessToken.tokenable_id)))
       return undefined
 
-    const updatedAt = formatDate(new Date())
-    await db.updateTable('oauth_access_tokens')
-      .set({ updated_at: updatedAt })
-      .where('id', '=', accessToken.id)
-      .execute()
+    const lastTouched = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
+    const nowDate = new Date()
+    const idleTimeoutMs = typeof config.auth?.tokenIdleTimeout === 'number' && config.auth.tokenIdleTimeout > 0
+      ? config.auth.tokenIdleTimeout
+      : null
+    const touchIntervalMs = idleTimeoutMs ? Math.min(60_000, Math.max(1_000, Math.floor(idleTimeoutMs / 4))) : 60_000
+    if (!lastTouched || (nowDate.getTime() - lastTouched.getTime()) >= touchIntervalMs) {
+      const updatedAt = formatDate(nowDate)
+      await db.updateTable('oauth_access_tokens')
+        .set({ updated_at: updatedAt })
+        .where('id', '=', accessToken.id)
+        .execute()
+    }
 
     const currentRequest = getCurrentRequest()
     const stateForToken = authStateOrNull()
@@ -1477,6 +1492,15 @@ export class Auth {
       const owner = await query.executeTakeFirst()
       if (!owner || owner.revoked || owner.tokenable_type !== DEFAULT_TOKENABLE_TYPE)
         return null
+
+      if (candidate.oauthClientId != null) {
+        const client = await db.primary.selectFrom('oauth_clients')
+          .where('id', '=', candidate.oauthClientId)
+          .select(['id', 'revoked'])
+          .executeTakeFirst()
+        if (!client || client.revoked)
+          return null
+      }
 
       // Lock acquisition may outlive the token, or another transaction may
       // shorten its deadline. Validate the locked row, not the earlier read.

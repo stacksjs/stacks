@@ -311,14 +311,15 @@ async function resolveTokenUser(request: TeamAuthRequest) {
   // Guard the bearerToken() call: partial request objects must resolve
   // to "unauthenticated", not crash the auth path.
   const bearerHeader = typeof request.bearerToken === 'function' ? request.bearerToken() : undefined
-  const token = bearerHeader ?? request.cookies?.get(cookieName)
+  const authCookie = request.cookies?.get(cookieName)
+  const token = bearerHeader ?? authCookie
   if (token) {
     const user = await Auth.getUserFromToken(token)
     if (user)
       return user
-    // An explicit Bearer credential that fails must not fall back to cookies.
-    if (bearerHeader)
-      return undefined
+    // An explicit Bearer header or auth cookie that fails validation must fail closed
+    // rather than silently falling back to a separate session_id cookie.
+    return undefined
   }
 
   return resolveSessionUser(request)

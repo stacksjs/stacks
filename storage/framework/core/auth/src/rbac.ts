@@ -61,6 +61,8 @@ function parseGuardAndScope(guardOrOptions?: RbacGuardOrOptions): { guardName: s
   return { guardName, scopeKey }
 }
 
+const INVALID_SCOPE_VALUE_RE = /[|:\0\r\n]/
+
 function normalizeScopeKey(scope?: RbacScope): string | null {
   if (!scope)
     return null
@@ -69,10 +71,18 @@ function normalizeScopeKey(scope?: RbacScope): string | null {
   if (!hasTenant && !hasTeam)
     return null
   const parts: string[] = []
-  if (hasTenant)
-    parts.push(`tenant:${String(scope.tenantId).trim()}`)
-  if (hasTeam)
-    parts.push(`team:${String(scope.teamId).trim()}`)
+  if (hasTenant) {
+    const tenantVal = String(scope.tenantId).trim()
+    if (INVALID_SCOPE_VALUE_RE.test(tenantVal))
+      throw new RangeError('[rbac] Invalid scope tenantId: must not contain delimiters (|, :, or control characters).')
+    parts.push(`tenant:${tenantVal}`)
+  }
+  if (hasTeam) {
+    const teamVal = String(scope.teamId).trim()
+    if (INVALID_SCOPE_VALUE_RE.test(teamVal))
+      throw new RangeError('[rbac] Invalid scope teamId: must not contain delimiters (|, :, or control characters).')
+    parts.push(`team:${teamVal}`)
+  }
   return parts.join('|')
 }
 

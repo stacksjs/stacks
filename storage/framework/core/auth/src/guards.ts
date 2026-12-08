@@ -198,18 +198,16 @@ export class StatefulAuthGuard<TUser = any> implements AuthGuard<TUser> {
       return (await this.options.provider.verifyCredentials(credentials)) ?? null
     }
 
-    if (!this.options.provider.retrieveByCredentials)
+    if (!this.options.provider.retrieveByCredentials || !this.options.provider.validateCredentials)
       return null
 
     const candidate = await this.options.provider.retrieveByCredentials(credentials)
     if (!candidate)
       return null
 
-    if (this.options.provider.validateCredentials) {
-      const ok = await this.options.provider.validateCredentials(candidate, credentials)
-      if (!ok)
-        return null
-    }
+    const ok = await this.options.provider.validateCredentials(candidate, credentials)
+    if (!ok)
+      return null
 
     return candidate
   }

@@ -611,9 +611,11 @@ export async function findToken(plainTextToken: string): Promise<AccessToken | n
     FROM oauth_access_tokens t
     LEFT JOIN oauth_grants g ON g.id = t.oauth_grant_id
     LEFT JOIN oauth_clients c ON c.id = g.client_id
+    LEFT JOIN oauth_clients tc ON tc.id = t.oauth_client_id
     WHERE t.token = ${param(1)}
     AND t.revoked = ${boolFalse}
     AND (t.expires_at IS NULL OR t.expires_at > ${appNow()})
+    AND (t.oauth_client_id IS NULL OR (tc.id IS NOT NULL AND tc.revoked = ${boolFalse}))
     AND (t.tokenable_type <> ${param(2)} OR EXISTS (
       SELECT 1 FROM users u WHERE u.id = t.tokenable_id
     ))

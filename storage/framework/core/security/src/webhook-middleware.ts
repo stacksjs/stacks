@@ -264,20 +264,26 @@ export function extractWebhookDeliveryId(
       return `${provider}:${verifiedId}`
   }
 
-  // Stripe and Linear embed stable event IDs inside the signed JSON body.
-  if (provider === 'stripe' || provider === 'linear') {
+  // Stripe embeds per-event IDs (`evt_...`) in the signed JSON body.
+  // Linear's `webhookId` is the static subscription ID (shared across all events!),
+  // so use the per-delivery `Linear-Delivery` header or hash the signed payload.
+  if (provider === 'stripe') {
     try {
-      const parsed = JSON.parse(rawBody) as { id?: unknown, webhookId?: unknown }
-      if (parsed && typeof parsed === 'object') {
-        if (typeof parsed.webhookId === 'string' && parsed.webhookId.length > 0)
-          return `${provider}:${parsed.webhookId}`
-        if (typeof parsed.id === 'string' && parsed.id.length > 0)
-          return `${provider}:${parsed.id}`
-      }
+      const parsed = JSON.parse(rawBody) as { id?: unknown }
+      if (parsed && typeof parsed === 'object' && typeof parsed.id === 'string' && parsed.id.length > 0)
+        return `${provider}:${parsed.id}`
     }
     catch {
       // Fall through to deterministic SHA-256 hash of signed content.
     }
+    const digest = createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')
+    return `${provider}:sha256:${digest}`
+  }
+
+  if (provider === 'linear') {
+    const deliveryId = getHeader(headers, ['linear-delivery', 'x-linear-delivery'])
+    if (deliveryId)
+      return `${provider}:${deliveryId}`
     const digest = createHash('sha256').update(`${provider}:${rawBody}`).digest('hex')
     return `${provider}:sha256:${digest}`
   }

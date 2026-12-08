@@ -186,9 +186,21 @@ export function needsRehash(hash: string, options?: HashMakeOptions): boolean {
  * Hash a value using the configured or specified algorithm
  * Similar to Laravel's Hash::make()
  */
+const MAX_PASSWORD_BYTES = 4096
+const MAX_BCRYPT_BYTES = 72
+
+function assertValidPasswordLength(value: string, algorithm: string): void {
+  const byteLen = Buffer.byteLength(value, 'utf8')
+  if (byteLen > MAX_PASSWORD_BYTES)
+    throw new RangeError(`Password exceeds maximum allowed length of ${MAX_PASSWORD_BYTES} bytes.`)
+  if (algorithm === 'bcrypt' && byteLen > MAX_BCRYPT_BYTES)
+    throw new RangeError(`Password exceeds bcrypt's ${MAX_BCRYPT_BYTES}-byte limit; use argon2id or a shorter password.`)
+}
+
 export async function make(value: string, options?: HashMakeOptions): Promise<string> {
   const config = getHashingConfig()
   const algorithm = options?.algorithm || config.driver || 'bcrypt'
+  assertValidPasswordLength(value, algorithm)
 
   if (algorithm === 'bcrypt') {
     return await bcryptEncode(value, options?.rounds)
@@ -220,6 +232,7 @@ export async function make(value: string, options?: HashMakeOptions): Promise<st
 export function makeSync(value: string, options?: HashMakeOptions): string {
   const config = getHashingConfig()
   const algorithm = options?.algorithm || config.driver || 'bcrypt'
+  assertValidPasswordLength(value, algorithm)
 
   if (algorithm === 'bcrypt')
     return Bun.password.hashSync(value, { algorithm: 'bcrypt', cost: options?.rounds || config.bcrypt?.rounds || 12 })
@@ -245,8 +258,13 @@ export async function check(value: string, hash: string): Promise<boolean> {
   if (!value || !hash) {
     return false
   }
+  const byteLen = Buffer.byteLength(value, 'utf8')
+  if (byteLen > MAX_PASSWORD_BYTES)
+    return false
 
   const algorithm = detectAlgorithm(hash)
+  if (algorithm === 'bcrypt' && byteLen > MAX_BCRYPT_BYTES)
+    return false
 
   if (algorithm === 'unknown') {
     // Try to verify anyway - the underlying library might handle it
@@ -266,6 +284,7 @@ export async function check(value: string, hash: string): Promise<boolean> {
  * Laravel uses $2y$ prefix, rounds 10-12 by default
  */
 export async function bcryptEncode(password: string, rounds?: number): Promise<string> {
+  assertValidPasswordLength(password, 'bcrypt')
   const config = getHashingConfig()
   const cost = rounds || config.bcrypt?.rounds || 12
 
