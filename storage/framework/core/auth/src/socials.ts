@@ -2,6 +2,7 @@ import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 import { findAuthUserByEmail } from './credential-user'
 import { isEmailVerified } from './email-verification'
+import { createPersonalTeam } from './personal-team'
 
 /**
  * The social sign-in policy: which local user a provider identity resolves to
@@ -112,6 +113,17 @@ export interface ResolveSocialSignInOptions {
 
 type Queryable = typeof db
 
+/**
+ * A sign-up through a provider gets the personal team a password sign-up gets
+ * (`config.auth.registration.personalTeams`), on the same transaction when
+ * there is one. Without it the new user belongs to no team, and every
+ * `team`-guarded route refuses them until somebody adds them to one.
+ */
+async function withPersonalTeam(userId: number, attrs: { name: string, email: string }, tx: SocialSignInTransaction | undefined): Promise<void> {
+  if (config.auth?.registration?.personalTeams === true)
+    await createPersonalTeam(on(tx), userId, attrs.name, attrs.email)
+}
+
 function on(tx: SocialSignInTransaction | undefined): Queryable {
   return (tx ?? db) as Queryable
 }
@@ -215,6 +227,7 @@ function defaultStore(): SocialSignInStore {
         // is stamped separately rather than dropped by fillable filtering.
         if (verifiedAt)
           await db.updateTable('users').set({ email_verified_at: verifiedAt } as never).where('id', '=', id).execute()
+        await withPersonalTeam(id, attrs, tx)
         return id
       }
 
@@ -235,6 +248,7 @@ function defaultStore(): SocialSignInStore {
       const id = Number(inserted?.id ?? 0)
       if (!Number.isSafeInteger(id) || id <= 0)
         throw new Error('[auth/socials] the new user could not be read back after insert.')
+      await withPersonalTeam(id, attrs, tx)
       return id
     },
   }

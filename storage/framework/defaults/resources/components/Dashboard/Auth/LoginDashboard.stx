@@ -11,7 +11,7 @@ const eyebrow = useReactiveProp<string>('eyebrow', '')
 const passkeys = useReactiveProp<string>('passkeys', '')
 const showPasskey = () => ['true', '1'].includes(String(passkeys()).trim()) && browserSupportsWebAuthn()
 
-const { login, loginWithPasskey, verifyTwoFactorLogin } = useAuth()
+const { completeSocialLogin, login, loginWithPasskey, verifyTwoFactorLogin } = useAuth()
 const route = useRoute()
 
 const isLoading = state(false)
@@ -108,6 +108,44 @@ async function handlePasskey(options: { remember?: boolean } = {}): Promise<void
     if (!handedOff) isLoading.set(false)
   }
 }
+
+// A social sign-in lands here with a one-use code in the fragment
+// (`#stx_handoff=`), and a refused one with `?social_error=`. Redeem the code
+// once on load: an account with 2FA continues in the code prompt below, any
+// other goes on to where it was headed.
+async function redeemSocialSignIn(): Promise<void> {
+  const refused = route.query.social_error
+  if (typeof refused === 'string' && refused)
+    error.set(refused.slice(0, 300))
+
+  isLoading.set(true)
+  let handedOff = false
+  try {
+    const result = await completeSocialLogin()
+    if (result === null)
+      return
+    if (isTwoFactorChallenge(result)) {
+      challengeToken.set(result.challenge_token)
+      return
+    }
+    if (!isLoginResponse(result)) {
+      error.set(describeAuthError(result, 'This sign-in expired. Please try again.'))
+      return
+    }
+    navigate(safeRedirect(), { replace: true, reload: true })
+    handedOff = true
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Sign-in could not be completed. Please try again.')
+  }
+  finally {
+    if (!handedOff) isLoading.set(false)
+  }
+}
+
+onMount(() => {
+  void redeemSocialSignIn()
+})
 
 function restartLogin(): void {
   if (isLoading()) return

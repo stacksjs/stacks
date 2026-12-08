@@ -115,3 +115,16 @@ export function safeSocialReturnPath(
     return null
   }
 }
+
+/**
+ * Where the browser takes the one-use code. A web destination goes through
+ * `/login?redirect=<destination>`: the login page redeems the code, asks for
+ * a 2FA code when the account has one, and then moves on, so no other page
+ * has to know about hand-offs. A native app's custom-scheme return
+ * (`myapp://…`) redeems the code itself and is left as it is.
+ */
+export function handoffLanding(redirectTo: string): string {
+  if (!redirectTo.startsWith('/'))
+    return redirectTo
+  return redirectTo === '/' ? '/login' : `/login?redirect=${encodeURIComponent(redirectTo)}`
+}

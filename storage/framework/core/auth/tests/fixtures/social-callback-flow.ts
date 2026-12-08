@@ -27,6 +27,7 @@ await ormReady
 ;(config as any).services = {
   github: { clientId: 'gh-client', clientSecret: 'gh-secret', redirectUrl: 'https://app.test/auth/github/callback', scopes: ['user:email'] },
 }
+;(config as any).auth = { ...(config as any).auth, registration: { ...(config as any).auth?.registration, personalTeams: true } }
 ;(config as any).app = { ...(config as any).app, key: 'base64:dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktMTIzNA==', url: 'https://app.test' }
 
 let profile = { id: 4242, login: 'octo', name: 'Octo Cat', email: 'octo@example.com', verified: true }
@@ -51,6 +52,11 @@ const { default: SocialCallbackAction } = await import('../../../../defaults/app
 const { default: SessionHandoffAction } = await import('../../../../defaults/app/Actions/Auth/SessionHandoffAction')
 const { createSessionHandoff, redeemSessionHandoff } = await import('../../src/session-handoff')
 const { readSessionHandoffCode } = await import('@stacksjs/composables')
+const { listen } = await import('@stacksjs/events')
+const registered: Array<Record<string, unknown>> = []
+listen('user:registered', (payload: Record<string, unknown>) => {
+  registered.push(payload)
+})
 
 interface FakeRequestInit { params?: Record<string, string>, query?: Record<string, string>, form?: Record<string, string>, body?: Record<string, unknown>, cookie?: string, method?: string }
 function fakeRequest(init: FakeRequestInit): RequestInstance {
@@ -88,6 +94,8 @@ async function startFlow(query: Record<string, string> = {}) {
 try {
   await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, name TEXT, email VARCHAR(255) UNIQUE, password TEXT, email_verified_at TIMESTAMP, password_changed_at TIMESTAMP, created_at TIMESTAMP, updated_at TIMESTAMP)').execute()
   await db.unsafe('CREATE TABLE social_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, provider_user_id TEXT NOT NULL, provider_email TEXT, user_id INTEGER, created_at TIMESTAMP, updated_at TIMESTAMP)').execute()
+  await db.unsafe('CREATE TABLE teams (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, name TEXT, member_count INTEGER, status TEXT, created_at TIMESTAMP, updated_at TIMESTAMP)').execute()
+  await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TIMESTAMP, updated_at TIMESTAMP)').execute()
   const migrated = await migrateAuthTables()
   assert.ok(migrated.success, migrated.error)
 
@@ -110,12 +118,13 @@ try {
   const unknown = await SocialCallbackAction.handle(fakeRequest({ params: { provider: 'github' }, query: { state: 'b'.repeat(64), code: 'x' }, cookie: flow.cookie })) as Response
   assert.match(unknown.headers.get('Location')!, /social_error=/)
 
-  // 3. The real browser completes, and gets a one-use code, not tokens.
+  // 3. The real browser completes, and gets a one-use code, not tokens, on
+  //    the login page, which redeems it and then goes on to `redirect_to`.
   const callback = await SocialCallbackAction.handle(fakeRequest({ params: { provider: 'github' }, query: { state: flow.state, code: 'real-code' }, cookie: flow.cookie })) as Response
   assert.equal(callback.status, 302)
   assert.equal(exchanges, 1)
   const landing = callback.headers.get('Location')!
-  assert.ok(landing.startsWith('/account?tab=1#stx_handoff='), landing)
+  assert.ok(landing.startsWith('/login?redirect=%2Faccount%3Ftab%3D1#stx_handoff='), landing)
   assert.ok(!/stx_auth|access|refresh/.test(landing), 'no bearer credential in the URL')
   const code = readSessionHandoffCode(landing.slice(landing.indexOf('#')))!
   assert.match(code, /^[a-f0-9]{64}$/)
@@ -143,6 +152,17 @@ try {
   assert.ok(redeemed.headers.getSetCookie().some(header => /HttpOnly/.test(header) && !header.startsWith('stacks_oauth_')), 'auth cookie set')
   const user = await db.selectFrom('users').selectAll().where('email', '=', 'octo@example.com').executeTakeFirstOrThrow()
   assert.ok(user.email_verified_at, 'a provider-verified sign-up starts verified')
+
+  // A sign-up through a provider is a registration like a password one: the
+  // personal team (`auth.registration.personalTeams`) and `user:registered`.
+  const memberships = await db.selectFrom('team_members').selectAll().where('user_id', '=', Number(user.id)).execute() as Array<{ team_id: number, role: string }>
+  assert.equal(memberships.length, 1, 'a social sign-up gets its personal team')
+  assert.equal(memberships[0]!.role, 'owner')
+  const team = await db.selectFrom('teams').selectAll().where('id', '=', memberships[0]!.team_id).executeTakeFirstOrThrow() as { name: string }
+  assert.equal(team.name, "Octo Cat's Team")
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(registered.length, 1, 'user:registered fires once for the created account')
+  assert.deepEqual(registered[0], { id: Number(user.id), email: 'octo@example.com', name: 'Octo', to: 'octo@example.com', provider: 'github' })
   assert.ok(user.last_login_at, 'the redeemed handoff records the sign-in')
 
   const again = await SessionHandoffAction.handle(fakeRequest({ method: 'POST', body: { code }, cookie: browser })) as Response
@@ -166,7 +186,7 @@ try {
   const offsite = await startFlow({ redirect_to: '//evil.example/x' })
   const offsiteCallback = await SocialCallbackAction.handle(fakeRequest({ params: { provider: 'github' }, query: { state: offsite.state, code: 'c' }, cookie: offsite.cookie })) as Response
   profile = { id: 4242, login: 'octo', name: 'Octo Cat', email: 'octo@example.com', verified: true }
-  assert.ok(offsiteCallback.headers.get('Location')!.startsWith('/#stx_handoff=') || /social_error/.test(offsiteCallback.headers.get('Location')!))
+  assert.ok(offsiteCallback.headers.get('Location')!.startsWith('/login#stx_handoff=') || /social_error/.test(offsiteCallback.headers.get('Location')!))
 
   // 9. A PKCE-style handoff for a native client redeems with its verifier only.
   const verifier = 'native-verifier-'.padEnd(64, 'x')
@@ -225,6 +245,10 @@ try {
   const verifiedSession = await verified.json() as Record<string, any>
   assert.ok(verifiedSession.access_token)
   assert.equal(verifiedSession.user.email, 'octo@example.com')
+
+  // Signing in again through a linked provider is not a registration.
+  assert.equal(registered.length, 1, 'later sign-ins do not fire user:registered')
+  assert.equal((await db.selectFrom('team_members').selectAll().where('user_id', '=', Number(user.id)).execute()).length, 1, 'and create no further team')
 
   console.log('social callback flow OK')
 }

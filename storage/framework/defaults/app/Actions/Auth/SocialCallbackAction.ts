@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { createSessionHandoff, linkSocialAccount, optionalRequestUser, resolveSocialSignIn, SocialAccountError, SocialSignInRefusedError } from '@stacksjs/auth'
+import { createSessionHandoff, greetingName, linkSocialAccount, optionalRequestUser, resolveSocialSignIn, SocialAccountError, SocialSignInRefusedError } from '@stacksjs/auth'
+import { dispatch } from '@stacksjs/events'
 import { logActivity } from '@stacksjs/orm'
 import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
@@ -13,7 +14,7 @@ import {
   socialHandoffFailureRedirect,
   socialProvider,
 } from '@stacksjs/socials'
-import { configuredSocialReturnSchemes, safeHandoffChallenge, safeSocialReturnPath, socialFlowCookieOptions, socialFlowPurpose } from './social-flow'
+import { configuredSocialReturnSchemes, handoffLanding, safeHandoffChallenge, safeSocialReturnPath, socialFlowCookieOptions, socialFlowPurpose } from './social-flow'
 
 /**
  * `GET|POST /auth/{provider}/callback` — complete a social sign-in
@@ -27,9 +28,11 @@ import { configuredSocialReturnSchemes, safeHandoffChallenge, safeSocialReturnPa
  *    nonce, X's exchange gets the flow's PKCE verifier back.
  * 3. `resolveSocialSignIn` decides which local user that is (find-or-create,
  *    refusing to link an address the provider or the local account has not
- *    verified).
+ *    verified). A user it creates gets a personal team when
+ *    `auth.registration.personalTeams` is on, and `user:registered` fires.
  * 4. No session is minted here. The browser gets a 60-second, single-use
- *    handoff code in the fragment, bound to a new HttpOnly cookie, and
+ *    handoff code in the fragment, bound to a new HttpOnly cookie, on
+ *    `/login?redirect=<destination>` (see `handoffLanding`), and
  *    `useAuth().completeSocialLogin()` redeems it at `POST /auth/handoff`
  *    (SessionHandoffAction), which answers with the session. Bearer and
  *    refresh tokens therefore never appear in a URL or in browser history.
@@ -111,7 +114,23 @@ export default new Action({
       if (linkUserId !== undefined)
         return await withClearedFlow(await linkFromSettings(request, provider, identity, linkUserId, safeSocialReturnPath(flow.data?.redirectTo, { allowedSchemes: [] }) ?? '/'))
 
-      const { userId } = await resolveSocialSignIn(provider, identity)
+      const { userId, createdUser } = await resolveSocialSignIn(provider, identity)
+
+      // A first sign-in through a provider is a registration like any other:
+      // the same `user:registered` listeners (welcome mail, a default
+      // project, CRM sync) run for it as for RegisterAction. `provider` lets
+      // a listener tell the two apart; no terms fields are set, because no
+      // terms checkbox was ticked on this path.
+      if (createdUser) {
+        const email = identity.email?.trim().toLowerCase() ?? ''
+        dispatch('user:registered', {
+          id: userId,
+          email,
+          name: greetingName(identity.name ?? identity.nickname),
+          to: email,
+          provider,
+        })
+      }
 
       const handoffChallenge = safeHandoffChallenge(flow.data?.handoffChallenge)
       const handoff = await createSessionHandoff(
@@ -120,7 +139,7 @@ export default new Action({
       )
       const allowedSchemes = configuredSocialReturnSchemes()
       const redirectTo = safeSocialReturnPath(flow.data?.redirectTo, { allowedSchemes }) ?? '/'
-      const redirect = socialHandoffCodeRedirect(handoff.code, { redirectTo, allowedSchemes })
+      const redirect = socialHandoffCodeRedirect(handoff.code, { redirectTo: handoffLanding(redirectTo), allowedSchemes })
       if (handoff.cookie)
         redirect.headers.append('Set-Cookie', handoff.cookie)
       return await withClearedFlow(redirect)

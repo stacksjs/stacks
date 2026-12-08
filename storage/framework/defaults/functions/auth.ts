@@ -3,6 +3,7 @@ import type { Ref } from '@stacksjs/stx'
 import type { AuthUser, LoginError, LoginResponse, LoginResult, MeResponse, RegisterCredentials, RegisterError, RegisterResponse, ResponseError, TwoFactorLoginChallenge, UserData } from '../types/dashboard'
 import { startAuthentication } from '@stacksjs/auth/passkeys-browser'
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composables/session-handoff'
 import { useStorage } from '@stacksjs/browser/composables/useStorage'
 import { ref } from '@stacksjs/stx'
 
@@ -80,6 +81,16 @@ export interface AuthComposable {
    * Rejects when the person dismisses the browser's prompt.
    */
   loginWithPasskey: (remember?: boolean) => Promise<LoginResponse | LoginError>
+  /**
+   * Finish a social sign-in: redeem the one-use `#stx_handoff=` code the
+   * provider callback put in the fragment (`POST /auth/handoff`), store the
+   * session like `login`, and strip the code from history either way.
+   *
+   * Resolves null when the page carries no code, the 2FA challenge when the
+   * account has two-factor on (finish with `verifyTwoFactorLogin`), or an
+   * error when the code was refused or expired.
+   */
+  completeSocialLogin: () => Promise<LoginResponse | TwoFactorLoginChallenge | LoginError | null>
   register: (user: RegisterCredentials) => Promise<RegisterResponse | RegisterError>
   fetchAuthUser: () => Promise<UserData | null>
   checkAuthentication: () => Promise<boolean>
@@ -267,6 +278,38 @@ export function useAuth(): AuthComposable {
     return data
   }
 
+  async function completeSocialLogin(): Promise<LoginResponse | TwoFactorLoginChallenge | LoginError | null> {
+    if (typeof window === 'undefined')
+      return null
+    const code = readSessionHandoffCode(window.location.hash)
+    if (!code)
+      return null
+
+    // Out of the address bar and this history entry before anything else:
+    // the code is single use, but Back must not return to a URL carrying it.
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${stripSessionHandoff(window.location.hash)}`)
+
+    const response = await fetch(`${baseUrl}/auth/handoff`, {
+      method: 'POST',
+      // The callback bound the code to this browser with an HttpOnly cookie.
+      credentials: 'same-origin',
+      headers: withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
+      body: JSON.stringify({ code }),
+    }).catch(() => null)
+    if (!response)
+      return { error: 'Sign-in could not be completed. Please try again.' } as LoginError
+
+    const data = await parseJsonResponse<LoginResponse | TwoFactorLoginChallenge | LoginError>(
+      response,
+      { error: `Sign-in failed with status ${response.status}.` } as LoginError,
+    )
+    if (!response.ok || isTwoFactorChallenge(data) || !isLoginResponse(data))
+      return data
+
+    storeLogin(data)
+    return data
+  }
+
   async function logout() {
     notifyAuthSession('changing')
     const currentToken = token.value
@@ -299,6 +342,7 @@ export function useAuth(): AuthComposable {
     login,
     verifyTwoFactorLogin,
     loginWithPasskey,
+    completeSocialLogin,
     logout,
     fetchAuthUser,
     checkAuthentication,

@@ -732,6 +732,8 @@ export interface UserRegisteredEvent {
   termsVersion?: string
   /** When they agreed to it (ISO 8601), when terms are configured. */
   termsAcceptedAt?: string
+  /** The social provider the account was created through (`github`, `google`, …); absent for a password sign-up. */
+  provider?: string
 }
 
 export interface UserLoggedInEvent {
