@@ -438,6 +438,7 @@
         "@stacksjs/ui": "0.75.802",
         "@stacksjs/utils": "0.75.802",
         "@stacksjs/validation": "0.75.802",
+        "@stacksjs/waf": "0.75.802",
         "ajv": "^8.20.0",
         "ajv-formats": "^3.0.1",
         "bun-plugin-stx": "^0.2.1018",
