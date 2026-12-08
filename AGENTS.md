@@ -567,5 +567,12 @@ sentences. This is the single most common AI design tell and it is a pre-flight 
 - Type check what you touched: `./buddy typecheck` for `app/`, `config/`, `resources/` and
   `routes/`; `bun run typecheck` for framework internals. Both run on TypeScript 7 (`tsc`, the
   native Go compiler) and finish in a couple of seconds.
+- CI's lint job also runs `./buddy security:scan --fail-on high`, so run the scan before a push.
+- After changing a doc, a skill, a `config/` file or a buddy command, or adding a test file, run
+  every `docs:*:check` script in `package.json`. CI runs each as its own step, and the counts in
+  this file and in the native skill catalog are among what they verify.
+- A change under `storage/framework/core/<package>/` is covered by that package's own suite,
+  which a bare `./buddy test` does not run. Run it from the repo root, one package at a time, as
+  CI does: `bun test ./storage/framework/core/<package>/tests`.
 - For UI work, run the pre-flight check in `stacks-design-taste` (Section 14). If a box cannot be
   honestly ticked, the work is not done.
