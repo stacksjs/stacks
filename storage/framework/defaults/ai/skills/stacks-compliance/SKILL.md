@@ -125,6 +125,12 @@ The profile's retention settings (`auditRetentionDays`,
 one has a check; the other two are applied by the daily `gdpr/prune` through
 the GDPR retention plan (`gdprRetentionDefaults()` in `@stacksjs/orm`).
 
+The profile's `throwOnDecryptFailure` resolves in `@stacksjs/orm`
+(`utils/encrypted.ts`) against `database.encryptedAttributes.throwOnDecryptFailure`:
+an `encrypted` attribute that does not decrypt throws an
+`EncryptedAttributeError` under a profile and reads as null without one, and
+is logged and reported either way (#3615). It has no check.
+
 ## Adding a check
 
 1. Add the data it needs to `ComplianceInputs` and gather it in

@@ -36,6 +36,7 @@ A misspelled profile, such as `'HIPAA'` or `'soc-2'`, is an error: the type chec
 | Offsite backups (`database.backups.requireDestination`) | off | on | on | A production backup fails without an offsite destination (SOC 2 A1.2, HIPAA 164.308(a)(7)(ii)(A)). |
 | Daily backup (`database.backups.schedule`) | off | on | on | The scheduler runs `buddy db:backup` every day at 02:30 where the app is deployed (SOC 2 A1.2, HIPAA 164.308(a)(7)(ii)(A)). |
 | Monthly restore test (`database.backups.restoreTest`) | off | on | on | The scheduler runs `buddy db:restore-test` on the first of every month at 05:00, with a dated receipt (SOC 2 A1.3, HIPAA 164.308(a)(7)(ii)(D)). |
+| A value that does not decrypt fails the read (`database.encryptedAttributes.throwOnDecryptFailure`) | off: it reads as `null` | on | on | A replaced key or a changed value is an error someone sees, not data that reads as empty (SOC 2 CC6.1, HIPAA 164.312(c)(1)). The failure is reported under every profile. See [Encryption](/security/encryption#when-a-value-does-not-decrypt). |
 
 The audit retention is applied by a daily prune of the audit tables, and the activity and request retention by the daily retention run. See [Audit Logging](/compliance/audit-logging#retention). The backup settings need a backup key and a destination from you, and `buddy deploy` refuses a release that lacks them. See [Backups](/compliance/backups).
 
