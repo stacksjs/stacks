@@ -183,7 +183,9 @@ onMount(() => {
   </section>
   @endif
 
-  <details :if="issues().length > 0" class="mb-4 px-4 py-3 text-amber-800 text-sm dark:text-amber-200 overview-panel">
+  <ErrorBanner :message="dashboard.error.value || ''" :loading="dashboard.isLoading.value" @retry="loadDashboard" />
+
+  <details :if="!dashboard.error.value && issues().length > 0" class="mb-4 px-4 py-3 text-amber-800 text-sm dark:text-amber-200 overview-panel">
     <summary class="font-medium cursor-pointer">Some dashboard data is unavailable</summary>
     <ul class="mt-2 pl-5 list-disc">
       <li :for="issue in issues()">{{ issue.source }}: {{ issue.message }}</li>
@@ -220,8 +222,8 @@ onMount(() => {
   </section>
 
   <div class="overview-details">
-    <ServiceHealth :services="services()" :loading="dashboard.isLoading.value" />
-    <ActivityTable :activities="activities()" :description="activityDescription()" :loading="dashboard.isLoading.value">
+    <ServiceHealth :services="services()" :loading="dashboard.isLoading.value && services().length === 0" />
+    <ActivityTable :activities="activities()" :description="activityDescription()" :loading="dashboard.isLoading.value && activities().length === 0">
       <template #actions>
         @if(showActivityLink)
         <StxLink data-dashboard-muted to="/data/activity" class="text-neutral-500 text-sm hover:text-neutral-700 dark:hover:text-neutral-300">View all</StxLink>

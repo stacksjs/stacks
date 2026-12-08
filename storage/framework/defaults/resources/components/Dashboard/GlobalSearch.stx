@@ -266,7 +266,7 @@ onDestroy(() => {
         class="px-3 py-4 w-full text-neutral-900 text-sm dark:text-white placeholder:text-neutral-400 bg-transparent border-none focus:outline-none focus:ring-0"
         @input="scheduleSearch($event.target.value)"
       />
-      <span :if="isSearching()" aria-hidden="true" class="shrink-0 h-5 w-5 text-blue-500 animate-spin i-hugeicons-loading-03"></span>
+      <span :if="isSearching()" aria-hidden="true" class="shrink-0 h-5 w-5 text-blue-500 motion-safe:animate-spin i-hugeicons-loading-03"></span>
       <kbd :if="!isSearching()" class="shrink-0 px-1.5 py-0.5 font-medium text-[10px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600">
         ESC
       </kbd>

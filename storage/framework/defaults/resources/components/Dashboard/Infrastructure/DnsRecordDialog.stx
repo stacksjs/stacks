@@ -13,8 +13,20 @@ function ttlLabel(): string {
 <Modal :isOpen="open() && Boolean(record())" :title="`${record()?.type || 'DNS'} · ${record()?.name || 'record'}`" description="Configured DNS record" size="md" @close="emit('close')">
     <dl class="grid gap-5 sm:grid-cols-2 text-sm">
       <div><dt class="text-neutral-500 dark:text-neutral-400">Type</dt><dd class="mt-1 font-semibold text-neutral-900 dark:text-white">{{ record()?.type }}</dd></div>
-      <div><dt class="text-neutral-500 dark:text-neutral-400">Name</dt><dd class="mt-1 break-all font-mono text-neutral-900 dark:text-white">{{ record()?.name }}</dd></div>
-      <div class="sm:col-span-2"><dt class="text-neutral-500 dark:text-neutral-400">Value</dt><dd class="mt-1 break-all font-mono text-neutral-900 dark:text-white">{{ record()?.value || 'Not set' }}</dd></div>
+      <div>
+        <dt class="text-neutral-500 dark:text-neutral-400">Name</dt>
+        <dd class="flex gap-1.5 items-center mt-1">
+          <span class="break-all font-mono text-neutral-900 dark:text-white">{{ record()?.name }}</span>
+          <CopyButton :if="record()?.name" :value="record()?.name || ''" iconOnly ariaLabel="Copy DNS record name" />
+        </dd>
+      </div>
+      <div class="sm:col-span-2">
+        <dt class="text-neutral-500 dark:text-neutral-400">Value</dt>
+        <dd class="flex gap-2 items-start justify-between mt-1">
+          <span class="break-all font-mono text-neutral-900 dark:text-white">{{ record()?.value || 'Not set' }}</span>
+          <CopyButton :if="record()?.value" :value="record()?.value || ''" label="Copy" ariaLabel="Copy DNS record value" />
+        </dd>
+      </div>
       <div><dt class="text-neutral-500 dark:text-neutral-400">TTL</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ ttlLabel() }}</dd></div>
       <div :if="record()?.priority !== null"><dt class="text-neutral-500 dark:text-neutral-400">Priority</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ record()?.priority }}</dd></div>
     </dl>

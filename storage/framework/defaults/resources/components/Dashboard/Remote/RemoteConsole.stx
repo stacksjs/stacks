@@ -143,10 +143,13 @@ onMount(() => {
       <li :for="entry in hosts()" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-5 py-3">
         <div>
           <p class="font-medium text-gray-900 dark:text-white">{{ entry.key }}</p>
-          <p class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ entry.user + '@' + entry.host + ':' + entry.port }}</p>
+          <div class="flex gap-1.5 items-center">
+            <p class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ entry.user + '@' + entry.host + ':' + entry.port }}</p>
+            <CopyButton :value="entry.user + '@' + entry.host + ':' + entry.port" iconOnly :ariaLabel="'Copy SSH target for ' + entry.key" />
+          </div>
         </div>
         <Button :if="entry.terminal" variant="outline" @click="showTerminal(entry.key)">
-          <span class="h-4 w-4 i-hugeicons-command-line"></span>
+          <span aria-hidden="true" class="h-4 w-4 i-hugeicons-command-line"></span>
           Open terminal
         </Button>
         <span :if="!entry.terminal" class="text-gray-500 text-xs dark:text-neutral-500">Named commands only</span>
@@ -186,12 +189,18 @@ onMount(() => {
       <Button type="submit" :disabled="!selectedCommand()" :loading="isRunning()">Run</Button>
     </form>
 
-    <div :if="result()" class="space-y-2">
+    <div :if="result()" class="flex flex-col gap-2">
       <p class="text-gray-500 text-xs dark:text-neutral-400">
         {{ result()?.command }} on {{ result()?.host }}: {{ result()?.timedOut ? 'timed out' : 'exit ' + result()?.exitCode }} in {{ result()?.durationMs }} ms
       </p>
-      <pre :if="result()?.stdout" class="overflow-auto p-3 max-h-80 font-mono text-neutral-100 text-xs bg-neutral-950 rounded-md">{{ result()?.stdout }}</pre>
-      <pre :if="result()?.stderr" class="overflow-auto p-3 max-h-80 font-mono text-red-200 text-xs bg-neutral-950 rounded-md">{{ result()?.stderr }}</pre>
+      <div :if="result()?.stdout" class="flex flex-col gap-1">
+        <div class="flex justify-end"><CopyButton :value="result()?.stdout || ''" label="Copy stdout" ariaLabel="Copy command stdout" /></div>
+        <pre class="overflow-auto p-3 max-h-80 font-mono text-neutral-100 text-xs bg-neutral-950 rounded-md">{{ result()?.stdout }}</pre>
+      </div>
+      <div :if="result()?.stderr" class="flex flex-col gap-1">
+        <div class="flex justify-end"><CopyButton :value="result()?.stderr || ''" label="Copy stderr" ariaLabel="Copy command stderr" /></div>
+        <pre class="overflow-auto p-3 max-h-80 font-mono text-red-200 text-xs bg-neutral-950 rounded-md">{{ result()?.stderr }}</pre>
+      </div>
     </div>
   </section>
 

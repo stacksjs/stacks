@@ -255,7 +255,7 @@ onDestroy(() => {
         @input="selectedIndex.set(0)"
         @keydown="handleSearchKeydown"
       />
-      <span :if="isLoading()" aria-hidden="true" class="shrink-0 h-4 w-4 opacity-60 animate-spin i-hugeicons-loading-03"></span>
+      <span :if="isLoading()" aria-hidden="true" class="shrink-0 h-4 w-4 opacity-60 motion-safe:animate-spin i-hugeicons-loading-03"></span>
     </div>
 
     <div id="project-switcher-listbox" role="listbox" aria-label="Projects on this machine" class="overflow-y-auto p-1 max-h-72">
@@ -278,7 +278,7 @@ onDestroy(() => {
           <span class="block font-medium text-[13px] truncate">{{ project.name }}</span>
           <span class="block text-[11px] truncate opacity-60">{{ projectLocation(project.path) }}</span>
         </span>
-        <span :if="opening() === project.id" role="status" aria-label="Starting" class="shrink-0 h-4 w-4 animate-spin i-hugeicons-loading-03"></span>
+        <span :if="opening() === project.id" role="status" aria-label="Starting" class="shrink-0 h-4 w-4 motion-safe:animate-spin i-hugeicons-loading-03"></span>
         <span :if="project.current && opening() !== project.id" aria-label="Current project" class="shrink-0 h-4 w-4 text-blue-500 i-hugeicons-tick-02"></span>
         <span :if="project.running && !project.current && opening() !== project.id" title="Dashboard running" aria-label="Dashboard running" class="shrink-0 h-2 w-2 bg-green-500 rounded-full"></span>
       </button>

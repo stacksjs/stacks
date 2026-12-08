@@ -32,7 +32,10 @@ function metadataText(): string {
   <dl class="grid gap-x-6 gap-y-4 grid-cols-1 sm:grid-cols-2">
     <div>
       <dt class="font-medium text-gray-500 text-xs uppercase dark:text-neutral-400">Recipient</dt>
-      <dd class="mt-1 break-all text-gray-900 text-sm dark:text-neutral-100">{{ delivery()?.recipient || 'Not recorded' }}</dd>
+      <dd class="flex gap-1.5 items-center mt-1">
+        <span class="break-all text-gray-900 text-sm dark:text-neutral-100">{{ delivery()?.recipient || 'Not recorded' }}</span>
+        <CopyButton :if="delivery()?.recipient" :value="delivery()?.recipient || ''" iconOnly ariaLabel="Copy recipient" />
+      </dd>
     </div>
     <div>
       <dt class="font-medium text-gray-500 text-xs uppercase dark:text-neutral-400">Attempted</dt>
@@ -47,11 +50,17 @@ function metadataText(): string {
       <dd class="mt-1 p-3 text-gray-800 text-sm whitespace-pre-wrap dark:text-neutral-200 bg-gray-50 dark:bg-neutral-900 rounded-md">{{ delivery()?.body || 'No body was recorded.' }}</dd>
     </div>
     <div :if="delivery()?.error" class="sm:col-span-2">
-      <dt class="font-medium text-red-600 text-xs uppercase dark:text-red-400">Error</dt>
+      <div class="flex items-center justify-between">
+        <dt class="font-medium text-red-600 text-xs uppercase dark:text-red-400">Error</dt>
+        <CopyButton :value="delivery()?.error || ''" label="Copy error" ariaLabel="Copy delivery error" />
+      </div>
       <dd class="mt-1 p-3 text-red-800 text-sm whitespace-pre-wrap dark:text-red-200 bg-red-50 dark:bg-red-950/40 rounded-md">{{ delivery()?.error }}</dd>
     </div>
     <div class="sm:col-span-2">
-      <dt class="font-medium text-gray-500 text-xs uppercase dark:text-neutral-400">Metadata</dt>
+      <div class="flex items-center justify-between">
+        <dt class="font-medium text-gray-500 text-xs uppercase dark:text-neutral-400">Metadata</dt>
+        <CopyButton :value="metadataText()" label="Copy JSON" ariaLabel="Copy metadata JSON" />
+      </div>
       <dd class="overflow-x-auto mt-1 p-3 font-mono text-gray-700 text-xs whitespace-pre dark:text-neutral-300 bg-gray-50 dark:bg-neutral-900 rounded-md">{{ metadataText() }}</dd>
     </div>
   </dl>

@@ -68,6 +68,24 @@ function resetPage(): void {
   page.set(1)
 }
 
+function formatUpdatedAt(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'recently' : dateFormat.format(date)
+}
+
+function clearIssueFilters(): void {
+  search.set('')
+  projectId.set('')
+  status.set('open')
+  resetPage()
+}
+
+effect(() => {
+  const maxPage = Math.max(1, Math.ceil(filtered().length / pageSize))
+  if (page() > maxPage)
+    page.set(maxPage)
+})
+
 async function load(mode: 'initial' | 'refresh' | 'poll' = 'initial'): Promise<void> {
   if (mode !== 'poll') {
     requesting.set(true)
@@ -132,7 +150,10 @@ onMount(() => { void load() })
     </div>
 
     <div :if="loading() && !filtered().length"><SkeletonList label="Loading GitHub issues" :rows="6" mark="avatar" :framed="false" /></div>
-    <p :else-if="snapshot() && !filtered().length" role="status" class="px-4 py-14 text-center text-gray-500 text-sm dark:text-neutral-400" :text="emptyMessage()"></p>
+    <div :else-if="snapshot() && !filtered().length" role="status" class="flex flex-col gap-3 items-center px-4 py-14 text-center text-gray-500 text-sm dark:text-neutral-400">
+      <p :text="emptyMessage()"></p>
+      <Button :if="search() || projectId() || status() !== 'open'" variant="secondary" size="sm" @click="clearIssueFilters">Clear filters</Button>
+    </div>
     <ul :else-if="snapshot()" class="divide-gray-200 divide-y dark:divide-neutral-800">
       <li :for="issue in visible()" :key="issue.url">
         <a :href="issue.url" target="_blank" rel="noopener noreferrer" class="flex gap-3 items-start px-4 py-3 hover:bg-gray-50 dark:hover:bg-neutral-800/60 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2">
@@ -144,7 +165,7 @@ onMount(() => { void load() })
               <span aria-hidden="true">·</span>
               <span :text="issue.state === 'open' ? 'Open' : 'Closed'"></span>
               <span aria-hidden="true">·</span>
-              <time :datetime="issue.updatedAt" :text="'Updated ' + dateFormat.format(new Date(issue.updatedAt))"></time>
+              <time :datetime="issue.updatedAt" :text="'Updated ' + formatUpdatedAt(issue.updatedAt)"></time>
               <span :for="label in issue.labels" class="px-2 py-0.5 break-words text-gray-700 dark:text-neutral-200 bg-gray-100 dark:bg-neutral-800 rounded-full" :text="label"></span>
             </div>
           </div>

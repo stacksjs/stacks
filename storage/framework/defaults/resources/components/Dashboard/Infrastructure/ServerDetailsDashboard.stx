@@ -107,11 +107,11 @@ onMount(() => {
     </div>
     <div class="flex gap-3 items-center">
       <Button variant="secondary" :loading="loading()" @click="loadServer">
-        <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+        <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
         Refresh
       </Button>
       <StxLink to="/servers" class="inline-flex gap-2 items-center font-semibold text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500">
-        <span class="h-4 w-4 i-hugeicons-arrow-left-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-left-01"></span>
         Back to Servers
       </StxLink>
     </div>
@@ -152,7 +152,7 @@ onMount(() => {
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Declared in config/cloud.ts. This does not assert that an instance is running.</p>
       </header>
       <dl class="grid gap-x-8 gap-y-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-5 text-sm">
-        <div><dt class="text-neutral-500 dark:text-neutral-400">Configuration key</dt><dd class="mt-1 font-medium font-mono text-neutral-900 dark:text-white">{{ detail()?.server?.key }}</dd></div>
+        <div><dt class="text-neutral-500 dark:text-neutral-400">Configuration key</dt><dd class="flex gap-1.5 items-center mt-1"><span class="font-medium font-mono text-neutral-900 dark:text-white">{{ detail()?.server?.key }}</span><CopyButton :if="detail()?.server?.key" :value="detail()?.server?.key || ''" iconOnly ariaLabel="Copy configuration key" /></dd></div>
         <div><dt class="text-neutral-500 dark:text-neutral-400">Role</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ detail()?.server?.role }}</dd></div>
         <div><dt class="text-neutral-500 dark:text-neutral-400">Size</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ detail()?.server?.size }}</dd></div>
         <div><dt class="text-neutral-500 dark:text-neutral-400">Instances</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ detail()?.server?.instances }}</dd></div>
@@ -171,11 +171,11 @@ onMount(() => {
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Recorded by ts-cloud. Values are not live provider health checks.</p>
       </header>
       <dl class="grid gap-x-8 gap-y-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-5 text-sm">
-        <div><dt class="text-neutral-500 dark:text-neutral-400">Stack</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ detail()?.deployment?.stackName }}</dd></div>
+        <div><dt class="text-neutral-500 dark:text-neutral-400">Stack</dt><dd class="flex gap-1.5 items-center mt-1"><span class="font-medium text-neutral-900 dark:text-white">{{ detail()?.deployment?.stackName }}</span><CopyButton :if="detail()?.deployment?.stackName" :value="detail()?.deployment?.stackName || ''" iconOnly ariaLabel="Copy stack name" /></dd></div>
         <div><dt class="text-neutral-500 dark:text-neutral-400">Environment</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ detail()?.deployment?.environment || 'Not mapped' }}</dd></div>
         <div><dt class="text-neutral-500 dark:text-neutral-400">Provider</dt><dd class="mt-1 capitalize font-medium text-neutral-900 dark:text-white">{{ detail()?.deployment?.provider }}</dd></div>
-        <div><dt class="text-neutral-500 dark:text-neutral-400">Public IPv4</dt><dd class="mt-1 font-medium font-mono text-neutral-900 dark:text-white">{{ detail()?.deployment?.publicIp || 'Not recorded' }}</dd></div>
-        <div><dt class="text-neutral-500 dark:text-neutral-400">Public IPv6</dt><dd class="mt-1 break-all font-medium font-mono text-neutral-900 dark:text-white">{{ detail()?.deployment?.publicIpv6 || 'Not recorded' }}</dd></div>
+        <div><dt class="text-neutral-500 dark:text-neutral-400">Public IPv4</dt><dd class="flex gap-1.5 items-center mt-1"><span class="font-medium font-mono text-neutral-900 dark:text-white">{{ detail()?.deployment?.publicIp || 'Not recorded' }}</span><CopyButton :if="detail()?.deployment?.publicIp" :value="detail()?.deployment?.publicIp || ''" iconOnly ariaLabel="Copy public IPv4" /></dd></div>
+        <div><dt class="text-neutral-500 dark:text-neutral-400">Public IPv6</dt><dd class="flex gap-1.5 items-center mt-1"><span class="break-all font-medium font-mono text-neutral-900 dark:text-white">{{ detail()?.deployment?.publicIpv6 || 'Not recorded' }}</span><CopyButton :if="detail()?.deployment?.publicIpv6" :value="detail()?.deployment?.publicIpv6 || ''" iconOnly ariaLabel="Copy public IPv6" /></dd></div>
         <div><dt class="text-neutral-500 dark:text-neutral-400">SSH user</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ detail()?.deployment?.sshUser || 'Not recorded' }}</dd></div>
         <div><dt class="text-neutral-500 dark:text-neutral-400">State recorded</dt><dd class="mt-1 font-medium text-neutral-900 dark:text-white">{{ formatDate(detail()?.deployment?.recordedAt || null) }}</dd></div>
       </dl>

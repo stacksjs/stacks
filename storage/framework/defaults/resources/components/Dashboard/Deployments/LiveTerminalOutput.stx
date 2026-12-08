@@ -67,13 +67,17 @@ onDestroy(() => {
         <span aria-hidden="true" class="h-4 w-4 text-emerald-400 i-hugeicons-command-line"></span>
         <h2 class="font-semibold text-white">Deployment output</h2>
         <span :if="autoRefresh()" class="flex relative h-2 w-2">
-          <span class="inline-flex absolute h-full w-full bg-emerald-400 rounded-full opacity-75 animate-ping"></span>
+          <span class="inline-flex absolute h-full w-full bg-emerald-400 rounded-full opacity-75 motion-safe:animate-ping"></span>
           <span class="inline-flex relative h-2 w-2 bg-emerald-500 rounded-full"></span>
         </span>
       </div>
-      <p class="mt-1 font-mono text-neutral-500 text-xs">{{ filePath() }}</p>
+      <div class="flex gap-1.5 items-center mt-1">
+        <p class="font-mono text-neutral-500 text-xs">{{ filePath() }}</p>
+        <CopyButton :value="filePath()" iconOnly ariaLabel="Copy deployment log path" />
+      </div>
     </div>
-    <div class="flex gap-2 items-center">
+    <div class="flex flex-wrap gap-2 items-center">
+      <CopyButton :if="output()" :value="output()" label="Copy log" ariaLabel="Copy deployment output" variant="secondary" size="sm" />
       <Button variant="secondary" interaction="toggle" :pressed="autoRefresh()" @click="toggleAutoRefresh">
         {{ autoRefresh() ? 'Live on' : 'Live off' }}
       </Button>

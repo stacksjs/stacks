@@ -7,6 +7,7 @@ interface FileItem {
   path?: string
   mime_type?: string
   url?: string
+  preview?: string
   thumbnail?: string
   lastModified?: string | null
   shared?: boolean
@@ -45,7 +46,7 @@ function kindOf(value: FileItem): string {
 }
 
 const kind = derived(() => kindOf(currentItem()))
-const previewUrl = derived(() => currentItem().thumbnail || currentItem().url || '')
+const previewUrl = derived(() => currentItem().preview || currentItem().thumbnail || currentItem().url || '')
 const hasImage = derived(() => kind() === 'image' && Boolean(previewUrl()))
 
 const glyphByKind: Record<string, string> = {
@@ -92,7 +93,20 @@ const kindLabel = derived(() => currentItem().type === 'folder' ? 'Folder' : `${
   <dl class="mt-4 space-y-3 text-[13px]">
     <div class="flex gap-4 items-start justify-between"><dt class="text-stone-500 dark:text-neutral-500">Type</dt><dd class="capitalize font-medium text-right text-stone-700 dark:text-neutral-200">{{ kindLabel() }}</dd></div>
     <div class="flex gap-4 items-start justify-between"><dt class="text-stone-500 dark:text-neutral-500">Size</dt><dd class="font-medium text-right text-stone-700 dark:text-neutral-200">{{ sizeLabel() }}</dd></div>
-    <div class="flex gap-4 items-start justify-between"><dt class="text-stone-500 dark:text-neutral-500">Location</dt><dd class="break-all font-medium text-right text-stone-700 dark:text-neutral-200">{{ locationLabel() }}</dd></div>
+    <div class="flex gap-4 items-start justify-between">
+      <dt class="text-stone-500 dark:text-neutral-500">Location</dt>
+      <dd class="flex gap-1.5 items-center justify-end min-w-0">
+        <span class="break-all font-medium text-right text-stone-700 dark:text-neutral-200">{{ locationLabel() }}</span>
+        <CopyButton :value="locationLabel()" iconOnly ariaLabel="Copy file path" />
+      </dd>
+    </div>
+    <div :if="currentItem().url" class="flex gap-4 items-start justify-between">
+      <dt class="text-stone-500 dark:text-neutral-500">URL</dt>
+      <dd class="flex gap-1.5 items-center justify-end min-w-0">
+        <span class="break-all font-mono text-right text-stone-700 text-xs truncate dark:text-neutral-200">{{ currentItem().url }}</span>
+        <CopyButton :value="currentItem().url || ''" iconOnly ariaLabel="Copy file URL" />
+      </dd>
+    </div>
     <div class="flex gap-4 items-start justify-between"><dt class="text-stone-500 dark:text-neutral-500">Modified</dt><dd class="font-medium text-right text-stone-700 dark:text-neutral-200">{{ formatWhen(currentItem().lastModified) }}</dd></div>
   </dl>
   <span :if="currentItem().shared" class="inline-flex gap-1 items-center self-start mt-5 px-2 py-1 font-medium text-[11px] text-indigo-700 dark:text-indigo-300 bg-indigo-100 dark:bg-indigo-500/15 rounded-full"><span class="h-3 w-3 i-hugeicons-share-01"></span>Public disk</span>

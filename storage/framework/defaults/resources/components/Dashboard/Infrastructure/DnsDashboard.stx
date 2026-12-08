@@ -89,7 +89,7 @@ const COLUMNS = [
   },
   { key: 'name', label: 'Name', sortable: true, class: 'font-mono text-neutral-900 whitespace-nowrap dark:text-white' },
   { key: 'value', label: 'Value', sortable: true, emptyText: 'Not set', class: 'max-w-md font-mono truncate' },
-  { key: 'ttlLabel', label: 'TTL', description: 'Time to live: how long other servers may cache this record before asking again.', class: 'whitespace-nowrap' },
+  { key: 'ttlLabel', sortKey: 'ttl', label: 'TTL', sortable: true, description: 'Time to live: how long other servers may cache this record before asking again.', class: 'whitespace-nowrap' },
 ]
 
 const ROW_ACTIONS = [

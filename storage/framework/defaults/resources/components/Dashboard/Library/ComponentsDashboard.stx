@@ -116,7 +116,7 @@ onMount(() => {
 })
 </script>
 
-<div class="space-y-6">
+<div class="flex flex-col gap-6">
   <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div>
       <p class="font-semibold text-blue-600 text-xs tracking-wide uppercase dark:text-blue-400">Library</p>
@@ -125,7 +125,7 @@ onMount(() => {
         The reusable interface pieces found in <span class="font-mono" :text="sourceRoot()"></span>, written in <abbr title="The Stacks template language: HTML with signals, directives and components" class="underline underline-offset-2 cursor-help decoration-dotted">STX</abbr>.
       </p>
     </div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       <Button
         type="button"
         variant="secondary"
@@ -140,33 +140,26 @@ onMount(() => {
         variant="primary"
         @click="openCreate()"
       >
-        <span class="h-4 w-4 i-hugeicons-add-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
         Create component
       </Button>
     </div>
   </header>
 
-  <div
-    :if="loadError()"
-    role="alert"
-    class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"
-  >
-    <span :text="loadError()"></span>
-    <Button type="button" variant="ghost" size="sm" @click="loadComponents()">Retry</Button>
-  </div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadComponents" />
 
   <section aria-label="Component metrics" class="grid gap-3 sm:grid-cols-3">
     <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Source files</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="components().length"></p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="loading() && components().length === 0 ? '-' : components().length"></p>
     </article>
     <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Combined size</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="formatBytes(totalBytes())"></p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white" :text="loading() && components().length === 0 ? '-' : formatBytes(totalBytes())"></p>
     </article>
     <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs dark:text-neutral-400">Visible</p>
-      <p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300" :text="visibleComponents().length"></p>
+      <p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300" :text="loading() && components().length === 0 ? '-' : visibleComponents().length"></p>
     </article>
   </section>
 
@@ -175,6 +168,8 @@ onMount(() => {
       :columns="COLUMNS"
       :data="visibleComponents()"
       :loading="loading()"
+      :framed="false"
+      :page-reset-key="selectedCategory()"
       row-key="path"
       searchable
       search-placeholder="Search name, category, or path"

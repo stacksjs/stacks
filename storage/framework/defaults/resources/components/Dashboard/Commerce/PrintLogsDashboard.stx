@@ -217,7 +217,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" role="alert" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadPrintLogs" />
 
   <MetricCards label="Print log metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
 
@@ -235,9 +235,9 @@ onMount(() => {
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <p class="text-gray-500 text-sm dark:text-neutral-400">{{ total() }} matching print logs</p>
       <div class="flex gap-2 items-center">
-        <Button variant="secondary" size="sm" :disabled="page() <= 1" @click="previousPage()">Previous</Button>
+        <Button variant="secondary" size="sm" :disabled="loading() || page() <= 1" @click="previousPage()">Previous</Button>
         <span class="text-gray-500 text-sm dark:text-neutral-400">Page {{ page() }} of {{ pageCount() }}</span>
-        <Button variant="secondary" size="sm" :disabled="page() >= pageCount()" @click="nextPage()">Next</Button>
+        <Button variant="secondary" size="sm" :disabled="loading() || page() >= pageCount()" @click="nextPage()">Next</Button>
       </div>
     </div>
 

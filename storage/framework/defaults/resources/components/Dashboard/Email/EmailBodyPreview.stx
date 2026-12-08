@@ -11,10 +11,14 @@ function previewHtml(): string {
   if (!source)
     return ''
 
-  const head = source.match(/<head(?:\s[^>]*)?>/i)
-  return head
-    ? source.replace(head[0], `${head[0]}${policyTag}`)
-    : `<head>${policyTag}</head>${source}`
+  // Mask HTML comments before searching for `<head>` so a commented-out `<head>`
+  // tag never traps the CSP meta injection inside a comment.
+  const withoutComments = source.replace(/<!--[\s\S]*?-->/g, match => ' '.repeat(match.length))
+  const head = /<head(?:\s[^>]*)?>/i.exec(withoutComments)
+  if (!head)
+    return `<head>${policyTag}</head>${source}`
+  const insertAt = head.index + head[0].length
+  return `${source.slice(0, insertAt)}${policyTag}${source.slice(insertAt)}`
 }
 </script>
 

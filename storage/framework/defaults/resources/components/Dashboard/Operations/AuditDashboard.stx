@@ -256,7 +256,10 @@ onMount(() => void loadOperator())
           <span class="font-mono text-gray-500 text-xs dark:text-gray-400">#{{ event.sequence }}</span>
           <div>
             <p class="font-medium text-gray-900 text-sm dark:text-white">{{ event.type }}</p>
-            <p class="mt-1 font-mono text-gray-500 text-xs dark:text-neutral-400">{{ event.operationId || event.id }}</p>
+            <div class="flex gap-1.5 items-center mt-1">
+              <p class="font-mono text-gray-500 text-xs dark:text-neutral-400">{{ event.operationId || event.id }}</p>
+              <CopyButton :value="event.operationId || event.id" iconOnly ariaLabel="Copy operation ID" />
+            </div>
           </div>
           <span class="text-gray-600 text-sm dark:text-neutral-300">{{ event.actorName }}</span>
           <time class="text-gray-500 text-xs dark:text-neutral-400">{{ date(event.createdAt) }}</time>

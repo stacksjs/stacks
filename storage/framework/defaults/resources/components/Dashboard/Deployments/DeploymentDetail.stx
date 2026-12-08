@@ -80,10 +80,10 @@ onMount(() => {
 })
 </script>
 
-<div class="space-y-6">
+<div class="flex flex-col gap-6">
   <header>
     <StxLink to="/deployments" class="inline-flex items-center mb-3 font-medium text-blue-600 text-sm dark:text-blue-400">
-      <span class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"></span>
+      <span aria-hidden="true" class="mr-1 h-4 w-4 i-hugeicons-arrow-left-02"></span>
       Deployments
     </StxLink>
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -96,7 +96,7 @@ onMount(() => {
   </header>
 
   <div :if="isLoading()"><SkeletonDetail label="Loading deployment" :sections="2" /></div>
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadDeployment" />
   <div :if="!isLoading() && !loadError() && !record()" class="px-5 py-12 text-center bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
     <p class="font-semibold text-gray-900 dark:text-white">Deployment not found</p>
     <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">The requested Deployment model record does not exist.</p>
@@ -109,7 +109,10 @@ onMount(() => {
         <dl class="grid gap-4 mt-4 text-sm">
           <div>
             <dt class="text-gray-500 dark:text-neutral-400">Commit</dt>
-            <dd class="mt-1 font-mono text-gray-900 dark:text-white">{{ record()?.commitHash || 'Not recorded' }}</dd>
+            <dd class="flex flex-wrap gap-2 items-center mt-1">
+              <span class="font-mono text-gray-900 dark:text-white">{{ record()?.commitHash || 'Not recorded' }}</span>
+              <CopyButton :if="record()?.commitHash" :value="record()?.commitHash || ''" iconOnly ariaLabel="Copy commit SHA" />
+            </dd>
           </div>
           <div>
             <dt class="text-gray-500 dark:text-neutral-400">Message</dt>
@@ -147,7 +150,10 @@ onMount(() => {
           </div>
           <div :if="deploymentUrl()">
             <dt class="text-gray-500 dark:text-neutral-400">Deployment URL</dt>
-            <dd class="mt-1"><a :href="deploymentUrl()" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ deploymentUrl() }}</a></dd>
+            <dd class="flex flex-wrap gap-2 items-center mt-1">
+              <a :href="deploymentUrl()" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ deploymentUrl() }}</a>
+              <CopyButton :value="deploymentUrl()" iconOnly ariaLabel="Copy deployment URL" />
+            </dd>
           </div>
         </dl>
       </div>

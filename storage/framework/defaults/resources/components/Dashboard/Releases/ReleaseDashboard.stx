@@ -106,44 +106,46 @@ onMount(() => {
   </Button>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadReleases" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Recorded</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(summary().total) }}</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().total) }}</p>
     </div>
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Published</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(summary().published) }}</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().published) }}</p>
     </div>
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Downloads</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ formatNumber(summary().downloads) }}</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : formatNumber(summary().downloads) }}</p>
     </div>
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="text-gray-500 text-xs uppercase dark:text-neutral-400">Latest version</p>
-      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ summary().latestVersion ?? 'None' }}</p>
+      <p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ isLoading() && summary().total === 0 ? '-' : (summary().latestVersion ?? 'None') }}</p>
     </div>
   </section>
 
-  <section class="space-y-3">
+  <section class="flex flex-col gap-3">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h2 class="font-semibold text-gray-900 dark:text-white">Release history</h2>
         <p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Up to 200 of the most recent native records.</p>
       </div>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <Select v-model:value="status" id="release-status" ariaLabel="Status" placeholder="" :options="[{ value: 'all', label: 'All statuses' }, { value: 'published', label: 'Published' }, { value: 'scheduled', label: 'Scheduled' }, { value: 'draft', label: 'Draft' }]" />
         <SearchFilter v-model:searchValue="search" placeholder="Search releases" ariaLabel="Search releases" class="w-56" />
       </div>
     </div>
 
-    <div class="bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
+    <div class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
       <Table
         :columns="COLUMNS"
         :data="releaseRows()"
         :loading="isLoading()"
+        :framed="false"
+        :page-reset-key="status() + ':' + search()"
         paginated
         :page-size="25"
         empty-title="No release records found"

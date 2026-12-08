@@ -84,19 +84,19 @@ async function loadPackages(): Promise<void> {
 onMount(() => { void loadPackages() })
 </script>
 
-<div class="space-y-6">
+<div class="flex flex-col gap-6">
   <header class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
     <div><p class="font-semibold text-blue-600 text-xs tracking-wide uppercase dark:text-blue-400">Library</p><h1 class="mt-1 font-bold text-2xl text-gray-900 dark:text-white">Packages</h1><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Workspace manifests discovered from the current bun.lock.</p></div>
     <Button type="button" variant="secondary" class="self-start" :loading="loading()" :disabled="loading()" @click="loadPackages()">Refresh</Button>
   </header>
 
-  <div :if="loadError()" role="alert" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button type="button" variant="ghost" size="sm" @click="loadPackages()">Retry</Button></div>
+  <ErrorBanner :message="loadError()" :loading="loading()" @retry="loadPackages" />
 
   <section aria-label="Package metrics" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Workspaces</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ packages().length }}</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Public</p><p class="mt-2 font-semibold text-2xl text-green-700 dark:text-green-300">{{ publicCount() }}</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Private</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ privateCount() }}</p></article>
-    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Declared runtime deps</p><p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300">{{ dependencyCount() }}</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Workspaces</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && packages().length === 0 ? '-' : packages().length }}</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Public</p><p class="mt-2 font-semibold text-2xl text-green-700 dark:text-green-300">{{ loading() && packages().length === 0 ? '-' : publicCount() }}</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Private</p><p class="mt-2 font-semibold text-2xl text-gray-900 dark:text-white">{{ loading() && packages().length === 0 ? '-' : privateCount() }}</p></article>
+    <article class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700"><p class="text-gray-500 text-xs dark:text-neutral-400">Declared runtime deps</p><p class="mt-2 font-semibold text-2xl text-blue-700 dark:text-blue-300">{{ loading() && packages().length === 0 ? '-' : dependencyCount() }}</p></article>
   </section>
 
   <section class="overflow-hidden bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">
@@ -108,6 +108,8 @@ onMount(() => { void loadPackages() })
       :columns="COLUMNS"
       :data="visiblePackages()"
       :loading="loading()"
+      :framed="false"
+      :page-reset-key="visibility()"
       row-key="path"
       searchable
       search-placeholder="Search name, description, or path"
