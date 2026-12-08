@@ -15,7 +15,7 @@ function clean(): ComplianceInputs {
     app: { key: `base64:${highEntropyKey}`, url: 'https://app.example.com' },
     headers: { hsts: 'max-age=31536000; includeSubDomains', hstsTurnedOff: false, crossOriginOpenerPolicy: 'same-origin-allow-popups', permissionsPolicy: 'usb=()', csp: 'enforced' },
     database: { driver: 'postgres', host: 'db.internal.example.com', ssl: true },
-    auth: { idleTimeoutMs: 15 * 60_000 },
+    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000 },
     identityModels: [{ name: 'User', audit: true, activityLog: false }],
     backup: {
       destination: 's3://backups/db',
@@ -40,7 +40,7 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of COMPLIANCE_CHECKS) {
       expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
@@ -51,7 +51,7 @@ describe('the check catalog', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
     expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['mfa', 'access-review'])
-    expect(report.summary).toEqual({ pass: 13, fail: 0, manual: 2 })
+    expect(report.summary).toEqual({ pass: 14, fail: 0, manual: 2 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -151,6 +151,19 @@ describe('each check', () => {
     expect(statusOf(inputs, 'idle-timeout').status).toBe('fail')
   })
 
+  it('session-lifetime: fails without one or past 24 hours, and reports the effective value (stacksjs/stacks#3602)', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'session-lifetime')).toMatchObject({ status: 'pass', detail: 'A session ends 12 hours after sign-in, however often it is refreshed.' })
+    inputs.auth.sessionLifetimeMs = 24 * 60 * 60_000
+    expect(statusOf(inputs, 'session-lifetime', 'hipaa').status).toBe('pass')
+    inputs.auth.sessionLifetimeMs = 30 * 60 * 60_000
+    expect(statusOf(inputs, 'session-lifetime')).toMatchObject({ status: 'fail', detail: 'A session lasts 30 hours from sign-in; NIST SP 800-63B-4 says 24 hours or less.' })
+    inputs.auth.sessionLifetimeMs = 0
+    const off = statusOf(inputs, 'session-lifetime')
+    expect(off.status).toBe('fail')
+    expect(off.fix).toContain('Set `sessionLifetime` in config/auth.ts')
+  })
+
   it('mfa: stays a manual check while nothing can require it', () => {
     expect(statusOf(clean(), 'mfa').status).toBe('manual')
     expect(statusOf(clean(), 'mfa').detail).toContain('nothing in config/auth.ts can require them')
@@ -243,7 +256,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('12 passed, 1 failed, 2 to check by hand')
+    expect(text).toContain('13 passed, 1 failed, 2 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })

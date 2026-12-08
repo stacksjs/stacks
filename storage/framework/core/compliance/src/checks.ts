@@ -50,6 +50,13 @@ const MAX_IDLE_TIMEOUT_MS: Record<ComplianceStandard, number> = {
   soc2: 60 * 60_000,
 }
 
+/**
+ * The longest a session may last from sign-in, however it is refreshed. NIST
+ * SP 800-63B-4 says an AAL2 session SHOULD end within 24 hours (section
+ * 2.2.3); the compliance profile's 12 hours is the AAL3 limit (2.3.3).
+ */
+const MAX_SESSION_LIFETIME_MS = 24 * 60 * 60_000
+
 /** Minimum distinct byte/character count required for a non-trivial encryption key. */
 const MIN_KEY_UNIQUE_BYTES = 8
 
@@ -65,6 +72,13 @@ function hasSufficientEntropy(bytes: Uint8Array): boolean {
 function minutes(ms: number): string {
   const value = Math.round(ms / 60_000)
   return value === 1 ? '1 minute' : `${value} minutes`
+}
+
+/** Whole hours as hours, anything else as minutes. */
+function hours(ms: number): string {
+  const total = Math.round(ms / 60_000)
+  if (total % 60 !== 0) return minutes(ms)
+  return total === 60 ? '1 hour' : `${total / 60} hours`
 }
 
 function databaseTls(database: ComplianceInputs['database']): ComplianceFinding {
@@ -192,11 +206,24 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     hipaa: ['164.312(a)(2)(iii)'],
     run: ({ auth }, profile) => {
       if (!Number.isFinite(auth.idleTimeoutMs) || auth.idleTimeoutMs <= 0)
-        return fail('`auth.idleTimeout` is not set, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds: `15 * 60_000` is 15 minutes.')
+        return fail('No idle timeout applies, so a session left open stays signed in until it expires.', 'Set `idleTimeout` in config/auth.ts, in milliseconds (`15 * 60_000` is 15 minutes), or leave it unset under a compliance profile, which uses 15 minutes.')
       const maxMs = MAX_IDLE_TIMEOUT_MS[profile]
       if (auth.idleTimeoutMs > maxMs)
         return fail(`Idle session timeout is ${minutes(auth.idleTimeoutMs)}; ${STANDARD_NAMES[profile]} requires ${minutes(maxMs)} or less.`, `Lower \`idleTimeout\` in config/auth.ts to ${minutes(maxMs)} (${maxMs} ms) or less.`)
       return pass(`A session unused for ${minutes(auth.idleTimeoutMs)} stops working.`)
+    },
+  },
+  {
+    id: 'session-lifetime',
+    title: 'Sessions end a fixed time after sign-in',
+    soc2: ['CC6.1'],
+    hipaa: ['164.312(a)(2)(iii)'],
+    run: ({ auth }) => {
+      if (!Number.isFinite(auth.sessionLifetimeMs) || auth.sessionLifetimeMs <= 0)
+        return fail('No session lifetime applies, so a session that keeps refreshing never has to sign in again.', 'Set `sessionLifetime` in config/auth.ts, in milliseconds (`12 * 60 * 60_000` is 12 hours), or leave it unset under a compliance profile, which uses 12 hours.')
+      if (auth.sessionLifetimeMs > MAX_SESSION_LIFETIME_MS)
+        return fail(`A session lasts ${hours(auth.sessionLifetimeMs)} from sign-in; NIST SP 800-63B-4 says 24 hours or less.`, `Lower \`sessionLifetime\` in config/auth.ts to 24 hours (${MAX_SESSION_LIFETIME_MS} ms) or less.`)
+      return pass(`A session ends ${hours(auth.sessionLifetimeMs)} after sign-in, however often it is refreshed.`)
     },
   },
   {

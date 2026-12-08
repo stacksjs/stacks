@@ -43,9 +43,12 @@ export interface ComplianceInputs {
     /** `DB_SSL`, read the way the query builder reads it. */
     ssl: boolean
   }
+  /** What the running app enforces: config/auth.ts, else the compliance profile's default. */
   auth: {
-    /** `auth.idleTimeout`; 0 means none. */
+    /** The idle timeout: `auth.idleTimeout`, 15 minutes under a profile; 0 means none. */
     idleTimeoutMs: number
+    /** How long a session lasts from sign-in: `auth.sessionLifetime`, 12 hours under a profile; 0 means no limit. */
+    sessionLifetimeMs: number
   }
   /** Each loaded model with the `useAuth` trait, and its audit traits. */
   identityModels: Array<{ name: string, audit: boolean, activityLog: boolean }>

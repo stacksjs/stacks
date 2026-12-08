@@ -175,12 +175,14 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
   await overridesReady
   const settings = config as unknown as Loose
   const { resolveAuditRetentionDays, resolveRetentionDays } = await import('@stacksjs/logging/retention')
+  const { idleTimeoutMs, sessionLifetimeMs } = await import('@stacksjs/auth/session-policy')
 
   return {
     app: { key: String(settings.app?.key ?? ''), url: String(settings.app?.url ?? '') },
     headers: await headers(settings),
     database: database(settings),
-    auth: { idleTimeoutMs: Number(settings.auth?.idleTimeout ?? 0) || 0 },
+    // What the app enforces: config/auth.ts, else its profile (stacksjs/stacks#3602).
+    auth: { idleTimeoutMs: idleTimeoutMs(settings.auth), sessionLifetimeMs: sessionLifetimeMs(settings.auth) },
     identityModels: await identityModels(root),
     backup: await backup(settings, root, new Date()),
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),

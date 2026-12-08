@@ -99,7 +99,7 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of result.checks)
       expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
@@ -158,6 +158,14 @@ describe('buddy compliance:check', () => {
     expect(report(check(clean, ['--json'])).checks.find(check => check.id === 'backup-recent')?.status).toBe('manual')
   }, 60_000)
 
+  it('reports the idle timeout and session lifetime the profile sets (stacksjs/stacks#3602)', () => {
+    const result = report(check(project({ 'config/auth.ts': 'export default {}\n' }), ['--json']))
+    expect(result.checks.find(check => check.id === 'idle-timeout')).toMatchObject({ status: 'pass', detail: 'A session unused for 15 minutes stops working.' })
+    expect(result.checks.find(check => check.id === 'session-lifetime')).toMatchObject({ status: 'pass', detail: 'A session ends 12 hours after sign-in, however often it is refreshed.' })
+    const off = check(project({ 'config/auth.ts': 'export default { sessionLifetime: 0 }\n' }), ['--json'])
+    expect([off.code, failed(off)]).toEqual([1, ['session-lifetime']])
+  }, 60_000)
+
   it('holds the project to --profile, and says what config sets', () => {
     const run = check(clean, ['--profile', 'hipaa', '--json'], { DB_BACKUP_DESTINATION: 's3://env-backups/db' })
     const result = report(run)
@@ -167,7 +175,8 @@ describe('buddy compliance:check', () => {
   }, 60_000)
 
   it('prints a readable report with the fix, and refuses a profile it does not know', () => {
-    const text = check(project({ 'config/auth.ts': 'export default {}\n' }), [])
+    // Turned off: unset, the soc2 profile would sign an unused session out after 15 minutes.
+    const text = check(project({ 'config/auth.ts': 'export default { idleTimeout: 0 }\n' }), [])
     expect(text.code).toBe(1)
     expect(text.stdout).toMatch(/FAIL\s+idle-timeout/)
     expect(text.stdout).toContain('Fix: Set `idleTimeout` in config/auth.ts')
