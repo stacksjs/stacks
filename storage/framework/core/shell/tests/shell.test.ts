@@ -49,16 +49,53 @@ describe('buddy.plugin.zsh', () => {
     expect(syntax.exitCode, syntax.stderr.toString()).toBe(0)
   })
 
-  it('_buddy_get_command_list extracts command names cleanly using [[:space:]]', () => {
-    const script = [
-      `source ${JSON.stringify(pluginPath)}`,
-      'buddy() { printf "dev   Start dev server\\nmake:model\\tCreate a model\\nbuild\\n"; }',
-      '_buddy_get_command_list',
+  it('_buddy_get_command_list extracts command names cleanly using [[:space:]]', async () => {
+    const { chmodSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+
+    // The list is read from the project's own launcher, so the fixture is a
+    // launcher, in a directory of its own: a `buddy` function defined here
+    // would be ignored and the repository's real CLI would answer instead.
+    // What it prints is what `buddy list` prints: a coloured title, group
+    // headings (one of them lowercase, like a command), indented padded names
+    // with a description, and a total.
+    const esc = '\x1B'
+    const green = (text: string): string => `${esc}[32m${text}${esc}[39m`
+    const dim = (text: string): string => `${esc}[2m${text}${esc}[22m`
+    const bold = (text: string): string => `${esc}[1m${text}${esc}[22m`
+    const listOutput = [
+      '',
+      bold(green('Available Commands:')),
+      '',
+      bold('Development:'),
+      `  ${green('build'.padEnd(22))} ${dim('')}`,
+      `  ${green('dev'.padEnd(22))} ${dim('Start dev server')}`,
+      '',
+      bold('make:'),
+      `  ${green('make:model'.padEnd(22))} ${dim('Create a model')}`,
+      `  ${green('make:queue-table'.padEnd(22))} ${dim('Create the queue table')}`,
+      '',
+      dim('Total: 4 commands'),
+      '',
     ].join('\n')
 
-    const res = Bun.spawnSync(['zsh', '-f', '-c', script], { stdout: 'pipe', stderr: 'pipe' })
-    expect(res.exitCode, res.stderr.toString()).toBe(0)
-    expect(res.stdout.toString().trim().split('\n')).toEqual(['dev', 'make:model', 'build'])
+    const projectDir = mkdtempSync(join(tmpdir(), 'stacks-shell-list-'))
+    const buddyBin = join(projectDir, 'buddy')
+    writeFileSync(buddyBin, `#!/bin/sh\n[ "$1" = list ] || exit 1\ncat <<'EOF'\n${listOutput}\nEOF\n`)
+    chmodSync(buddyBin, 0o755)
+
+    try {
+      const res = Bun.spawnSync(
+        ['zsh', '-f', '-c', `cd ${JSON.stringify(projectDir)} && source ${JSON.stringify(pluginPath)} && _buddy_get_command_list`],
+        { stdout: 'pipe', stderr: 'pipe' },
+      )
+      expect(res.exitCode, res.stderr.toString()).toBe(0)
+      expect(res.stdout.toString().trim().split('\n')).toEqual(['build', 'dev', 'make:model', 'make:queue-table'])
+    }
+    finally {
+      rmSync(projectDir, { recursive: true, force: true })
+    }
   })
 
   it('does not shadow an installed stx binary on PATH, and defines fallback when absent', async () => {
@@ -110,7 +147,7 @@ describe('buddy.plugin.zsh', () => {
     writeFileSync(join(projectDir, 'app', 'OldModel.ts'), '// old\n')
     writeFileSync(editorScript, `#!/bin/sh\necho "$1" >> ${JSON.stringify(logFile)}\n`)
     chmodSync(editorScript, 0o755)
-    writeFileSync(buddyBin, `#!/bin/sh\nsleep 1\ntouch ${JSON.stringify(join(projectDir, 'app', 'NewModel.ts'))}\n`)
+    writeFileSync(buddyBin, `#!/bin/sh\nsleep 1\ntouch ${JSON.stringify(join(projectDir, 'app', 'NewModel.ts'))} ${JSON.stringify(join(projectDir, 'tests', 'NewModel.test.ts'))}\n`)
     chmodSync(buddyBin, 0o755)
 
     try {
@@ -122,6 +159,9 @@ describe('buddy.plugin.zsh', () => {
       const opened = readFileSync(logFile, 'utf-8').trim().split('\n')
       expect(opened.some(p => p.endsWith('NewModel.ts'))).toBe(true)
       expect(opened.some(p => p.endsWith('OldModel.ts'))).toBe(false)
+      // The editor here reads only "$1", as a wrapper script would: each new
+      // file is its own call, and nothing but a path is ever handed over.
+      expect(opened.map(p => p.split('/').pop()).sort()).toEqual(['NewModel.test.ts', 'NewModel.ts'])
     }
     finally {
       rmSync(projectDir, { recursive: true, force: true })

@@ -36,8 +36,16 @@ buddy() {
       editor_cmd=(${(z)BUDDY_OPEN_ON_MAKE_EDITOR})
       local -a created_files
       created_files=(${(f)"$(find "$buddy_dir/app" "$buddy_dir/tests" -type f -newer "$buddy_marker" 2>/dev/null)"})
-      if (( ${#created_files[@]} > 0 && ${#editor_cmd[@]} > 0 )); then
-        "${editor_cmd[@]}" -- "${created_files[@]}" 2>/dev/null
+      if (( ${#editor_cmd[@]} > 0 )); then
+        # One call per file, with the path right after the editor's own arguments,
+        # as `find -exec editor {} \;` did: a wrapper script or an opener that
+        # reads only "$1" still gets every file. No "--" in front: these paths
+        # always start with "." or "/", and an opener that takes only paths
+        # would treat "--" as a file to open.
+        local created_file
+        for created_file in "${created_files[@]}"; do
+          "${editor_cmd[@]}" "$created_file" 2>/dev/null
+        done
       fi
     fi
     rm -f -- "$buddy_marker"
