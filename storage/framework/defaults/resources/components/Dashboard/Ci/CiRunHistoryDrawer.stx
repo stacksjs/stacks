@@ -97,7 +97,7 @@ function failedJobs(runId: number) {
               <span :if="run.durationMs" :text="formatDuration(run.durationMs)"></span>
             </div>
           </div>
-          <a :href="run.url" target="_blank" rel="noreferrer" @click.stop class="flex-shrink-0 no-underline text-violet-600 text-xs dark:text-violet-400 hover:underline">View ↗</a>
+          <a :href="run.url" target="_blank" rel="noopener noreferrer" @click.stop class="flex-shrink-0 no-underline text-violet-600 text-xs dark:text-violet-400 hover:underline">View ↗</a>
         </div>
       </div>
 
@@ -110,7 +110,7 @@ function failedJobs(runId: number) {
         <div :if="loadingJobsRunId() !== run.id && jobsForRun(run.id).length === 0" class="py-1 italic text-xs text-zinc-500 dark:text-zinc-400">No job detail.</div>
         <div :if="loadingJobsRunId() !== run.id && failedJobs(run.id).length > 0" class="space-y-1.5">
           <p class="text-[10px] text-zinc-500 tracking-wide uppercase">Failed jobs</p>
-          <a :for="job in failedJobs(run.id)" :href="job.url" target="_blank" rel="noreferrer" @click.stop class="flex gap-1.5 items-center no-underline text-red-700 text-xs dark:text-red-400 hover:underline">
+          <a :for="job in failedJobs(run.id)" :href="job.url" target="_blank" rel="noopener noreferrer" @click.stop class="flex gap-1.5 items-center no-underline text-red-700 text-xs dark:text-red-400 hover:underline">
             <span aria-hidden="true" class="h-2.5 w-2.5 i-hugeicons-cancel-circle"></span>
             <span :text="job.name"></span>
             <span :if="job.durationMs" class="text-zinc-500 dark:text-zinc-400" :text="'(' + formatDuration(job.durationMs) + ')'"></span>

@@ -24,6 +24,7 @@ const { title = '', description = '', link = '' } = defineProps<HeroProps>()
     class="btn-secondary button"
     href="{{ link }}"
     target="_blank"
+    rel="noopener noreferrer"
   >
     Github
   </a>

@@ -22,13 +22,13 @@ const { id = '', authorName = '', authorAvatar = '', createdAt = '', likeCount =
 
     <div class="flex gap-2 items-center">
       @if(isOriginalPost)
-        <button class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="bookmark">
-          <span class="mr-1 i-hugeicons-bookmark"></span>
+        <button type="button" class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="bookmark">
+          <span aria-hidden="true" class="mr-1 i-hugeicons-bookmark"></span>
           Bookmark
         </button>
       @endif
-      <button class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="share">
-        <span class="mr-1 i-hugeicons-share"></span>
+      <button type="button" class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="share">
+        <span aria-hidden="true" class="mr-1 i-hugeicons-share"></span>
         Share
       </button>
     </div>
@@ -45,25 +45,25 @@ const { id = '', authorName = '', authorAvatar = '', createdAt = '', likeCount =
 
   <div class="flex items-center justify-between px-4 py-3 bg-gray-50 rounded-b-md">
     <div class="flex gap-3 items-center text-gray-500">
-      <button class="flex gap-1 items-center hover:text-primary" data-action="like" data-post-id="{{ id }}">
-        <span class="i-hugeicons-heart"></span>
+      <button type="button" class="flex gap-1 items-center hover:text-primary" aria-label="Like post" data-action="like" data-post-id="{{ id }}">
+        <span aria-hidden="true" class="i-hugeicons-heart"></span>
         <span>{{ likeCount }}</span>
       </button>
 
-      <button class="flex gap-1 items-center hover:text-primary" data-action="reply" data-post-id="{{ id }}">
-        <span class="i-hugeicons-chat"></span>
+      <button type="button" class="flex gap-1 items-center hover:text-primary" data-action="reply" data-post-id="{{ id }}">
+        <span aria-hidden="true" class="i-hugeicons-chat"></span>
         <span>Reply</span>
       </button>
     </div>
 
     <div class="flex gap-2 items-center">
       @if(isOriginalPost && !isSolved)
-        <button class="px-2 py-1 text-dark text-xs bg-success rounded hover:opacity-90" data-action="mark-solution" data-post-id="{{ id }}">
+        <button type="button" class="px-2 py-1 text-dark text-xs bg-success rounded hover:opacity-90" data-action="mark-solution" data-post-id="{{ id }}">
           Mark as Solution
         </button>
       @endif
-      <button class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="report" data-post-id="{{ id }}">
-        <span class="mr-1 i-hugeicons-flag"></span>
+      <button type="button" class="px-2 py-1 text-xs hover:bg-gray-100 border rounded" data-action="report" data-post-id="{{ id }}">
+        <span aria-hidden="true" class="mr-1 i-hugeicons-flag"></span>
         Report
       </button>
     </div>

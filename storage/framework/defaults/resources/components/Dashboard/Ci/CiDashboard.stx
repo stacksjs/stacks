@@ -267,13 +267,13 @@
             <!-- Inner links stop propagation so they remain "open repo
                 in a new tab" rather than triggering the drilldown
                 drawer on the parent card. -->
-            <a :href="repo.url" target="_blank" @click.stop class="font-medium no-underline text-sm text-zinc-900 dark:text-zinc-100 hover:underline" :text="repo.name"></a>
+            <a :href="repo.url" target="_blank" rel="noopener noreferrer" @click.stop class="font-medium no-underline text-sm text-zinc-900 dark:text-zinc-100 hover:underline" :text="repo.name"></a>
             <span :if="repo.commitSha" class="font-mono text-xs text-zinc-500 dark:text-zinc-400" :text="repo.commitSha"></span>
             <span :if="repo.updatedAt" class="text-xs text-zinc-500 dark:text-zinc-400" :text="timeAgo(repo.updatedAt)"></span>
           </div>
 
           <div :if="repo.commitMessage" class="mt-1">
-            <a :href="repo.commitUrl || repo.url" target="_blank" @click.stop class="no-underline text-xs text-zinc-500 dark:text-zinc-400 hover:underline" :text="truncate(repo.commitMessage, 50)"></a>
+            <a :href="repo.commitUrl || repo.url" target="_blank" rel="noopener noreferrer" @click.stop class="no-underline text-xs text-zinc-500 dark:text-zinc-400 hover:underline" :text="truncate(repo.commitMessage, 50)"></a>
           </div>
 
           <div :if="repo.commitAuthor" class="mt-0.5">
@@ -283,10 +283,10 @@
           <div :if="repo.buddyBotPRs > 0 || repo.actionsPRs > 0" class="mt-2 pt-2 border-t border-zinc-200/60 dark:border-zinc-800">
             <div class="mb-1 text-xs text-zinc-500 dark:text-zinc-400">Pull Requests</div>
             <div class="flex flex-wrap gap-x-3 gap-y-0.5">
-              <a :if="repo.buddyBotPRs > 0" :href="repo.buddyBotPRsUrl" target="_blank" rel="noreferrer" @click.stop class="no-underline text-xs text-zinc-500 dark:text-zinc-400 hover:underline">
+              <a :if="repo.buddyBotPRs > 0" :href="repo.buddyBotPRsUrl" target="_blank" rel="noopener noreferrer" @click.stop class="no-underline text-xs text-zinc-500 dark:text-zinc-400 hover:underline">
                 buddy-bot: <span :text="repo.buddyBotPRs"></span>
               </a>
-              <a :if="repo.actionsPRs > 0" :href="repo.actionsPRsUrl" target="_blank" rel="noreferrer" @click.stop class="no-underline text-xs text-zinc-500 dark:text-zinc-400 hover:underline">
+              <a :if="repo.actionsPRs > 0" :href="repo.actionsPRsUrl" target="_blank" rel="noopener noreferrer" @click.stop class="no-underline text-xs text-zinc-500 dark:text-zinc-400 hover:underline">
                 github-actions: <span :text="repo.actionsPRs"></span>
               </a>
             </div>
@@ -297,6 +297,7 @@
               :for="job in repo.failedJobs"
               :href="job.url"
               target="_blank"
+              rel="noopener noreferrer"
               @click.stop
               class="flex gap-1.5 items-center mt-1 no-underline hover:underline"
             >

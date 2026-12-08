@@ -64,8 +64,10 @@ function setup(files: Record<string, string>, settings: Record<string, unknown> 
     exists: (path: string) => path in files,
     read: (path: string) => files[path],
     execs: [] as string[][],
-    async exec(file: string, args: string[], cwd: string) {
+    stdins: [] as Array<string | undefined>,
+    async exec(file: string, args: string[], cwd: string, stdin?: string) {
       host.execs.push([file, ...args, `(in ${cwd})`])
+      host.stdins.push(stdin)
       return 'the value\n'
     },
     environment: {},
@@ -126,12 +128,13 @@ describe('missing keys', () => {
 describe('buddy env commands', () => {
   const files = { [`${ROOT}/buddy`]: '', [`${ROOT}/.env`]: 'APP_NAME=Stacks\nAPI_KEY=x\n' }
 
-  it('sets a value through ./buddy env:set, without a shell, from a password box', async () => {
+  it('sets a value through ./buddy env:set --stdin, keeping secrets out of argv', async () => {
     const fake = setup(files)
     fake.answers.push('API_KEY', 'hunter2')
     await fake.handlers.get('stacks.env.set')!()
 
-    expect(fake.host.execs).toEqual([[`${ROOT}/buddy`, 'env:set', 'API_KEY', 'hunter2', '--file', '.env', `(in ${ROOT})`]])
+    expect(fake.host.execs).toEqual([[`${ROOT}/buddy`, 'env:set', 'API_KEY', '--stdin', '--file', '.env', `(in ${ROOT})`]])
+    expect(fake.host.stdins).toEqual(['hunter2\n'])
     expect(fake.inputs[1].password).toBeTrue()
   })
 

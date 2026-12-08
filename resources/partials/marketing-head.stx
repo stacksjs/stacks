@@ -88,7 +88,7 @@ const styles = inlineStyles(['theme', 'marketing', ...(typeof pageStyles !== 'un
 <link rel="preload" href="{{ fonts.mono }}" as="font" type="font/woff2" crossorigin>
 
 @if (typeof jsonLd !== 'undefined' && jsonLd)
-  <script type="application/ld+json">{!! jsonLd !!}</script>
+  <script type="application/ld+json">{!! String(jsonLd).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') !!}</script>
 @endif
 {{-- The theme, chosen before first paint so the page never flashes the
   wrong one. Written and explained in resources/data/theme.ts; emitted raw so

@@ -22,7 +22,7 @@ defineClientPayload({ blogUrl })
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <Button tag="a" href="{{ blogUrl }}" target="_blank" rel="noopener" variant="secondary">
+        <Button tag="a" href="{{ blogUrl }}" target="_blank" rel="noopener noreferrer" variant="secondary">
           <span class="h-4 w-4 i-hugeicons-view"></span>
           View blog
         </Button>
@@ -114,7 +114,7 @@ defineClientPayload({ blogUrl })
                 :if="!row.draft"
                 :href="row.publicUrl"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 :title="'View ' + row.title"
                 class="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded"
               >

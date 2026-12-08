@@ -15,7 +15,7 @@ function isActiveRoute(currentRoute: string, targetRoute: string): boolean {
         <h1 class="font-bold text-2xl">Stacks Community</h1>
         <div class="flex gap-2 items-center">
           <a href="/forum/new-topic" class="px-4 py-2 text-white bg-primary rounded-md hover:opacity-90">New Topic</a>
-          <a href="#" class="px-4 py-2 hover:bg-gray-100 border border-gray-300 rounded-md">Sign In</a>
+          <a href="/login" class="px-4 py-2 hover:bg-gray-100 border border-gray-300 rounded-md">Sign In</a>
         </div>
       </div>
       <nav class="flex gap-1 text-sm">

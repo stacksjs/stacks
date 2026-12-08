@@ -123,7 +123,7 @@ onMount(() => { void loadPackages() })
       </template>
 
       <template #cell="{ row }">
-        <a :if="row.url" :href="row.url" target="_blank" rel="noreferrer" class="font-medium text-blue-700 text-sm dark:text-blue-300 hover:underline" x-text="row.name"></a>
+        <a :if="row.url" :href="row.url" target="_blank" rel="noopener noreferrer" class="font-medium text-blue-700 text-sm dark:text-blue-300 hover:underline" x-text="row.name"></a>
         <span :else class="font-medium text-gray-900 text-sm dark:text-white" x-text="row.name"></span>
         <p class="mt-1 text-gray-500 text-xs truncate dark:text-neutral-400" x-text="row.descriptionLabel"></p>
       </template>

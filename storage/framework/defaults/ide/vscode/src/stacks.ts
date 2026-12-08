@@ -64,6 +64,7 @@ interface DevRun {
   /** Whether output is being read through shell integration (so the banner URL will arrive). */
   capturing: boolean
   url?: string
+  endListener?: vscode.Disposable
 }
 
 interface CommandItem extends vscode.QuickPickItem {
@@ -212,9 +213,11 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
 
       run.running = false
       run.url = undefined
+      run.endListener = undefined
       ended.dispose()
       updateStatus()
     })
+    run.endListener = ended
 
     void (async () => {
       let tail = ''
@@ -278,6 +281,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
       if (choice !== 'Restart')
         return
 
+      devRun?.endListener?.dispose()
       existing.dispose()
       devRun = undefined
     }
@@ -295,6 +299,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
 
     terminal.show(true)
 
+    devRun?.endListener?.dispose()
     const run: DevRun = { terminal, running: true, capturing: false }
     devRun = run
     await launchDevServer(run, buddyCommandLine('dev', settings().get<string[]>('devServer.args', [])))
@@ -463,8 +468,10 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
       api.commands.registerCommand(COMMANDS.startDevServer, () => startDevServer()),
       api.commands.registerCommand(COMMANDS.runBuddyCommand, runBuddyCommand),
       api.window.onDidCloseTerminal((terminal) => {
-        if (devRun?.terminal === terminal)
+        if (devRun?.terminal === terminal) {
+          devRun.endListener?.dispose()
           devRun = undefined
+        }
       }),
       api.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('stacks.statusBar'))
@@ -474,6 +481,7 @@ export function createStacksExtension(api: Vscode, host: Host, timingOverrides: 
   }
 
   function deactivate(): void {
+    devRun?.endListener?.dispose()
     devRun = undefined
     commandLists.clear()
   }

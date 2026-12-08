@@ -36,14 +36,28 @@ function read(path: string): string | undefined {
   }
 }
 
-function exec(file: string, args: string[], cwd: string): Promise<string> {
+function exec(file: string, args: string[], cwd: string, stdin?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, {
+    const child = execFile(file, args, {
       cwd,
       timeout: 60_000,
       maxBuffer: 32 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
-    }, (error, stdout) => error ? reject(error) : resolve(String(stdout)))
+    }, (error, stdout, stderr) => {
+      if (error) {
+        // Sanitize: never leak process argv (`Command failed: <cmd> <args>`) into error messages.
+        const stderrText = String(stderr ?? '').trim()
+        const sanitized = new Error(stderrText || `Command exited with code ${String((error as { code?: unknown }).code ?? 'unknown')}`)
+        ;(sanitized as Error & { stderr?: string }).stderr = stderrText
+        reject(sanitized)
+        return
+      }
+      resolve(String(stdout))
+    })
+    if (stdin !== undefined && child.stdin) {
+      child.stdin.on('error', () => {})
+      child.stdin.end(stdin)
+    }
   })
 }
 
@@ -87,23 +101,48 @@ function spawnBun(bun: string, script: string, cwd: string): PickierProcess {
   })
   const lines = createInterface({ input: child.stdout })
   let exited = false
+  let forceKillTimer: ReturnType<typeof setTimeout> | undefined
   const exitListeners: Array<() => void> = []
   const exit = () => {
     if (exited)
       return
     exited = true
+    if (forceKillTimer) {
+      clearTimeout(forceKillTimer)
+      forceKillTimer = undefined
+    }
+    lines.close()
     for (const listener of exitListeners)
       listener()
   }
+  child.stdin.on('error', () => {})
   child.once('exit', exit)
   child.once('error', exit)
   child.stderr.resume()
 
   return {
-    write: line => child.stdin.write(line),
+    write: (line) => {
+      if (!exited && !child.stdin.destroyed)
+        child.stdin.write(line)
+    },
     onLine: listener => lines.on('line', listener),
     onExit: listener => exitListeners.push(listener),
-    kill: () => child.kill(),
+    kill: () => {
+      if (exited)
+        return
+      child.kill('SIGTERM')
+      forceKillTimer = setTimeout(() => {
+        if (!exited) {
+          try {
+            child.kill('SIGKILL')
+          }
+          catch {
+            // Process already gone
+          }
+        }
+      }, 2_000)
+      forceKillTimer.unref?.()
+    },
   }
 }
 

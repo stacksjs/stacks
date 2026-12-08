@@ -16,7 +16,7 @@ type Vscode = typeof vscode
 export interface EnvHost {
   exists: (path: string) => boolean
   read: (path: string) => string | undefined
-  exec: (file: string, args: string[], cwd: string) => Promise<string>
+  exec: (file: string, args: string[], cwd: string, stdin?: string) => Promise<string>
   environment: Record<string, string | undefined>
 }
 
@@ -142,14 +142,19 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
     return active && isEnvFile(active) && !relative(root, active).startsWith('..') ? relative(root, active) : '.env'
   }
 
-  async function buddy(root: string, args: string[]): Promise<string | undefined> {
+  async function buddy(root: string, args: string[], stdin?: string): Promise<string | undefined> {
     try {
-      return await host.exec(join(root, 'buddy'), args, root)
+      return await host.exec(join(root, 'buddy'), args, root, stdin)
     }
     catch (error) {
-      // The error carries the command's stderr, never the value: values are
-      // only ever arguments, and execFile does not echo arguments.
-      void api.window.showErrorMessage(`Stacks: ./buddy ${args[0]} failed. ${error instanceof Error ? error.message.split('\n')[0] : ''}`)
+      // Never echo process argv or raw `Command failed: ...` lines into toasts.
+      const errObj = error as { stderr?: unknown, message?: unknown } | null
+      const stderrLine = typeof errObj?.stderr === 'string' ? errObj.stderr.trim().split('\n')[0] : ''
+      const fallback = error instanceof Error && !error.message.startsWith('Command failed:')
+        ? error.message.split('\n')[0]
+        : ''
+      const detail = stderrLine || fallback
+      void api.window.showErrorMessage(`Stacks: ./buddy ${args[0]} failed.${detail ? ` ${detail}` : ''}`)
       return undefined
     }
   }
@@ -200,7 +205,7 @@ export function createEnvSupport(api: Vscode, host: EnvHost): {
     const value = await api.window.showInputBox({ title: `Set ${key} (${file})`, prompt: 'Value. It is encrypted when the file is.', password: true })
     if (value === undefined)
       return
-    if (await buddy(root, ['env:set', key, value, '--file', file]) !== undefined)
+    if (await buddy(root, ['env:set', key, '--stdin', '--file', file], `${value}\n`) !== undefined)
       void api.window.showInformationMessage(`Stacks: set ${key} in ${file}.`)
   }
 

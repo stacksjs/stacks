@@ -167,7 +167,7 @@ export class PickierClient {
     return new Promise(resolve => this.readyWaiters.push(resolve))
   }
 
-  async request(op: PickierOperation, file: string, text: string): Promise<PickierResult | undefined> {
+  async request(op: PickierOperation, file: string, text: string, timeoutMs = 15_000): Promise<PickierResult | undefined> {
     const child = this.ensureProcess()
     if (!child || !(await this.whenReady()) || !this.process)
       return undefined
@@ -175,7 +175,21 @@ export class PickierClient {
     const id = this.nextId++
     const request: PickierRequest = { id, op, file, text }
     const response = await new Promise<PickierResponse | undefined>((resolve) => {
-      this.pending.set(id, resolve)
+      let settled = false
+      const finish = (value: PickierResponse | undefined) => {
+        if (settled)
+          return
+        settled = true
+        clearTimeout(timer)
+        this.pending.delete(id)
+        resolve(value)
+      }
+      const timer = setTimeout(() => {
+        this.log(`pickier timed out (${timeoutMs}ms) during ${op} on ${file}`)
+        finish(undefined)
+      }, timeoutMs)
+      timer.unref?.()
+      this.pending.set(id, finish)
       this.process!.write(`${JSON.stringify(request)}\n`)
     })
 
@@ -192,6 +206,8 @@ export class PickierClient {
     const child = this.process
     this.process = undefined
     child?.kill()
+    for (const waiter of this.readyWaiters.splice(0))
+      waiter(undefined)
     for (const resolve of this.pending.values())
       resolve(undefined)
     this.pending.clear()
@@ -416,7 +432,9 @@ export function createPickierSupport(api: Vscode, host: PickierHost, options: Pi
           scheduleLint(document, 0)
         }),
         api.workspace.onDidCloseTextDocument((document) => {
-          clearTimeout(timers.get(document.uri.toString()))
+          const key = document.uri.toString()
+          clearTimeout(timers.get(key))
+          timers.delete(key)
           diagnostics.delete(document.uri)
         }),
         api.workspace.onDidChangeConfiguration((event) => {

@@ -1,9 +1,18 @@
 {{-- Columns block: 1-4 sanitized HTML columns on a responsive grid. --}}
+<script server>
+const { sanitizeRichText } = await import('@stacksjs/cms')
+const safeColumns = Array.isArray(props?.columns)
+  ? props.columns.map((column: { html?: unknown }) => ({
+      ...column,
+      html: typeof column?.html === 'string' ? sanitizeRichText(column.html) : '',
+    }))
+  : []
+</script>
 <div class="mx-auto px-6 py-8 max-w-6xl cms-columns">
   {{-- Literal class names, not `md:grid-cols-{{ n }}`: Crosswind extracts
        classes from template SOURCE, so a composed name generates no CSS. --}}
-  <div class="grid grid-cols-1 gap-8 {{ props.columns.length === 4 ? 'md:grid-cols-4' : (props.columns.length === 3 ? 'md:grid-cols-3' : (props.columns.length === 2 ? 'md:grid-cols-2' : '')) }}">
-    @foreach (props.columns as column)
+  <div class="grid grid-cols-1 gap-8 {{ safeColumns.length === 4 ? 'md:grid-cols-4' : (safeColumns.length === 3 ? 'md:grid-cols-3' : (safeColumns.length === 2 ? 'md:grid-cols-2' : '')) }}">
+    @foreach (safeColumns as column)
       <div class="leading-relaxed">{!! column.html !!}</div>
     @endforeach
   </div>

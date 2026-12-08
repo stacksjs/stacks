@@ -47,6 +47,9 @@ const jsonLd = post
         'publisher': { '@type': 'Organization', 'name': 'Stacks', 'logo': { '@type': 'ImageObject', 'url': `${site}/images/logos/logo.png` } },
       },
     ])
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
   : ''
 
 // Figures and embeds need the article stylesheet; a text-only post does not
