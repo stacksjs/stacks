@@ -1,0 +1,162 @@
+---
+title: Encryption
+description: What a Stacks app encrypts, with which keys - the app key, encrypted model attributes and env files, database backups, TLS to the browser and the database, and storage in the cloud.
+---
+# Encryption
+
+A Stacks app encrypts data in three places: values it stores, files it writes, and connections it makes. This page says which key protects each, and what you have to switch on.
+
+| What | How | Key |
+| --- | --- | --- |
+| Values your code encrypts | `encrypt()` and `decrypt()` | the app key |
+| Model attributes marked `encrypted` | on write and on read, by the model | the app key |
+| Two-factor secrets | sealed before they are stored | the app key |
+| Secrets in env files | `buddy env:set`, `buddy env:encrypt` | the env keypair |
+| Database backups | every dump, before it is written | the backup key |
+| Passwords, tokens and API keys | hashed, not encrypted | none: a hash cannot be reversed |
+| Pages and API responses | TLS, with `Strict-Transport-Security` | your certificate |
+| The database connection | TLS, when `DB_SSL` is on | the database's certificate |
+| Buckets and disks in AWS | encrypted by the deploy | keys AWS manages, or a KMS key of yours for a bucket |
+
+## The app key
+
+`APP_KEY` is the key behind everything the app itself encrypts. Generate it once for each environment:
+
+```bash
+./buddy key:generate
+```
+
+It writes 32 random bytes to `.env` as `APP_KEY=base64:...`. `buddy compliance:check` fails its `app-key` check when the key is missing, a placeholder or too short, and never prints it.
+
+Keep the key out of git and out of logs. Whoever holds it can read every encrypted value and forge the links the app signs with it, such as the link that confirms a change of email address.
+
+## Encrypting values
+
+```ts
+import { decrypt, encrypt } from '@stacksjs/security'
+
+const stored = await encrypt('4111 1111 1111 1111')
+const plain = await decrypt(stored)
+```
+
+- The cipher is AES-256-GCM, so a value that was changed after it was encrypted fails to decrypt instead of decrypting to something else.
+- Every value gets its own random salt and nonce. Encrypting the same text twice gives two different results.
+- The encryption key is derived from the app key with HKDF-SHA-256. An `APP_KEY` that is a passphrase rather than a generated key is stretched with PBKDF2-SHA-256 at 600,000 iterations instead.
+
+### Replacing the app key
+
+`decrypt()` tries the current key first and then each previous one:
+
+```bash
+APP_KEY=base64:the-new-key
+APP_PREVIOUS_KEYS=base64:the-old-key,base64:the-one-before
+```
+
+So values encrypted under an old key keep decrypting, and `needsReencryption(value)` says which ones to encrypt again under the new key. `previousKeys` in `config/app.ts` is read when the variable is not set.
+
+Previous keys cover `decrypt()` and the sealed values built on it. They do not cover encrypted model attributes: see below before replacing the key of an app that has any.
+
+## Encrypted model attributes
+
+Mark an attribute, and the model encrypts it on every write and decrypts it on every read:
+
+```ts
+// app/Models/Patient.ts
+import { defineModel } from '@stacksjs/orm'
+
+export default defineModel({
+  name: 'Patient',
+  table: 'patients',
+  attributes: {
+    name: { fillable: true },
+    diagnosis: { fillable: true, encrypted: true },
+  },
+})
+```
+
+The column holds `enc:` followed by the nonce, the tag and the ciphertext, so a database dump shows at a glance which values are protected. The cipher is AES-256-GCM with a fresh nonce on each write.
+
+Four limits to know before you rely on it:
+
+- **An encrypted column cannot be searched or filtered.** The same text encrypts differently every time, so `where('diagnosis', ...)` matches nothing, and the generated API's `?search=` skips these columns.
+- **Only text is encrypted.** A number or a boolean in an `encrypted` attribute is stored as it is.
+- **A value that does not decrypt reads as `null`**, with a warning in the log, rather than failing the read ([#3615](https://github.com/stacksjs/stacks/issues/3615)).
+- **Previous app keys are not tried.** After `APP_KEY` changes, every value encrypted under the old one reads as `null` until it is encrypted again, and there is no command for that yet ([#3614](https://github.com/stacksjs/stacks/issues/3614)). Do not replace the app key of an app with encrypted attributes until you have a plan to re-encrypt them.
+
+A write refuses to store the value in plaintext when no app key is set.
+
+## Env files
+
+A deployed environment's secrets live in its env file, encrypted, so the file can be committed and reviewed like code:
+
+```bash
+./buddy env:set PAYMENT_SECRET --stdin --file .env.production   # encrypts the value it reads
+./buddy env:encrypt --file .env.production                      # encrypts every plaintext value in the file
+./buddy env:rotate --file .env.production                       # a new keypair, and the file encrypted again under it
+```
+
+- Each value is encrypted to the environment's public key with X25519, HKDF-SHA-256 and AES-256-GCM, and reads `encrypted:v2:...` in the file.
+- The public key is in the env file itself. Anyone with the repository can add a secret, and nobody can read one without the private key.
+- The private key is in `.env.keys`, which `.gitignore` excludes, or in the environment as `DOTENV_PRIVATE_KEY_PRODUCTION` for CI and the server.
+- `.env`, `.env.local` and `.env.keys` are never committed. `.env.production` and `.env.staging` are, once their secrets are encrypted.
+
+`buddy compliance:check` fails its `env-encrypted` check when a committed env file holds a secret in plaintext, and `buddy security:scan` flags a committed `.env` or key file.
+
+## Passwords, tokens and keys
+
+These are hashed, which is stronger than encryption for a value that only needs to be compared: there is no key that turns the stored value back into the original.
+
+- Passwords: bcrypt, or argon2id. See [Authentication](/security/authentication#passwords).
+- Access tokens, refresh tokens, API keys, magic links and recovery codes: SHA-256 of a long random value.
+
+## In transit
+
+### To the browser
+
+Pages send `Strict-Transport-Security: max-age=31536000; includeSubDomains` whenever `APP_URL` is HTTPS on a public host, so a browser that has visited once refuses plain HTTP for a year. They also send `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` and `Permissions-Policy`. A Content-Security-Policy is opt-in:
+
+```ts
+// config/server.ts
+security: {
+  csp: 'report-only', // or true, once the reports are quiet
+},
+```
+
+The auth cookie is `Secure` on any HTTPS or public `APP_URL`, so it is never sent over plain HTTP. On AWS, the load balancer redirects port 80 to HTTPS.
+
+`buddy compliance:check` reports on these as `hsts` and `security-headers`, and [`buddy compliance:evidence`](/compliance/evidence) records what the live URL answers: its TLS version, cipher, certificate and headers.
+
+### To the database
+
+SQLite is a file on the same machine, and a database server on the same host is reached without leaving it. A Postgres or MySQL server on another host needs TLS switched on:
+
+```bash
+DB_SSL=true
+```
+
+`buddy compliance:check` fails its `database-tls` check for a remote database without it. A profile does not switch it on for you yet ([#3616](https://github.com/stacksjs/stacks/issues/3616)).
+
+For Redis, set `tls: true` on the connection in `config/cache.ts`.
+
+### To storage
+
+Every bucket a deploy creates on AWS refuses a request made without TLS. See [Infrastructure](/compliance/infrastructure#buckets-refuse-plain-http).
+
+## At rest in the cloud
+
+- **Buckets** are encrypted with SSE-S3, or under a KMS key of yours with `encryption: 'kms'`.
+- **A server's disk** is encrypted unless its `disk` setting in `config/cloud.ts` says `encrypted: false`, and a scaffolded config says `encrypted: true`. The setting is applied when the server is created, so a server that already runs keeps the disk it has. An app whose database runs on the server relies on this for the database files.
+- **Database backups** are encrypted by the app before they leave the server, so the copy at the destination is unreadable without the backup key whatever the bucket's settings are. See [Backups](/compliance/backups).
+
+See [Infrastructure](/compliance/infrastructure#encryption-at-rest-and-buckets-that-are-kept) for the bucket settings and their limits.
+
+## What an audit asks
+
+| Requirement | SOC 2 | HIPAA | What does it in Stacks |
+| --- | --- | --- | --- |
+| Data is encrypted at rest | CC6.1 | 164.312(a)(2)(iv) | encrypted attributes, encrypted backups, encrypted buckets and disks |
+| Secrets are not stored in plaintext | CC6.1 | 164.312(a)(2)(iv) | encrypted env files, hashed passwords and tokens |
+| Data is encrypted in transit | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | HSTS, `DB_SSL`, buckets that refuse plain HTTP |
+| Data cannot be changed without it showing | CC6.6 | 164.312(c)(1) | authenticated encryption, the security headers |
+
+Neither standard names an algorithm, and HIPAA marks both of its encryption rules as addressable: see [HIPAA](/compliance/hipaa#required-and-addressable). Nothing here decides which columns hold health data. That is your call, one model at a time ([#3613](https://github.com/stacksjs/stacks/issues/3613)).
