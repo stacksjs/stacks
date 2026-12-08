@@ -561,8 +561,28 @@ function rowsOf(result: unknown): any[] {
 export type SqlRunner = (sql: string) => Promise<any[]>
 
 async function defaultRunner(): Promise<SqlRunner> {
-  const { db } = await import('./utils')
+  const { db, ensureDatabaseConfigLoaded } = await import('./utils')
+  await ensureDatabaseConfigLoaded()
   return async (sql: string) => rowsOf(await db.unsafe(sql).execute())
+}
+
+/**
+ * Wait for the app's `config/database.ts` before reading the process-wide
+ * database.
+ *
+ * Until it has loaded, the driver and the connection are the environment's
+ * baseline, and the config loads in the background from module load. A
+ * command whose first query is the audit (`buddy migrate:status`) raced it:
+ * on an app whose config names its own SQLite file, `migrate` wrote that file
+ * and the audit read an empty `database/stacks.sqlite`, so a deploy gate
+ * reported every migration pending straight after running them. A caller that
+ * brings its own runner has chosen its database and is not held up.
+ */
+async function appDatabaseReady(options: { run?: SqlRunner }): Promise<void> {
+  if (options.run)
+    return
+  const { ensureDatabaseConfigLoaded } = await import('./utils')
+  await ensureDatabaseConfigLoaded()
 }
 
 function pick(row: any, ...keys: string[]): string {
@@ -959,6 +979,7 @@ export async function auditMigrationLedger(options: {
    */
   gate?: CorpusGate
 } = {}): Promise<MigrationLedgerAudit> {
+  await appDatabaseReady(options)
   const dir = migrationsDir(options.dir)
   const dialect = options.dialect ?? currentDialect()
   const files = listMigrationFiles(dir)
@@ -1471,6 +1492,7 @@ export async function auditMissingTables(options: {
   run?: SqlRunner
   gate?: CorpusGate
 } = {}): Promise<{ supported: boolean, missing: string[], live: Set<string> }> {
+  await appDatabaseReady(options)
   const dialect = options.dialect ?? currentDialect()
   if (dialect === 'other')
     return { supported: false, missing: [], live: new Set() }
@@ -1551,6 +1573,7 @@ export async function reconcileMigrationLedger(options: {
    */
   regenerated?: { removed: readonly string[], written: readonly string[] }
 } = {}): Promise<ReconcileResult> {
+  await appDatabaseReady(options)
   const run = options.run ?? await defaultRunner()
   const gate = await resolveGate(options, migrationsDir(options.dir))
   const audit = await auditMigrationLedger({ dir: options.dir, dialect: options.dialect, run, gate })
