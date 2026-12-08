@@ -281,7 +281,17 @@ export interface S3PresignedPutInput {
  * SigV4 presigned PUT URL that explicitly signs `content-type;host` so S3
  * rejects uploads whose `Content-Type` header does not match the signed MIME.
  */
+function awsUriEncode(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)
+}
+
 export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new Date()): string {
+  if (/[\r\n\0]/.test(input.contentType))
+    throw new Error('[storage/s3] presigned PUT contentType must not contain CR, LF, or null bytes')
+  const normalizedContentType = input.contentType.trim().replace(/[ \t]+/g, ' ')
+  if (!normalizedContentType)
+    throw new Error('[storage/s3] presigned PUT contentType must not be empty')
+
   const expiresIn = Math.max(60, Math.min(7 * 24 * 60 * 60, Math.floor(input.expiresIn)))
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '')
   const dateStamp = amzDate.slice(0, 8)
@@ -289,7 +299,7 @@ export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new D
 
   let protocol = 'https:'
   let host = `${input.bucket}.s3.${input.region}.amazonaws.com`
-  const encodedKey = input.key.split('/').map(seg => encodeURIComponent(seg)).join('/')
+  const encodedKey = input.key.split('/').map(seg => awsUriEncode(seg)).join('/')
   let canonicalUri = `/${encodedKey}`
 
   if (input.endpoint) {
@@ -299,7 +309,7 @@ export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new D
     if (input.usePathStyleEndpoint) {
       host = parsed.host
       const basePath = parsed.pathname.replace(/\/+$/, '')
-      canonicalUri = `${basePath}/${encodeURIComponent(input.bucket)}/${encodedKey}`
+      canonicalUri = `${basePath}/${awsUriEncode(input.bucket)}/${encodedKey}`
     }
     else {
       host = `${input.bucket}.${parsed.host}`
@@ -319,10 +329,10 @@ export function signS3PresignedPut(input: S3PresignedPutInput, now: Date = new D
 
   const canonicalQuery = Object.keys(queryParams)
     .sort()
-    .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(queryParams[k]!)}`)
+    .map(k => `${awsUriEncode(k)}=${awsUriEncode(queryParams[k]!)}`)
     .join('&')
 
-  const canonicalHeaders = `content-type:${input.contentType.trim()}\nhost:${host}\n`
+  const canonicalHeaders = `content-type:${normalizedContentType}\nhost:${host}\n`
   const canonicalRequest = [
     'PUT',
     canonicalUri,

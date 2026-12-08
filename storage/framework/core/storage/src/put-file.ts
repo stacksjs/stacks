@@ -198,12 +198,16 @@ function sanitizeOriginalName(name: string): string {
   return stripped.replace(/[^A-Za-z0-9._-]/g, '_').replace(/_+/g, '_')
 }
 
-async function resolveFilename(file: UploadedFileLike, strategy: FilenameStrategy): Promise<string> {
+async function resolveFilename(
+  file: UploadedFileLike,
+  strategy: FilenameStrategy,
+  preReadBytes?: Uint8Array | Buffer,
+): Promise<string> {
   if (typeof strategy === 'function') return strategy(file)
   switch (strategy) {
     case 'uuid': return crypto.randomUUID().replace(/-/g, '')
     case 'hash': {
-      const bytes = await readBytes(file)
+      const bytes = preReadBytes ?? await readBytes(file)
       return bufferLikeToHash(bytes)
     }
     case 'original': {
@@ -228,7 +232,12 @@ export async function putUploadedFile(
 ): Promise<PutResult & { url: string, scan?: MalwareScanResult }> {
   const disk = manager.disk(opts.disk)
 
-  const baseName = await resolveFilename(file, opts.filename ?? 'uuid')
+  // Read upload bytes once so `'hash'` filename strategy never double-reads
+  // the source (which wastes memory and fails on one-shot streams).
+  const raw = await readBytes(file)
+  let contents: Uint8Array | Buffer = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw
+
+  const baseName = await resolveFilename(file, opts.filename ?? 'uuid', contents)
   const wantExt = opts.preserveExtension !== false
   const baseHasExt = /\.[A-Za-z0-9]+$/.test(baseName)
   const ext = wantExt && !baseHasExt ? deriveExtension(file) : null
@@ -238,12 +247,6 @@ export async function putUploadedFile(
 
   if (opts.overwrite === false && await disk.fileExists(fullPath))
     throw new Error(`File already exists: ${fullPath}`)
-
-  // Adapters accept Buffer | Uint8Array | string. Normalize ArrayBuffer
-  // and read the class-shape's async accessor when there's no sync
-  // `.buffer` property.
-  const raw = await readBytes(file)
-  let contents: Uint8Array | Buffer = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw
 
   // Scan the bytes the client sent, before any transform re-encodes them and
   // before anything touches the disk. Throws on a detection.
@@ -261,6 +264,11 @@ export async function putUploadedFile(
   if (opts.transform) {
     contents = await opts.transform(contents)
   }
+
+  // Re-check overwrite guard immediately before writing to narrow the TOCTOU window
+  // across async scan/transform work.
+  if (opts.overwrite === false && await disk.fileExists(fullPath))
+    throw new Error(`File already exists: ${fullPath}`)
 
   // `disk.write()` now returns size/lastModified/contentType
   // (stacksjs/stacks#1888 S-8) — surface that alongside the

@@ -555,9 +555,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
   private async flushBuffer(state: S3UploadState): Promise<void> {
     if (state.pendingBytes === 0) return
     const body = concatChunks(state.pendingChunks, state.pendingBytes)
-    state.pendingChunks = []
-    state.pendingBytes = 0
-    const partNumber = state.nextPartNumber++
+    const partNumber = state.nextPartNumber
     const { etag } = await this.client.uploadPart({
       bucket: this.bucket,
       key: state.key,
@@ -565,6 +563,11 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
       partNumber,
       body,
     })
+    // Commit buffer clear and part advancement ONLY after S3 accepts the part
+    // so a transient uploadPart failure never silently drops buffered chunks.
+    state.pendingChunks = []
+    state.pendingBytes = 0
+    state.nextPartNumber = partNumber + 1
     state.parts.push({ partNumber, etag })
   }
 
@@ -631,14 +634,24 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
       if (chunk.byteLength > 0) {
         const copy = new Uint8Array(chunk)
         if (this.minPartSize > 0) {
+          const prevChunksLen = state.pendingChunks.length
+          const prevPendingBytes = state.pendingBytes
           state.pendingChunks.push(copy)
           state.pendingBytes += copy.byteLength
           if (state.pendingBytes >= this.minPartSize) {
-            await this.flushBuffer(state)
+            try {
+              await this.flushBuffer(state)
+            }
+            catch (err) {
+              // Roll back the failed chunk so a client retry at this offset does not duplicate or lose data.
+              state.pendingChunks.length = prevChunksLen
+              state.pendingBytes = prevPendingBytes
+              throw err
+            }
           }
         }
         else {
-          const partNumber = state.nextPartNumber++
+          const partNumber = state.nextPartNumber
           const { etag } = await this.client.uploadPart({
             bucket: this.bucket,
             key: state.key,
@@ -646,6 +659,7 @@ export class S3MultipartTusUploadStore implements TusUploadStore {
             partNumber,
             body: copy,
           })
+          state.nextPartNumber = partNumber + 1
           state.parts.push({ partNumber, etag })
         }
         state.meta.offset += chunk.byteLength
@@ -824,8 +838,10 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
   }
 
   return async function handleTusRequest(request: Request): Promise<Response> {
-    const override = request.headers.get('X-HTTP-Method-Override')
-    const method = (override || request.method).toUpperCase()
+    const rawMethod = request.method.toUpperCase()
+    const override = rawMethod === 'POST' ? request.headers.get('X-HTTP-Method-Override')?.trim().toUpperCase() : undefined
+    const allowedOverrides = new Set(['PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
+    const method = (override && allowedOverrides.has(override)) ? override : rawMethod
     const url = new URL(request.url)
 
     // OPTIONS: capability advertisement (no Tus-Resumable header required by spec)
@@ -1009,13 +1025,15 @@ export function createTusHandler(options: TusHandlerOptions = {}): (request: Req
         })
       }
 
-      // DELETE <prefix>/<id>: terminate upload
+      // DELETE <prefix>/<id>: terminate upload (serialized against concurrent PATCH/finalize)
       if (method === 'DELETE') {
-        const removed = await store.terminate(id)
-        if (!removed) {
-          return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
-        }
-        return new Response(null, { status: 204, headers: baseTusHeaders() })
+        return await runExclusive(requestLocks, id, async () => {
+          const removed = await store.terminate(id)
+          if (!removed) {
+            return new Response('Upload not found', { status: 404, headers: baseTusHeaders() })
+          }
+          return new Response(null, { status: 204, headers: baseTusHeaders() })
+        })
       }
 
       return new Response('Method Not Allowed', { status: 405, headers: baseTusHeaders() })

@@ -1,5 +1,6 @@
 /** Native directory cookies keep a restarted local inventory bounded in both I/O and memory. */
-import { stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { lstat, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Buffer } from 'node:buffer'
 import type { DirectoryPage, DirectoryPageOptions } from './types'
@@ -26,7 +27,9 @@ export async function localDirectoryPage(fullPath: string, path: string, options
     throw error
   }
   if (!before.isDirectory()) throw new Error('Directory pages require a directory')
-  const identity = [fullPath, before.dev, before.ino, before.mtimeNs, before.ctimeNs].join(':')
+  const rawIdentity = [fullPath, before.dev, before.ino, before.mtimeNs, before.ctimeNs].join(':')
+  // Hash directory identity so cursors never leak raw server filesystem paths.
+  const identity = createHash('sha256').update(rawIdentity, 'utf8').digest('base64url')
   let block = 0n
   let skip = 0
   if (options.cursor) {
@@ -41,18 +44,54 @@ export async function localDirectoryPage(fullPath: string, path: string, options
     block = BigInt(decoded.block)
     skip = decoded.skip
   }
-  // Loaded only for the POSIX page API; the general adapter stays portable.
+  // Loaded only for the POSIX page API; probe glibc + musl (Alpine) and fall back
+  // gracefully to deterministic readdir pagination when FFI libc is unavailable.
   const { dlopen, FFIType, toArrayBuffer } = await import('bun:ffi')
   const darwin = process.platform === 'darwin'
   const errnoName = darwin ? '__error' : '__errno_location'
   const readName = darwin ? '__getdirentries64' : 'getdents64'
-  const libc = dlopen(darwin ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6', {
+  const ffiSpec = {
     open: { args: [FFIType.cstring, FFIType.i32], returns: FFIType.i32 },
     lseek: { args: [FFIType.i32, FFIType.i64, FFIType.i32], returns: FFIType.i64 },
     [readName]: { args: darwin ? [FFIType.i32, FFIType.ptr, FFIType.u64, FFIType.ptr] : [FFIType.i32, FFIType.ptr, FFIType.u64], returns: FFIType.i64 },
     close: { args: [FFIType.i32], returns: FFIType.i32 },
     [errnoName]: { args: [], returns: FFIType.ptr },
-  })
+  } as const
+  const candidates = darwin
+    ? ['/usr/lib/libSystem.B.dylib']
+    : ['libc.so.6', 'libc.musl-x86_64.so.1', 'libc.musl-aarch64.so.1', 'libc.so.0']
+  let libc: ReturnType<typeof dlopen<typeof ffiSpec>> | null = null
+  for (const libName of candidates) {
+    try {
+      libc = dlopen(libName, ffiSpec)
+      break
+    }
+    catch {
+      // Try next libc candidate (e.g. musl on Alpine Linux)
+    }
+  }
+  if (!libc) {
+    // Portable fallback when neither glibc nor musl FFI symbol is loadable
+    const all = (await readdir(fullPath, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))
+    const startIdx = Number(block)
+    if (startIdx > all.length) throw new TypeError('Invalid directory cursor boundary')
+    const entries: DirectoryPage['entries'] = []
+    let idx = startIdx
+    while (idx < all.length && entries.length < limit) {
+      const dirent = all[idx++]!
+      if (dirent.isDirectory()) entries.push({ path: join(path, dirent.name), type: 'directory' })
+      else if (dirent.isFile()) entries.push({ path: join(path, dirent.name), type: 'file' })
+      else if (!dirent.isSymbolicLink()) {
+        const info = await lstat(join(fullPath, dirent.name)).catch(() => null)
+        if (info?.isFile() || info?.isDirectory()) entries.push({ path: join(path, dirent.name), type: info.isDirectory() ? 'directory' : 'file' })
+      }
+    }
+    const after = await stat(fullPath, { bigint: true })
+    const afterIdentity = createHash('sha256').update([fullPath, after.dev, after.ino, after.mtimeNs, after.ctimeNs].join(':'), 'utf8').digest('base64url')
+    if (afterIdentity !== identity) throw new DirectoryListingChangedError()
+    const ended = idx >= all.length
+    return { entries, nextCursor: ended ? null : Buffer.from(JSON.stringify({ v: 1, identity, block: String(idx), skip: 0 })).toString('base64url') }
+  }
   const api = libc.symbols
   let descriptor = -1
   try {
@@ -92,7 +131,6 @@ export async function localDirectoryPage(fullPath: string, path: string, options
         if (name === '.' || name === '..') continue
         if (kind === 4 || kind === 8) entries.push({ path: join(path, name), type: kind === 4 ? 'directory' : 'file' })
         else if (kind === 0) {
-          const { lstat } = await import('node:fs/promises')
           const info = await lstat(join(fullPath, name))
           if (info.isFile() || info.isDirectory()) entries.push({ path: join(path, name), type: info.isDirectory() ? 'directory' : 'file' })
         }
@@ -105,7 +143,8 @@ export async function localDirectoryPage(fullPath: string, path: string, options
       }
     }
     const after = await stat(fullPath, { bigint: true })
-    if ([fullPath, after.dev, after.ino, after.mtimeNs, after.ctimeNs].join(':') !== identity) throw new DirectoryListingChangedError()
+    const afterIdentity = createHash('sha256').update([fullPath, after.dev, after.ino, after.mtimeNs, after.ctimeNs].join(':'), 'utf8').digest('base64url')
+    if (afterIdentity !== identity) throw new DirectoryListingChangedError()
     return { entries, nextCursor: ended ? null : Buffer.from(JSON.stringify({ v: 1, identity, block: String(block), skip })).toString('base64url') }
   }
   finally {

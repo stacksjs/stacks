@@ -57,6 +57,7 @@ export function lockstepTee(source: ReadableStream<Uint8Array>): [ReadableStream
   async function chunk(branch: number): Promise<ReadResult> {
     const k = next[branch] ?? 0
     while (true) {
+      if (cancelled[branch]) return { done: true, value: undefined }
       if (failure) throw failure
       if (current && current.n === k) return current.result
       if (!reading && k === lastRead + 1 && consumedBy(0, lastRead) && consumedBy(1, lastRead)) {
@@ -83,6 +84,8 @@ export function lockstepTee(source: ReadableStream<Uint8Array>): [ReadableStream
     async pull(controller) {
       const result = await chunk(i)
       if (result.done) {
+        next[i] = (next[i] ?? 0) + 1
+        notify()
         controller.close()
         return
       }
@@ -154,11 +157,20 @@ export async function scanningPutStream(
         throw error
       })
     const verdict = scan(toScanner, scanOptions)
-    // A scanner that gave up (unreachable, too large) while failing closed
-    // means the upload will be refused: stop writing it now.
-    void verdict.then((r) => {
-      if (r.verdict === 'error' && malwareConfig().failClosed) aborter.abort(new MalwareScanError(r, { surface: 'storage' }))
-    })
+      .then(async (r) => {
+        // Release the scanner branch immediately once scan() finishes so an
+        // early return (maxBytes / signature hit / error) cannot deadlock toDisk.
+        await toScanner.cancel().catch(() => {})
+        if (r.verdict === 'error' && malwareConfig().failClosed)
+          aborter.abort(new MalwareScanError(r, { surface: 'storage' }))
+        return r
+      })
+      .catch(async (error: unknown) => {
+        await toScanner.cancel(error).catch(() => {})
+        if (malwareConfig().failClosed)
+          aborter.abort(error)
+        throw error
+      })
 
     ;[written, result] = await Promise.allSettled([write, verdict])
   }

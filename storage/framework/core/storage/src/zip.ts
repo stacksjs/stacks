@@ -49,6 +49,36 @@ export async function zip(
  * than one path nothing was extracted from any archive but the first, and
  * from that one only a member that happened to share the second's name.
  */
+function assertSafeArchiveMembers(archive: string, cwd?: string): void {
+  const safeArchive = safeZipArg(archive)
+  // Inspect entry paths with `unzip -Z1` (raw entry names, one per line)
+  const namesProc = Bun.spawnSync(['unzip', '-Z1', safeArchive], { cwd, stdout: 'pipe', stderr: 'pipe' })
+  if (namesProc.exitCode === 0) {
+    const entries = namesProc.stdout.toString('utf8').split(/\r?\n/).filter(Boolean)
+    for (const entry of entries) {
+      if (
+        entry.includes('\0')
+        || entry.startsWith('/')
+        || entry.startsWith('\\')
+        || /^[A-Za-z]:/.test(entry)
+        || entry.split(/[/\\]/).includes('..')
+      ) {
+        throw new Error(`Refusing to extract zip archive with unsafe entry path: ${JSON.stringify(entry)}`)
+      }
+    }
+  }
+  // Inspect POSIX permission modes with `unzip -Z -s` to reject symlink entries (`l...`)
+  const metaProc = Bun.spawnSync(['unzip', '-Z', '-s', safeArchive], { cwd, stdout: 'pipe', stderr: 'pipe' })
+  if (metaProc.exitCode === 0) {
+    const lines = metaProc.stdout.toString('utf8').split(/\r?\n/)
+    for (const line of lines) {
+      if (/^l[rwxstST-]{9}\s/.test(line)) {
+        throw new Error(`Refusing to extract zip archive containing symlink entry: ${line.trim()}`)
+      }
+    }
+  }
+}
+
 export async function unzip(
   paths: string | string[],
   options?: ZipOptions,
@@ -57,10 +87,12 @@ export async function unzip(
   if (first === undefined)
     throw new Error('unzip() needs at least one archive')
 
+  assertSafeArchiveMembers(first, options?.cwd)
   let result = await runCommand(['unzip', '-o', safeZipArg(first)], options)
   for (const source of rest) {
     if (result.isErr)
       break
+    assertSafeArchiveMembers(source, options?.cwd)
     result = await runCommand(['unzip', '-o', safeZipArg(source)], options)
   }
 

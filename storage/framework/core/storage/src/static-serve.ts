@@ -37,7 +37,7 @@ export interface ServeFileOptions {
  * Bounded loosely via a simple FIFO eviction at 5k entries — anything
  * larger than that suggests you should be serving from a CDN, not Bun.
  */
-const etagCache = new Map<string, { version: string, etag: string }>()
+const etagCache = new Map<string, { version: string, etag: string, weak: boolean }>()
 const ETAG_CACHE_MAX = 5_000
 
 /** Looks like a fingerprinted asset path: `.<8+ hex chars>.<ext>`. */
@@ -77,14 +77,13 @@ export async function serveFile(
   options: ServeFileOptions = {},
 ): Promise<Response> {
   const file = Bun.file(filePath)
-  const exists = await file.exists()
-  if (!exists)
+  const stat = await file.stat().catch(() => null)
+  if (!stat || !stat.isFile())
     return new Response('Not Found', { status: 404 })
 
   // Bun.file().stat() returns Node-style stats. Prefer `mtimeMs` (number)
   // when present, fall back to `mtime` (Date) — Bun has shipped both at
   // various points and we want this to work across versions.
-  const stat = await file.stat()
   const mtimeMs = Math.floor(
     typeof stat.mtimeMs === 'number'
       ? stat.mtimeMs
@@ -95,33 +94,21 @@ export async function serveFile(
 
   // Cache the digest by path and file version, including replacements
   // that preserve modification time.
-  let etag: string | undefined
+  let etag: { value: string, weak: boolean } | undefined
   if (options.etag !== false) {
     // A timestamp-preserving deploy can change content without changing
     // mtime or size. Keep inode and full-precision ctime in the cache version.
     const version = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':')
-    etag = await computeEtag(filePath, version, file)
+    etag = await computeEtag(filePath, version, file, stat.size)
   }
 
   // 304 Not Modified, evaluated as RFC 9110 section 13.2.2 orders it, and
   // only for GET and HEAD.
-  //
-  // `If-None-Match` decides alone whenever it is sent. It used to fall
-  // through to `If-Modified-Since` when it did not match, so a client holding
-  // an old copy - a file replaced within the same second, or restored with
-  // an older mtime by a deploy that preserves times - was told its stale
-  // copy was current. The header is a list (`"a", "b"`) or `*`, and was
-  // compared as one opaque string.
-  //
-  // `If-Modified-Since` compares whole seconds, because an HTTP date has no
-  // more. The file's millisecond mtime was compared with the second the
-  // client echoed back from our own `Last-Modified`, and was always later,
-  // so a client sending only that header never got a 304.
   if (req.method === 'GET' || req.method === 'HEAD') {
     const headers = (): Headers => buildHeaders({ etag, lastModified, contentType, filePath, options, omitContentType: true })
     const ifNoneMatch = req.headers.get('if-none-match')
     if (ifNoneMatch !== null) {
-      if (noneMatchHits(ifNoneMatch, etag))
+      if (noneMatchHits(ifNoneMatch, etag?.value))
         return new Response(null, { status: 304, headers: headers() })
     }
     else {
@@ -132,27 +119,35 @@ export async function serveFile(
     }
   }
 
+  const responseHeaders = buildHeaders({ etag, lastModified, contentType, filePath, options, contentLength: stat.size })
+  if (req.method === 'HEAD')
+    return new Response(null, { status: 200, headers: responseHeaders })
+
   return new Response(file, {
     status: 200,
-    headers: buildHeaders({ etag, lastModified, contentType, filePath, options }),
+    headers: responseHeaders,
   })
 }
 
 interface BuildHeadersInput {
-  etag?: string
+  etag?: { value: string, weak: boolean }
   lastModified: string
   contentType: string
   filePath: string
   options: ServeFileOptions
   omitContentType?: boolean
+  contentLength?: number
 }
 
 function buildHeaders(input: BuildHeadersInput): Headers {
   const h = new Headers()
   if (!input.omitContentType)
     h.set('Content-Type', input.contentType)
+  if (input.contentLength !== undefined)
+    h.set('Content-Length', String(input.contentLength))
   h.set('Last-Modified', input.lastModified)
-  if (input.etag) h.set('ETag', `"${input.etag}"`)
+  if (input.etag)
+    h.set('ETag', input.etag.weak ? `W/"${input.etag.value}"` : `"${input.etag.value}"`)
   h.set('Cache-Control', input.options.cacheControl || pickCacheControl(input.filePath, input.options))
   // Static assets are safe to share — explicitly say so for proxies that
   // default to `private` when the auth header was on the request.
@@ -169,19 +164,24 @@ function pickCacheControl(filePath: string, options: ServeFileOptions): string {
 
 const STREAMING_ETAG_LIMIT = 16 * 1024 * 1024
 
-async function computeEtag(filePath: string, version: string, file: ReturnType<typeof Bun.file>): Promise<string> {
+async function computeEtag(filePath: string, version: string, file: ReturnType<typeof Bun.file>, size: number): Promise<{ value: string, weak: boolean }> {
   const cached = etagCache.get(filePath)
-  if (cached && cached.version === version) return cached.etag
+  if (cached && cached.version === version)
+    return { value: cached.etag, weak: cached.weak }
 
-  let etag: string
-  if (file.size > STREAMING_ETAG_LIMIT) {
-    etag = createHash('sha256').update(`${filePath}:${version}`).digest('hex').slice(0, 16)
+  let value: string
+  let weak: boolean
+  if (size > STREAMING_ETAG_LIMIT) {
+    // Metadata-derived ETags must be marked weak per RFC 9110 §8.8.3.
+    value = createHash('sha256').update(`${filePath}:${version}`).digest('hex').slice(0, 16)
+    weak = true
   }
   else {
     const hash = createHash('sha256')
     for await (const chunk of file.stream())
       hash.update(chunk)
-    etag = hash.digest('hex').slice(0, 16)
+    value = hash.digest('hex').slice(0, 16)
+    weak = false
   }
 
   // FIFO eviction — drop the oldest insertion when full. Map iteration
@@ -191,8 +191,8 @@ async function computeEtag(filePath: string, version: string, file: ReturnType<t
     const firstKey = etagCache.keys().next().value
     if (firstKey !== undefined) etagCache.delete(firstKey)
   }
-  etagCache.set(filePath, { version, etag })
-  return etag
+  etagCache.set(filePath, { version, etag: value, weak })
+  return { value, weak }
 }
 
 /**

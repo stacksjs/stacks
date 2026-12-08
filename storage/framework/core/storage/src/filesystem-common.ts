@@ -6,7 +6,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { lstatSync } from 'node:fs'
-import { chmod, mkdir, open, rename, rm, stat } from 'node:fs/promises'
+import { chmod, lstat, mkdir, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 
@@ -58,9 +58,13 @@ export async function writeAtomically(fullPath: string, write: (temporary: strin
   const temporary = join(dirname(fullPath), `.${basename(fullPath)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
   try {
     await write(temporary)
-    const previous = await stat(fullPath).catch(() => null)
+    // Use lstat (not stat) so a symlink at fullPath is rejected instead of copying
+    // the symlink target's mode, and strip suid/sgid/sticky bits (& 0o777).
+    const previous = await lstat(fullPath).catch(() => null)
+    if (previous?.isSymbolicLink())
+      throw new Error(`Refusing to overwrite symlink at storage path '${fullPath}'`)
     if (previous)
-      await chmod(temporary, previous.mode & 0o7777)
+      await chmod(temporary, previous.mode & 0o777)
     await rename(temporary, fullPath)
   }
   catch (error) {

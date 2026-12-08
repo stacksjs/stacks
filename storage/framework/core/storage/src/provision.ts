@@ -68,18 +68,26 @@ export async function ensureBucket(bucket: string, options: ProvisionOptions = {
   if (await client.bucketExists(bucket))
     return { ...base, status: 'exists' }
 
-  // A bucket created between the check and the create is a success, not a
-  // collision: two app instances booting at once should not make one of them
-  // crash. Providers differ on which of BucketAlreadyExists /
-  // BucketAlreadyOwnedByYou they return, so both are treated as "it is there".
+  // A bucket created by this account between the check and the create is a
+  // success, not a collision: two app instances booting at once should not
+  // make one of them crash. On AWS S3, `BucketAlreadyExists` means a DIFFERENT
+  // AWS account owns the globally-namespaced bucket name and MUST fail loudly
+  // rather than masking foreign bucket ownership.
   try {
     await client.createBucket(bucket, { acl: options.acl ?? 'private' })
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
 
-    if (/BucketAlreadyOwnedByYou|BucketAlreadyExists|already exists/i.test(message))
+    if (resolved.provider === 'aws') {
+      if (/BucketAlreadyOwnedByYou/i.test(message))
+        return { ...base, status: 'exists' }
+      if (/BucketAlreadyExists/i.test(message))
+        throw new Error(`Could not create bucket "${bucket}" on aws: bucket name is already owned by another account (${message})`)
+    }
+    else if (/BucketAlreadyOwnedByYou|BucketAlreadyExists|already exists/i.test(message)) {
       return { ...base, status: 'exists' }
+    }
 
     throw new Error(`Could not create bucket "${bucket}" on ${resolved.provider}: ${message}`)
   }

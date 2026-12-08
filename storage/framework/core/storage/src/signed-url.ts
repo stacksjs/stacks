@@ -65,7 +65,10 @@ function isLocalRuntime(): boolean {
     }
   }
 
-  return name === '' || name === 'local' || name === 'dev' || name === 'test' || name === 'testing'
+  // Fail closed when neither APP_ENV nor NODE_ENV explicitly declares a local/test
+  // runtime (and APP_URL is not loopback) so misconfigured production containers
+  // never silently mint ephemeral per-process signing keys.
+  return name === 'local' || name === 'dev' || name === 'development' || name === 'test' || name === 'testing'
 }
 
 function getAppKey(): string {
@@ -160,14 +163,15 @@ export interface SignedTokenVerification {
  * throws instead of silently making an unexpired revoked URL valid again.
  */
 const REVOCATION_LIMIT = 100_000
-const revokedSignatures = new Map<string, number | undefined>()
+const DEFAULT_BARE_REVOCATION_TTL_SECONDS = 30 * 24 * 60 * 60
+const revokedSignatures = new Map<string, number>()
 
-function rememberRevoked(sigPart: string, expiresAt?: number): void {
+function rememberRevoked(sigPart: string, expiresAt: number): void {
   if (revokedSignatures.has(sigPart)) return
   if (revokedSignatures.size >= REVOCATION_LIMIT) {
     const now = Math.floor(Date.now() / 1000)
     for (const [signature, expiry] of revokedSignatures) {
-      if (expiry !== undefined && expiry <= now) revokedSignatures.delete(signature)
+      if (expiry <= now) revokedSignatures.delete(signature)
     }
   }
   if (revokedSignatures.size >= REVOCATION_LIMIT)
@@ -175,43 +179,32 @@ function rememberRevoked(sigPart: string, expiresAt?: number): void {
   revokedSignatures.set(sigPart, expiresAt)
 }
 
-/**
- * Revoke a signed storage token so subsequent
- * {@link verifySignedStorageToken} calls return
- * `{ valid: false, reason: 'revoked' }`. Idempotent — calling
- * twice is a no-op.
- *
- * Pass either the full JWS compact-form token or just the signature
- * segment (the part after the second `.`); both work because
- * verification keys off the signature segment.
- *
- * @example
- * ```ts
- * const url = await Storage.disk('local').signedUrl('reports/q4.pdf', { expiresIn: 3600 })
- * // ... url is shared, then later leaked
- * revokeSignedStorageToken(extractTokenFromUrl(url))
- * // Any further fetch with that URL → 403
- * ```
- */
 export function revokeSignedStorageToken(token: string): void {
   if (typeof token !== 'string' || token.length === 0) return
   const parts = token.split('.')
   // Accept both the full compact-form and a bare signature segment.
   const sig = parts.length === 3 ? parts[2]! : token
   if (!sig) return
-  let expiresAt: number | undefined
+  const decodedSig = base64UrlDecode(sig)
+  // HS256 signatures are always 32 bytes; ignore malformed/non-signature inputs so they cannot fill capacity.
+  if (decodedSig.length !== 32) return
+
+  let expiresAt = Math.floor(Date.now() / 1000) + DEFAULT_BARE_REVOCATION_TTL_SECONDS
   if (parts.length === 3) {
-    // Never trust an unsigned expiry to decide when a revocation can go.
+    // Never trust an unsigned expiry and skip already-invalid/already-expired tokens.
     try {
       const payload = JSON.parse(base64UrlDecode(parts[1]!).toString('utf8'))
-      if (typeof payload?.path === 'string') {
-        const verified = verifySignedStorageToken(token, payload.path)
-        if (verified.valid && Number.isFinite(verified.claims?.exp)) expiresAt = verified.claims!.exp
-      }
+      if (typeof payload?.path !== 'string') return
+      const verified = verifySignedStorageToken(token, payload.path)
+      if (!verified.valid) return
+      if (Number.isFinite(verified.claims?.exp))
+        expiresAt = verified.claims!.exp
     }
-    catch { /* A bare signature or unverified payload has no known expiry. */ }
+    catch {
+      return
+    }
   }
-  rememberRevoked(base64UrlEncode(base64UrlDecode(sig)), expiresAt)
+  rememberRevoked(base64UrlEncode(decodedSig), expiresAt)
 }
 
 /**

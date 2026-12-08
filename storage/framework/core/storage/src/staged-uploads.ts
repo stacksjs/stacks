@@ -24,7 +24,7 @@
  * dispatches `ScanStagedUploadJob` with `{ disk, path }`.
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { MalwareScanResult } from '@stacksjs/malware'
 import type { PresignedUploadPolicy, PresignedUploadPolicyOptions, PresignedUploadUrl, PresignedUploadUrlOptions, StorageAdapter } from './types'
 import { isClean, malwareConfig, quarantine, scan } from '@stacksjs/malware'
@@ -88,9 +88,15 @@ function rejectionMarker(stagedPath: string): string {
   return `${stagingPrefix()}${REJECTED_DIR}/${finalPathFor(stagedPath)}.json`
 }
 
-function scanningPathFor(stagedPath: string): string {
+function scanningDirFor(stagedPath: string): string {
   const hash = createHash('sha256').update(finalPathFor(stagedPath), 'utf8').digest('hex')
   return `${stagingPrefix()}${SCANNING_DIR}/${hash}`
+}
+
+function scanningPathFor(stagedPath: string): string {
+  // Append an unpredictable random UUID so a client holding a presigned URL or
+  // POST policy can never guess and overwrite the locked object mid-scan.
+  return `${scanningDirFor(stagedPath)}/${randomUUID()}`
 }
 
 export async function stagedPresignedUploadUrl(adapter: StorageAdapter, options: PresignedUploadUrlOptions & { scan?: StorageScanOption }): Promise<StagedUploadUrl> {
@@ -119,6 +125,11 @@ export async function stagedPresignedUploadPolicy(adapter: StorageAdapter, optio
     throw new Error('[storage] presigned policy keys must not contain `..` or backslashes')
   const prefix = stagingPrefix()
   const clean = original.replace(/^\/+/, '')
+  const firstSegment = clean.split('/')[0] ?? ''
+  if (firstSegment === SCANNING_DIR || firstSegment === REJECTED_DIR)
+    throw new Error(`[storage] presigned policy keys must not target reserved staging directories (${SCANNING_DIR}/ or ${REJECTED_DIR}/)`)
+  if (typeof rest.key !== 'string' && clean === '')
+    throw new Error('[storage] staged presigned upload policies with startsWith require a non-empty sub-prefix so internal .scanning/.rejected directories are not writable')
   const key = typeof rest.key === 'string' ? `${prefix}${clean}` : { startsWith: `${prefix}${clean}` }
   const policy = await adapter.presignedUploadPolicy({ ...rest, key })
   return { ...policy, finalKey: clean, pending: true }
@@ -195,7 +206,15 @@ export async function confirmStagedUpload(adapter: StorageAdapter, stagedPath: s
 export async function stagedUploadStatus(adapter: StorageAdapter, stagedPath: string): Promise<UploadStatus> {
   const finalPath = finalPathFor(stagedPath)
   if (await adapter.fileExists(rejectionMarker(stagedPath))) return 'rejected'
-  if (await adapter.fileExists(scanningPathFor(stagedPath))) return 'pending'
+  const scanDir = `${scanningDirFor(stagedPath)}/`
+  try {
+    for await (const entry of adapter.list(scanDir, { deep: false })) {
+      if (entry.type === 'file') return 'pending'
+    }
+  }
+  catch {
+    // Fall through if directory listing is unavailable on a custom adapter
+  }
   if (await adapter.fileExists(stagedPath)) return 'pending'
   if (await adapter.fileExists(finalPath)) return 'clean'
   return 'missing'
