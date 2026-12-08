@@ -16,6 +16,12 @@ const AcceptOrderOfferAction = (await import(`${defaults}/Actions/Storefront/Acc
 const DeclineOrderOfferAction = (await import(`${defaults}/Actions/Storefront/DeclineOrderOfferAction`)).default
 const ApplyDiscountCodeAction = (await import(`${defaults}/Actions/Storefront/ApplyDiscountCodeAction`)).default
 const { orderForKey } = await import(`${defaults}/Storefront/OrderKey`)
+const { cartCookie } = await import(`${defaults}/Storefront/CartCookie`)
+
+// The actions read the cart from a signed cookie and take no unsigned value,
+// so the shopper's cookie is signed here the way the cart actions write it.
+process.env.APP_KEY ||= 'base64:c3RvcmVmcm9udC11cHNlbGwtZmxvdy10ZXN0'
+const cartCookies = (): Record<string, string> => ({ stacks_cart: cartCookie.sign('cart-token-1') })
 
 beforeEach(async () => {
   await refreshDatabase()
@@ -49,7 +55,7 @@ async function seedCart(quantity: number) {
 describe('storefront checkout with an automatic discount and a post-purchase offer', () => {
   it('places the discounted order atomically and keys its confirmation page', async () => {
     const s = await seedCart(8)
-    const placed = await PlaceOrderAction.handle(request({}, { stacks_cart: 'cart-token-1' }))
+    const placed = await PlaceOrderAction.handle(request({}, cartCookies()))
     expect(placed).toMatchObject({ ok: true, subtotal: 20000, discount: 10000, shipping: 0, total: 10000 })
     expect(PlaceOrderAction.next(placed)).toBe(`/orders/${placed.order_id}?key=${encodeURIComponent(placed.key)}`)
 
@@ -64,21 +70,21 @@ describe('storefront checkout with an automatic discount and a post-purchase off
     expect(await orderForKey(placed.order_id, 'x'.repeat(32))).toBeNull()
 
     // A second submit of the same cart lands on the same order.
-    const again = await PlaceOrderAction.handle(request({}, { stacks_cart: 'cart-token-1' }))
+    const again = await PlaceOrderAction.handle(request({}, cartCookies()))
     expect(again).toMatchObject({ ok: true, order_id: placed.order_id, key: placed.key })
   })
 
   it('refuses rather than oversells', async () => {
     await seedCart(8)
     await db.updateTable('products' as any).set({ inventory_count: 3 } as any).where('slug', '=', 'toe-socks').execute()
-    const refused = await PlaceOrderAction.handle(request({}, { stacks_cart: 'cart-token-1' })) as Response
+    const refused = await PlaceOrderAction.handle(request({}, cartCookies())) as Response
     expect(refused.status).toBe(409)
     expect(await db.selectFrom('orders' as any).selectAll().execute()).toEqual([])
   })
 
   it('adds the offer to the order from the confirmation page, once, and only with the key', async () => {
     const s = await seedCart(8)
-    const placed = await PlaceOrderAction.handle(request({}, { stacks_cart: 'cart-token-1' }))
+    const placed = await PlaceOrderAction.handle(request({}, cartCookies()))
     const form = { order_id: placed.order_id, key: placed.key, offer_id: s.offer, product_id: s.crew, quantity: '5' }
 
     const stranger = await AcceptOrderOfferAction.handle(request({ ...form, key: 'nope-nope-nope-nope' })) as Response
@@ -100,7 +106,7 @@ describe('storefront checkout with an automatic discount and a post-purchase off
 
   it('turns the offer down', async () => {
     const s = await seedCart(8)
-    const placed = await PlaceOrderAction.handle(request({}, { stacks_cart: 'cart-token-1' }))
+    const placed = await PlaceOrderAction.handle(request({}, cartCookies()))
     const { upsells } = await import('../index')
     await upsells.presentOffers(placed.order_id)
     const declined = await DeclineOrderOfferAction.handle(request({ order_id: placed.order_id, key: placed.key, offer_id: s.offer }))
@@ -111,7 +117,7 @@ describe('storefront checkout with an automatic discount and a post-purchase off
   it('applies a discount code from the cart, explains a bad one, and re-checks it at placement', async () => {
     await seedCart(2)
     await insert('discounts', { title: 'Welcome', code: 'WELCOME10', type: 'percentage', value: 10, is_active: true, usage_count: 0, usage_limit: 1 })
-    const cookies = { stacks_cart: 'cart-token-1' }
+    const cookies = cartCookies()
 
     const unknown = await ApplyDiscountCodeAction.handle(request({ code: 'NOPE' }, cookies)) as Response
     expect(unknown.status).toBe(422)
@@ -136,7 +142,7 @@ describe('storefront checkout with an automatic discount and a post-purchase off
   it('charges the code\'s price when it still applies, and counts the use', async () => {
     await seedCart(2)
     await insert('discounts', { title: 'Welcome', code: 'WELCOME10', type: 'percentage', value: 10, is_active: true, usage_count: 0 })
-    const cookies = { stacks_cart: 'cart-token-1' }
+    const cookies = cartCookies()
     await ApplyDiscountCodeAction.handle(request({ code: 'WELCOME10' }, cookies))
     const placed = await PlaceOrderAction.handle(request({}, cookies))
     // $50 of socks, 10% off: $45, which still clears the $40 free-shipping line.
