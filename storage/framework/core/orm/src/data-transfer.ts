@@ -134,15 +134,37 @@ const UTF8_BOM = new Uint8Array([0xEF, 0xBB, 0xBF])
 
 function extractPlainRecord(row: unknown): Record<string, unknown> {
   if (!row || typeof row !== 'object') return {}
-  const candidate = row as { toJSON?: () => unknown, _attributes?: Record<string, unknown> }
-  if (candidate._attributes && typeof candidate._attributes === 'object') {
-    return { ...candidate._attributes }
+  const candidate = row as {
+    toJSON?: () => unknown
+    _attributes?: Record<string, unknown>
+    _definition?: { attributes?: Record<string, { hidden?: boolean }>, hidden?: string[] }
   }
+  // Prefer toJSON() FIRST so hidden attributes (`password`, `two_factor_secret`, API keys),
+  // casts, and serialization rules are always respected on exports.
   if (typeof candidate.toJSON === 'function') {
     const json = candidate.toJSON()
     if (json && typeof json === 'object' && !Array.isArray(json)) {
       return { ...(json as Record<string, unknown>) }
     }
+  }
+  if (candidate._attributes && typeof candidate._attributes === 'object') {
+    const out: Record<string, unknown> = { ...candidate._attributes }
+    const def = candidate._definition
+    if (def?.attributes) {
+      for (const [name, meta] of Object.entries(def.attributes)) {
+        if (meta?.hidden) {
+          delete out[name]
+          const snake = name.replace(/[A-Z]/g, ch => `_${ch.toLowerCase()}`)
+          delete out[snake]
+        }
+      }
+    }
+    if (Array.isArray(def?.hidden)) {
+      for (const name of def.hidden) {
+        delete out[name]
+      }
+    }
+    return out
   }
   return { ...(row as Record<string, unknown>) }
 }

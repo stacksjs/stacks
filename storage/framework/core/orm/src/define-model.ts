@@ -700,25 +700,11 @@ interface InstanceSerializationState {
 
 const serializationStateByTarget = new WeakMap<object, InstanceSerializationState>()
 const retrievedObserverFired = new WeakSet<object>()
-let suppressRetrievedObserverDepth = 0
+const retrievedObserverSuppression = new AsyncLocalStorage<{ suppressed: boolean }>()
+const settersAlreadyApplied = new WeakSet<object>()
 
 function withoutRetrievedObserver<T>(fn: () => T): T {
-  suppressRetrievedObserverDepth++
-  let out: T
-  try {
-    out = fn()
-  }
-  catch (err) {
-    suppressRetrievedObserverDepth--
-    throw err
-  }
-  if (out && typeof (out as unknown as PromiseLike<unknown>).then === 'function') {
-    return (out as unknown as Promise<unknown>).finally(() => {
-      suppressRetrievedObserverDepth--
-    }) as unknown as T
-  }
-  suppressRetrievedObserverDepth--
-  return out
+  return retrievedObserverSuppression.run({ suppressed: true }, fn)
 }
 
 function getOrCreateSerializationState(rawTarget: object): InstanceSerializationState {
@@ -798,7 +784,7 @@ function serializeModelInstance(
 }
 
 function notifyRetrievedInstance(instance: any): void {
-  if (suppressRetrievedObserverDepth > 0) return
+  if (retrievedObserverSuppression.getStore()?.suppressed === true) return
   if (!instance || typeof instance !== 'object') return
   const raw = (instance as { _attributes?: Record<string, unknown>, _definition?: Record<string, any>, _exists?: boolean })
   if (!raw._attributes || !raw._definition || raw._exists === false) return
@@ -943,8 +929,13 @@ async function executeOptimisticInstanceUpdate(
 
   const expectedVersion = Number(target._original?.[versionCol] ?? target._attributes?.[versionCol] ?? 1)
   const nextVersion = expectedVersion + 1
-  const dirtyBeforeSave = computeDirtyAttributes(target)
+  const rawDirty = computeDirtyAttributes(target)
+  const defCasts = (def as { casts?: Record<string, CastDefinition> }).casts
+  const dirtyBeforeSave = defCasts && Object.keys(defCasts).length > 0
+    ? castAttributes(rawDirty, defCasts, 'set')
+    : rawDirty
 
+  const dialect = getDatabaseDialect()
   const setClauses: string[] = []
   const params: unknown[] = []
   const writtenCols = new Set<string>()
@@ -953,7 +944,7 @@ async function executeOptimisticInstanceUpdate(
     const col = toColumnName(k)
     if (col === pk || col === versionCol) continue
     assertSafeIdentifier(col, { context: 'optimistic lock update column' })
-    setClauses.push(`${col} = ?`)
+    setClauses.push(`${quoteSqlIdent(col, dialect)} = ?`)
     params.push(v)
     writtenCols.add(col)
   }
@@ -961,13 +952,15 @@ async function executeOptimisticInstanceUpdate(
   const hasTimestamps = Boolean(def.traits?.useTimestamps || def.traits?.timestampable)
   const now = hasTimestamps && !writtenCols.has('updated_at') ? sqlDateTime() : undefined
   if (now !== undefined) {
-    setClauses.push('updated_at = ?')
+    setClauses.push(`${quoteSqlIdent('updated_at', dialect)} = ?`)
     params.push(now)
   }
 
-  setClauses.push(`${versionCol} = ${versionCol} + 1`)
+  const qVersion = quoteSqlIdent(versionCol, dialect)
+  setClauses.push(`${qVersion} = ${qVersion} + 1`)
 
-  const sql = `UPDATE ${def.table} SET ${setClauses.join(', ')} WHERE ${pk} = ? AND ${versionCol} = ?`
+  markContextWrote()
+  const sql = `UPDATE ${quoteSqlIdent(def.table, dialect)} SET ${setClauses.join(', ')} WHERE ${quoteSqlIdent(pk, dialect)} = ? AND ${qVersion} = ?`
   const affected = await executeOrmWrite(sql, [...params, pkVal, expectedVersion])
 
   if (affected === 0)
@@ -982,6 +975,22 @@ async function executeOptimisticInstanceUpdate(
   await runObserverHook(def, 'saved', recv, eventsAreSuppressed)
   if (typeof def.hooks?.afterUpdate === 'function')
     await def.hooks.afterUpdate(recv)
+  if (def.touches?.length)
+    await touchParents(def as Record<string, any>, recv)
+  const searchCfg = resolveSearchConfig(def.traits?.useSearch, def as Record<string, any>)
+  if (searchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
+    const idxName = searchCfg.index ?? def.table ?? snakeCase(`${def.name}s`)
+    runAfterWrite(`Search index update for ${def.name}`, async () => {
+      if (typeof searchCfg.shouldBeSearchable === 'function' && !(await searchCfg.shouldBeSearchable(recv))) {
+        await removeInline(idxName, normalizeSearchDocumentId(pkVal), def.name)
+        return
+      }
+      const doc = typeof searchCfg.toSearchableArray === 'function'
+        ? await searchCfg.toSearchableArray(recv)
+        : (typeof recv.toJSON === 'function' ? recv.toJSON() : { ...target._attributes })
+      await indexInline(idxName, { ...(doc as Record<string, unknown>), id: normalizeSearchDocumentId(pkVal) }, def.name)
+    })
+  }
 
   return recv
 }
@@ -1096,23 +1105,21 @@ function createSaveMethod(
       target._attributes[key] = yield* wait(fn(target._attributes as Record<string, unknown>))
     }
     const dirtyBeforeSave = computeDirtyAttributes(target)
-    const original = def.set
-    def.set = {}
-    let saved: unknown
+    // Guard against double-running setters during inner target.save() using a per-instance
+    // WeakSet rather than mutating the shared `def.set` object across concurrent async saves.
+    const attrObj = target._attributes as object | undefined
+    if (attrObj) settersAlreadyApplied.add(attrObj)
     try {
-      saved = keepWrapped(target.save(), rawTarget, recv)
-    }
-    finally {
-      def.set = original
-    }
-    try {
-      const result = yield* wait(saved)
+      const result = yield* wait(keepWrapped(target.save(), rawTarget, recv))
       persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
       return result
     }
     catch (err) {
       if (err instanceof ObserverCancelledError) return false
       throw err
+    }
+    finally {
+      if (attrObj) settersAlreadyApplied.delete(attrObj)
     }
   })
 
@@ -1250,17 +1257,17 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
     })
   },
   increment: ({ target }) => function (column: string, amount: number = 1, extra: Record<string, unknown> = {}) {
-    return executeInstanceIncrement(target, { [column]: Math.abs(amount) }, extra)
+    return executeInstanceIncrement(target, { [column]: Number(amount) }, extra)
   },
   decrement: ({ target }) => function (column: string, amount: number = 1, extra: Record<string, unknown> = {}) {
-    return executeInstanceIncrement(target, { [column]: -Math.abs(amount) }, extra)
+    return executeInstanceIncrement(target, { [column]: -Number(amount) }, extra)
   },
   incrementEach: ({ target }) => function (columns: Record<string, number>, extra: Record<string, unknown> = {}) {
     return executeInstanceIncrement(target, columns, extra)
   },
   decrementEach: ({ target }) => function (columns: Record<string, number>, extra: Record<string, unknown> = {}) {
     const negated: Record<string, number> = {}
-    for (const [k, v] of Object.entries(columns)) negated[k] = -Math.abs(Number(v))
+    for (const [k, v] of Object.entries(columns)) negated[k] = -Number(v)
     return executeInstanceIncrement(target, negated, extra)
   },
   load: ({ recv }) => async function (...relations: WithInput[]) {
@@ -1359,10 +1366,17 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
       return result
     })
   },
-  updateAsync: ({ recv }) => async function (data: Record<string, unknown>) {
+  updateAsync: ({ target, recv }) => async function (data: Record<string, unknown>) {
     if (data && typeof data === 'object' && !Array.isArray(data)) {
-      for (const [k, v] of Object.entries(data)) {
-        ;(recv)[k] = v
+      if (typeof target.fill === 'function') {
+        ;(recv as WrappedModelInstance).fill!(data)
+      }
+      else {
+        const def = target._definition
+        if (def) applyMassAssignmentRules(def as Record<string, any>, data)
+        for (const [k, v] of Object.entries(data)) {
+          ;(recv)[k] = v
+        }
       }
     }
     return (recv).saveAsync()
@@ -1952,20 +1966,102 @@ function finalizeQueryResult(
   return result
 }
 
+/**
+ * Scan top-level (paren depth 0, outside string literals) SQL keyword offsets
+ * so clauses inside subqueries are never truncated or mis-extracted.
+ */
+function findTopLevelSqlKeyword(sql: string, keywordRe: RegExp, startFrom = 0): { index: number, length: number } | null {
+  let depth = 0
+  let inSingle = false
+  let inDouble = false
+  let inBacktick = false
+  for (let i = startFrom; i < sql.length; i++) {
+    const ch = sql[i]!
+    if (inSingle) {
+      if (ch === '\'' && sql[i + 1] === '\'') { i++; continue }
+      if (ch === '\'') inSingle = false
+      continue
+    }
+    if (inDouble) {
+      if (ch === '"' && sql[i + 1] === '"') { i++; continue }
+      if (ch === '"') inDouble = false
+      continue
+    }
+    if (inBacktick) {
+      if (ch === '`' && sql[i + 1] === '`') { i++; continue }
+      if (ch === '`') inBacktick = false
+      continue
+    }
+    if (ch === '\'') { inSingle = true; continue }
+    if (ch === '"') { inDouble = true; continue }
+    if (ch === '`') { inBacktick = true; continue }
+    if (ch === '(') { depth++; continue }
+    if (ch === ')') { if (depth > 0) depth--; continue }
+    if (depth === 0) {
+      const prev = i > 0 ? sql[i - 1]! : ' '
+      if (/[A-Za-z0-9_$]/.test(prev)) continue
+      keywordRe.lastIndex = i
+      const m = keywordRe.exec(sql)
+      if (m && m.index === i) {
+        return { index: i, length: m[0].length }
+      }
+    }
+  }
+  return null
+}
+
 function extractSqlWhereClause(sql: string): string | null {
-  const match = sql.match(/\bWHERE\s+([\s\S]+?)(?:\s+ORDER\s+BY|\s+LIMIT|\s+OFFSET|$)/i)
-  return match ? match[1]!.trim() : null
+  const whereHit = findTopLevelSqlKeyword(sql, /WHERE(?=\s|\()/iy)
+  if (!whereHit) return null
+  const start = whereHit.index + whereHit.length
+  const endHit = findTopLevelSqlKeyword(sql, /(?:GROUP\s+BY|HAVING|ORDER\s+BY|LIMIT|OFFSET|FOR\s+UPDATE|FOR\s+SHARE)(?=\s|$)/iy, start)
+  const slice = (endHit ? sql.slice(start, endHit.index) : sql.slice(start)).trim()
+  return slice || null
 }
 
 function extractSqlOrderClause(sql: string): Array<{ col: string, dir: 'asc' | 'desc' }> {
-  const match = sql.match(/\bORDER\s+BY\s+([\s\S]+?)(?:\s+LIMIT|\s+OFFSET|$)/i)
-  if (!match) return []
-  return match[1]!.split(',').map((part) => {
+  const orderHit = findTopLevelSqlKeyword(sql, /ORDER\s+BY(?=\s)/iy)
+  if (!orderHit) return []
+  const start = orderHit.index + orderHit.length
+  const endHit = findTopLevelSqlKeyword(sql, /(?:LIMIT|OFFSET|FOR\s+UPDATE|FOR\s+SHARE)(?=\s|$)/iy, start)
+  const clause = (endHit ? sql.slice(start, endHit.index) : sql.slice(start)).trim()
+  if (!clause) return []
+  return clause.split(',').map((part) => {
     const tokens = part.trim().split(/\s+/)
     const col = (tokens[0] ?? '').replace(/[`"]/g, '')
     const dir: 'asc' | 'desc' = tokens[1]?.toLowerCase() === 'desc' ? 'desc' : 'asc'
     return { col, dir }
   }).filter(item => Boolean(item.col))
+}
+
+function hasComplexQueryClauses(sql: string): boolean {
+  if (findTopLevelSqlKeyword(sql, /(?:JOIN|GROUP\s+BY|HAVING|DISTINCT)(?=\s)/iy))
+    return true
+  const selectHit = findTopLevelSqlKeyword(sql, /SELECT(?=\s)/iy)
+  const fromHit = findTopLevelSqlKeyword(sql, /FROM(?=\s)/iy, selectHit ? selectHit.index + selectHit.length : 0)
+  if (selectHit && fromHit) {
+    const projection = sql.slice(selectHit.index + selectHit.length, fromHit.index).trim()
+    if (projection !== '*' && !/^[`"']?\w+[`"']?\.\*$/.test(projection))
+      return true
+  }
+  return false
+}
+
+function appendKeysetConditionToSql(baseSql: string, pkCol: string, dialect: string): string {
+  const qPk = quoteSqlIdent(pkCol, dialect)
+  const whereHit = findTopLevelSqlKeyword(baseSql, /WHERE(?=\s|\()/iy)
+  const tailHit = findTopLevelSqlKeyword(baseSql, /(?:GROUP\s+BY|HAVING|ORDER\s+BY|LIMIT|OFFSET|FOR\s+UPDATE|FOR\s+SHARE)(?=\s|$)/iy, whereHit ? whereHit.index + whereHit.length : 0)
+  const head = tailHit ? baseSql.slice(0, tailHit.index).trimEnd() : baseSql.trimEnd()
+  const tail = tailHit ? ` ${baseSql.slice(tailHit.index).trimStart()}` : ''
+  if (whereHit) {
+    return `${head} AND ${qPk} > ?${tail}`
+  }
+  return `${head} WHERE ${qPk} > ?${tail}`
+}
+
+function stripTopLevelOrderLimitOffset(sql: string): string {
+  const cutHit = findTopLevelSqlKeyword(sql, /(?:ORDER\s+BY|LIMIT|OFFSET|FOR\s+UPDATE|FOR\s+SHARE)(?=\s|$)/iy)
+  return (cutHit ? sql.slice(0, cutHit.index) : sql).trim()
 }
 
 function wrapQueryBuilder(
@@ -2236,19 +2332,19 @@ function wrapQueryBuilder(
             const col = String(incArgs[0] ?? '')
             const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
             const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
-            return await executeAtomicIncrement(state.definition.table, { [col]: Math.abs(amount) }, extra, whereSql, whereParams, hasTimestamps)
+            return await executeAtomicIncrement(state.definition.table, { [col]: amount }, extra, whereSql, whereParams, hasTimestamps)
           }
           if (propName === 'decrement') {
             const col = String(incArgs[0] ?? '')
             const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
             const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
-            return await executeAtomicIncrement(state.definition.table, { [col]: -Math.abs(amount) }, extra, whereSql, whereParams, hasTimestamps)
+            return await executeAtomicIncrement(state.definition.table, { [col]: -amount }, extra, whereSql, whereParams, hasTimestamps)
           }
           const colsMap = (incArgs[0] && typeof incArgs[0] === 'object' ? incArgs[0] : {}) as Record<string, number>
           const extra = (incArgs[1] && typeof incArgs[1] === 'object' ? incArgs[1] : {}) as Record<string, unknown>
           if (propName === 'decrementEach') {
             const negated: Record<string, number> = {}
-            for (const [k, v] of Object.entries(colsMap)) negated[k] = -Math.abs(Number(v))
+            for (const [k, v] of Object.entries(colsMap)) negated[k] = -Number(v)
             return await executeAtomicIncrement(state.definition.table, negated, extra, whereSql, whereParams, hasTimestamps)
           }
           return await executeAtomicIncrement(state.definition.table, colsMap, extra, whereSql, whereParams, hasTimestamps)
@@ -2357,18 +2453,34 @@ function wrapQueryBuilder(
 
           applyActiveGlobalScopes(state, recv)
           const pk = column ?? state.definition.primaryKey ?? 'id'
+          assertSafeIdentifier(pk, { context: 'chunkById column' })
           const built = target.toSql() as { sql: string, params: unknown[] }
           const existingWhere = extractSqlWhereClause(built.sql)
           const existingParams = built.params ?? []
+          const complex = hasComplexQueryClauses(built.sql)
+          const baseSql = complex ? stripTopLevelOrderLimitOffset(built.sql) : ''
+          const dialect = getDatabaseDialect()
           let lastId: unknown
 
           for (;;) {
-            let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
-            if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
-            if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
-            pageQb = pageQb.orderBy(pk, 'asc').limit(size)
-
-            const rows: any[] = (await pageQb.get()) ?? []
+            let rows: any[]
+            if (complex) {
+              const pageSql = `${lastId !== undefined ? appendKeysetConditionToSql(baseSql, pk, dialect) : baseSql} ORDER BY ${quoteSqlIdent(pk, dialect)} ASC LIMIT ?`
+              const pageParams = lastId !== undefined ? [...existingParams, lastId, size] : [...existingParams, size]
+              const rawRows = await executeOrmSql(pageSql, pageParams)
+              rows = rawRows.map(r => wrapModelInstance({ _attributes: { ...r }, _original: { ...r }, _definition: state.definition, _exists: true }, casts, waits))
+            }
+            else {
+              let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+              if (state.readMode === 'primary' && typeof pageQb.onWriteConnection === 'function')
+                pageQb = pageQb.onWriteConnection()
+              else if (state.readMode === 'replica' && typeof pageQb.useReadReplica === 'function')
+                pageQb = pageQb.useReadReplica()
+              if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
+              if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
+              pageQb = pageQb.orderBy(pk, 'asc').limit(size)
+              rows = (await pageQb.get()) ?? []
+            }
             if (rows.length === 0) break
 
             if (state.withTree.size > 0)
@@ -2450,20 +2562,37 @@ function wrapQueryBuilder(
               const existingParams = built.params ?? []
               const existingOrders = extractSqlOrderClause(built.sql)
               const pk = state.definition.primaryKey || 'id'
+              const complex = hasComplexQueryClauses(built.sql)
+              const baseSql = complex ? stripTopLevelOrderLimitOffset(built.sql) : ''
+              const dialect = getDatabaseDialect()
               let offset = 0
 
               for (;;) {
-                let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
-                if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
-                if (existingOrders.length > 0) {
-                  for (const ord of existingOrders) pageQb = pageQb.orderBy(ord.col, ord.dir)
+                let rows: any[]
+                if (complex) {
+                  const orderSql = existingOrders.length > 0
+                    ? existingOrders.map(o => `${quoteSqlIdent(o.col, dialect)} ${o.dir.toUpperCase()}`).join(', ')
+                    : `${quoteSqlIdent(pk, dialect)} ASC`
+                  const pageSql = `${baseSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`
+                  const rawRows = await executeOrmSql(pageSql, [...existingParams, chunkSize, offset])
+                  rows = rawRows.map(r => wrapModelInstance({ _attributes: { ...r }, _original: { ...r }, _definition: state.definition, _exists: true }, casts, waits))
                 }
                 else {
-                  pageQb = pageQb.orderBy(pk, 'asc')
+                  let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+                  if (state.readMode === 'primary' && typeof pageQb.onWriteConnection === 'function')
+                    pageQb = pageQb.onWriteConnection()
+                  else if (state.readMode === 'replica' && typeof pageQb.useReadReplica === 'function')
+                    pageQb = pageQb.useReadReplica()
+                  if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
+                  if (existingOrders.length > 0) {
+                    for (const ord of existingOrders) pageQb = pageQb.orderBy(ord.col, ord.dir)
+                  }
+                  else {
+                    pageQb = pageQb.orderBy(pk, 'asc')
+                  }
+                  pageQb = pageQb.limit(chunkSize).offset(offset)
+                  rows = (await pageQb.get()) ?? []
                 }
-                pageQb = pageQb.limit(chunkSize).offset(offset)
-
-                const rows: any[] = (await pageQb.get()) ?? []
                 if (rows.length === 0) break
 
                 if (state.withTree.size > 0)
@@ -2490,18 +2619,34 @@ function wrapQueryBuilder(
               if (!state.model || !state.definition) return
               applyActiveGlobalScopes(state, recv)
               const pk = column ?? state.definition.primaryKey ?? 'id'
+              assertSafeIdentifier(pk, { context: 'lazyById column' })
               const built = target.toSql() as { sql: string, params: unknown[] }
               const existingWhere = extractSqlWhereClause(built.sql)
               const existingParams = built.params ?? []
+              const complex = hasComplexQueryClauses(built.sql)
+              const baseSql = complex ? stripTopLevelOrderLimitOffset(built.sql) : ''
+              const dialect = getDatabaseDialect()
               let lastId: unknown
 
               for (;;) {
-                let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
-                if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
-                if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
-                pageQb = pageQb.orderBy(pk, 'asc').limit(chunkSize)
-
-                const rows: any[] = (await pageQb.get()) ?? []
+                let rows: any[]
+                if (complex) {
+                  const pageSql = `${lastId !== undefined ? appendKeysetConditionToSql(baseSql, pk, dialect) : baseSql} ORDER BY ${quoteSqlIdent(pk, dialect)} ASC LIMIT ?`
+                  const pageParams = lastId !== undefined ? [...existingParams, lastId, chunkSize] : [...existingParams, chunkSize]
+                  const rawRows = await executeOrmSql(pageSql, pageParams)
+                  rows = rawRows.map(r => wrapModelInstance({ _attributes: { ...r }, _original: { ...r }, _definition: state.definition, _exists: true }, casts, waits))
+                }
+                else {
+                  let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
+                  if (state.readMode === 'primary' && typeof pageQb.onWriteConnection === 'function')
+                    pageQb = pageQb.onWriteConnection()
+                  else if (state.readMode === 'replica' && typeof pageQb.useReadReplica === 'function')
+                    pageQb = pageQb.useReadReplica()
+                  if (existingWhere) pageQb = pageQb.whereRaw(existingWhere, existingParams)
+                  if (lastId !== undefined) pageQb = pageQb.where(pk, '>', lastId)
+                  pageQb = pageQb.orderBy(pk, 'asc').limit(chunkSize)
+                  rows = (await pageQb.get()) ?? []
+                }
                 if (rows.length === 0) break
 
                 if (state.withTree.size > 0)
@@ -3103,6 +3248,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
         markContextWrote()
         if (optLockCfg && definition.table) {
+          const dialect = getDatabaseDialect()
           const versionCol = optLockCfg.column
           assertSafeIdentifier(definition.table, { context: 'static optimistic update table' })
           assertSafeIdentifier(pk, { context: 'static optimistic update pk' })
@@ -3110,22 +3256,25 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           const expectedVersionRaw = finalData[versionCol]
           const setClauses: string[] = []
           const params: unknown[] = []
+          const writtenCols = new Set<string>()
           for (const [k, v] of Object.entries(finalData)) {
             const col = toColumnName(k)
             if (col === pk || col === versionCol) continue
             assertSafeIdentifier(col, { context: 'static optimistic update col' })
-            setClauses.push(`${col} = ?`)
+            setClauses.push(`${quoteSqlIdent(col, dialect)} = ?`)
             params.push(v)
+            writtenCols.add(col)
           }
-          if ((definition.traits?.useTimestamps || definition.traits?.timestampable) && !('updated_at' in finalData)) {
-            setClauses.push('updated_at = ?')
+          if ((definition.traits?.useTimestamps || definition.traits?.timestampable) && !writtenCols.has('updated_at')) {
+            setClauses.push(`${quoteSqlIdent('updated_at', dialect)} = ?`)
             params.push(sqlDateTime())
           }
-          setClauses.push(`${versionCol} = ${versionCol} + 1`)
+          const qVersion = quoteSqlIdent(versionCol, dialect)
+          setClauses.push(`${qVersion} = ${qVersion} + 1`)
           if (expectedVersionRaw !== undefined && expectedVersionRaw !== null) {
             const expectedVersion = Number(expectedVersionRaw)
             const affected = yield* wait(executeOrmWrite(
-              `UPDATE ${definition.table} SET ${setClauses.join(', ')} WHERE ${pk} = ? AND ${versionCol} = ?`,
+              `UPDATE ${quoteSqlIdent(definition.table, dialect)} SET ${setClauses.join(', ')} WHERE ${quoteSqlIdent(pk, dialect)} = ? AND ${qVersion} = ?`,
               [...params, id, expectedVersion],
             ))
             if (affected === 0)
@@ -3133,7 +3282,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           }
           else {
             yield* wait(executeOrmWrite(
-              `UPDATE ${definition.table} SET ${setClauses.join(', ')} WHERE ${pk} = ?`,
+              `UPDATE ${quoteSqlIdent(definition.table, dialect)} SET ${setClauses.join(', ')} WHERE ${quoteSqlIdent(pk, dialect)} = ?`,
               [...params, id],
             ))
           }
@@ -3321,12 +3470,14 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (withTenant !== snakeRow) {
           for (const [tk, tv] of Object.entries(withTenant)) {
             const col = toColumnName(tk)
+            assertSafeIdentifier(col, { context: 'upsert tenant column' })
             snakeRow[col] = tv
             allColumnsSet.add(col)
           }
         }
         const optLock = resolveOptimisticLockingConfig(traits)
         if (optLock && snakeRow[optLock.column] === undefined) {
+          assertSafeIdentifier(optLock.column, { context: 'upsert optimistic lock column' })
           snakeRow[optLock.column] = 1
           allColumnsSet.add(optLock.column)
         }
@@ -3341,36 +3492,53 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
       for (const col of resolvedUpdateCols) assertSafeIdentifier(col, { context: 'upsert updateColumn' })
 
-      const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
-      const valuesSql = preparedRows.map(() => rowPlaceholder).join(', ')
-      const params: unknown[] = []
-      for (const row of preparedRows) {
-        for (const col of columns) params.push(row[col] ?? null)
-      }
-
       const dialect = getDatabaseDialect()
-      let sql: string
-      if (dialect === 'mysql') {
-        if (resolvedUpdateCols.length === 0) {
-          sql = `INSERT IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
+      const qTable = quoteSqlIdent(definition.table, dialect)
+      const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
+      const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
+      const maxRowsPerChunk = Math.max(1, Math.floor(900 / Math.max(1, columns.length)))
+
+      markContextWrote()
+      let totalAffected = 0
+      for (let start = 0; start < preparedRows.length; start += maxRowsPerChunk) {
+        const chunk = preparedRows.slice(start, start + maxRowsPerChunk)
+        const valuesSql = chunk.map(() => rowPlaceholder).join(', ')
+        const params: unknown[] = []
+        for (const row of chunk) {
+          for (const col of columns) params.push(row[col] ?? null)
+        }
+
+        let sql: string
+        if (dialect === 'mysql') {
+          if (resolvedUpdateCols.length === 0) {
+            sql = `INSERT IGNORE INTO ${qTable} (${qCols}) VALUES ${valuesSql}`
+          }
+          else {
+            const setClause = resolvedUpdateCols.map((c) => {
+              const qc = quoteSqlIdent(c, dialect)
+              return `${qc} = VALUES(${qc})`
+            }).join(', ')
+            sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON DUPLICATE KEY UPDATE ${setClause}`
+          }
         }
         else {
-          const setClause = resolvedUpdateCols.map(c => `${c} = VALUES(${c})`).join(', ')
-          sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON DUPLICATE KEY UPDATE ${setClause}`
+          const conflictTarget = `(${uniqueCols.map(c => quoteSqlIdent(c, dialect)).join(', ')})`
+          if (resolvedUpdateCols.length === 0) {
+            sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO NOTHING`
+          }
+          else {
+            const setClause = resolvedUpdateCols.map((c) => {
+              const qc = quoteSqlIdent(c, dialect)
+              return `${qc} = excluded.${qc}`
+            }).join(', ')
+            sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO UPDATE SET ${setClause}`
+          }
         }
-      }
-      else {
-        const conflictTarget = `(${uniqueCols.join(', ')})`
-        if (resolvedUpdateCols.length === 0) {
-          sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO NOTHING`
-        }
-        else {
-          const setClause = resolvedUpdateCols.map(c => `${c} = excluded.${c}`).join(', ')
-          sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO UPDATE SET ${setClause}`
-        }
+
+        totalAffected += await executeOrmWrite(sql, params)
       }
 
-      return await executeOrmWrite(sql, params)
+      return totalAffected
     }
   }
 
@@ -3422,6 +3590,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           }
         }
         if (optLock && snakeRow[optLock.column] === undefined) {
+          assertSafeIdentifier(optLock.column, { context: 'insertOrIgnore optimistic lock column' })
           snakeRow[optLock.column] = 1
           allColumnsSet.add(optLock.column)
         }
@@ -3429,23 +3598,34 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       }
 
       const columns = [...allColumnsSet]
+      const dialect = getDatabaseDialect()
+      const qTable = quoteSqlIdent(definition.table, dialect)
+      const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
       const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
-      const valuesSql = preparedRows.map(() => rowPlaceholder).join(', ')
-      const params: unknown[] = []
-      for (const row of preparedRows) {
-        for (const col of columns) params.push(row[col] ?? null)
+      const maxRowsPerChunk = Math.max(1, Math.floor(900 / Math.max(1, columns.length)))
+
+      markContextWrote()
+      let totalAffected = 0
+      for (let start = 0; start < preparedRows.length; start += maxRowsPerChunk) {
+        const chunk = preparedRows.slice(start, start + maxRowsPerChunk)
+        const valuesSql = chunk.map(() => rowPlaceholder).join(', ')
+        const params: unknown[] = []
+        for (const row of chunk) {
+          for (const col of columns) params.push(row[col] ?? null)
+        }
+
+        let sql: string
+        if (dialect === 'mysql')
+          sql = `INSERT IGNORE INTO ${qTable} (${qCols}) VALUES ${valuesSql}`
+        else if (dialect === 'postgres')
+          sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT DO NOTHING`
+        else
+          sql = `INSERT OR IGNORE INTO ${qTable} (${qCols}) VALUES ${valuesSql}`
+
+        totalAffected += await executeOrmWrite(sql, params)
       }
 
-      const dialect = getDatabaseDialect()
-      let sql: string
-      if (dialect === 'mysql')
-        sql = `INSERT IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
-      else if (dialect === 'postgres')
-        sql = `INSERT INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql} ON CONFLICT DO NOTHING`
-      else
-        sql = `INSERT OR IGNORE INTO ${definition.table} (${columns.join(', ')}) VALUES ${valuesSql}`
-
-      return await executeOrmWrite(sql, params)
+      return totalAffected
     }
   }
 
@@ -5137,10 +5317,28 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
     }
   }
 
-  // Merge hooks into definition
-  const defWithHooks = hooks
-    ? { ...definition, hooks }
-    : definition
+  // Wrap `set:` hooks once with a per-instance WeakSet guard so `createSaveMethod`
+  // never has to mutate the shared `def.set` object across concurrent async saves.
+  const rawSetters = (definition as { set?: Record<string, (attrs: Record<string, unknown>) => unknown> }).set
+  let guardedSetters: Record<string, (attrs: Record<string, unknown>) => unknown> | undefined
+  if (rawSetters && Object.keys(rawSetters).length > 0) {
+    guardedSetters = {}
+    for (const [k, fn] of Object.entries(rawSetters)) {
+      if (typeof fn === 'function') {
+        guardedSetters[k] = (attrs: Record<string, unknown>) => {
+          if (attrs && settersAlreadyApplied.has(attrs)) return attrs[k]
+          return fn(attrs)
+        }
+      }
+    }
+  }
+
+  // Merge hooks & guarded setters into definition
+  const defWithHooks = {
+    ...definition,
+    ...(hooks ? { hooks } : {}),
+    ...(guardedSetters ? { set: guardedSetters } : {}),
+  }
 
   // Create the base model from bun-query-builder (provides all typed query methods)
   // Note: createModel's return type is declared as void in .d.ts but actually returns an object at runtime

@@ -295,7 +295,7 @@ function failed(reason: DecryptFailureReason, source: DecryptSource | undefined,
 export async function decryptValue(value: unknown, source?: DecryptSource): Promise<unknown> {
   if (value == null) return value
   if (typeof value !== 'string') return value
-  if (!isEncrypted(value)) return value // pre-encryption legacy rows
+  if (!value.startsWith(PREFIX)) return value // pre-encryption legacy rows
   return decryptEnvelope(value, await getKey(), source)
 }
 
@@ -312,7 +312,7 @@ export async function decryptValue(value: unknown, source?: DecryptSource): Prom
 export function decryptValueInPlace(value: unknown, source?: DecryptSource): unknown | Promise<unknown> {
   if (value == null) return value
   if (typeof value !== 'string') return value
-  if (!isEncrypted(value)) return value
+  if (!value.startsWith(PREFIX)) return value
   const key = getKeyNow()
   return key ? decryptEnvelope(value, key, source) : decryptValue(value, source)
 }

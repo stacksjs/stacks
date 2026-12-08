@@ -1,7 +1,53 @@
 import { log } from '@stacksjs/logging/runtime'
 import { db, mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
 import { assertSafeIdentifier, getModelRegistry } from '@stacksjs/query-builder'
-import { executeOrmSql, executeOrmWrite } from '../relations-runtime'
+import { executeOrmWrite } from '../relations-runtime'
+
+function extractTopLevelWhereClause(sql: string): string | null {
+  const findKeyword = (keywordRe: RegExp, startFrom = 0): { index: number, length: number } | null => {
+    let depth = 0
+    let inSingle = false
+    let inDouble = false
+    let inBacktick = false
+    for (let i = startFrom; i < sql.length; i++) {
+      const ch = sql[i]!
+      if (inSingle) {
+        if (ch === '\'' && sql[i + 1] === '\'') { i++; continue }
+        if (ch === '\'') inSingle = false
+        continue
+      }
+      if (inDouble) {
+        if (ch === '"' && sql[i + 1] === '"') { i++; continue }
+        if (ch === '"') inDouble = false
+        continue
+      }
+      if (inBacktick) {
+        if (ch === '`' && sql[i + 1] === '`') { i++; continue }
+        if (ch === '`') inBacktick = false
+        continue
+      }
+      if (ch === '\'') { inSingle = true; continue }
+      if (ch === '"') { inDouble = true; continue }
+      if (ch === '`') { inBacktick = true; continue }
+      if (ch === '(') { depth++; continue }
+      if (ch === ')') { if (depth > 0) depth--; continue }
+      if (depth === 0) {
+        const prev = i > 0 ? sql[i - 1]! : ' '
+        if (/[A-Za-z0-9_$]/.test(prev)) continue
+        keywordRe.lastIndex = i
+        const m = keywordRe.exec(sql)
+        if (m && m.index === i) return { index: i, length: m[0].length }
+      }
+    }
+    return null
+  }
+  const whereHit = findKeyword(/WHERE(?=\s|\()/iy)
+  if (!whereHit) return null
+  const start = whereHit.index + whereHit.length
+  const endHit = findKeyword(/(?:GROUP\s+BY|HAVING|ORDER\s+BY|LIMIT|OFFSET|FOR\s+UPDATE|FOR\s+SHARE)(?=\s|$)/iy, start)
+  const slice = (endHit ? sql.slice(start, endHit.index) : sql.slice(start)).trim()
+  return slice || null
+}
 
 export interface PrunableOptions {
   olderThanDays?: number
@@ -245,23 +291,28 @@ export async function massPrunable(
       }
 
       const built = typeof qb.toSql === 'function' ? qb.toSql() as { sql: string, params: unknown[] } : null
-      if (built) {
-        const whereMatch = built.sql.match(/\bWHERE\s+([\s\S]+?)(?:\s+ORDER\s+BY|\s+LIMIT|\s+OFFSET|$)/i)
-        const whereSql = whereMatch ? ` WHERE ${whereMatch[1]!.trim()}` : ''
-        const count = await executeOrmWrite(`DELETE FROM ${tableName}${whereSql}`, built.params ?? [])
-        log.info(`Pruned ${count} records from ${tableName}`)
-        return count
+      if (!built) {
+        throw new Error(`[ORM] massPrunable() requires query builder to expose toSql() for '${tableName}'`)
       }
-      // Fallback: count via executeOrmSql if toSql unavailable
-      const rows = await executeOrmSql(`SELECT COUNT(*) AS c FROM ${tableName}`, [])
-      return Number(rows[0]?.c ?? 0)
+      const whereSql = extractTopLevelWhereClause(built.sql)
+      if (!whereSql) {
+        throw new Error(`[ORM] massPrunable() refused unfiltered DELETE on '${tableName}' without a WHERE clause`)
+      }
+      const count = await executeOrmWrite(`DELETE FROM ${tableName} WHERE ${whereSql}`, built.params ?? [])
+      log.info(`Pruned ${count} records from ${tableName}`)
+      return count
     }
 
     if (pretend) {
       let qb: any = db.selectFrom(tableName)
       if (query) qb = query(qb) ?? qb
       else qb = qb.where(column, '<', cutoffIso(olderThanDays))
-      const rows = (await qb.execute()) as unknown[]
+      if (typeof qb.count === 'function') {
+        const count = Number(await qb.count()) || 0
+        log.info(`[pretend] Would mass-prune ${count} records from ${tableName}`)
+        return count
+      }
+      const rows = (await qb.select(column).execute()) as unknown[]
       const count = Array.isArray(rows) ? rows.length : 0
       log.info(`[pretend] Would mass-prune ${count} records from ${tableName}`)
       return count
