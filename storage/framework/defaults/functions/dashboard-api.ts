@@ -60,11 +60,13 @@ function composedSignal(signal?: AbortSignal, timeoutMs?: number): AbortSignal |
   return typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeoutSignal]) : signal
 }
 
-function isCsrfFailure(status: number, payload: ApiErrorBody | null): boolean {
+function isCsrfFailure(status: number, payload: (ApiErrorBody & { code?: string }) | null): boolean {
   if (status === 419)
     return true
   if (status !== 403 || !payload)
     return false
+  if (payload.code === 'CSRF_MISMATCH')
+    return true
   const msg = String(payload.message ?? payload.error ?? '').toLowerCase()
   return msg.includes('csrf')
 }
@@ -77,6 +79,16 @@ function clearRejectedBearerToken(sentToken: string | null): void {
     auth.token.value = ''
     auth.user.value = null
     auth.isAuthenticated.value = false
+    try {
+      const g = globalThis as Record<string, unknown>
+      if (typeof g.forgetKeptState === 'function')
+        (g.forgetKeptState as () => void)()
+      if (typeof g.clearServerData === 'function')
+        (g.clearServerData as () => void)()
+    }
+    catch {
+      // Non-browser test runtime
+    }
     if (typeof globalThis.dispatchEvent === 'function')
       globalThis.dispatchEvent(new Event('stacks:auth-changed'))
   }
@@ -163,7 +175,12 @@ export async function dashboardApi<T = unknown>(path: string, options: ApiReques
   // Single automatic CSRF recovery when a mutating request hits a missing or stale cookie.
   if (!res.ok && method !== 'GET' && method !== 'HEAD' && isCsrfFailure(res.status, payload as ApiErrorBody | null)) {
     try {
-      await fetch('/', { method: 'HEAD', credentials: 'same-origin', signal: options.signal })
+      await fetch('/', {
+        method: 'HEAD',
+        credentials: 'same-origin',
+        headers: { 'X-Stacks-Csrf-Refresh': '1' },
+        signal: composedSignal(options.signal, options.timeoutMs),
+      })
       const retried = await dashboardResponse(path, options, 'application/json')
       res = retried.res
       sentToken = retried.sentToken

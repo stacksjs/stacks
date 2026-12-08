@@ -148,7 +148,7 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
       await options.validateWrite(request)
     }
     catch {
-      return response({ error: 'This request did not come from the dashboard.' }, 403)
+      return response({ error: 'This request did not come from the dashboard.', code: 'CSRF_MISMATCH' }, 403)
     }
     return null
   }

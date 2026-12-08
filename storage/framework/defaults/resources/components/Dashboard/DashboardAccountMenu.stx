@@ -1,0 +1,65 @@
+@import('./UI/Avatar', './UI/Button', './UI/Dropdown', './UI/DropdownItem')
+<script client>
+import { useAuth } from '../../../functions/auth'
+import { authStore } from '../../../views/dashboard/stores/auth'
+
+const auth = useAuth()
+const signingOut = state(false)
+
+const visible = derived(() =>
+  authStore.loaded() && !authStore.unauthenticated() && authStore.userId() !== null,
+)
+const displayName = derived(() => authStore.userName() || authStore.userEmail() || 'Account')
+const displayEmail = derived(() => authStore.userEmail() || '')
+const roleLabel = derived(() => {
+  const list = authStore.roles()
+  return list.length > 0 ? list.join(', ') : 'client'
+})
+
+async function handleSignOut(): Promise<void> {
+  if (signingOut())
+    return
+  signingOut.set(true)
+  try {
+    await auth.logout()
+    await authStore.refresh()
+    navigate('/login', { replace: true, reload: true })
+  }
+  finally {
+    signingOut.set(false)
+  }
+}
+</script>
+
+<div :if="visible()" data-dashboard-account-menu>
+  <Dropdown align="right" width="w-60">
+    <template #trigger>
+      <Button
+        variant="ghost"
+        size="sm"
+        ariaLabel="Account menu"
+        title="Account"
+      >
+        <Avatar :name="displayName()" size="xs" />
+        <span class="hidden sm:inline max-w-[120px] truncate text-xs text-neutral-700 dark:text-neutral-200">{{ displayName() }}</span>
+        <span aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"></span>
+      </Button>
+    </template>
+
+    <div class="px-3 py-2 border-b border-neutral-200 dark:border-neutral-700">
+      <p class="font-medium text-neutral-900 text-xs truncate dark:text-white">{{ displayName() }}</p>
+      <p :if="displayEmail()" class="text-neutral-500 text-xs truncate dark:text-neutral-400">{{ displayEmail() }}</p>
+      <p class="mt-0.5 capitalize text-[11px] text-neutral-400 dark:text-neutral-500">{{ roleLabel() }}</p>
+    </div>
+
+    <DropdownItem icon="i-hugeicons-key-01" @click="navigate('/access-tokens')">
+      Access tokens
+    </DropdownItem>
+    <DropdownItem icon="i-hugeicons-settings-01" @click="navigate('/settings')">
+      Settings
+    </DropdownItem>
+    <DropdownItem icon="i-hugeicons-logout-01" danger :disabled="signingOut()" @click="handleSignOut">
+      {{ signingOut() ? 'Signing out…' : 'Sign out' }}
+    </DropdownItem>
+  </Dropdown>
+</div>

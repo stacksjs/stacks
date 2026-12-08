@@ -103,7 +103,7 @@ onMount(() => {
   role="status"
   aria-live="polite"
   data-impersonation-banner
-  class="flex sticky top-0 z-30 flex-wrap gap-3 items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8 text-amber-950 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/90 border-amber-300 border-b dark:border-amber-700"
+  class="flex flex-wrap gap-3 items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8 text-amber-950 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/90 border-amber-300 border-b dark:border-amber-700"
 >
   <div class="flex flex-wrap gap-2 items-center min-w-0 text-sm">
     <span aria-hidden="true" class="shrink-0 h-5 w-5 text-amber-600 dark:text-amber-400 i-hugeicons-user-switch"></span>

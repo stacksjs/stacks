@@ -37,7 +37,14 @@ export async function seedCsrfPageResponse(
 
   try {
     const { seedCsrfCookieIfMissing } = await import(resolveCsrfMiddlewarePath())
+    const forceRefresh = request.headers.get('x-stacks-csrf-refresh') === '1'
     const minted = (request as { _stxContext?: { csrf?: string } })._stxContext?.csrf
+    if (forceRefresh) {
+      const headers = new Headers(request.headers)
+      headers.delete('cookie')
+      const stripped = new Request(request.url, { method: request.method, headers })
+      return seedCsrfCookieIfMissing(stripped, response, minted)
+    }
     return seedCsrfCookieIfMissing(request, response, minted)
   }
   catch {

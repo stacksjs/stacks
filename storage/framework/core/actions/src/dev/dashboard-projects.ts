@@ -148,7 +148,7 @@ async function guardedWrite(request: Request, options: ProjectRoutesOptions, han
     await options.validateWrite(request)
   }
   catch {
-    return failure(403, 'This request did not come from the dashboard.')
+    return Response.json({ error: 'This request did not come from the dashboard.', code: 'CSRF_MISMATCH' }, { status: 403 })
   }
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null

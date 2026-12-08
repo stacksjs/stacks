@@ -808,6 +808,27 @@ useEventListener('craft:ready', () => {
   attachSettingsCommand()
 })
 
+const toastHost = useRef<HTMLElement>('dashboardToastHost')
+effect(() => {
+  const count = toasts().length
+  const host = toastHost.current as (HTMLElement & { showPopover?: () => void, hidePopover?: () => void }) | null
+  if (!host || typeof host.showPopover !== 'function')
+    return
+  try {
+    if (count > 0) {
+      if (host.matches(':popover-open'))
+        host.hidePopover?.()
+      host.showPopover()
+    }
+    else if (host.matches(':popover-open')) {
+      host.hidePopover?.()
+    }
+  }
+  catch {
+    // Ignore unsupported or disconnected popover state
+  }
+})
+
 onMount(() => {
   themes.sync()
   shellMounted.set(true)
@@ -895,6 +916,7 @@ onDestroy(() => {
         </nav>
       @endif
       <DashboardColorModeSwitch />
+      <DashboardAccountMenu />
     </div>
   </template>
   <div data-dashboard-mobile-sidebar class="h-full"></div>
@@ -902,25 +924,28 @@ onDestroy(() => {
 
 <main data-stx-content id="dashboard-main" tabindex="-1" data-dashboard-content>
   <div data-stx-scroll="dashboard">
-    <ImpersonationBanner />
-    <div class="hidden lg:flex sticky top-0 z-10 gap-2 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
-      <Button
-        variant="secondary"
-        size="sm"
-        ariaLabel="Open command palette"
-        title="Search (⌘K)"
-        @click="openGlobalSearch()"
-      >
-        <span aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-search-01"></span>
-        <span class="text-neutral-500 dark:text-neutral-400">Search…</span>
-        <kbd class="ml-1 px-1 py-0.5 font-sans text-[10px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">⌘K</kbd>
-      </Button>
-      @if(dashboardProject.enabled)
-        <nav aria-label="Workspace" data-dashboard-top-nav>
-          <DashboardGitHubIssuesLink />
-        </nav>
-      @endif
-      <DashboardColorModeSwitch />
+    <div class="sticky top-0 z-20 flex flex-col" data-dashboard-sticky-header>
+      <ImpersonationBanner />
+      <div class="hidden lg:flex gap-2 items-center justify-end px-6 h-12 bg-white/95 dark:bg-neutral-950/95 border-b border-neutral-200 dark:border-neutral-800" data-dashboard-top-bar>
+        <Button
+          variant="secondary"
+          size="sm"
+          ariaLabel="Open command palette"
+          title="Search (⌘K)"
+          @click="openGlobalSearch()"
+        >
+          <span aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-search-01"></span>
+          <span class="text-neutral-500 dark:text-neutral-400">Search…</span>
+          <kbd class="ml-1 px-1 py-0.5 font-sans text-[10px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded dark:border-neutral-700">⌘K</kbd>
+        </Button>
+        @if(dashboardProject.enabled)
+          <nav aria-label="Workspace" data-dashboard-top-nav>
+            <DashboardGitHubIssuesLink />
+          </nav>
+        @endif
+        <DashboardColorModeSwitch />
+        <DashboardAccountMenu />
+      </div>
     </div>
     @slot('content')
   </div>
@@ -928,11 +953,9 @@ onDestroy(() => {
 
 <GlobalSearch />
 
-<!-- Global toast container. Top-right stack, newest at the bottom, over the
-    workspace bar rather than the sidebar's project switcher. Pointer-events-none
-    on the wrapper + auto on individual toasts so surrounding UI stays clickable
-    while a toast is up. -->
-<div class="flex fixed right-4 top-4 z-[60] flex-col gap-2 max-w-sm w-full pointer-events-none">
+<!-- Global toast container. Top-right stack, newest at the bottom, promoted via
+    popover="manual" above native <dialog> modals and MobileSidebar. -->
+<div ref="dashboardToastHost" popover="manual" class="flex fixed inset-auto right-4 top-4 z-[110] m-0 p-0 flex-col gap-2 max-w-sm w-full bg-transparent border-0 overflow-visible pointer-events-none">
   <div
     :for="toast in toasts"
     :key="toast.id"

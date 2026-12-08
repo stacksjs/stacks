@@ -52,7 +52,8 @@ export const authStore = defineStore('auth', () => {
   const isClient = derived(() => {
     if (!loaded()) return false
     if (unauthenticated()) return false
-    return roles().includes('client')
+    const current = roles()
+    return current.includes('client') || (!current.includes('admin') && !current.includes('dev'))
   })
   // Whether to load, save and offer sidebar ordering. False until identity
   // resolves and when it fails: a viewer the route would refuse is shown the

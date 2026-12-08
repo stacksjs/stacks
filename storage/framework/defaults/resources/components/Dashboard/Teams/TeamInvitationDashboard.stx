@@ -1,7 +1,8 @@
-@import('../UI/Button')
+@import('../UI/Button', '../UI/ErrorBanner')
 <script client>
 import { dashboardApi } from '@stacksjs/defaults/functions/dashboard-api'
 import { useAuth } from '@stacksjs/defaults/functions/auth'
+import { parseDashboardDate } from '@stacksjs/defaults/functions/dashboard-dates'
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 
 interface Invitation {
@@ -32,11 +33,26 @@ const error = state('')
 const acceptedTeamId = state<number | null>(null)
 
 const token = derived(() => String(route.params.token || ''))
-const isAuthenticated = derived(() => Boolean(auth.getToken()) || Boolean(authStore.user()))
-const canAccept = derived(() => invitation()?.status === 'pending' && isAuthenticated() && !acceptedTeamId())
+const isAuthenticated = derived(() => Boolean(auth.getToken()) || Boolean(authStore.userId()))
+const signedInEmail = derived(() => (authStore.userEmail() || '').trim().toLowerCase())
+const invitedEmail = derived(() => (invitation()?.email || '').trim().toLowerCase())
+const emailMismatch = derived(() => Boolean(isAuthenticated() && signedInEmail() && invitedEmail() && signedInEmail() !== invitedEmail()))
+const canAccept = derived(() => invitation()?.status === 'pending' && isAuthenticated() && !emailMismatch() && !acceptedTeamId())
+const formattedExpiry = derived(() => {
+  const raw = invitation()?.expiresAt
+  if (!raw)
+    return ''
+  const parsed = parseDashboardDate(raw)
+  return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString() : raw
+})
 const returnPath = derived(() => `/team-invitations/${encodeURIComponent(token())}`)
 const loginHref = derived(() => `/login?redirect=${encodeURIComponent(returnPath())}`)
 const registerHref = derived(() => `/register?redirect=${encodeURIComponent(returnPath())}`)
+
+async function switchAccount(): Promise<void> {
+  await auth.logout()
+  navigate(loginHref(), { replace: true, reload: true })
+}
 
 async function loadInvitation(): Promise<void> {
   isLoading.set(true)
@@ -83,7 +99,7 @@ onMount(() => {
   <section class="max-w-md w-full">
     <div class="mb-8 text-center">
       <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
-        <span class="h-7 w-7 text-white i-hugeicons-user-multiple-02"></span>
+        <span aria-hidden="true" class="h-7 w-7 text-white i-hugeicons-user-multiple-02"></span>
       </div>
       <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">Team invitation</h1>
       <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Review and accept your invitation.</p>
@@ -97,8 +113,8 @@ onMount(() => {
         <span aria-hidden="true" data-dashboard-bone class="mt-3 h-10 w-full" style="border-radius: 8px"></span>
       </div>
 
-      <div :show="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
-        <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
+      <div :show="error()" class="mb-4">
+        <ErrorBanner :message="error()" @retry="loadInvitation()" />
       </div>
 
       <div :show="invitation() && !acceptedTeamId()" class="flex flex-col gap-5">
@@ -116,7 +132,16 @@ onMount(() => {
             <dt class="text-neutral-500 text-xs dark:text-neutral-400">Role</dt>
             <dd class="mt-1 capitalize text-neutral-900 text-sm dark:text-neutral-100">{{ invitation()?.role }}</dd>
           </div>
+          <div :if="formattedExpiry()" class="col-span-2">
+            <dt class="text-neutral-500 text-xs dark:text-neutral-400">Expires</dt>
+            <dd class="mt-1 text-neutral-700 text-sm dark:text-neutral-300">{{ formattedExpiry() }}</dd>
+          </div>
         </dl>
+
+        <div :show="emailMismatch()" role="alert" class="flex flex-col gap-3 p-3 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 rounded-lg dark:border-amber-800">
+          <p>You are signed in as <strong>{{ authStore.userEmail() }}</strong>, but this invitation was sent to <strong>{{ invitation()?.email }}</strong>.</p>
+          <Button type="button" variant="secondary" size="sm" @click="switchAccount">Sign out and switch account</Button>
+        </div>
 
         <p :show="invitation()?.status !== 'pending'" class="p-3 text-amber-700 text-sm dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
           This invitation is {{ invitation()?.status }}.
@@ -143,7 +168,7 @@ onMount(() => {
       </div>
 
       <div :show="acceptedTeamId()" class="text-center">
-        <span class="inline-block h-10 w-10 text-green-600 i-hugeicons-checkmark-circle-02"></span>
+        <span aria-hidden="true" class="inline-block h-10 w-10 text-green-600 i-hugeicons-checkmark-circle-02"></span>
         <h2 class="mt-3 font-semibold text-neutral-900 text-xl dark:text-white">Invitation accepted</h2>
         <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">You now have access to the team.</p>
         <Button tag="a" :href="'/teams/' + acceptedTeamId()" variant="primary" size="lg" fullWidth class="mt-6">Open team</Button>

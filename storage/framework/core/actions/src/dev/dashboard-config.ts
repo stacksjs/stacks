@@ -398,7 +398,7 @@ export function dashboardConfigRoutes({ directory, hosts, validateWrite }: Confi
         if (error instanceof ConfigError)
           return reply({ message: error.message }, error.status)
         if ((error as { status?: number }).status === 403)
-          return reply({ message: 'Refresh Settings before trying again.' }, 403)
+          return reply({ message: 'Refresh Settings before trying again.', code: 'CSRF_MISMATCH' }, 403)
         console.error('[dashboard-config] Unexpected error:', error)
         return reply({ message: 'The configuration file could not be accessed.' }, 500)
       }

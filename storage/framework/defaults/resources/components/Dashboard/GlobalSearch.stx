@@ -1,35 +1,38 @@
 <script client>
 import type { SearchResultItem, SearchResults, SearchUnavailable } from '../../../functions/search'
 import { openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
+import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 import { assignLocation, fetchGlobalSearch, scrollElementIntoView } from '../../../functions/search'
 
 interface SpotlightItem extends SearchResultItem {
   keywords?: string[]
   shortcut?: string
+  roles?: string[]
 }
 
 const QUICK_PAGES: SpotlightItem[] = [
   { id: 'page-dashboard', title: 'Dashboard', subtitle: 'Overview metrics and recent activity', href: '/', icon: 'i-hugeicons-home-01', keywords: ['home', 'overview', 'stats'] },
   { id: 'page-models', title: 'Models', subtitle: 'Browse, filter, and export model records', href: '/models', icon: 'i-hugeicons-database-01', keywords: ['tables', 'records', 'data', 'crud'] },
-  { id: 'page-deployments', title: 'Deployments', subtitle: 'Release history, previews, and rollbacks', href: '/deployments', icon: 'i-hugeicons-rocket-01', keywords: ['deploy', 'release', 'cloud', 'rollback'] },
-  { id: 'page-queue', title: 'Queue', subtitle: 'Monitor background jobs and workers', href: '/queue', icon: 'i-hugeicons-layers-01', keywords: ['jobs', 'workers', 'failed', 'batches'] },
-  { id: 'page-queries', title: 'Queries', subtitle: 'Inspect slow and recent database queries', href: '/queries', icon: 'i-hugeicons-search-list-01', keywords: ['sql', 'database', 'slow', 'performance'] },
-  { id: 'page-errors', title: 'Errors', subtitle: 'Application exceptions and stack traces', href: '/errors', icon: 'i-hugeicons-bug-01', keywords: ['exceptions', 'crashes', 'traces', 'monitoring'] },
+  { id: 'page-deployments', title: 'Deployments', subtitle: 'Release history, previews, and rollbacks', href: '/deployments', icon: 'i-hugeicons-rocket-01', keywords: ['deploy', 'release', 'cloud', 'rollback'], roles: ['admin', 'dev'] },
+  { id: 'page-queue', title: 'Queue', subtitle: 'Monitor background jobs and workers', href: '/queue', icon: 'i-hugeicons-layers-01', keywords: ['jobs', 'workers', 'failed', 'batches'], roles: ['admin', 'dev'] },
+  { id: 'page-queries', title: 'Queries', subtitle: 'Inspect slow and recent database queries', href: '/queries', icon: 'i-hugeicons-search-list-01', keywords: ['sql', 'database', 'slow', 'performance'], roles: ['admin', 'dev'] },
+  { id: 'page-errors', title: 'Errors', subtitle: 'Application exceptions and stack traces', href: '/errors', icon: 'i-hugeicons-bug-01', keywords: ['exceptions', 'crashes', 'traces', 'monitoring'], roles: ['admin', 'dev'] },
   { id: 'page-email', title: 'Email', subtitle: 'Inbox, captured mail, and delivery activity', href: '/inbox', icon: 'i-hugeicons-mail-01', keywords: ['mail', 'inbox', 'smtp', 'captured'] },
-  { id: 'page-commerce', title: 'Commerce', subtitle: 'Orders, products, customers, and payments', href: '/commerce', icon: 'i-hugeicons-shopping-bag-01', keywords: ['orders', 'products', 'customers', 'payments', 'pos'] },
-  { id: 'page-webhooks', title: 'Webhooks', subtitle: 'Outbound webhook endpoints and delivery logs', href: '/webhooks', icon: 'i-hugeicons-webhook', keywords: ['hooks', 'events', 'endpoints', 'deliveries'] },
-  { id: 'page-quarantine', title: 'Quarantine', subtitle: 'Blocked uploads and malware scan findings', href: '/security/quarantine', icon: 'i-hugeicons-shield-02', keywords: ['malware', 'security', 'uploads', 'scan'] },
+  { id: 'page-commerce', title: 'Commerce', subtitle: 'Orders, products, customers, and payments', href: '/commerce/dashboard', icon: 'i-hugeicons-shopping-bag-01', keywords: ['orders', 'products', 'customers', 'payments', 'pos'] },
+  { id: 'page-webhooks', title: 'Webhooks', subtitle: 'Outbound webhook endpoints and delivery logs', href: '/webhooks', icon: 'i-hugeicons-webhook', keywords: ['hooks', 'events', 'endpoints', 'deliveries'], roles: ['admin', 'dev'] },
+  { id: 'page-quarantine', title: 'Quarantine', subtitle: 'Blocked uploads and malware scan findings', href: '/security/quarantine', icon: 'i-hugeicons-shield-02', keywords: ['malware', 'security', 'uploads', 'scan'], roles: ['admin'] },
   { id: 'page-health', title: 'Health', subtitle: 'Runtime probes and service readiness', href: '/health', icon: 'i-hugeicons-health', keywords: ['status', 'uptime', 'probes', 'diagnostics'] },
   { id: 'page-insights', title: 'Insights', subtitle: 'Performance, requests, and cloud metrics', href: '/insights', icon: 'i-hugeicons-pulse-01', keywords: ['analytics', 'performance', 'metrics'] },
-  { id: 'page-audit', title: 'Audit', subtitle: 'Operator events and tamper-evident audit trail', href: '/operations/audit', icon: 'i-hugeicons-shield-01', keywords: ['security', 'compliance', 'history', 'events', 'impersonation'] },
-  { id: 'page-logs', title: 'Logs', subtitle: 'Inspect application and runtime logs', href: '/logs', icon: 'i-hugeicons-file-01', keywords: ['errors', 'stdout', 'trace', 'debug'] },
+  { id: 'page-audit', title: 'Audit', subtitle: 'Operator events and tamper-evident audit trail', href: '/operations/audit', icon: 'i-hugeicons-shield-01', keywords: ['security', 'compliance', 'history', 'events', 'impersonation'], roles: ['admin'] },
+  { id: 'page-logs', title: 'Logs', subtitle: 'Inspect application and runtime logs', href: '/logs', icon: 'i-hugeicons-file-01', keywords: ['errors', 'stdout', 'trace', 'debug'], roles: ['admin', 'dev'] },
+  { id: 'page-dependencies', title: 'Dependencies', subtitle: 'Project packages and version status', href: '/dependencies', icon: 'i-hugeicons-package', keywords: ['packages', 'deps', 'bun', 'versions'] },
   { id: 'page-settings', title: 'Settings', subtitle: 'Application, billing, and team preferences', href: '/settings', icon: 'i-hugeicons-settings-01', keywords: ['config', 'preferences', 'account'] },
   { id: 'page-api-docs', title: 'API Docs', subtitle: 'Interactive Scalar OpenAPI reference', href: '/docs/api', icon: 'i-hugeicons-api', keywords: ['openapi', 'scalar', 'swagger', 'endpoints', 'rest'] },
 ]
 
 const QUICK_ACTIONS: SpotlightItem[] = [
   { id: 'action-browse-models', title: 'Browse & Export Model Data', subtitle: 'Jump to model tables with CSV & NDJSON export', href: '/models', icon: 'i-hugeicons-download-01', keywords: ['export', 'csv', 'ndjson', 'table'] },
-  { id: 'action-audit-trail', title: 'Inspect Application Audit Trail', subtitle: 'Verify model_audits and auth_privileged_audits chains', href: '/operations/audit', icon: 'i-hugeicons-security-check', keywords: ['verify', 'chain', 'audit', 'impersonation'] },
+  { id: 'action-audit-trail', title: 'Inspect Application Audit Trail', subtitle: 'Verify model_audits and auth_privileged_audits chains', href: '/operations/audit', icon: 'i-hugeicons-security-check', keywords: ['verify', 'chain', 'audit', 'impersonation'], roles: ['admin'] },
   { id: 'action-health-check', title: 'View System Health Checks', subtitle: 'Check database, cache, disk, and queue readiness', href: '/health', icon: 'i-hugeicons-activity-03', keywords: ['doctor', 'ready', 'live', 'check'] },
   { id: 'action-api-reference', title: 'Open Interactive API Reference', subtitle: 'Explore live OpenAPI endpoints at /docs/api', href: '/docs/api', icon: 'i-hugeicons-book-open-01', keywords: ['openapi', 'scalar', 'docs', 'api'] },
   { id: 'action-settings', title: 'Open Workspace Settings', subtitle: 'Configure application and security settings', href: '/settings', icon: 'i-hugeicons-sliders-horizontal', keywords: ['settings', 'preferences'] },
@@ -46,7 +49,18 @@ const searchInput = useRef('globalSearchInput')
 let searchRequest: AbortController | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
+function isSpotlightAllowed(item: SpotlightItem): boolean {
+  if (!item.roles?.length)
+    return true
+  if (!authStore.loaded() || authStore.unauthenticated())
+    return true
+  const viewerRoles = authStore.roles()
+  return item.roles.some(role => viewerRoles.includes(role))
+}
+
 function matchesSpotlight(item: SpotlightItem, needle: string): boolean {
+  if (!isSpotlightAllowed(item))
+    return false
   if (!needle)
     return true
   const haystack = [item.title, item.subtitle ?? '', item.href, ...(item.keywords ?? [])].join(' ').toLowerCase()

@@ -128,12 +128,40 @@ effect(() => {
   setSettingsWindowAppearance(mode)
 })
 
+const settingsToastHost = useRef<HTMLElement>('settingsToastHost')
+effect(() => {
+  const count = toasts().length
+  const host = settingsToastHost.current as (HTMLElement & { showPopover?: () => void, hidePopover?: () => void }) | null
+  if (!host || typeof host.showPopover !== 'function')
+    return
+  try {
+    if (count > 0) {
+      if (host.matches(':popover-open'))
+        host.hidePopover?.()
+      host.showPopover()
+    }
+    else if (host.matches(':popover-open')) {
+      host.hidePopover?.()
+    }
+  }
+  catch {
+    // Ignore unsupported or disconnected popover state
+  }
+})
+
 onMount(() => {
   settingsWindow.listen()
   stopListening = listenForSettingsPane(href => navigate(href, { instant: true }))
 })
 onDestroy(() => stopListening?.())
 </script>
+
+<a
+  href="#settings-main"
+  class="focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:px-3 focus:py-2 focus:font-medium focus:text-sm focus:text-white focus:bg-blue-600 focus:rounded-lg focus:shadow-lg sr-only focus:not-sr-only"
+>
+  Skip to main content
+</a>
 
 <div data-dashboard-settings class="dashboard-settings" :data-settings-native="String(native())">
   <aside class="dashboard-settings-sidebar">
@@ -192,7 +220,7 @@ onDestroy(() => stopListening?.())
       </div>
       <h1 :text="settingsPaneLabel(activePath())"></h1>
     </header>
-    <main class="dashboard-settings-outlet" data-stx-content data-dashboard-content data-dashboard-settings-content>
+    <main id="settings-main" tabindex="-1" class="dashboard-settings-outlet" data-stx-content data-dashboard-content data-dashboard-settings-content>
       <div class="dashboard-settings-pane" data-stx-scroll="settings">
         <div class="dashboard-settings-inner">
           @slot('content')
@@ -202,7 +230,7 @@ onDestroy(() => stopListening?.())
   </div>
 </div>
 
-<div class="flex fixed right-4 top-4 z-[60] flex-col gap-2 max-w-sm w-full pointer-events-none">
+<div ref="settingsToastHost" popover="manual" class="flex fixed inset-auto right-4 top-4 z-[110] m-0 p-0 flex-col gap-2 max-w-sm w-full bg-transparent border-0 overflow-visible pointer-events-none">
   <div
     :for="toast in toasts"
     :key="toast.id"

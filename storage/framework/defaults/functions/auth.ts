@@ -103,6 +103,36 @@ function notifyAuthSession(phase: 'changing' | 'changed'): void {
   if (typeof globalThis.dispatchEvent === 'function') globalThis.dispatchEvent(new Event(`stacks:auth-${phase}`))
 }
 
+const AUTH_FETCH_TIMEOUT_MS = 15_000
+
+function authSignal(): AbortSignal | undefined {
+  return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(AUTH_FETCH_TIMEOUT_MS)
+    : undefined
+}
+
+function clearDashboardClientCaches(): void {
+  try {
+    const g = globalThis as Record<string, unknown>
+    if (typeof g.forgetKeptState === 'function')
+      (g.forgetKeptState as () => void)()
+    if (typeof g.clearServerData === 'function')
+      (g.clearServerData as () => void)()
+  }
+  catch {
+    // Ignore runtime globals absent in non-browser tests
+  }
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('stacks-dashboard-kanban')
+      sessionStorage.removeItem('stacks-dashboard-ci')
+    }
+  }
+  catch {
+    // Ignore restricted storage contexts
+  }
+}
+
 async function parseJsonResponse<T>(response: Response, fallback: T): Promise<T> {
   const text = await response.text().catch(() => '')
   if (!text)
@@ -129,6 +159,7 @@ export function useAuth(): AuthComposable {
       const response = await fetch(`${baseUrl}/me`, {
         cache: 'no-store',
         credentials: 'same-origin',
+        signal: authSignal(),
         headers: {
           ...(token.value ? { Authorization: `Bearer ${token.value}` } : {}),
           Accept: 'application/json',
@@ -136,12 +167,14 @@ export function useAuth(): AuthComposable {
       })
 
       if (!response.ok) {
-        if (response.status === 401 && token.value) {
-          token.value = ''
-          notifyAuthSession('changed')
-        }
+        const hadToken = Boolean(token.value)
         isAuthenticated.value = false
         user.value = null
+        if (response.status === 401 && hadToken) {
+          token.value = ''
+          clearDashboardClientCaches()
+          notifyAuthSession('changed')
+        }
         return null
       }
 
@@ -176,6 +209,7 @@ export function useAuth(): AuthComposable {
     const response = await fetch(url, {
       method: 'POST',
       credentials: 'same-origin',
+      signal: authSignal(),
       headers: withCsrfHeader({
         'Content-Type': 'application/json',
       }),
@@ -215,6 +249,7 @@ export function useAuth(): AuthComposable {
     const response = await fetch(url, {
       method: 'POST',
       credentials: 'same-origin',
+      signal: authSignal(),
       headers: withCsrfHeader({
         'Content-Type': 'application/json',
       }),
@@ -239,6 +274,7 @@ export function useAuth(): AuthComposable {
     const response = await fetch(`${baseUrl}/verify-two-factor-login`, {
       method: 'POST',
       credentials: 'same-origin',
+      signal: authSignal(),
       headers: withCsrfHeader({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ challenge_token: challengeToken, code }),
     })
@@ -257,16 +293,21 @@ export function useAuth(): AuthComposable {
     const begun = await fetch(`${baseUrl}/auth/passkeys/authentication/options`, {
       method: 'POST',
       credentials: 'same-origin',
+      signal: authSignal(),
       headers: withCsrfHeader({ Accept: 'application/json' }),
     })
     if (!begun.ok)
       return await parseJsonResponse<LoginError>(begun, { error: 'Passkey sign-in is not available.' } as LoginError)
-    const { ceremony, options } = await begun.json() as { ceremony: string, options: Parameters<typeof startAuthentication>[0] }
+    const begunPayload = await parseJsonResponse<{ ceremony?: string, options?: Parameters<typeof startAuthentication>[0] } | null>(begun, null)
+    if (!begunPayload?.ceremony || !begunPayload.options)
+      return { error: 'Passkey sign-in returned an unexpected response.' } as LoginError
+    const { ceremony, options } = begunPayload
 
     const credential = await startAuthentication(options)
     const response = await fetch(`${baseUrl}/auth/passkeys/authentication`, {
       method: 'POST',
       credentials: 'same-origin',
+      signal: authSignal(),
       headers: withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
       body: JSON.stringify({ ceremony, credential, remember }),
     })
@@ -317,6 +358,7 @@ export function useAuth(): AuthComposable {
       const response = await fetch(`${baseUrl}/logout`, {
         method: 'POST',
         credentials: 'same-origin',
+        signal: authSignal(),
         headers: withCsrfHeader({
           ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
           Accept: 'application/json',
@@ -329,6 +371,7 @@ export function useAuth(): AuthComposable {
       token.value = ''
       user.value = null
       isAuthenticated.value = false
+      clearDashboardClientCaches()
       notifyAuthSession('changed')
     }
   }
