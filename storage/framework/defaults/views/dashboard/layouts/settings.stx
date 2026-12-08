@@ -1,10 +1,11 @@
 <script server>
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
-import { settingsPanes } from '@stacksjs/defaults/resources/functions/dashboard/settings-panes'
+import { resolveSettingsPaneLabels, translatedSettingsPanes } from '@stacksjs/defaults/resources/functions/dashboard/settings-panes-server'
 
 const isDashboardPageAvailable = dashboardPageVisibility()
-export const builtInPanes = settingsPanes.filter(item => isDashboardPageAvailable(item.href))
-defineClientPayload({ builtInPanes })
+export const builtInPanes = translatedSettingsPanes().filter(item => isDashboardPageAvailable(item.href))
+export const settingsPaneLabels = resolveSettingsPaneLabels()
+defineClientPayload({ builtInPanes, settingsPaneLabels })
 </script>
 
 @head
@@ -218,7 +219,7 @@ onDestroy(() => stopListening?.())
           <span class="i-f7-chevron-right" aria-hidden="true"></span>
         </button>
       </div>
-      <h1 :text="settingsPaneLabel(activePath())"></h1>
+      <h1 :text="settingsPaneLabel(activePath(), settingsPaneLabels)"></h1>
     </header>
     <main id="settings-main" tabindex="-1" class="dashboard-settings-outlet" data-stx-content data-dashboard-content data-dashboard-settings-content>
       <div class="dashboard-settings-pane" data-stx-scroll="settings">

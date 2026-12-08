@@ -1,5 +1,3 @@
-import { scopedRequestSnapshot } from '@stacksjs/config'
-import { t } from '@stacksjs/i18n'
 import { projectConfigSection } from './project-config-sections'
 
 export const settingsPanes = [
@@ -10,35 +8,27 @@ export const settingsPanes = [
   { id: 'billing', label: 'Billing', href: '/settings/billing', icon: 'i-f7-creditcard-fill', tone: 'green', description: 'View your subscription, payment methods, and transactions.', group: 'dashboard', keywords: 'subscription payment transaction invoice' },
 ] as const
 
-function translateSettingsLabel(fallback: string, key: string): string {
-  const locale = scopedRequestSnapshot()?.locale
-  if (!locale)
-    return fallback
-  try {
-    const label = t(key, undefined, locale)
-    return label && label !== key ? label : fallback
-  }
-  catch {
-    return fallback
-  }
-}
-
 export function settingsPanePath(href: string): string {
   return href.split(/[?#]/, 1)[0]?.replace(/\/+$/, '') || '/settings'
 }
 
-export function settingsPaneLabel(href: string): string {
+export function settingsPaneLabel(href: string, translatedLabels?: Record<string, string>): string {
   const pathname = settingsPanePath(href)
+  if (translatedLabels && Object.prototype.hasOwnProperty.call(translatedLabels, pathname)) {
+    const custom = translatedLabels[pathname]
+    if (custom)
+      return custom
+  }
   if (pathname === '/settings/environment')
-    return translateSettingsLabel('Environment Variables', 'dashboard.settings.environment')
+    return 'Environment Variables'
   const pane = settingsPanes.find(item => item.href === pathname)
   if (pane)
-    return translateSettingsLabel(pane.label, `dashboard.settings.${pane.id}`)
+    return pane.label
   if (pathname === '/settings')
-    return translateSettingsLabel('General', 'dashboard.settings.general')
+    return 'General'
   const prefix = '/settings/config/'
   const section = pathname.startsWith(prefix) ? projectConfigSection(pathname.slice(prefix.length)) : undefined
   if (section)
-    return translateSettingsLabel(section.label, `dashboard.settings.config.${section.id}`)
-  return translateSettingsLabel('Settings', 'dashboard.settings.title')
+    return section.label
+  return translatedLabels?.['*'] || 'Settings'
 }

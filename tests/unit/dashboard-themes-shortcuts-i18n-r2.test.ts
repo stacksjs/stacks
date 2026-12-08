@@ -8,6 +8,7 @@ import {
 } from '../../storage/framework/defaults/functions/dashboard-shortcuts'
 import { buildNavSections } from '../../storage/framework/defaults/resources/functions/dashboard/sidebar'
 import { settingsPaneLabel } from '../../storage/framework/defaults/resources/functions/dashboard/settings-panes'
+import { resolveSettingsPaneLabels } from '../../storage/framework/defaults/resources/functions/dashboard/settings-panes-server'
 
 const ROOT = join(import.meta.dir, '../..')
 
@@ -143,10 +144,25 @@ describe('Phase 6a: Themes, Print CSS, Routing, and i18n', () => {
     expect(sectionSidebar).toContain('detail?.url')
   })
 
-  it('sidebar includes /dependencies in Library and settings-panes translates with fallback', () => {
+  it('sidebar includes /dependencies in Library and settings-panes translates with fallback', async () => {
     const library = buildNavSections().find(([id]) => id === 'library')?.[2] ?? []
     expect(library.some(item => item.to === '/dependencies' && item.text === 'Dependencies')).toBe(true)
     expect(settingsPaneLabel('/settings/environment')).toBe('Environment Variables')
     expect(settingsPaneLabel('/settings/appearance')).toBe('Appearance')
+    const serverLabels = resolveSettingsPaneLabels()
+    expect(settingsPaneLabel('/settings/environment', serverLabels)).toBe('Environment Variables')
+    expect(settingsPaneLabel('/settings/appearance', { '/settings/appearance': 'Darstellung' })).toBe('Darstellung')
+
+    const browserBuild = await Bun.build({
+      entrypoints: [
+        join(ROOT, 'storage/framework/defaults/resources/functions/dashboard/settings-panes.ts'),
+        join(ROOT, 'storage/framework/defaults/views/dashboard/composables/settings-window.ts'),
+        join(ROOT, 'storage/framework/defaults/views/dashboard/composables/useSettingsWindow.ts'),
+      ],
+      external: ['@stacksjs/stx'],
+      target: 'browser',
+      write: false,
+    })
+    expect(browserBuild.success).toBe(true)
   })
 })
