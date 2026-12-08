@@ -112,6 +112,25 @@ describe('each check', () => {
     expect(statusOf(enforced, 'security-headers').detail).toContain('Content-Security-Policy is enforced')
   })
 
+  it('security-headers: fails when STACKS_SECURITY_HEADERS_DISABLE turns them off, and says when a profile ignores it (stacksjs/stacks#3616)', () => {
+    const disabled = clean()
+    disabled.headers.disabled = true
+    expect(statusOf(disabled, 'security-headers')).toMatchObject({ status: 'fail', detail: expect.stringContaining('STACKS_SECURITY_HEADERS_DISABLE'), fix: expect.stringContaining('STACKS_SECURITY_HEADERS_DISABLE') })
+
+    const ignored = clean()
+    ignored.headers.disableIgnored = true
+    expect(statusOf(ignored, 'security-headers')).toMatchObject({ status: 'pass', detail: expect.stringContaining('STACKS_SECURITY_HEADERS_DISABLE is set and ignored') })
+  })
+
+  it('security-headers: reports the policy JSON responses carry (stacksjs/stacks#3616)', () => {
+    const strict = clean()
+    strict.headers.apiCsp = { header: 'Content-Security-Policy', value: "default-src 'none'; frame-ancestors 'none'" }
+    expect(statusOf(strict, 'security-headers').detail).toContain("JSON responses carry Content-Security-Policy: default-src 'none'; frame-ancestors 'none'.")
+    const none = clean()
+    none.headers.apiCsp = null
+    expect(statusOf(none, 'security-headers')).toMatchObject({ status: 'pass', detail: expect.stringContaining('JSON responses carry no Content-Security-Policy.') })
+  })
+
   it('hsts: says whether config turned it off or APP_URL keeps it off', () => {
     const local = clean()
     local.headers.hsts = null
@@ -142,6 +161,21 @@ describe('each check', () => {
       inputs.database = database
       expect([database, statusOf(inputs, 'database-tls').status]).toEqual([database, expected])
     }
+  })
+
+  it('database-tls: says when the compliance profile holds the connection to TLS, and fails the setting it refuses (stacksjs/stacks#3616)', () => {
+    const required = clean()
+    required.database = { driver: 'postgres', host: 'db.internal.example.com', ssl: true, tlsRequired: true }
+    expect(statusOf(required, 'database-tls')).toMatchObject({ status: 'pass', detail: expect.stringContaining('the compliance profile requires it wherever the app is deployed') })
+
+    const refusal = '[database] DB_SSL=false turns TLS off for the postgres connection to db.internal.example.com, and the HIPAA compliance profile requires TLS to a database on another host wherever the app is deployed (APP_ENV=production). Remove DB_SSL, or set it to true.'
+    const refused = clean()
+    refused.database = { driver: 'postgres', host: 'db.internal.example.com', ssl: true, tlsRequired: true, tlsRefusal: refusal }
+    const result = statusOf(refused, 'database-tls')
+    expect(result.status).toBe('fail')
+    expect(result.detail).toContain('DB_SSL=false turns TLS off')
+    expect(result.detail).not.toContain('[database]')
+    expect(result.fix).toContain('refuses to start')
   })
 
   it('idle-timeout: fails without one and reports the effective value', () => {

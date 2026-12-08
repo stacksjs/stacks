@@ -166,6 +166,32 @@ describe('buddy compliance:check', () => {
     expect([off.code, failed(off)]).toEqual([1, ['session-lifetime']])
   }, 60_000)
 
+  it('reports the TLS and header rules a profile holds a deployed app to (stacksjs/stacks#3616)', () => {
+    const remote = project({
+      'config/database.ts': `export default { default: 'postgres', connections: { postgres: { host: 'db.example.com' } } }\n`,
+      'config/server.ts': 'export default { security: {} }\n',
+    })
+    // Deployed, DB_SSL unset: the profile turns TLS on. The page policy is
+    // its report-only default, and JSON responses carry the strict one.
+    const deployed = report(check(remote, ['--json'], { APP_ENV: 'production' }))
+    expect(deployed.checks.find(check => check.id === 'database-tls')).toMatchObject({ status: 'pass', detail: expect.stringContaining('the compliance profile requires it wherever the app is deployed') })
+    const headers = deployed.checks.find(check => check.id === 'security-headers')
+    expect(headers?.status).toBe('pass')
+    expect(headers?.detail).toContain('Content-Security-Policy only reports.')
+    expect(headers?.detail).toContain("JSON responses carry Content-Security-Policy: default-src 'none'; frame-ancestors 'none'.")
+
+    // DB_SSL=false there is refused, and the disable switch is ignored.
+    const refused = check(remote, ['--json'], { APP_ENV: 'production', DB_SSL: 'false', STACKS_SECURITY_HEADERS_DISABLE: 'true' })
+    expect(failed(refused)).toContain('database-tls')
+    expect(report(refused).checks.find(check => check.id === 'database-tls')?.detail).toContain('DB_SSL=false turns TLS off for the postgres connection to db.example.com')
+    expect(report(refused).checks.find(check => check.id === 'security-headers')).toMatchObject({ status: 'pass', detail: expect.stringContaining('STACKS_SECURITY_HEADERS_DISABLE is set and ignored') })
+
+    // On a developer's machine, or without a profile, the switch turns them off.
+    expect(failed(check(remote, ['--json'], { APP_ENV: 'local', STACKS_SECURITY_HEADERS_DISABLE: 'true' }))).toContain('security-headers')
+    const noProfile = check(project({ 'config/compliance.ts': 'export default { profile: false }\n' }), ['--json'], { APP_ENV: 'production', STACKS_SECURITY_HEADERS_DISABLE: 'true' })
+    expect(report(noProfile).checks.find(check => check.id === 'security-headers')).toMatchObject({ status: 'fail', detail: expect.stringContaining('STACKS_SECURITY_HEADERS_DISABLE=true turns every security header off') })
+  }, 120_000)
+
   it('holds the project to --profile, and says what config sets', () => {
     const run = check(clean, ['--profile', 'hipaa', '--json'], { DB_BACKUP_DESTINATION: 's3://env-backups/db' })
     const result = report(run)

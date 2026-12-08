@@ -7,7 +7,7 @@
  * `docs/guide/buddy/compliance.md`.
  */
 import type { ComplianceCheck, ComplianceFinding, ComplianceInputs, ComplianceStandard } from './types'
-import { COMPLIANCE_PROFILES } from '@stacksjs/config'
+import { COMPLIANCE_PROFILES, isLocalHost } from '@stacksjs/config'
 
 const PLACEHOLDER_KEYS = new Set(['changeme', 'secret', 'your-app-key', 'base64:'])
 
@@ -23,19 +23,6 @@ function fail(detail: string, fix: string): ComplianceFinding {
 
 function manual(detail: string, fix: string): ComplianceFinding {
   return { status: 'manual', detail, fix }
-}
-
-/** A host on this machine: loopback, or a Unix socket path. */
-function isLocalHost(host: string | undefined): boolean {
-  if (!host) return false
-  if (host.startsWith('/') && !host.startsWith('//')) return true
-  const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
-  if (bare === 'localhost' || bare === '::1') return true
-  const parts = bare.split('.')
-  if (parts.length === 4 && parts[0] === '127') {
-    return parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255)
-  }
-  return false
 }
 
 /** A daily backup, with two hours for a slow dump or a late check. */
@@ -91,6 +78,8 @@ function databaseTls(database: ComplianceInputs['database']): ComplianceFinding 
     case 'mysql':
     case 'singlestore':
     case 'vitess':
+      if (database.tlsRefusal) return fail(database.tlsRefusal.replace(/^\[database\]\s*/, ''), 'Remove DB_SSL from the production env, or set it to true: until then the app refuses to start.')
+      if (database.ssl && database.tlsRequired) return pass(`The ${driver} connection to ${database.host ?? 'its host'} uses TLS: the compliance profile requires it wherever the app is deployed, and the app does not start with DB_SSL turning it off.`)
       if (database.ssl) return pass(`The ${driver} connection uses TLS (DB_SSL).`)
       if (isLocalHost(database.host)) return pass(`The ${driver} server is on this host (${database.host}), so the connection does not cross the network.`)
       return fail(`The ${driver} connection to ${database.host ?? 'its host'} does not use TLS: DB_SSL is not set.`, fix)
@@ -174,11 +163,14 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     soc2: ['CC6.6'],
     hipaa: ['164.312(c)(1)'],
     run: ({ headers }) => {
+      if (headers.disabled) return fail('STACKS_SECURITY_HEADERS_DISABLE=true turns every security header off, on pages and API responses alike.', 'Remove STACKS_SECURITY_HEADERS_DISABLE from the production env. Under a compliance profile it is ignored wherever the app is deployed.')
       const off = (['crossOriginOpenerPolicy', 'permissionsPolicy'] as const).filter(name => headers[name] === null)
       const csp = headers.csp === 'off' ? 'Content-Security-Policy is off' : headers.csp === 'report-only' ? 'Content-Security-Policy only reports' : 'Content-Security-Policy is enforced'
       if (off.length) return fail(`${off.join(' and ')} ${off.length === 1 ? 'is' : 'are'} turned off. ${csp}.`, `Remove \`${off.join(': false` and `')}: false\` from \`server.security\`.`)
       if (headers.csp === 'off') return fail('Content-Security-Policy is turned off, leaving pages without script and framing restrictions.', 'Set `security: { csp: true }` in `config/server.ts`, or `csp: \'report-only\'` while you tune it.')
-      return pass(`X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Opener-Policy and Permissions-Policy are sent. ${csp}.`)
+      const api = headers.apiCsp === undefined ? '' : headers.apiCsp ? ` JSON responses carry ${headers.apiCsp.header}: ${headers.apiCsp.value}.` : ' JSON responses carry no Content-Security-Policy.'
+      const ignored = headers.disableIgnored ? ' STACKS_SECURITY_HEADERS_DISABLE is set and ignored: the compliance profile keeps the headers on.' : ''
+      return pass(`X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Opener-Policy and Permissions-Policy are sent. ${csp}.${api}${ignored}`)
     },
   },
   {

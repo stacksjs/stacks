@@ -3,10 +3,11 @@
  * (stacksjs/stacks#3600).
  *
  * Each value comes from the code that acts on it, so a check reports what the
- * app does rather than a second reading of its config: the views server's own
- * header resolver, the logger's own retention rules, the backup command's own
- * destination parser, the env scanner `buddy env:check` runs, and the model
- * registry the API routes load.
+ * app does rather than a second reading of its config: the views server's and
+ * the router's own header resolvers, the database package's TLS rule, the
+ * logger's own retention rules, the backup command's own destination parser,
+ * the env scanner `buddy env:check` runs, and the model registry the API
+ * routes load.
  */
 import type { ComplianceInputs } from '@stacksjs/compliance'
 import type { BackupManifest } from './backup-manifest'
@@ -18,24 +19,51 @@ type Loose = Record<string, any>
 
 async function headers(config: Loose): Promise<ComplianceInputs['headers']> {
   const { resolveViewSecurityRules } = await import('@stacksjs/server/security-headers')
+  const { jsonResponseCsp } = await import('@stacksjs/router/security-headers')
+  const { securityHeadersDisabled } = await import('@stacksjs/config')
   const security = config.server?.security
   const rules = resolveViewSecurityRules(security, config.app?.url)
+  // The switch both servers read, and whether the profile ignores it here (stacksjs/stacks#3616).
+  const disabled = securityHeadersDisabled()
   return {
     hsts: rules.hsts ?? null,
     hstsTurnedOff: security?.hsts === false,
     crossOriginOpenerPolicy: rules.crossOriginOpenerPolicy ?? null,
     permissionsPolicy: rules.permissionsPolicy ?? null,
     csp: !rules.csp ? 'off' : rules.csp.reportOnly ? 'report-only' : 'enforced',
+    apiCsp: jsonResponseCsp(),
+    disabled,
+    disableIgnored: !disabled && process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true',
   }
 }
 
-function database(config: Loose): ComplianceInputs['database'] {
+async function database(config: Loose): Promise<ComplianceInputs['database']> {
   const driver = String(config.database?.default ?? 'sqlite')
   const connection: Loose = config.database?.connections?.[driver] ?? {}
-  // Read the way bun-query-builder reads it: the raw env, as a string.
-  const ssl = process.env.DB_SSL === 'true' || process.env.DB_SSL === '1'
+  const host = typeof connection.host === 'string' ? connection.host : undefined
   const url = driver === 'turso' ? connection.url : driver === 'dynamodb' ? connection.endpoint : undefined
-  return { driver, host: typeof connection.host === 'string' ? connection.host : undefined, url: typeof url === 'string' ? url : undefined, ssl }
+
+  // What the app's connection does, by the rule its connections follow
+  // (stacksjs/stacks#3616): DB_SSL, or the compliance profile where the app
+  // is deployed. The refusal is the one a server stops on at boot, replicas
+  // included.
+  const { assertDatabaseTlsAtBoot, resolveDatabaseTls } = await import('@stacksjs/database')
+  let tlsRefusal: string | undefined
+  try {
+    await assertDatabaseTlsAtBoot()
+  }
+  catch (error) {
+    tlsRefusal = error instanceof Error ? error.message : String(error)
+  }
+  return {
+    driver,
+    host,
+    url: typeof url === 'string' ? url : undefined,
+    ssl: resolveDatabaseTls({ driver, host }).ssl,
+    // A DB_SSL that turned TLS off would be refused: the profile holds this connection to TLS.
+    tlsRequired: resolveDatabaseTls({ driver, host }, { ssl: 'false' }).refusal !== null,
+    ...(tlsRefusal ? { tlsRefusal } : {}),
+  }
 }
 
 /** A restore-test receipt as written, with the two fields the checks rely on known to be there. */
@@ -180,7 +208,7 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
   return {
     app: { key: String(settings.app?.key ?? ''), url: String(settings.app?.url ?? '') },
     headers: await headers(settings),
-    database: database(settings),
+    database: await database(settings),
     // What the app enforces: config/auth.ts, else its profile (stacksjs/stacks#3602).
     auth: { idleTimeoutMs: idleTimeoutMs(settings.auth), sessionLifetimeMs: sessionLifetimeMs(settings.auth) },
     identityModels: await identityModels(root),

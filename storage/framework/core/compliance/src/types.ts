@@ -32,6 +32,16 @@ export interface ComplianceInputs {
     crossOriginOpenerPolicy: string | null
     permissionsPolicy: string | null
     csp: 'off' | 'report-only' | 'enforced'
+    /**
+     * The policy header JSON responses carry, as the router resolves it:
+     * `STACKS_CSP`, `STACKS_CSP_REPORT_ONLY`, or the compliance profile's
+     * strict policy (stacksjs/stacks#3616). Null when they carry none.
+     */
+    apiCsp?: { header: string, value: string } | null
+    /** `STACKS_SECURITY_HEADERS_DISABLE` turns every security header off. */
+    disabled?: boolean
+    /** `STACKS_SECURITY_HEADERS_DISABLE` is set, and the compliance profile ignores it where the app is deployed. */
+    disableIgnored?: boolean
   }
   /** The default connection. */
   database: {
@@ -40,8 +50,15 @@ export interface ComplianceInputs {
     host?: string
     /** Turso's database URL, or DynamoDB's endpoint. */
     url?: string
-    /** `DB_SSL`, read the way the query builder reads it. */
+    /**
+     * Whether the connection asks the server for TLS: `DB_SSL`, or the
+     * compliance profile where the app is deployed (stacksjs/stacks#3616).
+     */
     ssl: boolean
+    /** Whether the compliance profile holds this connection to TLS where the app is deployed. */
+    tlsRequired?: boolean
+    /** Why the app refuses to open a connection: `DB_SSL` turns TLS off where its profile requires TLS. */
+    tlsRefusal?: string
   }
   /** What the running app enforces: config/auth.ts, else the compliance profile's default. */
   auth: {
