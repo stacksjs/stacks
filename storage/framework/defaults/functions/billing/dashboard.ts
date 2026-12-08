@@ -100,7 +100,9 @@ function normalizeSubscription(value: unknown): BillingSubscription | null {
   const priceAmount = record(price.amount)
 
   return {
-    id: idText(stored.id, stored.uuid, stored.provider_id, stored.providerId),
+    // The provider's id, which cancelling the subscription takes. The stored
+    // row's own numeric id is the last resort, not the first answer.
+    id: idText(stored.provider_id, stored.providerId, provider.id, stored.uuid, stored.id),
     plan: text(stored.plan, stored.type, price.name),
     type: text(stored.type, stored.plan),
     status: text(stored.provider_status, stored.providerStatus, provider.status),
