@@ -77,6 +77,8 @@ export interface PlaceOrderInput {
    * cartId` also works.
    */
   idempotencyKey?: string
+  /** Optional transactional hook invoked inside `placeOrder`'s DB transaction after the order, items, payment, and inventory succeed (e.g. atomic discount redemption). */
+  afterOrderInsert?: (trx: any, order: OrderJsonResponse) => Promise<void>
 }
 
 /**
@@ -85,7 +87,7 @@ export interface PlaceOrderInput {
  * caller can surface a specific error to the user.
  */
 export type PlaceOrderResult =
-  | { ok: true, order: OrderJsonResponse, items?: OrderItemJsonResponse[], payment?: PaymentJsonResponse }
+  | { ok: true, order: OrderJsonResponse, items?: OrderItemJsonResponse[], payment?: PaymentJsonResponse, replayed?: boolean }
   | { ok: false, reason: 'out-of-stock' | 'duplicate-order' | 'duplicate-payment' | 'duplicate-idempotency-key' | 'unknown', failedAt?: string, error?: unknown }
 
 /**
@@ -151,7 +153,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   if (input.idempotencyKey) {
     const existing = await findOrderByIdempotencyKey(input.idempotencyKey)
     if (existing)
-      return { ok: true, order: existing }
+      return { ok: true, order: existing, replayed: true }
   }
 
   try {
@@ -310,6 +312,9 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       if (!order)
         throw Object.assign(new Error('order disappeared mid-transaction'), { __placeFail: true, failedAt: 'order', reason: 'unknown' })
 
+      if (input.afterOrderInsert)
+        await input.afterOrderInsert(trx, order)
+
       return { order, items: orderItemRows, payment: paymentRow }
     })
 
@@ -326,14 +331,14 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
       )
     }
 
-    return { ok: true, order: result.order, items: result.items, payment: result.payment }
+    return { ok: true, order: result.order, items: result.items, payment: result.payment, replayed: false }
   }
   catch (err: any) {
     if (err?.__placeFail) {
       if (err.reason === 'duplicate-idempotency-key' && input.idempotencyKey) {
         const existing = await findOrderByIdempotencyKey(input.idempotencyKey)
         if (existing)
-          return { ok: true, order: existing }
+          return { ok: true, order: existing, replayed: true }
       }
       return {
         ok: false,

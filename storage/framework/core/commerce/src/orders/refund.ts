@@ -89,9 +89,16 @@ export interface RefundOrderResult {
   restocked: Array<{ productId: number, quantity: number }>
 }
 
-export const REFUNDS_SCHEMA_SQL = `
+export function buildRefundsSchemaSql(dialect = env.DB_CONNECTION || 'sqlite'): string {
+  const normalized = dialect.toLowerCase()
+  const idColumn = normalized === 'postgres' || normalized === 'postgresql'
+    ? 'id BIGSERIAL PRIMARY KEY'
+    : normalized === 'mysql' || normalized === 'singlestore' || normalized === 'vitess'
+      ? 'id BIGINT AUTO_INCREMENT PRIMARY KEY'
+      : 'id INTEGER PRIMARY KEY AUTOINCREMENT'
+  return `
 CREATE TABLE IF NOT EXISTS refunds (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ${idColumn},
   order_id INTEGER NOT NULL,
   payment_id INTEGER,
   amount INTEGER NOT NULL,
@@ -106,6 +113,9 @@ CREATE TABLE IF NOT EXISTS refunds (
   updated_at TIMESTAMP,
   UNIQUE (idempotency_key)
 )`
+}
+
+export const REFUNDS_SCHEMA_SQL: string = buildRefundsSchemaSql('sqlite')
 
 function isMissingTableError(err: unknown): boolean {
   const e = err as { message?: string, code?: string } | null
@@ -460,24 +470,51 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
   }
 
   // Phase 3: Finalize payment status, order status, inventory restock, and refund record.
+  // Recompute status from current DB state inside the transaction so concurrent
+  // partial refunds completing out of order NEVER downgrade REFUNDED -> PARTIALLY_REFUNDED.
   const txResult = await db.transaction(async (trx: any) => {
     const now = formatDate(new Date())
 
+    let finalIsFullRefund = reservation.isFullRefund
+    let finalPaymentStatus: 'refunded' | 'partiallyRefunded' | null = reservation.paymentStatus
+
     if (reservation.payment) {
+      const livePayment = await trx
+        .selectFrom('payments')
+        .where('id', '=', Number(reservation.payment.id))
+        .select(['status', 'refund_amount'])
+        .executeTakeFirst() as { status?: string | null, refund_amount?: number | string | null } | undefined
+
+      const liveRefundedCents = Number(livePayment?.refund_amount ?? reservation.totalRefundedCents)
+      if (livePayment?.status === 'refunded' || liveRefundedCents >= reservation.orderTotalCents) {
+        finalIsFullRefund = true
+        finalPaymentStatus = 'refunded'
+      }
+
       await trx
         .updateTable('payments')
         .set({
-          status: reservation.paymentStatus,
+          status: finalPaymentStatus,
           updated_at: now,
         })
         .where('id', '=', Number(reservation.payment.id))
         .execute()
     }
 
+    const liveOrder = await trx
+      .selectFrom('orders')
+      .where('id', '=', input.orderId)
+      .select(['status'])
+      .executeTakeFirst() as { status?: string | null } | undefined
+
+    const finalOrderStatus: OrderStatus = liveOrder?.status === 'REFUNDED' || finalIsFullRefund
+      ? 'REFUNDED'
+      : reservation.nextOrderStatus
+
     await trx
       .updateTable('orders')
       .set({
-        status: reservation.nextOrderStatus,
+        status: finalOrderStatus,
         updated_at: now,
       })
       .where('id', '=', input.orderId)
@@ -516,12 +553,15 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
       .executeTakeFirst() as Record<string, unknown> | undefined
 
     return {
-      updatedOrder: updatedOrder ?? { ...reservation.order, status: reservation.nextOrderStatus },
+      updatedOrder: updatedOrder ?? { ...reservation.order, status: finalOrderStatus },
+      finalOrderStatus,
+      finalPaymentStatus,
+      finalIsFullRefund,
       restocked,
     }
   })
 
-  if (reservation.isFullRefund)
+  if (txResult.finalIsFullRefund)
     await emitOrderRefunded(txResult.updatedOrder, reservation.refundAmountCents)
   else
     await emitOrderPartiallyRefunded(txResult.updatedOrder, reservation.refundAmountCents)
@@ -535,9 +575,9 @@ export async function refundOrder(input: RefundOrderInput): Promise<RefundOrderR
     refundAmountCents: reservation.refundAmountCents,
     totalRefundedCents: reservation.totalRefundedCents,
     remainingRefundableCents: reservation.orderTotalCents - reservation.totalRefundedCents,
-    isFullRefund: reservation.isFullRefund,
-    orderStatus: reservation.nextOrderStatus,
-    paymentStatus: reservation.paymentStatus,
+    isFullRefund: txResult.finalIsFullRefund,
+    orderStatus: txResult.finalOrderStatus,
+    paymentStatus: txResult.finalPaymentStatus,
     allocation: reservation.allocation,
     taxDeltaCents: reservation.taxDeltaCents,
     restocked: txResult.restocked,

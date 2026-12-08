@@ -35,7 +35,10 @@ interface WebhookSecurityEntry {
 function resolveWebhookConfig(param?: string): InboundWebhookMiddlewareOptions {
   const parts = (param ?? '').split(',').map(s => s.trim()).filter(Boolean)
   const rawProvider = parts[0]?.toLowerCase() || 'generic'
-  const provider = (VALID_PROVIDERS.has(rawProvider) ? rawProvider : 'generic') as WebhookProvider
+  if (!VALID_PROVIDERS.has(rawProvider)) {
+    throw new Error(`[VerifyWebhook] Unknown webhook provider "${rawProvider}". Allowed providers: ${[...VALID_PROVIDERS].join(', ')}`)
+  }
+  const provider = rawProvider as WebhookProvider
   const explicitSecretKey = parts[1]
 
   const configuredMap = (config.security as { webhooks?: Record<string, WebhookSecurityEntry> } | undefined)?.webhooks

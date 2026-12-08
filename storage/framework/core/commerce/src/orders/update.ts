@@ -1,6 +1,6 @@
 import type { ModelRow, Order, UpdateModelData } from '@stacksjs/orm'
 import type { OrderStatus } from './events'
-import { db } from '@stacksjs/database/runtime'
+import { db, mutationCount } from '@stacksjs/database/runtime'
 import { formatDate } from '@stacksjs/orm'
 import { canTransition, InvalidOrderTransitionError } from './events'
 import { fetchById } from './fetch'
@@ -42,6 +42,7 @@ export async function update(
     return undefined
 
   const nextStatus = (data as { status?: OrderStatus | null }).status
+  let expectedCurrentStatus: OrderStatus | undefined
   if (nextStatus !== undefined && nextStatus !== null && !options.force) {
     const currentStatus = ((existingOrder as { status?: OrderStatus }).status ?? 'PENDING')
     if (!canTransition(currentStatus, nextStatus)) {
@@ -51,18 +52,34 @@ export async function update(
         `[commerce/orders] illegal status transition ${currentStatus} -> ${nextStatus}`,
       )
     }
+    expectedCurrentStatus = currentStatus
   }
 
   try {
-    // Update the order
-    await db
+    // Optimistically guard status transitions on the expected current status so
+    // concurrent transitions cannot bypass the state machine via TOCTOU.
+    let updateQuery = db
       .updateTable('orders')
       .set({
         ...data,
         updated_at: formatDate(new Date()),
       })
       .where('id', '=', id)
-      .execute()
+
+    if (expectedCurrentStatus !== undefined)
+      updateQuery = updateQuery.where('status', '=', expectedCurrentStatus)
+
+    const res = await updateQuery.executeTakeFirst()
+    if (expectedCurrentStatus !== undefined && mutationCount(res) === 0) {
+      const latest = await fetchById(id)
+      if (!latest) return undefined
+      const actualStatus = (latest as { status?: OrderStatus }).status ?? 'PENDING'
+      throw new InvalidOrderTransitionError(
+        actualStatus,
+        String(nextStatus),
+        `[commerce/orders] concurrent status change prevented transition ${expectedCurrentStatus} -> ${nextStatus} (current: ${actualStatus})`,
+      )
+    }
 
     // Fetch and return the updated order
     return await fetchById(id)

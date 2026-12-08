@@ -35,7 +35,7 @@ export default new Action({
 
     const orderId = Number(request.get('order_id') ?? 0)
     const productSlug = String(request.get('product_slug') ?? '').trim()
-    const rating = Math.max(1, Math.min(5, Number(request.get('rating') ?? 0)))
+    const rawRating = Number(request.get('rating'))
     const title = String(request.get('title') ?? '').trim()
     const content = String(request.get('content') ?? '').trim()
     const email = String(request.get('email') ?? '').trim().toLowerCase()
@@ -47,7 +47,12 @@ export default new Action({
     if (honeypot)
       return response.json({ success: true })
 
-    if (!orderId || !productSlug || !rating || !title || !content || !email)
+    if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5)
+      return response.json({ success: false, message: 'Rating must be an integer between 1 and 5.' }, { status: 422 })
+
+    const rating = rawRating
+
+    if (!orderId || !productSlug || !title || !content || !email)
       return response.json({ success: false, message: 'All fields are required.' }, { status: 422 })
 
     if (title.length > 100)

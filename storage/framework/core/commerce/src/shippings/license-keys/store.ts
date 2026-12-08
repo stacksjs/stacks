@@ -4,6 +4,7 @@ type LicenseKeyJsonResponse = ModelRow<typeof LicenseKey>
 type NewLicenseKey = NewModelData<typeof LicenseKey>
 import { randomUUIDv7 } from 'bun'
 import { db } from '@stacksjs/database/runtime'
+import { isUniqueViolation } from '@stacksjs/orm'
 import { asModelRow } from '../../utils/model-row'
 import { mutationCount } from '../../utils/mutation-count'
 import { licenseKeyWriteData } from '../write-data'
@@ -43,9 +44,9 @@ export async function store(data: NewLicenseKey): Promise<LicenseKeyJsonResponse
   catch (error) {
     if (error instanceof LicenseKeyInputError)
       throw error
+    if (isUniqueViolation(error))
+      throw new LicenseKeyInputError('A license key with this value already exists.')
     if (error instanceof Error) {
-      if (error.message.includes('UNIQUE constraint failed: license_keys.key'))
-        throw new LicenseKeyInputError('A license key with this value already exists.')
       throw new TypeError(`Failed to create license key: ${error.message}`)
     }
 

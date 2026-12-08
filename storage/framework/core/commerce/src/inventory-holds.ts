@@ -11,7 +11,7 @@
  * (`createDatabaseInventoryHoldStore`).
  */
 
-import { db, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, lockRow, mutationCount, sqlHelpers, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { formatDate } from '@stacksjs/orm'
 import { randomUUIDv7 } from 'bun'
@@ -90,6 +90,18 @@ export interface InventoryHoldStore {
   listActiveHoldsForProduct: (productId: number, nowMs: number) => Promise<InventoryHold[]>
   listExpiredActiveHolds: (nowMs: number) => Promise<InventoryHold[]>
   saveHold: (hold: InventoryHold) => Promise<void>
+  /**
+   * Optional cross-process atomic reservation primitive backed by a DB transaction
+   * and row lock (`lockRow` / `BEGIN IMMEDIATE`). When implemented, `reserveInventory()`
+   * uses it so concurrent processes cannot oversell the same product.
+   */
+  reserveHold?: (input: {
+    productId: number
+    cartId: string | number
+    quantity: number
+    nowMs: number
+    expiresAt: number
+  }) => Promise<ReserveInventoryResult>
   updateHoldStatus: (
     holdId: string,
     status: InventoryHoldStatus,
@@ -325,6 +337,67 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
         })
         .execute()
     },
+    async reserveHold({ productId, cartId, quantity, nowMs, expiresAt }) {
+      await ensureTable()
+      return await db.transaction(async (trx: any) => {
+        await lockRow(trx, 'products', { id: productId })
+        const productRow = await trx
+          .selectFrom('products')
+          .where('id', '=', productId)
+          .select(['inventory_count'])
+          .executeTakeFirst() as { inventory_count?: number | string | null } | undefined
+
+        if (!productRow)
+          return { ok: false, reason: 'product-not-found', available: 0 } as ReserveInventoryResult
+
+        const rawCount = Number(productRow.inventory_count)
+        const physical = Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0
+
+        const activeRows = await trx
+          .selectFrom('inventory_holds')
+          .where('product_id', '=', productId)
+          .where('status', '=', 'active')
+          .where('expires_at', '>', nowMs)
+          .select(['quantity'])
+          .execute() as Array<{ quantity?: number | string | null }>
+
+        const reserved = activeRows.reduce((sum, r) => sum + Math.max(0, Number(r.quantity ?? 0)), 0)
+        const available = Math.max(0, physical - reserved)
+        if (available < quantity)
+          return { ok: false, reason: 'insufficient-stock', available } as ReserveInventoryResult
+
+        const hold: InventoryHold = {
+          id: randomUUIDv7(),
+          cartId,
+          productId,
+          quantity,
+          status: 'active',
+          expiresAt,
+          createdAt: nowMs,
+          updatedAt: nowMs,
+        }
+
+        await trx
+          .insertInto('inventory_holds')
+          .values({
+            id: hold.id,
+            cart_id: String(hold.cartId),
+            product_id: hold.productId,
+            quantity: hold.quantity,
+            status: hold.status,
+            expires_at: hold.expiresAt,
+            created_at: hold.createdAt,
+            updated_at: hold.updatedAt,
+          })
+          .execute()
+
+        return {
+          ok: true,
+          hold,
+          availableAfter: available - quantity,
+        } as ReserveInventoryResult
+      }, sqliteWriteOptions())
+    },
     async updateHoldStatus(holdId: string, status: InventoryHoldStatus, updatedAt: number, guard?: UpdateHoldStatusGuard) {
       await ensureTable()
       const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
@@ -421,8 +494,19 @@ export async function reserveInventory(
 
   const store = options.store ?? getInventoryHoldStore()
   const nowMs = toNowMs(options.now)
+  const expiresAt = nowMs + Math.round(ttlSeconds * 1000)
 
   return withProductLock(input.productId, async () => {
+    if (typeof store.reserveHold === 'function') {
+      return await store.reserveHold({
+        productId: input.productId,
+        cartId: input.cartId,
+        quantity: input.quantity,
+        nowMs,
+        expiresAt,
+      })
+    }
+
     const available = await availableStock(input.productId, { store, now: nowMs })
     if (available === null)
       return { ok: false, reason: 'product-not-found', available: 0 }
@@ -436,7 +520,7 @@ export async function reserveInventory(
       productId: input.productId,
       quantity: input.quantity,
       status: 'active',
-      expiresAt: nowMs + Math.round(ttlSeconds * 1000),
+      expiresAt,
       createdAt: nowMs,
       updatedAt: nowMs,
     }
