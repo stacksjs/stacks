@@ -596,6 +596,28 @@ them, so a limit tuned to "N per worker" is effectively N per app. Test
 suites that hit limits can set `STACKS_RATE_LIMIT_SCALE=100` instead of
 disabling them.
 
+## A value that does not decrypt is reported, and fails the read under a profile (#3615)
+
+### What changed
+
+A value of an attribute marked `encrypted` that does not decrypt (no app key, another app key, or a stored value that was changed) used to read as `null`, with a warning in the log and nothing else. Now:
+
+- Every such failure also goes to the error reporter as an `EncryptedAttributeError`, at most once a minute for each attribute.
+- Under a compliance profile the read throws it, and the generated API answers 500.
+- Without a profile the value still reads as `null`.
+
+### Who is affected
+
+Apps with a compliance profile and encrypted values that no longer decrypt, most often because `APP_KEY` was replaced. Reads of those rows now fail.
+
+### Detect
+
+Search the log for `encrypted attribute: decrypt failed` from before the upgrade, or `could not be decrypted` from after it.
+
+### Remediate
+
+Run the app with the key the values were encrypted with. To keep reading them as `null` meanwhile, set `throwOnDecryptFailure: false` under `encryptedAttributes` in `config/database.ts`. See [Encryption](/security/encryption#when-a-value-does-not-decrypt).
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:

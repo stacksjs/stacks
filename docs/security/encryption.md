@@ -76,14 +76,37 @@ export default defineModel({
 
 The column holds `enc:` followed by the nonce, the tag and the ciphertext, so a database dump shows at a glance which values are protected. The cipher is AES-256-GCM with a fresh nonce on each write.
 
-Four limits to know before you rely on it:
+Three limits to know before you rely on it:
 
 - **An encrypted column cannot be searched or filtered.** The same text encrypts differently every time, so `where('diagnosis', ...)` matches nothing, and the generated API's `?search=` skips these columns.
 - **Only text is encrypted.** A number or a boolean in an `encrypted` attribute is stored as it is.
-- **A value that does not decrypt reads as `null`**, with a warning in the log, rather than failing the read ([#3615](https://github.com/stacksjs/stacks/issues/3615)).
-- **Previous app keys are not tried.** After `APP_KEY` changes, every value encrypted under the old one reads as `null` until it is encrypted again, and there is no command for that yet ([#3614](https://github.com/stacksjs/stacks/issues/3614)). Do not replace the app key of an app with encrypted attributes until you have a plan to re-encrypt them.
+- **Previous app keys are not tried.** After `APP_KEY` changes, no value encrypted under the old one decrypts until it is encrypted again, and there is no command for that yet ([#3614](https://github.com/stacksjs/stacks/issues/3614)). Do not replace the app key of an app with encrypted attributes until you have a plan to re-encrypt them.
 
 A write refuses to store the value in plaintext when no app key is set.
+
+### When a value does not decrypt
+
+A value fails to decrypt when no app key is set, when the key is not the one it was encrypted with, or when the stored value was changed. The failure is written to the log and handed to the error reporter as an `EncryptedAttributeError`. Its message names the model and the attribute, never the value. However many rows fail, the reporter hears about each attribute at most once a minute.
+
+What the read does next depends on the [compliance profile](/compliance/profile):
+
+| | No profile | `soc2` or `hipaa` |
+| --- | --- | --- |
+| A model read | returns the row, with the value as `null` | throws the `EncryptedAttributeError` |
+| The generated API | answers with the value as `null` | answers 500 |
+
+`throwOnDecryptFailure` in `config/database.ts` overrides the profile, either way:
+
+```ts
+// config/database.ts
+encryptedAttributes: {
+  throwOnDecryptFailure: true,
+},
+```
+
+Reading a value as `null` does not change what is stored. Saving the model writes only the attributes that changed, so the value stays as it was, and reads again once the right key is back. Writing `null` to the attribute on purpose still clears it.
+
+`EncryptedAttributeError` is exported by `@stacksjs/orm`. Its `reason` is `no-key`, `wrong-key` or `malformed`, and `wrong-key` also covers a value changed after it was encrypted, since the cipher cannot tell the two apart.
 
 ## Env files
 
@@ -157,6 +180,6 @@ See [Infrastructure](/compliance/infrastructure#encryption-at-rest-and-buckets-t
 | Data is encrypted at rest | CC6.1 | 164.312(a)(2)(iv) | encrypted attributes, encrypted backups, encrypted buckets and disks |
 | Secrets are not stored in plaintext | CC6.1 | 164.312(a)(2)(iv) | encrypted env files, hashed passwords and tokens |
 | Data is encrypted in transit | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | HSTS, `DB_SSL`, buckets that refuse plain HTTP |
-| Data cannot be changed without it showing | CC6.6 | 164.312(c)(1) | authenticated encryption, the security headers |
+| Data cannot be changed without it showing | CC6.6 | 164.312(c)(1) | authenticated encryption, whose failures are reported, and the security headers |
 
 Neither standard names an algorithm, and HIPAA marks both of its encryption rules as addressable: see [HIPAA](/compliance/hipaa#required-and-addressable). Nothing here decides which columns hold health data. That is your call, one model at a time ([#3613](https://github.com/stacksjs/stacks/issues/3613)).

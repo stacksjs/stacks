@@ -53,7 +53,11 @@ An attribute with `encrypted: true` is encrypted on supported model writes and
 decrypted on model reads. Both column spellings are handled. Raw SQL and raw
 query-builder reads bypass the model's plaintext projection. Encrypted values
 are not suitable for ordinary equality/range searching; do not promise searchable
-encryption. Tests: `casting.test.ts` and encrypted utility/write coverage.
+encryption. A value that does not decrypt is logged and reported as an
+`EncryptedAttributeError`; it throws under a compliance profile and reads as
+null without one, and a later `save()` leaves the stored value alone. Tests:
+`casting.test.ts`, `decrypt-failure.test.ts` and encrypted utility/write
+coverage.
 
 ## Ownership, roles, and policies
 
