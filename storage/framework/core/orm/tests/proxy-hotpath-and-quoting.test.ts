@@ -21,11 +21,11 @@ describe('ORM Proxy hot path, caching & SQL identifier quoting', () => {
 
     it('qualifies bare & quoted WHERE columns without corrupting string literals or qualified refs', () => {
       expect(qualifySqlWhereColumns(`status = 'active' AND deleted_at IS NULL`, 'r', 'sqlite'))
-        .toBe(`r."status" = 'active' AND r."deleted_at" IS NULL`)
+        .toBe(`"r"."status" = 'active' AND "r"."deleted_at" IS NULL`)
 
       // String literal containing operators must stay verbatim
       expect(qualifySqlWhereColumns(`status = 'a = 1' AND note = 'b IS NULL'`, 'r', 'sqlite'))
-        .toBe(`r."status" = 'a = 1' AND r."note" = 'b IS NULL'`)
+        .toBe(`"r"."status" = 'a = 1' AND "r"."note" = 'b IS NULL'`)
 
       // Already-qualified identifiers must not get double-qualified
       expect(qualifySqlWhereColumns(`t.col = ? AND "orders"."status" = 'paid'`, 'r', 'sqlite'))
@@ -33,7 +33,7 @@ describe('ORM Proxy hot path, caching & SQL identifier quoting', () => {
 
       // Quoted unqualified identifiers get qualified cleanly
       expect(qualifySqlWhereColumns(`"status" = ? AND "amount" >= ?`, 'r', 'sqlite'))
-        .toBe(`r."status" = ? AND r."amount" >= ?`)
+        .toBe(`"r"."status" = ? AND "r"."amount" >= ?`)
 
       // Function calls are left intact
       expect(qualifySqlWhereColumns(`LOWER(status) = 'active'`, 'r', 'sqlite'))
@@ -41,7 +41,7 @@ describe('ORM Proxy hot path, caching & SQL identifier quoting', () => {
 
       // MySQL dialect uses backticks
       expect(qualifySqlWhereColumns(`order = ? AND status IN (?, ?)`, 'r', 'mysql'))
-        .toBe('r.`order` = ? AND r.`status` IN (?, ?)')
+        .toBe('`r`.`order` = ? AND `r`.`status` IN (?, ?)')
     })
 
     it('caches getDeclaredRelationNames per model definition in a WeakMap', () => {
