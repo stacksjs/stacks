@@ -17,7 +17,7 @@ const WHERE_IN_CHUNK_SIZE = 400
 
 async function whereInChunked<T>(
   ids: number[],
-  fetchChunk: (chunk: number[]) => Promise<T[]>,
+  fetchChunk: (chunk: number[]) => Promise<T[]> | T[],
 ): Promise<T[]> {
   if (!ids.length)
     return []

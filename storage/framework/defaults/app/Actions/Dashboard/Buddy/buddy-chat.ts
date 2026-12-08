@@ -86,7 +86,7 @@ const MAX_SCOPED_USERS = 100
 const MAX_MESSAGES_PER_USER = 100
 const scopedHistories = new Map<string, AIMessage[]>()
 
-export async function buddyUserScope(request?: { user?: () => Promise<{ id?: string | number } | null> }): Promise<string | null> {
+export async function buddyUserScope(request?: { user?: () => Promise<{ id?: string | number } | null | undefined> }): Promise<string | null> {
   if (!request?.user)
     return null
   try {

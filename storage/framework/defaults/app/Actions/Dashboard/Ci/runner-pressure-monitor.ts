@@ -93,7 +93,7 @@ async function loadAlertStates(): Promise<Map<string, RunnerAlertState>> {
   for (const r of rows ?? []) {
     map.set(r.org, {
       org: r.org,
-      alerting: r.alerting === true || Number(r.alerting) === 1,
+      alerting: Boolean(r.alerting),
       lastAlertedAt: r.last_alerted_at,
       lastClearedAt: r.last_cleared_at,
     })

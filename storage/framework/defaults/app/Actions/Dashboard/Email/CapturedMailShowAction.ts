@@ -26,7 +26,7 @@ export default new Action({
         ...message,
         html: typeof message.html === 'string' ? sanitizeInboxHtml(message.html) : message.html,
       }
-      return response.json({ message: sanitized }, 200, { 'Cache-Control': 'private, no-store' })
+      return response.json({ message: sanitized }, { status: 200, headers: { 'Cache-Control': 'private, no-store' } })
     }
     catch (error) {
       return dashboardOperationalError(error, 'Captured email could not be loaded.', 'CapturedMailShowAction')
