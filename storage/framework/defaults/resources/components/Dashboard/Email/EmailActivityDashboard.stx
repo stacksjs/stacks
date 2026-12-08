@@ -41,6 +41,7 @@ const loadError = state('')
 
 let volumeChart: ChartLike | null = null
 let chartConstructor: ChartCtor | null = null
+let loadSeq = 0
 
 const statCards = derived(() => [
   {
@@ -195,10 +196,13 @@ function renderChart(data: InboxActivity): void {
 }
 
 async function loadActivity(range: InboxActivityRange): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const result = await fetchInboxActivity(range)
+    if (req !== loadSeq)
+      return
     if (!result) {
       loadError.set('Mail activity could not be loaded.')
       return
@@ -207,11 +211,15 @@ async function loadActivity(range: InboxActivityRange): Promise<void> {
     renderChart(result)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : 'Mail activity could not be loaded.')
   }
   finally {
-    hasLoaded.set(true)
-    isLoading.set(false)
+    if (req === loadSeq) {
+      hasLoaded.set(true)
+      isLoading.set(false)
+    }
   }
 }
 

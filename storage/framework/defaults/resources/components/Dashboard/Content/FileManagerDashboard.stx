@@ -276,11 +276,16 @@ const fileRows = derived(() => filteredItems().map(item => ({
   item,
 })))
 
+let loadSeq = 0
+
 async function loadFiles(options: { resetPath?: boolean } = {}): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const payload = await dashboardApi<FileSnapshot>(`/api/dashboard/files?disk=${encodeURIComponent(selectedDisk())}&limit=${scanLimit()}`)
+    if (req !== loadSeq)
+      return
     if (!payload?.root || !Array.isArray(payload.root.items) || !payload.stats || !Array.isArray(payload.disks))
       throw new TypeError('Storage data was not returned in the expected shape.')
     root.set(payload.root)
@@ -293,11 +298,14 @@ async function loadFiles(options: { resetPath?: boolean } = {}): Promise<void> {
       currentFolderPath.set('')
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : String(error))
     pushToast('error', 'Could not load storage', { detail: loadError() })
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

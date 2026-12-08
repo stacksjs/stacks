@@ -72,6 +72,7 @@ const pendingDelete = state<QuarantinedItem | null>(null)
 const pendingRestore = state<QuarantinedItem | null>(null)
 const pendingForceRestore = state<{ item: QuarantinedItem, reason: string } | null>(null)
 const actionBusy = state(false)
+let loadSeq = 0
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -90,6 +91,7 @@ const tableRows = derived(() => items().map(item => ({
 })))
 
 async function loadQuarantine(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   errorMessage.set('')
   try {
@@ -101,18 +103,25 @@ async function loadQuarantine(): Promise<void> {
     const data = await dashboardApi<{ items?: QuarantinedItem[], retentionDays?: number }>(
       `/api/dashboard/security/quarantine${qs ? `?${qs}` : ''}`,
     )
+    if (req !== loadSeq)
+      return
     items.set(Array.isArray(data?.items) ? data.items : [])
     if (typeof data?.retentionDays === 'number') retentionDays.set(data.retentionDays)
   }
   catch (err) {
+    if (req !== loadSeq)
+      return
     errorMessage.set(err instanceof Error ? err.message : 'Unable to load quarantined files.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 
 async function restoreItem(item: QuarantinedItem, force = false): Promise<void> {
+  if (actionBusy())
+    return
   busyId.set(item.id)
   actionBusy.set(true)
   errorMessage.set('')
@@ -150,6 +159,8 @@ async function restoreItem(item: QuarantinedItem, force = false): Promise<void> 
 }
 
 async function deleteItem(item: QuarantinedItem): Promise<void> {
+  if (actionBusy())
+    return
   busyId.set(item.id)
   actionBusy.set(true)
   errorMessage.set('')

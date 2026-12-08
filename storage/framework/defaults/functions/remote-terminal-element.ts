@@ -244,8 +244,15 @@ function defineElement(xterm: Xterm) {
             await sendTerminalInput(session, data)
           }
           catch (error) {
-            if (error instanceof DashboardApiError && error.status === 404 && generation === this.generation)
+            if (generation !== this.generation)
+              return
+            if (error instanceof DashboardApiError && error.status === 404) {
               this.finish('ended', null)
+            }
+            else {
+              const message = error instanceof Error ? error.message : 'Terminal input failed to send.'
+              this.dispatchEvent(new CustomEvent('terminal-error', { detail: { message } }))
+            }
           }
         }
       }

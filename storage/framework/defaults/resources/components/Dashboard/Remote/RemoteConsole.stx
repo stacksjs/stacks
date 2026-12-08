@@ -91,6 +91,12 @@ function hideTerminal(): void {
 function onTerminalExit(event: CustomEvent<{ reason: string, message?: string }>): void {
   if (event.detail.reason === 'refused')
     pushToast('error', 'The terminal could not open', { detail: event.detail.message ?? '' })
+  else if (event.detail.reason === 'disconnected')
+    pushToast('warning', 'Terminal disconnected', { detail: event.detail.message ?? 'Connection to the host was lost.' })
+}
+
+function onTerminalError(event: CustomEvent<{ message?: string }>): void {
+  pushToast('error', 'Terminal input could not be sent', { detail: event.detail?.message ?? '' })
 }
 
 onMount(() => {
@@ -157,7 +163,7 @@ onMount(() => {
       </Button>
     </div>
     <div class="p-2 h-[28rem]">
-      <stacks-remote-terminal :host="terminalHost()" class="block h-full" @terminal-exit="onTerminalExit"></stacks-remote-terminal>
+      <stacks-remote-terminal :host="terminalHost()" class="block h-full" @terminal-exit="onTerminalExit" @terminal-error="onTerminalError"></stacks-remote-terminal>
     </div>
   </section>
 

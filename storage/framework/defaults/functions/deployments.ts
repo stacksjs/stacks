@@ -27,6 +27,7 @@ export interface DeployScript {
   path: string
   content: string
   exists: boolean
+  revision?: string
 }
 
 export interface DeploymentTerminal {
@@ -48,6 +49,7 @@ export interface DeploymentRollbackPlan {
 export interface DeployScriptUpdate {
   success: boolean
   path: string
+  revision?: string
 }
 
 type DeploymentPayload = Record<string, unknown>
@@ -142,10 +144,10 @@ export async function fetchDeployScript(): Promise<DeployScript> {
   return dashboardApi<DeployScript>('/api/dashboard/deployments/script')
 }
 
-export async function updateDeployScript(content: string): Promise<DeployScriptUpdate> {
+export async function updateDeployScript(content: string, revision?: string): Promise<DeployScriptUpdate> {
   return dashboardApi<DeployScriptUpdate>('/api/dashboard/deployments/script', {
     method: 'PUT',
-    body: { content },
+    body: revision !== undefined ? { content, revision } : { content },
   })
 }
 

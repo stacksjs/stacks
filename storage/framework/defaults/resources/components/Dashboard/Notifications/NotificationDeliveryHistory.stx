@@ -20,6 +20,7 @@ const sortField = state<DeliverySort>('sent_at')
 const sortDirection = state<'asc' | 'desc'>('desc')
 const selectedDelivery = state<NotificationDelivery | null>(null)
 const showDetails = state(false)
+const pendingRetry = state<NotificationDelivery | null>(null)
 const retryingId = state<number | null>(null)
 
 // The server searches, filters, sorts and pages; useServerList keeps the
@@ -33,6 +34,7 @@ const {
   perPage,
   search: searchQuery,
   loading: isLoading,
+  loadError,
   load,
   changePage,
 } = useServerList<NotificationDelivery>({
@@ -94,13 +96,26 @@ function closeDelivery(): void {
   selectedDelivery.set(null)
 }
 
-async function retryDelivery(event: NotificationDelivery | CustomEvent<NotificationDelivery>): Promise<void> {
-  const delivery = eventValue(event)
+function requestRetry(event: NotificationDelivery | CustomEvent<NotificationDelivery>): void {
+  if (retryingId() !== null)
+    return
+  pendingRetry.set(eventValue(event))
+}
+
+async function confirmRetry(): Promise<void> {
+  const delivery = pendingRetry()
+  if (!delivery || retryingId() !== null)
+    return
   retryingId.set(delivery.id)
-  const retried = await retryNotificationDelivery(delivery)
-  if (retried)
-    await load()
-  retryingId.set(null)
+  try {
+    const retried = await retryNotificationDelivery(delivery)
+    pendingRetry.set(null)
+    if (retried)
+      await load()
+  }
+  finally {
+    retryingId.set(null)
+  }
 }
 
 onMount(load)
@@ -136,6 +151,10 @@ onMount(load)
     </div>
 
     <div class="mt-6">
+      <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="load()" />
+    </div>
+
+    <div class="mt-6">
       <NotificationDeliveryTable
         :deliveries="deliveries"
         :loading="isLoading"
@@ -143,7 +162,7 @@ onMount(load)
         :retryingId="retryingId"
         emptyMessage="No notification delivery attempts match these filters."
         @view="openDelivery($event)"
-        @retry="retryDelivery($event)"
+        @retry="requestRetry($event)"
       />
     </div>
 
@@ -160,4 +179,14 @@ onMount(load)
   </div>
 
   <NotificationDeliveryDialog :open="showDetails" :delivery="selectedDelivery" @close="closeDelivery" />
+  <ConfirmDialog
+    :isOpen="Boolean(pendingRetry())"
+    variant="warning"
+    title="Retry notification delivery?"
+    :description="'Re-queue delivery to ' + (pendingRetry()?.recipient || 'this recipient') + '.'"
+    confirmLabel="Retry delivery"
+    :busy="retryingId() !== null"
+    @close="retryingId() === null && pendingRetry.set(null)"
+    @confirm="confirmRetry()"
+  />
 </section>

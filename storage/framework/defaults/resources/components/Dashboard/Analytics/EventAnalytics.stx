@@ -15,6 +15,7 @@ const eventCategory = state('custom')
 const eventPath = state('')
 const eventValue = state('0')
 const eventCurrency = state('USD')
+let loadSeq = 0
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat().format(value)
@@ -58,19 +59,25 @@ function setAnalyticsRange(value: string | CustomEvent<string>): void {
 }
 
 async function loadAnalytics(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const data = await fetchEventAnalytics(analyticsRange())
+    if (req !== loadSeq)
+      return
     analytics.set(data)
     dateRangeDisplay.set(formatDateRange(data.dateRange.start, data.dateRange.end))
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Event analytics could not be loaded.')
     pushToast('error', 'Could not load event analytics', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

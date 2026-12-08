@@ -20,6 +20,8 @@ const connectionStatus = state('Disconnected')
 const liveEvents = state<LiveEvent[]>([])
 
 let socket: WebSocket | null = null
+let socketGeneration = 0
+let loadSeq = 0
 
 function recordedEvents(): RealtimeEvent[] {
   return dashboard()?.events || []
@@ -48,7 +50,8 @@ const EVENT_COLUMNS = [
 function formatDate(value: string): string {
   if (!value)
     return 'Not recorded'
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Not recorded' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
 function addLiveEvent(type: LiveEvent['type'], detail: string): void {
@@ -59,9 +62,15 @@ function addLiveEvent(type: LiveEvent['type'], detail: string): void {
 }
 
 function disconnect(): void {
+  socketGeneration += 1
   if (socket) {
-    socket.close()
+    const previous = socket
     socket = null
+    previous.onopen = null
+    previous.onmessage = null
+    previous.onerror = null
+    previous.onclose = null
+    previous.close()
   }
   isConnected.set(false)
   connectionStatus.set('Disconnected')
@@ -75,22 +84,32 @@ function connect(): void {
     return
   }
 
+  const gen = ++socketGeneration
   connectionStatus.set('Connecting')
   try {
-    socket = new WebSocket(url)
-    socket.onopen = () => {
+    const ws = new WebSocket(url)
+    socket = ws
+    ws.onopen = () => {
+      if (gen !== socketGeneration || socket !== ws)
+        return
       isConnected.set(true)
       connectionStatus.set('Connected')
       addLiveEvent('connection', `Connected to ${url}`)
     }
-    socket.onmessage = (event) => {
+    ws.onmessage = (event) => {
+      if (gen !== socketGeneration || socket !== ws)
+        return
       addLiveEvent('message', typeof event.data === 'string' ? event.data : 'Binary message received')
     }
-    socket.onerror = () => {
+    ws.onerror = () => {
+      if (gen !== socketGeneration || socket !== ws)
+        return
       connectionStatus.set('Connection error')
       addLiveEvent('error', `Could not connect to ${url}`)
     }
-    socket.onclose = () => {
+    ws.onclose = () => {
+      if (gen !== socketGeneration || socket !== ws)
+        return
       isConnected.set(false)
       connectionStatus.set('Disconnected')
       addLiveEvent('disconnection', `Disconnected from ${url}`)
@@ -98,6 +117,8 @@ function connect(): void {
     }
   }
   catch (error) {
+    if (gen !== socketGeneration)
+      return
     connectionStatus.set('Connection error')
     addLiveEvent('error', String(error))
   }
@@ -111,20 +132,26 @@ function toggleConnection(): void {
 }
 
 async function loadRealtime(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const data = await fetchRealtimeDashboard()
+    if (req !== loadSeq)
+      return
     dashboard.set(data)
     if (!endpoint())
       endpoint.set(data.config.url)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Realtime data could not be loaded.')
     pushToast('error', 'Could not load realtime data', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 
@@ -145,7 +172,7 @@ onDestroy(() => {
   </Button>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" @retry="loadRealtime()" />
 
   <section class="grid gap-3 grid-cols-2 lg:grid-cols-4">
     <div class="p-4 bg-white dark:bg-neutral-800 border border-gray-200 rounded-lg dark:border-neutral-700">

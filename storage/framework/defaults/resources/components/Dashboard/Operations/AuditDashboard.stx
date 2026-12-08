@@ -66,21 +66,31 @@ const appSource = state<'all' | 'model' | 'auth'>('all')
 const appModel = state('')
 const appEvent = state('')
 const appPage = state(1)
+let operatorSeq = 0
+let appAuditSeq = 0
 
 async function loadOperator(): Promise<void> {
+  const req = ++operatorSeq
   loading.set(true)
   try {
-    data.set(await fetchAuditOperations())
+    const result = await fetchAuditOperations()
+    if (req !== operatorSeq)
+      return
+    data.set(result)
   }
   catch (error) {
+    if (req !== operatorSeq)
+      return
     pushToast('error', 'Could not load audit log', { detail: String(error) })
   }
   finally {
-    loading.set(false)
+    if (req === operatorSeq)
+      loading.set(false)
   }
 }
 
 async function loadAppAudit(): Promise<void> {
+  const req = ++appAuditSeq
   appLoading.set(true)
   try {
     const params = new URLSearchParams({
@@ -92,13 +102,19 @@ async function loadAppAudit(): Promise<void> {
     if (appModel()) params.set('model', appModel())
     if (appEvent()) params.set('event', appEvent())
 
-    appAudit.set(await dashboardApi<AppAuditResponse>(`/api/dashboard/operations/audit/application?${params.toString()}`))
+    const result = await dashboardApi<AppAuditResponse>(`/api/dashboard/operations/audit/application?${params.toString()}`)
+    if (req !== appAuditSeq)
+      return
+    appAudit.set(result)
   }
   catch (error) {
+    if (req !== appAuditSeq)
+      return
     pushToast('error', 'Could not load application audit trail', { detail: String(error) })
   }
   finally {
-    appLoading.set(false)
+    if (req === appAuditSeq)
+      appLoading.set(false)
   }
 }
 

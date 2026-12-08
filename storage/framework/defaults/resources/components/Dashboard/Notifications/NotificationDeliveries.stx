@@ -15,13 +15,16 @@ const description = useReactiveProp('description', 'Monitor notification transpo
 
 const deliveries = state<NotificationDelivery[]>([])
 const isLoading = state(true)
+const loadError = state('')
 const searchQuery = state('')
 const selectedStatus = state('all')
 const showFilters = state(false)
 const sortDirection = state<'asc' | 'desc'>('desc')
 const selectedDelivery = state<NotificationDelivery | null>(null)
 const showDetails = state(false)
+const pendingRetry = state<NotificationDelivery | null>(null)
 const retryingId = state<number | null>(null)
+let loadSeq = 0
 
 const filteredDeliveries = derived(() => {
   const query = searchQuery().trim().toLowerCase()
@@ -75,18 +78,46 @@ function closeDelivery(): void {
 }
 
 async function loadDeliveries(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
-  deliveries.set(await fetchNotificationDeliveries(channel()))
-  isLoading.set(false)
+  loadError.set('')
+  try {
+    const result = await fetchNotificationDeliveries(channel())
+    if (req !== loadSeq)
+      return
+    deliveries.set(result)
+  }
+  catch (error) {
+    if (req !== loadSeq)
+      return
+    loadError.set(error instanceof Error ? error.message : 'Notification deliveries could not be loaded.')
+  }
+  finally {
+    if (req === loadSeq)
+      isLoading.set(false)
+  }
 }
 
-async function retryDelivery(event: NotificationDelivery | CustomEvent<NotificationDelivery>): Promise<void> {
-  const delivery = eventValue(event)
+function requestRetry(event: NotificationDelivery | CustomEvent<NotificationDelivery>): void {
+  if (retryingId() !== null)
+    return
+  pendingRetry.set(eventValue(event))
+}
+
+async function confirmRetry(): Promise<void> {
+  const delivery = pendingRetry()
+  if (!delivery || retryingId() !== null)
+    return
   retryingId.set(delivery.id)
-  const retried = await retryNotificationDelivery(delivery)
-  if (retried)
-    await loadDeliveries()
-  retryingId.set(null)
+  try {
+    const retried = await retryNotificationDelivery(delivery)
+    pendingRetry.set(null)
+    if (retried)
+      await loadDeliveries()
+  }
+  finally {
+    retryingId.set(null)
+  }
 }
 
 function resetFilters(): void {
@@ -144,6 +175,10 @@ onMount(loadDeliveries)
       </div>
     </div>
 
+    <div class="mt-6">
+      <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadDeliveries()" />
+    </div>
+
     <div class="mt-8">
       <NotificationDeliveryTable
         :deliveries="sortedDeliveries"
@@ -155,10 +190,20 @@ onMount(loadDeliveries)
         :retryingId="retryingId"
         :emptyMessage="'No ' + (channel === 'email' ? 'email' : 'SMS') + ' delivery attempts have been recorded.'"
         @view="openDelivery($event)"
-        @retry="retryDelivery($event)"
+        @retry="requestRetry($event)"
       />
     </div>
   </div>
 
   <NotificationDeliveryDialog :open="showDetails" :delivery="selectedDelivery" @close="closeDelivery()" />
+  <ConfirmDialog
+    :isOpen="Boolean(pendingRetry())"
+    variant="warning"
+    title="Retry notification delivery?"
+    :description="'Re-queue delivery to ' + (pendingRetry()?.recipient || 'this recipient') + '.'"
+    confirmLabel="Retry delivery"
+    :busy="retryingId() !== null"
+    @close="retryingId() === null && pendingRetry.set(null)"
+    @confirm="confirmRetry()"
+  />
 </section>

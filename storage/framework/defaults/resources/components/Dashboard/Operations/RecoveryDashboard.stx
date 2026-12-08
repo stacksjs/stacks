@@ -31,6 +31,8 @@ const policyBusy = state(false)
 const restorePoint = state<RecoveryPoint | null>(null)
 const restorePlan = state<{ mode: string, target: Record<string, unknown>, warnings: string[] } | null>(null)
 const restoreBusy = state(false)
+const confirmRetentionOpen = state(false)
+let loadSeq = 0
 
 function summary(): RecoveryOperationsResponse['summary'] {
   return data()?.summary || { policies: 0, protected: 0, missedRpo: 0, unverified: 0, queuedJobs: 0, latestPoint: null }
@@ -43,17 +45,24 @@ function formatDate(value: string | null): string {
 }
 
 async function loadRecovery(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
-    data.set(await fetchRecoveryOperations())
+    const result = await fetchRecoveryOperations()
+    if (req !== loadSeq)
+      return
+    data.set(result)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Recovery operations could not be loaded.')
     pushToast('error', 'Could not load recovery operations', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 
@@ -156,9 +165,12 @@ async function protect(detail: { id: string, pinned: boolean } | CustomEvent<{ i
 }
 
 async function retention(): Promise<void> {
+  if (busyId())
+    return
   busyId.set('retention')
   try {
     const result = await runRecoveryRetention()
+    confirmRetentionOpen.set(false)
     pushToast('success', result.message)
     await loadRecovery()
   }
@@ -179,9 +191,9 @@ onMount(() => { void loadRecovery() })
   </PageHeader>
   <OperationsNavigation active="recovery" />
 
-  <div :if="loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button size="sm" variant="secondary" @click="loadRecovery">Try again</Button></div>
+  <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadRecovery" />
 
-  <div :if="!isLoading() && (data()?.destinations.length || 0) === 0" class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-5 text-amber-900 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900">
+  <div :if="!isLoading() && !loadError() && (data()?.destinations.length || 0) === 0" class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-5 text-amber-900 dark:text-amber-100 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-xl dark:border-amber-900">
     <div><p class="font-semibold">No recovery destination is connected</p><p class="mt-1 text-sm">Nothing is protected yet. Connect object storage or AWS Backup, then run its health test before creating policies.</p></div>
     <Button @click="showDestination.set(true)">Connect destination</Button>
   </div>
@@ -197,7 +209,7 @@ onMount(() => { void loadRecovery() })
   <section>
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between mb-3">
       <div><h2 class="font-semibold text-gray-900 dark:text-white">Destinations and policies</h2><p class="mt-1 text-gray-500 text-sm dark:text-neutral-400">Coverage is healthy only when a destination is healthy and the latest point meets its RPO.</p></div>
-      <Button size="sm" variant="outline" :loading="busyId() === 'retention'" :disabled="busyId() !== ''" @click="retention">Run retention</Button>
+      <Button size="sm" variant="outline" :loading="busyId() === 'retention'" :disabled="busyId() !== ''" @click="confirmRetentionOpen.set(true)">Run retention</Button>
     </div>
     <div class="grid gap-4 lg:grid-cols-2">
       <Card title="Destinations" subtitle="Credential material is encrypted and never returned to this page." padding="none">
@@ -227,4 +239,14 @@ onMount(() => { void loadRecovery() })
   <RecoveryDestinationDialog :isOpen="showDestination()" :busy="destinationBusy()" @close="showDestination.set(false)" @save="saveDestination" />
   <RecoveryPolicyDialog :isOpen="showPolicy()" :busy="policyBusy()" :destinations="data()?.destinations || []" :resources="data()?.resources || []" :dataServices="data()?.dataServices || []" @close="showPolicy.set(false)" @save="savePolicy" />
   <RecoveryRestoreDialog :isOpen="restorePoint() !== null" :point="restorePoint()" :points="data()?.recoveryPoints || []" :busy="restoreBusy()" :plan="restorePlan()" @close="restorePoint.set(null); restorePlan.set(null)" @preview="restore" @execute="restore" />
+  <ConfirmDialog
+    :isOpen="confirmRetentionOpen()"
+    variant="warning"
+    title="Run recovery retention purge?"
+    description="Expired unpinned recovery points will be pruned according to each policy's retention window. Pinned points are preserved."
+    confirmLabel="Run retention"
+    :busy="busyId() === 'retention'"
+    @close="busyId() === '' && confirmRetentionOpen.set(false)"
+    @confirm="retention"
+  />
 </div>

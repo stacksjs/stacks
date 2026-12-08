@@ -90,6 +90,8 @@ const deliveries = state<WebhookDeliveryRecord[]>([])
 const loadingDeliveries = state(false)
 const deliveriesError = state('')
 const redeliveringId = state('')
+let endpointsSeq = 0
+let deliveriesSeq = 0
 
 const tableRows = derived(() => endpoints().map(endpoint => ({
   ...endpoint,
@@ -126,6 +128,7 @@ async function loadCatalogue(): Promise<void> {
 }
 
 async function loadEndpoints(): Promise<void> {
+  const req = ++endpointsSeq
   loading.set(true)
   loadError.set('')
   try {
@@ -135,13 +138,18 @@ async function loadEndpoints(): Promise<void> {
     const data = await dashboardApi<{ endpoints?: WebhookEndpointRecord[] }>(
       `/api/dashboard/webhooks/endpoints?${params.toString()}`,
     )
+    if (req !== endpointsSeq)
+      return
     endpoints.set(Array.isArray(data?.endpoints) ? data.endpoints : [])
   }
   catch (err) {
+    if (req !== endpointsSeq)
+      return
     loadError.set(err instanceof Error ? err.message : 'Unable to load webhook endpoints.')
   }
   finally {
-    loading.set(false)
+    if (req === endpointsSeq)
+      loading.set(false)
   }
 }
 
@@ -242,6 +250,8 @@ async function saveEndpoint(): Promise<void> {
 }
 
 async function sendTest(endpoint: WebhookEndpointRecord): Promise<void> {
+  if (busyId())
+    return
   busyId.set(endpoint.id)
   try {
     await dashboardApi(`/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}/test`, {
@@ -262,6 +272,8 @@ async function sendTest(endpoint: WebhookEndpointRecord): Promise<void> {
 }
 
 async function toggleStatus(endpoint: WebhookEndpointRecord): Promise<void> {
+  if (busyId())
+    return
   const nextStatus = endpoint.status === 'active' ? 'disabled' : 'active'
   busyId.set(endpoint.id)
   try {
@@ -342,6 +354,7 @@ async function confirmDelete(): Promise<void> {
 }
 
 async function loadDeliveries(endpoint: WebhookEndpointRecord): Promise<void> {
+  const req = ++deliveriesSeq
   deliveriesEndpoint.set(endpoint)
   loadingDeliveries.set(true)
   deliveriesError.set('')
@@ -349,13 +362,18 @@ async function loadDeliveries(endpoint: WebhookEndpointRecord): Promise<void> {
     const data = await dashboardApi<{ deliveries?: WebhookDeliveryRecord[] }>(
       `/api/dashboard/webhooks/endpoints/${encodeURIComponent(endpoint.id)}/deliveries?limit=100`,
     )
+    if (req !== deliveriesSeq)
+      return
     deliveries.set(Array.isArray(data?.deliveries) ? data.deliveries : [])
   }
   catch (err) {
+    if (req !== deliveriesSeq)
+      return
     deliveriesError.set(err instanceof Error ? err.message : 'Unable to load deliveries.')
   }
   finally {
-    loadingDeliveries.set(false)
+    if (req === deliveriesSeq)
+      loadingDeliveries.set(false)
   }
 }
 

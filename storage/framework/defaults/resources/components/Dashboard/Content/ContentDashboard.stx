@@ -78,6 +78,7 @@ const rangeOptions = [
 
 let viewsChart: ChartLike | null = null
 let categoriesChart: ChartLike | null = null
+let loadSeq = 0
 
 function formatNumber(value: number): string {
   return new Intl.NumberFormat('en-US').format(Number(value || 0))
@@ -184,10 +185,13 @@ function refreshCharts(): void {
 }
 
 async function loadOverview(refresh = true): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const data = await dashboardApi<ContentOverview>(`/api/dashboard/content/overview?days=${selectedRange()}`)
+    if (req !== loadSeq)
+      return
     if (!data.stats || !Array.isArray(data.topPosts) || !Array.isArray(data.recentComments) || !Array.isArray(data.drafts))
       throw new TypeError('Content overview was not returned in the expected shape.')
     overview.set(data)
@@ -195,11 +199,14 @@ async function loadOverview(refresh = true): Promise<void> {
       refreshCharts()
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : String(error))
     pushToast('error', 'Could not load content overview', { detail: loadError() })
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

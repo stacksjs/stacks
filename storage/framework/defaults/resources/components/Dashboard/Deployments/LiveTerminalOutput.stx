@@ -9,22 +9,28 @@ const isLoading = state(true)
 const loadError = state('')
 const autoRefresh = state(true)
 const visibility = useDocumentVisibility()
+let loadSeq = 0
 
 async function loadOutput(showLoading = true): Promise<void> {
+  const req = ++loadSeq
   if (showLoading)
     isLoading.set(true)
   loadError.set('')
   try {
     const terminal = await fetchDeploymentTerminal()
+    if (req !== loadSeq)
+      return
     output.set(terminal.output)
     filePath.set(terminal.path)
     exists.set(terminal.exists)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : 'Deployment output could not be loaded.')
   }
   finally {
-    if (showLoading)
+    if (showLoading && req === loadSeq)
       isLoading.set(false)
   }
 }

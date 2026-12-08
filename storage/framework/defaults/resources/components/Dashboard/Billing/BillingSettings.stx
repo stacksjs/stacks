@@ -11,8 +11,10 @@ const unavailable = state<string[]>([])
 const subscription = state<BillingSubscription | null>(null)
 const paymentMethods = state<BillingPaymentMethod[]>([])
 const transactions = state<BillingTransaction[]>([])
+let loadSeq = 0
 
 async function loadBilling(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   unavailable.set([])
@@ -20,21 +22,28 @@ async function loadBilling(): Promise<void> {
   try {
     const auth = useAuth()
     const user = await auth.fetchAuthUser()
+    if (req !== loadSeq)
+      return
     authenticated.set(Boolean(user?.id))
     if (!user?.id)
       return
 
     const overview = await fetchBillingOverview()
+    if (req !== loadSeq)
+      return
     subscription.set(overview.subscription)
     paymentMethods.set(overview.paymentMethods)
     transactions.set(overview.transactions)
     unavailable.set(overview.unavailable)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : String(error))
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

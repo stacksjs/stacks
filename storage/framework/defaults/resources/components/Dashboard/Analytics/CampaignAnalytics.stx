@@ -11,6 +11,7 @@ const analyticsRange = state<AnalyticsRange>('month')
 const dateRangeDisplay = state('Last 30 days')
 const isLoading = state(false)
 const loadError = state('')
+let loadSeq = 0
 
 function formatNumber(value: number | null | undefined): string {
   return value === null || value === undefined
@@ -72,19 +73,25 @@ function setAnalyticsRange(value: string | CustomEvent<string>): void {
 }
 
 async function loadAnalytics(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const data = await fetchCampaignAnalytics(analyticsRange())
+    if (req !== loadSeq)
+      return
     analytics.set(data)
     dateRangeDisplay.set(formatDateRange(data.dateRange.start, data.dateRange.end))
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Campaign analytics could not be loaded.')
     pushToast('error', 'Could not load campaign analytics', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

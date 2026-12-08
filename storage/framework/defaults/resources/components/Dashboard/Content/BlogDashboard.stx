@@ -86,7 +86,6 @@ defineClientPayload({ blogUrl })
           </div>
         @endforeach
       </div>
-      </div>
 
       <div x-show="!isLoading() && !loadError() && filteredPosts().length > 0" class="overflow-x-auto max-w-full w-full">
         {{--
@@ -346,6 +345,8 @@ function closeEditor() {
 }
 
 async function submit(draft: BlogPostDraft) {
+  if (isSaving())
+    return
   isSaving.set(true)
   formError.set('')
 
@@ -382,7 +383,7 @@ function cancelDelete() {
 
 async function confirmDelete() {
   const post = postToDelete()
-  if (!post)
+  if (!post || isDeleting())
     return
 
   isDeleting.set(true)
