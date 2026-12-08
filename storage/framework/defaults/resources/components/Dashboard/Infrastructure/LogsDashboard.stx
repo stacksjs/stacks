@@ -154,6 +154,7 @@ const scheduleSearch = debounce(() => {
 }, 250)
 
 function resetFilters(): void {
+  scheduleSearch.cancel()
   search.set('')
   source.set('')
   type.set('')

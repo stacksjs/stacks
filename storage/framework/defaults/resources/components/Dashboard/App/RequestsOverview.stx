@@ -152,20 +152,28 @@ function closeInspector(): void {
   selectedRequest.set(null)
 }
 
+let loadSeq = 0
+
 async function loadRequests(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const response = await dashboardApi<RequestsResponse>('/api/dashboard/requests')
+    if (req !== loadSeq)
+      return
     requests.set(response.requests || [])
     stats.set({ ...EMPTY_STATS, ...(response.stats || {}) })
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     requests.set([])
     loadError.set(error instanceof Error ? error.message : 'Request records could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

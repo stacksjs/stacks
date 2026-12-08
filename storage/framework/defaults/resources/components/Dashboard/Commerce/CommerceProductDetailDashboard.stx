@@ -63,8 +63,11 @@ function nutritionEntries(): Array<{ label: string, value: string }> {
   return Object.entries(record()?.nutritionalInfo || {}).map(([label, value]) => ({ label, value }))
 }
 
-async function loadProduct(): Promise<void> {
-  const id = productId()
+let loadSeq = 0
+
+async function loadProduct(targetId = productId()): Promise<void> {
+  const req = ++loadSeq
+  const id = targetId
   if (!id) {
     loadError.set('Product not found.')
     loading.set(false)
@@ -74,6 +77,8 @@ async function loadProduct(): Promise<void> {
   loadError.set('')
   try {
     const data = await dashboardApi<ProductDetailResponse>(`/api/dashboard/commerce/products/${encodeURIComponent(id)}`)
+    if (req !== loadSeq)
+      return
     record.set(data.record)
     variants.set(Array.isArray(data.variants) ? data.variants : [])
     units.set(Array.isArray(data.units) ? data.units : [])
@@ -83,6 +88,8 @@ async function loadProduct(): Promise<void> {
     defaultCurrency.set(data.defaultCurrency || 'USD')
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     record.set(null)
     loadError.set(error instanceof DashboardApiError && error.status === 404
       ? 'Product not found.'
@@ -92,7 +99,8 @@ async function loadProduct(): Promise<void> {
     })
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 
@@ -161,8 +169,13 @@ async function deleteProduct(): Promise<void> {
   }
 }
 
-onMount(() => {
-  void loadProduct()
+let lastLoadedId = ''
+effect(() => {
+  const nextId = productId()
+  if (!nextId || nextId === lastLoadedId)
+    return
+  lastLoadedId = nextId
+  void loadProduct(nextId)
 })
 </script>
 

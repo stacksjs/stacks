@@ -54,11 +54,16 @@ async function selectMessage(value: CapturedMailSummary | CustomEvent<CapturedMa
   }
 }
 
+let listVersion = 0
+
 async function loadCapturedMail(): Promise<void> {
+  const version = ++listVersion
   loading.set(true)
   error.set('')
   try {
     const result = await fetchCapturedMail()
+    if (version !== listVersion)
+      return
     messages.set(result.messages)
     activeDriver.set(result.activeDriver)
     // A capture the server could not parse is skipped rather than failing the
@@ -78,6 +83,8 @@ async function loadCapturedMail(): Promise<void> {
     }
   }
   catch (cause) {
+    if (version !== listVersion)
+      return
     const message = cause instanceof Error ? cause.message : 'Captured mail could not be loaded.'
     error.set(message)
     messages.set([])
@@ -87,7 +94,8 @@ async function loadCapturedMail(): Promise<void> {
     pushToast('error', 'Could not load captured mail', { detail: message })
   }
   finally {
-    loading.set(false)
+    if (version === listVersion)
+      loading.set(false)
   }
 }
 

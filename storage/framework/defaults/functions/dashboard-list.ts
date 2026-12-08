@@ -502,16 +502,28 @@ export function useServerList<T>(options: ServerListOptions<T>): ServerList<T> {
   const handlePopState = (): void => {
     if (disposed || typeof window === 'undefined')
       return
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
     const query = new URLSearchParams(window.location.search)
     const nextSearch = query.get(searchKey)?.trim() ?? ''
     const nextPage = Math.max(1, Math.trunc(Number(query.get('page'))) || 1)
     const rawPerPage = Math.trunc(Number(query.get('per_page')))
     const nextPerPage = rawPerPage > 0 && rawPerPage <= LARGEST_PAGE ? rawPerPage : defaultPerPage
+    const nextSort = query.get('sort')?.trim() ?? ''
+    const rawDirection = query.get('direction')
+    const nextDirection = rawDirection === 'asc' ? 'asc' : rawDirection === 'desc' ? 'desc' : ''
     shownSearch = nextSearch
     search.set(nextSearch)
     appliedSearch.set(nextSearch)
     page.set(nextPage)
     perPage.set(nextPerPage)
+    headerSort.set(
+      nextSort && nextDirection && allowedSortValues.has(nextSort)
+        ? { sort: nextSort, direction: nextDirection }
+        : null,
+    )
     void load()
   }
 

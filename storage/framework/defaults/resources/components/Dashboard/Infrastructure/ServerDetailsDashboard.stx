@@ -60,7 +60,10 @@ function operationSummary(operation: DashboardCloudOperation): string {
   return `${source} to ${target}`
 }
 
+let loadSeq = 0
+
 async function loadServer(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   const identifier = String(route.params.id || '')
@@ -73,6 +76,8 @@ async function loadServer(): Promise<void> {
 
   try {
     const result = await dashboardApi<ServerDetailResponse>(`/api/dashboard/servers/${encodeURIComponent(identifier)}`)
+    if (req !== loadSeq)
+      return
     const hasExpectedRecord = result?.kind === 'configuration'
       ? Boolean(result.server)
       : result?.kind === 'deployment'
@@ -83,11 +88,14 @@ async function loadServer(): Promise<void> {
     detail.set(result)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     detail.set(null)
     loadError.set(error instanceof Error ? error.message : 'Server state could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

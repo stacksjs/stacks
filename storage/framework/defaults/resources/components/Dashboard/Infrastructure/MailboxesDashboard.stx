@@ -102,11 +102,16 @@ function closeMailbox(): void {
   selectedMailbox.set(null)
 }
 
+let loadSeq = 0
+
 async function loadMailboxes(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const result = await dashboardApi<DashboardMailboxSnapshot>('/api/dashboard/mailboxes')
+    if (req !== loadSeq)
+      return
     mailboxes.set(Array.isArray(result.mailboxes) ? result.mailboxes : [])
     domains.set(Array.isArray(result.domains) ? result.domains : [])
     from.set(result.from || { name: null, address: null })
@@ -122,6 +127,8 @@ async function loadMailboxes(): Promise<void> {
     generatedAt.set(result.generatedAt || '')
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     mailboxes.set([])
     domains.set([])
     from.set({ name: null, address: null })
@@ -138,7 +145,8 @@ async function loadMailboxes(): Promise<void> {
     loadError.set(error instanceof Error ? error.message : 'Mailbox configuration could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

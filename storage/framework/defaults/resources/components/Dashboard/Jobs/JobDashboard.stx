@@ -23,7 +23,10 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat().format(value)
 }
 
+let loadSeq = 0
+
 async function loadDashboard(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
@@ -32,16 +35,21 @@ async function loadDashboard(): Promise<void> {
       fetchJobStats(),
       fetchJobDefinitions(),
     ])
+    if (req !== loadSeq)
+      return
     definitions.set(catalog.data)
     jobs.set(list.data)
     stats.set(summary)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Job data could not be loaded.')
     pushToast('error', 'Could not load jobs', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

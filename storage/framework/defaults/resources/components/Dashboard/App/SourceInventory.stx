@@ -171,7 +171,10 @@ const itemRows = derived(() => filteredItems().map(item => ({
   optionsLabel: `Options: ${formatOptions(item)}`,
 })))
 
+let loadSeq = 0
+
 async function loadInventory(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
@@ -179,17 +182,22 @@ async function loadInventory(): Promise<void> {
       ? '/api/dashboard/source/actions'
       : '/api/dashboard/source/commands'
     const response = await dashboardApi<InventoryResponse>(endpoint)
+    if (req !== loadSeq)
+      return
     items.set(response.items || [])
     stats.set(response.stats || {})
     runPolicy.set(response.run ?? { allowed: false, reason: null })
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     items.set([])
     stats.set({})
     loadError.set(error instanceof Error ? error.message : 'Source inventory could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

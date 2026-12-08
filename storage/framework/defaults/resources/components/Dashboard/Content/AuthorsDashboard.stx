@@ -79,22 +79,30 @@ function initials(value: string): string {
     .map(part => part[0]?.toUpperCase() || '').join('') || '?'
 }
 
+let loadSeq = 0
+
 async function loadAuthors(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const data = await dashboardApi<{ authors?: unknown[], assignedPostCount?: number }>('/api/dashboard/authors')
+    if (req !== loadSeq)
+      return
     if (!Array.isArray(data.authors))
       throw new TypeError('Authors were not returned in the expected shape.')
     authors.set(data.authors.map(normalize))
     assignedPostCount.set(Number(data.assignedPostCount || 0))
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : String(error))
     pushToast('error', 'Could not load authors', { detail: loadError() })
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

@@ -97,21 +97,29 @@ function cancelDelete(): void {
   deletePending.set(false)
 }
 
+let loadSeq = 0
+
 async function loadInbox(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const result = await fetchDashboardInbox(mailbox())
+    if (req !== loadSeq)
+      return
     mailbox.set(result.mailbox)
     emails.set(result.emails)
     loadError.set(result.error)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Inbox messages could not be loaded.')
     pushToast('error', 'Could not load inbox', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 
@@ -195,7 +203,7 @@ async function sendReply(): Promise<void> {
     const subject = email.subject.toLowerCase().startsWith('re:')
       ? email.subject
       : `Re: ${email.subject}`
-    if (await sendInboxEmail({ to: email.email, subject, body }))
+    if (await sendInboxEmail({ to: email.email, subject, body }) && selectedEmailId() === email.id)
       replyText.set('')
   }
   finally {

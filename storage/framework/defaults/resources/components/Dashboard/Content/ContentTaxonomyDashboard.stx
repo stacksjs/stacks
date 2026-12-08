@@ -101,22 +101,30 @@ function secondaryMetric(): number {
     : records().filter(record => record.active).length
 }
 
+let loadSeq = 0
+
 async function loadRecords(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const data = await dashboardApi<Record<string, unknown>>(`/api/dashboard/${resource()}`)
+    if (req !== loadSeq)
+      return
     const rows = data[resource()]
     if (!Array.isArray(rows))
       throw new TypeError(`${title()} were not returned in the expected shape.`)
     records.set(rows.map(normalize))
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : String(error))
     pushToast('error', `Could not load ${resource()}`, { detail: loadError() })
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

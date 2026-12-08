@@ -360,6 +360,8 @@ async function confirmDelete(): Promise<void> {
 
 async function loadDeliveries(endpoint: WebhookEndpointRecord): Promise<void> {
   const req = ++deliveriesSeq
+  if (deliveriesEndpoint()?.id !== endpoint.id)
+    deliveries.set([])
   deliveriesEndpoint.set(endpoint)
   loadingDeliveries.set(true)
   deliveriesError.set('')
@@ -544,7 +546,7 @@ onMount(() => {
         <span class="text-neutral-500 text-xs dark:text-neutral-400">Showing up to 100 most recent attempts</span>
         <div class="flex gap-2">
           <Button :if="deliveriesEndpoint()" variant="secondary" size="sm" :loading="loadingDeliveries()" @click="deliveriesEndpoint() && loadDeliveries(deliveriesEndpoint()!)">Refresh</Button>
-          <Button :if="deliveriesEndpoint()" size="sm" @click="deliveriesEndpoint() && sendTest(deliveriesEndpoint()!)">Send test event</Button>
+          <Button :if="deliveriesEndpoint()" size="sm" :loading="busyId() === deliveriesEndpoint()?.id" :disabled="busyId() !== ''" @click="deliveriesEndpoint() && sendTest(deliveriesEndpoint()!)">Send test event</Button>
         </div>
       </div>
 

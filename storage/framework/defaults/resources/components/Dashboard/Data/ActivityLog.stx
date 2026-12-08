@@ -121,21 +121,29 @@ const COLUMNS = [
 
 const recordRows = derived(() => filteredRecords().map(record => ({ ...record, subject: formatSubject(record) })))
 
+let loadSeq = 0
+
 async function loadRecords(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const response = await fetchDashboardData<DashboardActivity>('activity')
+    if (req !== loadSeq)
+      return
     records.set(response.activities || [])
     stats.set(response.stats)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     records.set([])
     stats.set({ total: 0 })
     loadError.set(error instanceof Error ? error.message : 'Activity Log could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

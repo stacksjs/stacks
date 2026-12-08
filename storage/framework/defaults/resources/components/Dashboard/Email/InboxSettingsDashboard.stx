@@ -12,8 +12,8 @@
             <EmailNavigation active="settings" />
           </div>
           <div>
-            <Button :loading="isLoading()" :disabled="isLoading() || !loadedPreference()" @click="saveSettings">
-              <i :if="!isLoading()" class="h-4 w-4 i-hugeicons-checkmark-circle-02"></i>
+            <Button :loading="isSaving()" :disabled="isLoading() || isSaving() || !loadedPreference()" @click="saveSettings">
+              <i :if="!isSaving()" aria-hidden="true" class="h-4 w-4 i-hugeicons-checkmark-circle-02"></i>
               Save Changes
             </Button>
           </div>
@@ -22,6 +22,10 @@
 
       <div :if="loadError()" class="pt-4 px-6">
         <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadPreferences" />
+      </div>
+
+      <div :if="saveError()" class="pt-4 px-6">
+        <ErrorBanner :message="saveError()" :loading="isSaving()" @retry="saveSettings" />
       </div>
 
       <div class="flex overflow-hidden flex-1">
@@ -274,8 +278,11 @@ const settingsSections: SettingsSection[] = [
 const activeFolder = state('inbox')
 const activeSection = state('general')
 const isLoading = state(true)
+const isSaving = state(false)
 const loadError = state('')
+const saveError = state('')
 const loadedPreference = state(false)
+let loadSeq = 0
 
 const displayDensity = state<DisplayDensity>('default')
 const defaultReplyBehavior = state<ReplyBehavior>('replyAll')
@@ -384,10 +391,10 @@ function applyPreference(preference: MailPreference): void {
 }
 
 async function saveSettings(): Promise<void> {
-  if (!loadedPreference())
+  if (!loadedPreference() || isSaving() || isLoading())
     return
-  isLoading.set(true)
-  loadError.set('')
+  isSaving.set(true)
+  saveError.set('')
   try {
     const saved = await saveMailPreference({
       mailbox: accountEmail(),
@@ -416,23 +423,26 @@ async function saveSettings(): Promise<void> {
     if (saved)
       applyPreference(saved)
     else
-      loadError.set('Mail preferences could not be saved.')
+      saveError.set('Mail preferences could not be saved.')
   }
   catch (error) {
-    loadError.set(error instanceof Error ? error.message : 'Mail preferences could not be saved.')
+    saveError.set(error instanceof Error ? error.message : 'Mail preferences could not be saved.')
   }
   finally {
-    isLoading.set(false)
+    isSaving.set(false)
   }
 }
 
 async function loadPreferences(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     // Settings come from the configured mailbox's persisted preferences.
     // Reading them must not require an available inbound storage provider.
     const preference = await fetchMailPreference()
+    if (req !== loadSeq)
+      return
     if (!preference) {
       loadError.set('Mail preferences could not be loaded.')
       return
@@ -441,10 +451,13 @@ async function loadPreferences(): Promise<void> {
     loadedPreference.set(true)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : 'Mail preferences could not be loaded.')
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

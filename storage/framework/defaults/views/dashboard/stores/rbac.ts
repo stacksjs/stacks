@@ -74,7 +74,10 @@ export const rbacStore = defineStore('rbac', () => {
 
   // ─── Initial load ──────────────────────────────────────────────
 
+  let loadSeq = 0
+
   async function load(): Promise<void> {
+    const req = ++loadSeq
     loading.set(true)
     error.set(null)
     try {
@@ -83,7 +86,9 @@ export const rbacStore = defineStore('rbac', () => {
         dashboardApi<{ permissions?: PermissionRow[], error?: string }>('/api/dashboard/rbac/permissions'),
         dashboardApi<{ users?: UserRow[], error?: string }>('/api/dashboard/rbac/users'),
       ])
-      // Pick the first error if any of the three failed — the page
+      if (req !== loadSeq)
+        return
+      // Pick the first error if any of the three failed - the page
       // renders a single banner rather than three.
       const firstError = rolesData.error || permsData.error || usersData.error
       if (firstError)
@@ -92,12 +97,17 @@ export const rbacStore = defineStore('rbac', () => {
       roles.set(rolesData.roles ?? [])
       permissions.set(permsData.permissions ?? [])
       users.set(usersData.users ?? [])
+      userRoles.set({})
+      rolePermissions.set({})
     }
     catch (e) {
+      if (req !== loadSeq)
+        return
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
-      loading.set(false)
+      if (req === loadSeq)
+        loading.set(false)
     }
   }
 

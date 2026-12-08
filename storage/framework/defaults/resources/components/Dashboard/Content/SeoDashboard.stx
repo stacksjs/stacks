@@ -78,8 +78,10 @@ function seoScore(post: PostRow): number {
 }
 
 let mounted = true
+let loadSeq = 0
 
 async function loadEntries(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   error.set('')
   try {
@@ -90,7 +92,7 @@ async function loadEntries(): Promise<void> {
       const response = await dashboardApi<PostResponse>(
         `/api/dashboard/models/post?per_page=200&page=${page}&sort=updated_at&dir=desc`,
       )
-      if (!mounted)
+      if (!mounted || req !== loadSeq)
         return
       if (response.error)
         throw new Error(response.error)
@@ -99,15 +101,15 @@ async function loadEntries(): Promise<void> {
       page += 1
     } while (page <= lastPage)
 
-    if (mounted)
+    if (mounted && req === loadSeq)
       entries.set(rows.map(post => ({ ...post, score: seoScore(post) })))
   }
   catch (cause) {
-    if (mounted)
+    if (mounted && req === loadSeq)
       error.set(cause instanceof Error ? cause.message : 'Unable to load SEO data.')
   }
   finally {
-    if (mounted)
+    if (mounted && req === loadSeq)
       loading.set(false)
   }
 }

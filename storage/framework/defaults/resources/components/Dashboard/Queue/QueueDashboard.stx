@@ -54,11 +54,16 @@ const WORKER_COLUMNS = [
 
 const workerTableRows = derived(() => workerRows().map(worker => ({ ...worker, queuesLabel: worker.queues.join(', ') })))
 
+let loadSeq = 0
+
 async function loadQueue(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
     const [summary, workerData] = await Promise.all([fetchQueueStats(), fetchQueueWorkers()])
+    if (req !== loadSeq)
+      return
     queues.set(summary.queues)
     stats.set(summary.stats)
     queueConnected.set(summary.queueConnected)
@@ -68,11 +73,14 @@ async function loadQueue(): Promise<void> {
     workersMigrated.set(workerData.workers_migrated !== false)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set('Queue data could not be loaded.')
     pushToast('error', 'Could not load queue', { detail: String(error) })
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

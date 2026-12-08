@@ -180,11 +180,16 @@ function closeInspector(): void {
   selectedDeployment.set(null)
 }
 
+let loadSeq = 0
+
 async function loadServers(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const response = await dashboardApi<ServersResponse>('/api/dashboard/servers')
+    if (req !== loadSeq)
+      return
     project.set(response.project)
     environments.set(Array.isArray(response.environments) ? response.environments : [])
     servers.set(Array.isArray(response.servers) ? response.servers : [])
@@ -194,6 +199,8 @@ async function loadServers(): Promise<void> {
     generatedAt.set(response.generatedAt || '')
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     environments.set([])
     servers.set([])
     deployments.set([])
@@ -202,7 +209,8 @@ async function loadServers(): Promise<void> {
     loadError.set(error instanceof Error ? error.message : 'Server state could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

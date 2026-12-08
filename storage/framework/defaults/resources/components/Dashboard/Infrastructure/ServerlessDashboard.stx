@@ -91,11 +91,16 @@ function closeResource(): void {
   selectedResource.set(null)
 }
 
+let loadSeq = 0
+
 async function loadServerless(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const response = await dashboardApi<ServerlessResponse>('/api/dashboard/serverless')
+    if (req !== loadSeq)
+      return
     project.set(response.project)
     environments.set(Array.isArray(response.environments) ? response.environments : [])
     services.set(Array.isArray(response.services) ? response.services : [])
@@ -104,6 +109,8 @@ async function loadServerless(): Promise<void> {
     generatedAt.set(response.generatedAt || '')
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     environments.set([])
     services.set([])
     links.set([])
@@ -112,7 +119,8 @@ async function loadServerless(): Promise<void> {
     loadError.set(error instanceof Error ? error.message : 'Serverless state could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

@@ -124,20 +124,28 @@ const invitationRows = derived(() => invitations().map(invitation => ({
   deliveryLabel: roleLabel(invitation.deliveryStatus),
 })))
 
+let loadSeq = 0
+
 async function fetchPeople(): Promise<void> {
+  const req = ++loadSeq
   isLoading.set(true)
   loadError.set('')
   try {
-    const data = await dashboardApi<TeamPeopleResponse>(`/api/dashboard/teams/${teamId()}/people`)
+    const data = await dashboardApi<TeamPeopleResponse>(`/api/dashboard/teams/${encodeURIComponent(String(teamId()))}/people`)
+    if (req !== loadSeq)
+      return
     team.set(data.team)
     members.set(data.members)
     invitations.set(data.invitations)
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     loadError.set(error instanceof Error ? error.message : 'Team details could not be loaded.')
   }
   finally {
-    isLoading.set(false)
+    if (req === loadSeq)
+      isLoading.set(false)
   }
 }
 

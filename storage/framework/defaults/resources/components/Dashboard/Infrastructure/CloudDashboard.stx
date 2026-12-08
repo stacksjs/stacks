@@ -79,11 +79,16 @@ function closeResource(): void {
   selectedResource.set(null)
 }
 
+let loadSeq = 0
+
 async function loadCloud(): Promise<void> {
+  const req = ++loadSeq
   loading.set(true)
   loadError.set('')
   try {
     const response = await dashboardApi<DashboardCloudSnapshot>('/api/dashboard/cloud')
+    if (req !== loadSeq)
+      return
     project.set(response.project)
     snapshot.set({
       ...response,
@@ -97,11 +102,14 @@ async function loadCloud(): Promise<void> {
     })
   }
   catch (error) {
+    if (req !== loadSeq)
+      return
     snapshot.set(null)
     loadError.set(error instanceof Error ? error.message : 'Cloud state could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (req === loadSeq)
+      loading.set(false)
   }
 }
 

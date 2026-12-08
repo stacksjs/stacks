@@ -44,19 +44,19 @@
     draftDescription.set('')
     draftColor.set('violet')
     submitError.set('')
+    kanban.createError.set(null)
   }
-  function closeCreate() {
+  function closeCreate(force = false) {
+    if (submitting() && !force)
+      return
     isCreating.set(false)
     submitError.set('')
+    kanban.createError.set(null)
   }
 
-  function handleKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && isCreating())
-      closeCreate()
-  }
-
-  useEventListener('keydown', handleKeydown)
   async function submitCreate() {
+    if (submitting())
+      return
     const name = draftName().trim()
     if (!name) {
       submitError.set('Name is required.')
@@ -64,16 +64,23 @@
     }
     submitting.set(true)
     submitError.set('')
-    const result = await kanban.createBoard({
-      name,
-      description: draftDescription().trim() || undefined,
-      color: draftColor(),
-    })
-    submitting.set(false)
-    if (result)
-      closeCreate()
-    else
-      submitError.set(kanban.error() || 'Failed to create board.')
+    try {
+      const result = await kanban.createBoard({
+        name,
+        description: draftDescription().trim() || undefined,
+        color: draftColor(),
+      })
+      if (result)
+        closeCreate(true)
+      else
+        submitError.set(kanban.createError() || 'Failed to create board.')
+    }
+    catch (e) {
+      submitError.set(e instanceof Error ? e.message : 'Failed to create board.')
+    }
+    finally {
+      submitting.set(false)
+    }
   }
 
   const boardDeleteDescription = derived(() => {
@@ -90,6 +97,8 @@
   const boardDeleteError = derived(() => kanban.deleteError() || '')
 
   function closeBoardDelete(): void {
+    if (deletingBoard())
+      return
     pendingBoardDelete.set(null)
     kanban.deleteError.set(null)
   }
@@ -148,7 +157,9 @@
     return n + ' cards'
   }
 
-  kanban.loadBoards()
+  onMount(() => {
+    void kanban.loadBoards()
+  })
 </script>
 
 <template>
@@ -233,6 +244,7 @@
     :isOpen="isCreating()"
     title="New board"
     size="md"
+    :closable="!submitting()"
     @close="closeCreate()"
   >
     <form @submit.prevent="submitCreate">
