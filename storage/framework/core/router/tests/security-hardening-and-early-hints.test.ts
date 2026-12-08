@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import process from 'node:process'
 import { applyCompression } from '../../../defaults/app/Middleware/Compress'
 import {
   back,
@@ -112,7 +113,7 @@ describe('Open-redirect hardening (isSameOriginUrl, back, redirect.intended)', (
 })
 
 describe('Secure flag on flash cookies & compression cookie ordering', () => {
-  test('RedirectResponse flash cookies include Secure on HTTPS and X-Forwarded-Proto: https, and omit it on plain HTTP', () => {
+  test('RedirectResponse flash cookies include Secure on HTTPS, behind a trusted proxy and at the configured https origin, and omit it on plain HTTP', () => {
     const httpsReq = new Request('https://app.example.com/submit')
     runWithRequest(httpsReq as any, () => {
       const res = redirect('/done').with('status', 'saved').withInput({ email: 'a@b.com', password: 'secret' }).withErrors({ name: 'Required' })
@@ -122,13 +123,54 @@ describe('Secure flag on flash cookies & compression cookie ordering', () => {
       expect(cookies.find(c => c.startsWith(`${FLASH_ERRORS_COOKIE}=`))).toContain('; Secure')
     })
 
+    // `X-Forwarded-Proto` counts once the TrustProxies middleware has vouched
+    // for the peer that sent it, which it records on the request.
     const proxiedReq = new Request('http://internal.local/submit', {
       headers: { 'x-forwarded-proto': 'https' },
     })
+    ;(proxiedReq as unknown as { _trustedProxy: boolean })._trustedProxy = true
     runWithRequest(proxiedReq as any, () => {
       const res = redirect('/done').with('ok', true)
       expect(getSetCookies(res).find(c => c.startsWith(`${FLASH_DATA_COOKIE}=`))).toContain('; Secure')
     })
+
+    // From a peer nobody vouched for the same header is only a claim.
+    const claimedReq = new Request('http://internal.local/submit', {
+      headers: { 'x-forwarded-proto': 'https' },
+    })
+    runWithRequest(claimedReq as any, () => {
+      const res = redirect('/done').with('ok', true)
+      const cookie = getSetCookies(res).find(c => c.startsWith(`${FLASH_DATA_COOKIE}=`))
+      expect(cookie).toBeDefined()
+      expect(cookie).not.toContain('; Secure')
+    })
+
+    // A gateway that terminates TLS hands the request on as plain http. With
+    // no TrustProxies set up, a request for the app's configured https origin
+    // still gets Secure, as the CSRF cookie does; any other host does not.
+    const appUrl = process.env.APP_URL
+    process.env.APP_URL = 'https://app.example.com'
+    try {
+      const gatewayReq = new Request('http://127.0.0.1:3000/submit', { headers: { host: 'app.example.com' } })
+      runWithRequest(gatewayReq as any, () => {
+        const res = redirect('/done').with('ok', true)
+        expect(getSetCookies(res).find(c => c.startsWith(`${FLASH_DATA_COOKIE}=`))).toContain('; Secure')
+      })
+
+      const otherHostReq = new Request('http://127.0.0.1:3000/submit', { headers: { host: 'other.example.net' } })
+      runWithRequest(otherHostReq as any, () => {
+        const res = redirect('/done').with('ok', true)
+        const cookie = getSetCookies(res).find(c => c.startsWith(`${FLASH_DATA_COOKIE}=`))
+        expect(cookie).toBeDefined()
+        expect(cookie).not.toContain('; Secure')
+      })
+    }
+    finally {
+      if (appUrl === undefined)
+        delete process.env.APP_URL
+      else
+        process.env.APP_URL = appUrl
+    }
 
     const httpReq = new Request('http://localhost:3000/submit')
     runWithRequest(httpReq as any, () => {

@@ -6,6 +6,7 @@
 import type { UrlParamValue } from './stacks-router'
 import { realpath, stat, unlink } from 'node:fs/promises'
 import { basename, isAbsolute, relative, resolve } from 'node:path'
+import { isSecureCsrfOrigin } from './csrf'
 import { getCurrentRequest } from './request-context'
 import { url as resolveNamedUrl } from './stacks-router'
 
@@ -653,7 +654,14 @@ function isSecureRequest(req?: { url?: string, headers?: { get?: (name: string) 
     if (forwardedProto === 'https')
       return true
   }
-  return typeof req.url === 'string' && req.url.startsWith('https:')
+  if (typeof req.url === 'string' && req.url.startsWith('https:'))
+    return true
+  // Behind a gateway that terminates TLS the request arrives as plain http,
+  // and an `X-Forwarded-Proto` nobody vouched for is only a claim. A request
+  // for the app's configured https origin is evidence, the same the CSRF
+  // cookie takes its Secure flag from, so a flash cookie is not sent in the
+  // clear by every deployment that has not also set up TrustProxies.
+  return typeof req.headers?.get === 'function' && isSecureCsrfOrigin(req as Request, false)
 }
 
 function formatFlashCookie(name: string, payload: unknown, request?: Request | null): string {
