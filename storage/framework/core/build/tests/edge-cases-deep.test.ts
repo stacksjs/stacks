@@ -51,7 +51,7 @@ describe('@stacksjs/build deep edge cases', () => {
     ])).toThrow('dependency cycle:')
   })
 
-  test('rewriteRelativeTsSpecifiers rewrites relative .ts/.tsx while preserving .d.ts and bare/package specifiers', () => {
+  test('rewriteRelativeTsSpecifiers rewrites relative .ts/.tsx in import/export positions while preserving non-import literals, .d.ts, and bare/package specifiers', () => {
     const input = [
       `import a from './foo.ts'`,
       `import b from "../bar/baz.tsx"`,
@@ -59,7 +59,8 @@ describe('@stacksjs/build deep edge cases', () => {
       `const dtsx = './dist/index.d.tsx'`,
       `import pkg from '@stacksjs/foo/bar.ts'`,
       `import abs from '/abs/path.ts'`,
-      `const lazy = { path: './commands/deploy.ts', other: '../util/help.tsx' }`,
+      `const loader = () => import('./commands/deploy.ts')`,
+      `const nonImport = { cfg: './buddy.config.ts', glob: './*.ts' }`,
     ].join('\n')
 
     const out = rewriteRelativeTsSpecifiers(input)
@@ -69,8 +70,9 @@ describe('@stacksjs/build deep edge cases', () => {
     expect(out).toContain(`const dtsx = './dist/index.d.tsx'`)
     expect(out).toContain(`import pkg from '@stacksjs/foo/bar.ts'`)
     expect(out).toContain(`import abs from '/abs/path.ts'`)
-    expect(out).toContain(`path: './commands/deploy.js'`)
-    expect(out).toContain(`other: '../util/help.js'`)
+    expect(out).toContain(`import('./commands/deploy.js')`)
+    expect(out).toContain(`cfg: './buddy.config.ts'`)
+    expect(out).toContain(`glob: './*.ts'`)
   })
 
   test('outro extracts message from Bun.build log objects and rejects esbuild error arrays', async () => {

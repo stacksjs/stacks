@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { frameworkExternal, intro, outro, transpilePackage } from '../build/src'
 import { version } from './package.json'
 import { generateNativeTemplates } from './scripts/native-templates'
@@ -19,20 +20,24 @@ const { startTime } = await intro({
 // resolve to their sibling `dist/commands/*.js`.
 await transpilePackage({
   dir: import.meta.dir,
-  external: frameworkExternal(['ts-security-crypto', 'bun-query-builder']),
+  external: frameworkExternal(['ts-security-crypto', 'bun-query-builder'], import.meta.dir),
 })
 
 // The per-file transpiler strips import attributes. Bundle the tray module so
 // the stx template is embedded as text for both packages and compiled CLIs.
-await Bun.build({
-  entrypoints: ['./src/tray/run.ts'],
-  outdir: './dist/tray',
+const trayResult = await Bun.build({
+  entrypoints: [join(import.meta.dir, 'src/tray/run.ts')],
+  outdir: join(import.meta.dir, 'dist/tray'),
   target: 'bun',
-  external: frameworkExternal(['./api']),
+  external: frameworkExternal(['./api'], import.meta.dir),
 })
+if (!trayResult.success) {
+  const details = trayResult.logs?.map(entry => entry.message).filter(Boolean).join('\n') || 'unknown tray build error'
+  throw new Error(`[buddy/build] Tray Bun.build failed:\n${details}`)
+}
 
 // Update the package.json workspace:* references to the specific version
-const packageJsonPath = './package.json'
+const packageJsonPath = join(import.meta.dir, 'package.json')
 const packageJson = await Bun.file(packageJsonPath).json()
 let updated = false
 
@@ -66,7 +71,7 @@ if (updated)
 // The transpiler drops any shebang from source, so re-add it post-build. It
 // starts Bun without the config of the directory it is typed in: see
 // `src/runtime-flags.ts`.
-const cliPath = './dist/cli.js'
+const cliPath = join(import.meta.dir, 'dist/cli.js')
 const cliSource = await Bun.file(cliPath).text()
 const cliBody = cliSource.startsWith('#!') ? cliSource.slice(cliSource.indexOf('\n') + 1) : cliSource
 await Bun.write(cliPath, `${CLI_SHEBANG}\n${cliBody}`)

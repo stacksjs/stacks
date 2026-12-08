@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { log } from '@stacksjs/cli'
 import { buildWorkspacePackages, workspaceBuildTargets } from './build/src/workspace'
 import { version } from './package.json'
@@ -11,7 +12,7 @@ if (failed.length)
   throw new Error(`Framework builds failed or were blocked: ${failed.map(result => result.name).join(', ')}`)
 
 // Update the package.json workspace:* references to the specific version
-const packageJsonPath = './package.json'
+const packageJsonPath = join(root, 'package.json')
 const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>

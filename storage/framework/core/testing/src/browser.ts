@@ -57,7 +57,7 @@ import { availableParallelism, freemem, loadavg, tmpdir, totalmem } from 'node:o
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
-import { chromeHasUpdater as hasChromeUpdater, findChrome as discoverChrome, prepareMacChrome as prepareChrome } from '../../../defaults/ai/skills/stacks-browse/scripts/chrome'
+import { chromeHasUpdater as hasChromeUpdater, findChrome as discoverChrome, prepareMacChrome as prepareChrome } from './chrome'
 import type { A11yAuditOptions, A11yAuditResult } from './a11y'
 import { auditDomAccessibilityScript, formatA11yViolations } from './a11y'
 

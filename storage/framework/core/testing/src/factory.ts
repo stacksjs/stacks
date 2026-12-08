@@ -83,9 +83,25 @@ export interface ModelFactory<T extends RowAttributes = RowAttributes> {
   createMany: (count: number, overrides?: Partial<T>) => Promise<T[]>
 }
 
-const customFactories = new Map<string, RegisteredFactory<any>>()
-const namedStates = new Map<string, Map<string, Partial<RowAttributes> | FactoryStateFn<any>>>()
-const beforeWriteHooks = new Set<() => Promise<void>>()
+const FACTORY_STATE_KEY = Symbol.for('stacks.testing.factoryState')
+interface TestingFactoryState {
+  customFactories: Map<string, RegisteredFactory<any>>
+  namedStates: Map<string, Map<string, Partial<RowAttributes> | FactoryStateFn<any>>>
+  beforeWriteHooks: Set<() => Promise<void>>
+}
+const globalFactoryState: TestingFactoryState = ((globalThis as Record<symbol, unknown>)[FACTORY_STATE_KEY] as TestingFactoryState | undefined) ?? (() => {
+  const state: TestingFactoryState = {
+    customFactories: new Map(),
+    namedStates: new Map(),
+    beforeWriteHooks: new Set(),
+  }
+  ;(globalThis as Record<symbol, unknown>)[FACTORY_STATE_KEY] = state
+  return state
+})()
+
+const customFactories = globalFactoryState.customFactories
+const namedStates = globalFactoryState.namedStates
+const beforeWriteHooks = globalFactoryState.beforeWriteHooks
 
 /**
  * Internal hook used by `database.ts` (`lazilyRefreshDatabase`) so any

@@ -10,7 +10,7 @@ const { startTime } = await intro({
 // is unsafe for re-export barrels on current Bun releases.
 await transpilePackage({
   dir: import.meta.dir,
-  external: frameworkExternal(),
+  external: frameworkExternal([], import.meta.dir),
 })
 
 await outro({

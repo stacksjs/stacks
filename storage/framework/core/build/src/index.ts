@@ -297,11 +297,9 @@ export async function transpilePackage(options: {
     let js = transpiler.transformSync(await Bun.file(p.resolve(srcDir, f)).text())
     // The transpiler leaves import specifiers verbatim, so an explicit
     // `./x.ts` extension survives into the .js output and fails to resolve
-    // against the sibling `./x.js`. Rewrite relative `.ts`/`.tsx` specifiers
-    // to `.js`. This covers both real import specifiers AND string literals
-    // that are later fed to `import()` (e.g. buddy's lazy-command map:
-    // `{ path: './commands/deploy.ts' }` → `import(cmd.path)`), which is why
-    // we match any `./`-or-`../`-rooted quoted string, not just import forms.
+    // against the sibling `./x.js`. Rewrite ONLY actual module import/export/
+    // dynamic-import/require specifiers to `.js` so non-import string literals
+    // like `'./buddy.config.ts'` or `['./*.ts']` are never corrupted.
     js = rewriteRelativeTsSpecifiers(js)
     const out = p.resolve(distDir, f.replace(/\.tsx?$/, '.js'))
     await mkdir(p.dirname(out), { recursive: true })
@@ -310,14 +308,19 @@ export async function transpilePackage(options: {
 }
 
 /**
- * Relative `.ts`/`.tsx` paths in quotes become `.js`, the file the transpiled
- * package actually holds. A declaration path (`./dist/index.d.ts`, as a
- * library manifest writes it) names the `.d.ts` file itself and is left as is:
- * rewritten, a published package's `exports` pointed its types at a file that
- * does not exist.
+ * Rewrite relative `.ts`/`.tsx` module specifiers in ESM `import`/`export`,
+ * side-effect `import '...'`, dynamic `import('...')`, and `require('...')`
+ * positions to `.js`.
+ *
+ * Non-import string literals (such as `'./buddy.config.ts'`, `'./*.ts'`, or
+ * `'../../scripts/rpx-daemon-bootstrap.ts'`) and `.d.ts`/`.d.tsx` declaration
+ * paths are left untouched.
  */
 export function rewriteRelativeTsSpecifiers(js: string): string {
-  return js.replace(/(['"])(\.\.?\/[^'"]+?)(?<!\.d)\.tsx?\1/g, '$1$2.js$1')
+  return js.replace(
+    /(\bfrom\s*|(?<![.$\w])import\s*(?:\(\s*)?|(?<![.$\w])require\s*\(\s*)(['"])(\.\.?\/[^'"]+?)(?<!\.d)\.tsx?\2/g,
+    '$1$2$3.js$2',
+  )
 }
 
 export function frameworkExternal(extras: string[] = [], dir: string = process.cwd()): string[] {

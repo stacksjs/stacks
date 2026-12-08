@@ -59,3 +59,23 @@ test.each(['cycle', 'duplicate'])('invalid %s graph is rejected before any packa
   }
   finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test('devDependencies and peerDependencies establish workspace build order across layers', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'stacks-workspace-devpeer-'))
+  try {
+    const ledger = join(root, 'order.txt')
+    const base = join(root, 'z-base')
+    const mid = join(root, 'm-mid')
+    const top = join(root, 'a-top')
+    for (const dir of [base, mid, top]) await mkdir(dir, { recursive: true })
+    await writeFile(join(base, 'package.json'), JSON.stringify({ name: 'base', type: 'module', scripts: { build: 'bun build.ts' } }))
+    await writeFile(join(mid, 'package.json'), JSON.stringify({ name: 'mid', type: 'module', devDependencies: { base: '*' }, scripts: { build: 'bun build.ts' } }))
+    await writeFile(join(top, 'package.json'), JSON.stringify({ name: 'top', type: 'module', peerDependencies: { mid: '*' }, scripts: { build: 'bun build.ts' } }))
+    for (const [dir, label] of [[base, 'base'], [mid, 'mid'], [top, 'top']] as const)
+      await writeFile(join(dir, 'build.ts'), `import {appendFileSync} from 'node:fs'; appendFileSync(${JSON.stringify(ledger)}, '${label}\\n')`)
+    const results = await buildWorkspacePackages([top, mid, base])
+    expect(results.map(r => [r.name, r.exitCode])).toEqual([['base', 0], ['mid', 0], ['top', 0]])
+    expect(await readFile(ledger, 'utf8')).toBe('base\nmid\ntop\n')
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})

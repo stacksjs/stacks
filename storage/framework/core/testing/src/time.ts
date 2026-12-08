@@ -14,10 +14,23 @@ export type TimeLike = Date | string | number
 
 export type TimeTravelCallback<T> = (now: Date) => T
 
-let clockFrozen = false
-let frozenAt: Date | null = null
-let inTestExecution = false
-let modifiedDuringTest = false
+const TIME_STATE_KEY = Symbol.for('stacks.testing.timeState')
+interface TestingTimeState {
+  clockFrozen: boolean
+  frozenAt: Date | null
+  inTestExecution: boolean
+  modifiedDuringTest: boolean
+}
+const timeState: TestingTimeState = ((globalThis as Record<symbol, unknown>)[TIME_STATE_KEY] as TestingTimeState | undefined) ?? (() => {
+  const state: TestingTimeState = {
+    clockFrozen: false,
+    frozenAt: null,
+    inTestExecution: false,
+    modifiedDuringTest: false,
+  }
+  ;(globalThis as Record<symbol, unknown>)[TIME_STATE_KEY] = state
+  return state
+})()
 
 function toDate(at: TimeLike): Date {
   const date = at instanceof Date ? new Date(at.getTime()) : new Date(at)
@@ -28,32 +41,32 @@ function toDate(at: TimeLike): Date {
 
 function applyClock(target: Date): Date {
   setSystemTime(target)
-  clockFrozen = true
-  frozenAt = new Date(target.getTime())
-  if (inTestExecution)
-    modifiedDuringTest = true
+  timeState.clockFrozen = true
+  timeState.frozenAt = new Date(target.getTime())
+  if (timeState.inTestExecution)
+    timeState.modifiedDuringTest = true
   return new Date(target.getTime())
 }
 
 function runWithClock<T>(target: Date, callback: TimeTravelCallback<T>): T {
-  const wasFrozen = clockFrozen
-  const previousFrozenAt = frozenAt ? new Date(frozenAt.getTime()) : null
-  const wasModifiedDuringTest = modifiedDuringTest
+  const wasFrozen = timeState.clockFrozen
+  const previousFrozenAt = timeState.frozenAt ? new Date(timeState.frozenAt.getTime()) : null
+  const wasModifiedDuringTest = timeState.modifiedDuringTest
 
   const applied = applyClock(target)
 
   const restore = (): void => {
     if (wasFrozen && previousFrozenAt) {
       setSystemTime(previousFrozenAt)
-      clockFrozen = true
-      frozenAt = previousFrozenAt
+      timeState.clockFrozen = true
+      timeState.frozenAt = previousFrozenAt
     }
     else {
       setSystemTime()
-      clockFrozen = false
-      frozenAt = null
+      timeState.clockFrozen = false
+      timeState.frozenAt = null
     }
-    modifiedDuringTest = wasModifiedDuringTest
+    timeState.modifiedDuringTest = wasModifiedDuringTest
   }
 
   try {
@@ -280,9 +293,9 @@ export function travel(amount: number): TimeTravelBuilder {
  */
 export function useRealTime(): void {
   setSystemTime()
-  clockFrozen = false
-  frozenAt = null
-  modifiedDuringTest = false
+  timeState.clockFrozen = false
+  timeState.frozenAt = null
+  timeState.modifiedDuringTest = false
 }
 
 /**
@@ -298,7 +311,7 @@ export function travelBack(): void {
  */
 export function autoRestoreTime(): void {
   afterEach(() => {
-    if (clockFrozen)
+    if (timeState.clockFrozen)
       useRealTime()
   })
 }
@@ -309,13 +322,13 @@ export function autoRestoreTime(): void {
 // a test (e.g. in `beforeAll` or standalone scripts).
 try {
   beforeEach(() => {
-    inTestExecution = true
-    modifiedDuringTest = false
+    timeState.inTestExecution = true
+    timeState.modifiedDuringTest = false
   })
   afterEach(() => {
-    const shouldRestore = modifiedDuringTest
-    inTestExecution = false
-    modifiedDuringTest = false
+    const shouldRestore = timeState.modifiedDuringTest
+    timeState.inTestExecution = false
+    timeState.modifiedDuringTest = false
     if (shouldRestore)
       useRealTime()
   })

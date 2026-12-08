@@ -6,7 +6,7 @@ const { startTime } = await intro({
 
 await transpilePackage({
   dir: import.meta.dir,
-  external: frameworkExternal(),
+  external: frameworkExternal([], import.meta.dir),
 })
 
 await outro({
