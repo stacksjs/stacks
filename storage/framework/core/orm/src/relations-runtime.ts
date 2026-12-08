@@ -332,6 +332,51 @@ export function qualifySqlWhereColumns(
   return out
 }
 
+const MAX_IN_CHUNK_SIZE = 400
+
+function chunkIds<T>(items: T[], size = MAX_IN_CHUNK_SIZE): T[][] {
+  if (items.length <= size) return items.length === 0 ? [] : [items]
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size)
+    chunks.push(items.slice(i, i + size))
+  return chunks
+}
+
+async function runChunkedWhereInQuery(
+  model: any,
+  column: string,
+  ids: unknown[],
+  applyExtra?: (qb: any) => any,
+): Promise<any[]> {
+  const chunks = chunkIds(ids)
+  if (chunks.length === 0) return []
+  if (chunks.length === 1) {
+    return await runModelQuery(model, (q) => {
+      const qb = q.whereIn(column, chunks[0]!)
+      return applyExtra ? (applyExtra(qb) ?? qb) : qb
+    })
+  }
+  const allRows: any[] = []
+  for (const chunk of chunks) {
+    const rows = await runModelQuery(model, (q) => {
+      const qb = q.whereIn(column, chunk)
+      return applyExtra ? (applyExtra(qb) ?? qb) : qb
+    })
+    allRows.push(...rows)
+  }
+  return allRows
+}
+
+function comparePrimaryKeys(a: unknown, b: unknown): number {
+  const aStr = String(a ?? '')
+  const bStr = String(b ?? '')
+  const aNum = aStr !== '' ? Number(a) : Number.NaN
+  const bNum = bStr !== '' ? Number(b) : Number.NaN
+  if (Number.isFinite(aNum) && Number.isFinite(bNum))
+    return aNum - bNum
+  return aStr < bStr ? -1 : aStr > bStr ? 1 : 0
+}
+
 export async function executeOrmSql(
   sql: string,
   params: unknown[] = [],
@@ -359,14 +404,15 @@ export async function executeOrmSql(
   }
 
   if (dialect === 'sqlite') {
+    let sqliteDb: ReturnType<typeof getDatabase> | undefined
     try {
-      const sqliteDb = getDatabase()
-      if (sqliteDb && typeof sqliteDb.query === 'function')
-        return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
+      sqliteDb = getDatabase()
     }
     catch {
-      // Fall through to db.unsafe
+      // Direct sqlite handle unavailable — fall through to db.unsafe
     }
+    if (sqliteDb && typeof sqliteDb.query === 'function')
+      return sqliteDb.query(sql).all(...(params as any[])) as Record<string, unknown>[]
   }
 
   const adapted = toDialectPlaceholders(sql, dialect)
@@ -392,15 +438,16 @@ export async function executeOrmWrite(sql: string, params: unknown[] = []): Prom
   }
 
   if (dialect === 'sqlite') {
+    let sqliteDb: ReturnType<typeof getDatabase> | undefined
     try {
-      const sqliteDb = getDatabase()
-      if (sqliteDb && typeof sqliteDb.run === 'function') {
-        const res = sqliteDb.run(sql, ...(params as any[]))
-        return mutationCount(res)
-      }
+      sqliteDb = getDatabase()
     }
     catch {
-      // Fall through to db.unsafe
+      // Direct sqlite handle unavailable — fall through to db.unsafe
+    }
+    if (sqliteDb && typeof sqliteDb.run === 'function') {
+      const res = sqliteDb.run(sql, ...(params as any[]))
+      return mutationCount(res)
     }
   }
 
@@ -1200,11 +1247,7 @@ async function loadSingleNode(
         const targetDef = getDefinitionOf(targetModel)!
         const targetPk = targetDef.primaryKey || 'id'
         const ids = [...group.ids]
-        const rows = await runModelQuery(targetModel, (q) => {
-          let qb = q.whereIn(targetPk, ids)
-          if (node.constraint) qb = node.constraint(qb) ?? qb
-          return qb
-        })
+        const rows = await runChunkedWhereInQuery(targetModel, targetPk, ids, node.constraint)
         const byId = new Map<string, any>()
         for (const r of rows) byId.set(String(getRawAttr(r, targetPk)), r)
         for (const inst of group.instances) {
@@ -1240,19 +1283,22 @@ async function loadSingleNode(
         }
         const { whereSql, params: whereParams } = extractConstraintWhere(targetModel, combinedConstraint)
         const aggFn = rel.ofManyAggregate === 'min' ? 'MIN' : 'MAX'
-        const placeholders = parentIds.map(() => '?').join(', ')
         const extraWhere = whereSql ? ` AND (${whereSql})` : ''
         const qualifiedExtraWhere = whereSql ? ` AND (${qualifySqlWhereColumns(whereSql, 'r', dialect)})` : ''
         const qTable = q(rel.relatedTable!)
         const qFk = q(rel.foreignKey)
         const qCol = q(rel.ofManyColumn!)
-        const subSql = `SELECT ${qFk} AS __fk, ${aggFn}(${qCol}) AS __agg FROM ${qTable} WHERE ${qFk} IN (${placeholders})${extraWhere} GROUP BY ${qFk}`
-        const fullSql = `SELECT r.* FROM ${qTable} r INNER JOIN (${subSql}) __om ON r.${qFk} = __om.__fk AND r.${qCol} = __om.__agg WHERE r.${qFk} IN (${placeholders})${qualifiedExtraWhere}`
-        const allParams = [...parentIds, ...whereParams, ...parentIds, ...whereParams]
-        const rawRows = await executeOrmSql(fullSql, allParams)
+        const rawRows: Record<string, unknown>[] = []
+        for (const idChunk of chunkIds(parentIds)) {
+          const placeholders = idChunk.map(() => '?').join(', ')
+          const subSql = `SELECT ${qFk} AS __fk, ${aggFn}(${qCol}) AS __agg FROM ${qTable} WHERE ${qFk} IN (${placeholders})${extraWhere} GROUP BY ${qFk}`
+          const fullSql = `SELECT r.* FROM ${qTable} r INNER JOIN (${subSql}) __om ON r.${qFk} = __om.__fk AND r.${qCol} = __om.__agg WHERE r.${qFk} IN (${placeholders})${qualifiedExtraWhere}`
+          const allParams = [...idChunk, ...whereParams, ...idChunk, ...whereParams]
+          rawRows.push(...await executeOrmSql(fullSql, allParams))
+        }
         const hydrated = hydrateWithModel(targetModel, rawRows)
 
-        // Deterministic tie-breaking by primary key if multiple rows share the same agg column value
+        // Deterministic tie-breaking by primary key (numeric or string/UUID) if multiple rows share the same agg column value
         const winners = new Map<string, any>()
         for (const row of hydrated) {
           const fkVal = String(getRawAttr(row, rel.foreignKey))
@@ -1261,9 +1307,8 @@ async function loadSingleNode(
             winners.set(fkVal, row)
           }
           else {
-            const curPk = Number(getRawAttr(row, targetPk))
-            const prevPk = Number(getRawAttr(prev, targetPk))
-            if ((rel.ofManyAggregate === 'min' && curPk < prevPk) || (rel.ofManyAggregate !== 'min' && curPk > prevPk))
+            const cmp = comparePrimaryKeys(getRawAttr(row, targetPk), getRawAttr(prev, targetPk))
+            if ((rel.ofManyAggregate === 'min' && cmp < 0) || (rel.ofManyAggregate !== 'min' && cmp > 0))
               winners.set(fkVal, row)
           }
         }
@@ -1292,25 +1337,24 @@ async function loadSingleNode(
 
         const dialect = getDatabaseDialect()
         const q = (ident: string) => quoteSqlIdent(ident, dialect)
-        const parentPlaceholders = parentIds.map(() => '?').join(', ')
         const typeValues = rel.morphTypeValues ?? []
         const typePlaceholders = typeValues.map(() => '?').join(', ')
         const typeClause = typeValues.length > 0 ? ` AND ${q(rel.morphTypeColumn!)} IN (${typePlaceholders})` : ''
-        const pivotRows = await executeOrmSql(
-          `SELECT * FROM ${q(rel.pivotTable!)} WHERE ${q(rel.pivotFkParent!)} IN (${parentPlaceholders})${typeClause}`,
-          [...parentIds, ...typeValues],
-        )
+        const pivotRows: Record<string, unknown>[] = []
+        for (const idChunk of chunkIds(parentIds)) {
+          const parentPlaceholders = idChunk.map(() => '?').join(', ')
+          pivotRows.push(...await executeOrmSql(
+            `SELECT * FROM ${q(rel.pivotTable!)} WHERE ${q(rel.pivotFkParent!)} IN (${parentPlaceholders})${typeClause}`,
+            [...idChunk, ...typeValues],
+          ))
+        }
 
         const relatedIds = [...new Set(pivotRows.map(r => r[rel.pivotFkRelated!]).filter(v => v != null))]
         if (relatedIds.length === 0) {
           for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
         }
         else {
-          const relatedRows = await runModelQuery(targetModel, (q) => {
-            let qb = q.whereIn(targetPk, relatedIds)
-            if (node.constraint) qb = node.constraint(qb) ?? qb
-            return qb
-          })
+          const relatedRows = await runChunkedWhereInQuery(targetModel, targetPk, relatedIds, node.constraint)
           const byId = new Map<string, any>()
           for (const r of relatedRows) byId.set(String(getRawAttr(r, targetPk)), r)
 
@@ -1351,21 +1395,20 @@ async function loadSingleNode(
         assertSafeIdentifier(rel.pivotFkRelated!, { context: 'belongsToMany pivot related FK' })
         const dialect = getDatabaseDialect()
         const q = (ident: string) => quoteSqlIdent(ident, dialect)
-        const placeholders = parentIds.map(() => '?').join(', ')
-        const pivotRows = await executeOrmSql(
-          `SELECT * FROM ${q(rel.pivotTable!)} WHERE ${q(rel.pivotFkParent!)} IN (${placeholders})`,
-          parentIds,
-        )
+        const pivotRows: Record<string, unknown>[] = []
+        for (const idChunk of chunkIds(parentIds)) {
+          const placeholders = idChunk.map(() => '?').join(', ')
+          pivotRows.push(...await executeOrmSql(
+            `SELECT * FROM ${q(rel.pivotTable!)} WHERE ${q(rel.pivotFkParent!)} IN (${placeholders})`,
+            idChunk,
+          ))
+        }
         const relatedIds = [...new Set(pivotRows.map(r => r[rel.pivotFkRelated!]).filter(v => v != null))]
         if (relatedIds.length === 0) {
           for (const inst of toLoad) setInstanceRelation(inst, node.name, [])
         }
         else {
-          const relatedRows = await runModelQuery(targetModel, (q) => {
-            let qb = q.whereIn(targetPk, relatedIds)
-            if (node.constraint) qb = node.constraint(qb) ?? qb
-            return qb
-          })
+          const relatedRows = await runChunkedWhereInQuery(targetModel, targetPk, relatedIds, node.constraint)
           const byId = new Map<string, any>()
           for (const r of relatedRows) byId.set(String(getRawAttr(r, targetPk)), r)
           const byParent = new Map<string, any[]>()
@@ -1403,21 +1446,20 @@ async function loadSingleNode(
         assertSafeIdentifier(rel.throughLocalKey!, { context: 'through local key' })
         const dialect = getDatabaseDialect()
         const q = (ident: string) => quoteSqlIdent(ident, dialect)
-        const placeholders = parentIds.map(() => '?').join(', ')
-        const throughRows = await executeOrmSql(
-          `SELECT ${q(rel.throughForeignKey!)}, ${q(rel.throughLocalKey!)} FROM ${q(rel.throughTable)} WHERE ${q(rel.throughForeignKey!)} IN (${placeholders})`,
-          parentIds,
-        )
+        const throughRows: Record<string, unknown>[] = []
+        for (const idChunk of chunkIds(parentIds)) {
+          const placeholders = idChunk.map(() => '?').join(', ')
+          throughRows.push(...await executeOrmSql(
+            `SELECT ${q(rel.throughForeignKey!)}, ${q(rel.throughLocalKey!)} FROM ${q(rel.throughTable)} WHERE ${q(rel.throughForeignKey!)} IN (${placeholders})`,
+            idChunk,
+          ))
+        }
         const throughKeys = [...new Set(throughRows.map(r => r[rel.throughLocalKey!]).filter(v => v != null))]
         if (throughKeys.length === 0) {
           for (const inst of toLoad) setInstanceRelation(inst, node.name, rel.type === 'hasOneThrough' ? null : [])
         }
         else {
-          const relatedRows = await runModelQuery(targetModel, (q) => {
-            let qb = q.whereIn(rel.targetForeignKey!, throughKeys)
-            if (node.constraint) qb = node.constraint(qb) ?? qb
-            return qb
-          })
+          const relatedRows = await runChunkedWhereInQuery(targetModel, rel.targetForeignKey!, throughKeys, node.constraint)
           const throughToParent = new Map<string, unknown>()
           for (const tr of throughRows) throughToParent.set(String(tr[rel.throughLocalKey!]), tr[rel.throughForeignKey!])
           const byParent = new Map<string, any[]>()
@@ -1451,11 +1493,7 @@ async function loadSingleNode(
         for (const inst of toLoad) setInstanceRelation(inst, node.name, buildDefaultRelation(rel, targetModel, inst))
       }
       else {
-        const relatedRows = await runModelQuery(targetModel, (q) => {
-          let qb = q.whereIn(rel.localKey, fkIds)
-          if (node.constraint) qb = node.constraint(qb) ?? qb
-          return qb
-        })
+        const relatedRows = await runChunkedWhereInQuery(targetModel, rel.localKey, fkIds, node.constraint)
         const byId = new Map<string, any>()
         for (const r of relatedRows) byId.set(String(getRawAttr(r, rel.localKey)), r)
         for (const inst of toLoad) {
@@ -1480,15 +1518,15 @@ async function loadSingleNode(
         }
       }
       else {
-        const relatedRows = await runModelQuery(targetModel, (q) => {
-          let qb = q.whereIn(rel.foreignKey, parentIds)
+        const relatedRows = await runChunkedWhereInQuery(targetModel, rel.foreignKey, parentIds, (qb) => {
+          let cur = qb
           if (rel.morphTypeColumn && rel.morphTypeValues && rel.morphTypeValues.length > 0) {
-            qb = rel.morphTypeValues.length === 1
-              ? qb.where(rel.morphTypeColumn, rel.morphTypeValues[0])
-              : qb.whereIn(rel.morphTypeColumn, rel.morphTypeValues)
+            cur = rel.morphTypeValues.length === 1
+              ? cur.where(rel.morphTypeColumn, rel.morphTypeValues[0])
+              : cur.whereIn(rel.morphTypeColumn, rel.morphTypeValues)
           }
-          if (node.constraint) qb = node.constraint(qb) ?? qb
-          return qb
+          if (node.constraint) cur = node.constraint(cur) ?? cur
+          return cur
         })
         const byParent = new Map<string, any[]>()
         for (const r of relatedRows) {
@@ -1681,79 +1719,83 @@ export async function attachRelationAggregates(
     }
 
     const relatedModel = rel.relatedModelName ? resolveRegisteredModel(rel.relatedModelName) : undefined
-    const { whereSql: constraintWhere, params: constraintParams } = extractConstraintWhere(relatedModel, spec.constraint)
+    const { whereSql: rawConstraintWhere, params: constraintParams } = extractConstraintWhere(relatedModel, spec.constraint)
 
     const dialect = getDatabaseDialect()
     const q = (ident: string) => quoteSqlIdent(ident, dialect)
+    const constraintWhere = rawConstraintWhere ? qualifySqlWhereColumns(rawConstraintWhere, 'r', dialect) : ''
     const aggExpr = spec.kind === 'count' || spec.kind === 'exists'
       ? 'COUNT(*)'
       : `${spec.kind.toUpperCase()}(r.${q(spec.column!)})`
 
-    const placeholders = parentKeys.map(() => '?').join(', ')
-    let sql: string
-    let sqlParams: unknown[]
+    const aggRows: Record<string, unknown>[] = []
+    for (const keyChunk of chunkIds(parentKeys)) {
+      const placeholders = keyChunk.map(() => '?').join(', ')
+      let sql: string
+      let sqlParams: unknown[]
 
-    if (rel.type === 'belongsTo') {
-      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate table' })
-      assertSafeIdentifier(rel.localKey, { context: 'aggregate owner key' })
-      const extraWhere = constraintWhere ? ` AND (${constraintWhere})` : ''
-      const qLocal = q(rel.localKey)
-      sql = `SELECT r.${qLocal} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.relatedTable!)} r WHERE r.${qLocal} IN (${placeholders})${extraWhere} GROUP BY r.${qLocal}`
-      sqlParams = [...parentKeys, ...constraintParams]
-    }
-    else if (rel.type === 'belongsToMany' || rel.type === 'morphToMany' || rel.type === 'morphedByMany') {
-      assertSafeIdentifier(rel.pivotTable!, { context: 'aggregate pivot table' })
-      assertSafeIdentifier(rel.pivotFkParent!, { context: 'aggregate pivot parent FK' })
-      assertSafeIdentifier(rel.pivotFkRelated!, { context: 'aggregate pivot related FK' })
-      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
-      const relPk = rel.relatedPrimaryKey || 'id'
-      assertSafeIdentifier(relPk, { context: 'aggregate related PK' })
+      if (rel.type === 'belongsTo') {
+        assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate table' })
+        assertSafeIdentifier(rel.localKey, { context: 'aggregate owner key' })
+        const extraWhere = constraintWhere ? ` AND (${constraintWhere})` : ''
+        const qLocal = q(rel.localKey)
+        sql = `SELECT r.${qLocal} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.relatedTable!)} r WHERE r.${qLocal} IN (${placeholders})${extraWhere} GROUP BY r.${qLocal}`
+        sqlParams = [...keyChunk, ...constraintParams]
+      }
+      else if (rel.type === 'belongsToMany' || rel.type === 'morphToMany' || rel.type === 'morphedByMany') {
+        assertSafeIdentifier(rel.pivotTable!, { context: 'aggregate pivot table' })
+        assertSafeIdentifier(rel.pivotFkParent!, { context: 'aggregate pivot parent FK' })
+        assertSafeIdentifier(rel.pivotFkRelated!, { context: 'aggregate pivot related FK' })
+        assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
+        const relPk = rel.relatedPrimaryKey || 'id'
+        assertSafeIdentifier(relPk, { context: 'aggregate related PK' })
 
-      const qPivotParent = q(rel.pivotFkParent!)
-      const whereParts = [`p.${qPivotParent} IN (${placeholders})`]
-      sqlParams = [...parentKeys]
-      if ((rel.type === 'morphToMany' || rel.type === 'morphedByMany') && rel.morphTypeColumn && rel.morphTypeValues?.length) {
-        assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
-        whereParts.push(`p.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
-        sqlParams.push(...rel.morphTypeValues)
+        const qPivotParent = q(rel.pivotFkParent!)
+        const whereParts = [`p.${qPivotParent} IN (${placeholders})`]
+        sqlParams = [...keyChunk]
+        if ((rel.type === 'morphToMany' || rel.type === 'morphedByMany') && rel.morphTypeColumn && rel.morphTypeValues?.length) {
+          assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
+          whereParts.push(`p.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
+          sqlParams.push(...rel.morphTypeValues)
+        }
+        if (constraintWhere) {
+          whereParts.push(`(${constraintWhere})`)
+          sqlParams.push(...constraintParams)
+        }
+        sql = `SELECT p.${qPivotParent} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.pivotTable!)} p INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(relPk)} = p.${q(rel.pivotFkRelated!)} WHERE ${whereParts.join(' AND ')} GROUP BY p.${qPivotParent}`
       }
-      if (constraintWhere) {
-        whereParts.push(`(${constraintWhere})`)
-        sqlParams.push(...constraintParams)
+      else if (rel.type === 'hasManyThrough' || rel.type === 'hasOneThrough') {
+        assertSafeIdentifier(rel.throughTable!, { context: 'aggregate through table' })
+        assertSafeIdentifier(rel.throughForeignKey!, { context: 'aggregate through FK' })
+        assertSafeIdentifier(rel.throughLocalKey!, { context: 'aggregate through local key' })
+        assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
+        assertSafeIdentifier(rel.targetForeignKey!, { context: 'aggregate target FK' })
+        const extraWhere = constraintWhere ? ` AND (${constraintWhere})` : ''
+        const qThroughFk = q(rel.throughForeignKey!)
+        sql = `SELECT t.${qThroughFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.throughTable!)} t INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(rel.targetForeignKey!)} = t.${q(rel.throughLocalKey!)} WHERE t.${qThroughFk} IN (${placeholders})${extraWhere} GROUP BY t.${qThroughFk}`
+        sqlParams = [...keyChunk, ...constraintParams]
       }
-      sql = `SELECT p.${qPivotParent} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.pivotTable!)} p INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(relPk)} = p.${q(rel.pivotFkRelated!)} WHERE ${whereParts.join(' AND ')} GROUP BY p.${qPivotParent}`
-    }
-    else if (rel.type === 'hasManyThrough' || rel.type === 'hasOneThrough') {
-      assertSafeIdentifier(rel.throughTable!, { context: 'aggregate through table' })
-      assertSafeIdentifier(rel.throughForeignKey!, { context: 'aggregate through FK' })
-      assertSafeIdentifier(rel.throughLocalKey!, { context: 'aggregate through local key' })
-      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
-      assertSafeIdentifier(rel.targetForeignKey!, { context: 'aggregate target FK' })
-      const extraWhere = constraintWhere ? ` AND (${constraintWhere})` : ''
-      const qThroughFk = q(rel.throughForeignKey!)
-      sql = `SELECT t.${qThroughFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.throughTable!)} t INNER JOIN ${q(rel.relatedTable!)} r ON r.${q(rel.targetForeignKey!)} = t.${q(rel.throughLocalKey!)} WHERE t.${qThroughFk} IN (${placeholders})${extraWhere} GROUP BY t.${qThroughFk}`
-      sqlParams = [...parentKeys, ...constraintParams]
-    }
-    else {
-      // hasMany, hasOne, morphMany, morphOne, hasOneOfMany
-      assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
-      assertSafeIdentifier(rel.foreignKey, { context: 'aggregate FK' })
-      const qFk = q(rel.foreignKey)
-      const whereParts = [`r.${qFk} IN (${placeholders})`]
-      sqlParams = [...parentKeys]
-      if (rel.morphTypeColumn && rel.morphTypeValues?.length) {
-        assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
-        whereParts.push(`r.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
-        sqlParams.push(...rel.morphTypeValues)
+      else {
+        // hasMany, hasOne, morphMany, morphOne, hasOneOfMany
+        assertSafeIdentifier(rel.relatedTable!, { context: 'aggregate related table' })
+        assertSafeIdentifier(rel.foreignKey, { context: 'aggregate FK' })
+        const qFk = q(rel.foreignKey)
+        const whereParts = [`r.${qFk} IN (${placeholders})`]
+        sqlParams = [...keyChunk]
+        if (rel.morphTypeColumn && rel.morphTypeValues?.length) {
+          assertSafeIdentifier(rel.morphTypeColumn, { context: 'aggregate morph type' })
+          whereParts.push(`r.${q(rel.morphTypeColumn)} IN (${rel.morphTypeValues.map(() => '?').join(', ')})`)
+          sqlParams.push(...rel.morphTypeValues)
+        }
+        if (constraintWhere) {
+          whereParts.push(`(${constraintWhere})`)
+          sqlParams.push(...constraintParams)
+        }
+        sql = `SELECT r.${qFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.relatedTable!)} r WHERE ${whereParts.join(' AND ')} GROUP BY r.${qFk}`
       }
-      if (constraintWhere) {
-        whereParts.push(`(${constraintWhere})`)
-        sqlParams.push(...constraintParams)
-      }
-      sql = `SELECT r.${qFk} AS __group_key, ${aggExpr} AS __agg_val FROM ${q(rel.relatedTable!)} r WHERE ${whereParts.join(' AND ')} GROUP BY r.${qFk}`
-    }
 
-    const aggRows = await executeOrmSql(sql, sqlParams)
+      aggRows.push(...await executeOrmSql(sql, sqlParams))
+    }
     const map = new Map<string, unknown>()
     for (const row of aggRows) {
       map.set(String(row.__group_key), parseAggVal(spec.kind, row.__agg_val))
@@ -1885,7 +1927,7 @@ export function buildRelationExistsClause(
   else if (relatedModel) {
     const { whereSql, params: cbParams } = extractConstraintWhere(relatedModel, options.callback)
     if (whereSql) {
-      whereParts.push(`(${whereSql})`)
+      whereParts.push(`(${qualifySqlWhereColumns(whereSql, innerRef, dialect)})`)
       params.push(...cbParams)
     }
   }
@@ -1949,9 +1991,16 @@ export async function touchInstance(
 export async function touchParents(
   definition: Record<string, any>,
   rowOrInstance: any,
+  visited: Set<string> = new Set(),
 ): Promise<void> {
   const touches = definition?.touches as readonly string[] | undefined
   if (!Array.isArray(touches) || touches.length === 0 || !rowOrInstance) return
+
+  const selfTable = definition?.table ?? definition?.name ?? ''
+  const selfPk = definition?.primaryKey || 'id'
+  const selfId = getRawAttr(rowOrInstance, selfPk)
+  if (selfTable && selfId != null)
+    visited.add(`${selfTable}:${String(selfId)}`)
 
   const now = sqlDateTime()
   for (const relationName of touches) {
@@ -1966,6 +2015,10 @@ export async function touchParents(
       const parentTable = parentDef?.table ?? rel.relatedTable
       const parentPk = parentDef?.primaryKey ?? rel.localKey
       if (!parentTable) continue
+      const visitKey = `${parentTable}:${String(parentId)}`
+      if (visited.has(visitKey)) continue
+      visited.add(visitKey)
+
       assertSafeIdentifier(parentTable, { context: 'touches parent table' })
       assertSafeIdentifier(parentPk, { context: 'touches parent pk' })
       const dialect = getDatabaseDialect()
@@ -1974,7 +2027,7 @@ export async function touchParents(
       // Also cascade if the parent itself declares `touches`
       if (parentDef?.touches?.length && parentModel?.find) {
         const parentRow = await parentModel.find(parentId)
-        if (parentRow) await touchParents(parentDef, parentRow)
+        if (parentRow) await touchParents(parentDef, parentRow, visited)
       }
     }
     else if (rel.type === 'morphTo') {
@@ -1984,12 +2037,20 @@ export async function touchParents(
       const parentModel = resolveMorphTargetModel(String(typeVal), rel.morphMap, 'write')
       const parentDef = getDefinitionOf(parentModel)
       if (!parentDef?.table) continue
+      const visitKey = `${parentDef.table}:${String(idVal)}`
+      if (visited.has(visitKey)) continue
+      visited.add(visitKey)
+
       const parentPk = parentDef.primaryKey || 'id'
       assertSafeIdentifier(parentDef.table, { context: 'touches morph parent table' })
       assertSafeIdentifier(parentPk, { context: 'touches morph parent pk' })
       const dialect = getDatabaseDialect()
       const q = (ident: string) => quoteSqlIdent(ident, dialect)
       await executeOrmWrite(`UPDATE ${q(parentDef.table)} SET ${q('updated_at')} = ? WHERE ${q(parentPk)} = ?`, [now, idVal])
+      if (parentDef?.touches?.length && parentModel?.find) {
+        const parentRow = await parentModel.find(idVal)
+        if (parentRow) await touchParents(parentDef, parentRow, visited)
+      }
     }
   }
 }

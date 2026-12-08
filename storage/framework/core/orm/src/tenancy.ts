@@ -125,7 +125,9 @@ export const Tenancy = {
     if (store) {
       store.tenantId = null
     }
-    state.fallbackTenantId = null
+    else {
+      state.fallbackTenantId = null
+    }
   },
 
   /**
