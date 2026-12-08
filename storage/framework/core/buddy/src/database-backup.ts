@@ -58,6 +58,11 @@ export interface BackupTarget {
   port?: number
   username?: string
   password?: string
+  /**
+   * Require TLS to the server, as the app's own connection does
+   * (stacksjs/stacks#3616). `backupTarget()` sets it from the same rule.
+   */
+  ssl?: boolean
 }
 
 /** An external dump command, ready to spawn. */
@@ -181,6 +186,21 @@ export function isCompressedBackup(name: string): boolean {
  * the production database password to the process table on every release would
  * be a worse bug than the one this file is fixing.
  */
+/**
+ * What makes a client tool require TLS: `PGSSLMODE=require` for pg_dump and
+ * psql, which otherwise try TLS and fall back to plaintext, and
+ * `--ssl-mode=REQUIRED` for the MySQL tools, which the host backup passes
+ * them too. `require` encrypts without checking the certificate, as the app's
+ * own connection does (stacksjs/stacks#3616).
+ */
+export function clientTls(target: BackupTarget): { args: string[], env: Record<string, string> } {
+  if (!target.ssl)
+    return { args: [], env: {} }
+  return target.engine === 'postgres'
+    ? { args: [], env: { PGSSLMODE: 'require' } }
+    : { args: ['--ssl-mode=REQUIRED'], env: {} }
+}
+
 export function dumpCommand(target: BackupTarget): DumpCommand | null {
   if (target.engine === 'sqlite')
     return null
@@ -199,7 +219,7 @@ export function dumpCommand(target: BackupTarget): DumpCommand | null {
         '--no-acl',
         target.database,
       ],
-      env: target.password ? { PGPASSWORD: target.password } : {},
+      env: { ...(target.password ? { PGPASSWORD: target.password } : {}), ...clientTls(target).env },
     }
   }
 
@@ -209,6 +229,7 @@ export function dumpCommand(target: BackupTarget): DumpCommand | null {
       `--host=${target.host}`,
       `--port=${target.port}`,
       `--user=${target.username}`,
+      ...clientTls(target).args,
       // Without this a dump of an InnoDB database is taken table-by-table and
       // can capture a half-applied transaction.
       '--single-transaction',
@@ -241,7 +262,7 @@ export function restoreCommand(target: BackupTarget): DumpCommand | null {
         '--set', 'ON_ERROR_STOP=1',
         target.database,
       ],
-      env: target.password ? { PGPASSWORD: target.password } : {},
+      env: { ...(target.password ? { PGPASSWORD: target.password } : {}), ...clientTls(target).env },
     }
   }
 
@@ -251,6 +272,7 @@ export function restoreCommand(target: BackupTarget): DumpCommand | null {
       `--host=${target.host}`,
       `--port=${target.port}`,
       `--user=${target.username}`,
+      ...clientTls(target).args,
       `--database=${target.database}`,
     ],
     env: target.password ? { MYSQL_PWD: target.password } : {},

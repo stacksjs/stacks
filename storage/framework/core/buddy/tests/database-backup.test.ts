@@ -172,6 +172,30 @@ describe('the dump command', () => {
   })
 })
 
+describe('TLS to the server (stacksjs/stacks#3616)', () => {
+  const postgres = { engine: 'postgres' as const, database: 'app', host: 'db.internal', port: 5432, username: 'app', password: 's3cret' }
+  const mysql = { engine: 'mysql' as const, database: 'app', host: 'db.internal', port: 3306, username: 'app', password: 's3cret' }
+
+  it('requires it of the postgres tools when the connection does, through the environment', () => {
+    for (const command of [dumpCommand({ ...postgres, ssl: true })!, restoreCommand({ ...postgres, ssl: true })!]) {
+      expect(command.env).toEqual({ PGPASSWORD: 's3cret', PGSSLMODE: 'require' })
+      expect(command.args.join(' ')).not.toContain('ssl')
+    }
+  })
+
+  it('requires it of the mysql tools when the connection does', () => {
+    for (const command of [dumpCommand({ ...mysql, ssl: true })!, restoreCommand({ ...mysql, ssl: true })!])
+      expect(command.args).toContain('--ssl-mode=REQUIRED')
+  })
+
+  it('leaves the tools as they were when the connection does not', () => {
+    for (const command of [dumpCommand(postgres)!, restoreCommand(postgres)!])
+      expect(command.env).toEqual({ PGPASSWORD: 's3cret' })
+    for (const command of [dumpCommand(mysql)!, restoreCommand(mysql)!])
+      expect(command.args.some(arg => arg.startsWith('--ssl'))).toBe(false)
+  })
+})
+
 /** A stand-in for pg_dump or psql: a real process with real pipes and exit codes. */
 function tool(script: string): { bin: string, args: string[], env: Record<string, string> } {
   return { bin: 'sh', args: ['-c', script], env: {} }

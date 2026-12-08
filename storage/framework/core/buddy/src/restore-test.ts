@@ -19,7 +19,7 @@ import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { isEncryptedBackup } from './backup-encryption'
 import { compareRowCounts, countSqliteRows, fileSha256, isPostgresTableName, readBackupManifest } from './backup-manifest'
-import { isBackupFileName, readDump, restoreCommand, restoreSqlite, toolFailureDetail, withoutPassword } from './database-backup'
+import { clientTls, isBackupFileName, readDump, restoreCommand, restoreSqlite, toolFailureDetail, withoutPassword } from './database-backup'
 
 /** Where receipts go, inside the backups directory. */
 export const RECEIPTS_DIR = 'receipts'
@@ -91,7 +91,7 @@ export function sqlCommand(target: BackupTarget, sql: string, database: string |
         // may not reach any other.
         database ?? target.database,
       ],
-      env: target.password ? { PGPASSWORD: target.password } : {},
+      env: { ...(target.password ? { PGPASSWORD: target.password } : {}), ...clientTls(target).env },
     }
   }
   if (target.engine === 'mysql') {
@@ -101,6 +101,7 @@ export function sqlCommand(target: BackupTarget, sql: string, database: string |
         `--host=${target.host}`,
         `--port=${target.port}`,
         `--user=${target.username}`,
+        ...clientTls(target).args,
         '--batch',
         '--skip-column-names',
         `--execute=${sql}`,

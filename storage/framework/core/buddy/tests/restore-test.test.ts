@@ -54,6 +54,15 @@ describe('the pieces of a restore test', () => {
     expect(command.args.some(arg => arg.startsWith('--database'))).toBe(false)
   })
 
+  it('asks the server for TLS when the app connection does (stacksjs/stacks#3616)', () => {
+    const mysql = sqlCommand({ engine: 'mysql', database: 'app', host: 'db', port: 3306, username: 'u', password: 'secret', ssl: true }, 'SELECT 1', null)
+    expect(mysql.args).toContain('--ssl-mode=REQUIRED')
+    const postgres = sqlCommand({ engine: 'postgres', database: 'app', host: 'db', port: 5432, username: 'u', password: 'secret', ssl: true }, 'SELECT 1')
+    expect(postgres.env).toEqual({ PGPASSWORD: 'secret', PGSSLMODE: 'require' })
+    // Without it, as before.
+    expect(sqlCommand({ engine: 'postgres', database: 'app', host: 'db', port: 5432, username: 'u', password: 'secret' }, 'SELECT 1').env).toEqual({ PGPASSWORD: 'secret' })
+  })
+
   it('names a receipt for when the test ran', () => {
     expect(receiptFileName({ testedAt: '2030-02-01T03:30:00.000Z' })).toBe('2030-02-01T03-30-00-000.json')
   })

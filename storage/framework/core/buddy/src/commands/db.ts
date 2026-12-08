@@ -89,7 +89,14 @@ import {
 export async function backupTarget(): Promise<BackupTarget | null> {
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady.catch(() => {})
-  return resolveBackupTarget((config)?.database)
+  const target = resolveBackupTarget((config)?.database)
+  if (!target || target.engine === 'sqlite')
+    return target
+  // The dump tools reach the server the app does, under the app connection's
+  // TLS rule (stacksjs/stacks#3616): DB_SSL, and the compliance profile's
+  // where the app is deployed.
+  const { resolveDatabaseTls } = await import('@stacksjs/database')
+  return resolveDatabaseTls({ driver: target.engine, host: target.host }).ssl ? { ...target, ssl: true } : target
 }
 
 /**
