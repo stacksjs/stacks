@@ -42,8 +42,9 @@ route.redirect('/here', '/there', 307)       // any of 301, 302, 303, 307, 308
 route.permanentRedirect('/old', '/new')      // 301
 ```
 
-The incoming query string is carried onto the target unless the target names
-its own. Group prefixes apply, and the call returns a chainable route.
+The incoming query string is carried onto the target. A target that names its
+own query keeps it and gains the incoming one after an `&`. Group prefixes
+apply, and the call returns a chainable route.
 
 A redirect for a page path goes in a root-mounted route file (`'web'` in
 `app/Routes.ts`, or any entry with `prefix: ''`). The views server answers

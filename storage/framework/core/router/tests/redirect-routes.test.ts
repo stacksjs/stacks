@@ -25,9 +25,13 @@ describe('route.redirect() and route.permanentRedirect()', () => {
       expect(offSite.status).toBe(303)
       expect(offSite.headers.get('location')).toBe('https://example.com/elsewhere')
 
-      // A target that names its own query keeps it rather than gaining a second one.
+      // A target that names its own query keeps it, and the incoming one is
+      // appended with `&`, as `config/server.ts` redirects merge theirs: the
+      // result is one query string, never a second `?`.
       const ownQuery = await at('/redirect-test/fixed-query?utm_source=x')
-      expect(ownQuery.headers.get('location')).toBe('/target?ref=menu')
+      expect(ownQuery.headers.get('location')).toBe('/target?ref=menu&utm_source=x')
+      const ownQueryAlone = await at('/redirect-test/fixed-query')
+      expect(ownQueryAlone.headers.get('location')).toBe('/target?ref=menu')
     }
     finally {
       server.stop()
