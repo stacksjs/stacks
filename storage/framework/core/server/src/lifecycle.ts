@@ -316,7 +316,6 @@ export function installProcessLifecycle(options: ProcessLifecycleOptions): Proce
         await Promise.allSettled([
           (options.runHooks ?? defaultRunShutdownHooks)(),
           (options.closePushPools ?? defaultClosePushPools)(),
-          import('@stacksjs/database/runtime').then(m => (m as { closeAllConnections?: () => Promise<void> }).closeAllConnections?.()).catch(() => {}),
         ])
         // Phase 4: Flush buffered logs last so shutdown telemetry is never lost.
         await Promise.allSettled([

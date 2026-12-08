@@ -32,11 +32,21 @@ describe('the page CSP', () => {
     expect(res.headers.get('Content-Security-Policy-Report-Only')).toBeNull()
   })
 
-  test('emits a fresh per-response nonce without auto-stamping by default, and stamps when stampHtmlNonces is true', async () => {
+  test('names no nonce it did not stamp by default, takes the page\'s own, and stamps a fresh one when stampHtmlNonces is true', async () => {
     const defaultRules = resolveViewSecurityRules({ csp: true }, undefined)
     const safeFirst = await served(defaultRules)
-    expect(safeFirst.res.headers.get('Content-Security-Policy')).toMatch(/'nonce-[^']+'/)
+    // A nonce no script carries would allow nothing, so none is named.
+    expect(safeFirst.res.headers.get('Content-Security-Policy')).toContain("script-src 'self';")
+    expect(safeFirst.res.headers.get('Content-Security-Policy')).not.toContain('nonce-')
     expect(safeFirst.body).not.toContain('nonce=')
+
+    // A page that stamped its own scripts says which nonce it used.
+    const stamped = page()
+    stamped.headers.set('X-CSP-Nonce', 'cGFnZS1ub25jZQ')
+    const own = await served(defaultRules, stamped)
+    expect(own.res.headers.get('Content-Security-Policy')).toContain("'nonce-cGFnZS1ub25jZQ'")
+    expect(own.res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(own.body).not.toContain('nonce=')
 
     const rules = resolveViewSecurityRules({ csp: { stampHtmlNonces: true } }, undefined)
     const first = await served(rules)
@@ -71,7 +81,8 @@ describe('the page CSP', () => {
     const { res } = await served(resolveViewSecurityRules({ csp: { reportOnly: true, reportUri: '/csp-report' } }, undefined), response)
     expect(res.headers.get('Content-Security-Policy')).toBeNull()
     expect(res.headers.get('Content-Security-Policy-Report-Only')).toContain('report-uri /csp-report')
-    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    // No nonce in the policy, so the page is the same for everyone and stays cacheable.
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=60')
   })
 
   test('leaves non-HTML responses and a page that set its own policy alone', async () => {

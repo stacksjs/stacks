@@ -139,10 +139,11 @@ describe('Server lifecycle drain, shutdown hooks, and timeout resolution edge ca
     expect(handle.isShuttingDown()).toBe(false)
     expect(exitCodes).toEqual([])
 
-    // Trigger shutdown; deadline forces exit(0) even though drainDeferred hangs
+    // Trigger shutdown; the deadline forces the exit even though drainDeferred
+    // hangs, and with 1: a shutdown that had to be cut short is not a clean one.
     void handle.shutdown('SIGTERM')
     await new Promise(resolve => setTimeout(resolve, 60))
-    expect(exitCodes).toEqual([0])
+    expect(exitCodes).toEqual([1])
     handle.dispose()
 
     // Separate lifecycle for uncaughtException -> flushes logs and exits with code 1
