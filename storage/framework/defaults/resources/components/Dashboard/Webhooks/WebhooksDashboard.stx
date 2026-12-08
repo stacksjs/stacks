@@ -497,7 +497,7 @@ onMount(() => {
   >
     <div :if="revealedSecret()" class="flex flex-col gap-4">
       <p class="text-neutral-600 text-sm dark:text-neutral-300">{{ revealedSecret()?.note }}</p>
-      <div class="flex gap-2 items-center p-3 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700">
+      <div class="flex gap-2 items-center p-3 break-all font-mono text-neutral-900 text-xs dark:text-neutral-100 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 rounded-lg dark:border-neutral-700">
         <span class="flex-1">{{ revealedSecret()?.secret }}</span>
         <CopyButton :value="revealedSecret()?.secret || ''" label="Copy" ariaLabel="Copy signing secret" />
       </div>
@@ -539,7 +539,7 @@ onMount(() => {
         <div class="flex flex-wrap gap-2 items-center justify-between">
           <div class="flex flex-wrap gap-2 items-center">
             <Badge :variant="deliveryStatusVariant(delivery.status)">{{ delivery.status }}</Badge>
-            <span class="font-mono font-medium text-neutral-900 text-xs dark:text-white">{{ delivery.event }}</span>
+            <span class="font-medium font-mono text-neutral-900 text-xs dark:text-white">{{ delivery.event }}</span>
             <span :if="delivery.status_code" class="font-mono text-neutral-500 text-xs dark:text-neutral-400">HTTP {{ delivery.status_code }}</span>
             <span :if="delivery.duration_ms !== null" class="font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ delivery.duration_ms }} ms</span>
           </div>
@@ -556,7 +556,7 @@ onMount(() => {
         <p class="text-neutral-500 text-xs dark:text-neutral-400">
           Attempt #{{ delivery.attempt }} · {{ formatEpoch(delivery.completed_at || delivery.created_at) }}
         </p>
-        <p :if="delivery.response_excerpt" class="font-mono text-neutral-700 text-xs break-words dark:text-neutral-300">
+        <p :if="delivery.response_excerpt" class="break-words font-mono text-neutral-700 text-xs dark:text-neutral-300">
           {{ delivery.response_excerpt }}
         </p>
         <details class="text-xs">

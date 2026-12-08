@@ -314,6 +314,9 @@ export function loadEnv(options: EnvPluginOptions = {}): { loaded: number, error
           return set
         })()
         const parentWarned = (process.env.__STACKS_ENV_SKIP_WARNED__ || '').split('|').includes(warnKey)
+        const existingSkipped = new Set((process.env.__STACKS_ENV_SKIPPED_KEYS__ || '').split(',').filter(Boolean))
+        for (const k of skippedEncrypted) existingSkipped.add(k)
+        process.env.__STACKS_ENV_SKIPPED_KEYS__ = [...existingSkipped].join(',')
         if (!reportedSkips.has(warnKey) && !parentWarned) {
           reportedSkips.add(warnKey)
           process.env.__STACKS_ENV_SKIP_WARNED__ = process.env.__STACKS_ENV_SKIP_WARNED__

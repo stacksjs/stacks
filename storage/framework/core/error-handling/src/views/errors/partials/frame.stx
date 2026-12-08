@@ -26,7 +26,7 @@ declare const frame: FrameViewModel
       <a
         href="{{ frame.editorUrl }}"
         data-editor-link
-        class="flex-shrink-0 font-mono text-neutral-500 text-xs dark:text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
+        class="flex-shrink-0 font-mono text-neutral-500 text-xs dark:text-neutral-400 hover:text-rose-600 hover:underline dark:hover:text-rose-400"
       >{{ frame.file }}:{{ frame.line }}</a>
       @else
       <div class="flex-shrink-0 font-mono text-neutral-500 text-xs dark:text-neutral-400">{{ frame.file }}:{{ frame.line }}</div>

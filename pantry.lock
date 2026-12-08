@@ -125,10 +125,10 @@
         "@stacksjs/video": "0.75.802",
         "@stacksjs/waf": "0.75.802",
         "@stacksjs/whois": "0.75.802",
-        "bun-query-builder": "^0.6.4"
+        "bun-query-builder": "^0.6.7"
       },
       "devDependencies": {
-        "better-dx": "^0.2.39"
+        "better-dx": "^0.2.42"
       }
     },
     "storage/framework/core/action-runner": {
@@ -353,7 +353,7 @@
       "version": "0.75.802",
       "dependencies": {
         "bun-plugin-stx": "^0.2.1018",
-        "ts-pantry": "^0.11.198"
+        "ts-pantry": "^0.11.205"
       },
       "devDependencies": {
         "better-dx": "^0.2.42"
@@ -635,7 +635,7 @@
         "@stacksjs/hq": "workspace:*",
         "@stacksjs/path": "workspace:*",
         "@stacksjs/tunnel": "workspace:*",
-        "ts-pantry": "^0.11.198"
+        "ts-pantry": "^0.11.205"
       },
       "devDependencies": {
         "@stacksjs/alias": "workspace:*",
@@ -731,7 +731,8 @@
       "name": "@stacksjs/deploy",
       "version": "0.75.802",
       "dependencies": {
-        "@stacksjs/ts-cloud": "^0.16.158"
+        "@stacksjs/ts-cloud": "^0.16.158",
+        "@stacksjs/utils": "0.75.802"
       }
     },
     "storage/framework/core/desktop": {
@@ -747,14 +748,7 @@
       "devDependencies": {
         "@stacksjs/build": "workspace:*",
         "better-dx": "^0.2.42"
-      },
-      "peerDependencies": {
-        "@stacksjs/config": "workspace:*",
-        "@stacksjs/router": "workspace:*",
-        "@stacksjs/server": "workspace:*",
-        "@stacksjs/storage": "workspace:*"
-      },
-      "optionalPeers": ["@stacksjs/config", "@stacksjs/router", "@stacksjs/server", "@stacksjs/storage"]
+      }
     },
     "storage/framework/core/development": {
       "name": "@stacksjs/development",
@@ -792,7 +786,7 @@
         "@stacksjs/stx": "^0.2.1018",
         "@stacksjs/testing": "workspace:*",
         "@ts-videos/mp4": "^0.5.0",
-        "craft-native": ">=0.0.499",
+        "craft-native": ">=0.0.505",
         "ts-videos": "^0.5.0"
       },
       "devDependencies": {
@@ -1064,7 +1058,7 @@
       "dependencies": {
         "@bughq/sdk": "^0.3.0",
         "@stacksjs/types": "workspace:*",
-        "craft-native": ">=0.0.499"
+        "craft-native": ">=0.0.505"
       },
       "devDependencies": {
         "@stacksjs/build": "workspace:*",
@@ -1695,7 +1689,7 @@
       "dependencies": {
         "@ts-videos/mp4": "^0.5.0",
         "@ts-videos/webm": "^0.5.0",
-        "ts-video-player": "^0.1.3",
+        "ts-video-player": "^0.1.6",
         "ts-videos": "^0.5.0"
       },
       "devDependencies": {

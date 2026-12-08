@@ -160,7 +160,7 @@ onMount(() => {
         <div :for="message in messages()" :class="'flex ' + (message.role === 'user' ? 'justify-end' : 'justify-start')">
           <div :class="'max-w-[85%] px-4 py-3 text-sm whitespace-pre-wrap rounded-lg ' + (message.role === 'user' ? 'text-white bg-blue-600' : 'text-gray-800 dark:text-neutral-100 bg-gray-100 dark:bg-neutral-700')">
             <div>{{ message.content }}</div>
-            <div :if="message.role === 'assistant'" class="flex justify-end mt-2 -mr-1">
+            <div :if="message.role === 'assistant'" class="flex justify-end -mr-1 mt-2">
               <CopyButton :value="message.content" label="Copy" ariaLabel="Copy Buddy answer" />
             </div>
           </div>

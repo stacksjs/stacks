@@ -20,7 +20,7 @@
         </div>
       </div>
 
-      <div :if="loadError()" class="px-6 pt-4">
+      <div :if="loadError()" class="pt-4 px-6">
         <ErrorBanner :message="loadError()" :loading="isLoading()" @retry="loadPreferences" />
       </div>
 

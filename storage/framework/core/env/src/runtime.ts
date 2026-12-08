@@ -32,6 +32,10 @@ function warnUndecryptable(key: string): void {
     return
   warnedUndecryptable.add(key)
 
+  const preWarned = p.env.__STACKS_ENV_SKIPPED_KEYS__
+  if (preWarned && preWarned.split(',').includes(key))
+    return
+
   // Name the environment whose key was looked for. "No usable private key" on
   // its own sends people to check a key that is present and correct, when the
   // real answer is that the wrong environment was asked for.

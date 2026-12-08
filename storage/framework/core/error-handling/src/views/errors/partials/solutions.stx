@@ -7,12 +7,12 @@ declare const solutions: ErrorPageViewModel['solutions']
   @foreach(solutions as solution)
   <div class="p-4 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 rounded-xl dark:border-emerald-800 shadow-xs">
     <div class="flex gap-2 items-center mb-1.5">
-      <span class="inline-flex items-center px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-900 uppercase dark:text-emerald-200 bg-emerald-200/80 dark:bg-emerald-900 rounded">Solution</span>
+      <span class="inline-flex items-center px-1.5 py-0.5 font-mono font-semibold text-[11px] text-emerald-900 uppercase dark:text-emerald-200 bg-emerald-200/80 dark:bg-emerald-900 rounded">Solution</span>
       <h3 class="font-semibold text-emerald-950 text-sm dark:text-emerald-100">{{ solution.title }}</h3>
     </div>
     <p class="text-neutral-700 text-sm dark:text-neutral-300">{{ solution.description }}</p>
     @if(solution.command)
-    <pre class="mt-3 px-3 py-2 overflow-x-auto font-mono text-xs text-emerald-950 dark:text-emerald-100 bg-white/80 dark:bg-neutral-900/80 border border-emerald-200/80 rounded-lg dark:border-emerald-900"><code>{{ solution.command }}</code></pre>
+    <pre class="overflow-x-auto mt-3 px-3 py-2 font-mono text-emerald-950 text-xs dark:text-emerald-100 bg-white/80 dark:bg-neutral-900/80 border border-emerald-200/80 rounded-lg dark:border-emerald-900"><code>{{ solution.command }}</code></pre>
     @endif
     @if(solution.links)
     <div class="flex flex-wrap gap-3 mt-3">

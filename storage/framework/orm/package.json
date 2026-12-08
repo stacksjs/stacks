@@ -9,11 +9,11 @@
   ],
   "license": "MIT",
   "funding": "https://github.com/sponsors/chrisbbreuer",
-  "homepage": "https://github.com/stacksjs/stacks/tree/main/storage/framework/core/validation#readme",
+  "homepage": "https://github.com/stacksjs/stacks/tree/main/storage/framework/orm#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/stacksjs/stacks.git",
-    "directory": "./storage/framework/core/validation"
+    "directory": "./storage/framework/orm"
   },
   "bugs": {
     "url": "https://github.com/stacksjs/stacks/issues"
@@ -33,7 +33,7 @@
       "import": "./dist/*"
     }
   },
-  "main": "dist/index.cjs",
+  "main": "dist/index.js",
   "module": "dist/index.js",
   "files": [
     "README.md",
@@ -45,12 +45,12 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@stacksjs/bun-router": "^0.1.24",
+    "@stacksjs/bun-router": "^0.1.25",
     "@stacksjs/cache": "workspace:*",
     "@stacksjs/database": "workspace:*",
     "@stacksjs/error-handling": "workspace:*"
   },
   "devDependencies": {
-    "better-dx": "^0.2.39"
+    "better-dx": "^0.2.42"
   }
 }

@@ -54,6 +54,8 @@ const config: PickierOptions = {
     'markdown/ul-indent': 'off',
     'markdown/ol-prefix': 'off',
     'markdown/list-indent': 'off',
+    // Blog posts link to anchors rendered by surrounding STX partials (e.g. `#subscribe`).
+    'markdown/link-fragments': 'off',
     // publint rules — workspace packages build dist/ on demand, so these
     // checks generate noise on a fresh checkout. Re-enable when shipping.
     'publint/file-does-not-exist': 'off',

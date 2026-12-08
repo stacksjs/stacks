@@ -66,6 +66,7 @@ export function cookieAttributes(setCookie: string): Record<string, string | num
 export function hashSettings(hash: string): Record<string, string | number> {
   const bcrypt = /^\$(2[abxy]?)\$(\d{2})\$/.exec(hash)
   if (bcrypt) return { algorithm: 'bcrypt', cost: Number(bcrypt[2]) }
+  // eslint-disable-next-line pickier/no-unused-vars -- pickier misreads `,t=` and `,p=` inside the regex literal
   const argon = /^\$(argon2(?:id|i|d))\$v=(\d+)\$m=(\d+),t=(\d+),p=(\d+)\$/.exec(hash)
   if (argon) return { algorithm: argon[1]!, version: Number(argon[2]), memoryKiB: Number(argon[3]), iterations: Number(argon[4]), parallelism: Number(argon[5]) }
   return { algorithm: 'unrecognised', prefix: hash.slice(0, 7) }

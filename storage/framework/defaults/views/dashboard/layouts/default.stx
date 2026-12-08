@@ -827,7 +827,7 @@ onDestroy(() => {
 
 <a
   href="#dashboard-main"
-  class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:px-3 focus:py-2 focus:font-medium focus:text-sm focus:text-white focus:bg-blue-600 focus:rounded-lg focus:shadow-lg"
+  class="focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:px-3 focus:py-2 focus:font-medium focus:text-sm focus:text-white focus:bg-blue-600 focus:rounded-lg focus:shadow-lg sr-only focus:not-sr-only"
 >
   Skip to main content
 </a>

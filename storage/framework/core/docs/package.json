@@ -65,7 +65,7 @@
     "@stacksjs/stx": "^0.2.1018",
     "@stacksjs/testing": "workspace:*",
     "@ts-videos/mp4": "^0.5.0",
-    "craft-native": ">=0.0.499",
+    "craft-native": ">=0.0.505",
     "ts-videos": "^0.5.0"
   },
   "devDependencies": {

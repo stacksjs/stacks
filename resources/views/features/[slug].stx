@@ -127,8 +127,8 @@ const related = feature
                 <button type="button" class="command-line copy-trigger" data-copy="{{ command }}" aria-label="Copy command: {{ command }}">
                   <span>{{ command }}</span>
                   <span class="copy-state" aria-hidden="true">
-                    <i class="i-hugeicons-copy-01 copy-icon"></i>
-                    <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                    <i class="copy-icon i-hugeicons-copy-01"></i>
+                    <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
                   </span>
                 </button>
               @endforeach
@@ -161,8 +161,8 @@ const related = feature
                 <button type="button" class="command-line copy-trigger" data-copy="panx buddy new my-app" aria-label="Copy command: panx buddy new my-app">
                   <span>panx buddy new my-app</span>
                   <span class="copy-state" aria-hidden="true">
-                    <i class="i-hugeicons-copy-01 copy-icon"></i>
-                    <i class="i-hugeicons-checkmark-circle-02 copied-icon"></i>
+                    <i class="copy-icon i-hugeicons-copy-01"></i>
+                    <i class="copied-icon i-hugeicons-checkmark-circle-02"></i>
                   </span>
                 </button>
                 <a class="button primary" href="{{ feature.page.docs }}" data-no-router>Read the docs</a>

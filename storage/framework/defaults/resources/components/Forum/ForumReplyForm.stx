@@ -85,7 +85,7 @@ function handleSubmit(): void {
         @input="content.set($event.target.value)"
       ></textarea>
 
-      <div :if="showPreview()" class="p-3 min-h-32 w-full text-sm bg-gray-50 border rounded-md whitespace-pre-wrap">
+      <div :if="showPreview()" class="p-3 min-h-32 w-full text-sm whitespace-pre-wrap bg-gray-50 border rounded-md">
         {{ content() || 'Nothing to preview yet.' }}
       </div>
 
@@ -117,7 +117,7 @@ function handleSubmit(): void {
         </button>
         <button
           type="submit"
-          class="px-4 py-2 text-white bg-primary hover:opacity-90 rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
+          class="px-4 py-2 text-white bg-primary rounded-md disabled:opacity-50 hover:opacity-90 disabled:cursor-not-allowed"
           data-action="submit-reply"
           :disabled="!canSubmit()"
         >

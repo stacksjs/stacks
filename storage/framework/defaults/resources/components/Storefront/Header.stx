@@ -94,13 +94,13 @@ function closeMobileNav(): void {
     :if="mobileNavOpen()"
     id="storefront-mobile-nav"
     aria-label="Mobile navigation"
-    class="md:hidden px-6 pb-4 pt-2 space-y-2 border-stone-200 border-t"
+    class="md:hidden pb-4 pt-2 px-6 space-y-2 border-stone-200 border-t"
   >
     @foreach (links as link)
       <a
         href="{{ link.href }}"
         data-stx-link
-        data-stx-active-class="text-stone-900 font-semibold"
+        data-stx-active-class="font-semibold text-stone-900"
         class="block py-2 font-medium text-sm text-stone-700 hover:text-stone-900"
         @click="closeMobileNav"
       >{{ link.label }}</a>

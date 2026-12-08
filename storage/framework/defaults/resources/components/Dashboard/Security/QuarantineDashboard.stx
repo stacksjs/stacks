@@ -252,11 +252,11 @@ onMount(() => {
       </div>
       <div>
         <dt class="text-neutral-500 text-xs dark:text-neutral-400">Original location</dt>
-        <dd class="mt-1 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100">{{ inspectingItem()?.originalDisk }}:{{ inspectingItem()?.originalPath || '-' }}</dd>
+        <dd class="mt-1 break-all font-mono text-neutral-900 text-xs dark:text-neutral-100">{{ inspectingItem()?.originalDisk }}:{{ inspectingItem()?.originalPath || '-' }}</dd>
       </div>
       <div>
         <dt class="text-neutral-500 text-xs dark:text-neutral-400">Quarantine storage key</dt>
-        <dd class="mt-1 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100">{{ inspectingItem()?.storageKey || '-' }}</dd>
+        <dd class="mt-1 break-all font-mono text-neutral-900 text-xs dark:text-neutral-100">{{ inspectingItem()?.storageKey || '-' }}</dd>
       </div>
       <div>
         <dt class="text-neutral-500 text-xs dark:text-neutral-400">Uploader</dt>
@@ -276,7 +276,7 @@ onMount(() => {
       </div>
       <div class="sm:col-span-2">
         <dt class="text-neutral-500 text-xs dark:text-neutral-400">SHA-256</dt>
-        <dd class="flex gap-2 items-center mt-1 p-2 font-mono text-neutral-900 text-xs break-all dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-800 rounded-md">
+        <dd class="flex gap-2 items-center mt-1 p-2 break-all font-mono text-neutral-900 text-xs dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-800 rounded-md">
           <span class="flex-1">{{ inspectingItem()?.sha256 }}</span>
           <CopyButton :value="inspectingItem()?.sha256 || ''" ariaLabel="Copy SHA-256 checksum" />
         </dd>

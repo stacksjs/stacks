@@ -140,6 +140,30 @@ export interface LintProjectResult {
 }
 
 /**
+ * Pre-filter discovered whole-project targets against pickier's configured
+ * ignore rules so `buddy lint` / `buddy format` (without explicit paths) don't
+ * pass thousands of ignored files as "explicit targets" and spam stderr with
+ * ~200 KB of `Ignored explicit target(s)` warnings.
+ */
+async function filterPickierIgnoredTargets(cwd: string, targetFiles: string[]): Promise<string[]> {
+  const { createIgnoreMatcher, loadConfigFromPath } = await import('pickier')
+  const prevCwd = process.cwd()
+  let ignores: string[] = []
+  try {
+    if (cwd !== prevCwd)
+      process.chdir(cwd)
+    const cfg = await loadConfigFromPath()
+    ignores = Array.isArray(cfg?.ignores) ? cfg.ignores : []
+  }
+  finally {
+    if (process.cwd() !== prevCwd)
+      process.chdir(prevCwd)
+  }
+  const isIgnored = createIgnoreMatcher(ignores, cwd)
+  return targetFiles.filter(file => !isIgnored(file))
+}
+
+/**
  * Lint (optionally auto-fix) the project's tracked source via pickier's SDK.
  * Returns `{ ok, coverage }` rather than exiting, so callers keep control of
  * the process. pickier auto-discovers its own config (pickier.config.ts,
@@ -172,7 +196,16 @@ export async function lintProject(options: LintProjectOptions = {}): Promise<Lin
     return { ok: true }
   }
 
-  const targetFiles = files.map(file => resolve(cwd, file))
+  const explicitScope = Boolean(options.paths?.length)
+  let targetFiles = files.map(file => resolve(cwd, file))
+  if (!explicitScope && !options.noIgnore) {
+    targetFiles = await filterPickierIgnoredTargets(cwd, targetFiles)
+    if (!targetFiles.length) {
+      log.success('Linted: no lintable files')
+      return { ok: true }
+    }
+  }
+
   const { runLintResult } = await import('pickier')
   const result = await runLintResult(targetFiles, {
     maxWarnings,
@@ -180,7 +213,6 @@ export async function lintProject(options: LintProjectOptions = {}): Promise<Lin
     ...(options.noIgnore ? { noIgnore: true } : {}),
   })
   const { coverage } = result
-  const explicitScope = Boolean(options.paths?.length)
   const formatTarget = (absPath: string) => relative(cwd, absPath).split('\\').join('/') || absPath
 
   if (explicitScope && coverage.scanned === 0) {
@@ -227,8 +259,16 @@ export async function formatProject(options: { cwd?: string, write?: boolean, ch
   if (!files.length)
     return { ok: true }
 
+  const explicitScope = Boolean(options.paths?.length)
+  let targetFiles = files.map(file => resolve(cwd, file))
+  if (!explicitScope && !options.noIgnore) {
+    targetFiles = await filterPickierIgnoredTargets(cwd, targetFiles)
+    if (!targetFiles.length)
+      return { ok: true }
+  }
+
   const { runFormat } = await import('pickier')
-  const code = await runFormat(files.map(file => resolve(cwd, file)), {
+  const code = await runFormat(targetFiles, {
     write: options.write,
     check: options.check,
     ...(options.noIgnore ? { noIgnore: true } : {}),
