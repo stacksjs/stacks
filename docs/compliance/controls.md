@@ -22,7 +22,8 @@ A control marked "not yet" is one the app cannot enforce today. Write it down as
 | Passwords are stored as hashes | CC6.1 | 164.308(a)(5)(ii)(D) | bcrypt at cost 12, or argon2id | `config/hashing.ts` | `authentication.json` |
 | Passwords have a length rule | CC6.1 | 164.308(a)(5)(ii)(D) | 8 to 255 characters | `app/password-policy.ts` | `authentication.json` |
 | Guessing is stopped | CC6.1 | 164.308(a)(5)(ii)(C) | Five failed sign-ins lock the address for 15 minutes | Always on | None collected. Sign-in events are not recorded yet ([#3608](https://github.com/stacksjs/stacks/issues/3608)). |
-| An unused session ends | CC6.1 | 164.312(a)(2)(iii) | The idle timeout, and tokens that expire | `idleTimeout`, `tokenExpiry` and `refreshTokenExpiry` in `config/auth.ts` | The `idle-timeout` check, `authentication.json` |
+| An unused session ends | CC6.1 | 164.312(a)(2)(iii) | The idle timeout, 15 minutes under a profile, which a refresh does not undo | `idleTimeout` in `config/auth.ts` | The `idle-timeout` check, `authentication.json` |
+| A session ends a fixed time after sign-in | CC6.1 | 164.312(a)(2)(iii) | The session lifetime, 12 hours under a profile, tokens that expire, and remember-me cookies off under a profile | `sessionLifetime`, `rememberMe`, `tokenExpiry` and `refreshTokenExpiry` in `config/auth.ts` | The `session-lifetime` check, `authentication.json` |
 | Sign-in takes more than a password | CC6.1 | 164.312(d) | Two-factor sign-in and passkeys, as each account's choice | Not yet enforceable ([#3601](https://github.com/stacksjs/stacks/issues/3601)) | The `mfa` check, which a person confirms. `access-review.json` lists each account's second factors. |
 
 See [Authentication](/security/authentication).
