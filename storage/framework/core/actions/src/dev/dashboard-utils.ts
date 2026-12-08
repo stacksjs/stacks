@@ -396,26 +396,50 @@ export function writeFileIfChanged(file: string, content: string): boolean {
   return true
 }
 
-/** Check if a port is available by attempting to listen on it */
+/** Check if a port is available by attempting to listen on it without port sharing and verifying IPv6 loopback is free. */
 export async function isPortAvailable(port: number, hostname = '127.0.0.1'): Promise<boolean> {
   try {
-    const server = Bun.serve({ hostname, port, fetch: () => new Response() })
+    const server = Bun.serve({ hostname, port, reusePort: false, fetch: () => new Response() })
     await server.stop(true)
-    return true
   }
   catch {
     return false
   }
+  if (port > 0 && (hostname === '127.0.0.1' || hostname === 'localhost')) {
+    const ipv6Occupied = await new Promise<boolean>((resolve) => {
+      const socket = connect({ port, host: '::1' })
+      const finish = (connected: boolean): void => {
+        clearTimeout(timer)
+        try { socket.destroy() }
+        catch { /* already gone */ }
+        resolve(connected)
+      }
+      const timer = setTimeout(() => finish(false), 150)
+      timer.unref?.()
+      socket.once('connect', () => finish(true))
+      socket.once('error', () => finish(false))
+    })
+    if (ipv6Occupied)
+      return false
+  }
+  return true
 }
 
-/** Find an available port starting from the preferred port */
+/** Find an available port starting from the preferred port (or reserve an ephemeral port when preferred is 0). */
 export async function findAvailablePort(preferred: number, maxAttempts = 20, hostname = '127.0.0.1'): Promise<number> {
+  if (preferred === 0) {
+    const server = Bun.serve({ hostname, port: 0, reusePort: false, fetch: () => new Response() })
+    const ephemeral = server.port
+    await server.stop(true)
+    if (typeof ephemeral === 'number' && ephemeral > 0)
+      return ephemeral
+  }
   for (let i = 0; i < maxAttempts; i++) {
     const port = preferred + i
     if (await isPortAvailable(port, hostname)) return port
   }
   throw new Error(
-    `No available port found in range ${preferred}–${preferred + maxAttempts - 1}. `
+    `No available port found in range ${preferred}-${preferred + maxAttempts - 1}. `
     + `Stop an existing server or specify another port with --port or PORT_DASHBOARD.`,
   )
 }

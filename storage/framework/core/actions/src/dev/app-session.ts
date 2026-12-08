@@ -120,6 +120,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     const { promise: apiReadyPort, resolve: reportApiReadyPort } = Promise.withResolvers<number>()
     const readyToken = crypto.randomUUID()
     const fallbackProbe = new AbortController()
+    let worker: AppWorker | undefined
     const child = spawnOwnedProcess([bun, developmentConditionForProject(root), '--preload', preload, entry].filter(Boolean), {
       ownerRuntime: bun,
       cwd: root,
@@ -155,7 +156,7 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
             && Number.isInteger(message.port) && message.port > 0 && message.port <= 65535)
             reportApiReadyPort(message.port)
         }
-        worker.target?.onMessage(message)
+        worker?.target?.onMessage(message)
       },
     })
     const probe = new AbortController()
@@ -175,7 +176,8 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
         }
         if (!listening || deadline.aborted || probe.signal.aborted)
           throw error
-        worker.target = service.relay!.createTarget(actualPort, child.send)
+        if (worker)
+          worker.target = service.relay!.createTarget(actualPort, child.send)
         return true
       }),
       child.exited.then(({ code }) => {
@@ -193,25 +195,27 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
       }),
     ]).finally(() => probe.abort())
     void ready.catch(() => {})
-    const worker: AppWorker = { child, ready, alive: true }
-    workers.add(worker)
+    worker = { child, ready, alive: true }
+    const activeWorker = worker
+    workers.add(activeWorker)
     void child.exited.then(({ code }) => {
-      worker.alive = false
-      workers.delete(worker)
-      worker.target?.close()
-      if (service.worker === worker) {
+      activeWorker.alive = false
+      workers.delete(activeWorker)
+      activeWorker.target?.close()
+      if (service.worker === activeWorker) {
         delete service.worker
         onWorkerExit(code ? new Error(`${service.name} exited with code ${code}.`) : undefined)
       }
     }, (error: unknown) => {
-      worker.alive = false
-      worker.target?.close()
-      if (service.worker === worker) {
+      activeWorker.alive = false
+      workers.delete(activeWorker)
+      activeWorker.target?.close()
+      if (service.worker === activeWorker) {
         delete service.worker
         onWorkerExit(new Error(`${service.name}: ${error instanceof Error ? error.message : error}`))
       }
     })
-    return worker
+    return activeWorker
   }
 
   function releaseUnusedRelay(service: AppService): void {

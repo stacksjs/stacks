@@ -62,7 +62,9 @@ async function resolveDashboardWindowTitle(): Promise<string> {
 }
 
 /** The supervisor owns the native window so its webviews survive worker swaps. */
-export async function openDashboardNativeWindow(url: string, verbose: boolean) {
+export async function openDashboardNativeWindow(url: string, verbose: boolean, signal?: AbortSignal) {
+  if (signal?.aborted)
+    return undefined
   if (process.env.STACKS_NO_NATIVE === '1') {
     console.log('  Native window disabled by STACKS_NO_NATIVE=1. Open the dashboard URL in a browser.')
     return undefined
@@ -86,6 +88,8 @@ export async function openDashboardNativeWindow(url: string, verbose: boolean) {
     }
     catch { /* fall back to the browser when Craft is unavailable */ }
   }
+  if (signal?.aborted)
+    return undefined
   const binary = resolveCraftBinary && resolveDashboardCraftExecutable(resolveCraftBinary)
   if (!binary) {
     console.log('  Native window unavailable. Run pantry install craft, set CRAFT_BIN, or open the dashboard URL in a browser.')
@@ -96,6 +100,8 @@ export async function openDashboardNativeWindow(url: string, verbose: boolean) {
   const defaultIcon = defaultsPath('resources/assets/images/app-icon.png')
   const icon = await Bun.file(userIcon).exists() ? userIcon : (await Bun.file(defaultIcon).exists() ? defaultIcon : undefined)
   const title = await resolveDashboardWindowTitle()
+  if (signal?.aborted)
+    return undefined
   return Bun.spawn(dashboardCraftCommand({ binary, url, title, icon, verbose }), {
     stdin: verbose ? 'inherit' : 'ignore',
     stdout: verbose ? 'inherit' : 'ignore',

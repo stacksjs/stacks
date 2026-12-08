@@ -51,22 +51,22 @@ const projectServe = projectPath('serve.ts')
 const hmrWorker = devRelayWorker && crypto.randomUUID()
 const hmrRetirement = devRelayWorker && createWorkerHmrRetirement('stacks:dev-hmr-reconnect')
 
-try {
-  const file = Bun.file(projectServe)
-  if (await file.exists()) {
+const hasProjectServe = await Bun.file(projectServe).exists()
+let projectServeLoaded = false
+if (hasProjectServe) {
+  try {
     await import(projectServe)
+    projectServeLoaded = true
   }
-  else {
-    await startDefaultServer()
+  catch (error) {
+    // A standby that cannot start the project's server must leave the live
+    // worker in place. Serving the default site would signal a false readiness.
+    if (devRelayWorker && process.env.STACKS_DEV_RELAY_REPLACEMENT === '1')
+      throw error
   }
 }
-catch (error) {
-  // A standby that cannot start the project's server must leave the live
-  // worker in place. Serving the default site would signal a false readiness.
-  if (devRelayWorker && process.env.STACKS_DEV_RELAY_REPLACEMENT === '1')
-    throw error
+if (!projectServeLoaded)
   await startDefaultServer()
-}
 
 async function startDefaultServer() {
   const readyToken = await beginDevWorkerReadiness()

@@ -167,6 +167,7 @@ export class DashboardSupervisor {
         root,
         port,
         env: {
+          PORT_DASHBOARD: String(port),
           PORT_ADMIN: String(port),
           // A background launch can publish into a shared proxy without opening a window.
           STACKS_NO_NATIVE: '1',

@@ -148,16 +148,19 @@ const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
 const { resolveDashboardNav } = await import(defaultsPath('resources/functions/dashboard/toggles.ts'))
 const dashboardAvailability = readDashboardPageAvailability()
 
-async function startStxServer(): Promise<void> {
-  // The dev preloader skips globals. Like the API worker, the dashboard must
-  // discover packages and refresh the app barrels before injecting primitives,
-  // models, functions and authorization. Do this before importing app routes:
-  // their transitive action imports can use `new Action()` at module scope.
+async function prepareDashboardBootstrap(): Promise<void> {
+  // Ensure the manifest directory exists BEFORE STX evaluates `watchDirs`,
+  // and inject global auto-imports BEFORE discovering project models so app
+  // models using `defineModel` / `schema` globals never hit ReferenceError.
+  mkdirSync(storagePath('framework/runtime/dashboard'), { recursive: true })
   const { autoImportsAreStale, generateAutoImportFiles, injectGlobalAutoImports } = await import('@stacksjs/server')
   await ensureDiscoveredPackages()
   if (!existsSync(storagePath('framework/auto-imports/models.ts')) || autoImportsAreStale())
     await generateAutoImportFiles()
   await injectGlobalAutoImports()
+}
+
+async function startStxServer(): Promise<void> {
 
   // The installed dependency, unless an operator names another copy by path.
   //
@@ -420,9 +423,11 @@ const proxy = relay ? Promise.resolve(false) : startDashboardReverseProxy({
   domain: dashboardDomain, address: dashboardAddress, pid: servicePid, verbose,
 })
 
-// Phase 1: Start STX server and discover models in parallel
+// Phase 1: Bootstrap globals/watchDirs, then start STX server and discover models in parallel
 let allDiscoveredModels: Awaited<ReturnType<typeof discoverProjectModels>>
 try {
+  // eslint-disable-next-line ts/no-top-level-await
+  await prepareDashboardBootstrap()
   // eslint-disable-next-line ts/no-top-level-await
   ;[, allDiscoveredModels] = await Promise.all([
     startStxServer(),
@@ -566,17 +571,49 @@ else {
 /* eslint-enable no-console */
 
 if (!relay) {
-  process.on('SIGINT', () => process.exit(0))
-  process.on('SIGTERM', () => process.exit(0))
+  let activeNativeApp: ReturnType<typeof Bun.spawn> | undefined
+  let shuttingDown = false
+  const shutdownNonRelay = () => {
+    if (shuttingDown)
+      return
+    shuttingDown = true
+    const app = activeNativeApp
+    if (!app) {
+      process.exit(0)
+      return
+    }
+    try {
+      app.kill()
+    }
+    catch {}
+    const killTimer = setTimeout(() => {
+      try {
+        app.kill('SIGKILL')
+      }
+      catch {}
+      process.exit(0)
+    }, 3_000)
+    killTimer.unref?.()
+    void app.exited.finally(() => {
+      clearTimeout(killTimer)
+      process.exit(0)
+    })
+  }
+  process.on('SIGINT', shutdownNonRelay)
+  process.on('SIGTERM', shutdownNonRelay)
   try {
     const app = await openDashboardNativeWindow(dashboardLocalUrl, verbose)
     if (app) {
-      for (const signal of ['SIGINT', 'SIGTERM'] as const)
-        process.prependOnceListener(signal, () => app.kill())
-      const exitCode = await app.exited
-      if (exitCode === 0)
-        process.exit(0)
-      throw new Error(`Craft exited with code ${exitCode}`)
+      activeNativeApp = app
+      if (shuttingDown) {
+        shutdownNonRelay()
+      }
+      else {
+        const exitCode = await app.exited
+        if (exitCode === 0)
+          process.exit(0)
+        throw new Error(`Craft exited with code ${exitCode}`)
+      }
     }
   }
   catch (error) {

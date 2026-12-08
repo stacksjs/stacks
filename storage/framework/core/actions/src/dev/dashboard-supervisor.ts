@@ -1,15 +1,14 @@
 import type { OwnedProcess } from '@stacksjs/cli/owned-process'
 import type { FSWatcher } from 'node:fs'
-import { existsSync, readdirSync, watch } from 'node:fs'
+import { existsSync, watch } from 'node:fs'
 import process from 'node:process'
-import { join } from 'node:path'
 import { spawnOwnedProcess } from '@stacksjs/cli/owned-process'
 import { createServeRelay, reserveRelayWorkerPort, retireRelayWorker } from '@stacksjs/cli/serve-relay'
 import { clearProjectService, defaultsPath, projectPath, recordProjectService, storagePath } from '@stacksjs/path'
 import { serveAppRestart } from './app-session-control'
 import { openDashboardNativeWindow } from './dashboard-native'
 import { createIdleExit } from './dashboard-projects'
-import { dashboardHttpsAnswers, startDashboardReverseProxy } from './dashboard-proxy'
+import { dashboardHttpsAnswers, startDashboardReverseProxy, stopDashboardReverseProxy } from './dashboard-proxy'
 import { runningDashboardInstance } from './dashboard-restart'
 import { findAvailablePort } from './dashboard-utils'
 import { frontendBuildId } from './frontend-hmr'
@@ -17,20 +16,13 @@ import { frontendBuildId } from './frontend-hmr'
 const BACKEND_SOURCE_RE = /\.(?:[cm]?[jt]sx?|json)$/i
 const DECLARATION_RE = /\.d\.[cm]?ts$/i
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i
+const CORE_SRC_SEGMENT_RE = /(?:^|[\\/])src[\\/]/
 
 export function isDashboardBackendSource(filename: string): boolean {
   return BACKEND_SOURCE_RE.test(filename) && !DECLARATION_RE.test(filename) && !TEST_FILE_RE.test(filename)
 }
 
 export function dashboardBackendWatchRoots(): string[] {
-  const coreRoot = storagePath('framework/core')
-  const coreSources = existsSync(coreRoot)
-    ? readdirSync(coreRoot, { withFileTypes: true })
-        .filter(entry => entry.isDirectory())
-        .map(entry => join(coreRoot, entry.name, 'src'))
-        .filter(existsSync)
-    : []
-
   return [
     projectPath('app'),
     projectPath('routes'),
@@ -39,7 +31,7 @@ export function dashboardBackendWatchRoots(): string[] {
     defaultsPath('app'),
     defaultsPath('routes'),
     defaultsPath('resources/functions'),
-    ...coreSources,
+    storagePath('framework/core'),
   ].filter(existsSync)
 }
 
@@ -104,8 +96,10 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
   const watchers: FSWatcher[] = []
   let active: DashboardWorker | undefined
   let browserUrl: string | undefined
+  let readyDomain: string | null = null
   let instance: string | undefined
   let nativeWindow: ReturnType<typeof Bun.spawn> | undefined
+  let nativeWindowPromise: Promise<ReturnType<typeof Bun.spawn> | undefined> | undefined
   let closeRestart: (() => void) | undefined
   let idle: ReturnType<typeof createIdleExit> | undefined
   let restarting: Promise<void> | undefined
@@ -201,6 +195,7 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
       }
     }, (error: unknown) => {
       exited = true
+      workers.delete(worker)
       worker.target.close()
       if (active === worker) {
         console.error('Dashboard worker failed:', error)
@@ -274,6 +269,16 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     return restarting
   }
 
+  function enqueueExplicitRestart(): Promise<void> {
+    if (!restarting)
+      return restart()
+    return restarting.catch(() => {}).then(() => {
+      if (shutdown.signal.aborted)
+        return
+      return restart()
+    })
+  }
+
   function scheduleRestart(delayMs = 100): void {
     if (shutdown.signal.aborted)
       return
@@ -332,9 +337,10 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     publicPort = await relay.listening
     const initial = await startWorker()
     const ready = await promote(initial)
+    readyDomain = ready.domain
     idle = createIdleExit(idleMs, stop)
     try {
-      closeRestart = serveAppRestart(root, 'dashboard', restart)
+      closeRestart = serveAppRestart(root, 'dashboard', enqueueExplicitRestart)
     }
     catch (error) {
       console.warn('Could not register the dashboard restart endpoint:', error)
@@ -342,29 +348,41 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     if (process.platform !== 'win32')
       process.on('SIGUSR2', restartFromSignal)
 
+    const coreRoot = storagePath('framework/core')
     for (const path of dashboardBackendWatchRoots()) {
       try {
-        watchers.push(watch(path, { recursive: true }, (_event, filename) => {
-          if (!filename || isDashboardBackendSource(String(filename)))
+        const isCoreRoot = path === coreRoot
+        const watcher = watch(path, { recursive: true }, (_event, filename) => {
+          const changed = filename ? String(filename) : ''
+          if (isCoreRoot && changed && !CORE_SRC_SEGMENT_RE.test(changed))
+            return
+          if (!changed || isDashboardBackendSource(changed))
             scheduleRestart()
-        }))
+        })
+        watcher.on('error', (error) => {
+          console.warn(`[dashboard] Backend source watcher error for ${path}:`, error)
+        })
+        watchers.push(watcher)
       }
       catch (error) {
         console.warn(`[dashboard] Could not watch backend source root ${path}:`, error)
       }
     }
-    const envFile = projectPath('.env')
-    if (existsSync(envFile)) {
-      try {
-        watchers.push(watch(envFile, () => scheduleRestart()))
-      }
-      catch { /* .env watching is best-effort */ }
+    try {
+      // Watch the project root directory (not the `.env` inode) so atomic
+      // save-and-rename writes and newly created `.env` files keep firing.
+      const envDirWatcher = watch(root, (_event, filename) => {
+        if (filename && String(filename) === '.env')
+          scheduleRestart()
+      })
+      envDirWatcher.on('error', () => { /* .env watching is best-effort */ })
+      watchers.push(envDirWatcher)
     }
+    catch { /* .env watching is best-effort */ }
 
     const localUrl = `http://127.0.0.1:${publicPort}`
     void startDashboardReverseProxy({ domain: ready.domain, address: `127.0.0.1:${publicPort}`, pid: process.pid, verbose }).then(async (started) => {
-      const current = instance
-      if (!started || !ready.domain || !current || !await dashboardHttpsAnswers(ready.domain, current) || shutdown.signal.aborted)
+      if (!started || !ready.domain || !await dashboardHttpsAnswers(ready.domain, () => instance, { signal: shutdown.signal }) || shutdown.signal.aborted)
         return
       const url = `https://${ready.domain}`
       publish(instance!, url)
@@ -373,7 +391,8 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
       console.log(`  Dashboard available at ${url}`)
     }).catch(error => console.warn('Could not publish the dashboard HTTPS address:', error))
 
-    void openDashboardNativeWindow(localUrl, verbose).then(async (app) => {
+    nativeWindowPromise = openDashboardNativeWindow(localUrl, verbose, shutdown.signal)
+    void nativeWindowPromise.then(async (app) => {
       if (!app)
         return
       if (shutdown.signal.aborted) {
@@ -407,12 +426,19 @@ export async function runDashboardSupervisor(entry: string, args: string[]): Pro
     relay.stop()
     for (const watcher of watchers)
       watcher.close()
+    const spawnedNative = nativeWindow ?? (nativeWindowPromise
+      ? await Promise.race([
+          nativeWindowPromise.catch(() => undefined),
+          Bun.sleep(1_000).then(() => undefined),
+        ])
+      : undefined)
     await Promise.allSettled([
       ...[...workers].map(async (worker) => {
         worker.target.close()
         await worker.child.stop()
       }),
-      ...(nativeWindow ? [terminateProcessWithGrace(nativeWindow)] : []),
+      ...(spawnedNative ? [terminateProcessWithGrace(spawnedNative)] : []),
+      stopDashboardReverseProxy(readyDomain, verbose),
     ])
     clearProjectService(root, 'dashboard', process.pid)
     process.off('SIGINT', handleSignal)

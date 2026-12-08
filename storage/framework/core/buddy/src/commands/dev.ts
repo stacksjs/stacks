@@ -928,7 +928,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   const preferredFrontendPort = Number(process.env.PORT) || 3000
   const preferredApiPort = Number(process.env.PORT_API) || 3008
   const preferredDocsPort = Number(process.env.PORT_DOCS) || 3006
-  const preferredDashboardPort = Number(process.env.PORT_ADMIN) || 3002
+  const preferredDashboardPort = Number(process.env.PORT_DASHBOARD ?? process.env.PORT_ADMIN) || 3002
 
   // Free up the ports THIS project left behind before deciding what to bind:
   // an orphan from a previous `./buddy dev` in this same project is ours to
@@ -967,6 +967,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   process.env.PORT = String(frontendPort)
   process.env.PORT_API = String(apiPort)
   process.env.PORT_DOCS = String(docsPort)
+  process.env.PORT_DASHBOARD = String(dashboardPort)
   process.env.PORT_ADMIN = String(dashboardPort)
 
   // Dashboard is opt-in. It boots a separate stx-serve process + a craft
@@ -1059,6 +1060,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   let isExiting = false
   let closeNativeApp: (() => void) | undefined
   let appSession: ReturnType<typeof import('@stacksjs/actions/dev/app-session').startAppDevSession> | undefined
+  const companionPromises: Array<Promise<unknown>> = []
   const SHUTDOWN_GRACE_MS = 1500
   const cleanup = (signal: NodeJS.Signals) => {
     if (isExiting) return
@@ -1100,7 +1102,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
       catch { /* best-effort teardown */ }
     })()
     const teardownDeadline = new Promise<void>(resolve => setTimeout(resolve, SHUTDOWN_GRACE_MS))
-    void Promise.race([Promise.allSettled([rpxTeardown, appSession?.stop()]), teardownDeadline]).finally(() => {
+    void Promise.race([Promise.allSettled([rpxTeardown, appSession?.stop(), ...companionPromises]), teardownDeadline]).finally(() => {
       process.off('SIGINT', onDevSignal)
       process.off('SIGTERM', onDevSignal)
       process.off('SIGHUP', onDevSignal)
@@ -1273,26 +1275,28 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
     })
     .catch(() => { /* swallow — verbose-mode error handlers below already log */ })
 
-  await Promise.all([
-    appSession.finished,
-    a.runDocsDevServer(quietOpts).catch((error) => {
-      if (options.verbose)
-        log.error(`Docs: ${error}`)
-    }),
-    includeDashboard
-      ? a.runDashboardDevServer(quietOpts).catch((error) => {
+  const docsPromise = a.runDocsDevServer({ ...quietOpts, forwardSignals: true }).catch((error) => {
+    if (options.verbose)
+      log.error(`Docs: ${error}`)
+  })
+  const dashboardPromise = includeDashboard
+    ? a.runDashboardDevServer({ ...quietOpts, forwardSignals: true }).catch((error) => {
         if (options.verbose)
           log.error(`Dashboard: ${error}`)
       })
-      : Promise.resolve(),
-    // Not quiet, unlike the servers: their banner speaks for them, but a
-    // scheduled task's output and errors have nowhere else to go. Only
-    // --verbose is passed on; the dev flags mean nothing to it.
-    includeSchedule
-      ? a.runScheduleDevServer({ verbose: options.verbose }).catch((error) => {
+    : Promise.resolve()
+  const schedulePromise = includeSchedule
+    ? a.runScheduleDevServer({ verbose: options.verbose, forwardSignals: true }).catch((error) => {
         log.error(`Scheduler: ${error instanceof Error ? error.message : error}`)
       })
-      : Promise.resolve(),
+    : Promise.resolve()
+  companionPromises.push(docsPromise, dashboardPromise, schedulePromise)
+
+  await Promise.all([
+    appSession.finished,
+    docsPromise,
+    dashboardPromise,
+    schedulePromise,
     nativeWindowReady.catch((error) => {
       if (options.verbose)
         log.warn(`Native window: ${error}`)

@@ -61,26 +61,44 @@ export function dashboardOriginUrl(domain: string | null, port: number): string 
 }
 
 /** Only advertise a route that serves this dashboard through trusted HTTPS. */
-export async function dashboardHttpsAnswers(domain: string, instance: string): Promise<boolean> {
+export async function dashboardHttpsAnswers(
+  domain: string,
+  expectedInstance: string | (() => string | undefined),
+  options: { signal?: AbortSignal, attempts?: number, delayMs?: number } = {},
+): Promise<boolean> {
   try {
+    if (options.signal?.aborted)
+      return false
     if (!domain.endsWith('.localhost')) {
       const addresses = await Promise.race([lookup(domain, { all: true }), Bun.sleep(350).then(() => [])])
       if (!addresses.length || addresses.some(({ address }) => address !== '::1' && !/^(?:::ffff:)?127\./.test(address)))
         return false
     }
     const ca = [...getCACertificates('default'), ...getCACertificates('system')]
+    const managed = process.env.STACKS_PROXY_MANAGED === '1'
+    const attempts = options.attempts ?? (managed ? 12 : 2)
+    const delayMs = options.delayMs ?? (managed ? 250 : 125)
     // The registry watcher can pick the new route up just after the origin listens.
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      if (options.signal?.aborted)
+        return false
+      const targetInstance = typeof expectedInstance === 'function' ? expectedInstance() : expectedInstance
+      if (!targetInstance)
+        return false
+      const requestSignal = options.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(350)])
+        : AbortSignal.timeout(350)
       const response = await fetch(`https://${domain}${dashboardReadyPath}`, {
         method: 'HEAD',
         redirect: 'error',
-        signal: AbortSignal.timeout(350),
+        signal: requestSignal,
         tls: { ca },
       }).catch(() => null)
-      if (response?.ok && response.headers.get(dashboardReadyHeader) === instance)
+      const currentInstance = typeof expectedInstance === 'function' ? expectedInstance() : expectedInstance
+      if (response?.ok && currentInstance && response.headers.get(dashboardReadyHeader) === currentInstance)
         return true
-      if (attempt === 0)
-        await Bun.sleep(125)
+      if (attempt < attempts - 1)
+        await Bun.sleep(delayMs)
     }
     return false
   }
@@ -183,5 +201,18 @@ export async function startDashboardReverseProxy(options: {
   catch (error) {
     if (verbose) console.log(`  Proxy: ${error}`)
     return false
+  }
+}
+
+/** Remove a standalone dashboard's rpx daemon route on clean shutdown. */
+export async function stopDashboardReverseProxy(domain: string | null, verbose = false): Promise<void> {
+  if (!domain || process.env.STACKS_PROXY_MANAGED)
+    return
+  try {
+    const rpx = await import('@stacksjs/rpx') as { removeEntry?: (id: string, dir?: string, verbose?: boolean) => Promise<void> }
+    await rpx.removeEntry?.(`${domain}-dashboard`, undefined, verbose)
+  }
+  catch {
+    // Best-effort cleanup; the daemon also prunes dead PIDs.
   }
 }

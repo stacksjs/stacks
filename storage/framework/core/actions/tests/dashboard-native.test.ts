@@ -72,7 +72,7 @@ describe('dashboard native Craft resolution', () => {
     expect(source).toContain("import('craft-native')")
     expect(source).toContain('CRAFT_SDK_SRC')
     expect(source).toContain('STACKS_NO_NATIVE')
-    expect(supervisor).toContain('openDashboardNativeWindow(localUrl, verbose)')
+    expect(supervisor).toContain('openDashboardNativeWindow(localUrl, verbose, shutdown.signal)')
     expect(source).not.toContain('/Code/Tools/craft')
     expect(source).not.toContain('/Documents/Projects/craft')
     expect(source).not.toContain('non-existent CRAFT_BIN')
