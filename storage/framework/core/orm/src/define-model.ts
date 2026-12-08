@@ -4161,7 +4161,7 @@ function encryptedAliases(key: string): string[] {
  * key was at hand, which it is in a running app, and a promise only when it
  * had to be looked up (see `decryptValueInPlace`).
  */
-function decryptAttrsInPlace(row: any, encryptedKeys: ReadonlyArray<string>): void | Promise<void> {
+function decryptAttrsInPlace(row: any, encryptedKeys: ReadonlyArray<string>, source: { model: string, table: string }): void | Promise<void> {
   if (!row || typeof row !== 'object') return
   return settle(function* () {
     // Stacks model instances carry their values on `_attributes`; plain rows
@@ -4173,7 +4173,7 @@ function decryptAttrsInPlace(row: any, encryptedKeys: ReadonlyArray<string>): vo
         if (!(alias in bag)) continue
         const value = bag[alias]
         if (!isEncrypted(value)) continue // plaintext or null — leave alone
-        bag[alias] = yield* wait(decryptValueInPlace(value))
+        bag[alias] = yield* wait(decryptValueInPlace(value, { ...source, attribute: key }))
       }
     }
   })
@@ -4185,7 +4185,7 @@ function decryptAttrsInPlace(row: any, encryptedKeys: ReadonlyArray<string>): vo
  * see the already-decrypted plaintext, which means a `string` cast over
  * an encrypted column doesn't need any special handling.
  */
-function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKeys: ReadonlyArray<string>) {
+function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKeys: ReadonlyArray<string>, source: { model: string, table: string }) {
   if (encryptedKeys.length === 0) return
 
   // Takes the query's answer as it comes, a value or a promise of one, and
@@ -4194,15 +4194,15 @@ function wrapReadsWithEncryption(baseModel: Record<string, unknown>, encryptedKe
   const decryptResult = (answer: unknown): unknown => settle(function* () {
     const r = yield* wait(answer)
     if (Array.isArray(r)) {
-      for (const item of r) yield* wait(decryptAttrsInPlace(item, encryptedKeys))
+      for (const item of r) yield* wait(decryptAttrsInPlace(item, encryptedKeys, source))
       return r
     }
     // paginate-shaped results: { data: [...], meta }
     if (r && typeof r === 'object' && Array.isArray((r as { data?: unknown }).data)) {
-      for (const item of (r as { data: unknown[] }).data) yield* wait(decryptAttrsInPlace(item, encryptedKeys))
+      for (const item of (r as { data: unknown[] }).data) yield* wait(decryptAttrsInPlace(item, encryptedKeys, source))
       return r
     }
-    if (r) yield* wait(decryptAttrsInPlace(r, encryptedKeys))
+    if (r) yield* wait(decryptAttrsInPlace(r, encryptedKeys, source))
     return r
   })
 
@@ -5182,10 +5182,12 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   const encryptedKeys = collectEncryptedAttributes(definition)
   // Every table, encrypted columns or not: encryptRow() refuses a table it has
   // never heard of rather than taking it for one with none (#3359).
-  registerEncryptedTable(definition.table ?? snakeCase(`${definition.name}s`), definition.name, encryptedKeys)
+  const encryptedTable = definition.table ?? snakeCase(`${definition.name}s`)
+  registerEncryptedTable(encryptedTable, definition.name, encryptedKeys)
   if (encryptedKeys.length > 0) {
     wrapWritesWithEncryption(baseModel, encryptedKeys)
-    wrapReadsWithEncryption(baseModel, encryptedKeys)
+    // The model and table name an attribute that fails to decrypt (#3615).
+    wrapReadsWithEncryption(baseModel, encryptedKeys, { model: definition.name, table: encryptedTable })
   }
 
   // Soft-deletes runs *before* trait methods so that the static

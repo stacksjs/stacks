@@ -27,19 +27,24 @@
  *
  * ### Failure mode
  *
- * `decryptValue()` deliberately swallows decrypt errors and returns null
- * after logging a warning. Reasons:
- *   - Key rotation: an old row encrypted under a previous APP_KEY will
- *     fail to decrypt, but failing the whole read would render the row
- *     unrecoverable. Returning null lets the app keep functioning while
- *     a re-encrypt job runs.
- *   - Mid-migration: a row written before the trait was on doesn't have
- *     the `enc:` prefix; we return it as-is rather than crash.
+ * A value that does not decrypt, because there is no app key, the key is not
+ * the one it was encrypted with, or the stored value was changed, is an
+ * `EncryptedAttributeError` (stacksjs/stacks#3615). It is logged and handed
+ * to the error reporter, so a replaced key cannot go unnoticed. Under a
+ * compliance profile, or with `database.encryptedAttributes.throwOnDecryptFailure`
+ * on, the read then throws it; otherwise the value reads as `null`. Reading
+ * the value as `null` does not change it: a model saved after such a read
+ * leaves the stored value alone.
+ *
+ * A value without the `enc:` envelope was written before the attribute was
+ * encrypted, and reads as it is.
  */
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { complianceDefault, config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { snakeCase } from '@stacksjs/strings'
+import { loadOptionalPackage } from './optional-import'
 
 const PREFIX = 'enc:'
 const ALGO = 'aes-256-gcm'
@@ -176,23 +181,122 @@ function encryptWith(value: string, key: Buffer | null): unknown {
 }
 
 /**
+ * Why a value of an `encrypted` attribute could not be decrypted.
+ *
+ * - `no-key`: no app key is set.
+ * - `wrong-key`: AES-GCM refused the value. Either it was encrypted under
+ *   another app key, as after `APP_KEY` is replaced, or it was changed after
+ *   it was encrypted. The cipher cannot tell the two apart.
+ * - `malformed`: the stored value is not a whole `enc:` envelope.
+ */
+export type DecryptFailureReason = 'no-key' | 'wrong-key' | 'malformed'
+
+/** Where a value was read from, for the message of the error it fails with. */
+export interface DecryptSource {
+  model?: string
+  table?: string
+  attribute?: string
+}
+
+const EXPLANATIONS: Record<DecryptFailureReason, string> = {
+  'no-key': 'no app key is set (APP_KEY)',
+  'wrong-key': 'the app key is not the one it was encrypted with, or the stored value was changed',
+  'malformed': 'the stored value is not a complete encrypted value',
+}
+
+function describeSource(source: DecryptSource): string {
+  const owner = source.model ?? source.table
+  if (owner && source.attribute) return `${owner}.${source.attribute}`
+  if (source.attribute) return `the encrypted attribute "${source.attribute}"`
+  return 'an encrypted attribute'
+}
+
+/**
+ * A value of an attribute marked `encrypted` that could not be decrypted
+ * (stacksjs/stacks#3615).
+ *
+ * It is logged and reported either way. Under a compliance profile, or with
+ * `database.encryptedAttributes.throwOnDecryptFailure` on, the read throws
+ * it; otherwise the value reads as `null`. The message names the model and
+ * the attribute, never the value or the key.
+ */
+export class EncryptedAttributeError extends Error {
+  readonly reason: DecryptFailureReason
+  readonly model: string | undefined
+  readonly table: string | undefined
+  readonly attribute: string | undefined
+
+  constructor(reason: DecryptFailureReason, source: DecryptSource = {}, options?: { cause?: unknown }) {
+    super(`[orm] ${describeSource(source)} could not be decrypted: ${EXPLANATIONS[reason]}.`, options)
+    this.name = 'EncryptedAttributeError'
+    this.reason = reason
+    this.model = source.model
+    this.table = source.table
+    this.attribute = source.attribute
+  }
+}
+
+/**
+ * Whether a value that does not decrypt fails the read: the app's
+ * `database.encryptedAttributes.throwOnDecryptFailure` when it set one, on
+ * under a compliance profile, and off otherwise.
+ */
+function throwsOnDecryptFailure(): boolean {
+  const explicit = config.database?.encryptedAttributes?.throwOnDecryptFailure
+  return complianceDefault('throwOnDecryptFailure', typeof explicit === 'boolean' ? explicit : undefined, false)
+}
+
+// A replaced key fails every row of every read. Each failure is logged, but
+// the reporter hears about an attribute once a minute, not once for each row.
+const REPORT_EVERY_MS = 60_000
+const lastReported = new Map<string, number>()
+
+function reportFailure(error: EncryptedAttributeError): void {
+  const key = `${error.table ?? error.model ?? ''}.${error.attribute ?? ''}:${error.reason}`
+  const now = Date.now()
+  const last = lastReported.get(key)
+  if (last !== undefined && now >= last && now - last < REPORT_EVERY_MS) return
+  lastReported.set(key, now)
+  // The error reporter is an optional peer of the ORM, loaded when a value
+  // first fails, so an app bundle that never meets one does not carry it.
+  void loadOptionalPackage<typeof import('@stacksjs/error-handling')>('@stacksjs/error-handling')
+    .then(({ report }) => report(error, { model: error.model, table: error.table, attribute: error.attribute, reason: error.reason }))
+    .catch(() => { /* reporting must never fail the read it reports on */ })
+}
+
+/**
+ * A value that did not decrypt: logged and reported, then thrown when the app
+ * asks for that and read as null otherwise. It is reported here even when it
+ * is thrown, because a caller that catches it, as the generated API does to
+ * answer 500, may only log it.
+ */
+function failed(reason: DecryptFailureReason, source: DecryptSource | undefined, cause?: unknown): null {
+  const error = new EncryptedAttributeError(reason, source, cause === undefined ? undefined : { cause })
+  log.warn(error.message)
+  reportFailure(error)
+  if (throwsOnDecryptFailure()) throw error
+  return null
+}
+
+/**
  * Decrypt an `enc:`-prefixed value. Plaintext (no prefix) passes through
  * unchanged so the trait works against rows written before the column
  * was marked encrypted.
  *
- * Returns `null` on any decrypt failure (after logging) so a corrupted /
- * key-rotated row doesn't bring down the whole read path.
+ * A value that does not decrypt is reported as an `EncryptedAttributeError`,
+ * which is thrown under a compliance profile; without one the value reads as
+ * `null`. `source` names the model and attribute in that error.
  *
  * @example
  * ```ts
- * const ssn = await decryptValue(row.ssn) // null if undecryptable
+ * const ssn = await decryptValue(row.ssn, { model: 'Patient', attribute: 'ssn' })
  * ```
  */
-export async function decryptValue(value: unknown): Promise<unknown> {
+export async function decryptValue(value: unknown, source?: DecryptSource): Promise<unknown> {
   if (value == null) return value
   if (typeof value !== 'string') return value
   if (!isEncrypted(value)) return value // pre-encryption legacy rows
-  return decryptEnvelope(value, await getKey())
+  return decryptEnvelope(value, await getKey(), source)
 }
 
 /**
@@ -205,50 +309,34 @@ export async function decryptValue(value: unknown): Promise<unknown> {
  * hand, and a promise of it only when the config module has to be loaded to
  * find one.
  */
-export function decryptValueInPlace(value: unknown): unknown | Promise<unknown> {
+export function decryptValueInPlace(value: unknown, source?: DecryptSource): unknown | Promise<unknown> {
   if (value == null) return value
   if (typeof value !== 'string') return value
   if (!isEncrypted(value)) return value
   const key = getKeyNow()
-  return key ? decryptEnvelope(value, key) : decryptValue(value)
+  return key ? decryptEnvelope(value, key, source) : decryptValue(value, source)
 }
 
-function decryptEnvelope(value: string, key: Buffer | null): unknown {
+function decryptEnvelope(value: string, key: Buffer | null, source: DecryptSource | undefined): unknown {
+  if (!key) return failed('no-key', source)
+  const parts = value.split(':')
+  const [, ivB64, tagB64, ctB64] = parts
+  if (parts.length !== 4 || !ivB64 || !tagB64 || ctB64 === undefined) return failed('malformed', source)
+  const iv = Buffer.from(ivB64, 'base64')
+  const tag = Buffer.from(tagB64, 'base64')
+  if (iv.length !== IV_LEN || tag.length !== AUTH_TAG_LEN) return failed('malformed', source)
+  let plaintext: Buffer
   try {
-    if (!key) {
-      log.warn('[orm] encrypted attribute: APP_KEY not set - cannot decrypt')
-      return null
-    }
-    const parts = value.split(':')
-    if (parts.length !== 4) {
-      log.warn('[orm] encrypted attribute: malformed envelope, returning null')
-      return null
-    }
-    const [, ivB64, tagB64, ctB64] = parts
-    if (!ivB64 || !tagB64 || ctB64 === undefined) {
-      log.warn('[orm] encrypted attribute: malformed envelope, returning null')
-      return null
-    }
-    const iv = Buffer.from(ivB64, 'base64')
-    const tag = Buffer.from(tagB64, 'base64')
-    if (iv.length !== IV_LEN || tag.length !== AUTH_TAG_LEN) {
-      log.warn('[orm] encrypted attribute: invalid IV or auth tag length, returning null')
-      return null
-    }
-    const ct = Buffer.from(ctB64, 'base64')
     const decipher = createDecipheriv(ALGO, key, iv)
     decipher.setAuthTag(tag)
-    const pt = Buffer.concat([decipher.update(ct), decipher.final()])
-    return pt.toString('utf8')
+    plaintext = Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64')), decipher.final()])
   }
-  catch (err) {
-    // GCM auth failures throw here — most commonly because APP_KEY was
-    // rotated after the row was written. We log + null instead of throwing
-    // so the rest of the read survives; a re-encrypt job can heal these
-    // rows on next save.
-    log.warn('[orm] encrypted attribute: decrypt failed (key rotation? corrupted ciphertext?)', { error: err })
-    return null
+  catch (cause) {
+    // GCM's authentication failed: most often APP_KEY was replaced after the
+    // value was written, otherwise the stored value was changed.
+    return failed('wrong-key', source, cause)
   }
+  return plaintext.toString('utf8')
 }
 
 /**
@@ -276,22 +364,24 @@ export async function encryptRowForWrite(
 
 /**
  * Walk a row's attributes, decrypting each key listed in `encryptedKeys`
- * after read. Mirror of `encryptRowForWrite()`.
+ * after read. Mirror of `encryptRowForWrite()`. `source` names the model and
+ * table in the error a value that does not decrypt fails with.
  *
  * @example
  * ```ts
  * const row = await db.selectFrom('users').selectAll().executeTakeFirst()
- * const decrypted = await decryptRowForRead(row, ['ssn'])
+ * const decrypted = await decryptRowForRead(row, ['ssn'], { model: 'User', table: 'users' })
  * ```
  */
 export async function decryptRowForRead(
   row: Record<string, unknown>,
   encryptedKeys: ReadonlyArray<string>,
+  source?: Omit<DecryptSource, 'attribute'>,
 ): Promise<Record<string, unknown>> {
   if (!row || typeof row !== 'object' || encryptedKeys.length === 0) return row
   const out = { ...row }
   for (const key of encryptedKeys) {
-    if (key in out) out[key] = await decryptValue(out[key])
+    if (key in out) out[key] = await decryptValue(out[key], { ...source, attribute: key })
   }
   return out
 }
@@ -387,8 +477,10 @@ export async function encryptRow<T extends Record<string, unknown>>(table: strin
 
 /**
  * `row`, read through the query builder, with every encrypted column of
- * `table` decrypted. Keys may be column or attribute names. Returns a copy;
- * a value that fails to decrypt comes back null, as `decryptValue()` does.
+ * `table` decrypted. Keys may be column or attribute names. Returns a copy.
+ * A value that does not decrypt fails as it does in `decryptValue()`: it is
+ * reported, and throws under a compliance profile or reads as null without
+ * one.
  *
  * @example
  * ```ts
@@ -396,11 +488,11 @@ export async function encryptRow<T extends Record<string, unknown>>(table: strin
  * ```
  */
 export async function decryptRow<T extends Record<string, unknown> | null | undefined>(table: string, row: T): Promise<T> {
-  const { columns } = tableEncryption(table)
+  const { model, columns } = tableEncryption(table)
   if (columns.size === 0 || !row || typeof row !== 'object') return row
   const out: Record<string, unknown> = { ...row }
   for (const key of Object.keys(out)) {
-    if (columns.has(key)) out[key] = await decryptValue(out[key])
+    if (columns.has(key)) out[key] = await decryptValue(out[key], { model, table, attribute: key })
   }
   return out as T
 }

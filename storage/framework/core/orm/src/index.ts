@@ -43,12 +43,14 @@ export type {
   WithConstraint,
   WithInput,
 } from './relations-runtime'
+export type { DecryptFailureReason, DecryptSource } from './utils/encrypted'
 export {
   collectEncryptedAttributes,
   decryptRow,
   decryptRows,
   decryptValue,
   decryptValueInPlace,
+  EncryptedAttributeError,
   encryptedColumns,
   encryptRow,
   encryptValue,
