@@ -146,7 +146,9 @@ describe('finishing a connect', () => {
 
   it('signs in as before when the flow is not a connect', async () => {
     const response = await callback()
-    expect(response.headers.get('location')).toBe('/#code')
+    // A web hand-off lands on the login page, which redeems the code; '/'
+    // has nothing that would (see `handoffLanding`).
+    expect(response.headers.get('location')).toBe('/login#code')
     expect(signedIn).toHaveLength(1)
     expect(linked).toEqual([])
     expect(handoffCalls).toEqual([[99, { bindTo: 'cookie' }]])
