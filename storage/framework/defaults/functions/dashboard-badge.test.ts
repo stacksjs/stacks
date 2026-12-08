@@ -3,7 +3,7 @@ import { badgeClasses, badgeClassToggles, badgeDotClasses, badgeDotClassToggles,
 
 describe('dashboard badge classes', () => {
   test('a variant picks its colour', () => {
-    expect(badgeClasses('info')).toContain('bg-cyan-500/15 text-cyan-600')
+    expect(badgeClasses('info')).toContain('bg-cyan-500/15 text-cyan-800')
     expect(badgeClasses('success')).toContain('bg-green-500/15 text-green-600')
     expect(badgeClasses('danger', 'sm', 'full', true)).toContain('border-red-500/40 text-red-600')
     expect(badgeDotClasses('warning')).toContain('bg-orange-500')
@@ -11,7 +11,7 @@ describe('dashboard badge classes', () => {
 
   test('an unknown or missing value falls back rather than printing undefined', () => {
     expect(badgeClasses('nope', 'huge')).toBe(badgeClasses())
-    expect(badgeClasses(undefined)).toContain('bg-black/[0.06] text-neutral-600')
+    expect(badgeClasses(undefined)).toContain('bg-black/[0.06] text-neutral-700')
     expect(badgeDotClasses('nope')).toBe(badgeDotClasses())
     expect(badgeClasses()).not.toContain('undefined')
   })
