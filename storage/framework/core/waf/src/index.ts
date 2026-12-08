@@ -16,7 +16,7 @@ import { findWafLibrary } from './library'
 import { renderWafRules } from './rules'
 
 export { findWafLibrary, libraryFileName } from './library'
-export { escapeSecLang, normalizeBypassPath, renderWafRules } from './rules'
+export { DEFAULT_ALLOWED_METHODS, escapeSecLang, normalizeBypassPath, renderWafRules } from './rules'
 export type { RenderedRules, WafRuleSettings } from './rules'
 
 export type WafMode = 'off' | 'detection' | 'blocking'

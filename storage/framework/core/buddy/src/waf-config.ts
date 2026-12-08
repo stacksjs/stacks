@@ -1,4 +1,5 @@
 import type { SecurityConfig } from '@stacksjs/types'
+import { DEFAULT_ALLOWED_METHODS } from '@stacksjs/waf'
 
 /**
  * `security.waf` in the app's Stacks config, applied to the deploy target.
@@ -17,10 +18,10 @@ export interface AppliedWaf {
   warnings: string[]
 }
 
-const COMPUTE_FIELDS = ['mode', 'paranoiaLevel', 'inboundThreshold', 'outboundThreshold', 'maxBodyBytes', 'bypassPaths', 'exclusions', 'forward'] as const
+const COMPUTE_FIELDS = ['mode', 'paranoiaLevel', 'inboundThreshold', 'outboundThreshold', 'maxBodyBytes', 'bypassPaths', 'exclusions', 'forward', 'allowedMethods'] as const
 
 /** Options zig-waf understands that AWS WAF's managed rule groups have no equivalent for. */
-const AWS_UNSUPPORTED = ['paranoiaLevel', 'inboundThreshold', 'outboundThreshold', 'maxBodyBytes', 'bypassPaths', 'exclusions', 'forward'] as const
+const AWS_UNSUPPORTED = ['paranoiaLevel', 'inboundThreshold', 'outboundThreshold', 'maxBodyBytes', 'bypassPaths', 'exclusions', 'forward', 'allowedMethods'] as const
 
 export function applySecurityWaf(tsCloudConfig: any, waf: WafSettings | undefined, provider: string): AppliedWaf {
   const warnings: string[] = []
@@ -43,7 +44,11 @@ export function applySecurityWaf(tsCloudConfig: any, waf: WafSettings | undefine
     return { config, warnings }
   }
 
-  const fromSecurity: Record<string, unknown> = { mode: 'detection' }
+  // The in-process WAF's method default, so one `security.waf` behaves the same
+  // in front of the app as inside it. Left to CRS, the box would allow only
+  // GET HEAD POST OPTIONS and refuse a Stacks API's PUT, PATCH and DELETE once
+  // the mode is `blocking`.
+  const fromSecurity: Record<string, unknown> = { mode: 'detection', allowedMethods: [...DEFAULT_ALLOWED_METHODS] }
   for (const key of COMPUTE_FIELDS) {
     if (waf[key] !== undefined)
       fromSecurity[key] = structuredClone(waf[key])
