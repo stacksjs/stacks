@@ -30,7 +30,7 @@ describe('Phase 5c-1: false-healthy empty state prevention and ErrorBanner stand
     expect(files).toContain('<div :else-if="!loadError()">')
 
     const billing = read('storage/framework/defaults/resources/components/Dashboard/Billing/BillingSettings.stx')
-    expect(billing).toContain('<ErrorBanner :message="loadError()"')
+    expect(billing).toContain('<ErrorBanner :if="!loading() && loadError()" :message="loadError()"')
     expect(billing).toContain('<template :if="!loadError()">')
   })
 

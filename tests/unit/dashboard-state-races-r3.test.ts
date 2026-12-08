@@ -30,7 +30,7 @@ describe('Phase 4b: store races, cross-record corruption, debounce cleanup, and 
   it('rbacStore guards load() with loadSeq and invalidates userRoles/rolePermissions caches on refresh', () => {
     const src = read('storage/framework/defaults/views/dashboard/stores/rbac.ts')
     expect(src).toContain('let loadSeq = 0')
-    expect(src).toContain('if (req !== loadSeq)')
+    expect(src).toContain('req !== loadSeq')
     expect(src).toContain('userRoles.set({})')
     expect(src).toContain('rolePermissions.set({})')
   })

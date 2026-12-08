@@ -96,7 +96,8 @@ describe('Round 4 Phase 2c: Bounded exports, SQL aggregations & OOM prevention',
 
     expect(sales).toContain('sqlDateTime(')
     expect(sales).toContain('MAX_ORDER_ITEMS = 50_000')
-    expect(marketing).toContain('.select([')
+    expect(marketing).toContain('.select(')
+    expect(marketing).toContain('.limit(5_000)')
     expect(marketing).toContain('sqlDateTime(')
     expect(web).toContain('sqlDateTime(')
     expect(web).toContain('truncated: true')

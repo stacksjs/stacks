@@ -104,7 +104,7 @@ describe('Phase 3c: Craft shortcuts, shell FOUC/focus, shared auth, SoftwareUpda
     }
     try {
       clearDashboardClientCaches()
-      expect(removed).toEqual(['stacks-dashboard-auth', 'stacks-dashboard-kanban', 'stacks-dashboard-ci'])
+      expect(removed).toEqual(['stacks-dashboard-auth', 'stacks-dashboard-kanban', 'stacks-dashboard-ci', 'stacks_impersonation'])
     }
     finally {
       ;(globalThis as Record<string, unknown>).sessionStorage = prevStorage
@@ -116,14 +116,15 @@ describe('Phase 3c: Craft shortcuts, shell FOUC/focus, shared auth, SoftwareUpda
 
     const apiSrc = readFile('storage/framework/defaults/functions/dashboard-api.ts')
     expect(apiSrc).toContain('clearDashboardClientCaches()')
-    expect(apiSrc).toContain('if (refreshRes.ok)')
+    expect(apiSrc).toContain('refreshCsrfCookie(')
 
     const themesSrc = readFile('storage/framework/defaults/views/dashboard/composables/useDashboardThemes.ts')
     expect(themesSrc.indexOf('localStorage.setItem')).toBeLessThan(themesSrc.lastIndexOf('apply(next)'))
 
     const swSrc = readFile('storage/framework/defaults/resources/components/Dashboard/Settings/SoftwareUpdateDashboard.stx')
-    expect(swSrc).toContain(':error="failure()"')
-    expect(swSrc).toContain("if (failure().startsWith('Lost connection to Buddy'))")
+    expect(swSrc).toContain(':error="updateDialogError()"')
+    expect(swSrc).toContain(':error="restartDialogError()"')
+    expect(swSrc).toContain("if (pageFailure().startsWith('Lost connection to Buddy'))")
 
     const switcherSrc = readFile('storage/framework/defaults/resources/components/Dashboard/ProjectSwitcher.stx')
     expect(switcherSrc).toContain('let destroyed = false')

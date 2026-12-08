@@ -146,8 +146,10 @@ describe('Round 3 Phase 6a: Commerce, Delivery, Marketing & Settings polish', ()
 
   it('hardens Settings dashboards (SoftwareUpdate, MailSettings, SettingsCodeEditor)', () => {
     const updates = read('Settings/SoftwareUpdateDashboard.stx')
-    expect((updates.match(/:error="failure\(\)"/g) || []).length).toBe(2)
-    expect(updates).toContain('if (!requestingRestart()) confirmRestartOpen.set(false)')
+    expect(updates).toContain(':error="updateDialogError()"')
+    expect(updates).toContain(':error="restartDialogError()"')
+    expect(updates).toContain('if (requestingRestart())')
+    expect(updates).toContain('@close="closeRestartDialog()"')
 
     const mail = read('Settings/MailSettingsDashboard.stx')
     expect(mail).toContain('<ErrorBanner')

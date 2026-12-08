@@ -26,14 +26,14 @@ describe('Phase 4c-1: mutation double-submit guards, busy close locks, and URL e
     expect(people).toContain('if (isInviting())')
     expect(people).toContain('if (busyMemberId() !== null)')
     expect(people).toContain('if (busyInvitationId() !== null)')
-    expect(people).toContain('busyMemberId() === null && memberToRemove.set(null)')
-    expect(people).toContain('busyInvitationId() === null && invitationToRevoke.set(null)')
+    expect(people).toContain("busyMemberId() === null && (memberToRemove.set(null), removeError.set(''))")
+    expect(people).toContain("busyInvitationId() === null && (invitationToRevoke.set(null), revokeError.set(''))")
     expect(people).not.toMatch(/\$\{teamId\(\)\}/)
     expect(people).not.toMatch(/\$\{member\.id\}/)
     expect(people).not.toMatch(/\$\{invitation\.id\}/)
 
     const invite = read('storage/framework/defaults/resources/components/Dashboard/Teams/TeamInvitationDashboard.stx')
-    expect(invite).toContain('if (isAccepting())')
+    expect(invite).toContain('if (isAccepting() || isSwitching())')
   })
 
   it('Permissions, ActivityLog, EventAnalytics, Queue, and Jobs guard concurrent mutations and close actions', () => {
