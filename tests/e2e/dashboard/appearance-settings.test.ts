@@ -468,12 +468,17 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       expect(await cdp.evaluate(`document.querySelector('button[aria-label="Update Site"]')?.getAttribute('aria-checked')`)).toBe('false')
 
       await click(cdp, 'button[aria-label="Update Site"]')
-      await click(cdp, { selector: 'button', text: 'Update Now' })
+      // Both actions ask first, and nothing is sent until the dialog is confirmed.
+      await click(cdp, { selector: '[data-setting="install-updates"] button', text: 'Update Now' })
+      expect(started).toBe(false)
+      await confirmDialog(cdp, 'Update Now')
       const restartButton = '[data-setting="restart-updated-projects"] button'
       await waitFor(() => cdp.evaluate(`document.querySelector('${restartButton}')?.textContent.trim() === 'Restart Now'`), 10_000)
       expect(selected).toEqual(['shop', 'site'])
 
       await click(cdp, restartButton)
+      expect(restarting).toBe(false)
+      await confirmDialog(cdp, 'Restart Now')
       await waitFor(() => cdp.evaluate(`document.querySelector('[data-dashboard-settings-content]').textContent.includes('The updated projects restarted.')`), 10_000)
       expect(restartedUpdate).toBe('fixture')
       expect(await cdp.evaluate(`Boolean(document.querySelector('${restartButton}'))`)).toBe(false)
@@ -503,6 +508,12 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     await waitFor(async () => await sectionShown(cdp, 'app') || null, 5_000, { label: 'the App section back in the sidebar' })
   }, 120_000)
 })
+
+/** Confirms the open confirmation dialog with its `label` button. */
+async function confirmDialog(cdp: Cdp, label: string): Promise<void> {
+  await waitFor(async () => await cdp.evaluate<boolean>(`!!document.querySelector('[role="alertdialog"]')`) || null, 5_000, { label: `the "${label}" confirmation` })
+  await click(cdp, { selector: '[role="alertdialog"] button', text: label })
+}
 
 async function openAppearance(cdp: Cdp, origin: string): Promise<void> {
   await navigate(cdp, `${origin}/settings/appearance`)
