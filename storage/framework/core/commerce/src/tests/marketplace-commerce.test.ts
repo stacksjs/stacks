@@ -74,7 +74,7 @@ describe('marketplace pricing and ledger conservation', () => {
     expect(ledgerSum).toBe(priced.totalCents)
   })
 
-  it('extracts inclusive VAT without double charging and withholds it from merchant revenue in ledger shares', () => {
+  it('extracts inclusive VAT without double charging and withholds each party its own share in ledger shares', () => {
     const priced = priceMarketplaceOrder({
       lines: [sampleLine],
       fulfilment: 'pickup',
@@ -86,7 +86,12 @@ describe('marketplace pricing and ledger conservation', () => {
     expect(priced.deliveryFeeCents).toBe(0)
     expect(priced.totalCents).toBe(priced.subtotalCents + priced.serviceFeeCents)
     const shares = orderLedgerShares(priced)
-    expect(shares.find(entry => entry.kind === 'tax_withheld')?.cents).toBe(-priced.taxCents)
+    // The VAT inside the price is withheld from whoever earned the part it
+    // sits in: the merchant for the food, the platform for its service fee.
+    const withheld = shares.filter(entry => entry.kind === 'tax_withheld')
+    expect(withheld.reduce((sum, entry) => sum + entry.cents, 0)).toBe(-priced.taxCents)
+    expect(withheld.find(entry => entry.partyType === 'business')!.cents).toBeLessThan(0)
+    expect(withheld.find(entry => entry.partyType === 'platform')!.cents).toBeLessThan(0)
     expect(shares.reduce((sum, entry) => sum + entry.cents, 0)).toBe(priced.totalCents)
   })
 
