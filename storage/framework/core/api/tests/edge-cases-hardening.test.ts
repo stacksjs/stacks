@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { fetcher } from '../src/fetcher'
 import { operationSecurity, securityResponses } from '../src/openapi-security'
 import { withQuery } from '../src/query'
@@ -24,8 +24,21 @@ class ItemResource extends JsonResource<{ id: number, name: string, secret?: str
   }
 }
 
+// One test below swaps in an interceptor of its own. The one that was there is
+// put back afterwards, not deleted: @stacksjs/http registers its interceptor
+// once, when it loads, so deleting it left every fetcher test that ran later in
+// the same process going to the real network.
+let interceptorAtStart: unknown
+
+beforeEach(() => {
+  interceptorAtStart = (globalThis as Record<PropertyKey, unknown>)[HTTP_INTERCEPTOR_SYMBOL]
+})
+
 afterEach(() => {
-  delete (globalThis as Record<PropertyKey, unknown>)[HTTP_INTERCEPTOR_SYMBOL]
+  if (interceptorAtStart === undefined)
+    delete (globalThis as Record<PropertyKey, unknown>)[HTTP_INTERCEPTOR_SYMBOL]
+  else
+    (globalThis as Record<PropertyKey, unknown>)[HTTP_INTERCEPTOR_SYMBOL] = interceptorAtStart
 })
 
 describe('@stacksjs/api Round 2 hardening', () => {
