@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test'
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildWorkspacePackages } from '../src/workspace'
+import { readFileSync } from 'node:fs'
+import { dependencyLayers } from '../src/dependency-layers'
+import { buildWorkspacePackages, workspaceBuildTargets } from '../src/workspace'
 
 test.each(['missing', 'stale'])('a consumer builds once after its provider with %s output, regardless of directory order', async (output) => {
   const root = await mkdtemp(join(tmpdir(), 'stacks-workspace-build-'))
@@ -78,4 +80,73 @@ test('devDependencies and peerDependencies establish workspace build order acros
     expect(await readFile(ledger, 'utf8')).toBe('base\nmid\ntop\n')
   }
   finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('a dev or peer dependency that would close a cycle is an ordering preference, not an error', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'stacks-workspace-softcycle-'))
+  try {
+    const ledger = join(root, 'order.txt')
+    // The shape the framework has: events peers on database, database depends on
+    // config, config depends on events. Only the last two are a contract.
+    const manifests = [
+      { name: 'events', peerDependencies: { database: '*' }, devDependencies: { config: '*' } },
+      { name: 'config', dependencies: { events: '*' } },
+      { name: 'database', dependencies: { config: '*' } },
+    ]
+    for (const manifest of manifests) {
+      const dir = join(root, manifest.name)
+      await mkdir(dir)
+      await writeFile(join(dir, 'package.json'), JSON.stringify({ ...manifest, type: 'module', scripts: { build: 'bun build.ts' } }))
+      await writeFile(join(dir, 'build.ts'), `import {appendFileSync} from 'node:fs'; appendFileSync(${JSON.stringify(ledger)}, '${manifest.name}\\n')`)
+    }
+    const results = await buildWorkspacePackages(manifests.map(manifest => join(root, manifest.name)))
+    expect(results.map(result => [result.name, result.exitCode])).toEqual([['events', 0], ['config', 0], ['database', 0]])
+    expect(await readFile(ledger, 'utf8')).toBe('events\nconfig\ndatabase\n')
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('ordering hints are honored until one would close a cycle, and never hide a hard cycle', () => {
+  const names = (layers: Array<Array<{ name: string }>>) => layers.map(layer => layer.map(pkg => pkg.name))
+  // Without the hint a and b share a layer; with it, b waits for a.
+  expect(names(dependencyLayers([{ name: 'a', dependencies: [] }, { name: 'b', dependencies: [] }]))).toEqual([['a', 'b']])
+  expect(names(dependencyLayers([{ name: 'a', dependencies: [] }, { name: 'b', dependencies: [], orderingHints: ['a'] }]))).toEqual([['a'], ['b']])
+  // Two hints that cannot both hold: the first in name order is kept.
+  expect(names(dependencyLayers([
+    { name: 'a', dependencies: [], orderingHints: ['b'] },
+    { name: 'b', dependencies: [], orderingHints: ['a'] },
+  ]))).toEqual([['b'], ['a']])
+  // A hint against a hard dependency loses to it.
+  expect(names(dependencyLayers([
+    { name: 'a', dependencies: [], orderingHints: ['b'] },
+    { name: 'b', dependencies: ['a'] },
+  ]))).toEqual([['a'], ['b']])
+  expect(() => dependencyLayers([
+    { name: 'a', dependencies: ['b'], orderingHints: ['b'] },
+    { name: 'b', dependencies: ['a'] },
+  ])).toThrow('dependency cycle: a -> b -> a')
+})
+
+test('the framework\'s own packages have a build order', () => {
+  // `bun run build` in storage/framework/core is this call on these manifests.
+  // Reading dev and peer dependencies as hard edges made it throw a dependency
+  // cycle before building anything, which only the scaffold smoke noticed.
+  const core = join(import.meta.dir, '../..')
+  const packages = workspaceBuildTargets(core).map((dir) => {
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined> & { name: string }
+    return {
+      name: manifest.name,
+      dependencies: Object.keys(manifest.dependencies ?? {}),
+      orderingHints: [...Object.keys(manifest.devDependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})],
+    }
+  })
+  expect(packages.length).toBeGreaterThan(50)
+  const layers = dependencyLayers(packages)
+  expect(layers.flat().length).toBe(packages.length)
+  const layerOf = new Map(layers.flatMap((layer, index) => layer.map(pkg => [pkg.name, index] as const)))
+  for (const pkg of packages) {
+    for (const dep of pkg.dependencies) {
+      if (dep !== pkg.name && layerOf.has(dep)) expect(`${pkg.name} after ${dep}: ${layerOf.get(pkg.name)! > layerOf.get(dep)!}`).toBe(`${pkg.name} after ${dep}: true`)
+    }
+  }
 })

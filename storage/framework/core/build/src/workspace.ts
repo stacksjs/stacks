@@ -40,12 +40,14 @@ export async function buildWorkspacePackages(
       peerDependencies?: Record<string, string>
     }
     if (!manifest.name || !manifest.scripts?.build) throw new Error(`Not a buildable workspace package: ${dir}`)
-    const allDeps = Array.from(new Set([
-      ...Object.keys(manifest.dependencies ?? {}),
+    // `dependencies` decides the order and must be acyclic. The other two are
+    // only preferences: the framework's packages peer on each other exactly
+    // where a hard dependency would be a cycle, so they cannot all be honored.
+    const orderingHints = Array.from(new Set([
       ...Object.keys(manifest.devDependencies ?? {}),
       ...Object.keys(manifest.peerDependencies ?? {}),
     ]))
-    return { name: manifest.name, dir, dependencies: allDeps }
+    return { name: manifest.name, dir, dependencies: Object.keys(manifest.dependencies ?? {}), orderingHints }
   })
   const layers = dependencyLayers(packages)
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? 2))
