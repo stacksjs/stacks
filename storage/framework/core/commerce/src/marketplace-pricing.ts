@@ -103,7 +103,7 @@ export interface MarketplacePricing {
 export interface OrderLedgerShare {
   partyType: 'business' | 'courier' | 'platform' | 'tax'
   kind: 'order_revenue' | 'service_fee' | 'delivery_fee' | 'tip' | 'tax_collected' | 'tax_withheld'
-  key: 'food_and_drink' | 'service_fee' | 'kitchen_tip' | 'delivery' | 'tip' | 'party_tax' | 'tax_inside'
+  key: 'food_and_drink' | 'service_fee' | 'kitchen_tip' | 'delivery' | 'tip' | 'party_tax' | 'tax_inside' | 'platform_tax_inside' | 'delivery_tax_inside'
   cents: number
 }
 
