@@ -41,6 +41,8 @@ function loginDashboardHarness(options: {
   verify: (challengeToken: string, code: string) => Promise<unknown>
   redirect?: string
   next?: string
+  /** `?signed_out=`, where automatic logoff sends a visitor (stacksjs/stacks#3602). */
+  signedOut?: string
   navigate?: (target: string, options: unknown) => void
 }) {
   const source = componentSource('Auth/LoginDashboard.stx')
@@ -51,9 +53,9 @@ function loginDashboardHarness(options: {
   const body = script.replace(/^import .*$/gm, '')
   const transpiler = new Bun.Transpiler({ loader: 'ts', target: 'bun' })
   const compiled = transpiler.transformSync(`
-    function createHarness(useAuth, useRoute, state, navigate, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useReactiveProp) {
+    function createHarness(useAuth, useRoute, state, navigate, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useReactiveProp, onMount) {
       ${body}
-      return { challengeToken, error, handleLogin, handleTwoFactor, isLoading, restartLogin }
+      return { challengeToken, error, handleLogin, handleTwoFactor, isLoading, notice, restartLogin }
     }
   `)
   const createHarness = new Function(`${compiled}; return createHarness`)() as (...args: unknown[]) => {
@@ -62,12 +64,19 @@ function loginDashboardHarness(options: {
     handleLogin: (credentials: unknown) => Promise<void>
     handleTwoFactor: (code: string) => Promise<void>
     isLoading: TestSignal<boolean>
+    notice: TestSignal<string>
     restartLogin: () => void
   }
   const navigations: string[] = []
+  // What the page does on mount waits for `mount()`, as it waits for the
+  // browser, so a test that never mounts sees only what its own calls did.
+  const mounted: Array<() => void> = []
+  const query: Record<string, string> = options.next ? { next: options.next } : { redirect: options.redirect ?? '/dashboard' }
+  if (options.signedOut) query.signed_out = options.signedOut
   const harness = createHarness(
-    () => ({ login: options.login, verifyTwoFactorLogin: options.verify }),
-    () => ({ query: options.next ? { next: options.next } : { redirect: options.redirect ?? '/dashboard' } }),
+    // No social sign-in hand-off to redeem: `completeSocialLogin` finds none.
+    () => ({ login: options.login, verifyTwoFactorLogin: options.verify, completeSocialLogin: async () => null }),
+    () => ({ query }),
     testSignal,
     (target: string, navigationOptions: unknown) => {
       navigations.push(target)
@@ -79,9 +88,10 @@ function loginDashboardHarness(options: {
     safeAuthRedirect,
     // A prop the page did not pass reads as its fallback.
     (_name: string, fallback: unknown) => () => fallback,
+    (callback: () => void) => { mounted.push(callback) },
   )
 
-  return { ...harness, navigations }
+  return { ...harness, navigations, mount: () => mounted.splice(0).forEach(callback => callback()) }
 }
 
 describe('dashboard native STX bindings', () => {
@@ -716,6 +726,25 @@ describe('dashboard native STX bindings', () => {
 
     await flow.handleLogin({ email: 'person@example.com', password: 'secret' })
     expect(flow.navigations).toEqual(['/play'])
+  })
+
+  test('dashboard login says why automatic logoff signed the person out (stacksjs/stacks#3602)', async () => {
+    const shown: string[] = []
+    for (const signedOut of ['idle', 'lifetime', 'elsewhere', undefined]) {
+      const flow = loginDashboardHarness({ login: async () => null, verify: async () => null, signedOut })
+      expect(flow.notice()).toBe('')
+      flow.mount()
+      await Bun.sleep(0)
+      // Mounting also looked for a social sign-in hand-off, found none and is idle again.
+      expect([flow.isLoading(), flow.error(), flow.navigations]).toEqual([false, '', []])
+      shown.push(flow.notice())
+    }
+    expect(shown).toEqual([
+      'You were signed out after a period without activity. Sign in again to continue.',
+      'Your session reached its time limit. Sign in again to continue.',
+      '',
+      '',
+    ])
   })
 
   test('registration reads the same redirect parameters as sign-in', () => {

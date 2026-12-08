@@ -16,7 +16,20 @@ const route = useRoute()
 
 const isLoading = state(false)
 const error = state('')
+const notice = state('')
 const challengeToken = state('')
+
+/**
+ * Why automatic logoff sent the visitor here, from `?signed_out=`
+ * (stacksjs/stacks#3602), so being signed out does not look like a fault.
+ */
+function signedOutNotice(reason: unknown): string {
+  if (reason === 'idle')
+    return 'You were signed out after a period without activity. Sign in again to continue.'
+  if (reason === 'lifetime')
+    return 'Your session reached its time limit. Sign in again to continue.'
+  return ''
+}
 
 function safeRedirect(): string {
   // The stx page gate sends visitors here with `?next=`; links written by hand use `?redirect=`.
@@ -145,6 +158,7 @@ async function redeemSocialSignIn(): Promise<void> {
 
 onMount(() => {
   void redeemSocialSignIn()
+  notice.set(signedOutNotice(route.query.signed_out))
 })
 
 function restartLogin(): void {
@@ -164,6 +178,7 @@ function restartLogin(): void {
     :showPasskey="showPasskey()"
     :isLoading="isLoading()"
     :error="error()"
+    :notice="notice()"
     :data-auth-status="isLoading() ? 'loading' : 'ready'"
   >
     <!-- Forwarded so the page mounting this container can put social

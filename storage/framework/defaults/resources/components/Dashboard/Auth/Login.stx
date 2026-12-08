@@ -8,6 +8,9 @@ const icon = useReactiveProp<string>('icon', 'i-hugeicons-cube')
 const eyebrow = useReactiveProp<string>('eyebrow', '')
 const isLoading = useReactiveProp<boolean>('isLoading', false)
 const error = useReactiveProp<string>('error', '')
+// Not an error: why the visitor is here, such as being signed out after a
+// period without activity.
+const notice = useReactiveProp<string>('notice', '')
 const showRememberMe = useReactiveProp<boolean>('showRememberMe', true)
 const showForgotPassword = useReactiveProp<boolean>('showForgotPassword', true)
 const showSignUp = useReactiveProp<boolean>('showSignUp', true)
@@ -69,6 +72,12 @@ function handleSubmit(): void {
 <AuthCard :title="title()" :subtitle="subtitle()" :icon="icon()" :eyebrow="eyebrow()">
 
   <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
+    <div :if="notice() && !error()" role="status" class="mb-4 p-3 bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 rounded-lg dark:border-neutral-700">
+      <div class="flex gap-2 items-center">
+        <span aria-hidden="true" class="h-4 w-4 text-neutral-500 dark:text-neutral-400 i-hugeicons-information-circle"></span>
+        <p class="text-neutral-700 text-sm dark:text-neutral-300">{{ notice() }}</p>
+      </div>
+    </div>
     <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
       <div class="flex gap-2 items-center">
         <span aria-hidden="true" class="h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></span>
