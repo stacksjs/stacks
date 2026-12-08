@@ -1,7 +1,7 @@
 import process from 'node:process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { bold, cyan, dim, green } from '@stacksjs/cli'
-import { enterRequestScope, installRequestScope } from '@stacksjs/config'
+import { enterRequestScope, installRequestScope, setScopedStxContext } from '@stacksjs/config'
 import { clearProjectService, defaultsPath, projectPath, publicPath, recordProjectService, storagePath } from '@stacksjs/path'
 import { seedCsrfPageResponse, validateDevCsrfRequest } from './csrf'
 import { resolveComponentsLibraryRoot } from './defaults-resources'
@@ -404,13 +404,18 @@ async function startStxServer(): Promise<void> {
       if (shouldDelegateDashboardRequest(pathname, req.method))
         return stacksRoute.handleRequest(req)
 
+      // Before the first `await` of this hook: a scope entered after one
+      // reaches no server script (see `enterRequestScope`), which is how the
+      // page lost its negotiated locale. The locale handler enters a scope of
+      // its own, so the stx context below goes onto whichever one is current.
+      enterRequestScope(req)
+      const localized = dashboardLocale?.(req)
+      if (localized instanceof Response)
+        return localized
+
       return await runWithViewRequestScopes(req, async () => {
-        const snapshot = enterRequestScope(req)
-        const localized = dashboardLocale?.(req)
-        if (localized instanceof Response)
-          return localized
         const stxContext = await buildStxRequestContext(req)
-        ;(snapshot as unknown as Record<string, unknown>).stxContext = stxContext
+        setScopedStxContext(stxContext as Parameters<typeof setScopedStxContext>[0])
         ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
         return localized ?? null
       })

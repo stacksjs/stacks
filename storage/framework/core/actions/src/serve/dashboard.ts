@@ -43,7 +43,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { config, enterRequestScope, installRequestScope, overridesReady } from '@stacksjs/config'
+import { config, enterRequestScope, installRequestScope, overridesReady, setScopedStxContext } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { projectPath, publicPath } from '@stacksjs/path'
 import { dashboardAssetRoutes, dashboardRenderOptions } from '../dashboard-assets'
@@ -192,9 +192,13 @@ const server = await serve({
   // A page's ambient `ip`: the address trusted proxies vouch for.
   clientAddress: viewClientAddress,
   onRequest: async (req: Request, server?: Parameters<typeof registerPeerSource>[0]) => {
+    // Before the first `await` of this hook: a scope entered after one
+    // reaches no server script (see `enterRequestScope`), which is how the
+    // page lost its negotiated locale. The locale handler enters a scope of
+    // its own, so the stx context below goes onto whichever one is current.
+    enterRequestScope(req)
+    const localized = dashboardLocale?.(req)
     return await runWithViewRequestScopes(req, async () => {
-      const snapshot = enterRequestScope(req)
-      const localized = dashboardLocale?.(req)
       // Lets `clientAddress()` read the socket peer: the API this proxies to
       // trusts the address appended here, so it must not come from a header.
       registerPeerSource(server)
@@ -245,7 +249,7 @@ const server = await serve({
           return localized
 
         const stxContext = await buildStxRequestContext(req)
-        ;(snapshot as unknown as Record<string, unknown>).stxContext = stxContext
+        setScopedStxContext(stxContext as Parameters<typeof setScopedStxContext>[0])
         ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
 
         return localized ?? null
