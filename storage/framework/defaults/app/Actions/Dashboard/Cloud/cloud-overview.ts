@@ -208,6 +208,11 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
   const results: StateFile[] = []
   for (const name of names) {
     const path = join(directory, name)
+    // A state file that cannot be read stops the page with its name. Leaving
+    // it out instead showed the configuration alone, which reads as "nothing
+    // is deployed" for a project whose deployment record is the broken file.
+    // What is skipped is what was never a state file: a link, a directory,
+    // or something too large to be one.
     try {
       const metadata = await lstat(path)
       if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.size > MAX_CLOUD_STATE_BYTES) {
@@ -216,10 +221,8 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
       }
       const contents = await readFile(path, 'utf8')
       const parsed = JSON.parse(contents)
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        console.warn(`[dashboard/cloud] Skipping malformed cloud state file ${name}: root must be an object.`)
-        continue
-      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new TypeError('state root must be an object')
       results.push({
         path,
         modifiedAt: metadata.mtime.toISOString(),
@@ -227,7 +230,7 @@ async function readStateFiles(stateDir: string): Promise<StateFile[]> {
       })
     }
     catch (error) {
-      console.warn(`[dashboard/cloud] Skipping unreadable cloud state file ${name}:`, error)
+      throw new Error(`Could not read cloud state ${name}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
   return results
