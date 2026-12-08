@@ -252,6 +252,19 @@ export function oauthRefreshTokenDelegationColumnsSql(): string[] {
 }
 
 /**
+ * `oauth_refresh_tokens.session_started_at`: when the person signed in.
+ *
+ * Every refresh issues a new refresh token, and each new row carries the
+ * start of the session over, so `auth.sessionLifetime` can end the session a
+ * fixed time after sign-in however often it is refreshed
+ * (stacksjs/stacks#3602). Null on rows written before the column existed;
+ * such a session counts from its next refresh.
+ */
+export function oauthRefreshTokenSessionStartSql(sql: SqlHelpers): string {
+  return `ALTER TABLE oauth_refresh_tokens ADD COLUMN session_started_at ${sql.nullableTimestamp}`
+}
+
+/**
  * Defensive ALTER guaranteeing `password_resets.expires_at`.
  *
  * `createResetToken` in `core/auth/src/password/reset.ts` has always written
@@ -608,11 +621,12 @@ export async function migrateAuthTables(options: { verbose?: boolean } = {}): Pr
         parent_id BIGINT,
         revoked BOOLEAN NOT NULL DEFAULT ${sql.boolFalse},
         expires_at ${nullableTimestamp},
+        session_started_at ${nullableTimestamp},
         created_at ${datetime} DEFAULT ${utcNow}
       )
     `).execute()
 
-    for (const alterSql of oauthRefreshTokenDelegationColumnsSql()) {
+    for (const alterSql of [...oauthRefreshTokenDelegationColumnsSql(), oauthRefreshTokenSessionStartSql(sql)]) {
       try {
         await db.unsafe(alterSql).execute()
       }

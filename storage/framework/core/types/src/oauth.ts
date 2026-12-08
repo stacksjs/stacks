@@ -248,6 +248,8 @@ export interface OAuthRefreshTokenRow {
   parent_id?: number | null
   revoked: boolean | number
   expires_at: string | null
+  /** When the person signed in, carried to each refreshed row; null on rows older than the column. */
+  session_started_at?: string | null
   created_at: string | null
 }
 

@@ -153,6 +153,7 @@ async function verifySetup(): Promise<void> {
       .executeTakeFirstOrThrow() as Record<string, unknown>
     assert.equal(previousRefresh.family_id, null, 'legacy refresh rows must survive without claiming a delegated family')
     assert.equal(previousRefresh.parent_id, null, 'legacy refresh rows must survive without claiming a delegated parent')
+    assert.equal(previousRefresh.session_started_at, null, 'a legacy session counts from its next refresh (stacksjs/stacks#3602)')
   }
   const pair = await createToken(42, 'after-setup', ['read'], { userAgent: 'setup-fixture', ipAddress: '127.0.0.1' })
   const issued = await db.selectFrom('oauth_access_tokens').where('id', '=', pair.accessToken.id).selectAll().executeTakeFirstOrThrow() as Record<string, unknown>
@@ -178,7 +179,7 @@ async function verifySetup(): Promise<void> {
   await db.unsafe(`SELECT request_hash, browser_session_hash, client_id, client_type, redirect_uri,
     scopes, resources, audiences, workspace_id, workspace_bound, state, code_challenge, code_challenge_method,
     expires_at, consumed_at, created_at FROM oauth_authorization_requests LIMIT 0`).execute()
-  await db.unsafe('SELECT id, access_token_id, token, family_id, parent_id, revoked, expires_at, created_at FROM oauth_refresh_tokens LIMIT 0').execute()
+  await db.unsafe('SELECT id, access_token_id, token, family_id, parent_id, revoked, expires_at, session_started_at, created_at FROM oauth_refresh_tokens LIMIT 0').execute()
   const user = await db.selectFrom('users').where('id', '=', 42).select(['email_verified_at', 'password_changed_at', 'two_factor_enabled']).executeTakeFirstOrThrow()
   assert.equal(Boolean(user.two_factor_enabled), false)
   assert.equal(user.password_changed_at, null)
