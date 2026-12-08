@@ -44,7 +44,12 @@ export interface SecuritySchemeObject {
 export interface OpenApiSecurityConfig {
   /** Schemes added to (or replacing) the framework's own. */
   securitySchemes?: Record<string, SecuritySchemeObject>
-  /** Middleware name to scheme name(s); `null` authenticates nothing. */
+  /**
+   * Middleware name to scheme name(s); `null` authenticates nothing. A key
+   * with its parameters (`apiKey:billing`) applies only to that use and wins
+   * over the bare name, for middleware whose parameter changes what it
+   * accepts.
+   */
   middleware?: Record<string, string | string[] | null>
   /**
    * The document's `info`. Committed config, so the same on every machine,
@@ -117,6 +122,11 @@ function parseReference(reference: string): ParsedReference | undefined {
   return { name, params }
 }
 
+/** `name:a,b`, lower case: the mapping key for one parameterised use of a middleware. */
+function referenceKey(parsed: ParsedReference): string {
+  return parsed.params.length ? `${parsed.name}:${parsed.params.join(',').toLowerCase()}` : parsed.name
+}
+
 /** The security an operation needs, from its route's middleware. */
 export function operationSecurity(middleware: readonly string[] | undefined, config: OpenApiSecurityConfig = {}): OperationSecurity {
   const mapping: Record<string, string[] | null> = { ...DEFAULT_MIDDLEWARE_SCHEMES }
@@ -135,7 +145,8 @@ export function operationSecurity(middleware: readonly string[] | undefined, con
     const parsed = parseReference(reference)
     if (!parsed)
       continue
-    const schemes = mapping[parsed.name]
+    const exact = referenceKey(parsed)
+    const schemes = exact !== parsed.name && exact in mapping ? mapping[exact] : mapping[parsed.name]
     if (schemes && schemes.length > 0) {
       const dedupedSchemes = [...new Set(schemes)]
       const key = dedupedSchemes.join('|')

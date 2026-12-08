@@ -81,6 +81,7 @@ export interface ApiSecurityOptions {
    */
   openapi?: {
     securitySchemes?: Record<string, { type: 'http' | 'apiKey' | 'oauth2' | 'openIdConnect' | 'mutualTLS', scheme?: string, bearerFormat?: string, in?: 'header' | 'query' | 'cookie', name?: string, description?: string, [extension: string]: unknown }>
+    /** Middleware to scheme(s); `name:param` applies to that use only and wins over `name`. */
     middleware?: Record<string, string | string[] | null>
     /** The document's `info`: title, version and description of the API. */
     info?: { title?: string, version?: string, description?: string }

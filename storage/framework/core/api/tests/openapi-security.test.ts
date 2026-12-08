@@ -91,3 +91,31 @@ describe('API keys (stacksjs/stacks#3555)', () => {
     expect(defaultSecuritySchemes('auth-token', 'X-Maps-Key').apiKeyAuth).toMatchObject({ type: 'apiKey', in: 'header', name: 'X-Maps-Key' })
   })
 })
+
+describe('parameterised middleware mappings', () => {
+  const config = {
+    middleware: {
+      'mapsKey': ['headerKey', 'queryKey'],
+      'mapsKey:verify': 'headerKey',
+      'mapsKey:internal': null,
+    },
+  }
+
+  test('a mapping for one parameter wins over the bare name', () => {
+    expect(operationSecurity(['mapsKey:verify'], config).security).toEqual([{ headerKey: [] }])
+  })
+
+  test('other parameters fall back to the bare name', () => {
+    expect(operationSecurity(['mapsKey:geocode'], config).security).toEqual([{ headerKey: [] }, { queryKey: [] }])
+    expect(operationSecurity(['mapsKey'], config).security).toEqual([{ headerKey: [] }, { queryKey: [] }])
+  })
+
+  test('a parameter mapped to null authenticates nothing', () => {
+    expect(operationSecurity(['mapsKey:internal'], config).security).toEqual([])
+  })
+
+  test('matching ignores case and spaces between parameters', () => {
+    expect(operationSecurity(['MapsKey:Verify'], config).security).toEqual([{ headerKey: [] }])
+    expect(operationSecurity(['mapsKey:a, b'], { middleware: { 'mapsKey:a,b': 'headerKey' } }).security).toEqual([{ headerKey: [] }])
+  })
+})
