@@ -1,4 +1,6 @@
 import type { BroadcastServer, ConnectionAuthorizationResult, RateLimitConfig, ServerConfig, User } from 'ts-broadcasting'
+import process from 'node:process'
+import { log } from '@stacksjs/logging'
 import { Broadcast, BroadcastServer as Server } from 'ts-broadcasting'
 import type { ClusterEnvelope, RedisClusterFanout } from './redis-cluster'
 import { recordBroadcast } from './replay-buffer'
@@ -18,6 +20,8 @@ export interface StacksServerConfig extends Omit<ServerConfig, 'rateLimit'> {
   maxConnectionsPerIp?: number | false
   /** Optional custom client IP resolver for per-IP connection limiting. */
   resolveClientIp?: (req: Request) => string | null | undefined
+  /** Trusted reverse proxies allowed to supply X-Forwarded-For / X-Real-IP. Defaults to loopback & private networks. */
+  trustedProxies?: readonly string[]
 }
 
 const IP_TOKEN_KEY = '__stacksClientIpToken'
@@ -32,7 +36,7 @@ interface PerIpTracker {
   checkLimit: (ip: string) => boolean
   reserve: (ip: string) => string | null
   releasePending: (token: string) => void
-  bindSocket: (socketId: string, token: string | undefined, fallbackIp: string | undefined) => void
+  bindSocket: (socketId: string, token: string | undefined, fallbackIp: string | undefined) => boolean
   releaseSocket: (socketId: string) => void
   clear: () => void
 }
@@ -81,20 +85,25 @@ function createPerIpTracker(maxPerIp: number): PerIpTracker {
       return token
     },
     releasePending,
-    bindSocket(socketId: string, token: string | undefined, fallbackIp: string | undefined): void {
+    bindSocket(socketId: string, token: string | undefined, fallbackIp: string | undefined): boolean {
       if (token) {
         const entry = pendingByToken.get(token)
         if (entry) {
           clearTimeout(entry.timer)
           pendingByToken.delete(token)
           ipBySocketId.set(socketId, entry.ip)
-          return
+          return true
         }
       }
       if (fallbackIp) {
-        countsByIp.set(fallbackIp, (countsByIp.get(fallbackIp) ?? 0) + 1)
+        const current = countsByIp.get(fallbackIp) ?? 0
+        if (maxPerIp > 0 && current >= maxPerIp)
+          return false
+        countsByIp.set(fallbackIp, current + 1)
         ipBySocketId.set(socketId, fallbackIp)
+        return true
       }
+      return true
     },
     releaseSocket(socketId: string): void {
       const ip = ipBySocketId.get(socketId)
@@ -123,6 +132,7 @@ export function resolveHardenedServerConfig(config: StacksServerConfig = {}): {
   } = config
   const rest: ServerConfig = { ...rawRest }
   delete (rest as { resolveClientIp?: unknown }).resolveClientIp
+  delete (rest as { trustedProxies?: unknown }).trustedProxies
 
   const resolvedMaxPerIp = maxConnectionsPerIp === false || maxConnectionsPerIp === 0
     ? 0
@@ -156,20 +166,183 @@ export function resolveHardenedServerConfig(config: StacksServerConfig = {}): {
   return { serverConfig, maxConnectionsPerIp: resolvedMaxPerIp }
 }
 
-function defaultResolveClientIp(req: Request, serverRef: { current: BroadcastServer | null }): string {
+const DEFAULT_TRUSTED_PROXIES: readonly string[] = [
+  '127.0.0.0/8',
+  '10.0.0.0/8',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+  '169.254.0.0/16',
+  '::1/128',
+  'fc00::/7',
+  'fe80::/10',
+]
+
+function normalizeIp(raw: string): string {
+  let ip = raw.trim().toLowerCase()
+  if (ip.startsWith('[') && ip.endsWith(']'))
+    ip = ip.slice(1, -1)
+  const zoneIdx = ip.indexOf('%')
+  if (zoneIdx !== -1)
+    ip = ip.slice(0, zoneIdx)
+  if (ip.startsWith('::ffff:')) {
+    const mapped = ip.slice(7)
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(mapped))
+      return mapped
+  }
+  return ip
+}
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.split('.')
+  if (parts.length !== 4) return null
+  let out = 0
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null
+    const n = Number(part)
+    if (n < 0 || n > 255) return null
+    out = (out << 8) | n
+  }
+  return out >>> 0
+}
+
+function ipv6ToBigInt(ip: string): bigint | null {
+  if (!ip.includes(':')) return null
+  const halves = ip.split('::')
+  if (halves.length > 2) return null
+  const left = halves[0] ? halves[0].split(':') : []
+  const right = halves[1] ? halves[1].split(':') : []
+  const missing = 8 - (left.length + right.length)
+  if (halves.length === 1 && missing !== 0) return null
+  if (halves.length === 2 && missing < 0) return null
+  const groups = halves.length === 2
+    ? [...left, ...Array.from<string>({ length: missing }).fill('0'), ...right]
+    : left
+  if (groups.length !== 8) return null
+  let out = 0n
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/i.test(g)) return null
+    out = (out << 16n) | BigInt(Number.parseInt(g, 16))
+  }
+  return out
+}
+
+function ipMatchesTrustedProxy(rawIp: string, rawPattern: string): boolean {
+  const pattern = rawPattern.trim().toLowerCase()
+  if (!pattern) return false
+  if (pattern === '*') return true
+
+  const ip = normalizeIp(rawIp)
+  const slash = pattern.indexOf('/')
+  if (slash === -1)
+    return ip === normalizeIp(pattern)
+
+  const netStr = normalizeIp(pattern.slice(0, slash))
+  const prefix = Number(pattern.slice(slash + 1))
+  if (!Number.isInteger(prefix) || prefix < 0) return false
+
+  const ip4 = ipv4ToInt(ip)
+  const net4 = ipv4ToInt(netStr)
+  if (ip4 !== null && net4 !== null) {
+    if (prefix > 32) return false
+    const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0
+    return (ip4 & mask) === (net4 & mask)
+  }
+
+  const ip6 = ipv6ToBigInt(ip)
+  const net6 = ipv6ToBigInt(netStr)
+  if (ip6 !== null && net6 !== null) {
+    if (prefix > 128) return false
+    const shift = BigInt(128 - prefix)
+    return prefix === 0 ? true : (ip6 >> shift) === (net6 >> shift)
+  }
+
+  return false
+}
+
+function isTrustedProxyIp(ip: string, proxies: readonly string[]): boolean {
+  return proxies.some(p => ipMatchesTrustedProxy(ip, p))
+}
+
+let cachedConfigTrustedProxies: readonly string[] | null | undefined
+
+function readConfiguredTrustedProxies(): readonly string[] {
+  if (cachedConfigTrustedProxies !== undefined)
+    return cachedConfigTrustedProxies ?? DEFAULT_TRUSTED_PROXIES
+  try {
+    // eslint-disable-next-line ts/no-require-imports
+    const mod = require('@stacksjs/config/runtime') as { config?: { security?: { trustedProxies?: unknown } } }
+    const configured = mod?.config?.security?.trustedProxies
+    if (Array.isArray(configured)) {
+      cachedConfigTrustedProxies = configured.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+      return cachedConfigTrustedProxies
+    }
+  }
+  catch {
+    // Config unavailable in isolated tests — use default loopback/private proxies.
+  }
+  cachedConfigTrustedProxies = null
+  return DEFAULT_TRUSTED_PROXIES
+}
+
+/**
+ * Resolve the client IP address for a WebSocket upgrade request, honoring
+ * forwarding headers only when the direct socket peer is a trusted proxy
+ * (walking `X-Forwarded-For` right-to-left to prevent spoofing).
+ */
+export function resolveTrustedClientIp(
+  req: Request,
+  socketIp: string | null | undefined,
+  trustedProxies?: readonly string[],
+): string {
+  const proxies = trustedProxies ?? readConfiguredTrustedProxies()
+  const directPeer = socketIp?.trim() || ''
+
+  if (!directPeer) {
+    // Without a verified socket peer, only honor forwarding headers if explicitly configured with '*'.
+    if (proxies.includes('*')) {
+      const forwarded = req.headers.get('x-forwarded-for')
+      if (forwarded) {
+        const hops = forwarded.split(',').map(s => s.trim()).filter(Boolean)
+        if (hops.length > 0) return hops[hops.length - 1]!
+      }
+      const realIp = req.headers.get('x-real-ip')?.trim()
+      if (realIp) return realIp
+    }
+    return 'unknown'
+  }
+
+  if (!isTrustedProxyIp(directPeer, proxies))
+    return directPeer
+
+  const forwarded = req.headers.get('x-forwarded-for')
+  if (forwarded) {
+    const hops = forwarded.split(',').map(s => s.trim()).filter(Boolean)
+    for (let i = hops.length - 1; i >= 0; i--) {
+      const hop = hops[i]!
+      if (!isTrustedProxyIp(hop, proxies))
+        return hop
+    }
+    if (hops.length > 0)
+      return hops[0]!
+  }
+
+  const realIp = req.headers.get('x-real-ip')?.trim()
+  if (realIp)
+    return realIp
+
+  return directPeer
+}
+
+function defaultResolveClientIp(
+  req: Request,
+  serverRef: { current: BroadcastServer | null },
+  trustedProxies?: readonly string[],
+): string {
   const bunServer = (serverRef.current as unknown as {
     server?: { requestIP?: (request: Request) => { address?: string } | null }
   } | null)?.server
   const socketIp = bunServer?.requestIP?.(req)?.address
-  if (socketIp) return socketIp
-
-  const realIp = req.headers.get('x-real-ip')?.trim()
-  if (realIp) return realIp
-
-  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  if (forwarded) return forwarded
-
-  return 'unknown'
+  return resolveTrustedClientIp(req, socketIp, trustedProxies)
 }
 
 let activeIpTrackerCleanup: (() => void) | null = null
@@ -271,7 +444,9 @@ export function setServer(server: BroadcastServer | null): void {
     removeReplayHook = server.addBroadcastHook(({ channel, event, data }) => {
       const seq = recordBroadcast(channel, event, data)
       if (clusterFanout && !forwardingFromCluster) {
-        void clusterFanout.emit(channel, event, data).catch(() => {})
+        void clusterFanout.emit(channel, event, data).catch((err) => {
+          log.error(`[realtime] Redis cluster fan-out failed for channel '${channel}' event '${event}':`, err)
+        })
       }
       return seq === null ? undefined : { seq }
     })
@@ -302,7 +477,12 @@ function isLoopbackHostname(host: string): boolean {
     || normalized === '[::1]'
 }
 
-function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
+function isProductionRealtimeEnv(): boolean {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'production' || env === 'prod' || env === 'live'
+}
+
+export function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
   const originHeader = req.headers.get('origin')
   if (!originHeader)
     return true
@@ -322,8 +502,10 @@ function isAllowedWsOrigin(req: Request, config: ServerConfig): boolean {
     const reqUrl = new URL(req.url)
     if (reqUrl.origin === origin)
       return true
-    // Allow loopback-to-loopback during local development (e.g. dashboard on :3000 -> ws on :6001).
-    if (isLoopbackHostname(reqUrl.hostname) && isLoopbackHostname(parsedOrigin.hostname))
+    // Allow loopback-to-loopback ONLY outside production (e.g. local dev dashboard on :3000 -> ws on :6001).
+    // In production behind a reverse proxy terminating at 127.0.0.1, allowing cross-port loopback origins
+    // would open CSWSH from arbitrary local origins.
+    if (!isProductionRealtimeEnv() && isLoopbackHostname(reqUrl.hostname) && isLoopbackHostname(parsedOrigin.hostname))
       return true
   }
   catch { /* ignore invalid req.url */ }
@@ -453,7 +635,7 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
   const resolveIp = (req: Request): string => {
     const custom = config.resolveClientIp?.(req)
     if (custom && custom.trim()) return custom.trim()
-    return defaultResolveClientIp(req, serverRef)
+    return defaultResolveClientIp(req, serverRef, config.trustedProxies)
   }
 
   const server = new Server({
@@ -463,46 +645,98 @@ export async function createServer(config: StacksServerConfig = {}): Promise<Bro
   serverRef.current = server
 
   let cleanupTracker: (() => void) | null = null
-  if (ipTracker && server.monitoring) {
-    const onConnection = (evt: { socketId: string }) => {
-      if (evt.socketId === 'server') return
-      const connections = (server as unknown as {
-        connections?: Map<string, { data?: { data?: Record<string, unknown> } }>
-      }).connections
-      const ws = connections?.get(evt.socketId)
-      const wsData = ws?.data?.data
-      const token = typeof wsData?.[IP_TOKEN_KEY] === 'string' ? wsData[IP_TOKEN_KEY] as string : undefined
-      const ip = typeof wsData?.[IP_ADDR_KEY] === 'string' ? wsData[IP_ADDR_KEY] as string : undefined
-      if (wsData) {
-        delete wsData[IP_TOKEN_KEY]
-        delete wsData[IP_ADDR_KEY]
+  if (ipTracker) {
+    if (server.monitoring) {
+      const onConnection = (evt: { socketId: string }) => {
+        if (evt.socketId === 'server') return
+        const connections = (server as unknown as {
+          connections?: Map<string, { data?: { data?: Record<string, unknown> }, close?: (code?: number, reason?: string) => void }>
+        }).connections
+        const ws = connections?.get(evt.socketId)
+        const wsData = ws?.data?.data
+        const token = typeof wsData?.[IP_TOKEN_KEY] === 'string' ? wsData[IP_TOKEN_KEY] as string : undefined
+        const ip = typeof wsData?.[IP_ADDR_KEY] === 'string' ? wsData[IP_ADDR_KEY] as string : undefined
+        if (wsData) {
+          delete wsData[IP_TOKEN_KEY]
+          delete wsData[IP_ADDR_KEY]
+        }
+        const bound = ipTracker.bindSocket(evt.socketId, token, ip)
+        if (!bound) {
+          ws?.close?.(1008, 'Too many concurrent WebSocket connections')
+        }
       }
-      ipTracker.bindSocket(evt.socketId, token, ip)
-    }
 
-    const onDisconnection = (evt: { socketId: string }) => {
-      ipTracker.releaseSocket(evt.socketId)
-    }
-
-    server.monitoring.on('connection', onConnection)
-    server.monitoring.on('disconnection', onDisconnection)
-
-    const originalStop = server.stop.bind(server)
-    server.stop = async () => {
-      try {
-        await originalStop()
+      const onDisconnection = (evt: { socketId: string }) => {
+        ipTracker.releaseSocket(evt.socketId)
       }
-      finally {
+
+      server.monitoring.on('connection', onConnection)
+      server.monitoring.on('disconnection', onDisconnection)
+
+      const originalStop = server.stop.bind(server)
+      server.stop = async () => {
+        try {
+          await originalStop()
+        }
+        finally {
+          server.monitoring?.off('connection', onConnection)
+          server.monitoring?.off('disconnection', onDisconnection)
+          ipTracker.clear()
+        }
+      }
+
+      cleanupTracker = () => {
         server.monitoring?.off('connection', onConnection)
         server.monitoring?.off('disconnection', onDisconnection)
         ipTracker.clear()
       }
     }
+    else {
+      // Fallback when server.monitoring is unavailable: track live connections map periodically
+      // and wrap stop() so pending reservations & sockets are still cleaned up and enforced.
+      log.warn('[realtime] server.monitoring is unavailable; using connection-map fallback for maxConnectionsPerIp enforcement')
+      const pollTimer = setInterval(() => {
+        const connections = (server as unknown as {
+          connections?: Map<string, { data?: { data?: Record<string, unknown> }, close?: (code?: number, reason?: string) => void }>
+        }).connections
+        if (!connections) return
+        // Bind any newly opened sockets
+        for (const [socketId, ws] of connections.entries()) {
+          if (ipTracker.ipBySocketId.has(socketId)) continue
+          const wsData = ws?.data?.data
+          const token = typeof wsData?.[IP_TOKEN_KEY] === 'string' ? wsData[IP_TOKEN_KEY] as string : undefined
+          const ip = typeof wsData?.[IP_ADDR_KEY] === 'string' ? wsData[IP_ADDR_KEY] as string : undefined
+          if (wsData) {
+            delete wsData[IP_TOKEN_KEY]
+            delete wsData[IP_ADDR_KEY]
+          }
+          if (!ipTracker.bindSocket(socketId, token, ip)) {
+            ws?.close?.(1008, 'Too many concurrent WebSocket connections')
+          }
+        }
+        // Release any closed sockets
+        for (const socketId of [...ipTracker.ipBySocketId.keys()]) {
+          if (!connections.has(socketId))
+            ipTracker.releaseSocket(socketId)
+        }
+      }, 250)
+      ;(pollTimer as { unref?: () => void }).unref?.()
 
-    cleanupTracker = () => {
-      server.monitoring?.off('connection', onConnection)
-      server.monitoring?.off('disconnection', onDisconnection)
-      ipTracker.clear()
+      const originalStop = server.stop.bind(server)
+      server.stop = async () => {
+        try {
+          await originalStop()
+        }
+        finally {
+          clearInterval(pollTimer)
+          ipTracker.clear()
+        }
+      }
+
+      cleanupTracker = () => {
+        clearInterval(pollTimer)
+        ipTracker.clear()
+      }
     }
   }
 

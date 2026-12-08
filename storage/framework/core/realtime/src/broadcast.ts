@@ -1,6 +1,45 @@
 import type { BroadcastEvent, ChannelType } from 'ts-broadcasting'
+import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { getServer } from './server-instance'
+
+interface BroadcastFileCacheEntry {
+  files: string[]
+  scannedAt: number
+}
+
+const BROADCAST_CACHE_DEV_TTL_MS = 2_000
+const broadcastFileCache = new Map<string, BroadcastFileCacheEntry>()
+
+/** Clear cached broadcast file scan results (for tests or HMR). */
+export function clearBroadcastFileCache(): void {
+  broadcastFileCache.clear()
+}
+
+function isProductionBroadcastEnv(): boolean {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'production' || env === 'prod' || env === 'live'
+}
+
+async function scanBroadcastFiles(appDir: string, forceRefresh = false): Promise<string[]> {
+  const now = Date.now()
+  const cached = broadcastFileCache.get(appDir)
+  if (!forceRefresh && cached) {
+    if (isProductionBroadcastEnv() || (now - cached.scannedAt) < BROADCAST_CACHE_DEV_TTL_MS)
+      return cached.files
+  }
+
+  const bun = await import('bun')
+  try {
+    const glob = new bun.Glob('Broadcasts/**/*.ts')
+    const files = [...glob.scanSync({ cwd: appDir, absolute: true })]
+    broadcastFileCache.set(appDir, { files, scannedAt: now })
+    return files
+  }
+  catch (error) {
+    throw new Error(`Failed to scan broadcast files: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
 
 export interface BroadcastInstance {
   channel?: () => string | string[]
@@ -103,29 +142,24 @@ export class Broadcast {
 export async function runBroadcast(name: string, payload?: any): Promise<void> {
   // Dynamically import path utilities to avoid build-time issues
   const { appPath } = await import('@stacksjs/path')
-  const bun = await import('bun')
-
-  let broadcastFiles: string[]
-  try {
-    // `Bun.Glob`, which is the scanner Bun's module type declares. `globSync`
-    // was reached through a cast, so whether it existed at all was never
-    // checked here.
-    const glob = new bun.Glob('Broadcasts/**/*.ts')
-    broadcastFiles = [...glob.scanSync({ cwd: appPath(), absolute: true })]
-  }
-  catch (error) {
-    throw new Error(`Failed to scan broadcast files: ${error instanceof Error ? error.message : String(error)}`)
-  }
-
-  // By name, exactly: `Broadcasts/<name>.ts`, or the one file of that name in
-  // a subdirectory. This was `file.endsWith(`${name}.ts`)`, so 'Shipped' ran
-  // OrderShipped.ts, and 'Created' ran whichever of OrderCreated.ts and
-  // UserCreated.ts the scan listed first.
+  const appDir = appPath()
   const root = appPath('Broadcasts')
   const nameOf = (file: string): string => file.slice(root.length + 1, -'.ts'.length).split('\\').join('/')
-  const exact = broadcastFiles.filter(file => nameOf(file) === name)
-  const byBasename = name.includes('/') ? [] : broadcastFiles.filter(file => nameOf(file).split('/').pop() === name)
-  const candidates = exact.length > 0 ? exact : byBasename
+
+  const resolveCandidates = (files: string[]): string[] => {
+    const exact = files.filter(file => nameOf(file) === name)
+    const byBasename = name.includes('/') ? [] : files.filter(file => nameOf(file).split('/').pop() === name)
+    return exact.length > 0 ? exact : byBasename
+  }
+
+  let broadcastFiles = await scanBroadcastFiles(appDir, false)
+  let candidates = resolveCandidates(broadcastFiles)
+
+  // In non-production, if a cache hit missed a newly added file, re-scan once before failing.
+  if (candidates.length === 0 && !isProductionBroadcastEnv()) {
+    broadcastFiles = await scanBroadcastFiles(appDir, true)
+    candidates = resolveCandidates(broadcastFiles)
+  }
 
   if (candidates.length > 1)
     throw new Error(`Broadcast ${name} is ambiguous: ${candidates.map(nameOf).join(', ')}. Name it by its path under app/Broadcasts.`)
