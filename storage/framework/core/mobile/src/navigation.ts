@@ -176,9 +176,26 @@ export function trailEntryFor(trail: NavTrailEntry[], path: string): NavTrailEnt
  * this app's origin opens its own path. A link to anywhere else is not
  * followed from inside the app.
  */
-const UNSAFE_DEEP_LINK_PROTOCOLS = new Set(['javascript:', 'data:', 'vbscript:', 'file:', 'blob:'])
+const UNSAFE_DEEP_LINK_PROTOCOLS = new Set([
+  'javascript:',
+  'data:',
+  'vbscript:',
+  'file:',
+  'blob:',
+  'tel:',
+  'sms:',
+  'mailto:',
+  'ftp:',
+  'intent:',
+])
 
-export function deepLinkPath(link: string, origin: string | undefined = currentOrigin()): string | null {
+export function deepLinkPath(
+  link: string,
+  origin: string | undefined = currentOrigin(),
+  allowedSchemes?: readonly string[],
+): string | null {
+  if (/[\x00-\x1F\x7F]/.test(link))
+    return null
   let url: URL
   try {
     url = new URL(link)
@@ -186,20 +203,31 @@ export function deepLinkPath(link: string, origin: string | undefined = currentO
   catch {
     return null
   }
-  if (UNSAFE_DEEP_LINK_PROTOCOLS.has(url.protocol))
+  const protocol = url.protocol.toLowerCase()
+  if (UNSAFE_DEEP_LINK_PROTOCOLS.has(protocol))
     return null
   const rest = `${url.search}${url.hash}`
-  if (url.protocol === 'http:' || url.protocol === 'https:') {
+  if (protocol === 'http:' || protocol === 'https:') {
     if (!origin || url.origin !== origin) return null
     const safePath = `/${(url.pathname || '/').replace(/\\/g, '/').replace(/^\/+/, '')}`
+    if (/(?:^|\/)\.\.(?:\/|$)/.test(safePath))
+      return null
     return `${safePath}${rest}`
+  }
+  if (allowedSchemes && allowedSchemes.length > 0) {
+    const schemeName = protocol.replace(/:$/, '')
+    if (!allowedSchemes.some(s => s.toLowerCase().replace(/:$/, '') === schemeName))
+      return null
   }
   const combined = [url.host, url.pathname.replace(/^\/+/, '')]
     .filter(Boolean)
     .join('/')
     .replace(/\\/g, '/')
     .replace(/^\/+/, '')
-  return `/${combined}${rest}`
+  const resultPath = `/${combined}`
+  if (/(?:^|\/)\.\.(?:\/|$)/.test(resultPath))
+    return null
+  return `${resultPath}${rest}`
 }
 
 function currentOrigin(): string | undefined {

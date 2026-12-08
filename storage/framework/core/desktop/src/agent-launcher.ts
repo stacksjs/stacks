@@ -327,7 +327,7 @@ export interface RunDesktopAgentAppOptions {
   /** Send console output to `paths.logFile` when there is no terminal. Default `true`. */
   logWhenDetached?: boolean
   /** For tests: spawn something other than the manifest's host. */
-  spawn?: (command: string[]) => { exited: Promise<number>, kill: () => void }
+  spawn?: (command: string[], meta?: { launchToken: string }) => { exited: Promise<number>, kill: () => void }
   /** The app's arguments. Default: this process's. `--version` prints the host's version and exits. */
   argv?: string[]
 }
@@ -397,10 +397,14 @@ export async function runDesktopAgentApp(options: RunDesktopAgentAppOptions): Pr
   console.log(`${tag} ${manifest.version} serving on ${agent.url}`)
 
   const command = agentHostCommand(manifest, agent.url)
+  const launchToken = agent.mintLaunchToken()
   const host = options.spawn
-    ? options.spawn(command)
+    ? options.spawn(command, { launchToken })
     : (() => {
-        const child = Bun.spawn(command, { stdio: ['ignore', 'inherit', 'pipe'] })
+        const child = Bun.spawn(command, {
+          stdio: ['ignore', 'inherit', 'pipe'],
+          env: { ...process.env, STACKS_DESKTOP_LAUNCH_TOKEN: launchToken },
+        })
         void new Response(child.stderr).text().then((stderr) => {
           const lines = stderr.split('\n').filter(line => line.trim())
           if (lines.length) console.error(`[craft] ${lines.join('\n')}`)

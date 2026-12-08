@@ -3,7 +3,7 @@ import type { AgentBundleFiles, StacksAgentHandlerOptions } from './agent-launch
 import type { BeforeDesktopInstall, BeforeDesktopUpdate, DesktopUpdater } from './update-install'
 import type { SecondInstanceLaunch, WebviewAgent, WebviewAgentContext, WebviewHandler, WebviewViews, WebviewWebSocketHandler } from './webview-agent'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -132,13 +132,39 @@ function writeInstance(lockFile: string, record: InstanceRecord): void {
 }
 
 /**
- * Take the instance lock, or learn who holds it. A lock left by a process
- * that is gone is taken over.
+ * Atomically take the instance lock via `O_CREAT | O_EXCL` (`wx`), or learn
+ * who holds it. Eliminates the check-then-rename TOCTOU race between two
+ * simultaneous launches. Stale locks whose owner PID is dead are reclaimed.
  */
 export function acquireWebviewInstance(lockFile: string, pid: number = process.pid): { acquired: true, record: InstanceRecord } | { acquired: false, holder: InstanceRecord } {
+  mkdirSync(dirname(lockFile), { recursive: true })
+  const record: InstanceRecord = { pid, port: 0, secret: newAgentToken() }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const fd = openSync(lockFile, 'wx', 0o600)
+      try {
+        writeSync(fd, JSON.stringify(record))
+      }
+      finally {
+        closeSync(fd)
+      }
+      return { acquired: true, record }
+    }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+        throw error
+      const holder = readInstance(lockFile)
+      if (holder && holder.pid !== pid && isAlive(holder.pid))
+        return { acquired: false, holder }
+      // Dead or unreadable lock: remove and retry atomic creation
+      rmSync(lockFile, { force: true })
+    }
+  }
+
   const holder = readInstance(lockFile)
-  if (holder && holder.pid !== pid && isAlive(holder.pid)) return { acquired: false, holder }
-  const record = { pid, port: 0, secret: newAgentToken() }
+  if (holder && holder.pid !== pid && isAlive(holder.pid))
+    return { acquired: false, holder }
   writeInstance(lockFile, record)
   return { acquired: true, record }
 }

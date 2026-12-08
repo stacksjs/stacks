@@ -183,8 +183,17 @@ function openOnTheWeb(url: string, options: BrowserOpenOptions): BrowserResult {
   return { cancelled: false }
 }
 
+function isSafeFilename(filename: string): boolean {
+  const trimmed = filename.trim()
+  if (!trimmed || trimmed === '.' || trimmed === '..')
+    return false
+  return !/[\\/\0\r\n]/.test(trimmed) && !trimmed.includes('..')
+}
+
 export const browser: BrowserApi = {
   open: async (url, options = {}) => {
+    if (!isSafeHttpOrRelativeUrl(url))
+      return { cancelled: true }
     const result = await callNative<unknown>('browser.open', [url, options], () => openOnTheWeb(url, options), { fallbackOnError: true })
     if (!result || typeof result !== 'object') return { cancelled: false }
     const { url: returned, cancelled } = result as { url?: unknown, cancelled?: unknown }
@@ -421,11 +430,14 @@ function pickOnTheWeb(types: string[]): Promise<PickedFile | null> {
 }
 
 export const files: FilesApi = {
-  openPDF: (source, page = 0) => callNative('openPDF', [source, page], () => {
-    if (!isSafeHttpOrRelativeUrl(source, true)) return false
-    const host = craftHost() as unknown as Window | undefined
-    return Boolean(host?.open?.(source, '_blank', 'noopener'))
-  }).then(result => result !== false),
+  openPDF: (source, page = 0) => {
+    if (!isSafeHttpOrRelativeUrl(source, true))
+      return Promise.resolve(false)
+    return callNative('openPDF', [source, page], () => {
+      const host = craftHost() as unknown as Window | undefined
+      return Boolean(host?.open?.(source, '_blank', 'noopener'))
+    }).then(result => result !== false)
+  },
   takeScreenshot: () => callNative<unknown>('takeScreenshot', [], nothing, { fallbackOnError: true })
     .then(value => (typeof value === 'string' ? value : null)),
   // A dismissed scanner or picker rejects natively; to a page that is no answer.
@@ -445,16 +457,24 @@ export const files: FilesApi = {
       mimeType: typeof file.mimeType === 'string' ? file.mimeType : undefined,
     }
   }, nothing),
-  saveFile: (data, filename, mimeType) => callNative<unknown>('saveFile', [data, filename, mimeType], () => {
-    if (data.startsWith('data:')) return downloadOnTheWeb(data, filename)
-    const blob = new Blob([data], { type: mimeType || 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const saved = downloadOnTheWeb(url, filename)
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-    return saved
-  }).then(value => (typeof value === 'string' ? value : null)),
-  downloadFile: (url, filename) => callNative<unknown>('downloadFile', [url, filename], () => downloadOnTheWeb(url, filename))
-    .then(value => (typeof value === 'string' ? value : null)),
+  saveFile: (data, filename, mimeType) => {
+    if (!isSafeFilename(filename))
+      return Promise.resolve(null)
+    return callNative<unknown>('saveFile', [data, filename, mimeType], () => {
+      if (data.startsWith('data:')) return downloadOnTheWeb(data, filename)
+      const blob = new Blob([data], { type: mimeType || 'text/plain' })
+      const url = URL.createObjectURL(blob)
+      const saved = downloadOnTheWeb(url, filename)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      return saved
+    }).then(value => (typeof value === 'string' ? value : null))
+  },
+  downloadFile: (url, filename) => {
+    if (!isSafeHttpOrRelativeUrl(url, true) || !isSafeFilename(filename))
+      return Promise.resolve(null)
+    return callNative<unknown>('downloadFile', [url, filename], () => downloadOnTheWeb(url, filename))
+      .then(value => (typeof value === 'string' ? value : null))
+  },
 }
 
 // ---------------------------------------------------------------------------

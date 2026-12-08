@@ -1,7 +1,7 @@
 import type { Server } from 'bun'
-import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, extname, join, normalize, sep } from 'node:path'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, extname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import { errorBody, internalServerErrorBody } from '@stacksjs/router/error-body'
 
 /**
@@ -45,6 +45,8 @@ export interface DesktopAgent {
   readonly token: string
   /** Mint a new session; every cookie issued before it stops working. */
   rotateToken: () => string
+  /** Mint a one-time launch token required to exchange `/native/session` for a session cookie. */
+  mintLaunchToken: () => string
   stop: () => void
 }
 
@@ -80,11 +82,28 @@ export function sessionCookie(name: string, token: string): string {
   return `${name}=${token}; Path=/; HttpOnly; SameSite=Strict`
 }
 
-/** Whether the request carries this session's cookie. */
+function constantTimeEquals(a: string, b: string): boolean {
+  const left = Buffer.from(a)
+  const right = Buffer.from(b)
+  if (left.length !== right.length)
+    return false
+  return timingSafeEqual(left, right)
+}
+
+/** Whether the request carries this session's cookie (compared in constant time). */
 export function hasSessionCookie(request: Request, name: string, token: string): boolean {
   const cookies = request.headers.get('cookie')
   if (!cookies) return false
-  return cookies.split(/;\s*/).includes(`${name}=${token}`)
+  for (const part of cookies.split(';')) {
+    const trimmed = part.trim()
+    const eq = trimmed.indexOf('=')
+    if (eq === -1) continue
+    const cookieName = trimmed.slice(0, eq).trim()
+    const cookieVal = trimmed.slice(eq + 1).trim()
+    if (cookieName === name && constantTimeEquals(cookieVal, token))
+      return true
+  }
+  return false
 }
 
 /** The port remembered from the last launch, or 0 (any free port) when there is none worth trying. */
@@ -106,18 +125,31 @@ export function rememberedPort(portFile: string | undefined): number {
  */
 export function staticFileResponse(root: string, pathname: string): Response | null {
   const base = normalize(root)
+  let realBase: string
+  try { realBase = existsSync(base) ? realpathSync(base) : base }
+  catch { return null }
   let clean: string
   try { clean = decodeURIComponent(pathname).replace(/\/+$/, '') || '/index' }
   catch { return null }
+  if (clean.includes('\0')) return null
   const candidates = clean === '/index' ? ['index.html'] : [`${clean}.html`, `${clean}/index.html`, clean]
   for (const candidate of candidates) {
     const file = normalize(join(base, candidate))
     // `..` in a path is resolved before this check.
     if (file !== base && !file.startsWith(`${base}${sep}`)) continue
-    if (!existsSync(file) || !statSync(file).isFile()) continue
-    const headers: Record<string, string> = { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }
-    if (extname(file) === '.html') headers['cache-control'] = 'no-store'
-    return new Response(Bun.file(file), { headers })
+    try {
+      if (!existsSync(file) || !statSync(file).isFile()) continue
+      // Verify the canonical target stays inside `realBase` so symlinks cannot escape.
+      const realFile = realpathSync(file)
+      const rel = relative(realBase, realFile)
+      if (rel.startsWith('..') || isAbsolute(rel)) continue
+      const headers: Record<string, string> = { 'content-type': MIME[extname(realFile)] ?? 'application/octet-stream' }
+      if (extname(realFile) === '.html') headers['cache-control'] = 'no-store'
+      return new Response(Bun.file(realFile), { headers })
+    }
+    catch {
+      continue
+    }
   }
   return null
 }
@@ -134,16 +166,41 @@ function json(data: unknown, status = 200): Response {
 /** A refusal in the router's standard error shape (stacksjs/stacks#3361). */
 const forbidden = (): Response => json(errorBody({ error: 'Forbidden', message: 'This request is not from the app.', status: 403 }), 403)
 
+const AGENT_LAUNCH_TOKEN_TTL_MS = 60_000
+
 export async function startDesktopAgent(options: DesktopAgentOptions): Promise<DesktopAgent> {
   const cookieName = options.cookieName ?? 'stacks_desktop'
   let token = newAgentToken()
   let port = 0
+  const pendingLaunchTokens = new Map<string, number>()
 
-  function serveStatic(pathname: string): Response | null {
+  function mintLaunchToken(): string {
+    const launch = newAgentToken()
+    pendingLaunchTokens.set(launch, Date.now() + AGENT_LAUNCH_TOKEN_TTL_MS)
+    return launch
+  }
+
+  function consumeLaunchToken(offered: string | null): boolean {
+    if (!offered) return false
+    const now = Date.now()
+    for (const [key, exp] of pendingLaunchTokens) {
+      if (exp < now) pendingLaunchTokens.delete(key)
+    }
+    for (const [key, exp] of pendingLaunchTokens) {
+      if (constantTimeEquals(key, offered)) {
+        pendingLaunchTokens.delete(key)
+        return exp >= now
+      }
+    }
+    return false
+  }
+
+  function serveStatic(pathname: string, hasAuth: boolean): Response | null {
     if (!options.staticDir) return null
     const response = staticFileResponse(options.staticDir, pathname)
-    // An HTML page is where a web UI starts, so it carries the session, as `/native/session` does.
-    if (response?.headers.get('content-type')?.startsWith('text/html')) response.headers.set('set-cookie', sessionCookie(cookieName, token))
+    // Only refresh the session cookie when the caller is already authenticated
+    if (hasAuth && response?.headers.get('content-type')?.startsWith('text/html'))
+      response.headers.set('set-cookie', sessionCookie(cookieName, token))
     return response
   }
 
@@ -151,11 +208,15 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
     const url = new URL(request.url)
     const host = request.headers.get('host')
 
-    // AppKit's URLSession keeps the cookie for every native window; the
-    // screens' script context never sees it.
+    // AppKit's URLSession exchanges a one-time launch token (via header or query)
+    // for the HttpOnly session cookie so arbitrary local processes cannot mint a
+    // valid desktop session simply by hitting 127.0.0.1:<port>/native/session.
     if (url.pathname === '/native/session') {
       if (request.method !== 'GET') return json(errorBody({ error: 'Method Not Allowed', message: 'Fetch the session with GET.', status: 405 }), 405)
       if (!isAgentHost(host, port)) return forbidden()
+      const offered = request.headers.get('x-stacks-launch-token') ?? url.searchParams.get('launch')
+      const authorized = hasSessionCookie(request, cookieName, token) || consumeLaunchToken(offered)
+      if (!authorized) return forbidden()
       const response = json({ name: options.name ?? null, version: options.version ?? null, renderer: 'appkit' })
       response.headers.set('set-cookie', sessionCookie(cookieName, token))
       return response
@@ -163,12 +224,13 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
 
     if (!isAgentHost(host, port)) return forbidden()
 
+    const hasCookie = hasSessionCookie(request, cookieName, token)
     if (request.method === 'GET' && !url.pathname.startsWith('/api/')) {
-      const file = serveStatic(url.pathname)
+      const file = serveStatic(url.pathname, hasCookie)
       if (file) return file
     }
 
-    if (!hasSessionCookie(request, cookieName, token)) return forbidden()
+    if (!hasCookie) return forbidden()
 
     try {
       return await options.handler(request)
@@ -212,6 +274,7 @@ export async function startDesktopAgent(options: DesktopAgentOptions): Promise<D
       token = newAgentToken()
       return token
     },
+    mintLaunchToken,
     stop() {
       server.stop(true)
     },

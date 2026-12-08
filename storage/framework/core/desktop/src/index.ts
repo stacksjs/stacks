@@ -36,30 +36,6 @@ export interface Desktop {
   window: unknown
 }
 
-// let _desktop: Desktop | undefined
-
-// export async function getDesktop(): Promise<Desktop> {
-//   if (_desktop) return _desktop
-
-//   const tauri = await import('@tauri-apps/api')
-//   _desktop = {
-//     app: tauri.app,
-//     core: tauri.core,
-//     dpi: tauri.dpi,
-//     event: tauri.event,
-//     image: tauri.image,
-//     menu: tauri.menu,
-//     mocks: tauri.mocks,
-//     path: tauri.path,
-//     tray: tauri.tray,
-//     webview: tauri.webview,
-//     webviewWindow: tauri.webviewWindow,
-//     window: tauri.window,
-//   }
-
-//   return _desktop
-// }
-
 export interface OpenDevWindowOptions {
   url?: string
   htmlFile?: string
@@ -353,8 +329,13 @@ export function renderInfoPlist(options: InfoPlistOptions): { xml: string, ignor
     </dict>
   </dict>`
 
-  const remoteTransportSecurity = `  <!-- The window loads a remote URL, so the app has to be allowed to reach it. -->
-  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>`
+  // Enforce App Transport Security (HTTPS by default) for remote apps — never
+  // emit global `NSAllowsArbitraryLoads: true` automatically. Callers that
+  // genuinely need an exception can declare `NSAppTransportSecurity` in `infoPlist`.
+  const remoteTransportSecurity = `  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key><true/>
+  </dict>`
 
   const minimumSystem = overridden('LSMinimumSystemVersion') ? '' : '  <key>LSMinimumSystemVersion</key><string>11.0</string>\n'
   const highResolution = overridden('NSHighResolutionCapable') ? '' : '  <key>NSHighResolutionCapable</key><true/>\n'

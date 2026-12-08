@@ -196,9 +196,10 @@ describe('renderInfoPlist', () => {
     expect(keyCount(xml, 'NSAllowsArbitraryLoads')).toBe(0)
   })
 
-  test('an app loading a remote URL is allowed to reach it', () => {
+  test('an app loading a remote URL enforces ATS without NSAllowsArbitraryLoads', () => {
     const { xml } = renderInfoPlist({ ...BASE, ownsLauncher: false })
-    expect(xml).toContain('<key>NSAllowsArbitraryLoads</key>')
+    expect(keyCount(xml, 'NSAllowsArbitraryLoads')).toBe(0)
+    expect(xml).toContain('<key>NSAllowsLocalNetworking</key>')
     expect(xml).not.toContain('<key>127.0.0.1</key>')
   })
 

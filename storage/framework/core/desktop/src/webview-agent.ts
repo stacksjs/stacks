@@ -204,7 +204,7 @@ export function createWebviewGate(options: WebviewGateOptions): WebviewGate {
         return { allow: 'instance' }
       }
 
-      const offered = url.searchParams.get('session')
+      const offered = request.headers.get('x-stacks-launch-token') ?? url.searchParams.get('session')
       if (offered !== null) {
         const expires = pending.get(offered)
         pending.delete(offered)
@@ -476,8 +476,10 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     const serve = views.serve ?? ((await import(Bun.resolveSync('bun-plugin-stx/serve', views.root))) as { serve: StxServe }).serve
     let stxServer: { stop: (force?: boolean) => unknown } | undefined
     const { componentsDir, additionalComponentsDirs = [] } = webviewComponentDirs(views.components)
-    // serve() keeps the process alive and does not resolve; it is not awaited.
-    void serve({
+    let stxStartupError: unknown = null
+    // serve() keeps the process alive and does not resolve; attach a rejection
+    // handler so startup errors surface immediately instead of hanging silently.
+    void Promise.resolve(serve({
       patterns: [views.dir],
       port,
       quiet: true,
@@ -487,17 +489,27 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
         stxServer = server
         return before(request)
       },
+    })).catch((err) => {
+      stxStartupError = err
     })
     // serve() binds asynchronously: answer only once it does. A request with no cookie is refused by the gate, which is an answer.
+    let bound = false
     for (let attempt = 0; attempt < 200; attempt++) {
+      if (stxStartupError)
+        throw stxStartupError instanceof Error ? stxStartupError : new Error(String(stxStartupError))
       try {
         await fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual' })
+        bound = true
         break
       }
       catch {
         await Bun.sleep(25)
       }
     }
+    if (stxStartupError)
+      throw stxStartupError instanceof Error ? stxStartupError : new Error(String(stxStartupError))
+    if (!bound)
+      throw new Error(`Desktop STX view server failed to bind on 127.0.0.1:${port}`)
     return { port, origin: `http://127.0.0.1:${port}`, launchUrl, windowReady, stop: () => { stxServer?.stop(true) } }
   }
 

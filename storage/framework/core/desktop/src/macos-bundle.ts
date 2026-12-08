@@ -125,8 +125,12 @@ export function assembleMacosApp(options: AssembleMacosAppOptions): AssembledMac
     }
     if (options.agent.manifest.resources) {
       for (const [name, source] of Object.entries(options.agent.manifest.resources)) {
+        if (!name || name === '.' || name === '..' || name.includes('..') || name.includes('/') || name.includes('\\') || name.includes('\0'))
+          throw new Error(`Invalid macos.agent.resources name "${name}": must be a single path segment inside Contents/Resources`)
         if (!existsSync(source)) throw new Error(`macos.agent.resources.${name} does not exist: ${source}`)
-        const resourceTarget = join(resources, name)
+        const resourceTarget = resolve(resources, name)
+        if (!resourceTarget.startsWith(`${resolve(resources)}/`))
+          throw new Error(`Invalid macos.agent.resources target outside Contents/Resources: ${name}`)
         cpSync(source, resourceTarget, { recursive: true, dereference: true })
         ensureBundleTreeReadable(resourceTarget)
       }

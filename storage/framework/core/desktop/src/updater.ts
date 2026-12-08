@@ -74,13 +74,62 @@ export async function stageDesktopUpdate(
   if (!response.ok)
     throw new Error(`Desktop update download failed with HTTP ${response.status}`)
 
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  if (bytes.byteLength !== manifest.size)
-    throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${bytes.byteLength}`)
+  const contentLength = Number(response.headers?.get?.('content-length'))
+  if (Number.isFinite(contentLength) && contentLength > manifest.size) {
+    await response.body?.cancel?.().catch(() => {})
+    throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${contentLength}`)
+  }
 
-  const checksum = createHash('sha256').update(bytes).digest('hex')
+  // Stream into a bounded buffer / hash incrementally so a rogue server cannot
+  // exhaust memory by sending unbounded bytes beyond `manifest.size`.
+  const hasher = createHash('sha256')
+  const chunks: Uint8Array[] = []
+  let received = 0
+  const reader = response.body?.getReader?.()
+  if (reader) {
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value) continue
+        received += value.byteLength
+        if (received > manifest.size) {
+          await reader.cancel().catch(() => {})
+          throw new Error(`Desktop update size mismatch: expected ${manifest.size}, exceeded limit (${received}+ bytes)`)
+        }
+        hasher.update(value)
+        chunks.push(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
+  }
+  else {
+    const raw = new Uint8Array(await response.arrayBuffer())
+    received = raw.byteLength
+    if (received > manifest.size)
+      throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${received}`)
+    hasher.update(raw)
+    chunks.push(raw)
+  }
+
+  if (received !== manifest.size)
+    throw new Error(`Desktop update size mismatch: expected ${manifest.size}, received ${received}`)
+
+  const checksum = hasher.digest('hex')
   if (checksum !== manifest.sha256.toLowerCase())
     throw new Error('Desktop update checksum mismatch')
+
+  const bytes = chunks.length === 1 ? chunks[0]! : (() => {
+    const merged = new Uint8Array(received)
+    let offset = 0
+    for (const chunk of chunks) {
+      merged.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return merged
+  })()
 
   // Written beside the destination and renamed over it, so a failure at any
   // point leaves whatever was staged before untouched. The partial file is

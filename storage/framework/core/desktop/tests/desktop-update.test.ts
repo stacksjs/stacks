@@ -402,9 +402,9 @@ describe('Windows: running the MSI', () => {
     expect(spawned).toEqual([])
   })
 
-  test('an unsigned app relies on the manifest alone, unless told not to', () => {
-    expect(() => assertWindowsInstallerTrusted('C:\\F\\Fettler.exe', 'C:\\u\\update.msi', { run: authenticode({}) })).not.toThrow()
-    expect(() => assertWindowsInstallerTrusted('C:\\F\\Fettler.exe', 'C:\\u\\update.msi', { run: authenticode({}), allowUnsigned: false })).toThrow('not Authenticode-signed')
+  test('an unsigned app fails closed by default unless allowUnsigned is explicitly opted in', () => {
+    expect(() => assertWindowsInstallerTrusted('C:\\F\\Fettler.exe', 'C:\\u\\update.msi', { run: authenticode({}) })).toThrow('not Authenticode-signed')
+    expect(() => assertWindowsInstallerTrusted('C:\\F\\Fettler.exe', 'C:\\u\\update.msi', { run: authenticode({}), allowUnsigned: true })).not.toThrow()
   })
 })
 

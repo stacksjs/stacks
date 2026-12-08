@@ -161,20 +161,22 @@ export function replaceAppImage(staged: string, appImage: string): void {
 export function windowsSigner(file: string, run: RunUpdateCommand = runCommand): { valid: boolean, subject?: string } {
   const script = `$s = Get-AuthenticodeSignature -LiteralPath '${file.replace(/'/g, '\'\'')}'; Write-Output $s.Status; if ($s.SignerCertificate) { Write-Output $s.SignerCertificate.Subject }`
   const result = run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script])
+  if (result.exitCode !== 0)
+    throw new Error(`Windows Authenticode verification command failed (exit ${result.exitCode}): ${result.stderr || 'unknown error'}`)
   const [status, subject] = result.stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-  return { valid: result.exitCode === 0 && status === 'Valid', ...(subject ? { subject } : {}) }
+  return { valid: status === 'Valid', ...(subject ? { subject } : {}) }
 }
 
 /**
- * Whether a staged MSI may be run: when the running executable is
- * Authenticode-signed, the installer has to be validly signed by the same
- * publisher. An unsigned app has no publisher to compare with and relies on
- * the manifest's signature and checksum alone, unless `allowUnsigned` is false.
+ * Whether a staged MSI may be run: fails closed by default (`allowUnsigned`
+ * defaults to `false`). Both the running executable and the incoming installer
+ * must be validly Authenticode-signed by the same publisher unless the caller
+ * explicitly passes `allowUnsigned: true`.
  */
 export function assertWindowsInstallerTrusted(executable: string, installer: string, options: { run?: RunUpdateCommand, allowUnsigned?: boolean } = {}): void {
   const running = windowsSigner(executable, options.run)
   if (!running.valid) {
-    if (options.allowUnsigned === false) throw new Error('The running app is not Authenticode-signed, so an update cannot be checked against it.')
+    if (!options.allowUnsigned) throw new Error('The running app is not Authenticode-signed, so an update cannot be checked against it.')
     return
   }
   const incoming = windowsSigner(installer, options.run)

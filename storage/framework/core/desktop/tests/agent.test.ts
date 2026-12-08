@@ -52,16 +52,29 @@ function cookieFrom(response: Response): string {
   return (response.headers.get('set-cookie') ?? '').split(';')[0]!
 }
 
+function getSession(running: DesktopAgent, headers: Record<string, string> = {}): Promise<Response> {
+  return get(running, '/native/session', { 'x-stacks-launch-token': running.mintLaunchToken(), ...headers })
+}
+
 describe('the session handshake', () => {
-  test('/native/session issues an HttpOnly, SameSite=Strict cookie holding the run token', async () => {
+  test('/native/session requires a one-time launch token and issues an HttpOnly, SameSite=Strict cookie', async () => {
     const running = await agent({ name: 'Browser', version: '1.0.0' })
-    const response = await get(running, '/native/session')
+    // Unauthenticated loopback process must NOT be able to mint a session cookie
+    const unauth = await get(running, '/native/session')
+    expect(unauth.status).toBe(403)
+    expect(unauth.headers.get('set-cookie')).toBeNull()
+
+    const launch = running.mintLaunchToken()
+    const response = await get(running, '/native/session', { 'x-stacks-launch-token': launch })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ name: 'Browser', version: '1.0.0', renderer: 'appkit' })
     const header = response.headers.get('set-cookie')!
     expect(header).toContain(`stacks_desktop=${running.token}`)
     expect(header).toContain('HttpOnly')
     expect(header).toContain('SameSite=Strict')
+
+    // Launch token is single-use
+    expect((await get(running, '/native/session', { 'x-stacks-launch-token': launch })).status).toBe(403)
   })
 
   test('a page that rebinds its own name to 127.0.0.1 gets no session', async () => {
@@ -85,7 +98,7 @@ describe('the API', () => {
 
   test('answers with the cookie, through the app handler', async () => {
     const running = await agent()
-    const cookie = cookieFrom(await get(running, '/native/session'))
+    const cookie = cookieFrom(await getSession(running))
     const response = await get(running, '/api/history', { cookie })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ path: '/api/history' })
@@ -93,7 +106,7 @@ describe('the API', () => {
 
   test('refuses the right cookie under the wrong Host', async () => {
     const running = await agent()
-    const cookie = cookieFrom(await get(running, '/native/session'))
+    const cookie = cookieFrom(await getSession(running))
     expect((await get(running, '/api/history', { cookie, host: `evil.example:${running.port}` })).status).toBe(403)
     // Another loopback spelling is still not this agent's origin.
     expect((await get(running, '/api/history', { cookie, host: `[::1]:${running.port}` })).status).toBe(403)
@@ -107,7 +120,7 @@ describe('the API', () => {
 
   test('a handler that throws answers 500 rather than dropping the connection', async () => {
     const running = await agent({ handler: () => { throw new Error('boom') } })
-    const cookie = cookieFrom(await get(running, '/native/session'))
+    const cookie = cookieFrom(await getSession(running))
     const response = await get(running, '/api/x', { cookie })
     expect(response.status).toBe(500)
     // The standard error shape, and not the cause: that is logged
@@ -129,17 +142,17 @@ describe('the API', () => {
 describe('token rotation', () => {
   test('a rotated token voids every cookie issued before it', async () => {
     const running = await agent()
-    const before = cookieFrom(await get(running, '/native/session'))
+    const before = cookieFrom(await getSession(running))
     const old = running.token
     expect(running.rotateToken()).not.toBe(old)
     expect((await get(running, '/api/x', { cookie: before })).status).toBe(403)
-    const after = cookieFrom(await get(running, '/native/session'))
+    const after = cookieFrom(await getSession(running))
     expect((await get(running, '/api/x', { cookie: after })).status).toBe(200)
   })
 
   test('every launch mints its own token, so a cookie from the last run is worthless', async () => {
     const first = await agent()
-    const cookie = cookieFrom(await get(first, '/native/session'))
+    const cookie = cookieFrom(await getSession(first))
     const port = first.port
     first.stop()
     agents.splice(agents.indexOf(first), 1)
@@ -193,7 +206,8 @@ describe('static files', () => {
     const running = await agent({ staticDir: web })
     const response = await get(running, '/')
     expect(await response.text()).toBe('<h1>hi</h1>')
-    expect(response.headers.get('set-cookie')).toContain(`stacks_desktop=${running.token}`)
+    // Unauthenticated static page requests must not mint a desktop session cookie
+    expect(response.headers.get('set-cookie')).toBeNull()
   })
 
   test('never leaves the directory', async () => {
@@ -306,11 +320,13 @@ describe('the launcher', () => {
       paths,
       logWhenDetached: false,
       // The host's first act, as Craft's is: ask for the session, then call the API with it.
-      spawn: (args) => {
+      spawn: (args, meta) => {
         command = args
         const url = args[args.indexOf('--api-url') + 1]!
         const exited = (async () => {
-          const session = await fetch(`${url}/native/session`)
+          const session = await fetch(`${url}/native/session`, {
+            headers: { 'x-stacks-launch-token': meta!.launchToken },
+          })
           status = (await fetch(`${url}/api/ping`, { headers: { cookie: cookieFrom(session) } })).status
           return 0
         })()
@@ -346,12 +362,14 @@ describe('the launcher', () => {
       handler: () => routes,
       paths,
       logWhenDetached: false,
-      spawn: (args) => {
+      spawn: (args, meta) => {
         spawnedBeforeRoutes = !routesLoaded
         const url = args[args.indexOf('--api-url') + 1]!
         const exited = (async () => {
           // The session needs no routes; the API call waits for them.
-          const session = await fetch(`${url}/native/session`)
+          const session = await fetch(`${url}/native/session`, {
+            headers: { 'x-stacks-launch-token': meta!.launchToken },
+          })
           const answer = fetch(`${url}/api/ping`, { headers: { cookie: cookieFrom(session) } })
           routesLoaded = true
           loaded(() => new Response('routed'))
