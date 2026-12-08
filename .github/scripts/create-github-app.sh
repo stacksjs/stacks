@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 # This script helps create a GitHub App for homebrew automation
 
 echo "================================================================"
@@ -6,12 +7,30 @@ echo "GitHub App Creation Helper for Stacks Homebrew Automation"
 echo "================================================================"
 echo
 
-# Try to load from .env file if it exists
-if [ -f ".env" ] || [ -f "../../.env" ]; then
-  source .env 2>/dev/null || source ../../.env 2>/dev/null
+# Safely read GITHUB_TOKEN from .env without executing arbitrary shell code via `source`
+if [ -z "${GITHUB_TOKEN:-}" ]; then
+  for env_file in ".env" "../../.env"; do
+    if [ -f "$env_file" ]; then
+      while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+          GITHUB_TOKEN=*)
+            val="${line#GITHUB_TOKEN=}"
+            val="${val%\"}"
+            val="${val#\"}"
+            val="${val%\'}"
+            val="${val#\'}"
+            GITHUB_TOKEN="$val"
+            export GITHUB_TOKEN
+            break
+            ;;
+        esac
+      done < "$env_file"
+      [ -n "${GITHUB_TOKEN:-}" ] && break
+    fi
+  done
 fi
 
-if [ -z "$GITHUB_TOKEN" ]; then
+if [ -z "${GITHUB_TOKEN:-}" ]; then
   echo "❌ Error: GITHUB_TOKEN environment variable is not set"
   echo
   echo "To fix this, you need to:"
@@ -91,7 +110,7 @@ echo "   d. Save the downloaded .pem file"
 echo
 
 echo "4. Please enter the App ID from the settings page: "
-read APP_ID
+read -r APP_ID
 
 if [ -z "$APP_ID" ]; then
   echo "Error: No App ID provided"
@@ -100,29 +119,27 @@ fi
 
 echo
 echo "5. Please enter the path to the downloaded .pem private key file: "
-read PEM_PATH
+read -r PEM_PATH
 
 if [ ! -f "$PEM_PATH" ]; then
   echo "Error: Private key file not found at $PEM_PATH"
   exit 1
 fi
 
-PEM_KEY=$(cat "$PEM_PATH")
-
 echo "6. Successfully registered GitHub App with ID: $APP_ID"
 
-# Create GitHub repository secrets
+# Create GitHub repository secrets (pass secret values via stdin so they never appear in argv / ps)
 echo "7. Creating GitHub repository and organization secrets..."
 
 # Create secrets in the repository
 echo "Creating GH_APP_ID secret..."
-gh secret set GH_APP_ID -b"$APP_ID" -R stacksjs/stacks
+printf '%s' "$APP_ID" | gh secret set GH_APP_ID -R stacksjs/stacks
 
 echo "Creating GH_APP_PRIVATE_KEY secret..."
-gh secret set GH_APP_PRIVATE_KEY -b"$PEM_KEY" -R stacksjs/stacks
+gh secret set GH_APP_PRIVATE_KEY -R stacksjs/stacks < "$PEM_PATH"
 
-echo "Creating GH_PAT as an ORGANIZATION secret (available to all stacksjs repos)..."
-gh secret set GH_PAT -b"$GITHUB_TOKEN" -o stacksjs --visibility all
+echo "Creating GH_PAT as an ORGANIZATION secret (scoped strictly to stacksjs/stacks)..."
+printf '%s' "$GITHUB_TOKEN" | gh secret set GH_PAT -o stacksjs --visibility selected --repos stacks
 
 echo
 echo "8. Installation:"

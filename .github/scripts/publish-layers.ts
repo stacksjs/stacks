@@ -34,6 +34,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { dependencyLayers } from '../../storage/framework/core/build/src/dependency-layers'
 import { publishables } from './promote-latest'
 
@@ -81,7 +82,7 @@ export async function publishOne(root: string, args: string[], pkg: LayeredPacka
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
-  const root = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
+  const root = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '')
   const concurrency = Math.max(1, Number(process.env.PUBLISH_CONCURRENCY) || 8)
   const packages: LayeredPackage[] = []
   for (const found of await publishables(root)) {

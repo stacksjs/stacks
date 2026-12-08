@@ -21,12 +21,11 @@ on:
         default: false
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
   # Read-only, and required: naming any scope here sets every unnamed one to
   # `none`, so without this the `serialize` job's `gh run list` gets a 403 and
-  # blocks every release instead of ordering them.
+  # blocks every release instead of ordering them. Write / OIDC permissions are
+  # granted only on the specific jobs that publish artifacts.
   actions: read
 
 # One group PER TAG, not one for all releases.
@@ -205,10 +204,7 @@ jobs:
           key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
 
       - name: Install Dependencies
-        # Matches the npm job's install rather than CI's --frozen-lockfile, so
-        # the gate validates exactly the tree the release will publish and
-        # cannot block on a lockfile difference the release itself tolerates.
-        run: bun install
+        run: bun install --frozen-lockfile
 
       # A workspace can resolve undeclared siblings through the umbrella SDK.
       # Verify each published package's own contract before any registry writes.
@@ -252,6 +248,11 @@ jobs:
     # With npm enabled, publication can wait up to thirty minutes for npm
     # automated review, in addition to builds, clean-install checks and binaries.
     timeout-minutes: 180  # the npm publish waits out propagation, layer by layer
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      actions: read
     outputs:
       version: ${{ steps.get_version.outputs.version }}
       npm-tag: ${{ steps.npm_channel.outputs.tag }}
@@ -275,7 +276,7 @@ jobs:
           key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
 
       - name: Install Dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       # Build each publishable framework package's dist BEFORE publishing.
       # We publish with `pantry --ignore-scripts` (skips prepublishOnly `tsc`
@@ -613,6 +614,8 @@ jobs:
     # Hashing release archives and updating a formula does not execute binaries.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: oven-sh/setup-bun@v2
         with:
@@ -624,9 +627,11 @@ jobs:
           fetch-depth: 0
 
       - name: Debug Tag
+        env:
+          PUBLISH_VERSION: ${{ needs.publish.outputs.version }}
         run: |
-          echo "Tag: ${GITHUB_REF#refs/tags/}"
-          echo "Version from previous job: ${{ needs.publish.outputs.version }}"
+          printf 'Tag: %s\n' "${GITHUB_REF#refs/tags/}"
+          printf 'Version from previous job: %s\n' "$PUBLISH_VERSION"
 
       - name: Ensure Homebrew Tap Repository Exists
         env:
@@ -742,7 +747,7 @@ jobs:
       - name: Update Homebrew Formula
         run: |
           VERSION=${GITHUB_REF#refs/tags/}
-          bash .github/scripts/update-homebrew-formula.sh $VERSION
+          bash .github/scripts/update-homebrew-formula.sh "$VERSION"
 
       - name: Checkout Homebrew Tap Repository
         uses: actions/checkout@v6

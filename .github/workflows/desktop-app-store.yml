@@ -231,8 +231,10 @@ jobs:
           API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         run: |
           set -euo pipefail
+          umask 077
           PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys"
           mkdir -p "$PRIVATE_KEYS_DIR"
+          chmod 700 "$PRIVATE_KEYS_DIR"
           printf '%s\n' "$API_KEY" > "$PRIVATE_KEYS_DIR/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
           chmod 600 "$PRIVATE_KEYS_DIR/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
           printf 'APPLE_PROVISIONING_PROFILE=%s\n' "$PROVISIONING_PROFILE_PATH" >> "$GITHUB_ENV"
@@ -311,3 +313,7 @@ jobs:
             storage/framework/desktop-dist/apple/apple-provenance.json
           if-no-files-found: error
           retention-days: 90
+
+      - name: Clean up App Store Connect key material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/private_keys"

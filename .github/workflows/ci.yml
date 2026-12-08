@@ -250,6 +250,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -321,6 +322,7 @@ jobs:
 
   typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
@@ -551,6 +553,7 @@ jobs:
 
   compile:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Code
@@ -633,6 +636,7 @@ jobs:
 
   artifact-freshness:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
@@ -781,6 +785,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Code
@@ -809,6 +814,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Code
@@ -832,6 +838,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       environment: ${{ steps.target.outputs.environment }}
       flag: ${{ steps.target.outputs.flag }}
@@ -926,6 +933,7 @@ jobs:
             echo "No deploy SSH key configured; continuing without one."
             exit 0
           fi
+          umask 077
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
@@ -933,24 +941,23 @@ jobs:
           ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub
           chmod 644 ~/.ssh/id_ed25519.pub
 
-      # Pinned host keys for a `cloud.provider: 'ssh'` target. Optional: the
-      # deploy falls back to accepting a key on first contact, which is what
-      # the Hetzner path has always done. Note that a runner on GitHub's
-      # network cannot reach a host on a home LAN at all. Deploying to one
-      # needs either a self-hosted runner on that network or a tunnel, so this
-      # job stays pointed at a publicly reachable target.
+      # Pinned host keys for a `cloud.provider: 'ssh'` target. Enforces strict host
+      # key verification whenever pinned keys are provided (avoiding silent TOFU).
       - name: Prepare Known Hosts
         env:
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
           if [ -z "$SSH_KNOWN_HOSTS" ]; then
-            echo "No pinned host keys configured; continuing without them."
+            echo "::warning::SSH_KNOWN_HOSTS is not configured; pin host keys in repository secrets to disable TOFU."
             exit 0
           fi
+          umask 077
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          printf 'Host *\n  StrictHostKeyChecking yes\n  UserKnownHostsFile ~/.ssh/known_hosts\n' >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
 
       - name: Deploy ${{ env.DEPLOY_ENVIRONMENT }}
         run: ./buddy deploy "$DEPLOY_FLAG" --yes
@@ -970,10 +977,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           COPYFILE_DISABLE: '1'
 
+      - name: Clean up Deploy SSH Key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519 ~/.ssh/id_ed25519.pub
+
   publish-commit:
     if: github.event_name == 'pull_request'
     needs: [lint, typecheck, test, compile, artifact-freshness]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v6

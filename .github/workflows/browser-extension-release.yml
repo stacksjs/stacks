@@ -118,6 +118,7 @@ jobs:
         env:
           SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT_JSON }}
         run: |
+          umask 077
           test -n "$SERVICE_ACCOUNT_JSON"
           printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/chrome-web-store-service-account.json"
           chmod 600 "$RUNNER_TEMP/chrome-web-store-service-account.json"
@@ -129,6 +130,10 @@ jobs:
         run: |
           test -n "$CHROME_WEB_STORE_PUBLISHER_ID"
           bun node_modules/@stacksjs/buddy/dist/cli.js extension:publish --targets chrome
+
+      - name: Clean up Chrome Web Store credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/chrome-web-store-service-account.json"
 
   publish-firefox:
     if: inputs.publish-stores && inputs.publish-firefox
@@ -192,6 +197,7 @@ jobs:
         env:
           APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         run: |
+          umask 077
           test -n "$APP_STORE_CONNECT_API_KEY"
           printf '%s\n' "$APP_STORE_CONNECT_API_KEY" > "$RUNNER_TEMP/AuthKey.p8"
           chmod 600 "$RUNNER_TEMP/AuthKey.p8"
@@ -205,6 +211,10 @@ jobs:
           test -n "$APP_STORE_CONNECT_API_KEY_ID"
           test -n "$APP_STORE_CONNECT_API_ISSUER_ID"
           bun node_modules/@stacksjs/buddy/dist/cli.js extension:safari publish
+
+      - name: Clean up App Store Connect credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
 
   github-release:
     if: >-

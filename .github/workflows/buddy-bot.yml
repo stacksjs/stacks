@@ -68,10 +68,11 @@ on:
 env:
   # Use the built-in GITHUB_TOKEN for commits and PRs — contributions are attributed
   # to github-actions[bot] instead of a personal account.
-  # BUDDY_BOT_TOKEN (a PAT with 'repo' and 'workflow' scopes) is only used when
-  # workflow file updates are needed. Create one at: https://github.com/settings/tokens
+  # BUDDY_BOT_TOKEN (a PAT with 'repo' and 'workflow' scopes) is intentionally NOT
+  # set at workflow scope so install steps never receive it; it is scoped strictly
+  # to the specific Buddy execution steps that push or update PRs.
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
+  BUDDY_CLI_VERSION: '0.11.23'
 
 permissions:
   contents: read
@@ -177,7 +178,7 @@ jobs:
           install: 'false'
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Configure Git
         run: |
@@ -185,8 +186,10 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Check token permissions
+        env:
+          HAS_BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN != '' }}
         run: |
-          if [ -z "${{ secrets.BUDDY_BOT_TOKEN }}" ]; then
+          if [ "$HAS_BUDDY_BOT_TOKEN" != "true" ]; then
             echo "⚠️ Using GITHUB_TOKEN (limited permissions)"
             echo "💡 For full workflow file update support:"
             echo "   1. Create a Personal Access Token with 'repo' and 'workflow' scopes"
@@ -209,25 +212,28 @@ jobs:
           echo "🚀 Running update-check command..."
           set -e  # Exit on any error
 
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
             echo "📋 Running in DRY RUN mode..."
-            bunx @buddysh/buddy update-check --dry-run --verbose
+            bunx "@buddysh/buddy@${BUDDY_CLI_VERSION}" update-check --dry-run --verbose
           else
             echo "🔄 Running in LIVE mode..."
-            bunx @buddysh/buddy update-check --verbose
+            bunx "@buddysh/buddy@${BUDDY_CLI_VERSION}" update-check --verbose
           fi
 
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
 
       - name: Create check summary
         if: always()
+        env:
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           echo "## 🔍 Check Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- **Triggered by**: ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Dry run**: ${{ github.event.inputs.dry_run || 'false' }}" >> $GITHUB_STEP_SUMMARY
+          printf -- '- **Dry run**: %s\n' "${INPUT_DRY_RUN:-false}" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Time**: $(date)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
@@ -280,7 +286,7 @@ jobs:
         run: composer install --prefer-dist --optimize-autoloader
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Configure Git
         run: |
@@ -293,6 +299,7 @@ jobs:
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_PACKAGES: ${{ github.event.inputs.packages }}
           INPUT_VERBOSE: ${{ github.event.inputs.verbose }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           echo "🧪 **Buddy Bot Update Mode**"
           printf 'Strategy: %s\n' "${INPUT_STRATEGY:-patch}"
@@ -301,7 +308,7 @@ jobs:
           printf 'Verbose: %s\n' "${INPUT_VERBOSE:-true}"
           echo "Triggered by: ${{ github.event_name }}"
           echo "Repository: ${{ github.repository }}"
-          echo "Branch: ${{ github.ref_name }}"
+          printf 'Branch: %s\n' "$REF_NAME"
 
       - name: Run Buddy dependency updates
         if: ${{ github.event.inputs.dry_run != 'true' }}
@@ -321,7 +328,7 @@ jobs:
 
           set -e  # Exit on any error
 
-          cmd=(bunx @buddysh/buddy update)
+          cmd=(bunx "@buddysh/buddy@${BUDDY_CLI_VERSION}" update)
           if [ -n "$PACKAGES" ]; then
             cmd+=(--packages "$PACKAGES")
           else
@@ -393,7 +400,7 @@ jobs:
           install: 'false'
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Display dashboard configuration
         env:
@@ -402,6 +409,7 @@ jobs:
           INPUT_ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
           INPUT_VERBOSE: ${{ github.event.inputs.verbose }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           echo "📊 **Buddy Bot Dashboard Management**"
           printf 'Pin Dashboard: %s\n' "${INPUT_PIN:-true}"
@@ -411,7 +419,7 @@ jobs:
           printf 'Dry Run: %s\n' "${INPUT_DRY_RUN:-false}"
           echo "Triggered by: ${{ github.event_name }}"
           echo "Repository: ${{ github.repository }}"
-          echo "Branch: ${{ github.ref_name }}"
+          printf 'Branch: %s\n' "$REF_NAME"
 
       - name: Pre-flight dashboard check
         if: ${{ github.event.inputs.dry_run != 'true' }}
@@ -463,7 +471,7 @@ jobs:
           set -e  # Exit on any error
 
           # Build argv safely without shell eval
-          cmd=(bunx @buddysh/buddy dashboard)
+          cmd=(bunx "@buddysh/buddy@${BUDDY_CLI_VERSION}" dashboard)
           if [ -n "$TITLE" ]; then
             cmd+=(--title "$TITLE")
           fi
@@ -484,9 +492,9 @@ jobs:
             # Run scan to show what would be included
             echo "🔍 Scanning for dependencies that would be included:"
             if [ "$VERBOSE" = "true" ]; then
-              bunx @buddysh/buddy scan --verbose
+              bunx "@buddysh/buddy@${BUDDY_CLI_VERSION}" scan --verbose
             else
-              bunx @buddysh/buddy scan
+              bunx "@buddysh/buddy@${BUDDY_CLI_VERSION}" scan
             fi
           else
             echo "🚀 Executing dashboard update:"
@@ -588,6 +596,6 @@ jobs:
 
       - name: Run Buddy Bot dependency security audit
         run: |
-          bunx @buddysh/buddy audit --format pretty --github-summary --fail-on none
+          bunx "@buddysh/buddy@${BUDDY_CLI_VERSION}" audit --format pretty --github-summary --fail-on none
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
