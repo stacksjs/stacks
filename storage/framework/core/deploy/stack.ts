@@ -7,6 +7,7 @@
 
 import type { CloudConfig, EnvironmentType } from '@stacksjs/ts-cloud'
 import { AWSCloudFormationClient as CloudFormationClient, ensureFailoverReplicaBuckets, grantFailoverReplicaAccess, InfrastructureGenerator, Route53Client, seedFailoverReplicas, SESClient, storageFailoverReplicasFromTemplate } from '@stacksjs/ts-cloud'
+import { withComplianceDefaults } from '@stacksjs/cloud'
 import { getErrorMessage } from '@stacksjs/utils'
 
 // Import tsCloud config from Stacks config system
@@ -107,7 +108,7 @@ export async function deployStack(options: StackDeployOptions): Promise<void> {
   console.log('📝 Generating CloudFormation template...')
 
   const generator = new InfrastructureGenerator({
-    config: cloudConfig,
+    config: withComplianceDefaults(cloudConfig),
     environment: environment as EnvironmentType,
   })
 
