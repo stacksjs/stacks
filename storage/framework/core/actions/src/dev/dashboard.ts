@@ -6,7 +6,7 @@ import { seedCsrfPageResponse, validateDevCsrfRequest } from './csrf'
 import { resolveComponentsLibraryRoot } from './defaults-resources'
 import { dashboardGitHubIssuesRoutes } from './dashboard-github-issues'
 import { createIdleExit, projectSwitcherRoutes } from './dashboard-projects'
-import { shouldDelegateDashboardRequest } from './dashboard-request-routing'
+import { isAllowedDashboardHost, resolveAllowedDashboardOrigins, shouldDelegateDashboardRequest } from './dashboard-request-routing'
 import { openDashboardNativeWindow } from './dashboard-native'
 import { dashboardHttpsAnswers, dashboardOriginUrl, dashboardPendingHeader, dashboardReadyHeader, dashboardReadyPath, resolveDashboardDomain, startDashboardReverseProxy } from './dashboard-proxy'
 import { buildManifest, discoverProjectModels, findAvailablePort, modelsWithEnabledFeatures, waitForServer, writeFileIfChanged } from './dashboard-utils'
@@ -111,7 +111,17 @@ const dashboardDomain = managedDashboardDomain === undefined
   ? resolveDashboardDomain(appUrl, localhostOnly, process.env.DASHBOARD_URL) ?? defaultDashboardDomain
   : managedDashboardDomain || null
 const originDomain = dashboardDomain?.endsWith('.localhost') ? dashboardDomain : defaultDashboardDomain
-let dashboardBrowserUrl = (relay && process.env.STACKS_DASHBOARD_PUBLIC_URL) || dashboardOriginUrl(originDomain, dashboardPort)
+const initialOriginUrl = dashboardOriginUrl(originDomain, dashboardPort)
+let dashboardBrowserUrl = (relay && process.env.STACKS_DASHBOARD_PUBLIC_URL) || initialOriginUrl
+function allowedDashboardOrigins(): string[] {
+  return resolveAllowedDashboardOrigins({
+    port: dashboardPort,
+    listenerPort,
+    originUrl: initialOriginUrl,
+    browserUrl: dashboardBrowserUrl,
+    domain: dashboardDomain,
+  })
+}
 if (relay) {
   process.on('message', (message) => {
     if (!message || typeof message !== 'object' || !('type' in message))
@@ -200,16 +210,16 @@ async function startStxServer(): Promise<void> {
   let configEditor: Promise<ReturnType<typeof import('./dashboard-config')['dashboardConfigRoutes']>> | undefined
   function configEditorRoute(path: string) {
     return async (request: Request) => {
-      configEditor ??= import('./dashboard-config').then(({ dashboardConfigRoutes }) => dashboardConfigRoutes({
-        directory: projectPath('config'),
-        hosts: () => [
-          `127.0.0.1:${dashboardPort}`,
-          `localhost:${dashboardPort}`,
-          new URL(dashboardBrowserUrl).host,
-          ...(dashboardDomain ? [dashboardDomain] : []),
-        ],
-        validateWrite: validateDevCsrfRequest,
-      }))
+      configEditor ??= import('./dashboard-config')
+        .then(({ dashboardConfigRoutes }) => dashboardConfigRoutes({
+          directory: projectPath('config'),
+          hosts: () => allowedDashboardOrigins().map(origin => new URL(origin).host),
+          validateWrite: validateDevCsrfRequest,
+        }))
+        .catch((error) => {
+          configEditor = undefined
+          throw error
+        })
       return (await configEditor)[path]!(request)
     }
   }
@@ -219,6 +229,7 @@ async function startStxServer(): Promise<void> {
     ...projectSwitcherRoutes({
       root: projectPath(),
       get url() { return dashboardBrowserUrl },
+      allowedOrigins: allowedDashboardOrigins,
       idleExitMs,
       validateWrite: validateDevCsrfRequest,
       // Loaded on first use: most sessions never switch project, and the
@@ -230,11 +241,13 @@ async function startStxServer(): Promise<void> {
       root: projectPath(),
       port: dashboardPort,
       url: () => dashboardBrowserUrl,
+      allowedOrigins: allowedDashboardOrigins,
     }),
     ...dashboardSoftwareUpdateRoutes({
       root: projectPath(),
       port: dashboardPort,
       url: () => dashboardBrowserUrl,
+      allowedOrigins: allowedDashboardOrigins,
       validateWrite: validateDevCsrfRequest,
     }),
     '/api/config/list': configEditorRoute('/api/config/list'),
@@ -356,6 +369,8 @@ async function startStxServer(): Promise<void> {
       const peer = (relay?.wrap(server) ?? server).requestIP(req)?.address
       if (!peer || (peer !== '::1' && !/^(?:::ffff:)?127\./.test(peer)))
         return new Response('Not found', { status: 404 })
+      if (!isAllowedDashboardHost(req, allowedDashboardOrigins()))
+        return new Response('Forbidden', { status: 403, headers: { 'cache-control': 'no-store' } })
 
       idleExit.touch()
       const url = new URL(req.url)

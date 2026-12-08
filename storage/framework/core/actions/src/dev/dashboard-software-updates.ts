@@ -7,6 +7,7 @@ import { frameworkRegistryFetch, NPM_REGISTRY } from '../framework-registry'
 import { readVersion, resolveLatestStableTag } from '../upgrade/framework-utils'
 import { hasStacksDependency, installedStacksVersion } from '../upgrade/packages'
 import { readSoftwareUpdate, startSoftwareRestart, startSoftwareUpdate } from './dashboard-software-update-job'
+import { isAllowedDashboardHost } from './dashboard-request-routing'
 import { isTrustedTrayRequest, trayOrigins } from './tray-origin'
 
 type Source = 'vendored' | 'package'
@@ -25,6 +26,7 @@ interface UpdateRoutesOptions {
   root: string
   port: number
   url: () => string
+  allowedOrigins?: () => readonly string[]
   validateWrite: (request: Request) => Promise<void>
   resolveRelease?: (source: Source) => Promise<string | null>
 }
@@ -72,35 +74,62 @@ async function latestRelease(source: Source): Promise<string | null> {
 }
 
 function response(data: object, status = 200): Response {
-  return Response.json(data, { status, headers: { 'cache-control': 'no-store' } })
+  return Response.json(data, {
+    status,
+    headers: {
+      'cache-control': 'private, no-store',
+      'cross-origin-resource-policy': 'same-origin',
+      'x-content-type-options': 'nosniff',
+    },
+  })
 }
 
 export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
   const resolveRelease = options.resolveRelease ?? latestRelease
   const stateFile = stacksHome('buddy/software-update/status.sqlite')
   let checked: { at: number, latest: Latest } | undefined
-  let checking: Promise<Latest> | undefined
+  const checkingBySource: Partial<Record<Source, Promise<string | null>>> = {}
 
-  function checkReleases(projects: ProjectInstall[]): Promise<Latest> {
-    if (checked && Date.now() - checked.at < 30_000 && projects.every(project => !project.source || checked?.latest[project.source]))
-      return Promise.resolve(checked.latest)
-    checking ??= Promise.all([
-      projects.some(project => project.source === 'vendored') ? resolveRelease('vendored') : null,
-      projects.some(project => project.source === 'package') ? resolveRelease('package') : null,
-    ]).then(([vendored, packaged]) => {
-      const latest = { vendored, package: packaged }
+  function resolveSourceRelease(source: Source): Promise<string | null> {
+    if (checked && Date.now() - checked.at < 30_000 && checked.latest[source])
+      return Promise.resolve(checked.latest[source])
+    const existing = checkingBySource[source]
+    if (existing)
+      return existing
+    const pending = resolveRelease(source).then((version) => {
+      const latest: Latest = {
+        vendored: checked?.latest.vendored ?? null,
+        package: checked?.latest.package ?? null,
+        [source]: version,
+      }
       checked = { at: Date.now(), latest }
-      return latest
-    }).finally(() => { checking = undefined })
-    return checking
+      return version
+    }).finally(() => {
+      delete checkingBySource[source]
+    })
+    checkingBySource[source] = pending
+    return pending
+  }
+
+  async function checkReleases(projects: ProjectInstall[]): Promise<Latest> {
+    const needsVendored = projects.some(project => project.source === 'vendored')
+    const needsPackage = projects.some(project => project.source === 'package')
+    const [vendored, packaged] = await Promise.all([
+      needsVendored ? resolveSourceRelease('vendored') : Promise.resolve(checked?.latest.vendored ?? null),
+      needsPackage ? resolveSourceRelease('package') : Promise.resolve(checked?.latest.package ?? null),
+    ])
+    return { vendored, package: packaged }
   }
 
   function trusted(request: Request): boolean {
-    const publicUrl = new URL(options.url())
-    const origins = [...trayOrigins(options.port, null), publicUrl.origin]
-    const url = new URL(request.url)
+    const origins = options.allowedOrigins
+      ? [...options.allowedOrigins()]
+      : [...trayOrigins(options.port, null), new URL(options.url()).origin]
+    const site = request.headers.get('sec-fetch-site')
+    if (site && site !== 'same-origin')
+      return false
     // The pretty HTTPS proxy can forward over plain HTTP with its public host.
-    return origins.some(origin => new URL(origin).host === url.host) && isTrustedTrayRequest(request, origins)
+    return isAllowedDashboardHost(request, origins) && isTrustedTrayRequest(request, origins)
   }
 
   function targetFor(project: ProjectInstall, latest: Latest, previous: SoftwareUpdateReport | null): string | null {

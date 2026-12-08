@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { findProjectRoot, forgetProject, isProjectRoot, listProjects, readProjectService, registerProject } from '@stacksjs/path'
+import { isAllowedDashboardHost } from './dashboard-request-routing'
+import { isTrustedTrayRequest, trayOrigins } from './tray-origin'
 
 function parseEnvAppNameLine(source: string): string | null {
   const match = source.match(/^[ \t]*(?:export[ \t]+)?APP_NAME[ \t]*=[ \t]*(.+)$/m)
@@ -97,6 +99,8 @@ export interface ProjectRoutesOptions {
   openDashboard: (root: string) => Promise<{ url: string }>
   /** Stop another project's daemon-managed dashboard, when available. */
   stopDashboard?: (root: string) => Promise<boolean>
+  /** Optional allowed dashboard origins for Host and Origin validation. */
+  allowedOrigins?: () => readonly string[]
 }
 
 type RouteHandler = (request: Request) => Response | Promise<Response>
@@ -149,9 +153,25 @@ function failure(status: number, error: string): Response {
   return Response.json({ ok: false, error }, { status, headers: NO_STORE_HEADERS })
 }
 
-function guardRead(request: Request): Response | null {
+function resolveProjectOrigins(options: ProjectRoutesOptions): readonly string[] {
+  if (options.allowedOrigins)
+    return options.allowedOrigins()
+  try {
+    const parsed = new URL(options.url)
+    const port = Number(parsed.port) || (parsed.protocol === 'https:' ? 443 : 80)
+    return [...new Set([...trayOrigins(port, null), parsed.origin])]
+  }
+  catch {
+    return []
+  }
+}
+
+function guardRead(request: Request, options: ProjectRoutesOptions): Response | null {
   if (request.method !== 'GET' && request.method !== 'HEAD')
     return failure(405, 'Method not allowed')
+  const origins = resolveProjectOrigins(options)
+  if (!isAllowedDashboardHost(request, origins) || !isTrustedTrayRequest(request, origins))
+    return failure(403, 'This request did not come from the dashboard.')
   const site = request.headers.get('sec-fetch-site')
   if (site && site !== 'same-origin')
     return failure(403, 'This request did not come from the dashboard.')
@@ -162,11 +182,19 @@ async function guardedWrite(request: Request, options: ProjectRoutesOptions, han
   if (request.method !== 'POST')
     return failure(405, 'Method not allowed')
 
+  const origins = resolveProjectOrigins(options)
+  const site = request.headers.get('sec-fetch-site')
+  if (!isAllowedDashboardHost(request, origins)
+    || (site && site !== 'same-origin')
+    || !isTrustedTrayRequest(request, origins)) {
+    return failure(403, 'This request did not come from the dashboard.')
+  }
+
   try {
     await options.validateWrite(request)
   }
   catch {
-    return Response.json({ error: 'This request did not come from the dashboard.', code: 'CSRF_MISMATCH' }, { status: 403 })
+    return Response.json({ error: 'This request did not come from the dashboard.', code: 'CSRF_MISMATCH' }, { status: 403, headers: NO_STORE_HEADERS })
   }
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null
@@ -178,14 +206,16 @@ async function guardedWrite(request: Request, options: ProjectRoutesOptions, han
   }
   catch (error) {
     const status = (error as { status?: number })?.status
-    return failure(typeof status === 'number' && status >= 400 ? status : 500, (error as Error)?.message || 'That did not work.')
+    if (typeof status === 'number' && status >= 400 && status < 500)
+      return failure(status, (error as Error)?.message || 'That did not work.')
+    return failure(500, 'That did not work.')
   }
 }
 
 export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<string, RouteHandler> {
   return {
     '/__buddy/projects': (request) => {
-      const refused = guardRead(request)
+      const refused = guardRead(request, options)
       if (refused)
         return refused
       const keepAliveMs = options.idleExitMs > 0 ? Math.max(5_000, Math.min(60_000, Math.floor(options.idleExitMs / 3))) : null
@@ -195,7 +225,7 @@ export function projectSwitcherRoutes(options: ProjectRoutesOptions): Record<str
     // Any request counts as use; this one exists so an open page that is only
     // being read has something to send.
     '/__buddy/alive': (request) => {
-      const refused = guardRead(request)
+      const refused = guardRead(request, options)
       if (refused)
         return refused
       return new Response(null, { status: 204, headers: NO_STORE_HEADERS })

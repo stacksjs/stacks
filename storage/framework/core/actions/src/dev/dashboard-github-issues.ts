@@ -1,6 +1,7 @@
 import { githubRequest, mapWithConcurrency } from '@stacksjs/github'
 import { isProjectRoot, listProjects, registerProject } from '@stacksjs/path'
 import { parseGitHubRemote, resolveGitHubToken } from '../github-release'
+import { isAllowedDashboardHost } from './dashboard-request-routing'
 import { isTrustedTrayRequest, trayOrigins } from './tray-origin'
 
 interface LocalProject {
@@ -42,6 +43,7 @@ interface GitHubIssuesRoutesOptions {
   root: string
   port: number
   url: () => string
+  allowedOrigins?: () => readonly string[]
   fetch?: typeof fetch
   resolveToken?: () => string | null
   maxPages?: number
@@ -171,10 +173,11 @@ export function dashboardGitHubIssuesRoutes(options: GitHubIssuesRoutesOptions) 
       if (request.method !== 'GET')
         return reply({ message: 'Method not allowed.' }, 405)
       const url = new URL(request.url)
-      const origins = [...trayOrigins(options.port, null), new URL(options.url()).origin]
-      const host = request.headers.get('host') ?? url.host
+      const origins = options.allowedOrigins
+        ? [...options.allowedOrigins()]
+        : [...trayOrigins(options.port, null), new URL(options.url()).origin]
       const site = request.headers.get('sec-fetch-site')
-      if (!origins.some(origin => new URL(origin).host === host)
+      if (!isAllowedDashboardHost(request, origins)
         || (site && site !== 'same-origin')
         || !isTrustedTrayRequest(request, origins))
         return reply({ message: 'Open GitHub Issues from the local Buddy dashboard.' }, 403)

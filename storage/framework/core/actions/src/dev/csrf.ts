@@ -55,8 +55,17 @@ export async function seedCsrfPageResponse(
 /**
  * Apply the application's canonical CSRF validator to a direct development
  * handler that intentionally does not pass through the Stacks router.
+ *
+ * Strips any `Authorization` header before validation so an unverified
+ * `Bearer` header can never bypass double-submit CSRF on local dev routes.
  */
 export async function validateDevCsrfRequest(request: Request): Promise<void> {
   const { validateCsrfRequest } = await import(resolveCsrfMiddlewarePath())
+  if (request.headers.has('authorization')) {
+    const headers = new Headers(request.headers)
+    headers.delete('authorization')
+    await validateCsrfRequest(new Request(request.url, { method: request.method, headers }))
+    return
+  }
   await validateCsrfRequest(request)
 }
