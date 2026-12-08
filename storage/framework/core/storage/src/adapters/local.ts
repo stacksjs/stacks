@@ -367,10 +367,18 @@ export class LocalStorageAdapter implements StorageAdapter {
   async checksum(path: string, options: ChecksumOptions = {}): Promise<string> {
     const algorithm = options.algorithm || 'sha256'
     const fullPath = this.resolvePath(path)
-    const content = await readFile(fullPath)
-
     const hasher = new Bun.CryptoHasher(algorithm)
-    hasher.update(content)
+    const reader = Bun.file(fullPath).stream().getReader()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) hasher.update(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
     return hasher.digest('hex')
   }
 

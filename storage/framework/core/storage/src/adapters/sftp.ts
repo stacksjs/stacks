@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { randomBytes } from 'node:crypto'
 import { posix } from 'node:path'
 import { mimeFromExtension } from '../mime-from-extension'
 import {
@@ -111,11 +112,28 @@ export class CliSftpTransport implements SftpClientTransport {
     if (!ALLOWED_STRICT_HOST_KEY_CHECKING.has(strict)) {
       throw new Error(`[storage/sftp] Invalid strictHostKeyChecking value '${strict}' (expected 'yes', 'no', or 'accept-new')`)
     }
+    const port = config.port ?? 22
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new RangeError(`[storage/sftp] Invalid SFTP port '${String(config.port)}' (expected integer 1-65535)`)
+    }
+    if (config.privateKeyPath !== undefined) {
+      if (config.privateKeyPath.includes('\0') || config.privateKeyPath.startsWith('-'))
+        throw new Error('[storage/sftp] Invalid privateKeyPath')
+    }
     this.host = config.host
-    this.port = config.port ?? 22
+    this.port = port
     this.username = config.username
     this.privateKeyPath = config.privateKeyPath
     this.strictHostKeyChecking = strict
+  }
+
+  private readonly timeoutMs = 30_000
+
+  private assertValidMode(mode: number): number {
+    if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) {
+      throw new RangeError(`[storage/sftp] Invalid POSIX file mode: ${String(mode)}`)
+    }
+    return mode
   }
 
   private buildSshArgs(remoteCommand: string): string[] {
@@ -126,6 +144,8 @@ export class CliSftpTransport implements SftpClientTransport {
       String(this.port),
       '-o',
       'BatchMode=yes',
+      '-o',
+      'ConnectTimeout=15',
       '-o',
       `StrictHostKeyChecking=${this.strictHostKeyChecking}`,
     ]
@@ -142,15 +162,28 @@ export class CliSftpTransport implements SftpClientTransport {
       stdout: 'pipe',
       stderr: 'pipe',
     })
-    const [stdoutBuf, stderrText, exitCode] = await Promise.all([
-      new Response(proc.stdout).arrayBuffer(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    return {
-      stdout: new Uint8Array(stdoutBuf),
-      stderr: stderrText.trim(),
-      exitCode,
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      try { proc.kill('SIGKILL') } catch { /* ignore */ }
+    }, this.timeoutMs)
+    try {
+      const [stdoutBuf, stderrText, exitCode] = await Promise.all([
+        new Response(proc.stdout).arrayBuffer(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ])
+      if (timedOut) {
+        throw new Error(`[storage/sftp] SSH command timed out after ${this.timeoutMs}ms`)
+      }
+      return {
+        stdout: new Uint8Array(stdoutBuf),
+        stderr: stderrText.trim(),
+        exitCode,
+      }
+    }
+    finally {
+      clearTimeout(timer)
     }
   }
 
@@ -164,8 +197,12 @@ export class CliSftpTransport implements SftpClientTransport {
 
   async writeFile(remotePath: string, data: Uint8Array, mode?: number): Promise<void> {
     const dir = posix.dirname(remotePath)
-    const modeCmd = mode !== undefined ? ` && chmod ${mode.toString(8)} -- ${shellQuote(remotePath)}` : ''
-    const cmd = `mkdir -p -- ${shellQuote(dir)} && cat > ${shellQuote(remotePath)}${modeCmd}`
+    const base = posix.basename(remotePath)
+    const tmpPath = posix.join(dir, `.${base}.${randomBytes(6).toString('hex')}.tmp`)
+    const validMode = mode !== undefined ? this.assertValidMode(mode) : undefined
+    const chmodCmd = validMode !== undefined ? ` && chmod ${validMode.toString(8)} -- ${shellQuote(tmpPath)}` : ''
+    // Stage into a 0600 temp file (umask 077), apply target mode BEFORE atomic mv, and remove tmp on failure.
+    const cmd = `mkdir -p -- ${shellQuote(dir)} && (umask 077 && cat > ${shellQuote(tmpPath)}${chmodCmd} && mv -f -- ${shellQuote(tmpPath)} ${shellQuote(remotePath)}) || { rm -f -- ${shellQuote(tmpPath)}; exit 1; }`
     const { stderr, exitCode } = await this.exec(cmd, data)
     if (exitCode !== 0) {
       throw new Error(`[storage/sftp] Failed to write '${remotePath}': ${stderr || `exit ${exitCode}`}`)
@@ -242,7 +279,8 @@ export class CliSftpTransport implements SftpClientTransport {
   }
 
   async chmod(remotePath: string, mode: number): Promise<void> {
-    const { stderr, exitCode } = await this.exec(`chmod ${mode.toString(8)} -- ${shellQuote(remotePath)}`)
+    const validMode = this.assertValidMode(mode)
+    const { stderr, exitCode } = await this.exec(`chmod ${validMode.toString(8)} -- ${shellQuote(remotePath)}`)
     if (exitCode !== 0) {
       throw new Error(`[storage/sftp] Failed to chmod '${remotePath}': ${stderr || `exit ${exitCode}`}`)
     }

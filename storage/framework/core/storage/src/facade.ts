@@ -518,13 +518,17 @@ class StorageManager {
       }))
     }
 
-    // Cross-disk: read from source then write to destination. The
-    // adapter's `read()` returns a Buffer / Uint8Array; we don't
-    // pre-stream because the streaming surface (#1886) doesn't exist
-    // yet. Once streaming lands, swap this for `getStream` +
-    // `putStream` so the whole file doesn't have to fit in memory.
-    const contents = await this.disk(src.disk).read(src.path)
-    return this.disk(dst.disk).write(dst.path, contents)
+    // Cross-disk: prefer streaming via getStream + putStream so large files do
+    // not buffer wholly in memory; fall back to read + write when an adapter
+    // does not implement streaming.
+    const srcDisk = this.disk(src.disk)
+    const dstDisk = this.disk(dst.disk)
+    if (typeof srcDisk.getStream === 'function' && typeof dstDisk.putStream === 'function') {
+      const stream = await srcDisk.getStream(src.path)
+      return dstDisk.putStream(dst.path, stream)
+    }
+    const contents = await srcDisk.read(src.path)
+    return dstDisk.write(dst.path, contents)
   }
 
   /**

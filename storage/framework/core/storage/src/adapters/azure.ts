@@ -19,6 +19,7 @@ import type {
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { REST_VERSION, serviceSasQuery, sharedKeyAuthorization } from '../azure-signing'
+import { encodeStoragePath } from '../filesystem-common'
 import { extensionForContentType, mimeFromExtension } from '../mime-from-extension'
 import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
 import { normalizeExpiryToMilliseconds } from '../types'
@@ -333,11 +334,22 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
         url.searchParams.set(name, value)
     }
 
-    const timeoutSignal = AbortSignal.timeout(30_000)
+    // Apply the 30s timeout ONLY to connection/header establishment, clearing it
+    // once response headers arrive so large streaming downloads lasting >30s are not killed.
+    const connectController = new AbortController()
+    const timer = setTimeout(() => {
+      connectController.abort(new DOMException('Azure stream connection timed out after 30000ms', 'TimeoutError'))
+    }, 30_000)
     const signal = options?.signal
-      ? AbortSignal.any([options.signal, timeoutSignal])
-      : timeoutSignal
-    const response = await fetch(url, { method: 'GET', headers, signal })
+      ? AbortSignal.any([options.signal, connectController.signal])
+      : connectController.signal
+    let response: Response
+    try {
+      response = await fetch(url, { method: 'GET', headers, signal })
+    }
+    finally {
+      clearTimeout(timer)
+    }
 
     if (!response.ok || !response.body)
       throw new Error(`[storage/azure] failed to open a stream for ${path}: ${response.status}`)
@@ -446,8 +458,15 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
    * shape as the S3 adapter's `deleteDirectory`.
    */
   async deleteDirectory(path: string): Promise<void> {
-    for await (const entry of this.list(path, { deep: true }))
-      await this.deleteFile(entry.path)
+    const paths: string[] = []
+    for await (const entry of this.list(path, { deep: true })) {
+      if (entry.type === 'file')
+        paths.push(entry.path)
+    }
+    const DELETE_CONCURRENCY = 16
+    for (let i = 0; i < paths.length; i += DELETE_CONCURRENCY) {
+      await Promise.all(paths.slice(i, i + DELETE_CONCURRENCY).map(p => this.deleteFile(p)))
+    }
   }
 
   /**
@@ -492,11 +511,20 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
 
   async stat(path: string): Promise<StatEntry> {
     const response = await this.request('HEAD', this.blobUrl(this.blobName(path)), { expect: [200] })
+    // Blob-scoped SAS tokens do not grant container ACL permission (`restype=container&comp=acl`),
+    // so degrade gracefully to 'private' when container ACL lookup returns 403/401.
+    let vis: Visibility
+    try {
+      vis = await this.visibility(path)
+    }
+    catch {
+      vis = 'private' as Visibility
+    }
 
     return {
       path,
       type: 'file',
-      visibility: await this.visibility(path),
+      visibility: vis,
       size: Number(response.headers.get('content-length') ?? 0),
       lastModified: lastModifiedFrom(response.headers),
       mimeType: response.headers.get('content-type') ?? undefined,
@@ -620,7 +648,7 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
     const base = options.domain?.replace(/\/+$/, '') ?? this.publicBaseUrl
 
     if (base)
-      return `${base}/${blob}`
+      return `${base}/${encodeStoragePath(blob)}`
 
     return this.blobUrl(blob).toString()
   }
@@ -715,8 +743,20 @@ export class AzureBlobStorageAdapter implements StorageAdapter {
    * default, so a checksum does not change meaning with the disk it came from.
    */
   async checksum(path: string, options: ChecksumOptions = {}): Promise<string> {
-    const contents = await this.readToBuffer(path)
-    return createHash(options.algorithm || 'sha256').update(contents).digest('hex')
+    const stream = await this.getStream(path)
+    const hash = createHash(options.algorithm || 'sha256')
+    const reader = stream.getReader()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) hash.update(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
+    return hash.digest('hex')
   }
 
   async mimeType(path: string, _options: MimeTypeOptions = {}): Promise<string> {

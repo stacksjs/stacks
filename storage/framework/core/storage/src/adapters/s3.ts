@@ -1,4 +1,5 @@
 import { directoryPageSize } from '../directory-page'
+import { encodeStoragePath } from '../filesystem-common'
 import type { DirectoryPage, DirectoryPageOptions, DownloadResult, DownloadToOptions } from '../types'
 import { Buffer } from 'node:buffer'
 import type { S3Client } from '@stacksjs/ts-cloud'
@@ -191,6 +192,10 @@ export class S3StorageAdapter implements StorageAdapter {
           resolveS3ClientOptions({ endpoint: this.endpoint, usePathStyleEndpoint: this.usePathStyleEndpoint, credentials: this.credentials }),
         )
         return this._client
+      }).catch((err) => {
+        // Never cache a failed import/init promise permanently
+        this._clientPromise = undefined
+        throw err
       })
     }
     return this._clientPromise
@@ -533,7 +538,9 @@ export class S3StorageAdapter implements StorageAdapter {
     const completedParts: Array<{ PartNumber: number, ETag: string }> = []
     let totalBytes = 0
     let partNumber = 1
-    const inflight: Array<Promise<void>> = []
+    const MAX_S3_PARTS = 10_000
+    const inflight = new Set<Promise<void>>()
+    let firstPartError: unknown = null
 
     const uploadOne = async (body: Uint8Array, n: number): Promise<void> => {
       let attempt = 0
@@ -556,15 +563,33 @@ export class S3StorageAdapter implements StorageAdapter {
       }
     }
 
+    const schedulePart = (body: Uint8Array): void => {
+      if (partNumber > MAX_S3_PARTS) {
+        throw new RangeError(
+          `[storage/s3] S3 multipart uploads support at most ${MAX_S3_PARTS} parts; raise \`partSize\` above ${partSize} bytes.`,
+        )
+      }
+      const n = partNumber++
+      const p = uploadOne(body, n)
+        .catch((err) => {
+          if (firstPartError === null) firstPartError = err
+        })
+        .finally(() => {
+          inflight.delete(p)
+        })
+      inflight.add(p)
+    }
+
     try {
       // Submit the first chunk (already buffered).
-      inflight.push(uploadOne(firstChunk!, partNumber++))
+      schedulePart(firstChunk!)
       firstChunk = null
 
       // Stream the rest, buffering to partSize before each upload.
       const buf = new ChunkBuffer(partSize)
       // eslint-disable-next-line no-constant-condition
       while (true) {
+        if (firstPartError !== null) throw firstPartError
         if (signal?.aborted) throw new Error('aborted')
         const { value, done } = await reader.read()
         if (done) break
@@ -574,24 +599,28 @@ export class S3StorageAdapter implements StorageAdapter {
         }
         while (buf.length >= partSize) {
           const part = buf.take(partSize)
-          // Bound concurrency: wait for the oldest in-flight task
-          // when at capacity before queuing the next.
-          if (inflight.length >= concurrency) {
-            await Promise.race(inflight.map((p, i) => p.then(() => i)))
-            for (let i = inflight.length - 1; i >= 0; i--) {
-              if (await isSettled(inflight[i]!)) inflight.splice(i, 1)
-            }
+          // Bound concurrency: wait for any in-flight task to finish before queuing the next.
+          while (inflight.size >= concurrency) {
+            await Promise.race(inflight)
+            if (firstPartError !== null) throw firstPartError
           }
-          inflight.push(uploadOne(part, partNumber++))
+          schedulePart(part)
         }
       }
       try { reader.releaseLock() } catch { /* ignore */ }
 
       // Drain any trailing bytes < partSize as the final part.
       const tail = buf.flush()
-      if (tail.length > 0) inflight.push(uploadOne(tail, partNumber++))
+      if (tail.length > 0) {
+        while (inflight.size >= concurrency) {
+          await Promise.race(inflight)
+          if (firstPartError !== null) throw firstPartError
+        }
+        schedulePart(tail)
+      }
 
       await Promise.all(inflight)
+      if (firstPartError !== null) throw firstPartError
       const digest = hasher?.digest('hex')
       // Checked before completing, so a mismatch aborts and leaves no object.
       if (expected && digest !== expected)
@@ -890,7 +919,7 @@ export class S3StorageAdapter implements StorageAdapter {
    * stacksjs/stacks#1896.
    */
   async publicUrl(path: string, options: PublicUrlOptions = {}): Promise<string> {
-    const key = this.prefixPath(path)
+    const key = encodeStoragePath(this.prefixPath(path))
     const base = options.domain?.replace(/\/+$/, '') ?? this.publicBaseUrl
 
     if (base)

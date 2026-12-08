@@ -92,12 +92,61 @@ export class BunStorageAdapter implements StorageAdapter {
    * `ReadableStream<Uint8Array>` directly — no Node-stream
    * conversion needed since Bun's file streams are already WHATWG.
    */
-  async getStream(path: string, _options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+  async getStream(path: string, options?: GetStreamOptions): Promise<ReadableStream<Uint8Array>> {
+    const signal = options?.signal
+    signal?.throwIfAborted()
     const fullPath = this.resolvePath(path)
     const bunFile = file(fullPath)
     if (!(await bunFile.exists()))
       throw new Error(`File not found: ${path}`)
-    return bunFile.stream() as ReadableStream<Uint8Array>
+    const raw = bunFile.stream() as ReadableStream<Uint8Array>
+    if (!signal)
+      return raw
+
+    const reader = raw.getReader()
+    let onAbort: (() => void) | undefined
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        onAbort = (): void => {
+          const reason = signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+          void reader.cancel(reason).catch(() => {})
+          try { controller.error(reason) } catch { /* already closed/errored */ }
+        }
+        if (signal.aborted) {
+          onAbort()
+        }
+        else {
+          signal.addEventListener('abort', onAbort, { once: true })
+        }
+      },
+      async pull(controller) {
+        if (signal.aborted) {
+          const reason = signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+          await reader.cancel(reason).catch(() => {})
+          controller.error(reason)
+          return
+        }
+        const { done, value } = await reader.read()
+        if (signal.aborted) {
+          const reason = signal.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+          await reader.cancel(reason).catch(() => {})
+          controller.error(reason)
+          return
+        }
+        if (done) {
+          if (onAbort) signal.removeEventListener('abort', onAbort)
+          reader.releaseLock()
+          controller.close()
+          return
+        }
+        if (value) controller.enqueue(value)
+      },
+      async cancel(reason) {
+        if (onAbort) signal.removeEventListener('abort', onAbort)
+        await reader.cancel(reason).catch(() => {})
+        try { reader.releaseLock() } catch { /* ignore */ }
+      },
+    })
   }
 
   /**
@@ -327,8 +376,17 @@ export class BunStorageAdapter implements StorageAdapter {
       throw new Error(`File not found: ${path}`)
     }
     const hasher = new Bun.CryptoHasher(algorithm)
-    const arrayBuffer = await bunFile.arrayBuffer()
-    hasher.update(new Uint8Array(arrayBuffer))
+    const reader = bunFile.stream().getReader()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) hasher.update(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
     return hasher.digest('hex')
   }
 

@@ -27,6 +27,8 @@ import type {
   ChecksumOptions,
   DirectoryEntry,
   DirectoryListing,
+  DirectoryPage,
+  DirectoryPageOptions,
   FileContents,
   GetStreamOptions,
   ListOptions,
@@ -152,8 +154,17 @@ export class ScopedStorageAdapter implements StorageAdapter {
   async readToBuffer(path: string): Promise<Buffer> { return this.inner.readToBuffer(this.scopePath(path)) }
   async readToUint8Array(path: string): Promise<Uint8Array> { return this.inner.readToUint8Array(this.scopePath(path)) }
 
-  async deleteFile(path: string): Promise<void> { return this.inner.deleteFile(this.scopePath(path)) }
-  async deleteDirectory(path: string): Promise<void> { return this.inner.deleteDirectory(this.scopePath(path)) }
+  private scopeNonEmptyPath(path: string, operation: string): string {
+    const scoped = this.scopePath(path)
+    const normalizedRel = path.replace(/\\/g, '/').split('/').filter(s => s !== '' && s !== '.')
+    if (scoped === this.scope || scoped === this.scopeWithSlash || normalizedRel.length === 0) {
+      throw new Error(`[storage/scoped] refusing to ${operation} the scope root directly`)
+    }
+    return scoped
+  }
+
+  async deleteFile(path: string): Promise<void> { return this.inner.deleteFile(this.scopeNonEmptyPath(path, 'deleteFile')) }
+  async deleteDirectory(path: string): Promise<void> { return this.inner.deleteDirectory(this.scopeNonEmptyPath(path, 'deleteDirectory')) }
   async createDirectory(path: string): Promise<void> { return this.inner.createDirectory(this.scopePath(path)) }
 
   async moveFile(from: string, to: string): Promise<void> {
@@ -177,6 +188,16 @@ export class ScopedStorageAdapter implements StorageAdapter {
         yield { ...entry, path: unscope(entry.path) }
       }
     })()
+  }
+
+  async listPage(path: string, options?: DirectoryPageOptions): Promise<DirectoryPage> {
+    if (typeof this.inner.listPage !== 'function')
+      throw new Error('[storage/scoped] wrapped adapter does not support listPage')
+    const page = await this.inner.listPage(this.scopePath(path), options)
+    return {
+      ...page,
+      entries: page.entries.map(entry => ({ ...entry, path: this.unscopePath(entry.path) })),
+    }
   }
 
   async changeVisibility(path: string, visibility: Visibility): Promise<void> {

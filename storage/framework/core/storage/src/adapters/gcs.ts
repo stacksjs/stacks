@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
-import { mimeFromExtension } from '../mime-from-extension'
+import { createHash, randomUUID } from 'node:crypto'
+import { extensionForContentType, mimeFromExtension } from '../mime-from-extension'
 import { sanitizePresignedDir, sanitizePresignedFilename } from '../path-sanitize'
 import {
   type ChecksumOptions,
@@ -219,19 +219,28 @@ export class GcsStorageAdapter implements StorageAdapter {
     return clean
   }
 
+  private tokenExchangePromise?: Promise<string>
+  private readonly requestTimeoutMs = 30_000
+
   private async importPrivateKey(): Promise<CryptoKey> {
     if (!this.credentials?.privateKey) {
       throw new Error('[storage/gcs] Service account privateKey is required for RS256 signing')
     }
     if (!this.importedKeyPromise) {
-      const keyData = pemToArrayBuffer(this.credentials.privateKey)
-      this.importedKeyPromise = crypto.subtle.importKey(
-        'pkcs8',
-        keyData,
-        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-        false,
-        ['sign'],
-      )
+      this.importedKeyPromise = Promise.resolve().then(() => {
+        const keyData = pemToArrayBuffer(this.credentials!.privateKey)
+        return crypto.subtle.importKey(
+          'pkcs8',
+          keyData,
+          { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+          false,
+          ['sign'],
+        )
+      }).catch((err) => {
+        // Never cache a failed import promise permanently
+        this.importedKeyPromise = undefined
+        throw err
+      })
     }
     return this.importedKeyPromise
   }
@@ -248,7 +257,7 @@ export class GcsStorageAdapter implements StorageAdapter {
 
   /**
    * Obtain an OAuth2 Bearer access token via RS256 JWT assertion exchange
-   * (cached until 60 seconds prior to expiry).
+   * (cached until 60 seconds prior to expiry, coalescing concurrent refreshes).
    */
   async getAccessToken(): Promise<string> {
     if (this.staticAccessToken) {
@@ -260,51 +269,89 @@ export class GcsStorageAdapter implements StorageAdapter {
       return this.cachedToken.accessToken
     }
 
+    if (this.tokenExchangePromise) {
+      return this.tokenExchangePromise
+    }
+
     if (!this.credentials?.clientEmail || !this.credentials?.privateKey) {
       throw new Error('[storage/gcs] credentials.clientEmail and credentials.privateKey (or accessToken) are required')
     }
 
-    const tokenUri = this.credentials.tokenUri || DEFAULT_TOKEN_URI
-    const nowSec = Math.floor(nowMs / 1000)
-    const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
-    const claims = base64UrlEncode(JSON.stringify({
-      iss: this.credentials.clientEmail,
-      scope: this.scope,
-      aud: tokenUri,
-      iat: nowSec,
-      exp: nowSec + 3600,
-    }))
-    const signingInput = `${header}.${claims}`
-    const signature = base64UrlEncode(await this.signRsaSha256(signingInput))
-    const assertion = `${signingInput}.${signature}`
+    this.tokenExchangePromise = (async () => {
+      const tokenUri = this.credentials!.tokenUri || DEFAULT_TOKEN_URI
+      const nowSec = Math.floor(nowMs / 1000)
+      const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
+      const claims = base64UrlEncode(JSON.stringify({
+        iss: this.credentials!.clientEmail,
+        scope: this.scope,
+        aud: tokenUri,
+        iat: nowSec,
+        exp: nowSec + 3600,
+      }))
+      const signingInput = `${header}.${claims}`
+      const signature = base64UrlEncode(await this.signRsaSha256(signingInput))
+      const assertion = `${signingInput}.${signature}`
 
-    const body = new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
+      const body = new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      })
+
+      const res = await this.fetchWithTimeout(tokenUri, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      })
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '')
+        throw new Error(`[storage/gcs] OAuth2 token exchange failed (${res.status}): ${text}`)
+      }
+
+      const json = await res.json() as { access_token?: string, expires_in?: number }
+      if (!json.access_token) {
+        throw new Error('[storage/gcs] OAuth2 token response missing access_token')
+      }
+
+      this.cachedToken = {
+        accessToken: json.access_token,
+        expiresAtMs: nowMs + (json.expires_in ?? 3600) * 1000,
+      }
+
+      return json.access_token
+    })().finally(() => {
+      this.tokenExchangePromise = undefined
     })
 
-    const res = await this.fetchImpl(tokenUri, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    })
+    return this.tokenExchangePromise
+  }
 
-    if (!res.ok) {
-      const text = await res.text().catch(() => '')
-      throw new Error(`[storage/gcs] OAuth2 token exchange failed (${res.status}): ${text}`)
+  private async fetchWithTimeout(url: string, init: RequestInit = {}): Promise<Response> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      controller.abort(new DOMException(`GCS request timed out after ${this.requestTimeoutMs}ms`, 'TimeoutError'))
+    }, this.requestTimeoutMs)
+    const externalSignal = init.signal
+    const onExternalAbort = (): void => {
+      controller.abort(externalSignal?.reason)
     }
-
-    const json = await res.json() as { access_token?: string, expires_in?: number }
-    if (!json.access_token) {
-      throw new Error('[storage/gcs] OAuth2 token response missing access_token')
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timer)
+        controller.abort(externalSignal.reason)
+      }
+      else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+      }
     }
-
-    this.cachedToken = {
-      accessToken: json.access_token,
-      expiresAtMs: nowMs + (json.expires_in ?? 3600) * 1000,
+    try {
+      return await this.fetchImpl(url, { ...init, signal: controller.signal })
     }
-
-    return json.access_token
+    finally {
+      // Clear connect/header timer once response headers arrive so streaming downloads are never killed mid-body
+      clearTimeout(timer)
+      externalSignal?.removeEventListener('abort', onExternalAbort)
+    }
   }
 
   private async gcsRequest(
@@ -314,7 +361,7 @@ export class GcsStorageAdapter implements StorageAdapter {
     const token = await this.getAccessToken()
     const headers = new Headers(init.headers)
     headers.set('Authorization', `Bearer ${token}`)
-    return this.fetchImpl(url, { ...init, headers })
+    return this.fetchWithTimeout(url, { ...init, headers })
   }
 
   private objectApiUrl(objectName: string, query?: Record<string, string>): string {
@@ -457,14 +504,16 @@ export class GcsStorageAdapter implements StorageAdapter {
   }
 
   async deleteDirectory(path: string): Promise<void> {
-    const entries: DirectoryEntry[] = []
+    const filePaths: string[] = []
     for await (const entry of this.list(path, { deep: true })) {
-      entries.push(entry)
-    }
-    for (const entry of entries) {
       if (entry.type === 'file') {
-        await this.deleteFile(entry.path)
+        filePaths.push(entry.path)
       }
+    }
+    // Delete files with bounded concurrency instead of sequential N+1 round-trips
+    const DELETE_CONCURRENCY = 16
+    for (let i = 0; i < filePaths.length; i += DELETE_CONCURRENCY) {
+      await Promise.all(filePaths.slice(i, i + DELETE_CONCURRENCY).map(p => this.deleteFile(p)))
     }
     // Also attempt removing a folder marker object if present
     const normalized = this.normalizePath(path)
@@ -719,8 +768,13 @@ export class GcsStorageAdapter implements StorageAdapter {
     const canonicalUri = `/${encodeURIComponent(this.bucket)}/${encodeObjectPathPreservingSlashes(options.objectName)}`
 
     const headerMap: Record<string, string> = { host }
-    if (options.contentType) {
-      headerMap['content-type'] = options.contentType
+    if (options.contentType !== undefined) {
+      if (/[\r\n\0]/.test(options.contentType))
+        throw new Error('[storage/gcs] signed URL contentType must not contain CR, LF, or null bytes')
+      const normalizedType = options.contentType.trim().replace(/[ \t]+/g, ' ')
+      if (!normalizedType)
+        throw new Error('[storage/gcs] signed URL contentType must not be empty')
+      headerMap['content-type'] = normalizedType
     }
     const sortedHeaderKeys = Object.keys(headerMap).sort()
     const signedHeaders = sortedHeaderKeys.join(';')
@@ -776,10 +830,10 @@ export class GcsStorageAdapter implements StorageAdapter {
   }
 
   async presignedUploadUrl(options: PresignedUploadUrlOptions): Promise<PresignedUploadUrl> {
-    const ext = options.contentType.split('/')[1]?.split(';')[0]?.replace(/[^a-zA-Z0-9]/g, '') || 'bin'
+    const ext = extensionForContentType(options.contentType) || '.bin'
     const safeFilename = options.filename !== undefined
       ? sanitizePresignedFilename(options.filename)
-      : `${randomUUID()}.${ext}`
+      : `${randomUUID()}${ext}`
     const safeDir = sanitizePresignedDir(options.dir)
     const relPath = safeDir ? `${safeDir}/${safeFilename}` : safeFilename
     const objectName = this.toObjectName(relPath)
@@ -802,9 +856,19 @@ export class GcsStorageAdapter implements StorageAdapter {
 
   async checksum(path: string, options?: ChecksumOptions): Promise<string> {
     const algo = options?.algorithm || 'sha256'
-    const bytes = await this.readToUint8Array(path)
-    const hasher = new Bun.CryptoHasher(algo)
-    hasher.update(bytes)
+    const stream = await this.getStream(path)
+    const hasher = createHash(algo)
+    const reader = stream.getReader()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) hasher.update(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
     return hasher.digest('hex')
   }
 
