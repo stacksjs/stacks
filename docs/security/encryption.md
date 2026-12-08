@@ -15,7 +15,7 @@ A Stacks app encrypts data in three places: values it stores, files it writes, a
 | Database backups | every dump, before it is written | the backup key |
 | Passwords, tokens and API keys | hashed, not encrypted | none: a hash cannot be reversed |
 | Pages and API responses | TLS, with `Strict-Transport-Security` | your certificate |
-| The database connection | TLS, when `DB_SSL` is on | the database's certificate |
+| The database connection | TLS, when `DB_SSL` is on, and to any other host under a compliance profile where the app is deployed | the database's certificate |
 | Buckets and disks in AWS | encrypted by the deploy | keys AWS manages, or a KMS key of yours for a bucket |
 
 ## The app key
@@ -136,7 +136,9 @@ These are hashed, which is stronger than encryption for a value that only needs 
 
 ### To the browser
 
-Pages send `Strict-Transport-Security: max-age=31536000; includeSubDomains` whenever `APP_URL` is HTTPS on a public host, so a browser that has visited once refuses plain HTTP for a year. They also send `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` and `Permissions-Policy`. A Content-Security-Policy is opt-in:
+Pages send `Strict-Transport-Security: max-age=31536000; includeSubDomains` whenever `APP_URL` is HTTPS on a public host, so a browser that has visited once refuses plain HTTP for a year. They also send `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` and `Permissions-Policy`.
+
+A page's Content-Security-Policy is set in `config/server.ts`:
 
 ```ts
 // config/server.ts
@@ -144,6 +146,14 @@ security: {
   csp: 'report-only', // or true, once the reports are quiet
 },
 ```
+
+Without a [compliance profile](/compliance/profile) there is none until you set it. Under a profile, a page gets the default policy report-only when `csp` is unset: the browser reports what the policy would block, and blocks nothing. The profile does not enforce it for you, because an enforced policy stops stx pages that compile their bindings in the browser; see [Security headers on pages](/guide/config#security-headers-on-pages) for what to check before `csp: true`. `csp: false` sends no policy.
+
+A page under a policy, report-only included, is sent `Cache-Control: private, no-store`: the policy carries a nonce made for that one response, which no cache may hand to anyone else.
+
+JSON responses carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` under a profile. A browser never runs JSON, so the strictest policy breaks nothing, and a response opened as a page can load nothing and cannot be framed. `STACKS_CSP`, or `STACKS_CSP_REPORT_ONLY`, puts your own policy on every API response instead.
+
+`STACKS_SECURITY_HEADERS_DISABLE=true` turns these headers off, for an app behind a proxy that sets its own. Under a profile it is ignored [wherever the app is deployed](/compliance/profile#where-the-app-is-deployed), and the app logs that it ignored it: the headers are part of what the profile promises.
 
 The auth cookie is `Secure` on any HTTPS or public `APP_URL`, so it is never sent over plain HTTP. On AWS, the load balancer redirects port 80 to HTTPS.
 
@@ -157,7 +167,17 @@ SQLite is a file on the same machine, and a database server on the same host is 
 DB_SSL=true
 ```
 
-`buddy compliance:check` fails its `database-tls` check for a remote database without it. A profile does not switch it on for you yet ([#3616](https://github.com/stacksjs/stacks/issues/3616)).
+Under a compliance profile, TLS to a database on another host is on [wherever the app is deployed](/compliance/profile#where-the-app-is-deployed), with `DB_SSL` unset. A `DB_SSL` that would turn it off there, such as `false` or `0`, is refused rather than quietly overruled: the app stops at boot and says why.
+
+```text
+[database] DB_SSL=false turns TLS off for the postgres connection to db.internal, and the HIPAA compliance profile requires TLS to a database on another host wherever the app is deployed (APP_ENV=production). Remove DB_SSL, or set it to true.
+```
+
+The rule covers every connection the app opens to the server: its own, its read replicas, the migration runner's, the one that creates the database, and the dump and restore tools behind `buddy db:backup`, `buddy db:restore` and `buddy db:restore-test`. A server on the same host (`127.0.0.1`, `localhost`, `::1` or a Unix socket) is never asked for TLS by the profile, and on a developer's machine nothing changes, so a local database container without TLS keeps working.
+
+TLS here encrypts the connection. The server's certificate is not yet checked against a certificate authority, which Postgres calls `sslmode=require`.
+
+`buddy compliance:check` reports this as `database-tls`, and fails both a remote database without TLS and a `DB_SSL` the profile refuses.
 
 For Redis, set `tls: true` on the connection in `config/cache.ts`.
 
@@ -179,7 +199,7 @@ See [Infrastructure](/compliance/infrastructure#encryption-at-rest-and-buckets-t
 | --- | --- | --- | --- |
 | Data is encrypted at rest | CC6.1 | 164.312(a)(2)(iv) | encrypted attributes, encrypted backups, encrypted buckets and disks |
 | Secrets are not stored in plaintext | CC6.1 | 164.312(a)(2)(iv) | encrypted env files, hashed passwords and tokens |
-| Data is encrypted in transit | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | HSTS, `DB_SSL`, buckets that refuse plain HTTP |
+| Data is encrypted in transit | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | HSTS, TLS to the database (`DB_SSL`, or the profile), buckets that refuse plain HTTP |
 | Data cannot be changed without it showing | CC6.6 | 164.312(c)(1) | authenticated encryption, whose failures are reported, and the security headers |
 
 Neither standard names an algorithm, and HIPAA marks both of its encryption rules as addressable: see [HIPAA](/compliance/hipaa#required-and-addressable). Nothing here decides which columns hold health data. That is your call, one model at a time ([#3613](https://github.com/stacksjs/stacks/issues/3613)).

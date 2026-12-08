@@ -458,6 +458,13 @@ policy, then use `true` to enforce it. Stacks generates a fresh nonce for the
 response and adds it to the page scripts. The API continues to read
 `STACKS_CSP` and `STACKS_CSP_REPORT_ONLY`.
 
+Under a [compliance profile](/compliance/profile), an unset `csp` sends the
+default policy report-only, so the browser reports what it would block and
+blocks nothing. Set `csp: false` to send none. JSON responses from the API then
+carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`,
+unless `STACKS_CSP` or `STACKS_CSP_REPORT_ONLY` sets a policy of its own. A
+browser never runs JSON, so that policy breaks nothing.
+
 For reactive stx pages, add the compiler settings below to `stx.config.ts`
 before enforcement. This compiles signal bindings, event handlers, and loops
 ahead of time. Stacks supplies the HTTP policy for the rendered document.
@@ -492,6 +499,9 @@ default enforcing policy blocks that operation and inline event attributes.
 
 `STACKS_SECURITY_HEADERS_DISABLE=true` turns the whole set off, on both the API
 and the views server, for a deployment behind a proxy that injects its own.
+Under a compliance profile it is ignored
+[where the app is deployed](/compliance/profile#where-the-app-is-deployed),
+and the server logs a warning once.
 
 ## Environment Variables
 
