@@ -152,6 +152,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit campaign' : 'Add campaign'"
   description="Persist campaign metadata through the Campaign model. Email delivery is started separately after review."
   size="xl"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="campaign-form" @submit.prevent="submit">

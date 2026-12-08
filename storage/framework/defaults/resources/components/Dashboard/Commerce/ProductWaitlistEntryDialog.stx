@@ -124,10 +124,20 @@ function reset(entry: ProductWaitlistRecord | null): void {
   status.set((entry?.status as ProductWaitlistWritePayload['status']) || 'waiting')
 }
 
+function clearTimers(): void {
+  for (const kind of ['products', 'customers'] as const) {
+    if (timers[kind]) {
+      clearTimeout(timers[kind]!)
+      timers[kind] = null
+    }
+  }
+}
+
 effect(() => {
   const entry = record()
   if (!open()) {
     lastSync = ''
+    clearTimers()
     return
   }
 
@@ -141,6 +151,10 @@ effect(() => {
   customerQuery.set('')
   void loadChoices('products', '')
   void loadChoices('customers', '')
+})
+
+onDestroy(() => {
+  clearTimers()
 })
 
 /** The customer just chosen, by the id the select reports. */
@@ -157,6 +171,8 @@ function hydrateCustomer(selectedId: string): void {
 }
 
 function submitForm(): void {
+  if (busy())
+    return
   const selectedProductId = relationId(productId())
   if (!selectedProductId)
     return

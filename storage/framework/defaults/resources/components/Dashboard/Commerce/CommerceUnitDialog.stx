@@ -71,9 +71,17 @@ function moreProductsLabel(): string {
   return total > shown ? `Showing ${shown} of ${total.toLocaleString()} matching products. Search to narrow it down.` : ''
 }
 
+function clearProductTimer(): void {
+  if (productTimer) {
+    clearTimeout(productTimer)
+    productTimer = null
+  }
+}
+
 effect(() => {
   if (!open()) {
     hydrationKey = ''
+    clearProductTimer()
     return
   }
   const current = record()
@@ -91,8 +99,12 @@ effect(() => {
   void loadProducts('')
 })
 
+onDestroy(() => {
+  clearProductTimer()
+})
+
 function submit(): void {
-  if (!name().trim() || !abbreviation().trim() || !type().trim())
+  if (busy() || !name().trim() || !abbreviation().trim() || !type().trim())
     return
   emit('submit', {
     name: name().trim(),
@@ -114,6 +126,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit product unit' : 'Add product unit'"
   description="Fields and relationships come from the ProductUnit model."
   size="md"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="product-unit-form" @submit.prevent="submit">

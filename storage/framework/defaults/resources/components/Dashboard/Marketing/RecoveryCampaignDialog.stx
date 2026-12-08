@@ -70,6 +70,8 @@ function money(value: number): string {
 }
 
 function submit(): void {
+  if (busy() || !name().trim() || !subject().trim())
+    return
   const when = scheduledAt() ? new Date(scheduledAt()) : null
   if (when && !Number.isFinite(when.getTime()))
     return
@@ -77,11 +79,11 @@ function submit(): void {
     return
 
   emit('submit', {
-    name: name(),
-    subject: subject(),
-    text: text(),
-    fromName: fromName(),
-    fromAddress: fromAddress(),
+    name: name().trim(),
+    subject: subject().trim(),
+    text: text().trim(),
+    fromName: fromName().trim(),
+    fromAddress: fromAddress().trim(),
     idleHours: Number(idleHours()) || 0,
     minimumValue: minimumMinor(),
     scheduledAt: when ? when.toISOString() : null,
@@ -90,8 +92,8 @@ function submit(): void {
 }
 </script>
 
-<Modal :isOpen="open()" title="New recovery campaign" description="Writes to the people whose carts went cold. The audience comes from the carts themselves, not from a list." size="lg" @close="emit('close')">
-  <div class="grid gap-4 mt-4">
+<Modal :isOpen="open()" title="New recovery campaign" description="Writes to the people whose carts went cold. The audience comes from the carts themselves, not from a list." size="lg" :closable="!busy()" @close="emit('close')">
+  <form id="recovery-campaign-form" class="grid gap-4 mt-4" @submit.prevent="submit">
     <div class="grid gap-4 sm:grid-cols-2">
       <Input v-model:value="name" label="Campaign name" :required="true" />
       <Input v-model:value="subject" label="Subject line" :required="true" />
@@ -116,12 +118,12 @@ function submit(): void {
     </div>
 
     <div :if="error()" role="alert" class="p-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ error() }}</div>
-  </div>
+  </form>
 
   <template #footer>
     <div class="flex gap-2 justify-end w-full">
       <Button :disabled="busy()" variant="secondary" @click="emit('close')">Close</Button>
-      <Button :disabled="busy() || !name() || !subject() || !!minimumError()" :loading="busy()" @click="submit()">{{ scheduledAt() ? 'Schedule campaign' : 'Save as draft' }}</Button>
+      <Button type="submit" form="recovery-campaign-form" :disabled="busy() || !name().trim() || !subject().trim() || !!minimumError()" :loading="busy()">{{ scheduledAt() ? 'Schedule campaign' : 'Save as draft' }}</Button>
     </div>
   </template>
 </Modal>

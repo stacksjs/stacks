@@ -88,4 +88,50 @@ describe('Phase 4a financial safety, currency parity, UTC dates & billing UI', (
     expect(rateDialog).toContain('moneyInputStep(defaultCurrency())')
     expect(rateDialog).toContain(':closable="!busy()"')
   })
+
+  it('picker dialogs clean up timers, KanbanCardDialog unwraps closable signals, and all busy Commerce/Marketing modals lock while busy', () => {
+    const picker = readFileSync(join(COMP_DIR, 'Commerce/CommerceProductPicker.stx'), 'utf8')
+    expect(picker).toContain('useClickOutside(')
+    expect(picker).toContain('onDestroy(')
+    expect(picker).toContain('role="combobox"')
+
+    const kanbanDialog = readFileSync(join(COMP_DIR, 'Kanban/KanbanCardDialog.stx'), 'utf8')
+    expect(kanbanDialog).toContain(':closable="!deleting() && editingCommentId() === null"')
+    expect(kanbanDialog).toContain('stopAssigneeSearch()')
+
+    const deliveryPagination = readFileSync(join(COMP_DIR, 'Commerce/Delivery/DeliveryPagination.stx'), 'utf8')
+    expect(deliveryPagination).toContain('Math.max(1, Math.ceil(')
+    expect(deliveryPagination).toContain(':for="page in displayedPages()"')
+
+    const taxesTable = readFileSync(join(COMP_DIR, 'Commerce/CommerceTaxesTable.stx'), 'utf8')
+    expect(taxesTable).toContain("sortKey: 'rate'")
+    expect(taxesTable).toContain(':page-reset-key="pageResetKey()"')
+
+    const productDetail = readFileSync(join(COMP_DIR, 'Commerce/CommerceProductDetailDashboard.stx'), 'utf8')
+    expect(productDetail).toContain('encodeURIComponent(id)')
+
+    const busyDialogs = [
+      'Commerce/CommerceCategoryDialog.stx',
+      'Commerce/CommerceCustomerDialog.stx',
+      'Commerce/CommerceDiscountDialog.stx',
+      'Commerce/CommerceManufacturerDialog.stx',
+      'Commerce/CommerceProductDialog.stx',
+      'Commerce/CommerceReviewEditDialog.stx',
+      'Commerce/CommerceTaxDialog.stx',
+      'Commerce/CommerceUnitDialog.stx',
+      'Commerce/CommerceVariantDialog.stx',
+      'Commerce/Delivery/CourierDialog.stx',
+      'Commerce/Delivery/DigitalDeliveryDialog.stx',
+      'Commerce/Delivery/LicenseKeyDialog.stx',
+      'Commerce/Delivery/ShippingZoneDialog.stx',
+      'Commerce/PrintDeviceDialog.stx',
+      'Marketing/CampaignDialog.stx',
+      'Marketing/MarketingListDialog.stx',
+      'Marketing/RecoveryCampaignDialog.stx',
+    ]
+    for (const rel of busyDialogs) {
+      const source = readFileSync(join(COMP_DIR, rel), 'utf8')
+      expect(source).toContain(':closable="!busy()"')
+    }
+  })
 })

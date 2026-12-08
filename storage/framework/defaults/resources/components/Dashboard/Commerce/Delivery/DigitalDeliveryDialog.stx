@@ -85,6 +85,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit digital delivery' : 'Add digital delivery'"
   description="Configure access, expiry, download limits, and fulfillment behavior."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="digital-delivery-form" @submit.prevent="submit()">

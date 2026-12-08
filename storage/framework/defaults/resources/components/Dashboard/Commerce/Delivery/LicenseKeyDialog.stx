@@ -1,6 +1,7 @@
 @import('../../UI/Button', '../../UI/Select')
 <script client>
 import { dashboardApi } from '../../../../../functions/dashboard-api'
+import { parseDashboardDate } from '../../../../../functions/dashboard-dates'
 
 type LicenseKeyStatus = 'active' | 'inactive' | 'unassigned'
 
@@ -97,13 +98,21 @@ function moreLabel(kind: ChoiceKind, noun: string): string {
   return total > shown ? `Showing ${shown} of ${total.toLocaleString()} matching ${noun}. Search to narrow it down.` : ''
 }
 
+function clearTimers(): void {
+  for (const kind of ['customers', 'products', 'orders'] as const) {
+    if (timers[kind]) {
+      clearTimeout(timers[kind]!)
+      timers[kind] = null
+    }
+  }
+}
+
 function toDateTimeLocal(value?: string): string {
   if (!value)
     return ''
-  const timestamp = /^\d{10,13}$/.test(value)
-    ? Number(value) * (value.length === 10 ? 1000 : 1)
-    : value.replace(' ', 'T')
-  const date = new Date(timestamp)
+  const date = /^\d{10,13}$/.test(value)
+    ? new Date(Number(value) * (value.length === 10 ? 1000 : 1))
+    : parseDashboardDate(value)
   if (Number.isNaN(date.getTime()))
     return ''
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
@@ -122,6 +131,7 @@ function defaultExpiry(): string {
 effect(() => {
   if (!open()) {
     hydrationKey = ''
+    clearTimers()
     return
   }
   const current = record()
@@ -144,6 +154,10 @@ effect(() => {
   void loadChoices('orders', '')
 })
 
+onDestroy(() => {
+  clearTimers()
+})
+
 function relationId(value: string): number | null {
   const id = Number(value)
   return value && Number.isInteger(id) && id > 0 ? id : null
@@ -158,6 +172,8 @@ function generateKey(): void {
 }
 
 function submit(): void {
+  if (busy())
+    return
   const normalizedKey = keyValue().trim().toUpperCase()
   if (!/^[A-Z0-9]{4}(?:-[A-Z0-9]{4}){4}$/.test(normalizedKey)) {
     emit('invalid', 'License key must use five groups of four uppercase letters or numbers.')
@@ -185,6 +201,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit license key' : 'Add license key'"
   description="Generate a unique key and optionally assign its customer, product, and order relationships."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="license-key-form" @submit.prevent="submit()">

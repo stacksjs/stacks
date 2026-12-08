@@ -62,6 +62,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit print device' : 'Add print device'"
   description="Store fields declared by the PrintDevice model."
   size="md"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="print-device-form" @submit.prevent="submit">

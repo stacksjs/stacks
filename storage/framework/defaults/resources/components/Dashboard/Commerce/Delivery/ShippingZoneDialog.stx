@@ -113,6 +113,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit shipping zone' : 'Add shipping zone'"
   description="Separate list values with commas or new lines. Values are stored as normalized JSON arrays."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="shipping-zone-form" @submit.prevent="submit()">

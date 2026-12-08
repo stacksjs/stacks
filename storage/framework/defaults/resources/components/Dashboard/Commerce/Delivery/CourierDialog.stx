@@ -90,6 +90,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit courier' : 'Add courier'"
   description="Manage operational identity, vehicle assignment, availability, and the optional User relationship."
   size="md"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="courier-form" @submit.prevent="submit()">

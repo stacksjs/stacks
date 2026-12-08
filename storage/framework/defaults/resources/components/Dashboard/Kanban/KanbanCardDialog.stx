@@ -22,7 +22,7 @@ const showLabelPicker = state(false)
 const showAssigneePicker = state(false)
 const assigneeQuery = state('')
 // One search per pause in typing, not one per keystroke.
-const { start: searchAssigneesSoon } = useTimeoutFn(() => { void kanban.loadUsers(assigneeQuery()) }, 250, { immediate: false })
+const { start: searchAssigneesSoon, stop: stopAssigneeSearch } = useTimeoutFn(() => { void kanban.loadUsers(assigneeQuery()) }, 250, { immediate: false })
 const moreAssigneesLabel = derived(() => {
   const shown = kanban.users().length
   const total = kanban.usersTotal()
@@ -35,7 +35,12 @@ const dueDateDraft = state('')
 const pendingDelete = state<{ kind: 'comment' | 'label', id: number } | null>(null)
 const deleting = state(false)
 const labelColors = ['slate', 'red', 'amber', 'emerald', 'blue', 'violet', 'rose']
-const { start: finishCommentEditCancel } = useTimeoutFn(cancelCommentEdit, 50, { immediate: false })
+const { start: finishCommentEditCancel, stop: stopCommentEditCancel } = useTimeoutFn(cancelCommentEdit, 50, { immediate: false })
+
+onDestroy(() => {
+  stopAssigneeSearch()
+  stopCommentEditCancel()
+})
 let activeCardId: number | null = null
 let wasLoading = false
 
@@ -295,7 +300,7 @@ function formatTimestamp(iso: string | null | undefined): string {
   title="Card details"
   description="Edit card content, ownership, labels, and activity."
   size="xl"
-  :closable="!deleting && editingCommentId === null"
+  :closable="!deleting() && editingCommentId() === null"
   @close="close"
 >
   <div :if="openCard()" class="grid gap-6">

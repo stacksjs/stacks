@@ -6,7 +6,7 @@ const itemsPerPage = useReactiveProp('items-per-page', 10)
 const maxDisplayedPages = useReactiveProp('max-displayed-pages', 5)
 const emit = defineEmits(['select', 'prev', 'next', 'page'])
 
-const totalPages = derived(() => Math.ceil(totalItems() / Math.max(1, itemsPerPage())))
+const totalPages = derived(() => Math.max(1, Math.ceil(totalItems() / Math.max(1, itemsPerPage()))))
 const startItem = derived(() => totalItems() === 0 ? 0 : ((currentPage() - 1) * itemsPerPage()) + 1)
 const endItem = derived(() => Math.min(currentPage() * itemsPerPage(), totalItems()))
 const displayedPages = derived<(number | string)[]>(() => {
@@ -93,12 +93,13 @@ function emitPage(page: number | string): void {
         <span class="h-5 w-5 i-hugeicons-arrow-left-01"></span>
       </Button>
 
-      <div :for="page in displayedPages" class="contents">
+      <div :for="page in displayedPages()" class="contents">
         <Button
           :if="page !== '...' && isCurrent(page)"
+          aria-current="page"
           @click="emitPage(page)"
         >
-          <span aria-current="page">{{ page }}</span>
+          {{ page }}
         </Button>
         <Button
           :if="page !== '...' && !isCurrent(page)"

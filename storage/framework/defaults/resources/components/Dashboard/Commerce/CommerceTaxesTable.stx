@@ -8,6 +8,7 @@ const records = useReactiveProp('records', [] as TaxRateRecord[])
 const loading = useReactiveProp('loading', false)
 /** The parent's sort select; a change hands the order back from a header sort. */
 const sortResetKey = useReactiveProp<unknown>('sortResetKey', '')
+const pageResetKey = useReactiveProp<unknown>('pageResetKey', '')
 const emit = defineEmits(['edit', 'delete'])
 
 /**
@@ -18,7 +19,7 @@ const emit = defineEmits(['edit', 'delete'])
  */
 const COLUMNS = [
   { key: 'name', label: 'Tax rate', sortable: true, slotted: true },
-  { key: 'rateLabel', label: 'Rate', sortable: true, searchable: false, class: 'font-medium text-gray-900 whitespace-nowrap dark:text-white' },
+  { key: 'rateLabel', label: 'Rate', sortable: true, sortKey: 'rate', searchable: false, class: 'font-medium tabular-nums text-gray-900 whitespace-nowrap dark:text-white' },
   { key: 'country', label: 'Location', sortable: true, subtitleKey: 'region' },
   {
     key: 'status',
@@ -54,6 +55,7 @@ function handleRowAction(payload: { action: string, row: TaxRateRecord }): void 
 --}}
 <Table
   :sort-reset-key="sortResetKey()"
+  :page-reset-key="pageResetKey()"
   :columns="COLUMNS"
   :data="rows()"
   :loading="loading()"

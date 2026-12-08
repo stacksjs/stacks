@@ -77,6 +77,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit email list' : 'Add email list'"
   description="Settings persist through the EmailList model and its generated API contract."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="marketing-list-form" @submit.prevent="submit">

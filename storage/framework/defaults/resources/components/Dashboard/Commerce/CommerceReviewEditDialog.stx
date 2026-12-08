@@ -54,6 +54,7 @@ function errorMessages(): string[] {
   title="Edit review"
   :description="`${review()?.customerName || 'Unknown customer'} on ${review()?.productName || 'Unknown product'}`"
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="review-form" @submit.prevent="submit">

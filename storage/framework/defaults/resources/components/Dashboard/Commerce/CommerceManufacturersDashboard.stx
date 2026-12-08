@@ -189,7 +189,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" @retry="loadManufacturers()" />
 
   <MetricCards label="Manufacturer metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
 
@@ -208,7 +208,7 @@ onMount(() => {
       </label>
     </div>
 
-    <CommerceManufacturersTable :sort-reset-key="sort()" :records="visibleRecords()" :loading="loading()" @edit="openEdit" @delete="openDelete" />
+    <CommerceManufacturersTable :sort-reset-key="sort()" :page-reset-key="JSON.stringify([search(), featuredFilter(), countryFilter(), sort()])" :records="visibleRecords()" :loading="loading()" @edit="openEdit" @delete="openDelete" />
   </section>
 </div>
 

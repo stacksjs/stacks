@@ -83,6 +83,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit customer' : 'Add customer'"
   description="Store fields declared by the native Customer model."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="customer-form" @submit.prevent="submit">

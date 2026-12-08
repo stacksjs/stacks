@@ -143,6 +143,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit product' : 'Add product'"
   description="Store fields and belongs-to relationships declared by the native Product model."
   size="xl"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="product-form" @submit.prevent="submit">

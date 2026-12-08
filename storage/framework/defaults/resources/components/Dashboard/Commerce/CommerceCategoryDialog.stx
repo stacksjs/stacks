@@ -115,6 +115,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit category' : 'Add category'"
   description="Store hierarchy fields declared by the Category model."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="category-form" @submit.prevent="submit">
