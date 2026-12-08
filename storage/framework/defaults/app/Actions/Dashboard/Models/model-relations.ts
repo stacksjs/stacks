@@ -89,11 +89,11 @@ export function hasRelations(Model: any): ModelHasRelation[] {
   for (const [property, kind] of [['hasMany', 'many'], ['hasOne', 'one']] as const) {
     for (const declared of Model?.[property] ?? []) {
       const model = typeof declared === 'string' ? declared.trim() : String(declared?.model ?? '').trim()
-      if (!model || relations.some(relation => relation.model === model))
-        continue
       const foreignKey = typeof declared === 'object' && typeof declared?.foreignKey === 'string' && declared.foreignKey.trim()
         ? snakeCase(declared.foreignKey.trim())
         : null
+      if (!model || relations.some(relation => relation.model === model && relation.foreignKey === foreignKey))
+        continue
       relations.push({ kind, model, slug: modelSlug(model), foreignKey })
     }
   }

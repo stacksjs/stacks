@@ -59,6 +59,8 @@ export interface RelatedPanel {
   canUpdate: boolean
   /** The related model lets the dashboard delete its rows. */
   canDestroy: boolean
+  /** Deleting a row anonymizes personal details instead of removing it. */
+  anonymize?: boolean
   /**
    * What "Add" and the pencil ask for: the related model's own form fields,
    * without the link back to this record, which is not a choice here. Empty
@@ -129,10 +131,11 @@ export function relatedSummaryColumns(Related: any, foreignKey: string, reachabl
     columns.push(named({ key: relation.column, label: humanizeIdentifier(relation.model), type: 'text', relation: relation.model }))
   }
 
-  // Neither a name of its own nor a record it points at: the id is all there
+  // Neither a name of its own nor a record it points at: the primary key is all there
   // is to tell one row from the next.
+  const rowKey = modelRowKey(Related)
   if (columns.length === 0)
-    columns.push({ key: 'id', label: 'ID', type: 'text' })
+    columns.push({ key: rowKey, label: rowKey === 'id' ? 'ID' : humanizeIdentifier(rowKey), type: 'text' })
 
   for (const [name, definition] of Object.entries((Related?.attributes ?? {}) as Record<string, any>)) {
     const column = snakeCase(name)
@@ -188,7 +191,7 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
     const shown: Record<string, unknown> = { id: safeGet(row, rowKey, 0) }
     for (const column of columns) {
       const stored = safeGet(row, column.key, null)
-      if (column.key === 'id')
+      if (column.key === rowKey)
         shown.id_label = `#${String(stored)}`
       else if (column.relation)
         shown[column.key] = stored === null ? '' : names.get(column.key)?.get(String(stored)) ?? `${column.label} #${String(stored)}`
@@ -225,31 +228,72 @@ export async function relatedPanel(parentName: string, parentId: RowKey, relatio
     foreignKey,
     field: field ?? foreignKey,
     total,
-    // The id column shows "#12", not a bare number in a text cell.
-    columns: columns.map(({ relation: _named, ...column }) => column.key === 'id' ? { ...column, key: 'id_label' } : column),
+    // The primary key column shows "#12", not a bare value in a text cell.
+    columns: columns.map(({ relation: _named, ...column }) => column.key === rowKey ? { ...column, key: 'id_label' } : column),
     rows,
     canCreate,
     canUpdate: capabilities.update && fields.length > 0,
     canDestroy: capabilities.destroy,
+    anonymize: capabilities.anonymize,
     fields,
     values,
   }
 }
 
+export type RelatedPanelMeta = Pick<RelatedPanel, 'kind' | 'model' | 'slug' | 'title' | 'label' | 'foreignKey' | 'field' | 'canCreate' | 'canUpdate' | 'canDestroy' | 'anonymize' | 'fields'>
+
+/** Lightweight panel metadata for save planning, skipping preview row queries. */
+export async function relatedPanelMeta(parentName: string, relation: ModelHasRelation): Promise<RelatedPanelMeta | null> {
+  const Related = await resolveDashboardModel(relation.model).catch(() => null)
+  if (!Related || typeof Related.query !== 'function')
+    return null
+
+  const foreignKey = relatedForeignKey(parentName, Related, relation, modelSchemaColumns(Related))
+  if (!foreignKey)
+    return null
+
+  const reachable = new Set<string>()
+  for (const other of belongsToRelations(Related)) {
+    if (other.column !== foreignKey && await resolveDashboardModel(other.model).catch(() => null))
+      reachable.add(other.model)
+  }
+
+  const label = humanizeIdentifier(relation.model)
+  const field = belongsToRelations(Related).find(candidate => candidate.column === foreignKey)?.field ?? null
+  const capabilities = modelWriteCapabilities(Related)
+  const form = modelFormFields(Related, reachable)
+  const canCreate = Boolean(field) && capabilities.create && form.some(entry => entry.name === field)
+  const fields = canCreate || capabilities.update ? form.filter(entry => entry.name !== field && snakeCase(entry.name) !== foreignKey) : []
+
+  return {
+    kind: relation.kind,
+    model: relation.model,
+    slug: relation.slug,
+    title: relation.kind === 'one' ? label : pluralizeLabel(label),
+    label,
+    foreignKey,
+    field: field ?? foreignKey,
+    canCreate,
+    canUpdate: capabilities.update && fields.length > 0,
+    canDestroy: capabilities.destroy,
+    anonymize: capabilities.anonymize,
+    fields,
+  }
+}
+
 /** Every panel a record's page shows, in the order the model declares them. */
 export async function relatedPanels(Model: any, parentName: string, parentId: RowKey): Promise<RelatedPanel[]> {
-  const panels: RelatedPanel[] = []
-  for (const relation of hasRelations(Model)) {
+  const relations = hasRelations(Model)
+  const settled = await Promise.all(relations.map(async (relation) => {
     try {
-      const panel = await relatedPanel(parentName, parentId, relation)
-      if (panel)
-        panels.push(panel)
+      return await relatedPanel(parentName, parentId, relation)
     }
     catch (error) {
       // One panel that cannot be read (a table not migrated yet) does not
       // take the others, or the page, with it.
       console.warn(`[dashboard/api] related ${relation.model} records could not be listed for ${parentName} ${parentId}:`, error)
+      return null
     }
-  }
-  return panels
+  }))
+  return settled.filter((panel): panel is RelatedPanel => panel !== null)
 }

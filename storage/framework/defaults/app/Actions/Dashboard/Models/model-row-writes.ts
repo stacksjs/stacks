@@ -122,8 +122,12 @@ export async function updateModelRow(resolved: ResolvedModel, id: RowKey, body: 
     const { turning, errors } = planSwitches(resolved.Model, asked, asked.length > 0 && typeof id === 'number' ? await storedSwitches(resolved.Model, id) : {})
     if (Object.keys(errors).length > 0)
       return refused(422, 'Validation failed.', errors)
-    if (Object.keys(changes).length > 0)
+    if (Object.keys(changes).length > 0) {
+      const rowKey = modelRowKey(resolved.Model)
+      if (Object.prototype.hasOwnProperty.call(changes, rowKey) && String(changes[rowKey]) !== String(id))
+        return refused(422, 'Validation failed.', { [rowKey]: ['Primary key cannot be changed.'] })
       await resolved.Model.update(id, changes)
+    }
     for (const request of turning)
       await request.switch.set(id as number, request.on)
     return { ok: true, id, changed: [...Object.keys(changes), ...turning.map(request => request.switch.column)] }

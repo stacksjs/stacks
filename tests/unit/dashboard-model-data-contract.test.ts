@@ -28,8 +28,9 @@ describe('dashboard model data integrity contract', () => {
 
   test('keeps every model query on the native ORM path', () => {
     expect(showSource).toContain('chain.whereGroup((group: any) => {')
-    // Lowercased and wildcard-escaped on the ORM path (stacksjs/stacks#3202).
-    expect(showSource).toContain("const match = `LOWER(${column}) LIKE ? ESCAPE '!'`")
+    // Lowercased and wildcard-escaped on the ORM path (stacksjs/stacks#3202),
+    // casting to TEXT on PostgreSQL so uuid/enum columns never crash.
+    expect(showSource).toContain("const match = `LOWER(${target}) LIKE ? ESCAPE '!'`")
     expect(showSource).toContain('group.orWhereRaw(match, pattern)')
     expect(showSource).toContain("dashboardOperationalError(error, `${modelName} records could not be loaded.`, 'ModelShowAction.query')")
     expect(showSource).not.toContain('SearchUnsupported')

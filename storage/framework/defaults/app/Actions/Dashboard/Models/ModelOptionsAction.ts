@@ -1,6 +1,7 @@
 import type { RequestInstance } from '@stacksjs/types'
 import type { ModelOption } from './model-relations'
 import { Action } from '@stacksjs/actions/runtime'
+import { getDatabaseDialect } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
 import { containsPattern } from '../Content/content-list'
@@ -24,7 +25,16 @@ function parseIds(raw: unknown, keyedByString = false): Array<number | string> {
   const parts = Array.isArray(raw) ? raw : String(raw ?? '').split(',')
   if (keyedByString)
     return [...new Set(parts.map(part => String(part).trim()).filter(id => id.length > 0 && id.length <= 512))].slice(0, ID_LIMIT)
-  return [...new Set(parts.map(part => Number.parseInt(String(part).trim(), 10)).filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, ID_LIMIT)
+  const parsed: number[] = []
+  for (const part of parts) {
+    const text = String(part).trim()
+    if (!/^[1-9]\d*$/.test(text))
+      continue
+    const id = Number(text)
+    if (Number.isSafeInteger(id) && id > 0)
+      parsed.push(id)
+  }
+  return [...new Set(parsed)].slice(0, ID_LIMIT)
 }
 
 /**
@@ -63,26 +73,32 @@ export default new Action({
     const q = String(input.q ?? '').trim().slice(0, 100)
     const keyedByString = Model.autoIncrement === false
     const key = modelRowKey(Model)
+    const hasIdsParam = input.ids !== undefined && input.ids !== null && (Array.isArray(input.ids) ? input.ids.length > 0 : String(input.ids).trim() !== '')
     const ids = parseIds(input.ids, keyedByString)
     const labelColumn = modelLabelColumn(Model)
     const hintColumn = modelHintColumn(Model)
     const modelLabel = humanizeIdentifier(modelName)
 
+    if (hasIdsParam && ids.length === 0)
+      return { options: [], modelLabel, labelColumn }
+
     try {
       // Built the way the model browser builds its search: from the model's
       // own query, with raw conditions inside the group.
+      const dialect = getDatabaseDialect()
       let query = Model.query() as any
       if (ids.length > 0) {
         query = query.whereIn(key, ids)
       }
       else if (q) {
-        const numeric = /^\d+$/.test(q) ? Number(q) : null
+        const numericCandidate = /^[1-9]\d{0,15}$/.test(q) ? Number(q) : null
+        const numeric = numericCandidate !== null && Number.isSafeInteger(numericCandidate) ? numericCandidate : null
         const pattern = containsPattern(q)
         const conditions: Array<[string, string | number]> = [labelColumn, hintColumn]
           .filter((column): column is string => Boolean(column))
           // Lowercased on both sides with escaped wildcards so `_` and `%`
           // match literally on every SQL dialect (stacksjs/stacks#3202).
-          .map(column => [`LOWER(${column}) LIKE ? ESCAPE '!'`, pattern])
+          .map(column => [`LOWER(${dialect === 'postgres' ? `CAST(${column} AS TEXT)` : column}) LIKE ? ESCAPE '!'`, pattern])
         // The record's own key, typed in: an id, or a declared key's value.
         if (keyedByString)
           conditions.push([`${key} = ?`, q])

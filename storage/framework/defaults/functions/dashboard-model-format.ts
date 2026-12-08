@@ -132,9 +132,11 @@ function titleCase(words: string): string {
   return words.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase())
 }
 
-/** A web or mail address a link may lead to. Nothing else: never `javascript:`. */
+/** A web, mail, or single-slash relative upload address a link may lead to. Never `javascript:`. */
 function linkTarget(text: string): string {
   if (/^https?:\/\/\S+$/i.test(text) || /^mailto:\S+@\S+$/i.test(text))
+    return text
+  if (/^\/(?!\/|\\)\S+$/.test(text) && !text.includes('\\'))
     return text
   return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(text) ? `mailto:${text}` : ''
 }

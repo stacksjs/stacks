@@ -190,7 +190,7 @@ async function remove(): Promise<void> {
 const removeTitle = derived(() => `Delete this ${removing()?.panel.label.toLowerCase() ?? 'record'}?`)
 const removeWarning = derived(() => {
   const current = removing()
-  return current ? modelDeleteWarning(`${current.panel.label} ${current.row.id}`) : ''
+  return current ? modelDeleteWarning(`${current.panel.label} ${current.row.id}`, Boolean(current.panel.anonymize)) : ''
 })
 
 function viewAll(panel: ModelRelatedPanel): void {

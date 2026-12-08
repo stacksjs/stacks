@@ -72,8 +72,17 @@ function optionClass(index: number): string {
 }
 
 /** Name the record the field already points at. */
+let described = 0
+let lastSlug = ''
 async function describeValue(): Promise<void> {
+  const currentSlug = slug()
   const id = String(value() ?? '')
+  const mine = ++described
+  if (currentSlug !== lastSlug) {
+    lastSlug = currentSlug
+    chosen.set(null)
+    options.set([])
+  }
   if (!id) {
     chosen.set(null)
     return
@@ -81,11 +90,15 @@ async function describeValue(): Promise<void> {
   if (chosen() && String(chosen()!.id) === id)
     return
   try {
-    const [option] = await fetchModelOptions(slug(), { ids: [id] })
+    const [option] = await fetchModelOptions(currentSlug, { ids: [id] })
+    if (mine !== described)
+      return
     // A record that is gone still shows as what the field holds, by its id.
     chosen.set(option ?? { id, label: `${label() || 'Record'} #${id}`, hint: 'This record no longer exists.' })
   }
   catch {
+    if (mine !== described)
+      return
     chosen.set({ id, label: `${label() || 'Record'} #${id}`, hint: '' })
   }
 }
@@ -179,7 +192,8 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 effect(() => {
-  // Also when the page sets the value after this mounts, as an edit form does.
+  // Also when the page sets the value or model slug after this mounts, as an edit form does.
+  slug()
   value()
   void describeValue()
 })

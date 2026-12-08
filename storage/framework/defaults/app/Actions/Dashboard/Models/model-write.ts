@@ -548,8 +548,15 @@ function normalizeModelValue(type: ModelCreateField['type'], value: unknown, rul
     const number = Number(value)
     return Number.isFinite(number) ? number : value
   }
-  if (type === 'boolean')
-    return value === true || value === 1 || value === '1' || value === 'true' || value === 'on'
+  if (type === 'boolean') {
+    if (value === '' || value === null || value === undefined)
+      return null
+    if (value === true || value === 1 || value === '1' || value === 'true' || value === 'on')
+      return true
+    if (value === false || value === 0 || value === '0' || value === 'false' || value === 'off')
+      return false
+    return value
+  }
   if (type === 'datetime' && typeof value === 'string' && value.trim()) {
     // The form sends the instant with its offset, so the visitor's zone is
     // already accounted for. Stored the way the framework writes every other
@@ -637,9 +644,29 @@ export function prepareModelFields(
       continue
     }
     if ((value === '' || value === null || value === undefined) && !field.required) {
-      if (partial)
+      const definition = attributes[field.name]
+      if (partial) {
+        data[field.name] = value === '' && definition?.nullable === false ? '' : null
+      }
+      else if (rawValue === null && definition?.default !== undefined && definition?.nullable !== false) {
         data[field.name] = null
+      }
       continue
+    }
+
+    if (field.type === 'boolean' && typeof value !== 'boolean') {
+      errors[field.name] = [`${field.label} must be true or false.`]
+      continue
+    }
+
+    if (field.type === 'json' && typeof value === 'string') {
+      try {
+        JSON.parse(value)
+      }
+      catch {
+        errors[field.name] = [`${field.label} must be valid JSON.`]
+        continue
+      }
     }
 
     // An id is a whole number above zero, whatever else the field's own rule
@@ -765,6 +792,9 @@ export function rowKeyShape(raw: unknown): RowKey | null {
 }
 
 export function parseRowId(raw: unknown): number | null {
-  const id = Number.parseInt(String(raw ?? ''), 10)
-  return Number.isFinite(id) && id > 0 ? id : null
+  const text = String(raw ?? '').trim()
+  if (!/^[1-9]\d*$/.test(text))
+    return null
+  const id = Number(text)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
 }

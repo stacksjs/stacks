@@ -172,13 +172,13 @@ export function modelPath(slug: string): string {
 
 /** What the model lets the dashboard do, without loading any rows of note. */
 export async function fetchModelCapabilities(slug: string): Promise<ModelWriteCapabilities> {
-  const data = await dashboardApi<ModelShowResponse>(`${modelPath(slug)}?perPage=1`)
+  const data = await dashboardApi<ModelShowResponse>(`${modelPath(slug)}?per_page=1`)
   return { ...NO_WRITES, ...data.writeCapabilities }
 }
 
 /** What the create page needs: the model's name and the fields a new record takes. */
 export async function fetchModelCreateForm(slug: string): Promise<ModelCreateForm> {
-  const data = await dashboardApi<ModelShowResponse>(`${modelPath(slug)}?perPage=1`)
+  const data = await dashboardApi<ModelShowResponse>(`${modelPath(slug)}?per_page=1`)
   if (data.error)
     throw new Error(data.error)
   return {
@@ -367,8 +367,16 @@ export function modelRecordListLabel(record: { tableName?: string } | null, back
   // Opened from a record's page (a panel's "Add"): the way back is that
   // record, and calling it by this model's list would name the wrong place.
   const opener = /^\/models\/([\w-]+)\/([^/?#]+)$/.exec(pathOnly)
-  if (opener && opener[2] !== 'create')
-    return `${titleCase(opener[1]!)} ${decodeURIComponent(opener[2]!)}`
+  if (opener && opener[2] !== 'create') {
+    let labelId = opener[2]!
+    try {
+      labelId = decodeURIComponent(labelId)
+    }
+    catch {
+      // Keep raw segment if percent-encoding is malformed.
+    }
+    return `${titleCase(opener[1]!)} ${labelId}`
+  }
   return record?.tableName ? titleCase(record.tableName) : 'Records'
 }
 
@@ -444,9 +452,9 @@ function pad(value: number): string {
 
 /** A moment as a `datetime-local` input takes it: the visitor's own clock, to the minute. */
 function localMoment(stored: unknown): string {
-  // A number is a unix time, in seconds unless it is too large to be.
+  // Positive numbers below 1e12 are unix seconds; negative values are pre-1970 ms timestamps.
   const date = typeof stored === 'number'
-    ? new Date(stored < 1e12 ? stored * 1000 : stored)
+    ? new Date(stored >= 0 && stored < 1e12 ? stored * 1000 : stored)
     : parseDashboardDate(stored)
   if (Number.isNaN(date.getTime()))
     return ''
@@ -503,8 +511,11 @@ export function modelFieldPayloadValue(field: ModelCreateField, value: string | 
     return Number.isFinite(numeric) ? numeric : value
   }
   if (field.type === 'relation') {
-    // The picker holds the id as text; the API takes the number.
-    const id = Number(value)
+    // The picker holds the id as text; preserve leading-zero string keys as strings.
+    const text = String(value)
+    if (!/^[1-9]\d*$/.test(text))
+      return value
+    const id = Number(text)
     return Number.isSafeInteger(id) && id > 0 ? id : value
   }
   if (field.type === 'datetime') {
@@ -916,6 +927,8 @@ export interface ModelRelatedPanel {
   canUpdate?: boolean
   /** The related model lets the dashboard delete its rows. */
   canDestroy?: boolean
+  /** Deleting a row anonymizes personal details instead of removing it. */
+  anonymize?: boolean
   /** What "Add" and the pencil ask for: the related model's fields, less the link back here. */
   fields?: ModelCreateField[]
   /** What an edit starts from: each listed row's stored values, by row id. */
@@ -957,7 +970,10 @@ export async function saveModelRelated(
 ): Promise<{ ok: true, changed: boolean } | ModelWriteFailure> {
   const fields = editor.panel.fields ?? []
   if (editor.id === null) {
-    const parent = Number(parentId)
+    const parentText = String(parentId)
+    const parent = typeof parentId === 'number'
+      ? parentId
+      : /^[1-9]\d*$/.test(parentText) ? Number(parentText) : Number.NaN
     const result = await createModelRecord(editor.panel.slug, {
       ...modelFormPayload(fields, values),
       // Which record the new row belongs to is this page's to say, not the form's.

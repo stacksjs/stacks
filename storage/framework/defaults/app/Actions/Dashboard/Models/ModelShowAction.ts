@@ -1,6 +1,7 @@
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { getDatabaseDialect } from '@stacksjs/database/runtime'
 import { anonymizedRows, personalColumns } from '@stacksjs/orm'
 import { response as routerResponse } from '@stacksjs/router'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
@@ -14,7 +15,7 @@ import { isUnmigratedTable } from './model-migration'
 import { recordNames } from './model-options'
 import { modelSwitchColumns, modelSwitchFields } from './model-switches'
 import type { ModelFieldDisplay } from './model-fields'
-import { humanizeIdentifier, isErasureSubject, isValidModelSlug, type ModelCreateField, type ModelWriteCapabilities, modelColumnDisplay, modelColumnLabel, modelFieldProblems, modelListColumns, modelSchemaColumns, modelWritableColumns, modelWriteCapabilities, slugToPascal } from './model-write'
+import { humanizeIdentifier, isErasureSubject, isValidModelSlug, type ModelCreateField, type ModelWriteCapabilities, modelColumnDisplay, modelColumnLabel, modelFieldProblems, modelListColumns, modelRowKey, modelSchemaColumns, modelWritableColumns, modelWriteCapabilities, parseRowKey, slugToPascal } from './model-write'
 
 /** Models already told, this process, that `dashboard.columns` names a column they lack. */
 const warnedColumns = new Set<string>()
@@ -139,8 +140,25 @@ function inferType(values: unknown[]): ColumnMeta['type'] {
   return 'text'
 }
 
-function typeForColumn(column: string, values: unknown[]): ColumnMeta['type'] {
-  if (column === 'id' || column.endsWith('_id')) return 'number'
+function isStringKeyedColumn(column: string, Model?: any): boolean {
+  if (!Model)
+    return false
+  if (column === modelRowKey(Model) && Model.autoIncrement === false)
+    return true
+  for (const [name, rawDef] of Object.entries((Model?.attributes ?? {}) as Record<string, any>)) {
+    const col = name.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase()
+    if (col !== column)
+      continue
+    const ruleName = String(rawDef?.validation?.rule?.name ?? rawDef?.type ?? '').toLowerCase()
+    if (SEARCHABLE_RULE_NAMES.has(ruleName) || typeof rawDef?.default === 'string')
+      return true
+  }
+  return false
+}
+
+function typeForColumn(column: string, values: unknown[], Model?: any): ColumnMeta['type'] {
+  if (column === 'id' || column.endsWith('_id'))
+    return isStringKeyedColumn(column, Model) ? 'text' : 'number'
   if (column.endsWith('_at') || column.endsWith('_date')) return 'date'
   if (column.startsWith('is_') || column.startsWith('has_')) return 'boolean'
   return inferType(values)
@@ -164,7 +182,7 @@ function modelTextColumns(Model: any): Set<string> {
     const ruleName = String(rawDef?.validation?.rule?.name ?? rawDef?.type ?? '').toLowerCase()
     const isStringDefault = typeof rawDef?.default === 'string'
     const isTextRule = SEARCHABLE_RULE_NAMES.has(ruleName)
-    if ((isTextRule || isStringDefault) && typeForColumn(column, ['sample']) === 'text')
+    if ((isTextRule || isStringDefault) && typeForColumn(column, ['sample'], Model) === 'text')
       result.add(column)
   }
   return result
@@ -175,7 +193,7 @@ export function searchColumnsFor(columns: Iterable<string>, sample: unknown, Mod
   return [...columns].filter((column) => {
     const value = safeGet(sample, column, null)
     if (typeof value === 'string')
-      return typeForColumn(column, [value]) === 'text'
+      return typeForColumn(column, [value], Model) === 'text'
     if (value == null && schemaText?.has(column))
       return true
     return false
@@ -287,7 +305,8 @@ export default new Action({
         response.columns = schemaColumns.filter(column => !hiddenColumns.has(column))
 
       const allowed = new Set(response.columns)
-      if (record && (!allowed.has(primaryKey) || (primaryKey === 'id' && !/^\d+$/.test(record))))
+      const parsedRecordKey = record ? parseRowKey(Model, record) : null
+      if (record && (!allowed.has(primaryKey) || parsedRecordKey === null))
         return routerResponse.json({ message: 'Record not found.' }, 404)
       const unknownFilter = Object.keys(filters).find(column => !isSafeColumn(column, allowed))
       if (unknownFilter)
@@ -309,7 +328,8 @@ export default new Action({
       // own fields. Read before the query: a comparison that does not suit a
       // field (a range of days on a name) is refused, not sent to the database.
       const offered = modelFilters(Model, response.columns)
-      offered.filters = await withStoredChoices(response.tableName, offered.filters)
+      if (!record)
+        offered.filters = await withStoredChoices(response.tableName, offered.filters)
       response.filterable = offered.filters
       response.sortable = sortableColumns
       if (offered.problems.length > 0 && !warnedFilters.has(modelName)) {
@@ -322,20 +342,22 @@ export default new Action({
       if (narrowed.error)
         return routerResponse.json({ message: narrowed.error }, 422)
 
+      const dialect = getDatabaseDialect()
       const build = () => {
         let chain = applyModelFilters(Model.query() as any, filters, offered.filters).query as any
-        if (record)
-          chain = chain.where(primaryKey, record)
+        if (record && parsedRecordKey !== null)
+          chain = chain.where(primaryKey, parsedRecordKey)
         if (q && searchColumns.length > 0) {
           // Lowercased on both sides, so the search ignores case on every
           // dialect. A model query's whereLike is a plain LIKE, which is
           // case-sensitive on PostgreSQL: "donald" did not find "Donald"
-          // there (stacksjs/stacks#3202). The column is one of the model's
-          // own (isSafeColumn), and the term is bound.
+          // there (stacksjs/stacks#3202). Cast via asText so uuid/enum columns
+          // do not fail on PostgreSQL.
           const pattern = containsPattern(q)
           chain = chain.whereGroup((group: any) => {
             for (const [index, column] of searchColumns.entries()) {
-              const match = `LOWER(${column}) LIKE ? ESCAPE '!'`
+              const target = dialect === 'postgres' ? `CAST(${column} AS TEXT)` : column
+              const match = `LOWER(${target}) LIKE ? ESCAPE '!'`
               group = index === 0
                 ? group.whereRaw(match, pattern)
                 : group.orWhereRaw(match, pattern)
@@ -413,7 +435,7 @@ export default new Action({
         // The model's own word for it, else "Team" and not "Team ID" (the
         // column shows which team), else the name in words.
         label: modelColumnLabel(Model, name, response.relations[name]?.label),
-        type: typeForColumn(name, response.rows.map(r => r[name])),
+        type: typeForColumn(name, response.rows.map(r => r[name]), Model),
         ...(format ? { format } : {}),
       }
     })

@@ -20,6 +20,7 @@ import { deleteModelRecords, modelBulkActionConfirm, modelBulkActionScope, model
 import type { ModelFieldDisplay, ModelFormattedValue } from '@stacksjs/defaults/functions/dashboard-model-format'
 import { modelCellDisplay, modelColumnIsNumeric } from '@stacksjs/defaults/functions/dashboard-model-format'
 import { dashboardLoaderTimer, dashboardReloadingClass } from '@stacksjs/defaults/functions/dashboard-loading'
+import { parseDashboardDate } from '@stacksjs/defaults/functions/dashboard-dates'
 import type { ModelListFilter, ModelListFilterValue, ModelListFilterValues } from '@stacksjs/defaults/functions/dashboard-model-filters'
 import { modelFilterSummary, modelFiltersSet, modelListAddress } from '@stacksjs/defaults/functions/dashboard-model-filters'
 import { pushToast } from '@stacksjs/defaults/functions/toasts'
@@ -276,7 +277,7 @@ const searchPlaceholder = derived(() => `Search ${(heading() || modelName() || '
 const loadingLabel = derived(() => `Loading ${(title() || 'records').toLowerCase()}`)
 
 function formatDate(value: unknown): string {
-  const date = new Date(value as string | number)
+  const date = parseDashboardDate(value)
   if (Number.isNaN(date.getTime())) return String(value)
   return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
@@ -690,7 +691,9 @@ async function runBulk(pending = confirmingBulk(), input: Record<string, unknown
     const notice = modelBulkNotice(pending.kind === 'delete' ? { kind: 'delete' } : { kind: 'action', label: pending.action.label }, modelName(), result)
     pushToast(notice.tone, notice.title, { detail: notice.detail })
     // Deleting every row of the final page would strand the viewer on an empty one.
-    if (pending.kind === 'delete' && result.done >= rows().length && page() > 1)
+    // Anonymized rows remain in the table, so only count physically removed rows.
+    const removedCount = result.done - (result.anonymized ?? 0)
+    if (pending.kind === 'delete' && removedCount >= rows().length && page() > 1)
       page.set(page() - 1)
     if (result.done > 0)
       modelPageStore.listChanged(slug())

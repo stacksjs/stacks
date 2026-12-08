@@ -70,7 +70,14 @@ export function useNavigation(): NavigationSnapshot {
       const parts = window.location.pathname.split('/').filter(Boolean)
       if (parts.length === 0) return ''
       const i = index < 0 ? parts.length + index : index
-      return parts[i] ?? ''
+      const raw = parts[i] ?? ''
+      if (!raw) return ''
+      try {
+        return decodeURIComponent(raw)
+      }
+      catch {
+        return raw
+      }
     },
 
     urlIdParam: () => {

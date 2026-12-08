@@ -1,5 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
+import { getDatabaseDialect } from '@stacksjs/database/runtime'
 import { response as routerResponse } from '@stacksjs/router'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
@@ -164,10 +165,12 @@ export default new Action({
       if (!(q && searchColumns.length === 0)) {
         let chain = applyModelFilters(Model.query() as any, filters, offered.filters).query as any
         if (q && searchColumns.length > 0) {
+          const dialect = getDatabaseDialect()
           const pattern = containsPattern(q)
           chain = chain.whereGroup((group: any) => {
             for (const [index, column] of searchColumns.entries()) {
-              const match = `LOWER(${column}) LIKE ? ESCAPE '!'`
+              const target = dialect === 'postgres' ? `CAST(${column} AS TEXT)` : column
+              const match = `LOWER(${target}) LIKE ? ESCAPE '!'`
               group = index === 0
                 ? group.whereRaw(match, pattern)
                 : group.orWhereRaw(match, pattern)

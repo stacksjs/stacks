@@ -374,6 +374,33 @@ export function applyModelFilters<Query extends FilterQuery>(
       else if (filter?.kind === 'choice' && !filter.open && !filter.options!.some(option => option.value === value)) {
         return { query, error: `${called} cannot be "${value}".` }
       }
+      else if (filter?.kind === 'number') {
+        const numeric = Number(value.trim())
+        if (!value.trim() || !Number.isFinite(numeric))
+          return { query, error: `${called} must be a number.` }
+        chain = chain.where(column, numeric)
+      }
+      else if (filter?.kind === 'date') {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+        const parsed = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null
+        const validDay = Boolean(
+          match
+          && parsed
+          && !Number.isNaN(parsed.getTime())
+          && parsed.getUTCFullYear() === Number(match[1])
+          && parsed.getUTCMonth() === Number(match[2]) - 1
+          && parsed.getUTCDate() === Number(match[3]),
+        )
+        if (!validDay)
+          return { query, error: `${called} must be a day, as 2026-01-31.` }
+        chain = chain.where(column, value)
+      }
+      else if (filter?.kind === 'datetime') {
+        const moment = new Date(value)
+        if (Number.isNaN(moment.getTime()))
+          return { query, error: `${called} must be a date and time.` }
+        chain = chain.where(column, sqlDateTime(moment))
+      }
       else {
         chain = chain.where(column, value)
       }
