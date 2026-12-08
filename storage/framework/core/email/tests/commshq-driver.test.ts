@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { CommsHqDriver, provisionCommsHqSignupForm, resolveDefaultMailDriver, upsertCommsHqContact } from '../src/drivers/commshq'
+import { listen, off } from '@stacksjs/events'
+import { commsHqSuppressed, commsHqSuppressionType, CommsHqDriver, provisionCommsHqSignupForm, resolveDefaultMailDriver, upsertCommsHqContact } from '../src/drivers/commshq'
 
 describe('which mailer an app sends with', () => {
   test('an app that named a mailer keeps it, connected or not', () => {
@@ -220,5 +221,66 @@ describe('CommsHQ contacts and signup-form helpers', () => {
       },
     )
     expect(refused).toEqual({ ok: false, status: 422, error: 'origin must be https' })
+  })
+})
+
+describe('recipients CommsHQ refused (#3660)', () => {
+  test('reads addresses and { address, reason } entries, ignoring anything else', () => {
+    expect(commsHqSuppressed(['a@example.com', { address: 'b@example.com', reason: 'complaint' }, 42, { address: 'nope' }, null])).toEqual([
+      { address: 'a@example.com' },
+      { address: 'b@example.com', reason: 'complaint' },
+    ])
+    expect(commsHqSuppressed(undefined)).toEqual([])
+    expect(commsHqSuppressed('a@example.com')).toEqual([])
+  })
+
+  test('keeps the reason as the suppression type when the framework knows it', () => {
+    expect(commsHqSuppressionType('bounce')).toBe('bounce')
+    expect(commsHqSuppressionType('complaint')).toBe('complaint')
+    expect(commsHqSuppressionType('unsubscribe')).toBe('unsubscribe')
+    expect(commsHqSuppressionType('spam-trap')).toBe('manual')
+    expect(commsHqSuppressionType(undefined)).toBe('manual')
+  })
+
+  test('send() reports them on the result and announces each one', async () => {
+    const prevKey = process.env.COMMSHQ_KEY
+    const prevFetch = globalThis.fetch
+    process.env.COMMSHQ_KEY = 'chq_test_suppressed_key'
+    globalThis.fetch = (async () => new Response(JSON.stringify({
+      id: 'msg_sup_1',
+      suppressed: ['gone@example.com', { address: 'spam@example.com', reason: 'complaint' }],
+    }), { status: 200 })) as unknown as typeof fetch
+
+    const suppressed: Array<{ email: string, provider: string, reason?: string }> = []
+    const complaints: string[] = []
+    const onSuppressed = (payload: any) => { suppressed.push({ email: payload.email, provider: payload.provider, ...(payload.reason ? { reason: payload.reason } : {}) }) }
+    const onComplaint = (payload: any) => { complaints.push(payload.email) }
+    listen('email:suppressed' as never, onSuppressed as never)
+    listen('email:complaint' as never, onComplaint as never)
+    try {
+      const result = await new CommsHqDriver().send({
+        from: { name: 'App', address: 'noreply@example.com' },
+        to: ['ok@example.com', 'gone@example.com', 'spam@example.com'],
+        subject: 'Hello',
+        text: 'Body',
+      })
+      expect(result.success).toBe(true)
+      expect(result.messageId).toBe('msg_sup_1')
+      expect(result.metadata?.suppressed).toEqual(['gone@example.com', 'spam@example.com'])
+      expect(suppressed).toEqual([
+        { email: 'gone@example.com', provider: 'commshq' },
+        { email: 'spam@example.com', provider: 'commshq', reason: 'complaint' },
+      ])
+      expect(complaints).toEqual(['spam@example.com'])
+    }
+    finally {
+      off('email:suppressed' as never, onSuppressed as never)
+      off('email:complaint' as never, onComplaint as never)
+      globalThis.fetch = prevFetch
+      if (prevKey === undefined)
+        delete process.env.COMMSHQ_KEY
+      else
+        process.env.COMMSHQ_KEY = prevKey
+    }
   })
 })

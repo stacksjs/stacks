@@ -5,6 +5,9 @@ import { log } from '@stacksjs/logging'
 import type { TemplateOptions } from '../template'
 import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
+import type { SuppressionType } from '../suppression'
+import { suppress } from '../suppression'
+import { emitEmailBounceHard, emitEmailComplaint, emitEmailSuppressed, emitEmailUnsubscribe } from '../webhook-events'
 import { BaseEmailDriver } from './base'
 
 /**
@@ -174,15 +177,73 @@ export class CommsHqDriver extends BaseEmailDriver {
         body: JSON.stringify(this.body(message, html, text)),
         signal: AbortSignal.timeout(20_000),
       })
-      const answer = await response.json().catch(() => null) as { id?: string, error?: string } | null
+      const answer = await response.json().catch(() => null) as { id?: string, error?: string, suppressed?: unknown } | null
+      // Recipients CommsHQ skipped because they bounced, complained or
+      // unsubscribed (stacksjs/stacks#3660): recorded here, so the next send
+      // to them stops before it leaves, and announced, so the app can mark them.
+      const suppressed = commsHqSuppressed(answer?.suppressed)
+      await recordCommsHqSuppressions(suppressed, answer)
       if (!response.ok)
         throw new Error(`[commshq] ${answer?.error || `The service answered ${response.status}`}`)
 
-      return this.handleSuccess(message, answer?.id)
+      const result = await this.handleSuccess(message, answer?.id)
+      return suppressed.length > 0
+        ? { ...result, metadata: { ...result.metadata, suppressed: suppressed.map(entry => entry.address) } }
+        : result
     }
     catch (error) {
       return this.handleError(error, message)
     }
+  }
+}
+
+/** A recipient CommsHQ refused, and why when it said. */
+export interface CommsHqSuppressedRecipient {
+  address: string
+  reason?: string
+}
+
+/**
+ * The `suppressed` list of a CommsHQ send answer: addresses, or
+ * `{ address, reason }` entries. Anything else is ignored.
+ */
+export function commsHqSuppressed(value: unknown): CommsHqSuppressedRecipient[] {
+  if (!Array.isArray(value))
+    return []
+  const out: CommsHqSuppressedRecipient[] = []
+  for (const entry of value) {
+    if (typeof entry === 'string' && entry.includes('@'))
+      out.push({ address: entry })
+    else if (entry && typeof entry === 'object' && typeof (entry as { address?: unknown }).address === 'string' && (entry as { address: string }).address.includes('@')) {
+      const reason = (entry as { reason?: unknown }).reason
+      out.push({ address: (entry as { address: string }).address, ...(typeof reason === 'string' && reason ? { reason } : {}) })
+    }
+  }
+  return out
+}
+
+/** The local suppression type for a CommsHQ reason; `manual` when it gave none this framework knows. */
+export function commsHqSuppressionType(reason: string | undefined): SuppressionType {
+  return reason === 'bounce' || reason === 'complaint' || reason === 'unsubscribe' ? reason : 'manual'
+}
+
+async function recordCommsHqSuppressions(recipients: CommsHqSuppressedRecipient[], raw: unknown): Promise<void> {
+  for (const { address, reason } of recipients) {
+    const type = commsHqSuppressionType(reason)
+    try {
+      await suppress(address, type, reason ? `commshq: ${reason}` : 'commshq')
+    }
+    catch (error) {
+      log.warn(`[commshq] Could not record that ${address} is suppressed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const payload = { email: address, provider: 'commshq' as const, ...(reason ? { reason } : {}), raw }
+    await emitEmailSuppressed(payload)
+    if (type === 'bounce')
+      await emitEmailBounceHard(payload)
+    else if (type === 'complaint')
+      await emitEmailComplaint(payload)
+    else if (type === 'unsubscribe')
+      await emitEmailUnsubscribe(payload)
   }
 }
 

@@ -24,7 +24,7 @@ export type EmailEventClassification = 'bounce-hard' | 'bounce-soft' | 'complain
  */
 export interface EmailEventPayload {
   email: string
-  provider: 'mailgun' | 'postmark' | 'ses' | 'sendgrid'
+  provider: 'mailgun' | 'postmark' | 'ses' | 'sendgrid' | 'commshq'
   reason?: string
   raw: unknown
 }
@@ -83,4 +83,14 @@ export function suppressionTypeFor(classification: EmailEventClassification): Su
     case 'unsubscribe': return 'unsubscribe'
     default: return null
   }
+}
+
+/**
+ * Fired when a sending service refused a recipient it holds on its own
+ * suppression list (stacksjs/stacks#3660): CommsHQ reports these in its send
+ * answer rather than by webhook. `reason` is the service's reason when it gave
+ * one. The bounce, complaint or unsubscribe event for that reason fires too.
+ */
+export async function emitEmailSuppressed(payload: EmailEventPayload): Promise<void> {
+  await emit('email:suppressed', payload)
 }
