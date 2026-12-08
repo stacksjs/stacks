@@ -504,12 +504,21 @@ function defaultSpawnWorker(ctx: SpawnWorkerContext): SupervisedWorkerHandle {
 
   const exitListeners: Array<(code: number | null, signal?: string | null) => void> = []
   let exited = false
-
-  child.on('exit', (code, signal) => {
+  const notifyExit = (code: number | null, signal?: string | null): void => {
+    if (exited)
+      return
     exited = true
     for (const cb of exitListeners) {
       cb(code, signal)
     }
+  }
+
+  child.on('exit', (code, signal) => {
+    notifyExit(code, signal)
+  })
+  child.on('error', (err) => {
+    log.error(`[queue/supervisor] Failed to spawn worker ${ctx.id}: ${err instanceof Error ? err.message : String(err)}`)
+    notifyExit(1, null)
   })
 
   return {
@@ -758,7 +767,9 @@ export class QueueSupervisor {
 
     if (this.sleepMs > 0) {
       this.timer = setInterval(() => {
-        void this.tick()
+        void this.tick().catch((err) => {
+          log.error(`[queue/supervisor] tick failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
       }, this.sleepMs)
       if (typeof this.timer === 'object' && this.timer && 'unref' in this.timer)
         (this.timer as { unref: () => void }).unref()

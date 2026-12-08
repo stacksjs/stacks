@@ -501,12 +501,12 @@ export class DispatchedBatch {
 
     const driver = getQueueDriver()
 
-    if (driver === 'redis') {
-      await cancelBatchInRedis(this.id)
-    }
-    else {
-      await cancelBatchInDatabase(this.id)
-    }
+    const cancelledNow = driver === 'redis'
+      ? await cancelBatchInRedis(this.id)
+      : await cancelBatchInDatabase(this.id)
+
+    if (!cancelledNow)
+      return
 
     log.info(`[Batch] Cancelled batch ${this.id}`)
 
@@ -556,11 +556,12 @@ export class DispatchedBatch {
       const { job, payload } = entry
       const jobPayload = batchMemberPayload(payload, this.id, record.total_jobs + i)
 
-      if (options.queue && !job.queue) {
-        job.queue = options.queue
-      }
+      // Apply batch queue without mutating the shared Job singleton
+      const targetJob = options.queue && !job.queue
+        ? Object.assign(Object.create(Object.getPrototypeOf(job)), job, { queue: options.queue })
+        : job
 
-      await job.dispatch(jobPayload)
+      await targetJob.dispatch(jobPayload)
     }
 
     log.info(`[Batch] Added ${batchableJobs.length} jobs to batch ${this.id}`)
@@ -924,11 +925,19 @@ async function deleteBatchFromDatabase(id: string): Promise<void> {
     .execute()
 }
 
-async function cancelBatchInDatabase(id: string): Promise<void> {
-  await updateBatchInDatabase(id, {
-    cancelled_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
-    finished_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
-  })
+async function cancelBatchInDatabase(id: string): Promise<boolean> {
+  const { db } = await import('@stacksjs/database/runtime')
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  const result = await db
+    .updateTable('job_batches')
+    .set({
+      cancelled_at: now,
+      finished_at: now,
+    })
+    .where('id', '=', id)
+    .whereNull('cancelled_at')
+    .executeTakeFirst()
+  return updatedRowCount(result) > 0
 }
 
 async function pruneBatchesFromDatabase(olderThanHours: number): Promise<number> {
@@ -980,29 +989,64 @@ async function getRedisClient(): Promise<any> {
  */
 async function batchRedisUrl(): Promise<string> {
   const { queue: queueConfig } = await import('@stacksjs/config')
-  const redisConfig = queueConfig?.connections?.redis?.redis
+  const redisConfig = queueConfig?.connections?.redis?.redis as {
+    url?: string
+    host?: string
+    port?: number
+    username?: string
+    password?: string
+    db?: number
+    tls?: boolean | Record<string, unknown>
+  } | undefined
   if (redisConfig?.url)
     return redisConfig.url
 
-  const auth = redisConfig?.password ? `:${encodeURIComponent(redisConfig.password)}@` : ''
+  const scheme = redisConfig?.tls ? 'rediss' : 'redis'
+  let auth = ''
+  if (redisConfig?.username && redisConfig?.password)
+    auth = `${encodeURIComponent(redisConfig.username)}:${encodeURIComponent(redisConfig.password)}@`
+  else if (redisConfig?.username)
+    auth = `${encodeURIComponent(redisConfig.username)}@`
+  else if (redisConfig?.password)
+    auth = `:${encodeURIComponent(redisConfig.password)}@`
   const db = redisConfig?.db ? `/${redisConfig.db}` : ''
 
-  return `redis://${auth}${redisConfig?.host || 'localhost'}:${redisConfig?.port || 6379}${db}`
+  return `${scheme}://${auth}${redisConfig?.host || 'localhost'}:${redisConfig?.port || 6379}${db}`
 }
 
-/**
- * Open a connection for batch bookkeeping using Bun's built-in Redis client.
- *
- * Bun ships `RedisClient` natively, so the queue no longer depends on the
- * `redis` npm package — apps that never touch the redis driver stop paying for
- * it, and the ones that do get the runtime's own client. Callers own the
- * connection and must `close()` it.
- */
-async function connectBatchRedis(): Promise<RedisClient> {
-  const client = new RedisClient(await batchRedisUrl())
-  await client.connect()
+const batchRedisClients = new Map<string, Promise<RedisClient>>()
 
-  return client
+/**
+ * Reuse a shared Bun RedisClient per resolved URL so batch bookkeeping doesn't
+ * open and tear down a TCP socket on every read/write. Evicts on connection
+ * failure so the next call transparently reconnects.
+ */
+async function getSharedBatchRedis(): Promise<{ url: string, client: RedisClient }> {
+  const url = await batchRedisUrl()
+  let pending = batchRedisClients.get(url)
+  if (!pending) {
+    pending = (async () => {
+      const client = new RedisClient(url)
+      await client.connect()
+      return client
+    })().catch((err) => {
+      batchRedisClients.delete(url)
+      throw err
+    })
+    batchRedisClients.set(url, pending)
+  }
+  const client = await pending
+  return { url, client }
+}
+
+function evictSharedBatchRedis(url: string, client?: RedisClient): void {
+  batchRedisClients.delete(url)
+  if (client) {
+    try {
+      client.close()
+    }
+    catch { /* already closed */ }
+  }
 }
 
 /**
@@ -1033,12 +1077,13 @@ export function batchRecordToHash(record: BatchRecord): Record<string, string> {
 }
 
 async function withBatchRedis<T>(fn: (client: RedisClient) => Promise<T>): Promise<T> {
-  const client = await connectBatchRedis()
+  const { url, client } = await getSharedBatchRedis()
   try {
     return await fn(client)
   }
-  finally {
-    client.close()
+  catch (err) {
+    evictSharedBatchRedis(url, client)
+    throw err
   }
 }
 
@@ -1131,8 +1176,7 @@ async function updateBatchInRedis(id: string, updates: Partial<BatchRecord>): Pr
 }
 
 async function decrementBatchInRedis(id: string, failed: boolean, allowFailures: boolean): Promise<boolean> {
-  const client = await connectBatchRedis()
-  try {
+  return await withBatchRedis(async (client) => {
     const key = `${REDIS_BATCH_PREFIX}${id}`
     const decrementedPending = await client.hincrby(key, 'pending_jobs', -1)
     const pending = Math.max(decrementedPending, 0)
@@ -1152,10 +1196,7 @@ async function decrementBatchInRedis(id: string, failed: boolean, allowFailures:
     if (completed && failed && !allowFailures)
       await client.hset(key, { cancelled_at: finishedAt })
     return completed
-  }
-  finally {
-    client.close()
-  }
+  })
 }
 
 async function deleteBatchFromRedis(id: string): Promise<void> {
@@ -1170,12 +1211,24 @@ async function deleteBatchFromRedis(id: string): Promise<void> {
   }
 }
 
-async function cancelBatchInRedis(id: string): Promise<void> {
+async function cancelBatchInRedis(id: string): Promise<boolean> {
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-  await updateBatchInRedis(id, {
-    cancelled_at: now,
-    finished_at: now,
-  })
+  try {
+    return await withBatchRedis(async (client) => {
+      const key = `${REDIS_BATCH_PREFIX}${id}`
+      const claimed = await client.hsetnx(key, 'cancel_claimed', '1')
+      if (!claimed)
+        return false
+      await client.hset(key, {
+        cancelled_at: now,
+        finished_at: now,
+      })
+      return true
+    })
+  }
+  catch {
+    return await cancelBatchInDatabase(id)
+  }
 }
 
 async function pruneBatchesFromRedis(olderThanHours: number): Promise<number> {

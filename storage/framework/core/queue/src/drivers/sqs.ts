@@ -31,6 +31,8 @@ export interface SqsQueueConfig {
   waitTimeSeconds?: number
   /** Default visibility timeout in seconds */
   visibilityTimeout?: number
+  /** HTTP request timeout in milliseconds (defaults to max(35_000, (waitTimeSeconds + 15) * 1000)) */
+  requestTimeoutMs?: number
   /** Injectable fetch implementation for offline testing */
   fetch?: typeof fetch
   /** Optional deterministic clock for SigV4 signing tests */
@@ -287,10 +289,22 @@ export class SqsQueue {
       date: this.config.now?.(),
     })
 
+    const waitSec = typeof payload.WaitTimeSeconds === 'number' && Number.isFinite(payload.WaitTimeSeconds)
+      ? payload.WaitTimeSeconds
+      : (this.config.waitTimeSeconds ?? 0)
+    const configuredTimeout = this.config.requestTimeoutMs
+    const timeoutMs = typeof configuredTimeout === 'number' && Number.isFinite(configuredTimeout) && configuredTimeout > 0
+      ? configuredTimeout
+      : Math.max(35_000, (waitSec + 15) * 1000)
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined
+
     const response = await this.fetchImpl(signed.url, {
       method: signed.method,
       headers: signed.headers,
       body: signed.body,
+      signal,
     })
 
     const text = await response.text()

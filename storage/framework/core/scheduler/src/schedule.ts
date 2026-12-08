@@ -12,8 +12,9 @@ import type {
 } from './types'
 import type { NotificationChannel, NotificationPayload, NotificationRecipient, NotifyOptions } from '@stacksjs/notifications'
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -130,12 +131,14 @@ function resolveCurrentEnvironment(): string {
 async function pingUrl(url: string, timeoutMs = 10_000): Promise<void> {
   const fetchFn = customFetch ?? globalThis.fetch
   try {
-    await fetchFn(url, {
+    const res = await fetchFn(url, {
       method: 'GET',
+      redirect: 'manual',
       signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
         ? AbortSignal.timeout(timeoutMs)
         : undefined,
     })
+    await res?.body?.cancel?.().catch(() => {})
   }
   catch (error) {
     log.warn(`[scheduler] HTTP ping to "${url}" failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -263,7 +266,10 @@ export class Schedule implements UntimedSchedule {
   private static stateFile = frameworkPath('runtime/scheduler-state.json')
   /** Each task's last run, beside the pause state, so every process sees it (#3364). */
   private static historyFile = defaultHistoryFile()
-  private static activeLocks = new Map<string, SchedulerLockHandle>()
+  private static activeLocks = new Map<string, SchedulerLockHandle | null>()
+  private static historyWriteQueue: Promise<void> = Promise.resolve()
+  private static disabledCache: { file: string, checkedAt: number, disabled: Set<string> } | null = null
+  private static disabledRefreshInFlight = false
   /** Runs in progress in this process, by task, so a shutdown can wait for them. */
   private static inFlight = new Map<Promise<void>, string>()
   /** Each background task's run in this process, for `runNow(name, { inProcess: true })`. */
@@ -1220,24 +1226,38 @@ export class Schedule implements UntimedSchedule {
   }
 
   /**
-   * Record a run's start or end. Read-modify-write through a temporary file and
-   * a rename, so a reader never sees half a file; two processes finishing in
-   * the same instant can lose one record, which the next run replaces.
+   * Record a run's start or end asynchronously so hot ticks never block the event
+   * loop with sync FS I/O. Serialized per process and written via temp file + rename
+   * so readers never see a half-written file.
    * Best effort: a history that cannot be written never fails the task.
    */
-  private static recordRun(name: string, run: Omit<ScheduledRun, 'lastSuccessAt'>): void {
-    try {
-      const runs = Schedule.lastRuns()
-      const lastSuccessAt = run.status === 'success' ? run.finishedAt : runs[name]?.lastSuccessAt
-      runs[name] = { ...run, ...(lastSuccessAt ? { lastSuccessAt } : {}) }
-      mkdirSync(dirname(Schedule.historyFile), { recursive: true })
-      const temporary = `${Schedule.historyFile}.${process.pid}.tmp`
-      writeFileSync(temporary, `${JSON.stringify({ runs }, null, 2)}\n`, { mode: 0o600 })
-      renameSync(temporary, Schedule.historyFile)
-    }
-    catch (error) {
-      log.debug(`[scheduler] could not record the run of ${name}: ${error instanceof Error ? error.message : String(error)}`)
-    }
+  private static recordRun(name: string, run: Omit<ScheduledRun, 'lastSuccessAt'>): Promise<void> {
+    const file = Schedule.historyFile
+    const write = Schedule.historyWriteQueue.then(async () => {
+      try {
+        let runs: Record<string, ScheduledRun> = {}
+        try {
+          const raw = await readFile(file, 'utf8')
+          const value = JSON.parse(raw) as { runs?: Record<string, ScheduledRun> }
+          if (value.runs && typeof value.runs === 'object')
+            runs = value.runs
+        }
+        catch {
+          // Missing or unreadable file starts fresh
+        }
+        const lastSuccessAt = run.status === 'success' ? run.finishedAt : runs[name]?.lastSuccessAt
+        runs[name] = { ...run, ...(lastSuccessAt ? { lastSuccessAt } : {}) }
+        await mkdir(dirname(file), { recursive: true })
+        const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
+        await writeFile(temporary, `${JSON.stringify({ runs }, null, 2)}\n`, { mode: 0o600 })
+        await rename(temporary, file)
+      }
+      catch (error) {
+        log.debug(`[scheduler] could not record the run of ${name}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    })
+    Schedule.historyWriteQueue = write.catch(() => {})
+    return write
   }
 
   /**
@@ -1258,7 +1278,7 @@ export class Schedule implements UntimedSchedule {
 
   /** Persist an operator pause independently from the scheduler process. */
   static setEnabled(name: string, enabled: boolean): void {
-    const disabled = Schedule.disabledJobs()
+    const disabled = Schedule.disabledJobs(true)
     if (enabled)
       disabled.delete(name)
     else
@@ -1268,10 +1288,32 @@ export class Schedule implements UntimedSchedule {
     const temporary = `${Schedule.stateFile}.${process.pid}.tmp`
     writeFileSync(temporary, `${JSON.stringify({ disabled: [...disabled].sort() }, null, 2)}\n`, { mode: 0o600 })
     renameSync(temporary, Schedule.stateFile)
+    Schedule.disabledCache = { file: Schedule.stateFile, checkedAt: Date.now(), disabled: new Set(disabled) }
   }
 
   static isEnabled(name: string): boolean {
     return !Schedule.disabledJobs().has(name)
+  }
+
+  private static refreshDisabledCacheAsync(file: string): void {
+    if (Schedule.disabledRefreshInFlight)
+      return
+    Schedule.disabledRefreshInFlight = true
+    void readFile(file, 'utf8')
+      .then((raw) => {
+        if (Schedule.stateFile !== file)
+          return
+        const value = JSON.parse(raw) as { disabled?: unknown }
+        const disabled = new Set(Array.isArray(value.disabled) ? value.disabled.filter((entry): entry is string => typeof entry === 'string') : [])
+        Schedule.disabledCache = { file, checkedAt: Date.now(), disabled }
+      })
+      .catch(() => {
+        if (Schedule.stateFile === file)
+          Schedule.disabledCache = { file, checkedAt: Date.now(), disabled: new Set() }
+      })
+      .finally(() => {
+        Schedule.disabledRefreshInFlight = false
+      })
   }
 
   /**
@@ -1287,13 +1329,25 @@ export class Schedule implements UntimedSchedule {
     return Schedule.jobs.has(name)
   }
 
-  private static disabledJobs(): Set<string> {
+  private static disabledJobs(forceRead = false): Set<string> {
+    const file = Schedule.stateFile
+    const now = Date.now()
+    const cached = Schedule.disabledCache
+    if (!forceRead && cached && cached.file === file) {
+      if (now - cached.checkedAt >= 1000)
+        Schedule.refreshDisabledCacheAsync(file)
+      return new Set(cached.disabled)
+    }
     try {
-      const value = JSON.parse(readFileSync(Schedule.stateFile, 'utf8')) as { disabled?: unknown }
-      return new Set(Array.isArray(value.disabled) ? value.disabled.filter((name): name is string => typeof name === 'string') : [])
+      const value = JSON.parse(readFileSync(file, 'utf8')) as { disabled?: unknown }
+      const disabled = new Set(Array.isArray(value.disabled) ? value.disabled.filter((name): name is string => typeof name === 'string') : [])
+      Schedule.disabledCache = { file, checkedAt: now, disabled: new Set(disabled) }
+      return disabled
     }
     catch {
-      return new Set()
+      const empty = new Set<string>()
+      Schedule.disabledCache = { file, checkedAt: now, disabled: new Set() }
+      return empty
     }
   }
 
@@ -1322,22 +1376,34 @@ export class Schedule implements UntimedSchedule {
   // falls back to file-only since SQLite is single-writer anyway.
 
   private async acquireLock(name: string): Promise<boolean> {
-    // Already locked by this process? — fast path, no DB round-trip.
+    // Already locked (or acquisition in flight) by this process? — reserve synchronously
+    // before the first await so a concurrent caller cannot enter and unlock a re-entrant
+    // Postgres advisory lock held by the first caller.
     if (Schedule.activeLocks.has(name)) return false
+    Schedule.activeLocks.set(name, null)
 
-    const expiryMs = this.overlapExpiresAfterMinutes * 60 * 1000
+    try {
+      const expiryMs = this.overlapExpiresAfterMinutes * 60 * 1000
 
-    // `onOneServer()` REQUIRES the DB; `withoutOverlapping()` works
-    // with either path.
-    const { dialect, adminDb } = this.shouldRunOnOneServer
-      ? await this.oneServerDb(true)
-      : { dialect: null, adminDb: null }
+      // `onOneServer()` REQUIRES the DB; `withoutOverlapping()` works
+      // with either path.
+      const { dialect, adminDb } = this.shouldRunOnOneServer
+        ? await this.oneServerDb(true)
+        : { dialect: null, adminDb: null }
 
-    const handle = await acquireSchedulerLock(name, expiryMs, dialect, adminDb, Schedule.lockDir)
-    if (!handle) return false
+      const handle = await acquireSchedulerLock(name, expiryMs, dialect, adminDb, Schedule.lockDir)
+      if (!handle) {
+        Schedule.activeLocks.delete(name)
+        return false
+      }
 
-    Schedule.activeLocks.set(name, handle)
-    return true
+      Schedule.activeLocks.set(name, handle)
+      return true
+    }
+    catch (error) {
+      Schedule.activeLocks.delete(name)
+      throw error
+    }
   }
 
   /**
@@ -1382,8 +1448,8 @@ export class Schedule implements UntimedSchedule {
 
   private async releaseLock(name: string): Promise<void> {
     const handle = Schedule.activeLocks.get(name)
-    if (!handle) return
     Schedule.activeLocks.delete(name)
+    if (!handle) return
     await handle.release()
   }
 
@@ -1672,20 +1738,40 @@ export class Schedule implements UntimedSchedule {
         Schedule.lastRunOutcome.set(taskName, { skipped: true })
         return
       }
-      // Reserve the in-flight slot BEFORE awaiting claimSlot so concurrent
-      // ticks cannot race past activeRuns / maxRuns while awaiting the DB.
+      // Re-check maxRuns and interval synchronously after any async filter await,
+      // then reserve runCount / lastStartedAt / activeRuns BEFORE awaiting claimSlot
+      // or body() so concurrent ticks (e.g. allowOverlapping()) cannot race past them.
+      const reserveNow = Date.now()
+      if (this.options.maxRuns && runCount >= this.options.maxRuns) {
+        stop()
+        return
+      }
+      if (interval && lastStartedAt !== null && reserveNow - lastStartedAt < interval * 1000) {
+        log.debug(`[scheduler] task ${taskName} ran less than ${interval}s ago; skipping this tick (withInterval)`)
+        return
+      }
+      const previousLastStartedAt = lastStartedAt
+      runCount++
+      lastStartedAt = reserveNow
       activeRuns++
+      const rollbackReservation = (): void => {
+        runCount = Math.max(0, runCount - 1)
+        if (lastStartedAt === reserveNow)
+          lastStartedAt = previousLastStartedAt
+      }
       if (slot !== undefined) {
         let claimed: boolean
         try {
           claimed = await this.claimSlot(taskName, slot)
         }
         catch (error) {
+          rollbackReservation()
           activeRuns--
           reportFailure(error)
           throw error
         }
         if (!claimed) {
+          rollbackReservation()
           activeRuns--
           log.info(`[scheduler] task ${taskName} slot ${new Date(slot).toISOString()} skipped: another server claimed it (onOneServer)`)
           return
@@ -1694,7 +1780,7 @@ export class Schedule implements UntimedSchedule {
       let settle: () => void = () => {}
       const tracked = new Promise<void>((resolve) => { settle = resolve })
       Schedule.inFlight.set(tracked, taskName)
-      Schedule.recordRun(taskName, { startedAt: new Date(now).toISOString(), status: 'running' })
+      void Schedule.recordRun(taskName, { startedAt: new Date(now).toISOString(), status: 'running' })
       let failure: unknown
       let capturedOutput: string | undefined
       let skippedByLock = false
@@ -1715,11 +1801,10 @@ export class Schedule implements UntimedSchedule {
 
             if (resolvedResult === SKIPPED_BY_LOCK) {
               skippedByLock = true
+              rollbackReservation()
               Schedule.lastRunOutcome.set(taskName, { skipped: true })
             }
             else {
-              runCount++
-              lastStartedAt = now
               if (typeof resolvedResult === 'string') {
                 capturedOutput = resolvedResult
               }
@@ -1745,8 +1830,6 @@ export class Schedule implements UntimedSchedule {
         )
       }
       catch (error) {
-        runCount++
-        lastStartedAt = now
         failure = error
         const errObj = error instanceof Error ? error : new Error(String(error))
         const errorOutput = typeof (error as { output?: unknown })?.output === 'string'
@@ -1793,7 +1876,7 @@ export class Schedule implements UntimedSchedule {
         const finished = Date.now()
         if (!skippedByLock) {
           const durationMs = finished - now
-          Schedule.recordRun(taskName, {
+          await Schedule.recordRun(taskName, {
             startedAt: new Date(now).toISOString(),
             finishedAt: new Date(finished).toISOString(),
             durationMs,
@@ -1873,6 +1956,7 @@ export class Schedule implements UntimedSchedule {
             if (stopped) return
             scheduleNext(afterMs)
           }, MAX_TIMEOUT)
+          ;(timer as ReturnType<typeof setTimeout> & { unref?: () => void }).unref?.()
         }
         else {
           timer = setTimeout(() => {
@@ -1883,6 +1967,7 @@ export class Schedule implements UntimedSchedule {
             // wakeup cannot schedule the exact same cron slot a second time.
             scheduleNext(nextTime.getTime() + 1000)
           }, delay)
+          ;(timer as ReturnType<typeof setTimeout> & { unref?: () => void }).unref?.()
         }
       }
       scheduleNext()
@@ -2178,36 +2263,51 @@ export class Schedule implements UntimedSchedule {
     triggered: boolean
   } | null = null
 
+  private static interruptCheckInFlight: Promise<boolean> | null = null
+
   /**
    * Check whether an active interrupt watcher has observed a `schedule:interrupt`
    * signal newer than when the scheduler loop started. Triggers graceful shutdown
    * once and returns `true` when interrupted.
    */
   static async checkInterrupt(): Promise<boolean> {
+    if (Schedule.interruptCheckInFlight)
+      return await Schedule.interruptCheckInFlight
+
     const cfg = Schedule.interruptWatcherConfig
     if (!cfg)
       return false
     if (cfg.triggered)
       return true
 
-    const interrupted = await shouldInterruptSchedule(cfg.startedAtMs, cfg.interruptOptions)
-    if (!interrupted)
-      return false
+    const run = (async (): Promise<boolean> => {
+      const interrupted = await shouldInterruptSchedule(cfg.startedAtMs, cfg.interruptOptions)
+      if (!interrupted)
+        return false
+      if (cfg.triggered)
+        return true
 
-    cfg.triggered = true
-    Schedule.stopInterruptWatcher()
-    log.info('[scheduler] Interrupt signal received; gracefully shutting down scheduled tasks...')
+      cfg.triggered = true
+      Schedule.stopInterruptWatcher()
+      log.info('[scheduler] Interrupt signal received; gracefully shutting down scheduled tasks...')
 
-    try {
-      await Schedule.gracefulShutdown({ timeoutMs: cfg.timeoutMs })
-      await cfg.onInterrupt?.()
-    }
-    finally {
-      if (cfg.exitOnInterrupt) {
-        process.exit(0)
+      try {
+        await Schedule.gracefulShutdown({ timeoutMs: cfg.timeoutMs })
+        await cfg.onInterrupt?.()
       }
-    }
-    return true
+      finally {
+        if (cfg.exitOnInterrupt) {
+          process.exit(0)
+        }
+      }
+      return true
+    })().finally(() => {
+      if (Schedule.interruptCheckInFlight === run)
+        Schedule.interruptCheckInFlight = null
+    })
+
+    Schedule.interruptCheckInFlight = run
+    return await run
   }
 
   /**
@@ -2238,7 +2338,9 @@ export class Schedule implements UntimedSchedule {
 
     if (pollIntervalMs > 0) {
       Schedule.interruptWatcherTimer = setInterval(() => {
-        void Schedule.checkInterrupt()
+        void Schedule.checkInterrupt().catch((err) => {
+          log.error(`[scheduler] Interrupt watcher check failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
       }, pollIntervalMs)
       ;(Schedule.interruptWatcherTimer as ReturnType<typeof setInterval> & { unref?: () => void }).unref?.()
     }

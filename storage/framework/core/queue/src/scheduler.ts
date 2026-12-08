@@ -265,6 +265,9 @@ export function calculateNextRun(cronExpression: string, timeZone?: string): Dat
   return nextCronMinute(cronExpression, next, timeZone)
 }
 
+let schedulerSigintHandler: (() => void) | null = null
+let schedulerSigtermHandler: (() => void) | null = null
+
 /**
  * Start the scheduler
  */
@@ -311,15 +314,22 @@ export async function startScheduler(config: Partial<SchedulerConfig> = {}): Pro
   }
 
   if (schedulerState.jobs.size === 0) {
+    schedulerState.isRunning = false
     log.info('No scheduled jobs found')
     return
   }
 
   log.info(`Scheduler started with ${schedulerState.jobs.size} job(s)`)
 
-  // Setup graceful shutdown
-  process.on('SIGINT', () => stopScheduler())
-  process.on('SIGTERM', () => stopScheduler())
+  // Setup graceful shutdown (named listeners removed in stopScheduler to prevent leaks)
+  if (!schedulerSigintHandler) {
+    schedulerSigintHandler = () => { void stopScheduler() }
+    process.on('SIGINT', schedulerSigintHandler)
+  }
+  if (!schedulerSigtermHandler) {
+    schedulerSigtermHandler = () => { void stopScheduler() }
+    process.on('SIGTERM', schedulerSigtermHandler)
+  }
 
   // Start checking with a self-rescheduling timer aligned to the top of each
   // interval, instead of a plain setInterval (stacksjs/stacks#1984). A fixed
@@ -434,6 +444,15 @@ export async function stopScheduler(): Promise<void> {
     // above) stops it from re-arming, and clearTimeout cancels the pending one.
     clearTimeout(schedulerState.checkInterval)
     schedulerState.checkInterval = null
+  }
+
+  if (schedulerSigintHandler) {
+    process.off('SIGINT', schedulerSigintHandler)
+    schedulerSigintHandler = null
+  }
+  if (schedulerSigtermHandler) {
+    process.off('SIGTERM', schedulerSigtermHandler)
+    schedulerSigtermHandler = null
   }
 
   schedulerState.isRunning = false

@@ -164,10 +164,15 @@ afterAll(() => {
 const { DispatchedBatch } = await import('../src/batch')
 
 function makeFakeJob(name: string): any {
+  const dispatchedQueues: Array<string | null> = []
   return {
     name,
     queue: null,
-    dispatch: mock(() => Promise.resolve()),
+    dispatchedQueues,
+    dispatch: mock(function (this: { queue: string | null }) {
+      dispatchedQueues.push(this.queue)
+      return Promise.resolve()
+    }),
     dispatchNow: mock(() => Promise.resolve()),
   }
 }
@@ -261,9 +266,10 @@ describe('DispatchedBatch.add - atomic counter growth (#2282)', () => {
     expect(rows.get(BATCH_ID)!.total_jobs).toBe(4)
     expect(rows.get(BATCH_ID)!.pending_jobs).toBe(4)
     expect(job.dispatch).toHaveBeenCalledTimes(1)
-    // The dispatch loop still reads `options` (queue override) and the batch
-    // metadata off the pre-increment record.
-    expect(job.queue).toBe('podcasts')
+    // The dispatch loop reads `options` (queue override) without mutating
+    // the shared Job singleton, while still dispatching onto `'podcasts'`.
+    expect(job.queue).toBeNull()
+    expect(job.dispatchedQueues).toEqual(['podcasts'])
     expect(job.dispatch.mock.calls[0][0]).toEqual({ _batchId: BATCH_ID, _batchIndex: 3, _batchTerminalHandler: false })
   })
 

@@ -684,12 +684,13 @@ export async function heartbeat(): Promise<void> {
  * The job's unique lock, if it has one, is renewed with it. `ttlSec` is the
  * job's own lease when it has one, else the reservation TTL.
  */
-function startJobLease(job: { id: number, reserved_at: number | null }, uniqueClaim: UniqueLockClaim | undefined, ttlSec: number): { heartbeat: () => Promise<void>, stop: () => void } {
+function startJobLease(job: { id: number, reserved_at: number | null }, uniqueClaim: UniqueLockClaim | undefined, ttlSec: number): { heartbeat: () => Promise<void>, stop: () => Promise<void>, isLost: () => boolean } {
   let lost = false
+  let stopped = false
   let inFlight: Promise<void> | null = null
 
   const runBeat = async (): Promise<void> => {
-    if (lost)
+    if (lost || stopped)
       return
     const now = Math.floor(Date.now() / 1000)
     const previous = job.reserved_at
@@ -754,6 +755,8 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
   }
 
   const beat = (): Promise<void> => {
+    if (stopped || lost)
+      return inFlight ?? Promise.resolve()
     const next = (inFlight ?? Promise.resolve()).then(runBeat)
     inFlight = next.finally(() => {
       if (inFlight === next) inFlight = null
@@ -764,7 +767,16 @@ function startJobLease(job: { id: number, reserved_at: number | null }, uniqueCl
   const timer = setInterval(() => { void beat() }, Math.max(1, Math.floor(ttlSec / 3)) * 1000)
   if (typeof timer === 'object' && timer && 'unref' in timer)
     (timer as { unref: () => void }).unref()
-  return { heartbeat: beat, stop: () => clearInterval(timer) }
+  return {
+    heartbeat: beat,
+    isLost: () => lost,
+    stop: async () => {
+      stopped = true
+      clearInterval(timer)
+      if (inFlight)
+        await inFlight.catch(() => {})
+    },
+  }
 }
 
 /**
@@ -864,7 +876,7 @@ async function processJob(job: any): Promise<void> {
     jobError = e instanceof Error ? e : new Error(String(e))
   }
   finally {
-    lease.stop()
+    await lease.stop()
   }
 
   // Handle middleware-requested release (WithoutOverlapping / RateLimited / ThrottlesExceptions)
@@ -985,114 +997,131 @@ async function processJob(job: any): Promise<void> {
     const nonRetryable = isNonRetryableError(jobError)
 
     if (nonRetryable || currentAttempts >= maxAttempts) {
-      // Move to failed jobs
-      if (nonRetryable)
-        log.info(`[Queue] Job ${jobId} failed with non-retryable error - skipping remaining retries`)
-      else
-        log.info(`[Queue] Job ${jobId} exceeded max attempts (${currentAttempts}/${maxAttempts})`)
-      reportFailedJob(jobError, {
-        job: parsedJobName,
-        jobId,
-        queue: queueName,
-        connection: 'database',
-        attempts: currentAttempts,
-        maxAttempts,
-        traceId: parsedEnvelopeObj?.traceId,
-      })
-      // Only delete the job from `jobs` once it is durably recorded somewhere.
-      // Previously `deleteJob` ran unconditionally even when the failed_jobs
-      // insert failed (missing table, lock, disk) — the exhausted job was then
-      // gone from `jobs`, absent from `failed_jobs`, and never dead-lettered:
-      // silent, permanent payload loss. If we can't persist it, leave the row
-      // in place so the reservation sweep re-picks it up (a slow retry beats
-      // losing the data). (stacksjs/stacks#1957)
-      //
-      // A job re-queued from `failed_jobs` (marked `_retriedFromFailed` by
-      // retryFailedJob) that exhausts its retries AGAIN dead-letters instead
-      // of looping back into failed_jobs forever (stacksjs/stacks#1885/#1984).
-      // If the DLQ table isn't migrated, moveToDeadLetter returns false and we
-      // fall back to failed_jobs (today's behavior).
-      let persisted = false
-      if (parsedPayload?._retriedFromFailed === true) {
-        try {
-          const { moveToDeadLetter } = await import('./dead-letter')
-          persisted = await moveToDeadLetter({
-            queue: job.queue,
-            payload: job.payload,
-            exception: jobError.stack || jobError.message,
-          }, 'repeat-failure', 2)
-          if (persisted)
-            log.info(`[Queue] Job ${jobId} re-failed after retry - moved to dead_letter_jobs`)
-        }
-        catch {
-          persisted = false
-        }
-      }
-      if (!persisted) {
-        log.info(`[Queue] Moving job ${jobId} to failed_jobs`)
-        try {
-          persisted = await moveToFailedJobs(job, jobError, {
-            attempts: currentAttempts,
-            maxAttempts,
-            durationMs: Date.now() - startTime,
-          })
-        }
-        catch {
-          persisted = false
-        }
-      }
-      let deleted = 0
-      if (persisted) {
-        try {
-          deleted = await deleteJob(jobId, job.reserved_at)
-        }
-        catch {
-          log.info(`[Queue] Failed to delete failed job ${jobId}`)
-        }
+      // Fence terminal failure accounting on reservation ownership so a worker
+      // that lost its lease cannot persist duplicate failed_jobs rows, release
+      // another worker's unique lock, poison the queue, or abort live batches/chains.
+      const leaseOwned = !lease.isLost() && (
+        job.reserved_at == null || await verifyJobOwnership(jobId, job.reserved_at)
+      )
+      if (!leaseOwned) {
+        log.warn(`[Queue] Job ${jobId} failed after losing its reservation; skipping failed_jobs persistence, lock release, and batch/chain accounting`)
       }
       else {
-        log.error(`[Queue] Job ${jobId} exhausted its retries but could NOT be persisted to failed_jobs - leaving it in the queue to avoid data loss (the reservation sweep will retry it). Check that the failed_jobs table exists and is writable.`)
-      }
-      // Failed for good: a new copy may be queued only if this worker still owned the row.
-      if (persisted && deleted > 0)
-        await releaseProcessedLock()
-
-      // Poison-message detection + circuit-breaker accounting
-      // (stacksjs/stacks#1885). Both opt-in via their respective
-      // tables; missing tables = silent no-op so existing deploys
-      // aren't affected until they run the migration.
-      try {
-        const { recordFailureForPoison } = await import('./poison')
-        const { recordCircuitFailure } = await import('./circuit-breaker')
-        const jobName = parsedPayload?.jobName ?? 'unknown'
-        await recordFailureForPoison(jobName, parsedPayload?.payload)
-        await recordCircuitFailure(job.queue ?? 'default')
-      }
-      catch {
-        // Best-effort; failure-tracking is observability, not source-of-truth
-      }
-
-      // Track batch failure if this job belongs to a batch
-      try {
-        const batchId = batchMembershipId(parsedPayload.payload)
-        if (batchId) {
-          const { recordBatchJobFailure } = await import('./batch')
-          await recordBatchJobFailure(batchId, String(jobId), jobError)
+        // Move to failed jobs
+        if (nonRetryable)
+          log.info(`[Queue] Job ${jobId} failed with non-retryable error - skipping remaining retries`)
+        else
+          log.info(`[Queue] Job ${jobId} exceeded max attempts (${currentAttempts}/${maxAttempts})`)
+        reportFailedJob(jobError, {
+          job: parsedJobName,
+          jobId,
+          queue: queueName,
+          connection: 'database',
+          attempts: currentAttempts,
+          maxAttempts,
+          traceId: parsedEnvelopeObj?.traceId,
+        })
+        // Only delete the job from `jobs` once it is durably recorded somewhere.
+        // Previously `deleteJob` ran unconditionally even when the failed_jobs
+        // insert failed (missing table, lock, disk) — the exhausted job was then
+        // gone from `jobs`, absent from `failed_jobs`, and never dead-lettered:
+        // silent, permanent payload loss. If we can't persist it, leave the row
+        // in place so the reservation sweep re-picks it up (a slow retry beats
+        // losing the data). (stacksjs/stacks#1957)
+        //
+        // A job re-queued from `failed_jobs` (marked `_retriedFromFailed` by
+        // retryFailedJob) that exhausts its retries AGAIN dead-letters instead
+        // of looping back into failed_jobs forever (stacksjs/stacks#1885/#1984).
+        // If the DLQ table isn't migrated, moveToDeadLetter returns false and we
+        // fall back to failed_jobs (today's behavior).
+        let persisted = false
+        if (parsedPayload?._retriedFromFailed === true) {
+          try {
+            const { moveToDeadLetter } = await import('./dead-letter')
+            persisted = await moveToDeadLetter({
+              queue: job.queue,
+              payload: job.payload,
+              exception: jobError.stack || jobError.message,
+            }, 'repeat-failure', 2)
+            if (persisted)
+              log.info(`[Queue] Job ${jobId} re-failed after retry - moved to dead_letter_jobs`)
+          }
+          catch {
+            persisted = false
+          }
         }
-      }
-      catch (batchErr) {
-        log.warn(`[Queue] Batch failure tracking failed for job ${jobId}:`, batchErr)
-      }
-
-      // Stop job chain and invoke catch handlers on permanent failure
-      try {
-        const parsed = parseEnvelope(parsedPayload)
-        if (parsed.ok && parsed.envelope.chain) {
-          await failJobChain(parsed.envelope.chain, jobError)
+        if (!persisted) {
+          log.info(`[Queue] Moving job ${jobId} to failed_jobs`)
+          try {
+            persisted = await moveToFailedJobs(job, jobError, {
+              attempts: currentAttempts,
+              maxAttempts,
+              durationMs: Date.now() - startTime,
+            })
+          }
+          catch {
+            persisted = false
+          }
         }
-      }
-      catch (chainErr) {
-        log.warn(`[Queue] Chain failure callback failed for job ${jobId}:`, chainErr)
+        let deleted = 0
+        if (persisted) {
+          try {
+            deleted = await deleteJob(jobId, job.reserved_at)
+          }
+          catch {
+            log.info(`[Queue] Failed to delete failed job ${jobId}`)
+          }
+        }
+        else {
+          log.error(`[Queue] Job ${jobId} exhausted its retries but could NOT be persisted to failed_jobs - leaving it in the queue to avoid data loss (the reservation sweep will retry it). Check that the failed_jobs table exists and is writable.`)
+        }
+
+        // Only release the unique lock and run poison/circuit/batch/chain terminal
+        // side-effects when this worker actually owned and deleted the queue row.
+        if (persisted && deleted > 0) {
+          await releaseProcessedLock()
+
+          // Poison-message detection + circuit-breaker accounting
+          // (stacksjs/stacks#1885). Both opt-in via their respective
+          // tables; missing tables = silent no-op so existing deploys
+          // aren't affected until they run the migration.
+          try {
+            const { recordFailureForPoison } = await import('./poison')
+            const { recordCircuitFailure } = await import('./circuit-breaker')
+            const jobName = parsedPayload?.jobName ?? 'unknown'
+            await recordFailureForPoison(jobName, parsedPayload?.payload)
+            await recordCircuitFailure(job.queue ?? 'default')
+          }
+          catch {
+            // Best-effort; failure-tracking is observability, not source-of-truth
+          }
+
+          // Track batch failure if this job belongs to a batch
+          try {
+            const batchId = batchMembershipId(parsedPayload.payload)
+            if (batchId) {
+              const { recordBatchJobFailure } = await import('./batch')
+              await recordBatchJobFailure(batchId, String(jobId), jobError)
+            }
+          }
+          catch (batchErr) {
+            log.warn(`[Queue] Batch failure tracking failed for job ${jobId}:`, batchErr)
+          }
+
+          // Stop job chain and invoke catch handlers on permanent failure
+          try {
+            const parsed = parseEnvelope(parsedPayload)
+            if (parsed.ok && parsed.envelope.chain) {
+              await failJobChain(parsed.envelope.chain, jobError)
+            }
+          }
+          catch (chainErr) {
+            log.warn(`[Queue] Chain failure callback failed for job ${jobId}:`, chainErr)
+          }
+        }
+        else if (persisted && deleted === 0) {
+          log.warn(`[Queue] Job ${jobId} lost its reservation before deletion; skipping lock release and batch/chain failure accounting`)
+        }
       }
     }
     else {
@@ -1155,6 +1184,25 @@ async function runQueueWrite<T>(fn: (runner: any) => Promise<T>): Promise<T> {
   if (getDatabaseDialect() === 'sqlite')
     return db.transaction(async tx => fn(tx), sqliteWriteOptions())
   return fn(db)
+}
+
+/**
+ * Check whether this worker still owns the reservation on `jobId`.
+ */
+async function verifyJobOwnership(jobId: number, claimedAt: number): Promise<boolean> {
+  try {
+    return await runQueueWrite(async (runner) => {
+      const row = await runner
+        .selectFrom('jobs')
+        .select(['reserved_at'])
+        .where('id', '=', jobId)
+        .executeTakeFirst() as { reserved_at?: number | string | null } | undefined
+      return row != null && Number(row.reserved_at) === claimedAt
+    })
+  }
+  catch {
+    return false
+  }
 }
 
 /**
@@ -1842,11 +1890,24 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
   const { emitQueueEvent } = await import('./events')
 
   let parsedEnvelope: JobEnvelope | undefined
+  let uniqueClaim: UniqueLockClaim | undefined
   try {
-    const parsed = parseEnvelope(item.payload)
-    if (parsed.ok) parsedEnvelope = parsed.envelope
+    const rawObj = typeof item.payload === 'string' ? JSON.parse(item.payload) : item.payload
+    uniqueClaim = claimFromEnvelope(rawObj)
+    const parsed = parseEnvelope(rawObj)
+    if (parsed.ok) {
+      parsedEnvelope = parsed.envelope
+      uniqueClaim ??= claimFromEnvelope(parsed.envelope)
+    }
   }
   catch { /* handled in executeJobPayload */ }
+
+  if (uniqueClaim?.until === 'processing')
+    await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue/memory] Could not release unique lock ${uniqueClaim!.key}: ${String(error)}`))
+  const releaseProcessedLock = async (): Promise<void> => {
+    if (uniqueClaim?.until === 'processed')
+      await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue/memory] Could not release unique lock ${uniqueClaim!.key}: ${String(error)}`))
+  }
 
   await emitQueueEvent('job:processing', {
     jobId: item.id,
@@ -1869,6 +1930,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
 
     const durationMs = Date.now() - startTime
     mem.ack(item.id)
+    await releaseProcessedLock()
     await emitQueueEvent('job:completed', {
       jobId: item.id,
       queueName,
@@ -1937,6 +1999,7 @@ export async function processNextMemoryJob(queueName = 'default'): Promise<boole
           traceId: parsedEnvelope?.traceId,
         })
         mem.fail(item.id, errObj)
+        await releaseProcessedLock()
         if (parsedEnvelope?.chain) {
           await failJobChain(parsedEnvelope.chain, errObj)
         }
@@ -2022,9 +2085,11 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
       if (!workerRunning) break
       try {
         const sqs = await getSqsClient(q)
+        const receiveVisibilitySec = Math.min(43_200, Math.max(30, Math.floor(getReservationTtlSec())))
         const messages = await sqs.receiveMessage({
           queue: q,
           maxNumberOfMessages: Math.min(Math.max(concurrency, 1), 10),
+          visibilityTimeout: receiveVisibilitySec,
         })
         if (messages.length === 0) continue
         anyProcessed = true
@@ -2033,27 +2098,46 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
           activeJobCount++
           const startTime = Date.now()
           let parsedEnvelope: JobEnvelope | undefined
+          let uniqueClaim: UniqueLockClaim | undefined
           try {
-            const parsed = parseEnvelope(msg.body)
-            if (parsed.ok) parsedEnvelope = parsed.envelope
+            const rawObj = JSON.parse(msg.body)
+            uniqueClaim = claimFromEnvelope(rawObj)
+            const parsed = parseEnvelope(rawObj)
+            if (parsed.ok) {
+              parsedEnvelope = parsed.envelope
+              uniqueClaim ??= claimFromEnvelope(parsed.envelope)
+            }
           }
           catch { /* handled in executeJobPayload */ }
+
+          if (uniqueClaim?.until === 'processing')
+            await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue/sqs] Could not release unique lock ${uniqueClaim!.key}: ${String(error)}`))
+          const releaseProcessedLock = async (): Promise<void> => {
+            if (uniqueClaim?.until === 'processed')
+              await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(error => log.warn(`[queue/sqs] Could not release unique lock ${uniqueClaim!.key}: ${String(error)}`))
+          }
 
           const declared = parsedEnvelope?.jobName
             ? await (await import('./job')).jobDefaults(parsedEnvelope.jobName)
             : {}
-          const visibilityTtlSec = Math.max(
-            30,
-            Math.floor(readJobLeaseSec(parsedEnvelope) ?? declared.lease?.ttlSeconds ?? getReservationTtlSec()),
+          const visibilityTtlSec = Math.min(
+            43_200,
+            Math.max(
+              30,
+              Math.floor(readJobLeaseSec(parsedEnvelope) ?? declared.lease?.ttlSeconds ?? getReservationTtlSec()),
+            ),
           )
           const extendVisibility = async (): Promise<void> => {
             await sqs.changeMessageVisibility(msg.receiptHandle, visibilityTtlSec, q).catch((visErr) => {
               log.warn(`[queue/sqs] Failed to extend visibility for message ${msg.messageId}:`, visErr)
             })
+            if (uniqueClaim?.until === 'processed')
+              await renewUniqueLock(uniqueClaim).catch(() => {})
           }
+          const heartbeatIntervalSec = Math.max(10, Math.floor(Math.min(receiveVisibilitySec, visibilityTtlSec) / 3))
           const visibilityTimer = setInterval(() => {
             void extendVisibility()
-          }, Math.max(10, Math.floor(visibilityTtlSec / 3)) * 1000)
+          }, heartbeatIntervalSec * 1000)
           if (typeof visibilityTimer === 'object' && visibilityTimer && 'unref' in visibilityTimer)
             (visibilityTimer as { unref: () => void }).unref()
 
@@ -2074,6 +2158,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                   `SQS job ${msg.messageId} exceeded ${timeoutSec}s timeout`,
                 )
             await sqs.deleteMessage(msg.receiptHandle, q)
+            await releaseProcessedLock()
             await recordJobObservability({
               name: completed.jobName || parsedEnvelope?.jobName || `sqs:${msg.messageId}`,
               queue: q,
@@ -2135,6 +2220,7 @@ async function processJobsFromSqs(queues: string[], concurrency: number, pollInt
                 ).catch(() => false)
                 if (persisted) {
                   await sqs.deleteMessage(msg.receiptHandle, q).catch(() => {})
+                  await releaseProcessedLock()
                   if (parsedEnvelope?.chain) {
                     await failJobChain(parsedEnvelope.chain, errObj)
                   }

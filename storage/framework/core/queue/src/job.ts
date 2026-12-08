@@ -391,6 +391,7 @@ class JobBuilder {
 
     // The unique lock (stacksjs/stacks#3571): taken here, released by the
     // worker when the job starts or finishes, or below if the dispatch fails.
+    let uniqueReleased = false
     let uniqueClaim: UniqueLockClaim | undefined
     if (this.options.unique) {
       uniqueClaim = uniqueLockClaim(this.name, this.payload, this.options.unique)
@@ -425,8 +426,10 @@ class JobBuilder {
           exception: `quarantined: ${this.name}`,
         }, 'poison-detected')
         // Dead-lettered is done with: a new copy may be queued.
-        if (moved && uniqueClaim)
+        if (moved && uniqueClaim) {
+          uniqueReleased = true
           await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
+        }
         if (moved)
           return { status: 'queued' }
       }
@@ -457,8 +460,10 @@ class JobBuilder {
          * away.
          */
         try {
-          if (uniqueClaim?.until === 'processing')
+          if (uniqueClaim?.until === 'processing') {
+            uniqueReleased = true
             await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
+          }
           await runJob(this.name, {
             payload: this.payload,
             context: this.options.context,
@@ -471,8 +476,10 @@ class JobBuilder {
         }
         finally {
           // Inline, the job is processed (or failed for good) right here.
-          if (uniqueClaim?.until === 'processed')
+          if (uniqueClaim?.until === 'processed') {
+            uniqueReleased = true
             await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner)
+          }
         }
       }
       else if (activeDriver === 'beanstalkd') {
@@ -504,9 +511,9 @@ class JobBuilder {
       // legitimate retry with the same key would be wrongly deduped.
       if (claimedKey && this.options.idempotencyKey)
         await releaseDispatchKey(this.options.idempotencyKey)
-      // Nor the unique lock: no copy of the job was queued. (A job the sync
-      // driver ran released it already.)
-      if (uniqueClaim && getQueueDriver() !== 'sync')
+      // Nor the unique lock: no copy of the job was queued (unless already
+      // released by the sync or quarantine path above).
+      if (uniqueClaim && !uniqueReleased)
         await releaseUniqueLock(uniqueClaim.key, uniqueClaim.owner).catch(() => {})
       throw err
     }

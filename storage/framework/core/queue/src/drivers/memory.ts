@@ -40,22 +40,24 @@ export interface MemoryPushOptions {
 
 export interface MemoryQueueConfig {
   maxSize?: number
+  maxFailed?: number
 }
 
 interface MemoryStoreState {
-  items: MemoryQueueItem[]
+  items: Map<string, MemoryQueueItem>
   failed: MemoryFailedJob[]
   nextId: number
   nextFailedId: number
 }
 
+const DEFAULT_MAX_FAILED = 1000
 const MEMORY_STORE_KEY = Symbol.for('stacks.queue.memoryStore')
 
 function getGlobalStore(): MemoryStoreState {
   const g = globalThis as unknown as Record<symbol, MemoryStoreState | undefined>
   if (!g[MEMORY_STORE_KEY]) {
     g[MEMORY_STORE_KEY] = {
-      items: [],
+      items: new Map(),
       failed: [],
       nextId: 1,
       nextFailedId: 1,
@@ -67,13 +69,15 @@ function getGlobalStore(): MemoryStoreState {
 export class MemoryQueue {
   private readonly defaultQueue: string
   private readonly maxSize: number
+  private readonly maxFailed: number
   private readonly store: MemoryStoreState
 
   constructor(queueName = 'default', options: MemoryQueueConfig & { isolated?: boolean } = {}) {
     this.defaultQueue = queueName || 'default'
     this.maxSize = options.maxSize ?? 10_000
+    this.maxFailed = options.maxFailed ?? DEFAULT_MAX_FAILED
     this.store = options.isolated
-      ? { items: [], failed: [], nextId: 1, nextFailedId: 1 }
+      ? { items: new Map(), failed: [], nextId: 1, nextFailedId: 1 }
       : getGlobalStore()
   }
 
@@ -82,7 +86,7 @@ export class MemoryQueue {
    */
   push(payload: unknown, options: MemoryPushOptions = {}): MemoryQueueItem {
     const queue = options.queue || this.defaultQueue
-    if (this.store.items.length >= this.maxSize) {
+    if (this.store.items.size >= this.maxSize) {
       throw new Error(`[queue/memory] Queue capacity exceeded (maxSize=${this.maxSize})`)
     }
 
@@ -105,7 +109,7 @@ export class MemoryQueue {
       createdAt: now,
     }
 
-    this.store.items.push(item)
+    this.store.items.set(item.id, item)
     return { ...item }
   }
 
@@ -115,28 +119,25 @@ export class MemoryQueue {
    */
   pop(queue?: string, now: number = Date.now()): MemoryQueueItem | null {
     const target = queue || this.defaultQueue
-    let candidateIdx = -1
+    let candidate: MemoryQueueItem | null = null
     let candidateAvailable = Number.POSITIVE_INFINITY
 
-    for (let i = 0; i < this.store.items.length; i++) {
-      const item = this.store.items[i]!
+    for (const item of this.store.items.values()) {
       if (item.queue !== target) continue
       if (item.reservedAt !== null) continue
       if (item.availableAt > now) continue
-      // FIFO by availableAt, then insertion order
+      // FIFO by availableAt, then insertion order (Map preserves insertion order)
       if (item.availableAt < candidateAvailable) {
         candidateAvailable = item.availableAt
-        candidateIdx = i
-        // Fast path: if created order is already <= now and availableAt === item.createdAt
+        candidate = item
       }
     }
 
-    if (candidateIdx === -1) return null
+    if (!candidate) return null
 
-    const item = this.store.items[candidateIdx]!
-    item.reservedAt = now
-    item.attempts += 1
-    return { ...item }
+    candidate.reservedAt = now
+    candidate.attempts += 1
+    return { ...candidate }
   }
 
   /**
@@ -147,7 +148,7 @@ export class MemoryQueue {
     let candidate: MemoryQueueItem | null = null
     let candidateAvailable = Number.POSITIVE_INFINITY
 
-    for (const item of this.store.items) {
+    for (const item of this.store.items.values()) {
       if (item.queue !== target) continue
       if (item.reservedAt !== null) continue
       if (item.availableAt > now) continue
@@ -163,17 +164,14 @@ export class MemoryQueue {
    * Acknowledge successful completion of a reserved job, deleting it from the queue.
    */
   ack(id: string): boolean {
-    const idx = this.store.items.findIndex(item => item.id === String(id))
-    if (idx === -1) return false
-    this.store.items.splice(idx, 1)
-    return true
+    return this.store.items.delete(String(id))
   }
 
   /**
    * Release a reserved job back onto the queue, optionally delayed by `delaySeconds`.
    */
   release(id: string, delaySeconds = 0, now: number = Date.now()): boolean {
-    const item = this.store.items.find(entry => entry.id === String(id))
+    const item = this.store.items.get(String(id))
     if (!item) return false
     const delayMs = Number.isFinite(delaySeconds) && delaySeconds > 0 ? delaySeconds * 1000 : 0
     item.reservedAt = null
@@ -185,11 +183,11 @@ export class MemoryQueue {
    * Move a job out of the active queue and record it in the failed jobs list.
    */
   fail(id: string, error: Error | string): MemoryFailedJob | null {
-    const idx = this.store.items.findIndex(entry => entry.id === String(id))
-    if (idx === -1) return null
-
-    const [item] = this.store.items.splice(idx, 1)
+    const key = String(id)
+    const item = this.store.items.get(key)
     if (!item) return null
+
+    this.store.items.delete(key)
 
     const failedRecord: MemoryFailedJob = {
       id: String(this.store.nextFailedId++),
@@ -202,6 +200,9 @@ export class MemoryQueue {
     }
 
     this.store.failed.push(failedRecord)
+    if (this.store.failed.length > this.maxFailed) {
+      this.store.failed.splice(0, this.store.failed.length - this.maxFailed)
+    }
     return { ...failedRecord }
   }
 
@@ -279,7 +280,11 @@ export class MemoryQueue {
    */
   size(queue?: string): number {
     const target = queue || this.defaultQueue
-    return this.store.items.filter(item => item.queue === target).length
+    let count = 0
+    for (const item of this.store.items.values()) {
+      if (item.queue === target) count++
+    }
+    return count
   }
 
   /**
@@ -287,9 +292,12 @@ export class MemoryQueue {
    */
   readySize(queue?: string, now: number = Date.now()): number {
     const target = queue || this.defaultQueue
-    return this.store.items.filter(
-      item => item.queue === target && item.reservedAt === null && item.availableAt <= now,
-    ).length
+    let count = 0
+    for (const item of this.store.items.values()) {
+      if (item.queue === target && item.reservedAt === null && item.availableAt <= now)
+        count++
+    }
+    return count
   }
 
   /**
@@ -297,7 +305,12 @@ export class MemoryQueue {
    */
   reservedSize(queue?: string): number {
     const target = queue || this.defaultQueue
-    return this.store.items.filter(item => item.queue === target && item.reservedAt !== null).length
+    let count = 0
+    for (const item of this.store.items.values()) {
+      if (item.queue === target && item.reservedAt !== null)
+        count++
+    }
+    return count
   }
 
   /**
@@ -305,7 +318,7 @@ export class MemoryQueue {
    */
   queues(): string[] {
     const names = new Set<string>()
-    for (const item of this.store.items) {
+    for (const item of this.store.items.values()) {
       names.add(item.queue)
     }
     return [...names]
@@ -316,7 +329,12 @@ export class MemoryQueue {
    */
   all(queue?: string): MemoryQueueItem[] {
     const target = queue || this.defaultQueue
-    return this.store.items.filter(item => item.queue === target).map(item => ({ ...item }))
+    const result: MemoryQueueItem[] = []
+    for (const item of this.store.items.values()) {
+      if (item.queue === target)
+        result.push({ ...item })
+    }
+    return result
   }
 
   /**
@@ -324,13 +342,16 @@ export class MemoryQueue {
    */
   clear(queue?: string, includeFailed = true): void {
     if (queue) {
-      this.store.items = this.store.items.filter(item => item.queue !== queue)
+      for (const [id, item] of this.store.items) {
+        if (item.queue === queue)
+          this.store.items.delete(id)
+      }
       if (includeFailed) {
         this.store.failed = this.store.failed.filter(f => f.queue !== queue)
       }
     }
     else {
-      this.store.items = []
+      this.store.items.clear()
       if (includeFailed) {
         this.store.failed = []
       }
@@ -350,7 +371,7 @@ export function getMemoryQueue(queueName = 'default', config?: MemoryQueueConfig
  */
 export function resetMemoryQueues(): void {
   const store = getGlobalStore()
-  store.items = []
+  store.items.clear()
   store.failed = []
   store.nextId = 1
   store.nextFailedId = 1

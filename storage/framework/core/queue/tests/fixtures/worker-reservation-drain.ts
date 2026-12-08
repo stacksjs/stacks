@@ -39,15 +39,21 @@ function observeBuilder(builder: any, operation: string, reserved = false): any 
     }
   } })
 }
-const observed = new Proxy(Object.create(db), { get(targetObject, key) {
-  const target = Object.getPrototypeOf(targetObject)
-  const value = Reflect.get(target, key)
-  if (key === 'selectFrom' || key === 'updateTable') return (...args: any[]) => {
-    const builder = Reflect.apply(value, target, args)
-    return args[0] === 'jobs' ? observeBuilder(builder, key === 'selectFrom' ? 'select' : 'update') : builder
-  }
-  return typeof value === 'function' ? value.bind(target) : value
-} })
+function wrapExecutor(executor: any): any {
+  return new Proxy(Object.create(executor), { get(targetObject, key) {
+    const target = Object.getPrototypeOf(targetObject)
+    const value = Reflect.get(target, key)
+    if (key === 'selectFrom' || key === 'updateTable') return (...args: any[]) => {
+      const builder = Reflect.apply(value, target, args)
+      return args[0] === 'jobs' ? observeBuilder(builder, key === 'selectFrom' ? 'select' : 'update') : builder
+    }
+    if (key === 'transaction') return (fn: (tx: any) => Promise<any>, ...rest: any[]) => {
+      return Reflect.apply(value, target, [async (tx: any) => fn(wrapExecutor(tx)), ...rest])
+    }
+    return typeof value === 'function' ? value.bind(target) : value
+  } })
+}
+const observed = wrapExecutor(db)
 mock.module('@stacksjs/database/runtime', () => ({ ...runtime, db: observed }))
 const { startProcessor, stopProcessor } = await import('../../src/worker')
 let handled = 0

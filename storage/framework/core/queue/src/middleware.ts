@@ -208,6 +208,22 @@ interface CounterWindow {
 const FALLBACK_LOCKS_KEY = Symbol.for('stacks.queue.middleware.locks')
 const RATE_COUNTERS_KEY = Symbol.for('stacks.queue.middleware.rateCounters')
 const THROTTLE_COUNTERS_KEY = Symbol.for('stacks.queue.middleware.throttleCounters')
+const MAX_MIDDLEWARE_MAP_ENTRIES = 10_000
+
+function evictExpiredAndBound<T>(map: Map<string, T>, now: number, isExpired: (entry: T, now: number) => boolean): void {
+  if (map.size < MAX_MIDDLEWARE_MAP_ENTRIES)
+    return
+  for (const [k, v] of map) {
+    if (isExpired(v, now))
+      map.delete(k)
+  }
+  while (map.size >= MAX_MIDDLEWARE_MAP_ENTRIES) {
+    const oldest = map.keys().next()
+    if (oldest.done)
+      break
+    map.delete(oldest.value)
+  }
+}
 
 function getFallbackLocks(): Map<string, FallbackLockEntry> {
   const g = globalThis as unknown as Record<symbol, Map<string, FallbackLockEntry> | undefined>
@@ -328,6 +344,8 @@ export class WithoutOverlappingMiddlewareImpl implements JobMiddlewareObject {
       if (existing && existing.expiresAt > now) {
         return null
       }
+      if (!existing)
+        evictExpiredAndBound(locks, now, (entry, ts) => entry.expiresAt <= ts)
       locks.set(lockKey, { owner, expiresAt: now + this._expireAfter * 1000 })
       return async () => {
         const current = locks.get(lockKey)
@@ -401,6 +419,8 @@ export class RateLimitedMiddlewareImpl implements JobMiddlewareObject {
 
     let entry = counters.get(resolvedKey)
     if (!entry || entry.resetAt <= now) {
+      if (!entry)
+        evictExpiredAndBound(counters, now, (e, ts) => e.resetAt <= ts)
       entry = { count: 0, resetAt: now + windowMs }
       counters.set(resolvedKey, entry)
     }
@@ -507,6 +527,8 @@ export class ThrottlesExceptionsMiddlewareImpl implements JobMiddlewareObject {
       const hitNow = Date.now()
       let current = counters.get(bucketKey)
       if (!current || current.resetAt <= hitNow) {
+        if (!current)
+          evictExpiredAndBound(counters, hitNow, (e, ts) => e.resetAt <= ts)
         current = { count: 0, resetAt: hitNow + windowMs }
         counters.set(bucketKey, current)
       }
