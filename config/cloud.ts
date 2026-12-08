@@ -646,13 +646,15 @@ export const tsCloud: TsCloudConfig = {
      * Database Configuration (optional)
      */
     databases: {
-      // Uncomment to add a database
+      // Uncomment to add a database. Its master password is generated in AWS
+      // Secrets Manager and never written here: the stack output
+      // mainDatabaseSecretArn names the secret.
       // 'main': {
       //   engine: 'postgres',
       //   instanceClass: 'db.t3.micro',
       //   storage: 20,
-      //   username: 'admin',
-      //   password: 'changeme123', // Use AWS Secrets Manager in production
+      //   backupRetentionDays: 7, // 7 to 35
+      //   // multiAZ: true, // a standby in a second zone, on by default under the hipaa profile
       // },
     },
 

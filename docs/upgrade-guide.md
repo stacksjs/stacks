@@ -680,6 +680,36 @@ Run `./buddy compliance:check` with the production env. `database-tls` fails on 
 
 Remove `DB_SSL` from the production env, or set it to `true`, and turn TLS on at the database server and its replicas. Remove `STACKS_SECURITY_HEADERS_DISABLE`, and have the proxy replace the app's headers rather than add its own beside them. Watch the page CSP reports, then set `csp: true` to enforce the policy, or `csp: false` to send none. See [Encryption](/security/encryption#to-the-database) and [Compliance Profile](/compliance/profile#where-the-app-is-deployed).
 
+## A database's password is generated, and the database is private (#3623)
+
+### What changed
+
+`buddy deploy` creates a Postgres or MySQL database under `infrastructure.databases` in a serverless app's stack. It is now set up the way the CIS AWS Foundations benchmark asks. See [Infrastructure](/compliance/infrastructure#databases).
+
+- **The password is generated.** AWS Secrets Manager generates the master password, and the instance reads it from there. A `password` in the entry stops the deploy, with the setting named.
+- **The Postgres master user is `postgres`.** It was `admin`. MySQL keeps `admin`, and `username` still names another.
+- **The instance is private.** It sits in two private subnets of the stack's network, with no public address, and admits only the stack's own containers, servers and functions.
+- **Backups, encryption and upgrades.** Backups are kept 7 days, or 7 to 35 with `backupRetentionDays`. Storage is encrypted, under `kmsKeyId` when it is set. Minor versions are applied automatically, deletion protection is on, and a final snapshot is taken when the instance is deleted or replaced.
+- **Under `hipaa`, a standby.** A database that leaves `multiAZ` unset runs Multi-AZ, with a standby in a second availability zone.
+- **The app is connected.** With one Postgres or MySQL database, each container is given `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE` and `DB_SSL=true`, and `DB_USERNAME` and `DB_PASSWORD` from the secret. The stack outputs each database's endpoint, port and secret.
+- **Newer engines by default.** Postgres 16 and MySQL 8.4, unless `version` names one.
+
+### Who is affected
+
+Serverless apps with a Postgres or MySQL entry under `infrastructure.databases`. A server-mode deploy creates no database, and DynamoDB tables are as they were.
+
+### Detect
+
+```bash
+git grep -n -E "engine: '(postgres|mysql)'" -- config/cloud.ts
+```
+
+### Remediate
+
+- Remove `password` from the entry. The stack output `<name>DatabaseSecretArn` names the secret that holds the generated one.
+- Under `hipaa`, set `multiAZ: false` on a database that need not fail over, such as staging's. A standby about doubles the instance's cost.
+- If the stack already has a database that an earlier version created, the next deploy gives the entry a new, empty instance under a new name. Snapshot the old instance first, and move its data across before the app depends on the new one.
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:
