@@ -50,10 +50,26 @@ export interface LighthouseOptions {
   saveAssets?: boolean
   /** Port of an isolated, already authenticated Chrome instance. */
   chromePort?: number
+  /**
+   * Runs per profile when Lighthouse fails to record the page load (its trace,
+   * screenshots or protocol, which it asks you to run again for). Default 3.
+   * Other failures, such as an unreachable page or no Chrome, are not retried.
+   */
+  attempts?: number
   onResult?: (result: LighthouseResult) => void | Promise<void>
 }
 export type LighthouseRunner = (args: string[], timeoutMs: number) => Promise<{ code: number, stderr: string }>
-export interface LighthouseCollectionFailure { url: string, device: LighthouseDevice, message: string }
+export interface LighthouseCollectionFailure { url: string, device: LighthouseDevice, message: string, attempts: number }
+
+/**
+ * Lighthouse runtime errors that come from recording the load rather than from
+ * the page; Lighthouse's own messages for these say to run it again.
+ */
+const transientLighthouseErrors = ['NO_NAVSTART', 'NO_TRACING_STARTED', 'TRACING_ALREADY_STARTED', 'NO_SPEEDLINE_FRAMES', 'SPEEDINDEX_OF_ZERO', 'NO_SCREENSHOTS', 'INVALID_SPEEDLINE', 'NO_RESOURCE_REQUEST', 'NO_DCL', 'NO_FCP', 'NO_LCP', 'PROTOCOL_TIMEOUT', 'PARSING_PROBLEM', 'READ_FAILED'] as const
+
+export function isTransientLighthouseError(message: string): boolean {
+  return transientLighthouseErrors.some(code => new RegExp(`\\b${code}\\b`).test(message))
+}
 
 export function basicAuditOrigin(base: string, targets: string[]): string {
   const url = new URL(pageUrl(base))
@@ -91,7 +107,7 @@ export async function lighthouseTargets(options: { url?: string, sitemap?: strin
 
 /** Missing or malformed categories must never produce a passing receipt. */
 export function lighthouseScores(report: any): Record<LighthouseCategory, number> {
-  if (report.runtimeError) throw new Error(`Lighthouse could not measure the page: ${report.runtimeError.message || report.runtimeError.code}`)
+  if (report.runtimeError) throw new Error(`Lighthouse could not measure the page: ${[report.runtimeError.message, report.runtimeError.code && `(${report.runtimeError.code})`].filter(Boolean).join(' ')}`)
   return Object.fromEntries(lighthouseCategories.map((category) => {
     const value = report.categories?.[category]?.score
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1)
@@ -170,6 +186,8 @@ export async function auditLighthouse(options: LighthouseOptions, runner?: Light
   if (!options.urls.length) throw new TypeError('Select at least one page to audit')
   const timeoutMs = options.timeoutMs ?? 120_000
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new TypeError('Lighthouse timeout must be a positive number')
+  const attempts = options.attempts ?? 3
+  if (!Number.isInteger(attempts) || attempts < 1) throw new TypeError('Lighthouse attempts must be a positive whole number')
   const urls = [...new Set(options.urls.map(url => pageUrl(url)))]
   const directory = resolve(options.outputDir)
   await mkdir(directory, { recursive: true })
@@ -209,14 +227,25 @@ export async function auditLighthouse(options: LighthouseOptions, runner?: Light
         const json = `${output}.report.json`
         let report
         let scores
-        try {
-          const outcome = await execute(args, timeoutMs)
-          if (outcome.code !== 0) throw new Error(outcome.stderr.trim() || `exit ${outcome.code}`)
-          report = JSON.parse(await readFile(json, 'utf8'))
-          scores = lighthouseScores(report)
+        let failure: LighthouseCollectionFailure | undefined
+        for (let attempt = 1; attempt <= attempts; attempt++) {
+          try {
+            await rm(json, { force: true })
+            const outcome = await execute(args, timeoutMs)
+            if (outcome.code !== 0) throw new Error(outcome.stderr.trim() || `exit ${outcome.code}`)
+            report = JSON.parse(await readFile(json, 'utf8'))
+            scores = lighthouseScores(report)
+            failure = undefined
+            break
+          }
+          catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            failure = { url, device: formFactor, message, attempts: attempt }
+            if (!isTransientLighthouseError(message)) break
+          }
         }
-        catch (error) {
-          failures.push({ url, device: formFactor, message: error instanceof Error ? error.message : String(error) })
+        if (failure || !report || !scores) {
+          failures.push(failure!)
           await summary('running')
           continue
         }

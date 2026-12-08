@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { auditLighthouse, basicAuditOrigin, formatLighthouseResult, lighthouseScores, lighthouseTargets } from '../src/lighthouse'
+import { auditLighthouse, basicAuditOrigin, formatLighthouseResult, isTransientLighthouseError, lighthouseScores, lighthouseTargets } from '../src/lighthouse'
 
 const categories = { performance: { score: 1 }, accessibility: { score: 1 }, 'best-practices': { score: 1 }, seo: { score: 1 } }
 
@@ -95,8 +95,53 @@ test('rejects invalid thresholds before invoking Lighthouse and surfaces failed 
     const receipt = JSON.parse(await readFile(join(directory, 'summary.json'), 'utf8'))
     expect(receipt.status).toBe('failed')
     expect(receipt.results.map((result: { device: string }) => result.device)).toEqual(['desktop'])
-    expect(receipt.failures).toEqual([{ url: 'https://example.test/', device: 'mobile', message: 'Chrome unavailable' }])
+    expect(receipt.failures).toEqual([{ url: 'https://example.test/', device: 'mobile', message: 'Chrome unavailable', attempts: 1 }])
     expect(receipt.error).toContain('Chrome unavailable')
+  }
+  finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('runs a profile again when Lighthouse fails to record the load, and only then', async () => {
+  const navstart = 'Runtime error encountered: Something went wrong with recording the trace over your page load. Please run Lighthouse again. (NO_NAVSTART)'
+  expect(isTransientLighthouseError(navstart)).toBe(true)
+  expect(isTransientLighthouseError('Lighthouse could not measure the page: The page did not paint any content. (NO_FCP)')).toBe(true)
+  expect(isTransientLighthouseError('Runtime error encountered: Lighthouse was unable to reliably load the page you requested. (FAILED_DOCUMENT_REQUEST)')).toBe(false)
+  expect(isTransientLighthouseError('Chrome unavailable')).toBe(false)
+  await expect(auditLighthouse({ urls: ['https://example.test'], outputDir: '.', attempts: 0 }, async () => ({ code: 0, stderr: '' }))).rejects.toThrow('attempts')
+
+  const directory = await mkdtemp(join(tmpdir(), 'stacks-lighthouse-'))
+  try {
+    // The first mobile run loses its trace (a non-zero exit), the second records a runtime error in the report itself; the third measures the page.
+    let mobileRuns = 0
+    const results = await auditLighthouse({ urls: ['https://example.test/pricing'], outputDir: directory, device: 'mobile' }, async (args) => {
+      const output = args.find(arg => arg.startsWith('--output-path='))!.slice('--output-path='.length)
+      mobileRuns++
+      if (mobileRuns === 1) {
+        await writeFile(`${output}.report.json`, JSON.stringify({ categories: { ...categories, performance: { score: .1 } } }))
+        return { code: 1, stderr: navstart }
+      }
+      await writeFile(`${output}.report.json`, JSON.stringify(mobileRuns === 2
+        ? { runtimeError: { code: 'NO_SCREENSHOTS', message: 'Your page did not paint.' }, categories: {} }
+        : { categories }))
+      return { code: 0, stderr: '' }
+    })
+    expect(mobileRuns).toBe(3)
+    expect(results.map(result => [result.device, result.passed])).toEqual([['mobile', true]])
+
+    let runs = 0
+    await expect(auditLighthouse({ urls: ['https://example.test/pricing'], outputDir: directory, device: 'mobile', attempts: 2 }, async () => {
+      runs++
+      return { code: 1, stderr: navstart }
+    })).rejects.toThrow('NO_NAVSTART')
+    expect(runs).toBe(2)
+    expect(JSON.parse(await readFile(join(directory, 'summary.json'), 'utf8')).failures).toEqual([{ url: 'https://example.test/pricing', device: 'mobile', message: navstart, attempts: 2 }])
+
+    runs = 0
+    await expect(auditLighthouse({ urls: ['https://example.test/pricing'], outputDir: directory, device: 'mobile' }, async () => {
+      runs++
+      return { code: 1, stderr: 'Chrome unavailable' }
+    })).rejects.toThrow('Chrome unavailable')
+    expect(runs).toBe(1)
   }
   finally { await rm(directory, { recursive: true, force: true }) }
 })
