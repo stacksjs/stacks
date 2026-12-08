@@ -29,10 +29,9 @@ cloud: {
 
 Server mode (the default) is one box on every provider. Hetzner, `ssh` and AWS share one pipeline:
 a release tarball per site, systemd units, the declared `managedServices`, and the rpx gateway in
-front. Hetzner and `ssh` hosts are reached over SSH; an EC2 instance is reached over SSM, so it needs
-an instance profile granting `AmazonSSMManagedInstanceCore`
-(`infrastructure.compute.server.iamInstanceProfile`). Only `mode: 'serverless'` on AWS builds a
-CloudFormation stack, and that path refuses a server-mode config.
+front. Hetzner and `ssh` hosts are reached over SSH; an EC2 instance is reached over SSM, as a role
+the deploy creates for it. Only `mode: 'serverless'` on AWS builds a CloudFormation stack, and that
+path refuses a server-mode config.
 
 Preview any target before it changes anything. The plan names the pipeline and lists the sites and
 managed services it will deploy:
@@ -63,8 +62,12 @@ buddy deploy
 ```
 
 Server mode (the default) provisions one EC2 instance through the ts-cloud AWS driver and deploys
-the project's sites and managed services to it like a Hetzner box, over SSM instead of SSH: give the
-instance an SSM instance profile in `infrastructure.compute.server.iamInstanceProfile`.
+the project's sites and managed services to it like a Hetzner box, over SSM instead of SSH. The box
+runs as a role the deploy creates for it, which reaches the app's own releases and nothing else in
+the account, so the deploying credentials need permission to create IAM roles and instance
+profiles. To run the box as a role of your own, name its instance profile in
+`infrastructure.compute.server.iamInstanceProfile`. [Infrastructure](/compliance/infrastructure)
+lists what that profile has to allow, and everything else a deploy hardens on AWS.
 `cloud.attachTo` is not supported on AWS yet, and the mail tenant is reconciled only on a mail
 server named by `email.server.attachTo`, because its script carries mailbox passwords and SSM keeps
 every command it runs.

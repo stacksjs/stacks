@@ -263,6 +263,7 @@ const config: BunPressOptions = {
             { text: 'Access Reviews', link: '/compliance/access-reviews' },
             { text: 'Audit Logging', link: '/compliance/audit-logging' },
             { text: 'Backups', link: '/compliance/backups' },
+            { text: 'Infrastructure', link: '/compliance/infrastructure' },
             { text: 'Secure Development', link: '/compliance/secure-development' },
           ],
         },

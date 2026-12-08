@@ -581,9 +581,14 @@ export const tsCloud: TsCloudConfig = {
           errorDocument: '404.html',
         },
       },
+      // Kept when the stack is deleted, with its policy: an audit asks for logs
+      // after the system that wrote them is gone. It stays on SSE-S3, because
+      // AWS delivers S3 and load balancer access logs to SSE-S3 buckets only,
+      // and `encryption: 'kms'` here would stop them arriving.
       'logs': {
         encryption: true,
         versioning: false,
+        retain: true,
       },
       'backups': {
         encryption: true,
