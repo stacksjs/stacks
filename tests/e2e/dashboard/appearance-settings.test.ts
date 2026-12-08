@@ -319,6 +319,8 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
 
     await openAppearance(cdp, origin)
     await click(cdp, { selector: 'button', text: 'Remove theme' })
+    // Removing an installed theme asks first (561beafaf7).
+    await confirmDialog(cdp, 'Remove theme')
     await waitFor(() => themeApplied(cdp, 'original', 0), 5_000)
     expect(await cdp.evaluate(`document.querySelector('${original}')?.getAttribute('aria-pressed')`)).toBe('true')
     expect(await cdp.evaluate(`document.querySelector('button[data-theme-id="${imported.id}"]')`)).toBeNull()
