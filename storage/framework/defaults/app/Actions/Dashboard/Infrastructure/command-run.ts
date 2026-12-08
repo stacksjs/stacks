@@ -220,5 +220,7 @@ export async function runProjectCommand(projectRoot: string, command: string, ar
   finally {
     for (const timer of timers)
       clearTimeout(timer)
+    // Reap any surviving grandchildren in the detached process group.
+    signalGroup('SIGKILL')
   }
 }

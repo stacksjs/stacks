@@ -122,7 +122,7 @@ export async function runBoundedBuddy(args: string[], options: BoundedBuddyOptio
     clearTimeout(timer)
     if (killTimer)
       clearTimeout(killTimer)
-    if (child.exitCode === null)
-      killProcessTree(child.pid, 'SIGKILL')
+    // Unconditionally reap the entire process group so surviving grandchildren are never orphaned.
+    killProcessTree(child.pid, 'SIGKILL')
   }
 }

@@ -7,6 +7,7 @@ import { frameworkRegistryFetch, NPM_REGISTRY } from '../framework-registry'
 import { readVersion, resolveLatestStableTag } from '../upgrade/framework-utils'
 import { hasStacksDependency, installedStacksVersion } from '../upgrade/packages'
 import { readSoftwareUpdate, startSoftwareRestart, startSoftwareUpdate } from './dashboard-software-update-job'
+import { displayPath } from './dashboard-projects'
 import { isAllowedDashboardHost } from './dashboard-request-routing'
 import { isTrustedTrayRequest, trayOrigins } from './tray-origin'
 
@@ -71,6 +72,15 @@ async function latestRelease(source: Source): Promise<string | null> {
   }
   catch {}
   return null
+}
+
+function publicReport(report: SoftwareUpdateReport | null): SoftwareUpdateReport | null {
+  if (!report)
+    return null
+  return {
+    ...report,
+    logFile: displayPath(report.logFile),
+  }
 }
 
 function response(data: object, status = 200): Response {
@@ -164,7 +174,7 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
         available: latest ? Boolean(targetFor(project, latest, update)) : false,
         supported: Boolean(project.source && isVersion(project.installed)),
       })),
-      update,
+      update: publicReport(update),
     })
   }
 
@@ -205,7 +215,7 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
 
     try {
       const update = startSoftwareUpdate(stateFile, targets)
-      return update ? response({ update }, 202) : response({ error: 'A Buddy software update is already running.' }, 409)
+      return update ? response({ update: publicReport(update) }, 202) : response({ error: 'A Buddy software update is already running.' }, 409)
     }
     catch {
       return response({ error: 'Buddy could not start the software update. Check that its local state directory is writable.' }, 500)
@@ -224,7 +234,7 @@ export function dashboardSoftwareUpdateRoutes(options: UpdateRoutesOptions) {
     try {
       const update = startSoftwareRestart(stateFile, body.updateId)
       return update
-        ? response({ update }, 202)
+        ? response({ update: publicReport(update) }, 202)
         : response({ error: 'There are no updated projects ready to restart.' }, 409)
     }
     catch {

@@ -20,6 +20,14 @@ export default new Action({
     const action = stringValue(body.action)
     if (!['acknowledge', 'assign_self', 'unassign', 'silence'].includes(action))
       return response.json({ message: 'Unsupported incident action.' }, 422)
+    let silenceUntilIso: string | undefined
+    if (action === 'silence') {
+      const until = stringValue(body.until)
+      const parsedUntil = until ? new Date(until) : null
+      if (!parsedUntil || Number.isNaN(parsedUntil.getTime()) || parsedUntil <= new Date())
+        return response.json({ message: 'A future silence expiry is required.' }, 422)
+      silenceUntilIso = parsedUntil.toISOString()
+    }
     const store = alertStore()
     const alert = store.getAlert(String(request.getParam('id') || ''))
     if (!alert || alert.projectId !== operationsControlPlane().project.id)
@@ -29,10 +37,7 @@ export default new Action({
       if (action === 'acknowledge') return store.acknowledge(alert.id, actor.id)
       if (action === 'assign_self') return store.assign(alert.id, actor.id, actor.id)
       if (action === 'unassign') return store.assign(alert.id, undefined, actor.id)
-      const until = stringValue(body.until)
-      if (!until || Number.isNaN(new Date(until).getTime()) || new Date(until) <= new Date())
-        throw new Error('A future silence expiry is required.')
-      return store.silenceAlert(alert.id, new Date(until).toISOString(), actor.id)
+      return store.silenceAlert(alert.id, silenceUntilIso!, actor.id)
     })
     return { success: true, alert: tracked.result, operation: tracked.operation }
   },

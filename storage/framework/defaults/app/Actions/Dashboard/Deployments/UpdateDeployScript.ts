@@ -30,7 +30,7 @@ export default new Action({
       return response.json({ success: false, message: 'Deploy script content is required.' }, { status: 422 })
     if (Buffer.byteLength(content, 'utf8') > 256 * 1024)
       return response.json({ success: false, message: 'Deploy script must be smaller than 256 KB.' }, { status: 422 })
-    if (expectedRevision !== undefined && expectedRevision !== null && expectedRevision !== '' && (typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision)))
+    if (typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision))
       return response.json({ success: false, message: 'A valid deploy script revision is required.' }, { status: 422 })
 
     try {
@@ -44,14 +44,12 @@ export default new Action({
     }
 
     const filePath = join(process.cwd(), 'cloud', 'deploy-script.ts')
-    if (typeof expectedRevision === 'string' && expectedRevision) {
-      const existing = await readFile(filePath, 'utf8').catch(() => '')
-      if (sha256(existing) !== expectedRevision) {
-        return response.json({
-          success: false,
-          message: 'The deploy script changed on disk. Reload before saving your edits.',
-        }, { status: 409 })
-      }
+    const existing = await readFile(filePath, 'utf8').catch(() => '')
+    if (sha256(existing) !== expectedRevision) {
+      return response.json({
+        success: false,
+        message: 'The deploy script changed on disk. Reload before saving your edits.',
+      }, { status: 409 })
     }
 
     const temporaryPath = `${filePath}.${randomUUIDv7()}.tmp`

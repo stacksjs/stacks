@@ -58,9 +58,26 @@ export function projectUpdateCommand(root: string, version: string): string[] | 
 
 function openState(file: string): Database {
   const db = new Database(file)
+  db.run('PRAGMA journal_mode = WAL')
   db.run('PRAGMA busy_timeout = 5000')
   db.run('CREATE TABLE IF NOT EXISTS software_update (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL)')
   return db
+}
+
+function killProcessGroup(pid: number, signal: NodeJS.Signals): void {
+  if (!Number.isFinite(pid) || pid <= 0)
+    return
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-pid, signal)
+      return
+    }
+    catch {}
+  }
+  try {
+    process.kill(pid, signal)
+  }
+  catch {}
 }
 
 function readJob(db: Database): Job | null {
@@ -99,12 +116,21 @@ export function readSoftwareUpdate(file: string): SoftwareUpdateReport | null {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   const db = openState(file)
   try {
-    return db.transaction(() => {
-      const job = currentJob(db)
-      if (!job)
-        return null
-      return { ...job.report, restartAvailable: !job.report.running && restartTargets(job).length > 0 }
-    }).immediate()
+    // Fast-path read without acquiring a RESERVED write lock on every poll.
+    const snapshot = readJob(db)
+    if (!snapshot)
+      return null
+    const needsDeadWorkerRepair = Boolean(
+      snapshot.report.running
+      && !isProcessAlive(snapshot.workerPid)
+      && !(snapshot.buddyPid && isProcessAlive(snapshot.buddyPid)),
+    )
+    const job = needsDeadWorkerRepair
+      ? db.transaction(() => currentJob(db)).immediate()
+      : snapshot
+    if (!job)
+      return null
+    return { ...job.report, restartAvailable: !job.report.running && restartTargets(job).length > 0 }
   }
   finally {
     db.close()
@@ -135,6 +161,7 @@ export function startSoftwareUpdate(file: string, targets: SoftwareUpdateTarget[
 }
 
 export function startSoftwareRestart(file: string, id: string): SoftwareUpdateReport | null {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   const db = openState(file)
   try {
     return db.transaction(() => {
@@ -209,9 +236,12 @@ async function runSoftwareRestart(db: Database, job: Job): Promise<void> {
 
 async function runSoftwareUpdate(file: string, id: string): Promise<void> {
   const db = openState(file)
+  let job: Job | null = null
+  const configuredTimeout = Number(process.env.STACKS_SOFTWARE_UPDATE_TIMEOUT_MS)
+  const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 15 * 60_000
   try {
     // Wait for the launching transaction to commit the worker's job.
-    const job = db.transaction(() => readJob(db)).immediate()
+    job = db.transaction(() => readJob(db)).immediate()
     if (!job || job.report.id !== id || job.workerPid !== process.pid)
       return
 
@@ -224,14 +254,34 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
       project.status = 'updating'
       writeJob(db, job)
       console.log(`\n${target.name}: buddy upgrade --version ${target.version}\n`)
+      let buddyPid: number | undefined
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+      let killHandle: ReturnType<typeof setTimeout> | undefined
       try {
         const command = projectUpdateCommand(target.root, target.version)
         if (!command)
           throw new Error('Buddy is no longer available for this project.')
-        const buddy = Bun.spawn(command, { cwd: target.root, stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' })
+        const buddy = Bun.spawn(command, {
+          cwd: target.root,
+          stdin: 'ignore',
+          stdout: 'inherit',
+          stderr: 'inherit',
+          detached: process.platform !== 'win32',
+        })
+        buddyPid = buddy.pid
         job.buddyPid = buddy.pid
         writeJob(db, job)
+        let timedOut = false
+        timeoutHandle = setTimeout(() => {
+          timedOut = true
+          killProcessGroup(buddy.pid, 'SIGTERM')
+          killHandle = setTimeout(() => killProcessGroup(buddy.pid, 'SIGKILL'), 3_000)
+          killHandle.unref?.()
+        }, timeoutMs)
+        timeoutHandle.unref?.()
         const exit = await buddy.exited
+        if (timedOut)
+          throw new Error('Buddy upgrade timed out before finishing.')
         if (exit !== 0)
           throw new Error(`Buddy exited with status ${exit}.`)
         project.status = 'complete'
@@ -240,6 +290,14 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
         project.status = 'failed'
         project.message = error instanceof Error ? error.message : 'Buddy could not update this project.'
       }
+      finally {
+        if (timeoutHandle)
+          clearTimeout(timeoutHandle)
+        if (killHandle)
+          clearTimeout(killHandle)
+        if (buddyPid)
+          killProcessGroup(buddyPid, 'SIGKILL')
+      }
       delete job.buddyPid
       writeJob(db, job)
     }
@@ -247,6 +305,15 @@ async function runSoftwareUpdate(file: string, id: string): Promise<void> {
     writeJob(db, job)
   }
   finally {
+    if (job?.report.running) {
+      job.report.running = false
+      job.report.restarting = false
+      delete job.buddyPid
+      try {
+        writeJob(db, job)
+      }
+      catch {}
+    }
     db.close()
   }
 }

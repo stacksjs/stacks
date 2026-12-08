@@ -100,10 +100,45 @@ function parseEnvironmentValue(source: string): string {
   if (quote === '\'')
     return inner
 
-  return inner
-    .replace(/\\n/g, '\n')
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, '\\')
+  return inner.replace(/\\([\\n"])/g, (_, char: string) => (char === 'n' ? '\n' : char))
+}
+
+function hasClosingDoubleQuote(source: string, startIndex: number): boolean {
+  let escaped = false
+  for (let i = startIndex; i < source.length; i++) {
+    const ch = source[i]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (ch === '\\') {
+      escaped = true
+      continue
+    }
+    if (ch === '"')
+      return true
+  }
+  return false
+}
+
+const envWriteQueues = new Map<string, Promise<void>>()
+
+async function withEnvFileLock<T>(envPath: string, task: () => Promise<T>): Promise<T> {
+  const previous = envWriteQueues.get(envPath) ?? Promise.resolve()
+  let release!: () => void
+  const current = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  envWriteQueues.set(envPath, current)
+  await previous
+  try {
+    return await task()
+  }
+  finally {
+    release()
+    if (envWriteQueues.get(envPath) === current)
+      envWriteQueues.delete(envPath)
+  }
 }
 
 /**
@@ -141,8 +176,18 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
   }
 
   const seen = new Map<string, number>()
-  for (const [index, sourceLine] of content.split('\n').entries()) {
+  const lines = content.replace(/\r\n?/g, '\n').split('\n')
+  let inMultilineQuote = false
+  let multilineStartLine = 0
+
+  for (const [index, sourceLine] of lines.entries()) {
     const lineNumber = index + 1
+    if (inMultilineQuote) {
+      if (hasClosingDoubleQuote(sourceLine, 0))
+        inMultilineQuote = false
+      continue
+    }
+
     const line = sourceLine.trim()
     if (!line || line.startsWith('#'))
       continue
@@ -172,6 +217,15 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
     }
 
     seen.set(key, lineNumber)
+    const rawValue = line.slice(separator + 1).trimStart()
+    if (rawValue.startsWith('"') && !hasClosingDoubleQuote(rawValue, 1)) {
+      inMultilineQuote = true
+      multilineStartLine = lineNumber
+    }
+  }
+
+  if (inMultilineQuote) {
+    issues.push({ line: multilineStartLine, message: 'Unterminated quoted value.' })
   }
 
   return issues
@@ -179,8 +233,10 @@ export function validateEnvironmentFile(content: string): EnvironmentFileIssue[]
 
 export function parseEnvironmentEntries(content: string): Record<string, string> {
   const entries: Record<string, string> = {}
+  const lines = content.replace(/\r\n?/g, '\n').split('\n')
 
-  for (const sourceLine of content.split('\n')) {
+  for (let i = 0; i < lines.length; i++) {
+    const sourceLine = lines[i] ?? ''
     const line = sourceLine.trim()
     if (!line || line.startsWith('#'))
       continue
@@ -193,7 +249,20 @@ export function parseEnvironmentEntries(content: string): Record<string, string>
     if (!ENV_KEY_PATTERN.test(key))
       continue
 
-    entries[key] = parseEnvironmentValue(line.slice(separator + 1))
+    let rawValue = sourceLine.slice(sourceLine.indexOf('=') + 1).trimStart()
+    if (rawValue.startsWith('"') && !hasClosingDoubleQuote(rawValue, 1)) {
+      const parts = [rawValue]
+      while (i + 1 < lines.length) {
+        i++
+        const nextLine = lines[i] ?? ''
+        parts.push(nextLine)
+        if (hasClosingDoubleQuote(nextLine, 0))
+          break
+      }
+      rawValue = parts.join('\n')
+    }
+
+    entries[key] = parseEnvironmentValue(rawValue)
   }
 
   return entries
@@ -260,15 +329,17 @@ export async function updateEnvironmentFile(
     return { issues }
 
   const paths = resolvedPaths(options)
-  const current = await optionalFile(paths.envPath)
-  if (revisionFor(current.content) !== expectedRevision)
-    return { conflict: true }
+  return await withEnvFileLock(paths.envPath, async () => {
+    const current = await optionalFile(paths.envPath)
+    if (revisionFor(current.content) !== expectedRevision)
+      return { conflict: true }
 
-  if (current.exists)
-    await atomicWrite(paths.backupPath, current.content)
+    if (current.exists)
+      await atomicWrite(paths.backupPath, current.content)
 
-  await atomicWrite(paths.envPath, content)
-  return { state: await readEnvironmentFile(options) }
+    await atomicWrite(paths.envPath, content)
+    return { state: await readEnvironmentFile(options) }
+  })
 }
 
 export async function updateEnvironmentEntries(
@@ -284,13 +355,21 @@ export async function updateEnvironmentEntries(
     }
   }
 
-  const current = await readEnvironmentFile(options)
-  if (current.revision !== expectedRevision)
-    return { conflict: true }
+  const paths = resolvedPaths(options)
+  return await withEnvFileLock(paths.envPath, async () => {
+    const current = await optionalFile(paths.envPath)
+    if (revisionFor(current.content) !== expectedRevision)
+      return { conflict: true }
 
-  return updateEnvironmentFile(
-    applyEnvironmentEntries(current.content, updates),
-    expectedRevision,
-    options,
-  )
+    const nextContent = applyEnvironmentEntries(current.content, updates)
+    const issues = validateEnvironmentFile(nextContent)
+    if (issues.length)
+      return { issues }
+
+    if (current.exists)
+      await atomicWrite(paths.backupPath, current.content)
+
+    await atomicWrite(paths.envPath, nextContent)
+    return { state: await readEnvironmentFile(options) }
+  })
 }
