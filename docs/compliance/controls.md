@@ -50,8 +50,8 @@ See [Authorization](/security/authorization) and [Access Reviews](/compliance/ac
 | Sensitive columns are encrypted | CC6.1 | 164.312(a)(2)(iv) | Model attributes marked `encrypted` | `encrypted: true` on the attribute | The model files, in git |
 | A value that does not decrypt is seen | CC6.1, CC7.2 | 164.312(c)(1) | Each failure goes to the error reporter, and the read fails under a profile | `throwOnDecryptFailure` under `encryptedAttributes` in `config/database.ts`, or the profile | The error reporter's records |
 | Pages are served over HTTPS only | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | `Strict-Transport-Security` | An HTTPS `APP_URL` | The `hsts` check, `transport.json` |
-| The browser is told what a page may do | CC6.6 | 164.312(c)(1) | The security headers, and a Content-Security-Policy | `csp` under `server.security` | The `security-headers` check, `transport.json` |
-| The database connection is encrypted | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | TLS to Postgres or MySQL | `DB_SSL=true` | The `database-tls` check |
+| The browser is told what a page may do | CC6.6 | 164.312(c)(1) | The security headers, a page Content-Security-Policy, and a strict one on API responses | `csp` under `server.security`, or the profile, which sends it report-only | The `security-headers` check, `transport.json` |
+| The database connection is encrypted | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) | TLS to Postgres or MySQL | `DB_SSL=true`, or the profile where the app is deployed | The `database-tls` check |
 
 See [Encryption](/security/encryption).
 

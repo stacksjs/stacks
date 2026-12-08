@@ -84,7 +84,7 @@ export default {
 
 1. **Set the profile.** It moves retention, backups and automatic logoff to what an audit expects, and leaves the settings you made yourself alone. See [Compliance Profile](/compliance/profile).
 2. **Ask what is missing.** `buddy compliance:check` reports each control as pass, fail or a check for a person. Run it with the production env, and close each `fail`. See [Compliance Check](/guide/buddy/compliance).
-3. **Set what the profile does not**: a backup key and an offsite destination, TLS to a remote database, and a Content-Security-Policy.
+3. **Set what the profile does not**: a backup key and an offsite destination. The profile sends the page Content-Security-Policy report-only: enforce it with `csp: true` once its reports are quiet.
 4. **Audit the models that matter.** Add `useAudit: true` to each model whose changes an auditor will ask about, starting with `User`: no built-in model turns it on, and the `audit-trail` check fails until an account model has it. `buddy publish:model User` copies the model into `app/Models/` for you to edit. See [Audit Logging](/compliance/audit-logging).
 5. **Harden the AWS account.** A deploy sets what it creates, and `buddy cloud:harden` sets the password policy and the root-user alarm, once for each account. See [Infrastructure](/compliance/infrastructure).
 6. **Turn on the GitHub settings**: a protected default branch, required checks, Dependabot alerts and two-factor sign-in. See [Secure Development](/compliance/secure-development).
@@ -108,7 +108,7 @@ These are open, and an auditor may ask about each. Write the control as the app 
 - Sign-ins, failed sign-ins and role changes are not recorded as events ([#3608](https://github.com/stacksjs/stacks/issues/3608)).
 - No built-in model turns on `useAudit`, and an audit row does not record the address or the request a change came from ([#3609](https://github.com/stacksjs/stacks/issues/3609)).
 - The logger writes the context it is given as it is, so a secret passed to `log.info()` reaches the log file ([#3612](https://github.com/stacksjs/stacks/issues/3612)).
-- Replacing the app key does not reach encrypted model attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)), and the profile does not require TLS to the database ([#3616](https://github.com/stacksjs/stacks/issues/3616)).
+- Replacing the app key does not reach encrypted model attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)), and TLS to the database does not check the server's certificate.
 - In AWS: the CloudTrail trail and the benchmark's other alarms ([#3619](https://github.com/stacksjs/stacks/issues/3619)), GuardDuty and AWS Config ([#3620](https://github.com/stacksjs/stacks/issues/3620)), VPC flow logs ([#3621](https://github.com/stacksjs/stacks/issues/3621)), and a firewall on the load balancer ([#3622](https://github.com/stacksjs/stacks/issues/3622)).
 
 The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) has the full list.

@@ -54,7 +54,7 @@ Section 164.312 is the part software answers. R is required and A is addressable
 | 164.312(d) | Person or entity authentication | | Hashed passwords, a lockout, passkeys and two-factor sign-in. See [Authentication](/security/authentication). | A second factor cannot be required ([#3601](https://github.com/stacksjs/stacks/issues/3601)). |
 | 164.312(e)(1) | Transmission security | | HSTS, TLS to the database, and buckets that refuse plain HTTP. See [Encryption](/security/encryption#in-transit). | |
 | 164.312(e)(2)(i) | Integrity controls in transit | A | TLS authenticates what it carries. | |
-| 164.312(e)(2)(ii) | Encryption in transit | A | The same TLS, and backups encrypted before they leave the server. | The profile does not require `DB_SSL` ([#3616](https://github.com/stacksjs/stacks/issues/3616)). |
+| 164.312(e)(2)(ii) | Encryption in transit | A | The same TLS, which a `hipaa` profile requires to a database on another host wherever the app is deployed, and backups encrypted before they leave the server. | The database server's certificate is not checked: the connection is encrypted as with Postgres's `sslmode=require`. |
 
 The gap that matters most for HIPAA is reads. The audit trail records who changed a record, not who looked at it, and the request log, when it is on, keeps the method, path, status and address of a request without the account that made it. If your risk analysis calls for a record of who viewed PHI, write it from your own actions until [#3610](https://github.com/stacksjs/stacks/issues/3610) lands.
 
@@ -122,7 +122,7 @@ export default {
 1. **Accept the addendum** in AWS Artifact, and list the other vendors that will see PHI.
 2. **Set the profile.** `'hipaa'` does everything `'soc2'` does, automatic logoff included, and keeps records six years. See [Compliance Profile](/compliance/profile).
 3. **Ask what is missing** with `buddy compliance:check`, run with the production env, and close each `fail`. See [Compliance Check](/guide/buddy/compliance).
-4. **Set what the profile does not**: a backup key and an offsite destination, `DB_SSL=true` for a remote database, and a Content-Security-Policy.
+4. **Set what the profile does not**: a backup key and an offsite destination. The profile sends the page Content-Security-Policy report-only: enforce it with `csp: true` once its reports are quiet.
 5. **Encrypt and audit the models that hold PHI.** Mark each PHI attribute `encrypted: true`, and give the model `useAudit: true`. Read the limits of [encrypted attributes](/security/encryption#encrypted-model-attributes) first: they cannot be searched.
 6. **Harden the AWS account**: deploy, run `buddy cloud:harden` once for the account, and put the buckets that hold PHI under a KMS key of yours. See [Infrastructure](/compliance/infrastructure).
 7. **Keep the record.** Evidence bundles, access reviews, restore receipts and the audit chains' head hashes are the proof that the safeguards were on. Keep them six years.
