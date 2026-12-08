@@ -176,7 +176,9 @@ export function trailEntryFor(trail: NavTrailEntry[], path: string): NavTrailEnt
  * this app's origin opens its own path. A link to anywhere else is not
  * followed from inside the app.
  */
-const UNSAFE_DEEP_LINK_PROTOCOLS = new Set([
+// A plain list, not a Set, so a bundle that never follows a deep link does not
+// carry it: see the note on BLOCKED_DATA_URL_MIMES in native.ts.
+const UNSAFE_DEEP_LINK_PROTOCOLS: readonly string[] = [
   'javascript:',
   'data:',
   'vbscript:',
@@ -204,7 +206,7 @@ const UNSAFE_DEEP_LINK_PROTOCOLS = new Set([
   'facetime:',
   'callto:',
   'filesystem:',
-])
+]
 
 function containsDecodedPathTraversal(rawPath: string): boolean {
   let current = rawPath
@@ -243,7 +245,7 @@ export function deepLinkPath(
     return null
   }
   const protocol = url.protocol.toLowerCase()
-  if (UNSAFE_DEEP_LINK_PROTOCOLS.has(protocol))
+  if (UNSAFE_DEEP_LINK_PROTOCOLS.includes(protocol))
     return null
   if (url.username !== '' || url.password !== '')
     return null

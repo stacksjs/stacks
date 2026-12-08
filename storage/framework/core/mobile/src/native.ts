@@ -146,7 +146,10 @@ export interface BrowserApi {
   open: (url: string, options?: BrowserOpenOptions) => Promise<BrowserResult>
 }
 
-const BLOCKED_DATA_URL_MIMES = new Set([
+// Plain lists, not Sets: a bundler keeps a module-level `new Set([...])` in
+// every bundle that imports anything from this package, used or not, and a
+// plain array is dropped with the function that reads it (stacksjs/stacks#2670).
+const BLOCKED_DATA_URL_MIMES: readonly string[] = [
   'text/html',
   'application/xhtml+xml',
   'image/svg+xml',
@@ -156,7 +159,7 @@ const BLOCKED_DATA_URL_MIMES = new Set([
   'application/ecmascript',
   'text/xml',
   'application/xml',
-])
+]
 
 function isSafeDataUrl(raw: string, allowedMimes?: ReadonlySet<string>): boolean {
   const match = raw.match(/^data:([^;,]*)(?:;[^,]*)?,/i)
@@ -164,7 +167,7 @@ function isSafeDataUrl(raw: string, allowedMimes?: ReadonlySet<string>): boolean
   const mime = (match[1] || 'text/plain').trim().toLowerCase()
   if (allowedMimes)
     return allowedMimes.has(mime)
-  return !BLOCKED_DATA_URL_MIMES.has(mime)
+  return !BLOCKED_DATA_URL_MIMES.includes(mime)
 }
 
 function isSafeHttpOrRelativeUrl(raw: string, dataPolicy: 'none' | 'pdf' | 'download' = 'none'): boolean {
