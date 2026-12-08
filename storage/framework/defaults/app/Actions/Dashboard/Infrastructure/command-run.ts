@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { resolveCommands } from '@stacksjs/cli'
 import { isLocalDeployment } from '@stacksjs/env'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import process from 'node:process'
 import { parseCommandSource } from '../Source/source-inventory'
@@ -107,17 +108,25 @@ export async function commandInventory(projectRoot: string): Promise<{ items: Co
     commandsDir: join(projectRoot, 'app/Commands'),
     registryPath: join(projectRoot, 'app/Commands.ts'),
   })
-  const items = commands.flatMap((command) => {
-    if (!existsSync(command.path))
-      return []
-    return [parseCommandSource(
-      readFileSync(command.path, 'utf8'),
-      relative(projectRoot, command.path),
-      command.signature ?? command.file,
-      command.aliases,
-      statSync(command.path).mtime.toISOString(),
-    ) as CommandSourceItem]
-  })
+  const resolved = await Promise.all(commands.map(async (command) => {
+    try {
+      const [source, info] = await Promise.all([
+        readFile(command.path, 'utf8'),
+        stat(command.path),
+      ])
+      return parseCommandSource(
+        source,
+        relative(projectRoot, command.path),
+        command.signature ?? command.file,
+        command.aliases,
+        info.mtime.toISOString(),
+      ) as CommandSourceItem
+    }
+    catch {
+      return null
+    }
+  }))
+  const items = resolved.filter((item): item is CommandSourceItem => item !== null)
   return { items, registered: commands.filter(command => command.source === 'registry').length }
 }
 
@@ -173,15 +182,31 @@ export async function runProjectCommand(projectRoot: string, command: string, ar
     cwd: projectRoot,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
-    detached: true,
+    detached: process.platform !== 'win32',
   })
   const stdout = collect(child.stdout!, limit)
   const stderr = collect(child.stderr!, limit)
   const signalGroup = (signal: NodeJS.Signals): void => {
-    try {
-      process.kill(-child.pid!, signal)
+    if (!child.pid)
+      return
+    if (process.platform === 'win32') {
+      try {
+        const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+        killer.unref()
+      }
+      catch {
+        try { child.kill(signal) }
+        catch {}
+      }
+      return
     }
-    catch {}
+    try {
+      process.kill(-child.pid, signal)
+    }
+    catch {
+      try { child.kill(signal) }
+      catch {}
+    }
   }
 
   let timedOut = false

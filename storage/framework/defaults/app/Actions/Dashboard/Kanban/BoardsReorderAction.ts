@@ -1,6 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { kanbanActionError, kanbanError } from './kanban-response'
 
 interface ReorderInput {
@@ -58,14 +58,27 @@ export default new Action({
     }
 
     try {
+      const { param } = sqlHelpers(getDatabaseDialect())
       await db.transaction(async (rawTrx) => {
         const qb = rawTrx as unknown as typeof db
+        const params: number[] = []
+        const cases: string[] = []
         for (let i = 0; i < ids.length; i++) {
-          await qb.updateTable('boards')
-            .set({ position: i })
-            .where('id', '=', ids[i])
-            .execute()
+          const idParam = param(params.length + 1)
+          params.push(ids[i]!)
+          const posParam = param(params.length + 1)
+          params.push(i)
+          cases.push(`WHEN ${idParam} THEN ${posParam}`)
         }
+        const inPlaceholders = ids.map((id) => {
+          const p = param(params.length + 1)
+          params.push(id)
+          return p
+        }).join(',')
+        await qb.unsafe(
+          `UPDATE boards SET position = CASE id ${cases.join(' ')} END WHERE id IN (${inPlaceholders})`,
+          params,
+        ).execute()
       })
       return { reordered: ids.length }
     }

@@ -1,6 +1,7 @@
 import type { RemoteAuditSink, RemoteCommand, RemoteHost, RemoteRunner } from './remote-commands'
 import type { TerminalAuditSink, TerminalSpawner } from './remote-terminal'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { log } from '@stacksjs/logging'
@@ -72,13 +73,13 @@ async function readBoundedStreamText(stream: ReadableStream<Uint8Array> | null |
 
 export function createSshRunner(host: RemoteHost, command: RemoteCommand): RemoteRunner {
   return async (_argv, options) => {
-    const dir = mkdtempSync(join(tmpdir(), 'stacks-remote-'))
+    const dir = await mkdtemp(join(tmpdir(), 'stacks-remote-'))
     const knownHostsPath = join(dir, 'known_hosts')
 
     try {
-      writeFileSync(knownHostsPath, host.knownHosts.endsWith('\n') ? host.knownHosts : `${host.knownHosts}\n`)
-      // ssh refuses a known-hosts file others can write.
-      chmodSync(knownHostsPath, 0o600)
+      // Create atomically with mode 0o600 so ssh accepts it without any
+      // world-readable window between write and chmod.
+      await writeFile(knownHostsPath, host.knownHosts.endsWith('\n') ? host.knownHosts : `${host.knownHosts}\n`, { mode: 0o600 })
 
       const proc = Bun.spawn(sshArgv(host, command, knownHostsPath), {
         stdin: 'ignore',
@@ -124,7 +125,7 @@ export function createSshRunner(host: RemoteHost, command: RemoteCommand): Remot
     finally {
       // Always, including on the failure path: a pinned-key file left in the
       // temp directory on every run is both a leak and a growing surface.
-      rmSync(dir, { force: true, recursive: true })
+      await rm(dir, { force: true, recursive: true })
     }
   }
 }
@@ -174,7 +175,7 @@ export function createPtySpawner(argvFor: (host: RemoteHost, knownHostsPath: str
     const knownHostsPath = join(dir, 'known_hosts')
 
     try {
-      writeFileSync(knownHostsPath, host.knownHosts.endsWith('\n') ? host.knownHosts : `${host.knownHosts}\n`)
+      writeFileSync(knownHostsPath, host.knownHosts.endsWith('\n') ? host.knownHosts : `${host.knownHosts}\n`, { mode: 0o600 })
       chmodSync(knownHostsPath, 0o600)
 
       const proc = Bun.spawn(argvFor(host, knownHostsPath), {

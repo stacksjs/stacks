@@ -4,6 +4,8 @@ const customerName = props.customerName || 'there'
 const orderId = props.orderId || ''
 const orderUrl = props.orderUrl || '#'
 const itemRows = props.itemRows || ''
+const items = Array.isArray(props.items) ? props.items : []
+const hasItems = items.length > 0
 // Formatted by the sender through @stacksjs/commerce/money: the stored
 // amounts are integer minor units of the order's currency.
 const subtotalLabel = props.subtotalLabel || ''
@@ -46,7 +48,16 @@ const year = new Date().getFullYear()
               </p>
 
               <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border-top: 1px solid #2a2a2a;">
-                {!! itemRows !!}
+                @if (hasItems)
+                  @foreach (items as item)
+                  <tr>
+                    <td style="padding: 12px 0; color: #d4d4d4; font-size: 15px;">{{ item.name }} &times; {{ item.qty }}</td>
+                    <td style="padding: 12px 0; color: #ececec; font-size: 15px; text-align: right;">{{ item.lineTotalLabel }}</td>
+                  </tr>
+                  @endforeach
+                @else
+                  {!! itemRows !!}
+                @endif
               </table>
 
               <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; border-top: 1px solid #2a2a2a; margin-top: 8px;">

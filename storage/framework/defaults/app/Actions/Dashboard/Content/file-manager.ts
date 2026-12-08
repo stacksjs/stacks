@@ -161,6 +161,78 @@ function normalizeListedPath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/')
 }
 
+async function readLeadingBytes(file: UploadedFileLike, maxBytes = 512): Promise<Uint8Array | null> {
+  const candidate = file as UploadedFileLike & {
+    buffer?: Uint8Array | ArrayBuffer
+    data?: Uint8Array | ArrayBuffer
+    content?: Uint8Array | ArrayBuffer | string
+    slice?: (start?: number, end?: number) => Blob
+    arrayBuffer?: () => Promise<ArrayBuffer>
+  }
+  const raw = candidate.buffer ?? candidate.data ?? candidate.content
+  if (raw instanceof Uint8Array)
+    return raw.subarray(0, Math.min(raw.byteLength, maxBytes))
+  if (raw instanceof ArrayBuffer)
+    return new Uint8Array(raw, 0, Math.min(raw.byteLength, maxBytes))
+  if (typeof raw === 'string')
+    return new TextEncoder().encode(raw.slice(0, maxBytes))
+  if (typeof candidate.slice === 'function') {
+    const chunk = candidate.slice(0, maxBytes)
+    if (chunk && typeof chunk.arrayBuffer === 'function')
+      return new Uint8Array(await chunk.arrayBuffer())
+  }
+  return null
+}
+
+function measureKnownFileBytes(file: UploadedFileLike): number {
+  const candidate = file as UploadedFileLike & {
+    size?: number
+    buffer?: Uint8Array | ArrayBuffer
+    data?: Uint8Array | ArrayBuffer
+    content?: Uint8Array | ArrayBuffer | string
+  }
+  const sizes: number[] = []
+  if (typeof candidate.size === 'number' && Number.isFinite(candidate.size))
+    sizes.push(candidate.size)
+  for (const raw of [candidate.buffer, candidate.data, candidate.content]) {
+    if (raw instanceof Uint8Array || raw instanceof ArrayBuffer)
+      sizes.push(raw.byteLength)
+    else if (typeof raw === 'string')
+      sizes.push(Buffer.byteLength(raw))
+  }
+  return sizes.length > 0 ? Math.max(...sizes) : 0
+}
+
+const ACTIVE_WEB_SIGNATURE_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b|<script\b|<svg\b|<\?xml\b|<\?php\b|<iframe\b|<object\b|<embed\b)/i
+
+async function assertPublicDiskSafeContent(
+  selected: { name: string, public: boolean },
+  file: UploadedFileLike,
+  options: { visibility?: Visibility, field?: string } = {},
+): Promise<void> {
+  const isPublicTarget = selected.public || selected.name === 'public' || options.visibility === 'public'
+  if (!isPublicTarget)
+    return
+
+  const head = await readLeadingBytes(file, 512)
+  if (!head || head.byteLength === 0)
+    return
+
+  // Strip UTF-8 BOM if present before inspecting leading markup signatures.
+  const slice = head.byteLength >= 3 && head[0] === 0xEF && head[1] === 0xBB && head[2] === 0xBF
+    ? head.subarray(3)
+    : head
+  const text = new TextDecoder('utf-8', { fatal: false }).decode(slice)
+  if (ACTIVE_WEB_SIGNATURE_RE.test(text)) {
+    const field = options.field ?? 'files'
+    throw new DashboardFileError(
+      'Active web content (HTML, SVG, XML, or script markup) is not allowed on a public disk or with public visibility.',
+      422,
+      { [field]: 'Active HTML, SVG, and script files cannot be served publicly.' },
+    )
+  }
+}
+
 function assertPublicDiskSafeFilename(
   selected: { name: string, public: boolean },
   filePath: string,
@@ -209,7 +281,7 @@ export function normalizeDashboardFilePath(value: unknown, options: { allowEmpty
 
   const components = path.split('/')
   if (components.some(component => !component || component === '.' || component === '..' || component.startsWith('.')))
-    throw new DashboardFileError('Path contains an invalid or hidden segment.', 422, { path: 'Empty, hidden, and traversal segments are not allowed.' })
+    throw new DashboardFileError('Path contains a hidden or invalid segment.', 422, { path: 'Empty, hidden, and traversal segments are not allowed.' })
   if (components.some(component => component.length > MAX_COMPONENT_LENGTH))
     throw new DashboardFileError(`Path segments must not exceed ${MAX_COMPONENT_LENGTH} characters.`, 422, { path: 'A path segment is too long.' })
 
@@ -1329,14 +1401,15 @@ export async function uploadDashboardFiles(
       const fileName = String(file.name ?? file.originalName ?? '').trim()
       const fileMime = String(file.mimeType ?? file.mimetype ?? '')
       assertPublicDiskSafeFilename(selected, fileName, { mime: fileMime, field: 'files' })
-      const reportedSize = Number((file as UploadedFileLike & { size?: number }).size || 0)
-      if (reportedSize > MAX_UPLOAD_BYTES) {
+      const knownSize = measureKnownFileBytes(file)
+      if (knownSize > MAX_UPLOAD_BYTES) {
         throw new DashboardFileError(
           'Each file must be 10 MB or smaller.',
           422,
           { files: 'A selected file exceeds 10 MB.' },
         )
       }
+      await assertPublicDiskSafeContent(selected, file, { field: 'files' })
       const result = await manager.put(file, {
         disk: selected.name,
         dir: directory,

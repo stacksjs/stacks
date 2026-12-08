@@ -1,4 +1,5 @@
 import type { CLI, MigrateOptions } from '@stacksjs/types'
+import { randomUUID } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { relative } from 'node:path'
@@ -70,7 +71,7 @@ function reclaimStaleMigrateLock(lockFile: string): boolean {
 function acquireMigrationLock(): { acquired: boolean, release: () => void } {
   const lockDir = frameworkRuntimePath()
   const lockFile = `${lockDir}/migrations.lock`
-  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const token = `${process.pid}-${Date.now()}-${randomUUID()}`
 
   const tryOpen = (): boolean => {
     if (!existsSync(lockDir)) mkdirSync(lockDir, { recursive: true })

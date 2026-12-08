@@ -1,6 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { componentsPath, functionsPath } from '@stacksjs/path'
+
+const WORKSPACE_ROWS_CACHE_TTL_MS = 5_000
+const workspaceRowsCache = new Map<string, { expiresAt: number, rows: WorkspacePackageRow[] }>()
 
 export interface FunctionSourceRow {
   name: string
@@ -202,4 +206,100 @@ export function workspacePackageRows(projectRoot = process.cwd()): WorkspacePack
       } satisfies WorkspacePackageRow
     })
     .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export async function workspacePackageRowsAsync(projectRoot = process.cwd()): Promise<WorkspacePackageRow[]> {
+  const now = Date.now()
+  const cached = workspaceRowsCache.get(projectRoot)
+  if (cached && cached.expiresAt > now)
+    return cached.rows
+
+  const lockPath = join(projectRoot, 'bun.lock')
+  let lockRaw: string
+  try {
+    lockRaw = await readFile(lockPath, 'utf8')
+  }
+  catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT')
+      throw new Error('Could not read dashboard library source bun.lock: file does not exist')
+    throw sourceError('bun.lock', error)
+  }
+
+  let lockfile: { workspaces?: Record<string, unknown> }
+  try {
+    lockfile = Bun.JSONC.parse(lockRaw) as { workspaces?: Record<string, unknown> }
+  }
+  catch (error) {
+    throw sourceError('bun.lock', error)
+  }
+
+  if (lockfile.workspaces !== undefined && (
+    !lockfile.workspaces
+    || typeof lockfile.workspaces !== 'object'
+    || Array.isArray(lockfile.workspaces)
+  )) {
+    throw new TypeError('Could not read dashboard library source bun.lock: workspaces must be an object')
+  }
+
+  const workspacePaths = Object.keys(lockfile.workspaces || {}).filter(Boolean)
+  const rows = await Promise.all(workspacePaths.map(async (workspacePath) => {
+    const manifestPath = resolve(projectRoot, workspacePath, 'package.json')
+    const manifestRelativePath = relative(projectRoot, manifestPath)
+    if (
+      manifestRelativePath === '..'
+      || manifestRelativePath.startsWith(`..${sep}`)
+      || isAbsolute(manifestRelativePath)
+    ) {
+      throw new Error(`Could not read dashboard library source ${workspacePath}: workspace escapes the project root`)
+    }
+
+    let manifestRaw: string
+    try {
+      manifestRaw = await readFile(manifestPath, 'utf8')
+    }
+    catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT')
+        throw new Error(`Could not read dashboard library source ${workspacePath}/package.json: file does not exist`)
+      throw sourceError(`${workspacePath}/package.json`, error)
+    }
+
+    let manifest: {
+      name?: string
+      version?: string
+      description?: string
+      license?: string
+      private?: boolean
+      homepage?: string
+      repository?: unknown
+      dependencies?: Record<string, string>
+      peerDependencies?: Record<string, string>
+    }
+    try {
+      manifest = Bun.JSONC.parse(manifestRaw) as typeof manifest
+    }
+    catch (error) {
+      throw sourceError(`${workspacePath}/package.json`, error)
+    }
+
+    if (typeof manifest.name !== 'string' || !manifest.name.trim())
+      throw new TypeError(`Could not read dashboard library source ${workspacePath}/package.json: package name is required`)
+
+    return {
+      name: manifest.name.trim(),
+      version: manifest.version || '',
+      description: manifest.description || '',
+      license: manifest.license || '',
+      private: Boolean(manifest.private),
+      path: workspacePath,
+      url: externalUrl(manifest.homepage) || externalUrl(manifest.repository),
+      dependencyCount: Object.keys({
+        ...manifest.dependencies,
+        ...manifest.peerDependencies,
+      }).length,
+    } satisfies WorkspacePackageRow
+  }))
+
+  rows.sort((a, b) => a.name.localeCompare(b.name))
+  workspaceRowsCache.set(projectRoot, { expiresAt: Date.now() + WORKSPACE_ROWS_CACHE_TTL_MS, rows })
+  return rows
 }

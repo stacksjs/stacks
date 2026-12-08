@@ -94,57 +94,83 @@ export default new Action({
     }
 
     try {
-      // Verify all columns belong to the same board.
-      // Postgres numbers its parameters, so every IN list below is numbered
-      // rather than repeating `?` (stacksjs/stacks#2846).
+      // Verify column & card ownership AND batch-update positions inside a
+      // single transaction so concurrent board moves cannot slip between
+      // check and write (TOCTOU), and up to 500 card moves execute in 1 UPDATE.
       const { param } = sqlHelpers(getDatabaseDialect())
       const columnIds = reorders.map(r => r.columnId)
       const colPlaceholders = columnIds.map((_, index) => param(index + 1)).join(',')
-      const colRows = await db.unsafe(
-        `SELECT id, board_id FROM board_columns WHERE id IN (${colPlaceholders})`,
-        columnIds,
-      ).execute() as Array<{ id: number, board_id: number }>
-      if (colRows.length !== columnIds.length) {
-        return kanbanError('One or more column ids do not exist.', 400)
-      }
-      const boardIds = new Set(colRows.map(r => r.board_id))
-      if (boardIds.size > 1) {
-        return kanbanError('All columns in a reorder request must belong to the same board.', 400)
-      }
-      const boardId = colRows[0]?.board_id
 
-      // Verify all cards belong to that board (prevents a malformed
-      // page from moving cards in from a sibling board).
-      if (allCardIds.size > 0) {
-        const cardIdList = Array.from(allCardIds)
-        const cardPlaceholders = cardIdList.map((_, index) => param(index + 1)).join(',')
-        const cardRows = await db.unsafe(
-          `SELECT id FROM cards WHERE id IN (${cardPlaceholders}) AND board_id = ${param(cardIdList.length + 1)}`,
-          [...cardIdList, boardId],
-        ).execute() as Array<{ id: number }>
-        if (cardRows.length !== cardIdList.length) {
-          return kanbanError('One or more card ids do not belong to the named board.', 400)
-        }
-      }
-
-      // Single transaction: for each (columnId, order) entry, set
-      // `column_id = columnId, position = index` on each card. Cards
-      // moving across columns get both columns of their row rewritten;
-      // cards staying put still get their position rewritten (cheap,
-      // idempotent).
-      await db.transaction(async (rawTrx) => {
+      const txResult = await db.transaction(async (rawTrx) => {
         const qb = rawTrx as unknown as typeof db
-        for (const { columnId, order } of reorders) {
-          for (let i = 0; i < order.length; i++) {
-            await qb.updateTable('cards')
-              .set({ column_id: columnId, position: i, board_id: boardId })
-              .where('id', '=', order[i])
-              .execute()
+        const colRows = await qb.unsafe(
+          `SELECT id, board_id FROM board_columns WHERE id IN (${colPlaceholders})`,
+          columnIds,
+        ).execute() as Array<{ id: number, board_id: number }>
+        if (colRows.length !== columnIds.length)
+          return { error: 'One or more column ids do not exist.' }
+        const boardIds = new Set(colRows.map(r => r.board_id))
+        if (boardIds.size > 1)
+          return { error: 'All columns in a reorder request must belong to the same board.' }
+        const boardId = colRows[0]?.board_id
+
+        if (allCardIds.size > 0) {
+          const cardIdList = Array.from(allCardIds)
+          const cardPlaceholders = cardIdList.map((_, index) => param(index + 1)).join(',')
+          const cardRows = await qb.unsafe(
+            `SELECT id FROM cards WHERE id IN (${cardPlaceholders}) AND board_id = ${param(cardIdList.length + 1)}`,
+            [...cardIdList, boardId],
+          ).execute() as Array<{ id: number }>
+          if (cardRows.length !== cardIdList.length)
+            return { error: 'One or more card ids do not belong to the named board.' }
+
+          const params: number[] = []
+          const colCases: string[] = []
+          const posCases: string[] = []
+          const updateIds: number[] = []
+
+          for (const { columnId, order } of reorders) {
+            for (let i = 0; i < order.length; i++) {
+              const cardId = order[i]!
+              updateIds.push(cardId)
+              const idP1 = param(params.length + 1)
+              params.push(cardId)
+              const colP = param(params.length + 1)
+              params.push(columnId)
+              colCases.push(`WHEN ${idP1} THEN ${colP}`)
+            }
           }
+          for (const { order } of reorders) {
+            for (let i = 0; i < order.length; i++) {
+              const cardId = order[i]!
+              const idP2 = param(params.length + 1)
+              params.push(cardId)
+              const posP = param(params.length + 1)
+              params.push(i)
+              posCases.push(`WHEN ${idP2} THEN ${posP}`)
+            }
+          }
+          const inPlaceholders = updateIds.map((cardId) => {
+            const p = param(params.length + 1)
+            params.push(cardId)
+            return p
+          }).join(',')
+          const boardParam = param(params.length + 1)
+          params.push(boardId!)
+
+          await qb.unsafe(
+            `UPDATE cards SET column_id = CASE id ${colCases.join(' ')} END, position = CASE id ${posCases.join(' ')} END WHERE id IN (${inPlaceholders}) AND board_id = ${boardParam}`,
+            params,
+          ).execute()
         }
+
+        return { moved: allCardIds.size, boardId }
       })
 
-      return { moved: allCardIds.size, boardId }
+      if ('error' in txResult && txResult.error)
+        return kanbanError(txResult.error, 400)
+
+      return txResult
     }
     catch (err) {
       return kanbanActionError(err, 'CardsReorderAction')

@@ -73,6 +73,11 @@ function customAlphabet(alphabet: string, size: number = 21): (size?: number) =>
 }
 
 function randomNonSecure(size = 21): string {
+  // Always prefer CSPRNG (pooled crypto.getRandomValues) when available so
+  // callers cannot accidentally mint predictable IDs via Math.random().
+  if (typeof globalThis.crypto?.getRandomValues === 'function')
+    return random(size)
+
   const count = Number.isFinite(size) ? Math.floor(size) : 0
   if (count <= 0)
     return ''

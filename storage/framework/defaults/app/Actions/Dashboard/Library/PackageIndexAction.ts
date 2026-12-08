@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { dashboardOperationalError } from '../dashboard-response'
-import { workspacePackageRows } from './library-source'
+import { workspacePackageRowsAsync } from './library-source'
 
 export default new Action({
   name: 'PackageIndexAction',
@@ -9,7 +9,7 @@ export default new Action({
   apiResponse: true,
   async handle() {
     try {
-      const packages = workspacePackageRows()
+      const packages = await workspacePackageRowsAsync()
 
       return {
         packages,

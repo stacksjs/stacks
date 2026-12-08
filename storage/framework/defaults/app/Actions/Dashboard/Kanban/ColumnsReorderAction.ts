@@ -54,31 +54,45 @@ export default new Action({
     }
 
     try {
-      // Verify every column actually belongs to the named board.
-      // Single round-trip via a count of rows that match both criteria.
-      // Postgres numbers its parameters, so the IN list has to be numbered
-      // alongside the trailing board id rather than repeating `?`
-      // (stacksjs/stacks#2846).
+      // Verify every column belongs to the named board AND update positions
+      // atomically inside a single transaction (eliminating TOCTOU and N+1).
       const { param } = sqlHelpers(getDatabaseDialect())
       const placeholders = ids.map((_, index) => param(index + 1)).join(',')
-      const matchRows = await db.unsafe(
-        `SELECT COUNT(*) AS c FROM board_columns WHERE id IN (${placeholders}) AND board_id = ${param(ids.length + 1)}`,
-        [...ids, boardId],
-      ).execute() as Array<{ c: number }>
-      const matched = Number(matchRows?.[0]?.c ?? 0)
-      if (matched !== ids.length) {
-        return kanbanError('One or more column ids do not belong to the named board.', 400)
-      }
-
-      await db.transaction(async (rawTrx) => {
+      const result = await db.transaction(async (rawTrx) => {
         const qb = rawTrx as unknown as typeof db
+        const matchRows = await qb.unsafe(
+          `SELECT COUNT(*) AS c FROM board_columns WHERE id IN (${placeholders}) AND board_id = ${param(ids.length + 1)}`,
+          [...ids, boardId],
+        ).execute() as Array<{ c: number }>
+        const matched = Number(matchRows?.[0]?.c ?? 0)
+        if (matched !== ids.length)
+          return { error: 'One or more column ids do not belong to the named board.' }
+
+        const params: number[] = []
+        const cases: string[] = []
         for (let i = 0; i < ids.length; i++) {
-          await qb.updateTable('board_columns')
-            .set({ position: i })
-            .where('id', '=', ids[i])
-            .execute()
+          const idParam = param(params.length + 1)
+          params.push(ids[i]!)
+          const posParam = param(params.length + 1)
+          params.push(i)
+          cases.push(`WHEN ${idParam} THEN ${posParam}`)
         }
+        const inPlaceholders = ids.map((id) => {
+          const p = param(params.length + 1)
+          params.push(id)
+          return p
+        }).join(',')
+        const boardParam = param(params.length + 1)
+        params.push(boardId)
+
+        await qb.unsafe(
+          `UPDATE board_columns SET position = CASE id ${cases.join(' ')} END WHERE id IN (${inPlaceholders}) AND board_id = ${boardParam}`,
+          params,
+        ).execute()
+        return { reordered: ids.length }
       })
+      if ('error' in result && result.error)
+        return kanbanError(result.error, 400)
       return { reordered: ids.length }
     }
     catch (err) {
