@@ -76,6 +76,9 @@ describe('the framework maintenance plan', () => {
       expect(isDeployedEnvironment(env)).toBe(true)
     for (const env of ['local', 'development', 'dev', 'test', 'testing', '', undefined])
       expect(isDeployedEnvironment(env)).toBe(false)
+    // An app deployed with the template's APP_ENV=development is found by its public URL (stacksjs/stacks#3616).
+    expect(isDeployedEnvironment('development', 'https://app.example.com')).toBe(true)
+    expect(isDeployedEnvironment('development', 'https://stacks.localhost')).toBe(false)
   })
 
   test('a config that still sets tokenRotation is told it does nothing', () => {
@@ -115,7 +118,7 @@ test('the backup runs daily at 02:30 and the restore test on the first at 05:00,
 
 test('runScheduler reads the backup schedule through the compliance profile, only where deployed', () => {
   const source = readFileSync(join(import.meta.dir, '../src/run.ts'), 'utf8')
-  expect(source).toContain('const profile = isDeployedEnvironment(process.env.APP_ENV) ? undefined : false')
+  expect(source).toContain('const profile = isDeployedEnvironment(process.env.APP_ENV, process.env.APP_URL) ? undefined : false')
   expect(source).toContain('daily: complianceDefault(\'scheduledBackups\', flag(backups?.schedule), false, profile)')
   expect(source).toContain('restoreTest: complianceDefault(\'restoreTests\', flag(backups?.restoreTest), false, profile)')
 })

@@ -97,8 +97,9 @@ export async function runScheduler(options: RunSchedulerOptions = {}): Promise<R
     const backups = (config.database as { backups?: { schedule?: unknown, restoreTest?: unknown } } | undefined)?.backups
     const flag = (value: unknown): boolean | undefined => typeof value === 'boolean' ? value : undefined
     // A profile schedules backups where the app is deployed; an explicit
-    // setting applies everywhere, a developer's machine included.
-    const profile = isDeployedEnvironment(process.env.APP_ENV) ? undefined : false
+    // setting applies everywhere, a developer's machine included. A public
+    // APP_URL counts, as for the profile's other production rules.
+    const profile = isDeployedEnvironment(process.env.APP_ENV, process.env.APP_URL) ? undefined : false
     scheduleFrameworkMaintenance({
       auth: config.auth as { pruneTokens?: boolean, tokenRotation?: number } | undefined,
       webhooks: (config.notification as { webhooks?: { retentionDays?: number | false } } | undefined)?.webhooks,

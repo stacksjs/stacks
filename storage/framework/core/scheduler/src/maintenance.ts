@@ -95,12 +95,10 @@ interface MaintenanceBackupConfig {
 /**
  * Is this where an app is deployed, so a profile's backup schedule applies?
  * Not on a developer's machine, where `buddy dev` runs the scheduler too, and
- * not in a test. An unset APP_ENV is `local`, as config/app.ts reads it.
+ * not in a test. The one definition is in @stacksjs/config, beside the
+ * profile's other production rules (stacksjs/stacks#3616).
  */
-export function isDeployedEnvironment(appEnv: string | undefined): boolean {
-  const env = (appEnv ?? '').trim().toLowerCase() || 'local'
-  return !['local', 'dev', 'development', 'test', 'testing'].includes(env)
-}
+export { isDeployedEnvironment } from '@stacksjs/config'
 
 /** A path as one word of a shell command. */
 function shellWord(value: string): string {
