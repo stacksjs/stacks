@@ -97,6 +97,35 @@ is `docs/compliance/infrastructure.md`.
   `permissions` does not apply to it. Do not suggest `AmazonSSMManagedInstanceCore`, which also
   reads every parameter in the account.
 
+## What the account needs once (AWS)
+
+Two settings belong to the AWS account and to no stack, so no deploy sets them
+(stacksjs/stacks#3625). `buddy cloud:harden` does, once for each account. The reference is the
+"The account itself" section of `docs/compliance/infrastructure.md`.
+
+- The IAM password policy: at least 14 characters, all four character types, the last 24
+  passwords refused. AWS replaces the whole policy on a write, so the command writes back what the
+  account has with these raised. Nothing gets weaker and no expiry is added.
+- An alarm on use of the root user: the metric filter `root-account-usage` (publishing
+  `LogMetrics/RootAccountUsage`) on the log group of the account's CloudTrail trail, the SNS topic
+  `account-security-alarms`, a subscription for `--email`, and the alarm `root-account-usage`. A
+  filter, alarm or topic that already does the job is used under its own name.
+- It needs a trail that applies to all Regions, is logging, records read and write management
+  events and delivers to a CloudWatch Logs log group in the same account. It does not create one:
+  without one it sets the password policy, says so and exits 1.
+- It shows every change and asks first. `--dry-run` changes nothing, `--yes` skips the question
+  (a shell that cannot answer is refused without it), `--json` prints one document.
+- It acts on the account its AWS credentials belong to and names it before asking. `--env
+  production` loads `.env.production` over the process as a deploy does (`loadDeploymentEnvironment`),
+  so it is the account production deploys to. Without `--env` it uses what the shell already has,
+  or a profile in `~/.aws/credentials`.
+- It never creates, changes or deletes a credential (password, access key, MFA device), and
+  deletes nothing.
+
+The work is `planAccountHardening` and `applyAccountHardening` from `@stacksjs/ts-cloud`; the
+command is `core/buddy/src/commands/cloud-harden.ts`. Tests pass a fake `AccountHardeningApi`
+(`core/buddy/tests/fixtures/cloud-harden-account.ts`), so none reaches AWS.
+
 ## CloudFront origin failover (AWS)
 
 Off unless configured. Two shapes, both under `tsCloud.infrastructure` in `config/cloud.ts`, both
@@ -271,6 +300,8 @@ buddy cloud:add --jump-box            # check for the jump box (declare infrastr
 buddy cloud:remove --force            # destroy cloud resources
 buddy cloud:cleanup                   # clean retained resources
 buddy cloud:optimize-cost             # remove optional resources
+buddy cloud:harden --env production --dry-run  # what it would set in the AWS account (password policy, root-use alarm)
+buddy cloud:harden --env production --email <address>  # show those changes, ask, then make them
 buddy domains:purchase <domain>       # purchase domain via Route53
 buddy domains:add <domain>            # add existing domain
 buddy domains:remove <domain>         # remove domain

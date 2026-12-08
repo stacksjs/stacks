@@ -145,7 +145,8 @@ implying a passing report means an app is compliant. `docs/compliance/`
 covers the profile, evidence bundles, access reviews, audit logging (the hash-chained audit
 tables and `buddy audit-log:*`), backups (encrypted dumps, the offsite copy,
 the restore test and its receipts), the secure development settings, and
-what a deploy sets in the AWS account (`infrastructure.md`: IMDSv2, buckets
-that refuse plain HTTP, roles scoped to the app's own resources; see
-`stacks-cloud`). That last part has no check: it is applied by `buddy deploy`
-on AWS, with or without a profile.
+what is set in the AWS account (`infrastructure.md`; see `stacks-cloud`).
+`buddy deploy` sets IMDSv2, buckets that refuse plain HTTP and roles scoped
+to the app's own resources. `buddy cloud:harden` sets the account's IAM
+password policy and an alarm on use of the root user, once for each account,
+showing every change first. Neither has a check and neither needs a profile.
