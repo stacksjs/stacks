@@ -3,11 +3,15 @@
  *
  * The default rules provide frame, referrer, MIME, opener, and permissions
  * policies. HSTS defaults on for a public HTTPS `APP_URL`. Page CSP is opt-in
- * through `config.server.security.csp`. The router handles the API policy
+ * through `config.server.security.csp`, and a compliance profile sends it
+ * report-only when the app sets none. The router handles the API policy
  * configured by `STACKS_CSP`.
  */
 
+import type { ComplianceProfile } from '@stacksjs/types'
 import process from 'node:process'
+import { complianceDefault, complianceProfile, securityHeadersDisabled } from '@stacksjs/config/compliance'
+import { log } from '@stacksjs/logging/runtime'
 
 /** Paths another origin is allowed to frame. */
 export interface EmbeddableRules {
@@ -103,8 +107,13 @@ export function servesHttpsPublicly(appUrl: string | undefined): boolean {
 /**
  * The page security rules from `config.server.security` and `APP_URL`
  * (stacksjs/stacks#3358). Resolved once at boot, like the embeddable rules.
+ *
+ * With `csp` unset, a compliance profile sends the default page policy
+ * report-only (stacksjs/stacks#3616): the browser reports what it would block
+ * and blocks nothing, because an enforced policy stops stx pages that compile
+ * their bindings in the browser. The app's own `csp`, `false` included, wins.
  */
-export function resolveViewSecurityRules(security: ViewSecurityOptions | undefined, appUrl: string | undefined): ViewSecurityRules {
+export function resolveViewSecurityRules(security: ViewSecurityOptions | undefined, appUrl: string | undefined, profile: ComplianceProfile = complianceProfile()): ViewSecurityRules {
   const rules: ViewSecurityRules = resolveEmbeddableRules(security?.embeddable)
 
   const hsts = security?.hsts
@@ -118,7 +127,7 @@ export function resolveViewSecurityRules(security: ViewSecurityOptions | undefin
     ? null
     : Object.entries({ ...PERMISSIONS_POLICY_DEFAULT, ...permissions }).map(([feature, allow]) => `${feature}=${allow}`).join(', ')
 
-  const csp = security?.csp
+  const csp = security?.csp ?? complianceDefault('pageCsp', undefined, false, profile)
   rules.csp = !csp
     ? null
     : csp === true || csp === 'report-only'
@@ -219,12 +228,15 @@ let _isDisabledCache: boolean | undefined
 /**
  * The same escape hatch the router honours, so an app behind a proxy that
  * injects its own headers can turn both off with one variable rather than
- * discovering they are configured in two places.
+ * discovering they are configured in two places. Under a compliance profile
+ * it is ignored wherever the app is deployed (stacksjs/stacks#3616).
  */
 function isDisabled(): boolean {
   if (_isDisabledCache !== undefined)
     return _isDisabledCache
-  _isDisabledCache = process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true'
+  _isDisabledCache = securityHeadersDisabled()
+  if (!_isDisabledCache && process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true')
+    log.warn('[security] STACKS_SECURITY_HEADERS_DISABLE is ignored: the compliance profile keeps the security headers on wherever the app is deployed (stacksjs/stacks#3616).')
   return _isDisabledCache
 }
 

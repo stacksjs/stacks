@@ -15,6 +15,17 @@ async function served(rules: ReturnType<typeof resolveViewSecurityRules>, respon
 }
 
 describe('the page CSP', () => {
+  test('a compliance profile sends it report-only when the app sets none (stacksjs/stacks#3616)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(resolveViewSecurityRules(undefined, undefined, profile).csp).toEqual({ reportOnly: true, directives: {}, stampHtmlNonces: false })
+      // The app's own setting wins: off, enforced, or a policy of its own.
+      expect(resolveViewSecurityRules({ csp: false }, undefined, profile).csp).toBeNull()
+      expect(resolveViewSecurityRules({ csp: true }, undefined, profile).csp?.reportOnly).toBe(false)
+      expect(resolveViewSecurityRules({ csp: { directives: { 'img-src': ["'self'"] } } }, undefined, profile).csp?.directives).toEqual({ 'img-src': ["'self'"] })
+    }
+    expect(resolveViewSecurityRules(undefined, undefined, false).csp).toBeNull()
+  })
+
   test('is off unless the app turns it on', async () => {
     const { res } = await served(resolveViewSecurityRules(undefined, undefined))
     expect(res.headers.get('Content-Security-Policy')).toBeNull()

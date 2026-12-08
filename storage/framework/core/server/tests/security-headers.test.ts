@@ -9,6 +9,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import process from 'node:process'
+import { config } from '@stacksjs/config'
 import {
   __resetViewSecurityHeadersCache,
   applyViewSecurityHeaders,
@@ -171,6 +172,36 @@ describe('applyViewSecurityHeaders', () => {
     expect(res.headers.get('X-Frame-Options')).toBeNull()
     expect(res.headers.get('X-Content-Type-Options')).toBeNull()
     expect(res.headers.get('Referrer-Policy')).toBeNull()
+  })
+
+  test('STACKS_SECURITY_HEADERS_DISABLE is ignored under a compliance profile where the app is deployed (stacksjs/stacks#3616)', () => {
+    const saved = { profile: config.compliance.profile, appEnv: process.env.APP_ENV, appUrl: process.env.APP_URL }
+    try {
+      config.compliance.profile = 'hipaa'
+      // The name decides, not the URL of the machine running the test.
+      delete process.env.APP_URL
+      process.env.APP_ENV = 'staging'
+      process.env.STACKS_SECURITY_HEADERS_DISABLE = 'true'
+      __resetViewSecurityHeadersCache()
+      const res = page()
+      applyViewSecurityHeaders(request('/login'), res, resolveEmbeddableRules())
+      expect(res.headers.get('X-Frame-Options')).toBe('SAMEORIGIN')
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
+
+      // On a developer's machine it still turns them off.
+      process.env.APP_ENV = 'local'
+      __resetViewSecurityHeadersCache()
+      const local = page()
+      applyViewSecurityHeaders(request('/login'), local, resolveEmbeddableRules())
+      expect(local.headers.get('X-Frame-Options')).toBeNull()
+    }
+    finally {
+      config.compliance.profile = saved.profile
+      if (saved.appEnv === undefined) delete process.env.APP_ENV
+      else process.env.APP_ENV = saved.appEnv
+      if (saved.appUrl === undefined) delete process.env.APP_URL
+      else process.env.APP_URL = saved.appUrl
+    }
   })
 
   test('a 404 page is protected too', () => {
