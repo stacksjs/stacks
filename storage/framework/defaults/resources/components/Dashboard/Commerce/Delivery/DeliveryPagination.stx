@@ -7,8 +7,9 @@ const maxDisplayedPages = useReactiveProp('max-displayed-pages', 5)
 const emit = defineEmits(['select', 'prev', 'next', 'page'])
 
 const totalPages = derived(() => Math.max(1, Math.ceil(totalItems() / Math.max(1, itemsPerPage()))))
-const startItem = derived(() => totalItems() === 0 ? 0 : ((currentPage() - 1) * itemsPerPage()) + 1)
-const endItem = derived(() => Math.min(currentPage() * itemsPerPage(), totalItems()))
+const effectivePage = derived(() => Math.min(Math.max(1, currentPage()), totalPages()))
+const startItem = derived(() => totalItems() === 0 ? 0 : ((effectivePage() - 1) * Math.max(1, itemsPerPage())) + 1)
+const endItem = derived(() => Math.min(effectivePage() * Math.max(1, itemsPerPage()), totalItems()))
 const displayedPages = derived<(number | string)[]>(() => {
   const count = totalPages()
   const limit = Math.max(3, maxDisplayedPages())
@@ -36,11 +37,15 @@ function isCurrent(page: number | string): boolean {
 }
 
 function emitPrevious(): void {
+  if (currentPage() <= 1)
+    return
   emit('select', Math.max(1, currentPage() - 1))
   emit('prev')
 }
 
 function emitNext(): void {
+  if (currentPage() >= totalPages())
+    return
   emit('select', Math.min(totalPages(), currentPage() + 1))
   emit('next')
 }
@@ -90,13 +95,13 @@ function emitPage(page: number | string): void {
         :disabled="currentPage() <= 1"
         ariaLabel="Previous page"
       >
-        <span class="h-5 w-5 i-hugeicons-arrow-left-01"></span>
+        <span aria-hidden="true" class="h-5 w-5 i-hugeicons-arrow-left-01"></span>
       </Button>
 
       <div :for="page in displayedPages()" class="contents">
         <Button
           :if="page !== '...' && isCurrent(page)"
-          aria-current="page"
+          ariaCurrent="page"
           @click="emitPage(page)"
         >
           {{ page }}
@@ -110,6 +115,7 @@ function emitPage(page: number | string): void {
         </Button>
         <span
           :if="page === '...'"
+          aria-hidden="true"
           class="inline-flex relative items-center px-4 py-2 font-semibold text-gray-500 text-sm dark:text-neutral-400 bg-white dark:bg-neutral-800 ring-1 ring-gray-300 ring-inset dark:ring-neutral-700"
         >
           ...
@@ -123,7 +129,7 @@ function emitPage(page: number | string): void {
         :disabled="currentPage() >= totalPages()"
         ariaLabel="Next page"
       >
-        <span class="h-5 w-5 i-hugeicons-arrow-right-01"></span>
+        <span aria-hidden="true" class="h-5 w-5 i-hugeicons-arrow-right-01"></span>
       </Button>
     </nav>
   </div>

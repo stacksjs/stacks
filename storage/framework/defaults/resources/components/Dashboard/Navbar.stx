@@ -23,19 +23,39 @@ function getNavbarClasses() {
 
 <script client>
 import { useAuth } from '../../../functions/auth'
+import { pushToast } from '../../../functions/toasts'
+import { authStore } from '../../../views/dashboard/stores/auth'
 
 const requestedDropdown = useReactiveProp('showDropdown', false)
 const dropdownOpen = state(requestedDropdown())
 const signingOut = state(false)
 const userMenu = useRef('dashboardNavbarUserMenu')
+const userMenuButton = useRef<HTMLButtonElement>('dashboardNavbarUserMenuButton')
 const auth = useAuth()
+const route = useRoute()
 
 effect(() => {
   dropdownOpen.set(requestedDropdown())
 })
 
-function setDropdownOpen(open: boolean): void {
+function setDropdownOpen(open: boolean, restoreFocus = false): void {
   dropdownOpen.set(open)
+  if (!open && restoreFocus)
+    nextTick(() => userMenuButton.current?.focus())
+}
+
+function isRouteActive(path: string): boolean {
+  const current = route.path || '/'
+  return current === path || current.startsWith(`${path}/`)
+}
+
+function navLinkClass(path: string): string {
+  return [
+    'p-2.5 -m-2.5 transition-colors duration-150 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+    isRouteActive(path)
+      ? 'text-blue-600 dark:text-blue-400'
+      : 'text-gray-400 hover:text-neutral-500 dark:hover:text-neutral-200',
+  ].join(' ')
 }
 
 async function signOut(): Promise<void> {
@@ -44,8 +64,14 @@ async function signOut(): Promise<void> {
   signingOut.set(true)
   try {
     await auth.logout()
+    await authStore.refresh()
     setDropdownOpen(false)
-    navigate('/login')
+    navigate('/login', { replace: true, reload: true })
+  }
+  catch (error) {
+    pushToast('error', 'Could not sign out', {
+      detail: error instanceof Error ? error.message : String(error),
+    })
   }
   finally {
     signingOut.set(false)
@@ -73,35 +99,35 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
 
     <nav class="flex gap-x-4 items-center lg:gap-x-6" aria-label="Dashboard utilities">
       @if(dashboardLinkAvailable('/errors'))
-      <a href="/errors" data-stx-link class="header-icon-button header-link {{ isActiveRoute('/errors') ? 'active-header-link' : '' }}" x-tooltip="View errors" title="View errors">
+      <a href="/errors" data-stx-link :class="navLinkClass('/errors')" :aria-current="isRouteActive('/errors') ? 'page' : null" x-tooltip="View errors" title="View errors">
         <span class="sr-only">View errors</span>
         <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-alert-01"></span>
       </a>
       @endif
 
       @if(dashboardLinkAvailable('/health'))
-      <a href="/health" data-stx-link class="header-icon-button header-link {{ isActiveRoute('/health') ? 'active-header-link' : '' }}" x-tooltip="View health" title="View health">
+      <a href="/health" data-stx-link :class="navLinkClass('/health')" :aria-current="isRouteActive('/health') ? 'page' : null" x-tooltip="View health" title="View health">
         <span class="sr-only">View health</span>
         <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-health"></span>
       </a>
       @endif
 
       @if(dashboardLinkAvailable('/insights'))
-      <a href="/insights" data-stx-link class="header-icon-button header-link {{ isActiveRoute('/insights') ? 'active-header-link' : '' }}" x-tooltip="View cloud insights" title="View cloud insights">
+      <a href="/insights" data-stx-link :class="navLinkClass('/insights')" :aria-current="isRouteActive('/insights') ? 'page' : null" x-tooltip="View cloud insights" title="View cloud insights">
         <span class="sr-only">View cloud insights</span>
         <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-pulse-01"></span>
       </a>
       @endif
 
       @if(dashboardLinkAvailable('/inbox'))
-      <a href="/inbox" data-stx-link class="header-icon-button header-link {{ isActiveRoute('/inbox') ? 'active-header-link' : '' }}" x-tooltip="View inbox" title="View inbox">
+      <a href="/inbox" data-stx-link :class="navLinkClass('/inbox')" :aria-current="isRouteActive('/inbox') ? 'page' : null" x-tooltip="View inbox" title="View inbox">
         <span class="sr-only">View inbox</span>
         <span aria-hidden="true" class="h-6 w-6 duration-150 ease-in-out transition i-hugeicons-mail-02"></span>
       </a>
       @endif
 
       @if(dashboardLinkAvailable('/notifications/dashboard'))
-      <a href="/notifications/dashboard" data-stx-link class="header-icon-button header-link {{ isActiveRoute('/notifications/dashboard') ? 'active-header-link' : '' }}" x-tooltip="View notifications" title="View notifications">
+      <a href="/notifications/dashboard" data-stx-link :class="navLinkClass('/notifications/dashboard')" :aria-current="isRouteActive('/notifications/dashboard') ? 'page' : null" x-tooltip="View notifications" title="View notifications">
         <span class="sr-only">View notifications</span>
         <span aria-hidden="true" class="h-6 w-6 i-hugeicons-notification-02"></span>
       </a>
@@ -109,9 +135,10 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
 
       <span class="h-6 w-px bg-gray-200 dark:bg-neutral-700" aria-hidden="true"></span>
 
-      <div ref="dashboardNavbarUserMenu" class="relative ml-3" @keydown.escape="setDropdownOpen(false)">
+      <div ref="dashboardNavbarUserMenu" class="relative ml-3" @keydown.escape="setDropdownOpen(false, true)">
         <button
           id="user-menu-button"
+          ref="dashboardNavbarUserMenuButton"
           type="button"
           class="flex relative items-center justify-center h-8 w-8 text-neutral-300 bg-gray-800 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500/40"
           :aria-expanded="String(dropdownOpen())"
@@ -135,8 +162,8 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
           @if(dashboardLinkAvailable('/settings/billing'))
           <a href="/settings/billing" data-stx-link class="block px-4 py-2 text-gray-700 text-sm dark:text-neutral-200 hover:bg-gray-100 dark:hover:bg-neutral-700" role="menuitem" @click="setDropdownOpen(false)">Billing</a>
           @endif
-          <div class="px-2 py-1">
-            <Button type="button" variant="danger" size="sm" fullWidth :loading="signingOut()" @click="signOut()">Sign out</Button>
+          <div class="px-2 py-1" role="none">
+            <Button type="button" role="menuitem" variant="danger" size="sm" fullWidth :loading="signingOut()" @click="signOut()">Sign out</Button>
           </div>
         </div>
       </div>
@@ -145,18 +172,6 @@ useClickOutside(userMenu, () => setDropdownOpen(false))
 </header>
 
 <style scoped>
-.header-icon-button {
-  @apply p-2.5 -m-2.5;
-}
-
-.header-link {
-  @apply text-gray-400 hover:text-neutral-500 transition-colors duration-150;
-}
-
-.active-header-link {
-  @apply text-blue-600 dark:text-blue-400;
-}
-
 .navbar-expanded,
 .navbar-collapsed {
   width: 100%;

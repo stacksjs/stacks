@@ -9,6 +9,7 @@ const requestedOpen = useReactiveProp('open', false)
 const elements = useReactiveProp('elements', [] as DropdownNavigationElement[])
 const disabled = useReactiveProp('disabled', false)
 const isOpen = state(requestedOpen())
+const listId = useId('dropdown-nav')
 const emit = defineEmits(['update:open', 'open', 'close'])
 
 effect(() => {
@@ -31,19 +32,20 @@ function toggle(): void {
 <nav class="flex overflow-hidden flex-col gap-y-2" :aria-label="label() || 'Dropdown navigation'" @keydown.escape="setOpen(false)">
   <button
     type="button"
-    class="flex gap-x-2 items-center justify-between w-full text-left disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+    class="flex gap-x-2 items-center justify-between w-full text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
     :aria-expanded="String(isOpen())"
+    :aria-controls="listId"
     :disabled="disabled()"
     @click="toggle"
   >
-    <span class="font-medium text-dark text-sm dark:text-white">
+    <span class="font-medium text-neutral-900 text-sm dark:text-white">
       {{ label() }}
     </span>
 
-    <span :class="isOpen() ? 'h-4 w-4 i-hugeicons-minus-sign' : 'h-4 w-4 i-hugeicons-arrow-down-01'"></span>
+    <span aria-hidden="true" :class="isOpen() ? 'h-4 w-4 i-hugeicons-minus-sign' : 'h-4 w-4 i-hugeicons-arrow-down-01'"></span>
   </button>
 
-  <ul :if="isOpen()" class="space-y-1">
+  <ul :if="isOpen()" :id="listId" class="space-y-1">
     <li :for="element in elements()">
       <StxLink :to="element.to" class="block px-2 py-1.5 text-neutral-600 text-sm dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 rounded-md" @click="setOpen(false)">
         {{ element.label }}

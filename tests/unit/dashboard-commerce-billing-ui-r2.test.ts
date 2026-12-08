@@ -96,7 +96,7 @@ describe('Phase 4a financial safety, currency parity, UTC dates & billing UI', (
     expect(picker).toContain('role="combobox"')
 
     const kanbanDialog = readFileSync(join(COMP_DIR, 'Kanban/KanbanCardDialog.stx'), 'utf8')
-    expect(kanbanDialog).toContain(':closable="!deleting() && editingCommentId() === null"')
+    expect(kanbanDialog).toContain(':closable="!deleting() && editingCommentId() === null && savingCommentId() === null && !submittingComment() && !creatingLabel()"')
     expect(kanbanDialog).toContain('stopAssigneeSearch()')
 
     const deliveryPagination = readFileSync(join(COMP_DIR, 'Commerce/Delivery/DeliveryPagination.stx'), 'utf8')

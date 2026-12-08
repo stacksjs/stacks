@@ -68,7 +68,7 @@ export function createDashboardResource<
     }
 
     try {
-      const updated = await dashboardApi<TRecord>(`${options.path}/${record.id}`, {
+      const updated = await dashboardApi<TRecord>(`${options.path}/${encodeURIComponent(String(record.id))}`, {
         method: 'PATCH',
         body: record,
       })
@@ -84,7 +84,7 @@ export function createDashboardResource<
 
   async function destroy(id: number): Promise<boolean> {
     try {
-      await dashboardApi(`${options.path}/${id}`, { method: 'DELETE' })
+      await dashboardApi(`${options.path}/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
       items.value = items.value.filter(item => item.id !== id)
       return true
     }

@@ -462,7 +462,7 @@ describe('dashboard native STX bindings', () => {
     expect(input).toContain("emit('update:value', nextValue)")
     expect(input).toContain(':aria-label="liveAriaLabel() || liveLabel() || null"')
     expect(input).toContain(':autocomplete="liveAutocomplete() || null"')
-    expect(input).toContain(':type="liveType()"')
+    expect(input).toContain(':type="effectiveType()"')
     expect(input).toContain(':disabled="liveDisabled()"')
     expect(input).toContain(':readonly="liveReadonly()"')
     expect(input).toContain(':required="liveRequired()"')
@@ -486,7 +486,8 @@ describe('dashboard native STX bindings', () => {
 
     const checkbox = componentSource('UI/Checkbox.stx')
     expect(checkbox).toContain('x-model="liveChecked"')
-    expect(checkbox).toContain(':indeterminate="liveIndeterminate()"')
+    expect(checkbox).toContain('input.indeterminate = Boolean(liveIndeterminate())')
+    expect(checkbox).toContain(":aria-checked=\"liveIndeterminate() ? 'mixed' : undefined\"")
     expect(checkbox).toContain("emit('update:checked', target.checked)")
     expect(checkbox).toContain("emit('update:indeterminate', target.indeterminate)")
     expect(checkbox).toContain("useId('checkbox')")
@@ -506,7 +507,7 @@ describe('dashboard native STX bindings', () => {
     expect(toggle).not.toContain('focus-within')
     // A refused save's message takes the description's place.
     expect(toggle).toContain('<span :if="liveDescription() && !liveError()"')
-    expect(toggle).toContain('<span :if="liveError()" role="alert"')
+    expect(toggle).toContain('<span :if="liveError()" :id="errorId()" role="alert"')
     expect(toggle).toContain(':aria-invalid="liveError() ? \'true\' : null"')
     // The thumb is given one position, never both: with both, which one won was
     // the order of the page's stylesheet, and a switch that was on could keep
@@ -1422,7 +1423,7 @@ describe('dashboard native STX bindings', () => {
     expect(cardDialog).toContain('@keydown="editCommentKey(comment.id, $event)"')
     expect(cardDialog).toContain('    cancelCommentEditWithoutClosing()\n    return')
     expect(cardDialog).toContain('useTimeoutFn(cancelCommentEdit, 50, { immediate: false })')
-    expect(cardDialog).toContain(':closable="!deleting && editingCommentId === null"')
+    expect(cardDialog).toContain(':closable="!deleting() && editingCommentId() === null && savingCommentId() === null && !submittingComment() && !creatingLabel()"')
     expect(cardDialog).toContain("if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {\n    event.preventDefault()\n    void saveCommentEdit(commentId)")
     expect(cardDialog).toContain("if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey))\n    return\n  event.preventDefault()\n  void submitComment()")
     expect(cardDialog).toContain('const cardComments = derived(() => openCard()?.comments ?? [])')

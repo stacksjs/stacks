@@ -517,7 +517,7 @@ describe('dashboard button contract', () => {
     expect(source).toMatch(/<Drawer :isOpen="storageDrawerOpen\(\)"[^>]*>\s*<FileStoragePanel /)
     expect(storagePanel).toContain('<Button :disabled="busy()" fullWidth @click="emit(\'upload\')">')
     expect(details).toContain('<Drawer')
-    expect(details).toContain('<Button :if="item()?.url" tag="a" :href="item()?.url"')
+    expect(details).toContain('<Button :if="safeFileUrl()" tag="a" :href="safeFileUrl()"')
     expect(folder).toContain('<Modal')
     expect(upload).toContain('<Modal')
     expect(source).not.toMatch(/<a\b[^>]*bg-blue-/)

@@ -42,18 +42,39 @@ const macButtonClass = (color: string) => [
 ].join(' ')
 
 async function handleClose(): Promise<void> {
+  if (liveDisabled())
+    return
   emit('close')
-  await windowControls.close()
+  try {
+    await windowControls.close()
+  }
+  catch {
+    // Ignore bridge errors when running outside Craft desktop.
+  }
 }
 
 async function handleMinimize(): Promise<void> {
+  if (liveDisabled())
+    return
   emit('minimize')
-  await windowControls.minimize()
+  try {
+    await windowControls.minimize()
+  }
+  catch {
+    // Ignore bridge errors when running outside Craft desktop.
+  }
 }
 
 async function handleMaximize(): Promise<void> {
+  if (liveDisabled())
+    return
   emit('maximize')
-  await windowControls.toggle()
+  try {
+    await windowControls.toggle()
+  }
+  catch {
+    // Ignore bridge errors when running outside Craft desktop.
+  }
 }
 </script>
 
@@ -67,7 +88,7 @@ async function handleMaximize(): Promise<void> {
       title="Close"
       @click="handleClose"
     >
-      <span aria-hidden="true" class="hidden group-hover:block absolute inset-0 m-auto h-1.5 w-1.5 text-[#4c0002] i-hugeicons-cancel-01"></span>
+      <span aria-hidden="true" :class="'hidden group-hover:block group-focus-visible:block absolute inset-0 m-auto text-[#4c0002] i-hugeicons-cancel-01 ' + config().icon"></span>
     </button>
     <span :if="liveShowLabels()" class="text-neutral-500 text-xs dark:text-neutral-400">Close</span>
   </span>
@@ -81,7 +102,7 @@ async function handleMaximize(): Promise<void> {
       title="Minimize"
       @click="handleMinimize"
     >
-      <span aria-hidden="true" class="hidden group-hover:block absolute inset-0 m-auto h-1.5 w-1.5 text-[#995700] i-hugeicons-minus-sign"></span>
+      <span aria-hidden="true" :class="'hidden group-hover:block group-focus-visible:block absolute inset-0 m-auto text-[#995700] i-hugeicons-minus-sign ' + config().icon"></span>
     </button>
     <span :if="liveShowLabels()" class="text-neutral-500 text-xs dark:text-neutral-400">Minimize</span>
   </span>
@@ -95,7 +116,7 @@ async function handleMaximize(): Promise<void> {
       title="Maximize"
       @click="handleMaximize"
     >
-      <span aria-hidden="true" class="hidden group-hover:block absolute inset-0 m-auto h-1.5 w-1.5 text-[#006400] i-hugeicons-arrow-expand-01"></span>
+      <span aria-hidden="true" :class="'hidden group-hover:block group-focus-visible:block absolute inset-0 m-auto text-[#006400] i-hugeicons-arrow-expand-01 ' + config().icon"></span>
     </button>
     <span :if="liveShowLabels()" class="text-neutral-500 text-xs dark:text-neutral-400">Maximize</span>
   </span>
@@ -104,32 +125,35 @@ async function handleMaximize(): Promise<void> {
 <div :else class="items-center" style="display: var(--craft-window-controls-replicas, flex)" data-window-controls>
   <button
     type="button"
-    class="flex items-center justify-center h-8 w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
+    class="flex gap-1.5 items-center justify-center h-8 px-3 min-w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
     :disabled="liveDisabled()"
     aria-label="Minimize window"
     title="Minimize"
     @click="handleMinimize"
   >
     <span aria-hidden="true" class="h-3 w-3 i-hugeicons-minus-sign"></span>
+    <span :if="liveShowLabels()" class="text-xs">Minimize</span>
   </button>
   <button
     type="button"
-    class="flex items-center justify-center h-8 w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors"
+    class="flex gap-1.5 items-center justify-center h-8 px-3 min-w-12 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
     :disabled="liveDisabled()"
     aria-label="Maximize window"
     title="Maximize"
     @click="handleMaximize"
   >
     <span aria-hidden="true" class="h-3 w-3 i-hugeicons-square"></span>
+    <span :if="liveShowLabels()" class="text-xs">Maximize</span>
   </button>
   <button
     type="button"
-    class="flex items-center justify-center h-8 w-12 text-neutral-600 dark:text-neutral-400 hover:text-white hover:bg-red-600 transition-colors"
+    class="flex gap-1.5 items-center justify-center h-8 px-3 min-w-12 text-neutral-600 dark:text-neutral-400 hover:text-white hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
     :disabled="liveDisabled()"
     aria-label="Close window"
     title="Close"
     @click="handleClose"
   >
     <span aria-hidden="true" class="h-3 w-3 i-hugeicons-cancel-01"></span>
+    <span :if="liveShowLabels()" class="text-xs">Close</span>
   </button>
 </div>

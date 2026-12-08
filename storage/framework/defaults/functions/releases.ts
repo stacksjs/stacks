@@ -28,7 +28,7 @@ export function useReleases() {
     isLoading.value = true
     error.value = null
     try {
-      const data = await dashboardApi<{ data?: Release[], releases?: Release[], stats?: ReleaseStats }>(`${baseUrl}/releases`)
+      const data = await dashboardApi<{ data?: Release[], releases?: Release[], stats?: ReleaseStats }>(`${baseUrl}/dashboard/releases`)
       releases.value = data?.data || data?.releases || []
       stats.value = data?.stats || stats.value
     }

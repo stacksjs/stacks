@@ -1,4 +1,4 @@
-<div class="min-h-screen">
+<div class="min-h-screen bg-neutral-50 dark:bg-neutral-900">
     <MobileSidebar>
       <Sidebar placement="static" width="320" className="h-full max-w-full" />
     </MobileSidebar>
@@ -16,8 +16,3 @@
       <Toast />
     </div>
   </div>
-<style>
-body {
-  @apply dark:bg-neutral-900 bg-neutral-50;
-}
-</style>
