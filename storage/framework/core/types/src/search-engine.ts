@@ -509,6 +509,13 @@ export interface SearchEngineHealth {
   ok: boolean
   /** Why not, or what the engine said: a status, a resource error, a timeout. */
   detail?: string
+  /**
+   * The engine answered that it is still loading its data and will be ready
+   * without anyone doing anything: Typesense rebuilding its in-memory index
+   * after a restart, which can take most of an hour. Absent when the engine
+   * is ready, down, or cannot tell.
+   */
+  loading?: boolean
 }
 
 /** Resource use as the engine reports it. Fields the engine does not report are absent. */

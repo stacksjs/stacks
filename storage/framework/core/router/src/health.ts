@@ -3,7 +3,46 @@ import process from 'node:process'
 export interface ApplicationHealthCheck {
   ok: boolean
   message?: string
+  /** A failure's public reason, from a {@link HealthProbeFailure}. */
+  reason?: string
   ms: number
+}
+
+const PUBLIC_REASON = /^[a-z][a-z0-9-]{0,39}$/
+
+/**
+ * A probe failure whose reason may be shown in the health report.
+ *
+ * A probe's error message never reaches the report: it can name hosts, users
+ * or credentials. A probe that has something safe to say instead - that the
+ * search engine is still `warming`, that a release swap is half done - rejects
+ * with this, and the report carries its `reason` next to `failed`. The reason
+ * is a short slug the app chose (lower-case letters, digits and hyphens, at
+ * most 40), so it cannot carry anything the app did not write. The message,
+ * for logs, may say more.
+ *
+ * ```ts
+ * throw new HealthProbeFailure('warming', `Typesense answered ${status}`)
+ * ```
+ */
+export class HealthProbeFailure extends Error {
+  readonly reason: string
+
+  constructor(reason: string, message?: string) {
+    if (!PUBLIC_REASON.test(reason))
+      throw new RangeError(`[health] a probe failure reason is a lower-case slug of at most 40 characters, got "${reason}"`)
+    super(message ?? reason)
+    this.name = 'HealthProbeFailure'
+    this.reason = reason
+  }
+}
+
+/** The public reason of a thrown value, when it is a well-formed `HealthProbeFailure` (from any copy of this module). */
+function publicReason(error: unknown): string | undefined {
+  if (!(error instanceof Error) || error.name !== 'HealthProbeFailure')
+    return undefined
+  const reason = (error as { reason?: unknown }).reason
+  return typeof reason === 'string' && PUBLIC_REASON.test(reason) ? reason : undefined
 }
 
 export interface ApplicationHealthResult {
@@ -45,10 +84,12 @@ export async function runHealthProbes(
       return [name, { ok: true, ms: Math.max(0, now() - startedAt) }]
     }
     catch (error) {
+      const reason = publicReason(error)
       return [name, {
         ok: false,
         ms: Math.max(0, now() - startedAt),
         message: error instanceof Error ? error.message : String(error),
+        ...(reason ? { reason } : {}),
       }]
     }
     finally {
@@ -95,6 +136,8 @@ export interface HealthComponentReport {
   latencyMs: number
   /** `timeout` or `failed`. Never the raw error, which can name hosts or credentials. */
   message?: 'timeout' | 'failed'
+  /** Why it failed, when the probe said so with a {@link HealthProbeFailure}: a slug the app chose. */
+  reason?: string
 }
 
 export interface ApplicationHealthReport {
@@ -122,7 +165,7 @@ export function healthReport(result: ApplicationHealthResult, components: Health
       status: ok ? 'healthy' : 'failing',
       required: component.required,
       latencyMs: check?.ms ?? 0,
-      ...(ok ? {} : { message: check?.message === 'timeout' ? 'timeout' as const : 'failed' as const }),
+      ...(ok ? {} : { message: check?.message === 'timeout' ? 'timeout' as const : 'failed' as const, ...(check?.reason ? { reason: check.reason } : {}) }),
     }
   })
 

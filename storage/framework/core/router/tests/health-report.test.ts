@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { HealthComponent } from '../src/health'
-import { checkApplicationComponents, configuredHealthComponents, healthReportStatusCode } from '../src/health'
+import { checkApplicationComponents, configuredHealthComponents, HealthProbeFailure, healthReportStatusCode } from '../src/health'
 
 /**
  * The application health report the default HealthAction serves
@@ -82,5 +82,38 @@ describe('configuredHealthComponents', () => {
     expect(configuredHealthComponents({}).map(component => component.name)).toEqual(['database', 'cache'])
     expect(configuredHealthComponents({ queue: { default: 'sync' } }).map(component => component.name)).toEqual(['database', 'cache'])
     expect(configuredHealthComponents({ queue: { default: 'redis' } }).map(component => [component.name, component.required])).toEqual([['database', true], ['cache', true], ['queue', false]])
+  })
+})
+
+describe('a probe\'s public reason', () => {
+  const rejecting = (name: string, error: unknown): HealthComponent => ({ name, required: true, run: async () => { throw error } })
+
+  it('shows the reason a HealthProbeFailure gives, and still never the message', async () => {
+    const report = await checkApplicationComponents({ components: [rejecting('search', new HealthProbeFailure('warming', 'Typesense at 10.0.0.5:8108 answered 503'))] })
+    expect(report.services[0]).toEqual({ name: 'search', status: 'failing', required: true, latencyMs: expect.any(Number), message: 'failed', reason: 'warming' })
+    expect(JSON.stringify(report)).not.toContain('10.0.0.5')
+  })
+
+  it('shows no reason for an ordinary error', async () => {
+    const report = await checkApplicationComponents({ components: [failing('database')] })
+    expect(report.services[0]).not.toHaveProperty('reason')
+  })
+
+  it('ignores a look-alike whose reason is not a slug', async () => {
+    const forged = Object.assign(new Error('x'), { name: 'HealthProbeFailure', reason: 'password=hunter2' })
+    const report = await checkApplicationComponents({ components: [rejecting('cache', forged)] })
+    expect(report.services[0]).not.toHaveProperty('reason')
+  })
+
+  it('refuses to construct a failure with a reason that is not a short slug', () => {
+    expect(() => new HealthProbeFailure('Has Spaces')).toThrow(RangeError)
+    expect(() => new HealthProbeFailure('a'.repeat(41))).toThrow(RangeError)
+    expect(new HealthProbeFailure('release-mismatch').message).toBe('release-mismatch')
+  })
+
+  it('a timeout stays a timeout, with no reason', async () => {
+    const report = await checkApplicationComponents({ components: [{ name: 'slow', required: true, run: () => new Promise(() => {}) }], timeoutMs: 5 })
+    expect(report.services[0]).toMatchObject({ message: 'timeout' })
+    expect(report.services[0]).not.toHaveProperty('reason')
   })
 })

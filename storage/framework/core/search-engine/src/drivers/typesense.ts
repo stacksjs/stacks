@@ -756,7 +756,9 @@ async function health(options: { timeoutMs?: number } = {}): Promise<SearchEngin
     if (res.ok && body.ok === true)
       return { ok: true }
     const detail = body.resource_error ?? (res.ok ? 'not ready' : `HTTP ${res.status}${res.status === 503 ? ' (still loading or not ready)' : ''}`)
-    return { ok: false, detail }
+    // Typesense answers 503 with `ok: false` until its in-memory index is
+    // rebuilt; a resource error (memory, disk) is a different, lasting problem.
+    return { ok: false, detail, ...(res.status === 503 && !body.resource_error ? { loading: true } : {}) }
   })
 }
 

@@ -39,7 +39,12 @@ describe('Typesense health()', () => {
 
   test('not ok while still loading its index (503)', async () => {
     fetchStub = stubFetch(() => Response.json({ ok: false }, { status: 503 }))
-    expect(await typesense.health()).toEqual({ ok: false, detail: 'HTTP 503 (still loading or not ready)' })
+    expect(await typesense.health()).toEqual({ ok: false, detail: 'HTTP 503 (still loading or not ready)', loading: true })
+  })
+
+  test('a 503 with a resource error is a lasting problem, not loading', async () => {
+    fetchStub = stubFetch(() => Response.json({ ok: false, resource_error: 'OUT_OF_DISK' }, { status: 503 }))
+    expect(await typesense.health()).toEqual({ ok: false, detail: 'OUT_OF_DISK' })
   })
 
   test('not ok, with the reason, when out of memory', async () => {
