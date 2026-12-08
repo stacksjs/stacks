@@ -715,14 +715,6 @@ export async function releaseInventoryHold(
     return { ok: false, reason: 'not-found' }
 
   return withProductLock(hold.productId, async () => {
-    if (store.confirmHold) {
-      return await store.confirmHold({
-        holdId,
-        nowMs,
-        decrementStock: Boolean(options.decrementStock),
-      })
-    }
-
     const fresh = await store.getHold(holdId)
     if (!fresh)
       return { ok: false, reason: 'not-found' }

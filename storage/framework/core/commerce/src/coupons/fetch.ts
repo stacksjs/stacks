@@ -140,7 +140,7 @@ export async function fetchStats(): Promise<CouponStats> {
   const upcomingCoupons = await db
     .selectFrom('coupons')
     .where('is_active', '=', true)
-    .where('start_date', '>', currentDate)
+    .where('start_date', '>', formatDate(new Date()))
     .select(['id', 'code', 'discount_type', 'discount_value', 'start_date', 'end_date'])
     .orderBy('start_date', 'asc')
     .limit(5)
