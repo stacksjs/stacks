@@ -86,7 +86,9 @@ export function openDashboardSettings(href = '/settings'): boolean {
     if (!browserWindow)
       return false
   }
-  else {
+  else if (url.pathname !== '/settings' || url.search) {
+    // Plain "Settings" only brings the open window forward, on the pane the
+    // person left it at; a link to a named pane moves it there.
     // An authentication redirect can temporarily take the popup off-origin.
     // When it is already on a same-origin settings page, navigate via BroadcastChannel
     // to preserve SPA state instead of forcing a full document reload.

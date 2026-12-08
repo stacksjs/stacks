@@ -13,6 +13,12 @@ defineClientPayload({ builtInPanes, settingsPaneLabels })
 <link rel="icon" href="/images/logos/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/__deps/dashboard-theme.css">
 <link rel="stylesheet" href="/__deps/dashboard-icons.css">
+<script src="/__deps/dashboard-theme.js" data-settings-router></script>
+@endhead
+
+<!-- Kept after the head block on purpose: stx lifts that block out before it
+     expands directives, so a directive written inside it reaches the browser as
+     text. Here it becomes a synchronous script ahead of the first painted element. -->
 @appearanceBootstrap({
   storageKey: 'stacks-dashboard-appearance',
   appearance: {
@@ -27,8 +33,6 @@ defineClientPayload({ builtInPanes, settingsPaneLabels })
     default: 'system',
   },
 })
-<script src="/__deps/dashboard-theme.js" data-settings-router></script>
-@endhead
 
 <script client>
 import type { ToastType } from '@stacksjs/defaults/functions/toasts'

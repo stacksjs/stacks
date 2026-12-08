@@ -72,25 +72,32 @@ describe('Phase 3c: Craft shortcuts, shell FOUC/focus, shared auth, SoftwareUpda
     expect(goItems.map(i => i.href)).toEqual(['/', '/settings'])
   })
 
-  it('places @appearanceBootstrap and dashboard-icons.css inside @head and fixes sticky header & focus', () => {
+  it('keeps dashboard-icons.css inside @head, the appearance bootstrap right after it, and fixes sticky header & focus', () => {
     const defaultLayout = readFile('storage/framework/defaults/views/dashboard/layouts/default.stx')
     const headEnd = defaultLayout.indexOf('@endhead')
     expect(defaultLayout.indexOf('dashboard-icons.css')).toBeLessThan(headEnd)
-    expect(defaultLayout.indexOf('@appearanceBootstrap')).toBeLessThan(headEnd)
-    expect(defaultLayout.indexOf('@appearanceBootstrap')).toBeLessThan(defaultLayout.indexOf('dashboard-theme.js'))
+    // stx lifts the @head block out before it expands directives, so a directive
+    // inside it reaches the browser as literal text and nothing stamps <html>
+    // (tests/e2e/dashboard/appearance-settings.test.ts sees that in a browser).
+    // After @endhead it expands to a synchronous script ahead of the first element.
+    expect(defaultLayout.indexOf('@appearanceBootstrap')).toBeGreaterThan(headEnd)
+    expect(defaultLayout.indexOf('@appearanceBootstrap')).toBeLessThan(defaultLayout.indexOf('<style>'))
     expect(defaultLayout).toContain('sticky top-14 lg:top-0 z-40')
     expect(defaultLayout).toContain('sidebarOrder.destroy()')
     expect(defaultLayout).toContain('[data-dashboard-section-entry]')
 
     const settingsLayout = readFile('storage/framework/defaults/views/dashboard/layouts/settings.stx')
     const settingsHeadEnd = settingsLayout.indexOf('@endhead')
-    expect(settingsLayout.indexOf('@appearanceBootstrap')).toBeLessThan(settingsHeadEnd)
-    expect(settingsLayout.indexOf('@appearanceBootstrap')).toBeLessThan(settingsLayout.indexOf('dashboard-theme.js'))
+    expect(settingsLayout.indexOf('@appearanceBootstrap')).toBeGreaterThan(settingsHeadEnd)
+    expect(settingsLayout.indexOf('@appearanceBootstrap')).toBeLessThan(settingsLayout.indexOf('<script client>'))
     expect(settingsLayout).toContain('attachSettingsPaneListener()')
     expect(settingsLayout).toContain('settingsMain.current?.focus')
 
     const settingsWindow = readFile('storage/framework/defaults/views/dashboard/composables/settings-window.ts')
-    expect(settingsWindow).not.toContain("url.pathname !== '/settings'")
+    // Plain "Settings" brings the open browser window forward on the pane it
+    // is showing; only a link to a named pane moves it
+    // (tests/e2e/dashboard/appearance-settings.test.ts reuses the window so).
+    expect(settingsWindow).toContain("else if (url.pathname !== '/settings' || url.search) {")
 
     const useSettings = readFile('storage/framework/defaults/views/dashboard/composables/useSettingsWindow.ts')
     expect(useSettings).toContain('activePath.set(settingsPanePath(location.pathname))')
