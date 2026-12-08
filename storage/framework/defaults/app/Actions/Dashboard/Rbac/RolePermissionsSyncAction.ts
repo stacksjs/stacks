@@ -37,6 +37,10 @@ export default new Action({
     if (!Array.isArray(body.permissions)) {
       return response.json({ message: '`permissions` must be an array of permission names (possibly empty).', error: '`permissions` must be an array of permission names (possibly empty).' }, 400)
     }
+    if (body.permissions.length > 500) {
+      const msg = '`permissions` cannot exceed 500 entries.'
+      return response.json({ message: msg, error: msg }, 422)
+    }
     const names: string[] = []
     for (const v of body.permissions) {
       if (typeof v !== 'string' || !v.trim() || v.trim().length > 100) {

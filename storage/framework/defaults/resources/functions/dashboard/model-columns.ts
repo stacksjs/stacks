@@ -1,5 +1,5 @@
-/** Shared projection boundary for model records and global search. */
-const HIDDEN_COLUMNS = new Set([
+/** Shared projection and write-protection boundary for sensitive model columns. */
+export const SENSITIVE_MODEL_COLUMNS: ReadonlySet<string> = new Set([
   'password',
   'password_hash',
   'remember_token',
@@ -16,10 +16,10 @@ const HIDDEN_COLUMNS = new Set([
 ])
 
 export function hiddenModelColumns(Model: any): Set<string> {
-  const hidden = new Set(HIDDEN_COLUMNS)
+  const hidden = new Set(SENSITIVE_MODEL_COLUMNS)
   for (const [name, definition] of Object.entries(Model?.attributes ?? {})) {
     if ((definition as { hidden?: boolean })?.hidden)
-      hidden.add(name.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase())
+      hidden.add(name.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase())
   }
   return hidden
 }

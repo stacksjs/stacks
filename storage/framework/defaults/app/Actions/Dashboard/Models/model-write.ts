@@ -8,6 +8,7 @@
  */
 import { GDPR_SUBJECT_MODEL } from '@stacksjs/orm'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
+import { SENSITIVE_MODEL_COLUMNS } from '../../../../resources/functions/dashboard/model-columns'
 import { dashboardOperationalIssue } from '../dashboard-response'
 import { modelApiConfiguration } from './model-api'
 import { type ModelFieldDisplay, modelFieldOverrides } from './model-fields'
@@ -19,13 +20,8 @@ export const PROTECTED_COLUMNS: ReadonlySet<string> = new Set([
   'uuid',
   'created_at',
   'updated_at',
-  'password',
-  'remember_token',
-  'api_token',
-  'access_token',
-  'refresh_token',
-  'secret',
-  'two_factor_secret',
+  'deleted_at',
+  ...SENSITIVE_MODEL_COLUMNS,
 ])
 
 export function slugToPascal(str: string): string {
@@ -473,6 +469,9 @@ export function modelCreateFields(Model: any): ModelCreateField[] {
   // to the relation, it is one field, and it is the picker.
   for (const relation of belongsToRelations(Model)) {
     if (isProtectedField(relation.field))
+      continue
+    const declaredAttribute = attributes[relation.field] ?? attributes[relation.column]
+    if (declaredAttribute && (!declaredAttribute.fillable || declaredAttribute.hidden))
       continue
     const help = overrides[relation.column]?.help
     const asRelation = {
