@@ -62,7 +62,7 @@ export default new Action({
 
     const record = humanizeIdentifier(modelName).toLowerCase()
     // Delegated /models roles must never invoke actions on administrator accounts.
-    if (modelName === 'User' && await hasAnyRole(row as Record<string, unknown>, [...DASHBOARD_ADMIN_ROLES]).catch(() => false)) {
+    if (modelName === 'User' && await hasAnyRole(row as { id: number }, [...DASHBOARD_ADMIN_ROLES]).catch(() => false)) {
       const denied = await requireDashboardAdmin(request)
       if (denied)
         return denied
