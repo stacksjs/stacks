@@ -53,14 +53,16 @@ async function openSettings(e2e: DashboardE2E): Promise<void> {
 }
 
 /**
- * Whether Save Changes can be pressed. It is disabled until the stored
- * preferences have loaded, and busy only while a save runs, so "not busy"
- * alone is already true before the form has anything in it.
+ * Whether Save Changes can be pressed. Three things have to hold: the page
+ * has hydrated (only then does the button carry `aria-busy` at all, and the
+ * select show the stored value instead of its first option), no save is
+ * running, and the stored preferences have loaded, which is what the button
+ * stays disabled for. Until 5cd2548105 "not busy" said all three.
  */
 const saveButtonReady = `(() => {
   const button = [...document.querySelectorAll('button')].find(button => button.textContent.includes('Save Changes'))
   if (!button) return null
-  return !button.disabled && button.getAttribute('aria-disabled') !== 'true' && button.getAttribute('aria-busy') !== 'true'
+  return button.getAttribute('aria-busy') === 'false' && !button.disabled
 })()`
 
 async function density(cdp: Cdp): Promise<string> {
