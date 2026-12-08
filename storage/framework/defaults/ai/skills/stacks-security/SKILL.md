@@ -176,11 +176,17 @@ The views server stamps `X-Content-Type-Options`, `Referrer-Policy` and
   fresh nonce on every `<script>`, `script-src 'self' 'nonce-...'`, inline
   styles allowed, `object-src 'none'`. `csp.directives` merge over the defaults;
   `false` drops one. Inline `on*=` attributes are blocked when enforced, so
-  start report-only.
+  start report-only. A compliance profile sends it report-only while `csp` is
+  unset; `csp: false` sends none.
 
 A header the response already carries always wins, and
 `STACKS_SECURITY_HEADERS_DISABLE=true` turns the set off behind a proxy that
-adds its own. The API's `STACKS_CSP` never reaches a page. Source:
+adds its own, except under a compliance profile where the app is deployed:
+`securityHeadersDisabled()` from `@stacksjs/config/compliance` ignores it there,
+and the server logs one warning. The API's `STACKS_CSP` never reaches a page.
+Under a profile, JSON responses carry `default-src 'none'; frame-ancestors
+'none'` unless `STACKS_CSP` or `STACKS_CSP_REPORT_ONLY` sets a policy
+(`jsonResponseCsp()` in `core/router/src/security-headers.ts`). Source:
 `core/server/src/security-headers.ts`.
 
 ## Personal data and GDPR

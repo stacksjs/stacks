@@ -96,9 +96,9 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | --- | --- | --- | --- |
 | `app-key` | `config.app.key`, at least 32 characters | CC6.1 | 164.312(a)(2)(iv) |
 | `env-encrypted` | git-tracked env files, plaintext secret keys | CC6.1 | 164.312(a)(2)(iv) |
-| `security-headers` | COOP and Permissions-Policy not turned off; CSP state | CC6.6 | 164.312(c)(1) |
+| `security-headers` | `securityHeadersDisabled()`; COOP and Permissions-Policy not turned off; page CSP state, a profile's report-only included; the JSON policy (`jsonResponseCsp()`) | CC6.6 | 164.312(c)(1) |
 | `hsts` | resolved HSTS header; `hsts: false` vs a local `APP_URL` | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
-| `database-tls` | default connection: sqlite, same host, `DB_SSL`, URL scheme | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
+| `database-tls` | default connection: sqlite, same host, `DB_SSL`, URL scheme; a deployed profile's TLS and its refusal (`resolveDatabaseTls()`, `assertDatabaseTlsAtBoot()`) | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
 | `idle-timeout` | `idleTimeoutMs()`: `auth.idleTimeout`, else the profile's 15 minutes; set, and at most 60 minutes for SOC 2 or 30 for HIPAA (`MAX_IDLE_TIMEOUT_MS`) | CC6.1 | 164.312(a)(2)(iii) |
 | `session-lifetime` | `sessionLifetimeMs()`: `auth.sessionLifetime`, else the profile's 12 hours; set, and at most 24 hours (`MAX_SESSION_LIFETIME_MS`, NIST SP 800-63B-4 AAL2) | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | always `manual` until `auth.mfa.required` exists (#3601) | CC6.1 | 164.312(d) |
@@ -113,6 +113,18 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 
 `DB_SSL` is read from the raw env as `'true'` or `'1'`, the way
 bun-query-builder reads it. The `@stacksjs/env` proxy coerces it to a boolean.
+Under a profile, where the app is deployed, `resolveDatabaseTls()` in
+`@stacksjs/database` gives a server on another host TLS with `DB_SSL` unset and
+refuses any other value (#3616). `compliance-inputs.ts` gathers that refusal
+through `assertDatabaseTlsAtBoot()`, which waits for the app's config; the
+plain `assertDatabaseTls()` would still see the env's host.
+
+Where the app is deployed is `isDeployedEnvironment(APP_ENV, APP_URL)` in
+`@stacksjs/config`: `production`, `prod`, `staging` or `stage`, else a set
+`APP_URL` on a public host, else any `APP_ENV` but a local one.
+`deployedComplianceProfile()` gives the profile there and `false` elsewhere.
+The TLS refusal, the ignored `STACKS_SECURITY_HEADERS_DISABLE`
+(`securityHeadersDisabled()`) and the scheduled backups all decide with it.
 
 `backup-recent` and `restore-test` read files, so they are evidence only on
 the server that keeps the backups; elsewhere they stay `manual` rather than
@@ -164,7 +176,7 @@ the behaviour changes.
 | `docs/compliance/soc2.md` | What a SOC 2 audit asks, each criterion a Stacks app answers, what stays with the organization, and the open gaps |
 | `docs/compliance/hipaa.md` | The Security Rule section by section, required against addressable, the AWS Business Associate Addendum (accepted in AWS Artifact), HIPAA-eligible services, where PHI can leak |
 | `docs/compliance/controls.md` | The control matrix: control, criteria, feature, setting, evidence. A new control gets a row |
-| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's eleven settings, the evidence bundle, the access review |
+| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's fifteen settings and where the app is deployed, the evidence bundle, the access review |
 | `docs/compliance/audit-logging.md`, `backups.md`, `infrastructure.md`, `secure-development.md` | The hash-chained audit tables and `buddy audit-log:*`, encrypted dumps with the offsite copy and restore test, what is set in the AWS account (see `stacks-cloud`), CI checks and GitHub settings |
 | `docs/security.md`, `docs/security/*.md` | Authentication, authorization and encryption as an operator reads them (see `stacks-auth`, `stacks-security`) |
 
@@ -180,10 +192,13 @@ policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant: no software is SOC 2
 certified or HIPAA certified, and the reports are about the organization.
 
-A profile sets eleven things only: three retentions, four backup switches,
-`throwOnDecryptFailure`, and automatic logoff (an idle timeout, a session
-lifetime, remember-me off). It does not require a second factor or switch on
-TLS to the database, and no built-in model turns on `useAudit`, so a new app
+A profile sets fifteen things only: three retentions, four backup switches,
+`throwOnDecryptFailure`, automatic logoff (an idle timeout, a session
+lifetime, remember-me off), TLS to a database on another host, a report-only
+page CSP, a strict CSP on JSON responses, and security headers that
+`STACKS_SECURITY_HEADERS_DISABLE` cannot turn off where the app is deployed.
+It does not require a second factor, its database TLS does not check the
+server's certificate, and no built-in model turns on `useAudit`, so a new app
 fails `audit-trail` until someone sets it.
 
 `buddy deploy` sets IMDSv2, buckets that refuse plain HTTP and roles scoped

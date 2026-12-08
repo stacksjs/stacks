@@ -18,6 +18,11 @@ restore commands, retention, destination, `resolveBackupPolicy`),
 - Offsite: `DB_BACKUP_DESTINATION` or `backups.destination`, `s3://bucket/prefix`
   or `disk://name/prefix`; a local path is refused. The dump is uploaded, then
   its manifest; receipts go under `receipts/`.
+- TLS: `backupTarget()` sets `ssl` from `resolveDatabaseTls()`, the app
+  connection's rule (`DB_SSL`, or a deployed profile; see SKILL.md), and
+  `clientTls()` makes the tools require it: `PGSSLMODE=require` for `pg_dump`
+  and `psql`, `--ssl-mode=REQUIRED` for the MySQL tools. Without it they would
+  try TLS and fall back to plaintext (stacksjs/stacks#3616).
 - Manifest: `<dump>.json` with `engine`, `database`, `createdAt`, `bytes`,
   `sha256` of the stored file, `encrypted`, `keyId` and per-table row counts.
   Server dumps are counted by reading them back (`DumpRowCounter`: COPY lines

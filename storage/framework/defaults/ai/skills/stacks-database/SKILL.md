@@ -23,6 +23,7 @@ database/src/
 ├── driver-config.ts   # Driver types, defaults, validation, env detection
 ├── defaults.ts        # DB_HOST_DEFAULT, DB_PORTS, DB_NAMES, DB_USERS constants
 ├── utils.ts           # Lazy `db` proxy (main query builder entry point)
+├── tls.ts             # resolveDatabaseTls: one TLS rule for every server connection
 ├── types.ts           # sql template tag, Generated/Insertable/Updateable types
 ├── sql-helpers.ts     # Cross-dialect helpers (now/boolTrue/param/etc.)
 ├── migrations.ts      # runDatabaseMigration, resetDatabase, generateMigrations
@@ -485,6 +486,22 @@ A lease's unique owner scope must include the resource binding where applicable.
 
 Read [Audit hash chains](AUDIT-CHAINS.md) when writing, migrating, verifying,
 exporting, or pruning model and privileged-access audit records.
+
+## TLS to the server
+
+`resolveDatabaseTls({ driver, host })` in `tls.ts` decides TLS for every
+connection to MySQL, Postgres, SingleStore or Vitess: the app's own, its read
+replicas, the migration runner, the connection `ensure-database.ts` opens to
+create the database, and the dump tools of `buddy db:backup` (see BACKUPS.md).
+`DB_SSL` of `'true'` or `'1'` turns it on. Under a compliance profile where the
+app is deployed (`deployedComplianceProfile()` from `@stacksjs/config`), a
+server on another host gets TLS with `DB_SSL` unset, and any other `DB_SSL` is
+a `refusal` while `ssl` stays `true`, so no path falls back to plaintext.
+`assertDatabaseTls()` throws the refusal at the first query; `buddy serve` and
+the server image call `assertDatabaseTlsAtBoot()`, which waits for the app's
+config, before they listen. Loopback hosts and Unix sockets are never asked
+for TLS by the profile. TLS here encrypts without checking the server's
+certificate (#3616).
 
 ## Backups
 
