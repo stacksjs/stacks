@@ -225,23 +225,20 @@ Retain application-specific onboarding and event hooks.
 ### config/hashing.ts
 ```typescript
 {
-  driver: 'bcrypt',         // 'bcrypt' | 'argon2'
+  driver: 'bcrypt',         // or 'argon2' | 'argon2id' | 'argon2i' | 'argon2d'
+  rehashOnLogin: true,
   bcrypt: { rounds: 12 },
-  argon2: { memory: 65536, time: 3 }
+  argon2: { memory: 65536, time: 2 }
 }
 ```
 
 ### config/security.ts
 ```typescript
 {
-  firewall: {
-    enabled: true,
-    countryCodes: [],
-    ipAddresses: { allowlist: [], blocklist: [] },
-    rateLimitPerMinute: 500,
-    useIpReputationLists: true,
-    useKnownBadInputsRuleSet: true
-  }
+  // Multiplies every route limit and the login lockout. Keep 1 in production.
+  rateLimit: { scale: 1 },
+  // Generated model routes: 'deny' gives a model with no owner no write routes.
+  api: { rowScoping: 'deny' },
 }
 ```
 

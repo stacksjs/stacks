@@ -21,6 +21,7 @@ every finding carries a concrete exploit scenario rather than a category name.
 
 The sections an agent reads once the skill loads.
 
+- Step 0: Run the scanner
 - Determine Scope
 - Step 1: Attack Surface Map
 - Attack Surface
@@ -42,8 +43,8 @@ The sections an agent reads once the skill loads.
 
 ## Using it
 
-This one is **model-invoked**. Your agent reaches for it on its own when the task
-matches, and you can also call it by name:
+This one is **user-invoked**. Call it by name, with the files, routes or feature
+to look at:
 
 ```
 /stacks-security-audit
