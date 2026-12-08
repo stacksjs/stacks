@@ -311,16 +311,35 @@ export const ciStore = defineStore('ci', () => {
     catch (e) {
       if (req !== drilldownRequest || (e instanceof Error && e.name === 'AbortError'))
         return
-      // Set empty list on error so the row shows "no jobs" rather
-      // than spinning forever. The outer drawer error surface picks
-      // up the failure message instead.
-      drilldownJobsByRunId.set({ ...drilldownJobsByRunId(), [runId]: [] })
+      // Leave the run uncached so expanding it again retries the request.
       drilldownError.set(e instanceof Error ? e.message : String(e))
     }
     finally {
       if (req === drilldownRequest && loadingJobsForRunId() === runId)
         loadingJobsForRunId.set(null)
     }
+  }
+
+  function reset(): void {
+    closeDrilldown()
+    allRepos.set([])
+    runners.set({})
+    orgs.set([])
+    error.set('')
+    disabled.set(false)
+    lastFetched.set(null)
+    runnerHistoryByOrg.set({})
+    loadingRunnerHistory.set({})
+    runnerHistoryErrors.set({})
+    loading.set(false)
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const g = globalThis as typeof globalThis & { __stacksCiAuthListener?: () => void }
+    if (g.__stacksCiAuthListener)
+      window.removeEventListener('stacks:auth-changed', g.__stacksCiAuthListener)
+    g.__stacksCiAuthListener = reset
+    window.addEventListener('stacks:auth-changed', reset)
   }
 
   return {
@@ -355,6 +374,7 @@ export const ciStore = defineStore('ci', () => {
     loadingRunnerHistory,
     runnerHistoryErrors,
     loadRunnerHistory,
+    reset,
   }
 }, {
   persist: {

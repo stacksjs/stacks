@@ -53,6 +53,8 @@ export async function addProject(path: string): Promise<SwitcherProject> {
  * and a page that is only being read asks for nothing.
  */
 function reportAlive(): void {
+  if (typeof document !== 'undefined' && document.hidden)
+    return
   void fetch('/__buddy/alive', { credentials: 'same-origin' }).catch(() => {})
 }
 

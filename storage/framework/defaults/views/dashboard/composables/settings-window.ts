@@ -49,6 +49,8 @@ export function openDashboardSettings(href = '/settings'): boolean {
         channel.postMessage(url.pathname + url.search + url.hash)
         channel.close()
       }
+    }).catch(() => {
+      location.assign(url.href)
     })
     return true
   }

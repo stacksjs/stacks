@@ -216,7 +216,7 @@ export const rbacStore = defineStore('rbac', () => {
         `/api/dashboard/rbac/users/${userId}/roles?guard=${encodeURIComponent(guardName)}`,
       )
       if (data.error) {
-        userRoles.set({ ...userRoles(), [cacheKey]: [] })
+        error.set(data.error)
         return
       }
       userRoles.set({
@@ -225,7 +225,6 @@ export const rbacStore = defineStore('rbac', () => {
       })
     }
     catch (e) {
-      userRoles.set({ ...userRoles(), [cacheKey]: [] })
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
@@ -274,7 +273,7 @@ export const rbacStore = defineStore('rbac', () => {
         `/api/dashboard/rbac/roles/${encodeURIComponent(roleName)}/permissions?guard=${encodeURIComponent(guardName)}`,
       )
       if (data.error) {
-        rolePermissions.set({ ...rolePermissions(), [cacheKey]: [] })
+        error.set(data.error)
         return
       }
       rolePermissions.set({
@@ -283,7 +282,6 @@ export const rbacStore = defineStore('rbac', () => {
       })
     }
     catch (e) {
-      rolePermissions.set({ ...rolePermissions(), [cacheKey]: [] })
       error.set(e instanceof Error ? e.message : String(e))
     }
     finally {
@@ -320,6 +318,25 @@ export const rbacStore = defineStore('rbac', () => {
     }
   }
 
+  function reset(): void {
+    roles.set([])
+    permissions.set([])
+    users.set([])
+    userRoles.set({})
+    rolePermissions.set({})
+    loadingPivots.set({})
+    error.set(null)
+    loading.set(false)
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const g = globalThis as typeof globalThis & { __stacksRbacAuthListener?: () => void }
+    if (g.__stacksRbacAuthListener)
+      window.removeEventListener('stacks:auth-changed', g.__stacksRbacAuthListener)
+    g.__stacksRbacAuthListener = reset
+    window.addEventListener('stacks:auth-changed', reset)
+  }
+
   return {
     roles,
     permissions,
@@ -342,6 +359,7 @@ export const rbacStore = defineStore('rbac', () => {
     syncUserRoles,
     loadRolePermissions,
     syncRolePermissions,
+    reset,
   }
 }, {
   persist: {

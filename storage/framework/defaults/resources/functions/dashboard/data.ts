@@ -303,7 +303,8 @@ export function safeGet(row: any, key: string, fallback: any = ''): any {
 export function countBy(rows: any[], key: string): Record<string, number> {
   const out: Record<string, number> = {}
   for (const r of rows) {
-    const v = String(safeGet(r, key, '') || 'unknown')
+    const raw = safeGet(r, key, null)
+    const v = raw === null || raw === undefined || raw === '' ? 'unknown' : String(raw)
     out[v] = (out[v] || 0) + 1
   }
   return out
@@ -328,29 +329,54 @@ export function topN(rows: any[], key: string, n = 5): Array<{ value: string, co
     .slice(0, n)
 }
 
+function parseUtcDate(raw: unknown): Date | null {
+  if (raw instanceof Date)
+    return Number.isNaN(raw.getTime()) ? null : raw
+  if (typeof raw === 'number') {
+    const d = new Date(raw)
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  if (typeof raw !== 'string')
+    return null
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return null
+  // SQLite/MySQL timestamps like `2026-04-10 14:30:00` are stored in UTC without a trailing Z.
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(trimmed)
+    ? `${trimmed.replace(' ', 'T')}Z`
+    : trimmed
+  const d = new Date(normalized)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+function utcDayBuckets(days: number): Record<string, number> {
+  const buckets: Record<string, number> = {}
+  const now = new Date()
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const count = Math.max(1, Math.trunc(days) || 30)
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(todayUtc - i * 86_400_000)
+    buckets[d.toISOString().slice(0, 10)] = 0
+  }
+  return buckets
+}
+
 /**
- * Group rows into buckets by ISO date. Returns a window of `days` from
+ * Group rows into buckets by UTC ISO date. Returns a window of `days` from
  * today backwards, with zero-counts for empty days so charts render a
- * smooth line. Date column is parsed as `Date(value)`.
+ * smooth line.
  */
 export function groupByDay(
   rows: any[],
   key: string,
   days = 30,
 ): Array<{ date: string, count: number }> {
-  const buckets: Record<string, number> = {}
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today)
-    d.setDate(today.getDate() - i)
-    buckets[d.toISOString().slice(0, 10)] = 0
-  }
+  const buckets = utcDayBuckets(days)
   for (const r of rows) {
     const raw = safeGet(r, key, null)
     if (!raw) continue
-    const d = new Date(raw)
-    if (Number.isNaN(d.getTime())) continue
+    const d = parseUtcDate(raw)
+    if (!d) continue
     const k = d.toISOString().slice(0, 10)
     if (k in buckets) buckets[k] = (buckets[k] ?? 0) + 1
   }
@@ -358,8 +384,8 @@ export function groupByDay(
 }
 
 /**
- * Sum a numeric column into per-day buckets. Same windowing semantics as
- * `groupByDay` — useful for revenue-over-time charts.
+ * Sum a numeric column into per-day UTC buckets. Same windowing semantics as
+ * `groupByDay` - useful for revenue-over-time charts.
  */
 export function sumByDay(
   rows: any[],
@@ -367,19 +393,12 @@ export function sumByDay(
   valueKey: string,
   days = 30,
 ): Array<{ date: string, total: number }> {
-  const buckets: Record<string, number> = {}
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today)
-    d.setDate(today.getDate() - i)
-    buckets[d.toISOString().slice(0, 10)] = 0
-  }
+  const buckets = utcDayBuckets(days)
   for (const r of rows) {
     const raw = safeGet(r, dateKey, null)
     if (!raw) continue
-    const d = new Date(raw)
-    if (Number.isNaN(d.getTime())) continue
+    const d = parseUtcDate(raw)
+    if (!d) continue
     const k = d.toISOString().slice(0, 10)
     if (!(k in buckets)) continue
     buckets[k] = (buckets[k] ?? 0) + (Number(safeGet(r, valueKey, 0)) || 0)

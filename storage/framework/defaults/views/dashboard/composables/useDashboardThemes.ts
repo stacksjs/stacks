@@ -33,21 +33,27 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
       applyDashboardTheme(document.documentElement, resolveDashboardTheme(next.active, next.installed))
   }
 
-  if (typeof window !== 'undefined') {
-    window.addEventListener('storage', (event) => {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const g = globalThis as typeof globalThis & { __stacksDashboardThemeStorageListener?: (event: StorageEvent) => void }
+    const listener = (event: StorageEvent) => {
       if (event.key === DASHBOARD_THEME_STORAGE_KEY || event.key === null)
         apply(read())
-    })
+    }
+    if (g.__stacksDashboardThemeStorageListener)
+      window.removeEventListener('storage', g.__stacksDashboardThemeStorageListener)
+    g.__stacksDashboardThemeStorageListener = listener
+    window.addEventListener('storage', listener)
   }
 
   function save(next: DashboardThemePreferences): void {
+    apply(next)
     try {
-      window.localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, JSON.stringify(next))
+      if (typeof window !== 'undefined')
+        window.localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, JSON.stringify(next))
     }
     catch {
       throw new Error('The browser could not save your dashboard themes.')
     }
-    apply(next)
   }
 
   function select(id: string): void {

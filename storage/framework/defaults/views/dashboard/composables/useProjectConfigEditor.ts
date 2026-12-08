@@ -54,7 +54,13 @@ function createProjectConfigEditor(section: ProjectConfigSection) {
     const inventory = useProjectConfigInventory
     const order: readonly string[] = projectConfigSection(section)?.files ?? []
     const files = derived(() => inventory.files().filter(file => sectionForConfig(file.name) === section)
-      .sort((left, right) => order.indexOf(left.name) - order.indexOf(right.name)))
+      .sort((left, right) => {
+        const leftIdx = order.indexOf(left.name)
+        const rightIdx = order.indexOf(right.name)
+        const leftRank = leftIdx === -1 ? Number.MAX_SAFE_INTEGER : leftIdx
+        const rightRank = rightIdx === -1 ? Number.MAX_SAFE_INTEGER : rightIdx
+        return leftRank - rightRank || left.name.localeCompare(right.name)
+      }))
     const current = state<ConfigDocument | null>(null)
     const drafts = reactive<Record<string, ConfigField['value']>>(Object.create(null))
     const sourceDraft = state('')

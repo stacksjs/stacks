@@ -132,11 +132,17 @@ export function useLazyCharts(loadSpecs: () => Promise<UseChartOptions[]>): Lazy
   }
 
   onMount(async () => {
-    const specs = await loadSpecs()
-    if (!active)
-      return
+    try {
+      const specs = await loadSpecs()
+      if (!active)
+        return
 
-    handles = specs.map(useChart)
+      handles = specs.map(useChart)
+    }
+    catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn('[useLazyCharts] Failed to initialize charts:', error)
+    }
   })
 
   onDestroy(destroyAll)

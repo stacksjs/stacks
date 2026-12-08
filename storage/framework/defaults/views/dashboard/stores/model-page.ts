@@ -48,10 +48,27 @@ export const modelPageStore = defineStore('dashboard-model-page', () => {
   let reloadRecord: (() => void) | null = null
   let reloadList: (() => void) | null = null
 
+  function reset(): void {
+    record.set(null)
+    list.set(null)
+    listChanges.set(0)
+    reloadRecord = null
+    reloadList = null
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const g = globalThis as typeof globalThis & { __stacksModelPageAuthListener?: () => void }
+    if (g.__stacksModelPageAuthListener)
+      window.removeEventListener('stacks:auth-changed', g.__stacksModelPageAuthListener)
+    g.__stacksModelPageAuthListener = reset
+    window.addEventListener('stacks:auth-changed', reset)
+  }
+
   return {
     record,
     list,
     listChanges,
+    reset,
 
     /** A record's page has opened. Nothing is known of the record yet. */
     openRecord(slug: string, id: string, reload: () => void): void {

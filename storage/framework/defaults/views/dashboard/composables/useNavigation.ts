@@ -88,7 +88,7 @@ export function useNavigation(): NavigationSnapshot {
 
     replacePath: (next: string) => {
       if (typeof window === 'undefined') return
-      window.history.replaceState({}, '', next)
+      window.history.replaceState(window.history.state, '', next)
     },
 
     openExternal: (url: string) => {

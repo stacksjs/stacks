@@ -215,7 +215,7 @@ export const kanbanStore = defineStore('kanban', () => {
   // Mutations
   //
   // Every mutation follows the same shape:
-  //   1. Apply optimistically — update the local store immediately so
+  //   1. Apply optimistically - update the local store immediately so
   //      the UI feels snappy.
   //   2. Fire the network request.
   //   3. On failure, restore the pre-mutation snapshot + set an error
@@ -226,14 +226,13 @@ export const kanbanStore = defineStore('kanban', () => {
   // callers can chain further work or surface "saved!" toasts.
 
   async function createBoard(input: { name: string, description?: string, color?: string, icon?: string }): Promise<BoardSummary | null> {
-    const snapshot = boards()
     try {
       const data = await dashboardApi<{ board?: BoardSummary, error?: string }>('/api/dashboard/kanban/boards', {
         method: 'POST',
         body: input,
       })
       if (data.error || !data.board) throw new Error(data.error ?? 'Create failed')
-      boards.set([...snapshot, data.board])
+      boards.set([...boards(), data.board])
       return data.board
     }
     catch (e) {
@@ -259,14 +258,13 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function createColumn(input: { boardId: number, name: string, color?: string }): Promise<ColumnRecord | null> {
-    const snapshot = currentColumns()
     try {
       const data = await dashboardApi<{ column?: ColumnRecord, error?: string }>('/api/dashboard/kanban/columns', {
         method: 'POST',
         body: input,
       })
       if (data.error || !data.column) throw new Error(data.error ?? 'Create failed')
-      currentColumns.set([...snapshot, data.column])
+      currentColumns.set([...currentColumns(), data.column])
       return data.column
     }
     catch (e) {
@@ -290,14 +288,13 @@ export const kanbanStore = defineStore('kanban', () => {
   }
 
   async function createCard(input: { columnId: number, title: string, description?: string }): Promise<CardRecord | null> {
-    const snapshot = currentColumns()
     try {
       const data = await dashboardApi<{ card?: CardRecord, error?: string }>('/api/dashboard/kanban/cards', {
         method: 'POST',
         body: input,
       })
       if (data.error || !data.card) throw new Error(data.error ?? 'Create failed')
-      currentColumns.set(snapshot.map(col =>
+      currentColumns.set(currentColumns().map(col =>
         col.id === input.columnId
           ? { ...col, cards: [...col.cards, data.card!] }
           : col,
@@ -437,11 +434,9 @@ export const kanbanStore = defineStore('kanban', () => {
     loadingCard.set(true)
     errorCard.set(null)
     // Seed from the board view if we have it so the modal renders
-    // immediately; the fetch fills in comments and refreshes labels
-    // / assignees from the canonical store.
+    // immediately; otherwise clear stale card data before fetching.
     const seed = findCardInColumns(cardId)
-    if (seed)
-      openCard.set(cardToDetail(seed))
+    openCard.set(seed ? cardToDetail(seed) : null)
 
     try {
       const data = await dashboardApi<{
@@ -750,6 +745,41 @@ export const kanbanStore = defineStore('kanban', () => {
     }
   }
 
+  function reset(): void {
+    boardRequest++
+    boardAbort?.abort()
+    boardAbort = null
+    cardRequest++
+    cardAbort?.abort()
+    cardAbort = null
+    usersRequest++
+    boards.set([])
+    currentBoard.set(null)
+    currentColumns.set([])
+    currentLabels.set([])
+    lastViewedBoardId.set(null)
+    openCard.set(null)
+    users.set([])
+    usersTotal.set(0)
+    userSearch.set('')
+    error.set(null)
+    deleteError.set(null)
+    errorBoard.set(null)
+    errorCard.set(null)
+    loading.set(false)
+    loadingBoard.set(false)
+    loadingCard.set(false)
+    loadingUsers.set(false)
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const g = globalThis as typeof globalThis & { __stacksKanbanAuthListener?: () => void }
+    if (g.__stacksKanbanAuthListener)
+      window.removeEventListener('stacks:auth-changed', g.__stacksKanbanAuthListener)
+    g.__stacksKanbanAuthListener = reset
+    window.addEventListener('stacks:auth-changed', reset)
+  }
+
   return {
     boards,
     currentBoard,
@@ -791,6 +821,7 @@ export const kanbanStore = defineStore('kanban', () => {
     deleteComment,
     createLabel,
     deleteLabel,
+    reset,
   }
 }, {
   persist: {

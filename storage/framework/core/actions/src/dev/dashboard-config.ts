@@ -251,8 +251,10 @@ function configEdits(source: string): ConfigEdit[] {
     let value: Scalar
     if (node.type === 'StringLiteral' || node.type === 'BooleanLiteral' || node.type === 'NumericLiteral')
       value = node.value
-    else if (node.type === 'UnaryExpression' && node.operator === '-' && node.argument.type === 'NumericLiteral')
-      value = -node.argument.value
+    else if (node.type === 'TemplateLiteral' && node.expressions.length === 0 && node.quasis.length === 1 && node.quasis[0]?.value.cooked != null)
+      value = node.quasis[0].value.cooked
+    else if (node.type === 'UnaryExpression' && (node.operator === '-' || node.operator === '+') && node.argument.type === 'NumericLiteral')
+      value = node.operator === '-' ? -node.argument.value : node.argument.value
     else if (node.type === 'NullLiteral')
       value = null
     else

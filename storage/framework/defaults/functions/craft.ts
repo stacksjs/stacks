@@ -148,39 +148,46 @@ export function useCraftSidebarSelection(
  * Window control functions that work in both web and native environments
  */
 export function useWindowControls() {
-  const { isNative, window: craftWindow } = useCraft()
+  const getWindow = () => craftBridge()?.window
 
   return {
-    isNative,
+    get isNative(): boolean {
+      return isCraftNative()
+    },
 
     minimize: async () => {
-      if (isNative && craftWindow) {
-        await craftWindow.minimize()
+      try {
+        await getWindow()?.minimize()
       }
+      catch { /* native IPC unavailable */ }
     },
 
     close: async () => {
-      if (isNative && craftWindow) {
-        await craftWindow.close()
+      try {
+        await getWindow()?.close()
       }
+      catch { /* native IPC unavailable */ }
     },
 
     toggle: async () => {
-      if (isNative && craftWindow) {
-        await craftWindow.toggle()
+      try {
+        await getWindow()?.toggle()
       }
+      catch { /* native IPC unavailable */ }
     },
 
     show: async () => {
-      if (isNative && craftWindow) {
-        await craftWindow.show()
+      try {
+        await getWindow()?.show()
       }
+      catch { /* native IPC unavailable */ }
     },
 
     hide: async () => {
-      if (isNative && craftWindow) {
-        await craftWindow.hide()
+      try {
+        await getWindow()?.hide()
       }
+      catch { /* native IPC unavailable */ }
     },
   }
 }
@@ -189,28 +196,45 @@ export function useWindowControls() {
  * App control functions
  */
 export function useAppControls() {
-  const { isNative, app } = useCraft()
+  const getApp = () => craftBridge()?.app
 
   return {
-    isNative,
+    get isNative(): boolean {
+      return isCraftNative()
+    },
 
     quit: async () => {
-      if (isNative && app) {
-        await app.quit()
+      try {
+        await getApp()?.quit()
       }
+      catch { /* native IPC unavailable */ }
     },
 
     notify: async (title: string, body?: string) => {
-      if (isNative && app) {
-        await app.notify({ title, body })
-      } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        new Notification(title, { body })
+      const app = getApp()
+      if (isCraftNative() && app) {
+        try {
+          await app.notify({ title, body })
+          return
+        }
+        catch { /* fall back to Web Notification */ }
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          // eslint-disable-next-line no-new
+          new Notification(title, { body })
+        }
+        catch { /* browser notification blocked */ }
       }
     },
 
     getInfo: async () => {
-      if (isNative && app) {
-        return app.getInfo()
+      const app = getApp()
+      if (isCraftNative() && app) {
+        try {
+          return await app.getInfo()
+        }
+        catch { /* fall back to web defaults */ }
       }
       return { name: 'Stacks Dashboard', version: '0.0.0', platform: 'web' }
     },
