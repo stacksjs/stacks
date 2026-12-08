@@ -33,7 +33,9 @@ describe('the dashboard route group list', () => {
     // Every group carries a prefix, so none is unreachable from config. The
     // AI group had none until this issue: its routes are `/ai/ask` and
     // `/ai/summary`, so it became `prefix: '/ai'` with the same two URLs.
-    expect(registered.length).toBe(24)
+    // `/payments` is registered twice: once for a signed-in user's own
+    // billing, once for the invoiced subscription that asks for a billing role.
+    expect(registered.length).toBe(25)
     expect([...new Set(registered)]).toEqual([...DASHBOARD_ROUTE_GROUPS].sort())
   })
 
@@ -226,7 +228,7 @@ describe('the registered dashboard groups', () => {
     expect(rows.filter(row => row.middleware.some(name => name.startsWith('role:'))).map(row => row.route)).toEqual([])
   }, 60_000)
 
-  it('defaults operational groups to role:admin outside local deployments while leaving /payments on auth', async () => {
+  it('defaults operational groups to role:admin outside local deployments while leaving a user\'s own /payments on auth', async () => {
     const rows = await registered({ APP_ENV: 'development', APP_URL: 'https://shop.example.com' })
     const commerce = rows.filter(row => row.route.includes(' /api/commerce/'))
     const infra = rows.filter(row => row.route.includes(' /infrastructure/'))
@@ -239,7 +241,11 @@ describe('the registered dashboard groups', () => {
     for (const row of [...commerce, ...infra])
       expect(row.middleware, row.route).toEqual(['auth', 'role:admin,superadmin,super-admin,owner'])
 
+    // A signed-in user reaches their own billing. An invoiced subscription
+    // extends credit before anything is paid, so it asks for a billing role.
+    const invoiced = 'POST /payments/create-invoice-subscription/{id}'
+    expect(payments.map(row => row.route)).toContain(invoiced)
     for (const row of payments)
-      expect(row.middleware, row.route).toEqual(['auth'])
+      expect(row.middleware, row.route).toEqual(row.route === invoiced ? ['auth', 'role:admin,billing_admin'] : ['auth'])
   }, 60_000)
 })
