@@ -177,19 +177,51 @@ function pantryWorkspaceMetadataState(projectRoot: string): 'native-only' | 'cur
   catch { return 'stale' }
 }
 
-async function refreshPantryWorkspaceMetadata(projectRoot: string, changed: boolean): Promise<void> {
+const PANTRY_REFRESH_COMMAND = 'pantry install --ignore-scripts'
+
+/**
+ * How long the upgrade's `pantry install` may run, in milliseconds.
+ *
+ * It is there to refresh pantry.lock's workspace metadata, but it is a whole
+ * install. In a checkout with no `pantry/` directory (a fresh clone, a new
+ * worktree) it first downloads every system package deps.yaml names, about
+ * 1.1 GB for a default app. It had 120 seconds, was killed part-way through
+ * that download, and the upgrade stopped before its target migrations.
+ *
+ * `buddy setup` gives the same install 20 minutes and reads
+ * `PANTRY_DEPENDENCIES_TIMEOUT_MS` to change that; so does this.
+ */
+export function pantryRefreshTimeoutMs(env: Record<string, string | undefined> = process.env): number {
+  const value = Number(env.PANTRY_DEPENDENCIES_TIMEOUT_MS)
+  return Number.isFinite(value) && value > 0 ? value : 20 * 60_000
+}
+
+/** What stopped the Pantry refresh, and the command that finishes it by hand. */
+export function pantryRefreshFailure(failure: { timedOutAfterMs?: number } = {}): string {
+  const limit = failure.timedOutAfterMs
+  const minutes = limit !== undefined && limit >= 60_000 && limit % 60_000 === 0 ? limit / 60_000 : null
+  const reason = limit === undefined
+    ? `\`${PANTRY_REFRESH_COMMAND}\` failed, or left pantry.lock out of step with the workspace manifests.`
+    : `\`${PANTRY_REFRESH_COMMAND}\` was stopped after ${minutes === null ? `${Math.ceil(limit / 1000)} seconds` : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}. In a checkout without a pantry/ directory it downloads the system packages deps.yaml names first; PANTRY_DEPENDENCIES_TIMEOUT_MS (milliseconds) allows it longer.`
+  return `The framework was installed, but Pantry workspace metadata is not current: ${reason} Run \`${PANTRY_REFRESH_COMMAND}\` in the project root, then re-run \`buddy upgrade\` before committing the lockfiles.`
+}
+
+export async function refreshPantryWorkspaceMetadata(projectRoot: string, changed: boolean): Promise<void> {
   if (!existsSync(join(projectRoot, 'pantry.lock'))) return
   const state = pantryWorkspaceMetadataState(projectRoot)
   if (state === 'native-only' || (!changed && state === 'current')) return
   const pantry = pantryExecutable(projectRoot)
-  console.log('  Refreshing Pantry workspace metadata with `pantry install --ignore-scripts`...')
+  const timeoutMs = pantryRefreshTimeoutMs()
+  console.log(`  Refreshing Pantry workspace metadata with \`${PANTRY_REFRESH_COMMAND}\`...`)
   const result = await runCommand([pantry, 'install', '--ignore-scripts'], {
     cwd: projectRoot,
     env: { PANTRY_ENV_DEPS: '0' },
-    timeoutMs: 120_000,
+    timeoutMs,
   })
+  if (result.isErr && /timed out after/i.test(String((result.error as Error | undefined)?.message ?? result.error)))
+    throw new Error(pantryRefreshFailure({ timedOutAfterMs: timeoutMs }))
   if (result.isErr || pantryWorkspaceMetadataState(projectRoot) === 'stale')
-    throw new Error('The framework was installed, but Pantry workspace metadata is not current. Resolve the Pantry install error and re-run buddy upgrade before committing the lockfiles.')
+    throw new Error(pantryRefreshFailure())
 }
 
 async function updateStandalonePackage(projectRoot: string, options: PackageUpgradeOptions): Promise<void> {

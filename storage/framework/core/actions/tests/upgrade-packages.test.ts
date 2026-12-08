@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, planPackageInstall, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, lockstepPackages, needsFrameworkInstall, pruneStaleWorkspaceRuntime, publishedRuntimePins, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
+import process from 'node:process'
+import { applyBumps, applyCraftFloor, applyRuntimePins, craftFloor, declaredCraftPackages, keepsNewerRelease, lockfileOnlyAddCommands, lockfileVersion, planPackageInstall, resolveCraftPins, baseVersion, frameworkPackageUpdateCommand, hasStacksDependency, installedStacksVersion, lockstepPackages, needsFrameworkInstall, pantryRefreshFailure, pantryRefreshTimeoutMs, pruneStaleWorkspaceRuntime, publishedRuntimePins, refreshPantryWorkspaceMetadata, resolvePublishedRuntimePins, splitRuntimeFromLock, standalonePackageUpdateCommand } from '../src/upgrade/packages'
 
 const temporaryProjects: string[] = []
 
@@ -662,5 +663,89 @@ describe('targeted runtime-only upgrades on the same stable framework (#3538)', 
 
     expect(forced.frameworkNeedsUpdate).toBe(true)
     expect(forced.installCommand).toBe('bun update stacks@0.75.735 --force')
+  })
+})
+
+/**
+ * `buddy upgrade` refreshes pantry.lock with a whole `pantry install`. In a
+ * checkout with no pantry/ directory that install downloads the system
+ * packages first (about 1.1 GB for a default app), and the 120 seconds it had
+ * killed it part-way: the upgrade stopped before its target migrations and
+ * said only that the metadata "is not current".
+ */
+describe('the upgrade\'s Pantry workspace refresh', () => {
+  const overrides = ['PANTRY_BIN', 'PANTRY_DEPENDENCIES_TIMEOUT_MS'] as const
+  const original = Object.fromEntries(overrides.map(name => [name, process.env[name]]))
+
+  afterEach(() => {
+    for (const name of overrides) {
+      if (original[name] === undefined) delete process.env[name]
+      else process.env[name] = original[name]
+    }
+  })
+
+  /** A workspace whose pantry.lock records an older `stacks` than package.json declares. */
+  function staleWorkspace(pantryScript: string): string {
+    const project = mkdtempSync(join(tmpdir(), 'stacks-upgrade-pantry-'))
+    temporaryProjects.push(project)
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'app', workspaces: ['packages/*'], dependencies: { stacks: '^0.75.800' } }))
+    writeFileSync(join(project, 'pantry.lock'), JSON.stringify({ workspaces: { '': { dependencies: { stacks: '^0.75.629' } } } }))
+    writeFileSync(join(project, 'fake-pantry'), `#!/bin/sh\n${pantryScript}\n`, { mode: 0o755 })
+    process.env.PANTRY_BIN = join(project, 'fake-pantry')
+    return project
+  }
+
+  it('gets the 20 minutes `buddy setup` gives the same install, not 120 seconds', () => {
+    expect(pantryRefreshTimeoutMs({})).toBe(20 * 60_000)
+  })
+
+  it('reads the limit from PANTRY_DEPENDENCIES_TIMEOUT_MS, as `buddy setup` does', () => {
+    expect(pantryRefreshTimeoutMs({ PANTRY_DEPENDENCIES_TIMEOUT_MS: '2700000' })).toBe(2_700_000)
+    for (const ignored of ['', '0', '-5', 'soon'])
+      expect(pantryRefreshTimeoutMs({ PANTRY_DEPENDENCIES_TIMEOUT_MS: ignored })).toBe(20 * 60_000)
+  })
+
+  it('names the command to re-run, whatever stopped the refresh', () => {
+    for (const message of [pantryRefreshFailure(), pantryRefreshFailure({ timedOutAfterMs: 20 * 60_000 })]) {
+      expect(message).toContain('Run `pantry install --ignore-scripts` in the project root')
+      expect(message).toContain('re-run `buddy upgrade`')
+    }
+    expect(pantryRefreshFailure({ timedOutAfterMs: 20 * 60_000 })).toContain('stopped after 20 minutes')
+    expect(pantryRefreshFailure({ timedOutAfterMs: 90_000 })).toContain('stopped after 90 seconds')
+    expect(pantryRefreshFailure({ timedOutAfterMs: 20 * 60_000 })).toContain('PANTRY_DEPENDENCIES_TIMEOUT_MS')
+    expect(pantryRefreshFailure()).not.toContain('PANTRY_DEPENDENCIES_TIMEOUT_MS')
+  })
+
+  it('runs `pantry install --ignore-scripts` without the local .env\'s services and accepts the refreshed lock', async () => {
+    const project = staleWorkspace([
+      'printf "%s\\n" "$*" > invoked.txt',
+      'printf "%s\\n" "$PANTRY_ENV_DEPS" >> invoked.txt',
+      `printf '%s' '${JSON.stringify({ workspaces: { '': { dependencies: { stacks: '^0.75.800' } } } })}' > pantry.lock`,
+    ].join('\n'))
+
+    await refreshPantryWorkspaceMetadata(project, true)
+
+    expect(readFileSync(join(project, 'invoked.txt'), 'utf8')).toBe('install --ignore-scripts\n0\n')
+  })
+
+  it('says the install was stopped at the limit, and how to finish it, when Pantry outlives it', async () => {
+    const project = staleWorkspace('exec sleep 30')
+    process.env.PANTRY_DEPENDENCIES_TIMEOUT_MS = '300'
+
+    const started = performance.now()
+    const failure = await refreshPantryWorkspaceMetadata(project, true).then(() => null, (error: Error) => error)
+
+    expect(performance.now() - started).toBeLessThan(15_000)
+    expect(failure?.message).toContain('`pantry install --ignore-scripts` was stopped after 1 seconds')
+    expect(failure?.message).toContain('Run `pantry install --ignore-scripts` in the project root, then re-run `buddy upgrade`')
+  }, 30_000)
+
+  it('reports a Pantry failure that was not a timeout without blaming the limit', async () => {
+    const project = staleWorkspace('exit 3')
+
+    const failure = await refreshPantryWorkspaceMetadata(project, true).then(() => null, (error: Error) => error)
+
+    expect(failure?.message).toContain('failed, or left pantry.lock out of step')
+    expect(failure?.message).not.toContain('was stopped after')
   })
 })
