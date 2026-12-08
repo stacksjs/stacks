@@ -194,11 +194,17 @@ export function parseTrustedPublishers(stdout: string): TrustedPublisher[] {
 
 // Listing a package's publishers is refused (401) to a 2FA-bypassing token
 // too, so it runs in the signed-in session like the changes it decides.
-const npmTrustedPublishers = (name: string, session: NpmSession): TrustedPublisher[] | 'unknown' => {
-  const listed = spawnSync('npm', ['trust', 'list', name, '--json'], { cwd: session.dir, env: session.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-  if (listed.status !== 0) return 'unknown'
+const npmTrustedPublishers = async (name: string, session: NpmSession): Promise<TrustedPublisher[] | 'unknown'> => {
+  const proc = Bun.spawn(['npm', 'trust', 'list', name, '--json'], {
+    cwd: session.dir,
+    env: session.env as Record<string, string>,
+    stdout: 'pipe',
+    stderr: 'ignore',
+  })
+  const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()])
+  if (exitCode !== 0) return 'unknown'
   try {
-    return parseTrustedPublishers(listed.stdout)
+    return parseTrustedPublishers(stdout)
   }
   catch {
     return 'unknown'
@@ -275,8 +281,20 @@ export async function bootstrapNpmPackages(options: BootstrapOptions): Promise<B
 async function settleExistingTrust(steps: BootstrapStep[], options: BootstrapOptions, session: NpmSession): Promise<void> {
   const listTrusted = options.trustedPublishers ?? npmTrustedPublishers
   const locate = options.repositoryLocation ?? githubRepositoryLocation
-  for (const pkg of options.packages.filter(pkg => pkg.exists)) {
-    const trusted = listTrusted(pkg.name, session)
+  const existing = options.packages.filter(pkg => pkg.exists)
+
+  // Query trusted publishers with bounded concurrency instead of serial blocking spawnSync calls.
+  const CONCURRENCY = 4
+  const trustedResults = new Map<string, TrustedPublisher[] | 'unknown'>()
+  for (let i = 0; i < existing.length; i += CONCURRENCY) {
+    const chunk = existing.slice(i, i + CONCURRENCY)
+    const settled = await Promise.all(chunk.map(async pkg => ({ name: pkg.name, trusted: await listTrusted(pkg.name, session) })))
+    for (const item of settled)
+      trustedResults.set(item.name, item.trusted)
+  }
+
+  for (const pkg of existing) {
+    const trusted = trustedResults.get(pkg.name) ?? 'unknown'
     if (trusted === 'unknown') continue
     const step = steps.find(step => step.package === pkg.name && step.action === 'trust')!
     if (trusted.some(publisher => trustsWorkflow(publisher, options.repository, options.workflow))) {

@@ -91,11 +91,14 @@ export async function runQueueBatches(options: {
   const batches = await api.all()
   const summaries: QueueBatchSummary[] = []
 
-  for (const batch of batches) {
-    const record = await batch.fresh()
-    if (!record)
-      continue
-    summaries.push(summarizeBatchRecord(record))
+  // Fetch batch states concurrently in bounded chunks instead of serial N+1 round-trips.
+  const CONCURRENCY = 8
+  for (let i = 0; i < batches.length; i += CONCURRENCY) {
+    const records = await Promise.all(batches.slice(i, i + CONCURRENCY).map(batch => batch.fresh()))
+    for (const record of records) {
+      if (record)
+        summaries.push(summarizeBatchRecord(record))
+    }
   }
 
   const normalizedStatus = options.status?.trim().toLowerCase()

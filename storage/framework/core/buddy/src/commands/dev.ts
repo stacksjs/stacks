@@ -1558,24 +1558,22 @@ async function cleanupStaleDevProcesses(ports: number[]): Promise<void> {
   const actionDevPath = projectPath('storage/framework/core/actions/src/dev/')
   const pids = new Set<number>()
 
-  for (const port of ports) {
-    for (const pid of await listenerPids(port)) {
-      if (pid === process.pid)
-        continue
+  const portPidLists = await Promise.all(ports.map(port => listenerPids(port)))
+  const uniquePids = [...new Set(portPidLists.flat())].filter(pid => pid !== process.pid)
+  const pidCommands = await Promise.all(uniquePids.map(async pid => ({ pid, command: await commandForPid(pid) })))
 
-      const command = await commandForPid(pid)
-      if (!matchesProjectCommand(command, projectRoot))
-        continue
+  for (const { pid, command } of pidCommands) {
+    if (!matchesProjectCommand(command, projectRoot))
+      continue
 
-      const isStacksDevProcess = command.includes('storage/framework/core/buddy/src/cli.ts dev')
-        || command.includes('storage/framework/core/actions/src/dev/')
-        || command.includes('node_modules/@stacksjs/buddy/')
-        || command.includes('node_modules/@stacksjs/actions/dist/dev/')
-        || command.includes(actionDevPath)
+    const isStacksDevProcess = command.includes('storage/framework/core/buddy/src/cli.ts dev')
+      || command.includes('storage/framework/core/actions/src/dev/')
+      || command.includes('node_modules/@stacksjs/buddy/')
+      || command.includes('node_modules/@stacksjs/actions/dist/dev/')
+      || command.includes(actionDevPath)
 
-      if (isStacksDevProcess)
-        pids.add(pid)
-    }
+    if (isStacksDevProcess)
+      pids.add(pid)
   }
 
   if (pids.size === 0)

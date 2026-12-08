@@ -24,10 +24,17 @@ import { runBuildStep } from './run-build-step'
  */
 export function notaryArguments(credentials: NotaryCredentials): string[] {
   if (!('keyPem' in credentials)) return notarytoolAuthArgs(credentials)
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(credentials.keyId))
+    throw new Error(`Invalid Apple Notary keyId: ${JSON.stringify(credentials.keyId)}`)
   const directory = mkdtempSync(join(tmpdir(), 'stacks-notary-key-'))
   const keyPath = join(directory, `AuthKey_${credentials.keyId}.p8`)
   writeFileSync(keyPath, `${credentials.keyPem}\n`, { mode: 0o600 })
-  process.on('exit', () => rmSync(directory, { recursive: true, force: true }))
+  const cleanup = () => {
+    try { rmSync(directory, { recursive: true, force: true }) } catch {}
+  }
+  process.once('exit', cleanup)
+  process.once('SIGINT', cleanup)
+  process.once('SIGTERM', cleanup)
   return notarytoolAuthArgs({ keyId: credentials.keyId, issuerId: credentials.issuerId, keyPath })
 }
 
@@ -45,12 +52,15 @@ export async function notarizeAndStaple(target: string, what: string, auth: stri
   if (upload !== target)
     await runBuildStep(['ditto', '-c', '-k', '--keepParent', target, upload], { cwd: scratch, describe: `Zipping ${basename(target)} for notarization` })
   log.info(`Notarizing ${what} (Apple usually answers within a few minutes)...`)
-  const submitted = Bun.spawnSync(['xcrun', 'notarytool', 'submit', upload, ...auth, '--wait'], { stderr: 'pipe' })
+  const submitted = Bun.spawnSync(['xcrun', 'notarytool', 'submit', upload, ...auth, '--wait'], {
+    stderr: 'pipe',
+    timeout: 15 * 60 * 1000,
+  })
   const report = `${submitted.stdout.toString()}${submitted.stderr.toString()}`
   const outcome = notarizationOutcome(report, submitted.exitCode)
   if (!outcome.accepted) {
     console.error(report.trim())
-    throw new Error(`Notarization of ${what} ${outcome.status ?? 'failed'}${outcome.id ? ` - see \`xcrun notarytool log ${outcome.id} ${auth.join(' ')}\`` : ''}`)
+    throw new Error(`Notarization of ${what} ${outcome.status ?? 'failed'}${outcome.id ? ` - see \`xcrun notarytool log ${outcome.id} --key-id <KEY_ID> --issuer <ISSUER_ID> --key <KEY_PATH>\`` : ''}`)
   }
   await runBuildStep(['xcrun', 'stapler', 'staple', target], { cwd: dirname(target), describe: `Stapling the notarization ticket to ${what}` })
 }

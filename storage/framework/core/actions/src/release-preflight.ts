@@ -94,6 +94,8 @@ export async function runPinnedChecks(options: {
   cwd: string
   env?: Record<string, string | undefined>
   scripts?: string[]
+  concurrency?: number
+  timeoutMs?: number
 } = { cwd: process.cwd() }): Promise<PreflightResult> {
   const env = options.env ?? process.env
   if (isBypassed(env))
@@ -103,19 +105,57 @@ export async function runPinnedChecks(options: {
   if (scripts.length === 0)
     return { ran: [], failures: [], bypassed: false }
 
-  const results = await Promise.all(scripts.map(async (script) => {
-    const proc = Bun.spawn(['bun', 'run', script], {
-      cwd: options.cwd,
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    return { script, exitCode, output: `${stdout}${stderr}`.trim() }
-  }))
+  const maxConcurrency = Math.max(1, Math.min(options.concurrency ?? 2, scripts.length))
+  const timeoutMs = options.timeoutMs ?? 5 * 60_000
+  const results: Array<{ script: string, exitCode: number, output: string }> = new Array(scripts.length)
+  let nextIdx = 0
+
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const idx = nextIdx++
+      if (idx >= scripts.length) break
+      const script = scripts[idx]!
+      const proc = Bun.spawn([process.execPath, 'run', script], {
+        cwd: options.cwd,
+        env: env as Record<string, string>,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        detached: process.platform !== 'win32',
+      })
+      const killTree = () => {
+        if (process.platform !== 'win32') {
+          try { process.kill(-proc.pid, 'SIGKILL') } catch {}
+        }
+        else {
+          try { proc.kill('SIGKILL') } catch {}
+        }
+      }
+      let timedOut = false
+      const timer = setTimeout(() => {
+        timedOut = true
+        killTree()
+      }, timeoutMs)
+      timer.unref?.()
+      try {
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+          proc.exited,
+        ])
+        results[idx] = {
+          script,
+          exitCode: timedOut ? 124 : exitCode,
+          output: timedOut ? `Timed out after ${timeoutMs}ms\n${stdout}${stderr}`.trim() : `${stdout}${stderr}`.trim(),
+        }
+      }
+      finally {
+        clearTimeout(timer)
+        killTree()
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: maxConcurrency }, () => worker()))
 
   return {
     ran: scripts,

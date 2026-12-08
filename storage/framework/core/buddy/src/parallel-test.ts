@@ -184,15 +184,28 @@ export async function runParallelTests(options: ParallelTestOptions = {}): Promi
           ...bucket,
         ]
 
+        const dbConnection = options.env?.DB_CONNECTION || process.env.DB_CONNECTION || 'sqlite'
+        const isSqlite = dbConnection === 'sqlite' || dbConnection === 'sqlite3'
+        const baseDbName = options.env?.DB_DATABASE || process.env.DB_DATABASE || 'stacks_test'
+        const workerDbEnv = isSqlite
+          ? {
+              DB_CONNECTION: dbConnection,
+              DB_DATABASE_PATH: dbPath,
+              DB_DATABASE: dbPath,
+            }
+          : {
+              // Preserve non-SQLite Postgres/MySQL DB name with per-worker suffix instead of overwriting with a .sqlite path.
+              DB_CONNECTION: dbConnection,
+              DB_DATABASE: `${baseDbName}_w${workerId}`,
+            }
+
         const child = spawnOwnedProcess(cmd, {
           cwd,
           env: {
             ...process.env,
             ...(options.env ?? {}),
             STACKS_TEST_WORKER_ID: String(workerId),
-            DB_CONNECTION: options.env?.DB_CONNECTION || process.env.DB_CONNECTION || 'sqlite',
-            DB_DATABASE_PATH: dbPath,
-            DB_DATABASE: dbPath,
+            ...workerDbEnv,
           },
           stdout: 'pipe',
           stderr: 'pipe',

@@ -554,6 +554,7 @@ export async function createMigration(options: MakeOptions): Promise<void> {
   }
   catch (error: any) {
     log.error(error)
+    throw error
   }
 }
 
@@ -566,16 +567,20 @@ export async function makeCertificate(): Promise<void> {
   const domain = validateDomainName(rawDomain)
 
   log.info(`Creating SSL certificate...`)
-  await runCommand(['tlsx', domain], {
+  const created = await runCommand(['tlsx', domain], {
     cwd: p.storagePath('keys'),
   })
+  if (created.isErr)
+    throw created.error
 
   log.success('Certificate created')
 
   log.info(`Installing SSL certificate...`)
-  await runCommand(['tlsx', '-install'], {
+  const installed = await runCommand(['tlsx', '-install'], {
     cwd: p.storagePath('keys'),
   })
+  if (installed.isErr)
+    throw installed.error
 
   log.success('Certificate installed')
 }
@@ -609,6 +614,7 @@ export async function createModel(options: MakeOptions): Promise<void> {
   }
   catch (error: any) {
     log.error(error)
+    throw error
   }
 }
 

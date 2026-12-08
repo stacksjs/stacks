@@ -1,6 +1,7 @@
 import type { GenerationStatus } from './generation'
 import type { DashboardLaunch, DashboardProcess, DashboardSnapshot, OpenedDashboard } from './supervisor'
-import { accessSync, chmodSync, closeSync, constants, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { Buffer } from 'node:buffer'
+import { accessSync, chmodSync, closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { isProcessAlive, isProjectRoot, projectCliEntry, readProjectService, registerProject, reserveProjectPort } from '@stacksjs/path'
@@ -127,7 +128,10 @@ function launchDashboard({ root, env }: DashboardLaunch): DashboardProcess {
       exited: child.exited,
       kill: (signal = 'SIGTERM') => {
         try {
-          process.kill(-child.pid, signal)
+          if (process.platform !== 'win32')
+            process.kill(-child.pid, signal)
+          else
+            child.kill(signal)
         }
         catch {
           // The group is already gone.
@@ -140,12 +144,27 @@ function launchDashboard({ root, env }: DashboardLaunch): DashboardProcess {
   }
 }
 
+const MAX_LOG_TAIL_BYTES = 32 * 1024
+
 function logTail(root: string, lines = 25): string {
+  let fd: number | undefined
   try {
-    return readFileSync(logFileFor(root), 'utf8').trimEnd().split('\n').slice(-lines).join('\n')
+    fd = openSync(logFileFor(root), 'r')
+    const size = fstatSync(fd).size
+    if (size === 0) return ''
+    const length = Math.min(size, MAX_LOG_TAIL_BYTES)
+    const offset = size - length
+    const buf = Buffer.allocUnsafe(length)
+    const bytesRead = readSync(fd, buf, 0, length, offset)
+    return buf.subarray(0, bytesRead).toString('utf8').trimEnd().split('\n').slice(-lines).join('\n')
   }
   catch {
     return ''
+  }
+  finally {
+    if (fd !== undefined) {
+      try { closeSync(fd) } catch {}
+    }
   }
 }
 

@@ -423,6 +423,10 @@ export class Cdp {
       pending.reject(this.closedError())
       this.pending.delete(id)
     }
+    for (const listener of this.closeListeners) {
+      try { listener() } catch {}
+    }
+    this.closeListeners.clear()
   }
 
   private receive(raw: string): void {
@@ -612,32 +616,35 @@ export class Cdp {
     this.listeners.get(method)?.delete(listener)
   }
 
+  private closeListeners = new Set<() => void>()
+
   /**
    * The next `method` event whose params pass `match` (any, by default).
-   * Rejects after `timeoutMs`, or when Chrome goes away.
+   * Rejects after `timeoutMs`, or immediately when Chrome closes (event-driven, no polling timer).
    */
   once<T = any>(method: string, match: (params: T) => boolean = () => true, timeoutMs: number = this.commandTimeoutMs): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       if (this.closed) return reject(this.closedError())
-      const timer = setTimeout(() => {
+      const cleanup = () => {
+        clearTimeout(timer)
+        this.closeListeners.delete(onClose)
         off()
-        clearInterval(watch)
+      }
+      const onClose = () => {
+        cleanup()
+        reject(this.closedError())
+      }
+      const timer = setTimeout(() => {
+        cleanup()
         reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${method}`))
       }, timeoutMs)
-      const watch = setInterval(() => {
-        if (!this.closed) return
-        clearTimeout(timer)
-        clearInterval(watch)
-        off()
-        reject(this.closedError())
-      }, 100)
+      timer.unref?.()
       const off = this.on(method, (params: T) => {
         if (!match(params)) return
-        clearTimeout(timer)
-        clearInterval(watch)
-        off()
+        cleanup()
         resolve(params)
       })
+      this.closeListeners.add(onClose)
     })
   }
 
@@ -673,8 +680,16 @@ export class Cdp {
         this.pending.delete(id)
         reject(new Error(`Chrome command timed out: ${method}`))
       }, this.commandTimeoutMs)
+      timer.unref?.()
       this.pending.set(id, { resolve, reject, timer })
-      this.socket.send(JSON.stringify({ id, method, params }))
+      try {
+        this.socket.send(JSON.stringify({ id, method, params }))
+      }
+      catch (err) {
+        clearTimeout(timer)
+        this.pending.delete(id)
+        reject(err instanceof Error ? err : new Error(String(err)))
+      }
     })
   }
 

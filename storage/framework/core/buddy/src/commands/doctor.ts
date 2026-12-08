@@ -1100,11 +1100,12 @@ export function doctor(buddy: CLI): void {
         })
       }
 
-      // Config validation — catch invalid/unsupported drivers before boot
-      checks.push(await checkConfigValidity())
-
-      // Disk space check via statfs (warn >=90%, fail >=98%)
-      checks.push(await checkDiskSpace({ path: process.cwd() }))
+      // Run independent config validation and disk space checks concurrently.
+      const [configCheck, diskCheck] = await Promise.all([
+        checkConfigValidity(),
+        checkDiskSpace({ path: process.cwd() }),
+      ])
+      checks.push(configCheck, diskCheck)
 
       // Display results
       log.info('')

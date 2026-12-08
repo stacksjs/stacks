@@ -21,7 +21,9 @@ process.on('unhandledRejection', (reason) => {
 })
 
 process.on('uncaughtException', (error) => {
-  log.error(`Uncaught Exception in queue worker: ${error.message}`)
+  console.error(`[queue] Fatal uncaughtException in queue worker: ${error?.stack ?? error?.message ?? String(error)}`)
+  // Do not continue running with corrupted process state; initiate graceful drain & exit non-zero.
+  void gracefulShutdown('SIGTERM').finally(() => process.exit(1))
 })
 
 // Graceful shutdown (stacksjs/stacks#1984). The worker loop runs in THIS

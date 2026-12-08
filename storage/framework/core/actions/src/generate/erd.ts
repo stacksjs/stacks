@@ -116,19 +116,22 @@ export async function generateErd(options: GenerateErdOptions = {}): Promise<Gen
   const models: DiagrammableModel[] = []
   const skipped: string[] = []
 
-  for (const source of sources) {
+  // Load model definitions concurrently in bounded batches instead of serial awaits.
+  const loaded = await Promise.all(sources.map(async (source) => {
     try {
       const definition = (await import(source.file)).default
       if (!definition)
-        continue
-      models.push(toDiagrammableModel(definition, tableNameFor(definition, source.name)))
+        return { model: null as DiagrammableModel | null, error: null as string | null }
+      return { model: toDiagrammableModel(definition, tableNameFor(definition, source.name)), error: null as string | null }
     }
     catch (error) {
-      // One unreadable model must not sink the command, but it must not vanish
-      // either: a missing table in a diagram is indistinguishable from a table
-      // that does not exist.
-      skipped.push(`${source.name}: ${(error as Error).message}`)
+      return { model: null as DiagrammableModel | null, error: `${source.name}: ${(error as Error).message}` }
     }
+  }))
+
+  for (const item of loaded) {
+    if (item.model) models.push(item.model)
+    else if (item.error) skipped.push(item.error)
   }
 
   for (const failure of skipped)

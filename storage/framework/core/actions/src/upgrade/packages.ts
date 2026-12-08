@@ -1127,7 +1127,7 @@ async function syncInstalledProject(projectRoot: string, state: { frameworkMoved
 
   try {
     await runPostSyncAiRefresh({
-      cli: ['./buddy'],
+      cli: process.platform === 'win32' ? [process.execPath, join(projectRoot, 'storage/framework/core/buddy/src/cli.ts')] : ['./buddy'],
       projectRoot,
       spawn: spawnOptions => Bun.spawn(spawnOptions),
     })
@@ -1234,9 +1234,15 @@ async function regenerateAutoImports(projectRoot: string): Promise<void> {
     stderr: 'pipe',
   })
 
-  if (await proc.exited !== 0) {
-    const stderr = (await new Response(proc.stderr).text()).trim()
-    console.warn(`  auto-imports were not regenerated (non-fatal): ${stderr.split('\n').pop() || `exit ${proc.exitCode}`}`)
+  // Drain stderr concurrently with proc.exited to prevent pipe-buffer deadlock.
+  const [exitCode, stderrRaw] = await Promise.all([
+    proc.exited,
+    new Response(proc.stderr).text(),
+  ])
+
+  if (exitCode !== 0) {
+    const stderr = stderrRaw.trim()
+    console.warn(`  auto-imports were not regenerated (non-fatal): ${stderr.split('\n').pop() || `exit ${exitCode}`}`)
     return
   }
 

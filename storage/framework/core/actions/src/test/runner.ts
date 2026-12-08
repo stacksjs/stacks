@@ -199,7 +199,9 @@ export async function runTestSuites(suites: string[], timeout?: number, paths?: 
     if (batches.length > 1)
       log.info(`Tests ${at + 1}/${batches.length}: ${batch.length} file(s)`)
 
-    const args = ['bun', 'test', '--isolate']
+    const args = [process.execPath, 'test', '--isolate']
+    if (options.coverage)
+      args.push('--coverage')
     if (timeout)
       args.push('--timeout', String(timeout))
     args.push(...batch)
@@ -207,8 +209,29 @@ export async function runTestSuites(suites: string[], timeout?: number, paths?: 
     const proc = Bun.spawn(args, {
       cwd: project,
       stdio: ['inherit', 'inherit', 'inherit'],
+      detached: process.platform !== 'win32',
     })
-    const exitCode = await proc.exited
+    const reap = () => {
+      if (process.platform !== 'win32') {
+        try { process.kill(-proc.pid, 'SIGTERM') } catch {}
+      }
+      else {
+        try { proc.kill('SIGTERM') } catch {}
+      }
+    }
+    process.on('SIGINT', reap)
+    process.on('SIGTERM', reap)
+    let exitCode: number
+    try {
+      exitCode = await proc.exited
+    }
+    finally {
+      process.off('SIGINT', reap)
+      process.off('SIGTERM', reap)
+      if (process.platform !== 'win32') {
+        try { process.kill(-proc.pid, 'SIGKILL') } catch {}
+      }
+    }
 
     // Every batch runs even after one fails, because that is what a single
     // process did: a suite reports all of its failures, not the first.

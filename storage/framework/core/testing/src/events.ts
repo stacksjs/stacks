@@ -138,7 +138,7 @@ function installFake(filter: FilterMode, resetIfActive: boolean): void {
 export function eventFake(eventsToFake?: string | readonly string[]): void {
   ensureCleanupHook()
   if (eventsToFake === undefined) {
-    installFake({ kind: 'all' }, false)
+    installFake({ kind: 'all' }, true)
     return
   }
   installFake({ kind: 'only', types: normalizeEventList(eventsToFake) }, true)

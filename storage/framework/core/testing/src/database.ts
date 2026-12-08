@@ -275,8 +275,10 @@ export async function truncateSqlite(): Promise<void> {
   const sqlitePath = fetchSqliteFile()
   assertSqliteTestDatabase(sqlitePath)
 
-  if (!fs.existsSync(sqlitePath))
-    await Bun.$`touch ${sqlitePath}`
+  if (!fs.existsSync(sqlitePath)) {
+    fs.mkdirSync(path.dirname(sqlitePath), { recursive: true })
+    fs.writeFileSync(sqlitePath, '', { flag: 'a' })
+  }
 
   await dropSqliteTables()
   await deleteFrameworkModels()

@@ -160,8 +160,6 @@ export async function generateVsCodeCustomData(): Promise<void> {
     process.exit(ExitCode.FatalError)
   }
 
-  await runAction(Action.LintFix, { verbose: true, cwd: projectPath() }) // because the generated json file needs to be linted
-
   log.success('Successfully generated the custom-elements.json file')
 }
 
@@ -172,7 +170,6 @@ export async function generateIdeHelpers(): Promise<void> {
   await genWebTypes()
   await genVsCodeCustomData()
 
-  await runAction(Action.LintFix, { verbose: true, cwd: projectPath() }) // because the generated json files need to be linted
   log.success('Successfully generated IDE helpers')
 }
 
@@ -184,7 +181,6 @@ export async function generateComponentMeta(): Promise<void> {
     process.exit(ExitCode.FatalError)
   }
 
-  await runAction(Action.LintFix, { verbose: true, cwd: projectPath() }) // because the generated json file needs to be linted
   log.success('Successfully generated component meta information')
 }
 

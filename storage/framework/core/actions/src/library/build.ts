@@ -217,7 +217,10 @@ function runPrebuild(pkg: ResolvedLibraryPackage): void {
     return
 
   log.info(`${pkg.name}: ${pkg.prebuild}`)
-  const proc = Bun.spawnSync({ cmd: ['sh', '-c', pkg.prebuild], cwd: projectPath(), stdout: 'inherit', stderr: 'inherit' })
+  const prebuildCmd = process.platform === 'win32'
+    ? ['cmd', '/c', pkg.prebuild]
+    : ['sh', '-c', pkg.prebuild]
+  const proc = Bun.spawnSync({ cmd: prebuildCmd, cwd: projectPath(), stdout: 'inherit', stderr: 'inherit' })
 
   if (proc.exitCode !== 0)
     throw new LibraryConfigError(`Package "${pkg.name}": prebuild \`${pkg.prebuild}\` exited with code ${proc.exitCode}.`)
@@ -230,9 +233,14 @@ function runPrebuild(pkg: ResolvedLibraryPackage): void {
  */
 async function copyAssets(pkg: ResolvedLibraryPackage): Promise<Array<{ path: string, packagePath: string }>> {
   const outputs: Array<{ path: string, packagePath: string }> = []
+  const distRoot = resolve(pkg.dir, 'dist')
   for (const asset of pkg.assets) {
     const source = projectPath(asset.source)
-    const destination = resolve(pkg.dir, 'dist', asset.dest)
+    const destination = resolve(distRoot, asset.dest)
+    const relDest = relative(distRoot, destination)
+    if (!relDest || relDest === '..' || relDest.startsWith('../') || relDest.startsWith('..\\') || destination === distRoot) {
+      throw new LibraryConfigError(`Package "${pkg.name}": asset destination "${asset.dest}" escapes dist/.`)
+    }
 
     if (!existsSync(source)) {
       throw new LibraryConfigError(

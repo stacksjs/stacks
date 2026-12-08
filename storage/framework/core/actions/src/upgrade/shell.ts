@@ -1,10 +1,11 @@
-import { $ } from 'bun'
+import { renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import process from 'node:process'
+import { $ } from 'bun'
 import { italic, parseOptions, print } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
-import { writeFile } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
 import { upgradeToolPreview } from './tool-preview'
 
@@ -43,7 +44,7 @@ async function runUpgradeShell(): Promise<void> {
     process.exit(ExitCode.Success)
   }
 
-  const homePath = (await $`echo $HOME`.text()).trim()
+  const homePath = homedir()
   const zshrcPath = p.join(homePath, '.zshrc')
   const pluginPath = p.shellPath('src/buddy.plugin.zsh')
   const customPath = p.join(homePath, '.oh-my-zsh/custom/plugins/buddy/')
@@ -54,28 +55,31 @@ async function runUpgradeShell(): Promise<void> {
 
   const result = updateZshrcPlugins(data)
 
-  if (result.found) {
-    if (result.changed) {
-      await writeFile(zshrcPath, result.updated)
+  if (!result.found) {
+    log.error(`Could not find an active \`plugins=(...)\` line in ${zshrcPath}.`)
+    process.exit(ExitCode.FatalError)
+  }
 
-      // need to copy plugin to ~/.oh-my-zsh/custom/plugins
-      log.info(`Copying buddy zsh plugin ${pluginPath} to ${customPath}...`)
+  if (result.changed) {
+    // Atomic write via temp file + rename so an interrupted upgrade never truncates ~/.zshrc.
+    const tmpPath = `${zshrcPath}.${process.pid}.tmp`
+    writeFileSync(tmpPath, result.updated, 'utf8')
+    renameSync(tmpPath, zshrcPath)
 
-      // Through Bun's shell, which escapes each interpolated path. runCommand
-      // splits a string on whitespace, so a home directory with a space in it
-      // turned these into operations on the wrong paths.
-      await $`mkdir -p ${customPath}`
-      await $`cp -rf ${pluginPath} ${customPath}`
+    // need to copy plugin to ~/.oh-my-zsh/custom/plugins
+    log.info(`Copying buddy zsh plugin ${pluginPath} to ${customPath}...`)
 
-      log.success('Copied buddy zsh plugin')
-    }
-    else {
-      log.info('Buddy is already set up') // in other words, it is integrated in their shell
-      log.info('Ensuring `buddy` is updated...')
-      await $`mkdir -p ${customPath}`
-      await $`cp -rf ${pluginPath} ${customPath}`
-      log.success('Updated buddy zsh plugin to latest version')
-    }
+    await $`mkdir -p ${customPath}`
+    await $`cp -rf ${pluginPath} ${customPath}`
+
+    log.success('Copied buddy zsh plugin')
+  }
+  else {
+    log.info('Buddy is already set up') // in other words, it is integrated in their shell
+    log.info('Ensuring `buddy` is updated...')
+    await $`mkdir -p ${customPath}`
+    await $`cp -rf ${pluginPath} ${customPath}`
+    log.success('Updated buddy zsh plugin to latest version')
   }
 
   log.success('Oh My Zsh Setup Complete')

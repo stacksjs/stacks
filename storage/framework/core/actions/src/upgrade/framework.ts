@@ -181,7 +181,7 @@ try {
   // Root files (buddy / bootstrap) for the GitHub path. Skipped above; pulled
   // here in one shot via the same temp-dir mechanic the previous version used.
   if (!usingLocal) {
-    await syncRootFilesFromGitHub(ctx.ref)
+    await syncRootFilesFromGitHub(ctx.ref, ctx.force)
   }
 }
 catch (err: unknown) {
@@ -330,7 +330,9 @@ async function syncFromLocal(stacksRoot: string, managed: ManagedPath, localTarg
     force: true,
     filter: (source) => {
       if (!managed.skip) return true
-      const name = source.split('/').pop() || ''
+      // Cross-platform basename check (handles Windows backslashes as well as POSIX `/`).
+      const normalized = source.replaceAll('\\', '/')
+      const name = normalized.split('/').pop() || ''
       return !managed.skip.includes(name)
     },
   })
@@ -363,20 +365,47 @@ async function syncFromGitHub(ref: string, managed: ManagedPath, localTarget: st
     writeFileSync(file, contents)
 }
 
-async function syncRootFilesFromGitHub(ref: string): Promise<void> {
-  const tmpDir = p.projectPath('.tmp-upgrade')
+async function syncRootFilesFromGitHub(ref: string, force = false): Promise<void> {
+  const rootFiles = MANAGED_PATHS.filter(managed => managed.isFile)
+  if (rootFiles.length === 0) return
 
+  // Fetch only the individual root files directly from GitHub raw content instead
+  // of downloading the entire monorepo tarball just to copy 2 scripts.
+  const fetchedAll = await Promise.all(rootFiles.map(async (managed) => {
+    const dest = p.projectPath(managed.localPath)
+    if (!existsSync(dest)) return true
+    try {
+      const url = `https://raw.githubusercontent.com/stacksjs/stacks/${encodeURIComponent(ref)}/${managed.subPath}`
+      const res = await fetch(url, {
+        headers: force ? { 'Cache-Control': 'no-cache' } : undefined,
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (!res.ok) return false
+      const body = Buffer.from(await res.arrayBuffer())
+      writeFileSync(dest, body)
+      if (managed.executable) chmodSync(dest, 0o755)
+      return true
+    }
+    catch {
+      return false
+    }
+  }))
+
+  if (fetchedAll.every(Boolean))
+    return
+
+  // Fallback to giget tarball only if direct raw fetch failed (e.g. offline cache).
+  const tmpDir = p.projectPath('.tmp-upgrade')
   try {
     await downloadTemplate(`github:stacksjs/stacks#${ref}`, {
       dir: tmpDir,
       force: true,
       forceClean: true,
-      preferOffline: true,
+      preferOffline: !force,
       silent: true,
     })
 
-    for (const managed of MANAGED_PATHS) {
-      if (!managed.isFile) continue
+    for (const managed of rootFiles) {
       const src = join(tmpDir, managed.subPath)
       const dest = p.projectPath(managed.localPath)
       try {

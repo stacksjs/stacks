@@ -74,14 +74,31 @@ export interface SSLSetupOptions extends CliOptions {
   skipTrust?: boolean
 }
 
+function hostsContainsDomain(hostsContent: string, safeDomain: string): boolean {
+  const target = safeDomain.toLowerCase()
+  for (const rawLine of hostsContent.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, '').trim()
+    if (!line) continue
+    const parts = line.split(/\s+/)
+    if (parts.length < 2) continue
+    const ip = parts[0]
+    if (ip !== '127.0.0.1' && ip !== '::1') continue
+    for (let i = 1; i < parts.length; i++) {
+      if (parts[i]!.toLowerCase() === target)
+        return true
+    }
+  }
+  return false
+}
+
 /**
- * Check if a domain is in the hosts file
+ * Check if a domain is in the hosts file (exact hostname token match, not substring).
  */
 export function isDomainInHosts(domain: string): boolean {
   const safeDomain = assertValidDomain(domain)
   try {
     const hostsContent = fs.readFileSync(HOSTS_FILE, 'utf-8')
-    return hostsContent.includes(`127.0.0.1 ${safeDomain}`) || hostsContent.includes(`::1 ${safeDomain}`)
+    return hostsContainsDomain(hostsContent, safeDomain)
   }
   catch {
     // /etc/hosts may not be readable without sudo — pass password via stdin, never argv
@@ -93,8 +110,9 @@ export function isDomainInHosts(domain: string): boolean {
             input: `${sudoPassword}\n`,
             encoding: 'utf-8',
             stdio: ['pipe', 'pipe', 'ignore'],
+            timeout: 10_000,
           })
-          return result.includes(`127.0.0.1 ${safeDomain}`) || result.includes(`::1 ${safeDomain}`)
+          return hostsContainsDomain(result, safeDomain)
         }
         catch {
           return false
@@ -169,10 +187,14 @@ export function sslCertificatesExist(domain: string): boolean {
  * Check if a certificate is trusted (macOS only for now)
  */
 export function isCertificateTrusted(domain: string): boolean {
-  if (process.platform !== 'darwin')
-    return true // Assume trusted on other platforms
-
   const safeDomain = assertValidDomain(domain)
+  if (process.platform === 'linux') {
+    const installedPath = `/usr/local/share/ca-certificates/stacks/${safeDomain}.ca.crt`
+    return fs.existsSync(installedPath)
+  }
+  if (process.platform !== 'darwin')
+    return false
+
   const certPath = path.join(SSL_DIR, `${safeDomain}.crt`)
 
   if (!fs.existsSync(certPath))

@@ -167,14 +167,52 @@ function mainThreadDiagnostics(report: any): LighthouseMainThread | undefined {
   return Object.keys(diagnostics).length ? diagnostics : undefined
 }
 
+function killProcessTree(pid: number, signal: NodeJS.Signals = 'SIGKILL'): void {
+  if (!Number.isInteger(pid) || pid <= 0) return
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-pid, signal)
+      return
+    }
+    catch {
+      // Process group may already be gone; fall through to direct PID kill.
+    }
+  }
+  try {
+    process.kill(pid, signal)
+  }
+  catch {
+    // Already exited.
+  }
+}
+
 async function run(args: string[], timeoutMs: number, cwd: string, chromePath?: string) {
   const child = Bun.spawn(args, {
     cwd,
     env: chromePath ? { ...process.env, CHROME_PATH: chromePath } : undefined,
-    stdout: 'ignore', stderr: 'pipe', timeout: timeoutMs, killSignal: 'SIGTERM',
+    stdout: 'ignore',
+    stderr: 'pipe',
+    detached: process.platform !== 'win32',
   })
-  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
-  return { code, stderr }
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    killProcessTree(child.pid, 'SIGTERM')
+    setTimeout(() => killProcessTree(child.pid, 'SIGKILL'), 1500).unref?.()
+  }, timeoutMs)
+  timer.unref?.()
+  try {
+    const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+    return {
+      code: timedOut && code === 0 ? 124 : code,
+      stderr: timedOut ? `${stderr}\nLighthouse timed out after ${timeoutMs}ms`.trim() : stderr,
+    }
+  }
+  finally {
+    clearTimeout(timer)
+    // Reap any orphaned headless Chrome child processes left in the process group.
+    killProcessTree(child.pid, 'SIGKILL')
+  }
 }
 
 /** Run the standard Lighthouse mobile/desktop profiles sequentially to avoid CPU contention. */
@@ -217,8 +255,12 @@ export async function auditLighthouse(options: LighthouseOptions, runner?: Light
         const label = `${new URL(url).hostname}${new URL(url).pathname}`.replace(/[^a-z0-9-]+/gi, '-').slice(0, 100)
         const hash = createHash('sha256').update(url).digest('hex').slice(0, 12)
         const output = join(directory, `${label}-${hash}-${formFactor}`)
+        const needsNoSandbox = process.platform === 'linux' && (Boolean(process.env.CI) || process.getuid?.() === 0)
+        const chromeFlags = needsNoSandbox
+          ? '--headless=new --no-sandbox --use-mock-keychain'
+          : '--headless=new --use-mock-keychain'
         const args = [...command, url, '--quiet',
-          '--chrome-flags=--headless=new --no-sandbox --use-mock-keychain',
+          `--chrome-flags=${chromeFlags}`,
           `--only-categories=${lighthouseCategories.join(',')}`, '--output=json', '--output=html', `--output-path=${output}`,
           ...(options.saveAssets ? ['--save-assets'] : []),
           ...(formFactor === 'desktop' ? ['--preset=desktop'] : []),

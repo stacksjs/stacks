@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 
 export type SnapshotReplacer = (key: string, value: unknown, path: string) => unknown
@@ -244,7 +244,8 @@ export function assertMatchesSnapshot(
   const fileName = sanitizeSnapshotName(name)
   const snapshotPath = resolve(snapshotDir, fileName)
 
-  if (!snapshotPath.startsWith(snapshotDir)) {
+  const rel = relative(snapshotDir, snapshotPath)
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)) {
     throw new Error(`Refusing to access snapshot outside snapshotDir: ${snapshotPath}`)
   }
 
