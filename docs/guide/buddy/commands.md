@@ -3589,7 +3589,15 @@ Generate the OpenAPI specification
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--check` | Fail when the committed document, types or client differ from a fresh generation, or the document has lint problems; write nothing | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy generate:openapi-spec
+buddy generate:openapi-spec --check
+```
 
 ### `generate:pantry-config`
 
