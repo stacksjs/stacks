@@ -1,6 +1,12 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { createApiDebugbarMiddleware } from '../src/middleware'
 import { createViewsDebugbar } from '../src/views'
+import { teardown, temporaryDirectory } from './helpers'
+
+// Booting is idempotent for the life of the process: without this, the
+// debugbar started here is the one every later test file is handed, the
+// production check in views.test.ts included.
+afterEach(teardown)
 
 describe('debugbar remote authorize enforcement', () => {
   test('views debugbar does not inject token or collect for unauthorized remote visitors when allowRemote + authorize is set', async () => {
@@ -10,6 +16,7 @@ describe('debugbar remote authorize enforcement', () => {
         enabled: true,
         allowRemote: true,
         authorize: req => req.headers.get('x-admin') === 'yes',
+        storage: { path: temporaryDirectory() },
       },
       clientAddress: () => '203.0.113.55',
     })
@@ -48,6 +55,7 @@ describe('debugbar remote authorize enforcement', () => {
         enabled: true,
         allowRemote: true,
         authorize: req => req.headers.get('x-admin') === 'yes',
+        storage: { path: temporaryDirectory() },
       },
     })
     const mw = createApiDebugbarMiddleware(bar!.runtime)
