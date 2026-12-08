@@ -1,6 +1,12 @@
 import type { DynamoDBClient } from '@stacksjs/ts-cloud'
 import type { MailboxUserBackend } from '@stacksjs/types'
-import { createHash } from 'node:crypto'
+import { randomBytes, scryptSync } from 'node:crypto'
+
+export function hashMailUserPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex')
+  const derived = scryptSync(password, salt, 64).toString('hex')
+  return `scrypt$${salt}$${derived}`
+}
 
 type MailUserClient = Pick<DynamoDBClient, 'putItem' | 'scan' | 'deleteItem'>
 type ClientFactory = (region: string) => Promise<MailUserClient>
@@ -39,7 +45,7 @@ export async function addMailUser(email: string, input: string, settings?: Mailb
     TableName: table,
     Item: {
       email: { S: email.toLowerCase() },
-      passwordHash: { S: createHash('sha256').update(password).digest('hex') },
+      passwordHash: { S: hashMailUserPassword(password) },
       createdAt: { S: new Date().toISOString() },
     },
   })

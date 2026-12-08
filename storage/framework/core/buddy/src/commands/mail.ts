@@ -562,12 +562,12 @@ async function configureMailRestic(options: MailStorageOptions): Promise<{ repos
   ].join('\n')
   runMailStorageSsh(
     host,
-    `install -d -m 0700 ${configDir}; umask 077; dd of=${configDir}/restic.env status=none`,
+    `install -d -m 0700 ${configDir}; umask 077; tmp=$(mktemp ${configDir}/.restic.env.XXXXXX) && chmod 600 "$tmp" && cat > "$tmp" && mv -f "$tmp" ${configDir}/restic.env`,
     Buffer.from(envPayload),
   )
   runMailStorageSsh(
     host,
-    `umask 077; dd of=${passwordPath} status=none`,
+    `umask 077; tmp=$(mktemp ${configDir}/.password.XXXXXX) && chmod 600 "$tmp" && cat > "$tmp" && mv -f "$tmp" ${passwordPath}`,
     Buffer.from(`${password}\n`),
   )
   runMailStorageSsh(
@@ -1627,9 +1627,22 @@ export function mailCommands(buddy: CLI): void {
       if (directHost) {
         const lines = sanitizeLineCount(options.lines)
         const filter = options.filter ? options.filter.replace(/[^a-zA-Z0-9_.@\s-]/g, '') : ''
-        const command = `journalctl -u mail --no-pager -n ${lines}${filter ? ` | grep -iE ${shellQuote(filter)}` : ''}`
+        const followFlag = options.follow ? ' -f' : ''
+        const command = `journalctl -u mail --no-pager${followFlag} -n ${lines}${filter ? ` | grep --line-buffered -iE ${shellQuote(filter)}` : ''}`
         try {
-          const output = execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', `root@${directHost}`, command], { encoding: 'utf8' })
+          if (options.follow) {
+            const proc = Bun.spawn(
+              ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', `root@${directHost}`, command],
+              { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' },
+            )
+            const code = await proc.exited
+            process.exit(code === 0 ? ExitCode.Success : ExitCode.FatalError)
+          }
+          const output = execFileSync(
+            'ssh',
+            ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', `root@${directHost}`, command],
+            { encoding: 'utf8', timeout: 30_000 },
+          )
           console.log(output)
           process.exit(ExitCode.Success)
         }
@@ -1878,44 +1891,68 @@ export function mailCommands(buddy: CLI): void {
         }
 
         try {
-          // Find server IP
-          const res = await fetch('https://api.hetzner.cloud/v1/servers?label_selector=service=mail', {
-            headers: { Authorization: `Bearer ${hetznerToken}` },
-          })
-          const data = await res.json()
-          const server = data.servers?.[0]
-          const ip = server?.public_net?.ipv4?.ip
+          let targetIp: string | undefined
+          let targetName: string | undefined
 
-          if (!ip) {
-            // Try listing all servers
-            const allRes = await fetch('https://api.hetzner.cloud/v1/servers', {
+          if (options.serverId) {
+            const byIdRes = await fetch(`https://api.hetzner.cloud/v1/servers/${encodeURIComponent(options.serverId)}`, {
               headers: { Authorization: `Bearer ${hetznerToken}` },
+              signal: AbortSignal.timeout(15_000),
             })
-            const allData = await allRes.json()
-            const mailServer = allData.servers?.find((s: any) => s.name?.includes('mail'))
-            if (mailServer) {
-              const serverIp = mailServer.public_net?.ipv4?.ip
-              log.info(`Found Hetzner server: ${mailServer.name} (${serverIp})`)
-              const result = execFileSync('ssh', [
-                '-o', 'StrictHostKeyChecking=accept-new',
-                '-o', 'ConnectTimeout=10',
-                `root@${serverIp}`,
-                'timeout 5 bash -c \'echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25\' 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED',
-              ], { encoding: 'utf-8' })
-              printPort25Status(result.trim(), 'Hetzner', serverIp)
-            } else {
-              await log.error('No mail server found on Hetzner')
+            if (!byIdRes.ok) {
+              await log.error(`Hetzner API returned HTTP ${byIdRes.status} for server ${options.serverId}`)
               process.exit(ExitCode.FatalError)
             }
-          } else {
-            const result = execFileSync('ssh', [
-              '-o', 'StrictHostKeyChecking=accept-new',
-              '-o', 'ConnectTimeout=10',
-              `root@${ip}`,
-              'timeout 5 bash -c \'echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25\' 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED',
-            ], { encoding: 'utf-8' })
-            printPort25Status(result.trim(), 'Hetzner', ip)
+            const byIdData = await byIdRes.json() as { server?: { name?: string, public_net?: { ipv4?: { ip?: string } } } }
+            targetIp = byIdData.server?.public_net?.ipv4?.ip
+            targetName = byIdData.server?.name
           }
+          else {
+            const res = await fetch('https://api.hetzner.cloud/v1/servers?label_selector=service=mail', {
+              headers: { Authorization: `Bearer ${hetznerToken}` },
+              signal: AbortSignal.timeout(15_000),
+            })
+            if (!res.ok) {
+              await log.error(`Hetzner API returned HTTP ${res.status}`)
+              process.exit(ExitCode.FatalError)
+            }
+            const data = await res.json() as { servers?: Array<{ name?: string, public_net?: { ipv4?: { ip?: string } } }> }
+            targetIp = data.servers?.[0]?.public_net?.ipv4?.ip
+            targetName = data.servers?.[0]?.name
+
+            if (!targetIp) {
+              const allRes = await fetch('https://api.hetzner.cloud/v1/servers', {
+                headers: { Authorization: `Bearer ${hetznerToken}` },
+                signal: AbortSignal.timeout(15_000),
+              })
+              if (!allRes.ok) {
+                await log.error(`Hetzner API returned HTTP ${allRes.status}`)
+                process.exit(ExitCode.FatalError)
+              }
+              const allData = await allRes.json() as { servers?: Array<{ name?: string, public_net?: { ipv4?: { ip?: string } } }> }
+              const mailServer = allData.servers?.find(s => s.name?.includes('mail'))
+              targetIp = mailServer?.public_net?.ipv4?.ip
+              targetName = mailServer?.name
+            }
+          }
+
+          if (!targetIp) {
+            await log.error('No mail server found on Hetzner')
+            process.exit(ExitCode.FatalError)
+          }
+
+          if (targetName)
+            log.info(`Found Hetzner server: ${targetName} (${targetIp})`)
+
+          const result = execFileSync('ssh', [
+            '-o', 'BatchMode=yes',
+            '-o', 'StrictHostKeyChecking=accept-new',
+            '-o', 'ConnectTimeout=10',
+            '--',
+            `root@${targetIp}`,
+            'timeout 5 bash -c \'echo QUIT > /dev/tcp/gmail-smtp-in.l.google.com/25\' 2>&1 && echo PORT_25_OPEN || echo PORT_25_BLOCKED',
+          ], { encoding: 'utf-8', timeout: 20_000 })
+          printPort25Status(result.trim(), 'Hetzner', targetIp)
           await log.flush()
           process.exit(ExitCode.Success)
         } catch (error: unknown) {

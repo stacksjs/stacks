@@ -353,11 +353,23 @@ export function developmentUrl(baseUrl: string, entryPath: string): string {
 }
 
 export function developmentBrowserCommand(url: string, platform = process.platform): string[] {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  }
+  catch {
+    throw new Error(`[dev] Refusing to open invalid browser URL: ${JSON.stringify(url)}`)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw new Error(`[dev] Refusing to open non-HTTP(S) browser URL: ${parsed.protocol}`)
+  const safeUrl = parsed.toString()
   if (platform === 'darwin')
-    return ['open', url]
+    return ['open', safeUrl]
   if (platform === 'win32')
-    return ['cmd', '/c', 'start', '', url]
-  return ['xdg-open', url]
+    // Use rundll32 directly instead of `cmd /c start` so Windows cmd.exe never
+    // interprets &, |, %, ^, <, > metacharacters in query strings or URLs.
+    return ['rundll32', 'url.dll,FileProtocolHandler', safeUrl]
+  return ['xdg-open', safeUrl]
 }
 
 function openDevelopmentBrowser(url: string): void {
@@ -1584,14 +1596,30 @@ async function cleanupStaleDevProcesses(ports: number[]): Promise<void> {
   await new Promise(r => setTimeout(r, 150))
 }
 
+async function spawnTextBounded(cmd: string[], timeoutMs = 3000): Promise<string> {
+  const proc = Bun.spawn(cmd, { stdout: 'pipe', stderr: 'ignore' })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const outPromise = new Response(proc.stdout).text()
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        try { proc.kill('SIGKILL') } catch {}
+        reject(new Error(`Command timed out after ${timeoutMs}ms: ${cmd[0]}`))
+      }, timeoutMs)
+      timer.unref?.()
+    })
+    const output = await Promise.race([outPromise, timeoutPromise])
+    await Promise.race([proc.exited, timeoutPromise])
+    return output
+  }
+  finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 async function listenerPids(port: number): Promise<number[]> {
   try {
-    const proc = Bun.spawn(['lsof', '-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], {
-      stdout: 'pipe',
-      stderr: 'ignore',
-    })
-    const output = await new Response(proc.stdout).text()
-    await proc.exited
+    const output = await spawnTextBounded(['lsof', '-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], 3000)
 
     return output
       .split(/\s+/)
@@ -1605,12 +1633,7 @@ async function listenerPids(port: number): Promise<number[]> {
 
 async function commandForPid(pid: number): Promise<string> {
   try {
-    const proc = Bun.spawn(['ps', '-p', String(pid), '-o', 'command='], {
-      stdout: 'pipe',
-      stderr: 'ignore',
-    })
-    const output = await new Response(proc.stdout).text()
-    await proc.exited
+    const output = await spawnTextBounded(['ps', '-p', String(pid), '-o', 'command='], 3000)
     return output.trim()
   }
   catch {

@@ -195,7 +195,7 @@ export function upgrade(buddy: CLI): void {
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy upgrade:binary')
     .action(async (options: UpgradeOptions) => {
-      if (process.getuid && process.getuid() !== 0) {
+      if (!options.dryRun && process.getuid && process.getuid() !== 0) {
         log.warn('To upgrade the binary, you need to run this command with sudo, or as root.')
         await log.flush()
         process.exit(ExitCode.FatalError)

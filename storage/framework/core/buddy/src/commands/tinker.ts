@@ -35,9 +35,14 @@ export function tinker(buddy: CLI): void {
         const once = typeof options.print === 'string' && options.print
           ? options.print
           : typeof options.eval === 'string' && options.eval ? options.eval : undefined
+        const preloadModules = typeof options.preload === 'string' && options.preload
+          ? options.preload.split(',').map((m: string) => m.trim()).filter(Boolean)
+          : undefined
         const result = await startTinker({
           serve: true,
           eval: once,
+          preload: preloadModules,
+          verbose: options.verbose === true,
           cwd: typeof options.project === 'string' && options.project ? options.project : undefined,
           stacksPreload: options.bare !== true,
         })

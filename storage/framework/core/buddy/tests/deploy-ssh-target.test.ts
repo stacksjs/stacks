@@ -93,8 +93,7 @@ describe('resolveSshTarget', () => {
 })
 
 describe('sshCliArgs', () => {
-  it('reproduces the Hetzner argument list exactly', () => {
-    // What the inline execSync call sites built before they shared this helper.
+  it('reproduces the Hetzner argument list with -- option terminator', () => {
     expect(sshCliArgs(hetznerTarget('178.105.248.188'))).toEqual([
       '-o',
       'StrictHostKeyChecking=accept-new',
@@ -102,6 +101,7 @@ describe('sshCliArgs', () => {
       'BatchMode=yes',
       '-o',
       'ConnectTimeout=15',
+      '--',
       'root@178.105.248.188',
     ])
   })
@@ -119,6 +119,7 @@ describe('sshCliArgs', () => {
       '2222',
       '-i',
       '/keys/pi',
+      '--',
       'pi@pi.local',
     ])
   })
@@ -130,9 +131,9 @@ describe('sshCliArgs', () => {
     expect(args).toContain('UserKnownHostsFile=/s/known_hosts')
   })
 
-  it('falls back to accept-new while a pin has nowhere to be recorded', () => {
+  it('keeps StrictHostKeyChecking=yes for pinned targets even without an explicit knownHostsFile', () => {
     const target = { ...hetznerTarget('pi.local'), hostKey: 'pin' as const }
-    expect(sshCliArgs(target)).toContain('StrictHostKeyChecking=accept-new')
+    expect(sshCliArgs(target)).toContain('StrictHostKeyChecking=yes')
   })
 
   it('honours an explicit connect timeout', () => {

@@ -204,14 +204,22 @@ export function sshCliArgs(
   target: SshTarget,
   options: { connectTimeoutSec?: number, knownHostsFile?: string } = {},
 ): string[] {
+  if (!target.user || target.user.startsWith('-') || /[\s\0]/.test(target.user))
+    throw new Error(`[ssh] Invalid SSH username: ${JSON.stringify(target.user)}`)
+  if (!target.host || target.host.startsWith('-') || /[\s\0]/.test(target.host))
+    throw new Error(`[ssh] Invalid SSH host: ${JSON.stringify(target.host)}`)
+
   const timeout = options.connectTimeoutSec ?? DEFAULT_CONNECT_TIMEOUT_SECS
   const args: string[] = []
 
   if (target.hostKey === 'insecure') {
     args.push('-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null')
   }
-  else if (target.hostKey === 'pin' && options.knownHostsFile) {
-    args.push('-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${options.knownHostsFile}`)
+  else if (target.hostKey === 'pin') {
+    // Never silently downgrade pinned host-key enforcement to accept-new.
+    args.push('-o', 'StrictHostKeyChecking=yes')
+    if (options.knownHostsFile)
+      args.push('-o', `UserKnownHostsFile=${options.knownHostsFile}`)
   }
   else {
     args.push('-o', 'StrictHostKeyChecking=accept-new')
@@ -227,7 +235,7 @@ export function sshCliArgs(
   if (target.identityFile)
     args.push('-i', target.identityFile)
 
-  args.push(`${target.user}@${target.host}`)
+  args.push('--', `${target.user}@${target.host}`)
   return args
 }
 

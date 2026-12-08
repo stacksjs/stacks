@@ -31,14 +31,16 @@ buddy() {
   local buddy_exit_status=$? # Store the exit status so we can return it later
 
   if [[ -n "$buddy_marker" ]]; then
-    # Find and open files created by buddy (portable across BSD/macOS and GNU find)
-    find \
-      "$buddy_dir/app" \
-      "$buddy_dir/tests" \
-      -type f \
-      -newer "$buddy_marker" \
-      -exec "$BUDDY_OPEN_ON_MAKE_EDITOR" {} \; 2>/dev/null
-    rm -f "$buddy_marker"
+    if [[ "$buddy_exit_status" -eq 0 ]]; then
+      local -a editor_cmd
+      editor_cmd=(${(z)BUDDY_OPEN_ON_MAKE_EDITOR})
+      local -a created_files
+      created_files=(${(f)"$(find "$buddy_dir/app" "$buddy_dir/tests" -type f -newer "$buddy_marker" 2>/dev/null)"})
+      if (( ${#created_files[@]} > 0 && ${#editor_cmd[@]} > 0 )); then
+        "${editor_cmd[@]}" -- "${created_files[@]}" 2>/dev/null
+      fi
+    fi
+    rm -f -- "$buddy_marker"
   fi
 
   return "$buddy_exit_status"
@@ -64,7 +66,7 @@ b() {
 }
 
 bi() {
-  buddy install
+  buddy install "$@"
 }
 
 ba() {
@@ -80,19 +82,19 @@ bb() {
 }
 
 bt() {
-  buddy test
+  buddy test "$@"
 }
 
 bu() {
-  buddy upgrade
+  buddy upgrade "$@"
 }
 
 brb() {
-  bun run build
+  bun run build "$@"
 }
 
 if (( $+functions[compdef] )); then
-  compdef _buddy_add_completion buddy
+  compdef _buddy_add_completion buddy bud stacks b
 fi
 
 _buddy_find() {
@@ -118,11 +120,18 @@ _buddy_find() {
 }
 
 _buddy_add_completion() {
-  if [[ "$(_buddy_find)" != "" ]]; then
-    compadd $(_buddy_get_command_list)
+  if [[ -n "$(_buddy_find)" ]]; then
+    local -a cmds
+    cmds=(${(f)"$(_buddy_get_command_list)"})
+    compadd -a cmds
   fi
 }
 
 _buddy_get_command_list() {
-  buddy list | sed 's/[[:space:]].*//'
+  local bin="$(_buddy_find)"
+  [[ -n "$bin" ]] || return 0
+  "$bin" list 2>/dev/null \
+    | sed -E $'s/\x1B\\[[0-9;]*[[:alpha:]]//g' \
+    | awk '/^[[:space:]]+[a-z][a-z0-9:_-]+([[:space:]]|$)/ { print $1 }' \
+    | sort -u
 }

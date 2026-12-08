@@ -16,8 +16,8 @@ describe('mailbox user backend selection', () => {
     expect(() => resolveMailUserBackend({ driver: 'dynamodb', table })).toThrow('table')
   })
 
-  test('writes only the legacy-compatible hash to the chosen backend', async () => {
-    const writes: unknown[] = []
+  test('writes a salted scrypt password hash to the chosen backend', async () => {
+    const writes: any[] = []
     const regions: string[] = []
     await addMailUser('Fixture@Example.invalid', 'synthetic-password\n', { driver: 'dynamodb', table: 'fixture-mail-users', region: 'eu-west-1' }, async region => {
       regions.push(region)
@@ -31,8 +31,8 @@ describe('mailbox user backend selection', () => {
     expect(writes).toHaveLength(1)
     expect(writes[0]).toMatchObject({ TableName: 'fixture-mail-users', Item: {
       email: { S: 'fixture@example.invalid' },
-      passwordHash: { S: 'd7edf5af6b41d1725d40892f976e6cd8ba97046d0e1ffb48365ce759630a4d41' },
     } })
+    expect(writes[0].Item.passwordHash.S).toMatch(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/)
     expect(JSON.stringify(writes)).not.toContain('synthetic-password')
   })
 

@@ -135,6 +135,6 @@ describe('buddy dev URL selection', () => {
   it('uses shell-free browser commands on every supported platform', () => {
     expect(developmentBrowserCommand('https://postline.localhost/composer', 'darwin')).toEqual(['open', 'https://postline.localhost/composer'])
     expect(developmentBrowserCommand('https://postline.localhost/composer', 'linux')).toEqual(['xdg-open', 'https://postline.localhost/composer'])
-    expect(developmentBrowserCommand('https://postline.localhost/composer', 'win32')).toEqual(['cmd', '/c', 'start', '', 'https://postline.localhost/composer'])
+    expect(developmentBrowserCommand('https://postline.localhost/composer', 'win32')).toEqual(['rundll32', 'url.dll,FileProtocolHandler', 'https://postline.localhost/composer'])
   })
 })

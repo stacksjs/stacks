@@ -1,7 +1,7 @@
 import type { JumpBoxChange } from '@stacksjs/cloud'
 import type { CloudConfig as NativeCloudConfig, EnvironmentType, OperationPlan } from '@stacksjs/ts-cloud'
 import type { CLI, CloudCliOptions } from '@stacksjs/types'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { intro, italic, log, onUnknownSubcommand, outro, prompts, runCommand, text, underline } from '@stacksjs/cli'
@@ -253,10 +253,12 @@ async function driverStatePins(): Promise<Array<{ file: string, state: any }>> {
   return pins
 }
 
-/** Rewrite `serverName` in place, leaving every other field of the pin alone. */
+/** Rewrite `serverName` atomically via temp file + rename, leaving every other field of the pin alone. */
 function writePinName(file: string, next: string): void {
   const state = JSON.parse(readFileSync(file, 'utf8'))
-  writeFileSync(file, `${JSON.stringify({ ...state, serverName: next }, null, 2)}\n`)
+  const tmpFile = `${file}.${process.pid}.tmp`
+  writeFileSync(tmpFile, `${JSON.stringify({ ...state, serverName: next }, null, 2)}\n`, { mode: 0o600 })
+  renameSync(tmpFile, file)
 }
 
 /**
@@ -525,19 +527,28 @@ async function moveEffects(context: {
 
   const posixSingleQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
 
-  /** Stream a file from one box to the other through this process. */
+  /** Stream a file from one box to the other through this process with atomic remote staging. */
   async function carry(path: string): Promise<void> {
     const args = buildSshArgs(ssh, 'ssh')
     const quotedPath = posixSingleQuote(path)
-    const reader = Bun.spawn(['ssh', ...args, `root@${source.ipv4}`, `cat -- ${quotedPath}`], { stdout: 'pipe', stderr: 'pipe' })
-    const writer = Bun.spawn(['ssh', ...args, `root@${target.ipv4}`, `cat > ${quotedPath}`], {
+    const partPath = `${path}.part.${process.pid}`
+    const quotedPart = posixSingleQuote(partPath)
+    const reader = Bun.spawn(['ssh', ...args, '--', `root@${source.ipv4}`, `cat -- ${quotedPath}`], { stdout: 'pipe', stderr: 'pipe' })
+    const writer = Bun.spawn(['ssh', ...args, '--', `root@${target.ipv4}`, `cat > ${quotedPart} && mv -f -- ${quotedPart} ${quotedPath}`], {
       stdin: reader.stdout,
-      stdout: 'pipe',
+      stdout: 'ignore',
       stderr: 'pipe',
     })
-    const [readCode, writeCode] = await Promise.all([reader.exited, writer.exited])
+    // Drain stderr concurrently with process exit to prevent pipe-buffer deadlock.
+    const [readCode, writeCode, readErr, writeErr] = await Promise.all([
+      reader.exited,
+      writer.exited,
+      new Response(reader.stderr).text(),
+      new Response(writer.stderr).text(),
+    ])
     if (readCode !== 0 || writeCode !== 0) {
-      const why = (await new Response(readCode === 0 ? writer.stderr : reader.stderr).text()).trim()
+      await sshExec(target.ipv4, `rm -f -- ${quotedPart}`, ssh).catch(() => {})
+      const why = (readCode === 0 ? writeErr : readErr).trim()
       throw new Error(why || `Carrying ${path} from ${source.name} to ${target.name} failed.`)
     }
   }

@@ -1,7 +1,8 @@
 import type { CLI } from '@stacksjs/types'
-import { createWriteStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { intro, onUnknownSubcommand, outro, prompts } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
@@ -115,30 +116,93 @@ async function resolveImage(os: ServerOsId): Promise<ServerImage> {
   return selectImage(parseOsCatalogue(await response.json()), os)
 }
 
-/** Download to the cache, resuming nothing but skipping a file already there. */
-async function downloadImage(image: ServerImage): Promise<string> {
+/** Sanitize a remote image filename so it can never contain path separators or shell metacharacters. */
+export function sanitizeCachedImageFilename(url: string, fallbackId: string): string {
+  let pathname = url.split('?')[0] ?? ''
+  try {
+    pathname = new URL(url).pathname
+  }
+  catch {
+    // Non-URL string; use raw path segment
+  }
+  const raw = pathname.endsWith('/') ? '' : basename(pathname)
+  const cleaned = raw.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '')
+  return cleaned || `${fallbackId.replace(/[^A-Za-z0-9._-]/g, '_')}.img.xz`
+}
+
+/** Compute SHA-256 hex digest of a file by streaming chunks (no full-file buffering). */
+async function sha256File(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk)
+  }
+  return hash.digest('hex')
+}
+
+/** Verify an image's SHA-256 digest when provided by the official OS catalogue. */
+async function verifyImageDigest(filePath: string, image: ServerImage, decompressor?: string[]): Promise<void> {
+  if (image.downloadSha256) {
+    const actual = await sha256File(filePath)
+    if (actual.toLowerCase() !== image.downloadSha256.toLowerCase()) {
+      throw new Error(`SHA-256 verification failed for ${filePath}: expected ${image.downloadSha256}, got ${actual}`)
+    }
+    return
+  }
+  if (image.extractSha256 && decompressor && decompressor.length > 0) {
+    const proc = Bun.spawn([...decompressor, '--', filePath], { stdout: 'pipe', stderr: 'pipe' })
+    const hash = createHash('sha256')
+    const reader = proc.stdout.getReader()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) hash.update(value)
+      }
+    }
+    finally {
+      reader.releaseLock()
+    }
+    const [exitCode, errText] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
+    if (exitCode !== 0)
+      throw new Error(`Failed to decompress ${filePath} for SHA-256 verification: ${errText.trim()}`)
+    const actual = hash.digest('hex')
+    if (actual.toLowerCase() !== image.extractSha256.toLowerCase()) {
+      throw new Error(`Decompressed SHA-256 verification failed for ${filePath}: expected ${image.extractSha256}, got ${actual}`)
+    }
+  }
+}
+
+/** Download to the cache, verifying SHA-256 integrity before flashing. */
+async function downloadImage(image: ServerImage, decompressor?: string[]): Promise<string> {
   const dir = imageCacheDir()
   mkdirSync(dir, { recursive: true })
-  const target = join(dir, image.url.split('/').pop() || `${image.id}.img.xz`)
+  const safeName = sanitizeCachedImageFilename(image.url, image.id)
+  const target = join(dir, safeName)
 
-  if (existsSync(target) && image.downloadSize && statSync(target).size === image.downloadSize) {
+  if (existsSync(target) && (!image.downloadSize || statSync(target).size === image.downloadSize)) {
     log.info(`Using the cached download at ${target}`)
+    await verifyImageDigest(target, image, decompressor)
     return target
   }
 
   const size = image.downloadSize ? ` (${(image.downloadSize / 1e9).toFixed(2)} GB)` : ''
   log.info(`Downloading ${image.name}${size}...`)
-  const response = await fetch(image.url)
+  const response = await fetch(image.url, { signal: AbortSignal.timeout(30 * 60 * 1000) })
   if (!response.ok || !response.body)
     throw new Error(`Download failed (HTTP ${response.status}) for ${image.url}`)
 
-  // Streamed rather than buffered: these images do not fit comfortably in
-  // memory, and the decompressed form is several times larger again.
-  const file = createWriteStream(`${target}.part`)
-  await Bun.write(Bun.file(`${target}.part`), response)
-  file.close()
-  await Bun.$`mv ${`${target}.part`} ${target}`.quiet()
-  return target
+  // Stream into a per-process temp file without a competing WriteStream handle.
+  const partPath = `${target}.part.${process.pid}`
+  try {
+    await Bun.write(Bun.file(partPath), response)
+    await verifyImageDigest(partPath, image, decompressor)
+    renameSync(partPath, target)
+    return target
+  }
+  catch (err) {
+    try { rmSync(partPath, { force: true }) } catch { /* ignore */ }
+    throw err
+  }
 }
 
 /** The decompressor to use, or an explanation of how to get one. */
@@ -455,7 +519,7 @@ export function server(buddy: CLI): void {
 
       let download: string
       try {
-        download = await downloadImage(image)
+        download = await downloadImage(image, decompressor)
       }
       catch (err) {
         log.error(err instanceof Error ? err.message : String(err))
@@ -465,18 +529,26 @@ export function server(buddy: CLI): void {
       // The raw device is an order of magnitude faster than the buffered one,
       // and the card must be unmounted before either will accept a write.
       const raw = (info.DeviceNode as string).replace('/dev/disk', '/dev/rdisk')
+      if (!/^\/dev\/rdisk\d+$/.test(raw)) {
+        log.error(`Refusing to write to unexpected device path: ${raw}`)
+        process.exit(ExitCode.FatalError)
+      }
       log.info(`Unmounting ${info.DeviceNode}...`)
       await Bun.$`diskutil unmountDisk ${info.DeviceNode as string}`.nothrow()
 
       log.info('Writing the image. This needs your password, and takes a few minutes.')
       log.info(`  ${decompressor.join(' ')} ${download} | sudo dd of=${raw} bs=4m status=progress`)
 
-      // Run through a shell so the pipe holds, and interactively so the sudo
-      // prompt reaches the user. buddy never handles the password itself.
+      // Pass executable and paths as positional parameters so POSIX sh never
+      // performs $(), backtick, or $VAR expansion on downloaded filenames.
       const write = Bun.spawn([
         'sh',
         '-c',
-        `${decompressor[0]} -dc ${JSON.stringify(download)} | sudo dd of=${JSON.stringify(raw)} bs=4m status=progress`,
+        '"$1" -dc -- "$2" | sudo dd of="$3" bs=4m status=progress',
+        '--',
+        decompressor[0]!,
+        download,
+        raw,
       ], { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })
 
       if (await write.exited !== 0) {

@@ -764,13 +764,29 @@ export function db(buddy: CLI): void {
   buddy
     .command('db:wipe', 'Drop all tables (and optionally views) from the active database')
     .option('--drop-views', 'Also drop database views', { default: false })
+    .option('-f, --force', 'Skip interactive confirmation before dropping all tables', { default: false })
     .option('--json', 'Output wipe result as JSON', { default: false })
     .example('buddy db:wipe')
-    .example('buddy db:wipe --drop-views --json')
-    .action(async (options: { dropViews?: boolean, json?: boolean }) => {
+    .example('buddy db:wipe --drop-views --force --json')
+    .action(async (options: { dropViews?: boolean, force?: boolean, json?: boolean }) => {
       const perf = options.json ? undefined : await intro('buddy db:wipe')
 
       try {
+        if (!options.force) {
+          if (options.json || !process.stdin.isTTY) {
+            await log.error('Refusing to wipe database without --force in non-interactive mode.')
+            process.exit(ExitCode.FatalError)
+          }
+          const confirmed = await confirmOrNull({
+            message: 'Drop ALL tables from the active database? This cannot be undone.',
+            initial: false,
+          })
+          if (confirmed !== true) {
+            log.info('Database wipe cancelled.')
+            process.exit(ExitCode.Success)
+          }
+        }
+
         const { wipeDatabase } = await import('@stacksjs/database')
         const result = await wipeDatabase({ dropViews: Boolean(options.dropViews) })
 

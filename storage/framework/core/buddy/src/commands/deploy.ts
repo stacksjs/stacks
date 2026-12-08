@@ -442,11 +442,17 @@ async function createDefaultMailUser(appName: string, emailDomain: string, regio
     // Check if mailboxes are configured
     const mailboxes = emailConfig?.mailboxes || []
 
+    const hashMailPass = (pwd: string): string => {
+      const salt = crypto.randomBytes(16).toString('hex')
+      const derived = crypto.scryptSync(pwd, salt, 64).toString('hex')
+      return `scrypt$${salt}$${derived}`
+    }
+
     if (mailboxes.length === 0) {
-      // Create a default admin user
+      // Create a default admin user without overwriting an existing account.
       const defaultEmail = `admin@${emailDomain}`
       const defaultPassword = crypto.randomBytes(16).toString('hex')
-      const passwordHash = crypto.createHash('sha256').update(defaultPassword).digest('hex')
+      const passwordHash = hashMailPass(defaultPassword)
 
       try {
         await dynamodb.putItem({
@@ -457,11 +463,11 @@ async function createDefaultMailUser(appName: string, emailDomain: string, regio
             createdAt: { S: new Date().toISOString() },
             displayName: { S: 'Admin' },
           },
+          ConditionExpression: 'attribute_not_exists(email)',
         })
 
         logger.success(`Created default mail user: ${defaultEmail}`)
-        logger.info(`Password: ${defaultPassword}`)
-        logger.info('Save this password - it will not be shown again!')
+        logger.info('Rotate or set the mailbox password via `buddy mail:users add` (generated password is not printed to logs).')
       } catch (e: unknown) {
         const msg = getErrorMessage(e)
         if (msg.includes('ConditionalCheckFailedException') || msg.includes('already exists')) {
@@ -471,21 +477,9 @@ async function createDefaultMailUser(appName: string, emailDomain: string, regio
         }
       }
     } else {
-      // Create users from configured mailboxes
+      // Create users from configured mailboxes without overwriting existing accounts.
       for (const mailbox of mailboxes) {
-        // Narrowed to a binding the compiler can follow. `mb` used to be
-        // `mailbox`, so every `typeof mailbox === 'object'` guard beside
-        // it proved nothing about the reads that followed - the guards are
-        // right, they just could not reach through the alias.
         const mb = typeof mailbox === 'object' && mailbox !== null ? mailbox : null
-        // `mb.email`, which is the only address field MailboxConfig has. This
-        // read `mb.name || mb.address`, neither of which exists on it, so a
-        // mailbox configured as an OBJECT rather than a bare string produced
-        // the literal address `undefined@<domain>`. Both reads were behind
-        // `mailbox`, so nothing said so.
-        //
-        // The field is documented as a full address; a bare local part is
-        // still accepted and given the deploy's domain.
         const configured = mb?.email
         const email = mb
           ? (configured?.includes('@') ? configured : `${configured ?? ''}@${emailDomain}`)
@@ -493,7 +487,7 @@ async function createDefaultMailUser(appName: string, emailDomain: string, regio
         const password = mb?.password
           ? mb.password
           : crypto.randomBytes(16).toString('hex')
-        const passwordHash = crypto.createHash('sha256').update(password).digest('hex')
+        const passwordHash = hashMailPass(password)
 
         try {
           await dynamodb.putItem({
@@ -504,11 +498,12 @@ async function createDefaultMailUser(appName: string, emailDomain: string, regio
               createdAt: { S: new Date().toISOString() },
               displayName: { S: mb ? mb.displayName || email : String(mailbox) },
             },
+            ConditionExpression: 'attribute_not_exists(email)',
           })
 
           logger.success(`Created mail user: ${email}`)
           if (!mb?.password) {
-            logger.info(`  Password: ${password}`)
+            logger.info('  Generated a random initial password (set/rotate via `buddy mail:users add`; omitted from logs).')
           }
         } catch (e: unknown) {
           const msg = getErrorMessage(e)
@@ -755,7 +750,7 @@ async function sshBoxRemoteFor(where: string | SshTarget): Promise<BoxRemote> {
   return sshBoxRemote(
     target,
     sshExecOrThrow,
-    async (args, input) => execFileSync('ssh', args, { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }),
+    async (args, input) => execFileSync('ssh', args, { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: 60_000 }),
     ({ waitSecs, elapsedSecs, detail }) => sshUnreachableMessage({ ip: target.host, waitSecs, elapsedSecs, lastError: detail }),
   )
 }
@@ -958,12 +953,24 @@ export function declaredSiteDomains(sites: unknown): string[] {
  * fragment still serving a dead release. It is config rather than a flag so
  * the decision stays in git, next to the sites it used to sit among.
  */
+const SAFE_DEPLOY_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/i
+
+function deployShellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+export function assertSafeDeploySlug(slug: string): string {
+  if (!SAFE_DEPLOY_SLUG_RE.test(slug))
+    throw new Error(`[deploy] Unsafe project slug ${JSON.stringify(slug)}: expected /^[a-z0-9][a-z0-9_-]{0,62}$/i`)
+  return slug
+}
+
 export async function assertFragmentIsOurs(
   where: string | SshTarget,
   tsCloudConfig: any,
   log: { error: (m: string) => void, info: (m: string) => void },
 ): Promise<void> {
-  const slug = tsCloudConfig.project?.slug || 'app'
+  const slug = assertSafeDeploySlug(String(tsCloudConfig.project?.slug || 'app'))
   const ours = new Set(declaredSiteDomains(tsCloudConfig.sites))
 
   let remote = ''
@@ -971,9 +978,10 @@ export async function assertFragmentIsOurs(
     const { execFileSync } = await import('node:child_process')
     const args = sshCliArgs(toSshTarget(where))
     remote = execFileSync('ssh', [...args, 'bash', '-s'], {
-      input: `cat /etc/rpx/sites.d/${slug}.json 2>/dev/null || true`,
+      input: `cat -- ${deployShellQuote(`/etc/rpx/sites.d/${slug}.json`)} 2>/dev/null || true`,
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 30_000,
     })
   }
   catch {
@@ -4474,16 +4482,20 @@ export async function provisionMailTenant(ip: string, logger: typeof log, option
   if (relay.problem)
     logger.warn(`Mail: ${relay.problem}. Nothing was changed on the mail server for it.`)
 
+  const safeProjectSlug = projectSlug ? assertSafeDeploySlug(String(projectSlug)) : ''
   // One idempotent, merge-based reconcile script. Emits keyed lines the caller
   // parses: MAILHOST:, DKIMPUB:, MADE:<addr>, and a final MAILTENANT:<state>.
   const script = `set -e
-DOMAIN=${domain ? `'${domain}'` : "''"}
-FWD_B64='${forwardsB64}'
-README_B64='${readmeB64}'
-BOXES_B64='${boxesB64}'
-EXACT_MAILBOXES='${cfg.server?.exactMailboxes === true ? 'yes' : 'no'}'
-RELAY_ACCOUNT='${relay.account ?? ''}'
-RECOVERY_B64='${recoveriesB64}'
+MTMP=$(mktemp -d)
+chmod 700 "$MTMP"
+trap 'rm -rf "$MTMP"' EXIT
+DOMAIN=${domain ? deployShellQuote(String(domain)) : "''"}
+FWD_B64=${deployShellQuote(forwardsB64)}
+README_B64=${deployShellQuote(readmeB64)}
+BOXES_B64=${deployShellQuote(boxesB64)}
+EXACT_MAILBOXES=${deployShellQuote(cfg.server?.exactMailboxes === true ? 'yes' : 'no')}
+RELAY_ACCOUNT=${deployShellQuote(String(relay.account ?? ''))}
+RECOVERY_B64=${deployShellQuote(recoveriesB64)}
 ENVF=/etc/mail/mail.env
 LIVE_MAIL_ENV=$ENVF
 MAIL_ENV_LOCK=/run/mail-health-check.lock
@@ -4505,7 +4517,7 @@ echo "MAILHOST:$(grep -E '^SMTP_HOSTNAME=' "$ENVF" 2>/dev/null | head -1 | cut -
 #    clients out. The owner is whoever claimed the domain first in
 #    $OWNERS, or, before anyone has, the project whose gateway fragment serves
 #    it: the project that runs stacksjs.com owns stacksjs.com's mail.
-PROJECT_SLUG=${projectSlug ? `'${projectSlug}'` : "''"}
+PROJECT_SLUG=${safeProjectSlug ? deployShellQuote(safeProjectSlug) : "''"}
 OWNERS=/etc/mail/domain-owners
 if [ -n "$DOMAIN" ] && [ -n "$PROJECT_SLUG" ]; then
   owner=$(awk -v d="$DOMAIN" '$1 == d { print $2; exit }' "$OWNERS" 2>/dev/null || true)
@@ -4885,7 +4897,7 @@ if [ -n "$DOMAIN" ] && [ -f "$CERTFILE" ] && have_tlsx; then
       SAFE=$(mktemp -d)
       cp -a "$CERTFILE" "$SAFE/cert" 2>/dev/null || true
       cp -a "$CERTKEY" "$SAFE/key" 2>/dev/null || true
-      if tlsx_cli acme:issue -d "$ALL" --cert-name "$CERTNAME" --method http-01 --webroot /var/www/acme-challenge --dir /etc/bun-gateway/certs --prod >/tmp/.mailtenant-cert 2>&1; then
+      if tlsx_cli acme:issue -d "$ALL" --cert-name "$CERTNAME" --method http-01 --webroot /var/www/acme-challenge --dir /etc/bun-gateway/certs --prod >"$MTMP/cert.log" 2>&1; then
         # Verify rather than assume. The old code reported CERTHOST on a zero
         # exit alone, which is how an issuance that wrote somewhere else was
         # reported as "added to the mail certificate" for weeks.
@@ -4905,50 +4917,45 @@ if [ -n "$DOMAIN" ] && [ -f "$CERTFILE" ] && have_tlsx; then
           echo "CERTHOST:$MAILHOSTNAME"
         fi
       else
-        echo "CERTFAIL:$(tail -c 200 /tmp/.mailtenant-cert | tr '\\n' ' ')"
+        echo "CERTFAIL:$(tail -c 200 "$MTMP/cert.log" | tr '\\n' ' ')"
       fi
       rm -rf "$SAFE"
-      rm -f /tmp/.mailtenant-cert
+      rm -f "$MTMP/cert.log"
       ;;
   esac
 fi
 # 4) Merge auto-forward rules and compile the canonical RFC 5228 runtime script
 # (live-reloaded; no restart).
 if [ -n "$FWD_B64" ] && [ -x /usr/local/bin/bun ]; then
-  echo "$FWD_B64" | base64 -d > /tmp/.mailtenant-fwd.json
-  echo "$README_B64" | base64 -d > /tmp/.mailtenant-readme.txt
-  # \`let\`, not \`const\`: both of these were const with an assignment inside a
-  # try, which Bun rejects at parse time ("this assignment will throw because
-  # X is a constant"). The whole snippet therefore never ran, stderr was sent
-  # to /dev/null, and every reconcile since has reported forwards=nochange
-  # while forwards.json sat untouched.
-  /usr/local/bin/bun --bun -e '
-    const fs=require("fs"); const f="/opt/mail/forwards.json";
+  echo "$FWD_B64" | base64 -d > "$MTMP/fwd.json"
+  echo "$README_B64" | base64 -d > "$MTMP/readme.txt"
+  MTMP="$MTMP" /usr/local/bin/bun --bun -e '
+    const fs=require("fs"); const f="/opt/mail/forwards.json"; const dir=process.env.MTMP;
     let cur={}; try{cur=JSON.parse(fs.readFileSync(f,"utf8"))}catch{}
-    const add=JSON.parse(fs.readFileSync("/tmp/.mailtenant-fwd.json","utf8"));
-    const readme=fs.readFileSync("/tmp/.mailtenant-readme.txt","utf8");
+    const add=JSON.parse(fs.readFileSync(dir+"/fwd.json","utf8"));
+    const readme=fs.readFileSync(dir+"/readme.txt","utf8");
     const merged={...cur}; delete merged._readme;
     for(const [k,v] of Object.entries(add)) merged[k]=v;
     const out={_readme:readme,...merged};
     const s=JSON.stringify(out,null,2)+"\\n";
     let prev=""; try{prev=fs.readFileSync(f,"utf8")}catch{}
     if(s!==prev){ fs.writeFileSync(f,s); process.stdout.write("FWDCHANGED"); }
-  ' > /tmp/.mailtenant-res 2>/tmp/.mailtenant-err || true
+  ' > "$MTMP/res" 2>"$MTMP/err" || true
 # A merge that failed is worth one line, not silence: the rules decide where
 # mail goes.
-if [ -s /tmp/.mailtenant-err ]; then echo "FWDERR:$(head -c 200 /tmp/.mailtenant-err | tr '\\n' ' ')"; fi
-rm -f /tmp/.mailtenant-err
+if [ -s "$MTMP/err" ]; then echo "FWDERR:$(head -c 200 "$MTMP/err" | tr '\\n' ' ')"; fi
+rm -f "$MTMP/err"
   chown mail-server:mail-server "$FJSON" 2>/dev/null || true
   chmod 644 "$FJSON" 2>/dev/null || true
   if [ -x /usr/local/sbin/mail-forward-compile ]; then
-    if ! /usr/local/sbin/mail-forward-compile "$FJSON" /opt/mail/forwards.sieve 2>/tmp/.mailtenant-sieve-err; then
-      echo "SIEVEERR:$(head -c 200 /tmp/.mailtenant-sieve-err | tr '\\n' ' ')"
+    if ! /usr/local/sbin/mail-forward-compile "$FJSON" /opt/mail/forwards.sieve 2>"$MTMP/sieve.err"; then
+      echo "SIEVEERR:$(head -c 200 "$MTMP/sieve.err" | tr '\\n' ' ')"
     fi
-    rm -f /tmp/.mailtenant-sieve-err
+    rm -f "$MTMP/sieve.err"
   fi
-  rm -f /tmp/.mailtenant-fwd.json /tmp/.mailtenant-readme.txt
+  rm -f "$MTMP/fwd.json" "$MTMP/readme.txt"
 fi
-FWD_STATE=nochange; grep -q FWDCHANGED /tmp/.mailtenant-res 2>/dev/null && FWD_STATE=updated; rm -f /tmp/.mailtenant-res
+FWD_STATE=nochange; grep -q FWDCHANGED "$MTMP/res" 2>/dev/null && FWD_STATE=updated; rm -f "$MTMP/res"
 # 5) Keep the shared daemon recoverable if it crashes or stops accepting mail.
 mkdir -p /etc/systemd/system/mail.service.d
 cat > /etc/systemd/system/mail.service.d/reliability.conf <<'EOF'

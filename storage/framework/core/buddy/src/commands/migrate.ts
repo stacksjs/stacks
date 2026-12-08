@@ -1,5 +1,6 @@
 import type { CLI, MigrateOptions } from '@stacksjs/types'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { relative } from 'node:path'
 import process from 'node:process'
 import { confirm, intro, log, onUnknownSubcommand, outro, text } from "@stacksjs/cli"
@@ -30,32 +31,106 @@ async function runAction(...args: Parameters<typeof import('@stacksjs/actions').
  * this is the standard "single-writer" pattern that doesn't depend on
  * any DB-level advisory lock and works on every supported OS.
  */
-function acquireMigrationLock(): { acquired: boolean, release: () => void } {
-  const lockDir = frameworkRuntimePath()
-  const lockFile = `${lockDir}/migrations.lock`
+function reclaimStaleMigrateLock(lockFile: string): boolean {
   try {
-    if (!existsSync(lockDir)) mkdirSync(lockDir, { recursive: true })
-    // 'wx' = O_WRONLY | O_CREAT | O_EXCL via Node's portable string mode.
-    // The previous numeric flag (0o102) was hard-coded to Linux's bit
-    // layout — on macOS that bit pattern omits O_CREAT entirely, so the
-    // lock acquisition ALWAYS failed with ENOENT (no such file), which
-    // tripped the "already running" branch and silently exited the
-    // entire migrate command via process.exit() with no visible reason.
-    const fd = openSync(lockFile, 'wx')
-    try { closeSync(fd) } catch { /* ignore */ }
-    return {
-      acquired: true,
-      release: () => {
-        try { rmSync(lockFile, { force: true }) } catch { /* ignore */ }
-      },
+    const raw = readFileSync(lockFile, 'utf8')
+    const parsed = JSON.parse(raw) as { pid?: unknown, host?: unknown }
+    if (parsed.host === hostname() && typeof parsed.pid === 'number' && Number.isInteger(parsed.pid) && parsed.pid > 0) {
+      try {
+        process.kill(parsed.pid, 0)
+        return false // Owner is alive on this host
+      }
+      catch (err) {
+        if ((err as { code?: string }).code === 'EPERM')
+          return false
+        rmSync(lockFile, { force: true })
+        return true
+      }
+    }
+    // Legacy/empty or foreign lock older than 10 minutes
+    if (Date.now() - statSync(lockFile).mtimeMs > 10 * 60_000) {
+      rmSync(lockFile, { force: true })
+      return true
     }
   }
   catch {
+    try {
+      if (Date.now() - statSync(lockFile).mtimeMs > 10 * 60_000) {
+        rmSync(lockFile, { force: true })
+        return true
+      }
+    }
+    catch {
+      return true
+    }
+  }
+  return false
+}
+
+function acquireMigrationLock(): { acquired: boolean, release: () => void } {
+  const lockDir = frameworkRuntimePath()
+  const lockFile = `${lockDir}/migrations.lock`
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+  const tryOpen = (): boolean => {
+    if (!existsSync(lockDir)) mkdirSync(lockDir, { recursive: true })
+    const fd = openSync(lockFile, 'wx')
+    try {
+      writeFileSync(fd, JSON.stringify({ pid: process.pid, host: hostname(), token, startedAt: new Date().toISOString() }))
+    }
+    finally {
+      try { closeSync(fd) } catch { /* ignore */ }
+    }
+    return true
+  }
+
+  let acquired = false
+  try {
+    acquired = tryOpen()
+  }
+  catch {
+    if (reclaimStaleMigrateLock(lockFile)) {
+      try {
+        acquired = tryOpen()
+      }
+      catch {
+        acquired = false
+      }
+    }
+  }
+
+  if (!acquired) {
     return {
       acquired: false,
       release: () => {/* never acquired, nothing to free */},
     }
   }
+
+  let released = false
+  const release = (): void => {
+    if (released) return
+    released = true
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
+    process.off('exit', release)
+    try {
+      const parsed = JSON.parse(readFileSync(lockFile, 'utf8')) as { token?: unknown }
+      if (parsed.token === token)
+        rmSync(lockFile, { force: true })
+    }
+    catch {
+      /* already removed or unreadable */
+    }
+  }
+  const onSignal = (): void => {
+    release()
+    process.exit(ExitCode.FatalError)
+  }
+  process.on('SIGINT', onSignal)
+  process.on('SIGTERM', onSignal)
+  process.on('exit', release)
+
+  return { acquired: true, release }
 }
 
 /**
@@ -973,72 +1048,46 @@ export function migrate(buddy: CLI): void {
         process.exit(ExitCode.FatalError)
       }
 
-      // Catch a database that predates a framework model rename up to the new
-      // names before anything diffs it (stacksjs/stacks#2382). Renames, never
-      // drops, so rows survive; a no-op on a database that never had the old
-      // names. The snapshot gets the same correction inside the differ, which
-      // is what keeps an upgraded app from proposing to drop the renamed
-      // tables - on every run, fresh database included.
+      // Guarantee lock release on any prompt cancel, throw, or early exit.
+      let result: Awaited<ReturnType<typeof runAction>>
       try {
-        const { catchUpFrameworkRenames } = await import('@stacksjs/database')
-        await catchUpFrameworkRenames()
-      }
-      catch (error) {
-        lock.release()
-        log.syncError(error instanceof Error ? error.message : String(error))
-        process.exit(ExitCode.FatalError)
-      }
-
-      // Gate destructive MODEL-DERIVED changes while we still have the
-      // interactive TTY — the migrate action runs in a subprocess. A
-      // `--no-generate` deploy applies only committed, reviewed SQL, so there
-      // is no model diff to approve. Previewing one anyway made every fresh
-      // release directory look like it had no baseline and blocked deployment
-      // before a single committed migration could run.
-      if (generate) {
-        // Threaded to the action subprocess the same way as the flags above.
-        // `hold` generates everything that deletes nothing and keeps the rest
-        // in the snapshot to be proposed again.
-        const decision = await confirmDestructiveMigrations({ force: options.force, fromDb: options.fromDb, applyRenames })
-        if (decision === 'hold')
-          process.env.STACKS_MIGRATE_HOLD_DESTRUCTIVE = '1'
-        else
-          delete process.env.STACKS_MIGRATE_HOLD_DESTRUCTIVE
-      }
-
-      // Auth/oauth tables migrate by default, and run BEFORE the numbered
-      // model migrations (not after — see stacksjs/stacks#1952 for why this
-      // used to run last). Migration
-      // 0000000098-revoke-legacy-long-lived-tokens.sql (and any future
-      // migration touching oauth_access_tokens/oauth_refresh_tokens)
-      // assumes these framework tables already exist; on a brand new
-      // `buddy new` project there is no prior `buddy migrate --auth` run
-      // to have created them, so that migration hard-failed with
-      // "no such table: oauth_access_tokens" on every fresh install. The
-      // SQL here is all idempotent `CREATE TABLE IF NOT EXISTS` /
-      // defensive `ALTER`, so running it first is a no-op on databases
-      // that already have these tables. Pass --no-auth to opt out.
-      if (options.auth !== false) {
-        // Step-progress at debug — the auth-tables SQL is all
-        // `CREATE TABLE IF NOT EXISTS`, so re-runs are no-ops and the
-        // user shouldn't see an "ℹ Migrating auth tables..." line
-        // every time. Errors still surface via log.error below.
-        log.debug('Migrating auth tables...')
         try {
-          const { migrateAuthTables } = await import('@stacksjs/database')
-          const authResult = await migrateAuthTables({ verbose: options.verbose })
-
-          if (!authResult.success) {
-            log.error(`Failed to migrate auth tables: ${authResult.error}`)
-          }
-
+          const { catchUpFrameworkRenames } = await import('@stacksjs/database')
+          await catchUpFrameworkRenames()
         }
         catch (error) {
-          log.error('Failed to migrate auth tables:', error)
+          log.syncError(error instanceof Error ? error.message : String(error))
+          process.exit(ExitCode.FatalError)
         }
-      }
 
-      const result = await runAction(Action.Migrate, options).finally(() => lock.release())
+        if (generate) {
+          const decision = await confirmDestructiveMigrations({ force: options.force, fromDb: options.fromDb, applyRenames })
+          if (decision === 'hold')
+            process.env.STACKS_MIGRATE_HOLD_DESTRUCTIVE = '1'
+          else
+            delete process.env.STACKS_MIGRATE_HOLD_DESTRUCTIVE
+        }
+
+        if (options.auth !== false) {
+          log.debug('Migrating auth tables...')
+          try {
+            const { migrateAuthTables } = await import('@stacksjs/database')
+            const authResult = await migrateAuthTables({ verbose: options.verbose })
+
+            if (!authResult.success) {
+              log.error(`Failed to migrate auth tables: ${authResult.error}`)
+            }
+          }
+          catch (error) {
+            log.error('Failed to migrate auth tables:', error)
+          }
+        }
+
+        result = await runAction(Action.Migrate, options)
+      }
+      finally {
+        lock.release()
+      }
 
       if (resultFailed(result)) {
         log.error('Model migrations failed - applying notification/RBAC table guarantees before exiting.')
