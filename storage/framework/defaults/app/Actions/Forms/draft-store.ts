@@ -1,4 +1,4 @@
-import type { FormDraftRecord, FormDraftStore } from '@stacksjs/forms'
+import type { FormDraftStore, StoredFormDraft } from '@stacksjs/forms'
 import { InMemoryFormDraftStore } from '@stacksjs/forms'
 
 export const MAX_IN_MEMORY_FORM_DRAFTS = 1_000
@@ -48,33 +48,33 @@ export class CacheBackedFormDraftStore implements FormDraftStore {
     return null
   }
 
-  async get(draftId: string): Promise<FormDraftRecord | null> {
+  async get(draftId: string, nowMs: number = Date.now()): Promise<StoredFormDraft | null> {
     const store = await this.durableCache()
     if (!store)
-      return await this.fallback.get(draftId)
-    const record = await store.get<FormDraftRecord>(`${this.keyPrefix}${draftId}`)
+      return this.fallback.get(draftId, nowMs)
+    const record = await store.get<StoredFormDraft>(`${this.keyPrefix}${draftId}`)
     if (!record) return null
-    if (record.expiresAt <= Date.now()) {
+    if (record.expiresAt <= nowMs) {
       await store.del(`${this.keyPrefix}${draftId}`).catch(() => {})
       return null
     }
     return record
   }
 
-  async set(record: FormDraftRecord): Promise<void> {
+  async save(draft: StoredFormDraft): Promise<void> {
     const store = await this.durableCache()
     if (!store) {
-      await this.fallback.set(record)
+      this.fallback.save(draft)
       return
     }
-    const ttlSeconds = Math.max(1, Math.ceil((record.expiresAt - Date.now()) / 1000))
-    await store.set(`${this.keyPrefix}${record.draftId}`, record, ttlSeconds)
+    const ttlSeconds = Math.max(1, Math.ceil((draft.expiresAt - Date.now()) / 1000))
+    await store.set(`${this.keyPrefix}${draft.draftId}`, draft, ttlSeconds)
   }
 
   async delete(draftId: string): Promise<void> {
     const store = await this.durableCache()
     if (!store) {
-      await this.fallback.delete(draftId)
+      this.fallback.delete(draftId)
       return
     }
     await store.del(`${this.keyPrefix}${draftId}`)

@@ -215,6 +215,11 @@ export function hasRouteModelBindings(): boolean {
   return state.fallbackResolver !== null || (state.bindings !== undefined && state.bindings.size > 0)
 }
 
+/** Check whether an explicit binding has been registered for `param`. */
+export function hasExplicitRouteModelBinding(param: string): boolean {
+  return getBindingState().bindings?.has(param) === true
+}
+
 export function clearRouteModelBindings(): void {
   const state = getBindingState()
   state.bindings = undefined

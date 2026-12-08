@@ -1183,7 +1183,7 @@ async function createDefaultQueryRunner(projectRoot: string, env: Record<string,
               return normalizeQueryRows(await rawFn.call(dbMod.db, sql))
             await txExec.call(tx, 'SET TRANSACTION READ ONLY')
             return normalizeQueryRows(await txExec.call(tx, sql))
-          })
+          }) as Record<string, unknown>[]
         }
         : undefined
 

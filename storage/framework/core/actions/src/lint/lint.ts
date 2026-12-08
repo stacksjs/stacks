@@ -152,7 +152,7 @@ async function filterPickierIgnoredTargets(cwd: string, targetFiles: string[]): 
   try {
     if (cwd !== prevCwd)
       process.chdir(cwd)
-    const cfg = await loadConfigFromPath()
+    const cfg = await loadConfigFromPath(undefined)
     ignores = Array.isArray(cfg?.ignores) ? cfg.ignores : []
   }
   finally {

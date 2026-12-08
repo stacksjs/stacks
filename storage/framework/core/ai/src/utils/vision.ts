@@ -61,12 +61,13 @@ function toOpenAIContent(block: AIMessageContent): unknown {
     }
   }
   if (block.type === 'image' && block.source) {
-    if (block.source.type === 'base64') {
-      const dataUri = `data:${block.source.media_type};base64,${block.source.data}`
+    const source = block.source as { type: string, media_type?: string, data?: string, url?: string }
+    if (source.type === 'base64' && source.media_type && source.data) {
+      const dataUri = `data:${source.media_type};base64,${source.data}`
       return { type: 'image_url', image_url: { url: validateImageUrl(dataUri) } }
     }
-    if (block.source.type === 'url' && typeof (block.source as { url?: string }).url === 'string') {
-      const safeUrl = validateImageUrl((block.source as { url: string }).url)
+    if (source.type === 'url' && typeof source.url === 'string') {
+      const safeUrl = validateImageUrl(source.url)
       return { type: 'image_url', image_url: { url: safeUrl } }
     }
   }
@@ -92,10 +93,11 @@ function toAnthropicContent(block: AIMessageContent): unknown {
     }
   }
   if (block.type === 'image' && block.source) {
-    if (block.source.type === 'url' && typeof (block.source as { url?: string }).url === 'string') {
+    const source = block.source as { type: string, url?: string }
+    if (source.type === 'url' && typeof source.url === 'string') {
       return {
         type: 'image',
-        source: { ...block.source, url: validateImageUrl((block.source as { url: string }).url) },
+        source: { ...source, url: validateImageUrl(source.url) },
       }
     }
     return { type: 'image', source: block.source }

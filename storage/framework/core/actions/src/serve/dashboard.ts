@@ -106,7 +106,7 @@ function readCookie(header: string | null, name: string): string | undefined {
  * server — this used to be a second copy of the reasoning, which is how the
  * two drift.
  */
-const { applyViewSecurityHeaders, installProcessLifecycle, isApiBoundRequest, proxyToBackend, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, viewClientAddress } = await import('@stacksjs/server')
+const { applyViewSecurityHeaders, installProcessLifecycle, isApiBoundRequest, proxyToBackend, resolveApiBase, resolveApiProxyRules, resolveServerTimeouts, resolveViewSecurityRules, viewClientAddress } = await import('@stacksjs/server')
 const { serverRequestBodyOptions } = await import('@stacksjs/server/request-body')
 const apiBase = resolveApiBase(config.ports?.api)
 
@@ -125,6 +125,7 @@ const requiredDashboardRoles = configuredRoles.length > 0
   ? configuredRoles.filter(r => r !== '*')
   : DEFAULT_DASHBOARD_STAFF_ROLES
 const timeouts = resolveServerTimeouts(config.server)
+const viewSecurityRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
 
 const dashboardLocale = await prepareDashboardLocale(config.dashboard?.i18n)
 const { dashboardViewExclusions, readDashboardPageAvailability } = await import(
@@ -143,7 +144,7 @@ const autoIncrementPort = process.env.DASHBOARD_AUTO_INCREMENT_PORT === 'true'
 const server = await serve({
   ...dashboardRenderOptions,
   ...serverRequestBodyOptions(config.server?.maxRequestBodySize),
-  idleTimeout: timeouts.idleTimeout,
+  ...({ idleTimeout: timeouts.idleTimeout } as Record<string, unknown>),
   ...(dashboardLocale && { renderCacheVary: 'request', renderCachePersist: false }),
   // Both trees, exactly as the dev server discovers them: an app's own page
   // wins, and everything it does not define still comes from the framework.
@@ -261,7 +262,7 @@ const server = await serve({
     })
   },
   onResponse: (req: Request, res: Response) => {
-    const secured = applyViewSecurityHeaders(req, res)
+    const secured = applyViewSecurityHeaders(req, res, viewSecurityRules) ?? res
     const contentType = secured.headers.get('content-type')?.toLowerCase() ?? ''
     if (contentType.startsWith('text/html') && !secured.headers.has('cache-control')) {
       const headers = new Headers(secured.headers)
@@ -279,7 +280,6 @@ const server = await serve({
 installProcessLifecycle({
   name: 'dashboard',
   server: server as unknown as { stop?: (closeActiveConnections?: boolean) => void | Promise<void> },
-  drainTimeoutMs: timeouts.shutdownTimeoutMs,
 })
 
 // eslint-disable-next-line no-console

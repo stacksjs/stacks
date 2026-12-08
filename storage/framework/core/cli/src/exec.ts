@@ -234,7 +234,7 @@ export async function exec(command: string | string[], options?: CliOptions): Pr
   // this is currently only used for `buddy aws:configure`
   if (options?.stdin === 'pipe' && options.input !== undefined) {
     if (proc.stdin) {
-      if (options.input.length > 0) {
+      if (typeof options.input !== 'string' || options.input.length > 0) {
         // @ts-expect-error - this works even though there is a type error
         proc.stdin.write(options.input)
       }

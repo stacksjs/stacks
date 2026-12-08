@@ -441,7 +441,8 @@ function openHandle(connection: ResolvedNamedConnection): Handle {
     // Bun's PGDATABASE/MYSQL_DATABASE defaults otherwise override the URL path.
     // On Postgres read-only pools, pass pool-wide `default_transaction_read_only: 'on'`
     // so EVERY pooled socket enforces read-only, not just the one socket that ran `ready`.
-    : new SQL(networkUrl(connection), {
+    : new SQL({
+        url: networkUrl(connection),
         database: networkDatabase(connection),
         ...(connection.driver === 'postgres' && connection.readonly
           ? { connection: { default_transaction_read_only: 'on' } }
@@ -453,7 +454,7 @@ function openHandle(connection: ResolvedNamedConnection): Handle {
               },
             }
           : {}),
-      } as ConstructorParameters<typeof SQL>[1])
+      } as ConstructorParameters<typeof SQL>[0])
   const ready = (async () => {
     if (connection.driver === 'sqlite') {
       for (const statement of pragmaStatements(connection))

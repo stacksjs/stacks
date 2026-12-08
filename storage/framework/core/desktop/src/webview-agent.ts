@@ -532,7 +532,7 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
       }
       if (!verdict) return new Response('Not found', { status: 404 })
       const data = typeof verdict === 'object' && verdict !== null && 'data' in verdict ? verdict.data : undefined
-      if (server.upgrade(request, { data })) return undefined
+      if ((server as Server<unknown>).upgrade(request, { data })) return undefined
       return new Response('WebSocket upgrade failed', { status: 400 })
     }
     const answered = await before(request)
@@ -553,13 +553,21 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
         drain: (ws: ServerWebSocket<any>) => { options.websocket?.drain?.(ws, context()) },
       }
     : undefined
-  const listen = (wanted: number) => Bun.serve({
-    hostname: '127.0.0.1',
-    port: wanted,
-    idleTimeout: 0,
-    fetch: fetchHandler,
-    ...(wsHandlers ? { websocket: wsHandlers } : {}),
-  })
+  const listen = (wanted: number) => wsHandlers
+    ? Bun.serve({
+        hostname: '127.0.0.1',
+        port: wanted,
+        idleTimeout: 0,
+        fetch: fetchHandler,
+        websocket: wsHandlers,
+      })
+    : Bun.serve({
+        hostname: '127.0.0.1',
+        port: wanted,
+        idleTimeout: 0,
+        fetch: async (request: Request, srv: Server<undefined>): Promise<Response> =>
+          (await fetchHandler(request, srv)) ?? new Response('Not found', { status: 404 }),
+      })
   const wanted = options.port ?? rememberedPort(options.portFile)
   let server: ReturnType<typeof listen>
   try {

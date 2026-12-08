@@ -1525,10 +1525,9 @@ async function processJobsFromRedis(queueName: string, concurrency: number, poll
             await bunJob.moveToDelayed(Date.now() + delayMs)
           }
           else {
-            await queue.add(data.jobName, bunJob.data, {
-              delay: delayMs,
-              attempts: bunJob.opts?.attempts,
-              backoff: bunJob.opts?.backoff,
+            await queue.add(bunJob.data, {
+              delay: Math.max(0, e.delaySeconds),
+              maxTries: bunJob.opts?.attempts,
             })
           }
         }

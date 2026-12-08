@@ -22,7 +22,7 @@ import { ExitCode } from '@stacksjs/types'
 import { getErrorMessage } from '@stacksjs/utils'
 import { withDeployNotification } from '../deploy-notify'
 import { loadDeploymentEnvironment } from '../deploy-environment'
-import { deploymentIdentityConfig, deploymentIdentityEnv, withDeploymentIdentity } from '../deploy-identity'
+import { deploymentIdentityConfig, withDeploymentIdentity } from '../deploy-identity'
 import type { DeploymentRevisionCheck } from '../deployment-revision'
 import { assertCurrentDeploymentRevision, assertNotBehindLiveRelease, automatedDeploymentRevision, liveReleasesCommand, SupersededDeploymentError } from '../deployment-revision'
 import { dnsCredentialFix, envFileForEnvironment, resolveZoneNameservers } from '../dns-credentials'
@@ -65,113 +65,10 @@ const MAIL_PACKAGE_SPEC = `${MAIL_PACKAGE_DOMAIN}@0.1.0`
 const MAIL_TARGET_PLATFORM = 'linux-x86_64'
 const MAIL_BINARY_NAMES = ['mail', 'mail-x86_64-linux', 'mail-x86_64-linux-gnu']
 
-export interface DeployRollbackOptions {
-  env?: string
-  to?: string
-  dryRun?: boolean
-  verbose?: boolean
-  /** Every configured site, instead of one. */
-  all?: boolean
-  /** Only roll back a site whose live release is this commit. */
-  onlyIfLive?: string
-}
-
-/**
- * The ts-cloud that first understood `--dry-run`, `--all` and `--only-if-live`.
- *
- * Older ones ignore options they do not know, which for `--dry-run` meant a
- * "preview" that rolled production back. It did, on wildloop, twice.
- */
-export const ROLLBACK_FLAGS_SINCE = '0.16.34'
-
-/** The installed @stacksjs/ts-cloud version, or null when it cannot be read. */
-export function installedTsCloudVersion(cliPath: string = resolveTsCloudCliPath()): string | null {
-  try {
-    const pkg = JSON.parse(readFileSync(resolve(dirname(cliPath), '..', '..', 'package.json'), 'utf8'))
-    return typeof pkg.version === 'string' ? pkg.version : null
-  }
-  catch {
-    return null
-  }
-}
-
-/** a >= b, for plain x.y.z versions. */
-export function versionAtLeast(a: string, b: string): boolean {
-  const pa = a.split('.').map(n => Number.parseInt(n, 10) || 0)
-  const pb = b.split('.').map(n => Number.parseInt(n, 10) || 0)
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0))
-      return (pa[i] ?? 0) > (pb[i] ?? 0)
-  }
-  return true
-}
-
-export function resolveTsCloudCliPath(tsCloudEntry?: string, projectRoot = p.projectPath()): string {
-  const projectModule = tsCloudEntry ? undefined : resolveProjectTsCloudModule(projectRoot)
-  if (projectModule) {
-    const projectCli = resolve(dirname(projectModule), 'bin/cli.js')
-    if (existsSync(projectCli)) return projectCli
-  }
-
-  const bundledModule = fileURLToPath(tsCloudEntry ?? import.meta.resolve('@stacksjs/ts-cloud'))
-  return resolve(dirname(bundledModule), 'bin/cli.js')
-}
-
-/**
- * Roll a deployed environment back through ts-cloud.
- *
- * ts-cloud is a child process that knows nothing of `.env.<environment>` or
- * its encryption, so it is given what the deploy itself runs with: that file,
- * decrypted, and the deploy SSH key as an identity file. Without them the
- * rollback of a failed CI deploy stopped at "AWS credentials not found" on a
- * project whose only secret is the environment's private key.
- */
-export async function runDeployRollback(
-  site: string | undefined,
-  options: DeployRollbackOptions,
-  execute: (command: string[], env: Record<string, string | undefined>) => Promise<number> = async (command, env) => {
-    const child = Bun.spawn(command, {
-      cwd: p.projectPath(),
-      env,
-      stdin: 'inherit',
-      stdout: 'inherit',
-      stderr: 'inherit',
-    })
-
-    return await child.exited
-  },
-  tsCloudVersion: string | null = installedTsCloudVersion(),
-  projectRoot: string = p.projectPath(),
-): Promise<number> {
-  const environment = resolveDeploymentEnvironment({ option: options.env })
-  const command = [process.execPath, resolveTsCloudCliPath(), 'deploy:rollback']
-
-  // A flag the installed ts-cloud does not know is ignored by it, not refused,
-  // and an ignored --dry-run is a real rollback. Refuse here instead.
-  const newFlags = [options.dryRun && '--dry-run', options.all && '--all', options.onlyIfLive && '--only-if-live'].filter(Boolean)
-  if (newFlags.length > 0 && !(tsCloudVersion && versionAtLeast(tsCloudVersion, ROLLBACK_FLAGS_SINCE))) {
-    log.error(`${newFlags.join(', ')} needs @stacksjs/ts-cloud ${ROLLBACK_FLAGS_SINCE} or newer (installed: ${tsCloudVersion ?? 'unknown'}). An older one ignores it and rolls back for real.`)
-    log.info(`   ➡️  bun add @stacksjs/ts-cloud@^${ROLLBACK_FLAGS_SINCE}`)
-    return ExitCode.InvalidArgument
-  }
-
-  if (site) command.push(site)
-  command.push('--env', environment)
-  if (options.to) command.push('--to', options.to)
-  if (options.dryRun) command.push('--dry-run')
-  if (options.all) command.push('--all')
-  if (options.onlyIfLive) command.push('--only-if-live', options.onlyIfLive)
-  if (options.verbose) command.push('--verbose')
-
-  try {
-    await loadDeploymentEnvironment(environment, { projectRoot })
-  }
-  catch (error) {
-    log.warn(`Could not load the ${environment} environment file: ${getErrorMessage(error)}`)
-  }
-
-  return await withDeploymentIdentity(process.env.DEPLOY_SSH_KEY, identity => execute(command, deploymentIdentityEnv(process.env, identity)))
-}
+import type { DeployRollbackOptions } from './deploy-rollback'
+import { installedTsCloudVersion, resolveProjectTsCloudModule, resolveTsCloudCliPath, ROLLBACK_FLAGS_SINCE, runDeployRollback, versionAtLeast } from './deploy-rollback'
+export type { DeployRollbackOptions }
+export { installedTsCloudVersion, resolveProjectTsCloudModule, resolveTsCloudCliPath, ROLLBACK_FLAGS_SINCE, runDeployRollback, versionAtLeast }
 
 function collectMatchingFiles(root: string, names: string[], maxDepth = 8): string[] {
   const nameSet = new Set(names)
@@ -2544,28 +2441,7 @@ async function deployOverSshWithIdentity(tsCloudConfig: any, deployEnv: string, 
   }
 }
 
-/**
- * Resolve the app's direct ts-cloud dependency before Buddy's own dependency.
- * Package managers may retain a stale nested copy below Buddy even after the
- * app explicitly updates ts-cloud; resolving from the project manifest keeps
- * the deploy engine selected by the application authoritative.
- */
-export function resolveProjectTsCloudModule(projectRoot = process.cwd()): string | undefined {
-  const manifestPath = join(projectRoot, 'node_modules', '@stacksjs', 'ts-cloud', 'package.json')
-  if (!existsSync(manifestPath)) return undefined
-
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-    module?: string
-    exports?: { '.'?: string | { import?: string } }
-  }
-  const rootExport = manifest.exports?.['.']
-  const entry = manifest.module
-    ?? (typeof rootExport === 'string' ? rootExport : rootExport?.import)
-
-  if (!entry) return undefined
-  const modulePath = resolve(dirname(manifestPath), entry)
-  return existsSync(modulePath) ? modulePath : undefined
-}
+// `resolveProjectTsCloudModule` is imported & re-exported from `./deploy-rollback`.
 
 /**
  * Load the ts-cloud driver used by Buddy. An explicit TS_CLOUD_MODULE remains

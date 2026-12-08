@@ -30,7 +30,44 @@ import { formatTraceparent, isTracingExporterEnabled, parseTraceparent, runWithT
 import { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } from './defer'
 import type { ResolvedRouteDeprecation, RouteDeprecationOptions } from './versioning'
 import { normalizeDeprecation, normalizeVersionPrefix, withDeprecationHeaders } from './versioning'
-import type { BindableModelLike, RouteModelContext, RouteModelResolution, RouteModelResolver } from './route-model-binding'
+import type { BindableModelLike, RouteModelResolver } from './route-model-binding'
+import {
+  defineRouteModelBinding,
+  getRouteModelColumn,
+  hasExplicitRouteModelBinding,
+  hasRouteModelBindings,
+  parseRouteParamBindings,
+  registerRouteModelColumn,
+  resolveRouteModel,
+  verifyScopedBinding,
+} from './route-model-binding'
+import {
+  recordLoadedRouterInstance,
+  registerBootHook,
+  registerShutdownHook,
+  registerShutdownHookOnce,
+  resetBootHooks,
+  resetShutdownHooks,
+  runBootHooks,
+  runShutdownHooks,
+  warnOnMultipleRouterInstances,
+} from './lifecycle-hooks'
+import type { BootHook, ShutdownHook } from './lifecycle-hooks'
+import {
+  BoundedMap,
+  compileDomainPattern,
+  compileParamConstraint,
+  extractRequestHostname,
+  matchDomainAndConstraints,
+} from './domain-constraints'
+import {
+  applyEncryptCookiesIfConfigured,
+  applyPendingFlashInputCookie as applyPendingFlashInputCookieRaw,
+  applyRotatedRememberCookie,
+  FLASH_OLD_INPUT_COOKIE,
+} from './response-cookies'
+export { resetBootHooks, resetShutdownHooks, runBootHooks, runShutdownHooks, warnOnMultipleRouterInstances }
+export type { BootHook, ShutdownHook }
 import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
 import { loadRegisteredActionResolver, resolveModulePath } from '@stacksjs/path/module-resolution'
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
@@ -51,174 +88,7 @@ const loadQueryTracker: QueryTracker = (...args) => {
 queryTrackerGlobal[DATABASE_QUERY_TRACKER_KEY] = loadQueryTracker
 
 // --- Split-router-instance detection (stacksjs/stacks#1975 / #1982) ---------
-// Two physically distinct @stacksjs/router modules can load in one process: an
-// app vendors storage/framework/core AND installs the published dist package,
-// and a tsconfig `paths` mapping (`@stacksjs/* -> ./*/src`) resolves core files
-// to ./router/src while root files (routes/, app/) resolve to node_modules
-// dist. Historically that split user routes onto one `route` instance while the
-// server served another's empty table — every route 404'd with NO error logged.
-//
-// That split is now HARMLESS: the `route` singleton (below) and the
-// request-context ALS (request-context.ts) are keyed on process-global Symbols,
-// so every loaded copy shares one route table and one request context. We still
-// record each loaded module and warn once — a duplicated install is wasteful
-// and worth fixing — but it no longer breaks routing, so we do NOT throw.
-const ROUTER_INSTANCES_KEY = Symbol.for('@stacksjs/router:loaded-instances')
-const loadedRouterInstances: Set<string> = ((globalThis as Record<symbol, unknown>)[ROUTER_INSTANCES_KEY] ??= new Set<string>()) as Set<string>
-loadedRouterInstances.add(import.meta.path)
-const MULTI_INSTANCE_WARNED_KEY = Symbol.for('@stacksjs/router:multi-instance-warned')
-
-/**
- * Warn (once per process) when more than one @stacksjs/router module has loaded
- * (stacksjs/stacks#1975 / #1982). Routing still works — the route table and
- * request context are process-global singletons — but a duplicated install is
- * worth surfacing. Called at serve() boot. Returns whether a split was detected
- * so callers/tests can assert on it without capturing logs.
- */
-/**
- * Work to do once, after the routes are loaded and before the first request.
- *
- * An application has a place to declare routes, a place to declare middleware
- * and - until now - nowhere to say "do this once when the process starts".
- * `app/Routes.ts` is a config object, and a route file runs at import time,
- * which is too early: it is before the router knows what it is serving and
- * before anything the app configures at boot exists.
- *
- * So the shape people reach for instead is a module-level side effect in a file
- * they hope is imported, which is a boot hook that runs at a time nobody chose
- * and cannot be turned off. This is the one they wanted.
- *
- * ## What it is for, and what it is not
- *
- * **Preparation that is optional.** Warming a cache, loading grammars, opening
- * a connection early so the first request does not pay for it. The case it was
- * built for: a syntax highlighter whose first call in a process pays for
- * grammar parsing and JIT, once, and hands that second to whichever reader
- * happened to arrive first.
- *
- * **Not for anything the application requires.** A failing hook is logged and
- * the boot continues, deliberately: refusing to start a server because a cache
- * could not be pre-warmed is a worse failure than a slow first request.
- * Anything that must succeed belongs before `serve()` in the application's own
- * start path, where a rejection stops the process.
- */
-export interface BootHook {
-  /** Named, so a failure says which one failed rather than "a hook". */
-  name: string
-  run: () => void | Promise<void>
-}
-
-const bootHooks: BootHook[] = []
-
-/** Hooks already run, so a second `serve()` in one process does not repeat them. */
-let bootHooksRun = false
-
-/**
- * Run every registered boot hook, once per process.
- *
- * Sequential rather than concurrent: a hook that warms a cache and a hook that
- * opens a connection are both doing work the first request would otherwise do,
- * and running them at once on a cold process contends for the same core that
- * is about to serve. Boot is the one moment where finishing sooner matters less
- * than finishing.
- */
-export async function runBootHooks(): Promise<void> {
-  if (bootHooksRun)
-    return
-
-  bootHooksRun = true
-
-  for (const hook of bootHooks) {
-    try {
-      await hook.run()
-    }
-    catch (error) {
-      // Logged and survived. See `BootHook` for why this is not fatal.
-      log.error(`[router] boot hook "${hook.name}" failed:`, error)
-    }
-  }
-}
-
-/** For tests, and for a process that genuinely re-boots. */
-export function resetBootHooks(): void {
-  bootHooks.length = 0
-  bootHooksRun = false
-}
-
-/**
- * Work to do when the server is told to stop (stacksjs/stacks#3034).
- *
- * For what a process holds that would otherwise outlive it or end unrecorded:
- * terminal sessions keep a shell, a temp directory and an audit entry waiting
- * on their close. The production API server runs these on SIGTERM, alongside
- * draining in-flight requests and inside the same grace window, so a hook
- * that hangs cannot keep the process past it.
- */
-export interface ShutdownHook {
-  /** Named, so a failure says which one failed rather than "a hook". */
-  name: string
-  run: () => void | Promise<void>
-}
-
-// On globalThis, like `route` itself: a module that registers through a
-// second copy of this package still has to reach the list the server runs.
-const SHUTDOWN_HOOKS_KEY = Symbol.for('@stacksjs/router:shutdown-hooks')
-
-interface ShutdownHooks {
-  hooks: ShutdownHook[]
-  running?: Promise<void>
-}
-
-function shutdownHooks(): ShutdownHooks {
-  return ((globalThis as Record<symbol, unknown>)[SHUTDOWN_HOOKS_KEY] ??= { hooks: [] }) as ShutdownHooks
-}
-
-/**
- * Run every registered shutdown hook, once per process; a second signal waits
- * on the same run.
- *
- * Concurrent, unlike boot hooks: the grace window is the whole budget, and one
- * hook waiting should not spend another's share of it. A hook that throws is
- * logged and the others still run.
- */
-export function runShutdownHooks(): Promise<void> {
-  const state = shutdownHooks()
-  state.running ??= Promise.all(state.hooks.map(async (hook) => {
-    try {
-      await hook.run()
-    }
-    catch (error) {
-      // Awaited: the process exits right after, and an unawaited log is lost.
-      await log.error(`[router] shutdown hook "${hook.name}" failed:`, error)
-    }
-  })).then(() => {})
-  return state.running
-}
-
-/** For tests. */
-export function resetShutdownHooks(): void {
-  const state = shutdownHooks()
-  state.hooks.length = 0
-  state.running = undefined
-}
-
-export function warnOnMultipleRouterInstances(): boolean {
-  if (loadedRouterInstances.size <= 1)
-    return false
-  const g = globalThis as Record<symbol, unknown>
-  if (!g[MULTI_INSTANCE_WARNED_KEY]) {
-    g[MULTI_INSTANCE_WARNED_KEY] = true
-    const paths = [...loadedRouterInstances].map(p => `    - ${p}`).join('\n')
-    log.warn(
-      `${loadedRouterInstances.size} distinct @stacksjs/router modules loaded in one process; they now share one route `
-      + `table (stacksjs/stacks#1982) so routing still works, but this is a duplicated install worth fixing. It usually `
-      + `means an app vendors storage/framework/core AND installs the published @stacksjs/* dist, and a tsconfig \`paths\` `
-      + `mapping (\`@stacksjs/* -> ./*/src\`) splits module resolution between core files and root files. See stacksjs/stacks#1975.\n`
-      + `Loaded instances:\n${paths}`,
-    )
-  }
-  return true
-}
+recordLoadedRouterInstance(import.meta.path)
 
 // Resolve a scaffold-defaults file (under storage/framework/defaults).
 //
@@ -407,194 +277,7 @@ function getSharedContextStorage(): AsyncLocalStorage<RouterContextStore> {
 // Route-model-binding shared state & helpers kept inline so the server runtime
 // entrypoint never statically imports `route-model-binding.ts` (enforced by
 // `tests/import-graph.test.ts`), while sharing the exact same process-global
-// registry symbol with `route-model-binding.ts` and `Can.ts`.
-interface SharedRouteModelBindingState {
-  bindings?: Map<string, RouteModelResolver>
-  paramColumns?: Map<string, string>
-  fallbackResolver: RouteModelResolver | null
-}
-
-const ROUTE_MODEL_BINDING_STATE_KEY = Symbol.for('stacks.router.routeModelBindingState')
-
-function getRouteModelBindingState(): SharedRouteModelBindingState {
-  const g = globalThis as Record<symbol, unknown>
-  let state = g[ROUTE_MODEL_BINDING_STATE_KEY] as SharedRouteModelBindingState | undefined
-  if (!state) {
-    state = { fallbackResolver: null }
-    g[ROUTE_MODEL_BINDING_STATE_KEY] = state
-  }
-  return state
-}
-
-function hasRouteModelBindings(): boolean {
-  const state = (globalThis as Record<symbol, unknown>)[ROUTE_MODEL_BINDING_STATE_KEY] as SharedRouteModelBindingState | undefined
-  if (!state)
-    return false
-  return state.fallbackResolver !== null || (state.bindings !== undefined && state.bindings.size > 0)
-}
-
-function registerRouteModelColumn(param: string, column: string): void {
-  const state = getRouteModelBindingState()
-  const registry = state.paramColumns ??= new Map()
-  registry.set(param, column)
-}
-
-function createModelClassResolver(model: BindableModelLike): RouteModelResolver {
-  return async (value: string, context: RouteModelContext): Promise<unknown> => {
-    const queryable = context.withTrashed && typeof model.withTrashed === 'function'
-      ? model.withTrashed()
-      : model
-
-    const column = context.column
-      ?? (typeof model.getRouteKeyName === 'function' ? model.getRouteKeyName() : undefined)
-
-    if (column && typeof queryable.where === 'function') {
-      const builder = queryable.where(column, value)
-      if (builder && typeof builder.first === 'function') {
-        const row = await builder.first()
-        return row ?? null
-      }
-    }
-
-    if (typeof queryable.find === 'function') {
-      const numeric = /^\d+$/.test(value) ? Number(value) : value
-      const row = await queryable.find(numeric)
-      return row ?? null
-    }
-
-    if (typeof queryable.where === 'function') {
-      const builder = queryable.where(column ?? 'id', value)
-      if (builder && typeof builder.first === 'function') {
-        const row = await builder.first()
-        return row ?? null
-      }
-    }
-
-    return null
-  }
-}
-
-function defineRouteModelBinding(param: string, resolver: RouteModelResolver | BindableModelLike): void {
-  const state = getRouteModelBindingState()
-  const registry = state.bindings ??= new Map()
-  registry.set(param, typeof resolver === 'function' ? resolver : createModelClassResolver(resolver))
-}
-
-function parseRouteParamBindings(path: string): { normalizedPath: string, paramOrder: string[], paramColumns: Record<string, string> } {
-  const paramOrder: string[] = []
-  const paramColumns: Record<string, string> = {}
-
-  const normalizedPath = path.replace(/\{(\w+)(?::(\w+))?(\?)?\}/g, (_full, name: string, column: string | undefined, optional: string | undefined) => {
-    if (!paramOrder.includes(name))
-      paramOrder.push(name)
-    if (column)
-      paramColumns[name] = column
-    return `{${name}${optional ?? ''}}`
-  })
-
-  return { normalizedPath, paramOrder, paramColumns }
-}
-
-function isSoftDeletedModel(model: unknown): boolean {
-  if (!model || typeof model !== 'object')
-    return false
-  const record = model as Record<string, unknown>
-  const deletedAt = record.deleted_at !== undefined ? record.deleted_at : record.deletedAt
-  return deletedAt !== null && deletedAt !== undefined && deletedAt !== '' && deletedAt !== false
-}
-
-async function resolveRouteModel(
-  param: string,
-  value: string,
-  request: unknown,
-  options: { column?: string, withTrashed?: boolean, parentModels?: Record<string, unknown> },
-): Promise<RouteModelResolution> {
-  const state = getRouteModelBindingState()
-  const resolver = state.bindings?.get(param) ?? state.fallbackResolver
-  if (!resolver)
-    return { bound: false }
-
-  const context: RouteModelContext = {
-    param,
-    request,
-    ...(options.column !== undefined ? { column: options.column } : {}),
-    ...(options.withTrashed !== undefined ? { withTrashed: options.withTrashed } : {}),
-    ...(options.parentModels !== undefined ? { parentModels: options.parentModels } : {}),
-  }
-
-  try {
-    const model = await resolver(value, context)
-    if (model === undefined)
-      return { bound: false }
-    if (model === null)
-      return { bound: true, model: undefined }
-    if (options.withTrashed !== true && isSoftDeletedModel(model))
-      return { bound: true, model: undefined }
-    return { bound: true, model }
-  }
-  catch {
-    return { bound: true, model: undefined }
-  }
-}
-
-function verifyScopedBinding(
-  parentParam: string,
-  parentModel: unknown,
-  childParam: string,
-  childModel: unknown,
-): boolean {
-  if (!parentModel || typeof parentModel !== 'object' || !childModel || typeof childModel !== 'object')
-    return false
-
-  const parentRecord = parentModel as Record<string, unknown>
-  const childRecord = childModel as Record<string, unknown>
-  const parentId = typeof parentRecord.id === 'string' || typeof parentRecord.id === 'number' ? parentRecord.id : undefined
-  const childId = typeof childRecord.id === 'string' || typeof childRecord.id === 'number' ? childRecord.id : undefined
-
-  const snakeParent = parentParam.replace(/[A-Z]/g, ch => `_${ch.toLowerCase()}`).replace(/^_/, '')
-  const camelParent = parentParam.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
-  const camelChild = childParam.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
-
-  if (parentId !== undefined) {
-    const snakeFk = `${snakeParent}_id`
-    const camelFk = `${camelParent}Id`
-    if (Object.prototype.hasOwnProperty.call(childRecord, snakeFk)) {
-      const fkVal = childRecord[snakeFk]
-      return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
-    }
-    if (Object.prototype.hasOwnProperty.call(childRecord, camelFk)) {
-      const fkVal = childRecord[camelFk]
-      return fkVal !== null && fkVal !== undefined && String(fkVal) === String(parentId)
-    }
-    const relatedParent = childRecord[parentParam] ?? childRecord[camelParent]
-    if (relatedParent && typeof relatedParent === 'object') {
-      const relId = (relatedParent as Record<string, unknown>).id
-      if (typeof relId === 'string' || typeof relId === 'number')
-        return String(relId) === String(parentId)
-    }
-  }
-
-  for (const relName of [`${childParam}s`, `${camelChild}s`, childParam, camelChild]) {
-    const rel = parentRecord[relName]
-    if (Array.isArray(rel)) {
-      return rel.some((item) => {
-        if (item === childModel)
-          return true
-        const itemId = item && typeof item === 'object' ? (item as Record<string, unknown>).id : undefined
-        return childId !== undefined && (typeof itemId === 'string' || typeof itemId === 'number') && String(itemId) === String(childId)
-      })
-    }
-    if (rel && typeof rel === 'object') {
-      if (rel === childModel)
-        return true
-      const relId = (rel as Record<string, unknown>).id
-      if (childId !== undefined && (typeof relId === 'string' || typeof relId === 'number') && String(relId) === String(childId))
-        return true
-    }
-  }
-
-  return false
-}
+// Route model binding helpers are imported from `./route-model-binding`.
 
 
 type RouteHandlerFn = (_req: EnhancedRequest) => Response | Promise<Response>
@@ -1214,44 +897,7 @@ function rateLimitWindowToSeconds(window: 'second' | 'minute' | 'hour' | 'day' |
  * is "set once at action-load time, then many reads" — refreshing on
  * get would buy nothing since reads dominate.
  */
-class BoundedMap<K, V> {
-  private map: Map<K, V> | undefined
-
-  constructor(private readonly max: number) {}
-
-  get(key: K): V | undefined {
-    return this.map?.get(key)
-  }
-
-  has(key: K): boolean {
-    return this.map?.has(key) ?? false
-  }
-
-  set(key: K, value: V): this {
-    const map = this.map ??= new Map()
-    // If we already have the key, refreshing its insertion order by
-    // delete+set means newer writes survive eviction longer.
-    if (map.has(key)) map.delete(key)
-    map.set(key, value)
-    if (map.size > this.max) {
-      const oldest = map.keys().next().value
-      if (oldest !== undefined) map.delete(oldest)
-    }
-    return this
-  }
-
-  delete(key: K): boolean {
-    return this.map?.delete(key) ?? false
-  }
-
-  clear(): void {
-    this.map = undefined
-  }
-
-  get size(): number {
-    return this.map?.size ?? 0
-  }
-}
+// BoundedMap is imported from `./domain-constraints`.
 
 /**
  * Decide whether a request is authorized to read `/__routes` and
@@ -1741,7 +1387,7 @@ export function url(routeName: string, params: Record<string, UrlParamValue> = {
   for (const [key, rawValue] of Object.entries(effectiveParams)) {
     if (rawValue === undefined)
       continue
-    const preferredColumn = getRouteModelBindingState().paramColumns?.get(key)
+    const preferredColumn = getRouteModelColumn(key)
     const resolvedVal = resolveUrlParamValue(rawValue, preferredColumn)
     const curly = `{${key}}`
     const optional = `{${key}?}`
@@ -2829,261 +2475,8 @@ function routeCapabilityFlags(routeKey: string, handler: StacksHandler, csrfEnab
 
 let routeRateLimitModule: typeof import('./rate-limit') | undefined
 
-const FLASH_OLD_INPUT_COOKIE = '_stacks_old_input'
-
-function compileParamConstraint(pattern: string | RegExp): RegExp {
-  const source = pattern instanceof RegExp ? pattern.source : pattern
-  const flags = pattern instanceof RegExp ? pattern.flags.replace(/[gy]/g, '') : ''
-  const stripped = source.replace(/^\^/, '').replace(/\$$/, '')
-  return new RegExp(`^(?:${stripped})$`, flags)
-}
-
-function compileDomainPattern(domain: string): { regex: RegExp, params: string[] } {
-  const params: string[] = []
-  let regexSource = ''
-  const tokenRe = /\{([A-Za-z_][\w]*)\}/g
-  let lastIdx = 0
-  for (let match = tokenRe.exec(domain); match !== null; match = tokenRe.exec(domain)) {
-    const literal = domain.slice(lastIdx, match.index).replace(/[.+?^${}()|[\]\\*]/g, '\\$&')
-    regexSource += literal
-    params.push(match[1]!)
-    regexSource += '([^.]+)'
-    lastIdx = match.index + match[0].length
-  }
-  regexSource += domain.slice(lastIdx).replace(/[.+?^${}()|[\]\\*]/g, '\\$&')
-  return {
-    regex: new RegExp(`^${regexSource}$`, 'i'),
-    params,
-  }
-}
-
-function extractRequestHostname(req: Request): string {
-  const hostHeader = req.headers.get('host')?.trim()
-  if (hostHeader) {
-    if (hostHeader.startsWith('[')) {
-      const end = hostHeader.indexOf(']')
-      return (end === -1 ? hostHeader : hostHeader.slice(0, end + 1)).toLowerCase()
-    }
-    const colon = hostHeader.indexOf(':')
-    return (colon === -1 ? hostHeader : hostHeader.slice(0, colon)).toLowerCase()
-  }
-  try {
-    return new URL(req.url).hostname.toLowerCase()
-  }
-  catch {
-    return ''
-  }
-}
-
-function matchDomainAndConstraints(
-  req: EnhancedRequest,
-  routeState: RouteRuntimeState | undefined,
-  globalParamPatterns?: Map<string, RegExp>,
-): boolean {
-  if (routeState?.domainRegex) {
-    const hostname = extractRequestHostname(req as unknown as Request)
-    const match = routeState.domainRegex.exec(hostname)
-    if (!match)
-      return false
-    if (routeState.domainParams && routeState.domainParams.length > 0) {
-      req.params ??= {}
-      for (let i = 0; i < routeState.domainParams.length; i++) {
-        req.params[routeState.domainParams[i]!] = match[i + 1] ?? ''
-      }
-    }
-  }
-
-  const routeConstraints = routeState?.paramConstraints
-  const hasGlobal = globalParamPatterns !== undefined && globalParamPatterns.size > 0
-  if (!routeConstraints && !hasGlobal)
-    return true
-
-  const params = req.params
-  if (!params)
-    return true
-
-  for (const [paramName, rawVal] of Object.entries(params)) {
-    if (rawVal === undefined)
-      continue
-    const constraint = routeConstraints?.[paramName] ?? globalParamPatterns?.get(paramName)
-    if (constraint && !constraint.test(String(rawVal)))
-      return false
-  }
-  return true
-}
-
-const REQUEST_AUTH_STATE_KEY = Symbol.for('stacks.requestAuthState')
-const GUARD_REQUEST_STATE_KEY = Symbol.for('stacks.authGuardStates')
-
-function consumeRotatedRememberCookies(req: EnhancedRequest): string[] {
-  const cookies: string[] = []
-  const slots = req as unknown as Record<symbol, unknown>
-
-  const authState = slots[REQUEST_AUTH_STATE_KEY] as { rotatedRememberCookie?: string } | undefined
-  if (authState?.rotatedRememberCookie) {
-    cookies.push(authState.rotatedRememberCookie)
-    authState.rotatedRememberCookie = undefined
-  }
-
-  const guardStates = slots[GUARD_REQUEST_STATE_KEY] as Map<string, { rotatedRememberCookie?: string }> | undefined
-  if (guardStates && typeof guardStates.values === 'function') {
-    for (const state of guardStates.values()) {
-      if (state?.rotatedRememberCookie) {
-        if (!cookies.includes(state.rotatedRememberCookie))
-          cookies.push(state.rotatedRememberCookie)
-        state.rotatedRememberCookie = undefined
-      }
-    }
-  }
-
-  // Fallback for apps/tests that expose a global Auth facade with rotatedRememberCookie()
-  const globalAuth = (globalThis as {
-    Auth?: {
-      consumeRotatedRememberCookie?: () => string | undefined
-      rotatedRememberCookie?: (options?: { consume?: boolean }) => string | undefined
-      clearRotatedRememberCookie?: () => void
-    }
-  }).Auth
-  if (globalAuth) {
-    try {
-      let cookie: string | undefined
-      if (typeof globalAuth.consumeRotatedRememberCookie === 'function') {
-        cookie = globalAuth.consumeRotatedRememberCookie()
-      }
-      else if (typeof globalAuth.rotatedRememberCookie === 'function') {
-        cookie = globalAuth.rotatedRememberCookie({ consume: true })
-        if (typeof globalAuth.clearRotatedRememberCookie === 'function')
-          globalAuth.clearRotatedRememberCookie()
-      }
-      if (typeof cookie === 'string' && cookie.length > 0 && !cookies.includes(cookie))
-        cookies.push(cookie)
-    }
-    catch { /* ignore */ }
-  }
-
-  return cookies
-}
-
-function applyRotatedRememberCookie(req: EnhancedRequest, response: Response): Response {
-  const cookies = consumeRotatedRememberCookies(req)
-  if (cookies.length === 0)
-    return response
-
-  const existing = typeof response.headers.getSetCookie === 'function'
-    ? response.headers.getSetCookie()
-    : []
-  const toAppend = cookies.filter(c => !existing.includes(c))
-  if (toAppend.length === 0)
-    return response
-
-  try {
-    for (const cookie of toAppend)
-      response.headers.append('Set-Cookie', cookie)
-    return response
-  }
-  catch {
-    const headers = new Headers(response.headers)
-    for (const cookie of toAppend)
-      headers.append('Set-Cookie', cookie)
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    })
-  }
-}
-
 function applyPendingFlashInputCookie(req: EnhancedRequest, response: Response): Response {
-  const pending = req._pendingFlashInput
-  if (!pending)
-    return response
-
-  const existingCookies = typeof response.headers.getSetCookie === 'function'
-    ? response.headers.getSetCookie()
-    : []
-  if (existingCookies.some(c => c.startsWith(`${FLASH_OLD_INPUT_COOKIE}=`)))
-    return response
-
-  const secureAttr = requestIsSecure(req) ? '; Secure' : ''
-  const cookieVal = `${FLASH_OLD_INPUT_COOKIE}=${encodeURIComponent(JSON.stringify(pending))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=60${secureAttr}`
-  try {
-    response.headers.append('Set-Cookie', cookieVal)
-    return response
-  }
-  catch {
-    const headers = new Headers(response.headers)
-    headers.append('Set-Cookie', cookieVal)
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    })
-  }
-}
-
-const DEFAULT_ENCRYPT_COOKIES_EXCEPT = ['X-CSRF-Token', 'csrf-token', 'stacks_form_flash']
-let routerSecurityCookiesModule: Promise<typeof import('@stacksjs/security')> | undefined
-
-function splitSetCookieHeader(header: string): { name: string, value: string, attributes: string } | null {
-  const semiIdx = header.indexOf(';')
-  const pair = semiIdx === -1 ? header : header.slice(0, semiIdx)
-  const attributes = semiIdx === -1 ? '' : header.slice(semiIdx)
-  const eqIdx = pair.indexOf('=')
-  if (eqIdx <= 0)
-    return null
-  const name = pair.slice(0, eqIdx).trim()
-  const value = pair.slice(eqIdx + 1).trim()
-  if (!name)
-    return null
-  return { name, value, attributes }
-}
-
-/**
- * Consume `request._encryptCookiesOptions` (stamped by `encrypt.cookies`
- * middleware) and encrypt/sign all non-exempt outgoing `Set-Cookie` headers.
- */
-async function applyEncryptCookiesIfConfigured(req: EnhancedRequest, response: Response): Promise<Response> {
-  const options = req._encryptCookiesOptions
-  if (!options)
-    return response
-
-  const setCookies = typeof response.headers.getSetCookie === 'function'
-    ? response.headers.getSetCookie()
-    : []
-  if (setCookies.length === 0)
-    return response
-
-  const sec = await (routerSecurityCookiesModule ??= import('@stacksjs/security'))
-  const except = new Set(options.except ?? DEFAULT_ENCRYPT_COOKIES_EXCEPT)
-  const mode = options.mode ?? 'encrypt'
-  const newHeaders = new Headers(response.headers)
-  newHeaders.delete('set-cookie')
-
-  for (const rawSetCookie of setCookies) {
-    const parsed = splitSetCookieHeader(rawSetCookie)
-    if (!parsed) {
-      newHeaders.append('set-cookie', rawSetCookie)
-      continue
-    }
-
-    const isDeletion = parsed.value === ''
-      && /(?:^|;\s*)(?:max-age\s*=\s*0|expires\s*=\s*thu,\s*01\s+jan\s+1970)/i.test(parsed.attributes)
-    if (except.has(parsed.name) || isDeletion) {
-      newHeaders.append('set-cookie', rawSetCookie)
-      continue
-    }
-
-    const protectedValue = mode === 'sign'
-      ? await sec.signCookie(parsed.name, parsed.value, options)
-      : await sec.encryptCookie(parsed.name, parsed.value, options)
-    newHeaders.append('set-cookie', `${parsed.name}=${protectedValue}${parsed.attributes}`)
-  }
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: newHeaders,
-  })
+  return applyPendingFlashInputCookieRaw(req, response, requestIsSecure(req))
 }
 
 function formatCacheHeadersDirective(options: NonNullable<EnhancedRequest['_cacheHeadersOptions']>): string | null {
@@ -3573,7 +2966,7 @@ function createMiddlewareHandler(
         if (!resolution.bound)
           continue
 
-        const isExplicitBinding = getRouteModelBindingState().bindings?.has(paramName) === true
+        const isExplicitBinding = hasExplicitRouteModelBinding(paramName)
         const hasCanMiddleware = routeState?.middleware?.some(
           m => typeof m === 'string' && (m === 'can' || m.startsWith('can:')),
         ) === true
@@ -9061,7 +8454,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
      * request. See `BootHook` for what belongs here and what does not.
      */
     booting(name: string, run: () => void | Promise<void>) {
-      bootHooks.push({ name, run })
+      registerBootHook(name, run)
       return stacksRouter
     },
 
@@ -9069,7 +8462,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
      * Register work to do when the server is told to stop. See `ShutdownHook`.
      */
     stopping(name: string, run: () => void | Promise<void>) {
-      shutdownHooks().hooks.push({ name, run })
+      registerShutdownHook(name, run)
       return stacksRouter
     },
 
@@ -9077,8 +8470,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     async serve(options: ServerOptions = {}): Promise<Server<unknown>> {
       const { overridesReady } = await import('@stacksjs/config')
       await overridesReady
-      if (requestCaptureEnabled() && !shutdownHooks().hooks.some(hook => hook.name === 'http-capture'))
-        shutdownHooks().hooks.push({ name: 'http-capture', run: flushRequestCaptures })
+      if (requestCaptureEnabled())
+        registerShutdownHookOnce('http-capture', flushRequestCaptures)
       // Warn (don't crash) on a split router (#1975/#1982). The route table is
       // now a process-global singleton, so a second instance pulled in by user
       // route files shares the same table — routing works — but a duplicated
