@@ -238,7 +238,7 @@ export class BudgetGuard {
   private readonly defaultTenant: string
   private readonly resolveTenant: (record: UsageRecord) => string | undefined
   private readonly now: () => number
-  private readonly reservations = new Map<string, { tenantId: string, costUsd: number, tokens: number }>()
+  private readonly reservations = new Map<string, { tenantId: string, costUsd: number, tokens: number, createdAt?: number }>()
   private readonly reservedByTenant = new Map<string, { costUsd: number, tokens: number }>()
   private nextReservationSeq = 0
   private unregisterUsage?: () => void
@@ -400,7 +400,7 @@ export class BudgetGuard {
   private pruneExpiredReservations(): void {
     const cutoff = this.now() - 5 * 60_000
     for (const [id, res] of this.reservations.entries()) {
-      if ((res as { createdAt?: number }).createdAt !== undefined && (res as { createdAt: number }).createdAt < cutoff) {
+      if (res.createdAt !== undefined && res.createdAt < cutoff) {
         this.release(id)
       }
     }
@@ -452,7 +452,7 @@ export class BudgetGuard {
     const tokens = nonNegativeFinite(estimate.tokens)
     const id = `res_${++this.nextReservationSeq}`
 
-    ;(this.reservations as Map<string, { tenantId: string, costUsd: number, tokens: number, createdAt?: number }>).set(id, { tenantId, costUsd, tokens, createdAt: this.now() })
+    this.reservations.set(id, { tenantId, costUsd, tokens, createdAt: this.now() })
     const prev = this.reservedByTenant.get(tenantId) ?? { costUsd: 0, tokens: 0 }
     this.reservedByTenant.set(tenantId, {
       costUsd: Math.round((prev.costUsd + costUsd) * 1e10) / 1e10,
