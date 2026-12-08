@@ -46,6 +46,13 @@ export interface OpenApiSecurityConfig {
   securitySchemes?: Record<string, SecuritySchemeObject>
   /** Middleware name to scheme name(s); `null` authenticates nothing. */
   middleware?: Record<string, string | string[] | null>
+  /**
+   * The document's `info`. Committed config, so the same on every machine,
+   * unlike `APP_NAME`, which the portable document cannot use.
+   */
+  info?: { title?: string, version?: string, description?: string }
+  /** The document's `servers`, e.g. `[{ url: 'https://api.example.com' }]`. */
+  servers?: Array<{ url: string, description?: string }>
 }
 
 /** What a route's middleware says about its operation. */

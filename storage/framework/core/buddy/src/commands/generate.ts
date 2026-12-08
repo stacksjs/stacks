@@ -289,9 +289,28 @@ export function generate(buddy: CLI): void {
   buddy
     .command('generate:openapi-spec', descriptions.openApi)
     .alias('generate:openapi')
+    .option('--check', 'Fail when the committed document, types or client differ from a fresh generation, or the document has lint problems; write nothing', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: GeneratorOptions) => {
+    .example('buddy generate:openapi-spec')
+    .example('buddy generate:openapi-spec --check')
+    .action(async (options: GeneratorOptions & { check?: boolean }) => {
       log.debug('Running `buddy generate:openapi-spec` ...', options)
+
+      if (options.check) {
+        const { checkOpenApi } = await import('@stacksjs/api')
+        const { stale, problems } = await checkOpenApi()
+        for (const file of stale)
+          console.error(`storage/framework/${file} is stale`)
+        for (const problem of problems)
+          console.error(problem)
+        if (stale.length)
+          console.error('Run `buddy generate:openapi-spec` and commit the result.')
+        if (stale.length || problems.length)
+          process.exit(1)
+        console.log('The OpenAPI document, types and client are current')
+        process.exit(0)
+      }
+
       const perf = await intro('buddy generate:openapi-spec')
 
       const { generateOpenApiSpec } = await import('@stacksjs/actions')

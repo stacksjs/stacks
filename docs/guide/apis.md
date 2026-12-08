@@ -569,6 +569,30 @@ const response = await handle(error, request)
 ```bash
 # Generate OpenAPI spec
 buddy generate:openapi-spec
+
+# In CI: fail when the committed document is out of date
+buddy generate:openapi-spec --check
+```
+
+The command writes `storage/framework/api/openapi.json`, with the TypeScript
+types (`api-types.ts`) and a client (`client.ts`) generated from the same
+document. Commit all three. `--check` writes nothing: it fails when any of
+them differs from a fresh generation, and when an operation has no
+`operationId`, no summary or no error response, or a path parameter that is
+not required.
+
+The document's title, version and servers come from `config/security.ts`.
+They are committed config, so the document is the same on every machine,
+which `APP_NAME` and `APP_URL` are not:
+
+```typescript
+// config/security.ts
+api: {
+  openapi: {
+    info: { title: 'Acme API', version: '1', description: 'Orders and invoices' },
+    servers: [{ url: 'https://api.acme.com' }],
+  },
+},
 ```
 
 ### Documenting Endpoints
