@@ -1,5 +1,7 @@
 @import('../../UI/Button', '../../UI/Select')
 <script client>
+import { parseDashboardDate } from '../../../../../functions/dashboard-dates'
+
 interface CourierOption {
   id: number
   name: string
@@ -44,7 +46,7 @@ function toDateTimeLocal(value?: string | number): string {
   const numeric = typeof value === 'number' || /^\d+$/.test(String(value))
   const date = numeric
     ? new Date(Number(value))
-    : new Date(String(value).replace(' ', 'T'))
+    : parseDashboardDate(String(value))
   if (Number.isNaN(date.getTime()))
     return currentDateTimeLocal()
 
@@ -78,6 +80,8 @@ function selectedCourier(): CourierOption | undefined {
 }
 
 function submit(): void {
+  if (busy())
+    return
   const courier = selectedCourier()
   const parsedStops = Number(stops())
   const parsedDeliveryTime = Number(deliveryTime())
@@ -121,6 +125,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit delivery route' : 'Add delivery route'"
   description="Assign a persisted courier and record the operational route metrics."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="delivery-route-form" @submit.prevent="submit()">

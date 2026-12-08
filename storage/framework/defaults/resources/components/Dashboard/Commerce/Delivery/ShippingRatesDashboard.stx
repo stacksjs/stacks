@@ -30,13 +30,16 @@ interface ShippingRatePayload {
   rate: number
 }
 
+const defaultCurrency = state('USD')
+
 function matchesQuery(records: ShippingRateRecord[], query: string): ShippingRateRecord[] {
+  const currency = defaultCurrency() || 'USD'
   return records.filter(record => [
     record.shipping_method?.name,
     record.shipping_zone?.name,
     record.weight_from,
     record.weight_to,
-    minorToInput(record.rate, 'USD'),
+    minorToInput(record.rate, currency),
   ].some(value => String(value ?? '').toLowerCase().includes(query)))
 }
 
@@ -88,10 +91,11 @@ function uniqueZoneCount(): number {
 }
 
 function averageRate(): string {
+  const currency = defaultCurrency() || 'USD'
   if (!records().length)
-    return '$0.00'
+    return formatCurrency(0, currency)
   const average = records().reduce((sum, record) => sum + record.rate, 0) / records().length
-  return formatCurrency(average, 'USD', 'en-US')
+  return formatCurrency(average, currency)
 }
 
 function metricCards(): Array<{ label: string, value: string, detail: string }> {
@@ -133,6 +137,8 @@ function setEditorError(message: string): void {
 }
 
 async function saveRate(payload: ShippingRatePayload): Promise<void> {
+  if (saving())
+    return
   saving.set(true)
   editorError.set('')
   try {
@@ -164,7 +170,7 @@ async function saveRate(payload: ShippingRatePayload): Promise<void> {
 
 async function confirmDelete(): Promise<void> {
   const current = deleting()
-  if (!current)
+  if (!current || deleteBusy())
     return
   deleteBusy.set(true)
   deleteError.set('')
@@ -201,7 +207,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" class="flex gap-4 items-center justify-between p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900"><span>{{ loadError() }}</span><Button variant="secondary" size="sm" @click="loadRates()">Retry</Button></div>
+  <ErrorBanner :message="loadError()" @retry="loadRates()" />
   <div :if="!loading() && (!methods().length || !zones().length)" class="p-4 text-amber-800 text-sm dark:text-amber-200 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 rounded-lg dark:border-amber-900">Add at least one shipping method and one shipping zone before creating a rate.</div>
 
   <MetricCards label="Shipping rate metrics" columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
@@ -211,9 +217,9 @@ onMount(() => {
       <div><h2 class="font-semibold text-gray-900 dark:text-white">Configured weight bands</h2><p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ filteredRecords().length }} matching records</p></div>
       <SearchFilter placeholder="Search shipping rates" class="w-full sm:w-80" @search="handleSearch" />
     </div>
-    <ShippingRatesTable :rates="filteredRecords()" :loading="loading()" :page-reset-key="search()" @edit="openEdit" @delete="requestDelete" />
+    <ShippingRatesTable :rates="filteredRecords()" :default-currency="defaultCurrency()" :loading="loading()" :page-reset-key="search()" @edit="openEdit" @delete="requestDelete" />
   </section>
 </div>
 
-<ShippingRateDialog :open="editorOpen()" :mode="editorMode()" :record="editing()" :methods="methods()" :zones="zones()" :busy="saving()" :error="editorError()" @submit="saveRate" @invalid="setEditorError" @close="closeEditor()" />
+<ShippingRateDialog :open="editorOpen()" :mode="editorMode()" :record="editing()" :methods="methods()" :zones="zones()" :default-currency="defaultCurrency()" :busy="saving()" :error="editorError()" @submit="saveRate" @invalid="setEditorError" @close="closeEditor()" />
 <ShippingRateDeleteDialog :open="Boolean(deleting())" :record="deleting()" :busy="deleteBusy()" :error="deleteError()" @confirm="confirmDelete()" @close="closeDelete()" />

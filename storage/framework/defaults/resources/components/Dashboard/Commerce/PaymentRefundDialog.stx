@@ -49,8 +49,9 @@ function money(value: number, currency: string): string {
 }
 
 function submit(): void {
-  if (valid())
-    emit('submit', amountCents())
+  if (busy() || !valid())
+    return
+  emit('submit', amountCents())
 }
 </script>
 
@@ -59,6 +60,7 @@ function submit(): void {
   title="Record confirmed refund"
   :description="`Payment #${record()?.id || 'not recorded'} has ${money(remaining(), record()?.currency || 'USD')} remaining.`"
   size="sm"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="payment-refund-form" @submit.prevent="submit">

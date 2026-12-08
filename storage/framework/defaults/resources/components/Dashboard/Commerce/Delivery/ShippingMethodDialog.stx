@@ -1,6 +1,6 @@
 @import('../../UI/Button', '../../UI/Select', '../../UI/Textarea')
 <script client>
-import { minorToInput, moneyInputError, parseMoneyInput } from '@stacksjs/commerce/money'
+import { minorToInput, moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'
 interface ShippingMethodRecord {
   id: number
   name: string
@@ -13,6 +13,7 @@ interface ShippingMethodRecord {
 const open = useReactiveProp('open', false)
 const mode = useReactiveProp('mode', 'create')
 const record = useReactiveProp('record', null as ShippingMethodRecord | null)
+const defaultCurrency = useReactiveProp('defaultCurrency', 'USD')
 const busy = useReactiveProp('busy', false)
 const error = useReactiveProp('error', '')
 const emit = defineEmits(['invalid', 'submit', 'close'])
@@ -33,27 +34,30 @@ effect(() => {
   if (hydrationKey === nextKey)
     return
   hydrationKey = nextKey
+  const currency = defaultCurrency() || 'USD'
   name.set(current?.name || '')
   descriptionText.set(current?.description || '')
-  baseRate.set(current ? minorToInput(current.base_rate, 'USD') : '')
+  baseRate.set(current ? minorToInput(current.base_rate, currency) : '')
   freeShipping.set(current?.free_shipping === null || current?.free_shipping === undefined
     ? ''
-    : minorToInput(current.free_shipping, 'USD'))
+    : minorToInput(current.free_shipping, currency))
   status.set(current?.status || 'active')
 })
 
-// Amounts are typed in dollars and stored as integer cents.
 function submit(): void {
+  if (busy())
+    return
   if (!name().trim()) {
     emit('invalid', 'Method name is required.')
     return
   }
-  const baseRateError = moneyInputError(baseRate(), 'USD')
+  const currency = defaultCurrency() || 'USD'
+  const baseRateError = moneyInputError(baseRate(), currency)
   if (baseRateError) {
     emit('invalid', `Base rate: ${baseRateError}`)
     return
   }
-  const freeShippingError = moneyInputError(freeShipping(), 'USD', { required: false })
+  const freeShippingError = moneyInputError(freeShipping(), currency, { required: false })
   if (freeShippingError) {
     emit('invalid', `Free shipping threshold: ${freeShippingError}`)
     return
@@ -61,8 +65,8 @@ function submit(): void {
   emit('submit', {
     name: name().trim(),
     description: descriptionText().trim(),
-    baseRate: parseMoneyInput(baseRate(), 'USD'),
-    freeShipping: parseMoneyInput(freeShipping(), 'USD', { required: false }),
+    baseRate: parseMoneyInput(baseRate(), currency),
+    freeShipping: parseMoneyInput(freeShipping(), currency, { required: false }),
     status: status(),
   })
 }
@@ -73,6 +77,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit shipping method' : 'Add shipping method'"
   description="Rates are stored as integer minor units to keep pricing exact."
   size="md"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="shipping-method-form" @submit.prevent="submit">
@@ -86,8 +91,8 @@ function submit(): void {
             <Textarea v-model:value="descriptionText" label="Description" :rows="3" :maxLength="500" placeholder="How and when this method is used" />
           </div>
           <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
-            <Input v-model:value="baseRate" label="Base rate" type="number" :required="true" min="0" step="0.01" inputmode="decimal" placeholder="0.00" />
-            <Input v-model:value="freeShipping" label="Free shipping threshold" type="number" min="0" step="0.01" inputmode="decimal" placeholder="No threshold" />
+            <Input v-model:value="baseRate" label="Base rate" type="number" :required="true" min="0" :step="moneyInputStep(defaultCurrency())" inputmode="decimal" :placeholder="minorToInput(0, defaultCurrency())" />
+            <Input v-model:value="freeShipping" label="Free shipping threshold" type="number" min="0" :step="moneyInputStep(defaultCurrency())" inputmode="decimal" placeholder="No threshold" />
           </div>
           <div>
             <Select v-model:value="status" label="Status" placeholder="" :options="[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'draft', label: 'Draft' }]" />

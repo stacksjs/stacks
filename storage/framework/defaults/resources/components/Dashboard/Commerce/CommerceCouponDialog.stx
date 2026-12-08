@@ -76,17 +76,23 @@ function discountValueValid(): boolean {
 }
 
 function valid(): boolean {
+  const limit = optionalNumber(usageLimit())
+  const usageLimitValid = !usageLimit().trim() || (limit !== undefined && Number.isInteger(limit) && limit >= 1)
+  const dateRangeValid = !startDate() || !endDate() || endDate() >= startDate()
   return Boolean(
     code().trim()
     && discountValueValid()
+    && usageLimitValid
+    && dateRangeValid
     && !moneyInputError(minOrderAmount(), currency(), { required: false })
     && !moneyInputError(maxDiscountAmount(), currency(), { required: false }),
   )
 }
 
 function submit(): void {
-  if (!valid())
+  if (busy() || !valid())
     return
+  const emptyValue = mode() === 'edit' ? null : undefined
   emit('submit', {
     code: code().trim().toUpperCase(),
     description: descriptionText().trim(),
@@ -96,12 +102,12 @@ function submit(): void {
     discountValue: discountType() === 'fixed_amount'
       ? parseMoneyInput(discountValue(), currency(), { min: 1 })
       : Number(discountValue()),
-    minOrderAmount: optionalMoney(minOrderAmount()),
-    maxDiscountAmount: optionalMoney(maxDiscountAmount()),
-    freeProductId: freeProductId().trim() || undefined,
-    usageLimit: optionalNumber(usageLimit()),
-    startDate: startDate() || undefined,
-    endDate: endDate() || undefined,
+    minOrderAmount: optionalMoney(minOrderAmount()) ?? emptyValue,
+    maxDiscountAmount: optionalMoney(maxDiscountAmount()) ?? emptyValue,
+    freeProductId: freeProductId().trim() || emptyValue,
+    usageLimit: optionalNumber(usageLimit()) ?? emptyValue,
+    startDate: startDate() || emptyValue,
+    endDate: endDate() || emptyValue,
   })
 }
 
@@ -115,6 +121,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit coupon' : 'Add coupon'"
   description="Store fields declared by the Coupon model."
   size="lg"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="coupon-form" @submit.prevent="submit">

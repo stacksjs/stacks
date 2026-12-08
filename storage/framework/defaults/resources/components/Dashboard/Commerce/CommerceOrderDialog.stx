@@ -6,6 +6,7 @@ import type {
 } from '../../../../app/Actions/Dashboard/Commerce/commerce-order-records'
 import { minorToInput, moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'
 import { dashboardApi } from '../../../../functions/dashboard-api'
+import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { formErrorMessages } from '../../../../functions/dashboard-form'
 
 const open = useReactiveProp('open', false)
@@ -41,9 +42,33 @@ const estimatedDeliveryTime = state('')
 const appliedCouponId = state('')
 let hydrationKey = ''
 
+function clearCustomerTimer(): void {
+  if (customerTimer) {
+    clearTimeout(customerTimer)
+    customerTimer = null
+  }
+}
+
+function localDateTimeInput(value: string): string {
+  if (!value)
+    return ''
+  const date = parseDashboardDate(value)
+  if (Number.isNaN(date.getTime()))
+    return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+function isoDateTimeValue(value: string): string | undefined {
+  if (!value)
+    return undefined
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+}
+
 effect(() => {
   if (!open()) {
     hydrationKey = ''
+    clearCustomerTimer()
     return
   }
   const current = record()
@@ -67,8 +92,12 @@ effect(() => {
   orderType.set(current?.orderType || orderTypes()[0] || 'DELIVERY')
   deliveryAddress.set(current?.deliveryAddress || '')
   specialInstructions.set(current?.specialInstructions || '')
-  estimatedDeliveryTime.set(current?.estimatedDeliveryTime.slice(0, 16) || '')
+  estimatedDeliveryTime.set(localDateTimeInput(current?.estimatedDeliveryTime || ''))
   appliedCouponId.set(current?.appliedCouponId || '')
+})
+
+onDestroy(() => {
+  clearCustomerTimer()
 })
 
 /** The choices to show: the search results, with the order's own customer kept in. */
@@ -132,7 +161,7 @@ function valid(): boolean {
   return Boolean(
     status().trim()
     && orderType().trim()
-    && currency().trim().length === 3
+    && /^[A-Z]{3}$/.test(currency().trim().toUpperCase())
     && validNumber(totalAmount(), true)
     && validNumber(taxAmount())
     && validNumber(discountAmount())
@@ -142,11 +171,12 @@ function valid(): boolean {
 }
 
 function submit(): void {
-  if (!valid())
+  if (busy() || !valid())
     return
+  const emptyValue = mode() === 'edit' ? null : undefined
   emit('submit', {
-    customerId: customerId() ? Number(customerId()) : undefined,
-    couponId: couponId() ? Number(couponId()) : undefined,
+    customerId: customerId() ? Number(customerId()) : emptyValue,
+    couponId: couponId() ? Number(couponId()) : emptyValue,
     status: status().trim(),
     totalAmount: parseMoneyInput(totalAmount(), currency()),
     currency: currency().trim().toUpperCase(),
@@ -155,10 +185,10 @@ function submit(): void {
     deliveryFee: minorAmount(deliveryFee()),
     tipAmount: minorAmount(tipAmount()),
     orderType: orderType().trim(),
-    deliveryAddress: deliveryAddress().trim() || undefined,
-    specialInstructions: specialInstructions().trim() || undefined,
-    estimatedDeliveryTime: estimatedDeliveryTime() || undefined,
-    appliedCouponId: appliedCouponId().trim() || undefined,
+    deliveryAddress: deliveryAddress().trim() || emptyValue,
+    specialInstructions: specialInstructions().trim() || emptyValue,
+    estimatedDeliveryTime: isoDateTimeValue(estimatedDeliveryTime()) ?? emptyValue,
+    appliedCouponId: appliedCouponId().trim() || emptyValue,
   })
 }
 
@@ -172,6 +202,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit order' : 'Add order'"
   description="Store fields and relationships declared by the native Order model."
   size="xl"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="order-form" @submit.prevent="submit">

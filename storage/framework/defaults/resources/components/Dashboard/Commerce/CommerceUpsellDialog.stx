@@ -108,8 +108,9 @@ function previewMessage(): string {
 }
 
 function submit(): void {
-  if (!valid())
+  if (busy() || !valid())
     return
+  const emptyValue = mode() === 'edit' ? null : undefined
   emit('submit', {
     name: offerName().trim(),
     headline: headlineText().trim(),
@@ -118,13 +119,13 @@ function submit(): void {
     discountPercent: Number(discountPercent()),
     minQuantity: Number(minQuantity()),
     defaultQuantity: Number(defaultQuantity()),
-    maxQuantity: whole(maxQuantity()),
+    maxQuantity: whole(maxQuantity()) ?? emptyValue,
     triggerProductIds: triggers().map(p => p.id),
-    minOrderTotal: parseMoneyInput(minOrderTotal(), currency(), { required: false }) ?? undefined,
+    minOrderTotal: parseMoneyInput(minOrderTotal(), currency(), { required: false }) ?? emptyValue,
     windowMinutes: Number(windowMinutes()),
     priority: whole(priority()) ?? 0,
-    startsAt: startsAt() || undefined,
-    endsAt: endsAt() || undefined,
+    startsAt: startsAt() || emptyValue,
+    endsAt: endsAt() || emptyValue,
     isActive: isActive(),
   })
 }
@@ -139,6 +140,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit post-purchase offer' : 'Add post-purchase offer'"
   description="Shown once on the order confirmation page. Accepting adds the items to the order just placed, charged to the same payment method."
   size="xl"
+  :closable="!busy()"
   @close="emit('close')"
 >
   <form id="upsell-form" class="flex flex-col gap-6" @submit.prevent="submit">

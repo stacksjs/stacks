@@ -7,32 +7,69 @@ interface indexProps {
 
 const { transactionHistory = [] } = defineProps<indexProps>()
 
-function formatTimestampDate(timestamp: number) {
-    if (!timestamp) return ''
-    const date = new Date(timestamp * 1000)
-    return date.toLocaleDateString()
+function formatTimestampDate(timestamp: number | string | null | undefined): string {
+  if (timestamp === null || timestamp === undefined || timestamp === '')
+    return 'Not recorded'
+  if (typeof timestamp === 'number') {
+    if (!Number.isFinite(timestamp))
+      return 'Not recorded'
+    const ms = timestamp < 10_000_000_000 ? timestamp * 1000 : timestamp
+    const date = new Date(ms)
+    return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleDateString()
   }
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(timestamp.trim())
+    ? `${timestamp.trim().replace(' ', 'T')}Z`
+    : timestamp
+  const date = new Date(normalized)
+  return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleDateString()
+}
 
-  function getTransactionType(lineData: Array<{ plan?: { interval?: string } }> | undefined) {
-    return lineData?.[0]?.plan?.interval || ''
-  }
+function getTransactionLabel(transaction: any): string {
+  const interval = Array.isArray(transaction?.lines?.data)
+    ? transaction.lines.data[0]?.plan?.interval || transaction.lines.data[0]?.price?.recurring?.interval
+    : Array.isArray(transaction?.name)
+      ? transaction.name[0]?.plan?.interval
+      : ''
+  const intervalLabel = interval === 'month'
+    ? 'Monthly'
+    : interval === 'year'
+      ? 'Yearly'
+      : interval === 'week'
+        ? 'Weekly'
+        : interval === 'day'
+          ? 'Daily'
+          : interval
+            ? String(interval)
+            : ''
+  const baseName = typeof transaction?.name === 'string' && transaction.name.trim()
+    ? transaction.name.trim()
+    : 'Dashboard Subscription'
+  return intervalLabel ? `${baseName} (${intervalLabel})` : baseName
+}
 
-  // Stripe reports `unit_amount` in the currency's minor unit.
-  function getUnitPrice(lineData: Array<{ price?: { unit_amount?: number | string, currency?: string } }> | undefined) {
-    return formatCurrency(lineData?.[0]?.price?.unit_amount || 0, lineData?.[0]?.price?.currency || 'USD')
-  }
+// Amounts are stored in the currency's minor unit.
+function getUnitPrice(transaction: any): string {
+  const line = Array.isArray(transaction?.unit_price)
+    ? transaction.unit_price[0]
+    : Array.isArray(transaction?.lines?.data)
+      ? transaction.lines.data[0]
+      : null
+  const amount = line?.price?.unit_amount ?? transaction?.unit_price ?? transaction?.amount ?? 0
+  const currency = line?.price?.currency ?? transaction?.currency ?? 'USD'
+  return formatCurrency(Number(amount) || 0, String(currency || 'USD'))
+}
 
-  function getLastDigits(paymentIntent: { payment_method?: { card?: { last4?: string } } } | undefined) {
-    return paymentIntent?.payment_method?.card?.last4 || ''
-  }
+function getLastDigits(paymentIntent: { payment_method?: { card?: { last4?: string } } } | undefined): string {
+  return paymentIntent?.payment_method?.card?.last4 || ''
+}
 </script>
 <div class="sm:flex sm:items-center">
   <div class="sm:flex-auto">
-    <h1 class="font-semibold leading-6 text-base text-gray-900">
+    <h1 class="font-semibold leading-6 text-base text-gray-900 dark:text-white">
       Transaction History
     </h1>
-    <p class="mt-2 text-gray-700 text-sm">
-      A list with all your Stacks-relating transactions.
+    <p class="mt-2 text-gray-700 text-sm dark:text-neutral-400">
+      A list with all your Stacks-related transactions.
     </p>
   </div>
 </div>
@@ -40,43 +77,51 @@ function formatTimestampDate(timestamp: number) {
 <div class="flow-root mt-8">
   <div class="overflow-x-auto -mx-4 -my-2 sm:-mx-6 lg:-mx-8">
     <div class="inline-block py-2 sm:px-6 lg:px-8 min-w-full align-middle">
-      <div class="overflow-hidden ring-1 ring-black ring-opacity-5 sm:rounded-lg shadow">
-        <table class="min-w-full divide-gray-300 divide-y">
-          <thead class="bg-gray-50">
+      <div class="overflow-hidden ring-1 ring-black ring-opacity-5 sm:rounded-lg shadow dark:ring-neutral-700">
+        <table class="min-w-full divide-gray-300 divide-y dark:divide-neutral-700">
+          <thead class="bg-gray-50 dark:bg-neutral-900/60">
             <tr>
-              <th scope="col" class="pl-4 pr-3 py-3.5 sm:pl-6 font-semibold text-gray-900 text-left text-sm">
+              <th scope="col" class="pl-4 pr-3 py-3.5 sm:pl-6 font-semibold text-gray-900 text-left text-sm dark:text-white">
                 Transaction
               </th>
-              <th scope="col" class="px-3 py-3.5 font-semibold text-gray-900 text-left text-sm">
+              <th scope="col" class="px-3 py-3.5 font-semibold text-gray-900 text-left text-sm dark:text-white">
                 Date
               </th>
-              <th scope="col" class="px-3 py-3.5 font-semibold text-gray-900 text-left text-sm">
+              <th scope="col" class="px-3 py-3.5 font-semibold text-gray-900 text-left text-sm dark:text-white">
                 Amount
               </th>
-              <th scope="col" class="px-3 py-3.5 font-semibold text-gray-900 text-left text-sm">
+              <th scope="col" class="px-3 py-3.5 font-semibold text-gray-900 text-left text-sm dark:text-white">
                 Payment Method
               </th>
             </tr>
           </thead>
 
-          <tbody class="bg-white divide-gray-200 divide-y">
-            @foreach(transactionHistory as transaction, index)
+          <tbody class="bg-white divide-gray-200 divide-y dark:bg-neutral-800 dark:divide-neutral-700">
+            @if(transactionHistory.length === 0)
               <tr>
-                <td class="pl-4 pr-3 py-4 sm:pl-6 font-medium text-gray-900 text-sm whitespace-nowrap">
-                  Dashboard Subscription <em class="italic">({{ getTransactionType(transaction.name) }}ly)</em>
-                </td>
-                <td class="px-3 py-4 text-gray-500 text-sm whitespace-nowrap">
-                  {{ formatTimestampDate(transaction.created_at) }}
-                </td>
-                <td class="px-3 py-4 text-gray-500 text-sm whitespace-nowrap">
-                  {{ getUnitPrice(transaction.unit_price) }}
-                </td>
-                <td class="flex items-center px-3 py-4 space-x-2 text-gray-500 text-sm whitespace-nowrap">
-                  <slot name="cardBrand" />
-                  <span>**** **** **** {{ getLastDigits(transaction.payment_intent) }}</span>
+                <td colspan="4" class="px-6 py-8 text-center text-gray-500 text-sm dark:text-neutral-400">
+                  No transactions recorded yet.
                 </td>
               </tr>
-            @endforeach
+            @else
+              @foreach(transactionHistory as transaction, index)
+                <tr>
+                  <td class="pl-4 pr-3 py-4 sm:pl-6 font-medium text-gray-900 text-sm whitespace-nowrap dark:text-white">
+                    {{ getTransactionLabel(transaction) }}
+                  </td>
+                  <td class="px-3 py-4 text-gray-500 text-sm whitespace-nowrap dark:text-neutral-300">
+                    {{ formatTimestampDate(transaction.created_at) }}
+                  </td>
+                  <td class="px-3 py-4 tabular-nums text-gray-500 text-sm whitespace-nowrap dark:text-neutral-300">
+                    {{ getUnitPrice(transaction) }}
+                  </td>
+                  <td class="flex items-center px-3 py-4 space-x-2 text-gray-500 text-sm whitespace-nowrap dark:text-neutral-300">
+                    <slot name="cardBrand" />
+                    <span>{{ getLastDigits(transaction.payment_intent) ? `**** **** **** ${getLastDigits(transaction.payment_intent)}` : 'Not reported' }}</span>
+                  </td>
+                </tr>
+              @endforeach
+            @endif
           </tbody>
         </table>
       </div>

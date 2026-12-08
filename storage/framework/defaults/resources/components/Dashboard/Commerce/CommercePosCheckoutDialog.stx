@@ -67,9 +67,17 @@ function moreCustomersLabel(): string {
   return total > shown ? `Showing ${shown} of ${total.toLocaleString()} matching customers. Search to narrow it down.` : ''
 }
 
+function clearCustomerTimer(): void {
+  if (customerTimer) {
+    clearTimeout(customerTimer)
+    customerTimer = null
+  }
+}
+
 effect(() => {
   if (!open()) {
     hydrated = false
+    clearCustomerTimer()
     return
   }
   if (hydrated)
@@ -83,11 +91,17 @@ effect(() => {
   specialInstructions.set('')
 })
 
+onDestroy(() => {
+  clearCustomerTimer()
+})
+
 function formatMoney(value: number): string {
   return formatCurrency(value, currency())
 }
 
 function submit(): void {
+  if (busy())
+    return
   emit('submit', {
     customerId: customerId() ? Number(customerId()) : null,
     orderType: orderType(),

@@ -2,6 +2,7 @@
 
 <script client>
 import type { BillingTransaction } from '../../../../functions/billing/dashboard'
+import { formatCurrency } from '@stacksjs/commerce/money'
 
 const transactions = useReactiveProp('transactions', [] as BillingTransaction[])
 
@@ -13,14 +14,14 @@ const COLUMNS = [
     type: 'badge' as const,
     sortable: true,
   },
-  { key: 'amountLabel', label: 'Amount', class: 'whitespace-nowrap', searchable: false },
+  { key: 'amountLabel', label: 'Amount', sortable: true, sortKey: 'amount', class: 'tabular-nums whitespace-nowrap', searchable: false },
   { key: 'providerId', label: 'Provider reference', emptyText: 'Not reported', class: 'font-mono text-xs' },
 ]
 
 const rows = derived(() => transactions().map(transaction => ({
   ...transaction,
   typeLabel: (transaction.type || 'unknown').replace(/\b\w/g, letter => letter.toUpperCase()),
-  amountLabel: transaction.amount === null ? 'Not reported' : `${new Intl.NumberFormat().format(transaction.amount)} minor units`,
+  amountLabel: transaction.amount === null ? 'Not reported' : formatCurrency(transaction.amount, transaction.currency || 'USD'),
 })))
 </script>
 

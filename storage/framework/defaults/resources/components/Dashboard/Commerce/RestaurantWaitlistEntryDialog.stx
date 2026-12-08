@@ -108,10 +108,18 @@ function reset(entry: RestaurantWaitlistRecord | null): void {
   queuePosition.set(entry?.queuePosition ?? '')
 }
 
+function clearCustomerTimer(): void {
+  if (customerTimer) {
+    clearTimeout(customerTimer)
+    customerTimer = null
+  }
+}
+
 effect(() => {
   const entry = record()
   if (!open()) {
     lastSync = ''
+    clearCustomerTimer()
     return
   }
 
@@ -123,6 +131,10 @@ effect(() => {
   reset(entry)
   customerQuery.set('')
   void loadCustomers('')
+})
+
+onDestroy(() => {
+  clearCustomerTimer()
 })
 
 /** The customer just chosen, by the id the select reports. */
@@ -139,6 +151,8 @@ function hydrateCustomer(selectedId: string): void {
 }
 
 function submitForm(): void {
+  if (busy())
+    return
   const payload: RestaurantWaitlistWritePayload = {
     customerId: relationId(customerId()),
     name: name().trim(),
@@ -154,8 +168,12 @@ function submitForm(): void {
   const position = optionalPositiveInteger(queuePosition())
   if (actual !== undefined)
     payload.actual_wait_time = actual
+  else if (mode() === 'edit')
+    (payload as unknown as Record<string, unknown>).actual_wait_time = null
   if (position !== undefined && position > 0)
     payload.queue_position = position
+  else if (mode() === 'edit')
+    (payload as unknown as Record<string, unknown>).queue_position = null
 
   emit('submit', payload)
 }

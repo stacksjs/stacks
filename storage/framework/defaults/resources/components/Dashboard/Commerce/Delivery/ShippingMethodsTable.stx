@@ -17,29 +17,32 @@ interface ShippingMethodRow {
 }
 
 const methods = useReactiveProp('methods', [] as ShippingMethodRow[])
+const defaultCurrency = useReactiveProp('defaultCurrency', 'USD')
 const loading = useReactiveProp('loading', false)
 /** The parent's search: a change returns to the first page. */
 const pageResetKey = useReactiveProp<unknown>('pageResetKey', '')
 const emit = defineEmits(['edit', 'delete'])
 
-/** Shipping amounts are stored as integer cents, in USD: currency columns fixed to it. */
-const COLUMNS = [
-  { key: 'name', label: 'Name', sortable: true, class: 'font-medium text-stone-800 whitespace-nowrap dark:text-white' },
-  { key: 'description', label: 'Description', emptyText: 'No description', class: 'max-w-xs truncate' },
-  { key: 'base_rate', label: 'Base rate', type: 'currency' as const, currency: 'USD', sortable: true, emptyText: 'Not available', class: 'tabular-nums whitespace-nowrap' },
-  { key: 'free_shipping', label: 'Free shipping', type: 'currency' as const, currency: 'USD', sortable: true, emptyText: 'No minimum', class: 'tabular-nums whitespace-nowrap' },
-  { key: 'zoneCount', label: 'Zones', type: 'number' as const, sortable: true, class: 'tabular-nums' },
-  {
-    key: 'status',
-    label: 'Status',
-    type: 'badge' as const,
-    sortable: true,
-    badgeClasses: {
-      active: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300',
-      draft: 'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
+const columns = derived(() => {
+  const currency = defaultCurrency() || 'USD'
+  return [
+    { key: 'name', label: 'Name', sortable: true, class: 'font-medium text-stone-800 whitespace-nowrap dark:text-white' },
+    { key: 'description', label: 'Description', emptyText: 'No description', class: 'max-w-xs truncate' },
+    { key: 'base_rate', label: 'Base rate', type: 'currency' as const, currency, sortable: true, emptyText: 'Not available', class: 'tabular-nums whitespace-nowrap' },
+    { key: 'free_shipping', label: 'Free shipping', type: 'currency' as const, currency, sortable: true, emptyText: 'No minimum', class: 'tabular-nums whitespace-nowrap' },
+    { key: 'zoneCount', label: 'Zones', type: 'number' as const, sortable: true, class: 'tabular-nums' },
+    {
+      key: 'status',
+      label: 'Status',
+      type: 'badge' as const,
+      sortable: true,
+      badgeClasses: {
+        active: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300',
+        draft: 'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
+      },
     },
-  },
-]
+  ]
+})
 
 const ROW_ACTIONS = [
   { action: 'edit', label: 'Edit' },
@@ -63,7 +66,7 @@ function handleRowAction(payload: { action: string, row: ShippingMethodRow }): v
 --}}
 <Table
   :page-reset-key="pageResetKey()"
-  :columns="COLUMNS"
+  :columns="columns()"
   :data="rows()"
   :loading="loading()"
   :row-actions="ROW_ACTIONS"

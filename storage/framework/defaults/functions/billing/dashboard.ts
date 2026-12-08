@@ -25,6 +25,7 @@ export interface BillingTransaction {
   name: string
   description: string
   amount: number | null
+  currency: string
   type: string
   providerId: string
 }
@@ -57,6 +58,16 @@ function text(...values: unknown[]): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function idText(...values: unknown[]): string {
+  for (const item of values) {
+    if (typeof item === 'string' && item.trim())
+      return item.trim()
+    if (typeof item === 'number' && Number.isFinite(item))
+      return String(item)
+  }
+  return ''
+}
+
 function number(value: unknown): number | null {
   if (value === null || value === undefined || value === '')
     return null
@@ -66,8 +77,11 @@ function number(value: unknown): number | null {
 
 function timestamp(value: unknown): string {
   if (typeof value === 'number') {
+    if (!Number.isFinite(value))
+      return ''
     const milliseconds = value < 10_000_000_000 ? value * 1000 : value
-    return new Date(milliseconds).toISOString()
+    const date = new Date(milliseconds)
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString()
   }
   return typeof value === 'string' ? value : ''
 }
@@ -86,7 +100,7 @@ function normalizeSubscription(value: unknown): BillingSubscription | null {
   const priceAmount = record(price.amount)
 
   return {
-    id: text(stored.id, stored.uuid, stored.provider_id, stored.providerId),
+    id: idText(stored.id, stored.uuid, stored.provider_id, stored.providerId),
     plan: text(stored.plan, stored.type, price.name),
     type: text(stored.type, stored.plan),
     status: text(stored.provider_status, stored.providerStatus, provider.status),
@@ -100,7 +114,7 @@ function normalizeSubscription(value: unknown): BillingSubscription | null {
 function normalizePaymentMethod(value: unknown, defaultId: string): BillingPaymentMethod {
   const method = record(value)
   const card = record(method.card)
-  const id = text(method.id, method.provider_id, method.providerId, method.uuid)
+  const id = idText(method.id, method.provider_id, method.providerId, method.uuid)
 
   return {
     id,
@@ -115,10 +129,11 @@ function normalizePaymentMethod(value: unknown, defaultId: string): BillingPayme
 function normalizeTransaction(value: unknown): BillingTransaction {
   const transaction = record(value)
   return {
-    id: text(transaction.id, transaction.uuid, transaction.provider_id, transaction.providerId),
+    id: idText(transaction.id, transaction.uuid, transaction.provider_id, transaction.providerId),
     name: text(transaction.name),
     description: text(transaction.description),
     amount: number(transaction.amount),
+    currency: text(transaction.currency) || 'USD',
     type: text(transaction.type),
     providerId: text(transaction.provider_id, transaction.providerId),
   }
@@ -127,7 +142,7 @@ function normalizeTransaction(value: unknown): BillingTransaction {
 export async function fetchBillingOverview(): Promise<BillingOverview> {
   const payload = record(await dashboardApi('/api/dashboard/billing'))
   const defaultMethod = record(payload.defaultPaymentMethod)
-  const defaultId = text(defaultMethod.id, defaultMethod.provider_id, defaultMethod.providerId, defaultMethod.uuid)
+  const defaultId = idText(defaultMethod.id, defaultMethod.provider_id, defaultMethod.providerId, defaultMethod.uuid)
   const paymentMethods = records(payload.paymentMethods).map(method => normalizePaymentMethod(method, defaultId))
 
   if (defaultId && !paymentMethods.some(method => method.id === defaultId))

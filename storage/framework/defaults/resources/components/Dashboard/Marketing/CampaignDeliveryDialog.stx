@@ -2,6 +2,7 @@
 <script client>
 import type { CampaignRecord } from '../../../../app/Actions/Dashboard/Marketing/campaign-records'
 import type { CampaignDeliveryOperation } from '../../../../app/Actions/Dashboard/Marketing/campaign-delivery'
+import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 
 const open = useReactiveProp('open', false)
 const mode = useReactiveProp('mode', 'send' as CampaignDeliveryOperation)
@@ -15,7 +16,7 @@ let hydrationKey = ''
 function localDateTime(value: string): string {
   if (!value)
     return ''
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
+  const date = parseDashboardDate(value)
   if (!Number.isFinite(date.getTime()))
     return ''
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
@@ -56,6 +57,8 @@ function confirmLabel(): string {
 }
 
 function submit(): void {
+  if (busy())
+    return
   if (mode() === 'schedule') {
     const date = new Date(scheduledAt())
     if (!Number.isFinite(date.getTime()))
@@ -67,7 +70,7 @@ function submit(): void {
 }
 </script>
 
-<Modal :isOpen="open()" :title="heading()" :description="description()" size="md" @close="emit('close')">
+<Modal :isOpen="open()" :title="heading()" :description="description()" size="md" :closable="!busy()" @close="emit('close')">
     <div class="mt-4 p-3 bg-gray-50 dark:bg-neutral-900/50 border border-gray-200 rounded-lg dark:border-neutral-700">
       <p class="font-medium text-gray-900 text-sm dark:text-white">{{ record()?.name || '' }}</p>
       <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">{{ record()?.emailListName || 'Not assigned' }} · {{ record()?.audienceSize.toLocaleString() || '0' }} active recipients</p>

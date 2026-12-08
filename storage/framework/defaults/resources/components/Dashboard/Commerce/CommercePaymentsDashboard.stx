@@ -160,7 +160,7 @@ function closeRefund(): void {
 
 async function recordRefund(amount: number): Promise<void> {
   const payment = refundRecord()
-  if (!payment)
+  if (!payment || refunding())
     return
   refunding.set(true)
   try {
@@ -197,7 +197,7 @@ onMount(() => {
   </div>
   </PageHeader>
 
-  <div :if="loadError()" role="alert" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" @retry="loadPayments()" />
 
   <MetricCards label="Payment metrics" columns="grid-cols-2 lg:grid-cols-4" :items="metricCards()" />
 

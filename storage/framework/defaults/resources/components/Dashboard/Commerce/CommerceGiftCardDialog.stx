@@ -2,11 +2,13 @@
 <script client>
 import type { GiftCardRecord, GiftCardStatus } from '../../../../app/Actions/Dashboard/Commerce/gift-card-records'
 import { minorToInput, moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'
+import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { formErrorMessages } from '../../../../functions/dashboard-form'
 
 const open = useReactiveProp('open', false)
 const mode = useReactiveProp('mode', 'add')
 const record = useReactiveProp('record', null as GiftCardRecord | null)
+const defaultCurrency = useReactiveProp('defaultCurrency', 'USD')
 const busy = useReactiveProp('busy', false)
 const errors = useReactiveProp('errors', {} as Record<string, string>)
 const emit = defineEmits(['submit', 'close'])
@@ -47,7 +49,7 @@ function defaultExpiry(): string {
 function inputDateTime(value: string): string {
   if (!value)
     return ''
-  const date = new Date(value)
+  const date = parseDashboardDate(value)
   if (Number.isNaN(date.getTime()))
     return ''
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
@@ -65,8 +67,8 @@ effect(() => {
     return
   hydrationKey = key
   code.set(current?.code || generatedCode())
-  const cardCurrency = current?.currency || 'USD'
-  const hydratedInitialBalance = current?.initialBalance ? minorToInput(current.initialBalance, cardCurrency) : '50.00'
+  const cardCurrency = current?.currency || defaultCurrency() || 'USD'
+  const hydratedInitialBalance = current?.initialBalance ? minorToInput(current.initialBalance, cardCurrency) : minorToInput(5000, cardCurrency)
   initialBalance.set(hydratedInitialBalance)
   currentBalance.set(current ? minorToInput(current.currentBalance ?? current.initialBalance, cardCurrency) : hydratedInitialBalance)
   previousInitialBalance = hydratedInitialBalance
@@ -127,25 +129,26 @@ function valid(): boolean {
 }
 
 function submit(): void {
-  if (!valid())
+  if (busy() || !valid())
     return
+  const emptyValue = mode() === 'edit' ? null : undefined
   emit('submit', {
     code: code().trim().toUpperCase(),
     initialBalance: parseMoneyInput(initialBalance(), currency()),
     currentBalance: parseMoneyInput(currentBalance(), currency()),
     currency: currency().trim().toUpperCase(),
     status: status(),
-    purchaser_id: purchaserId().trim() || undefined,
-    recipient_email: recipientEmail().trim() || undefined,
-    recipientName: recipientName().trim() || undefined,
-    personalMessage: personalMessage().trim() || undefined,
+    purchaser_id: purchaserId().trim() || emptyValue,
+    recipient_email: recipientEmail().trim() || emptyValue,
+    recipientName: recipientName().trim() || emptyValue,
+    personalMessage: personalMessage().trim() || emptyValue,
     isDigital: isDigital(),
     isReloadable: isReloadable(),
     isActive: isActive(),
-    expiryDate: optionalTimestamp(expiryDate()),
-    lastUsedDate: optionalTimestamp(lastUsedDate()),
-    templateId: templateId().trim() || undefined,
-    customerId: optionalCustomerId(),
+    expiryDate: optionalTimestamp(expiryDate()) ?? emptyValue,
+    lastUsedDate: optionalTimestamp(lastUsedDate()) ?? emptyValue,
+    templateId: templateId().trim() || emptyValue,
+    customerId: optionalCustomerId() ?? emptyValue,
   })
 }
 
@@ -159,6 +162,7 @@ function errorMessages(): string[] {
   :title="mode() === 'edit' ? 'Edit gift card' : 'Add gift card'"
   description="Store fields declared by the GiftCard model."
   size="xl"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="gift-card-form" @submit.prevent="submit">

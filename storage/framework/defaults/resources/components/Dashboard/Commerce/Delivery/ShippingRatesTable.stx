@@ -18,6 +18,7 @@ interface ShippingRateRow {
 }
 
 const rates = useReactiveProp('rates', [] as ShippingRateRow[])
+const defaultCurrency = useReactiveProp('defaultCurrency', 'USD')
 const loading = useReactiveProp('loading', false)
 /** The parent's search: a change returns to the first page. */
 const pageResetKey = useReactiveProp<unknown>('pageResetKey', '')
@@ -27,17 +28,16 @@ function formatWeight(weight: number): string {
   return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(weight)} kg`
 }
 
-/**
- * Shipping amounts are stored as integer cents, in USD, so the rate is a
- * currency column with that code. Weights carry their unit and sort by the number.
- */
-const COLUMNS = [
-  { key: 'methodLabel', label: 'Method', sortable: true, class: 'font-medium text-stone-800 whitespace-nowrap dark:text-white' },
-  { key: 'zoneLabel', label: 'Zone', sortable: true, class: 'whitespace-nowrap' },
-  { key: 'weight_from', label: 'From', sortable: true, slotted: true },
-  { key: 'weight_to', label: 'To', sortable: true, slotted: true },
-  { key: 'rate', label: 'Rate', type: 'currency' as const, currency: 'USD', sortable: true, class: 'font-medium tabular-nums text-stone-800 whitespace-nowrap dark:text-white' },
-]
+const columns = derived(() => {
+  const currency = defaultCurrency() || 'USD'
+  return [
+    { key: 'methodLabel', label: 'Method', sortable: true, class: 'font-medium text-stone-800 whitespace-nowrap dark:text-white' },
+    { key: 'zoneLabel', label: 'Zone', sortable: true, class: 'whitespace-nowrap' },
+    { key: 'weight_from', label: 'From', sortable: true, slotted: true },
+    { key: 'weight_to', label: 'To', sortable: true, slotted: true },
+    { key: 'rate', label: 'Rate', type: 'currency' as const, currency, sortable: true, class: 'font-medium tabular-nums text-stone-800 whitespace-nowrap dark:text-white' },
+  ]
+})
 
 const ROW_ACTIONS = [
   { action: 'edit', label: 'Edit' },
@@ -69,7 +69,7 @@ function handleRowAction(payload: { action: string, row: ShippingRateRow }): voi
 --}}
 <Table
   :page-reset-key="pageResetKey()"
-  :columns="COLUMNS"
+  :columns="columns()"
   :data="rows()"
   :loading="loading()"
   :row-actions="ROW_ACTIONS"

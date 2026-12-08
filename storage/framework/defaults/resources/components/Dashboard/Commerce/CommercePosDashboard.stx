@@ -291,7 +291,7 @@ function closeCheckout(): void {
 }
 
 async function completeCheckout(payload: PosCheckoutPayload): Promise<void> {
-  if (cartLines().length === 0)
+  if (checkoutBusy() || cartLines().length === 0)
     return
   checkoutBusy.set(true)
   checkoutError.set('')
@@ -343,7 +343,7 @@ onMount(() => {
   <Button variant="secondary" :loading="loading()" @click="loadPos()"><span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>Refresh</Button>
   </PageHeader>
 
-  <div :if="loadError()" class="p-4 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200 rounded-lg dark:border-red-900">{{ loadError() }}</div>
+  <ErrorBanner :message="loadError()" @retry="loadPos()" />
 
   <MetricCards label="Point of sale metrics" columns="grid-cols-2 xl:grid-cols-4" :items="metricCards()" />
 

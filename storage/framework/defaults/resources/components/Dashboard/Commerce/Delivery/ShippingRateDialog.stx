@@ -1,6 +1,6 @@
 @import('../../UI/Button', '../../UI/Select')
 <script client>
-import { minorToInput, moneyInputError, parseMoneyInput } from '@stacksjs/commerce/money'
+import { minorToInput, moneyInputError, moneyInputStep, parseMoneyInput } from '@stacksjs/commerce/money'
 interface ShippingResourceOption {
   id: number
   name: string
@@ -20,6 +20,7 @@ const mode = useReactiveProp('mode', 'create')
 const record = useReactiveProp('record', null as ShippingRateRecord | null)
 const methods = useReactiveProp('methods', [] as ShippingResourceOption[])
 const zones = useReactiveProp('zones', [] as ShippingResourceOption[])
+const defaultCurrency = useReactiveProp('defaultCurrency', 'USD')
 const busy = useReactiveProp('busy', false)
 const error = useReactiveProp('error', '')
 const emit = defineEmits(['invalid', 'submit', 'close'])
@@ -40,14 +41,17 @@ effect(() => {
   if (hydrationKey === nextKey)
     return
   hydrationKey = nextKey
+  const currency = defaultCurrency() || 'USD'
   methodId.set(current ? String(current.shipping_method_id) : '')
   zoneId.set(current ? String(current.shipping_zone_id) : '')
   weightFrom.set(current ? String(current.weight_from) : '')
   weightTo.set(current ? String(current.weight_to) : '')
-  amount.set(current ? minorToInput(current.rate, 'USD') : '')
+  amount.set(current ? minorToInput(current.rate, currency) : '')
 })
 
 function submit(): void {
+  if (busy())
+    return
   const selectedMethodId = Number(methodId())
   const selectedZoneId = Number(zoneId())
   const from = Number(weightFrom())
@@ -69,8 +73,8 @@ function submit(): void {
     emit('invalid', 'Ending weight must be greater than or equal to the starting weight.')
     return
   }
-  // Typed in dollars, stored as integer cents.
-  const rateError = moneyInputError(amount(), 'USD')
+  const currency = defaultCurrency() || 'USD'
+  const rateError = moneyInputError(amount(), currency)
   if (rateError) {
     emit('invalid', `Rate: ${rateError}`)
     return
@@ -81,7 +85,7 @@ function submit(): void {
     shippingZoneId: selectedZoneId,
     weightFrom: from,
     weightTo: to,
-    rate: parseMoneyInput(amount(), 'USD'),
+    rate: parseMoneyInput(amount(), currency),
   })
 }
 </script>
@@ -91,6 +95,7 @@ function submit(): void {
   :title="mode() === 'edit' ? 'Edit shipping rate' : 'Add shipping rate'"
   description="Connect a persisted method and zone to an exact weight band."
   size="md"
+  :closable="!busy()"
   @close="emit('close')"
 >
     <form id="shipping-rate-form" @submit.prevent="submit()">
@@ -108,7 +113,7 @@ function submit(): void {
             <Input v-model:value="weightTo" label="Weight to (kg)" type="number" :required="true" min="0" step="0.01" inputmode="decimal" placeholder="10.00" />
           </div>
           <div>
-            <Input v-model:value="amount" label="Rate" type="number" :required="true" min="0" step="0.01" inputmode="decimal" placeholder="5.99" />
+            <Input v-model:value="amount" label="Rate" type="number" :required="true" min="0" :step="moneyInputStep(defaultCurrency())" inputmode="decimal" :placeholder="minorToInput(0, defaultCurrency())" />
           </div>
         </div>
     </form>
