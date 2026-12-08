@@ -407,6 +407,13 @@ function resolveInitialQuery(subject: any): any {
  * includes, sparse fieldsets, and paginating ORM/query-builder subjects safely
  * from HTTP request query parameters.
  */
+const DEFAULT_MAX_PER_PAGE = 100
+const DEFAULT_MAX_IN_LIST = 500
+
+function escapeSqlLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, ch => `\\${ch}`)
+}
+
 export class ApiQueryBuilder<TQuery = any, TResult = any> {
   private readonly subject: TQuery
   private readonly parsed: ParsedApiQuery
@@ -416,6 +423,8 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
   private allowedFieldsConfig: Set<string> | Map<string, Set<string>> | null = null
   private defaultSorts: Array<{ field: string, direction: 'asc' | 'desc' }> = []
   private _strict = true
+  private _maxPerPage = DEFAULT_MAX_PER_PAGE
+  private _maxInValues = DEFAULT_MAX_IN_LIST
 
   private constructor(subject: TQuery, input: QueryInput) {
     this.subject = resolveInitialQuery(subject)
@@ -428,6 +437,13 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
     requestOrQuery: QueryInput = '',
   ): ApiQueryBuilder<TQuery, TResult> {
     return new ApiQueryBuilder<TQuery, TResult>(modelOrQuery, requestOrQuery)
+  }
+
+  /** Configure maximum allowed `per_page` value (default: 100). */
+  maxPerPage(limit: number): this {
+    if (Number.isFinite(limit) && limit >= 1)
+      this._maxPerPage = Math.floor(limit)
+    return this
   }
 
   /** Declare allowed filter names or `AllowedFilter.*` definitions. */
@@ -572,8 +588,9 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
 
     if (def.kind === 'partial') {
       const strVal = Array.isArray(rawVal) ? String(rawVal[0] ?? '') : String(rawVal ?? '')
+      const escaped = escapeSqlLikePattern(strVal)
       if (typeof q?.where === 'function')
-        return q.where(def.column, 'like', `%${strVal}%`) ?? q
+        return q.where(def.column, 'like', `%${escaped}%`) ?? q
       return q
     }
 
@@ -603,7 +620,7 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
       return q
     }
 
-    const parts = splitDelimited(rawVal, def.arrayValueDelimiter ?? ',')
+    const parts = splitDelimited(rawVal, def.arrayValueDelimiter ?? ',').slice(0, this._maxInValues)
     if (parts.length > 1) {
       const values = parts.map(coerceScalarValue)
       if (typeof q?.whereIn === 'function')
@@ -627,7 +644,7 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
     delimiter: string,
   ): any {
     if (op === 'in') {
-      const values = splitDelimited(rawVal, delimiter).map(coerceScalarValue)
+      const values = splitDelimited(rawVal, delimiter).slice(0, this._maxInValues).map(coerceScalarValue)
       if (typeof q?.whereIn === 'function')
         return q.whereIn(column, values) ?? q
       if (typeof q?.where === 'function')
@@ -635,7 +652,7 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
       return q
     }
     if (op === 'nin') {
-      const values = splitDelimited(rawVal, delimiter).map(coerceScalarValue)
+      const values = splitDelimited(rawVal, delimiter).slice(0, this._maxInValues).map(coerceScalarValue)
       if (typeof q?.whereNotIn === 'function')
         return q.whereNotIn(column, values) ?? q
       if (typeof q?.where === 'function')
@@ -644,8 +661,9 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
     }
     if (op === 'like') {
       const pattern = String(Array.isArray(rawVal) ? rawVal[0] ?? '' : rawVal ?? '')
+      const escaped = escapeSqlLikePattern(pattern)
       if (typeof q?.where === 'function')
-        return q.where(column, 'like', pattern.includes('%') ? pattern : `%${pattern}%`) ?? q
+        return q.where(column, 'like', `%${escaped}%`) ?? q
       return q
     }
     const sqlOp = OPERATOR_TO_SQL[op]
@@ -797,8 +815,9 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
   /** Execute the built query using offset pagination (`?page=1&per_page=15`). */
   async paginate(perPage?: number, page?: number): Promise<any> {
     const q: any = this.toQuery()
-    const resolvedPerPage = perPage ?? this.parsed.perPage ?? 15
-    const resolvedPage = page ?? this.parsed.page ?? 1
+    const rawPerPage = perPage ?? this.parsed.perPage ?? 15
+    const resolvedPerPage = Math.max(1, Math.min(this._maxPerPage, Math.floor(rawPerPage)))
+    const resolvedPage = Math.max(1, Math.floor(page ?? this.parsed.page ?? 1))
     if (typeof q?.paginate === 'function')
       return await q.paginate({ limit: resolvedPerPage, page: resolvedPage, perPage: resolvedPerPage })
     throw new Error('[ApiQueryBuilder] Underlying query builder does not implement paginate().')
@@ -807,7 +826,8 @@ export class ApiQueryBuilder<TQuery = any, TResult = any> {
   /** Execute the built query using cursor pagination (`?cursor=...&per_page=15`). */
   async cursorPaginate(perPage?: number, cursor?: string, options?: Record<string, unknown>): Promise<any> {
     const q: any = this.toQuery()
-    const resolvedPerPage = perPage ?? this.parsed.perPage ?? 15
+    const rawPerPage = perPage ?? this.parsed.perPage ?? 15
+    const resolvedPerPage = Math.max(1, Math.min(this._maxPerPage, Math.floor(rawPerPage)))
     const resolvedCursor = cursor ?? this.parsed.cursor
     if (typeof q?.cursorPaginate === 'function') {
       return await q.cursorPaginate({

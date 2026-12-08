@@ -69,10 +69,13 @@ function safeInlineJson(value: unknown): string {
 }
 
 function sanitizeUrl(raw: string): string {
-  const trimmed = raw.trim()
-  if (/^\s*(?:javascript|vbscript|data):/i.test(trimmed))
+  // Strip ASCII control characters & whitespace before scheme inspection so
+  // `java\tscript:` / `\x00javascript:` cannot bypass the check.
+  // eslint-disable-next-line no-control-regex
+  const cleaned = raw.replace(/[\x00-\x1F\x7F]+/g, '').trim()
+  if (/^(?:javascript|vbscript|data):/i.test(cleaned))
     return '/__openapi.json'
-  return trimmed || '/__openapi.json'
+  return cleaned || '/__openapi.json'
 }
 
 /**
@@ -104,9 +107,7 @@ export function renderScalarDocsHtml(options: ScalarDocsOptions = {}): string {
   const faviconTag = options.favicon
     ? `\n    <link rel="icon" href="${escapeHtml(sanitizeUrl(options.favicon))}" />`
     : ''
-  const inlineSpecScript = options.spec
-    ? `\n    <script id="stacks-openapi-inline" type="application/json">${safeInlineJson(options.spec)}</script>`
-    : ''
+  const inlineSpecJson = options.spec ? safeInlineJson(options.spec) : ''
 
   const bgColor = darkMode ? '#0f1117' : '#ffffff'
   const fgColor = darkMode ? '#e6edf3' : '#1f2328'
@@ -139,7 +140,7 @@ export function renderScalarDocsHtml(options: ScalarDocsOptions = {}): string {
       type="application/json"
       data-url="${escapedSpecUrl}"
       data-configuration="${escapedConfigAttr}"
-    >${options.spec ? safeInlineJson(options.spec) : ''}</script>${inlineSpecScript}
+    >${inlineSpecJson}</script>
     <main id="stacks-offline-docs" aria-label="${escapedTitle}">
       <div class="stacks-doc-header">
         <h1>${escapedTitle}</h1>
@@ -203,8 +204,8 @@ export function renderScalarDocsHtml(options: ScalarDocsOptions = {}): string {
           target.appendChild(details);
         }
         window.__stacksRenderOfflineApiDocs = function () {
-          var inlineEl = document.getElementById('stacks-openapi-inline');
-          if (inlineEl && inlineEl.textContent) {
+          var inlineEl = document.getElementById('api-reference');
+          if (inlineEl && inlineEl.textContent && inlineEl.textContent.trim()) {
             try { renderFallback(JSON.parse(inlineEl.textContent)); return; } catch (_) {}
           }
           fetch(specUrl)

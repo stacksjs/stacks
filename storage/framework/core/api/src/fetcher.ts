@@ -301,38 +301,21 @@ class Fetcher {
     return finalBody ? JSON.stringify(finalBody) : undefined
   }
 
-  private resetState(): void {
-    this.queryParams = undefined
-    this.bodyData = undefined
-    this.isFormData = false
-    this.isMultipart = false
-    this.customHeaders = {}
-    this.attachments = []
-    this.digestAuth = undefined
-    this.baseUrlValue = undefined
-    this.timeoutMsValue = 30_000
-    this.retryConfig = undefined
-    this.requestMiddleware = []
-    this.responseMiddleware = []
-    this.beforeSendingHooks = []
-    this.defaultHeaders = { Accept: 'application/json', 'Content-Type': 'application/json' }
+  private parseRetryAfterMs(header: string | null): number | null {
+    if (!header)
+      return null
+    const trimmed = header.trim()
+    if (/^\d+$/.test(trimmed))
+      return Math.min(Number(trimmed) * 1000, 60_000)
+    const parsedDate = Date.parse(trimmed)
+    if (Number.isFinite(parsedDate))
+      return Math.max(0, Math.min(parsedDate - Date.now(), 60_000))
+    return null
   }
 
-  /** Claim configuration synchronously so overlapping requests cannot share it. */
+  /** Execute against an immutable snapshot so configured clients can be reused safely. */
   private request<T = string>(url: string, method: string, body?: BodyData): Promise<FetcherResponse<T>> {
-    const owned = new Fetcher()
-    Object.assign(owned, this, {
-      defaultHeaders: { ...this.defaultHeaders },
-      customHeaders: { ...this.customHeaders },
-      attachments: [...this.attachments],
-      digestAuth: this.digestAuth ? { ...this.digestAuth } : undefined,
-      retryConfig: this.retryConfig ? { ...this.retryConfig } : undefined,
-      requestMiddleware: [...this.requestMiddleware],
-      responseMiddleware: [...this.responseMiddleware],
-      beforeSendingHooks: [...this.beforeSendingHooks],
-    })
-    this.resetState()
-    return owned.perform<T>(url, method, body)
+    return this.clone().perform<T>(url, method, body)
   }
 
   private async dispatchRequest(
@@ -372,44 +355,79 @@ class Fetcher {
 
     const prepared = new Request(ctx.url, { method: ctx.method, headers: ctx.headers, body: ctx.body })
     let response: Response
+    let finalReq: Request = prepared
+    const maxAttempts = this.retryConfig ? this.retryConfig.times : 1
+    const baseSleepMs = this.retryConfig?.sleepMs ?? 0
+
+    const sleepBeforeRetry = async (res?: Response) => {
+      const retryAfterMs = res ? this.parseRetryAfterMs(res.headers.get('retry-after')) : null
+      const waitMs = retryAfterMs !== null ? Math.max(baseSleepMs, retryAfterMs) : baseSleepMs
+      if (waitMs > 0)
+        await new Promise(resolve => setTimeout(resolve, waitMs))
+    }
+
     if (this.digestAuth) {
       // Buffer exactly once: multipart boundaries and all body bytes must match
       // the authenticated replay, including auth-int's entity-body digest.
       const bytes = prepared.body ? new Uint8Array(await prepared.arrayBuffer()) : undefined
       // Disable the browser's native HTTP-auth dialog; this client owns the challenge.
-      const send = async (requestHeaders: Headers): Promise<Response> => {
+      const sendOnce = async (requestHeaders: Headers): Promise<Response> => {
         const attemptReq = new Request(prepared.url, { method: ctx.method, headers: requestHeaders, body: bytes, credentials: 'omit' })
+        finalReq = attemptReq
         return await this.dispatchRequest(attemptReq, bytes)
       }
-      response = await send(prepared.headers)
-      const target = new URL(prepared.url)
-      target.hash = ''
-      const responseUrlStr = response.url || prepared.url
-      let respondedHref = target.href
-      try {
-        const respondedAt = new URL(responseUrlStr)
-        respondedAt.hash = ''
-        respondedHref = respondedAt.href
-      }
-      catch {
-        respondedHref = ''
-      }
-      if (response.status === 401 && respondedHref === target.href) {
-        const challenge = response.headers.get('www-authenticate')
-        if (challenge) {
-          const { digestAuthorization } = await import('./digest')
-          const authorization = await digestAuthorization(challenge, this.digestAuth, ctx.method, target.href, bytes ?? new Uint8Array())
-          if (authorization) {
-            await response.body?.cancel()
-            const authenticated = new Headers(prepared.headers)
-            authenticated.set('authorization', authorization)
-            response = await send(authenticated)
+      const sendWithDigest = async (): Promise<Response> => {
+        let res = await sendOnce(prepared.headers)
+        const target = new URL(prepared.url)
+        target.hash = ''
+        const responseUrlStr = res.url || prepared.url
+        let respondedHref = target.href
+        try {
+          const respondedAt = new URL(responseUrlStr)
+          respondedAt.hash = ''
+          respondedHref = respondedAt.href
+        }
+        catch {
+          respondedHref = ''
+        }
+        if (res.status === 401 && respondedHref === target.href) {
+          const challenge = res.headers.get('www-authenticate')
+          if (challenge) {
+            const { digestAuthorization } = await import('./digest')
+            const authorization = await digestAuthorization(challenge, this.digestAuth!, ctx.method, target.href, bytes ?? new Uint8Array())
+            if (authorization) {
+              await res.body?.cancel()
+              const authenticated = new Headers(prepared.headers)
+              authenticated.set('authorization', authorization)
+              res = await sendOnce(authenticated)
+            }
           }
         }
+        return res
       }
+
+      let lastRes: Response | undefined
+      let lastErr: unknown
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        lastErr = undefined
+        try {
+          lastRes = await sendWithDigest()
+          if (attempt >= maxAttempts || (lastRes.status < 500 && lastRes.status !== 429))
+            break
+          await lastRes.body?.cancel()
+          await sleepBeforeRetry(lastRes)
+        }
+        catch (err) {
+          lastErr = err
+          if (attempt >= maxAttempts || (err instanceof Error && err.name === 'StrayRequestException'))
+            throw err
+          await sleepBeforeRetry()
+        }
+      }
+      if (lastErr !== undefined) throw lastErr
+      response = lastRes!
     }
     else {
-      const maxAttempts = this.retryConfig ? this.retryConfig.times : 1
       let lastRes: Response | undefined
       let lastErr: unknown
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -418,19 +436,18 @@ class Fetcher {
           const attemptReq = attempt === 1
             ? prepared
             : new Request(ctx.url, { method: ctx.method, headers: ctx.headers, body: ctx.body })
+          finalReq = attemptReq
           lastRes = await this.dispatchRequest(attemptReq, ctx.body)
           if (attempt >= maxAttempts || (lastRes.status < 500 && lastRes.status !== 429))
             break
           await lastRes.body?.cancel()
-          if (this.retryConfig && this.retryConfig.sleepMs > 0)
-            await new Promise(resolve => setTimeout(resolve, this.retryConfig!.sleepMs))
+          await sleepBeforeRetry(lastRes)
         }
         catch (err) {
           lastErr = err
           if (attempt >= maxAttempts || (err instanceof Error && err.name === 'StrayRequestException'))
             throw err
-          if (this.retryConfig && this.retryConfig.sleepMs > 0)
-            await new Promise(resolve => setTimeout(resolve, this.retryConfig!.sleepMs))
+          await sleepBeforeRetry()
         }
       }
       if (lastErr !== undefined) throw lastErr
@@ -438,7 +455,7 @@ class Fetcher {
     }
 
     for (const mw of this.responseMiddleware) {
-      const updated = await mw(response, prepared)
+      const updated = await mw(response, finalReq)
       if (updated) response = updated
     }
 
@@ -459,7 +476,6 @@ class Fetcher {
       }
     }
     const data = parsed as T
-    this.resetState() // Reset after use
 
     return new FetcherResponseImpl(
       data,

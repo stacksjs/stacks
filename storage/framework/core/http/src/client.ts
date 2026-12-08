@@ -13,6 +13,7 @@
  * - Timeouts, connect timeouts, redirects, auth, JSON/form/multipart attachments, `sink()`
  */
 
+import { readFileSync } from 'node:fs'
 import { DEFAULT_MAX_RETRY_AFTER_MS, retryAfterMilliseconds } from './retry-after'
 
 export const HTTP_INTERCEPTOR_SYMBOL: unique symbol = Symbol.for('stacks.http.interceptor')
@@ -570,22 +571,26 @@ export class HttpRequest {
 export class HttpResponse {
   private readonly _status: number
   private readonly _headers: Headers
-  private readonly _bytes: Uint8Array
+  private _bytes: Uint8Array
   private readonly _url: string
   private _textCache?: string
   private _jsonCache?: { parsed: boolean, value: unknown }
+  private readonly _sinkPath?: string
+  private _sinkLoaded = false
 
   constructor(options: {
     status: number
     headers?: Headers | Record<string, string>
     body?: Uint8Array | string | null
     url?: string
+    sinkPath?: string
   }) {
     this._status = options.status
     this._headers = options.headers instanceof Headers
       ? new Headers(options.headers)
       : new Headers(options.headers ?? {})
     this._url = options.url ?? ''
+    this._sinkPath = options.sinkPath
 
     if (options.body instanceof Uint8Array) {
       this._bytes = options.body
@@ -596,11 +601,22 @@ export class HttpResponse {
     }
     else {
       this._bytes = new Uint8Array()
-      this._textCache = ''
+      if (!options.sinkPath)
+        this._textCache = ''
     }
   }
 
-  static async fromFetchResponse(response: globalThis.Response): Promise<HttpResponse> {
+  static async fromFetchResponse(response: globalThis.Response, sinkPath?: string): Promise<HttpResponse> {
+    if (sinkPath) {
+      await streamFetchResponseToSink(sinkPath, response)
+      return new HttpResponse({
+        status: response.status,
+        headers: response.headers,
+        body: null,
+        url: response.url,
+        sinkPath,
+      })
+    }
     const buffer = await response.arrayBuffer()
     return new HttpResponse({
       status: response.status,
@@ -733,14 +749,28 @@ export class HttpResponse {
     return new Headers(this._headers)
   }
 
+  private ensureSinkBytes(): Uint8Array {
+    if (this._sinkPath && !this._sinkLoaded) {
+      this._sinkLoaded = true
+      try {
+        const buf = readFileSync(this._sinkPath)
+        this._bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+      }
+      catch {
+        this._bytes = new Uint8Array()
+      }
+    }
+    return this._bytes
+  }
+
   body(): string {
     if (this._textCache === undefined)
-      this._textCache = new TextDecoder().decode(this._bytes)
+      this._textCache = new TextDecoder().decode(this.ensureSinkBytes())
     return this._textCache
   }
 
   bytes(): Uint8Array {
-    return new Uint8Array(this._bytes)
+    return new Uint8Array(this.ensureSinkBytes())
   }
 
   json<T = any>(key?: string, defaultValue?: T): T {
@@ -1012,6 +1042,40 @@ async function writeSink(filePath: string, bytes: Uint8Array): Promise<void> {
   }
   const { writeFile } = await import('node:fs/promises')
   await writeFile(filePath, bytes)
+}
+
+async function streamFetchResponseToSink(filePath: string, response: globalThis.Response): Promise<void> {
+  if (!response.body) {
+    await writeSink(filePath, new Uint8Array(0))
+    return
+  }
+  if (typeof Bun !== 'undefined' && typeof Bun.file === 'function') {
+    const writer = Bun.file(filePath).writer()
+    const reader = response.body.getReader()
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done)
+          break
+        if (value && value.byteLength > 0)
+          writer.write(value)
+      }
+      await writer.end()
+    }
+    catch (err) {
+      try { await reader.cancel(err) }
+      catch {}
+      try { await writer.end() }
+      catch {}
+      throw err
+    }
+    finally {
+      try { reader.releaseLock() }
+      catch {}
+    }
+    return
+  }
+  await writeSink(filePath, new Uint8Array(await response.arrayBuffer()))
 }
 
 /**
@@ -1339,9 +1403,6 @@ export class PendingRequest {
 
     const response = await this.performNetworkFetch(httpRequest, serializedBody)
 
-    if (this._sinkPath)
-      await writeSink(this._sinkPath, response.bytes())
-
     if (fakeState.active || fakeState.preventStray)
       fakeState.recorded.push([httpRequest, response])
 
@@ -1379,8 +1440,9 @@ export class PendingRequest {
           ? AbortSignal.any([totalController.signal, connectController.signal])
           : totalController.signal
 
+        let fetchRes: globalThis.Response
         try {
-          const fetchRes = await security.fetchPublicUrl(
+          fetchRes = await security.fetchPublicUrl(
             httpRequest.url(),
             {
               method: httpRequest.method(),
@@ -1397,12 +1459,14 @@ export class PendingRequest {
               timeoutMs: totalMs,
             },
           )
-          return await HttpResponse.fromFetchResponse(fetchRes)
         }
         finally {
+          // Clear connectTimer immediately once headers arrive so slow body
+          // downloads are governed by totalTimeout, not connectTimeout.
           if (connectTimer)
             clearTimeout(connectTimer)
         }
+        return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
       }
 
       const maxRedirects = this._maxRedirects ?? 20
@@ -1443,10 +1507,10 @@ export class PendingRequest {
         if ([301, 302, 303, 307, 308].includes(fetchRes.status)) {
           const location = fetchRes.headers.get('location')
           if (!location)
-            return await HttpResponse.fromFetchResponse(fetchRes)
+            return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
 
           if (this._maxRedirects === 0)
-            return await HttpResponse.fromFetchResponse(fetchRes)
+            return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
 
           if (redirects >= maxRedirects) {
             await fetchRes.body?.cancel()
@@ -1486,7 +1550,7 @@ export class PendingRequest {
           continue
         }
 
-        return await HttpResponse.fromFetchResponse(fetchRes)
+        return await HttpResponse.fromFetchResponse(fetchRes, this._sinkPath)
       }
     }
     finally {
