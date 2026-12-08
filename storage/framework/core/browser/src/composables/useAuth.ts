@@ -283,6 +283,28 @@ function applyUser(next: UserData): void {
 }
 
 /**
+ * Why the server ended the session, from the body of the 401 that said so.
+ *
+ * A session its automatic logoff ended is refused with
+ * `details.sessionEnded` (`'idle'` or `'lifetime'`) and a sentence for the
+ * person (stacksjs/stacks#3602). Any other 401, a body that is not JSON
+ * included, says nothing. Read from a clone, so the caller's response keeps
+ * its body.
+ */
+async function sessionEndIn(response: globalThis.Response): Promise<Pick<SessionExpiredEvent, 'ended' | 'message'>> {
+  try {
+    const body = await response.clone().json() as { message?: unknown, details?: { sessionEnded?: unknown } } | null
+    const ended = body?.details?.sessionEnded
+    if (ended !== 'idle' && ended !== 'lifetime')
+      return {}
+    return typeof body?.message === 'string' && body.message ? { ended, message: body.message } : { ended }
+  }
+  catch {
+    return {}
+  }
+}
+
+/**
  * Statuses that say the refresh endpoint could not answer, rather than that it
  * refused: a deploy, an overloaded API, a proxy timeout. They keep the session,
  * like a network error does.
@@ -323,8 +345,9 @@ async function performRefresh(): Promise<boolean> {
     throw new Error(`Refresh unavailable (status ${response.status})`)
 
   if (!response.ok) {
-    // A refusal is authoritative — the token cannot be reused.
-    expireSession(epoch, { reason: 'refresh-refused', status: response.status, url })
+    // A refusal is authoritative — the token cannot be reused. It may also say
+    // why: the server's automatic logoff ended the session.
+    expireSession(epoch, { reason: 'refresh-refused', status: response.status, url, ...await sessionEndIn(response) })
     return false
   }
 
@@ -526,7 +549,7 @@ async function requestAuthUser(epoch: number): Promise<UserData | null> {
 
   if (response.status === 401) {
     if (result.unauthenticated)
-      expireSession(epoch, { reason: 'unauthorized', status: 401, url: resolveTarget(ME_PATH) })
+      expireSession(epoch, { reason: 'unauthorized', status: 401, url: resolveTarget(ME_PATH), ...await sessionEndIn(response) })
     // Otherwise the refresh could not be completed or already ended the
     // session; either way there is nothing more to do here.
     return epoch === sessionEpoch ? user.value : null
@@ -553,7 +576,11 @@ async function requestAuthUser(epoch: number): Promise<UserData | null> {
   return user.value
 }
 
-/** Redirect a guarded page to /login when its session ends, once. */
+/**
+ * Redirect a guarded page to /login when its session ends, once. A session the
+ * server's automatic logoff ended arrives as `/login?signed_out=idle` or
+ * `?signed_out=lifetime`, so the sign-in page can say why.
+ */
 function installGuardRedirect(): void {
   if (typeof window === 'undefined')
     return
@@ -563,13 +590,13 @@ function installGuardRedirect(): void {
     return
   guardRedirectInstalled = true
 
-  onSessionExpired(() => {
+  onSessionExpired((event) => {
     if (typeof window === 'undefined' || guardedPath === null)
       return
     // Only the page that asked for protection: after client-side navigation
     // to a public page, an expiry is no reason to leave it.
     if (window.location?.pathname === guardedPath)
-      window.location.replace('/login')
+      window.location.replace(event.ended ? `/login?signed_out=${event.ended}` : '/login')
   })
 }
 

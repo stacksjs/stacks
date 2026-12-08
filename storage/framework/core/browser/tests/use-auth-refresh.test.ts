@@ -299,6 +299,36 @@ describe('useAuth refresh cycle (#2235)', () => {
     expect(persisted('refresh_token')).toBe('')
   })
 
+  test('a refusal from automatic logoff says why the session ended (#3602)', async () => {
+    seed('token', 'expired')
+    seed('refresh_token', 'idle')
+    const { authFetch, onSessionExpired } = await load()
+    const events: unknown[] = []
+    onSessionExpired(event => events.push(event))
+    const message = 'You were signed out after 15 minutes without activity. Sign in again to continue.'
+    responders = [call => call.url.endsWith('/auth/refresh')
+      ? json({ error: 'HttpError', message, status: 401, details: { sessionEnded: 'idle' } }, 401)
+      : json({ error: 'Unauthorized' }, 401)]
+
+    expect((await authFetch('/api/sites')).status).toBe(401)
+    expect(events).toEqual([expect.objectContaining({ reason: 'refresh-refused', status: 401, ended: 'idle', message })])
+  })
+
+  test('a refusal that gives no reason adds none', async () => {
+    seed('token', 'expired')
+    seed('refresh_token', 'revoked')
+    const { authFetch, onSessionExpired } = await load()
+    const events: Array<Record<string, unknown>> = []
+    onSessionExpired(event => events.push({ ...event }))
+    responders = [() => new Response('Unauthorized', { status: 401 })]
+
+    await authFetch('/api/sites')
+
+    expect(events).toHaveLength(1)
+    expect(events[0]).not.toHaveProperty('ended')
+    expect(events[0]).not.toHaveProperty('message')
+  })
+
   test('an UNREACHABLE server keeps the session', async () => {
     // The distinction the issue is really about: signing users out on a
     // network blip loses a session that was perfectly valid.
@@ -520,6 +550,17 @@ describe('useAuth session resilience', () => {
     expect(events).toEqual([{ reason: 'unauthorized', status: 401, url: ME }])
   })
 
+  test('a 401 on /me that says why passes the reason on (#3602)', async () => {
+    const { auth } = await signedIn()
+    const events: unknown[] = []
+    auth.onSessionExpired(event => events.push(event))
+    const message = 'Your session ended 12 hours after you signed in. Sign in again to continue.'
+    responders = [() => json({ error: 'HttpError', message, status: 401, details: { sessionEnded: 'lifetime' } }, 401)]
+
+    expect(await auth.fetchAuthUser()).toBeNull()
+    expect(events).toEqual([{ reason: 'unauthorized', status: 401, url: ME, ended: 'lifetime', message }])
+  })
+
   test('concurrent callers share one /me request', async () => {
     seed('token', 'access-1')
     const { useAuth } = await load()
@@ -705,6 +746,20 @@ describe('useAuth session resilience', () => {
       await Promise.all([authFetch('/api/a'), authFetch('/api/b')])
 
       expect(replaced).toEqual(['/login'])
+    })
+
+    test('a session the server ended on its own redirects saying why (#3602)', async () => {
+      seed('token', 'access-1')
+      seed('refresh_token', 'refresh-1')
+      const { authGuard, useAuth } = await load()
+      responders = [call => call.url.endsWith('/auth/refresh')
+        ? json({ message: 'You were signed out after 15 minutes without activity. Sign in again to continue.', details: { sessionEnded: 'idle' } }, 401)
+        : json({}, 401)]
+
+      authGuard()
+      await useAuth().fetchAuthUser()
+
+      expect(replaced).toEqual(['/login?signed_out=idle'])
     })
 
     test('no credential at all still redirects immediately', async () => {

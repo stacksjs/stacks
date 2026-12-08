@@ -134,6 +134,15 @@ export interface SessionExpiredEvent {
   status: number
   /** The request URL that produced it. */
   url: string
+  /**
+   * Set when the server's automatic logoff ended the session: `'idle'` after
+   * it sat unused past the idle timeout, `'lifetime'` once it reached the
+   * session lifetime (stacksjs/stacks#3602). `authGuard` passes it on to the
+   * sign-in page as `?signed_out=`.
+   */
+  ended?: 'idle' | 'lifetime'
+  /** The server's sentence for the person, when it ended the session itself. */
+  message?: string
 }
 
 export type SessionExpiredListener = (event: SessionExpiredEvent) => void
