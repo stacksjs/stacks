@@ -52,6 +52,7 @@ The default. One box, as on Hetzner, with no CloudFormation stack and no load ba
 - S3 buckets (frontend, docs, logs, assets)
 - SQS queues for background jobs
 - DynamoDB (optional)
+- RDS Postgres or MySQL from `infrastructure.databases` (optional; server mode creates none)
 
 ## Deployment Flow (AWS)
 
@@ -75,8 +76,9 @@ config (`cloudFormationDeployProblem` in `core/actions/src/deploy/mode.ts`).
 
 ## What a deploy hardens (AWS)
 
-Always on, with no switch and no compliance profile needed (stacksjs/stacks#3624). The reference
-is `docs/compliance/infrastructure.md`.
+Always on, with no switch and no compliance profile needed (stacksjs/stacks#3624), except a
+database's Multi-AZ standby, which `hipaa` turns on. The reference is
+`docs/compliance/infrastructure.md`.
 
 - Every instance sets `HttpTokens: required`, so the metadata service answers IMDSv2 only.
 - Every bucket's policy denies requests made without TLS: a serverless stack's buckets, the
@@ -96,6 +98,15 @@ is `docs/compliance/infrastructure.md`.
   policy `AmazonSSMManagedEC2InstanceDefaultPolicy` and read access to its own release prefixes.
   `permissions` does not apply to it. Do not suggest `AmazonSSMManagedInstanceCore`, which also
   reads every parameter in the account.
+- An RDS database (stacksjs/stacks#3623) gets a master password generated in Secrets Manager
+  and read through a dynamic reference: never write one into `config/cloud.ts`, where
+  `password` stops the deploy. It sits in private subnets, admits only the stack's compute
+  security groups, keeps 7 to 35 days of backups (`backupRetentionDays`), encrypts storage
+  (`kmsKeyId` for a key ARN of yours, set before the first deploy), and runs Multi-AZ under the
+  `hipaa` profile unless `multiAZ` says otherwise. Every place that builds an
+  `InfrastructureGenerator` passes the config through `withComplianceDefaults()` from
+  `@stacksjs/cloud`, and a test in `core/cloud/tests/compliance.test.ts` holds them to it.
+  With one Postgres or MySQL database, containers get `DB_*` env and the secret.
 
 ## What the account needs once (AWS)
 

@@ -176,7 +176,7 @@ the behaviour changes.
 | `docs/compliance/soc2.md` | What a SOC 2 audit asks, each criterion a Stacks app answers, what stays with the organization, and the open gaps |
 | `docs/compliance/hipaa.md` | The Security Rule section by section, required against addressable, the AWS Business Associate Addendum (accepted in AWS Artifact), HIPAA-eligible services, where PHI can leak |
 | `docs/compliance/controls.md` | The control matrix: control, criteria, feature, setting, evidence. A new control gets a row |
-| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's fifteen settings and where the app is deployed, the evidence bundle, the access review |
+| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's sixteen settings and where the app is deployed, the evidence bundle, the access review |
 | `docs/compliance/audit-logging.md`, `backups.md`, `infrastructure.md`, `secure-development.md` | The hash-chained audit tables and `buddy audit-log:*`, encrypted dumps with the offsite copy and restore test, what is set in the AWS account (see `stacks-cloud`), CI checks and GitHub settings |
 | `docs/security.md`, `docs/security/*.md` | Authentication, authorization and encryption as an operator reads them (see `stacks-auth`, `stacks-security`) |
 
@@ -192,16 +192,21 @@ policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant: no software is SOC 2
 certified or HIPAA certified, and the reports are about the organization.
 
-A profile sets fifteen things only: three retentions, four backup switches,
+A profile sets sixteen things only: three retentions, four backup switches,
 `throwOnDecryptFailure`, automatic logoff (an idle timeout, a session
 lifetime, remember-me off), TLS to a database on another host, a report-only
-page CSP, a strict CSP on JSON responses, and security headers that
-`STACKS_SECURITY_HEADERS_DISABLE` cannot turn off where the app is deployed.
+page CSP, a strict CSP on JSON responses, security headers that
+`STACKS_SECURITY_HEADERS_DISABLE` cannot turn off where the app is deployed,
+and, under `hipaa` only, a Multi-AZ standby for each RDS database a deploy
+creates (`multiAzDatabases`, applied by `withComplianceDefaults()` from
+`@stacksjs/cloud`).
 It does not require a second factor, its database TLS does not check the
 server's certificate, and no built-in model turns on `useAudit`, so a new app
 fails `audit-trail` until someone sets it.
 
-`buddy deploy` sets IMDSv2, buckets that refuse plain HTTP and roles scoped
-to the app's own resources. `buddy cloud:harden` sets the account's IAM
-password policy and an alarm on use of the root user, once for each account,
-showing every change first. Neither has a check and neither needs a profile.
+`buddy deploy` sets IMDSv2, buckets that refuse plain HTTP, roles scoped to
+the app's own resources, and RDS databases that are private, encrypted, kept
+7 days and given a password generated in Secrets Manager. `buddy cloud:harden`
+sets the account's IAM password policy and an alarm on use of the root user,
+once for each account, showing every change first. Neither has a check, and
+only the databases' Multi-AZ standby needs a profile.
