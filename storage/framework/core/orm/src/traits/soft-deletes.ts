@@ -28,6 +28,7 @@
  */
 
 import { mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
+import { resolveRegisteredModel } from '../relations-runtime'
 import { log } from '@stacksjs/logging'
 
 interface SoftDeleteCapableModel {
@@ -180,34 +181,39 @@ export function resolveSoftDeleteOptions(value: unknown): SoftDeleteOptions {
  * import sibling models (cycle: User → cascade Posts → Post → User). The
  * orm barrel populates globalThis once both ends are resolved.
  */
+type RelationEntry = string | { model?: string, name?: string, foreignKey?: string }
+
+function extractRelationSpec(entry: RelationEntry): { className: string, foreignKey?: string } | null {
+  if (typeof entry === 'string') return { className: entry }
+  if (entry && typeof entry === 'object') {
+    const className = typeof entry.model === 'string' ? entry.model : (typeof entry.name === 'string' ? entry.name : '')
+    if (!className) return null
+    return { className, foreignKey: typeof entry.foreignKey === 'string' ? entry.foreignKey : undefined }
+  }
+  return null
+}
+
 function resolveChildModel(
-  parentDefinition: { hasMany?: ReadonlyArray<string>, hasOne?: ReadonlyArray<string> },
+  parentDefinition: { hasMany?: ReadonlyArray<RelationEntry>, hasOne?: ReadonlyArray<RelationEntry> },
   relationName: string,
-): { className: string, model: Record<string, unknown> } | null {
-  const hasMany = parentDefinition.hasMany ?? []
-  const hasOne = parentDefinition.hasOne ?? []
-  // The relation name in `cascade: [...]` matches what users see at access
-  // time (`post.comments`) — that's the lowercase + pluralized form for
-  // hasMany and the lowercase form for hasOne. We try both shapes.
-  const isHasMany = hasMany.some(c => relationMatches(c, relationName, true))
-  const isHasOne = hasOne.some(c => relationMatches(c, relationName, false))
-  if (!isHasMany && !isHasOne) {
+): { className: string, model: Record<string, unknown>, foreignKey?: string } | null {
+  const hasMany = (parentDefinition.hasMany ?? []).map(extractRelationSpec).filter((s): s is { className: string, foreignKey?: string } => s !== null)
+  const hasOne = (parentDefinition.hasOne ?? []).map(extractRelationSpec).filter((s): s is { className: string, foreignKey?: string } => s !== null)
+  const matchMany = hasMany.find(c => relationMatches(c.className, relationName, true))
+  const matchOne = hasOne.find(c => relationMatches(c.className, relationName, false))
+  const matched = matchMany ?? matchOne
+  if (!matched) {
     log.warn(`[orm] soft-delete cascade: '${relationName}' is not a declared hasMany/hasOne relation - skipping`)
     return null
   }
 
-  // Find the actual child class name from the relation name.
-  const candidates = isHasMany ? hasMany : hasOne
-  const className = candidates.find(c => relationMatches(c, relationName, isHasMany)) ?? null
-  if (!className) return null
-
   const g = globalThis as Record<string, unknown>
-  const model = g[className] as Record<string, unknown> | undefined
+  const model = (resolveRegisteredModel(matched.className) ?? g[matched.className]) as Record<string, unknown> | undefined
   if (!model) {
-    log.warn(`[orm] soft-delete cascade: model '${className}' is not yet on globalThis - skipping cascade for '${relationName}'`)
+    log.warn(`[orm] soft-delete cascade: model '${matched.className}' is not yet registered - skipping cascade for '${relationName}'`)
     return null
   }
-  return { className, model }
+  return { className: matched.className, model, foreignKey: matched.foreignKey }
 }
 
 function toSnakeCase(str: string): string {
@@ -350,7 +356,7 @@ async function cascadeChildren(
  * ```
  */
 export async function cascadeSoftDelete(
-  parentDefinition: { name: string, hasMany?: ReadonlyArray<string>, hasOne?: ReadonlyArray<string> },
+  parentDefinition: { name: string, hasMany?: ReadonlyArray<RelationEntry>, hasOne?: ReadonlyArray<RelationEntry> },
   options: SoftDeleteOptions,
   parentId: number | string,
   action: 'softDelete' | 'restore',
@@ -360,12 +366,12 @@ export async function cascadeSoftDelete(
 
   // Convention: a child's foreign key to its parent is `<parent>_id` in
   // snake_case (e.g. BlogPost -> blog_post_id, not blogpost_id).
-  const parentFk = `${toSnakeCase(parentDefinition.name)}_id`
+  const defaultFk = `${toSnakeCase(parentDefinition.name)}_id`
 
   for (const relationName of cascade) {
     const resolved = resolveChildModel(parentDefinition, relationName)
     if (!resolved) continue
     // eslint-disable-next-line no-await-in-loop
-    await cascadeChildren(resolved.className, parentId, resolved.model, parentFk, action)
+    await cascadeChildren(resolved.className, parentId, resolved.model, resolved.foreignKey ?? defaultFk, action)
   }
 }

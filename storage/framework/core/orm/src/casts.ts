@@ -92,8 +92,9 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
     set: (v) => v != null ? Number.parseFloat(String(v)) : null,
   },
   boolean: {
-    get: (v) => v === 1 || v === '1' || v === true || v === 'true',
+    get: (v) => v == null ? null : (v === 1 || v === '1' || v === true || v === 'true'),
     set: (v) => {
+      if (v == null) return null
       const bool = v === true || v === 1 || v === '1' || v === 'true'
       return getDatabaseDialect() === 'postgres' ? bool : (bool ? 1 : 0)
     },
@@ -114,7 +115,16 @@ export const builtInCasters: Record<CastType, CasterInterface> = {
     },
     set: (v) => {
       if (v == null) return null
-      return typeof v === 'string' ? v : JSON.stringify(v)
+      if (typeof v === 'string') {
+        try {
+          JSON.parse(v)
+          return v
+        }
+        catch {
+          return JSON.stringify(v)
+        }
+      }
+      return JSON.stringify(v)
     },
   },
   datetime: {

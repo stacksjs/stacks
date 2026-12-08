@@ -1140,12 +1140,15 @@ function hydrateWithModel(relatedModel: any, rows: Record<string, unknown>[]): a
   if (!relatedModel || typeof relatedModel.make !== 'function') return rows
   return rows.map((row) => {
     const inst = relatedModel.make(row)
-    // Mark as existing DB record with clean original snapshot
+    // Mark as existing DB record with clean original snapshot without overwriting casted values
     if (inst && typeof inst === 'object') {
       ;(inst as any)._exists = true
       if ((inst as any)._attributes) {
-        Object.assign((inst as any)._attributes, row)
-        ;(inst as any)._original = null
+        for (const [k, v] of Object.entries(row)) {
+          if (!(k in (inst as any)._attributes))
+            (inst as any)._attributes[k] = v
+        }
+        ;(inst as any)._original = { ...(inst as any)._attributes }
       }
     }
     return inst

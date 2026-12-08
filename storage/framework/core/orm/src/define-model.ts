@@ -794,6 +794,93 @@ function notifyRetrievedInstance(instance: any): void {
   void runObserverHook(raw._definition, 'retrieved', instance, eventsAreSuppressed)
 }
 
+function getEncryptedKeysForDefinition(def: { attributes?: Record<string, any> } | undefined): string[] {
+  const attrs = def?.attributes
+  if (!attrs || typeof attrs !== 'object') return []
+  const keys: string[] = []
+  for (const [key, cfg] of Object.entries(attrs)) {
+    if (cfg && typeof cfg === 'object' && cfg.encrypted === true)
+      keys.push(key)
+  }
+  return keys
+}
+
+function appendActiveScopePredicates(
+  def: { name?: string, traits?: Record<string, unknown> } | undefined,
+  dialect: ReturnType<typeof getDatabaseDialect>,
+  whereParts: string[],
+  whereParams: unknown[],
+): void {
+  const traits = def?.traits as Record<string, unknown> | undefined
+  if (!traits) return
+  const tenancyCfg = resolveTenancyConfig(traits)
+  if (tenancyCfg && !Tenancy.isSuspended()) {
+    const tenantId = Tenancy.current()
+    if (tenantId !== null) {
+      assertSafeIdentifier(tenancyCfg.column, { context: 'tenancy column' })
+      whereParts.push(`${quoteSqlIdent(tenancyCfg.column, dialect)} = ?`)
+      whereParams.push(tenantId)
+    }
+    else if (tenancyCfg.required) {
+      throw new MissingTenantError(String(def?.name ?? 'Model'), tenancyCfg.column)
+    }
+  }
+  if (traits.useSoftDeletes || traits.softDeletable) {
+    whereParts.push(`${quoteSqlIdent('deleted_at', dialect)} IS NULL`)
+  }
+}
+
+function hasTopLevelLimit(sql: string): boolean {
+  let depth = 0
+  let inSingle = false
+  let inDouble = false
+  let inBacktick = false
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]!
+    const next = sql[i + 1]
+    if (inSingle) {
+      if (ch === '\'' && next === '\'') { i++; continue }
+      if (ch === '\'') inSingle = false
+      continue
+    }
+    if (inDouble) {
+      if (ch === '"' && next === '"') { i++; continue }
+      if (ch === '"') inDouble = false
+      continue
+    }
+    if (inBacktick) {
+      if (ch === '`' && next === '`') { i++; continue }
+      if (ch === '`') inBacktick = false
+      continue
+    }
+    if (ch === '\'') { inSingle = true; continue }
+    if (ch === '"') { inDouble = true; continue }
+    if (ch === '`') { inBacktick = true; continue }
+    if (ch === '-' && next === '-') {
+      while (i < sql.length && sql[i] !== '\n') i++
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < sql.length - 1 && !(sql[i] === '*' && sql[i + 1] === '/')) i++
+      i++
+      continue
+    }
+    if (ch === '(') { depth++; continue }
+    if (ch === ')') { depth = Math.max(0, depth - 1); continue }
+    if (depth === 0 && (ch === 'L' || ch === 'l')) {
+      const slice = sql.slice(i, i + 5)
+      if (slice.toUpperCase() === 'LIMIT') {
+        const prev = i > 0 ? sql[i - 1]! : ' '
+        const after = i + 5 < sql.length ? sql[i + 5]! : ' '
+        if (!/[a-z0-9_]/i.test(prev) && !/[a-z0-9_]/i.test(after))
+          return true
+      }
+    }
+  }
+  return false
+}
+
 async function executeAtomicIncrement(
   table: string,
   columnDeltas: Record<string, number>,
@@ -806,6 +893,8 @@ async function executeAtomicIncrement(
   const entries = Object.entries(columnDeltas)
   if (entries.length === 0) return 0
 
+  const dialect = getDatabaseDialect()
+  const q = (ident: string) => quoteSqlIdent(ident, dialect)
   const setClauses: string[] = []
   const params: unknown[] = []
 
@@ -815,12 +904,13 @@ async function executeAtomicIncrement(
     const amount = Number(delta)
     if (!Number.isFinite(amount))
       throw new TypeError(`[ORM] Increment amount for '${rawCol}' must be a finite number`)
+    const qCol = q(col)
     if (amount >= 0) {
-      setClauses.push(`${col} = COALESCE(${col}, 0) + ?`)
+      setClauses.push(`${qCol} = COALESCE(${qCol}, 0) + ?`)
       params.push(amount)
     }
     else {
-      setClauses.push(`${col} = COALESCE(${col}, 0) - ?`)
+      setClauses.push(`${qCol} = COALESCE(${qCol}, 0) - ?`)
       params.push(Math.abs(amount))
     }
   }
@@ -830,18 +920,19 @@ async function executeAtomicIncrement(
     for (const [k, v] of Object.entries(extra)) {
       const col = toColumnName(k)
       assertSafeIdentifier(col, { context: 'increment extra column' })
-      setClauses.push(`${col} = ?`)
+      setClauses.push(`${q(col)} = ?`)
       params.push(v)
       extraColumns.add(col)
     }
   }
 
   if (hasTimestamps && !extraColumns.has('updated_at')) {
-    setClauses.push('updated_at = ?')
+    setClauses.push(`${q('updated_at')} = ?`)
     params.push(sqlDateTime())
   }
 
-  const sql = `UPDATE ${table} SET ${setClauses.join(', ')}${whereSql ? ` WHERE ${whereSql}` : ''}`
+  markContextWrote()
+  const sql = `UPDATE ${q(table)} SET ${setClauses.join(', ')}${whereSql ? ` WHERE ${whereSql}` : ''}`
   return await executeOrmWrite(sql, [...params, ...whereParams])
 }
 
@@ -859,8 +950,13 @@ async function executeInstanceIncrement(
     throw new Error(`[ORM] Cannot increment/decrement unsaved ${def.name} instance without primary key '${pk}'`)
 
   assertSafeIdentifier(pk, { context: 'increment primary key' })
+  const dialect = getDatabaseDialect()
+  const whereParts = [`${quoteSqlIdent(pk, dialect)} = ?`]
+  const whereParams: unknown[] = [pkVal]
+  appendActiveScopePredicates(def as { name?: string, traits?: Record<string, unknown> }, dialect, whereParts, whereParams)
+
   const hasTimestamps = Boolean(def.traits?.useTimestamps || def.traits?.timestampable)
-  const affected = await executeAtomicIncrement(def.table, columnDeltas, extra, `${pk} = ?`, [pkVal], hasTimestamps)
+  const affected = await executeAtomicIncrement(def.table, columnDeltas, extra, whereParts.join(' AND '), whereParams, hasTimestamps)
 
   if (affected > 0 && target._attributes) {
     for (const [rawCol, delta] of Object.entries(columnDeltas)) {
@@ -931,18 +1027,29 @@ async function executeOptimisticInstanceUpdate(
   const nextVersion = expectedVersion + 1
   const rawDirty = computeDirtyAttributes(target)
   const defCasts = (def as { casts?: Record<string, CastDefinition> }).casts
-  const dirtyBeforeSave = defCasts && Object.keys(defCasts).length > 0
+  const dirtyCast = defCasts && Object.keys(defCasts).length > 0
     ? castAttributes(rawDirty, defCasts, 'set')
     : rawDirty
+  const dirtyBeforeSave: Record<string, unknown> = { ...dirtyCast }
+  const encryptedKeys = getEncryptedKeysForDefinition(def)
+  for (const key of encryptedKeys) {
+    for (const alias of encryptedAliases(key)) {
+      if (alias in dirtyBeforeSave)
+        dirtyBeforeSave[alias] = await encryptValueInPlace(dirtyBeforeSave[alias])
+    }
+  }
 
   const dialect = getDatabaseDialect()
   const setClauses: string[] = []
   const params: unknown[] = []
   const writtenCols = new Set<string>()
+  const tenancyCfg = resolveTenancyConfig(def.traits as Record<string, unknown> | undefined)
 
   for (const [k, v] of Object.entries(dirtyBeforeSave)) {
     const col = toColumnName(k)
     if (col === pk || col === versionCol) continue
+    if (tenancyCfg && !Tenancy.isSuspended() && Tenancy.current() !== null && col === tenancyCfg.column && String(v) !== String(Tenancy.current()))
+      throw new MassAssignmentException(def.name, k, 'guarded')
     assertSafeIdentifier(col, { context: 'optimistic lock update column' })
     setClauses.push(`${quoteSqlIdent(col, dialect)} = ?`)
     params.push(v)
@@ -959,9 +1066,13 @@ async function executeOptimisticInstanceUpdate(
   const qVersion = quoteSqlIdent(versionCol, dialect)
   setClauses.push(`${qVersion} = ${qVersion} + 1`)
 
+  const whereParts = [`${quoteSqlIdent(pk, dialect)} = ?`, `${qVersion} = ?`]
+  const whereParams: unknown[] = [pkVal, expectedVersion]
+  appendActiveScopePredicates(def as { name?: string, traits?: Record<string, unknown> }, dialect, whereParts, whereParams)
+
   markContextWrote()
-  const sql = `UPDATE ${quoteSqlIdent(def.table, dialect)} SET ${setClauses.join(', ')} WHERE ${quoteSqlIdent(pk, dialect)} = ? AND ${qVersion} = ?`
-  const affected = await executeOrmWrite(sql, [...params, pkVal, expectedVersion])
+  const sql = `UPDATE ${quoteSqlIdent(def.table, dialect)} SET ${setClauses.join(', ')} WHERE ${whereParts.join(' AND ')}`
+  const affected = await executeOrmWrite(sql, [...params, ...whereParams])
 
   if (affected === 0)
     throw new StaleObjectError(def.name, pkVal, expectedVersion, versionCol)
@@ -977,7 +1088,7 @@ async function executeOptimisticInstanceUpdate(
     await def.hooks.afterUpdate(recv)
   if (def.touches?.length)
     await touchParents(def as Record<string, any>, recv)
-  const searchCfg = resolveSearchConfig(def.traits?.useSearch, def as Record<string, any>)
+  const searchCfg = resolveSearchConfig(def.traits?.useSearch, def as BQBModelDefinition)
   if (searchCfg && !eventsAreSuppressed() && !searchSyncIsSuppressed()) {
     const idxName = searchCfg.index ?? def.table ?? snakeCase(`${def.name}s`)
     runAfterWrite(`Search index update for ${def.name}`, async () => {
@@ -985,10 +1096,12 @@ async function executeOptimisticInstanceUpdate(
         await removeInline(idxName, normalizeSearchDocumentId(pkVal), def.name)
         return
       }
-      const doc = typeof searchCfg.toSearchableArray === 'function'
-        ? await searchCfg.toSearchableArray(recv)
-        : (typeof recv.toJSON === 'function' ? recv.toJSON() : { ...target._attributes })
-      await indexInline(idxName, { ...(doc as Record<string, unknown>), id: normalizeSearchDocumentId(pkVal) }, def.name)
+      const doc = await projectDocumentFromTrait(recv, searchCfg)
+      if (!doc) {
+        await removeInline(idxName, normalizeSearchDocumentId(pkVal), def.name)
+        return
+      }
+      await indexInline(idxName, doc, def.name, searchCfg)
     })
   }
 
@@ -1004,15 +1117,22 @@ function applyTenancyDefaultsToPayload(
 
   const col = tenancyCfg.column
   const camelCol = col.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())
-  const alreadyProvided = (payload[col] !== undefined && payload[col] !== null)
-    || (payload[camelCol] !== undefined && payload[camelCol] !== null)
-
-  if (alreadyProvided) return payload
-
+  const providedSnake = payload[col] !== undefined && payload[col] !== null
+  const providedCamel = payload[camelCol] !== undefined && payload[camelCol] !== null
   const tenantId = Tenancy.current()
+
   if (tenantId !== null) {
-    return { ...payload, [col]: tenantId }
+    if (providedSnake && String(payload[col]) !== String(tenantId))
+      throw new MassAssignmentException(String(definition.name ?? 'Model'), col, 'guarded')
+    if (providedCamel && String(payload[camelCol]) !== String(tenantId))
+      throw new MassAssignmentException(String(definition.name ?? 'Model'), camelCol, 'guarded')
+    const out = { ...payload, [col]: tenantId }
+    if (camelCol !== col)
+      delete out[camelCol]
+    return out
   }
+
+  if (providedSnake || providedCamel) return payload
 
   if (tenancyCfg.required) {
     throw new MissingTenantError(String(definition.name ?? 'Model'), col)
@@ -1373,7 +1493,7 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
       }
       else {
         const def = target._definition
-        if (def) applyMassAssignmentRules(def as Record<string, any>, data)
+        if (def) applyMassAssignmentRules(def as BQBModelDefinition, data)
         for (const [k, v] of Object.entries(data)) {
           ;(recv)[k] = v
         }
@@ -1901,12 +2021,16 @@ function hydrateRowsForModel(
   if (!model || typeof model.make !== 'function')
     return rawRows
   return rawRows.map((row) => {
-    const inst = (model.make as (d?: Record<string, unknown>) => any)(row)
+    const castedRow = casts && Object.keys(casts).length > 0 ? castAttributes(row, casts, 'get') : row
+    const inst = (model.make as (d?: Record<string, unknown>) => any)(castedRow)
     if (inst && typeof inst === 'object') {
       ;(inst as any)._exists = true
       if ((inst as any)._attributes) {
-        Object.assign((inst as any)._attributes, row)
-        ;(inst as any)._original = null
+        for (const [k, v] of Object.entries(castedRow)) {
+          if (!(k in (inst as any)._attributes))
+            (inst as any)._attributes[k] = v
+        }
+        ;(inst as any)._original = { ...(inst as any)._attributes }
       }
     }
     return wrapModelInstance(inst, casts)
@@ -2411,17 +2535,44 @@ function wrapQueryBuilder(
           const dialect = getDatabaseDialect()
           const params: unknown[] = []
           const clauses: string[] = []
+          const opLower = operator.trim().toLowerCase()
           for (const rawCol of columns) {
             const rawStr = String(rawCol)
             assertSafeIdentifier(rawStr, { context: `${propName} column` })
             const col = toColumnName(rawStr)
             assertSafeIdentifier(col, { context: `${propName} column` })
             const quoted = quoteSqlIdent(col, dialect)
-            if (value === null && (operator === '=' || operator.toLowerCase() === 'is')) {
+            if (value === null && (operator === '=' || opLower === 'is')) {
               clauses.push(`${quoted} IS NULL`)
             }
-            else if (value === null && (operator === '!=' || operator === '<>' || operator.toLowerCase() === 'is not')) {
+            else if (value === null && (operator === '!=' || operator === '<>' || opLower === 'is not')) {
               clauses.push(`${quoted} IS NOT NULL`)
+            }
+            else if (opLower === 'in' || opLower === 'not in') {
+              if (!Array.isArray(value))
+                throw new TypeError(`[ORM] ${propName}() with '${operator}' requires an array value`)
+              if (value.length === 0) {
+                clauses.push(opLower === 'in' ? '1 = 0' : '1 = 1')
+              }
+              else {
+                clauses.push(`${quoted} ${opLower.toUpperCase()} (${value.map(() => '?').join(', ')})`)
+                params.push(...value)
+              }
+            }
+            else if (opLower === 'between' || opLower === 'not between') {
+              if (!Array.isArray(value) || value.length !== 2)
+                throw new TypeError(`[ORM] ${propName}() with '${operator}' requires a 2-element [min, max] array`)
+              clauses.push(`${quoted} ${opLower.toUpperCase()} ? AND ?`)
+              params.push(value[0], value[1])
+            }
+            else if (opLower === 'ilike') {
+              if (dialect === 'postgres') {
+                clauses.push(`${quoted} ILIKE ?`)
+              }
+              else {
+                clauses.push(`LOWER(${quoted}) LIKE LOWER(?)`)
+              }
+              params.push(value)
             }
             else {
               clauses.push(`${quoted} ${operator.toUpperCase()} ?`)
@@ -2468,7 +2619,7 @@ function wrapQueryBuilder(
               const pageSql = `${lastId !== undefined ? appendKeysetConditionToSql(baseSql, pk, dialect) : baseSql} ORDER BY ${quoteSqlIdent(pk, dialect)} ASC LIMIT ?`
               const pageParams = lastId !== undefined ? [...existingParams, lastId, size] : [...existingParams, size]
               const rawRows = await executeOrmSql(pageSql, pageParams)
-              rows = rawRows.map(r => wrapModelInstance({ _attributes: { ...r }, _original: { ...r }, _definition: state.definition, _exists: true }, casts, waits))
+              rows = hydrateRowsForModel(rawRows, state.model, casts)
             }
             else {
               let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
@@ -2575,7 +2726,7 @@ function wrapQueryBuilder(
                     : `${quoteSqlIdent(pk, dialect)} ASC`
                   const pageSql = `${baseSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`
                   const rawRows = await executeOrmSql(pageSql, [...existingParams, chunkSize, offset])
-                  rows = rawRows.map(r => wrapModelInstance({ _attributes: { ...r }, _original: { ...r }, _definition: state.definition, _exists: true }, casts, waits))
+                  rows = hydrateRowsForModel(rawRows, state.model, casts)
                 }
                 else {
                   let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
@@ -2634,7 +2785,7 @@ function wrapQueryBuilder(
                   const pageSql = `${lastId !== undefined ? appendKeysetConditionToSql(baseSql, pk, dialect) : baseSql} ORDER BY ${quoteSqlIdent(pk, dialect)} ASC LIMIT ?`
                   const pageParams = lastId !== undefined ? [...existingParams, lastId, chunkSize] : [...existingParams, chunkSize]
                   const rawRows = await executeOrmSql(pageSql, pageParams)
-                  rows = rawRows.map(r => wrapModelInstance({ _attributes: { ...r }, _original: { ...r }, _definition: state.definition, _exists: true }, casts, waits))
+                  rows = hydrateRowsForModel(rawRows, state.model, casts)
                 }
                 else {
                   let pageQb = (state.model.query as () => any)().withoutGlobalScopes()
@@ -2700,7 +2851,7 @@ function wrapQueryBuilder(
         const currentDialect = getDatabaseDialect()
         if (state.lockMode && currentDialect !== 'sqlite' && (propName === 'get' || propName === 'first' || propName === 'firstOrFail' || propName === 'all') && typeof target.toSql === 'function') {
           const built = target.toSql() as { sql: string, params: unknown[] }
-          let sql = (propName === 'first' || propName === 'firstOrFail') && !/\bLIMIT\b/i.test(built.sql)
+          let sql = (propName === 'first' || propName === 'firstOrFail') && !hasTopLevelLimit(built.sql)
             ? `${built.sql} LIMIT 1`
             : built.sql
           const clause = state.lockMode === 'update' ? 'FOR UPDATE' : 'FOR SHARE'
@@ -2723,7 +2874,7 @@ function wrapQueryBuilder(
           && (propName === 'get' || propName === 'first' || propName === 'firstOrFail' || propName === 'all')
         if (useReplica && typeof target.toSql === 'function') {
           const built = target.toSql() as { sql: string, params: unknown[] }
-          const sql = (propName === 'first' || propName === 'firstOrFail') && !/\bLIMIT\b/i.test(built.sql)
+          const sql = (propName === 'first' || propName === 'firstOrFail') && !hasTopLevelLimit(built.sql)
             ? `${built.sql} LIMIT 1`
             : built.sql
           return executeOrmSql(sql, built.params ?? [], { readMode: state.readMode }).then((rawRows) => {
@@ -2826,13 +2977,16 @@ function wrapReadsWithProxy(
   for (const method of writeReturningInstance) {
     const original = baseModel[method]
     if (typeof original !== 'function') continue
+    const firesRetrieved = method === 'firstOrCreate' || method === 'updateOrCreate'
     baseModel[method] = function (...args: any[]) {
       markContextWrote()
       const result = (original as Function).apply(this, args)
       const finalizeDirect = (res: any) => {
         const wrapped = applyReadResult(res)
-        for (const item of extractInstancesFromResult(wrapped)) {
-          notifyRetrievedInstance(item)
+        if (firesRetrieved) {
+          for (const item of extractInstancesFromResult(wrapped)) {
+            notifyRetrievedInstance(item)
+          }
         }
         return wrapped
       }
@@ -3042,7 +3196,15 @@ function applyMassAssignmentRules(
 
     if (MASS_ASSIGNMENT_SYSTEM_COLUMNS.has(col)) continue
     if (optLockCfg && col === optLockCfg.column) continue
-    if (tenancyCfg && col === tenancyCfg.column) continue
+    if (tenancyCfg && col === tenancyCfg.column) {
+      if (!Tenancy.isSuspended() && Tenancy.current() !== null && String(data[key]) !== String(Tenancy.current()))
+        throw new MassAssignmentException(definition.name, key, 'guarded')
+      if (guarded.has(col))
+        throw new MassAssignmentException(definition.name, key, 'guarded')
+      if (!Tenancy.isSuspended() && Tenancy.current() === null && !allowed.has(col))
+        throw new MassAssignmentException(definition.name, key, 'not-fillable')
+      continue
+    }
 
     // Guarded wins for every column, FK included.
     if (guarded.has(col))
@@ -3253,13 +3415,28 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           assertSafeIdentifier(definition.table, { context: 'static optimistic update table' })
           assertSafeIdentifier(pk, { context: 'static optimistic update pk' })
           assertSafeIdentifier(versionCol, { context: 'static optimistic update version' })
-          const expectedVersionRaw = finalData[versionCol]
+          const defCasts = (definition as { casts?: Record<string, CastDefinition> }).casts
+          const castedData = defCasts && Object.keys(defCasts).length > 0
+            ? castAttributes(finalData, defCasts, 'set')
+            : finalData
+          const encryptedData: Record<string, unknown> = { ...castedData }
+          const encKeys = getEncryptedKeysForDefinition(definition)
+          for (const key of encKeys) {
+            for (const alias of encryptedAliases(key)) {
+              if (alias in encryptedData)
+                encryptedData[alias] = yield* wait(encryptValueInPlace(encryptedData[alias]))
+            }
+          }
+          const expectedVersionRaw = encryptedData[versionCol]
           const setClauses: string[] = []
           const params: unknown[] = []
           const writtenCols = new Set<string>()
-          for (const [k, v] of Object.entries(finalData)) {
+          const tenancyCfg = resolveTenancyConfig(definition.traits as Record<string, unknown> | undefined)
+          for (const [k, v] of Object.entries(encryptedData)) {
             const col = toColumnName(k)
             if (col === pk || col === versionCol) continue
+            if (tenancyCfg && !Tenancy.isSuspended() && Tenancy.current() !== null && col === tenancyCfg.column && String(v) !== String(Tenancy.current()))
+              throw new MassAssignmentException(definition.name, k, 'guarded')
             assertSafeIdentifier(col, { context: 'static optimistic update col' })
             setClauses.push(`${quoteSqlIdent(col, dialect)} = ?`)
             params.push(v)
@@ -3271,19 +3448,25 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           }
           const qVersion = quoteSqlIdent(versionCol, dialect)
           setClauses.push(`${qVersion} = ${qVersion} + 1`)
+          const whereParts = [`${quoteSqlIdent(pk, dialect)} = ?`]
+          const whereParams: unknown[] = [id]
           if (expectedVersionRaw !== undefined && expectedVersionRaw !== null) {
             const expectedVersion = Number(expectedVersionRaw)
+            whereParts.push(`${qVersion} = ?`)
+            whereParams.push(expectedVersion)
+            appendActiveScopePredicates(definition as { name?: string, traits?: Record<string, unknown> }, dialect, whereParts, whereParams)
             const affected = yield* wait(executeOrmWrite(
-              `UPDATE ${quoteSqlIdent(definition.table, dialect)} SET ${setClauses.join(', ')} WHERE ${quoteSqlIdent(pk, dialect)} = ? AND ${qVersion} = ?`,
-              [...params, id, expectedVersion],
+              `UPDATE ${quoteSqlIdent(definition.table, dialect)} SET ${setClauses.join(', ')} WHERE ${whereParts.join(' AND ')}`,
+              [...params, ...whereParams],
             ))
             if (affected === 0)
               throw new StaleObjectError(definition.name, id, expectedVersion, versionCol)
           }
           else {
+            appendActiveScopePredicates(definition as { name?: string, traits?: Record<string, unknown> }, dialect, whereParts, whereParams)
             yield* wait(executeOrmWrite(
-              `UPDATE ${quoteSqlIdent(definition.table, dialect)} SET ${setClauses.join(', ')} WHERE ${quoteSqlIdent(pk, dialect)} = ?`,
-              [...params, id],
+              `UPDATE ${quoteSqlIdent(definition.table, dialect)} SET ${setClauses.join(', ')} WHERE ${whereParts.join(' AND ')}`,
+              [...params, ...whereParams],
             ))
           }
         }
@@ -3434,6 +3617,9 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
       const traits = (definition as { traits?: Record<string, unknown> }).traits
       const hasTimestamps = Boolean(traits?.useTimestamps || traits?.timestampable)
       const hasUuid = Boolean(traits?.useUuid)
+      const tenancyCfg = resolveTenancyConfig(traits)
+      const optLock = resolveOptimisticLockingConfig(traits)
+      const encryptedKeys = getEncryptedKeysForDefinition(definition)
       const now = sqlDateTime()
 
       const preparedRows: Record<string, unknown>[] = []
@@ -3445,6 +3631,15 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         if (casts && Object.keys(casts).length > 0)
           processed = castAttributes(processed, casts, 'set')
         processed = withDeclaredDefaults(definition, processed)
+        if (encryptedKeys.length > 0) {
+          processed = { ...processed }
+          for (const key of encryptedKeys) {
+            for (const alias of encryptedAliases(key)) {
+              if (alias in processed)
+                processed[alias] = await encryptValueInPlace(processed[alias])
+            }
+          }
+        }
         const snakeRow: Record<string, unknown> = {}
         for (const [k, v] of Object.entries(processed)) {
           const col = toColumnName(k)
@@ -3475,7 +3670,6 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
             allColumnsSet.add(col)
           }
         }
-        const optLock = resolveOptimisticLockingConfig(traits)
         if (optLock && snakeRow[optLock.column] === undefined) {
           assertSafeIdentifier(optLock.column, { context: 'upsert optimistic lock column' })
           snakeRow[optLock.column] = 1
@@ -3486,13 +3680,17 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
 
       const columns = [...allColumnsSet]
       const uniqueSet = new Set(uniqueCols)
-      const resolvedUpdateCols = updateColumns !== undefined
+      const tenantCol = tenancyCfg && !Tenancy.isSuspended() ? tenancyCfg.column : null
+      const optVersionCol = optLock?.column ?? null
+      const rawUpdateCols = updateColumns !== undefined
         ? updateColumns.map(c => toColumnName(String(c)))
         : columns.filter(c => !uniqueSet.has(c) && c !== pk && c !== 'created_at')
+      const resolvedUpdateCols = rawUpdateCols.filter(c => c !== tenantCol)
 
       for (const col of resolvedUpdateCols) assertSafeIdentifier(col, { context: 'upsert updateColumn' })
 
       const dialect = getDatabaseDialect()
+      const isMysqlWire = dialect === 'mysql' || (dialect as string) === 'singlestore' || (dialect as string) === 'vitess'
       const qTable = quoteSqlIdent(definition.table, dialect)
       const qCols = columns.map(c => quoteSqlIdent(c, dialect)).join(', ')
       const rowPlaceholder = `(${columns.map(() => '?').join(', ')})`
@@ -3509,13 +3707,15 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         }
 
         let sql: string
-        if (dialect === 'mysql') {
+        if (isMysqlWire) {
           if (resolvedUpdateCols.length === 0) {
             sql = `INSERT IGNORE INTO ${qTable} (${qCols}) VALUES ${valuesSql}`
           }
           else {
             const setClause = resolvedUpdateCols.map((c) => {
               const qc = quoteSqlIdent(c, dialect)
+              if (optVersionCol && c === optVersionCol)
+                return `${qc} = ${qc} + 1`
               return `${qc} = VALUES(${qc})`
             }).join(', ')
             sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON DUPLICATE KEY UPDATE ${setClause}`
@@ -3529,9 +3729,14 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           else {
             const setClause = resolvedUpdateCols.map((c) => {
               const qc = quoteSqlIdent(c, dialect)
+              if (optVersionCol && c === optVersionCol)
+                return `${qc} = ${qTable}.${qc} + 1`
               return `${qc} = excluded.${qc}`
             }).join(', ')
-            sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO UPDATE SET ${setClause}`
+            const tenantGuard = tenantCol && allColumnsSet.has(tenantCol)
+              ? ` WHERE ${qTable}.${quoteSqlIdent(tenantCol, dialect)} = excluded.${quoteSqlIdent(tenantCol, dialect)}`
+              : ''
+            sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT ${conflictTarget} DO UPDATE SET ${setClause}${tenantGuard}`
           }
         }
 
@@ -3615,7 +3820,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
         }
 
         let sql: string
-        if (dialect === 'mysql')
+        if (dialect === 'mysql' || (dialect as string) === 'singlestore' || (dialect as string) === 'vitess')
           sql = `INSERT IGNORE INTO ${qTable} (${qCols}) VALUES ${valuesSql}`
         else if (dialect === 'postgres')
           sql = `INSERT INTO ${qTable} (${qCols}) VALUES ${valuesSql} ON CONFLICT DO NOTHING`
