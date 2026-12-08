@@ -92,26 +92,25 @@ function safeEqualHex(a: string, b: string): boolean {
   return timingSafeEqual(ba, bb)
 }
 
-/** Strip the `signature` (and optionally `expires`) param from a URL string. */
-function stripSignatureParam(input: URL): URL {
-  const u = new URL(input.toString())
-  u.searchParams.delete(SIGNATURE_PARAM)
-  return u
+function buildCanonicalRelativePayload(input: URL): string {
+  const entries: Array<[string, string]> = []
+  input.searchParams.forEach((value, key) => {
+    if (key !== SIGNATURE_PARAM)
+      entries.push([key, value])
+  })
+  if (entries.length === 0)
+    return input.pathname
+  const params = new URLSearchParams(entries)
+  params.sort()
+  const qs = params.toString()
+  return qs ? `${input.pathname}?${qs}` : input.pathname
 }
 
-/**
- * Payload to HMAC. We sign the entire URL minus the `signature` param
- * itself — the `expires` param IS covered so a caller can't extend the
- * window by tweaking the timestamp without the secret. Query-param order
- * is canonicalised (URLSearchParams sorted) so identical URLs produce
- * identical signatures regardless of how they were composed.
- */
 function buildSignaturePayload(input: URL, absolute = true): string {
-  const stripped = stripSignatureParam(input)
-  stripped.searchParams.sort()
+  const relativePayload = buildCanonicalRelativePayload(input)
   if (!absolute)
-    return `${stripped.pathname}${stripped.search}`
-  return stripped.toString()
+    return relativePayload
+  return `${input.origin}${relativePayload}${input.hash}`
 }
 
 export interface SignedUrlOptions {
@@ -148,7 +147,7 @@ export interface VerifySignedUrlOptions {
  */
 export function signUrl(input: string, options: SignedUrlOptions = {}): string {
   const secret = getSigningSecret()
-  if (input.startsWith('//'))
+  if (/^\/[/\\]/.test(input))
     throw new Error('[router] signUrl: protocol-relative URLs are not allowed.')
   const url = /^https?:\/\//i.test(input)
     ? new URL(input)
@@ -226,15 +225,27 @@ export function temporarySignedRoute<TName extends KnownRouteName>(
   return signedUrl(routeName, params, { ...options, ttl: ttlSeconds })
 }
 
+let cachedAppOriginInput: string | undefined
+let cachedAppOriginValue: string | null = null
+let cachedAppOriginInit = false
+
 /** `APP_URL`'s origin, read as `url()` reads it (`https://` when it has no scheme). */
 function configuredAppOrigin(): string | null {
   const appUrl = process.env.APP_URL
-  if (!appUrl)
+  if (cachedAppOriginInit && appUrl === cachedAppOriginInput)
+    return cachedAppOriginValue
+  cachedAppOriginInput = appUrl
+  cachedAppOriginInit = true
+  if (!appUrl) {
+    cachedAppOriginValue = null
     return null
+  }
   try {
-    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`).origin
+    cachedAppOriginValue = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`).origin
+    return cachedAppOriginValue
   }
   catch {
+    cachedAppOriginValue = null
     return null
   }
 }
@@ -272,6 +283,42 @@ export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOpt
   const expiresValues = url.searchParams.getAll(EXPIRES_PARAM)
   if (expiresValues.length > 1) return { valid: false, reason: 'invalid-signature' }
   const expiresRaw = expiresValues[0] ?? null
+
+  // Verify HMAC BEFORE checking expiry so attackers cannot probe expiry state
+  // on forged URLs without holding a valid signature.
+  let signatureValid = false
+  try {
+    const secret = getSigningSecret()
+    const relativePayload = buildCanonicalRelativePayload(url)
+    const hash = url.hash
+
+    if (options.absolute === false) {
+      signatureValid = safeEqualHex(presented, hmacHex(relativePayload, secret))
+    }
+    else {
+      if (safeEqualHex(presented, hmacHex(`${url.origin}${relativePayload}${hash}`, secret))) {
+        signatureValid = true
+      }
+      else {
+        // The same path and query at the app's own origin (TLS-terminating proxy case).
+        const appOrigin = configuredAppOrigin()
+        if (appOrigin && appOrigin !== url.origin && safeEqualHex(presented, hmacHex(`${appOrigin}${relativePayload}${hash}`, secret))) {
+          signatureValid = true
+        }
+        else if (options.absolute === undefined && isRelativeInput && safeEqualHex(presented, hmacHex(relativePayload, secret))) {
+          signatureValid = true
+        }
+      }
+    }
+  }
+  catch {
+    // Missing secret — treat as invalid rather than crash the request.
+    return { valid: false, reason: 'invalid-signature' }
+  }
+
+  if (!signatureValid)
+    return { valid: false, reason: 'invalid-signature' }
+
   if (expiresRaw !== null) {
     if (!/^\d+$/.test(expiresRaw)) {
       return { valid: false, reason: 'expired' }
@@ -282,48 +329,7 @@ export function verifySignedUrl(input: string | URL, options: VerifySignedUrlOpt
     }
   }
 
-  try {
-    const secret = getSigningSecret()
-
-    // Explicit relative verification (`{ absolute: false }`)
-    if (options.absolute === false) {
-      if (safeEqualHex(presented, hmacHex(buildSignaturePayload(url, false), secret)))
-        return { valid: true }
-      return { valid: false, reason: 'invalid-signature' }
-    }
-
-    if (safeEqualHex(presented, hmacHex(buildSignaturePayload(url, true), secret)))
-      return { valid: true }
-
-    // The same path and query at the app's own origin. A link is signed for
-    // the URL the world uses - `APP_URL`, `https://app.example.com` - but
-    // behind a proxy that terminates TLS the request reaches Bun as
-    // `http://<internal host>/...`, so the signature of every link checked
-    // against the request's own URL failed, whatever headers the proxy sent:
-    // signed links never worked in production. The origin is the app's
-    // configured one, never anything the request supplies.
-    const appOrigin = configuredAppOrigin()
-    if (appOrigin && appOrigin !== url.origin) {
-      const asServed = new URL(`${url.pathname}${url.search}`, appOrigin)
-      if (safeEqualHex(presented, hmacHex(buildSignaturePayload(asServed, true), secret)))
-        return { valid: true }
-    }
-
-    // If caller passed a relative path string without explicitly forcing `absolute: true`,
-    // also accept a relative signature.
-    if (options.absolute === undefined && isRelativeInput) {
-      if (safeEqualHex(presented, hmacHex(buildSignaturePayload(url, false), secret)))
-        return { valid: true }
-    }
-
-    return { valid: false, reason: 'invalid-signature' }
-  }
-  catch {
-    // Missing secret — treat as invalid rather than crash the request.
-    // The throw from getSigningSecret is the boot-time signal; at
-    // request time we just refuse.
-    return { valid: false, reason: 'invalid-signature' }
-  }
+  return { valid: true }
 }
 
 /**

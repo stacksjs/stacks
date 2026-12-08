@@ -192,11 +192,24 @@ function getActiveScope(): { track: QueryTrack, active: boolean, options?: N1Det
   return { track: fallbackTrack ??= newQueryTrack(), active: false, explicitScope: false }
 }
 
+let cachedDebugAppEnv: string | undefined
+let cachedDebugNodeEnv: string | undefined
+let cachedDebugAllowed = false
+let cachedDebugInitialized = false
+
 export function isDebugAllowed(): boolean {
-  const appEnv = (process.env.APP_ENV ?? '').toLowerCase()
-  if (appEnv === 'development') return true
-  if (!appEnv && process.env.NODE_ENV === 'development') return true
-  return false
+  const rawAppEnv = process.env.APP_ENV
+  const rawNodeEnv = process.env.NODE_ENV
+  if (cachedDebugInitialized && rawAppEnv === cachedDebugAppEnv && rawNodeEnv === cachedDebugNodeEnv)
+    return cachedDebugAllowed
+
+  const appEnv = (rawAppEnv ?? '').toLowerCase()
+  const allowed = appEnv === 'development' || (!appEnv && rawNodeEnv === 'development')
+  cachedDebugAppEnv = rawAppEnv
+  cachedDebugNodeEnv = rawNodeEnv
+  cachedDebugAllowed = allowed
+  cachedDebugInitialized = true
+  return allowed
 }
 
 function isAsciiOrUnicodeWhitespace(str: string, index: number): boolean {

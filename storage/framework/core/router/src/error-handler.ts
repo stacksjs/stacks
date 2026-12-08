@@ -29,6 +29,11 @@ export type { N1DetectionConfig, N1DetectionMode, N1Violation, ResolvedN1Detecti
 
 registerQueryTracker()
 
+let cachedErrorPageModulePromise: Promise<typeof import('@stacksjs/error-handling/error-page')> | undefined
+function getErrorPageModule(): Promise<typeof import('@stacksjs/error-handling/error-page')> {
+  return cachedErrorPageModulePromise ??= import('@stacksjs/error-handling/error-page')
+}
+
 export type { ErrorResponseBody } from './error-body'
 
 interface ExceptionsModuleLike {
@@ -456,7 +461,7 @@ export async function createErrorResponse(
         { status, headers: getJsonHeaders(errorHeaders) },
       )
     }
-    const { renderProductionErrorPage } = await import('@stacksjs/error-handling/error-page')
+    const { renderProductionErrorPage } = await getErrorPageModule()
     return new Response(renderProductionErrorPage(status), {
       status,
       headers: getErrorHeaders('text/html; charset=utf-8', errorHeaders),
@@ -465,7 +470,7 @@ export async function createErrorResponse(
 
   // Development: create full Ignition-style error page
   try {
-    const { createErrorHandler } = await import('@stacksjs/error-handling/error-page')
+    const { createErrorHandler } = await getErrorPageModule()
     const handler = createErrorHandler(getErrorHandlerConfig())
 
     handler.setFramework('Stacks', process.env.STACKS_VERSION || '')

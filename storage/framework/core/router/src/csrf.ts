@@ -24,10 +24,19 @@ function isLoopbackHost(hostname: string): boolean {
   return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower.endsWith('.localhost')
 }
 
+let cachedOriginsKey = ''
+let cachedOriginsList: Array<{ origin: string, host: string, hostname: string }> = []
+
 function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostname: string }> {
+  const configAppUrl = (config as { app?: { url?: string } } | undefined)?.app?.url ?? ''
+  const envAppUrl = process.env.APP_URL ?? ''
+  const envFrontendUrl = process.env.FRONTEND_APP_URL ?? ''
+  const cacheKey = `${envAppUrl}\0${envFrontendUrl}\0${configAppUrl}`
+  if (cacheKey === cachedOriginsKey)
+    return cachedOriginsList
+
   const origins: Array<{ origin: string, host: string, hostname: string }> = []
-  const configAppUrl = (config as { app?: { url?: string } } | undefined)?.app?.url
-  const rawValues = [process.env.APP_URL, process.env.FRONTEND_APP_URL, configAppUrl]
+  const rawValues = [envAppUrl, envFrontendUrl, configAppUrl]
   for (const raw of rawValues) {
     if (!raw || typeof raw !== 'string')
       continue
@@ -48,6 +57,8 @@ function configuredHttpsOrigins(): Array<{ origin: string, host: string, hostnam
       // Ignore malformed env/config values
     }
   }
+  cachedOriginsKey = cacheKey
+  cachedOriginsList = origins
   return origins
 }
 

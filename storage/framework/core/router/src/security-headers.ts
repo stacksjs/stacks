@@ -425,10 +425,50 @@ export function createSecurityHeadersMiddleware(
     ? formatReportingEndpoints(options.reportingEndpoints)
     : null
   const hstsHeader = options.hsts !== undefined ? formatHsts(options.hsts) : null
+  const cspHeaderName = cspObj?.reportOnly
+    ? 'Content-Security-Policy-Report-Only'
+    : 'Content-Security-Policy'
+  const staticCspValue = !needsNonce && options.csp !== false && options.csp !== undefined
+    ? (typeof options.csp === 'string' ? options.csp : buildCspHeader(options.csp))
+    : null
+
+  const staticHeaderPairs: Array<[string, string]> = []
+  if (options.xContentTypeOptions !== false)
+    staticHeaderPairs.push(['X-Content-Type-Options', options.xContentTypeOptions ?? 'nosniff'])
+  if (options.xFrameOptions !== false)
+    staticHeaderPairs.push(['X-Frame-Options', options.xFrameOptions ?? 'SAMEORIGIN'])
+  if (options.referrerPolicy !== false)
+    staticHeaderPairs.push(['Referrer-Policy', options.referrerPolicy ?? 'strict-origin-when-cross-origin'])
+  if (hstsHeader)
+    staticHeaderPairs.push(['Strict-Transport-Security', hstsHeader])
+  if (permissionsHeader)
+    staticHeaderPairs.push(['Permissions-Policy', permissionsHeader])
+  if (options.coop)
+    staticHeaderPairs.push(['Cross-Origin-Opener-Policy', options.coop])
+  if (options.corp)
+    staticHeaderPairs.push(['Cross-Origin-Resource-Policy', options.corp])
+  if (options.coep)
+    staticHeaderPairs.push(['Cross-Origin-Embedder-Policy', options.coep])
+  if (reportingHeader)
+    staticHeaderPairs.push(['Reporting-Endpoints', reportingHeader])
+  if (staticCspValue)
+    staticHeaderPairs.push([cspHeaderName, staticCspValue])
 
   const setIfAllowed = (headers: Headers, name: string, value: string): void => {
     if (override || headers.get(name) === null)
       headers.set(name, value)
+  }
+
+  const applyAll = (headers: Headers, activeNonce: string | undefined): void => {
+    for (let i = 0; i < staticHeaderPairs.length; i++) {
+      const pair = staticHeaderPairs[i]!
+      setIfAllowed(headers, pair[0], pair[1])
+    }
+    if (needsNonce && cspObj) {
+      const cspValue = buildCspHeader(cspObj, activeNonce)
+      if (cspValue)
+        setIfAllowed(headers, cspHeaderName, cspValue)
+    }
   }
 
   return async (_req: EnhancedRequest, next: NextFunction): Promise<Response | null> => {
@@ -438,60 +478,63 @@ export function createSecurityHeadersMiddleware(
         return response
 
       const activeNonce = needsNonce ? getCspNonce() : undefined
-      let bodyToSend: BodyInit | null | ReadableStream<Uint8Array> = response.body
-      const headers = new Headers(response.headers)
-
-      if (options.xContentTypeOptions !== false)
-        setIfAllowed(headers, 'X-Content-Type-Options', options.xContentTypeOptions ?? 'nosniff')
-      if (options.xFrameOptions !== false)
-        setIfAllowed(headers, 'X-Frame-Options', options.xFrameOptions ?? 'SAMEORIGIN')
-      if (options.referrerPolicy !== false)
-        setIfAllowed(headers, 'Referrer-Policy', options.referrerPolicy ?? 'strict-origin-when-cross-origin')
-
-      if (hstsHeader)
-        setIfAllowed(headers, 'Strict-Transport-Security', hstsHeader)
-      if (permissionsHeader)
-        setIfAllowed(headers, 'Permissions-Policy', permissionsHeader)
-      if (options.coop)
-        setIfAllowed(headers, 'Cross-Origin-Opener-Policy', options.coop)
-      if (options.corp)
-        setIfAllowed(headers, 'Cross-Origin-Resource-Policy', options.corp)
-      if (options.coep)
-        setIfAllowed(headers, 'Cross-Origin-Embedder-Policy', options.coep)
-      if (reportingHeader)
-        setIfAllowed(headers, 'Reporting-Endpoints', reportingHeader)
-
-      if (options.csp !== false && options.csp !== undefined) {
-        const headerName = cspObj?.reportOnly
-          ? 'Content-Security-Policy-Report-Only'
-          : 'Content-Security-Policy'
-        const cspValue = typeof options.csp === 'string'
-          ? options.csp
-          : buildCspHeader(options.csp, activeNonce)
-        if (cspValue)
-          setIfAllowed(headers, headerName, cspValue)
-      }
 
       if (activeNonce) {
-        const contentType = headers.get('content-type') ?? ''
-        if (contentType.toLowerCase().includes('text/html')) {
-          // A per-request CSP nonce must never be stored in a shared cache.
+        const contentType = response.headers.get('content-type') ?? ''
+        const isHtml = contentType.toLowerCase().includes('text/html')
+        if (isHtml && shouldStampHtml) {
+          const headers = new Headers(response.headers)
+          applyAll(headers, activeNonce)
           const cc = headers.get('cache-control') ?? ''
           if (!/\bno-store\b/i.test(cc))
             headers.set('Cache-Control', 'private, no-store')
-          if (shouldStampHtml) {
-            const html = await response.text()
-            bodyToSend = stampHtmlCspNonces(html, activeNonce)
-            headers.delete('content-length')
+          const html = await response.text()
+          headers.delete('content-length')
+          return new Response(stampHtmlCspNonces(html, activeNonce), {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+          })
+        }
+        try {
+          applyAll(response.headers, activeNonce)
+          if (isHtml) {
+            const cc = response.headers.get('cache-control') ?? ''
+            if (!/\bno-store\b/i.test(cc))
+              response.headers.set('Cache-Control', 'private, no-store')
           }
+          return response
+        }
+        catch {
+          const headers = new Headers(response.headers)
+          applyAll(headers, activeNonce)
+          if (isHtml) {
+            const cc = headers.get('cache-control') ?? ''
+            if (!/\bno-store\b/i.test(cc))
+              headers.set('Cache-Control', 'private, no-store')
+          }
+          return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers,
+          })
         }
       }
 
-      return new Response(bodyToSend, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      })
+      // Fast path: mutate headers in-place without cloning Response when mutable.
+      try {
+        applyAll(response.headers, undefined)
+        return response
+      }
+      catch {
+        const headers = new Headers(response.headers)
+        applyAll(headers, undefined)
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        })
+      }
     }
 
     return needsNonce ? await runWithCspNonce(execute) : await execute()

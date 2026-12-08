@@ -218,42 +218,74 @@ function ipv6ToBigInt(ip: string): bigint | null {
   return acc
 }
 
-function ipMatchesRule(ip: string, rule: string): boolean {
-  const normIp = normalizeIp(ip)
+type CompiledProxyRule =
+  | { kind: 'wildcard' }
+  | { kind: 'exact', value: string }
+  | { kind: 'cidr4', net: number, mask: number, zeroPrefix: boolean }
+  | { kind: 'cidr6', net: bigint, shift: bigint, zeroPrefix: boolean }
+
+function compileProxyRule(rule: string): CompiledProxyRule | null {
   const normRule = normalizeIp(rule)
+  if (!normRule)
+    return null
   if (normRule === '*' || normRule === '**')
-    return true
-  if (normIp === normRule)
-    return true
+    return { kind: 'wildcard' }
 
   const slashIdx = normRule.indexOf('/')
   if (slashIdx !== -1) {
     const netStr = normRule.slice(0, slashIdx)
     const prefixLen = Number(normRule.slice(slashIdx + 1))
-    const ipInt = ipv4ToInt(normIp)
     const netInt = ipv4ToInt(netStr)
-    if (ipInt !== null && netInt !== null && Number.isInteger(prefixLen) && prefixLen >= 0 && prefixLen <= 32) {
-      if (prefixLen === 0) return true
+    if (netInt !== null && Number.isInteger(prefixLen) && prefixLen >= 0 && prefixLen <= 32) {
+      if (prefixLen === 0)
+        return { kind: 'cidr4', net: 0, mask: 0, zeroPrefix: true }
       const mask = (~0 << (32 - prefixLen)) >>> 0
-      return (ipInt & mask) === (netInt & mask)
+      return { kind: 'cidr4', net: (netInt & mask) >>> 0, mask, zeroPrefix: false }
     }
-    const ip6 = ipv6ToBigInt(normIp)
     const net6 = ipv6ToBigInt(netStr)
-    if (ip6 !== null && net6 !== null && Number.isInteger(prefixLen) && prefixLen >= 0 && prefixLen <= 128) {
-      if (prefixLen === 0) return true
+    if (net6 !== null && Number.isInteger(prefixLen) && prefixLen >= 0 && prefixLen <= 128) {
+      if (prefixLen === 0)
+        return { kind: 'cidr6', net: 0n, shift: 128n, zeroPrefix: true }
       const shift = BigInt(128 - prefixLen)
-      return (ip6 >> shift) === (net6 >> shift)
+      return { kind: 'cidr6', net: net6 >> shift, shift, zeroPrefix: false }
     }
+    return null
   }
-  return false
+  return { kind: 'exact', value: normRule }
 }
 
-function isPeerTrusted(peerIp: string | undefined, rules: string[]): boolean {
-  if (rules.includes('*') || rules.includes('**'))
+function isValidIpAddress(ip: string): boolean {
+  return ipv4ToInt(ip) !== null || ipv6ToBigInt(ip) !== null
+}
+
+function matchesCompiledRule(normIp: string, ip4: number | null, ip6: bigint | null, rule: CompiledProxyRule): boolean {
+  switch (rule.kind) {
+    case 'wildcard':
+      return true
+    case 'exact':
+      return normIp === rule.value
+    case 'cidr4':
+      if (ip4 === null) return false
+      return rule.zeroPrefix || (((ip4 & rule.mask) >>> 0) === rule.net)
+    case 'cidr6':
+      if (ip6 === null) return false
+      return rule.zeroPrefix || ((ip6 >> rule.shift) === rule.net)
+  }
+}
+
+function matchesCompiledRules(ip: string | undefined, compiled: CompiledProxyRule[], trustAll: boolean): boolean {
+  if (trustAll)
     return true
-  if (!peerIp)
+  if (!ip)
     return false
-  return rules.some(rule => ipMatchesRule(peerIp, rule))
+  const normIp = normalizeIp(ip)
+  const ip4 = ipv4ToInt(normIp)
+  const ip6 = ip4 === null ? ipv6ToBigInt(normIp) : null
+  for (let i = 0; i < compiled.length; i++) {
+    if (matchesCompiledRule(normIp, ip4, ip6, compiled[i]!))
+      return true
+  }
+  return false
 }
 
 function readPeerAddress(req: EnhancedRequest): string | undefined {
@@ -280,11 +312,13 @@ function readPeerAddress(req: EnhancedRequest): string | undefined {
  */
 export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunMiddlewareHandler {
   const rules = Array.isArray(options.proxies) ? options.proxies : [options.proxies]
+  const compiledRules = rules.map(compileProxyRule).filter((r): r is CompiledProxyRule => r !== null)
+  const trustAll = compiledRules.some(r => r.kind === 'wildcard')
   const allowed = new Set<ForwardedHeaderKind>(options.headers ?? ['for', 'proto', 'host', 'port'])
 
   return async (req: EnhancedRequest, next: NextFunction): Promise<Response | null> => {
     const peerIp = readPeerAddress(req)
-    const trusted = isPeerTrusted(peerIp, rules)
+    const trusted = matchesCompiledRules(peerIp, compiledRules, trustAll)
     const rec = req as unknown as Record<string, unknown>
     rec._trustedProxy = trusted
 
@@ -297,12 +331,12 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
     if (allowed.has('for')) {
       const xff = req.headers.get('x-forwarded-for')
       if (xff) {
-        const hops = xff.split(',').map(s => normalizeIp(s)).filter(Boolean)
+        const hops = xff.split(',').map(s => normalizeIp(s)).filter(s => s.length > 0 && isValidIpAddress(s))
         // Walk right-to-left skipping trusted proxy hops so a spoofed leftmost entry cannot forge client IP
         let clientIp = hops[0]
-        if (!rules.includes('*') && !rules.includes('**')) {
+        if (!trustAll) {
           for (let i = hops.length - 1; i >= 0; i--) {
-            if (!isPeerTrusted(hops[i], rules)) {
+            if (!matchesCompiledRules(hops[i], compiledRules, false)) {
               clientIp = hops[i]
               break
             }
@@ -311,6 +345,9 @@ export function createTrustProxiesMiddleware(options: TrustProxiesOptions): BunM
         if (clientIp) {
           rec._trustedClientIp = clientIp
           rec.ip = clientIp
+        }
+        else if (peerIp) {
+          rec._trustedClientIp = normalizeIp(peerIp)
         }
       }
       else if (peerIp) {
@@ -492,9 +529,12 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
         const imsMs = Date.parse(ims)
         const lmMs = Date.parse(lastModified)
         if (Number.isFinite(imsMs) && Number.isFinite(lmMs) && lmMs <= imsMs) {
+          response.body?.cancel().catch(() => {})
           const headers = new Headers(response.headers)
           headers.delete('content-length')
           headers.delete('content-type')
+          headers.delete('content-encoding')
+          headers.delete('set-cookie')
           return new Response(null, { status: 304, headers })
         }
       }
@@ -506,6 +546,7 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
       if (ifMatch && isSafeRead) {
         const etag = response.headers.get('etag')
         if (!ifMatchMatches(ifMatch, etag)) {
+          response.body?.cancel().catch(() => {})
           return new Response(null, { status: 412 })
         }
       }
@@ -515,6 +556,7 @@ export function createSetCacheHeadersMiddleware(policy: CachePolicy, options: Se
         const iusMs = Date.parse(ifUnmodifiedSince)
         const lmMs = Date.parse(lastModified)
         if (Number.isFinite(iusMs) && Number.isFinite(lmMs) && lmMs > iusMs) {
+          response.body?.cancel().catch(() => {})
           return new Response(null, { status: 412 })
         }
       }

@@ -168,6 +168,25 @@ export function normalizeVersionPrefix(version: string): string {
   return /^\d+(?:\.\d+)?$/.test(trimmed) ? `/v${trimmed}` : `/${trimmed}`
 }
 
+const ACCEPT_VENDOR_VERSION_RE = /application\/vnd\.[a-z0-9_.-]+\.(v\d+(?:\.\d+)?)\+/i
+const acceptParamRegexCache = new Map<string, RegExp>()
+const MAX_ACCEPT_PARAM_REGEX_CACHE = 64
+
+function getAcceptParamRegex(paramName: string): RegExp {
+  let cached = acceptParamRegexCache.get(paramName)
+  if (!cached) {
+    const escapedParam = paramName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    cached = new RegExp(`;\\s*${escapedParam}\\s*=\\s*"?([^";,\\s]+)"?`, 'i')
+    if (acceptParamRegexCache.size >= MAX_ACCEPT_PARAM_REGEX_CACHE) {
+      const oldest = acceptParamRegexCache.keys().next().value
+      if (oldest !== undefined)
+        acceptParamRegexCache.delete(oldest)
+    }
+    acceptParamRegexCache.set(paramName, cached)
+  }
+  return cached
+}
+
 /**
  * Extract the requested API version from a `Request` according to the configured strategy.
  */
@@ -205,15 +224,14 @@ export function extractApiVersion(req: Request, options: ApiVersionMiddlewareOpt
   else if (options.strategy === 'accept') {
     const accept = req.headers.get('accept') ?? ''
     const paramName = options.acceptParam ?? 'version'
-    const escapedParam = paramName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const paramRe = new RegExp(`;\\s*${escapedParam}\\s*=\\s*"?([^";,\\s]+)"?`, 'i')
+    const paramRe = getAcceptParamRegex(paramName)
     const paramMatch = paramRe.exec(accept)
     if (paramMatch?.[1]) {
       detected = paramMatch[1].trim()
     }
     else {
       // Vendor media type convention: `application/vnd.stacks.v2+json`
-      const vendorMatch = /application\/vnd\.[a-z0-9_.-]+\.(v\d+(?:\.\d+)?)\+/i.exec(accept)
+      const vendorMatch = ACCEPT_VENDOR_VERSION_RE.exec(accept)
       if (vendorMatch?.[1])
         detected = vendorMatch[1].toLowerCase()
     }

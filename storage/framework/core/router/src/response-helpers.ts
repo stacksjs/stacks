@@ -274,8 +274,6 @@ export function streamJson(
 
 function formatSseMessage(item: string | SseEvent): string {
   if (typeof item === 'string') {
-    if (item.endsWith('\n\n'))
-      return item
     const lines = item.split(/\r?\n/).map(line => `data: ${line}`).join('\n')
     return `${lines}\n\n`
   }
@@ -452,7 +450,10 @@ function wrapStreamWithCleanup(
     },
     async cancel(reason) {
       try {
-        await reader?.cancel(reason)
+        if (reader)
+          await reader.cancel(reason)
+        else
+          await stream.cancel(reason)
       }
       catch { /* ignore */ }
       await cleanup()
@@ -599,8 +600,7 @@ export async function fileResponse(
 
   headers.set('Content-Length', String(size))
   if (method === 'HEAD') {
-    if (options.deleteFileAfterSend)
-      void unlink(effectivePath).catch(() => {})
+    // HEAD is safe/idempotent: never delete a `deleteFileAfterSend` file before GET reads it.
     return new Response(null, { status: 200, headers })
   }
 
@@ -645,9 +645,14 @@ function parseCookiesFromHeader(header: string | null): Record<string, string> {
 function isSecureRequest(req?: { url?: string, headers?: { get?: (name: string) => string | null } } | null): boolean {
   if (!req)
     return false
-  const forwardedProto = req.headers?.get?.('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
-  if (forwardedProto === 'https')
+  const rec = req as Record<string, unknown>
+  if (rec._forwardedProto === 'https')
     return true
+  if (rec._trustedProxy === true) {
+    const forwardedProto = req.headers?.get?.('x-forwarded-proto')?.split(',').at(-1)?.trim().toLowerCase()
+    if (forwardedProto === 'https')
+      return true
+  }
   return typeof req.url === 'string' && req.url.startsWith('https:')
 }
 

@@ -7178,12 +7178,15 @@ function attachmentDisposition(path: string): string {
  * send credentialed requests from any site. A policy that cannot be loaded
  * answers with no CORS headers, which the browser treats as a refusal.
  */
+type CorsPreflightModule = {
+  buildPreflightResponse: (request: Request, cfg: unknown) => Response
+  getResolvedCorsConfig: () => unknown
+}
+let cachedCorsPreflightModule: CorsPreflightModule | null = null
+
 async function answerPreflight(req: Request): Promise<Response> {
   try {
-    const cors = await import(resolveDefaultsPath('app/Middleware/Cors.ts')) as {
-      buildPreflightResponse: (request: Request, cfg: unknown) => Response
-      getResolvedCorsConfig: () => unknown
-    }
+    const cors = cachedCorsPreflightModule ??= await import(resolveDefaultsPath('app/Middleware/Cors.ts')) as CorsPreflightModule
     return cors.buildPreflightResponse(req, cors.getResolvedCorsConfig())
   }
   catch (error) {
@@ -7864,37 +7867,64 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Laravel's Route::view(path, viewName, data?)
     view(path: string, viewName: string, data: Record<string, unknown> = {}) {
-      const viewHandler = async (req: EnhancedRequest) => {
-        const mergedData: Record<string, unknown> = { ...data, ...(req.params ?? {}) }
-        const normalizedView = viewName.replace(/\./g, '/').replace(/^\/+/, '').replace(/\.(?:stx|html)$/, '')
-        const candidates = [
-          projectPath(`resources/views/${normalizedView}.stx`),
-          projectPath(`resources/views/${normalizedView}.html`),
-          projectPath(`resources/views/${normalizedView}/index.stx`),
-          projectPath(`resources/views/${normalizedView}/index.html`),
-        ]
+      const normalizedView = viewName.replace(/\./g, '/').replace(/^\/+/, '').replace(/\.(?:stx|html)$/, '')
+      const hasUnsafeSegment = normalizedView.includes('\0') || normalizedView.includes('\\') || normalizedView.split('/').some(seg => seg === '..')
+      const candidates = hasUnsafeSegment
+        ? []
+        : [
+            projectPath(`resources/views/${normalizedView}.stx`),
+            projectPath(`resources/views/${normalizedView}.html`),
+            projectPath(`resources/views/${normalizedView}/index.stx`),
+            projectPath(`resources/views/${normalizedView}/index.html`),
+          ]
+      // eslint-disable-next-line no-control-regex
+      const safeHeaderView = viewName.replace(/[\r\n\x00-\x1F\x7F]/g, '')
+      const fallbackHtml = `<!-- view:${escapeViewHtml(viewName)} -->`
+      const isProd = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase() === 'production'
+      let cachedTemplate: { path: string | null, raw: string | null } | undefined
+
+      const loadViewRaw = async (): Promise<string | null> => {
+        if (cachedTemplate !== undefined && isProd)
+          return cachedTemplate.raw
+        if (cachedTemplate?.path) {
+          const file = Bun.file(cachedTemplate.path)
+          if (await file.exists())
+            return await file.text()
+          cachedTemplate = undefined
+        }
         for (const filePath of candidates) {
-          if (existsSync(filePath)) {
-            const raw = await Bun.file(filePath).text()
-            const rendered = raw.replace(
-              /\{\{\{\s*([A-Za-z0-9_$.]+)\s*\}\}\}|\{\{\s*([A-Za-z0-9_$.]+)\s*\}\}/g,
-              // eslint-disable-next-line pickier/no-unused-vars
-              (match, rawExpr: string | undefined, escapedExpr: string | undefined) => {
-                if (rawExpr !== undefined)
-                  return resolveViewExpr(mergedData, rawExpr)
-                return escapeViewHtml(resolveViewExpr(mergedData, escapedExpr!))
-              },
-            )
-            return new Response(rendered, {
-              status: 200,
-              headers: { 'Content-Type': 'text/html; charset=utf-8' },
-            })
+          const file = Bun.file(filePath)
+          if (await file.exists()) {
+            const raw = await file.text()
+            cachedTemplate = { path: filePath, raw }
+            return raw
           }
         }
+        if (isProd)
+          cachedTemplate = { path: null, raw: null }
+        return null
+      }
+
+      const viewHandler = async (req: EnhancedRequest) => {
+        const raw = await loadViewRaw()
+        if (raw !== null) {
+          const mergedData: Record<string, unknown> = { ...data, ...(req.params ?? {}) }
+          const rendered = raw.replace(
+            /\{\{\{\s*([A-Za-z0-9_$.]+)\s*\}\}\}|\{\{\s*([A-Za-z0-9_$.]+)\s*\}\}/g,
+            // eslint-disable-next-line pickier/no-unused-vars
+            (match, rawExpr: string | undefined, escapedExpr: string | undefined) => {
+              if (rawExpr !== undefined)
+                return resolveViewExpr(mergedData, rawExpr)
+              return escapeViewHtml(resolveViewExpr(mergedData, escapedExpr!))
+            },
+          )
+          return new Response(rendered, {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          })
+        }
         // Fallback when no template file exists on disk (e.g. unit tests or virtual views)
-        // eslint-disable-next-line no-control-regex
-        const safeHeaderView = viewName.replace(/[\r\n\x00-\x1F\x7F]/g, '')
-        return new Response(`<!-- view:${escapeViewHtml(viewName)} -->`, {
+        return new Response(fallbackHtml, {
           status: 200,
           headers: {
             'Content-Type': 'text/html; charset=utf-8',

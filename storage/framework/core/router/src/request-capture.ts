@@ -44,14 +44,33 @@ export interface CapturedRequest {
   occurredAt: Date
 }
 
+function extractFastPathname(url: string): string {
+  const schemeIdx = url.indexOf('://')
+  if (schemeIdx === -1) {
+    const endIdx = url.search(/[?#]/)
+    return endIdx === -1 ? url : url.slice(0, endIdx)
+  }
+  const slashIdx = url.indexOf('/', schemeIdx + 3)
+  if (slashIdx === -1)
+    return '/'
+  const qIdx = url.indexOf('?', slashIdx)
+  const hIdx = url.indexOf('#', slashIdx)
+  let end = url.length
+  if (qIdx !== -1 && qIdx < end) end = qIdx
+  if (hIdx !== -1 && hIdx < end) end = hIdx
+  return url.slice(slashIdx, end)
+}
+
 /** Only metadata: never read a body, credentials, headers, or query parameters. */
 export function capturedRequestPath(url: string): string {
   let redact = false
-  return new URL(url).pathname.split('/').map((part) => {
+  return extractFastPathname(url).split('/').map((part) => {
     if (redact || part.length > 64) return '[redacted]'
     let label = part
-    try { label = decodeURIComponent(part) }
-    catch {}
+    if (part.includes('%')) {
+      try { label = decodeURIComponent(part) }
+      catch {}
+    }
     if (/^(?:tokens?|reset|verify|verification|magic-link|password|invitations?)$/i.test(label)) redact = true
     return part
   }).join('/').slice(0, 255)
@@ -103,8 +122,10 @@ export function createRequestCapture(options: {
 
   function begin(request: Request): boolean {
     if (!options.enabled() || starts.has(request) || ignored.has(request)) return false
+    const rawPath = extractFastPathname(request.url)
+    if (options.allowed && !options.allowed(rawPath)) return false
     const path = capturedRequestPath(request.url)
-    if (options.allowed && !options.allowed(path)) return false
+    if (options.allowed && path !== rawPath && !options.allowed(path)) return false
     starts.set(request, { time: performance.now(), path })
     return true
   }
@@ -151,11 +172,13 @@ export function createRequestCapture(options: {
   }
 }
 
+let cachedDbRuntimePromise: Promise<typeof import('@stacksjs/database/runtime')> | undefined
+
 const capture: RequestCapture = createRequestCapture({
   enabled: requestCaptureEnabled,
   allowed: capturePathAllowed,
   async store({ occurredAt, ...row }) {
-    const { db, sqlDateTime } = await import('@stacksjs/database/runtime')
+    const { db, sqlDateTime } = await (cachedDbRuntimePromise ??= import('@stacksjs/database/runtime'))
     const timestamp = sqlDateTime(occurredAt)
     await db.insertInto('requests').values({ ...row, created_at: timestamp, updated_at: timestamp }).execute()
   },
