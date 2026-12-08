@@ -293,11 +293,17 @@ export async function loadOidcSigningKeyFromJwk(
 }
 
 const defaultSigningKeyCache = new Map<OidcSigningAlgorithm, Promise<OidcSigningKey>>()
+const ephemeralSigningKeys = new WeakSet<OidcSigningKey>()
+
+function isProductionEnv(): boolean {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || '').trim().toLowerCase()
+  return env === 'production' || env === 'prod' || env === 'live'
+}
 
 /**
  * Return the process-wide default OIDC signing key for `alg`.
  * If `process.env.OIDC_SIGNING_PRIVATE_JWK` is set, loads it; otherwise generates
- * and caches a keypair per algorithm with a stable `kid`.
+ * and caches an ephemeral dev keypair (failing closed in production).
  */
 export async function getDefaultOidcSigningKey(
   alg: OidcSigningAlgorithm = 'RS256',
@@ -313,7 +319,12 @@ export async function getDefaultOidcSigningKey(
       const parsed = JSON.parse(envJwk) as JsonWebKey
       return await loadOidcSigningKeyFromJwk(parsed, { alg })
     }
-    return await generateOidcSigningKey(alg)
+    if (isProductionEnv()) {
+      throw new Error('[auth/oidc] OIDC_SIGNING_PRIVATE_JWK must be configured in production; refusing to mint an ephemeral signing key.')
+    }
+    const generated = await generateOidcSigningKey(alg)
+    ephemeralSigningKeys.add(generated)
+    return generated
   })()
 
   defaultSigningKeyCache.set(alg, pending)
@@ -354,10 +365,11 @@ export async function createJwksResponse(
   keys?: readonly OidcSigningKey[],
 ): Promise<Response> {
   const resolvedKeys = keys && keys.length > 0 ? keys : [await getDefaultOidcSigningKey()]
+  const hasEphemeral = resolvedKeys.some(k => ephemeralSigningKeys.has(k))
   return Response.json(buildJwksDocument(resolvedKeys), {
     status: 200,
     headers: {
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': hasEphemeral ? 'no-store' : 'public, max-age=3600',
       'Content-Type': 'application/json; charset=utf-8',
     },
   })

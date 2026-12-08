@@ -10,6 +10,11 @@ export interface EnterpriseSamlConfig {
   idpCert: string
   privateKey: string
   publicCert: string
+  /**
+   * Only set `true` when the operator has verified this IdP exclusively emits
+   * verified email addresses in its email attribute. Defaults to `false`.
+   */
+  trustedEmailVerification?: boolean
 }
 /** Keep this in a native one-use browser-bound flow, scoped to this provider. */
 export interface EnterpriseSamlRequest { requestId: string, createdAt: number }
@@ -75,6 +80,42 @@ export async function verifyEnterpriseSamlResponse(config: EnterpriseSamlConfig,
   const methods = received.documentElement.getElementsByTagNameNS(DS_NS, 'SignatureMethod'), digests = received.documentElement.getElementsByTagNameNS(DS_NS, 'DigestMethod')
   const assertionMethods = assertion.getElementsByTagNameNS(DS_NS, 'SignatureMethod'), assertionDigests = assertion.getElementsByTagNameNS(DS_NS, 'DigestMethod')
   if (methods.length !== 2 || digests.length !== 2 || assertionMethods.length !== 1 || assertionDigests.length !== 1 || Array.from(methods).some(node => node.getAttribute('Algorithm') !== 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256') || Array.from(digests).some(node => node.getAttribute('Algorithm') !== 'http://www.w3.org/2001/04/xmlenc#sha256') || assertionMethods[0]!.getAttribute('Algorithm') !== 'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256' || assertionDigests[0]!.getAttribute('Algorithm') !== 'http://www.w3.org/2001/04/xmlenc#sha256') throw new TypeError('SAML requires RSA-SHA256 signatures and SHA256 digests.')
-  const email = typeof profile.email === 'string' && profile.email.trim().length > 0 ? profile.email : null
-  return { issuer: profile.issuer, subject: profile.nameID, email, emailVerified: email !== null }
+  // Extract identity fields directly from the signature-verified `assertion` DOM
+  // rather than trusting unverified fields parsed out of `node-saml`'s `profile`.
+  const issuerNodes = Array.from(assertion.childNodes).filter(node => node.nodeType === 1 && (node as typeof root).namespaceURI === SAML_NS && (node as typeof root).localName === 'Issuer') as (typeof root)[]
+  const verifiedIssuer = issuerNodes.length === 1 ? (issuerNodes[0]!.textContent ?? '').trim() : ''
+  const nameIdNodes = assertion.getElementsByTagNameNS(SAML_NS, 'NameID')
+  const verifiedNameId = nameIdNodes.length === 1 ? (nameIdNodes[0]!.textContent ?? '').trim() : ''
+  const verifiedNameIdFormat = nameIdNodes.length === 1 ? (nameIdNodes[0]!.getAttribute('Format') ?? '') : ''
+  if (verifiedIssuer !== config.issuer || verifiedNameIdFormat !== PERSISTENT || !verifiedNameId)
+    throw new TypeError('Verified SAML assertion issuer or persistent NameID is invalid.')
+
+  let email: string | null = null
+  const EMAIL_ATTR_NAMES = new Set([
+    'email',
+    'mail',
+    'emailaddress',
+    'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress',
+    'urn:oid:0.9.2342.19200300.100.1.3',
+  ])
+  const attributes = assertion.getElementsByTagNameNS(SAML_NS, 'Attribute')
+  for (let i = 0; i < attributes.length; i++) {
+    const attr = attributes[i]!
+    const name = (attr.getAttribute('Name') ?? '').trim().toLowerCase()
+    const friendly = (attr.getAttribute('FriendlyName') ?? '').trim().toLowerCase()
+    if (!EMAIL_ATTR_NAMES.has(name) && !EMAIL_ATTR_NAMES.has(friendly))
+      continue
+    const values = attr.getElementsByTagNameNS(SAML_NS, 'AttributeValue')
+    const raw = values.length > 0 ? (values[0]!.textContent ?? '').trim() : ''
+    if (raw) {
+      email = raw
+      break
+    }
+  }
+  return {
+    issuer: verifiedIssuer,
+    subject: verifiedNameId,
+    email,
+    emailVerified: Boolean(config.trustedEmailVerification && email !== null),
+  }
 }

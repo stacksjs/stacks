@@ -1,5 +1,5 @@
 import { config } from '@stacksjs/config'
-import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, sqlDateTime, sqlHelpers } from '@stacksjs/database/runtime'
 import { findAuthUserByEmail } from './credential-user'
 import { isEmailVerified } from './email-verification'
 
@@ -159,16 +159,27 @@ function defaultStore(): SocialSignInStore {
 
     async findUserIdByEmail(email, tx) {
       if (tx) {
-        const exact = await on(tx).selectFrom('users').select(['id'])
+        const queryable = on(tx)
+        const exact = await queryable.selectFrom('users').select(['id'])
           .where('email', '=', email).executeTakeFirst() as { id?: number | string } | undefined
         if (exact?.id !== undefined)
           return Number(exact.id)
         const normalized = email.trim().toLowerCase()
         if (normalized !== email) {
-          const lower = await on(tx).selectFrom('users').select(['id'])
+          const lower = await queryable.selectFrom('users').select(['id'])
             .where('email', '=', normalized).executeTakeFirst() as { id?: number | string } | undefined
           if (lower?.id !== undefined)
             return Number(lower.id)
+        }
+        // Fallback for legacy mixed-case emails on case-sensitive databases (SQLite/PostgreSQL).
+        if (typeof queryable.unsafe === 'function') {
+          const sql = sqlHelpers(getDatabaseDialect())
+          const rows = await queryable.unsafe(
+            `SELECT id FROM users WHERE LOWER(email) = ${sql.param(1)} LIMIT 1`,
+            [normalized],
+          ) as Array<{ id?: number | string }>
+          if (rows?.[0]?.id !== undefined)
+            return Number(rows[0].id)
         }
         return undefined
       }
@@ -183,7 +194,7 @@ function defaultStore(): SocialSignInStore {
       // than an empty string: it can never hash-verify, so the password login
       // path simply fails for this account until the user sets one.
       const { makeHash } = await import('@stacksjs/security')
-      const password = await makeHash(crypto.randomUUID(), { algorithm: 'bcrypt' })
+      const password = await makeHash(crypto.randomUUID())
 
       // `User` is a server auto-import global, injected at boot. This package's
       // program does not carry that declaration, so the read is narrowed to

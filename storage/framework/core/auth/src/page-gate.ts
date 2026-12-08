@@ -58,13 +58,12 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
     const token = ctx.cookies[authCookieName({ name: options.cookieName })]
     if (token) {
       try {
-        const user = await validate(token)
-        if (user)
-          return user
+        return await validate(token)
       }
       catch {
-        // A malformed token that makes the lookup throw is an invalid token,
-        // not an authenticated visitor. Fail closed.
+        // A malformed or invalid explicit auth token must fail closed and
+        // never silently fall through to a different credential (session_id).
+        return undefined
       }
     }
 

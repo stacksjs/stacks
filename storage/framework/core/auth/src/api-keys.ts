@@ -1,7 +1,7 @@
 import { BlockList, isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, sqlDateTime } from '@stacksjs/database/runtime'
 import { clientAddress } from '@stacksjs/router'
 import { generateApiKey, hashApiKey } from '@stacksjs/security'
 
@@ -293,35 +293,45 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
  * so clients can be moved to the new key without an outage.
  */
 export async function rotateApiKey(id: number, options: { overlapSeconds?: number } = {}): Promise<CreatedApiKey> {
-  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
-  if (!row)
-    throw new Error(`[api-keys] No API key ${id}.`)
-  const old = decode(row)
-  if (old.revokedAt)
-    throw new Error(`[api-keys] API key ${id} is revoked; create a new one instead.`)
-  // A replacement would not carry the suspension, so rotating would lift it.
-  if (old.suspendedAt)
-    throw new Error(`[api-keys] API key ${id} is suspended; unsuspend it before rotating.`)
-  const created = await createApiKey({
-    owner: { type: old.ownerType, id: old.ownerId },
-    name: old.name,
-    kind: old.kind,
-    scopes: old.scopes,
-    allowedOrigins: old.allowedOrigins,
-    allowedIps: old.allowedIps,
-    expiresAt: old.expiresAt,
+  return await db.transaction(async (rawTrx) => {
+    const trx = rawTrx as any
+    let query = trx.selectFrom(TABLE).where('id', '=', id).selectAll()
+    if (getDatabaseDialect() !== 'sqlite' && typeof query.lockForUpdate === 'function') {
+      query = query.lockForUpdate()
+    }
+    const row = await query.executeTakeFirst()
+    if (!row)
+      throw new Error(`[api-keys] No API key ${id}.`)
+    const old = decode(row)
+    if (old.revokedAt)
+      throw new Error(`[api-keys] API key ${id} is revoked; create a new one instead.`)
+    // A replacement would not carry the suspension, so rotating would lift it.
+    if (old.suspendedAt)
+      throw new Error(`[api-keys] API key ${id} is suspended; unsuspend it before rotating.`)
+
+    const created = await createApiKey({
+      owner: { type: old.ownerType, id: old.ownerId },
+      name: old.name,
+      kind: old.kind,
+      scopes: old.scopes,
+      allowedOrigins: old.allowedOrigins,
+      allowedIps: old.allowedIps,
+      expiresAt: old.expiresAt,
+    })
+    const overlap = Math.max(0, Math.floor(options.overlapSeconds ?? 0))
+    const now = sqlDateTime()
+    if (overlap > 0) {
+      const until = new Date(Date.now() + overlap * 1000)
+      const expiresAt = old.expiresAt && old.expiresAt < until ? old.expiresAt : until
+      await trx.updateTable(TABLE).set({ expires_at: sqlDateTime(expiresAt), updated_at: now }).where('id', '=', id).execute()
+      forgetCached(String(row.key_hash))
+    }
+    else {
+      await trx.updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
+      forgetCached(String(row.key_hash))
+    }
+    return created
   })
-  const overlap = Math.max(0, Math.floor(options.overlapSeconds ?? 0))
-  if (overlap > 0) {
-    const until = new Date(Date.now() + overlap * 1000)
-    const expiresAt = old.expiresAt && old.expiresAt < until ? old.expiresAt : until
-    await (db as any).updateTable(TABLE).set({ expires_at: sqlDateTime(expiresAt), updated_at: sqlDateTime() }).where('id', '=', id).execute()
-    forgetCached(String(row.key_hash))
-  }
-  else {
-    await revokeApiKey(id)
-  }
-  return created
 }
 
 /* -------------------------------------------------------------------------- */
@@ -335,13 +345,16 @@ interface CachedLookup {
 
 const cache = new Map<string, CachedLookup>()
 const MAX_CACHED = 10_000
+let cacheGeneration = 0
 
 function forgetCached(hash: string): void {
+  cacheGeneration++
   cache.delete(hash)
 }
 
 /** Forget every cached lookup (tests, or after changing keys out of band). */
 export function clearApiKeyCache(): void {
+  cacheGeneration++
   cache.clear()
 }
 
@@ -351,8 +364,11 @@ async function lookup(hash: string): Promise<ApiKeyRecord | null> {
   if (cached && cached.until > now)
     return cached.key
 
-  const row = await (db as any).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
+  const generation = cacheGeneration
+  const row = await (db.primary as any).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
   const key = row ? decode(row) : null
+  if (generation !== cacheGeneration)
+    return key
   const { cacheTtlSeconds, negativeCacheTtlSeconds } = settings()
   if (cache.size >= MAX_CACHED)
     cache.delete(cache.keys().next().value!)

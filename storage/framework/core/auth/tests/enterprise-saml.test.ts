@@ -25,7 +25,9 @@ test('enterprise SAML signs authorization and validates real signed response and
   expect(inflateRawSync(Buffer.from(url.searchParams.get('SAMLRequest')!, 'base64')).toString()).toContain(request.requestId)
   const octets = url.search.slice(1).split('&Signature=')[0]!
   expect(verify('RSA-SHA256', Buffer.from(octets), cert, Buffer.from(url.searchParams.get('Signature')!, 'base64'))).toBe(true)
-  expect(await verifyEnterpriseSamlResponse(config, signedSamlFixture(request.requestId), request)).toEqual({ issuer: config.issuer, subject: 'persistent-agent-123', email: 'agent@example.test', emailVerified: true })
+  expect(await verifyEnterpriseSamlResponse(config, signedSamlFixture(request.requestId), request)).toEqual({ issuer: config.issuer, subject: 'persistent-agent-123', email: 'agent@example.test', emailVerified: false })
+  const requestTrusted = enterpriseSamlRequest()
+  expect(await verifyEnterpriseSamlResponse({ ...config, trustedEmailVerification: true }, signedSamlFixture(requestTrusted.requestId), requestTrusted)).toEqual({ issuer: config.issuer, subject: 'persistent-agent-123', email: 'agent@example.test', emailVerified: true })
 })
 for (const [name, overrides] of [['issuer', { issuer: 'https://attacker.example.test/entity' }], ['audience', { entityId: 'foreign-audience' }], ['recipient', { recipient: 'https://foreign.example.test/acs' }], ['destination', { destination: 'https://foreign.example.test/acs' }], ['request', { requestId: '_00000000-0000-0000-0000-000000000000' }], ['expiry', { expires: new Date(1).toISOString() }]] as const) {
   test(`enterprise SAML refuses wrong ${name} even with valid XML signatures`, async () => {

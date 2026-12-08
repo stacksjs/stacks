@@ -7,6 +7,7 @@ import { mountedDefaultRouteBundles } from '@stacksjs/router'
 import { makeHash, verifyHash } from '@stacksjs/security'
 import { authLinkBase } from '../link-url'
 import { findAuthUserRowByEmail, normalizeAuthEmail } from '../credential-user'
+import { DUMMY_BCRYPT_HASH } from '../internal-constants'
 import { revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
 
 export { changePassword, revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
@@ -305,9 +306,9 @@ export function passwordResets(value: string): PasswordResetActions {
     })
   }
 
-// Precomputed dummy bcrypt hash so verifyToken() does equal bcrypt work when
-// no active reset row exists, closing the ~1ms vs ~250ms timing oracle.
-const DUMMY_RESET_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+// Precomputed cost-12 dummy bcrypt hash matching default bcrypt cost so
+// missing/expired rows spend equal CPU to real hashes.
+const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
 
   async function verifyToken(token: string): Promise<boolean> {
     const result = await db.primary
@@ -405,7 +406,7 @@ const DUMMY_RESET_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL
         return { success: false as const, message: 'Invalid or expired reset token' }
       }
 
-      const hashedPassword = await makeHash(newPassword, { algorithm: 'bcrypt' })
+      const hashedPassword = await makeHash(newPassword)
 
       // Hashing and waiting for the owner lock can cross the token's deadline.
       if (!isWithinExpiry(resetRecord))

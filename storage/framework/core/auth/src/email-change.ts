@@ -15,7 +15,7 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { db, enqueueAfterCommit, getDatabaseDialect, mutationCount, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, enqueueAfterCommit, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { findAuthUserRowByEmail, normalizeAuthEmail } from './credential-user'
@@ -38,6 +38,10 @@ interface EmailChangeClaim {
   o: string
   /** Expiry, seconds since the epoch. */
   x: number
+  /** Issued-at timestamp (ms since epoch) for password_changed_at invalidation. */
+  i?: number
+  /** User's password_changed_at ISO stamp when issued (null if unset). */
+  p?: string | null
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -69,8 +73,23 @@ export function emailChangeUrl(token: string): string {
 }
 
 /** A signed token for changing `userId` from `from` to `to`, valid until `expiresAt`. */
-export function issueEmailChangeToken(userId: number, from: string, to: string, expiresAt: Date): string {
-  const claim: EmailChangeClaim = { u: userId, e: normalizeAuthEmail(to), o: normalizeAuthEmail(from), x: Math.floor(expiresAt.getTime() / 1000) }
+export function issueEmailChangeToken(
+  userId: number,
+  from: string,
+  to: string,
+  expiresAt: Date,
+  options?: { passwordChangedAt?: unknown, issuedAt?: number },
+): string {
+  const claim: EmailChangeClaim = {
+    u: userId,
+    e: normalizeAuthEmail(to),
+    o: normalizeAuthEmail(from),
+    x: Math.floor(expiresAt.getTime() / 1000),
+    i: options?.issuedAt ?? Date.now(),
+    ...(options && 'passwordChangedAt' in options
+      ? { p: parseSqlDateTime(options.passwordChangedAt)?.toISOString() ?? null }
+      : {}),
+  }
   const body = Buffer.from(JSON.stringify(claim)).toString('base64url')
   return `${body}.${sign(body)}`
 }
@@ -121,7 +140,7 @@ export interface EmailChangeRequest {
  */
 export async function requestEmailChange(userId: number, newEmail: unknown): Promise<EmailChangeRequest> {
   const email = validAddress(newEmail)
-  const user = await db.primary.selectFrom('users').where('id', '=', userId).select(['id', 'email', 'name']).executeTakeFirst() as { id: number, email?: string, name?: string } | undefined
+  const user = await db.primary.selectFrom('users').where('id', '=', userId).selectAll().executeTakeFirst() as { id: number, email?: string, name?: string, password_changed_at?: unknown } | undefined
   if (!user || typeof user.email !== 'string')
     throw new EmailChangeError('The account no longer exists.', 'user-not-found')
   if (normalizeAuthEmail(user.email) === email)
@@ -132,7 +151,9 @@ export async function requestEmailChange(userId: number, newEmail: unknown): Pro
 
   const minutes = emailChangeExpiryMinutes()
   const expiresAt = new Date(Date.now() + minutes * 60_000)
-  const url = emailChangeUrl(issueEmailChangeToken(userId, user.email, email, expiresAt))
+  const url = emailChangeUrl(issueEmailChangeToken(userId, user.email, email, expiresAt, {
+    passwordChangedAt: user.password_changed_at ?? null,
+  }))
   const appName = config.app.name || 'Stacks'
   const hello = greetingName(user.name)
   await mail.sendOrFail({
@@ -159,11 +180,22 @@ export async function confirmEmailChange(token: unknown): Promise<EmailChangeRes
   const claim = readToken(token)
   const dialect = getDatabaseDialect()
   const result = await db.transaction(async () => {
-    let query = db.primary.selectFrom('users').where('id', '=', claim.u).select(['id', 'email', 'name'])
+    let query = db.primary.selectFrom('users').where('id', '=', claim.u).selectAll()
     if (dialect !== 'sqlite') query = query.lockForUpdate()
-    const user = await query.executeTakeFirst() as { id: number, email?: string, name?: string } | undefined
+    const user = await query.executeTakeFirst() as { id: number, email?: string, name?: string, password_changed_at?: unknown } | undefined
     if (!user || typeof user.email !== 'string')
       throw new EmailChangeError('The account no longer exists.', 'user-not-found')
+    // Password resets / credential sweeps stamp `password_changed_at` and must
+    // invalidate any email-change confirmation links issued beforehand.
+    const currentPasswordChangedAt = parseSqlDateTime(user.password_changed_at)
+    if (claim.p !== undefined) {
+      if ((currentPasswordChangedAt?.toISOString() ?? null) !== claim.p)
+        throw new EmailChangeError('This link is no longer valid.', 'invalid-link')
+    }
+    else if (currentPasswordChangedAt !== null) {
+      if (claim.i === undefined || currentPasswordChangedAt.getTime() >= claim.i)
+        throw new EmailChangeError('This link is no longer valid.', 'invalid-link')
+    }
     // The link names the address it changes from. Once the address has moved
     // on, by this link or another, the link is spent.
     if (normalizeAuthEmail(user.email) !== claim.o)

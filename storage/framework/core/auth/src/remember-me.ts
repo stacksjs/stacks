@@ -125,6 +125,7 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
   private readonly maxEntries: number
   private readonly now: () => number
   private readonly hasCustomNow: boolean
+  private lastPrunedAt = Number.NEGATIVE_INFINITY
 
   constructor(options: MemoryRememberTokenStoreOptions = {}) {
     const max = options.maxEntries ?? DEFAULT_MAX_REMEMBER_TOKEN_ENTRIES
@@ -154,7 +155,10 @@ export class MemoryRememberTokenStore implements RememberTokenStore {
       ? this.now()
       : Math.min(this.now(), record.createdAt.getTime())
 
-    this.prune(pruneAt)
+    if (this.records.size >= this.maxEntries || pruneAt - this.lastPrunedAt >= 60_000) {
+      this.lastPrunedAt = pruneAt
+      this.prune(pruneAt)
+    }
 
     if (record.expiresAt.getTime() <= pruneAt) {
       this.records.delete(record.selector)
@@ -379,6 +383,11 @@ function timingSafeHexEqual(aHex: string, bHex: string): boolean {
   return timingSafeEqual(a, b)
 }
 
+const COOKIE_NAME_TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+const COOKIE_ATTR_UNSAFE_RE = /[\x00-\x1F\x7F;]/
+const COOKIE_DOMAIN_UNSAFE_RE = /[\x00-\x1F\x7F;\s]/
+const ALLOWED_SAME_SITE = new Set(['Strict', 'Lax', 'None'])
+
 function formatRememberSetCookie(
   cookieName: string,
   value: string,
@@ -390,13 +399,24 @@ function formatRememberSetCookie(
     sameSite?: 'Strict' | 'Lax' | 'None'
   },
 ): string {
+  if (!COOKIE_NAME_TOKEN_RE.test(cookieName))
+    throw new TypeError(`[auth] Invalid remember cookie name: ${cookieName}`)
+  const path = options.path ?? '/'
+  if (COOKIE_ATTR_UNSAFE_RE.test(path))
+    throw new TypeError(`[auth] Invalid remember cookie path`)
+  const sameSite = options.sameSite ?? 'Lax'
+  if (!ALLOWED_SAME_SITE.has(sameSite))
+    throw new TypeError(`[auth] Invalid remember cookie SameSite: ${String(sameSite)}`)
+  if (options.domain && COOKIE_DOMAIN_UNSAFE_RE.test(options.domain))
+    throw new TypeError(`[auth] Invalid remember cookie domain`)
+
   const secure = options.secure ?? shouldSecureAuthCookie()
   const parts = [
-    `${cookieName}=${value}`,
-    `Path=${options.path ?? '/'}`,
+    `${cookieName}=${encodeURIComponent(value)}`,
+    `Path=${path}`,
     `Max-Age=${Math.max(0, Math.floor(options.maxAge))}`,
     'HttpOnly',
-    `SameSite=${options.sameSite ?? 'Lax'}`,
+    `SameSite=${sameSite}`,
   ]
   if (options.domain)
     parts.push(`Domain=${options.domain}`)

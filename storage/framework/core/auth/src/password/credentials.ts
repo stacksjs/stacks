@@ -233,8 +233,8 @@ export async function changePassword(userId: number, currentPassword: string, ne
   }
   await RateLimiter.resetAttempts(rlKey)
 
-  // Hash outside the locked section; bcrypt is the slow part.
-  const hashed = await makeHash(newPassword, { algorithm: 'bcrypt' })
+  // Hash outside the locked section; password hashing is the slow part.
+  const hashed = await makeHash(newPassword)
 
   const swept = await withVerifiedPassword(userId, storedHash, async () => {
     const updated = await db.updateTable('users').set({ password: hashed, ...(Object.hasOwn(user, 'updated_at') ? { updated_at: sqlDateTime() } : {}) } as never).where('id', '=', userId).execute()

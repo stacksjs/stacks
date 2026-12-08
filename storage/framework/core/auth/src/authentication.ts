@@ -385,10 +385,10 @@ export class Auth {
       .select(['id', 'secret'])
       .executeTakeFirst()
 
-    // Always run a bcrypt comparison on the missing-client branch so the
+    // Always run a cost-12 bcrypt comparison on the missing-client branch so the
     // missing-client and wrong-secret branches spend comparable CPU (~250ms)
     // and cannot be used as a client-ID enumeration oracle. See #1861 L-2.
-    const dummyClientHash = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+    const dummyClientHash = DUMMY_BCRYPT_HASH
     const provided = Buffer.from(clientSecret)
     if (!client?.secret) {
       await verifyHash(clientSecret.slice(0, 72), dummyClientHash).catch(() => false)
@@ -1615,7 +1615,8 @@ export class Auth {
    */
   public static defaultGuard(): string {
     const state = authStateOrNull()
-    const configured = (config.auth as { defaultGuard?: string } | undefined)?.defaultGuard
+    const authCfg = config.auth as { default?: string, defaultGuard?: string } | undefined
+    const configured = authCfg?.default ?? authCfg?.defaultGuard
     return state?.defaultGuard ?? this.defaultGuardName ?? configured ?? 'api'
   }
 
