@@ -13,7 +13,7 @@
     }
   },
   "dependencies": {
-    "@stacksjs/ts-cloud": "^0.16.167",
+    "@stacksjs/ts-cloud": "^0.16.168",
     "@stacksjs/utils": "0.75.802"
   }
 }

@@ -114,7 +114,7 @@
     "@stacksjs/strings": "workspace:*",
     "@stacksjs/stx": "^0.2.1018",
     "@stacksjs/tlsx": "^0.13.19",
-    "@stacksjs/ts-cloud": "^0.16.167",
+    "@stacksjs/ts-cloud": "^0.16.168",
     "@stacksjs/ts-md": "^0.1.5",
     "@stacksjs/tunnel": "workspace:*",
     "@stacksjs/types": "workspace:*",
