@@ -26,7 +26,9 @@ import { resolvePoolConfig } from './pool-defaults'
 import { getConnectionDefaults } from './defaults'
 import { isLibsqlDriver, isMysqlWire, isVitessSharded, normalizeDatabaseDriver, setConfiguredDatabaseDriver, toQueryBuilderDialect } from './dialect'
 import { relativeMigrationDirectory, resolveMigrationDirectory, snapshotDirForQueryBuilder } from './migration-path'
-import { configureDatabaseRoutingContext, contextInTransaction, markContextWrote, replicaConnectionKey, replicaSqlOptions, resolveReplicaConnection, runInDatabaseRoutingContext, selectReplica, shouldRouteToReplica, withDatabaseRoutingContext, withTransactionContext } from './replicas'
+import { configureDatabaseRoutingContext, contextInTransaction, markContextWrote, replicaConnectionKey, replicaConnectionUrl, replicaSqlOptions, resolveReplicaConnection, runInDatabaseRoutingContext, selectReplica, shouldRouteToReplica, withDatabaseRoutingContext, withTransactionContext } from './replicas'
+import type { DatabaseTls } from './tls'
+import { resolveDatabaseTls } from './tls'
 import { aggregateFunctions } from './types'
 import { closeNamedConnections, namedConnection, setNamedConnectionSource } from './named-connections'
 import { isDestructiveCommandsProhibited, prohibitDestructiveCommands } from './destructive-commands'
@@ -326,6 +328,8 @@ interface QueryBuilderDatabaseConfig {
   port?: number
   url?: string
   authToken?: string
+  /** Ask the server for TLS. See `resolveDatabaseTls()`. */
+  ssl?: boolean
 }
 
 /**
@@ -337,7 +341,34 @@ interface QueryBuilderDatabaseConfig {
  * would keep going to the server.
  */
 function getDbConfig(): QueryBuilderDatabaseConfig {
-  return { url: undefined, authToken: undefined, ...getDriverDbConfig() }
+  return { url: undefined, authToken: undefined, ssl: undefined, ...getDriverDbConfig() }
+}
+
+/**
+ * TLS for a connection to `host` on the app's driver (stacksjs/stacks#3616).
+ * bun-query-builder appends `?ssl=true` for `ssl: true`, which Bun's driver
+ * reads as TLS `require`: encrypted, with the certificate not checked.
+ */
+function connectionTls(host: string | undefined): DatabaseTls {
+  return resolveDatabaseTls({ driver: getDriver(), host })
+}
+
+/**
+ * Refuse to connect when `DB_SSL` turns TLS off where the compliance profile
+ * requires it (stacksjs/stacks#3616): the app's server, or one of its read
+ * replicas, on another host where the app is deployed. Runs before the first
+ * query opens the connection, and `buddy serve` runs it at boot, so the app
+ * stops with the reason rather than running on a setting it cannot have.
+ */
+export function assertDatabaseTls(): void {
+  const driver = getDriver()
+  if (driver !== 'postgres' && !isMysqlWire(driver))
+    return
+  for (const host of [getDriverDbConfig().host, ...getReplicas().map(replica => replica.host)]) {
+    const { refusal } = connectionTls(host)
+    if (refusal)
+      throw new Error(refusal)
+  }
 }
 
 function getDriverDbConfig(): QueryBuilderDatabaseConfig {
@@ -371,35 +402,41 @@ function getDriverDbConfig(): QueryBuilderDatabaseConfig {
   }
 
   if (driver === 'mysql') {
+    const host = database.connections?.mysql?.host ?? '127.0.0.1'
     return {
       database: database.connections?.mysql?.name || 'stacks',
-      host: database.connections?.mysql?.host ?? '127.0.0.1',
+      host,
       username: database.connections?.mysql?.username ?? 'root',
       password: database.connections?.mysql?.password ?? '',
       port: database.connections?.mysql?.port ?? 3306,
+      ssl: connectionTls(host).ssl,
     }
   }
 
   // SingleStore reuses the MySQL connection shape (wire protocol + port 3306).
   if (driver === 'singlestore') {
+    const host = database.connections?.singlestore?.host ?? '127.0.0.1'
     return {
       database: database.connections?.singlestore?.name || 'stacks',
-      host: database.connections?.singlestore?.host ?? '127.0.0.1',
+      host,
       username: database.connections?.singlestore?.username ?? 'root',
       password: database.connections?.singlestore?.password ?? '',
       port: database.connections?.singlestore?.port ?? 3306,
+      ssl: connectionTls(host).ssl,
     }
   }
 
   // Vitess is dialed through vtgate on the MySQL wire protocol; `name` is a
   // keyspace rather than a database, but it occupies the same slot.
   if (driver === 'vitess') {
+    const host = database.connections?.vitess?.host ?? '127.0.0.1'
     return {
       database: database.connections?.vitess?.name || 'stacks',
-      host: database.connections?.vitess?.host ?? '127.0.0.1',
+      host,
       username: database.connections?.vitess?.username ?? 'root',
       password: database.connections?.vitess?.password ?? '',
       port: database.connections?.vitess?.port ?? 15306,
+      ssl: connectionTls(host).ssl,
     }
   }
 
@@ -407,12 +444,14 @@ function getDriverDbConfig(): QueryBuilderDatabaseConfig {
     const dbName = database.connections?.postgres?.name ?? 'stacks'
     const finalDbName = env === 'testing' ? `${dbName}_testing` : dbName
 
+    const host = database.connections?.postgres?.host ?? '127.0.0.1'
     return {
       database: finalDbName,
-      host: database.connections?.postgres?.host ?? '127.0.0.1',
+      host,
       username: database.connections?.postgres?.username ?? '',
       password: database.connections?.postgres?.password ?? '',
       port: database.connections?.postgres?.port ?? 5432,
+      ssl: connectionTls(host).ssl,
     }
   }
 
@@ -724,6 +763,17 @@ function ensureConfigLoaded(): Promise<void> {
 
 export async function ensureDatabaseConfigLoaded(): Promise<void> {
   await ensureConfigLoaded()
+}
+
+/**
+ * What a server runs at boot (stacksjs/stacks#3616): the app's database
+ * config, loaded, then {@link assertDatabaseTls}. A setting the compliance
+ * profile does not allow stops the server before it listens, with the reason,
+ * rather than failing every request that queries.
+ */
+export async function assertDatabaseTlsAtBoot(): Promise<void> {
+  await ensureConfigLoaded()
+  assertDatabaseTls()
 }
 
 // SQLite bootstrap pragmas (stacksjs/stacks#1951) now live in
@@ -1064,6 +1114,7 @@ function getDb(): ReturnType<typeof createQueryBuilder> {
     // instance recreation (config reload nulls `_dbInstance`, and a config
     // change can swap bun-query-builder's signature-keyed singleton) is
     // re-bootstrapped without an explicit call here.
+    assertDatabaseTls()
     _dbInstance = createQueryBuilder()
     applyTransactionDispatchScope(_dbInstance)
     // stacksjs/stacks#1953 — re-applied on every instance recreation
@@ -1188,15 +1239,15 @@ function getReplicaDb(replica: ReplicaConfig): ReturnType<typeof createQueryBuil
   if (cached)
     return cached
 
+  // The replica's own host decides its TLS: the rule is the primary's, and it
+  // asks about each server (stacksjs/stacks#3616). Replicas used to connect
+  // without TLS whatever DB_SSL said.
+  const tls = connectionTls(resolved.host)
+  if (tls.refusal)
+    throw new Error(tls.refusal)
+
   const scheme = isMysqlWire(getDriver()) ? 'mysql' : 'postgres'
-  const auth = resolved.username
-    ? `${encodeURIComponent(resolved.username)}:${encodeURIComponent(resolved.password ?? '')}@`
-    : ''
-  const authority = resolved.host.includes(':') && !resolved.host.startsWith('[') ? `[${resolved.host}]` : resolved.host
-  const portSegment = resolved.port != null && Number.isFinite(Number(resolved.port)) && Number(resolved.port) > 0
-    ? `:${resolved.port}`
-    : ''
-  const url = `${scheme}://${auth}${authority}${portSegment}/${encodeURIComponent(resolved.database ?? '')}`
+  const url = replicaConnectionUrl(scheme, resolved, tls.ssl)
 
   const sql = new SQL(url, replicaSqlOptions(scheme, toBunPoolOptions(getPoolConfig()), resolved.database))
   const instance = createQueryBuilder({ sql })

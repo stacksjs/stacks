@@ -20,6 +20,7 @@ import {
   contextInTransaction,
   markContextWrote,
   replicaConnectionKey,
+  replicaConnectionUrl,
   replicaSqlOptions,
   resetReplicaCursor,
   resolveReplicaConnection,
@@ -292,6 +293,20 @@ describe('resolveReplicaConnection', () => {
   test('accepts the sqlite-style `database` key as the primary name', () => {
     const resolved = resolveReplicaConnection({ host: 'r' }, { database: 'other', port: 5432 })
     expect(resolved.database).toBe('other')
+  })
+})
+
+describe('replicaConnectionUrl', () => {
+  const resolved = { database: 'stacks', host: 'replica.internal', port: 5432, username: 'app', password: 'p@ss' }
+
+  test('asks for TLS when the rule does, as the primary\'s URL does (stacksjs/stacks#3616)', () => {
+    expect(replicaConnectionUrl('postgres', resolved, true)).toBe('postgres://app:p%40ss@replica.internal:5432/stacks?ssl=true')
+    expect(replicaConnectionUrl('mysql', resolved, true)).toBe('mysql://app:p%40ss@replica.internal:5432/stacks?ssl=true')
+  })
+
+  test('without TLS it is the URL replicas always had', () => {
+    expect(replicaConnectionUrl('postgres', resolved, false)).toBe('postgres://app:p%40ss@replica.internal:5432/stacks')
+    expect(replicaConnectionUrl('postgres', { database: 'stacks', host: '::1' }, false)).toBe('postgres://[::1]/stacks')
   })
 })
 

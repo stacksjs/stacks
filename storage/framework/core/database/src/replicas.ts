@@ -290,6 +290,22 @@ export function replicaConnectionKey(connection: ResolvedReplicaConnection): str
  */
 export const POSTGRES_SESSION_PARAMETERS = { TimeZone: 'UTC' } as const
 
+/**
+ * The URL a replica pool connects to: the replica's host and port, the
+ * credentials it resolved to, and `?ssl=true` when its TLS rule asks for it
+ * (stacksjs/stacks#3616), as bun-query-builder writes it for the primary.
+ */
+export function replicaConnectionUrl(scheme: 'mysql' | 'postgres', resolved: ResolvedReplicaConnection, ssl: boolean): string {
+  const auth = resolved.username
+    ? `${encodeURIComponent(resolved.username)}:${encodeURIComponent(resolved.password ?? '')}@`
+    : ''
+  const authority = resolved.host.includes(':') && !resolved.host.startsWith('[') ? `[${resolved.host}]` : resolved.host
+  const portSegment = resolved.port != null && Number.isFinite(Number(resolved.port)) && Number(resolved.port) > 0
+    ? `:${resolved.port}`
+    : ''
+  return `${scheme}://${auth}${authority}${portSegment}/${encodeURIComponent(resolved.database ?? '')}${ssl ? '?ssl=true' : ''}`
+}
+
 /** Bun `SQL` options for a replica pool: the pool settings, its database, and the Postgres session. */
 export function replicaSqlOptions(scheme: 'mysql' | 'postgres', pool: Record<string, number | boolean>, database: string): Record<string, unknown> {
   return {
