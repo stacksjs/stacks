@@ -21,6 +21,7 @@ import process from 'node:process'
 import { SQL } from 'bun'
 import { env as envVars } from '@stacksjs/env'
 import { DB_HOST_DEFAULT, DB_NAMES, DB_PORTS, DB_USERS, getConnectionDefaults } from './defaults'
+import { resolveDatabaseTls } from './tls'
 
 /**
  * A connection we can issue maintenance DDL on. Structurally satisfied by
@@ -222,10 +223,10 @@ export function buildConnectionUrl(target: ConnectionTarget, database: string): 
   const auth = target.password
     ? `${encodeURIComponent(target.username)}:${encodeURIComponent(target.password)}`
     : encodeURIComponent(target.username)
-  // Read DB_SSL from the raw env, exactly as bun-query-builder does, so the
-  // maintenance connection and the migration connection agree on TLS.
-  const sslEnv = process.env.DB_SSL
-  const ssl = sslEnv === 'true' || sslEnv === '1' ? '?ssl=true' : ''
+  // The same TLS rule as the migration connection, so the two agree: DB_SSL
+  // as bun-query-builder reads it, and the compliance profile's in
+  // production (stacksjs/stacks#3616).
+  const ssl = resolveDatabaseTls({ driver: target.driver, host: target.host }).ssl ? '?ssl=true' : ''
 
   const authority = target.host.includes(':') && !target.host.startsWith('[') ? `[${target.host}]` : target.host
   return `${scheme}://${auth}@${authority}:${target.port}/${encodeURIComponent(database)}${ssl}`

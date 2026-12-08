@@ -9,7 +9,7 @@
 import type { StacksDialect } from '@stacksjs/query-builder'
 import type { NetworkedConnectionOptions, PoolOptions, ReadPolicyOptions, ReplicaOptions } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
-import process from 'node:process'
+import { resolveDatabaseTls } from './tls'
 
 /**
  * Connection pool, replica, and read-policy shapes.
@@ -286,15 +286,16 @@ export const driverDefaults: Record<StacksDialect, Partial<SqliteConfig | MysqlC
 }
 
 /**
- * `DB_SSL`, read from the raw env exactly as bun-query-builder reads it when
- * it opens the connection: `true` or `1`, nothing else. The `env` proxy turns
- * `true` and `TRUE` into a boolean, so reading it there reported TLS on for a
- * `TRUE` the connection ignores (and, compared with the string 'true', off for
- * a `true` it uses). `buildConnectionUrl()` in ensure-database.ts agrees.
+ * Whether the connection `getConfigFromEnv` describes uses TLS: the rule the
+ * connection itself follows (stacksjs/stacks#3616). That reads the raw
+ * `DB_SSL`, `true` or `1` and nothing else, exactly as bun-query-builder
+ * does: the `env` proxy turns `true` and `TRUE` into a boolean, so reading it
+ * there reported TLS on for a `TRUE` the connection ignores. Under a
+ * compliance profile, where the app is deployed, it is on for a server on
+ * another host. `buildConnectionUrl()` in ensure-database.ts agrees.
  */
-function dbSslFromEnv(): boolean {
-  const raw = process.env.DB_SSL
-  return raw === 'true' || raw === '1'
+function dbSslFromEnv(driver: StacksDialect, host: string): boolean {
+  return resolveDatabaseTls({ driver, host }).ssl
 }
 
 /** Keep credentials and database names separate from the URL's structure. */
@@ -489,7 +490,7 @@ export function getConfigFromEnv(driver: StacksDialect): DatabaseConnections[key
         username: env.DB_USERNAME || 'root',
         password: env.DB_PASSWORD || '',
         prefix: env.DB_PREFIX || '',
-        ssl: dbSslFromEnv(),
+        ssl: dbSslFromEnv('singlestore', env.DB_HOST || '127.0.0.1'),
       } as SinglestoreConfig
 
     case 'vitess':
@@ -500,7 +501,7 @@ export function getConfigFromEnv(driver: StacksDialect): DatabaseConnections[key
         username: env.DB_USERNAME || 'root',
         password: env.DB_PASSWORD || '',
         prefix: env.DB_PREFIX || '',
-        ssl: dbSslFromEnv(),
+        ssl: dbSslFromEnv('vitess', env.DB_HOST || '127.0.0.1'),
         sharded: !['0', 'false', 'no', 'off'].includes(String(env.DB_VITESS_SHARDED ?? 'true').toLowerCase()),
       } as VitessConfig
 

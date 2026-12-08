@@ -59,6 +59,7 @@ import { acquireLibsqlMigrationLock, acquireMigrationLock } from './migration-lo
 import type { CorpusGate } from './migration-ledger'
 import { auditMissingTables } from './migration-ledger'
 import { relativeMigrationDirectory, resolveMigrationDirectory } from './migration-path'
+import { resolveDatabaseTls } from './tls'
 import { migrateNewsletterTables } from './newsletter-tables'
 import { ensureNotificationForeignKeys, migrateNotificationTables, notificationTablePreflight } from './notification-tables'
 import { traitTableNames, traitTablePrerequisiteSql } from './trait-tables'
@@ -302,6 +303,13 @@ function configureQueryBuilder(
   if (targetDialect === 'sqlite' && usesLibsql() && !libsql.url)
     throw new Error('[database] DB_CONNECTION=turso needs TURSO_DATABASE_URL (libsql://<db>-<org>.turso.io, or http://127.0.0.1:8080 for `turso dev`).')
 
+  // The app connection's TLS rule, refusal included (stacksjs/stacks#3616):
+  // migrations reach the same server with the same credentials.
+  const host = connectionConfig?.host || 'localhost'
+  const tls = resolveDatabaseTls({ driver: targetDialect, host })
+  if (tls.refusal)
+    throw new Error(tls.refusal)
+
   setConfig({
     dialect: targetDialect,
     vitess: {
@@ -326,7 +334,8 @@ function configureQueryBuilder(
     migrationDir: relativeMigrationDirectory(migrationDirectory(targetDialect)),
     database: {
       database: connectionConfig?.name || connectionConfig?.database || 'stacks',
-      host: connectionConfig?.host || 'localhost',
+      host,
+      ssl: tls.ssl,
       port: connectionConfig?.port || (targetDialect === 'postgres' ? 5432 : targetDialect === 'vitess' ? 15306 : targetDialect === 'mysql' || targetDialect === 'singlestore' ? 3306 : 0),
       username: connectionConfig?.username || '',
       password: connectionConfig?.password || '',
