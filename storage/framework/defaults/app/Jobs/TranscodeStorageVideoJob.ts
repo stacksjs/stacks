@@ -1,3 +1,4 @@
+import { createWriteStream } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -8,6 +9,79 @@ import { video } from '@stacksjs/video'
 import { runTask } from '../Actions/Dashboard/Content/file-metadata'
 import { databaseMetadataStore } from '../Actions/Dashboard/Content/file-metadata-store'
 import { VARIANT_PREFIX } from './OptimizeStorageImageJob'
+
+const MAX_VIDEO_SOURCE_BYTES = 2 * 1024 * 1024 * 1024 // 2 GiB
+
+export function assertSafeStorageMediaPath(rawPath: string, jobName: string): string {
+  if (!rawPath || typeof rawPath !== 'string')
+    throw new Error(`[${jobName}] payload.path is required`)
+  if (rawPath.includes('\0') || rawPath.includes('\\') || rawPath.startsWith('/'))
+    throw new Error(`[${jobName}] Invalid storage path`)
+  const segments = rawPath.split('/')
+  if (segments.some(seg => seg === '' || seg === '.' || seg === '..'))
+    throw new Error(`[${jobName}] Storage path must not contain traversal or empty segments`)
+  return rawPath
+}
+
+async function stageStorageFileToDisk(
+  adapter: any,
+  storagePath: string,
+  destination: string,
+  maxBytes: number,
+  jobName: string,
+): Promise<void> {
+  if (typeof adapter.read === 'function') {
+    const stream = await adapter.read(storagePath)
+    if (stream && (Symbol.asyncIterator in Object(stream) || typeof (stream as any).getReader === 'function')) {
+      const ws = createWriteStream(destination)
+      let total = 0
+      try {
+        if (typeof (stream as any).getReader === 'function') {
+          const reader = (stream as ReadableStream<Uint8Array>).getReader()
+          try {
+            while (true) {
+              const { done, value } = await reader.read()
+              if (done)
+                break
+              total += value.byteLength
+              if (total > maxBytes)
+                throw new Error(`[${jobName}] Source file exceeds maximum allowed size (${maxBytes} bytes)`)
+              if (!ws.write(value))
+                await new Promise<void>(resolve => ws.once('drain', resolve))
+            }
+          }
+          finally {
+            reader.releaseLock()
+          }
+        }
+        else {
+          for await (const chunk of stream as AsyncIterable<Uint8Array | string>) {
+            const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+            total += buf.byteLength
+            if (total > maxBytes)
+              throw new Error(`[${jobName}] Source file exceeds maximum allowed size (${maxBytes} bytes)`)
+            if (!ws.write(buf))
+              await new Promise<void>(resolve => ws.once('drain', resolve))
+          }
+        }
+        await new Promise<void>((resolve, reject) => {
+          ws.on('error', reject)
+          ws.end(() => resolve())
+        })
+        return
+      }
+      catch (err) {
+        ws.destroy()
+        throw err
+      }
+    }
+  }
+
+  const buffer: Uint8Array = await adapter.readToBuffer(storagePath)
+  if (buffer.byteLength > maxBytes)
+    throw new Error(`[${jobName}] Source file exceeds maximum allowed size (${maxBytes} bytes)`)
+  await writeFile(destination, buffer)
+}
 
 /**
  * Transcode an uploaded video to mp4 and HLS (stacksjs/stacks#2578).
@@ -49,13 +123,15 @@ export default new Job({
     if (!payload?.profile)
       throw new Error('[TranscodeStorageVideo] payload.profile is required - the ladder is derived from it')
 
-    return await runTask(databaseMetadataStore, payload.disk, payload.path, 'transcode', async () => {
+    const safePath = assertSafeStorageMediaPath(payload.path, 'TranscodeStorageVideo')
+
+    return await runTask(databaseMetadataStore, payload.disk, safePath, 'transcode', async () => {
       const adapter = Storage.disk(payload.disk)
       const staging = await mkdtemp(join(tmpdir(), 'stacks-transcode-'))
 
       try {
-        const source = join(staging, basename(payload.path))
-        await writeFile(source, await adapter.readToBuffer(payload.path))
+        const source = join(staging, basename(safePath))
+        await stageStorageFileToDisk(adapter, safePath, source, MAX_VIDEO_SOURCE_BYTES, 'TranscodeStorageVideo')
 
         const delivery = await video(source)
           .profile(payload.profile)
@@ -69,11 +145,13 @@ export default new Job({
         // than in parallel: a transcode already saturated the box, and a
         // hundred concurrent uploads to object storage is how the last step of
         // a ten-minute job fails on a rate limit.
-        const prefix = `${VARIANT_PREFIX}/${payload.path}`
-        for (const [name, bytes] of Object.entries(delivery.files))
+        const prefix = `${VARIANT_PREFIX}/${safePath}`
+        for (const [name, bytes] of Object.entries(delivery.files)) {
+          assertSafeStorageMediaPath(name, 'TranscodeStorageVideo')
           await adapter.write(`${prefix}/${name}`, bytes)
+        }
 
-        log.debug(`[TranscodeStorageVideo] ${payload.path}: ${Object.keys(delivery.files).length} files`)
+        log.debug(`[TranscodeStorageVideo] ${safePath}: ${Object.keys(delivery.files).length} files`)
 
         return {
           files: Object.keys(delivery.files).length,

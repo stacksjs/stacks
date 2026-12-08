@@ -171,12 +171,12 @@ if (emailConfig().newsletter?.signup !== false) {
   // The button in the double opt-in email (lists with `double_opt_in` on).
   route.get('/api/email/confirm', 'Actions/ConfirmSubscriptionAction').name('email.confirm')
 }
-route.get('/api/email/unsubscribe', 'Actions/UnsubscribeAction').name('email.unsubscribe')
+route.get('/api/email/unsubscribe', 'Actions/UnsubscribeAction').name('email.unsubscribe').rateLimit(30, 'minute')
 // RFC 8058 one-click endpoint. Mailbox providers (Gmail, Yahoo, Outlook)
 // POST here with body `List-Unsubscribe=One-Click` when the user clicks
 // the inbox-native unsubscribe affordance — the request never carries a
 // CSRF token because the mailbox provider isn't in our session, so skip.
-route.post('/api/email/unsubscribe', 'Actions/UnsubscribeAction').name('email.unsubscribe.oneclick').skipCsrf()
+route.post('/api/email/unsubscribe', 'Actions/UnsubscribeAction').name('email.unsubscribe.oneclick').skipCsrf().rateLimit(30, 'minute')
 
 // Inbound newsletter provider webhooks (SES, SendGrid, Mailgun) feeding
 // bounce/complaint/unsubscribe state transitions into `@stacksjs/newsletter`.

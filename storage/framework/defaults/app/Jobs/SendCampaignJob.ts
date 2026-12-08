@@ -1,4 +1,5 @@
 import { config } from '@stacksjs/config'
+import { db } from '@stacksjs/database/runtime'
 import { mail, template } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { buildUnsubscribeHeaders, campaigns, shouldRunScheduledCampaign } from '@stacksjs/newsletter'
@@ -68,8 +69,21 @@ export default new Job({
     if (list.status !== 'active')
       throw new Error(`[SendCampaign] EmailList ${campaign.email_list_id} is not active`)
 
-    if (campaign.status !== 'sending')
-      await campaign.update({ status: 'sending' })
+    // Atomic conditional claim when transitioning from a non-sending state so
+    // two concurrent workers cannot both start the same scheduled/draft campaign.
+    if (campaign.status !== 'sending') {
+      const updated = await (db as any)
+        .updateTable('campaigns')
+        .set({ status: 'sending' })
+        .where('id', '=', campaign.id)
+        .where('status', '=', campaign.status)
+        .executeTakeFirst()
+      const affected = Number(updated?.numUpdatedRows ?? 0)
+      if (affected === 0) {
+        log.warn(`[SendCampaign] Skipping campaign ${campaign.id}: claimed concurrently by another worker`)
+        return { sent: 0, skipped: true }
+      }
+    }
 
     const appName = config.app.name || 'Stacks'
     const fromAddress = {
@@ -98,18 +112,30 @@ export default new Job({
 
       const chunk = recipients.slice(offset, offset + chunkSize)
 
+      // Batch-fetch existing CampaignSend rows for this chunk in 1 query instead of N queries.
+      const subscriberIds = chunk
+        .map(r => r.subscriberId)
+        .filter((id): id is number => typeof id === 'number' || typeof id === 'string')
+      const existingBySubscriber = new Map<string, any>()
+      if (subscriberIds.length > 0) {
+        const existingRows = await (CampaignSend as any)
+          .where('campaign_id', campaign.id)
+          .whereIn('subscriber_id', subscriberIds)
+          .get()
+        if (Array.isArray(existingRows)) {
+          for (const row of existingRows) {
+            existingBySubscriber.set(String(row.subscriber_id), row)
+          }
+        }
+      }
+
       for (const recipient of chunk) {
         if (!recipient.email)
           continue
 
-        // Skip if we've already sent for this (campaign, subscriber).
-        // Checking up front avoids a duplicate send when resuming a paused
-        // or retried campaign.
-        const existing = await (CampaignSend as any)
-          .where('campaign_id', campaign.id)
-          .where('subscriber_id', recipient.subscriberId)
-          .first()
-        if (existing && existing.status === 'sent')
+        // Skip if already sent or actively in-flight for this (campaign, subscriber).
+        const existing = existingBySubscriber.get(String(recipient.subscriberId))
+        if (existing && (existing.status === 'sent' || existing.status === 'sending'))
           continue
 
         const variant = recipient.variant
@@ -222,12 +248,15 @@ export default new Job({
 
     let totalSentCount = sent
     try {
-      const sentRows = await (CampaignSend as any)
-        .where('campaign_id', campaign.id)
-        .where('status', 'sent')
-        .get()
-      if (Array.isArray(sentRows))
-        totalSentCount = Math.max(sent, sentRows.length)
+      const countRow = await (db as any)
+        .selectFrom('campaign_sends')
+        .select((eb: any) => eb.fn.countAll().as('total'))
+        .where('campaign_id', '=', campaign.id)
+        .where('status', '=', 'sent')
+        .executeTakeFirst()
+      const dbCount = Number(countRow?.total ?? 0)
+      if (Number.isFinite(dbCount))
+        totalSentCount = Math.max(sent, dbCount)
     }
     catch {
       totalSentCount = sent

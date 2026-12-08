@@ -619,7 +619,7 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
           expect((await Auth.user() as any)?.email).toBe('remembered@example.test')
           const rotatedHeader = (req as any)._responseHeaders?.['Set-Cookie'] as string | undefined
           expect(rotatedHeader).toBeTruthy()
-          expect(rotatedHeader!).toContain(`${REMEMBER_COOKIE_NAME}=55|`)
+          expect(decodeURIComponent(rotatedHeader!)).toContain(`${REMEMBER_COOKIE_NAME}=55|`)
           // Old selector must have been consumed (rotated)
           expect(store.findBySelector(created.selector)).toBeNull()
           expect(store.size).toBe(1)
@@ -658,12 +658,18 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
       expect((middlewareAliases as Record<string, string>).tenant).toBe('ResolveTenant')
     })
 
-    it('resolves tenant with precedence X-Tenant-ID > subdomain > user.tenant_id/team_id', async () => {
-      const headerReq = makeEnhancedRequest('https://acme.example.com/orders', {
+    it('enforces tenant membership on X-Tenant-ID and falls back to subdomain or user tenant', async () => {
+      const spoofedReq = makeEnhancedRequest('https://acme.example.com/orders', {
         headers: { 'host': 'acme.example.com', 'x-tenant-id': 'header-org' },
       })
-      ;(headerReq as any)._authenticatedUser = { id: 1, tenant_id: 'user-org', team_id: 9 }
-      expect(await resolveTenantId(headerReq)).toBe('header-org')
+      ;(spoofedReq as any)._authenticatedUser = { id: 1, tenant_id: 'user-org', team_id: 9 }
+      await expect(resolveTenantId(spoofedReq)).rejects.toMatchObject({ status: 403 })
+
+      const validHeaderReq = makeEnhancedRequest('https://acme.example.com/orders', {
+        headers: { 'host': 'acme.example.com', 'x-tenant-id': 'user-org' },
+      })
+      ;(validHeaderReq as any)._authenticatedUser = { id: 1, tenant_id: 'user-org', team_id: 9 }
+      expect(await resolveTenantId(validHeaderReq)).toBe('user-org')
 
       const subdomainReq = makeEnhancedRequest('https://acme.example.com/orders', {
         headers: { host: 'acme.example.com' },
@@ -686,6 +692,7 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
       const req = makeEnhancedRequest('https://acme.example.com/items', {
         headers: { 'x-tenant-id': 'tenant-xyz' },
       })
+      ;(req as any)._authenticatedUser = { id: 1, tenant_id: 'tenant-xyz' }
 
       let observedTenant: string | number | null = null
       const res = await routerHandler(req, async () => {
@@ -701,16 +708,23 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
       expect(ctxValue).toBe('tenant-xyz')
     })
 
-    it('sets and clears Tenancy via handle() + _afterResponse and rejects missing tenant when required', async () => {
+    it('scopes Tenancy via _contextWrappers in handle() without mutating global Tenancy and rejects missing tenant when required', async () => {
       const req = makeEnhancedRequest('https://example.com/items', {
         headers: { 'x-tenant-id': 'org-42' },
       })
+      ;(req as any)._authenticatedUser = { id: 1, tenant_id: 'org-42' }
       await ResolveTenantMiddleware.handle(req)
-      expect(Tenancy.current()).toBe('org-42')
+      expect(Tenancy.current()).toBeNull()
       expect((req as any)._tenantId).toBe('org-42')
-
-      for (const cleanup of (req as any)._afterResponse ?? [])
-        cleanup()
+      const wrappers = (req as any)._contextWrappers as Array<(next: () => Promise<Response>) => Promise<Response>>
+      expect(Array.isArray(wrappers)).toBe(true)
+      expect(wrappers.length).toBeGreaterThan(0)
+      let inside: string | number | null = null
+      await wrappers[0]!(async () => {
+        inside = Tenancy.current()
+        return new Response('ok')
+      })
+      expect(inside).toBe('org-42')
       expect(Tenancy.current()).toBeNull()
 
       const missingReq = makeEnhancedRequest('https://example.com/items', {

@@ -15,6 +15,19 @@ import {
 import { normalizeAnalyticsRange } from './request-analytics'
 import { buildSalesAnalytics } from './sales-analytics'
 
+const RANGE_DAYS = {
+  day: 1,
+  week: 7,
+  month: 30,
+  year: 365,
+} as const
+
+function rangeCutoffIso(range: keyof typeof RANGE_DAYS, multiplier = 2): string {
+  // Include 2x window + 1 day buffer for period-over-period comparisons and TZ skew.
+  const ms = (RANGE_DAYS[range] * multiplier + 1) * 24 * 60 * 60 * 1000
+  return new Date(Date.now() - ms).toISOString()
+}
+
 export default new Action({
   name: 'SalesAnalyticsAction',
   description: 'Returns currency-safe sales analytics from orders, payments, order items, products, and categories.',
@@ -32,13 +45,58 @@ export default new Action({
       }, 422)
     }
     try {
-      const [orders, payments, orderItems, products, categories] = await Promise.all([
-        Order.orderByDesc('id').limit(10_000).get(),
-        Payment.orderByDesc('id').limit(10_000).get(),
-        OrderItem.orderByDesc('id').limit(20_000).get(),
-        Product.orderByDesc('id').limit(10_000).get(),
-        Category.orderByDesc('id').limit(10_000).get(),
+      const cutoff = rangeCutoffIso(range, 2)
+      const [orders, payments] = await Promise.all([
+        Order.select(['id', 'status', 'total_amount', 'currency', 'created_at'])
+          .where('created_at', '>=', cutoff)
+          .orderByDesc('id')
+          .limit(10_000)
+          .get(),
+        Payment.select(['id', 'method', 'status', 'amount', 'refund_amount', 'currency', 'created_at'])
+          .where('created_at', '>=', cutoff)
+          .orderByDesc('id')
+          .limit(10_000)
+          .get(),
       ])
+
+      const orderIds = orders
+        .map(order => order.get('id'))
+        .filter((id): id is string | number => id !== null && id !== undefined)
+
+      const orderItems: Array<any> = []
+      for (let i = 0; i < orderIds.length; i += 500) {
+        const chunk = await OrderItem.select(['id', 'order_id', 'product_id', 'quantity', 'price'])
+          .whereIn('order_id', orderIds.slice(i, i + 500))
+          .limit(20_000)
+          .get()
+        orderItems.push(...chunk)
+      }
+
+      const productIds = Array.from(new Set(
+        orderItems
+          .map(item => item.get('product_id'))
+          .filter((id): id is string | number => id !== null && id !== undefined),
+      ))
+      const products: Array<any> = []
+      for (let i = 0; i < productIds.length; i += 500) {
+        const chunk = await Product.select(['id', 'name', 'category_id'])
+          .whereIn('id', productIds.slice(i, i + 500))
+          .get()
+        products.push(...chunk)
+      }
+
+      const categoryIds = Array.from(new Set(
+        products
+          .map(product => product.get('category_id'))
+          .filter((id): id is string | number => id !== null && id !== undefined),
+      ))
+      const categories: Array<any> = []
+      for (let i = 0; i < categoryIds.length; i += 500) {
+        const chunk = await Category.select(['id', 'name'])
+          .whereIn('id', categoryIds.slice(i, i + 500))
+          .get()
+        categories.push(...chunk)
+      }
 
       return buildSalesAnalytics(
         orders.map((order) => {

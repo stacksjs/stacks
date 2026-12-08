@@ -14,6 +14,13 @@ import {
 import { buildEventAnalytics } from './event-analytics'
 import { normalizeAnalyticsRange } from './request-analytics'
 
+const RANGE_DAYS = {
+  day: 1,
+  week: 7,
+  month: 30,
+  year: 365,
+} as const
+
 export default new Action({
   name: 'EventAnalyticsAction',
   description: 'Returns privacy-safe aggregates from AnalyticsEvent records.',
@@ -31,7 +38,13 @@ export default new Action({
       }, 422)
     }
     try {
-      const events = await AnalyticsEvent.orderByDesc('id').limit(20_000).get()
+      const cutoff = new Date(Date.now() - (RANGE_DAYS[range] + 1) * 24 * 60 * 60 * 1000).toISOString()
+      const events = await AnalyticsEvent
+        .select(['id', 'name', 'category', 'path', 'value', 'currency', 'created_at'])
+        .where('created_at', '>=', cutoff)
+        .orderByDesc('id')
+        .limit(20_000)
+        .get()
 
       return buildEventAnalytics(
         events.map((event) => {

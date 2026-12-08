@@ -7,12 +7,15 @@ export default new Action({
   description: 'WaitlistProduct Time Series Action',
   method: 'GET',
   async handle(request: RequestInstance) {
-    // Params arrive as strings; `getParam` has no type parameter to change that.
-    const startDate = new Date(String(request.getParam('startDate')))
-    const endDate = new Date(String(request.getParam('endDate')))
+    const rawEnd = request.get('endDate') ?? request.getParam('endDate')
+    const rawStart = request.get('startDate') ?? request.getParam('startDate')
+    const endDate = rawEnd ? new Date(String(rawEnd)) : new Date()
+    const startDate = rawStart ? new Date(String(rawStart)) : new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000)
 
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()))
       return response.json({ message: 'startDate and endDate must be valid dates.' }, 422)
+    if (startDate.getTime() > endDate.getTime())
+      return response.json({ message: 'startDate must be on or before endDate.' }, 422)
 
     const timeSeriesData = await waitlists.products.fetchCountByDateGrouped(startDate, endDate)
 

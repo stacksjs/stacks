@@ -4,17 +4,20 @@ import { unsubscribeAll } from '@stacksjs/newsletter'
 import { EmailList, EmailListSubscriber, Subscriber } from '@stacksjs/orm'
 import { subscriptionPage as unsubscribePage } from './subscription-page'
 
+const HTML_HEADERS = { 'Content-Type': 'text/html; charset=utf-8' }
+
 export default new Action({
   name: 'UnsubscribeAction',
   description: 'Handle email unsubscription via token (subscriber UUID or per-list pivot UUID)',
   method: 'GET',
 
   async handle(request: RequestInstance) {
-    const token = request.get('token')
+    const token = String(request.get('token') ?? '').trim()
 
     if (!token) {
       return new Response(unsubscribePage('Missing token', 'The unsubscribe link is invalid.', false), {
-        headers: { 'Content-Type': 'text/html' },
+        status: 400,
+        headers: HTML_HEADERS,
       })
     }
 
@@ -38,7 +41,8 @@ export default new Action({
 
         if (pivot.status === 'unsubscribed') {
           return new Response(unsubscribePage('Already unsubscribed', `${subscriber?.email ?? 'You'} has already been unsubscribed from ${listName}.`, true), {
-            headers: { 'Content-Type': 'text/html' },
+            status: 200,
+            headers: HTML_HEADERS,
           })
         }
 
@@ -48,7 +52,8 @@ export default new Action({
         })
 
         return new Response(unsubscribePage('Unsubscribed', `${subscriber?.email ?? 'You'} has been successfully unsubscribed from ${listName}. You will no longer receive emails from this list.`, true), {
-          headers: { 'Content-Type': 'text/html' },
+          status: 200,
+          headers: HTML_HEADERS,
         })
       }
 
@@ -56,13 +61,15 @@ export default new Action({
 
       if (!subscriber) {
         return new Response(unsubscribePage('Invalid link', 'This unsubscribe link is invalid or has already been used.', false), {
-          headers: { 'Content-Type': 'text/html' },
+          status: 404,
+          headers: HTML_HEADERS,
         })
       }
 
       if (subscriber.status === 'unsubscribed') {
         return new Response(unsubscribePage('Already unsubscribed', `${subscriber.email} has already been unsubscribed.`, true), {
-          headers: { 'Content-Type': 'text/html' },
+          status: 200,
+          headers: HTML_HEADERS,
         })
       }
 
@@ -75,14 +82,16 @@ export default new Action({
       await unsubscribeAll(subscriber.email)
 
       return new Response(unsubscribePage('Unsubscribed', `${subscriber.email} has been successfully unsubscribed. You will no longer receive emails from us.`, true), {
-        headers: { 'Content-Type': 'text/html' },
+        status: 200,
+        headers: HTML_HEADERS,
       })
     }
     catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
       console.error('Unsubscribe error:', message)
       return new Response(unsubscribePage('Error', 'Something went wrong. Please try again later.', false), {
-        headers: { 'Content-Type': 'text/html' },
+        status: 500,
+        headers: HTML_HEADERS,
       })
     }
   },

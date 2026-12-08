@@ -2,15 +2,21 @@ import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import QueryController from '../Controllers/QueryController'
 
+export function resolvePruneQueryLogsSchedule(pruneFrequency?: unknown): string {
+  const hours = Number(pruneFrequency)
+  if (!Number.isFinite(hours) || hours <= 0 || hours >= 24)
+    return '0 0 * * *' // Daily at midnight (standard 5-field cron rejects */24)
+  const clamped = Math.max(1, Math.min(23, Math.floor(hours)))
+  return `0 */${clamped} * * *`
+}
+
 export default class PruneQueryLogsJob {
   /**
    * Job configuration
    */
   public static config = {
     // Run the job based on the configured frequency, defaulting to daily
-    schedule: config.database?.queryLogging?.pruneFrequency
-      ? `0 */${config.database.queryLogging.pruneFrequency} * * *` // Every X hours
-      : '0 0 * * *', // Daily at midnight
+    schedule: resolvePruneQueryLogsSchedule(config.database?.queryLogging?.pruneFrequency),
 
     // Prevent overlapping job executions
     withoutOverlapping: true,

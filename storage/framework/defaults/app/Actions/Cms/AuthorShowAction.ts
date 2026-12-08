@@ -8,7 +8,10 @@ export default new Action({
   method: 'GET',
   async handle(request: RequestInstance) {
     const id = Number(request.getParam('id'))
-    const result = await Author.find(Number(id))
+    if (!Number.isSafeInteger(id) || id <= 0)
+      return response.json({ error: 'Invalid author ID' }, 400)
+
+    const result = await Author.find(id)
 
     if (!result) {
       return response.json({ error: 'Author not found' }, 404)

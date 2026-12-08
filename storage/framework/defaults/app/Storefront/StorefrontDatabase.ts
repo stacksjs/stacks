@@ -28,6 +28,7 @@
 import { Database } from 'bun:sqlite'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { db as runtimeDb } from '@stacksjs/database/runtime'
 
 /** Each distinct warning once per process, so a broken schema is not one line per request. */
 const warned = new Set<string>()
@@ -41,18 +42,32 @@ function warnOnce(message: string): void {
 }
 
 /**
- * Run `read` against the app's SQLite database and return what it returns,
- * or `fallback` when the database cannot be read, with a warning in the
- * server log naming `page` and the reason.
- *
- * Opened read-write without `create`, with `query_only` on: it can make the
- * `-shm` file a WAL-mode database needs, cannot create a database that is
- * not there, and cannot write to one that is. Closed before returning.
+ * Run `read` against the app's configured database via `@stacksjs/database/runtime`
+ * (works on SQLite, PostgreSQL, and MySQL) and return what it returns, or `fallback`
+ * when the database cannot be read, logging a single warning per distinct failure.
+ */
+export async function readStorefrontAsync<T>(
+  page: string,
+  fallback: T,
+  read: (db: typeof runtimeDb) => Promise<T>,
+): Promise<T> {
+  try {
+    return await read(runtimeDb)
+  }
+  catch (error) {
+    warnOnce(`[storefront] ${page} shows no cart: database read failed: ${error instanceof Error ? error.message : String(error)}`)
+    return fallback
+  }
+}
+
+/**
+ * Legacy synchronous SQLite helper preserved for direct callers. Prefer
+ * {@link readStorefrontAsync} which supports SQLite, PostgreSQL, and MySQL.
  */
 export function readStorefront<T>(page: string, fallback: T, read: (db: Database) => T): T {
   const connection = (process.env.DB_CONNECTION || 'sqlite').toLowerCase()
   if (connection !== 'sqlite') {
-    warnOnce(`[storefront] ${page} shows no cart: it reads carts from SQLite, and DB_CONNECTION is ${connection}.`)
+    warnOnce(`[storefront] ${page} shows no cart: sync readStorefront only supports sqlite (DB_CONNECTION=${connection}); use readStorefrontAsync.`)
     return fallback
   }
 

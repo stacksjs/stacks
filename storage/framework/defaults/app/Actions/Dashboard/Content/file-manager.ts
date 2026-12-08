@@ -42,10 +42,12 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 /** Active web content must never be uploaded to a web-served public disk. */
 const BLOCKED_PUBLIC_EXTENSIONS = new Set([
   '.html', '.htm', '.xhtml', '.shtml', '.svg', '.svgz',
+  '.xml', '.xsl', '.xslt',
   '.js', '.mjs', '.cjs', '.jsx', '.php', '.phtml', '.asp', '.aspx', '.jsp', '.swf',
 ])
 const BLOCKED_PUBLIC_MIMES = new Set([
   'text/html', 'application/xhtml+xml', 'image/svg+xml',
+  'application/xml', 'text/xml', 'application/xslt+xml',
   'text/javascript', 'application/javascript', 'application/x-javascript',
   'application/x-httpd-php',
 ])
@@ -721,12 +723,20 @@ export async function renameDashboardFile(
     }
   }
 
-  await mapInBatches(files, STAT_CONCURRENCY, async (file) => {
-    // `list` may answer absolute-from-root or relative-to-`from` paths
-    // depending on the adapter; both end with the part that has to be kept.
-    const relative = file.startsWith(`${from}/`) ? file.slice(from.length + 1) : file
-    await selected.adapter.moveFile(file.startsWith(`${from}/`) ? file : `${from}/${relative}`, `${to}/${relative}`)
-  })
+  if (files.length === 0) {
+    // An empty directory has no files to trigger implicit parent creation;
+    // explicitly create the destination before removing the source so the
+    // empty folder is not silently deleted.
+    await selected.adapter.createDirectory(to)
+  }
+  else {
+    await mapInBatches(files, STAT_CONCURRENCY, async (file) => {
+      // `list` may answer absolute-from-root or relative-to-`from` paths
+      // depending on the adapter; both end with the part that has to be kept.
+      const relative = file.startsWith(`${from}/`) ? file.slice(from.length + 1) : file
+      await selected.adapter.moveFile(file.startsWith(`${from}/`) ? file : `${from}/${relative}`, `${to}/${relative}`)
+    })
+  }
 
   // An empty source is what is left, and it should not be: a rename leaves one
   // item, not two. Directories are implicit on object storage, so this is a
@@ -902,12 +912,17 @@ export async function duplicateDashboardFile(
     }
   }
 
-  await mapInBatches(files, STAT_CONCURRENCY, async (file) => {
-    const destination = `${to}/${file.slice(from.length + 1)}`
-    assertPublicDiskSafeFilename(selected, destination, { field: 'name' })
-    await selected.adapter.copyFile(file, destination)
-    await followCopy(store, selected.name, file, destination)
-  })
+  if (files.length === 0) {
+    await selected.adapter.createDirectory(to)
+  }
+  else {
+    await mapInBatches(files, STAT_CONCURRENCY, async (file) => {
+      const destination = `${to}/${file.slice(from.length + 1)}`
+      assertPublicDiskSafeFilename(selected, destination, { field: 'name' })
+      await selected.adapter.copyFile(file, destination)
+      await followCopy(store, selected.name, file, destination)
+    })
+  }
 
   // The folder's own record, separately: it is not among the files copied.
   await followCopy(store, selected.name, from, to)

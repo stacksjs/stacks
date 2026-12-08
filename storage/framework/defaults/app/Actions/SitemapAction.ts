@@ -135,10 +135,12 @@ async function discoverProducts(): Promise<SitemapEntry[]> {
   // Best effort: pull from a `products` table if it exists (storefront
   // model is the framework default). Apps without commerce schema get
   // an empty list and the sitemap silently omits this section.
+  const dialect = (process.env.DB_CONNECTION || config.database?.default || 'sqlite').toLowerCase()
+  const availableValue = dialect === 'postgres' || dialect === 'postgresql' ? true : 1
   try {
     const rows: Array<{ slug: string, updated_at?: string }> = await (db as any)
       .selectFrom('products')
-      .where('is_available', '=', 1)
+      .where('is_available', '=', availableValue)
       .select(['slug', 'updated_at'])
       .limit(50_000)
       .execute()
@@ -159,7 +161,10 @@ async function discoverProducts(): Promise<SitemapEntry[]> {
         }
       })
   }
-  catch {
+  catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (!/no such table|does not exist|doesn't exist|unknown table/i.test(msg))
+      console.warn('[SitemapAction] discoverProducts query failed:', msg)
     return []
   }
 }

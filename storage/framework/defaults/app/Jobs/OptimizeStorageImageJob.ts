@@ -37,6 +37,19 @@ interface OptimizeStorageImagePayload {
  */
 export { VARIANT_PREFIX }
 
+const MAX_IMAGE_SOURCE_BYTES = 50 * 1024 * 1024 // 50 MiB
+
+function assertSafeImagePath(rawPath: string): string {
+  if (!rawPath || typeof rawPath !== 'string')
+    throw new Error('[OptimizeStorageImage] payload.path is required')
+  if (rawPath.includes('\0') || rawPath.includes('\\') || rawPath.startsWith('/'))
+    throw new Error('[OptimizeStorageImage] Invalid storage path')
+  const segments = rawPath.split('/')
+  if (segments.some(seg => seg === '' || seg === '.' || seg === '..'))
+    throw new Error('[OptimizeStorageImage] Storage path must not contain traversal or empty segments')
+  return rawPath
+}
+
 export default new Job({
   name: 'OptimizeStorageImage',
   description: 'Build responsive variants for an uploaded image (background)',
@@ -48,20 +61,25 @@ export default new Job({
     if (!payload?.disk || !payload?.path)
       throw new Error('[OptimizeStorageImage] payload.disk and payload.path are required')
 
-    return await runTask(databaseMetadataStore, payload.disk, payload.path, 'optimize', async () => {
+    const safePath = assertSafeImagePath(payload.path)
+
+    return await runTask(databaseMetadataStore, payload.disk, safePath, 'optimize', async () => {
       const adapter = Storage.disk(payload.disk)
       const staging = await mkdtemp(join(tmpdir(), 'stacks-optimize-'))
 
       try {
-        const source = join(staging, basename(payload.path))
-        await writeFile(source, await adapter.readToBuffer(payload.path))
+        const source = join(staging, basename(safePath))
+        const buffer = await adapter.readToBuffer(safePath)
+        if (buffer.byteLength > MAX_IMAGE_SOURCE_BYTES)
+          throw new Error(`[OptimizeStorageImage] Source image exceeds maximum allowed size (${MAX_IMAGE_SOURCE_BYTES} bytes)`)
+        await writeFile(source, buffer)
 
         const manifest = await image(source)
           .preset('content')
-          .storage(adapter, `${VARIANT_PREFIX}/${payload.path}`)
+          .storage(adapter, `${VARIANT_PREFIX}/${safePath}`)
           .generate()
 
-        log.debug(`[OptimizeStorageImage] ${payload.path}: ${manifest.variants.length} variants`)
+        log.debug(`[OptimizeStorageImage] ${safePath}: ${manifest.variants.length} variants`)
 
         return {
           variants: manifest.variants.length,

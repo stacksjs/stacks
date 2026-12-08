@@ -155,8 +155,8 @@ export default {
     },
   ],
   webhook: {
-    endpoint: 'your-webhook-endpoint',
-    secret: 'your-webhook-secret',
+    endpoint: process.env.SAAS_WEBHOOK_ENDPOINT || '',
+    secret: process.env.SAAS_WEBHOOK_SECRET || '',
   },
   currencies: ['usd'],
   coupons: [],

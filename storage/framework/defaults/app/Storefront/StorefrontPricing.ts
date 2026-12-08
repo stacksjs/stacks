@@ -191,6 +191,96 @@ export function storefrontCartSummary(db: Database, cartId: number, currency: st
   }
 }
 
+/**
+ * Dialect-agnostic async version of {@link storefrontCartSummary} powered by
+ * `@stacksjs/database/runtime`, working identically on SQLite, PostgreSQL, and MySQL.
+ */
+export async function storefrontCartSummaryAsync(db: any, cartId: number, currency: string): Promise<StorefrontPricedSummary | null> {
+  try {
+    let codes: string[] = []
+    try {
+      const codeRow = await db.selectFrom('carts').select(['discount_code']).where('id', '=', cartId).executeTakeFirst()
+      if (codeRow?.discount_code)
+        codes = [String(codeRow.discount_code)]
+    }
+    catch {
+      codes = []
+    }
+
+    let lineRows: CartLineRow[] = []
+    try {
+      lineRows = await db
+        .selectFrom('cart_items as ci')
+        .leftJoin('products as p', 'p.slug', 'ci.product_sku')
+        .select(['ci.id', 'ci.quantity', 'ci.unit_price', 'p.id as product_id', 'p.category_id as category_id'])
+        .where('ci.cart_id', '=', cartId)
+        .orderBy('ci.id', 'asc')
+        .execute()
+    }
+    catch {
+      lineRows = await db
+        .selectFrom('cart_items as ci')
+        .leftJoin('products as p', 'p.slug', 'ci.product_sku')
+        .select(['ci.id', 'ci.quantity', 'ci.unit_price', 'p.id as product_id'])
+        .where('ci.cart_id', '=', cartId)
+        .orderBy('ci.id', 'asc')
+        .execute()
+    }
+
+    const lines: StorefrontLine[] = lineRows
+      .filter(row => row.product_id != null && Number(row.quantity) > 0)
+      .map(row => ({
+        id: Number(row.id),
+        productId: Number(row.product_id),
+        categoryId: row.category_id == null ? null : Number(row.category_id),
+        quantity: Number(row.quantity),
+        unitPrice: Math.round(Number(row.unit_price)),
+      }))
+
+    const wanted = new Set(codes.map(code => code.trim().toUpperCase()).filter(Boolean))
+    const rules: DiscountRule[] = []
+    const keep = (build: () => DiscountRule) => {
+      try {
+        rules.push(build())
+      }
+      catch {
+        // Skip unreadable rule rows
+      }
+    }
+
+    try {
+      const discountRows: DiscountRow[] = await db.selectFrom('discounts').selectAll().execute()
+      for (const row of discountRows) {
+        if (!row.code || wanted.has(row.code.toUpperCase()))
+          keep(() => ruleFromDiscount(row))
+      }
+    }
+    catch {
+      // No discounts table yet.
+    }
+
+    if (wanted.size) {
+      try {
+        const couponRows: CouponRow[] = await db.selectFrom('coupons').selectAll().execute()
+        for (const row of couponRows) {
+          if (row.code && wanted.has(row.code.toUpperCase()) && !rules.some(r => r.code?.toUpperCase() === row.code.toUpperCase()))
+            keep(() => ruleFromCoupon(row))
+        }
+      }
+      catch {
+        // No coupons table.
+      }
+    }
+
+    const priced = priceStorefront(lines, rules, currency, new Date(), codes)
+    return pricedSummary(priced, currency)
+  }
+  catch (error) {
+    console.warn(`[storefront] cart ${cartId} priced without discounts: ${error instanceof Error ? error.message : String(error)}`)
+    return null
+  }
+}
+
 /** Labels for a priced cart. */
 export function pricedSummary(priced: StorefrontPrice, currency: string): StorefrontPricedSummary {
   const merchandise = priced.result.applied.filter(a => a.class !== 'shipping')

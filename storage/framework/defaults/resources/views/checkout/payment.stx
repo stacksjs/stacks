@@ -26,26 +26,35 @@ interface CartRow {
 interface StorefrontLineItem { lineTotal: number }
 
 const { verifyCartCookie } = require('../../../app/Storefront/CartCookie')
-const { readStorefront } = require('../../../app/Storefront/StorefrontDatabase')
+const { readStorefrontAsync } = require('../../../app/Storefront/StorefrontDatabase')
 const { storefrontCurrency, storefrontMoney, storefrontSummary } = require('../../../app/Storefront/StorefrontMoney')
-const { storefrontCartSummary } = require('../../../app/Storefront/StorefrontPricing')
+const { storefrontCartSummaryAsync } = require('../../../app/Storefront/StorefrontPricing')
 
 // Signed by the storefront actions as the token, a dot and its HMAC. An
 // unsigned or tampered cookie is no cart, and is never looked up.
 const token = verifyCartCookie(requestContext.cookie('stacks_cart'))
 
 const found = token
-  ? readStorefront('views/checkout/payment.stx', { cart: null, items: [], summary: null }, (db: import('bun:sqlite').Database) => {
-      const row = db.query<CartRow, [string]>(`SELECT * FROM carts WHERE session_token = ?1 AND status = 'active' LIMIT 1`).get(token)
+  ? await readStorefrontAsync('views/checkout/payment.stx', { cart: null, items: [], summary: null }, async (db: any) => {
+      const row: CartRow | undefined = await db
+        .selectFrom('carts')
+        .selectAll()
+        .where('session_token', '=', token)
+        .where('status', '=', 'active')
+        .limit(1)
+        .executeTakeFirst()
       if (!row)
         return { cart: null, items: [], summary: null }
 
       // Every amount below is integer minor units of the cart's currency.
       const currency = storefrontCurrency(row.currency)
-      const lines = db.query<CartSummaryRow, [number]>(`
-        SELECT product_name, quantity, total_price
-        FROM cart_items WHERE cart_id = ?1 ORDER BY id ASC
-      `).all(row.id).map((line: CartSummaryRow) => {
+      const lineRows: CartSummaryRow[] = await db
+        .selectFrom('cart_items')
+        .select(['product_name', 'quantity', 'total_price'])
+        .where('cart_id', '=', row.id)
+        .orderBy('id', 'asc')
+        .execute()
+      const lines = lineRows.map((line: CartSummaryRow) => {
         const qty = Number(line.quantity)
         const lineTotal = Number(line.total_price)
         return {
@@ -57,7 +66,7 @@ const found = token
       })
 
       // Priced with the store's automatic discounts, exactly as PlaceOrderAction charges.
-      return { cart: row, items: lines, summary: storefrontCartSummary(db, row.id, currency) }
+      return { cart: row, items: lines, summary: await storefrontCartSummaryAsync(db, row.id, currency) }
     })
   : { cart: null, items: [], summary: null }
 

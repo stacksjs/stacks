@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
-import { rateLimit } from '@stacksjs/router'
+import { rateLimit, response } from '@stacksjs/router'
 
 /**
  * Default `/api/contact` handler.
@@ -33,11 +33,11 @@ export default new Action({
     const message = String(request.get('message') || '').trim()
 
     if (!email || email.length > 254 || /[\r\n\0]/.test(email) || !/^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]+$/.test(email))
-      return { success: false, message: 'A valid email is required' }
+      return response.json({ success: false, message: 'A valid email is required' }, 422)
     if (!message)
-      return { success: false, message: 'A message is required' }
+      return response.json({ success: false, message: 'A message is required' }, 422)
     if (message.length > 10_000)
-      return { success: false, message: 'Message must be 10,000 characters or fewer' }
+      return response.json({ success: false, message: 'Message must be 10,000 characters or fewer' }, 422)
 
     const appName = config.app.name || 'Stacks'
     const fromAddress = config.email.from?.address || 'hello@stacksjs.com'
@@ -66,7 +66,7 @@ export default new Action({
     catch (err) {
       const errMessage = err instanceof Error ? err.message : String(err)
       console.error('[ContactAction] mail.sendOrFail failed:', errMessage)
-      return { success: false, message: 'We could not send your message. Try again in a moment.' }
+      return response.json({ success: false, message: 'We could not send your message. Try again in a moment.' }, 500)
     }
 
     return { success: true }

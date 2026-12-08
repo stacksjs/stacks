@@ -25,14 +25,20 @@
  */
 
 const { verifyCartCookie } = require('../../app/Storefront/CartCookie')
-const { readStorefront } = require('../../app/Storefront/StorefrontDatabase')
+const { readStorefrontAsync } = require('../../app/Storefront/StorefrontDatabase')
 
 // The same signed cookie the cart page reads. When the cart cannot be read
 // the badge shows nothing, and the server log says why.
 const token = verifyCartCookie(requestContext.cookie('stacks_cart'))
 const cartCount = token
-  ? readStorefront('layouts/storefront.stx', 0, (db: import('bun:sqlite').Database) => {
-      const row = db.query<{ total_items: number | string | null }, [string]>(`SELECT total_items FROM carts WHERE session_token = ?1 AND status = 'active' LIMIT 1`).get(token)
+  ? await readStorefrontAsync('layouts/storefront.stx', 0, async (db: any) => {
+      const row = await db
+        .selectFrom('carts')
+        .select(['total_items'])
+        .where('session_token', '=', token)
+        .where('status', '=', 'active')
+        .limit(1)
+        .executeTakeFirst()
       return Number(row?.total_items) || 0
     })
   : 0

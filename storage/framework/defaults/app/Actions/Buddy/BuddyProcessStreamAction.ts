@@ -63,63 +63,108 @@ export default new Action({
       const decoder = new TextDecoder()
 
       const isSimpleMode = useSimpleMode
-      const sseStream = new ReadableStream({
+      let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null
+      let closed = false
+
+      const safeEnqueue = (controller: ReadableStreamDefaultController<Uint8Array>, chunk: string) => {
+        if (closed)
+          return
+        try {
+          controller.enqueue(encoder.encode(chunk))
+        }
+        catch {
+          closed = true
+        }
+      }
+
+      const safeClose = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        if (closed)
+          return
+        closed = true
+        try {
+          controller.close()
+        }
+        catch {
+          // Stream already closed by client disconnect
+        }
+      }
+
+      const sseStream = new ReadableStream<Uint8Array>({
         async start(controller) {
           // Send initial event
-          controller.enqueue(encoder.encode(`event: start\ndata: ${JSON.stringify({ status: 'processing', mode: isSimpleMode ? 'simple' : 'agentic' })}\n\n`))
+          safeEnqueue(controller, `event: start\ndata: ${JSON.stringify({ status: 'processing', mode: isSimpleMode ? 'simple' : 'agentic' })}\n\n`)
 
           const reader = stream.getReader()
+          activeReader = reader
 
           try {
             let result = await reader.read()
-            while (!result.done) {
+            while (!result.done && !closed) {
               // Convert chunk to text and send as SSE data event
               const text = decoder.decode(result.value, { stream: true })
-              controller.enqueue(encoder.encode(`event: chunk\ndata: ${JSON.stringify({ text })}\n\n`))
+              safeEnqueue(controller, `event: chunk\ndata: ${JSON.stringify({ text })}\n\n`)
               result = await reader.read()
             }
+
+            if (closed)
+              return
 
             // Wait for full response
             const response = await fullResponse
 
             // Only apply changes for agentic mode (simple mode has no file changes)
             let modifiedFiles: string[] = []
-            if (!isSimpleMode) {
+            if (!isSimpleMode && !closed) {
               modifiedFiles = await applyChanges(response)
             }
 
             // Send completion event with metadata
-            controller.enqueue(encoder.encode(`event: done\ndata: ${JSON.stringify({
+            safeEnqueue(controller, `event: done\ndata: ${JSON.stringify({
               status: 'complete',
               hasChanges: modifiedFiles.length > 0,
               modifiedFiles,
               repo: buddyState.getState().repo,
-            })}\n\n`))
+            })}\n\n`)
 
-            controller.close()
+            safeClose(controller)
           }
           catch (error) {
-            controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({
-              error: (error as Error).message,
-            })}\n\n`))
-            controller.close()
+            console.error('[BuddyProcessStreamAction] Stream error:', error)
+            safeEnqueue(controller, `event: error\ndata: ${JSON.stringify({
+              error: 'Stream processing failed',
+            })}\n\n`)
+            safeClose(controller)
+          }
+          finally {
+            try {
+              reader.releaseLock()
+            }
+            catch {
+              // Ignore if already released
+            }
+            activeReader = null
+          }
+        },
+        cancel() {
+          closed = true
+          if (activeReader) {
+            activeReader.cancel().catch(() => {})
+            activeReader = null
           }
         },
       })
 
       return new Response(sseStream, {
         headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-store',
           'Connection': 'keep-alive',
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Headers': 'Content-Type',
         },
       })
     }
     catch (error) {
       console.error('[BuddyProcessStreamAction] Error:', error)
-      return new Response(JSON.stringify({ error: (error as Error).message }), {
+      return new Response(JSON.stringify({ error: 'Unable to process streaming request' }), {
         status: 500,
         headers: { 'Content-Type': 'application/json' },
       })
