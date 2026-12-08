@@ -616,6 +616,16 @@ html[data-dashboard-navigation="sections"] [data-dashboard-section-overview] [da
   html[data-dashboard-navigation="sections"] [data-dashboard-section-overview] [data-dashboard-navigation-card] > [data-dashboard-muted] {
     position: static;
   }
+
+  /* A description keeps to two lines here whatever its length or language,
+     so a longer one cannot push a phone's section cards apart. */
+  html[data-dashboard-navigation="sections"] [data-dashboard-section-overview] [data-dashboard-navigation-card] span > [data-dashboard-muted] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
 }
 
 /* The colored window follows the section on landing pages. The dashboard
