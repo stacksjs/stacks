@@ -312,8 +312,13 @@ export async function execSync(command: string | string[], options?: CliOptions)
     throw new Error(`Failed to parse command: ${raw}`)
   }
 
+  const timeout = typeof options?.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : undefined
+
   const proc = Bun.spawnSync(cmd, {
     ...(options as Parameters<typeof Bun.spawnSync>[1]),
+    ...(timeout !== undefined ? { timeout } : {}),
     stdin: options?.stdin ?? 'inherit',
     stdout: options?.stdout ?? 'pipe',
     stderr: options?.stderr ?? 'inherit',
@@ -340,7 +345,8 @@ export async function execSync(command: string | string[], options?: CliOptions)
   if (options?.throwOnError && proc.exitCode !== 0) {
     const stderr = proc.stderr?.toString() ?? ''
     const detail = (stderr.trim() || stdout.trim() || '(no output)').split('\n').slice(0, 5).join('\n')
-    throw new Error(`Command failed with exit code ${proc.exitCode}: ${cmd.join(' ')}\n${detail}`)
+    const status = proc.exitCode !== null ? `exit code ${proc.exitCode}` : `signal ${proc.signalCode ?? 'unknown'}`
+    throw new Error(`Command failed with ${status}: ${cmd.join(' ')}\n${detail}`)
   }
 
   return stdout

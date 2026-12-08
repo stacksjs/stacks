@@ -90,11 +90,19 @@ export async function validateRuntimeExports(dir: string): Promise<void> {
       cmd: [process.execPath, '-e', `try { await import(${JSON.stringify(entry)}) } catch (error) { console.error(error); process.exit(1) }`],
       stdout: 'ignore',
       stderr: 'pipe',
+      timeout: 30_000,
       env: { ...process.env, NODE_ENV: 'test' },
     })
 
     if (proc.exitCode === 0)
       continue
+
+    if (proc.exitCode === null && proc.signalCode) {
+      throw new Error(
+        `Built package at ${entry} timed out during runtime import validation (${proc.signalCode}).\n`
+        + 'Ensure top-level module evaluation finishes promptly without hanging handles.',
+      )
+    }
 
     const stderr = new TextDecoder().decode(proc.stderr ?? new Uint8Array())
 

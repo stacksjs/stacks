@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 import { dependencyLayers } from './dependency-layers'
 
 export interface WorkspaceBuildResult {
@@ -50,35 +51,73 @@ export async function buildWorkspacePackages(
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? 2))
   const results: WorkspaceBuildResult[] = []
   const failedNames = new Set<string>()
+  const activeChildren = new Set<ReturnType<typeof Bun.spawn>>()
+  let aborted = false
 
-  for (const layer of layers) {
-    const layerResults: WorkspaceBuildResult[] = new Array(layer.length)
-    let cursor = 0
+  const terminateActiveChildren = () => {
+    aborted = true
+    for (const child of activeChildren) {
+      try {
+        child.kill('SIGTERM')
+      }
+      catch {}
+    }
+  }
 
-    const runWorker = async (): Promise<void> => {
-      while (cursor < layer.length) {
-        const idx = cursor++
-        const { name, dir, dependencies } = layer[idx]!
-        const blockedBy = dependencies.filter(dep => failedNames.has(dep))
-        if (blockedBy.length) {
-          console.error(`Cannot build ${dir}: dependencies failed: ${blockedBy.join(', ')}`)
-          layerResults[idx] = { name, dir, exitCode: null, blockedBy }
-          continue
+  process.on('SIGINT', terminateActiveChildren)
+  process.on('SIGTERM', terminateActiveChildren)
+
+  try {
+    for (const layer of layers) {
+      if (aborted)
+        break
+      const layerResults: WorkspaceBuildResult[] = new Array(layer.length)
+      let cursor = 0
+
+      const runWorker = async (): Promise<void> => {
+        while (!aborted && cursor < layer.length) {
+          const idx = cursor++
+          const { name, dir, dependencies } = layer[idx]!
+          const blockedBy = dependencies.filter(dep => failedNames.has(dep))
+          if (blockedBy.length) {
+            console.error(`Cannot build ${dir}: dependencies failed: ${blockedBy.join(', ')}`)
+            layerResults[idx] = { name, dir, exitCode: null, blockedBy }
+            continue
+          }
+          console.log(`Building ${dir}`)
+          const child = Bun.spawn([process.execPath, 'run', 'build'], { cwd: dir, stdout: 'inherit', stderr: 'inherit' })
+          activeChildren.add(child)
+          try {
+            layerResults[idx] = { name, dir, exitCode: await child.exited, blockedBy: [] }
+          }
+          finally {
+            activeChildren.delete(child)
+          }
         }
-        console.log(`Building ${dir}`)
-        const child = Bun.spawn([process.execPath, 'run', 'build'], { cwd: dir, stdout: 'inherit', stderr: 'inherit' })
-        layerResults[idx] = { name, dir, exitCode: await child.exited, blockedBy: [] }
+      }
+
+      const workerCount = Math.min(concurrency, layer.length)
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+
+      for (const res of layerResults) {
+        if (!res)
+          continue
+        results.push(res)
+        if (res.exitCode !== 0)
+          failedNames.add(res.name)
       }
     }
-
-    const workerCount = Math.min(concurrency, layer.length)
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-
-    for (const res of layerResults) {
-      results.push(res)
-      if (res.exitCode !== 0)
-        failedNames.add(res.name)
+  }
+  finally {
+    process.off('SIGINT', terminateActiveChildren)
+    process.off('SIGTERM', terminateActiveChildren)
+    for (const child of activeChildren) {
+      try {
+        child.kill('SIGKILL')
+      }
+      catch {}
     }
+    activeChildren.clear()
   }
   return results
 }

@@ -12,7 +12,7 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
   // already taken fails at once. A connection that arrives in between waits
   // here, paused, until a worker is promoted. Destroying it reset a request
   // that would have been answered a moment later (stacksjs/stacks#3542).
-  const waiting = new Map<Socket, ReturnType<typeof setTimeout>>()
+  const waiting = new Map<Socket, { timer: ReturnType<typeof setTimeout>, forget: () => void }>()
   const server = createServer({ pauseOnConnect: true, allowHalfOpen: false }, (client) => {
     if (current) {
       current.connect(client, ++sequence)
@@ -23,9 +23,9 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
       return
     }
     const forget = () => {
-      const timer = waiting.get(client)
-      if (timer)
-        clearTimeout(timer)
+      const entry = waiting.get(client)
+      if (entry)
+        clearTimeout(entry.timer)
       waiting.delete(client)
     }
     const timer = setTimeout(() => {
@@ -33,7 +33,7 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
       client.destroy()
     }, WAITING_SOCKET_TIMEOUT_MS)
     timer.unref?.()
-    waiting.set(client, timer)
+    waiting.set(client, { timer, forget })
     client.once('close', forget).once('error', forget)
   })
   const listening = new Promise<number>((resolve, reject) => {
@@ -73,9 +73,13 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
             drained?.()
         }
         const timeout = setTimeout(close, 5000)
+        let accepted = false
         connections.set(id, {
           close,
           accept() {
+            if (accepted || !connections.has(id))
+              return
+            accepted = true
             clearTimeout(timeout)
             // These pipes preserve the original HTTP bytes and upgrades, with
             // Node stream backpressure in both directions.
@@ -124,8 +128,9 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     createTarget,
     promote(target: ReturnType<typeof createTarget>) {
       current = target
-      for (const [client, timer] of waiting) {
-        clearTimeout(timer)
+      for (const [client, entry] of waiting) {
+        clearTimeout(entry.timer)
+        client.off('close', entry.forget).off('error', entry.forget)
         waiting.delete(client)
         if (!client.destroyed)
           target.connect(client, ++sequence)
@@ -133,8 +138,9 @@ export function createServeRelay(host: string, port: number, onActivity?: () => 
     },
     stop() {
       current = undefined
-      for (const [client, timer] of waiting) {
-        clearTimeout(timer)
+      for (const [client, entry] of waiting) {
+        clearTimeout(entry.timer)
+        client.off('close', entry.forget).off('error', entry.forget)
         client.destroy()
       }
       waiting.clear()

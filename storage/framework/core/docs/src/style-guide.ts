@@ -168,7 +168,12 @@ function route(value: string): string {
 }
 
 function cssValue(value: string): string {
-  return value.replace(/[<>};]/g, '')
+  return value
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1F\x7F<>{};\\]/g, '')
+    .replace(/\/\*|\*\//g, '')
+    .replace(/@[a-z-]+/gi, '')
+    .replace(/\b(?:url|expression)\s*\(/gi, '')
 }
 
 function previewDocument(config: StyleGuideConfig, title: string, content: string, appearance: { bodyClass?: string, background: string, foreground: string }): string {
@@ -305,6 +310,7 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: { ro
   }
   const urls = [...new Set([...css.matchAll(/url\(\s*['"]?([^)'"\s]+)['"]?\s*\)/g)].map(match => match[1]!))]
   const fontUrls = new Set([...css.matchAll(/@font-face\s*\{[^}]*\}/gi)].flatMap(block => [...block[0].matchAll(/url\(\s*['"]?([^)'"\s]+)['"]?\s*\)/g)].map(match => match[1]!)))
+  const rewrittenUrls = new Map<string, string>()
   for (const url of urls) {
     if (fontUrls.has(url) && !url.startsWith('data:')) {
       // An allow-scripts iframe has an opaque origin. Font requests require
@@ -314,12 +320,18 @@ export async function generateStyleGuide(config: StyleGuideConfig, options: { ro
       const bytes = await readAsset(url)
       assetHashes[url] = hash(bytes)
       const mime = Bun.file(url).type || 'application/octet-stream'
-      css = css.replaceAll(url, `data:${mime};base64,${bytes.toString('base64')}`)
+      rewrittenUrls.set(url, `data:${mime};base64,${bytes.toString('base64')}`)
     }
     else {
-      css = css.replaceAll(url, await localAsset(url))
+      rewrittenUrls.set(url, await localAsset(url))
     }
   }
+  // Rewrite url(...) tokens atomically in a single pass so prefix-sharing URLs
+  // (e.g. /fonts/a.woff vs /fonts/a.woff2) never corrupt each other.
+  css = css.replace(/url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/g, (full, quote: string, found: string) => {
+    const replacement = rewrittenUrls.get(found)
+    return replacement !== undefined ? `url(${quote}${replacement}${quote})` : full
+  })
   output.set(join(assets, 'components.css'), css)
   const implementation = hash(await readFile(import.meta.path))
   const renderer = JSON.parse(await readFile(resolve(dirname(Bun.resolveSync('@stacksjs/stx/render', import.meta.dir)), '../package.json'), 'utf8')).version as string

@@ -59,28 +59,27 @@ export function outro(text: string, options?: OutroOptions, error?: Error | stri
         time = Math.round(time * 100) / 100 // https://stackoverflow.com/a/11832950/7811162
       }
 
-      if (opts.quiet === true)
-        return resolve(ExitCode.Success)
-
-      // `OutroOptions` has declared these two for as long as it has existed and
-      // nothing here read them, so a command that ended in failure and said so
-      // through `type` still closed with a green success line. The exit code was
-      // right; the line an operator actually reads was not.
-      if (opts.type === 'error') {
-        log.error(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}] ${opts.message ?? 'Failed'}`)
-      }
-      else if (opts.type === 'warning') {
-        log.warn(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}] ${opts.message ?? 'Complete'}`)
-      }
-      else if (opts.type === 'info') {
-        log.info(`${dim(gray(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}]`))} ${opts.message ?? 'Complete'}`)
-      }
-      else {
-        log.success(
-          `${dim(gray(bold(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}]`)))} ${bold(
-            green(opts.message ?? 'Complete'),
-          )}`,
-        )
+      if (opts.quiet !== true) {
+        // `OutroOptions` has declared these two for as long as it has existed and
+        // nothing here read them, so a command that ended in failure and said so
+        // through `type` still closed with a green success line. The exit code was
+        // right; the line an operator actually reads was not.
+        if (opts.type === 'error') {
+          log.error(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}] ${opts.message ?? 'Failed'}`)
+        }
+        else if (opts.type === 'warning') {
+          log.warn(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}] ${opts.message ?? 'Complete'}`)
+        }
+        else if (opts.type === 'info') {
+          log.info(`${dim(gray(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}]`))} ${opts.message ?? 'Complete'}`)
+        }
+        else {
+          log.success(
+            `${dim(gray(bold(`[${time.toFixed(2)}${opts.useSeconds ? 's' : 'ms'}]`)))} ${bold(
+              green(opts.message ?? 'Complete'),
+            )}`,
+          )
+        }
       }
     }
     else {

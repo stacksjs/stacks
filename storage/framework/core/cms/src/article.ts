@@ -20,7 +20,7 @@
  *   // then {!! articleHead() !!} in the head and {!! articleScript() !!} before </body>
  */
 import type { ImageSize, RenderArticleOptions } from 'ts-medium-editor/article'
-import { existsSync, openSync, readFileSync, readSync, closeSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderArticle } from 'ts-medium-editor/article'
@@ -125,17 +125,25 @@ function readHead(file: string): Uint8Array {
   }
 }
 
+const MAX_SIZE_CACHE_ENTRIES = 2048
 const sizeCache = new Map<string, { mtime: number, size: ImageSize | null }>()
 
 /**
  * Resolves `/images/…` style paths against the public directory and reads
- * their size. Remote URLs, and anything that would escape the directory,
- * resolve to null. Cached per file until it changes.
+ * their size. Remote URLs, symlinks escaping publicDir, and traversal paths
+ * resolve to null. Cached per canonical file (bounded LRU) until it changes.
  */
 export function publicImageResolver(publicDir: string = join(process.cwd(), 'public')): (src: string) => ImageSize | null {
   const root = normalize(publicDir + sep)
+  let realRoot: string | null = null
+  try {
+    realRoot = normalize(realpathSync(publicDir) + sep)
+  }
+  catch {
+    realRoot = null
+  }
   return (src: string) => {
-    if (!src.startsWith('/') || src.startsWith('//'))
+    if (!src.startsWith('/') || src.startsWith('//') || src.includes('\0'))
       return null
     let path: string
     try {
@@ -146,19 +154,35 @@ export function publicImageResolver(publicDir: string = join(process.cwd(), 'pub
     }
     if (!path.startsWith(root) || !existsSync(path))
       return null
-    const stat = statSync(path)
+    let canonicalPath: string
+    try {
+      const resolvedRoot = realRoot ?? normalize(realpathSync(publicDir) + sep)
+      canonicalPath = realpathSync(path)
+      if (!canonicalPath.startsWith(resolvedRoot))
+        return null
+    }
+    catch {
+      return null
+    }
+    const stat = statSync(canonicalPath)
     if (!stat.isFile())
       return null
     const mtime = stat.mtimeMs
-    const cached = sizeCache.get(path)
+    const cached = sizeCache.get(canonicalPath)
     if (cached && cached.mtime === mtime)
       return cached.size
     let size: ImageSize | null = null
     try {
-      size = imageSize(readHead(path))
+      size = imageSize(readHead(canonicalPath))
     }
     catch {}
-    sizeCache.set(path, { mtime, size })
+    sizeCache.delete(canonicalPath)
+    sizeCache.set(canonicalPath, { mtime, size })
+    while (sizeCache.size > MAX_SIZE_CACHE_ENTRIES) {
+      const oldest = sizeCache.keys().next().value
+      if (oldest === undefined) break
+      sizeCache.delete(oldest)
+    }
     return size
   }
 }

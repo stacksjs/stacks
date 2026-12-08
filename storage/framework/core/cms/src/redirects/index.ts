@@ -58,7 +58,9 @@ function splitPathAndQuery(rawPath: string): { pathname: string, search: string 
 function appendSearchQuery(toPath: string, search: string): string {
   if (!toPath || !search || search === '?')
     return toPath
-  const queryPart = search.startsWith('?') ? search.slice(1) : search
+  // Strip CR/LF/NUL from query strings so header injection via Location is impossible
+  const sanitized = search.replace(/[\r\n\0]/g, '')
+  const queryPart = sanitized.startsWith('?') ? sanitized.slice(1) : sanitized
   if (!queryPart)
     return toPath
   return toPath.includes('?') ? `${toPath}&${queryPart}` : `${toPath}?${queryPart}`
@@ -153,22 +155,38 @@ function applyWildcardTarget(toTemplate: string, captured: string): string {
   if (!toTemplate)
     return ''
 
-  let replaced = toTemplate
+  const safeCaptured = captured.replace(/[\r\n\0]/g, '')
+  let replaced = toTemplate.replace(/[\r\n\0]/g, '')
   if (replaced.includes('*')) {
-    replaced = replaced.replace('*', () => captured)
+    replaced = replaced.replace('*', () => safeCaptured)
   }
   else if (replaced.includes('$1')) {
-    replaced = replaced.replace('$1', () => captured)
+    replaced = replaced.replace('$1', () => safeCaptured)
   }
 
   // Collapse double slashes produced when captured is empty (e.g. `/articles/` -> `/articles`),
-  // while preserving external URLs like `https://example.com/...`.
-  if (/^https?:\/\//i.test(replaced)) {
+  // while preserving external URL origin strictly against `@host` / `//host` hijacking.
+  if (/^https?:\/\//i.test(toTemplate.trim())) {
+    let expectedOrigin: string
+    try {
+      expectedOrigin = new URL(toTemplate.trim().replace(/\*|\$1/g, '')).origin
+    }
+    catch {
+      return ''
+    }
     const sepIndex = replaced.indexOf('://')
     const scheme = replaced.slice(0, sepIndex)
     const rest = replaced.slice(sepIndex + 3)
     const cleanedRest = rest.replace(/\/+/g, '/')
-    return `${scheme}://${cleanedRest.endsWith('/') && cleanedRest.length > 1 ? cleanedRest.slice(0, -1) : cleanedRest}`
+    const candidate = `${scheme}://${cleanedRest.endsWith('/') && cleanedRest.length > 1 ? cleanedRest.slice(0, -1) : cleanedRest}`
+    try {
+      if (new URL(candidate).origin !== expectedOrigin)
+        return ''
+    }
+    catch {
+      return ''
+    }
+    return candidate
   }
 
   return normalizeRedirectPath(replaced)

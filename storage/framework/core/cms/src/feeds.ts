@@ -344,9 +344,12 @@ async function loadPublishedPostRows(siteId?: number, limit = 50): Promise<Recor
   const ph = (index: number): string => (isPg ? `$${index}` : '?')
 
   const params: unknown[] = ['published', nowIso, nowSql]
+  // Compare ISO-8601 timestamps ('...T...') against nowIso and SQL space-separated
+  // timestamps ('YYYY-MM-DD HH:MM:SS') against nowSql so future same-day SQL-formatted
+  // posts cannot slip past `published_at <= nowIso` (ASCII ' ' < 'T') and consume LIMIT slots.
   const clauses: string[] = [
     `status = ${ph(1)}`,
-    `(published_at IS NULL OR published_at <= ${ph(2)} OR published_at <= ${ph(3)})`,
+    `(published_at IS NULL OR (CASE WHEN published_at LIKE '%T%' THEN published_at <= ${ph(2)} ELSE published_at <= ${ph(3)} END))`,
   ]
   if (siteId !== undefined) {
     params.push(siteId)

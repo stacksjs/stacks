@@ -245,15 +245,39 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+function isAlreadyPublished(publishedAt: string | null | undefined, nowMs: number): boolean {
+  if (!publishedAt) return true
+  const trimmed = String(publishedAt).trim()
+  if (!trimmed) return true
+  const parsed = Date.parse(trimmed.includes('T') ? trimmed : `${trimmed.replace(' ', 'T')}Z`)
+  if (Number.isNaN(parsed)) return true
+  return parsed <= nowMs
+}
+
+function isSafeImageUrl(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed || /[\x00-\x1F\x7F]/.test(trimmed)) return false
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\'))
+    return true
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  }
+  catch {
+    return false
+  }
+}
+
 async function fetchPublishedPosts(): Promise<PostRow[]> {
+  const nowMs = Date.now()
   const sqlitePosts = await queryLocalSqlite<PostRow>(
     'select * from posts where status = \'published\' order by published_at desc',
   )
   if (sqlitePosts)
-    return sqlitePosts
+    return sqlitePosts.filter(post => isAlreadyPublished(post.published_at, nowMs))
 
   const { db } = await import('@stacksjs/database/runtime')
-  return await withTimeout(
+  const rows = await withTimeout(
     db
       .selectFrom('posts')
       .where('status', '=', 'published')
@@ -262,6 +286,7 @@ async function fetchPublishedPosts(): Promise<PostRow[]> {
       .execute() as unknown as Promise<PostRow[]>,
     3000,
   )
+  return rows.filter(post => isAlreadyPublished(post.published_at, nowMs))
 }
 
 async function fetchAuthors(): Promise<AuthorRow[]> {
@@ -822,9 +847,10 @@ function generatePostPage(post: PostRow, config: BlogConfig, author?: AuthorRow)
   const authorName = author?.name || config.author || ''
   const readTime = estimateReadingTime(bodyContent)
 
+  const safeAvatar = author?.avatar && isSafeImageUrl(author.avatar) ? author.avatar : ''
   const authorHtml = author
     ? `<div class="author-info">
-        ${author.avatar ? `<img src="${escapeHtml(author.avatar)}" alt="${escapeHtml(author.name)}" class="author-avatar" />` : ''}
+        ${safeAvatar ? `<img src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(author.name)}" class="author-avatar" />` : ''}
         <div>
           <div class="author-name">${escapeHtml(author.name)}</div>
           ${author.bio ? `<div class="author-bio">${escapeHtml(author.bio.slice(0, 100))}</div>` : ''}
@@ -839,7 +865,7 @@ function generatePostPage(post: PostRow, config: BlogConfig, author?: AuthorRow)
   const authorFooter = author
     ? `<div class="post-footer">
         <div class="author-card">
-          ${author.avatar ? `<img src="${escapeHtml(author.avatar)}" alt="${escapeHtml(author.name)}" />` : ''}
+          ${safeAvatar ? `<img src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(author.name)}" />` : ''}
           <div>
             <div class="author-name">${escapeHtml(author.name)}</div>
             ${author.bio ? `<p style="color: var(--text-light); font-size: 0.875rem; margin-top: 0.25rem;">${escapeHtml(author.bio)}</p>` : ''}
@@ -913,14 +939,15 @@ function generateIndexPage(posts: PostRow[], config: BlogConfig, authors: Map<nu
 }
 
 function generateRssFeed(posts: PostRow[], config: BlogConfig, origin: string): string {
+  const safeOrigin = escapeXml(origin)
   const items = posts.map(post => {
     const slug = getSlug(post)
     const pubDate = post.published_at ? formatRssDate(post.published_at) : ''
     const description = post.excerpt || (post.body || post.content || '').slice(0, 300)
     return `  <item>
     <title>${escapeXml(post.title)}</title>
-    <link>${origin}/posts/${escapeXml(slug)}/</link>
-    <guid>${origin}/posts/${escapeXml(slug)}/</guid>
+    <link>${safeOrigin}/posts/${escapeXml(slug)}/</link>
+    <guid>${safeOrigin}/posts/${escapeXml(slug)}/</guid>
     <description>${escapeXml(description)}</description>
     ${pubDate ? `<pubDate>${pubDate}</pubDate>` : ''}
   </item>`
@@ -930,9 +957,9 @@ function generateRssFeed(posts: PostRow[], config: BlogConfig, origin: string): 
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>${escapeXml(config.title)}</title>
-    <link>${origin}/</link>
+    <link>${safeOrigin}/</link>
     <description>${escapeXml(config.description)}</description>
-    <atom:link href="${origin}/feed.xml" rel="self" type="application/rss+xml"/>
+    <atom:link href="${safeOrigin}/feed.xml" rel="self" type="application/rss+xml"/>
     <language>en-us</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
 ${items}
@@ -941,13 +968,14 @@ ${items}
 }
 
 function generateSitemap(posts: PostRow[], _config: BlogConfig, origin: string): string {
+  const safeOrigin = escapeXml(origin)
   const urls = posts.map((post) => {
     const slug = getSlug(post)
     const lastmod = post.updated_at || post.published_at || ''
     const lastmodDate = lastmod ? new Date(lastmod) : null
     const lastmodIso = lastmodDate && !Number.isNaN(lastmodDate.getTime()) ? lastmodDate.toISOString().split('T')[0] : ''
     return `  <url>
-    <loc>${origin}/posts/${escapeXml(slug)}/</loc>
+    <loc>${safeOrigin}/posts/${escapeXml(slug)}/</loc>
     ${lastmodIso ? `<lastmod>${lastmodIso}</lastmod>` : ''}
     <changefreq>weekly</changefreq>
   </url>`
@@ -956,7 +984,7 @@ function generateSitemap(posts: PostRow[], _config: BlogConfig, origin: string):
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>${origin}/</loc>
+    <loc>${safeOrigin}/</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
