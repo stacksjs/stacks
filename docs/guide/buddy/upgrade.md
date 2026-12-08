@@ -138,6 +138,12 @@ then runs `buddy setup:ai <provider> --force` for detected providers: Claude,
 Cursor, Copilot, and Gemini. Codex setup always runs so a missing `AGENTS.md`
 can be seeded. It does not enable every provider in a project.
 
+The Codex refresh writes `.agents/skills`. When the project's `.gitignore` says
+nothing about that directory, setup adds `/.agents/skills` beside the other
+agent entries, so an app created before the directory existed does not gain
+hundreds of untracked skill links. A `.gitignore` that already names the
+directory, a negation included, is left as it is.
+
 Claude setup adds links for new skills and refreshes existing generated skill
 entries. Framework skills and project overrides under `app/Skills/` use the
 same resolution order as a manual setup. Generated files installed with
@@ -163,6 +169,14 @@ needed, regenerate an existing `database/types.d.ts`, and apply pending local
 migrations when `database/migrations/` exists. A `pantry.lock` selects Pantry
 for the vendored dependency refresh; otherwise Bun runs. Both use
 `install --force`.
+
+A package-managed app with a `pantry.lock` runs `pantry install
+--ignore-scripts` to bring the lock's workspace metadata up to date. In a
+checkout without a `pantry/` directory that install first downloads the system
+packages `deps.yaml` names, so it is allowed 20 minutes. Set
+`PANTRY_DEPENDENCIES_TIMEOUT_MS` (milliseconds) to change the limit. If the
+install is stopped or fails, run `pantry install --ignore-scripts` in the
+project root, then rerun `buddy upgrade`.
 
 Vendored auto-import, dependency-install and database-type failures currently
 print non-fatal warnings. Migration and agent-setup failures return a nonzero
