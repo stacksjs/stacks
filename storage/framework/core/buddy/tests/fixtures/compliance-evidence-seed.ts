@@ -22,6 +22,10 @@ try {
   if (stage === 'accounts') {
     await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email VARCHAR(255), password TEXT, created_at TIMESTAMP, updated_at TIMESTAMP)').execute()
     assert((await migrateAuthTables()).success)
+    // An app that last migrated before security events were recorded
+    // (stacksjs/stacks#3608) has no audit table at all, which is what the
+    // first bundle reports.
+    await db.unsafe('DROP TABLE security_events').execute()
     assert((await migrateRbacTables()).success)
     await db.insertInto('users').values({ id: 1, name: 'Ada Admin', email: 'ada@example.com', password: 'x', created_at: created } as never).execute()
     await db.updateTable('users').set({ two_factor_enabled: true } as never).where('id', '=', 1).execute()

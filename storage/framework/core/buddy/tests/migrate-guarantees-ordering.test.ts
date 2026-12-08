@@ -69,16 +69,18 @@ describe('buddy migrate guarantee-table ordering (stacksjs/stacks#1952)', () => 
   })
 
   it('migrate and migrate:fresh set up the audit hash chains after the tables they chain (stacksjs/stacks#3611)', () => {
-    // model_audits comes from the trait tables and auth_privileged_audits
-    // from the impersonation tables: a chain set up before its table exists
-    // is skipped until the next migrate.
+    // model_audits comes from the trait tables, auth_privileged_audits from
+    // the impersonation tables and security_events from the auth tables: a
+    // chain set up before its table exists is skipped until the next migrate.
     for (const section of [migrateSection, freshSection]) {
       const chains = section.indexOf('await migrateAuditChains')
       expect(chains).toBeGreaterThan(section.indexOf('await migrateTraitTables'))
       expect(chains).toBeGreaterThan(section.indexOf('await migrateEnabledImpersonationTables'))
+      expect(chains).toBeGreaterThan(section.indexOf('await migrateAuthTables'))
     }
     const freshChains = freshAction.indexOf('await migrateAuditChains')
     expect(freshChains).toBeGreaterThan(freshAction.indexOf('await migrateTraitTables'))
+    expect(freshChains).toBeGreaterThan(freshAction.indexOf('await migrateAuthTables'))
     expect(freshAction.indexOf("log.error('runDatabaseMigration failed')")).toBeGreaterThan(freshChains)
   })
 

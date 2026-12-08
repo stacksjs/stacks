@@ -64,6 +64,7 @@ export const AUTH_TABLES: readonly string[] = [
   'two_factor_recovery_codes',
   'oauth_flows',
   'api_keys',
+  'security_events',
 ]
 
 /**
@@ -925,6 +926,34 @@ export async function migrateAuthTables(options: { verbose?: boolean } = {}): Pr
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)',
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_uuid ON api_keys(uuid)',
       'CREATE INDEX IF NOT EXISTS idx_api_keys_owner ON api_keys(owner_type, owner_id)',
+    ]) {
+      try { await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute() }
+      catch (error) { if (!isDuplicateIndexError(error)) throw error }
+    }
+
+    // `security_events` - sign-ins, failed sign-ins, and changes to how an
+    // account signs in or what it may do (@stacksjs/auth security-events.ts,
+    // stacksjs/stacks#3608). Created whether or not anything is recorded, so
+    // turning `auth.securityEvents` on needs no migration. A hash chain:
+    // `migrateAuditChains()` adds `chain_seq` and `chain_hash`. Ids are text,
+    // as in `model_audits.auditable_id`, so an account of any key fits.
+    if (options.verbose) log.info('Creating security_events table...')
+    await db.unsafe(`
+      CREATE TABLE IF NOT EXISTS security_events (
+        id VARCHAR(36) PRIMARY KEY,
+        event VARCHAR(64) NOT NULL,
+        user_id VARCHAR(64),
+        actor_id VARCHAR(64),
+        ip_address VARCHAR(45),
+        user_agent TEXT,
+        request_id VARCHAR(100),
+        details TEXT NOT NULL,
+        created_at ${datetime} NOT NULL
+      )
+    `).execute()
+    for (const statement of [
+      'CREATE INDEX IF NOT EXISTS idx_security_events_user_id ON security_events(user_id)',
+      'CREATE INDEX IF NOT EXISTS idx_security_events_created_at ON security_events(created_at)',
     ]) {
       try { await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute() }
       catch (error) { if (!isDuplicateIndexError(error)) throw error }
