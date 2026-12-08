@@ -29,6 +29,7 @@ buddy cloud:cleanup [options]
 buddy cloud:optimize-cost [options]
 buddy cloud:invalidate-cache [options]
 buddy cloud:diff [options]
+buddy cloud:harden [options]
 ```
 
 ## Available Commands
@@ -148,6 +149,30 @@ buddy cloud:optimize-cost
 
 By default, this checks for a jump box, the one optional resource that can be declared again later, and says how to drop it from the stack.
 
+## Account Hardening
+
+Set what belongs to the AWS account and to no stack: the IAM password policy, and an alarm that tells someone when the root user is used.
+
+```bash
+# Show what would change, and change nothing
+buddy cloud:harden --env production --dry-run
+
+# Show the changes, ask, then make them
+buddy cloud:harden --env production --email security@example.com
+```
+
+The command reads the account, lists what is already in place, what it would change and what only a person can do, and asks before it changes anything. Running it again is safe: it changes only what is missing.
+
+- **The password policy** gets a minimum length of 14 characters, all four character types and a memory of the last 24 passwords. Settings the account already has stay, and nothing gets weaker.
+- **The alarm** is a metric filter on the log group of the account's CloudTrail trail, an SNS topic, a subscription for the address given with `--email`, and a CloudWatch alarm. The command does not create a trail: without one it sets the password policy, says so, and exits 1.
+- **Credentials** are never touched. No password, access key or MFA device is created, changed or deleted, the root user's included.
+
+It acts on the account its AWS credentials belong to and names that account before it asks. `--env production` uses the credentials a deploy to production uses, read from `.env.production`. Without `--env` it uses the ones already in the shell, or a profile in `~/.aws/credentials`.
+
+It exits 0 when the account has both settings, 1 when AWS refuses a change or something is left that only a person can do, and 9 for flags that cannot run as given.
+
+See [Infrastructure](/compliance/infrastructure#the-account-itself) for each setting, the benchmark tests they answer and the permissions the command needs.
+
 ## Options Reference
 
 ### Common Options
@@ -174,6 +199,17 @@ By default, this checks for a jump box, the one optional resource that can be de
 | `--jump-box` | Check for the jump box and say how to remove it |
 | `--force` | Force deletion of stuck stacks |
 | `--yes` | Skip confirmation prompts |
+
+### Cloud Harden Options
+
+| Option | Description |
+|--------|-------------|
+| `--dry-run` | Show what would change and change nothing |
+| `--email <address>` | Address to tell when the root user is used |
+| `--env <environment>` | Use the AWS credentials and Region a deploy to this environment uses |
+| `--region <region>` | Region to look for the account's CloudTrail trail from (default: the project's) |
+| `--yes` | Make the displayed changes without prompting. Needed in a shell that cannot answer a question |
+| `-J, --json` | Print the plan, and the outcome of applying it, as JSON. Needs `--dry-run` or `--yes` |
 
 ## Examples
 

@@ -203,6 +203,21 @@ buddy cloud:optimize-cost         # remove resources that can be re-applied late
 buddy cloud:dashboard             # local cockpit: servers, sites, deploys
 ```
 
+### The AWS account
+
+```bash
+buddy cloud:harden --env production --dry-run                      # what it would change, changing nothing
+buddy cloud:harden --env production --email security@example.com   # show the changes, ask, then make them
+```
+
+Two settings belong to an AWS account and to no stack, so no deploy sets them:
+the IAM password policy, and an alarm that tells someone when the root user is
+used. `buddy cloud:harden` reads the account, shows what it would change and
+asks before it changes anything. It creates, changes and deletes no credential.
+`--env` picks the account: the one a deploy to that environment uses.
+Run it once for each account. [Infrastructure](/compliance/infrastructure#the-account-itself)
+has the settings, the flags and what it leaves to you.
+
 ## The API
 
 The package exports far less than the configuration surface suggests, because

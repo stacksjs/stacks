@@ -140,4 +140,4 @@ The checks are also a library. `@stacksjs/compliance` exports `runComplianceChec
 
 ## What it cannot check
 
-The command reads the app. It cannot see your AWS account, your GitHub settings, or anything outside the code: written policies, training, vendor agreements, the risk analysis, penetration tests. See [Compliance Profile](/compliance/profile) for that list and [Secure Development](/compliance/secure-development) for the GitHub side.
+The command reads the app. It cannot see your AWS account, your GitHub settings, or anything outside the code: written policies, training, vendor agreements, the risk analysis, penetration tests. See [Compliance Profile](/compliance/profile) for that list, [Secure Development](/compliance/secure-development) for the GitHub side, and [Infrastructure](/compliance/infrastructure) for what a deploy and `buddy cloud:harden` set in the AWS account.
