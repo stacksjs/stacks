@@ -2,6 +2,7 @@ import type { CloudConfig, EnvironmentType } from '@stacksjs/ts-cloud'
 import type { CloudOptions } from '../types'
 import { config } from '@stacksjs/config'
 import { InfrastructureGenerator } from '@stacksjs/ts-cloud'
+import { withComplianceDefaults } from '../compliance'
 
 /**
  * Cloud orchestrator using ts-cloud InfrastructureGenerator.
@@ -22,7 +23,7 @@ export class Cloud {
     const environment = (props.appEnv === 'local' ? 'development' : props.appEnv) || 'production'
 
     this.generator = new InfrastructureGenerator({
-      config: this.cloudConfig,
+      config: withComplianceDefaults(this.cloudConfig),
       environment: environment as EnvironmentType,
     })
   }

@@ -91,10 +91,14 @@ async function generateTemplate(options: {
     throw new Error('Cloud configuration not found. Ensure config/cloud.ts exports tsCloud.')
   }
 
-  const { InfrastructureGenerator } = await import('@stacksjs/ts-cloud')
+  const [{ InfrastructureGenerator }, { withComplianceDefaults }] = await Promise.all([
+    import('@stacksjs/ts-cloud'),
+    import('@stacksjs/cloud'),
+  ])
 
+  // The compliance profile's defaults, such as Multi-AZ databases under hipaa.
   const generator = new InfrastructureGenerator({
-    config: cloudConfig as any,
+    config: withComplianceDefaults(cloudConfig) as any,
     environment: environment as 'production' | 'staging' | 'development',
   })
 

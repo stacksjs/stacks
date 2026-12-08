@@ -833,14 +833,14 @@ function describeAttachEdits(slug: string, owner: string, edit: AttachEditOutcom
  */
 async function runCloudDiff(): Promise<string | undefined> {
   try {
-    const [{ InfrastructureGenerator }, { cloudEnvironment, diffStackTemplate }] = await Promise.all([
+    const [{ InfrastructureGenerator }, { cloudEnvironment, diffStackTemplate, withComplianceDefaults }] = await Promise.all([
       import('@stacksjs/ts-cloud'),
       import('@stacksjs/cloud'),
     ])
     const { tsCloud: cloudConfig } = await import(p.projectPath('config/cloud'))
 
     const environment = cloudEnvironment() as 'production' | 'staging' | 'development'
-    const template = new InfrastructureGenerator({ config: cloudConfig, environment }).generate().toJSON()
+    const template = new InfrastructureGenerator({ config: withComplianceDefaults(cloudConfig), environment }).generate().toJSON()
     const result = await diffStackTemplate(template, { config: cloudConfig })
 
     if (result.isErr)
