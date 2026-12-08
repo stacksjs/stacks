@@ -58,7 +58,11 @@ describe('Phase 2b: query safety, audit redaction, pagination bounds, and search
   it('enforces bounded job pagination, LIKE escaping, sortable validation, SQL batch paging, and async dependency cache', () => {
     const jobList = readFile('storage/framework/defaults/app/Actions/Dashboard/Jobs/job-list.ts')
     expect(jobList).toContain('MAX_JOB_LIST_WINDOW')
-    expect(jobList).toContain("ESCAPE '!'")
+    // A db builder's whereRaw takes one fragment and refuses a separate
+    // binding, so the escaped LIKE is built once, in lowerLike.
+    expect(jobList).toContain("lowerLike(asText('queue', dialect), pattern)")
+    expect(jobList).not.toMatch(/whereRaw\([^)]*\?[^)]*,/i)
+    expect(readFile('storage/framework/defaults/app/Actions/Dashboard/Content/content-list.ts')).toContain("ESCAPE '!'")
 
     const modelOptions = readFile('storage/framework/defaults/app/Actions/Dashboard/Models/ModelOptionsAction.ts')
     expect(modelOptions).toContain("ESCAPE '!'")

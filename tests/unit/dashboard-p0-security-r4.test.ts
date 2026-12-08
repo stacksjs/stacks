@@ -106,7 +106,9 @@ describe('Round 4 Phase 1a: P0 upload XSS, active-content bypass, impersonation 
     expect(history).toContain("'Cache-Control': 'private, no-store'")
 
     const historyQuery = read('storage/framework/defaults/app/Actions/Dashboard/Notifications/notification-delivery-history.ts')
-    expect(historyQuery).toContain("ESCAPE '!'")
+    // The escaped LIKE is built by lowerLike, which carries the ESCAPE clause.
+    expect(historyQuery).toContain('lowerLike(')
+    expect(read('storage/framework/defaults/app/Actions/Dashboard/Content/content-list.ts')).toContain("ESCAPE '!'")
     expect(historyQuery).toContain('effectivePage')
 
     const apiRoutes = read('storage/framework/defaults/routes/dashboard-api.ts')

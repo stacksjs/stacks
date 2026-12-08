@@ -15,7 +15,9 @@ describe('Round 4 Phase 2d: SQL dialects, sales analytics, marketing recovery, t
   it('uses sqlDateTime, ESCAPE !, dialect asText, and search cap (#53, #54, #55, #72)', () => {
     expect(read('storage/framework/defaults/app/Actions/Dashboard/Analytics/EventAnalyticsAction.ts')).toContain('sqlDateTime(')
     const meta = read('storage/framework/defaults/app/Actions/Dashboard/Content/file-metadata-store.ts')
-    expect(meta).toContain("path LIKE ? ESCAPE '!'")
+    // The pattern rides inside the one raw fragment a db builder's whereRaw
+    // accepts; a `?` with a separate binding is refused at runtime.
+    expect(meta).toContain("whereRaw(raw`path LIKE ${`${escapeLike(prefix)}/%`} ESCAPE '!'`)")
     expect(meta).toContain('i += 500')
     const jobs = read('storage/framework/defaults/app/Actions/Dashboard/Jobs/job-list.ts')
     expect(jobs).toContain("asText('queue', dialect)")
@@ -111,7 +113,9 @@ describe('Round 4 Phase 2d: SQL dialects, sales analytics, marketing recovery, t
     const resend = read('storage/framework/defaults/app/Actions/Dashboard/Teams/TeamInvitationResendAction.ts')
     const people = read('storage/framework/defaults/app/Actions/Dashboard/Teams/TeamPeopleIndexAction.ts')
 
-    expect(invite).toContain("whereRaw('LOWER(email) = ?', email)")
+    expect(invite).toContain('whereRaw(raw`LOWER(email) = ${email}`)')
+    expect(invite).not.toContain("whereRaw('LOWER(email) = ?'")
+    expect(resend).not.toContain("whereRaw('LOWER(email) = ?'")
     expect(invite.indexOf('deliverTeamInvitation(')).toBeLessThan(invite.indexOf('logActivity('))
     expect(resend.indexOf('deliverTeamInvitation(')).toBeLessThan(resend.indexOf('logActivity('))
     expect(people).toContain('.limit(1000)')
