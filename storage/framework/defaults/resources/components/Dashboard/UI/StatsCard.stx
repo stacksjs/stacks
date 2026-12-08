@@ -69,8 +69,10 @@ const trendClass = derived(() => trendClasses[trendDirection()])
             <slot name="trend" />
           @else
             <span :if="liveTrend() !== null" :class="'inline-flex items-center text-[12px] font-medium ' + trendClass()">
-              <span :if="trendDirection() === 'up'" class="mr-0.5 h-3.5 w-3.5 i-hugeicons-arrow-up-02"></span>
-              <span :if="trendDirection() === 'down'" class="mr-0.5 h-3.5 w-3.5 i-hugeicons-arrow-down-02"></span>
+              <span :if="trendDirection() === 'up'" aria-hidden="true" class="mr-0.5 h-3.5 w-3.5 i-hugeicons-arrow-up-02"></span>
+              <span :if="trendDirection() === 'down'" aria-hidden="true" class="mr-0.5 h-3.5 w-3.5 i-hugeicons-arrow-down-02"></span>
+              <span :if="trendDirection() === 'up'" class="sr-only">Increased by </span>
+              <span :if="trendDirection() === 'down'" class="sr-only">Decreased by </span>
               {{ Math.abs(Number(liveTrend())) }}%
             </span>
           @endif

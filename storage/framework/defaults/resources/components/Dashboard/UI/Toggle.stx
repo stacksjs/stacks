@@ -35,6 +35,9 @@ const checkedTranslations: Record<ToggleSize, string> = {
 }
 
 const toggleId = derived(() => liveId() || generatedId)
+const descriptionId = derived(() => `${toggleId()}-description`)
+const errorId = derived(() => `${toggleId()}-error`)
+const describedBy = derived(() => liveError() ? errorId() : (liveDescription() ? descriptionId() : null))
 const hasCopy = derived(() => Boolean(liveLabel() || liveDescription() || liveError()))
 const wrapperClass = derived(() => [
   'flex items-center gap-3',
@@ -78,6 +81,7 @@ function handleChange(event: Event): void {
     :name="liveName() || null"
     :aria-label="liveAriaLabel() || liveLabel() || 'Toggle'"
     :aria-invalid="liveError() ? 'true' : null"
+    :aria-describedby="describedBy()"
     class="sr-only peer"
     x-model="liveChecked"
     :disabled="liveDisabled()"
@@ -90,7 +94,7 @@ function handleChange(event: Event): void {
 
   <span :if="hasCopy()" class="flex-1 min-w-0">
     <span :if="liveLabel()" class="block" :class="labelClass()" :text="liveLabel()"></span>
-    <span :if="liveDescription() && !liveError()" class="block mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400" :text="liveDescription()"></span>
-    <span :if="liveError()" role="alert" class="block mt-0.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></span>
+    <span :if="liveDescription() && !liveError()" :id="descriptionId()" class="block mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400" :text="liveDescription()"></span>
+    <span :if="liveError()" :id="errorId()" role="alert" class="block mt-0.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></span>
   </span>
 </label>

@@ -25,7 +25,7 @@ function submit(): void {
   <div class="max-w-sm w-full">
     <div class="mb-8 text-center">
       <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
-        <span class="h-7 w-7 text-white i-hugeicons-shield-key"></span>
+        <span aria-hidden="true" class="h-7 w-7 text-white i-hugeicons-shield-key"></span>
       </div>
       <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">Two-factor authentication</h1>
       <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Enter a 6-digit code from your authenticator app or a recovery code.</p>
@@ -45,6 +45,7 @@ function submit(): void {
           autocomplete="one-time-code"
           v-model:value="code"
           :error="codeError()"
+          autofocus
           required
           :disabled="isLoading()"
         />

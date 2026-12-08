@@ -10,6 +10,7 @@ const liveSize = useReactiveProp<'xs' | 'sm' | 'md'>('size', 'xs')
 const liveVariant = useReactiveProp<'ghost' | 'secondary' | 'outline'>('variant', 'ghost')
 const liveIconOnly = useReactiveProp('iconOnly', false)
 const copied = state(false)
+const copyFailed = state(false)
 let resetTimer: ReturnType<typeof setTimeout> | null = null
 
 async function handleCopy(): Promise<void> {
@@ -17,13 +18,13 @@ async function handleCopy(): Promise<void> {
   if (!text)
     return
   const ok = await copyToClipboard(text)
-  if (!ok)
-    return
-  copied.set(true)
+  copied.set(ok)
+  copyFailed.set(!ok)
   if (resetTimer)
     clearTimeout(resetTimer)
   resetTimer = setTimeout(() => {
     copied.set(false)
+    copyFailed.set(false)
     resetTimer = null
   }, 2000)
 }
@@ -41,15 +42,15 @@ onDestroy(() => {
     :variant="liveVariant()"
     :size="liveSize()"
     :iconOnly="liveIconOnly()"
-    :ariaLabel="liveAriaLabel() || (copied() ? liveCopiedLabel() : liveLabel())"
+    :ariaLabel="liveAriaLabel() || (copied() ? liveCopiedLabel() : copyFailed() ? 'Copy failed' : liveLabel())"
     :disabled="!liveValue()"
     @click="handleCopy"
   >
     <span
       aria-hidden="true"
-      :class="'h-3.5 w-3.5 ' + (copied() ? 'text-green-600 dark:text-green-400 i-hugeicons-tick-02' : 'i-hugeicons-copy-01')"
+      :class="'h-3.5 w-3.5 ' + (copied() ? 'text-green-600 dark:text-green-400 i-hugeicons-tick-02' : copyFailed() ? 'text-red-600 dark:text-red-400 i-hugeicons-alert-02' : 'i-hugeicons-copy-01')"
     ></span>
-    <span :if="!liveIconOnly()" :text="copied() ? liveCopiedLabel() : liveLabel()"></span>
+    <span :if="!liveIconOnly()" :text="copied() ? liveCopiedLabel() : copyFailed() ? 'Failed' : liveLabel()"></span>
   </Button>
-  <span class="sr-only" role="status" aria-live="polite" :text="copied() ? 'Copied to clipboard' : ''"></span>
+  <span class="sr-only" role="status" aria-live="polite" :text="copied() ? 'Copied to clipboard' : copyFailed() ? 'Could not copy to clipboard' : ''"></span>
 </span>

@@ -84,6 +84,8 @@ async function refresh(check = false): Promise<void> {
 }
 
 async function checkUpdates(): Promise<void> {
+  if (busy())
+    return
   checking.set(true)
   failure.set('')
   try {

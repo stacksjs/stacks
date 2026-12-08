@@ -31,6 +31,7 @@ const drawerId = useId('drawer')
 const titleId = `${drawerId}-title`
 const descriptionId = `${drawerId}-description`
 let restoreFocus: HTMLElement | null = null
+let backdropPressed = false
 
 function close(): void {
   if (liveClosable())
@@ -42,8 +43,14 @@ function handleCancel(event: Event): void {
   close()
 }
 
+function handleBackdropMousedown(event: MouseEvent): void {
+  backdropPressed = event.target === event.currentTarget
+}
+
 function handleBackdropClick(event: MouseEvent): void {
-  if (event.target === event.currentTarget)
+  const shouldClose = backdropPressed && event.target === event.currentTarget
+  backdropPressed = false
+  if (shouldClose)
     close()
 }
 
@@ -61,7 +68,11 @@ effect(() => {
         return
       if (!element.open)
         element.showModal()
-      element.focus()
+      const autofocusTarget = element.querySelector<HTMLElement>('[autofocus]:not([disabled])')
+      if (autofocusTarget)
+        autofocusTarget.focus()
+      else
+        element.focus()
     })
     return
   }
@@ -98,9 +109,9 @@ onDestroy(() => {
   class="fixed inset-0 z-[55] m-0 p-0 h-dvh max-h-none max-w-none bg-transparent dashboard-drawer-dialog dashboard-modal-layer"
   @cancel="handleCancel"
 >
-  <div class="flex justify-end min-h-full" @click="handleBackdropClick">
+  <div class="flex justify-end min-h-full" @mousedown="handleBackdropMousedown" @click="handleBackdropClick">
     <section data-dashboard-overlay="drawer" class="flex relative flex-col h-dvh w-full bg-white dark:bg-neutral-950 border-neutral-200 border-l dark:border-neutral-800 shadow-2xl {{ sizeClasses[size] }}" @click.stop>
-      <header class="flex gap-4 items-start px-5 py-4 border-b border-neutral-200 dark:border-neutral-800">
+      <header :if="liveTitle() || liveDescription() || liveClosable()" class="flex gap-4 items-start px-5 py-4 border-b border-neutral-200 dark:border-neutral-800">
         <slot name="header-leading" />
         <div class="flex-1 min-w-0">
           <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 truncate dark:text-white">{{ liveTitle() }}</h2>

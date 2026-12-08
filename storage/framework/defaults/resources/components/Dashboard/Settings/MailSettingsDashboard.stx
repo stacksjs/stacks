@@ -1,6 +1,7 @@
 @import('../UI/Button')
 <script client>
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
+import { setUnsavedSettingsPane } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
 
 type MailDriver = 'log' | 'smtp' | 'ses' | 'sendgrid' | 'mailgun' | 'mailtrap' | 'capture'
 
@@ -100,6 +101,8 @@ const errorMessage = state('')
 const successMessage = state('')
 const fieldErrors = state<Record<string, string>>({})
 const savedFingerprint = state('')
+const loadedSnapshot = state<MailSettings | null>(null)
+const confirmingRevert = state(false)
 
 function settingsFingerprint(): string {
   return JSON.stringify({
@@ -137,6 +140,14 @@ const isDirty = derived(() =>
   Boolean(revision())
   && (settingsFingerprint() !== savedFingerprint() || hasSecretEdits()),
 )
+
+effect(() => {
+  setUnsavedSettingsPane('mail-settings', isDirty())
+})
+
+onDestroy(() => {
+  setUnsavedSettingsPane('mail-settings', false)
+})
 const isBusy = derived(() => isLoading() || isSaving())
 const selectedDriverLabel = derived(() =>
   driverOptions.find(option => option.value === driver())?.label ?? 'Mail',
@@ -182,6 +193,7 @@ function resetSecrets(): void {
 }
 
 function applySettings(settings: MailSettings): void {
+  loadedSnapshot.set(settings)
   revision.set(settings.revision)
   sources.set(settings.sources)
   overridden.set(settings.overridden)
@@ -301,11 +313,26 @@ async function saveSettings(): Promise<void> {
   }
 }
 
+function revertSettings(): void {
+  const saved = loadedSnapshot()
+  confirmingRevert.set(false)
+  if (!saved)
+    return
+  errorMessage.set('')
+  successMessage.set('')
+  fieldErrors.set({})
+  applySettings(saved)
+}
+
 onMount(() => void loadSettings())
 </script>
 
 <div class="dashboard-settings-stack">
-  <SettingsGroup header="Delivery status">
+  <div :if="isLoading()">
+    <SkeletonForm label="Loading mail settings" />
+  </div>
+
+  <SettingsGroup :if="!isLoading() && revision()" header="Delivery status">
     <SettingsRow label="Driver" setting="mail-driver">
       <span :text="selectedDriverLabel()"></span>
     </SettingsRow>
@@ -502,7 +529,7 @@ onMount(() => void loadSettings())
 
     <section :if="driver() === 'log' || driver() === 'capture'" class="p-5 text-sm text-stone-600 dark:text-neutral-300 bg-stone-50 dark:bg-neutral-900 border border-stone-200 rounded-xl dark:border-neutral-700">
       <div class="flex gap-3 items-start">
-        <span class="mt-0.5 h-5 w-5 text-blue-500 i-hugeicons-information-circle"></span>
+        <span aria-hidden="true" class="mt-0.5 h-5 w-5 text-blue-500 i-hugeicons-information-circle"></span>
         <div>
           <h2 class="font-semibold text-stone-900 dark:text-white" :text="driver() === 'log' ? 'Local log delivery' : 'Test capture delivery'"></h2>
           <p class="mt-1" :text="driver() === 'log' ? 'Messages are written to storage/logs/mail and are not delivered externally.' : 'Messages are kept in memory for automated tests and are not delivered externally.'"></p>
@@ -512,7 +539,20 @@ onMount(() => void loadSettings())
 
     <div class="flex flex-col gap-3 items-start justify-between sm:flex-row sm:items-center">
       <p class="text-stone-500 text-xs dark:text-neutral-400">Saving writes each value to the file it comes from, and keeps a machine-local backup of the previous .env content.</p>
-      <Button type="submit" class="shrink-0 whitespace-nowrap" :loading="isSaving()" :disabled="isBusy() || !isDirty()">Save mail settings</Button>
+      <div class="flex gap-2 items-center shrink-0">
+        <Button :if="isDirty()" type="button" variant="secondary" :disabled="isBusy()" @click="confirmingRevert.set(true)">Revert</Button>
+        <Button type="submit" class="shrink-0 whitespace-nowrap" :loading="isSaving()" :disabled="isBusy() || !isDirty()">Save mail settings</Button>
+      </div>
     </div>
   </form>
+
+  <ConfirmDialog
+    :isOpen="confirmingRevert()"
+    title="Discard unsaved mail settings?"
+    description="Your unsaved edits to the mail configuration will be reverted."
+    variant="warning"
+    confirmLabel="Revert"
+    @close="confirmingRevert.set(false)"
+    @confirm="revertSettings"
+  />
 </div>

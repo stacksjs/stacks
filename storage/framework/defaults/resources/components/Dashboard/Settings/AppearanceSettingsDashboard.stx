@@ -33,6 +33,7 @@ const appearance = useAppearance()
 const themes = useDashboardThemes()
 const usesOriginalTheme = derived(() => themes.active() === ORIGINAL_DASHBOARD_THEME)
 const resetError = state('')
+const confirmingReset = state(false)
 
 // Every control writes straight through to the preference. There is no Save
 // button and no draft state: the shell restyles under the cursor, which is both
@@ -63,6 +64,11 @@ function toggleSection(id: string, visible: boolean) {
 }
 
 function resetAll() {
+  confirmingReset.set(true)
+}
+
+function confirmResetAll() {
+  confirmingReset.set(false)
   resetError.set('')
   try {
     if (!usesOriginalTheme())
@@ -229,7 +235,8 @@ const selected = (a: unknown, b: unknown) => String(a === b)
     <div class="grid gap-4 sm:grid-cols-2 p-3">
       <button :for="option in styleOptions"
         type="button"
-        class="flex flex-col gap-3 p-4 w-full text-left rounded-xl appearance-option"
+        class="flex flex-col gap-3 p-4 w-full text-left rounded-xl appearance-option disabled:opacity-45 disabled:cursor-not-allowed"
+        :disabled="!usesOriginalTheme()"
         :data-selected="selected(sidebarStyle(), option.id)"
         :aria-pressed="String(selected(sidebarStyle(), option.id))"
         @click="selectStyle(option.id)"
@@ -270,5 +277,15 @@ const selected = (a: unknown, b: unknown) => String(a === b)
     </SettingsRow>
   </SettingsGroup>
   <p :if="resetError()" class="text-red-700 text-sm dark:text-red-300" role="alert" :text="resetError()"></p>
+
+  <ConfirmDialog
+    :isOpen="confirmingReset()"
+    title="Reset appearance to defaults?"
+    description="Your theme, color mode, sidebar style, and hidden sidebar sections in this browser will be reset."
+    variant="warning"
+    confirmLabel="Reset to defaults"
+    @close="confirmingReset.set(false)"
+    @confirm="confirmResetAll()"
+  />
 </div>
 </template>

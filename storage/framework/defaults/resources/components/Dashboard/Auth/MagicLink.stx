@@ -73,7 +73,7 @@ effect(() => {
       </div>
       <div :else-if="status() === 'working' || status() === 'done'" role="status" aria-live="polite">
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded-full">
-          <span aria-hidden="true" class="h-6 w-6 text-neutral-500 dark:text-neutral-400 animate-spin i-hugeicons-loading-03"></span>
+          <span aria-hidden="true" class="h-6 w-6 text-neutral-500 dark:text-neutral-400 motion-safe:animate-spin i-hugeicons-loading-03"></span>
         </div>
         <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Signing you in</h1>
         <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">One moment.</p>

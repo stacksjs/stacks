@@ -58,6 +58,7 @@ const modalId = useId('modal')
 const titleId = `${modalId}-title`
 const descriptionId = `${modalId}-description`
 let restoreFocus: HTMLElement | null = null
+let backdropPressed = false
 
 type ModalCloseReason = 'backdrop' | 'button' | 'escape'
 
@@ -71,8 +72,14 @@ function handleCancel(event: Event): void {
   closeModal('escape')
 }
 
+function handleBackdropMousedown(event: MouseEvent): void {
+  backdropPressed = event.target === event.currentTarget
+}
+
 function handleBackdropClick(event: MouseEvent): void {
-  if (event.target === event.currentTarget)
+  const shouldClose = backdropPressed && event.target === event.currentTarget
+  backdropPressed = false
+  if (shouldClose)
     closeModal('backdrop')
 }
 
@@ -137,7 +144,7 @@ onDestroy(() => {
     @cancel="handleCancel"
   >
     <!-- Modal container -->
-    <div class="flex min-h-full {{ positionClasses[position] }}" @click="handleBackdropClick">
+    <div class="flex min-h-full {{ positionClasses[position] }}" @mousedown="handleBackdropMousedown" @click="handleBackdropClick">
       <div
         data-dashboard-overlay="modal"
         class="relative w-full rounded-xl bg-white dark:bg-neutral-900 shadow-2xl {{ sizeClasses[size] }} {{ panelClassName }}"
@@ -147,9 +154,9 @@ onDestroy(() => {
           <div class="flex gap-3 items-start min-w-0">
             <slot name="header-leading" />
             <div class="min-w-0">
-                <h3 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 dark:text-white">
+                <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 dark:text-white">
                   {{ liveTitle() }}
-                </h3>
+                </h2>
                 <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
                   {{ liveDescription() }}
                 </p>

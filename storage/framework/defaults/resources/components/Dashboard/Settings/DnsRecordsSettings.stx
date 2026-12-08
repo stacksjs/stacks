@@ -151,14 +151,17 @@ onMount(loadRecords)
         <span class="block break-all font-medium text-sm" :text="record.name.replace(/\.$/, '') || '@'"></span>
         <span class="dashboard-dns-value" :text="record.value"></span>
       </div>
-      <span class="dashboard-dns-meta" :text="(typeof record.ttl === 'number' ? record.ttl + ' s' : 'Auto TTL') + (record.priority == null ? '' : ' · Priority ' + record.priority)"></span>
+      <div class="flex gap-2 items-center">
+        <span class="dashboard-dns-meta" :text="(typeof record.ttl === 'number' ? record.ttl + ' s' : 'Auto TTL') + (record.priority == null ? '' : ' · Priority ' + record.priority)"></span>
+        <CopyButton :value="record.value" iconOnly :ariaLabel="'Copy ' + record.type + ' value for ' + (record.name.replace(/\.$/, '') || '@')" />
+      </div>
     </div>
   </div>
 
-  <Modal :isOpen="showAdd()" title="Add DNS record" size="md" @close="closeAdd">
+  <Modal :isOpen="showAdd()" :closable="!saving()" title="Add DNS record" size="md" @close="closeAdd">
     <form class="flex flex-col gap-4" @submit.prevent="saveRecord">
-      <Select v-model:value="recordType" label="Record type" :options="recordTypes" :disabled="saving()" />
-      <Select v-model:value="recordDomain" label="App domain" :options="domainOptions()" :disabled="saving()" />
+      <Select v-model:value="recordType" label="Record type" placeholder="" :options="recordTypes" :disabled="saving()" />
+      <Select v-model:value="recordDomain" label="App domain" placeholder="" :options="domainOptions()" :disabled="saving()" />
       <Input v-model:value="recordHost" label="Host" placeholder="@" :hint="'Publishes at ' + hostname()" :spellcheck="false" :disabled="saving()" />
       <div :if="recordType() === 'TXT'">
         <Textarea v-model:value="recordValue" :label="valueLabel()" :hint="valueHint()" :rows="2" :required="true" :disabled="saving()" />

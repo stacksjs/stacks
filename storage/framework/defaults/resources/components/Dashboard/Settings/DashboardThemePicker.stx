@@ -16,6 +16,7 @@ const installed = themes.installed
 const themeFile = useRef('dashboardThemeFile')
 const feedback = state('')
 const failure = state('')
+const confirmingRemove = state(false)
 
 const themesToShow = derived(() => [
   {
@@ -96,6 +97,7 @@ async function importTheme(event: Event): Promise<void> {
 
 function removeTheme(): void {
   const theme = selectedInstallation()
+  confirmingRemove.set(false)
   if (!theme)
     return
   feedback.set('')
@@ -205,10 +207,19 @@ function removeTheme(): void {
       <Button tag="a" variant="outline" size="sm" :href="downloadHref()" :download="downloadable().id + '.json'">
         {{ selectedInstallation() ? 'Export theme' : 'Download starter theme' }}
       </Button>
-      <Button :if="selectedInstallation()" variant="outline" size="sm" @click="removeTheme()">Remove theme</Button>
+      <Button :if="selectedInstallation()" variant="outline" size="sm" @click="confirmingRemove.set(true)">Remove theme</Button>
     </div>
     <p :if="feedback()" class="mt-2 text-neutral-700 text-sm dark:text-neutral-200" role="status" :text="feedback()"></p>
     <p :if="failure()" class="mt-2 text-red-700 text-sm dark:text-red-300" role="alert" :text="failure()"></p>
   </div>
+  <ConfirmDialog
+    :isOpen="confirmingRemove()"
+    :title="'Remove ' + (selectedInstallation()?.name || 'this theme') + '?'"
+    description="The installed theme will be removed from this browser and The Original theme will become active."
+    variant="warning"
+    confirmLabel="Remove theme"
+    @close="confirmingRemove.set(false)"
+    @confirm="removeTheme()"
+  />
 </SettingsGroup>
 </template>

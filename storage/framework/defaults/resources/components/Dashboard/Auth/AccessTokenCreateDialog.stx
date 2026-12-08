@@ -1,5 +1,6 @@
 @import('../UI/Button', '../UI/Checkbox', '../UI/Select', '../UI/Textarea')
 <script client>
+import { copyToClipboard } from '../../../../functions/dashboard-browser-utils'
 interface ScopeOption {
   name: string
   description: string
@@ -29,6 +30,7 @@ const expiryMinutes = state('10080')
 const selectedScopes = state<string[]>(['read'])
 const localError = state('')
 const copied = state(false)
+const confirmingCloseUncopied = state(false)
 const emit = defineEmits(['submit', 'close'])
 let wasOpen = false
 
@@ -40,6 +42,7 @@ effect(() => {
     selectedScopes.set(['read'])
     localError.set('')
     copied.set(false)
+    confirmingCloseUncopied.set(false)
   }
   wasOpen = isOpen
 })
@@ -70,19 +73,27 @@ function submit(): void {
 }
 
 function close(): void {
-  if (!busy())
-    emit('close')
+  if (busy())
+    return
+  if (createdToken() && !copied()) {
+    confirmingCloseUncopied.set(true)
+    return
+  }
+  emit('close')
+}
+
+function forceClose(): void {
+  confirmingCloseUncopied.set(false)
+  emit('close')
 }
 
 async function copyToken(): Promise<void> {
   localError.set('')
-  try {
-    await globalThis.navigator.clipboard.writeText(createdToken())
+  const ok = await copyToClipboard(createdToken())
+  if (ok)
     copied.set(true)
-  }
-  catch {
+  else
     localError.set('Clipboard access is unavailable. Select and copy the token manually.')
-  }
 }
 </script>
 
@@ -103,7 +114,7 @@ async function copyToken(): Promise<void> {
   </div>
 
   <form :if="!createdToken()" id="access-token-create-form" class="grid gap-5" @submit.prevent="submit">
-    <Input v-model:value="tokenName" name="name" label="Token name" :maxLength="255" :required="true" placeholder="CI deployment" />
+    <Input v-model:value="tokenName" name="name" label="Token name" :maxLength="255" :required="true" autofocus placeholder="CI deployment" />
     <Select v-model:value="expiryMinutes" name="expires_in_minutes" label="Expires after" placeholder="" :options="[{ value: '60', label: '1 hour' }, { value: '1440', label: '1 day' }, { value: '10080', label: '7 days' }, { value: '43200', label: '30 days' }]" />
 
     <fieldset>
@@ -125,7 +136,7 @@ async function copyToken(): Promise<void> {
     <div :if="createdToken()" class="flex gap-2 justify-end w-full">
       <Button variant="secondary" @click="close">Done</Button>
       <Button @click="copyToken">
-        <span class="h-4 w-4 i-hugeicons-copy-01"></span>
+        <span aria-hidden="true" class="h-4 w-4 i-hugeicons-copy-01"></span>
         {{ copied() ? 'Copied' : 'Copy Token' }}
       </Button>
     </div>
@@ -137,3 +148,13 @@ async function copyToken(): Promise<void> {
     </div>
   </template>
 </Modal>
+
+<ConfirmDialog
+  :isOpen="confirmingCloseUncopied()"
+  title="Close without copying token?"
+  description="This personal access token will not be shown again once you close this dialog."
+  variant="warning"
+  confirmLabel="Close anyway"
+  @close="confirmingCloseUncopied.set(false)"
+  @confirm="forceClose"
+/>

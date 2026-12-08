@@ -16,7 +16,9 @@ import { projectConfigEditor, rememberProjectConfigFile, requestedProjectConfigF
 const configSection = projectConfigSection({{ configSectionId }})
 const { files, current, drafts, sourceDraft, selected, mode, setMode, loading, saving, message, error, isDirty, setDocument, selectFile, save, initialize } = projectConfigEditor({{ configSectionId }})
 
-const pending = state<'reload' | EditorMode | null>(null)
+type PendingDiscard = 'reload' | EditorMode | { kind: 'file', name: string }
+
+const pending = state<PendingDiscard | null>(null)
 const confirming = state(false)
 const visibleMode = state<EditorMode>('fields')
 const fieldQuery = state('')
@@ -66,13 +68,21 @@ const displayRows = derived(() => {
   })
 })
 
-function openFile(name: string, reload = false): Promise<void> {
+function applyOpenFile(name: string, reload = false): Promise<void> {
   if (name !== selected()) {
     fieldQuery.set('')
     fieldLimit.set(40)
     rememberProjectConfigFile(name)
   }
   return selectFile(name, { reload })
+}
+
+function openFile(name: string, reload = false): Promise<void> | void {
+  if (!reload && name !== selected() && isDirty()) {
+    void requestDiscard({ kind: 'file', name })
+    return
+  }
+  return applyOpenFile(name, reload)
 }
 
 function requestMode(next: EditorMode): void {
@@ -87,7 +97,7 @@ function requestMode(next: EditorMode): void {
   }
 }
 
-async function requestDiscard(destination: 'reload' | EditorMode): Promise<void> {
+async function requestDiscard(destination: PendingDiscard): Promise<void> {
   if (confirming() || pending())
     return
   const file = selected()
@@ -108,12 +118,18 @@ async function requestDiscard(destination: 'reload' | EditorMode): Promise<void>
 
 function discardAndContinue(destination = pending()): void {
   pending.set(null)
+  if (!destination)
+    return
   if (destination === 'reload') {
-    void openFile(selected(), true)
+    void applyOpenFile(selected(), true)
+    return
+  }
+  if (typeof destination === 'object' && destination.kind === 'file') {
+    void applyOpenFile(destination.name, true)
     return
   }
   const loaded = current()
-  if (destination && loaded) {
+  if (loaded) {
     setDocument(loaded)
     setMode(destination)
     error.set('')
@@ -133,7 +149,7 @@ useEventListener('stx:load', loadSection)
 useEventListener('keydown', (event: KeyboardEvent) => {
   if (!event.defaultPrevented && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (!confirming() && !pending())
+    if (!confirming() && !pending() && !saving() && isDirty() && (!dnsFile() || mode() === 'source'))
       void save()
   }
 })
@@ -172,6 +188,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
           <div class="flex flex-wrap gap-2 items-center">
             <SegmentedControl v-model:value="visibleMode" :options="editorModes()" label="Configuration editor" variant="mac"
               :disabled="saving() || confirming()" @change="requestMode($event)" />
+            <Button :if="isDirty() && (!dnsFile() || mode() === 'source')" type="button" variant="secondary" size="sm" :disabled="saving() || confirming()" @click="requestDiscard('reload')">Revert</Button>
             <Button :if="!dnsFile() || mode() === 'source'" type="submit" size="sm" :loading="saving()" :disabled="saving() || !isDirty()">Save changes</Button>
           </div>
         </div>

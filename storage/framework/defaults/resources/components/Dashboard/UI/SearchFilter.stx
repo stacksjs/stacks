@@ -43,6 +43,14 @@ effect(() => {
   emit('update:searchValue', value)
   emit('search', value)
 })
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && term()) {
+    event.preventDefault()
+    event.stopPropagation()
+    term.set('')
+  }
+}
 </script>
 
 <!--
@@ -51,7 +59,7 @@ effect(() => {
   The box is the root, so a caller's `class` (a width) sizes the whole field.
 -->
 <div>
-  <Input v-model:value="term" type="search" name="search" :placeholder="placeholder()" :ariaLabel="ariaLabel() || placeholder()" autocomplete="off" :spellcheck="false">
+  <Input v-model:value="term" type="search" name="search" :placeholder="placeholder()" :ariaLabel="ariaLabel() || placeholder()" autocomplete="off" :spellcheck="false" @keydown="handleKeydown">
     <template #iconLeft>
       <span aria-hidden="true" class="h-4 w-4 i-hugeicons-search-01"></span>
     </template>

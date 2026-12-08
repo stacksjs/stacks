@@ -33,7 +33,7 @@ function focusTrigger(): void {
   target?.focus()
 }
 
-function setOpen(next: boolean, restoreFocus = false): void {
+function setOpen(next: boolean, restoreFocus = false, focusTarget: 'first' | 'last' = 'first'): void {
   if (disabled() && next)
     return
   if (isOpen() === next)
@@ -45,7 +45,7 @@ function setOpen(next: boolean, restoreFocus = false): void {
     void nextTick(() => {
       const items = menuItems()
       if (items.length > 0)
-        items[0].focus()
+        (focusTarget === 'last' ? items[items.length - 1] : items[0]).focus()
       else
         menu.current?.focus()
     })
@@ -65,13 +65,17 @@ function handleTriggerKeydown(event: KeyboardEvent): void {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     if (!isOpen())
-      setOpen(true)
+      setOpen(true, false, event.key === 'ArrowUp' ? 'last' : 'first')
   }
 }
 
 function handleMenuKeydown(event: KeyboardEvent): void {
   if (!isOpen())
     return
+  if (event.key === 'Tab') {
+    setOpen(false)
+    return
+  }
   if (event.key === 'Escape') {
     event.preventDefault()
     setOpen(false, true)

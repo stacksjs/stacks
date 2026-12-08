@@ -324,11 +324,31 @@ effect(() => {
 })
 
 function toggleColumn(key: string): void {
-  const next = hiddenColumns().includes(key)
+  const isHidden = hiddenColumns().includes(key)
+  if (!isHidden && visibleColumns().length <= 1)
+    return
+  const next = isHidden
     ? hiddenColumns().filter(hidden => hidden !== key)
     : [...hiddenColumns(), key]
   hiddenColumns.set(next)
   emit('column-visibility-change', next)
+}
+
+function closeColumnMenuAndFocus(): void {
+  columnMenuOpen.set(false)
+  void nextTick(() => {
+    columnMenuRef.current?.querySelector<HTMLElement>('button')?.focus()
+  })
+}
+
+function handleSearchKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && query()) {
+    event.preventDefault()
+    event.stopPropagation()
+    query.set('')
+    page.set(1)
+    emit('search', '')
+  }
 }
 
 /* ----------------------------------------------------------------- values */
@@ -813,6 +833,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
           :aria-label="searchPlaceholder()"
           :value="query()"
           @input="setQuery($event)"
+          @keydown="handleSearchKeydown($event)"
           class="pl-8 pr-3 py-1.5 w-56 text-sm bg-white dark:bg-neutral-800 border border-stone-300 rounded-lg dark:border-neutral-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
@@ -830,7 +851,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
     </div>
 
     <div class="flex gap-2 items-center">
-      <div :if="columnToggle()" ref="tableColumnMenu" class="relative" @keydown.escape="columnMenuOpen.set(false)">
+      <div :if="columnToggle()" ref="tableColumnMenu" class="relative" @keydown.escape="closeColumnMenuAndFocus()">
         <Button
           variant="outline"
           size="sm"
@@ -850,8 +871,9 @@ function cellClass(column: DashboardTableColumn, index: number): string {
             <input
               type="checkbox"
               :checked="!hiddenColumns().includes(column.key)"
+              :disabled="!hiddenColumns().includes(column.key) && visibleColumns().length <= 1"
               @change="toggleColumn(column.key)"
-              class="h-3.5 w-3.5 text-blue-600 border-stone-300 rounded dark:border-neutral-600"
+              class="h-3.5 w-3.5 text-blue-600 border-stone-300 rounded dark:border-neutral-600 disabled:opacity-40"
             />
             {{ column.label }}
           </label>
@@ -972,12 +994,12 @@ function cellClass(column: DashboardTableColumn, index: number): string {
           <td :else-if="hasRowActions()" class="px-4 w-12" :class="compact() ? 'py-2' : 'py-3'"></td>
         </tr>
       </tbody>
-      <tbody :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
+      <tbody :else :class="bodyClass()" :aria-busy="loading() ? 'true' : null">
         <tr :for="(row, rowIndex) in visibleRows()" :class="rowClass(rowIndex)" :data-row-id="String(row[rowKey()])">
             <td :if="selectable()" class="pl-6 pr-2 w-12" :class="compact() ? 'py-2' : 'py-3.5'">
               <input
                 type="checkbox"
-                :aria-label="'Select row ' + String(row[rowKey()])"
+                :aria-label="'Select ' + String(row[actionLabelKey()] || row[rowKey()])"
                 class="h-4 w-4 text-blue-600 dark:bg-neutral-700 border-stone-300 rounded dark:border-neutral-600 focus:ring-blue-500"
                 :checked="selectedKeys().includes(row[rowKey()])"
                 @change="toggleRow(row, $event)"
@@ -1056,7 +1078,7 @@ function cellClass(column: DashboardTableColumn, index: number): string {
     class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 bg-neutral-50/50 dark:bg-neutral-800/25 border-neutral-200 border-t dark:border-neutral-700"
   >
     <div class="flex gap-3 items-center text-neutral-500 text-sm dark:text-neutral-400">
-      <span>Showing {{ rangeStart() }}-{{ rangeEnd() }} of {{ totalRows() }}</span>
+      <span aria-live="polite">Showing {{ rangeStart() }}-{{ rangeEnd() }} of {{ totalRows() }}</span>
       <label class="flex gap-1.5 items-center">
         <span class="sr-only">Rows per page</span>
         <select

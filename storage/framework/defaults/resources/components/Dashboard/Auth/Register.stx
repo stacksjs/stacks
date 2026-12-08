@@ -98,7 +98,7 @@ function validateForm(): boolean {
 }
 
 function handleSubmit(): void {
-  if (!validateForm())
+  if (isLoading() || !validateForm())
     return
 
   emit('submit', {
@@ -174,7 +174,15 @@ function handleSubmit(): void {
         />
         <!-- Password Strength Indicator -->
           <div :if="password().length > 0" class="mt-2">
-            <div class="flex gap-1">
+            <div
+              role="progressbar"
+              aria-label="Password strength"
+              :aria-valuenow="passwordStrength()"
+              aria-valuemin="0"
+              aria-valuemax="4"
+              :aria-valuetext="passwordStrengthLabel()"
+              class="flex gap-1"
+            >
               <div class="flex-1 h-1 rounded-full" :class="passwordStrength() >= 1 ? (passwordStrength() <= 1 ? 'bg-red-500' : passwordStrength() === 2 ? 'bg-orange-500' : passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"></div>
               <div class="flex-1 h-1 rounded-full" :class="passwordStrength() >= 2 ? (passwordStrength() === 2 ? 'bg-orange-500' : passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"></div>
               <div class="flex-1 h-1 rounded-full" :class="passwordStrength() >= 3 ? (passwordStrength() === 3 ? 'bg-yellow-500' : 'bg-green-500') : 'bg-neutral-200 dark:bg-neutral-700'"></div>

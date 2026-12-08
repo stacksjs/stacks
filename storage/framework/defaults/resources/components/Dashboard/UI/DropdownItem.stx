@@ -43,6 +43,7 @@ const classes = getClasses()
 @if(href && !disabled)
     <a
       role="menuitem"
+      tabindex="-1"
       href="{{ href }}"
       class="{{ classes }}"
     >
@@ -63,8 +64,9 @@ const classes = getClasses()
     <button
       role="menuitem"
       type="button"
+      tabindex="-1"
       class="{{ classes }}"
-      @if(disabled) disabled aria-disabled="true" tabindex="-1" @endif
+      @if(disabled) disabled aria-disabled="true" @endif
     >
       <!-- Leading icon slot -->
       <span aria-hidden="true" class="flex items-center justify-center h-4 w-4 text-current opacity-70">

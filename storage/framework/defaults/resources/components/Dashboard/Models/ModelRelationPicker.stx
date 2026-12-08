@@ -32,8 +32,16 @@ const active = state(0)
 // Answers can arrive out of order; only the latest search may fill the list.
 let asked = 0
 
+const searchInput = useRef<HTMLInputElement>('relationSearchInput')
 const inputId = derived(() => `${generatedId}-input`)
 const listId = derived(() => `${generatedId}-list`)
+const errorId = derived(() => `${generatedId}-error`)
+const hintId = derived(() => `${generatedId}-hint`)
+const describedBy = derived(() => error() ? errorId() : (hint() ? hintId() : null))
+
+function optionId(index: number): string {
+  return `${generatedId}-option-${index}`
+}
 const what = derived(() => (label() || 'record').toLowerCase())
 // No article to get wrong: the label above already says what is being chosen.
 const placeholder = derived(() => 'Search by name')
@@ -141,6 +149,7 @@ function clear(): void {
   chosen.set(null)
   options.set([])
   emit('update:value', '')
+  void nextTick(() => searchInput.current?.focus())
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -161,7 +170,11 @@ function onKeydown(event: KeyboardEvent): void {
       choose(option)
   }
   else if (event.key === 'Escape') {
-    open.set(false)
+    if (open()) {
+      event.preventDefault()
+      event.stopPropagation()
+      open.set(false)
+    }
   }
 }
 
@@ -202,6 +215,7 @@ effect(() => {
       <span aria-hidden="true" class="h-3.5 w-3.5 i-hugeicons-search-01"></span>
     </div>
     <input
+      ref="relationSearchInput"
       :id="inputId()"
       type="text"
       role="combobox"
@@ -209,6 +223,8 @@ effect(() => {
       aria-autocomplete="list"
       :aria-expanded="open() ? 'true' : 'false'"
       :aria-controls="listId()"
+      :aria-activedescendant="open() && options().length > 0 ? optionId(active()) : null"
+      :aria-describedby="describedBy()"
       :aria-invalid="error() ? 'true' : null"
       :aria-label="label() || null"
       :placeholder="placeholder()"
@@ -230,6 +246,7 @@ effect(() => {
     >
       <button
         :for="(option, index) in options()"
+        :id="optionId(index)"
         type="button"
         role="option"
         :aria-selected="index === active() ? 'true' : 'false'"
@@ -241,10 +258,13 @@ effect(() => {
       </button>
       <p :if="searching() && options().length === 0" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400">Searching</p>
       <p :if="!searching() && !failed() && options().length === 0" class="px-3 py-2 text-[12px] text-stone-500 dark:text-neutral-400" :text="emptyText()"></p>
-      <p :if="failed()" role="alert" class="px-3 py-2 text-[12px] text-red-600 dark:text-red-400" :text="failed()"></p>
+      <div :if="failed()" role="alert" class="flex gap-2 items-center justify-between px-3 py-2 text-[12px] text-red-600 dark:text-red-400">
+        <span :text="failed()"></span>
+        <button type="button" class="underline font-medium shrink-0" @mousedown.prevent="search()">Try again</button>
+      </div>
     </div>
   </div>
 
-  <p :if="error()" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="error()"></p>
-  <p :if="!error() && hint()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="hint()"></p>
+  <p :if="error()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="error()"></p>
+  <p :if="!error() && hint()" :id="hintId()" class="mt-1.5 text-[12px] text-stone-500 dark:text-neutral-400" :text="hint()"></p>
 </div>

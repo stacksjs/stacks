@@ -46,15 +46,23 @@ async function choose(event: Event): Promise<void> {
     return
   uploading.set(true)
   failed.set('')
-  const stored = await uploadModelFile(slug(), name(), file)
-  uploading.set(false)
-  if (stored.ok) {
-    scan.set(stored.scan)
-    emit('update:value', stored.url)
+  try {
+    const stored = await uploadModelFile(slug(), name(), file)
+    if (stored.ok) {
+      scan.set(stored.scan)
+      emit('update:value', stored.url)
+    }
+    else {
+      scan.set(null)
+      failed.set(stored.error)
+    }
   }
-  else {
+  catch (reason) {
     scan.set(null)
-    failed.set(stored.error)
+    failed.set(reason instanceof Error ? reason.message : 'The file could not be uploaded.')
+  }
+  finally {
+    uploading.set(false)
   }
 }
 
@@ -85,7 +93,7 @@ function remove(): void {
       <span :if="!value()" class="text-neutral-500 dark:text-neutral-400">No file chosen</span>
     </div>
 
-    <label class="inline-flex flex-none items-center px-2.5 h-7 font-medium text-[12px] text-neutral-700 dark:text-neutral-200 bg-white dark:bg-white/10 border border-black/10 rounded-md dark:border-white/15" :class="disabled() || uploading() ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover:bg-neutral-50 dark:hover:bg-white/15'">
+    <label class="inline-flex flex-none items-center px-2.5 h-7 font-medium text-[12px] text-neutral-700 dark:text-neutral-200 bg-white dark:bg-white/10 border border-black/10 rounded-md dark:border-white/15 focus-within:ring-2 focus-within:ring-blue-500/40" :class="disabled() || uploading() ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover:bg-neutral-50 dark:hover:bg-white/15'">
       <span aria-live="polite">{{ chooseLabel() }}</span>
       <input
         ref="modelUploadChooser"

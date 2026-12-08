@@ -38,8 +38,18 @@ const liveClass = useReactiveProp('class', '')
 const liveAutofocus = useReactiveProp('autofocus', false)
 // A pattern the browser holds the text to, as a native input's.
 const livePattern = useReactiveProp('pattern', '')
+// Show a password visibility toggle button on password inputs by default.
+const liveRevealable = useReactiveProp('revealable', true)
 const emit = defineEmits(['update:value', 'input', 'change', 'blur', 'keydown'])
 const generatedId = useId('input')
+const passwordRevealed = state(false)
+
+const canRevealPassword = derived(() => liveType() === 'password' && liveRevealable() && !liveDisabled())
+const effectiveType = derived(() => (liveType() === 'password' && passwordRevealed()) ? 'text' : liveType())
+
+function togglePasswordVisibility(): void {
+  passwordRevealed.set(!passwordRevealed())
+}
 
 const sizeClasses: Record<InputSize, string> = {
   xs: 'px-2 py-1 text-[11px] h-6',
@@ -61,6 +71,7 @@ const inputClass = derived(() => [
   'transition-all duration-150',
   'focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:ring-offset-0',
   sizeClasses[liveSize()] || sizeClasses.md,
+  canRevealPassword() ? 'pr-9' : '',
   liveMonospace() ? 'font-mono' : '',
   // Digits of one width, so a column of amounts lines up and a number does not shift as it is typed.
   liveType() === 'number' ? 'tabular-nums' : '',
@@ -120,7 +131,7 @@ function handleKeydown(event: KeyboardEvent): void {
     <input
       data-dashboard-field
       :id="inputId()"
-      :type="liveType()"
+      :type="effectiveType()"
       x-model="liveValue"
       :placeholder="livePlaceholder()"
       :aria-label="liveAriaLabel() || liveLabel() || null"
@@ -138,7 +149,7 @@ function handleKeydown(event: KeyboardEvent): void {
       :list="liveList() || null"
       :autofocus="liveAutofocus() || null"
       :pattern="livePattern() || null"
-      class="{{ $slots.iconLeft ? 'pl-8' : '' }}"
+      class="{{ $slots.iconLeft ? '!pl-8' : '' }}"
       :class="inputClass()"
       @input="handleInput"
       @change="handleChange"
@@ -148,6 +159,16 @@ function handleKeydown(event: KeyboardEvent): void {
       :readonly="liveReadonly()"
       :required="liveRequired()"
     >
+    <button
+      :if="canRevealPassword()"
+      type="button"
+      class="flex absolute inset-y-0 right-0 items-center justify-center px-2.5 text-stone-400 dark:text-neutral-400 hover:text-stone-700 dark:hover:text-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-r-lg"
+      :aria-label="passwordRevealed() ? 'Hide password' : 'Show password'"
+      :aria-pressed="String(passwordRevealed())"
+      @click="togglePasswordVisibility"
+    >
+      <span aria-hidden="true" :class="passwordRevealed() ? 'h-4 w-4 i-hugeicons-view-off' : 'h-4 w-4 i-hugeicons-view'"></span>
+    </button>
   </div>
 
   <p :if="liveError()" :id="errorId()" role="alert" class="mt-1.5 text-[12px] text-red-600 dark:text-red-400" :text="liveError()"></p>

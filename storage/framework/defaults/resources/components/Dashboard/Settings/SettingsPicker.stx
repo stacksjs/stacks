@@ -82,6 +82,6 @@ function change(event: Event): void {
     </select>
     <span class="dashboard-settings-picker-glyph i-f7-chevron-up-chevron-down" aria-hidden="true"></span>
   </span>
-  <span :if="error() || hint()" :id="hintId" :data-invalid="String(Boolean(error()))"
+  <span :if="error() || hint()" :id="hintId" :role="error() ? 'alert' : null" :data-invalid="String(Boolean(error()))"
     class="dashboard-settings-picker-hint" :text="error() || hint()"></span>
 </label>

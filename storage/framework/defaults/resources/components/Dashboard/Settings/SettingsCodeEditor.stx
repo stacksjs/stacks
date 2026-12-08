@@ -22,6 +22,6 @@ function handleKeydown(event: KeyboardEvent): void {
 </script>
 
 <div class="dashboard-settings-source" role="group" :aria-label="label()" @keydown="handleKeydown">
-  <CodeEditor :key="label()" v-model:value="model" :language="language()" label="Source text" :readonly="readonly()"
+  <CodeEditor :key="label()" v-model:value="model" :language="language()" :label="label()" :readonly="readonly()"
     :disabled="loading()" :autoComplete="false" :hover="false" :signatureHelp="false" height="22rem" />
 </div>

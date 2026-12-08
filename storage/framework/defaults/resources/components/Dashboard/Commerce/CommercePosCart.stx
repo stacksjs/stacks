@@ -17,6 +17,12 @@ const taxRate = useReactiveProp('taxRate', 0)
 const taxAmount = useReactiveProp('taxAmount', 0)
 const totalAmount = useReactiveProp('totalAmount', 0)
 const emit = defineEmits(['clear', 'remove', 'decrease', 'increase', 'instructions', 'checkout'])
+const confirmingClear = state(false)
+
+function confirmClearCart(): void {
+  confirmingClear.set(false)
+  emit('clear')
+}
 
 function formatMoney(value: number): string {
   return formatCurrency(value, currency())
@@ -29,11 +35,11 @@ function formatMoney(value: number): string {
       <h2 class="font-semibold text-gray-900 dark:text-white">Current sale</h2>
       <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">{{ lines().length }} distinct {{ lines().length === 1 ? 'product' : 'products' }}</p>
     </div>
-    <Button :if="lines().length > 0" variant="ghost" size="xs" @click="emit('clear')"><span class="text-red-500">Clear</span></Button>
+    <Button :if="lines().length > 0" variant="ghost" size="xs" @click="confirmingClear.set(true)"><span class="text-red-500">Clear</span></Button>
   </header>
 
   <div :if="lines().length === 0" class="px-5 py-14 text-center">
-    <div class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-shopping-cart-02"></div>
+    <div aria-hidden="true" class="mb-3 mx-auto h-8 w-8 text-gray-400 i-hugeicons-shopping-cart-02"></div>
     <p class="font-medium text-gray-900 text-sm dark:text-white">The cart is empty</p>
     <p class="mt-1 text-gray-500 text-xs dark:text-neutral-400">Add a sellable Product record from the catalog.</p>
   </div>
@@ -61,7 +67,17 @@ function formatMoney(value: number): string {
       <div class="flex items-center justify-between pt-2 font-semibold text-gray-900 dark:text-white border-gray-200 border-t dark:border-neutral-700"><dt>Amount due</dt><dd>{{ formatMoney(totalAmount()) }}</dd></div>
     </dl>
     <div class="mt-4">
-      <Button size="lg" fullWidth :disabled="lines().length === 0" @click="emit('checkout')"><span class="h-4 w-4 i-hugeicons-cash-02"></span>Review cash sale</Button>
+      <Button size="lg" fullWidth :disabled="lines().length === 0" @click="emit('checkout')"><span aria-hidden="true" class="h-4 w-4 i-hugeicons-cash-02"></span>Review cash sale</Button>
     </div>
   </footer>
 </aside>
+
+<ConfirmDialog
+  :isOpen="confirmingClear()"
+  title="Clear current sale?"
+  description="All items and instructions in this cart will be removed."
+  variant="warning"
+  confirmLabel="Clear cart"
+  @close="confirmingClear.set(false)"
+  @confirm="confirmClearCart"
+/>

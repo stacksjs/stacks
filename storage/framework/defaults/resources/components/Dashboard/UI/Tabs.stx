@@ -38,8 +38,9 @@ const containerClasses: Record<TabsVariant, string> = {
 
 effect(() => {
   const requested = requestedTab()
-  const firstEnabled = tabs().find(tab => !tab.disabled)?.id || ''
-  activeTab.set(requested || firstEnabled)
+  const enabled = tabs().filter(tab => !tab.disabled)
+  const validRequested = requested && enabled.some(tab => tab.id === requested) ? requested : ''
+  activeTab.set(validRequested || enabled[0]?.id || '')
 })
 
 function selectTab(tab: DashboardTab): void {
@@ -114,7 +115,7 @@ function badgeClass(tab: DashboardTab): string {
 }
 </script>
 
-<div ref="dashboardTablist" role="tablist" :aria-label="ariaLabel() || null" :class="'flex overflow-x-auto ' + (fullWidth() ? 'w-full ' : '') + containerClasses[variant()]">
+<div ref="dashboardTablist" role="tablist" aria-orientation="horizontal" :aria-label="ariaLabel() || null" :class="'flex overflow-x-auto ' + (fullWidth() ? 'w-full ' : '') + containerClasses[variant()]">
   <button :for="tab in tabs()"
     :key="tab.id"
     type="button"

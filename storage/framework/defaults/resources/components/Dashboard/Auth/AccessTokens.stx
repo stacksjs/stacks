@@ -58,7 +58,10 @@ const revokeDescription = derived(() => tokenToRevoke()
 function tokenStatus(token: AccessTokenRow): 'active' | 'expired' {
   if (!token.expires_at)
     return 'active'
-  return new Date(token.expires_at).getTime() <= Date.now() ? 'expired' : 'active'
+  const expiresAt = new Date(token.expires_at).getTime()
+  if (Number.isNaN(expiresAt))
+    return 'active'
+  return expiresAt <= Date.now() ? 'expired' : 'active'
 }
 
 const TOKEN_COLUMNS = [
@@ -218,11 +221,11 @@ onMount(() => {
       <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Create and revoke personal API credentials for the signed-in account.</p>
     </div>
     <Button :if="!loading() && !authenticationRequired()" @click="openCreate">
-      <span class="h-4 w-4 i-hugeicons-key-02"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-key-02"></span>
       Create Token
     </Button>
     <Button :if="!loading() && authenticationRequired()" tag="a" href="/login?redirect=/access-tokens">
-      <span class="h-4 w-4 i-hugeicons-login-03"></span>
+      <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
       Sign in
     </Button>
   </header>
@@ -254,7 +257,7 @@ onMount(() => {
         <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Existing token values are hashed and cannot be retrieved.</p>
       </div>
       <Button :if="!authenticationRequired()" variant="secondary" :loading="loading()" @click="loadTokens">
-        <span :if="!loading()" class="h-4 w-4 i-hugeicons-refresh"></span>
+        <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
         Refresh
       </Button>
     </div>
@@ -312,7 +315,7 @@ onMount(() => {
               <Button variant="danger" size="sm" loading>Revoking...</Button>
             </template>
             <template :else>
-              <Button variant="danger" size="sm" @click="confirmingRevoke.set(row.id)">Revoke</Button>
+              <Button variant="danger" size="sm" :ariaLabel="'Revoke ' + row.name" @click="confirmingRevoke.set(row.id)">Revoke</Button>
             </template>
           </div>
         </template>
