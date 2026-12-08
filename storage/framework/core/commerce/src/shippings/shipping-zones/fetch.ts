@@ -76,19 +76,44 @@ export async function getActiveShippingZones(): Promise<ShippingZoneJsonResponse
  * @param countryCode ISO country code
  * @returns List of shipping zones covering the specified country
  */
+function zoneCoversCountry(countriesField: unknown, countryCode: string): boolean {
+  if (!countriesField) return false
+  const target = countryCode.trim().toUpperCase()
+  if (!target) return false
+  const raw = String(countriesField).trim()
+  if (!raw) return false
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed))
+        return parsed.some(entry => String(entry).trim().toUpperCase() === target)
+    }
+    catch {
+      // Fall through to delimiter split
+    }
+  }
+  return raw
+    .split(/[\s,;|]+/)
+    .map(token => token.replace(/^["']+|["']+$/g, '').trim().toUpperCase())
+    .some(token => token === target)
+}
+
 export async function getZonesByCountry(countryCode: string): Promise<ShippingZoneJsonResponse[]> {
+  const normalized = countryCode?.trim()
+  if (!normalized || /[%_]/.test(normalized))
+    return []
   try {
-    // This uses a LIKE query assuming countries are stored as JSON strings
-    // You may need to adjust based on your actual data structure
+    // Load active zones and verify exact case-insensitive country token match
+    // so PostgreSQL case-sensitive LIKE and substring collisions ('US' vs 'AUS') never occur.
     const zones = await db
       .selectFrom('shipping_zones')
       .selectAll()
-      .where('countries', 'like', `%${countryCode}%`)
       .where('status', '=', 'active')
       .orderBy('name')
-      .execute()
+      .execute() as Array<Record<string, unknown>>
 
-    return asModelRows<ShippingZoneJsonResponse>(zones)
+    const matched = zones.filter(zone => zoneCoversCountry(zone.countries, normalized))
+    return asModelRows<ShippingZoneJsonResponse>(matched)
   }
   catch (error) {
     if (error instanceof Error) {

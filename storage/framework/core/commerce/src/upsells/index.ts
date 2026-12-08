@@ -232,14 +232,39 @@ export async function presentOffers(orderId: number, options: { now?: Date, limi
   const responses = await loadResponses(orderId)
   const views: UpsellOfferView[] = []
 
+  const allProductIds = [...new Set(offers.flatMap(offer => parseIds(offer.product_ids)))]
+  const productRows = allProductIds.length > 0
+    ? await q().selectFrom('products').where('id', 'in', allProductIds).selectAll().execute() as Array<Record<string, any>>
+    : []
+  const productsById = new Map<number, Record<string, any>>(productRows.map(p => [Number(p.id), p]))
+
+  let allVariants: Array<Record<string, any>> = []
+  if (allProductIds.length > 0) {
+    try {
+      allVariants = await q().selectFrom('product_variants').where('product_id', 'in', allProductIds).selectAll().execute() as Array<Record<string, any>>
+    }
+    catch {
+      allVariants = []
+    }
+  }
+  const variantsByProductId = new Map<number, Array<Record<string, any>>>()
+  for (const v of allVariants) {
+    if (v.is_active === 0 || v.is_active === false) continue
+    const pid = Number(v.product_id)
+    const bucket = variantsByProductId.get(pid)
+    if (bucket) bucket.push(v)
+    else variantsByProductId.set(pid, [v])
+  }
+
   for (const offer of offers) {
-    const percent = Number(offer.discount_percent ?? 0)
+    const rawPercent = Number(offer.discount_percent ?? 0)
+    const percent = Number.isFinite(rawPercent) ? Math.min(100, Math.max(0, rawPercent)) : 0
     const products: UpsellProductView[] = []
     for (const productId of parseIds(offer.product_ids)) {
-      const product = await q().selectFrom('products').where('id', '=', productId).selectAll().executeTakeFirst()
+      const product = productsById.get(productId)
       if (!product || product.is_available === 0 || product.is_available === false)
         continue
-      const variants = await loadVariants(productId)
+      const variants = variantsByProductId.get(productId) ?? []
       const base = Math.round(Number(product.price ?? 0))
       const variantViews: UpsellVariantView[] = variants.map((v) => {
         const regular = v.price != null ? Math.round(Number(v.price)) : base
@@ -511,22 +536,38 @@ export interface OfferStats {
 
 /** How an offer is doing, or every offer together without an id. */
 export async function offerStats(offerId?: number): Promise<OfferStats> {
-  let query = q().selectFrom('post_purchase_offer_responses').selectAll()
+  // Aggregate in SQL with GROUP BY status instead of pulling every response row into RAM.
+  let query = q()
+    .selectFrom('post_purchase_offer_responses')
+    .select([
+      'status',
+      db.fn.count('id').as('cnt'),
+      db.fn.sum('amount').as('revenue_sum'),
+      db.fn.sum('quantity').as('units_sum'),
+    ])
   if (offerId != null)
     query = query.where('post_purchase_offer_id', '=', offerId)
-  const rows = await query.execute() as ResponseRow[]
-  const count = (status: ResponseStatus) => rows.filter(r => r.status === status).length
-  const accepted = rows.filter(r => r.status === 'accepted')
+  const grouped = await query.groupBy('status').execute() as Array<{
+    status: string
+    cnt: number | string
+    revenue_sum: number | string | null
+    units_sum: number | string | null
+  }>
+
+  const byStatus = new Map(grouped.map(r => [r.status, r]))
+  const views = grouped.reduce((sum, r) => sum + Number(r.cnt ?? 0), 0)
+  const acceptedRow = byStatus.get('accepted')
+  const accepted = Number(acceptedRow?.cnt ?? 0)
   return {
     offerId: offerId ?? null,
-    views: rows.length,
-    accepted: accepted.length,
-    declined: count('declined'),
-    pending: count('pending'),
-    failed: count('failed'),
-    conversionRate: rows.length ? accepted.length / rows.length : 0,
-    revenue: accepted.reduce((s, r) => s + Number(r.amount ?? 0), 0),
-    units: accepted.reduce((s, r) => s + Number(r.quantity ?? 0), 0),
+    views,
+    accepted,
+    declined: Number(byStatus.get('declined')?.cnt ?? 0),
+    pending: Number(byStatus.get('pending')?.cnt ?? 0),
+    failed: Number(byStatus.get('failed')?.cnt ?? 0),
+    conversionRate: views ? accepted / views : 0,
+    revenue: Number(acceptedRow?.revenue_sum ?? 0),
+    units: Number(acceptedRow?.units_sum ?? 0),
   }
 }
 

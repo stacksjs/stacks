@@ -1,6 +1,6 @@
 import type { Coupon, ModelRow } from '@stacksjs/orm'
 import type { CouponCountStats, CouponRedemptionStats, CouponStats, CouponTimeStats } from '../types'
-import { db } from '@stacksjs/database/runtime'
+import { db, sql } from '@stacksjs/database/runtime'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { extractDate, formatDate } from '@stacksjs/orm'
 import { camelCase } from '@stacksjs/strings'
@@ -83,17 +83,20 @@ export async function fetchByCode(code: string): Promise<CouponJsonResponse | un
   return undefined
 }
 
+function activeCouponWindowSql(referenceDate: Date): ReturnType<typeof sql> {
+  const nowSql = formatDate(referenceDate)
+  const todayUtc = referenceDate.toISOString().slice(0, 10)
+  return sql`(start_date IS NULL OR start_date <= ${sql.literal(nowSql)}) AND (end_date IS NULL OR end_date >= ${sql.literal(nowSql)} OR end_date = ${sql.literal(todayUtc)})`
+}
+
 /**
- * Fetch active coupons (is_active = true and within date range)
+ * Fetch active coupons (is_active = true and within date range, including open-ended NULL bounds)
  */
 export async function fetchActive(): Promise<CouponJsonResponse[]> {
-  const currentDate = formatDate(new Date())
-
   const coupons = await db
     .selectFrom('coupons')
     .where('is_active', '=', true)
-    .where('start_date', '<=', currentDate)
-    .where('end_date', '>=', currentDate)
+    .whereRaw(activeCouponWindowSql(new Date()))
     .selectAll()
     .execute()
 
@@ -111,12 +114,10 @@ export async function fetchStats(): Promise<CouponStats> {
     .executeTakeFirst() as { count: number } | undefined
 
   // Active coupons
-  const currentDate = formatDate(new Date())
   const activeCoupons = await db
     .selectFrom('coupons')
     .where('is_active', '=', true)
-    .where('start_date', '<=', currentDate)
-    .where('end_date', '>=', currentDate)
+    .whereRaw(activeCouponWindowSql(new Date()))
     .select(db.fn.count('id').as('count'))
     .executeTakeFirst() as { count: number } | undefined
 
@@ -206,12 +207,12 @@ async function fetchCountsForPeriod(
 
   // Apply date filter if startDate is provided
   if (startDate) {
-    query = query.where('created_at', '>=', startDate.toISOString())
+    query = query.where('created_at', '>=', formatDate(startDate))
   }
 
   // Apply end date filter if endDate is provided
   if (endDate) {
-    query = query.where('created_at', '<=', endDate.toISOString())
+    query = query.where('created_at', '<=', formatDate(endDate))
   }
 
   // Get total count
@@ -219,24 +220,20 @@ async function fetchCountsForPeriod(
     .select(db.fn.count('id').as('count'))
     .executeTakeFirst() as { count: number } | undefined
 
-  // Get active count (is_active = true, start_date <= current date, end_date >= current date)
-  // Create a new query instead of cloning
+  // Get active count (is_active = true, open-ended or within date range)
   let activeQuery = db.selectFrom('coupons')
 
-  // Apply the same date filters as the total query if needed
   if (startDate) {
-    activeQuery = activeQuery.where('created_at', '>=', startDate.toISOString())
+    activeQuery = activeQuery.where('created_at', '>=', formatDate(startDate))
   }
 
   if (endDate) {
-    activeQuery = activeQuery.where('created_at', '<=', endDate.toISOString())
+    activeQuery = activeQuery.where('created_at', '<=', formatDate(endDate))
   }
 
-  // Add active coupon conditions
   activeQuery = activeQuery
     .where('is_active', '=', true)
-    .where('start_date', '<=', currentDate)
-    .where('end_date', '>=', currentDate)
+    .whereRaw(activeCouponWindowSql(currentDate))
 
   const activeResult = await activeQuery
     .select(db.fn.count('id').as('count'))
@@ -258,43 +255,33 @@ async function fetchCountsForPeriod(
  * Get detailed breakdown of active/inactive coupons by discount type
  */
 export async function fetchCouponCountsByType(): Promise<Record<string, CouponCountStats>> {
-  const currentDate = new Date()
+  const now = new Date()
 
-  // Get all discount types
-  const discountTypes = await db
+  // Aggregate in two grouped SQL queries instead of N+1 queries per discount_type.
+  const totalRows = await db
     .selectFrom('coupons')
-    .select('discount_type')
-    .distinct()
-    .execute() as { discount_type: string }[]
+    .select(['discount_type', db.fn.count('id').as('count')])
+    .groupBy('discount_type')
+    .execute() as Array<{ discount_type: string, count: number }>
 
+  const activeRows = await db
+    .selectFrom('coupons')
+    .select(['discount_type', db.fn.count('id').as('count')])
+    .where('is_active', '=', true)
+    .whereRaw(activeCouponWindowSql(now))
+    .groupBy('discount_type')
+    .execute() as Array<{ discount_type: string, count: number }>
+
+  const activeMap = new Map(activeRows.map(r => [r.discount_type, Number(r.count || 0)]))
   const result: Record<string, CouponCountStats> = {}
 
-  // For each discount type, get the counts
-  for (const { discount_type } of discountTypes) {
-    // Total count for this type
-    const totalResult = await db
-      .selectFrom('coupons')
-      .where('discount_type', '=', discount_type)
-      .select(db.fn.count('id').as('count'))
-      .executeTakeFirst() as { count: number } | undefined
-
-    // Active count for this type - create a new query instead of cloning
-    const activeResult = await db
-      .selectFrom('coupons')
-      .where('discount_type', '=', discount_type)
-      .where('is_active', '=', true)
-      .where('start_date', '<=', currentDate)
-      .where('end_date', '>=', currentDate)
-      .select(db.fn.count('id').as('count'))
-      .executeTakeFirst() as { count: number } | undefined
-
-    const total = Number(totalResult?.count || 0)
-    const active = Number(activeResult?.count || 0)
-
-    result[discount_type] = {
+  for (const row of totalRows) {
+    const total = Number(row.count || 0)
+    const active = activeMap.get(row.discount_type) ?? 0
+    result[row.discount_type] = {
       total,
       active,
-      inactive: total - active,
+      inactive: Math.max(0, total - active),
     }
   }
 
@@ -390,7 +377,7 @@ export async function fetchTopRedeemedCoupons(limit: number = 5): Promise<any[]>
  * Get redemption trend data in a simplified manner
  */
 export async function fetchRedemptionTrend(days: number = 30): Promise<any[]> {
-  const endDate = new Date().toISOString()
+  const endDate = formatDate(new Date())
   const startDate = new Date()
   startDate.setDate(startDate.getDate() - days)
 
@@ -398,22 +385,19 @@ export async function fetchRedemptionTrend(days: number = 30): Promise<any[]> {
   const coupons = await db
     .selectFrom('coupons')
     .select(['id', 'code', 'updated_at', 'usage_count'])
-    .where('updated_at', '>=', startDate.toISOString())
+    .where('updated_at', '>=', formatDate(startDate))
     .where('updated_at', '<=', endDate)
     .where('usage_count', '>', 0)
     .orderBy('updated_at', 'desc')
     .execute()
 
-  // Group by date (this is done in JS rather than SQL for simplicity)
+  // Group by date (YYYY-MM-DD), handling both ISO 'T' and SQL space separators
   const trendData: Record<string, number> = {}
 
   coupons.forEach((coupon: any) => {
-    // Format date as YYYY-MM-DD
-    const dateString = coupon.updated_at
-      ? new Date(coupon.updated_at).toISOString().split('T')[0] ?? 'unknown-date'
-      : 'unknown-date' // Fallback for undefined date
+    const raw = coupon.updated_at ? String(coupon.updated_at) : ''
+    const dateString = raw ? (raw.split(/[T ]/)[0] ?? 'unknown-date') : 'unknown-date'
 
-    // Add or increment the count for this date
     if (!trendData[dateString]) {
       trendData[dateString] = 0
     }
@@ -435,14 +419,11 @@ export async function fetchConversionRate(): Promise<{
   total_active: number
   total_redeemed: number
 }> {
-  const currentDate = new Date()
-
   // Get count of active coupons
   const activeResult = await db
     .selectFrom('coupons')
     .where('is_active', '=', true)
-    .where('start_date', '<=', currentDate)
-    .where('end_date', '>=', currentDate)
+    .whereRaw(activeCouponWindowSql(new Date()))
     .select(db.fn.count('id').as('count'))
     .executeTakeFirst() as { count: number } | undefined
 
@@ -482,15 +463,19 @@ export async function getActiveCouponsMoMChange(): Promise<{
 
   // Previous month
   const previousMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1)
-  const previousMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0)
+  const previousMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0, 23, 59, 59)
 
-  // Get active coupons for current month
+  const todaySql = formatDate(today)
+  const curStartSql = formatDate(currentMonthStart)
+  const prevEndSql = formatDate(previousMonthEnd)
+  const prevStartSql = formatDate(previousMonthStart)
+
+  // Get active coupons for current month (including open-ended NULL bounds)
   const currentMonthActive = await db
     .selectFrom('coupons')
     .select(db.fn.count('id').as('count'))
     .where('is_active', '=', true)
-    .where('start_date', '<=', today)
-    .where('end_date', '>=', currentMonthStart)
+    .whereRaw(sql`(start_date IS NULL OR start_date <= ${sql.literal(todaySql)}) AND (end_date IS NULL OR end_date >= ${sql.literal(curStartSql)})`)
     .executeTakeFirst() as { count: number } | undefined
 
   // Get active coupons for previous month
@@ -498,8 +483,7 @@ export async function getActiveCouponsMoMChange(): Promise<{
     .selectFrom('coupons')
     .select(db.fn.count('id').as('count'))
     .where('is_active', '=', true)
-    .where('start_date', '<=', previousMonthEnd)
-    .where('end_date', '>=', previousMonthStart)
+    .whereRaw(sql`(start_date IS NULL OR start_date <= ${sql.literal(prevEndSql)}) AND (end_date IS NULL OR end_date >= ${sql.literal(prevStartSql)})`)
     .executeTakeFirst() as { count: number } | undefined
 
   const currentCount = Number(currentMonthActive?.count || 0)

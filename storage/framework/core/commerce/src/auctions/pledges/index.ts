@@ -27,6 +27,13 @@ export interface PledgeRequest {
  * bidding but never passes through the bidding engine.
  */
 export async function makePledge(request: PledgeRequest): Promise<PledgeRow> {
+  if (!Number.isSafeInteger(request.amount) || request.amount <= 0)
+    throw new RangeError('Pledge amount must be a positive whole number of cents.')
+  if (!request.donorName || !request.donorName.trim())
+    throw new TypeError('Pledge donorName is required.')
+  if (!request.donorEmail || !request.donorEmail.trim())
+    throw new TypeError('Pledge donorEmail is required.')
+
   const uuid = randomUUIDv7()
 
   await db

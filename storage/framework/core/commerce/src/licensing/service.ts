@@ -21,7 +21,7 @@
 import type { PaymentEvent } from '@stacksjs/payments'
 import type { LicenseSigningKey, LicenseTier } from './token'
 import { randomUUIDv7 } from 'bun'
-import { db as typedDb, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
+import { db as typedDb, lockRow, parseSqlDateTime, sqlDateTime, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { env } from '@stacksjs/env'
 import { generateLicenseKey, normalizeEmail, normalizeLicenseKey, parseLicensePurchaseReference } from './keys'
 import { signLicenseToken } from './token'
@@ -615,6 +615,12 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
   const stamp = sqlDateTime(at)
 
   return await db.transaction(async (trx: any): Promise<ActivateLicenseResult> => {
+    const initial = await rowByKey(key, trx)
+    if (!initial)
+      return { ok: false, reason: 'not-found', message: BLOCKED_MESSAGES['not-found'] }
+    // Serialize concurrent activations on the same license key so parallel
+    // requests cannot both observe `others.length < maxDevices` and exceed the cap.
+    await lockRow(trx, 'license_keys', { id: Number(initial.id) })
     const row = await rowByKey(key, trx)
     if (!row)
       return { ok: false, reason: 'not-found', message: BLOCKED_MESSAGES['not-found'] }
@@ -684,7 +690,7 @@ export async function activateLicense(input: ActivateLicenseInput, options?: Lic
     }
 
     return { ok: true, key: license.key, token: sign(license, deviceHash, at, signer), license: summary(license, others.length + 1) }
-  })
+  }, sqliteWriteOptions())
 }
 
 /** Release a device's slot. `released` is false when it held none. */
@@ -878,6 +884,8 @@ export async function assignLicenseSeat(input: { key: unknown, userId: number },
 
   const userId = Number(input.userId)
   return await db.transaction(async (trx: any): Promise<AssignSeatResult> => {
+    // Lock the license row so concurrent seat assignments cannot race past `license.seats`.
+    await lockRow(trx, 'license_keys', { id: license.rowId })
     const member = await trx.selectFrom('team_members')
       .where('team_id', '=', license.teamId)
       .where('user_id', '=', userId)
@@ -908,7 +916,7 @@ export async function assignLicenseSeat(input: { key: unknown, userId: number },
     }).execute()
     const seat = await trx.selectFrom('license_seats').where('license_key_id', '=', license.rowId).where('user_id', '=', userId).selectAll().executeTakeFirst()
     return { ok: true, seat: toSeat(seat) }
-  })
+  }, sqliteWriteOptions())
 }
 
 /** Take a member's seat back, releasing the devices activated under it. */

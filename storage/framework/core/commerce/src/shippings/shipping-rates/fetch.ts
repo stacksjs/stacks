@@ -181,12 +181,11 @@ export async function resolveZoneForAddress(address: ShippingAddress): Promise<n
   const countryCode = address?.countryCode?.trim()
   if (!countryCode || /[%_]/.test(countryCode)) return null
   try {
-    // Pull every active zone that mentions the country and verify exact token
-    // match in memory (SQL LIKE alone lets 'US' match 'AUS' or '%' match all).
+    // Fetch active zones and match tokens case-insensitively in memory so
+    // PostgreSQL's case-sensitive LIKE never misses lowercase/mixed-case country codes.
     const zones = await db
       .selectFrom('shipping_zones')
       .selectAll()
-      .where('countries', 'like', `%${countryCode}%`)
       .where('status', '=', 'active')
       .execute() as Array<{ id: number, countries?: string | null, regions?: string | null, postal_codes?: string | null }>
 

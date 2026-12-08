@@ -6,37 +6,58 @@ import type {
   StatusCount,
 } from '../types'
 import { db } from '@stacksjs/database/runtime'
+import { formatDate } from '@stacksjs/orm'
 import { asModelRow, asModelRows } from '../utils/model-row'
 
+const EXCLUDED_REVENUE_STATUSES = ['CANCELLED', 'CANCELED', 'FAILED', 'REFUNDED']
+
+async function attachOrderItems(orderRows: OrderJsonResponse[]): Promise<OrderJsonResponse[]> {
+  if (orderRows.length === 0)
+    return []
+  const orderIds = [...new Set(orderRows.map(o => o.id).filter(id => id !== null && id !== undefined))]
+  if (orderIds.length === 0)
+    return orderRows.map(o => ({ ...o, items: [] }))
+
+  const allItems = await db
+    .selectFrom('order_items')
+    .where('order_id', 'in', orderIds)
+    .selectAll()
+    .execute() as Array<Record<string, unknown>>
+
+  const itemsByOrderId = new Map<unknown, Array<Record<string, unknown>>>()
+  for (const item of allItems) {
+    const key = item.order_id
+    const bucket = itemsByOrderId.get(key)
+    if (bucket) bucket.push(item)
+    else itemsByOrderId.set(key, [item])
+  }
+
+  return orderRows.map(order => ({
+    ...order,
+    items: itemsByOrderId.get(order.id) ?? [],
+  }))
+}
+
 /**
- * Fetch all orders from the database with their items
+ * Fetch orders from the database with their items (batched in 2 queries instead of N+1).
  * @param limit Optional limit on number of orders to fetch
+ * @param offset Optional row offset for pagination
  */
-export async function fetchAll(limit?: number): Promise<OrderJsonResponse[]> {
+export async function fetchAll(limit?: number, offset?: number): Promise<OrderJsonResponse[]> {
   let query = db
     .selectFrom('orders')
     .selectAll()
     .orderBy('created_at', 'desc')
 
-  if (limit) {
+  if (limit !== undefined && limit > 0) {
     query = query.limit(limit)
+  }
+  if (offset !== undefined && offset > 0) {
+    query = query.offset(offset)
   }
 
   const orders = asModelRows<OrderJsonResponse>(await query.execute())
-
-  // Fetch items for each order
-  return await Promise.all(orders.map(async (order: OrderJsonResponse) => {
-    const items = await db
-      .selectFrom('order_items')
-      .where('order_id', '=', order.id)
-      .selectAll()
-      .execute()
-
-    return {
-      ...order,
-      items,
-    }
-  }))
+  return await attachOrderItems(orders)
 }
 
 /**
@@ -84,7 +105,7 @@ export async function fetchStats(): Promise<OrderStats> {
     .groupBy('order_type')
     .execute() as unknown as OrderTypeCount[]
 
-  // Recent orders with their items
+  // Recent orders with their items (batched)
   const recentOrdersRaw = asModelRows<OrderJsonResponse>(await db
     .selectFrom('orders')
     .selectAll()
@@ -92,24 +113,13 @@ export async function fetchStats(): Promise<OrderStats> {
     .limit(5)
     .execute())
 
-  // Fetch items for each recent order
-  const recentOrders = await Promise.all(recentOrdersRaw.map(async (order: OrderJsonResponse) => {
-    const items = await db
-      .selectFrom('order_items')
-      .where('order_id', '=', order.id)
-      .selectAll()
-      .execute()
+  const recentOrders = await attachOrderItems(recentOrdersRaw)
 
-    return {
-      ...order,
-      items,
-    }
-  }))
-
-  // Total revenue
+  // Total revenue (excluding cancelled, failed, and refunded orders)
   const revenue = await db
     .selectFrom('orders')
     .select(db.fn.sum('total_amount').as('total'))
+    .where('status', 'not in', EXCLUDED_REVENUE_STATUSES)
     .executeTakeFirst() as { total: number } | undefined
 
   return {
@@ -138,10 +148,8 @@ export async function compareOrdersByPeriod(_daysRange: number = 30): Promise<{
   const currentPeriodStart = new Date(today)
   currentPeriodStart.setDate(today.getDate() - _daysRange)
 
-  // Previous period (N days before the current period)
+  // Previous period immediately precedes currentPeriodStart with no 24h gap.
   const previousPeriodEnd = new Date(currentPeriodStart)
-  previousPeriodEnd.setDate(previousPeriodEnd.getDate() - 1)
-
   const previousPeriodStart = new Date(previousPeriodEnd)
   previousPeriodStart.setDate(previousPeriodEnd.getDate() - _daysRange)
 
@@ -149,16 +157,16 @@ export async function compareOrdersByPeriod(_daysRange: number = 30): Promise<{
   const currentPeriodOrders = await db
     .selectFrom('orders')
     .select(db.fn.count('id').as('count'))
-    .where('created_at', '>=', currentPeriodStart.toISOString())
-    .where('created_at', '<=', today.toISOString())
+    .where('created_at', '>=', formatDate(currentPeriodStart))
+    .where('created_at', '<=', formatDate(today))
     .executeTakeFirst() as { count: number } | undefined
 
   // Get orders for previous period
   const previousPeriodOrders = await db
     .selectFrom('orders')
     .select(db.fn.count('id').as('count'))
-    .where('created_at', '>=', previousPeriodStart.toISOString())
-    .where('created_at', '<=', previousPeriodEnd.toISOString())
+    .where('created_at', '>=', formatDate(previousPeriodStart))
+    .where('created_at', '<', formatDate(previousPeriodEnd))
     .executeTakeFirst() as { count: number } | undefined
 
   const currentCount = Number(currentPeriodOrders?.count || 0)
@@ -221,22 +229,26 @@ export async function calculateOrderMetrics(_daysRange: number = 30): Promise<{
   const currentPeriodStart = new Date(today)
   currentPeriodStart.setDate(today.getDate() - _daysRange)
 
-  // Previous period (N days before the current period)
+  // Previous period immediately precedes currentPeriodStart with no 24h gap.
   const previousPeriodEnd = new Date(currentPeriodStart)
-  previousPeriodEnd.setDate(previousPeriodEnd.getDate() - 1)
-
   const previousPeriodStart = new Date(previousPeriodEnd)
   previousPeriodStart.setDate(previousPeriodEnd.getDate() - _daysRange)
 
-  // Get values for current period
+  const currentStartSql = formatDate(currentPeriodStart)
+  const todaySql = formatDate(today)
+  const prevStartSql = formatDate(previousPeriodStart)
+  const prevEndSql = formatDate(previousPeriodEnd)
+
+  // Get values for current period (excluding cancelled/failed/refunded from revenue)
   const currentPeriodValues = await db
     .selectFrom('orders')
     .select([
       db.fn.count('id').as('total_orders'),
       db.fn.sum('total_amount').as('total_revenue'),
     ])
-    .where('created_at', '>=', currentPeriodStart.toISOString())
-    .where('created_at', '<=', today.toISOString())
+    .where('created_at', '>=', currentStartSql)
+    .where('created_at', '<=', todaySql)
+    .where('status', 'not in', EXCLUDED_REVENUE_STATUSES)
     .executeTakeFirst() as { total_orders: number, total_revenue: number } | undefined
 
   // Get values for previous period
@@ -246,16 +258,17 @@ export async function calculateOrderMetrics(_daysRange: number = 30): Promise<{
       db.fn.count('id').as('total_orders'),
       db.fn.sum('total_amount').as('total_revenue'),
     ])
-    .where('created_at', '>=', previousPeriodStart.toISOString())
-    .where('created_at', '<=', previousPeriodEnd.toISOString())
+    .where('created_at', '>=', prevStartSql)
+    .where('created_at', '<', prevEndSql)
+    .where('status', 'not in', EXCLUDED_REVENUE_STATUSES)
     .executeTakeFirst() as { total_orders: number, total_revenue: number } | undefined
 
   // Get orders by status for current period
   const ordersByStatus = await db
     .selectFrom('orders')
     .select(['status', db.fn.count('id').as('count')])
-    .where('created_at', '>=', currentPeriodStart.toISOString())
-    .where('created_at', '<=', today.toISOString())
+    .where('created_at', '>=', currentStartSql)
+    .where('created_at', '<=', todaySql)
     .groupBy('status')
     .execute() as { status: string, count: number }[]
 
@@ -263,8 +276,8 @@ export async function calculateOrderMetrics(_daysRange: number = 30): Promise<{
   const ordersByType = await db
     .selectFrom('orders')
     .select(['order_type', db.fn.count('id').as('count')])
-    .where('created_at', '>=', currentPeriodStart.toISOString())
-    .where('created_at', '<=', today.toISOString())
+    .where('created_at', '>=', currentStartSql)
+    .where('created_at', '<=', todaySql)
     .groupBy('order_type')
     .execute() as { order_type: string, count: number }[]
 
@@ -353,19 +366,21 @@ export async function fetchDailyOrderTrends(_daysRange: number = 30): Promise<{
   const startDate = new Date(today)
   startDate.setDate(today.getDate() - _daysRange)
 
-  // Query all orders in the range, then aggregate in JS by date
+  // Query orders in the range (excluding cancelled/failed/refunded from revenue)
   const orders = await db
     .selectFrom('orders')
     .select(['created_at', 'total_amount'])
-    .where('created_at', '>=', startDate.toISOString())
-    .where('created_at', '<=', today.toISOString())
+    .where('created_at', '>=', formatDate(startDate))
+    .where('created_at', '<=', formatDate(today))
+    .where('status', 'not in', EXCLUDED_REVENUE_STATUSES)
     .orderBy('created_at', 'asc')
     .execute() as { created_at: string, total_amount: number }[]
 
-  // Group by date (YYYY-MM-DD)
+  // Group by date (YYYY-MM-DD), handling both ISO 'T' and SQL space separators
   const dailyMap = new Map<string, { order_count: number, revenue: number }>()
   for (const order of orders) {
-    const date = (order.created_at || '').split('T')[0] || 'unknown'
+    const raw = String(order.created_at || '')
+    const date = raw.split(/[T ]/)[0] || 'unknown'
     const entry = dailyMap.get(date) || { order_count: 0, revenue: 0 }
     entry.order_count++
     entry.revenue += Number(order.total_amount || 0)

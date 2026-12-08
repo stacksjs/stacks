@@ -1,7 +1,7 @@
 import type { GiftCard, ModelRow } from '@stacksjs/orm'
 import type { GiftCardStats } from '../types'
 import { db, sql } from '@stacksjs/database/runtime'
-import { formatDate, toTimestamp } from '@stacksjs/orm'
+import { formatDate } from '@stacksjs/orm'
 import { asModelRow, asModelRows } from '../utils/model-row'
 import { aggregateStats } from '../utils/typed-stats'
 type GiftCardJsonResponse = ModelRow<typeof GiftCard>
@@ -48,9 +48,12 @@ export async function fetchByCode(code: string): Promise<GiftCardJsonResponse | 
  * Fetch active gift cards (is_active = true and not expired)
  */
 export async function fetchActive(): Promise<GiftCardJsonResponse[]> {
+  const currentDate = formatDate(new Date())
   const giftCards = await db
     .selectFrom('gift_cards')
     .where('is_active', '=', true)
+    .where('status', '=', 'ACTIVE')
+    .whereRaw(sql`(expiry_date >= ${sql.literal(currentDate)} OR expiry_date IS NULL)`)
     .selectAll()
     .execute()
 
@@ -65,12 +68,10 @@ export async function fetchStats(): Promise<GiftCardStats> {
   const { count: totalCount } = await aggregateStats('gift_cards', { count: { kind: 'count' } })
 
   // Active gift cards
-  const currentDate = toTimestamp(new Date())
+  const currentDate = formatDate(new Date())
 
-  // Active gift cards. The OR-with-NULL filter goes through whereRaw:
-  // the select builder has no expression-callback support (callbacks
-  // are silently dropped), so the predicate is rendered as a fragment
-  // with the timestamp inlined as a safe numeric literal.
+  // Active gift cards. Compare datetime columns against SQL datetime strings
+  // (never epoch-ms integers, which crash Postgres and mis-sort on SQLite).
   const activeGiftCards = await db
     .selectFrom('gift_cards')
     .where('is_active', '=', true)
@@ -86,16 +87,16 @@ export async function fetchStats(): Promise<GiftCardStats> {
     .groupBy('status')
     .execute() as { status: string, count: number }[]
 
-  // Balance distribution: each bucket is a custom fraction predicate,
-  // rendered as a raw fragment for the same callback reason as above.
+  // Balance distribution: use multiplication (`current_balance * 4 < initial_balance`)
+  // with `initial_balance > 0` to avoid both integer division truncation and divide-by-zero.
   const { count: lowBalanceCount } = await aggregateStats('gift_cards', { count: { kind: 'count' } }, qb =>
-    qb.whereRaw(sql`current_balance / initial_balance < 0.25`))
+    qb.whereRaw(sql`initial_balance > 0 AND current_balance * 4 < initial_balance`))
 
   const { count: mediumBalanceCount } = await aggregateStats('gift_cards', { count: { kind: 'count' } }, qb =>
-    qb.whereRaw(sql`current_balance / initial_balance >= 0.25 AND current_balance / initial_balance <= 0.75`))
+    qb.whereRaw(sql`initial_balance > 0 AND current_balance * 4 >= initial_balance AND current_balance * 4 <= initial_balance * 3`))
 
   const { count: highBalanceCount } = await aggregateStats('gift_cards', { count: { kind: 'count' } }, qb =>
-    qb.whereRaw(sql`current_balance / initial_balance > 0.75`))
+    qb.whereRaw(sql`initial_balance > 0 AND current_balance * 4 > initial_balance * 3`))
 
   // Expiring soon gift cards (next 30 days)
   const thirtyDaysFromNow = new Date()
@@ -105,7 +106,7 @@ export async function fetchStats(): Promise<GiftCardStats> {
     .selectFrom('gift_cards')
     .where('is_active', '=', true)
     .where('status', '=', 'ACTIVE')
-    .where('expiry_date', '<=', toTimestamp(thirtyDaysFromNow))
+    .where('expiry_date', '<=', formatDate(thirtyDaysFromNow))
     .where('expiry_date', '>=', currentDate)
     .selectAll()
     .limit(5)
@@ -207,7 +208,7 @@ export async function compareActiveGiftCards(_daysRange: number = 30): Promise<{
     .select(db.fn.count('id').as('count'))
     .where('is_active', '=', true)
     .where('status', '=', 'ACTIVE')
-    .whereRaw(sql`(expiry_date >= ${sql.literal(toTimestamp(today))} OR expiry_date IS NULL)`)
+    .whereRaw(sql`(expiry_date >= ${sql.literal(formatDate(today))} OR expiry_date IS NULL)`)
     .where('created_at', '>=', formatDate(currentPeriodStart))
     .where('created_at', '<=', formatDate(today))
     .executeTakeFirst() as { count: number } | undefined
@@ -218,7 +219,7 @@ export async function compareActiveGiftCards(_daysRange: number = 30): Promise<{
     .select(db.fn.count('id').as('count'))
     .where('is_active', '=', true)
     .where('status', '=', 'ACTIVE')
-    .whereRaw(sql`(expiry_date >= ${sql.literal(toTimestamp(previousPeriodStart))} OR expiry_date IS NULL)`)
+    .whereRaw(sql`(expiry_date >= ${sql.literal(formatDate(previousPeriodStart))} OR expiry_date IS NULL)`)
     .where('created_at', '>=', formatDate(previousPeriodStart))
     .where('created_at', '<=', formatDate(previousPeriodEnd))
     .executeTakeFirst() as { count: number } | undefined
@@ -303,7 +304,7 @@ export async function calculateGiftCardValues(_daysRange: number = 30): Promise<
     ])
     .where('is_active', '=', true)
     .where('status', '=', 'ACTIVE')
-    .whereRaw(sql`(expiry_date >= ${sql.literal(toTimestamp(today))} OR expiry_date IS NULL)`)
+    .whereRaw(sql`(expiry_date >= ${sql.literal(formatDate(today))} OR expiry_date IS NULL)`)
     .where('created_at', '>=', formatDate(currentPeriodStart))
     .where('created_at', '<=', formatDate(today))
     .executeTakeFirst() as { total_initial: number, total_balance: number, card_count: number } | undefined
@@ -318,7 +319,7 @@ export async function calculateGiftCardValues(_daysRange: number = 30): Promise<
     ])
     .where('is_active', '=', true)
     .where('status', '=', 'ACTIVE')
-    .whereRaw(sql`(expiry_date >= ${sql.literal(toTimestamp(previousPeriodStart))} OR expiry_date IS NULL)`)
+    .whereRaw(sql`(expiry_date >= ${sql.literal(formatDate(previousPeriodStart))} OR expiry_date IS NULL)`)
     .where('created_at', '>=', formatDate(previousPeriodStart))
     .where('created_at', '<=', formatDate(previousPeriodEnd))
     .executeTakeFirst() as { total_initial: number, total_balance: number, card_count: number } | undefined

@@ -1,7 +1,7 @@
 import type { AuctionItemRow, AuctionRow, BidRequest, BidRow, PlacedBid } from '../types'
 import { randomUUIDv7 } from 'bun'
 import { db, lockRow, sqliteWriteOptions } from '@stacksjs/database/runtime'
-import { effectiveCloseAt, extendedCloseAt } from '../engine/anti-snipe'
+import { effectiveCloseAt, extendedCloseAt, parseAuctionTimestamp } from '../engine/anti-snipe'
 import { nextMinimumBid } from '../engine/increments'
 import { resolveBid } from '../engine/proxy'
 import { broadcastBid } from '../realtime'
@@ -68,7 +68,7 @@ export async function placeBid(request: BidRequest): Promise<PlacedBid> {
     const leader = leaderRow ?? null
     const minimum = nextMinimumBid(item, leader?.amount ?? null, rules.increments)
 
-    if (!auction || auction.status !== 'open' || new Date(auction.opens_at) > now) {
+    if (!auction || auction.status !== 'open' || parseAuctionTimestamp(auction.opens_at) > now) {
       return {
         accepted: false,
         result: {

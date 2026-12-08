@@ -44,6 +44,32 @@ export function normalizePromoCode(value: unknown): string {
     : ''
 }
 
+function parsePromoBoundary(value: string | number | Date | null | undefined, bound: 'start' | 'end'): number {
+  if (value == null || value === '')
+    return Number.NaN
+  if (value instanceof Date)
+    return value.getTime()
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? (Math.abs(value) < 1e12 ? value * 1000 : value) : Number.NaN
+  const text = String(value).trim()
+  if (!text)
+    return Number.NaN
+  if (/^\d+$/.test(text)) {
+    const n = Number(text)
+    return Math.abs(n) < 1e12 ? n * 1000 : n
+  }
+  // Date-only strings (`YYYY-MM-DD`) span the full UTC calendar day so an
+  // end_date of '2026-12-31' stays valid through 23:59:59.999Z instead of expiring 24h early.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text))
+    return Date.parse(bound === 'start' ? `${text}T00:00:00.000Z` : `${text}T23:59:59.999Z`)
+  // SQL space-separated timestamps (`YYYY-MM-DD HH:MM:SS`) are UTC, never local server TZ.
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text))
+    return Date.parse(`${text.replace(' ', 'T')}Z`)
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text))
+    return Date.parse(`${text}Z`)
+  return Date.parse(text)
+}
+
 /** Validate a coupon record against an order subtotal and current timestamp. */
 export function evaluatePromoEligibility(
   coupon: PromoCodeRecord | null | undefined,
@@ -53,8 +79,8 @@ export function evaluatePromoEligibility(
   if (!coupon || (coupon.is_active !== true && Number(coupon.is_active) !== 1) || coupon.status === 'Expired')
     return { ok: false, reason: 'unknown' }
 
-  const starts = coupon.start_date ? Date.parse(String(coupon.start_date)) : Number.NaN
-  const ends = coupon.end_date ? Date.parse(String(coupon.end_date)) : Number.NaN
+  const starts = parsePromoBoundary(coupon.start_date, 'start')
+  const ends = parsePromoBoundary(coupon.end_date, 'end')
   if ((Number.isFinite(starts) && now.valueOf() < starts) || (Number.isFinite(ends) && now.valueOf() > ends))
     return { ok: false, reason: 'expired' }
 

@@ -38,8 +38,24 @@ export function extendedCloseAt(item: Pick<AuctionItemRow, 'closes_at' | 'extens
 }
 
 /**
+ * Parse a SQL/ISO timestamp consistently in UTC when no explicit timezone
+ * suffix is present (`YYYY-MM-DD HH:MM:SS`), preventing local server timezone
+ * offsets from shifting auction open/close windows.
+ */
+export function parseAuctionTimestamp(value: string | Date): Date {
+  if (value instanceof Date)
+    return value
+  const text = String(value).trim()
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text))
+    return new Date(`${text.replace(' ', 'T')}Z`)
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text))
+    return new Date(`${text}Z`)
+  return new Date(text)
+}
+
+/**
  * The close time in force for a lot: its own override, else the auction's.
  */
 export function effectiveCloseAt(item: Pick<AuctionItemRow, 'closes_at'>, auctionClosesAt: string | Date): Date {
-  return new Date(item.closes_at ?? auctionClosesAt)
+  return parseAuctionTimestamp(item.closes_at ?? auctionClosesAt)
 }

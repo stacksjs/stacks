@@ -88,7 +88,9 @@ export async function update(id: number, data: Omit<CouponUpdate, 'id'>): Promis
 export async function redeem(id: number, conn: any = db): Promise<CouponRedemptionResult> {
   const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
   const p = dialect.param
-  const now = formatDate(new Date())
+  const nowDate = new Date()
+  const now = formatDate(nowDate)
+  const todayUtc = nowDate.toISOString().slice(0, 10)
   const statement = await conn.unsafe(
     `UPDATE coupons
     SET usage_count = COALESCE(usage_count, 0) + 1, updated_at = ${p(1)}
@@ -96,8 +98,8 @@ export async function redeem(id: number, conn: any = db): Promise<CouponRedempti
       AND (usage_limit IS NULL OR COALESCE(usage_count, 0) < usage_limit)
       AND is_active = ${dialect.boolTrue}
       AND (start_date IS NULL OR start_date <= ${p(3)})
-      AND (end_date IS NULL OR end_date >= ${p(4)})`,
-    [now, id, now, now],
+      AND (end_date IS NULL OR end_date >= ${p(4)} OR end_date = ${p(5)})`,
+    [now, id, now, now, todayUtc],
   )
   if (mutationCount(statement) > 0) {
     const refreshed = conn === db

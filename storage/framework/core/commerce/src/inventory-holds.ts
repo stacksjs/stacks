@@ -118,6 +118,8 @@ export interface InventoryHoldStore {
     updatedAt: number,
     guard?: UpdateHoldStatusGuard,
   ) => Promise<boolean>
+  /** Optional bulk expiry primitive to avoid N+1 updates when sweeping many expired holds. */
+  expireActiveHolds?: (nowMs: number) => Promise<string[]>
 }
 
 export const INVENTORY_HOLDS_SCHEMA_SQL = `
@@ -487,6 +489,35 @@ export function createDatabaseInventoryHoldStore(): InventoryHoldStore {
       )
       return mutationCount(res) > 0
     },
+    async expireActiveHolds(nowMs: number) {
+      await ensureTable()
+      const dialect = sqlHelpers(env.DB_CONNECTION || 'sqlite')
+      const p = dialect.param
+      try {
+        const expired = await db
+          .selectFrom('inventory_holds')
+          .where('status', '=', 'active')
+          .where('expires_at', '<=', nowMs)
+          .select(['id'])
+          .execute() as Array<{ id: string }>
+        if (expired.length === 0)
+          return []
+        const ids = expired.map(r => String(r.id))
+        const placeholders = ids.map((_, i) => p(i + 4)).join(', ')
+        await db.unsafe(
+          `UPDATE inventory_holds
+           SET status = ${p(1)}, updated_at = ${p(2)}
+           WHERE status = 'active' AND expires_at <= ${p(3)} AND id IN (${placeholders})`,
+          ['expired', nowMs, nowMs, ...ids],
+        )
+        return ids
+      }
+      catch (err) {
+        if (isMissingTableError(err))
+          return []
+        throw err
+      }
+    },
   }
 }
 
@@ -722,6 +753,11 @@ export async function releaseExpiredHolds(
 ): Promise<ReleaseExpiredHoldsResult> {
   const store = options.store ?? getInventoryHoldStore()
   const nowMs = toNowMs(now)
+
+  if (store.expireActiveHolds) {
+    const holdIds = await store.expireActiveHolds(nowMs)
+    return { released: holdIds.length, holdIds }
+  }
 
   const expired = await store.listExpiredActiveHolds(nowMs)
   const holdIds: string[] = []

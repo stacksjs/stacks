@@ -69,7 +69,9 @@ export async function fetchPaymentStats(daysRange: number = 30): Promise<Payment
   const previousPeriodStart = new Date(previousPeriodEnd)
   previousPeriodStart.setDate(previousPeriodEnd.getDate() - daysRange)
 
-  // Get current period stats for completed payments
+const SETTLED_PAYMENT_STATUSES = ['completed', 'succeeded'] as const
+
+  // Get current period stats for settled payments (both legacy 'completed' and gateway 'succeeded')
   const currentStats = await db
     .selectFrom('payments')
     .select([
@@ -78,10 +80,10 @@ export async function fetchPaymentStats(daysRange: number = 30): Promise<Payment
     ])
     .where('created_at', '>=', formatDate(currentPeriodStart))
     .where('created_at', '<=', formatDate(today))
-    .where('status', '=', 'completed')
+    .where('status', 'in', [...SETTLED_PAYMENT_STATUSES])
     .executeTakeFirst() as { transaction_count: number, total_revenue: number } | undefined
 
-  // Get previous period stats for completed payments
+  // Get previous period stats for settled payments
   const previousStats = await db
     .selectFrom('payments')
     .select([
@@ -90,7 +92,7 @@ export async function fetchPaymentStats(daysRange: number = 30): Promise<Payment
     ])
     .where('created_at', '>=', formatDate(previousPeriodStart))
     .where('created_at', '<=', formatDate(previousPeriodEnd))
-    .where('status', '=', 'completed')
+    .where('status', 'in', [...SETTLED_PAYMENT_STATUSES])
     .executeTakeFirst() as { transaction_count: number, total_revenue: number } | undefined
 
   // Get total transactions count (including non-completed ones) for calculating success rate
@@ -184,7 +186,7 @@ export async function fetchPaymentStatsByMethod(_daysRange: number = 30): Promis
     ])
     .where('created_at', '>=', formatDate(startDate))
     .where('created_at', '<=', formatDate(today))
-    .where('status', '=', 'completed')
+    .where('status', 'in', ['completed', 'succeeded'])
     .executeTakeFirst() as { total_count: number, total_revenue: number } | undefined
 
   const totalCount = Number(totalStats?.total_count || 0)
@@ -199,7 +201,7 @@ export async function fetchPaymentStatsByMethod(_daysRange: number = 30): Promis
     ])
     .where('created_at', '>=', formatDate(startDate))
     .where('created_at', '<=', formatDate(today))
-    .where('status', '=', 'completed')
+    .where('status', 'in', ['completed', 'succeeded'])
     .groupBy('method')
     .execute() as { method: string, count: number, revenue: number }[]
 
@@ -244,12 +246,12 @@ export async function fetchMonthlyPaymentTrends(): Promise<Array<{
   // Set to first day of that month
   twelveMonthsAgo.setDate(1)
 
-  // Fetch all completed payments within the date range
+  // Fetch all settled payments within the date range
   const payments = await db
     .selectFrom('payments')
-    .selectAll()
+    .select(['created_at', 'amount'])
     .where('created_at', '>=', formatDate(twelveMonthsAgo))
-    .where('status', '=', 'completed')
+    .where('status', 'in', ['completed', 'succeeded'])
     .execute() as Array<Record<string, unknown>>
 
   // Group by year-month in JavaScript

@@ -50,24 +50,17 @@ export async function fetchAll(): Promise<ProductJsonResponse[]> {
   // Fetch all products
   const models = await db.selectFrom('products').selectAll().execute()
 
-  // Get the IDs of all manufacturers and categories
-  const manufacturerIds = models.map((model: any) => model.manufacturer_id).filter((id: any) => id !== null && id !== undefined)
-  const categoryIds = models.map((model: any) => model.category_id).filter((id: any) => id !== null && id !== undefined)
+  // Get deduplicated IDs of manufacturers and categories; skip queries when empty
+  // to avoid full-table scans on manufacturers/categories.
+  const manufacturerIds = [...new Set(models.map((model: any) => model.manufacturer_id).filter((id: any) => id !== null && id !== undefined))]
+  const categoryIds = [...new Set(models.map((model: any) => model.category_id).filter((id: any) => id !== null && id !== undefined))]
 
-  let manufacturersQuery = db.selectFrom('manufacturers')
-  let categoriesQuery = db.selectFrom('categories')
-
-  if (manufacturerIds.length > 0) {
-    manufacturersQuery = manufacturersQuery.where('id', 'in', manufacturerIds)
-  }
-
-  if (categoryIds.length > 0) {
-    categoriesQuery = categoriesQuery.where('id', 'in', categoryIds)
-  }
-
-  // Fetch manufacturers and categories for these specific IDs using WHERE IN
-  const allManufacturers = await manufacturersQuery.selectAll().execute()
-  const allCategories = await categoriesQuery.selectAll().execute()
+  const allManufacturers = manufacturerIds.length > 0
+    ? await db.selectFrom('manufacturers').where('id', 'in', manufacturerIds).selectAll().execute()
+    : []
+  const allCategories = categoryIds.length > 0
+    ? await db.selectFrom('categories').where('id', 'in', categoryIds).selectAll().execute()
+    : []
 
   // Group manufacturers and categories by ID
   const manufacturersById = allManufacturers.reduce((acc: any, manufacturer: any) => {
@@ -256,6 +249,8 @@ export async function fetchTopProducts(limit: number = 5): Promise<TopProductRow
       // `innerJoin(onRight): identifier must be a non-empty string` at runtime
       // rather than failing to compile.
       .innerJoin('products', 'products.id', '=', 'order_items.product_id')
+      .leftJoin('orders', 'orders.id', '=', 'order_items.order_id')
+      .whereRaw(sql`(orders.status IS NULL OR orders.status NOT IN ('CANCELLED', 'CANCELED', 'FAILED', 'REFUNDED'))`)
       .select([
         'products.id as id',
         'products.name as name',

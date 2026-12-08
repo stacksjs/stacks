@@ -1,5 +1,5 @@
 import type { AuctionItemRow, AuctionRow, AuctionSettlement, BidRow, ItemOutcome, PledgeRow } from '../types'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRow, sqliteWriteOptions } from '@stacksjs/database/runtime'
 import { effectiveCloseAt } from '../engine/anti-snipe'
 import { determineWinner, settle } from '../engine/winners'
 import { broadcastItemClosed } from '../realtime'
@@ -45,38 +45,56 @@ export async function closeItem(item: AuctionItemRow, now: Date = new Date()): P
   if (item.status === 'sold' || item.status === 'passed')
     return null
 
-  const bids = (await db
-    .selectFrom('bids')
-    .selectAll()
-    .where('auction_item_id', '=', item.id)
-    .execute()) as unknown as BidRow[] | undefined
+  const outcome = await db.transaction(async (trx: any): Promise<ItemOutcome | null> => {
+    // Lock the lot row and read fresh lot + bids INSIDE the same transaction
+    // so a concurrent late bid cannot race closeItem() and get marked 'lost'.
+    await lockRow(trx, 'auction_items', { id: item.id })
+    const liveItem = (await trx
+      .selectFrom('auction_items')
+      .selectAll()
+      .where('id', '=', item.id)
+      .executeTakeFirst()) as AuctionItemRow | undefined
 
-  const outcome = determineWinner(item, bids ?? [])
+    if (!liveItem || liveItem.status === 'sold' || liveItem.status === 'passed')
+      return null
 
-  await db.transaction(async (trx: any) => {
+    const bids = (await trx
+      .selectFrom('bids')
+      .selectAll()
+      .where('auction_item_id', '=', item.id)
+      .execute()) as unknown as BidRow[] | undefined
+
+    const decided = determineWinner(liveItem, bids ?? [])
+
     await trx
       .updateTable('auction_items')
-      .set({ status: outcome.status, closes_at: isoOf(now) })
+      .set({ status: decided.status, closes_at: isoOf(now) })
       .where('id', '=', item.id)
       .execute()
 
-    if (outcome.winningBidId) {
+    if (decided.winningBidId) {
       await trx
         .updateTable('bids')
         .set({ status: 'won' })
-        .where('id', '=', outcome.winningBidId)
+        .where('id', '=', decided.winningBidId)
         .execute()
     }
 
-    // Everything still live on this lot lost. `invalid` bids are left alone:
-    // a retracted bid is not a loss, it is a correction.
-    await trx
+    // Everything still live on this lot (excluding the winning bid) lost.
+    let loseQuery = trx
       .updateTable('bids')
       .set({ status: 'lost' })
       .where('auction_item_id', '=', item.id)
       .where('status', 'in', ['leading', 'outbid'])
-      .execute()
-  })
+    if (decided.winningBidId)
+      loseQuery = loseQuery.where('id', '!=', decided.winningBidId)
+    await loseQuery.execute()
+
+    return decided
+  }, sqliteWriteOptions())
+
+  if (!outcome)
+    return null
 
   await broadcastItemClosed(item.auction_id, item.id, {
     status: outcome.status,

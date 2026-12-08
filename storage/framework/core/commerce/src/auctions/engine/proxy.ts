@@ -29,8 +29,26 @@ export type LeadingBid = Pick<BidRow, 'bidder_email' | 'bidder_name' | 'amount' 
  * own maximum - testable without a gala.
  */
 export function resolveBid(item: Pick<AuctionItemRow, 'starting_bid' | 'min_increment' | 'buy_now_price'>, leader: LeadingBid, incoming: IncomingBid, ladder: IncrementTier[] = DEFAULT_INCREMENT_LADDER): BidResolution {
-  const ceiling = Math.max(incoming.amount, incoming.maxAmount ?? 0)
   const minimum = nextMinimumBid(item, leader ? leader.amount : null, ladder)
+
+  if (!Number.isSafeInteger(incoming.amount) || incoming.amount <= 0) {
+    return {
+      accepted: false,
+      reason: 'below_minimum',
+      message: 'Bid amount must be a positive whole number of cents.',
+      nextMinimumBid: minimum,
+    }
+  }
+  if (incoming.maxAmount != null && (!Number.isSafeInteger(incoming.maxAmount) || incoming.maxAmount <= 0)) {
+    return {
+      accepted: false,
+      reason: 'max_below_amount',
+      message: 'Maximum bid must be a positive whole number of cents.',
+      nextMinimumBid: minimum,
+    }
+  }
+
+  const ceiling = Math.max(incoming.amount, incoming.maxAmount ?? 0)
 
   // A ceiling below the stated bid is a form entry error, not a bid. Catching
   // it here means the caller never has to reason about which of the two
