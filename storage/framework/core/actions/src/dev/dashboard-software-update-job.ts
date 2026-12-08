@@ -58,8 +58,11 @@ export function projectUpdateCommand(root: string, version: string): string[] | 
 
 function openState(file: string): Database {
   const db = new Database(file)
-  db.run('PRAGMA journal_mode = WAL')
+  // The timeout first: switching the journal mode takes a lock, and without a
+  // timeout a poll that opens the file while the worker is writing fails at
+  // once with SQLITE_BUSY instead of waiting its turn.
   db.run('PRAGMA busy_timeout = 5000')
+  db.run('PRAGMA journal_mode = WAL')
   db.run('CREATE TABLE IF NOT EXISTS software_update (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL)')
   return db
 }
