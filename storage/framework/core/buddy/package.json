@@ -106,6 +106,7 @@
     "@stacksjs/browser-extension": "0.75.802",
     "@stacksjs/build": "0.75.802",
     "@stacksjs/bumpx": "^0.2.32",
+    "@stacksjs/bunpress": "^0.2.38",
     "@stacksjs/cache": "0.75.802",
     "@stacksjs/chat": "0.75.802",
     "@stacksjs/clapp": "^0.2.17",

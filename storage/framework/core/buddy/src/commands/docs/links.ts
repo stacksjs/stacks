@@ -4,8 +4,13 @@
  * Docs links to other docs pages drift silently when a page is renamed or moved.
  * This walks `docs/**` and verifies every internal markdown link resolves to a
  * real target (handling VitePress clean-URL and `index.md` conventions), so CI
- * can reject a broken cross-reference. External links, mail/tel, and same-page
- * anchors are intentionally left alone.
+ * can reject a broken cross-reference. External links and mail/tel are
+ * intentionally left alone.
+ *
+ * A page that exists is not enough either (stacksjs/stacks#3658): a link's
+ * `#anchor` has to be an id its page renders, and the sidebar and nav in
+ * `config/docs.ts` are links too. Neither was read before, so renaming a
+ * heading, or moving a page the sidebar names, shipped with CI green.
  *
  * With one exception, which is not really an exception: a link to THIS repo's
  * own GitHub blob/tree URL is an internal link wearing an external costume. It
@@ -32,8 +37,11 @@ const docsDir = resolve(root, 'docs')
 
 export interface BrokenDocLink {
   file: string
+  /** 1-based; 0 when the problem is the file itself. */
   line: number
   target: string
+  /** Why it is broken, when that is not simply a missing page. */
+  reason?: string
 }
 
 const INLINE_LINK = /\[[^\]]*\]\(([^)]+)\)/g
@@ -362,6 +370,213 @@ export function checkDocsLinks(docsRoot = docsDir, repoRoot = dirname(docsRoot))
   return broken
 }
 
+/** One line of the report: where, which link, and why when it is not a missing page. */
+export function describeBrokenLink(link: BrokenDocLink): string {
+  const where = link.line ? `${link.file}:${link.line}` : link.file
+  const target = link.target ? ` -> ${link.target}` : ''
+  const reason = link.reason ? `: ${link.reason}` : ''
+  return `${where}${target}${reason}`
+}
+
+/**
+ * The markdown page a link's `#anchor` points into, and the anchor, decoded.
+ *
+ * Null when there is nothing to check: no anchor, a link off the site, a static
+ * file (`docs/public` is served as it is, not rendered from markdown), or a
+ * page that does not exist, which `checkDocsLinks` reports on its own.
+ */
+export function anchorTarget(target: string, fromFile: string, docsRoot: string, repoRoot: string): { page: string, anchor: string } | null {
+  const hash = target.indexOf('#')
+  if (hash === -1)
+    return null
+
+  const raw = target.slice(hash + 1)
+  let anchor = raw
+  try {
+    anchor = decodeURIComponent(raw)
+  }
+  catch {
+    // A stray `%` is not an escape; compare the anchor as it is written.
+  }
+  if (!anchor)
+    return null
+
+  if (hash === 0)
+    return { page: fromFile, anchor }
+
+  if (isSkippableLink(target))
+    return null
+
+  const page = resolveCandidates(target, dirname(fromFile), docsRoot)
+    .find(candidate => candidate.endsWith('.md') && isFileCaseExact(candidate, repoRoot))
+
+  return page ? { page, anchor } : null
+}
+
+/**
+ * Every id a reader's browser can scroll to on a page: each `id`, and the
+ * `name` of an `<a>`, in the HTML BunPress renders from the markdown.
+ *
+ * Rendered rather than derived from the heading text, because BunPress's own
+ * TOC extractor is not a stand-in for the page. It counts a heading inside a
+ * code fence, ignores a `{#custom}` id, and turns `## Tokens & sessions` into
+ * `tokens-sessions` while the page renders `id="tokens-amp-sessions"`.
+ */
+export async function renderedAnchors(markdown: string, docsRoot: string): Promise<Set<string>> {
+  const { markdownToHtml } = await import('@stacksjs/bunpress')
+  const { html } = await markdownToHtml(markdown, docsRoot)
+
+  const anchors = new Set<string>()
+  for (const match of html.matchAll(/\sid=(?:"([^"]+)"|'([^']+)')/g))
+    anchors.add((match[1] ?? match[2])!)
+  for (const match of html.matchAll(/<a\b[^>]*\sname=(?:"([^"]+)"|'([^']+)')/g))
+    anchors.add((match[1] ?? match[2])!)
+
+  return anchors
+}
+
+interface AnchoredLink {
+  file: string
+  line: number
+  target: string
+  anchor: string
+}
+
+function byFileAndLine(a: BrokenDocLink, b: BrokenDocLink): number {
+  return a.file.localeCompare(b.file) || a.line - b.line
+}
+
+/** Render each page once, and report the links whose anchor it does not have. */
+async function missingAnchors(byPage: Map<string, AnchoredLink[]>, docsRoot: string): Promise<BrokenDocLink[]> {
+  const broken: BrokenDocLink[] = []
+  for (const [page, links] of byPage) {
+    const anchors = await renderedAnchors(readFileSync(page, 'utf8'), docsRoot)
+    for (const link of links) {
+      if (!anchors.has(link.anchor))
+        broken.push({ file: link.file, line: link.line, target: link.target, reason: 'no such anchor on that page' })
+    }
+  }
+
+  return broken
+}
+
+function remember(byPage: Map<string, AnchoredLink[]>, page: string, link: AnchoredLink): void {
+  const links = byPage.get(page) ?? []
+  links.push(link)
+  byPage.set(page, links)
+}
+
+/**
+ * Links whose `#anchor` is not an id their page renders, same-page links
+ * included. Only the pages some anchored link points at are rendered, once
+ * each, which keeps the whole tree under a second.
+ */
+export async function checkDocsAnchors(docsRoot = docsDir, repoRoot = dirname(docsRoot)): Promise<BrokenDocLink[]> {
+  const byPage = new Map<string, AnchoredLink[]>()
+  for (const file of walkMarkdown(docsRoot)) {
+    for (const { target, line } of extractLinks(readFileSync(file, 'utf8'))) {
+      const resolved = anchorTarget(target, file, docsRoot, repoRoot)
+      if (resolved)
+        remember(byPage, resolved.page, { file: relative(docsRoot, file), line, target, anchor: resolved.anchor })
+    }
+  }
+
+  return (await missingAnchors(byPage, docsRoot)).sort(byFileAndLine)
+}
+
+/**
+ * Every `link` under a BunPress config's sidebar and nav, wherever the config
+ * keeps them: at the top level, under `themeConfig`, or under `markdown`. Nested
+ * groups and a dropdown's footer link are included.
+ */
+export function navigationLinks(config: unknown): string[] {
+  const links: string[] = []
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node)
+        visit(item)
+      return
+    }
+    if (!node || typeof node !== 'object')
+      return
+
+    const entry = node as Record<string, unknown>
+    if (typeof entry.link === 'string')
+      links.push(entry.link)
+    for (const value of Object.values(entry))
+      visit(value)
+  }
+
+  const top = (config ?? {}) as Record<string, unknown>
+  for (const holder of [top, top.themeConfig, top.markdown]) {
+    if (!holder || typeof holder !== 'object')
+      continue
+    const section = holder as Record<string, unknown>
+    visit(section.sidebar)
+    visit(section.nav)
+  }
+
+  return links
+}
+
+/**
+ * Sidebar and nav links in `config/docs.ts` that lead to no page, or to an
+ * anchor the page does not render. Each is reported at its line in the config.
+ *
+ * A config that exists and does not load is reported rather than skipped: a
+ * check that silently did not run reads exactly like one that passed.
+ */
+export async function checkSidebarLinks(docsRoot = docsDir, repoRoot = dirname(docsRoot)): Promise<BrokenDocLink[]> {
+  const configPath = resolve(repoRoot, 'config/docs.ts')
+  if (!existsSync(configPath))
+    return []
+
+  const file = relative(repoRoot, configPath)
+  let config: unknown
+  try {
+    config = (await import(configPath)).default
+  }
+  catch (error) {
+    return [{ file, line: 0, target: '', reason: `could not be loaded: ${error instanceof Error ? error.message : String(error)}` }]
+  }
+
+  const source = readFileSync(configPath, 'utf8').split('\n')
+  const lineOf = (link: string): number =>
+    source.findIndex(text => [`'${link}'`, `"${link}"`, `\`${link}\``].some(quoted => text.includes(quoted))) + 1
+
+  const repoSlug = detectGitHubRepoSlug(repoRoot) ?? (looksLikeFrameworkRepo(repoRoot) ? 'stacksjs/stacks' : null)
+  // A config link has no page of its own; it resolves the way it would from the docs root.
+  const fromDocsRoot = join(docsRoot, 'index.md')
+  const broken: BrokenDocLink[] = []
+  const byPage = new Map<string, AnchoredLink[]>()
+
+  for (const link of new Set(navigationLinks(config))) {
+    const line = lineOf(link)
+    const selfPath = selfRepoPath(link, repoSlug)
+    if (selfPath !== null) {
+      if (!isTrackedPath(selfPath, trackedFiles(repoRoot)))
+        broken.push({ file, line, target: link, reason: 'not in this repository' })
+      continue
+    }
+
+    if (isSkippableLink(link))
+      continue
+
+    const candidates = resolveCandidates(link, docsRoot, docsRoot)
+    if (candidates.length > 0 && !candidates.some(candidate => isFileCaseExact(candidate, repoRoot))) {
+      broken.push({ file, line, target: link, reason: 'no page' })
+      continue
+    }
+
+    const resolved = anchorTarget(link, fromDocsRoot, docsRoot, repoRoot)
+    if (resolved)
+      remember(byPage, resolved.page, { file, line, target: link, anchor: resolved.anchor })
+  }
+
+  broken.push(...await missingAnchors(byPage, docsRoot))
+  return broken.sort(byFileAndLine)
+}
+
 export async function run(): Promise<void> {
   const { repoRoot, docsRoot } = resolveDocsTarget(process.cwd())
   if (!existsSync(docsRoot)) {
@@ -371,14 +586,18 @@ export async function run(): Promise<void> {
     return
   }
 
-  const broken = checkDocsLinks(docsRoot, repoRoot)
+  const broken = [
+    ...checkDocsLinks(docsRoot, repoRoot),
+    ...await checkDocsAnchors(docsRoot, repoRoot),
+    ...await checkSidebarLinks(docsRoot, repoRoot),
+  ]
   if (broken.length === 0) {
-    console.log('✓ All internal documentation links resolve.')
+    console.log('✓ All internal documentation links resolve, anchors and the sidebar included.')
   }
   else {
     console.error(`✗ ${broken.length} broken internal documentation link(s):`)
     for (const link of broken)
-      console.error(`  ${link.file}:${link.line} -> ${link.target}`)
+      console.error(`  ${describeBrokenLink(link)}`)
     if (process.argv.includes('--check'))
       process.exit(1)
   }

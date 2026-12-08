@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { checkDocsLinks, detectGitHubRepoSlug, extractLinks, isFileCaseExact, isSkippableLink, isTrackedPath, resolveCandidates, resolveDocsTarget, selfRepoPath } from '../src/commands/docs/links'
+import { dirname, join, resolve } from 'node:path'
+import { anchorTarget, checkDocsAnchors, checkDocsLinks, checkSidebarLinks, describeBrokenLink, detectGitHubRepoSlug, extractLinks, isFileCaseExact, isSkippableLink, isTrackedPath, navigationLinks, renderedAnchors, resolveCandidates, resolveDocsTarget, selfRepoPath } from '../src/commands/docs/links'
 
 describe('docs link checker (stacksjs/stacks#2056)', () => {
   describe('isSkippableLink', () => {
@@ -245,5 +245,168 @@ describe('consumer app docs link checking', () => {
     finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+/** A throwaway repository holding the given files, removed after `use`. */
+async function withTree(files: Record<string, string>, use: (root: string, docs: string) => Promise<void> | void): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), 'stacks-docs-links-'))
+  try {
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), content)
+    }
+    await use(root, join(root, 'docs'))
+  }
+  finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+/**
+ * A page that exists is not enough. `/security/authorization#gates` passed for
+ * as long as the page existed, so renaming the heading broke every link to it
+ * with CI still green (stacksjs/stacks#3658).
+ */
+describe('anchors', () => {
+  it('resolves an anchored link to its page and its decoded anchor', async () => {
+    await withTree({ 'docs/a.md': '# A\n', 'docs/guide/b.md': '# B\n' }, (root, docs) => {
+      const from = join(docs, 'a.md')
+      expect(anchorTarget('/guide/b#setup', from, docs, root)).toEqual({ page: join(docs, 'guide/b.md'), anchor: 'setup' })
+      expect(anchorTarget('./guide/b.md#over%20there', from, docs, root)).toEqual({ page: join(docs, 'guide/b.md'), anchor: 'over there' })
+      expect(anchorTarget('#here', from, docs, root)).toEqual({ page: from, anchor: 'here' })
+    })
+  })
+
+  it('has nothing to check without an anchor, off the site, or when the page is missing', async () => {
+    await withTree({ 'docs/a.md': '# A\n', 'docs/guide/b.md': '# B\n' }, (root, docs) => {
+      const from = join(docs, 'a.md')
+      expect(anchorTarget('/guide/b', from, docs, root)).toBeNull()
+      expect(anchorTarget('/guide/b#', from, docs, root)).toBeNull()
+      expect(anchorTarget('https://example.com/#setup', from, docs, root)).toBeNull()
+      // checkDocsLinks reports the missing page; the anchor has nothing to be checked against.
+      expect(anchorTarget('/guide/missing#setup', from, docs, root)).toBeNull()
+    })
+  })
+
+  // BunPress's TOC extractor is not a stand-in for the page: it counts a
+  // heading inside a code fence and ignores a `{#custom}` id.
+  it('takes ids from the rendered page, not from the heading text', async () => {
+    const anchors = await renderedAnchors([
+      '# Title',
+      '## Plain heading',
+      '## Renamed {#kept-id}',
+      '```md',
+      '## Inside a fence',
+      '```',
+      '<div id="raw-html"></div>',
+      '<a name="named"></a>',
+    ].join('\n'), tmpdir())
+
+    for (const id of ['plain-heading', 'kept-id', 'raw-html', 'named'])
+      expect(anchors.has(id)).toBe(true)
+    expect(anchors.has('inside-a-fence')).toBe(false)
+    expect(anchors.has('renamed-kept-id')).toBe(false)
+  })
+
+  it('reports each anchor its page does not render, and passes the ones it does', async () => {
+    await withTree({
+      'docs/a.md': [
+        '# A',
+        '',
+        '## Here',
+        '',
+        '[ok](/guide/b#setup) [gone](/guide/b#teardown)',
+        '[same](#here) [nowhere](#nowhere)',
+        '[relative](./guide/b.md#setup) [page only](/guide/b)',
+      ].join('\n'),
+      'docs/guide/b.md': '# B\n\n## Setup\n',
+    }, async (root, docs) => {
+      expect(await checkDocsAnchors(docs, root)).toEqual([
+        { file: 'a.md', line: 5, target: '/guide/b#teardown', reason: 'no such anchor on that page' },
+        { file: 'a.md', line: 6, target: '#nowhere', reason: 'no such anchor on that page' },
+      ])
+    })
+  })
+})
+
+/**
+ * The sidebar and nav in `config/docs.ts` are links too, and nothing read them:
+ * an entry for a moved or unwritten page shipped unnoticed (stacksjs/stacks#3658).
+ */
+describe('sidebar and nav', () => {
+  it('collects every link under the sidebar and nav, wherever the config puts them', () => {
+    const links = navigationLinks({
+      head: [['link', { rel: 'icon', href: '/icon.svg' }]],
+      nav: [
+        { text: 'Docs', link: '/docs' },
+        { text: 'More', items: [{ text: 'Team', link: '/team' }], footer: { text: 'All', link: '/all' } },
+      ],
+      sidebar: [{ text: 'Top', link: '/top' }],
+      themeConfig: {
+        sidebar: { '/': [{ text: 'Theme', items: [{ text: 'T', link: '/theme' }] }] },
+        socialLinks: [{ icon: 'github', link: 'https://github.com/stacksjs/stacks' }],
+      },
+      markdown: { sidebar: { '/': [{ text: 'Group', items: [{ text: 'Nested', items: [{ text: 'D', link: '/deep' }] }] }] } },
+    })
+
+    expect(links.sort()).toEqual(['/all', '/deep', '/docs', '/team', '/theme', '/top'])
+  })
+
+  it('reports an entry with no page, or with an anchor its page lacks, at its line in config/docs.ts', async () => {
+    await withTree({
+      'docs/index.md': '# Home\n',
+      'docs/guide/b.md': '# B\n\n## Setup\n',
+      'config/docs.ts': [
+        'export default {',
+        '  nav: [{ text: \'Home\', link: \'/\' }],',
+        '  markdown: {',
+        '    sidebar: {',
+        '      \'/\': [{',
+        '        text: \'Guide\',',
+        '        items: [',
+        '          { text: \'B\', link: \'/guide/b\' },',
+        '          { text: \'Setup\', link: \'/guide/b#setup\' },',
+        '          { text: \'Gone\', link: \'/guide/gone\' },',
+        '          { text: \'Teardown\', link: \'/guide/b#teardown\' },',
+        '          { text: \'Site\', link: \'https://example.com\' },',
+        '        ],',
+        '      }],',
+        '    },',
+        '  },',
+        '}',
+        '',
+      ].join('\n'),
+    }, async (root, docs) => {
+      expect(await checkSidebarLinks(docs, root)).toEqual([
+        { file: 'config/docs.ts', line: 10, target: '/guide/gone', reason: 'no page' },
+        { file: 'config/docs.ts', line: 11, target: '/guide/b#teardown', reason: 'no such anchor on that page' },
+      ])
+    })
+  })
+
+  // A check that silently did not run reads exactly like one that passed.
+  it('reports a config/docs.ts that does not load, instead of passing it', async () => {
+    await withTree({
+      'docs/index.md': '# Home\n',
+      'config/docs.ts': 'throw new Error(\'the config is broken\')\nexport default {}\n',
+    }, async (root, docs) => {
+      const broken = await checkSidebarLinks(docs, root)
+      expect(broken).toHaveLength(1)
+      expect(broken[0]).toMatchObject({ file: 'config/docs.ts', line: 0, target: '' })
+      expect(broken[0]!.reason).toContain('the config is broken')
+    })
+  })
+
+  it('has nothing to check without a config/docs.ts', async () => {
+    await withTree({ 'docs/index.md': '# Home\n' }, async (root, docs) => {
+      expect(await checkSidebarLinks(docs, root)).toEqual([])
+    })
+  })
+
+  it('names the file, line, link and reason, and leaves out what an entry lacks', () => {
+    expect(describeBrokenLink({ file: 'guide/start.md', line: 1, target: '/guide/nope' })).toBe('guide/start.md:1 -> /guide/nope')
+    expect(describeBrokenLink({ file: 'config/docs.ts', line: 10, target: '/guide/gone', reason: 'no page' })).toBe('config/docs.ts:10 -> /guide/gone: no page')
+    expect(describeBrokenLink({ file: 'config/docs.ts', line: 0, target: '', reason: 'could not be loaded: x' })).toBe('config/docs.ts: could not be loaded: x')
   })
 })
