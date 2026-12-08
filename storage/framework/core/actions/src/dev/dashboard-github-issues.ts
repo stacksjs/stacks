@@ -1,6 +1,6 @@
 import { githubRequest, mapWithConcurrency } from '@stacksjs/github'
 import { isProjectRoot, listProjects, registerProject } from '@stacksjs/path'
-import { parseGitHubRemote, resolveGitHubToken } from '../github-release'
+import { parseGitHubRemote, resolveGitHubTokenAsync } from '../github-release'
 import { isAllowedDashboardHost } from './dashboard-request-routing'
 import { isTrustedTrayRequest, trayOrigins } from './tray-origin'
 
@@ -45,7 +45,7 @@ interface GitHubIssuesRoutesOptions {
   url: () => string
   allowedOrigins?: () => readonly string[]
   fetch?: typeof fetch
-  resolveToken?: () => string | null
+  resolveToken?: () => string | null | Promise<string | null>
   maxPages?: number
 }
 
@@ -156,7 +156,7 @@ export function dashboardGitHubIssuesRoutes(options: GitHubIssuesRoutesOptions) 
   async function start(): Promise<IssuesSnapshot> {
     const projects = await localProjects(options.root)
     const repositories = [...new Set(projects.flatMap(project => project.repository ? [project.repository] : []))]
-    const token = repositories.length ? (options.resolveToken ?? resolveGitHubToken)() : null
+    const token = repositories.length ? await (options.resolveToken ?? resolveGitHubTokenAsync)() : null
     const snapshot: IssuesSnapshot = { projects, issues: [], failures: [], loading: true }
     // Long histories may take several pages. Let the dashboard show each
     // batch as it arrives, with a single load shared by tabs and refreshes.

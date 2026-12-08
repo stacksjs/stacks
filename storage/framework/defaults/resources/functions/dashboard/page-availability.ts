@@ -122,17 +122,37 @@ export function dashboardViewExclusions(root: string, availability: DashboardPag
   })
 }
 
+const AVAILABILITY_SCAN_TTL_MS = 5_000
+let cachedFilesystemAvailability: { cwd: string, at: number, schemaModels: string[], remote: boolean } | null = null
+
+export function invalidateDashboardPageAvailabilityCache(): void {
+  cachedFilesystemAvailability = null
+}
+
 /** Both dashboard hosts and the STX server scripts read the settled app configuration. */
 export function readDashboardPageAvailability(): Required<DashboardPageAvailability> {
   const require = createRequire(import.meta.url)
   const { config, feature } = require('@stacksjs/config') as typeof import('@stacksjs/config')
-  const { listModelSources } = require('@stacksjs/database/model-sources') as typeof import('@stacksjs/database/model-sources')
   const { projectPath } = require('@stacksjs/path') as typeof import('@stacksjs/path')
-  const remoteConfig = projectPath('config/remote.ts')
-  const remote = existsSync(remoteConfig) && Boolean(require(remoteConfig).hosts?.length)
+  const cwd = projectPath()
+  const now = Date.now()
+  let schemaModels: string[]
+  let remote: boolean
+
+  if (cachedFilesystemAvailability && cachedFilesystemAvailability.cwd === cwd && now - cachedFilesystemAvailability.at < AVAILABILITY_SCAN_TTL_MS) {
+    schemaModels = cachedFilesystemAvailability.schemaModels
+    remote = cachedFilesystemAvailability.remote
+  }
+  else {
+    const { listModelSources } = require('@stacksjs/database/model-sources') as typeof import('@stacksjs/database/model-sources')
+    const remoteConfig = projectPath('config/remote.ts')
+    remote = existsSync(remoteConfig) && Boolean(require(remoteConfig).hosts?.length)
+    schemaModels = (listModelSources() ?? []).map(model => model.name)
+    cachedFilesystemAvailability = { cwd, at: now, schemaModels, remote }
+  }
+
   const mailServer = config.email?.server
   const sections = resolveDashboardToggles(config.dashboard, feature)
-  const schemaModels = (listModelSources() ?? []).map(model => model.name)
   return {
     sections: { ...sections, ci: sections.management && sections.ci },
     schemaModels,

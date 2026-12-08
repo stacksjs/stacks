@@ -1,6 +1,7 @@
+import type { FSWatcher } from 'node:fs'
 import type { ServeOptions } from 'bun-plugin-stx/serve'
 import { createHash } from 'node:crypto'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, statSync, watch } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
@@ -38,12 +39,14 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
   let themeCssKey = ''
   let themeCssLastChecked = 0
   let iconCss: Promise<CachedAsset> | undefined
-  let iconFingerprint = ''
+  let iconDirty = false
+  let iconWatchersInstalled = false
   let iconLastChecked = 0
   let charts: Promise<CachedAsset> | undefined
   let analyticsFlow: Promise<CachedAsset> | undefined
   const isDev = process.env.NODE_ENV !== 'production' && process.env.APP_ENV !== 'production'
   const bootstrapEntry = join(defaultsRoot, 'views/dashboard/composables/dashboard-theme-bootstrap.ts')
+  const themesEntry = join(defaultsRoot, 'views/dashboard/composables/dashboard-themes.ts')
   const projectThemeCss = join(projectRoot, 'resources/styles/dashboard-theme.css')
   const defaultThemeCss = join(defaultsRoot, 'styles/dashboard-theme.css')
 
@@ -56,29 +59,60 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
     join(defaultsRoot, 'app/Models'),
     join(defaultsRoot, 'functions'),
     join(defaultsRoot, 'resources/functions'),
+    join(projectRoot, 'resources/functions'),
     join(projectRoot, 'config'),
   ])]
 
-  async function scanIconFiles(): Promise<{ files: string[], fingerprint: string }> {
+  function ensureIconWatchers(): boolean {
+    if (iconWatchersInstalled)
+      return true
+    if (!isDev)
+      return false
+    let watched = 0
+    for (const dir of iconDirs) {
+      if (!existsSync(dir))
+        continue
+      try {
+        const watcher: FSWatcher = watch(dir, { recursive: true }, (_event, filename) => {
+          if (!filename || /\.(?:stx|ts)$/i.test(String(filename)))
+            iconDirty = true
+        })
+        watcher.on('error', () => {
+          iconDirty = true
+        })
+        watcher.unref?.()
+        watched++
+      }
+      catch { /* best-effort watcher */ }
+    }
+    iconWatchersInstalled = watched > 0
+    return iconWatchersInstalled
+  }
+
+  function bootstrapMtime(): number {
+    let max = 0
+    for (const entry of [bootstrapEntry, themesEntry]) {
+      try {
+        const mtime = statSync(entry).mtimeMs
+        if (mtime > max)
+          max = mtime
+      }
+      catch { /* ignore missing */ }
+    }
+    return max
+  }
+
+  async function scanIconFiles(): Promise<string[]> {
     const glob = new Bun.Glob('**/*.{stx,ts}')
     const files: string[] = []
-    let maxMtime = 0
     for (const dir of iconDirs) {
       if (!existsSync(dir))
         continue
       for await (const file of glob.scan({ cwd: dir, absolute: true })) {
         files.push(file)
-        if (isDev) {
-          try {
-            const mtime = statSync(file).mtimeMs
-            if (mtime > maxMtime)
-              maxMtime = mtime
-          }
-          catch { /* file removed concurrently */ }
-        }
       }
     }
-    return { files, fingerprint: `${files.length}:${maxMtime}` }
+    return files
   }
 
   async function bundleCharts(): Promise<CachedAsset> {
@@ -95,12 +129,7 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
   }
 
   async function bundleBootstrap(): Promise<CachedAsset> {
-    try {
-      scriptMtime = statSync(bootstrapEntry).mtimeMs
-    }
-    catch {
-      scriptMtime = 0
-    }
+    scriptMtime = bootstrapMtime()
     scriptLastChecked = Date.now()
     const result = await Bun.build({
       entrypoints: [bootstrapEntry],
@@ -134,11 +163,12 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
 
   // Dynamic Iconify bindings need a stylesheet that includes framework and
   // userland navigation icons before the client renders the link cards.
-  async function buildIconCss(preScanned?: { files: string[], fingerprint: string }): Promise<CachedAsset> {
-    const { generateCss } = await import('@stacksjs/stx')
-    const { files, fingerprint } = preScanned ?? await scanIconFiles()
-    iconFingerprint = fingerprint
+  async function buildIconCss(): Promise<CachedAsset> {
+    ensureIconWatchers()
+    iconDirty = false
     iconLastChecked = Date.now()
+    const { generateCss } = await import('@stacksjs/stx')
+    const files = await scanIconFiles()
     const icons = new Set<string>()
     const BATCH = 16
     for (let i = 0; i < files.length; i += BATCH) {
@@ -175,11 +205,11 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
       }
     },
     '/__deps/dashboard-icons.css': async (request) => {
-      if (isDev && iconCss && Date.now() - iconLastChecked > 1_000) {
-        iconLastChecked = Date.now()
-        const scanned = await scanIconFiles()
-        if (scanned.fingerprint !== iconFingerprint)
-          iconCss = buildIconCss(scanned)
+      if (isDev && iconCss) {
+        if (iconDirty || (!iconWatchersInstalled && Date.now() - iconLastChecked > 15_000)) {
+          iconDirty = false
+          iconCss = buildIconCss()
+        }
       }
       iconCss ??= buildIconCss()
       try {
@@ -193,12 +223,9 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
     '/__deps/dashboard-theme.js': async (request) => {
       if (isDev && script && Date.now() - scriptLastChecked > 1_000) {
         scriptLastChecked = Date.now()
-        try {
-          const mtime = statSync(bootstrapEntry).mtimeMs
-          if (mtime !== scriptMtime)
-            script = bundleBootstrap()
-        }
-        catch { /* best-effort mtime check */ }
+        const mtime = bootstrapMtime()
+        if (mtime !== scriptMtime)
+          script = bundleBootstrap()
       }
       script ??= bundleBootstrap()
       try {

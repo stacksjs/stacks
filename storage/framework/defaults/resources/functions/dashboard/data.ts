@@ -159,7 +159,10 @@ async function discoverModelPaths(): Promise<Map<string, string[]>> {
     }
 
     return paths
-  })()
+  })().catch((error) => {
+    discoveredModelPathsPromise = null
+    throw error
+  })
 
   return discoveredModelPathsPromise
 }
@@ -409,8 +412,8 @@ export function sumByDay(
 /** "5m ago" / "2h ago" / "3d ago" style relative time. Stable on server. */
 export function formatRelative(input: any): string {
   if (!input) return ''
-  const d = new Date(input)
-  if (Number.isNaN(d.getTime())) return String(input)
+  const d = parseUtcDate(input)
+  if (!d) return String(input)
   const diff = Math.max(0, Date.now() - d.getTime())
   const sec = Math.floor(diff / 1000)
   if (sec < 60) return 'just now'

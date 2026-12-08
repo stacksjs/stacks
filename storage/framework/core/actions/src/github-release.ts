@@ -96,6 +96,80 @@ export function resolveGitHubToken(env: Record<string, string | undefined> = pro
   return null
 }
 
+type AsyncRunCommand = (cmd: string[], input?: string, timeoutMs?: number) => Promise<{ exitCode: number, stdout: string }>
+
+async function runCommandAsync(cmd: string[], input?: string, timeoutMs = 2_500): Promise<{ exitCode: number, stdout: string }> {
+  try {
+    const child = Bun.spawn(cmd, {
+      stdin: input === undefined ? 'ignore' : Buffer.from(input),
+      stdout: 'pipe',
+      stderr: 'ignore',
+      detached: process.platform !== 'win32',
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' },
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const killGroup = () => {
+      if (process.platform !== 'win32') {
+        try {
+          process.kill(-child.pid, 'SIGKILL')
+          return
+        }
+        catch {}
+      }
+      try {
+        child.kill('SIGKILL')
+      }
+      catch {}
+    }
+    try {
+      const outcome = await Promise.race([
+        Promise.all([child.exited, new Response(child.stdout).text()]).then(([exitCode, stdout]) => ({ exitCode, stdout })),
+        new Promise<{ exitCode: number, stdout: string }>((resolve) => {
+          timer = setTimeout(() => {
+            killGroup()
+            resolve({ exitCode: 124, stdout: '' })
+          }, timeoutMs)
+          timer.unref?.()
+        }),
+      ])
+      return outcome
+    }
+    finally {
+      if (timer)
+        clearTimeout(timer)
+      killGroup()
+    }
+  }
+  catch {
+    return { exitCode: 127, stdout: '' }
+  }
+}
+
+/** Non-blocking GitHub token lookup with bounded subprocess timeout for HTTP handlers. */
+export async function resolveGitHubTokenAsync(
+  env: Record<string, string | undefined> = process.env,
+  run: AsyncRunCommand = runCommandAsync,
+): Promise<string | null> {
+  for (const key of ['GITHUB_TOKEN', 'GH_TOKEN']) {
+    const value = env[key]?.trim()
+    if (value)
+      return value
+  }
+
+  const gh = await run(['gh', 'auth', 'token', '--hostname', 'github.com'])
+  if (gh.exitCode === 0 && gh.stdout.trim())
+    return gh.stdout.trim()
+
+  const credential = await run(['git', 'credential', 'fill'], 'protocol=https\nhost=github.com\n\n')
+  if (credential.exitCode === 0) {
+    const password = credential.stdout.split('\n').find(line => line.startsWith('password='))?.slice('password='.length).trim()
+    if (password)
+      return password
+  }
+
+  return null
+}
+
 /** The body cut to GitHub's limit, pointing at the full comparison when cut. */
 export function fitReleaseBody(body: string, compareUrl?: string): string {
   if (body.length <= MAX_RELEASE_BODY)
