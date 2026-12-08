@@ -5,6 +5,7 @@ import { assertTeamSeatAvailable, TeamSeatLimitError } from '@stacksjs/auth/team
 import { db } from '@stacksjs/database/runtime'
 import { isUniqueViolation, logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 import { TeamStateConflictError, teamOperationalError } from '../../Teams/team-response'
 import { deliverTeamInvitation } from './team-invitation-delivery'
 import {
@@ -67,12 +68,12 @@ export default new Action({
 
         const [existingUser, pending] = await Promise.all([
           (trx.selectFrom('users') as any)
-            .whereRaw('LOWER(email) = ?', email)
+            .whereRaw(raw`LOWER(email) = ${email}`)
             .select(['id'])
             .executeTakeFirst(),
           (trx.selectFrom('team_invitations') as any)
             .where('team_id', '=', teamId)
-            .whereRaw('LOWER(email) = ?', email)
+            .whereRaw(raw`LOWER(email) = ${email}`)
             .where('status', '=', 'pending')
             .select(['id', 'expires_at', 'token_hash'])
             .executeTakeFirst(),

@@ -1,6 +1,6 @@
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
 import { asText } from '../Commerce/commerce-sql'
-import { containsPattern } from '../Content/content-list'
+import { containsPattern, lowerLike } from '../Content/content-list'
 import type { DashboardJobStatus, ModelRecord, NormalizedJob } from './job-records'
 import { normalizeActiveJob, normalizeFailedJob, parseJobReference } from './job-records'
 
@@ -80,8 +80,8 @@ function activeQuery(query: JobListQuery): any | null {
     const dialect = getDatabaseDialect()
     chain = chain.whereGroup((group: any) => {
       let match = group
-        .whereRaw(`LOWER(${asText('queue', dialect)}) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(${asText('payload', dialect)}) LIKE ? ESCAPE '!'`, pattern)
+        .whereRaw(lowerLike(asText('queue', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('payload', dialect), pattern))
       if (id !== null)
         match = match.orWhere('id', '=', id)
       if (states.has('queued'))
@@ -109,10 +109,10 @@ function failedQuery(query: JobListQuery): any | null {
     const dialect = getDatabaseDialect()
     chain = chain.whereGroup((group: any) => {
       let match = group
-        .whereRaw(`LOWER(${asText('queue', dialect)}) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(${asText('payload', dialect)}) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(${asText('exception', dialect)}) LIKE ? ESCAPE '!'`, pattern)
-        .orWhereRaw(`LOWER(${asText('connection', dialect)}) LIKE ? ESCAPE '!'`, pattern)
+        .whereRaw(lowerLike(asText('queue', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('payload', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('exception', dialect), pattern))
+        .orWhereRaw(lowerLike(asText('connection', dialect), pattern))
       if (id !== null)
         match = match.orWhere('id', '=', id)
       return match

@@ -1,4 +1,5 @@
 import { db, getDatabaseDialect } from '@stacksjs/database/runtime'
+import { lowerLike } from '../Content/content-list'
 import type { NotificationDeliveryRow } from './notification-delivery'
 
 function escapeLikePattern(value: string): string {
@@ -57,8 +58,15 @@ export async function readDeliveryHistory(query: DeliveryHistoryQuery): Promise<
       const pattern = `%${escapeLikePattern(query.search.toLowerCase())}%`
       const dialect = getDatabaseDialect()
       const castType = dialect === 'mysql' ? 'CHAR' : 'TEXT'
-      const clauses = DELIVERY_SEARCH_COLUMNS.map(col => `LOWER(COALESCE(CAST(${col} AS ${castType}), '')) LIKE ? ESCAPE '!'`)
-      filtered = filtered.whereRaw(`(${clauses.join(' OR ')})`, DELIVERY_SEARCH_COLUMNS.map(() => pattern))
+      // One fragment per column, grouped: a `db` builder's whereRaw binds
+      // nothing, so the pattern is inlined as an escaped literal (lowerLike).
+      filtered = filtered.whereGroup((group: any) => {
+        for (const [index, column] of DELIVERY_SEARCH_COLUMNS.entries()) {
+          const match = lowerLike(`COALESCE(CAST(${column} AS ${castType}), '')`, pattern)
+          group = index === 0 ? group.whereRaw(match) : group.orWhereRaw(match)
+        }
+        return group
+      })
     }
     return filtered
   }

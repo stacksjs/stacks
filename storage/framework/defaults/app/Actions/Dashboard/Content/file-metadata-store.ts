@@ -1,5 +1,6 @@
 import type { StorageItemMetadata, StorageItemTask, StorageMetadataStore, StorageTaskKind, StorageTaskState } from './file-metadata'
 import { db, sqlDateTime } from '@stacksjs/database/runtime'
+import { raw } from 'bun-query-builder'
 import { isEmptyMetadata, isUnderPrefix, normalizeTags, repathUnderPrefix, STORAGE_ITEM_TYPE } from './file-metadata'
 
 /**
@@ -71,7 +72,7 @@ async function rowsUnder(disk: string, prefix: string): Promise<StorageItemRow[]
   // is a different folder that happens to share a spelling.
   const [exact, beneath] = await Promise.all([
     all(query => query.where('path', '=', prefix)),
-    all(query => (query as any).whereRaw(`path LIKE ? ESCAPE '!'`, `${escapeLike(prefix)}/%`)),
+    all(query => (query as any).whereRaw(raw`path LIKE ${`${escapeLike(prefix)}/%`} ESCAPE '!'`)),
   ])
 
   return [...exact, ...beneath]
