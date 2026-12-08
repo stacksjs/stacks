@@ -235,6 +235,15 @@ buddy dashboard              # shortcut alias
 buddy build components       # build component libraries
 ```
 
+An agent asked to start the dashboard has two right answers. Neither is a bare
+`buddy dev:dashboard`, which opens a native window an agent cannot see or
+drive:
+
+- `buddy dashboard --no-open` when someone only needs it up: it starts in the
+  background, prints its address, and stops itself once nobody uses it.
+- `buddy dev:dashboard --no-native` when the work is on the dashboard itself:
+  the foreground server, without the window.
+
 `buddy build:components` remains the direct command alias. Prefer
 `buddy build components` in documentation and agent workflows.
 

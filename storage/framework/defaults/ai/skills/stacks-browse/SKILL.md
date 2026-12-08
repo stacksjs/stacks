@@ -60,7 +60,7 @@ Startup waits up to 15 seconds for the running browser's valid DevTools port. An
 - API: `http://localhost:3008`
 
 For headless dashboard QA, start the server with
-`STACKS_NO_NATIVE=1 ./buddy dev --dashboard`. Never point `CRAFT_BIN` at a
+`./buddy dev:dashboard --no-native`. Never point `CRAFT_BIN` at a
 missing file to suppress the native window because invalid binary overrides are
 configuration errors.
 
@@ -139,6 +139,7 @@ steps and available console/network observations, sets the missing result to
 `null`, and records its phase and error in `collectionErrors`. The command still
 exits nonzero. A missing capture does not qualify an older raster as evidence.
 Use `{"action":"assert","selector":"...","absent":true}` to verify that an element is missing or hidden after an interaction.
+An `evaluate` step awaits a promise, so judge an open or close animation by sampling it: return a promise that reads `getComputedStyle(el)` on every `requestAnimationFrame` for the length of the transition, and read `transitionProperty` too. A browser window that is hidden or in the background draws no frames, so the same transition there jumps to its end value and reads as no animation.
 Use `{"action":"assert","selector":"button","text":"Save","focused":true}` to verify keyboard focus and focus restoration.
 `press` sends native virtual key codes for Enter, Escape, Tab, the arrow keys,
 Home, End, PageUp, PageDown, Backspace, Delete and Insert. Focus a scrollable
@@ -176,6 +177,7 @@ When testing a Stacks app, check:
 - **STX components** - do custom components render server-side?
 - **ts-css CSS** - utility classes generating styles?
 - **Links** - run `snapshot` and verify hrefs resolve (no `/blog/index`, no `/api/blog/*` 404s).
+- **Both ways in** - a dashboard page loaded directly and the same page reached by a sidebar click receive the utility stylesheet and the layout's `<style>` in a different order, so two rules of equal weight on one element resolve differently. Check a layout or overlay fix by both routes.
 
 ## Rules
 
