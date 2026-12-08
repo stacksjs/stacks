@@ -60,6 +60,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     expect(await pressed(cdp, 'Light')).toBe('true')
 
     await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+    await confirmDialog(cdp, 'Reset to defaults')
     await waitFor(async () => {
       const now = await root(cdp)
       return now.appearance === 'macos' && now.colorMode === 'system' && now.dark ? now : null
@@ -97,6 +98,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     }
     await openAppearance(cdp, origin)
     await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+    await confirmDialog(cdp, 'Reset to defaults')
   }, 120_000)
 
   test('System Cleaner opens designed section indexes from flat links and home cards', async () => {
@@ -182,6 +184,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
       await openAppearance(cdp, origin)
       await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+      await confirmDialog(cdp, 'Reset to defaults')
     }
   }, 120_000)
 
@@ -205,6 +208,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     finally {
       await openAppearance(cdp, origin)
       await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+      await confirmDialog(cdp, 'Reset to defaults')
     }
   }, 120_000)
 
@@ -241,6 +245,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
       await openAppearance(cdp, origin)
       await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+      await confirmDialog(cdp, 'Reset to defaults')
     }
   }, 120_000)
 
@@ -319,12 +324,12 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
 
     await openAppearance(cdp, origin)
     await click(cdp, { selector: 'button', text: 'Remove theme' })
-    // Removing an installed theme asks first (561beafaf7).
     await confirmDialog(cdp, 'Remove theme')
     await waitFor(() => themeApplied(cdp, 'original', 0), 5_000)
     expect(await cdp.evaluate(`document.querySelector('${original}')?.getAttribute('aria-pressed')`)).toBe('true')
     expect(await cdp.evaluate(`document.querySelector('button[data-theme-id="${imported.id}"]')`)).toBeNull()
     await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+    await confirmDialog(cdp, 'Reset to defaults')
   }, 120_000)
 
   test('the Settings panes use the same native-style layout in both themes', async () => {
@@ -364,6 +369,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
     }
     await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+    await confirmDialog(cdp, 'Reset to defaults')
   }, 120_000)
 
   test('opens and reuses a separate Settings window and applies preferences in the dashboard', async () => {
@@ -410,6 +416,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       expect(await cdp.evaluate('location.pathname')).toBe('/')
 
       await click(settings, { selector: 'button', text: 'Reset to defaults' })
+      await confirmDialog(settings, 'Reset to defaults')
       await waitFor(() => cdp.evaluate(`document.documentElement.dataset.dashboardTheme === 'original'`), 5_000)
     }
     finally {
@@ -511,7 +518,10 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
   }, 120_000)
 })
 
-/** Confirms the open confirmation dialog with its `label` button. */
+/**
+ * Confirms the open confirmation dialog with its `label` button. Resetting
+ * the appearance and removing a theme both ask first since 561beafaf7.
+ */
 async function confirmDialog(cdp: Cdp, label: string): Promise<void> {
   await waitFor(async () => await cdp.evaluate<boolean>(`!!document.querySelector('[role="alertdialog"]')`) || null, 5_000, { label: `the "${label}" confirmation` })
   await click(cdp, { selector: '[role="alertdialog"] button', text: label })
