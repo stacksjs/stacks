@@ -99,6 +99,10 @@ describe('Redis batch lifecycle accounting (#2354)', () => {
       .split('\n')
       .filter(line => line.startsWith('id='))
       .length
-    expect(clientsAfter).toBe(clientsBefore)
+    // Bookkeeping shares one client between calls, open since the test above.
+    // A failed command closes it rather than keep a connection in an unknown
+    // state, so the failure leaves the server with no connection it did not
+    // have, and usually with one fewer.
+    expect(clientsAfter).toBeLessThanOrEqual(clientsBefore)
   })
 })
