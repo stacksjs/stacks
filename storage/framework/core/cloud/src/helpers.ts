@@ -721,7 +721,7 @@ export async function deleteIamUsers(teamName?: string, options: IamCleanupOptio
       const accessKeys = await iam.listAccessKeys({
         UserName: userName,
         ...(keyMarker ? { Marker: keyMarker } : {}),
-      } as Parameters<typeof iam.listAccessKeys>[0]) as {
+      } as Parameters<typeof iam.listAccessKeys>[0]) as unknown as {
         AccessKeyMetadata?: Array<Record<string, unknown>>
         IsTruncated?: boolean
         Marker?: string

@@ -395,9 +395,9 @@ describe('Wave 2 IMAP & SMTP Hardening (#36, #37, #40, #41, #42, #56, #57)', () 
       s1.write('DATA\r\n')
       expect(await readUntil(s1, b => b.includes('\r\n'))).toContain('354')
 
-      s1.write('Subject: Test\r\n\r\nLine 1\r\n..Dot stuffed\r\n.\r\n')
+      s1.write('From: alice@smtp.wave2.test\r\nSubject: Test\r\n\r\nLine 1\r\n..Dot stuffed\r\n.\r\n')
       expect(await readUntil(s1, b => b.includes('\r\n'))).toContain('250 OK Message accepted')
-      expect(sentRawMessages[0]).toBe('Subject: Test\r\n\r\nLine 1\r\n.Dot stuffed\r\n')
+      expect(sentRawMessages[0]).toBe('From: alice@smtp.wave2.test\r\nSubject: Test\r\n\r\nLine 1\r\n.Dot stuffed\r\n')
 
       // 4. Bare LF smuggling inside DATA must be rejected with 554
       s1.write('MAIL FROM:<alice@smtp.wave2.test>\r\n')

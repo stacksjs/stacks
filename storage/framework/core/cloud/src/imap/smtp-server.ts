@@ -14,6 +14,7 @@ import * as net from 'node:net'
 import * as tls from 'node:tls'
 import * as fs from 'node:fs'
 import * as crypto from 'node:crypto'
+import { StringDecoder } from 'node:string_decoder'
 import { S3Client, SESClient } from '@stacksjs/ts-cloud'
 
 export interface SmtpServerConfig {
@@ -269,8 +270,9 @@ export class SmtpServer {
       }
     })
 
+    const decoder = new StringDecoder('utf8')
     socket.on('data', (data) => {
-      const text = data.toString()
+      const text = typeof data === 'string' ? data : decoder.write(data)
       // Apply backpressure while processing incoming chunks asynchronously
       socket.pause()
       session.processing = (session.processing ?? Promise.resolve())
@@ -386,8 +388,13 @@ export class SmtpServer {
    * Send a response to the client
    */
   private send(session: SmtpSession, message: string): void {
-    if (!session.socket.destroyed) {
+    if (!session.socket || session.socket.destroyed || !session.socket.writable)
+      return
+    try {
       session.socket.write(`${message}\r\n`)
+    }
+    catch {
+      // Ignore write errors on closing sockets
     }
   }
 
@@ -519,6 +526,9 @@ export class SmtpServer {
 
     // Upgrade the connection to TLS; mark `session.secure = true` ONLY once the
     // TLS handshake actually completes (`secure` event).
+    // Resume rawSocket because the plaintext `data` handler paused it for backpressure,
+    // and `.finally()` will not resume it once `session.socket` switches to `tlsSocket`.
+    rawSocket.resume()
     const tlsSocket = new tls.TLSSocket(rawSocket, tlsOptions)
 
     // Replace the socket in the session and attach listeners to the TLS socket
@@ -792,11 +802,80 @@ export class SmtpServer {
   }
 
   /**
+   * Extract email addresses from an RFC 5322 header value (stripping quoted display names and comments).
+   */
+  private extractHeaderAddresses(headerValue: string): string[] {
+    // Strip parenthesized comments and quoted strings so spoofed addresses inside display names are ignored
+    const stripped = headerValue
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/"(?:\\.|[^"\\])*"/g, ' ')
+    const addresses: string[] = []
+    const parts = stripped.split(',')
+    for (const part of parts) {
+      const trimmed = part.trim()
+      if (!trimmed) continue
+      const angle = trimmed.match(/<([^<>]+)>/)
+      const candidate = (angle ? angle[1] : trimmed)?.trim() ?? ''
+      if (candidate)
+        addresses.push(candidate.toLowerCase())
+    }
+    return addresses
+  }
+
+  /**
+   * Enforce that RFC 5322 From/Sender headers match the authenticated mailbox before SES relay.
+   */
+  private validateMessageSenderHeaders(rawEmail: string, authorizedEmail: string): { ok: true } | { ok: false, reason: string } {
+    const expected = authorizedEmail.trim().toLowerCase()
+    const sepIdx = rawEmail.search(/\r\n\r\n|\n\n/)
+    const headerBlock = sepIdx === -1 ? rawEmail : rawEmail.slice(0, sepIdx)
+    const unfolded = headerBlock.replace(/\r?\n[ \t]+/g, ' ')
+    const lines = unfolded.split(/\r?\n/)
+
+    const fromHeaders: string[] = []
+    const senderHeaders: string[] = []
+    for (const line of lines) {
+      const colonIdx = line.indexOf(':')
+      if (colonIdx <= 0) continue
+      const name = line.slice(0, colonIdx).trim().toLowerCase()
+      const value = line.slice(colonIdx + 1).trim()
+      if (name === 'from') fromHeaders.push(value)
+      else if (name === 'sender') senderHeaders.push(value)
+    }
+
+    if (fromHeaders.length === 0)
+      return { ok: false, reason: 'Missing From header' }
+    if (fromHeaders.length > 1)
+      return { ok: false, reason: 'Multiple From headers are not allowed' }
+
+    const fromAddrs = this.extractHeaderAddresses(fromHeaders[0]!)
+    if (fromAddrs.length !== 1 || fromAddrs[0] !== expected)
+      return { ok: false, reason: 'From header does not match authenticated user' }
+
+    if (senderHeaders.length > 1)
+      return { ok: false, reason: 'Multiple Sender headers are not allowed' }
+    if (senderHeaders.length === 1) {
+      const senderAddrs = this.extractHeaderAddresses(senderHeaders[0]!)
+      if (senderAddrs.length !== 1 || senderAddrs[0] !== expected)
+        return { ok: false, reason: 'Sender header does not match authenticated user' }
+    }
+
+    return { ok: true }
+  }
+
+  /**
    * Send the email via SES
    */
   private async sendEmail(session: SmtpSession): Promise<void> {
     try {
       const rawEmail = (session.dataChunks ?? []).join('')
+      const authorizedEmail = session.email || session.mailFrom || ''
+      const headerCheck = this.validateMessageSenderHeaders(rawEmail, authorizedEmail)
+      if (!headerCheck.ok) {
+        this.send(session, `550 5.7.1 ${headerCheck.reason}`)
+        this.resetSession(session)
+        return
+      }
 
       // Send via SES using SendRawEmail
       const result = await this.ses.sendRawEmail({
@@ -810,7 +889,13 @@ export class SmtpServer {
       // Store in Sent folder if S3 is configured (non-blocking, don't fail if this errors)
       if (this.s3 && this.config.sentBucket) {
         try {
-          const sentKey = `${this.config.sentPrefix || 'sent/'}${session.email}/${Date.now()}-${result.MessageId}`
+          const defaultPrefix = session.email
+            ? `users/${encodeURIComponent(session.email.toLowerCase())}/sent/`
+            : 'sent/'
+          const sentPrefix = this.config.sentPrefix
+            ? (this.config.sentPrefix.endsWith('/') ? this.config.sentPrefix : `${this.config.sentPrefix}/`)
+            : defaultPrefix
+          const sentKey = `${sentPrefix}${Date.now()}-${result.MessageId}`
           await this.s3.putObject({
             bucket: this.config.sentBucket,
             key: sentKey,
