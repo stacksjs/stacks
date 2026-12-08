@@ -512,7 +512,18 @@ describe('what a form sends', () => {
     const form = readFileSync(`${components}/ModelActionForm.stx`, 'utf8')
     expect(form).toContain('emit(\'submit\', modelActionInput(current.fields ?? [], values()))')
     expect(form).toContain('const description = derived(() => [action()?.confirm ?? \'\', note()].filter(Boolean).join(\' \'))')
-    expect(form).toContain('<form id="model-action-form" class="flex flex-col gap-5" data-action-form @submit.prevent="submit">')
+    // The id is one per mounted form (`useId`), not a literal: a record page and
+    // a list can both hold this form, and two elements with one id leave the
+    // footer's submit button pointing at whichever came first.
+    expect(form).toContain('const formId = useId(\'model-action-form\')')
+    expect(form).toContain('<form :id="formId" class="flex flex-col gap-5" data-action-form @submit.prevent="submit">')
+    expect(form).not.toContain('id="model-action-form"')
+    // The submit buttons sit in the modal's footer, outside the form, so each
+    // one names the form it submits.
+    const submitButtons = [...form.matchAll(/<Button\b[^>]*type="submit"[^>]*>/g)].map(match => match[0])
+    expect(submitButtons).toHaveLength(2)
+    for (const button of submitButtons)
+      expect(button).toContain(':form="formId"')
 
     for (const file of ['ModelRecordDetail.stx', 'ModelRecordsDashboard.stx']) {
       const page = readFileSync(`${components}/${file}`, 'utf8')
