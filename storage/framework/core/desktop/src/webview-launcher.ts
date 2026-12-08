@@ -1,7 +1,7 @@
 import type { BundledConfig } from '@stacksjs/config/sources'
 import type { AgentBundleFiles, StacksAgentHandlerOptions } from './agent-launcher'
 import type { BeforeDesktopInstall, BeforeDesktopUpdate, DesktopUpdater } from './update-install'
-import type { SecondInstanceLaunch, WebviewAgent, WebviewAgentContext, WebviewHandler, WebviewViews } from './webview-agent'
+import type { SecondInstanceLaunch, WebviewAgent, WebviewAgentContext, WebviewHandler, WebviewViews, WebviewWebSocketHandler } from './webview-agent'
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -73,6 +73,8 @@ export const WAIT_PID_FLAG = '--wait-pid='
 export interface WebviewAgentModule {
   /** Answers the window's requests; returning nothing lets the views answer. */
   fetch?: WebviewHandler
+  /** Optional gate-protected loopback WebSocket handler for real-time streams to the desktop window. */
+  websocket?: WebviewWebSocketHandler<any>
   /** Once, when the agent is serving and before the window opens. */
   start?: (context: WebviewAgentContext & { launch: SecondInstanceLaunch, updater?: DesktopUpdater }) => void | Promise<void>
   /** Another launch of the app: its arguments and, when a link started it, the URL. */
@@ -441,6 +443,15 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
       if (source) console.log(`${tag} ${describeConfigSource(source)}`)
     }
     if (!options.prepare) await initialize()
+    const delegatingWebsocket: WebviewWebSocketHandler<any> | undefined = options.prepare
+      ? {
+          upgrade: (request, context) => module.websocket ? (module.websocket.upgrade ? module.websocket.upgrade(request, context) : true) : false,
+          open: (ws, context) => module.websocket?.open?.(ws, context),
+          message: (ws, message, context) => module.websocket?.message?.(ws, message, context),
+          close: (ws, code, reason, context) => module.websocket?.close?.(ws, code, reason, context),
+          drain: (ws, context) => module.websocket?.drain?.(ws, context),
+        }
+      : module.websocket
     agent = await startWebviewAgent({
       appName: manifest.appName,
       version: manifest.version,
@@ -452,6 +463,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
       instanceSecret: lock.record.secret,
       initialize: options.prepare ? initialize : undefined,
       handler: async (request, context) => (await answerUpdate?.(request)) ?? (await module.fetch?.(request, context)) ?? answerApp?.(request),
+      ...(delegatingWebsocket ? { websocket: delegatingWebsocket } : {}),
       onSecondInstance: next => module.secondInstance?.(next),
     })
     serving = agent

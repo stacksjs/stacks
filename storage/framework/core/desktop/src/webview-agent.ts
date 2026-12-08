@@ -1,3 +1,4 @@
+import type { Server, ServerWebSocket } from 'bun'
 import { timingSafeEqual } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -35,6 +36,27 @@ export interface WebviewAgentContext {
 /** Answers a request the window made. Returning nothing lets the views answer it. */
 export type WebviewHandler = (request: Request, context: WebviewAgentContext) => Response | undefined | null | void | Promise<Response | undefined | null | void>
 
+/**
+ * Optional loopback WebSocket handler for a web view agent.
+ *
+ * Every upgrade passes through `createWebviewGate` first (valid loopback `Host`
+ * and session cookie, or an explicitly configured `publicPaths` match) before
+ * `upgrade` is consulted.
+ */
+export interface WebviewWebSocketHandler<T = unknown> {
+  /**
+   * Return `{ data }` or `true` to accept an authenticated upgrade, or
+   * `false`/`null`/`undefined` to reject with 404.
+   */
+  upgrade?: (request: Request, context: WebviewAgentContext) => { data?: T } | boolean | null | undefined | Promise<{ data?: T } | boolean | null | undefined>
+  open?: (ws: ServerWebSocket<T>, context: WebviewAgentContext) => void | Promise<void>
+  message?: (ws: ServerWebSocket<T>, message: string | Buffer, context: WebviewAgentContext) => void | Promise<void>
+  close?: (ws: ServerWebSocket<T>, code: number, reason: string, context: WebviewAgentContext) => void | Promise<void>
+  drain?: (ws: ServerWebSocket<T>, context: WebviewAgentContext) => void
+  idleTimeout?: number
+  maxPayloadLength?: number
+}
+
 /** A second launch of the app, forwarded to the one already running. */
 export interface SecondInstanceLaunch {
   /** The second launch's arguments, less the executable. */
@@ -69,6 +91,8 @@ export interface WebviewAgentOptions {
   version?: string
   views: WebviewViews
   handler?: WebviewHandler
+  /** Optional gate-protected loopback WebSocket handler (supported for static, embedded, and none views). */
+  websocket?: WebviewWebSocketHandler<any>
   /** Initialize the workspace after selecting the agent origin, before serving it. */
   initialize?: (context: WebviewAgentContext) => Promise<void>
   /** The port to try first. Default: the one in `portFile`, else any free port. */
@@ -477,7 +501,28 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
     return { port, origin: `http://127.0.0.1:${port}`, launchUrl, windowReady, stop: () => { stxServer?.stop(true) } }
   }
 
-  const fetchHandler = async (request: Request): Promise<Response> => {
+  const fetchHandler = async (request: Request, server: Server<any>): Promise<Response | undefined> => {
+    if (options.websocket && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
+      if (!initialized) return new Response('The desktop workspace is starting.', { status: 503, headers: { 'cache-control': 'no-store' } })
+      const decision = gate.check(request)
+      if ('response' in decision) return decision.response
+      if (decision.allow === 'instance' || decision.allow === 'asset')
+        return new Response('Forbidden', { status: 403 })
+      if (decision.allow === 'window') markReady()
+      let verdict: { data?: unknown } | boolean | null | undefined = true
+      try {
+        verdict = options.websocket.upgrade ? await options.websocket.upgrade(request, context()) : true
+      }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        console.error(`[agent] WS ${new URL(request.url).pathname}: ${message}`)
+        return new Response(JSON.stringify(internalServerErrorBody()), { status: 500, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
+      }
+      if (!verdict) return new Response('Not found', { status: 404 })
+      const data = typeof verdict === 'object' && verdict !== null && 'data' in verdict ? verdict.data : undefined
+      if (server.upgrade(request, { data })) return undefined
+      return new Response('WebSocket upgrade failed', { status: 400 })
+    }
     const answered = await before(request)
     if (answered) return answered
     const pathname = new URL(request.url).pathname
@@ -486,7 +531,23 @@ export async function startWebviewAgent(options: WebviewAgentOptions): Promise<W
       : views.kind === 'static' ? staticFileResponse(views.dir, pathname) : views.kind === 'embedded' ? embeddedFileResponse(views.files, pathname) : null
     return page ? staticViewResponse(request, pathname, page) : new Response('Not found', { status: 404 })
   }
-  const listen = (wanted: number) => Bun.serve({ hostname: '127.0.0.1', port: wanted, idleTimeout: 0, fetch: fetchHandler })
+  const wsHandlers = options.websocket
+    ? {
+        ...(options.websocket.idleTimeout !== undefined ? { idleTimeout: options.websocket.idleTimeout } : {}),
+        ...(options.websocket.maxPayloadLength !== undefined ? { maxPayloadLength: options.websocket.maxPayloadLength } : {}),
+        open: (ws: ServerWebSocket<any>) => { void options.websocket?.open?.(ws, context()) },
+        message: (ws: ServerWebSocket<any>, message: string | Buffer) => { void options.websocket?.message?.(ws, message, context()) },
+        close: (ws: ServerWebSocket<any>, code: number, reason: string) => { void options.websocket?.close?.(ws, code, reason, context()) },
+        drain: (ws: ServerWebSocket<any>) => { options.websocket?.drain?.(ws, context()) },
+      }
+    : undefined
+  const listen = (wanted: number) => Bun.serve({
+    hostname: '127.0.0.1',
+    port: wanted,
+    idleTimeout: 0,
+    fetch: fetchHandler,
+    ...(wsHandlers ? { websocket: wsHandlers } : {}),
+  })
   const wanted = options.port ?? rememberedPort(options.portFile)
   let server: ReturnType<typeof listen>
   try {
