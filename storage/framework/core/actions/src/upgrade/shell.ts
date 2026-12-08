@@ -1,11 +1,10 @@
-import { renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import process from 'node:process'
 import { $ } from 'bun'
 import { italic, parseOptions, print } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
+import { fs, writeFile } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
 import { upgradeToolPreview } from './tool-preview'
 
@@ -44,7 +43,9 @@ async function runUpgradeShell(): Promise<void> {
     process.exit(ExitCode.Success)
   }
 
-  const homePath = homedir()
+  // Through the path package, like the binary stage: it is the one place a
+  // test can point this at a home directory that is not the developer's own.
+  const homePath = p.homeDir()
   const zshrcPath = p.join(homePath, '.zshrc')
   const pluginPath = p.shellPath('src/buddy.plugin.zsh')
   const customPath = p.join(homePath, '.oh-my-zsh/custom/plugins/buddy/')
@@ -63,8 +64,8 @@ async function runUpgradeShell(): Promise<void> {
   if (result.changed) {
     // Atomic write via temp file + rename so an interrupted upgrade never truncates ~/.zshrc.
     const tmpPath = `${zshrcPath}.${process.pid}.tmp`
-    writeFileSync(tmpPath, result.updated, 'utf8')
-    renameSync(tmpPath, zshrcPath)
+    await writeFile(tmpPath, result.updated)
+    await fs.promises.rename(tmpPath, zshrcPath)
 
     // need to copy plugin to ~/.oh-my-zsh/custom/plugins
     log.info(`Copying buddy zsh plugin ${pluginPath} to ${customPath}...`)
