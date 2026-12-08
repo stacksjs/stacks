@@ -430,14 +430,18 @@ export function modelRecordEditHref(slug: string, id: string | number, options: 
 /**
  * Where "back" goes: the list the visitor came from when it is a path inside
  * the dashboard, else the model's records. Never an outside address.
+ *
+ * The list's own state (its page, search and sort) rides along as a query, and
+ * a list writes that with `URLSearchParams`, which leaves only letters,
+ * digits and `*-._` unencoded. A query holding anything else was not written
+ * by a list, so it is not followed.
  */
 export function modelRecordBackHref(slug: string, from: string | null | undefined): string {
   if (!from)
     return `/models/${encodeURIComponent(slug)}`
   const [pathname, ...queryParts] = from.split('?')
-  const query = queryParts.join('?')
-  const safePath = /^\/(?!\/)[\w\-/]*$/.test(pathname)
-  const safeQuery = queryParts.length === 0 || (!/[\r\n\0\\]/.test(query) && !query.includes('#'))
+  const safePath = /^\/(?!\/)[\w\-/]*$/.test(pathname!)
+  const safeQuery = queryParts.length === 0 || (queryParts.length === 1 && /^[\w\-.~*%=&+]*$/.test(queryParts[0]!))
   return safePath && safeQuery ? from : `/models/${encodeURIComponent(slug)}`
 }
 
