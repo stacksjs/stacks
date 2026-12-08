@@ -16,7 +16,8 @@ mock.module('@stacksjs/storage', () => ({ globSync: () => [] }))
 mock.module('@stacksjs/logging', () => ({ log: { debug() {}, warn() {}, flush() {} } }))
 mock.module('@stacksjs/i18n', () => ({ ensureLocalesLoaded() {} }))
 mock.module('@stacksjs/events', () => ({ bootAppListeners() {} }))
-mock.module('@stacksjs/auth', () => ({ initializeAuthorization() {} }))
+let securityEventRecorders = 0
+mock.module('@stacksjs/auth', () => ({ initializeAuthorization() {}, registerSecurityEventRecorder() { securityEventRecorders++ } }))
 const { injectGlobalAutoImports } = await import('../../src/imports')
 const originalSetTimeout = globalThis.setTimeout
 const originalClearTimeout = globalThis.clearTimeout
@@ -56,6 +57,9 @@ try {
     assert.equal((globalThis as Record<string, unknown>).timerProbe, undefined)
     assert(warnings.some(message => message.includes(mode === 'failure' ? 'primitive fixture failed' : `auto-import timed out: ${fixture}`)))
   }
+  // Every process this boots records the security events an app dispatches
+  // itself (stacksjs/stacks#3608), however its primitives loaded.
+  assert.equal(securityEventRecorders, 1)
   await injectGlobalAutoImports()
   assert.equal(armed, 1, 'the existing initialization guard remains idempotent')
 }

@@ -1624,6 +1624,19 @@ export async function injectGlobalAutoImports(): Promise<void> {
     errors.push(err as Error)
   }
 
+  // The listener that records security events (stacksjs/stacks#3608). The
+  // framework's own sign-in, role, token and API key paths register it when
+  // they first announce one; registering here as well means an event the
+  // application dispatches itself is recorded in every process this boots:
+  // the server, the queue worker, the scheduler and application commands.
+  try {
+    const { registerSecurityEventRecorder } = await import('@stacksjs/auth')
+    registerSecurityEventRecorder()
+  }
+  catch (err) {
+    errors.push(err as Error)
+  }
+
   if (errors.length) {
     // Non-fatal — framework parts the project doesn't install can be missing.
     for (const err of errors)
