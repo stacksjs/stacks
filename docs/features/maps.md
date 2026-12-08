@@ -35,6 +35,18 @@ export default {
 | `photon` | search, suggest, reverse | No account. Fair-use limits on the public instance. |
 | `mapshq` | all five | Run `buddy hq:connect mapshq`, which writes `MAPSHQ_KEY`. Typeahead is billed per session, so pass the same `sessionToken` to `suggest` and the `retrieve` that ends it. |
 
+To use MapsHQ whenever the app is connected, and the previous driver when it
+is not, let the key choose:
+
+```typescript
+driver: env.MAPS_DRIVER || (env.MAPSHQ_KEY ? 'mapshq' : 'nominatim'),
+```
+
+`buddy hq:connect mapshq` also writes `MAPSHQ_URL`, which the driver sends its
+`/v1` requests to. Without it the driver uses `https://api.mapshq.org`.
+`MAPS_DRIVER=mapshq` with no key throws `GeocodingConfigError` instead of
+falling back.
+
 Calling an operation the driver lacks throws
 `UnsupportedGeocodingOperationError`, naming both the driver and the operation.
 
