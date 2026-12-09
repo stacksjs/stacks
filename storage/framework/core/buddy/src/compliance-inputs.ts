@@ -204,13 +204,24 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
   const settings = config as unknown as Loose
   const { resolveAuditRetentionDays, resolveRetentionDays } = await import('@stacksjs/logging/retention')
   const { idleTimeoutMs, sessionLifetimeMs } = await import('@stacksjs/auth/session-policy')
+  const { mfaRequirement } = await import('@stacksjs/auth/mfa-policy')
+  // A misspelt requirement throws where it is read; here it is a failed check.
+  let mfaRequired: boolean | { roles: string[] } = false
+  let mfaInvalid: string | undefined
+  try {
+    mfaRequired = mfaRequirement()
+  }
+  catch (error) {
+    mfaInvalid = error instanceof Error ? error.message : String(error)
+  }
 
   return {
     app: { key: String(settings.app?.key ?? ''), url: String(settings.app?.url ?? '') },
     headers: await headers(settings),
     database: await database(settings),
     // What the app enforces: config/auth.ts, else its profile (stacksjs/stacks#3602).
-    auth: { idleTimeoutMs: idleTimeoutMs(settings.auth), sessionLifetimeMs: sessionLifetimeMs(settings.auth) },
+    // Who must have a second factor, the same way (stacksjs/stacks#3601).
+    auth: { idleTimeoutMs: idleTimeoutMs(settings.auth), sessionLifetimeMs: sessionLifetimeMs(settings.auth), mfaRequired, ...(mfaInvalid ? { mfaInvalid } : {}) },
     identityModels: await identityModels(root),
     backup: await backup(settings, root, new Date()),
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),

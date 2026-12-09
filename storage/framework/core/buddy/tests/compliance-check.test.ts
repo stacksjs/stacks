@@ -166,6 +166,22 @@ describe('buddy compliance:check', () => {
     expect([off.code, failed(off)]).toEqual([1, ['session-lifetime']])
   }, 60_000)
 
+  it('reads who must have a second factor, the profile\'s answer included (stacksjs/stacks#3601)', () => {
+    const mfa = (run: Run) => report(run).checks.find(check => check.id === 'mfa')
+    // A profile and no `auth.mfa`: every account.
+    expect(mfa(check(project({ 'config/auth.ts': 'export default {}\n' }), ['--json']))).toMatchObject({ status: 'pass', detail: expect.stringContaining('Every account must have a second factor') })
+    const off = check(project({ 'config/auth.ts': 'export default { mfa: { required: false } }\n' }), ['--json'])
+    expect([off.code, failed(off)]).toEqual([1, ['mfa']])
+    expect(mfa(off)?.fix).toContain('`mfa: { required: true }`')
+    expect(mfa(check(project({ 'config/auth.ts': `export default { mfa: { required: { roles: ['admin'] } } }\n` }), ['--json']))).toMatchObject({ status: 'manual', detail: 'Accounts with the admin role must have a second factor. Every other account chooses.' })
+    // A misspelt requirement is a failed check that says why, not a crash.
+    const misspelt = check(project({ 'config/auth.ts': `export default { mfa: { required: 'yes' } }\n` }), ['--json'])
+    expect([misspelt.code, failed(misspelt)]).toEqual([1, ['mfa']])
+    expect(mfa(misspelt)?.detail).toBe('[auth] auth.mfa.required must be true, false or { roles: [\'...\'] }, got "yes".')
+    // Without a profile, nothing is required unless the app says so.
+    expect(mfa(check(project({ 'config/compliance.ts': 'export default { profile: false }\n', 'config/auth.ts': 'export default {}\n' }), ['--json']))?.status).toBe('fail')
+  }, 120_000)
+
   it('reports the TLS and header rules a profile holds a deployed app to (stacksjs/stacks#3616)', () => {
     const remote = project({
       'config/database.ts': `export default { default: 'postgres', connections: { postgres: { host: 'db.example.com' } } }\n`,

@@ -15,7 +15,7 @@ function clean(): ComplianceInputs {
     app: { key: `base64:${highEntropyKey}`, url: 'https://app.example.com' },
     headers: { hsts: 'max-age=31536000; includeSubDomains', hstsTurnedOff: false, crossOriginOpenerPolicy: 'same-origin-allow-popups', permissionsPolicy: 'usb=()', csp: 'enforced' },
     database: { driver: 'postgres', host: 'db.internal.example.com', ssl: true },
-    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000 },
+    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000, mfaRequired: true },
     identityModels: [{ name: 'User', audit: true, activityLog: false }],
     backup: {
       destination: 's3://backups/db',
@@ -50,8 +50,8 @@ describe('the check catalog', () => {
   it('passes a clean app, leaving only what a person has to confirm', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
-    expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['mfa', 'access-review'])
-    expect(report.summary).toEqual({ pass: 14, fail: 0, manual: 2 })
+    expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['access-review'])
+    expect(report.summary).toEqual({ pass: 15, fail: 0, manual: 1 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -198,9 +198,31 @@ describe('each check', () => {
     expect(off.fix).toContain('Set `sessionLifetime` in config/auth.ts')
   })
 
-  it('mfa: stays a manual check while nothing can require it', () => {
-    expect(statusOf(clean(), 'mfa').status).toBe('manual')
-    expect(statusOf(clean(), 'mfa').detail).toContain('nothing in config/auth.ts can require them')
+  it('mfa: passes when every account must have a second factor, and fails when none must (stacksjs/stacks#3601)', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'mfa')).toMatchObject({ status: 'pass', detail: 'Every account must have a second factor, an authenticator app or a passkey, before it can use the app.' })
+    // Some roles: whether that covers everyone who reaches protected data is for a person to say.
+    inputs.auth.mfaRequired = { roles: ['admin', 'owner'] }
+    const some = statusOf(inputs, 'mfa', 'hipaa')
+    expect(some.status).toBe('manual')
+    expect(some.detail).toBe('Accounts with the admin or owner role must have a second factor. Every other account chooses.')
+    expect(some.fix).toContain('buddy access:review')
+    inputs.auth.mfaRequired = { roles: ['admin'] }
+    expect(statusOf(inputs, 'mfa').detail).toBe('Accounts with the admin role must have a second factor. Every other account chooses.')
+    // No roles is nobody.
+    inputs.auth.mfaRequired = { roles: [] }
+    expect(statusOf(inputs, 'mfa').status).toBe('fail')
+    // An input without the field, or with anything else, is nobody: never a crash, never a pass.
+    for (const odd of [undefined, null, 'yes', { roles: 'admin' }, { roles: [1, ''] }])
+      expect(statusOf({ ...inputs, auth: { ...inputs.auth, mfaRequired: odd as never } }, 'mfa').status).toBe('fail')
+    inputs.auth.mfaRequired = false
+    const off = statusOf(inputs, 'mfa')
+    expect(off).toMatchObject({ status: 'fail', detail: 'Nothing requires a second factor: each account chooses whether to set one up.' })
+    expect(off.fix).toContain('`mfa: { required: true }`')
+    // A setting that cannot be read is a failure, never a pass.
+    inputs.auth.mfaRequired = true
+    inputs.auth.mfaInvalid = '[auth] auth.mfa.required must be true, false or { roles: [\'...\'] }, got "yes".'
+    expect(statusOf(inputs, 'mfa')).toMatchObject({ status: 'fail', detail: inputs.auth.mfaInvalid })
   })
 
   it('audit-trail: names each identity model with no audit trait', () => {
@@ -290,7 +312,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('13 passed, 1 failed, 2 to check by hand')
+    expect(text).toContain('14 passed, 1 failed, 1 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })

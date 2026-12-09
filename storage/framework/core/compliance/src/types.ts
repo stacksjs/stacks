@@ -66,6 +66,10 @@ export interface ComplianceInputs {
     idleTimeoutMs: number
     /** How long a session lasts from sign-in: `auth.sessionLifetime`, 12 hours under a profile; 0 means no limit. */
     sessionLifetimeMs: number
+    /** Who must have a second factor: `auth.mfa.required`, every account under a profile, nobody without one. */
+    mfaRequired: boolean | { roles: string[] }
+    /** Why `auth.mfa.required` cannot be read, when it cannot. */
+    mfaInvalid?: string
   }
   /** Each loaded model with the `useAuth` trait, and its audit traits. */
   identityModels: Array<{ name: string, audit: boolean, activityLog: boolean }>

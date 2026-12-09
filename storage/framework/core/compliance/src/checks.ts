@@ -225,10 +225,27 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     title: 'Multi-factor authentication is required',
     soc2: ['CC6.1'],
     hipaa: ['164.312(d)'],
-    run: () => manual(
-      'Two-factor sign-in and passkeys are each user\'s choice: nothing in config/auth.ts can require them yet (stacksjs/stacks#3601).',
-      'Require MFA by policy, or at the identity provider, and keep the evidence.',
-    ),
+    // `auth.mfa.required` (stacksjs/stacks#3601): an account that must have
+    // a second factor and has none reaches only the page that sets one up.
+    run: ({ auth }) => {
+      const fix = 'Set `mfa: { required: true }` in config/auth.ts, or leave it unset under a compliance profile, which requires it of every account.'
+      if (auth.mfaInvalid)
+        return fail(auth.mfaInvalid, fix)
+      if (auth.mfaRequired === true)
+        return pass('Every account must have a second factor, an authenticator app or a passkey, before it can use the app.')
+      // Anything but a list of roles requires it of nobody.
+      const required: unknown = auth.mfaRequired
+      const roles = typeof required === 'object' && required !== null && Array.isArray((required as { roles?: unknown }).roles)
+        ? (required as { roles: unknown[] }).roles.filter((role): role is string => typeof role === 'string' && role !== '')
+        : []
+      if (roles.length === 0)
+        return fail('Nothing requires a second factor: each account chooses whether to set one up.', fix)
+      const named = roles.length === 1 ? roles[0] : `${roles.slice(0, -1).join(', ')} or ${roles.at(-1)}`
+      return manual(
+        `Accounts with the ${named} role must have a second factor. Every other account chooses.`,
+        'Confirm with `buddy access:review` that every account that can reach protected data holds one of those roles, and keep the list as evidence. `mfa: { required: true }` in config/auth.ts covers every account instead.',
+      )
+    },
   },
   {
     id: 'access-review',
