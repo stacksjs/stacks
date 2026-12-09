@@ -23,6 +23,8 @@ function store(): any {
       if (hold) await hold
       return snapshot
     },
+    // A revoke reads what the user holds first, to record only a real change.
+    async getUserDirectPermissions() { return perms.filter(p => granted.has(p.id)) },
     async removePermissionFromUser(_user: number, id: number) { granted.delete(id) },
   }
 }

@@ -10,7 +10,9 @@
  * if (await hasRole(user, 'admin')) { ... }
  * await assignRole(userId, 'editor')
  */
+import type { StacksEvents } from '@stacksjs/events'
 import type { GateUser } from './gate'
+import type { SecurityEventName } from './security-events'
 import { config } from '@stacksjs/config'
 import { matchesPermission } from './permissions'
 
@@ -528,7 +530,37 @@ export async function getAllPermissions(guardName?: string): Promise<PermissionR
   return getStore().getAllPermissions(guardName)
 }
 
+// ─── Security Events ────────────────────────────────────────────
+
+/**
+ * Announce a role or permission change for the security log
+ * (stacksjs/stacks#3608). Only a change: granting what is already held, or
+ * revoking what is not, announces nothing. Required rather than imported, for
+ * the reason `getStore()` requires its store: a module that only checks roles
+ * never loads the event and database runtime an announcement needs.
+ */
+function announce<K extends SecurityEventName>(event: K, payload: StacksEvents[K]): void {
+  // eslint-disable-next-line ts/no-require-imports
+  const { announceSecurityEvent } = require('./security-events') as typeof import('./security-events')
+  announceSecurityEvent(event, payload)
+}
+
+/** The scope a role is held in, for its event, when it is not held everywhere. */
+function scoped(scopeKey: string | null): { scope?: string } {
+  return scopeKey ? { scope: scopeKey } : {}
+}
+
 // ─── Scoped Store Helpers ───────────────────────────────────────
+
+/**
+ * Whether the user holds a role in a scope. A store without scoped queries
+ * keeps scoped grants in memory, so that case reads the map and loads no role.
+ */
+async function storeUserHoldsRole(rbacStore: RbacStore, userId: number, roleId: number, scopeKey: string | null): Promise<boolean> {
+  if (scopeKey && typeof rbacStore.getScopedUserRoles !== 'function')
+    return getScopedMap(rbacStore).get(userCacheKey(userId, scopeKey))?.has(roleId) ?? false
+  return (await readStoreUserRoles(rbacStore, userId, scopeKey)).some(held => held.id === roleId)
+}
 
 async function readStoreUserRoles(rbacStore: RbacStore, userId: number, scopeKey: string | null): Promise<RoleRecord[]> {
   if (!scopeKey)
@@ -670,8 +702,12 @@ export async function assignRole(
   const role = await findRole(roleName, guardName)
   if (!role) throw new RbacEntityNotFoundError('role', roleName, guardName)
 
-  await assignStoreUserRole(getStore(), userId, role.id, scopeKey)
+  const rbacStore = getStore()
+  const held = await storeUserHoldsRole(rbacStore, userId, role.id, scopeKey)
+  await assignStoreUserRole(rbacStore, userId, role.id, scopeKey)
   invalidateUserCache(userId)
+  if (!held)
+    announce('user:role-assigned', { id: userId, role: role.name, guard: guardName, ...scoped(scopeKey) })
 }
 
 /**
@@ -687,8 +723,12 @@ export async function removeRole(
   const role = await findRole(roleName, guardName)
   if (!role) return
 
-  await removeStoreUserRole(getStore(), userId, role.id, scopeKey)
+  const rbacStore = getStore()
+  const held = await storeUserHoldsRole(rbacStore, userId, role.id, scopeKey)
+  await removeStoreUserRole(rbacStore, userId, role.id, scopeKey)
   invalidateUserCache(userId)
+  if (held)
+    announce('user:role-removed', { id: userId, role: role.name, guard: guardName, ...scoped(scopeKey) })
 }
 
 /** Alias for {@link removeRole}. */
@@ -700,8 +740,12 @@ export const revokeRole = removeRole
 export async function removeAllRoles(user: UserModel | { id: number } | number, scope?: RbacScope): Promise<void> {
   const userId = getUserId(user)
   const scopeKey = normalizeScopeKey(scope)
-  await removeAllStoreUserRoles(getStore(), userId, scopeKey)
+  const rbacStore = getStore()
+  const held = await readStoreUserRoles(rbacStore, userId, scopeKey)
+  await removeAllStoreUserRoles(rbacStore, userId, scopeKey)
   invalidateUserCache(userId)
+  for (const role of held)
+    announce('user:role-removed', { id: userId, role: role.name, guard: role.guard_name, ...scoped(scopeKey) })
 }
 
 /**
@@ -719,16 +763,22 @@ export async function syncRoles(user: UserModel | { id: number } | number, roleN
   const preservedRoleIds = currentRoles
     .filter(role => role.guard_name !== guardName)
     .map(role => role.id)
-  const roleIds: number[] = []
+  const wanted: RoleRecord[] = []
 
   for (const name of new Set(roleNames)) {
     const role = await findRole(name, guardName)
     if (!role) throw new RbacEntityNotFoundError('role', name, guardName)
-    roleIds.push(role.id)
+    wanted.push(role)
   }
 
-  await getStore().syncUserRoles(userId, [...preservedRoleIds, ...roleIds])
+  await getStore().syncUserRoles(userId, [...preservedRoleIds, ...wanted.map(role => role.id)])
   invalidateUserCache(userId)
+
+  const before = currentRoles.filter(role => role.guard_name === guardName)
+  for (const role of wanted.filter(role => !before.some(held => held.id === role.id)))
+    announce('user:role-assigned', { id: userId, role: role.name, guard: guardName })
+  for (const role of before.filter(held => !wanted.some(role => role.id === held.id)))
+    announce('user:role-removed', { id: userId, role: role.name, guard: guardName })
 }
 
 /**
@@ -871,8 +921,12 @@ export async function givePermission(user: UserModel | { id: number } | number, 
   const permission = await findPermission(permissionName, guardName)
   if (!permission) throw new RbacEntityNotFoundError('permission', permissionName, guardName)
 
-  await getStore().assignPermissionToUser(userId, permission.id)
+  const rbacStore = getStore()
+  const held = (await rbacStore.getUserDirectPermissions(userId)).some(p => p.id === permission.id)
+  await rbacStore.assignPermissionToUser(userId, permission.id)
   invalidateUserCache(userId)
+  if (!held)
+    announce('user:permission-granted', { id: userId, permission: permission.name, guard: guardName })
 }
 
 /**
@@ -883,8 +937,12 @@ export async function revokePermission(user: UserModel | { id: number } | number
   const permission = await findPermission(permissionName, guardName)
   if (!permission) return
 
-  await getStore().removePermissionFromUser(userId, permission.id)
+  const rbacStore = getStore()
+  const held = (await rbacStore.getUserDirectPermissions(userId)).some(p => p.id === permission.id)
+  await rbacStore.removePermissionFromUser(userId, permission.id)
   invalidateUserCache(userId)
+  if (held)
+    announce('user:permission-revoked', { id: userId, permission: permission.name, guard: guardName })
 }
 
 /**
@@ -892,8 +950,12 @@ export async function revokePermission(user: UserModel | { id: number } | number
  */
 export async function revokeAllPermissions(user: UserModel | { id: number } | number): Promise<void> {
   const userId = getUserId(user)
-  await getStore().removeAllPermissionsFromUser(userId)
+  const rbacStore = getStore()
+  const held = await rbacStore.getUserDirectPermissions(userId)
+  await rbacStore.removeAllPermissionsFromUser(userId)
   invalidateUserCache(userId)
+  for (const permission of held)
+    announce('user:permission-revoked', { id: userId, permission: permission.name, guard: permission.guard_name })
 }
 
 /**
@@ -907,16 +969,22 @@ export async function syncPermissions(user: UserModel | { id: number } | number,
   const preservedPermissionIds = currentPermissions
     .filter(permission => permission.guard_name !== guardName)
     .map(permission => permission.id)
-  const permissionIds: number[] = []
+  const wanted: PermissionRecord[] = []
 
   for (const name of new Set(permissionNames)) {
     const perm = await findPermission(name, guardName)
     if (!perm) throw new RbacEntityNotFoundError('permission', name, guardName)
-    permissionIds.push(perm.id)
+    wanted.push(perm)
   }
 
-  await getStore().syncUserPermissions(userId, [...preservedPermissionIds, ...permissionIds])
+  await getStore().syncUserPermissions(userId, [...preservedPermissionIds, ...wanted.map(permission => permission.id)])
   invalidateUserCache(userId)
+
+  const before = currentPermissions.filter(permission => permission.guard_name === guardName)
+  for (const permission of wanted.filter(permission => !before.some(held => held.id === permission.id)))
+    announce('user:permission-granted', { id: userId, permission: permission.name, guard: guardName })
+  for (const permission of before.filter(held => !wanted.some(permission => permission.id === held.id)))
+    announce('user:permission-revoked', { id: userId, permission: permission.name, guard: guardName })
 }
 
 /**
@@ -1000,11 +1068,14 @@ export async function givePermissionToRole(roleName: string, permissionName: str
   const permission = await findPermission(permissionName, guardName)
   if (!permission) throw new RbacEntityNotFoundError('permission', permissionName, guardName)
 
+  const held = (await getStore().getRolePermissions(role.id)).some(p => p.id === permission.id)
   await getStore().assignPermissionToRole(role.id, permission.id)
   cache.rolePermissions.delete(role.id)
   // Flush user permission cache since role permissions changed
   cache.userPermissions.clear()
   emitCacheInvalidation(undefined)
+  if (!held)
+    announce('role:permission-granted', { role: role.name, permission: permission.name, guard: guardName })
 }
 
 /**
@@ -1017,10 +1088,13 @@ export async function revokePermissionFromRole(roleName: string, permissionName:
   const permission = await findPermission(permissionName, guardName)
   if (!permission) return
 
+  const held = (await getStore().getRolePermissions(role.id)).some(p => p.id === permission.id)
   await getStore().removePermissionFromRole(role.id, permission.id)
   cache.rolePermissions.delete(role.id)
   cache.userPermissions.clear()
   emitCacheInvalidation(undefined)
+  if (held)
+    announce('role:permission-revoked', { role: role.name, permission: permission.name, guard: guardName })
 }
 
 /**
@@ -1030,17 +1104,24 @@ export async function syncRolePermissions(roleName: string, permissionNames: str
   const role = await findRole(roleName, guardName)
   if (!role) throw new RbacEntityNotFoundError('role', roleName, guardName)
 
-  const permissionIds: number[] = []
+  const permissions: PermissionRecord[] = []
   for (const name of permissionNames) {
     const perm = await findPermission(name, guardName)
     if (!perm) throw new RbacEntityNotFoundError('permission', name, guardName)
-    permissionIds.push(perm.id)
+    permissions.push(perm)
   }
 
-  await getStore().syncRolePermissions(role.id, permissionIds)
+  const before = await getStore().getRolePermissions(role.id)
+  await getStore().syncRolePermissions(role.id, permissions.map(permission => permission.id))
   cache.rolePermissions.delete(role.id)
   cache.userPermissions.clear()
   emitCacheInvalidation(undefined)
+
+  const wanted = permissions.filter((permission, index) => permissions.findIndex(other => other.id === permission.id) === index)
+  for (const permission of wanted.filter(permission => !before.some(held => held.id === permission.id)))
+    announce('role:permission-granted', { role: role.name, permission: permission.name, guard: guardName })
+  for (const permission of before.filter(held => !wanted.some(permission => permission.id === held.id)))
+    announce('role:permission-revoked', { role: role.name, permission: permission.name, guard: permission.guard_name })
 }
 
 // ─── Authorizable Mixin (add to user objects) ───────────────────
