@@ -181,6 +181,8 @@ try {
   console.log('security events OK')
 }
 finally {
+  // A failed check can leave a record half written; close after it.
+  await securityEventsSettled()
   await releaseOrm()
   await closeDatabaseConnection()
 }
