@@ -55,6 +55,8 @@ auth/src/
 ├── authentication.ts     # Auth class - core auth logic
 ├── authenticator.ts      # 2FA and personal access client
 ├── client.ts             # Client re-exports
+├── cookie.ts             # HttpOnly auth cookies (authCookie, clearAuthCookie, authCookieToken, authCookieName)
+├── cookie-auth.ts        # Resolve auth cookie to authenticated user
 ├── middleware.ts          # Auth middleware handler
 ├── rate-limiter.ts        # RateLimiter class (5 attempts, 15min lockout)
 ├── passkey.ts             # WebAuthn/Passkey support
@@ -98,6 +100,25 @@ Never store or compare the raw secret:
 - Enabling 2FA needs `APP_KEY`. Tests bring their own (`config.app.key`, or
   `APP_KEY` in a spawned fixture's env when it boots from the project), since
   CI has no `.env`. Changing the key locks 2FA accounts out until #3614.
+
+## Auth Cookies (`@stacksjs/auth/cookie`)
+
+Always use the native `@stacksjs/auth/cookie` helpers rather than hand-rolling a local `app/Support/authCookie.ts`:
+
+```typescript
+import { authCookie, authCookieName, authCookieToken, clearAuthCookie } from '@stacksjs/auth/cookie'
+
+// Mirror a bearer token into an HttpOnly, SameSite=Lax, conditionally Secure cookie
+const setCookie = authCookie(token, { maxAge: 60 * 60 * 24 })
+
+// Clear the cookie on logout (matches Path, Domain, SameSite, and Secure)
+const clearCookie = clearAuthCookie()
+
+// Read the token from an incoming Request's Cookie header
+const tokenFromCookie = authCookieToken(request)
+```
+
+`shouldSecureAuthCookie()` decides the `Secure` attribute from the configured `APP_URL` (dropping `Secure` only on loopback HTTP hosts) rather than trusting `APP_ENV=development`. Configure the cookie name via `config.auth.cookie.name` (`auth-token` by default).
 
 ## Session Auth (session-auth.ts)
 

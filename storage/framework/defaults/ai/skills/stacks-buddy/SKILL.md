@@ -281,6 +281,17 @@ export default {
 
 ---
 
+## Project Health & Hygiene (`buddy doctor`)
+
+`./buddy doctor` audits both runtime readiness (Bun, SQLite, `APP_KEY`, database/cache/queue/mail probes, migration ledger, free dev ports, framework default parity) and static project hygiene:
+
+- **Route hygiene**: flags multi-line inline route handlers in `routes/*.ts`, dead commented-only scaffold files (such as unused `routes/users.ts`), and relative `../storage/framework/defaults` imports in `routes/*.ts` or `app/Routes.ts`.
+- **Test setup**: warns when `tests/setup.ts` calls legacy `setupTestEnvironment()` instead of `await bootTestEnvironment()`.
+- **Dependency hygiene**: warns on `devDependencies` overlapping with `better-dx`, Bun `catalog:` protocol entries, or missing `linker = "hoisted"` in `bunfig.toml`.
+- **Native shims**: warns when `app/Support/` carries local shims (`authCookie.ts`, `signup-guard.ts`, `health.ts`) that duplicate `@stacksjs/auth/cookie`, `@stacksjs/forms/spam`, or `route.health()`.
+
+---
+
 ## Disclosed References
 
 Load these reference files only when the task touches their scope:
