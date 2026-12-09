@@ -1,3 +1,4 @@
+import type { AccountStatusChange } from '@stacksjs/auth'
 import type { CLI } from '@stacksjs/types'
 import { randomBytes } from 'node:crypto'
 import process from 'node:process'
@@ -166,6 +167,86 @@ export async function clearSecondFactor(
   await disable(userId)
 }
 
+/** An account named on the command line. */
+export interface NamedAccount {
+  id: number
+  email: string
+}
+
+/**
+ * The account `user:disable` and `user:enable` act on: a number is its id, an
+ * address is matched the way sign-in matches one, case ignored. Anything else
+ * names no account.
+ */
+export async function findNamedAccount(value: string): Promise<NamedAccount | undefined> {
+  const named = String(value ?? '').trim()
+  let row: Record<string, unknown> | undefined
+  if (/^[1-9]\d*$/.test(named) && Number.isSafeInteger(Number(named))) {
+    const { db } = await import('@stacksjs/database')
+    row = await (db as any).selectFrom('users').select(['id', 'email']).where('id', '=', Number(named)).executeTakeFirst()
+  }
+  else if (named.includes('@')) {
+    const { findAuthUserRowByEmail } = await import('@stacksjs/auth')
+    row = await findAuthUserRowByEmail(named)
+  }
+  return row ? { id: Number(row.id), email: String(row.email ?? '') } : undefined
+}
+
+/** What `user:disable` or `user:enable` did to an account, in one line. */
+export function accountStatusMessage(account: NamedAccount, change: 'disable' | 'enable', result: AccountStatusChange): string {
+  if (change === 'disable' && !result.changed)
+    return `${account.email} was already disabled${result.disabledAt ? ` on ${result.disabledAt.toISOString().slice(0, 10)}` : ''}. Nothing changed.`
+  if (change === 'enable' && !result.changed)
+    return `${account.email} is not disabled. Nothing changed.`
+  if (change === 'enable')
+    return `Enabled ${account.email}. It can sign in again; the sessions, tokens and API keys it had stay revoked.`
+  const keys = result.revokedApiKeys === 1 ? '1 API key was' : `${result.revokedApiKeys} API keys were`
+  return `Disabled ${account.email}. It cannot sign in, its sessions and tokens are revoked, and ${keys} revoked.`
+}
+
+/**
+ * `buddy user:disable` and `user:enable` (stacksjs/stacks#3605): how someone
+ * who left loses access without losing the account's history. Disabling
+ * revokes the account's sessions, tokens and API keys in one transaction, and
+ * every sign-in path refuses it until it is enabled again. Each change is
+ * recorded as a security event, so the record is written before the process
+ * exits.
+ */
+async function changeAccountStatus(account: string, change: 'disable' | 'enable'): Promise<void> {
+  const found = await findNamedAccount(account)
+  if (!found) {
+    await log.error(`No account has the id or email address \`${account}\`.`)
+    await log.flush()
+    process.exit(ExitCode.FatalError)
+  }
+
+  const { disableUser, enableUser, securityEventsSettled } = await import('@stacksjs/auth')
+  let result: AccountStatusChange | null
+  try {
+    result = change === 'disable' ? await disableUser(found.id) : await enableUser(found.id)
+  }
+  catch (error) {
+    await log.error(error instanceof Error ? error.message : String(error))
+    await log.flush()
+    process.exit(ExitCode.FatalError)
+  }
+  await securityEventsSettled()
+
+  if (!result) {
+    await log.error(`${found.email} no longer exists.`)
+    await log.flush()
+    process.exit(ExitCode.FatalError)
+  }
+
+  const message = accountStatusMessage(found, change, result)
+  if (result.changed)
+    log.success(message)
+  else
+    log.info(message)
+  await log.flush()
+  process.exit(ExitCode.Success)
+}
+
 export function user(buddy: CLI): void {
   buddy
     .command('user:add <email>', 'Create a user account (optionally an admin)')
@@ -290,6 +371,17 @@ export function user(buddy: CLI): void {
       await log.flush()
       process.exit(ExitCode.Success)
     })
+
+  buddy
+    .command('user:disable <account>', 'Disable an account: it cannot sign in, and its sessions, tokens and API keys stop working')
+    .example('buddy user:disable 42')
+    .example('buddy user:disable former@example.com')
+    .action(async (account: string) => changeAccountStatus(account, 'disable'))
+
+  buddy
+    .command('user:enable <account>', 'Enable a disabled account, so it can sign in again')
+    .example('buddy user:enable former@example.com')
+    .action(async (account: string) => changeAccountStatus(account, 'enable'))
 
   buddy
     .command('user:audit', 'List accounts whose name looks like an advert (a link, markup, or far too long)')
