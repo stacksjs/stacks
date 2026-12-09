@@ -45,7 +45,7 @@ Route files in `routes/` are **declarative route tables**, not controllers:
 - **No multi-line inline business logic** in `routes/*.ts`. Put request handling, auth/access checks, validation, and responses in `app/Actions/<Domain>/*Action.ts` and domain services in `app/<Domain>/`.
 - **Split large route surfaces by domain** (`routes/projects.ts`, `routes/errors.ts`, `routes/hq.ts`, ...) and register them in `app/Routes.ts`. Keep each file scannable at a glance.
 - **Use `route.group({ prefix, middleware }, ...)`** instead of repeating the same prefix or middleware on every line.
-- **Do not repeat dozens of manual `route.options(...)` handlers** — use CORS middleware or a single preflight Action where per-resource origin checks are needed.
+- **Do not repeat dozens of manual `route.options(...)` handlers**: use CORS middleware or a single preflight Action where per-resource origin checks are needed.
 - **Remove unused scaffold route files** (`routes/users.ts`, `routes/v1.ts`) if the app does not expose them.
 - **Import framework defaults via `@stacksjs/defaults/*`**, never relative `../storage/framework/defaults/*` paths.
 - `buddy doctor` checks route hygiene and flags multi-line inline handlers and relative default imports.
