@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.803...v0.75.804)
+
+## 🐛 Bug Fixes
+
+- **buddy**: the scaffolded connect approve page asks again when its tab is returned to ([079d46f](https://github.com/stacksjs/stacks/commit/079d46f)) _(by Chris Breuer)_
+- **defaults**: every way on from the sign-in page keeps where it was asked to return to ([05950b8](https://github.com/stacksjs/stacks/commit/05950b8)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.802...v0.75.803)
 
 ## ✨ Features
