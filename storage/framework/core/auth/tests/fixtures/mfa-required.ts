@@ -115,7 +115,7 @@ try {
   console.log('PASS refused everywhere but enrollment')
 
   // ── What the module answers ───────────────────────────────────────────
-  const { MFA_ENROLLMENT_PATH, MfaEnrollmentRequiredError, mfaEnrollmentPending, mfaRequirement, secondFactors } = await import('../../src/mfa')
+  const { MFA_ENROLLMENT_PATH, MfaEnrollmentRequiredError, mfaEnrollmentPending, mfaRequirement, mfaStatuses, secondFactors } = await import('../../src/mfa')
   assert.equal(MFA_ENROLLMENT_PATH, '/two-factor/setup')
   assert.deepEqual(await secondFactors(ADA), { totp: false, passkeys: 0 })
   assert.deepEqual(await secondFactors(GRACE), { totp: true, passkeys: 0 })
@@ -126,6 +126,19 @@ try {
   assert.equal(mfaRequirement(), true)
   assert.equal(await mfaEnrollmentPending({ id: ADA }), true)
   assert.equal(await mfaEnrollmentPending({ id: LIN }), false)
+  // A page of accounts at once, as the dashboard's list of users asks.
+  config.auth.mfa = { required: { roles: ['admin'] } }
+  assert.deepEqual(Object.fromEntries(await mfaStatuses([ADA, GRACE, LIN, ROOT, String(OPS), 999, ADA])), {
+    1: { totp: false, passkeys: 0, required: false },
+    2: { totp: true, passkeys: 0, required: false },
+    3: { totp: false, passkeys: 1, required: false },
+    4: { totp: false, passkeys: 0, required: true },
+    5: { totp: false, passkeys: 0, required: true },
+    999: { totp: false, passkeys: 0, required: false },
+  })
+  config.auth.mfa = { required: true }
+  assert.equal((await mfaStatuses([{ id: ADA }])).get('1')?.required, true)
+  assert.equal((await mfaStatuses([])).size, 0)
   // A misspelt requirement fails loudly rather than requiring nothing.
   for (const required of ['yes', 1, { roles: 'admin' }, { roles: [1] }, { role: ['admin'] }]) {
     config.auth.mfa = { required: required as never }

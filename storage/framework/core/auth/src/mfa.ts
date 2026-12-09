@@ -12,13 +12,14 @@
  * {@link mfaEnrollmentPending}: the route `auth` middleware, the page gate,
  * the production dashboard gate and `optionalRequestUser()`.
  */
-import { complianceDefault, config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
+import { mfaRequirement } from './mfa-policy'
 import { getUserRoles } from './rbac'
 
-/** Who must have a second factor: everyone, nobody, or the holders of these roles. */
-export type MfaRequirement = boolean | { roles: string[] }
+// Read from config alone, so `buddy compliance:check` can ask without a database.
+export { mfaRequirement } from './mfa-policy'
+export type { MfaRequirement } from './mfa-policy'
 
 /** An account: its id, and the two-factor flag when the row was read with it. */
 export type MfaAccount = number | string | { id: unknown, two_factor_enabled?: unknown }
@@ -35,25 +36,6 @@ export const MFA_ENROLLING = 'enrolling'
 
 /** What a password, sign-in link or provider sign-in answers a passkey account that must use it. */
 export const PASSKEY_SIGN_IN_REQUIRED = 'This account signs in with its passkey.'
-
-/**
- * Who must have a second factor: `auth.mfa.required` when the app set it,
- * otherwise the compliance profile's answer, and nobody without a profile.
- *
- * Anything but a boolean or `{ roles: string[] }` throws. A misspelt
- * requirement must never quietly require nothing.
- */
-export function mfaRequirement(): MfaRequirement {
-  const explicit = (config.auth as { mfa?: { required?: unknown } } | undefined)?.mfa?.required
-  if (explicit === undefined || explicit === null)
-    return complianceDefault('mfaRequired', undefined, false)
-  if (typeof explicit === 'boolean')
-    return explicit
-  const roles = typeof explicit === 'object' ? (explicit as { roles?: unknown }).roles : undefined
-  if (!Array.isArray(roles) || !roles.every(role => typeof role === 'string') || Object.keys(explicit as object).some(key => key !== 'roles'))
-    throw new Error(`[auth] auth.mfa.required must be true, false or { roles: ['...'] }, got ${JSON.stringify(explicit)}.`)
-  return { roles: [...roles] }
-}
 
 function accountId(account: MfaAccount): number | string {
   const raw = typeof account === 'object' ? account.id : account
@@ -116,6 +98,56 @@ export async function mfaRequiredFor(account: MfaAccount): Promise<boolean> {
   return (await getUserRoles(id)).some(role => wanted.has(String(role.name)))
 }
 
+/** An account's second factors, and whether it must have one. */
+export interface MfaStatus {
+  /** An authenticator app (TOTP) is on. */
+  totp: boolean
+  /** How many passkeys it has. */
+  passkeys: number
+  /** It must have a second factor (`auth.mfa.required`). */
+  required: boolean
+}
+
+/**
+ * {@link secondFactors} and {@link mfaRequiredFor} for many accounts at once,
+ * keyed by id as a string: two reads for the factors whatever the number of
+ * accounts, and the roles only when the requirement is by role. The
+ * dashboard's list of users shows it. An id with no account has neither
+ * factor.
+ */
+export async function mfaStatuses(accounts: MfaAccount[]): Promise<Map<string, MfaStatus>> {
+  const ids = [...new Set(accounts.map(accountId))]
+  const statuses = new Map<string, MfaStatus>(ids.map(id => [String(id), { totp: false, passkeys: 0, required: false }]))
+  if (ids.length === 0)
+    return statuses
+  try {
+    const rows = await db.primary.selectFrom('users').where('id', 'in', ids).select(['id', 'two_factor_enabled'] as never).execute() as Array<{ id: unknown, two_factor_enabled?: unknown }>
+    for (const row of rows) {
+      const status = statuses.get(String(row.id))
+      if (status)
+        status.totp = flag(row.two_factor_enabled)
+    }
+  }
+  catch (error) {
+    if (!isMissing(error, 'two_factor_enabled')) throw error
+  }
+  try {
+    const rows = await db.primary.selectFrom('passkeys').where('user_id', 'in', ids).select(['user_id'] as never).execute() as Array<{ user_id: unknown }>
+    for (const row of rows) {
+      const status = statuses.get(String(row.user_id))
+      if (status)
+        status.passkeys += 1
+    }
+  }
+  catch (error) {
+    if (!isMissing(error, 'passkeys')) throw error
+  }
+  const requirement = mfaRequirement()
+  for (const [id, status] of statuses)
+    status.required = typeof requirement === 'boolean' ? requirement : await mfaRequiredFor(id)
+  return statuses
+}
+
 /**
  * Whether the account must enroll a second factor before it can use the app:
  * it has to have one and has neither an authenticator app nor a passkey.
@@ -171,7 +203,7 @@ export async function passkeySignInRequired(account: MfaAccount): Promise<boolea
   return !factors.totp && factors.passkeys > 0
 }
 
-/** The body of that refusal: a 403, which the sign-in page answers by offering the passkey. */
+/** The body of that refusal: a 403, whose message the sign-in page shows above its passkey button. */
 export function passkeySignInRefusal(): { error: string, requires_passkey: true } {
   return { error: PASSKEY_SIGN_IN_REQUIRED, requires_passkey: true }
 }
