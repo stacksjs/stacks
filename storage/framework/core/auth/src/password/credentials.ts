@@ -4,6 +4,9 @@ import { mail, template } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { makeHash, verifyHash } from '@stacksjs/security'
 import { withVerifiedPassword } from '../credential-version'
+import type { PasswordRule } from '../password-checks'
+import { passwordProblem, passwordRuleMessage, rememberReplacedPassword, reusesRecentPassword } from '../password-checks'
+import { passwordPolicy } from '../password-policy'
 import { revokeMagicLinks } from '../magic-link-revocation'
 import { revokeOAuthSubjectAuthorizationState } from '../oauth-grants'
 import { getDefaultRememberTokenStore, revokeRememberTokens } from '../remember-me'
@@ -201,7 +204,10 @@ export interface ChangePasswordOptions {
 
 export type ChangePasswordResult =
   | { success: true, keptTokenId: number | null }
-  | { success: false, reason: 'invalid-current-password' | 'user-not-found' | 'invalid-new-password' }
+  | { success: false, reason: 'invalid-current-password' }
+  | { success: false, reason: 'user-not-found' }
+  /** The password policy refused the new password (stacksjs/stacks#3604): `rule` says which rule, `message` what to tell the person. */
+  | { success: false, reason: 'invalid-new-password', rule?: PasswordRule, message?: string }
 
 /**
  * Change a password the signed-in user knows, then sweep every other
@@ -209,12 +215,16 @@ export type ChangePasswordResult =
  *
  * The current password is verified, and the change commits only if it is
  * still the stored hash at write time (a concurrent reset or change wins, and
- * this returns `invalid-current-password`). The new password's policy (length,
- * strength, breach checks) is the caller's to enforce first.
+ * this returns `invalid-current-password`). The new password must meet the
+ * password policy (stacksjs/stacks#3604): its length and the breach check
+ * first, and its history once the current password is verified, so a caller
+ * who does not know it learns nothing about the account's passwords.
  */
 export async function changePassword(userId: number, currentPassword: string, newPassword: string, options: ChangePasswordOptions = {}): Promise<ChangePasswordResult> {
-  if (typeof newPassword !== 'string' || newPassword.length === 0)
-    return { success: false, reason: 'invalid-new-password' }
+  const policy = passwordPolicy()
+  const problem = await passwordProblem(newPassword, policy)
+  if (problem)
+    return { success: false, reason: 'invalid-new-password', rule: problem.rule, message: problem.message }
 
   const user = await db.primary.selectFrom('users').where('id', '=', userId)
     .selectAll().executeTakeFirst() as { id: number, email?: string, name?: string, password?: string, updated_at?: unknown } | undefined
@@ -233,6 +243,9 @@ export async function changePassword(userId: number, currentPassword: string, ne
   }
   await RateLimiter.resetAttempts(rlKey)
 
+  if (await reusesRecentPassword(userId, newPassword, storedHash, policy))
+    return { success: false, reason: 'invalid-new-password', rule: 'reused', message: passwordRuleMessage('reused', policy) }
+
   // Hash outside the locked section; password hashing is the slow part.
   const hashed = await makeHash(newPassword)
 
@@ -240,6 +253,7 @@ export async function changePassword(userId: number, currentPassword: string, ne
     const updated = await db.updateTable('users').set({ password: hashed, ...(Object.hasOwn(user, 'updated_at') ? { updated_at: sqlDateTime() } : {}) } as never).where('id', '=', userId).execute()
     if (mutationCount(updated) !== 1)
       throw new Error('[auth] changePassword could not update the password.')
+    await rememberReplacedPassword(userId, storedHash, policy)
     return revokeAccountCredentials(userId, {
       ...(options.keepTokenId !== undefined && { exceptTokenId: options.keepTokenId }),
       ...(options.keepSessionId !== undefined && { exceptSessionId: options.keepSessionId }),

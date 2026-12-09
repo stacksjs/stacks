@@ -10,6 +10,9 @@ import { findAuthUserRowByEmail, isDisabledAccount, normalizeAuthEmail } from '.
 import { DUMMY_BCRYPT_HASH } from '../internal-constants'
 import { revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
 import { announceSecurityEvent } from '../security-events'
+import type { PasswordRule } from '../password-checks'
+import { passwordProblem, passwordRuleMessage, rememberReplacedPassword, reusesRecentPassword } from '../password-checks'
+import { passwordPolicy } from '../password-policy'
 
 export { changePassword, revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
 export type { ChangePasswordOptions, ChangePasswordResult, RevokeAccountCredentialsOptions, RevokeAccountCredentialsResult } from './credentials'
@@ -17,6 +20,13 @@ export type { ChangePasswordOptions, ChangePasswordResult, RevokeAccountCredenti
 export interface PasswordResetResult {
   success: boolean
   message?: string
+  /**
+   * `password-policy` when the new password broke the password policy
+   * (stacksjs/stacks#3604), with `rule` saying which rule. The link is not
+   * used up: the person chooses another password and sends it again.
+   */
+  reason?: 'password-policy'
+  rule?: PasswordRule
 }
 
 /**
@@ -346,8 +356,12 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
   }
 
   async function resetPassword(token: string, newPassword: string): Promise<PasswordResetResult> {
-    if (typeof newPassword !== 'string' || newPassword.length < 8)
-      return { success: false, message: 'Password must be at least 8 characters long' }
+    // Its length and the breach check say nothing about the account, so they
+    // come first. Its history waits for the link (stacksjs/stacks#3604).
+    const policy = passwordPolicy()
+    const problem = await passwordProblem(newPassword, policy)
+    if (problem)
+      return { success: false, message: problem.message, reason: 'password-policy', rule: problem.rule }
 
     const owner = await findAuthUserRowByEmail(email)
     if (!owner) {
@@ -412,6 +426,11 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
         return { success: false as const, message: 'Invalid or expired reset token' }
       }
 
+      // Only with a live link: compared before it, the answer would tell
+      // anyone whether a guess was one of the account's passwords.
+      if (await reusesRecentPassword(Number(user.id), newPassword, user.password, policy))
+        return { success: false as const, message: passwordRuleMessage('reused', policy), reason: 'password-policy' as const, rule: 'reused' as const }
+
       const hashedPassword = await makeHash(newPassword)
 
       // Hashing and waiting for the owner lock can cross the token's deadline.
@@ -424,6 +443,7 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
         .execute()
       if (mutationCount(updated) !== 1)
         throw new Error('Password reset could not update its owner')
+      await rememberReplacedPassword(Number(user.id), user.password, policy)
 
       // Delete the used reset token
       const consumed = await trx

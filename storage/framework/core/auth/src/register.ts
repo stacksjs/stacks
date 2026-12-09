@@ -10,6 +10,7 @@ import { makeHash } from '@stacksjs/security'
 import { Auth } from './authentication'
 import { normalizeAuthEmail } from './credential-user'
 import { displayNameMessage, displayNameProblem, normalizeDisplayName } from './display-name'
+import { PasswordPolicyError, passwordProblem, passwordRuleMessage } from './password-checks'
 import { isUniqueViolation } from './rbac-store-bqb'
 import { signedIn } from './last-login'
 import { createPersonalTeam } from './personal-team'
@@ -85,9 +86,14 @@ export async function register(credentials: NewUser & { referralCode?: string },
   if (typeof email !== 'string' || email.length > 254 || !EMAIL_RE.test(email)) {
     throw new HttpError(422, 'Email address is invalid')
   }
-  if (typeof password !== 'string' || password.length < 8) {
-    throw new HttpError(422, 'Password must be at least 8 characters')
-  }
+  // The password policy (stacksjs/stacks#3604): its length, then the breach
+  // check. A new account has no history to repeat. No password at all is
+  // refused as too short, which is what the form says of an empty field.
+  if (typeof password !== 'string')
+    throw new PasswordPolicyError({ rule: 'min-length', message: passwordRuleMessage('min-length') })
+  const problem = await passwordProblem(password)
+  if (problem)
+    throw new PasswordPolicyError(problem)
 
   // The name is checked here, not only in `RegisterAction`, so an app that
   // registers through its own action is held to the same rule: no links, no
