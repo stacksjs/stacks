@@ -35,6 +35,7 @@ import {
   getScrubKeys,
   isScrubbingEnabled,
   isSensitiveKey,
+  readScrubSettings,
   REDACTED_VALUE,
   resetScrubKeys,
   runProcessors,
@@ -95,6 +96,7 @@ export {
   getScrubKeys,
   isScrubbingEnabled,
   isSensitiveKey,
+  readScrubSettings,
   REDACTED_VALUE,
   resetScrubKeys,
   runProcessors,
@@ -102,7 +104,9 @@ export {
   scrubValue,
   setScrubbing,
 } from './scrub'
-export type { LogProcessor, ScrubOptions, ScrubPattern } from './scrub'
+export type { LogProcessor, ScrubOptions, ScrubPattern, ScrubSettings } from './scrub'
+// The fields models register: every attribute declared `encrypted: true` (#3612).
+export { addScrubFields, clearScrubFields, getScrubFields, isScrubField } from './sensitive-fields'
 export {
   createDiscordTransport,
   createSlackTransport,
@@ -842,14 +846,13 @@ function applyDeclaredScrubbing(logging: LoggingConfigSection | null): void {
     return
   if (typeof scrub.enabled === 'boolean')
     setScrubbing(scrub.enabled)
-  if (!Array.isArray(scrub.keys))
-    return
-  for (const key of scrub.keys) {
-    const id = key instanceof RegExp ? `re:${key.source}/${key.flags}` : typeof key === 'string' ? `s:${key}` : null
-    if (!id || _declaredScrubKeys.has(id))
+  // The keys `buddy compliance:check` reports are the keys applied here.
+  for (const key of readScrubSettings(scrub).keys) {
+    const id = key instanceof RegExp ? `re:${key.source}/${key.flags}` : `s:${key}`
+    if (_declaredScrubKeys.has(id))
       continue
     _declaredScrubKeys.add(id)
-    addScrubKeys(key as ScrubPattern)
+    addScrubKeys(key)
   }
 }
 
@@ -1018,6 +1021,17 @@ function safeJsonStringify(value: unknown, space?: number): string {
     },
     space,
   )
+}
+
+/**
+ * A message as the console and the log file may show it: a secret inside the
+ * string (a bearer token, a URL's password, a sensitive query parameter)
+ * redacted while scrubbing is on. Transports already received messages
+ * scrubbed; `success`, `warning`, `warn`, `time` and `log.withContext()`
+ * wrote theirs as given (stacksjs/stacks#3612).
+ */
+function scrubLine(line: string): string {
+  return isScrubbingEnabled() ? String(scrubValue(line)) : line
 }
 
 // Helper function to format message for logging, including request context.
@@ -1218,7 +1232,8 @@ export const log: Log = {
     }
 
     dispatch('success', message, [message])
-    await writeLine('success', message, logger => logger.success(message))
+    const line = scrubLine(message)
+    await writeLine('success', line, logger => logger.success(line))
   },
 
   warn: async (message: string, context?: unknown) => {
@@ -1232,19 +1247,20 @@ export const log: Log = {
     }
 
     dispatch('warning', message, context === undefined ? [message] : [message, context])
+    const line = scrubLine(message)
     // No context → call with a single arg. Passing a nullish second arg makes
     // clarity stringify it and append a stray " undefined" / " null" to the
     // line (e.g. `log.warn('… All data will be lost.')`, or `log.warn(msg,
     // null)`). `== null` catches both. Matches `warning`.
     if (context == null) {
-      await writeLine('warning', message, logger => logger.warn(message))
+      await writeLine('warning', line, logger => logger.warn(line))
       return
     }
     // Normalize so Errors in the context survive clarity's JSON.stringify
     // (stacksjs/stacks#1956), and scrub sensitive keys when enabled.
     const safeContext = isScrubbingEnabled() ? scrubValue(context) : context
     const normalized = normalizeContextValue(safeContext) as Record<string, unknown>
-    await writeLine('warning', `${message} ${safeJsonStringify(normalized)}`, logger => logger.warn(message, normalized))
+    await writeLine('warning', `${line} ${safeJsonStringify(normalized)}`, logger => logger.warn(line, normalized))
   },
 
   warning: async (message: string) => {
@@ -1258,7 +1274,8 @@ export const log: Log = {
     }
 
     dispatch('warning', message, [message])
-    await writeLine('warning', message, logger => logger.warn(message))
+    const line = scrubLine(message)
+    await writeLine('warning', line, logger => logger.warn(line))
   },
 
   error: async (message: string | Error | unknown, error?: unknown, context?: LogContext) => {
@@ -1395,7 +1412,7 @@ export const log: Log = {
       const duration = performance.now() - start
       const safeMetadata = metadata && isScrubbingEnabled() ? scrubValue(metadata) as LogContext : metadata
       const meta = safeMetadata ? ` ${safeJsonStringify(normalizeContext(safeMetadata))}` : ''
-      const line = `${label}: ${duration.toFixed(2)}ms${meta}`
+      const line = `${scrubLine(label)}: ${duration.toFixed(2)}ms${meta}`
       await writeLine('info', line, logger => logger.info(line))
     }
   },
@@ -1491,7 +1508,7 @@ const defaultLoggerBridge = {
     const suffix = safeCtx && Object.keys(safeCtx).length > 0
       ? ` ${safeJsonStringify(normalizeContext(safeCtx))}`
       : ''
-    const line = `${message}${suffix}`
+    const line = `${scrubLine(message)}${suffix}`
 
     if (level === 'debug')
       await writeLine('debug', line, logger => logger.debug(line))
