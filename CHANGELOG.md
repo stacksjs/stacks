@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.811...v0.75.812)
+
+## 🐛 Bug Fixes
+
+- **ci,tests**: serialize migration-locking E2E groups and shared-DB multi-dialect schema tests ([6dda19f](https://github.com/stacksjs/stacks/commit/6dda19f)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.810...v0.75.811)
 
 ## 🐛 Bug Fixes
