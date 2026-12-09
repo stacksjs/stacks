@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.805...v0.75.806)
+
+## 🐛 Bug Fixes
+
+- **database**: record a migration batch without needing a unique name ([317672f](https://github.com/stacksjs/stacks/commit/317672f)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.804...v0.75.805)
 
 ## ✨ Features
