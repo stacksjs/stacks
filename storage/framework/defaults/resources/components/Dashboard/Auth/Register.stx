@@ -7,7 +7,7 @@
  * shows. The client takes over once mounted, starting from the same values,
  * so nothing moves when it does.
  */
-import { localizeAuthHref } from '../../../../functions/auth-i18n'
+import { authMessage, localizeAuthHref } from '../../../../functions/auth-i18n'
 import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
@@ -25,6 +25,16 @@ export const ssrTermsVersion = text($props.termsVersion, '')
 export const ssrLoginHref = localizeAuthHref('/login', ssrLocalePrefix)
 export const ssrDefaultTermsHref = localizeAuthHref('/terms', ssrLocalePrefix)
 export const ssrDefaultPrivacyHref = localizeAuthHref('/privacy', ssrLocalePrefix)
+// The fewest characters a new password may have (stacksjs/stacks#3604), from
+// the password policy through the container. 8, the framework's floor, when
+// no container says. Not named for passwords: stx warns about any value with
+// "passw" in its name that it hands the browser.
+const whole = (value: unknown): number => {
+  const count = Number(value)
+  return Number.isInteger(count) && count >= 8 ? count : 8
+}
+export const ssrMinimumLength = whole($props.passwordMinLength)
+export const ssrLengthHint = authMessage(ssrAuth, 'register.passwordPlaceholder', { min: ssrMinimumLength })
 </script>
 
 <script client>
@@ -33,7 +43,7 @@ import { authMessage, localizeAuthHref } from '../../../../functions/auth-i18n'
 import { requestedAuthReturn, withAuthReturn } from '../../../../functions/auth-return'
 import { createHoneypot } from '../../../../functions/honeypot'
 
-const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
+const msg = (key: AuthMessageKey, values?: Record<string, string | number>): string => authMessage(ssrAuth, key, values)
 // The other auth page keeps where this one was asked to return to, so somebody
 // who came from a page that needed them signed in still ends up there.
 const signInHref = (): string => withAuthReturn(localizeAuthHref('/login', ssrLocalePrefix), requestedAuthReturn(useRoute().query))
@@ -55,6 +65,10 @@ const showLogin = useReactiveProp<boolean>('showLogin', ssrShowLogin)
 const termsUrl = useReactiveProp<string>('termsUrl', ssrTermsUrl)
 const privacyUrl = useReactiveProp<string>('privacyUrl', ssrPrivacyUrl)
 const termsVersion = useReactiveProp<string>('termsVersion', ssrTermsVersion)
+const passwordMinLength = useReactiveProp<number>('passwordMinLength', ssrMinimumLength)
+/** Too short for the policy, counting characters as the server does. */
+const tooShort = (pw: string): boolean => [...pw].length < Number(passwordMinLength())
+const tooShortMessage = (): string => msg('errors.passwordTooShort', { min: passwordMinLength() })
 const name = state('')
 const email = state('')
 const password = state('')
@@ -98,8 +112,8 @@ function validateEmail(): void {
 function validatePassword(): void {
   if (!password())
     setFieldError('password', msg('errors.passwordRequired'))
-  else if (password().length < 8)
-    setFieldError('password', msg('errors.passwordTooShort'))
+  else if (tooShort(password()))
+    setFieldError('password', tooShortMessage())
   else
     setFieldError('password', '')
 }
@@ -121,8 +135,8 @@ function validateForm(): boolean {
 
   if (!password())
     newErrors.password = msg('errors.passwordRequired')
-  else if (password().length < 8)
-    newErrors.password = msg('errors.passwordTooShort')
+  else if (tooShort(password()))
+    newErrors.password = tooShortMessage()
 
   if (password() !== passwordConfirmation())
     newErrors.passwordConfirmation = msg('errors.passwordsMismatch')
@@ -200,7 +214,8 @@ function handleSubmit(): void {
           type="password"
           name="password"
           label="{{ ssrAuth.common.passwordLabel }}"
-          placeholder="{{ ssrAuth.register.passwordPlaceholder }}"
+          placeholder="{{ ssrLengthHint }}"
+          :placeholder="msg('register.passwordPlaceholder', { min: passwordMinLength() })"
           show-password-label="{{ ssrAuth.common.showPassword }}"
           hide-password-label="{{ ssrAuth.common.hidePassword }}"
           autocomplete="new-password"

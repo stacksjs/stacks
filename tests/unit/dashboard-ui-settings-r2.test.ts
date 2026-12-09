@@ -98,7 +98,9 @@ describe('Phase 5b: Shared UI primitives accessibility & ergonomics', () => {
 describe('Phase 5b: Auth, AccessTokens, Settings, and POS Cart UX', () => {
   it('Auth forms enforce 8-char password reset, double-submit guards, progressbar ARIA, and autofocus', () => {
     const reset = readComponent('Auth/ResetPassword.stx')
-    expect(reset).toContain('password().length >= 8')
+    // The password policy's minimum, never under 8 (stacksjs/stacks#3604).
+    expect(reset).toContain('!tooShort() && confirmation().length > 0')
+    expect(reset).toContain('count >= 8 ? count : 8')
     expect(reset).toContain('role="progressbar"')
     expect(reset).toContain('motion-safe:animate-spin')
 
