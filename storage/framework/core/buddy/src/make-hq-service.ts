@@ -523,6 +523,8 @@ export default new Action({
       return json({ ok: true, project: result.project })
     if (result.reason === 'confirmation_mismatch')
       return json({ error: 'That code does not match. Enter the confirmation code your terminal is showing.', reason: result.reason }, 422)
+    if (result.reason === 'too_many_attempts')
+      return json({ error: 'Too many failed confirmation attempts. Run the command again.', reason: result.reason }, 429)
     if (result.reason === 'already_approved')
       return json({ error: 'This connection was already approved.', reason: result.reason }, 409)
     return json({ error: 'This connection request has expired. Run the command again.', reason: result.reason }, 410)
