@@ -199,7 +199,7 @@ Check it with the `abilities` middleware, or in an action with `await request.to
 ## What is recorded
 
 - **Support access** to an account is written to `auth_privileged_audits`, a hash chain: when it started and why, each request made, and when it ended. See [Audit Logging](/compliance/audit-logging).
-- **Granting or removing a role or a permission is not recorded yet** ([#3608](https://github.com/stacksjs/stacks/issues/3608)). Until it is, keep the record yourself: the output of [`buddy access:review`](/compliance/access-reviews) before and after shows what changed.
+- **Granting or removing a role or a permission** is written to `security_events`, a hash chain, when it changes what an account or a role holds: who did it, to which account, the role or permission, and when. It is on under a compliance profile, or with `securityEvents: true` in `config/auth.ts`. See [Security events](/compliance/audit-logging#security-events).
 
 ## What an audit asks
 

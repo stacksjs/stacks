@@ -151,8 +151,9 @@ A second factor is each account's choice today. Nothing in `config/auth.ts` can 
 | The last sign-in of each account | `users.last_login_at` | Shown by `buddy access:review`. See [what counts as a sign-in](/compliance/access-reviews#what-counts-as-a-sign-in). |
 | Changes a person makes to their own account | the `activities` feed | Password and email changes, two-factor turned on or off, recovery codes regenerated, passkeys added or removed, sessions revoked, social accounts linked or unlinked. |
 | Support access to an account | `auth_privileged_audits`, a hash chain | The start, each request and the end of an impersonation session, with the reason given. See [Audit Logging](/compliance/audit-logging). |
+| Sign-ins, refused sign-ins and sign-outs, and changes to passwords, second factors, passkeys, roles, permissions, tokens and API keys | `security_events`, a hash chain | Who, the account, the address and user agent, and the request. On under a compliance profile, or with `securityEvents: true` in `config/auth.ts`. See [Security events](/compliance/audit-logging#security-events). |
 
-Sign-ins, failed sign-ins and lockouts are not written as events yet ([#3608](https://github.com/stacksjs/stacks/issues/3608)). The `requests` log, kept while `server.captureRequests` is on, has the requests themselves.
+The `requests` log, kept while `server.captureRequests` is on, has the requests themselves.
 
 ## What an audit asks
 
@@ -163,6 +164,6 @@ Sign-ins, failed sign-ins and lockouts are not written as events yet ([#3608](ht
 | An unused session ends | CC6.1 | 164.312(a)(2)(iii) | `idleTimeout`, 15 minutes under a compliance profile |
 | A session ends a fixed time after sign-in | CC6.1 | 164.312(a)(2)(iii) | `sessionLifetime`, 12 hours under a compliance profile, with remember-me cookies off |
 | Sign-in needs more than a password | CC6.1 | 164.312(d) | two-factor sign-in and passkeys, not yet enforceable |
-| Sign-in attempts are watched | CC7.2 | 164.308(a)(5)(ii)(C) | the lockout; events are not recorded yet |
+| Sign-in attempts are watched | CC7.2 | 164.308(a)(5)(ii)(C) | the lockout, and `security_events` |
 
 `buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods, the reset link's lifetime, the length rule and how a password is hashed. See [Compliance Evidence](/compliance/evidence).

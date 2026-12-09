@@ -710,6 +710,32 @@ git grep -n -E "engine: '(postgres|mysql)'" -- config/cloud.ts
 - Under `hipaa`, set `multiAZ: false` on a database that need not fail over, such as staging's. A standby about doubles the instance's cost.
 - If the stack already has a database that an earlier version created, the next deploy gives the entry a new, empty instance under a new name. Snapshot the old instance first, and move its data across before the app depends on the new one.
 
+## Security events are recorded under a compliance profile (#3608)
+
+### What changed
+
+- **The auth paths announce security events.** `user:logged-in`, `user:logged-out` and `user:password-reset` were declared and never dispatched. They now fire, with a new `user:login-failed` for each refused sign-in and events for role, permission, token and API key changes. Each fires once, after the change commits; a refused sign-in fires either way. See [Security events](/compliance/audit-logging#security-events) for the list.
+- **Under a compliance profile they are recorded** in `security_events`, a hash chain, with who did it, the account, the address, the user agent and the request id. `securityEvents` in `config/auth.ts` turns recording on without a profile, or off under one.
+- **The dashboard lists them** in the application audit trail, under **Security events**.
+- **`signedIn(user)`** from `@stacksjs/auth` stamps `last_login_at` and announces the sign-in. `recordSignIn()` still only stamps.
+- **`RateLimiter.validateAttempt(key, refused?)`** runs `refused` before it throws the 429, so a caller can record the refusal.
+
+### Who is affected
+
+- Apps with a profile: each sign-in, refusal and sign-out writes a row. The daily audit prune keeps them for `logging.auditRetentionDays`.
+- Apps with listeners for `user:logged-in`, `user:logged-out` or `user:password-reset`: they run now.
+- Every app: `./buddy migrate` creates the table. Until it has, sign-in works as before and the log says once that the table is missing.
+
+### Detect
+
+```bash
+git grep -n -E "listen\('(user|role|api-key):" -- app
+```
+
+### Remediate
+
+Run `./buddy migrate`, then `./buddy audit-log:verify`, which lists `security_events` with the other chains.
+
 ## Verifying the upgrade
 
 Run through this checklist after upgrading:
