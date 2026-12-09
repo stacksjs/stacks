@@ -48,7 +48,7 @@ SOC 2 (CC7.2) asks you to watch for signs that an account is in the wrong hands,
 | Event | Announced when |
 | --- | --- |
 | `user:logged-in` | someone signs in: with a password on either guard, a session sign-in, a password-grant token, a passkey, a magic link, a second factor, or by signing up |
-| `user:login-failed` | a sign-in is refused. `details.reason` says why: `invalid-credentials` (a wrong password, or an address no account has), `invalid-two-factor-code` (a wrong second-factor or recovery code), or `locked` (too many attempts) |
+| `user:login-failed` | a sign-in is refused. `details.reason` says why: `invalid-credentials` (a wrong password, or an address no account has), `invalid-two-factor-code` (a wrong second-factor or recovery code), `locked` (too many attempts), or `disabled` (a sign-in that would otherwise have succeeded, to a [disabled account](/security/authorization#offboarding)) |
 | `user:logged-out` | someone signs out. Signing out of every device at once adds `details.everywhere` |
 | `user:password-reset` | a password is reset from an emailed link |
 | `user:password-changed`, `user:email-changed` | the account settings change the password, or confirm a new address |
@@ -57,7 +57,8 @@ SOC 2 (CC7.2) asks you to watch for signs that an account is in the wrong hands,
 | `user:role-assigned`, `user:role-removed`, `user:permission-granted`, `user:permission-revoked` | the RBAC functions in `@stacksjs/auth` change what a user holds: `assignRole()`, `removeRole()`, `syncRoles()`, `givePermission()` and the rest. Granting what is already held, or revoking what is not, records nothing |
 | `role:permission-granted`, `role:permission-revoked` | a role gains or loses a permission |
 | `user:token-created`, `user:token-revoked` | someone makes a personal access token, or revokes one |
-| `api-key:created`, `api-key:revoked` | `createApiKey()`, `revokeApiKey()` or `rotateApiKey()` makes or revokes a key |
+| `api-key:created`, `api-key:revoked` | `createApiKey()`, `revokeApiKey()` or `rotateApiKey()` makes or revokes a key, or disabling its owner revokes it |
+| `user:disabled`, `user:enabled` | an account is [disabled](/security/authorization#offboarding), or enabled again, with `buddy user:disable` / `user:enable`, the dashboard, or `disableUser()` / `enableUser()` |
 
 Each row holds:
 

@@ -1,6 +1,6 @@
 ---
 title: Access Reviews
-description: Check who can sign in to your app and what each account can do. buddy access:review lists every account with its roles, permissions, second factors and last sign-in.
+description: Check who can sign in to your app and what each account can do. buddy access:review lists every account with its roles, permissions, second factors, last sign-in and whether it is disabled.
 ---
 # Access Reviews
 
@@ -13,20 +13,22 @@ SOC 2 and HIPAA both expect a person to check, on a schedule, that everyone who 
 ```
 
 ```text
-Access review of 4 accounts, 2026-12-04T17:00:00.000Z
+Access review of 5 accounts, 2026-12-04T17:00:00.000Z
 
-  ID  EMAIL                   ROLES    DIRECT PERMISSIONS  MFA              LAST SIGN-IN
-   1  ada@example.com         admin    -                   totp, 1 passkey  2026-12-03
-   2  grace@example.com       editor   billing.refund      2 passkeys       2026-11-28
-   3  contractor@example.com  support  -                   none             2026-07-01
-   4  new.hire@example.com    -        -                   none             never
+  ID  EMAIL                   ROLES    DIRECT PERMISSIONS  MFA              LAST SIGN-IN  DISABLED
+   1  ada@example.com         admin    -                   totp, 1 passkey  2026-12-03    -
+   2  grace@example.com       editor   billing.refund      2 passkeys       2026-11-28    -
+   3  contractor@example.com  support  -                   none             2026-07-01    -
+   4  new.hire@example.com    -        -                   none             never         -
+   5  former@example.com      editor   -                   none             2026-09-30    2026-10-02
 
 2 accounts have no second factor.
 1 account has never signed in.
 1 account has not signed in for more than 90 days.
+1 account is disabled and cannot sign in.
 ```
 
-The command only reads. Removing a role or an account is the reviewer's decision.
+The command only reads. Taking access away is the reviewer's decision: remove a role that is no longer needed, or [disable the account](/security/authorization#offboarding) of someone who has left.
 
 ## What each column means
 
@@ -38,7 +40,8 @@ The command only reads. Removing a role or an account is the reviewer's decision
 | `totp` | Two-factor sign-in with an authenticator app is on. |
 | `passkeys` | How many passkeys the account has registered. |
 | `last_login_at` | The last time the account signed in. See below for what counts. Empty, or `never` in the table, when it has not signed in since the column was added. |
-| `disabled` | `false` for every account for now. Stacks cannot disable an account yet ([#3605](https://github.com/stacksjs/stacks/issues/3605)). |
+| `disabled` | `true` when the account is [disabled](/security/authorization#offboarding): it cannot sign in until it is enabled again. It is still listed, with the roles it holds, because enabling it gives them back. |
+| `disabled_at` | When it was disabled. Empty while it is enabled, `-` in the table. |
 | `created_at` | When the account was created. |
 
 In a CSV, a value that starts with `=`, `+`, `-` or `@` gets a leading `'`. A display name is typed by the account holder, and the file is opened by a reviewer, so a spreadsheet shows such a name instead of running it as a formula.
@@ -68,8 +71,8 @@ If your app has its own sign-in route, either sign the user in with `Auth.loginU
    NODE_ENV=production ./buddy access:review --csv > access-review-2026-q4.csv
    ```
 
-2. Start with the accounts in the findings: no second factor, never signed in, or not signed in for more than 90 days.
-3. For every account, confirm the person still needs access, and that each role and direct permission fits what they do. Remove what is not needed.
+2. Start with the accounts in the findings: no second factor, never signed in, or not signed in for more than 90 days. These count only the accounts that can sign in; a disabled account is counted once, as disabled.
+3. For every account, confirm the person still needs access, and that each role and direct permission fits what they do. Disable the account of anyone who has left (`./buddy user:disable former@example.com`), and remove the roles and permissions that are not needed.
 4. Keep the CSV with the reviewer's name, the date and the changes made. That record is the evidence an auditor asks for.
 
 `buddy compliance:check` lists this as a manual check, `access-review`, mapped to SOC 2 CC6.2 and CC6.3 and HIPAA 164.308(a)(4)(ii)(C). See [Compliance Check](/guide/buddy/compliance).
@@ -85,7 +88,7 @@ const review = await accessReview()
 // {
 //   version: 1,
 //   generatedAt: '2026-12-04T17:00:00.000Z',
-//   users: [{ id, email, name, roles, directPermissions, mfa: { totp, passkeys }, lastLoginAt, disabled, createdAt }],
+//   users: [{ id, email, name, roles, directPermissions, mfa: { totp, passkeys }, lastLoginAt, disabled, disabledAt, createdAt }],
 // }
 ```
 
