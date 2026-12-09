@@ -44,6 +44,7 @@ describe('social sign-in landing', () => {
     expect(body).toMatch(/route\.query\.social_error/)
     expect(body).toMatch(/await completeSocialLogin\(\)/)
     expect(body).toMatch(/challengeToken\.set\(result\.challenge_token\)/)
-    expect(body).toMatch(/navigate\(safeRedirect\(\), \{ replace: true, reload: true \}\)/)
+    // Through afterSignIn: an account that must set up a second factor goes there first (stacksjs/stacks#3601).
+    expect(body).toMatch(/navigate\(afterSignIn\(result, safeRedirect\(\)\), \{ replace: true, reload: true \}\)/)
   })
 })

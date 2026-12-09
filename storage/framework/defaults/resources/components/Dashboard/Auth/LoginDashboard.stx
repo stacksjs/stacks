@@ -14,7 +14,7 @@ export const ssrPasskeys = ['true', '1'].includes(rawPasskeys)
 <script client>
 import type { AuthUser } from '../../../../types/dashboard'
 import { browserSupportsWebAuthn } from '@stacksjs/auth/passkeys-browser'
-import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
+import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', ssrIcon)
 const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
@@ -67,7 +67,8 @@ async function handleLogin(credentials: AuthUser): Promise<void> {
       return
     }
 
-    navigate(safeRedirect(), { replace: true, reload: true })
+    // An account that must set up a second factor goes there first (stacksjs/stacks#3601).
+    navigate(afterSignIn(result, safeRedirect()), { replace: true, reload: true })
     handedOff = true
   }
   catch (err) {
@@ -176,7 +177,7 @@ async function redeemSocialSignIn(): Promise<void> {
       error.set(describeAuthError(result, 'This sign-in expired. Please try again.'))
       return
     }
-    navigate(safeRedirect(), { replace: true, reload: true })
+    navigate(afterSignIn(result, safeRedirect()), { replace: true, reload: true })
     handedOff = true
   }
   catch (err) {

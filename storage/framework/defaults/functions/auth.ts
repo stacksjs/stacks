@@ -133,6 +133,26 @@ export function safeAuthRedirect(value: unknown): string {
   }
 }
 
+/**
+ * The page an account that must have a second factor and has none is sent to
+ * (`auth.mfa.required`, stacksjs/stacks#3601).
+ */
+export const MFA_ENROLLMENT_PAGE = '/two-factor/setup'
+
+/**
+ * Where a sign-in goes next: `next`, made safe. When the answer says the
+ * account must enroll a second factor first (`mfa_enrollment_required`), the
+ * enrollment page instead, with `next` carried along for after it.
+ */
+export function afterSignIn(result: unknown, next: unknown): string {
+  const target = safeAuthRedirect(next)
+  const enroll = typeof result === 'object' && result !== null && (result as Record<string, unknown>).mfa_enrollment_required === true
+  if (!enroll)
+    return target
+  const after = target.split(/[?#]/)[0] === MFA_ENROLLMENT_PAGE ? '/' : target
+  return after === '/' ? MFA_ENROLLMENT_PAGE : `${MFA_ENROLLMENT_PAGE}?next=${encodeURIComponent(after)}`
+}
+
 export interface AuthComposable {
   isAuthenticated: Ref<boolean>
   user: { value: UserData | null }
