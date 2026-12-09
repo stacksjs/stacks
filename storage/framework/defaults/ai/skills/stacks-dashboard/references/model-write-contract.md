@@ -612,8 +612,9 @@ dashboard: {
   model's list. `on: ['record']` or `on: ['row']` keeps it to one, and
   `'bulk'` offers it for the rows selected in the list (below).
 - `when` names the records it is for: each field with the value, or list of
-  values, a record must hold (`null` is "nothing stored"). A field may be one
-  the dashboard hides. The server decides which rows are sent which action
+  values, a record must hold (`null` is "nothing stored"), or `{ not: ... }`
+  with the ones it must not (`disabledAt: { not: null }`: a disabled account).
+  A field may be one the dashboard hides. The server decides which rows are sent which action
   (`rowActions`, by row id) and checks again before running one, so asking
   for a hidden button is refused with a 409.
 - `confirm` asks first, in the sentence given. `destructive: true` draws the
@@ -640,12 +641,14 @@ names Actions/Orders/ShipOrderAction, which could not be loaded...`). A
 handler string is not checked by the compiler, so this is checked when the
 list is drawn, not when someone presses the button.
 
-Five ship, each an action the framework already had, and each asks first.
+Seven ship, each an action the framework has, and each asks first.
 Remove an entry to turn it off.
 
 | Model | Button | Offered to | Where |
 |---|---|---|---|
-| `User` | Send password reset | every account | its page |
+| `User` | Send password reset | an account that is not disabled | its page |
+| `User` | Disable account | an account that is not disabled | its page |
+| `User` | Enable account | a disabled account | its page |
 | `FailedJob` | Retry | every failed job | row, page, selection |
 | `NotificationDelivery` | Send again | a failed email or text message | row, page |
 | `Campaign` | Send now | an email campaign that is a draft, scheduled, paused or failed | its page |
