@@ -42,7 +42,7 @@ const initial = {
  *   source       where the signup came from, stored on the subscriber
  *   returnTo     the path (and #fragment) a plain form post comes back to
  *   outcome      the ?subscribe= value the page was loaded with
- *   label        the button text
+ *   label        the button text, which is also the form's accessible name
  *   placeholder  the field's placeholder
  *   intro        a visible label above the field (else a screen-reader label)
  *   fine         fine print under the field, replaced by the answer
@@ -159,6 +159,8 @@ async function submit(): Promise<void> {
 <form
   class="subscribe-form"
   :class="sending() ? 'is-loading' : ''"
+  aria-label="{{ initial.label }}"
+  :aria-label="label()"
   action="/api/email/subscribe"
   method="POST"
   :aria-busy="sending() ? 'true' : 'false'"

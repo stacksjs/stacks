@@ -7,9 +7,11 @@
  * component's own contract: stx bindings, a plain-form fallback, and an
  * answer for every outcome the endpoint can give.
  */
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
+import { renderTemplate } from '@stacksjs/stx'
 import { subscribeOutcomeFrom } from '../../resources/data/blog'
 
 const root = join(import.meta.dir, '../..')
@@ -41,6 +43,30 @@ describe('SubscribeForm', () => {
     expect(component).toContain('class="subscribe-form__button {{ initial.buttonClass }}"')
     for (const [field, value] of [['source', 'source'], ['list', 'list'], ['return', 'returnTo']])
       expect(component).toContain(`name="${field}" value="{{ initial.${value} }}"`)
+  })
+
+  // A <form> with no name is not a landmark and is announced as nothing: a
+  // reader tabbing into the field hears "edit text" with no word on what the
+  // form around it is for. Rendered, because the name has to be in the markup
+  // the server sends, before any script has run.
+  test('is a form with an accessible name: its own button label', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'subscribe-form-'))
+    try {
+      const view = join(dir, 'page.stx')
+      writeFileSync(view, '<main>\n<SubscribeForm />\n<SubscribeForm label="Get the launch email" intro="Release notes, once a month" />\n<SubscribeForm label=\'Say "hi" & more\' />\n</main>\n')
+      const html = String(await renderTemplate(view, { options: { componentsDir: join(root, 'storage/framework/defaults/resources/components/Marketing') } }))
+      const forms = html.match(/<form[^>]*>/g) ?? []
+      expect(forms).toHaveLength(3)
+      const names = forms.map(form => / aria-label="([^"]*)"/.exec(form)?.[1])
+      // The default, the page's own label, and one that needed escaping.
+      expect(names).toEqual(['Subscribe', 'Get the launch email', 'Say &quot;hi&quot; &amp; more'])
+      // The name follows the label once the script runs, as the button text does.
+      for (const form of forms)
+        expect(form).toContain(':aria-label="label()"')
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   test('has something to say for every outcome the endpoint gives', () => {

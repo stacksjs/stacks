@@ -33,7 +33,8 @@ framework defaults (`resources/components/Marketing/SubscribeForm.stx`) and
 needs no setup. It is an stx component: it submits in place with a spinner and
 shows the answer under the field, and without JavaScript it still posts as a
 plain form. Props are all optional: `list` (a public list's slug, else the
-default list), `source`, `label`, `placeholder`, `intro`, `fine`,
+default list), `source`, `label` (the button text, and the form's accessible
+name), `placeholder`, `intro`, `fine`,
 `successText`, `alreadyText`, `tone` (`primary` or `outline`), `buttonClass`,
 `returnTo`, and `outcome`. A plain post comes back with `?subscribe=<outcome>`;
 pass it to `outcome` so the page shows the answer on load. Restyle it with the
