@@ -14,12 +14,14 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { Buffer } from 'node:buffer'
 import {
+  BACKUP_DIR_MODE,
+  BACKUP_FILE_MODE,
   backupFileName,
   backupPolicyProblems,
   DEFAULT_BACKUP_DIR,
@@ -27,6 +29,7 @@ import {
   DEFAULT_RETAIN,
   dumpCommand,
   dumpSqlite,
+  ensureBackupDir,
   isBackupFileName,
   isCompressedBackup,
   prunableBackups,
@@ -41,6 +44,7 @@ import {
   resolveBackupTimeout,
   restoreCommand,
   restoreSqlite,
+  tightenBackups,
   toolFailureDetail,
   withoutPassword,
   writeDump,
@@ -60,6 +64,14 @@ afterEach(() => {
 function sqliteConfig(database: string): unknown {
   return { default: 'sqlite', connections: { sqlite: { database } } }
 }
+
+/** The permission bits of a file or directory. */
+function modeOf(path: string): number {
+  return statSync(path).mode & 0o777
+}
+
+// Permission bits are a POSIX idea; Windows answers 0o666 for every file.
+const posix = process.platform !== 'win32'
 
 describe('which database a dump is taken of', () => {
   it('reads SQLite out of the connection the app actually opens', () => {
@@ -225,6 +237,25 @@ describe.each(PLUMBING)('a server dump, compressed and put back (%s)', (via) => 
     const restored = join(dir, 'restored.sql')
     await readDump(tool(`cat > '${restored}'`), destination, undefined, { via })
     expect(await Bun.file(restored).text()).toBe(sql)
+  })
+
+  /*
+   * On a shared production box the deploy's dumps were `-rw-r--r--`, beside
+   * manifests that were `-rw-------`: every other tenant's user could read a
+   * full copy of the database. The kernel-pipe path left the mode to the
+   * shell's umask.
+   */
+  it.skipIf(!posix)('writes a dump only its owner can read', async () => {
+    const destination = join(dir, backupFileName({ engine: 'postgres', database: 'app' }, new Date('2026-08-13T09:00:00.000Z')))
+    // A partial left by a dump that was killed, with the mode dumps used to have.
+    writeFileSync(`${destination}.partial`, 'left behind')
+    chmodSync(`${destination}.partial`, 0o644)
+
+    await writeDump(tool(`printf '%s' "${sql.slice(0, 64)}"`), destination, undefined, { via })
+
+    expect(modeOf(destination)).toBe(BACKUP_FILE_MODE)
+    expect(BACKUP_FILE_MODE).toBe(0o600)
+    expect(existsSync(`${destination}.partial`)).toBe(false)
   })
 
   // The dump that hung every deploy was 1.36 GB (database-backup-min-bun.test.ts
@@ -476,7 +507,113 @@ describe('a SQLite backup, taken and put back', () => {
     await dumpSqlite(live, dump)
 
     // Two dumps in the same second must not silently become one.
-    await expect(dumpSqlite(live, dump)).rejects.toThrow()
+    await expect(dumpSqlite(live, dump)).rejects.toThrow('already exists')
+  })
+
+  it('leaves nothing behind when the dump fails', async () => {
+    const dump = join(dir, 'dump.sqlite')
+    writeFileSync(join(dir, 'not-a-database.sqlite'), 'this is not a SQLite file, and it is long enough to be read as a header')
+
+    await expect(dumpSqlite(join(dir, 'not-a-database.sqlite'), dump)).rejects.toThrow()
+    expect(readdirSync(dir)).toEqual(['not-a-database.sqlite'])
+  })
+})
+
+/*
+ * A dump is a full copy of the database on a disk the app shares. SQLite
+ * creates its files for everyone the umask allows, which is how the dumps on a
+ * shared production box came to be `-rw-r--r--`.
+ */
+describe.skipIf(!posix)('who can read a dump', () => {
+  function liveDatabase(): string {
+    const live = join(dir, 'app.sqlite')
+    const database = new Database(live)
+    database.exec('CREATE TABLE customers (id INTEGER PRIMARY KEY, email TEXT)')
+    database.exec(`INSERT INTO customers (email) VALUES ('a@example.com')`)
+    database.close()
+    // What SQLite gives a database on an ordinary box.
+    chmodSync(live, 0o644)
+    return live
+  }
+
+  it('writes a SQLite dump only its owner can read, and it is still a database', async () => {
+    const dump = join(dir, 'dump.sqlite')
+    expect(await dumpSqlite(liveDatabase(), dump)).toEqual({ customers: 1 })
+
+    expect(modeOf(dump)).toBe(0o600)
+    const read = new Database(dump, { readonly: true })
+    expect(read.query('SELECT email FROM customers').all()).toEqual([{ email: 'a@example.com' }])
+    read.close()
+    // Nothing of the snapshot is left beside it.
+    expect(readdirSync(dir).sort()).toEqual(['app.sqlite', 'dump.sqlite'])
+  })
+
+  it('writes an encrypted SQLite dump the same way, and leaves no snapshot beside it', async () => {
+    const key = parseBackupKey(generateBackupKey())
+    const dumps = join(dir, 'dumps')
+    mkdirSync(dumps)
+    const dump = join(dumps, 'dump.sqlite.enc')
+
+    expect(await dumpSqlite(liveDatabase(), dump, key)).toEqual({ customers: 1 })
+
+    expect(modeOf(dump)).toBe(0o600)
+    expect(readdirSync(dumps)).toEqual(['dump.sqlite.enc'])
+  })
+
+  it('restores a scratch copy with the mode it is asked for, and the app\'s database as before', async () => {
+    const dump = join(dir, 'dump.sqlite')
+    await dumpSqlite(liveDatabase(), dump)
+
+    const scratch = join(dir, 'app.sqlite_restore_test')
+    expect(await restoreSqlite(dump, scratch, 1, undefined, BACKUP_FILE_MODE)).toBeNull()
+    expect(modeOf(scratch)).toBe(0o600)
+    const read = new Database(scratch, { readonly: true })
+    expect(read.query('SELECT email FROM customers').all()).toEqual([{ email: 'a@example.com' }])
+    read.close()
+
+    // With no mode the restore is the app's own database, which the app's
+    // user has to be able to open: its mode is not this module's to narrow.
+    const live = join(dir, 'restored.sqlite')
+    await restoreSqlite(dump, live, 1)
+    expect(existsSync(live)).toBe(true)
+  })
+
+  it('creates the backup directory private, and its parents the ordinary way', () => {
+    const parent = join(dir, 'shared')
+    const backups = join(parent, 'backups')
+
+    ensureBackupDir(backups)
+
+    expect(modeOf(backups)).toBe(BACKUP_DIR_MODE)
+    expect(BACKUP_DIR_MODE).toBe(0o700)
+    // The site's shared directory is one the app's own user has to enter.
+    expect(modeOf(parent) & 0o055).not.toBe(0)
+  })
+
+  it('leaves a directory that already exists as it is', () => {
+    const backups = join(dir, 'existing')
+    mkdirSync(backups)
+    chmodSync(backups, 0o755)
+
+    ensureBackupDir(backups)
+
+    expect(modeOf(backups)).toBe(0o755)
+  })
+
+  it('closes the dumps already there, and touches nothing it did not write', () => {
+    const old = backupFileName({ engine: 'sqlite', database: 'app.sqlite' }, new Date('2026-08-12T09:00:00.000Z'))
+    const closed = backupFileName({ engine: 'sqlite', database: 'app.sqlite' }, new Date('2026-08-13T09:00:00.000Z'))
+    for (const [name, mode] of [[old, 0o644], [closed, 0o600], ['notes.txt', 0o644]] as const) {
+      writeFileSync(join(dir, name), 'x')
+      chmodSync(join(dir, name), mode)
+    }
+
+    expect(tightenBackups(dir)).toEqual([old])
+
+    expect(modeOf(join(dir, old))).toBe(0o600)
+    expect(modeOf(join(dir, closed))).toBe(0o600)
+    expect(modeOf(join(dir, 'notes.txt'))).toBe(0o644)
+    expect(tightenBackups(join(dir, 'missing'))).toEqual([])
   })
 })
 
@@ -910,6 +1047,32 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
     const restored = run(['db:restore', '--force'], { DB_BACKUP_KEY: key, DB_BACKUP_DIR: dumps })
     expect(restored.code, restored.out).toBe(0)
     expect(patients()).toEqual([{ name: 'Ada Lovelace' }, { name: 'Grace Hopper' }])
+  }, 120_000)
+
+  it.skipIf(!posix)('writes a dump, its manifest and the directory it creates for their owner only', () => {
+    const fresh = join(project, 'shared/private-backups')
+    const listed = (): string[] => readdirSync(fresh).filter(isBackupFileName).sort()
+
+    const first = run(['db:backup'], { DB_BACKUP_DIR: fresh })
+    expect(first.code, first.out).toBe(0)
+    expect(listed()).toHaveLength(1)
+    const dump = join(fresh, listed()[0]!)
+    // No key, so this is the plain copy of the database every tenant could read.
+    expect(readFileSync(dump).includes(Buffer.from('Grace Hopper'))).toBe(true)
+    expect(modeOf(dump)).toBe(0o600)
+    expect(modeOf(`${dump}.json`)).toBe(0o600)
+    expect(modeOf(fresh)).toBe(0o700)
+    expect(first.out).not.toContain('older dump(s) readable')
+
+    // A dump from before this: the next backup closes it instead of leaving
+    // it open until retention gets to it.
+    chmodSync(dump, 0o644)
+    const second = run(['db:backup'], { DB_BACKUP_DIR: fresh })
+    expect(second.code, second.out).toBe(0)
+    expect(second.out).toContain('Made 1 older dump(s) readable by their owner only.')
+    expect(listed()).toHaveLength(2)
+    for (const name of listed())
+      expect(modeOf(join(fresh, name))).toBe(0o600)
   }, 120_000)
 
   it('restore-tests the newest dump, writes a receipt, and fails when the counts differ', () => {

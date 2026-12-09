@@ -11,6 +11,15 @@ restore commands, retention, destination, `resolveBackupPolicy`),
 - Directory: `--out`, then `DB_BACKUP_DIR`, then `backups.dir`, then
   `storage/backups/database`. `buddy deploy` sets `DB_BACKUP_DIR` to
   `/var/www/<slug>-shared/backups` on every site that does not set its own.
+- Modes: a dump is `0600` from its first byte, encrypted or not, on every
+  engine (`BACKUP_FILE_MODE`), as its manifest and receipts are. A backups
+  directory the command creates is `0700` (`ensureBackupDir`: only that
+  directory, its parents are made the ordinary way); one that already exists
+  is left alone. Each backup also closes older dumps in the directory that
+  others can read (`tightenBackups`). SQLite takes no mode for the file
+  `VACUUM INTO` creates, so `dumpSqlite` takes the snapshot inside a private
+  staging directory and renames it into place. The restore test's SQLite
+  scratch file is `0600` too.
 - Key: `DB_BACKUP_KEY`, then `backups.key`, written `base64:` plus 32 bytes
   (`buddy db:backup-key`). With one, dumps are AES-256-GCM in authenticated
   64 KiB frames and end in `.enc`; the header carries a key id, so a wrong key

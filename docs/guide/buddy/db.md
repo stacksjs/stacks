@@ -100,6 +100,12 @@ Every dump gets a manifest with the same name plus `.json`. It records which dat
 
 The real file holds the full 64-character checksum. A Postgres or MySQL dump is counted by reading it back after it is written: decrypted, inflated and parsed. A dump that does not read back fails the backup there and then, not on the day you need it. `db:restore-test` checks a restore against these counts.
 
+## Who can read a dump
+
+A dump is the whole database in one file, on a disk the app may share with other sites. Every dump is written readable and writable by the user that took it and by nobody else (`-rw-------`), whether or not it is encrypted, on SQLite, Postgres and MySQL alike. Its manifest and the restore-test receipts are written the same way, and so is the scratch copy a SQLite restore test makes.
+
+A backups directory that `db:backup` creates is private to that user as well (`drwx------`). One that already exists keeps the permissions you gave it. Dumps taken by an older version that other users could read are closed by the next `db:backup`, which says how many it changed.
+
 ## Encrypting dumps
 
 A dump is the whole database in one file. With a backup key, every dump is encrypted on the machine that takes it, before anything is written to disk, so the copy in the backups directory and the copy offsite are both unreadable without the key.

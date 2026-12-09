@@ -19,7 +19,7 @@ import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { isEncryptedBackup } from './backup-encryption'
 import { compareRowCounts, countSqliteRows, fileSha256, isPostgresTableName, readBackupManifest } from './backup-manifest'
-import { clientTls, isBackupFileName, readDump, restoreCommand, restoreSqlite, toolFailureDetail, withoutPassword } from './database-backup'
+import { BACKUP_FILE_MODE, clientTls, isBackupFileName, readDump, restoreCommand, restoreSqlite, toolFailureDetail, withoutPassword } from './database-backup'
 
 /** Where receipts go, inside the backups directory. */
 export const RECEIPTS_DIR = 'receipts'
@@ -203,7 +203,9 @@ export async function runRestoreTest(input: {
         // Only ever the test's own scratch file, left by a test that was killed.
         rmSync(scratch, { force: true })
         try {
-          await restoreSqlite(file, scratch, started.getTime(), key ?? undefined)
+          // A whole database beside the dumps for as long as the count takes:
+          // readable by whoever may read a dump, and nobody else.
+          await restoreSqlite(file, scratch, started.getTime(), key ?? undefined, BACKUP_FILE_MODE)
           restored = await countSqliteRows(scratch)
         }
         finally {

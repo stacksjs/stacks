@@ -42,12 +42,84 @@ import type { ComplianceProfile } from '@stacksjs/types'
 import type { BackupKey } from './backup-encryption'
 import type { TableCounts } from './backup-manifest'
 import { Buffer } from 'node:buffer'
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, writeSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { BackupEncryptor, decryptedChunks, decryptFile, ENCRYPTED_BACKUP_SUFFIX, encryptFile, isEncryptedBackup } from './backup-encryption'
 import { countSqliteRows } from './backup-manifest'
 
 /** Engines a dump can be taken of. */
 export type BackupEngine = 'sqlite' | 'postgres' | 'mysql'
+
+/**
+ * Who may read a dump: the user that took it, and nobody else.
+ *
+ * A dump is a full copy of the database, and it sits on a disk the app shares
+ * with whoever else is on the box. Left to the process's umask it was written
+ * `-rw-r--r--`, so on a shared host every other tenant's user could read it,
+ * while the manifest beside it, which holds only table names and counts, was
+ * `-rw-------`. Encrypted or not, on every engine, a dump is written with this
+ * mode from its first byte: a file that is tightened after it is written is
+ * readable for as long as the dump takes.
+ */
+export const BACKUP_FILE_MODE = 0o600
+
+/** The mode of a backup directory this command creates. One that already exists is left as it is. */
+export const BACKUP_DIR_MODE = 0o700
+
+/**
+ * Make sure the directory dumps are written to exists.
+ *
+ * Only the directory itself is created private. Its parents are made the
+ * ordinary way: on a deploy the dumps live under the site's shared directory,
+ * which the app's own user has to be able to enter.
+ */
+export function ensureBackupDir(dir: string): void {
+  if (existsSync(dir))
+    return
+  mkdirSync(dirname(dir), { recursive: true })
+  try {
+    mkdirSync(dir, { mode: BACKUP_DIR_MODE })
+    // The umask can only take bits away, and a directory its owner cannot
+    // enter is no use to the dump about to be written into it.
+    chmodSync(dir, BACKUP_DIR_MODE)
+  }
+  catch (error) {
+    // Two backups starting at once: the other one made it.
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+      throw error
+  }
+}
+
+/**
+ * Tighten the dumps already in `dir` that anyone else can read.
+ *
+ * Dumps taken before {@link BACKUP_FILE_MODE} stay readable until retention
+ * removes them, which is `retain` more backups away. They are this command's
+ * own files, the same ones it prunes, so the next backup closes them. Returns
+ * the names it changed.
+ */
+export function tightenBackups(dir: string): string[] {
+  if (!existsSync(dir))
+    return []
+  const tightened: string[] = []
+  for (const name of readdirSync(dir)) {
+    if (!isBackupFileName(name))
+      continue
+    const path = join(dir, name)
+    try {
+      const stat = lstatSync(path)
+      if (!stat.isFile() || (stat.mode & 0o077) === 0)
+        continue
+      chmodSync(path, BACKUP_FILE_MODE)
+      tightened.push(name)
+    }
+    catch {
+      // Another user's file, or one pruned meanwhile: not this backup's to fail over.
+    }
+  }
+  return tightened
+}
 
 /** Everything needed to dump one database. */
 export interface BackupTarget {
@@ -329,6 +401,8 @@ const PIPE_STATUS = ['echo "$', '{PIPESTATUS[*]}"'].join('')
  * leave both running, writing a dump nobody is waiting for.
  */
 const DUMP_PIPELINE = [
+  // The redirect below creates the dump, so the shell's umask is its mode.
+  'umask 077',
   'set -m',
   `( "$0" "$@" | gzip -c 2>&1 > "$DUMP_OUT"; ${PIPE_STATUS} ) &`,
   'job=$!',
@@ -406,6 +480,9 @@ export async function writeDump(
     throw new Error('An encrypted dump is written in-process; the kernel pipe cannot encrypt it.')
   const piped = !options.encrypt && (options.via ? options.via === 'pipe' : canPipe())
 
+  // A partial left by a dump that was killed keeps the mode it was made with,
+  // and opening it again would not change that.
+  rmSync(partial, { force: true })
   try {
     if (piped)
       await pipeDump(command, partial, timeoutMs, password)
@@ -475,11 +552,9 @@ async function pipeDump(command: DumpCommand, partial: string, timeoutMs: number
  * valid gzip file, and gzip, zlib and {@link readDump} all read it as one.
  */
 async function compressDump(command: DumpCommand, partial: string, timeoutMs: number, password?: string, key?: BackupKey): Promise<void> {
-  const { closeSync, openSync, writeSync } = await import('node:fs')
-
   // Opened before the tool starts, so a directory that cannot be written
   // fails here rather than leaving a dump running with nowhere to go.
-  const fd = openSync(partial, 'w', 0o600)
+  const fd = openSync(partial, 'w', BACKUP_FILE_MODE)
   const writeAll = (bytes: Uint8Array): void => {
     for (let offset = 0; offset < bytes.length;)
       offset += writeSync(fd, bytes, offset)
@@ -785,37 +860,49 @@ export function prunableBackups(existing: string[], retain: number): string[] {
  * consistent snapshot instead, and needs no `sqlite3` binary on the box.
  *
  * It refuses to overwrite, so the destination is always a new file.
+ *
+ * SQLite creates a database file readable by everyone the umask allows, takes
+ * no mode, and will not fill in a file made for it beforehand. So the snapshot
+ * is taken inside a directory only this user can enter, closed to everyone
+ * else, and only then moved to where a dump is looked for. The plaintext
+ * snapshot of an encrypted dump never leaves that directory.
  */
 export async function dumpSqlite(source: string, destination: string, key?: BackupKey): Promise<TableCounts> {
   const { Database } = await import('bun:sqlite')
-  const { existsSync, renameSync, rmSync } = await import('node:fs')
+  const { mkdtempSync, renameSync, rmSync } = await import('node:fs')
 
-  // Encrypted: the snapshot is taken beside the destination, encrypted into
-  // it, and removed. It is a copy of the live file on the same disk, and it
-  // exists only while it is encrypted.
-  if (key && existsSync(destination))
+  if (existsSync(destination))
     throw new Error(`${destination} already exists.`)
-  const snapshot = key ? `${destination}.plain.partial` : destination
-  const database = new Database(source, { readonly: true })
-  try {
-    database.exec(`VACUUM INTO '${snapshot.replace(/'/g, '\'\'')}'`)
-  }
-  finally {
-    database.close()
-  }
-  // Counted from the snapshot, so the counts are exactly what the dump holds.
-  const tables = await countSqliteRows(snapshot)
-  if (!key)
-    return tables
 
+  // Beside the destination, so the move at the end is a rename on one disk.
+  const staging = mkdtempSync(`${destination}.snapshot-`)
+  const snapshot = join(staging, 'snapshot.sqlite')
   const partial = `${destination}.partial`
   try {
-    await encryptFile(snapshot, partial, key)
-    renameSync(partial, destination)
+    chmodSync(staging, BACKUP_DIR_MODE)
+    const database = new Database(source, { readonly: true })
+    try {
+      database.exec(`VACUUM INTO '${snapshot.replace(/'/g, '\'\'')}'`)
+    }
+    finally {
+      database.close()
+    }
+    chmodSync(snapshot, BACKUP_FILE_MODE)
+    // Counted from the snapshot, so the counts are exactly what the dump holds.
+    const tables = await countSqliteRows(snapshot)
+
+    if (key) {
+      // Encrypted into the destination; the snapshot goes with its directory.
+      await encryptFile(snapshot, partial, key)
+      renameSync(partial, destination)
+    }
+    else {
+      renameSync(snapshot, destination)
+    }
     return tables
   }
   finally {
-    rmSync(snapshot, { force: true })
+    rmSync(staging, { recursive: true, force: true })
     rmSync(partial, { force: true })
   }
 }
@@ -826,9 +913,13 @@ export async function dumpSqlite(source: string, destination: string, key?: Back
  * Restoring the wrong dump is a mistake someone makes exactly once, at the
  * worst possible moment, so the file being replaced is kept rather than
  * truncated. Returns where it was kept, or `null` if there was nothing there.
+ *
+ * `mode` is for a restore that is a copy and not the app's database: the
+ * restore test's scratch file is a whole database beside the dumps, and is
+ * created with the mode a dump has.
  */
-export async function restoreSqlite(source: string, live: string, stamp: number, key?: BackupKey): Promise<string | null> {
-  const { existsSync, renameSync } = await import('node:fs')
+export async function restoreSqlite(source: string, live: string, stamp: number, key?: BackupKey, mode?: number): Promise<string | null> {
+  const { renameSync } = await import('node:fs')
 
   // An encrypted dump is decrypted in full before the live file is touched,
   // so a wrong key or a damaged file leaves the database where it was.
@@ -846,11 +937,37 @@ export async function restoreSqlite(source: string, live: string, stamp: number,
     renameSync(live, displaced)
   }
 
-  if (restored === source)
+  if (restored !== source)
+    renameSync(restored, live)
+  else if (mode === undefined)
     await Bun.write(live, Bun.file(source))
   else
-    renameSync(restored, live)
+    copyFileWithMode(source, live, mode)
+  if (mode !== undefined)
+    chmodSync(live, mode)
   return displaced
+}
+
+/** Copy `source` to a new file that has `mode` before it holds a byte. */
+function copyFileWithMode(source: string, destination: string, mode: number): void {
+  const input = openSync(source, 'r')
+  let output: number | undefined
+  try {
+    output = openSync(destination, 'wx', mode)
+    const buffer = Buffer.alloc(1024 * 1024)
+    for (;;) {
+      const got = readSync(input, buffer, 0, buffer.length, null)
+      if (got === 0)
+        break
+      for (let offset = 0; offset < got;)
+        offset += writeSync(output, buffer, offset, got - offset)
+    }
+  }
+  finally {
+    closeSync(input)
+    if (output !== undefined)
+      closeSync(output)
+  }
 }
 
 /** Redact a password that appears in text meant for a log or an error. */
@@ -1301,8 +1418,7 @@ export async function pruneOffsiteBackups(
 }
 
 async function streamToFile(stream: ReadableStream<Uint8Array>, targetPath: string): Promise<void> {
-  const { closeSync, openSync, writeSync } = await import('node:fs')
-  const fd = openSync(targetPath, 'w', 0o600)
+  const fd = openSync(targetPath, 'w', BACKUP_FILE_MODE)
   const reader = stream.getReader()
   try {
     for (;;) {

@@ -2,7 +2,7 @@ import type { CLI } from '@stacksjs/types'
 import type { BackupKey } from '../backup-encryption'
 import type { BackupManifest } from '../backup-manifest'
 import type { BackupDestination, BackupPolicy, BackupTarget } from '../database-backup'
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { bold, confirmOrNull, cyan, dim, formatTable, green, intro, log, outro, red, yellow } from '@stacksjs/cli'
@@ -22,6 +22,7 @@ import {
   downloadOffsiteBackup,
   dumpCommand,
   dumpSqlite,
+  ensureBackupDir,
   isBackupFileName,
   listOffsiteBackups,
   prunableBackups,
@@ -36,6 +37,7 @@ import {
   resolveBackupTimeout,
   restoreCommand,
   restoreSqlite,
+  tightenBackups,
   writeDump,
 } from '../database-backup'
 
@@ -290,7 +292,12 @@ export function db(buddy: CLI): void {
           throw new Error(problems.join('\n'))
 
         const dir = await backupDir(options.out)
-        mkdirSync(dir, { recursive: true })
+        ensureBackupDir(dir)
+        // Dumps from before they were written private, closed now rather than
+        // when retention reaches them.
+        const tightened = tightenBackups(dir)
+        if (tightened.length)
+          log.info(`Made ${tightened.length} older dump(s) readable by their owner only.`)
 
         const createdAt = new Date()
         const name = backupFileName(target, createdAt, { encrypted: Boolean(key) })
@@ -551,7 +558,7 @@ export function db(buddy: CLI): void {
         const key = isEncryptedBackup(found.file) ? await backupKey() : null
         const configured = (await loadedDatabaseConfig() as { backups?: { restoreTestDatabase?: unknown } } | null)?.backups?.restoreTestDatabase
         const receipt = await runRestoreTest({ target, file: found.file, manifest: found.manifest, key, scratch: scratchDatabaseName(target, configured) })
-        mkdirSync(dir, { recursive: true })
+        ensureBackupDir(dir)
         const written = await writeReceipt(dir, receipt)
 
         // Evidence that is only on the box goes with the box, so the receipt
