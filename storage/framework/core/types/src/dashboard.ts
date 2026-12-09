@@ -488,6 +488,9 @@ export type DashboardModelRegionName = 'listTop' | 'listBottom' | 'recordTop' | 
 /** The component drawn at each place, by its name: `OrderTimeline`. */
 export type DashboardModelRegions = Partial<Record<DashboardModelRegionName, string>>
 
+/** What a `when` compares a field to: a value, or any of a list of them. `null` is "nothing stored". */
+export type DashboardModelActionMatch = string | number | boolean | null | Array<string | number | boolean | null>
+
 /**
  * Something an operator can do to one record beyond creating, editing and
  * deleting it, as a button the dashboard draws: "Mark as shipped".
@@ -569,17 +572,19 @@ export interface DashboardModelAction {
 
   /**
    * The records the action is for: each field with the value, or list of
-   * values, a record must hold. `null` means nothing is stored.
+   * values, a record must hold, or `{ not: ... }` with the ones it must not.
+   * `null` means nothing is stored.
    *
    * ```ts
    * when: { status: ['paid', 'packed'], shippedAt: null }
+   * when: { disabledAt: { not: null } }
    * ```
    *
    * A record that does not match has no button, and the action is refused
    * for it if asked anyway. A field is an attribute or its column, and may
    * be one the dashboard keeps hidden.
    */
-  when?: Record<string, string | number | boolean | null | Array<string | number | boolean | null>>
+  when?: Record<string, DashboardModelActionMatch | { not: DashboardModelActionMatch }>
 }
 
 export interface DashboardModelOptions {

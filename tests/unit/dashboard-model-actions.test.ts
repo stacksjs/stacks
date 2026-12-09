@@ -75,7 +75,7 @@ describe('reading what a model declares', () => {
       confirm: 'The customer is emailed a tracking link.',
       destructive: true,
       on: ['row'],
-      when: { status: ['paid', 'packed'], shippedAt: null, isGift: false, weight: 2 },
+      when: { status: ['paid', 'packed'], shippedAt: null, isGift: false, weight: 2, refundedAt: { not: null }, carrier: { not: ['none', 'pickup'] } },
     }])).actions
     expect(action).toEqual({
       name: 'ship',
@@ -92,6 +92,8 @@ describe('reading what a model declares', () => {
         { column: 'shipped_at', values: [null] },
         { column: 'is_gift', values: [false] },
         { column: 'weight', values: [2] },
+        { column: 'refunded_at', values: [null], not: true },
+        { column: 'carrier', values: ['none', 'pickup'], not: true },
       ],
     })
   })
@@ -126,7 +128,10 @@ describe('reading what a model declares', () => {
       { name: 'climbs', action: 'Actions/../../secrets' },
       { name: 'controller', action: 'Controllers/OrderController@ship' },
       { name: 'when-text', action: ship.action, when: 'paid' },
-      { name: 'when-object', action: ship.action, when: { status: { not: 'paid' } } },
+      { name: 'when-object', action: ship.action, when: { status: { is: 'paid' } } },
+      { name: 'when-not-and', action: ship.action, when: { status: { not: 'paid', or: 'packed' } } },
+      { name: 'when-not-empty', action: ship.action, when: { status: { not: [] } } },
+      { name: 'when-not-nested', action: ship.action, when: { status: { not: { not: 'paid' } } } },
       { name: 'when-empty', action: ship.action, when: { status: [] } },
       { name: 'when-field', action: ship.action, when: { 'status; DROP': 'paid' } },
       { name: 'on-toolbar', action: ship.action, on: ['toolbar'] },
@@ -145,10 +150,13 @@ describe('reading what a model declares', () => {
       '\'job\' does not name an action to run: `action` is its path under app/, as in \'Actions/Orders/ShipOrderAction\'',
       '\'climbs\' does not name an action to run: `action` is its path under app/, as in \'Actions/Orders/ShipOrderAction\'',
       '\'controller\' does not name an action to run: `action` is its path under app/, as in \'Actions/Orders/ShipOrderAction\'',
-      '\'when-text\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold',
-      '\'when-object\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold',
-      '\'when-empty\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold',
-      '\'when-field\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold',
+      '\'when-text\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not',
+      '\'when-object\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not',
+      '\'when-not-and\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not',
+      '\'when-not-empty\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not',
+      '\'when-not-nested\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not',
+      '\'when-empty\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not',
+      '\'when-field\' has a `when` that cannot be read: it maps a field to the value, or list of values, a record must hold, or to { not: ... } with the ones it must not',
       '\'on-toolbar\' lists a place under `on` that is not \'record\', \'row\' or \'bulk\'',
       '\'on-mixed\' lists a place under `on` that is not \'record\', \'row\' or \'bulk\'',
       '\'on-none\' lists a place under `on` that is not \'record\', \'row\' or \'bulk\'',
@@ -199,6 +207,21 @@ describe('which records an action is for', () => {
     expect(modelActionApplies(none, { attempts: 0 })).toBe(true)
     expect(modelActionApplies(none, { attempts: '0' })).toBe(true)
     expect(modelActionApplies(none, { attempts: null })).toBe(false)
+  })
+
+  it('a record holding none of the values, with not', () => {
+    const disabled = action({ disabledAt: { not: null } })
+    expect(modelActionApplies(disabled, { disabled_at: '2030-02-20 08:00:00' })).toBe(true)
+    for (const stored of [null, undefined, ''])
+      expect(modelActionApplies(disabled, { disabled_at: stored })).toBe(false)
+    expect(modelActionApplies(disabled, {})).toBe(false)
+
+    const shipped = action({ carrier: { not: ['none', 'pickup'] }, status: 'paid' })
+    expect(modelActionApplies(shipped, { carrier: 'post', status: 'paid' })).toBe(true)
+    expect(modelActionApplies(shipped, { carrier: 'pickup', status: 'paid' })).toBe(false)
+    expect(modelActionApplies(shipped, { carrier: 'post', status: 'draft' })).toBe(false)
+    // Nothing stored is not one of the values, so it is allowed.
+    expect(modelActionApplies(shipped, { carrier: null, status: 'paid' })).toBe(true)
   })
 
   it('reads a model instance as well as a plain row', () => {
