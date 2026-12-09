@@ -26,6 +26,7 @@ A control marked "not yet" is one the app cannot enforce today. Write it down as
 | An unused session ends | CC6.1 | 164.312(a)(2)(iii) | The idle timeout, 15 minutes under a profile, which a refresh does not undo | `idleTimeout` in `config/auth.ts` | The `idle-timeout` check, `authentication.json` |
 | A session ends a fixed time after sign-in | CC6.1 | 164.312(a)(2)(iii) | The session lifetime, 12 hours under a profile, tokens that expire, and remember-me cookies off under a profile | `sessionLifetime`, `rememberMe`, `tokenExpiry` and `refreshTokenExpiry` in `config/auth.ts` | The `session-lifetime` check, `authentication.json` |
 | Sign-in takes more than a password | CC6.1 | 164.312(d) | An authenticator app or a passkey on every account, or on the holders of the roles you name. An account without one is held at setting one up. | `mfa.required` in `config/auth.ts`, every account under a profile | The `mfa` check, `authentication.json`. `access-review.json` lists each account's second factors. |
+| An API key does not live forever | CC6.1, CC6.2 | 164.312(a)(1) | A key made without an expiry is given one, 90 days after it is made under a profile, and no key may be made or changed to outlive that. A key made earlier keeps working until it is rotated. | `apiKeys.maxLifetime` in `config/auth.ts` | The `api-key-lifetime` check, which counts the keys in use, `authentication.json` |
 
 See [Authentication](/security/authentication).
 
@@ -33,7 +34,7 @@ See [Authentication](/security/authentication).
 
 | Control | SOC 2 | HIPAA | What does it | Setting | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| Access is granted by role | CC6.3 | 164.308(a)(4), 164.312(a)(1) | Roles, permissions, gates and policies | `app/Gates.ts`, `app/Policies/`, and the roles you grant | `access-review.json` |
+| Access is granted by role | CC6.3 | 164.308(a)(4), 164.312(a)(1) | Roles, permissions, gates and policies. A new app's `access-admin` gate asks for an admin role, never an email address | `app/Gates.ts`, `app/Policies/`, and the roles you grant | `access-review.json` |
 | Data is reached only by those it belongs to | CC6.1 | 164.312(a)(1) | Generated routes need a signed-in user and scope rows to their owner | `middleware` and `ownership` on the model, `api.rowScoping` in `config/security.ts` | The model files, in git |
 | Administrators are named | CC6.3 | 164.308(a)(4) | `buddy seed:admins` grants the admin role to a list of addresses | `admins` in `config/auth.ts` | `access-review.json` |
 | Someone reviews who has access | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) | `buddy access:review` lists every account with its roles, permissions, second factors and last sign-in | None: a person runs it | The `access-review` check, which a person confirms. The exported list, signed and dated. |

@@ -43,7 +43,7 @@ Section 164.312 is the part software answers. R is required and A is addressable
 
 | Section | Asks | | What a Stacks app does | Not yet |
 | --- | --- | --- | --- | --- |
-| 164.312(a)(1) | Access control: only people and programs that were granted access reach PHI | | Routes generated for a model need a signed-in user and scope rows to their owner. Roles, permissions, gates and policies decide the rest. See [Authorization](/security/authorization). | |
+| 164.312(a)(1) | Access control: only people and programs that were granted access reach PHI | | Routes generated for a model need a signed-in user and scope rows to their owner. Roles, permissions, gates and policies decide the rest. A program's API key expires within 90 days under a `hipaa` profile. See [Authorization](/security/authorization) and [API keys](/security/authentication#api-keys). | A key made before the maximum applied keeps its expiry until it is rotated. `buddy compliance:check` counts them. |
 | 164.312(a)(2)(i) | Unique user identification | R | Every account has its own id and email address, and an audit row names the account that made the change. | Shared logins are a matter for your policy. |
 | 164.312(a)(2)(ii) | Emergency access procedure | R | Nothing. This is a written procedure for reaching PHI in an emergency. | Yours |
 | 164.312(a)(2)(iii) | Automatic logoff | A | A `hipaa` profile ends a session after 15 minutes unused or 12 hours after sign-in, and turns off remember-me cookies. `idleTimeout` and `sessionLifetime` in `config/auth.ts` change the limits, and the check holds a HIPAA app to 30 minutes idle and 24 hours from sign-in. See [Authentication](/security/authentication#automatic-logoff). | |
