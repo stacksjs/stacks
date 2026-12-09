@@ -51,8 +51,10 @@ describe('TOTP login-challenge wiring', () => {
     const disableLine = lines.find(l => l.includes('/disable-two-factor'))
     const verifyLoginLine = lines.find(l => l.includes('/verify-two-factor-login'))
 
-    expect(setupLine).toMatch(/\.middleware\('auth'\)/)
-    expect(enableLine).toMatch(/\.middleware\('auth'\)/)
+    // Setup and enable are how an account that must have a second factor
+    // gets one, so they let it through (`auth:enrolling`, stacksjs/stacks#3601).
+    expect(setupLine).toMatch(/\.middleware\('auth:enrolling'\)/)
+    expect(enableLine).toMatch(/\.middleware\('auth:enrolling'\)/)
     expect(disableLine).toMatch(/\.middleware\('auth'\)/)
     // The caller only has a challenge token at this point, not a
     // session — gating this behind auth would make 2FA login impossible.

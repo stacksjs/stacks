@@ -47,8 +47,10 @@ describe('passkey registration auth gate', () => {
 
     expect(genLine).toBeTruthy()
     expect(verifyLine).toBeTruthy()
-    expect(genLine).toMatch(/\.middleware\('auth'\)/)
-    expect(verifyLine).toMatch(/\.middleware\('auth'\)/)
+    // `auth:enrolling` is the auth middleware, reachable by an account that
+    // still has to enroll a second factor (stacksjs/stacks#3601).
+    expect(genLine).toMatch(/\.middleware\('auth:enrolling'\)/)
+    expect(verifyLine).toMatch(/\.middleware\('auth:enrolling'\)/)
   })
 
   test('passkey AUTHENTICATION (login) routes remain unauthenticated', () => {

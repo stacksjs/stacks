@@ -285,8 +285,10 @@ describe('Round 4 default jobs, actions, middleware, routes, and migrations', ()
   describe('ImpersonationStatusAction & StopImpersonationAction', () => {
     it('registers GET /api/auth/impersonation/status and POST /api/auth/impersonation/stop in defaults/routes/auth.ts', () => {
       const authRoutes = readFileSync(join(REPO_ROOT, 'storage/framework/defaults/routes/auth.ts'), 'utf8')
-      expect(authRoutes).toContain("route.get('/api/auth/impersonation/status', 'Actions/Auth/ImpersonationStatusAction').middleware('auth')")
-      expect(authRoutes).toContain("route.post('/api/auth/impersonation/stop', 'Actions/Auth/StopImpersonationAction').middleware('auth')")
+      // `auth:enrolling`: support can stop viewing an account that still has
+      // a second factor to enroll (stacksjs/stacks#3601).
+      expect(authRoutes).toContain("route.get('/api/auth/impersonation/status', 'Actions/Auth/ImpersonationStatusAction').middleware('auth:enrolling')")
+      expect(authRoutes).toContain("route.post('/api/auth/impersonation/stop', 'Actions/Auth/StopImpersonationAction').middleware('auth:enrolling')")
     })
 
     it('returns 401 when unauthenticated', async () => {

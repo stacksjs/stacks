@@ -98,8 +98,13 @@ route.post('/auth/magic-link/consume', 'Actions/Auth/MagicLinkConsumeAction').ra
 // email could register a passkey against that account and log in as
 // them, no password required. GenerateRegistrationAction/
 // VerifyRegistrationAction now derive identity from request.user().
-route.get('/generate-registration-options', 'Actions/Auth/GenerateRegistrationAction').middleware('auth').rateLimit(10, 'minute')
-route.post('/verify-registration', 'Actions/Auth/VerifyRegistrationAction').middleware('auth').rateLimit(5, 'minute')
+//
+// `auth:enrolling` is the same `auth` middleware, minus one check: an account
+// that must have a second factor and has none (`auth.mfa.required`,
+// stacksjs/stacks#3601) is refused everywhere else, and reaches these. They
+// are what such an account needs: enrolling a factor, who it is, signing out.
+route.get('/generate-registration-options', 'Actions/Auth/GenerateRegistrationAction').middleware('auth:enrolling').rateLimit(10, 'minute')
+route.post('/verify-registration', 'Actions/Auth/VerifyRegistrationAction').middleware('auth:enrolling').rateLimit(5, 'minute')
 // Passkey AUTHENTICATION (logging in) is correctly unauthenticated —
 // the caller doesn't have a session yet, that's the point. A monitor probe
 // sends no email, which the action refuses with 422: that is the route alive.
@@ -111,12 +116,12 @@ route.post('/verify-authentication', 'Actions/Auth/VerifyAuthenticationAction').
 // verify-two-factor-login is the second step of LoginAction's flow and
 // is correctly unauthenticated — the caller only has a short-lived
 // challenge token at that point, not a session yet.
-route.post('/generate-two-factor-secret', 'Actions/Auth/GenerateTwoFactorSecretAction').middleware('auth').rateLimit(10, 'minute')
-route.post('/enable-two-factor', 'Actions/Auth/EnableTwoFactorAction').middleware('auth').rateLimit(10, 'minute')
+route.post('/generate-two-factor-secret', 'Actions/Auth/GenerateTwoFactorSecretAction').middleware('auth:enrolling').rateLimit(10, 'minute')
+route.post('/enable-two-factor', 'Actions/Auth/EnableTwoFactorAction').middleware('auth:enrolling').rateLimit(10, 'minute')
 route.post('/disable-two-factor', 'Actions/Auth/DisableTwoFactorAction').middleware('auth').rateLimit(10, 'minute')
 route.post('/verify-two-factor-login', 'Actions/Auth/VerifyTwoFactorLoginAction').rateLimit(10, 'minute')
 // Status for a settings page, and new recovery codes behind a fresh factor.
-route.get('/two-factor', 'Actions/Auth/TwoFactorStatusAction').middleware('auth')
+route.get('/two-factor', 'Actions/Auth/TwoFactorStatusAction').middleware('auth:enrolling')
 route.post('/two-factor/recovery-codes', 'Actions/Auth/RegenerateTwoFactorRecoveryCodesAction').middleware('auth').rateLimit(5, 'minute')
 
 route.group({ prefix: '/auth' }, () => {
@@ -134,20 +139,24 @@ route.group({ prefix: '/auth' }, () => {
   route.get('/abilities', 'Actions/Auth/TestAbilitiesAction').middleware('auth')
 })
 
+// Who is signed in, and signing out: reachable by an account that still has
+// to enroll a second factor, so the enrollment page can say who it is for and
+// offer a way out (stacksjs/stacks#3601).
+route.get('/me', 'Actions/Auth/AuthUserAction').middleware('auth:enrolling')
+// Signing out revokes tokens and writes a row per session, so it is limited
+// like every other auth route; no person signs out thirty times a minute.
+route.post('/logout', 'Actions/Auth/LogoutAction').middleware('auth:enrolling').rateLimit(30, 'minute')
+// Sign out everywhere: revoke every access/refresh token AND destroy
+// every session for the authenticated user (stacksjs/stacks#1957).
+route.post('/logout-all', 'Actions/Auth/LogoutAllAction').middleware('auth:enrolling').rateLimit(10, 'minute')
+
 route.group({ middleware: 'auth' }, () => {
   route.get('/referrals', 'Actions/Auth/ReferralSummaryAction').rateLimit(60, 'minute')
   route.post('/referrals/code', 'Actions/Auth/CreateReferralCodeAction').rateLimit(10, 'minute')
-  route.get('/me', 'Actions/Auth/AuthUserAction')
   // The caller's own personal data as a JSON download (GDPR access and
   // portability, stacksjs/stacks#365). Reads every table the user touches,
   // so it is held to a few an hour; each one is recorded in gdpr_requests.
   route.get('/me/data-export', 'Actions/Auth/DataExportAction').rateLimit(3, 'hour')
-  // Signing out revokes tokens and writes a row per session, so it is limited
-  // like every other auth route; no person signs out thirty times a minute.
-  route.post('/logout', 'Actions/Auth/LogoutAction').rateLimit(30, 'minute')
-  // Sign out everywhere: revoke every access/refresh token AND destroy
-  // every session for the authenticated user (stacksjs/stacks#1957).
-  route.post('/logout-all', 'Actions/Auth/LogoutAllAction').rateLimit(10, 'minute')
 
   // Account settings: the signed-in person's own name, password, email
   // address, sessions and connected provider accounts. A scoped token is
@@ -180,13 +189,15 @@ route.group({ prefix: '/password' }, () => {
 // Public flows carry a one-use ceremony capability; enrollment and removal also require auth/CSRF.
 route.post('/auth/passkeys/authentication/options', 'Actions/Auth/PasskeyAuthenticationOptionsAction').skipCsrf().rateLimit(10, 'minute')
 route.post('/auth/passkeys/authentication', 'Actions/Auth/PasskeyAuthenticationAction').skipCsrf().rateLimit(10, 'minute')
-route.post('/auth/passkeys/registration/options', 'Actions/Auth/PasskeyRegistrationOptionsAction').middleware('auth').rateLimit(5, 'minute')
-route.post('/auth/passkeys/registration', 'Actions/Auth/PasskeyRegistrationAction').middleware('auth').rateLimit(5, 'minute')
+route.post('/auth/passkeys/registration/options', 'Actions/Auth/PasskeyRegistrationOptionsAction').middleware('auth:enrolling').rateLimit(5, 'minute')
+route.post('/auth/passkeys/registration', 'Actions/Auth/PasskeyRegistrationAction').middleware('auth:enrolling').rateLimit(5, 'minute')
 route.post('/auth/passkeys/confirmation/options', 'Actions/Auth/PasskeyConfirmationOptionsAction').middleware('auth').rateLimit(10, 'minute')
 route.get('/auth/passkeys', 'Actions/Auth/PasskeyIndexAction').middleware('auth')
 route.patch('/auth/passkeys/{id}', 'Actions/Auth/PasskeyUpdateAction').middleware('auth').rateLimit(20, 'minute')
 route.delete('/auth/passkeys/{id}', 'Actions/Auth/PasskeyDestroyAction').middleware('auth').rateLimit(10, 'minute')
 
 // Impersonation (support-view) status and termination endpoints for `<ImpersonationBanner />`.
-route.get('/api/auth/impersonation/status', 'Actions/Auth/ImpersonationStatusAction').middleware('auth')
-route.post('/api/auth/impersonation/stop', 'Actions/Auth/StopImpersonationAction').middleware('auth').rateLimit(10, 'minute')
+// Reachable while the account being viewed has a second factor to enroll, or
+// support could not stop viewing it.
+route.get('/api/auth/impersonation/status', 'Actions/Auth/ImpersonationStatusAction').middleware('auth:enrolling')
+route.post('/api/auth/impersonation/stop', 'Actions/Auth/StopImpersonationAction').middleware('auth:enrolling').rateLimit(10, 'minute')
