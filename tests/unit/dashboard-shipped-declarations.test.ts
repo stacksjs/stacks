@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { USERS_GUARANTEED_COLUMNS } from '../../storage/framework/core/database/src/managed-columns'
 import { loadModelRegistry } from '../../storage/framework/core/orm/src/model-registry'
 import { modelActionDefinitions } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-actions'
 import { modelFieldOverrides } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-fields'
@@ -127,13 +128,15 @@ describe('the actions the shipped models name', () => {
     .filter(([, model]) => Array.isArray(model?.dashboard?.actions))
     .map(([name, model]) => ({ name, model, ...modelActionDefinitions(model) }))
 
-  it('there are five, each an action the framework already had', () => {
+  it('there are seven, each an action the framework has', () => {
     expect(named.flatMap(entry => entry.problems)).toEqual([])
     expect(named.flatMap(entry => entry.actions.map(action => `${entry.name}.${action.name} -> ${action.handler}`)).sort()).toEqual([
       'Campaign.cancel -> Actions/Dashboard/Marketing/CampaignCancelAction',
       'Campaign.send -> Actions/Dashboard/Marketing/CampaignSendAction',
       'FailedJob.retry -> Actions/Dashboard/Jobs/JobRetryAction',
       'NotificationDelivery.retry -> Actions/Dashboard/Notifications/NotificationDeliveryRetryAction',
+      'User.disable -> Actions/Dashboard/Users/UserDisableAction',
+      'User.enable -> Actions/Dashboard/Users/UserEnableAction',
       'User.send-password-reset -> Actions/Dashboard/Users/UserPasswordResetAction',
     ])
     for (const entry of named) {
@@ -147,6 +150,15 @@ describe('the actions the shipped models name', () => {
     for (const { name, model, actions } of named) {
       for (const action of actions) {
         for (const { column, values } of action.when) {
+          // Whether anything is stored (`null`, or `{ not: null }`) only needs
+          // the column: an attribute, or one every users table is given
+          // (stacksjs/stacks#3605's `disabled_at`).
+          if (values.every(value => value === null)) {
+            const guaranteed = name === 'User' && USERS_GUARANTEED_COLUMNS.includes(column)
+            expect(model.attributes[column] !== undefined || guaranteed, `${name}.${action.name} when ${column}`).toBe(true)
+            checked++
+            continue
+          }
           // Read as a column; these are all one word, so the attribute's name too.
           const definition = model.attributes[column]
           expect(definition, `${name}.${action.name} when ${column}`).toBeDefined()
@@ -159,8 +171,9 @@ describe('the actions the shipped models name', () => {
         }
       }
     }
-    // Campaign's two and NotificationDelivery's one carry conditions.
-    expect(checked).toBe(11)
+    // Campaign's two and NotificationDelivery's one carry conditions, and
+    // each of User's three asks whether the account is disabled.
+    expect(checked).toBe(14)
   })
 
   it('what reaches many people, or cannot be undone, asks first and is kept off the table row', () => {

@@ -75,7 +75,7 @@ async function run(name: string, id: number | string, body: unknown = {}): Promi
 }
 const links = async (email: string) => (await db.selectFrom('password_resets').selectAll().where('email', '=', email).execute()) as Array<Record<string, any>>
 
-// 1. The action the User model ships with: the list offers it, and it sends the link.
+// 1. The actions the User model ships with: the list offers them, and the reset sends the link.
 const shipped = await list()
 assert.deepEqual(shipped.actions, [{
   name: 'send-password-reset',
@@ -85,8 +85,24 @@ assert.deepEqual(shipped.actions, [{
   destructive: false,
   places: ['record'],
   fields: [],
-}], 'the page is told how to draw the button, and not which file runs or for whom')
-assert.deepEqual(shipped.rowActions, { 1: ['send-password-reset'], 2: ['send-password-reset'] }, 'an erased account is offered nothing')
+}, {
+  name: 'disable',
+  label: 'Disable account',
+  icon: 'i-hugeicons-user-block-01',
+  confirm: 'They are signed out everywhere and cannot sign in until the account is enabled again. Their tokens and API keys are revoked for good.',
+  destructive: true,
+  places: ['record'],
+  fields: [],
+}, {
+  name: 'enable',
+  label: 'Enable account',
+  icon: 'i-hugeicons-user-check-01',
+  confirm: 'They can sign in again. The sessions, tokens and API keys they had before stay revoked.',
+  destructive: false,
+  places: ['record'],
+  fields: [],
+}], 'the page is told how to draw the buttons, and not which file runs or for whom')
+assert.deepEqual(shipped.rowActions, { 1: ['send-password-reset', 'disable'], 2: ['send-password-reset', 'disable'] }, 'an erased account is offered nothing, and an enabled one is not offered enabling')
 
 assert.deepEqual(await links('ava@example.com'), [])
 const sent = await run('send-password-reset', 1)
@@ -107,7 +123,29 @@ assert.deepEqual(await run('promote', 1), { status: 404, body: { message: 'User 
 assert.equal((await run('send-password-reset', 'abc')).status, 400)
 console.log('PASS an erased, missing or undeclared target is refused')
 
-// 3. An app's own actions, declared on the model: conditions, input, refusals.
+// 3. Offboarding (stacksjs/stacks#3605): an account disabled from its page is
+// then offered enabling, and nothing that needs it to sign in.
+const disabledAt = async (id: number) => (await db.selectFrom('users').selectAll().where('id', '=', id).executeTakeFirst() as Record<string, unknown>).disabled_at
+assert.deepEqual(await run('disable', 2), { status: 200, body: { ok: true, message: 'donald@example.com is disabled and signed out everywhere.', redirect: '' } })
+assert.notEqual(await disabledAt(2), null, 'the account is disabled')
+assert.equal(await disabledAt(1), null, 'and nobody else')
+assert.deepEqual((await list()).rowActions, { 1: ['send-password-reset', 'disable'], 2: ['enable'] })
+assert.deepEqual(await run('disable', 2), { status: 409, body: { message: '"Disable account" is not available for this user as it is now.' } })
+assert.deepEqual(await run('send-password-reset', 2), { status: 409, body: { message: '"Send password reset" is not available for this user as it is now.' } })
+assert.deepEqual(await links('donald@example.com'), [], 'no link is sent to a disabled account')
+assert.deepEqual(await run('enable', 1), { status: 409, body: { message: '"Enable account" is not available for this user as it is now.' } })
+assert.deepEqual(await run('enable', 2), { status: 200, body: { ok: true, message: 'donald@example.com can sign in again.', redirect: '' } })
+assert.equal(await disabledAt(2), null)
+assert.deepEqual((await list()).rowActions, { 1: ['send-password-reset', 'disable'], 2: ['send-password-reset', 'disable'] })
+// Not the operator's own account: they would be signed out of this page.
+const UserDisableAction = (await import('../../../storage/framework/defaults/app/Actions/Dashboard/Users/UserDisableAction')).default
+const own = await UserDisableAction.handle({ getParam: (key: string) => key === 'id' ? '1' : undefined, user: async () => ({ id: 1 }) } as any) as Response
+assert.equal(own.status, 409)
+assert.deepEqual(await own.json(), { message: 'This is the account you are signed in with. Ask another administrator to disable it.' })
+assert.equal(await disabledAt(1), null)
+console.log('PASS an account is disabled and enabled from its page, never the operator\'s own')
+
+// 4. An app's own actions, declared on the model: conditions, input, refusals.
 const ran: string[] = []
 provideActions({
   'Actions/Fixture/RequireTwoFactor': async () => ({
@@ -222,7 +260,7 @@ assert(ran.includes('reason:requested by phone'))
 assert.deepEqual((await run('elsewhere', 1)).body, { ok: true, message: '', redirect: '' }, 'an address outside the dashboard is not followed')
 console.log('PASS the action runs as its own route would: authorize, validations, and its own refusals')
 
-// 4. An action that takes input is asked for it: the form is its own validations.
+// 5. An action that takes input is asked for it: the form is its own validations.
 const form = (name: string) => (custom.actions.find(action => action.name === name)!.fields as Array<Record<string, unknown>>)
 assert.deepEqual(form('refund'), [
   // The model's own words for it, and the box it asked for.
@@ -249,7 +287,7 @@ assert.deepEqual(unanswered.body.errors.reason, ['Say why.'])
 assert.equal(ran.filter(entry => entry.startsWith('refund:')).length, 1)
 console.log('PASS an action that takes input is given a form of its own validations')
 
-// 5. Custom string primary key model (no `id` column) + action with a form field named `slug` (stacksjs/stacks#3350).
+// 6. Custom string primary key model (no `id` column) + action with a form field named `slug` (stacksjs/stacks#3350).
 await db.unsafe(`CREATE TABLE queue_workers (
   worker_id TEXT PRIMARY KEY,
   status TEXT NOT NULL,
