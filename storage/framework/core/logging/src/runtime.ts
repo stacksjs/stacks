@@ -100,3 +100,9 @@ export const log: RuntimeLog = {
 export function report(error: unknown, options: ReportOptions = {}): void {
   void loadImplementation().then(module => module.report(error, options))
 }
+
+/**
+ * For `defineModel()`: redact these fields wherever a log line carries them
+ * (stacksjs/stacks#3612). Recorded without loading the logger.
+ */
+export { addScrubFields } from './sensitive-fields'

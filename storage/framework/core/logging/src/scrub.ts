@@ -1,11 +1,22 @@
 import type { LogRecord } from '@stacksjs/types'
+import { isScrubField } from './sensitive-fields'
 
 export const REDACTED_VALUE = '[REDACTED]'
 
+/**
+ * Keys whose values are redacted in every log record: passwords, tokens and
+ * keys, session and CSRF identifiers, signatures, one-time and recovery codes,
+ * and card and identity numbers (stacksjs/stacks#3612). A key matches in any
+ * spelling (`apiKey`, `api_key`, `API-Key`), and a one-word key also matches
+ * as a word of a longer one (`stripe_signature`, `totp_code`).
+ */
 export const DEFAULT_SCRUB_KEYS: readonly string[] = [
   'password',
   'password_confirmation',
   'current_password',
+  'passwd',
+  'pwd',
+  'passphrase',
   'secret',
   'token',
   'access_token',
@@ -15,9 +26,28 @@ export const DEFAULT_SCRUB_KEYS: readonly string[] = [
   'authorization',
   'cookie',
   'set-cookie',
+  'session_id',
+  'csrf',
+  'xsrf',
+  'jwt',
+  'signature',
+  'otp',
+  'totp',
+  'hotp',
+  'recovery_code',
+  'backup_code',
+  'mfa_code',
+  'two_factor_code',
+  'verification_code',
   'private_key',
+  'app_key',
+  'encryption_key',
+  'signing_key',
+  'master_key',
   'credit_card',
+  'card_number',
   'cvv',
+  'cvc',
   'ssn',
 ]
 
@@ -46,12 +76,23 @@ function normalizeKey(key: string): string {
 const DEFAULT_NORMALIZED_KEYS = new Set(DEFAULT_SCRUB_KEYS.map(normalizeKey))
 const DEFAULT_WORD_TOKENS = new Set([
   'password',
+  'passwd',
+  'pwd',
+  'passphrase',
   'secret',
   'token',
   'apikey',
   'authorization',
   'cookie',
+  'csrf',
+  'xsrf',
+  'jwt',
+  'signature',
+  'otp',
+  'totp',
+  'hotp',
   'cvv',
+  'cvc',
   'ssn',
 ])
 const DEFAULT_COMPOUND_PHRASES = [
@@ -66,18 +107,46 @@ const DEFAULT_COMPOUND_PHRASES = [
 ]
 
 /**
- * Check whether an object key should be scrubbed based on default + custom scrub rules.
+ * Names of more than one word, matched only where those words stand together
+ * in a key: `x_session_id` holds a session id, `session_idle_timeout` and
+ * `card_brand` hold nothing secret.
+ */
+const DEFAULT_SEGMENT_PHRASES = [
+  'session_id',
+  'recovery_code',
+  'recovery_codes',
+  'backup_code',
+  'backup_codes',
+  'mfa_code',
+  'two_factor_code',
+  'verification_code',
+  'app_key',
+  'encryption_key',
+  'signing_key',
+  'master_key',
+  'card_number',
+].map(phrase => `_${phrase}_`)
+
+/**
+ * Check whether an object key should be scrubbed based on default + custom scrub rules,
+ * and the fields models registered (see `./sensitive-fields`).
  */
 export function isSensitiveKey(key: string, extraKeys?: readonly ScrubPattern[]): boolean {
   if (!key) return false
   const normalized = normalizeKey(key)
 
-  if (DEFAULT_NORMALIZED_KEYS.has(normalized))
+  if (DEFAULT_NORMALIZED_KEYS.has(normalized) || isScrubField(key))
     return true
 
   const segments = normalized.split('_').filter(Boolean)
   for (const seg of segments) {
     if (DEFAULT_WORD_TOKENS.has(seg))
+      return true
+  }
+
+  const bounded = `_${segments.join('_')}_`
+  for (const phrase of DEFAULT_SEGMENT_PHRASES) {
+    if (bounded.includes(phrase))
       return true
   }
 
@@ -128,7 +197,10 @@ const INLINE_SECRET_PATTERNS: ReadonlyArray<{ pattern: RegExp, replace: string }
   { pattern: /([?&](?:token|api_?key|access_?token|refresh_?token|secret|password|passwd|auth|authorization|signature|sig|key)=)([^&#\s]+)/gi, replace: '$1[REDACTED]' },
 ]
 
-function scrubString(input: string, replacement: string): string {
+/** A query parameter inside a string: `?name=value` or `&name=value`. */
+const QUERY_PARAMETER = /([?&])([^=&#\s]+)=([^&#\s"'<>]+)/g
+
+function scrubString(input: string, replacement: string, extraKeys?: readonly ScrubPattern[]): string {
   let out = input
   for (const { pattern, replace } of INLINE_SECRET_PATTERNS) {
     pattern.lastIndex = 0
@@ -137,6 +209,11 @@ function scrubString(input: string, replacement: string): string {
       out = out.replace(pattern, replacement === REDACTED_VALUE ? replace : replace.replace('[REDACTED]', replacement))
     }
   }
+  // Any other query parameter is judged by the rules for a key
+  // (stacksjs/stacks#3612): `client_secret`, `X-Amz-Signature`,
+  // `user[password]`, and the keys and fields the app adds.
+  if (out.includes('='))
+    out = out.replace(QUERY_PARAMETER, (pair, separator: string, name: string) => isSensitiveKey(name.replace(/[[\].]+/g, '_'), extraKeys) ? `${separator}${name}=${replacement}` : pair)
   return out
 }
 
@@ -144,15 +221,15 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, de
   const replacement = options.replacement ?? REDACTED_VALUE
   const keys = Object.keys(err)
   const hasCause = err.cause !== undefined
-  const scrubbedMessage = scrubString(err.message, replacement)
+  const scrubbedMessage = scrubString(err.message, replacement, options.extraKeys)
   const messageChanged = scrubbedMessage !== err.message
-  const scrubbedStack = err.stack ? scrubString(err.stack, replacement) : undefined
+  const scrubbedStack = err.stack ? scrubString(err.stack, replacement, options.extraKeys) : undefined
   const stackChanged = scrubbedStack !== err.stack
 
   if (keys.length === 0 && !hasCause && !messageChanged && !stackChanged)
     return err
 
-  let hasSensitive = messageChanged || stackChanged || (hasCause && typeof err.cause === 'object' && err.cause !== null) || (hasCause && typeof err.cause === 'string' && scrubString(err.cause, replacement) !== err.cause)
+  let hasSensitive = messageChanged || stackChanged || (hasCause && typeof err.cause === 'object' && err.cause !== null) || (hasCause && typeof err.cause === 'string' && scrubString(err.cause, replacement, options.extraKeys) !== err.cause)
   if (!hasSensitive) {
     for (const key of keys) {
       if (isSensitiveKey(key, options.extraKeys)) {
@@ -164,7 +241,7 @@ function scrubError(err: Error, seen: WeakSet<object>, options: ScrubOptions, de
         hasSensitive = true
         break
       }
-      if (typeof val === 'string' && scrubString(val, replacement) !== val) {
+      if (typeof val === 'string' && scrubString(val, replacement, options.extraKeys) !== val) {
         hasSensitive = true
         break
       }
@@ -196,7 +273,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
   const replacement = options.replacement ?? REDACTED_VALUE
 
   if (typeof value === 'string')
-    return scrubString(value, replacement)
+    return scrubString(value, replacement, options.extraKeys)
 
   if (value === null || value === undefined || typeof value !== 'object')
     return value
@@ -235,7 +312,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
     value.forEach((val, key) => {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         return
-      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement)
+      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
     })
     return out
   }
@@ -245,7 +322,7 @@ function scrubInner(value: unknown, seen: WeakSet<object>, options: ScrubOptions
     value.forEach((val, key) => {
       if (PROTOTYPE_POLLUTION_KEYS.has(key))
         return
-      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement)
+      out[key] = isSensitiveKey(key, options.extraKeys) ? replacement : scrubString(val, replacement, options.extraKeys)
     })
     return out
   }
@@ -355,6 +432,52 @@ export function scrubRecord(record: LogRecord, forceScrub?: boolean): LogRecord 
     args: record.args.map(arg => scrubValue(arg)),
     ...(record.context ? { context: scrubValue(record.context) } : {}),
   }
+}
+
+/** `scrub` in config/logging.ts, read the way the logger applies it. */
+export interface ScrubSettings {
+  /** False only when the config says `enabled: false`. */
+  enabled: boolean
+  /** The keys the config adds that the logger can use. */
+  keys: ScrubPattern[]
+  /** What the config lists that the logger cannot use, described. A value under it is not redacted. */
+  ignored: string[]
+}
+
+function described(value: unknown): string {
+  if (typeof value === 'string')
+    return JSON.stringify(value)
+  if (value === null || typeof value !== 'object')
+    return String(value)
+  return Array.isArray(value) ? 'a list' : 'an object'
+}
+
+/**
+ * What `scrub` in config/logging.ts asks for (stacksjs/stacks#3612). The
+ * logger applies exactly this, and `buddy compliance:check` reports it: a key
+ * that is neither a non-empty string nor a RegExp, or a `keys` that is not a
+ * list, is skipped, so it lands in `ignored`.
+ */
+export function readScrubSettings(scrub: unknown): ScrubSettings {
+  const settings: ScrubSettings = { enabled: true, keys: [], ignored: [] }
+  if (!scrub || typeof scrub !== 'object')
+    return settings
+  const { enabled, keys } = scrub as { enabled?: unknown, keys?: unknown }
+  if (enabled === false)
+    settings.enabled = false
+  if (keys === undefined)
+    return settings
+  if (!Array.isArray(keys)) {
+    settings.ignored.push(`keys: ${described(keys)}`)
+    return settings
+  }
+  for (const key of keys) {
+    if (key instanceof RegExp || (typeof key === 'string' && key.length > 0))
+      settings.keys.push(key)
+    else
+      settings.ignored.push(described(key))
+  }
+  return settings
 }
 
 /**

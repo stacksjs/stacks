@@ -12,6 +12,7 @@ if (mode === 'resolved-debug')
 const { log } = await import('../../src/runtime')
 const before = (globalThis as Record<symbol, unknown>)[implementationKey] === true
 let flushResult: Record<string, boolean> | undefined
+let registered: boolean | undefined
 
 if (mode === 'pending-info') {
   let resolveConfig!: (value: unknown) => void
@@ -35,6 +36,13 @@ else if (mode === 'warn') {
 }
 else if (mode === 'flush') {
   await log.flush()
+}
+else if (mode === 'fields') {
+  // What defineModel() does with an attribute declared encrypted (stacksjs/stacks#3612).
+  const { addScrubFields } = await import('../../src/runtime')
+  addScrubFields('diagnosis')
+  const fields = (globalThis as Record<symbol, unknown>)[Symbol.for('@stacksjs/logging:scrub-fields')]
+  registered = fields instanceof Map && fields.has('diagnosis')
 }
 else if (mode === 'flush-delegation') {
   let release!: () => void
@@ -66,4 +74,5 @@ console.log(JSON.stringify({
   before,
   after: (globalThis as Record<symbol, unknown>)[implementationKey] === true,
   ...flushResult,
+  ...(registered === undefined ? {} : { registered }),
 }))

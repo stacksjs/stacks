@@ -53,6 +53,10 @@ describe('logging runtime facade', () => {
     expect(probe('warn')).toEqual({ before: false, after: true })
   })
 
+  it('records a field to redact without loading the implementation (stacksjs/stacks#3612)', () => {
+    expect(probe('fields')).toEqual({ before: false, after: false, registered: true })
+  })
+
   it('loads the implementation when flush is requested', () => {
     expect(probe('flush')).toEqual({ before: false, after: true })
   })
