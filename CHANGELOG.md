@@ -1,5 +1,36 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.808...v0.75.809)
+
+## ✨ Features
+
+- **buddy**: record the password policy in authentication.json ([cbb1c54](https://github.com/stacksjs/stacks/commit/cbb1c54)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **buddy**: gather the password policy for compliance:check ([8a759d9](https://github.com/stacksjs/stacks/commit/8a759d9)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **compliance**: check the password policy new passwords meet ([e819c88](https://github.com/stacksjs/stacks/commit/e819c88)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **dashboard**: ask for the policy's length on sign-up and reset ([175c05a](https://github.com/stacksjs/stacks/commit/175c05a)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **dashboard**: let the sign-up and reset forms ask for a length ([df4e025](https://github.com/stacksjs/stacks/commit/df4e025)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **actions**: answer a refused password with the policy's words ([50389b6](https://github.com/stacksjs/stacks/commit/50389b6)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **auth**: hold registration, a reset and a change to the policy ([80340d5](https://github.com/stacksjs/stacks/commit/80340d5)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **orm**: forget the password history when a subject is erased ([b2e9a23](https://github.com/stacksjs/stacks/commit/b2e9a23)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **auth**: read a password policy and check passwords against it ([b3ec7a0](https://github.com/stacksjs/stacks/commit/b3ec7a0)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **config**: let a compliance profile ask for a password policy ([caa0d23](https://github.com/stacksjs/stacks/commit/caa0d23)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+
+## 📝 Documentation
+
+- describe the password policy and its check for agents ([5c3ac40](https://github.com/stacksjs/stacks/commit/5c3ac40)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **compliance**: count the password policy as built ([c8758e6](https://github.com/stacksjs/stacks/commit/c8758e6)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+- **auth**: document the password policy ([40cb15e](https://github.com/stacksjs/stacks/commit/40cb15e)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+
+## ✅ Tests
+
+- **database**: expect canonical users_uuid_unique index after #3652 normalization ([9aa36f8](https://github.com/stacksjs/stacks/commit/9aa36f8)) _(by Chris Breuer)_ ([#3652](https://github.com/stacksjs/stacks/issues/3652))
+- **compliance**: report a password policy in the passing inputs ([643ca29](https://github.com/stacksjs/stacks/commit/643ca29)) _(by glennmichael123)_ ([stacksjs/stacks#3604](https://github.com/stacksjs/stacks/issues/3604))
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.807...v0.75.808)
 
 ## ✨ Features
