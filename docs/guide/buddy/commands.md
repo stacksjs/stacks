@@ -243,7 +243,7 @@ Write audit rows with their hashes as JSON lines, for an auditor to check withou
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--chain` | Export only this table: model_audits or auth_privileged_audits | value, optional | - |
+| `--chain` | Export only this table: model_audits, auth_privileged_audits or security_events | value, optional | - |
 | `--from` | Rows written at or after this date, e.g. 2030-04-01 | value, optional | - |
 | `--to` | Rows written before this date | value, optional | - |
 | `--out` | Write to this file instead of standard output | value, optional | - |
