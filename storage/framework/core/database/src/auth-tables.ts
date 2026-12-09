@@ -100,6 +100,15 @@ export function usersLastLoginAtSql(sql: SqlHelpers): string {
 }
 
 /**
+ * Defensive ALTER guaranteeing `users.disabled_at`: when the account was
+ * disabled, or null while it may sign in (stacksjs/stacks#3605). Same
+ * pure-builder + try/catch-swallow pattern as {@link usersLastLoginAtSql}.
+ */
+export function usersDisabledAtSql(sql: SqlHelpers): string {
+  return `ALTER TABLE users ADD COLUMN disabled_at ${sql.nullableTimestamp}`
+}
+
+/**
  * Defensive ALTER guaranteeing `users.two_factor_secret` and
  * `users.two_factor_enabled` — storage/framework/core/auth/src/
  * authenticator.ts's TOTP helpers (generateTwoFactorSecret,
@@ -292,8 +301,8 @@ export function passkeysNameSql(): string {
 
 /**
  * Runs every `users` guarantee-column ALTER (email_verified_at,
- * password_changed_at, two_factor_secret, two_factor_enabled,
- * stripe_id), each independently try/catch-swallowed so one
+ * password_changed_at, last_login_at, disabled_at, two_factor_secret,
+ * two_factor_enabled, stripe_id), each independently try/catch-swallowed so one
  * already-existing column (or a not-yet-existing `users` table) never
  * skips the others. The schema-diff guard mirrors this set in
  * `managed-columns.ts` (`USERS_GUARANTEED_COLUMNS`) so the differ never
@@ -307,6 +316,7 @@ export async function ensureUsersAuthColumns(sql: SqlHelpers, options: { verbose
     usersEmailVerifiedAtSql(sql),
     usersPasswordChangedAtSql(sql),
     usersLastLoginAtSql(sql),
+    usersDisabledAtSql(sql),
     ...usersTwoFactorColumnsSql(sql),
     usersStripeIdSql(),
   ]
