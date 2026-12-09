@@ -643,6 +643,14 @@ export interface AuthOptions {
     negativeCacheTtlSeconds?: number
     /** How long `last_used_at` updates are gathered before they are written, in seconds. @default 60 */
     usageFlushSeconds?: number
+    /**
+     * The longest a key may live from when it is made, in milliseconds
+     * (stacksjs/stacks#3607). A key made without an expiry is given one that
+     * far ahead, and no key may be made or changed to outlive it. `false` or
+     * `0` for no maximum.
+     * @default 90 days under a compliance profile, else no maximum
+     */
+    maxLifetime?: number | false
   }
 
   /**

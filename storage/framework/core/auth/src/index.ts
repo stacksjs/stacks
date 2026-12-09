@@ -123,6 +123,9 @@ export * from './team'
 export * from './team-roles'
 export * from './team-seats'
 export * from './api-keys'
+// The longest an API key may live, following the compliance profile when the
+// app left it unset (stacksjs/stacks#3607).
+export * from './api-key-policy'
 
 // Referral codes, signup attribution, and server-verified conversions.
 export * from './referrals'

@@ -4,6 +4,7 @@ import { config } from '@stacksjs/config'
 import { APP_CLAIMABLE_AUTH_TABLES, appOwnedAuthTables, db, enqueueAfterCommit, getDatabaseDialect, sqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 import { clientAddress } from '@stacksjs/router'
 import { generateApiKey, hashApiKey } from '@stacksjs/security'
+import { apiKeyExpiryLimit, apiKeyMaxLifetimeMs, describeLifetime } from './api-key-policy'
 import { isDisabledAccount } from './credential-user'
 import { announceSecurityEvent } from './security-events'
 
@@ -13,8 +14,10 @@ import { announceSecurityEvent } from './security-events'
  * A key is `prefix + 32 random bytes`, shown to its owner once and stored only
  * as a SHA-256 digest in `api_keys` (created by `migrateAuthTables`). Unlike a
  * personal access token it belongs to anything (a team, a project, a user),
- * never expires unless told to, needs no refresh token, and is checked with
- * one indexed lookup that is then cached in process.
+ * needs no refresh token, and is checked with one indexed lookup that is then
+ * cached in process. It never expires unless told to, or unless
+ * `auth.apiKeys.maxLifetime` sets the longest a key may live: 90 days under a
+ * compliance profile (stacksjs/stacks#3607).
  *
  * - `publishable` keys are meant for browsers and only work from the origins
  *   they list.
@@ -58,9 +61,17 @@ export interface ApiKeysConfig {
   negativeCacheTtlSeconds?: number
   /** How long `last_used_at` updates are gathered before they are written. @default 60 */
   usageFlushSeconds?: number
+  /**
+   * The longest a key may live from when it is made, in milliseconds
+   * (stacksjs/stacks#3607). A key made without an expiry is given one that
+   * far ahead, and no key may be made or changed to outlive it. `false` or
+   * `0` for no maximum. Read through `apiKeyMaxLifetimeMs()`.
+   * @default 90 days under a compliance profile, else no maximum
+   */
+  maxLifetime?: number | false
 }
 
-function settings(): Required<Omit<ApiKeysConfig, 'prefixes'>> & { prefixes: Record<ApiKeyKind, string> } {
+function settings(): Required<Omit<ApiKeysConfig, 'prefixes' | 'maxLifetime'>> & { prefixes: Record<ApiKeyKind, string> } {
   const configured = ((config.auth as { apiKeys?: ApiKeysConfig } | undefined)?.apiKeys) ?? {}
   return {
     header: configured.header ?? 'X-Api-Key',
@@ -89,6 +100,18 @@ export class ApiKeysTableClashError extends Error {
       + '(@stacksjs/auth createApiKey, verifyApiKey, the `api` middleware) cannot use it. Use the app\'s own key functions, '
       + 'or give the app\'s model a different table so the framework can create its own api_keys.')
     this.name = 'ApiKeysTableClashError'
+  }
+}
+
+/**
+ * A key would live longer than `auth.apiKeys.maxLifetime` allows
+ * (stacksjs/stacks#3607): made with an expiry past the maximum, or changed to
+ * expire later than the maximum after it was made, or to never expire.
+ */
+export class ApiKeyLifetimeError extends Error {
+  constructor(maxLifetimeMs: number, what: string) {
+    super(`[api-keys] An API key may live at most ${describeLifetime(maxLifetimeMs)} from when it is made (auth.apiKeys.maxLifetime), so ${what}`)
+    this.name = 'ApiKeyLifetimeError'
   }
 }
 
@@ -214,6 +237,11 @@ export interface CreateApiKeyOptions {
   allowedOrigins?: string[]
   /** IP addresses or CIDR ranges the key works from. Empty allows any. */
   allowedIps?: string[]
+  /**
+   * When the key stops working. Left out or null, it never does, unless
+   * `auth.apiKeys.maxLifetime` sets a maximum: then it expires that long
+   * after it is made, and a later expiry is refused with `ApiKeyLifetimeError`.
+   */
   expiresAt?: Date | null
 }
 
@@ -271,6 +299,14 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
   if (kind === 'publishable' && !(options.allowedOrigins?.length))
     throw new Error('[api-keys] A publishable key needs the origins it may be used from (allowedOrigins).')
   validateIps(options.allowedIps ?? [])
+  // The longest a key may live (stacksjs/stacks#3607): a key made without an
+  // expiry is given the maximum, and one asked to outlive it is refused.
+  const made = new Date()
+  const maxLifetime = apiKeyMaxLifetimeMs()
+  const limit = apiKeyExpiryLimit(made, maxLifetime)
+  if (limit && options.expiresAt && options.expiresAt.getTime() > limit.getTime())
+    throw new ApiKeyLifetimeError(maxLifetime, `it cannot expire on ${options.expiresAt.toISOString()}. Leave the expiry out to give it the longest allowed, or choose an earlier one.`)
+  const expiresAt = options.expiresAt ?? limit
   // It would be refused wherever it was used.
   if (userOwned(options.owner.type) && await ownerAccountDisabled(executor, options.owner.id))
     throw new Error(`[api-keys] User ${options.owner.id} is disabled. Enable the account before giving it a key.`)
@@ -278,7 +314,7 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
   const prefix = settings().prefixes[kind]
   const generated = generateApiKey(prefix)
   const uuid = randomUUID()
-  const now = sqlDateTime()
+  const now = sqlDateTime(made)
   await executor.insertInto(TABLE).values({
     uuid,
     owner_type: options.owner.type,
@@ -291,7 +327,7 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
     scopes: JSON.stringify(options.scopes ?? []),
     allowed_origins: JSON.stringify(options.allowedOrigins ?? []),
     allowed_ips: JSON.stringify(options.allowedIps ?? []),
-    expires_at: options.expiresAt ? sqlDateTime(options.expiresAt) : null,
+    expires_at: expiresAt ? sqlDateTime(expiresAt) : null,
     created_at: now,
     updated_at: now,
   }).execute()
@@ -429,6 +465,10 @@ export interface UpdateApiKeyOptions {
  * dropped in this process at once; other processes see the change once their
  * cached entry expires (`cacheTtlSeconds`). Returns the updated record, or
  * null when there is no such key.
+ *
+ * Under a maximum lifetime (`auth.apiKeys.maxLifetime`) the expiry can be
+ * brought forward, but not removed or moved past the maximum from when the
+ * key was made: that throws `ApiKeyLifetimeError`.
  */
 export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Promise<ApiKeyRecord | null> {
   await assertFrameworkApiKeysTable()
@@ -450,7 +490,17 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
     validateIps(changes.allowedIps)
     set.allowed_ips = JSON.stringify(changes.allowedIps)
   }
-  if (changes.expiresAt !== undefined) set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
+  if (changes.expiresAt !== undefined) {
+    // Within the maximum lifetime, counted from when the key was made
+    // (stacksjs/stacks#3607). A key that should live longer is rotated.
+    const maxLifetime = apiKeyMaxLifetimeMs()
+    const limit = apiKeyExpiryLimit(parseDate(row.created_at) ?? new Date(), maxLifetime)
+    if (limit && changes.expiresAt === null)
+      throw new ApiKeyLifetimeError(maxLifetime, 'its expiry cannot be removed.')
+    if (limit && changes.expiresAt && changes.expiresAt.getTime() > limit.getTime())
+      throw new ApiKeyLifetimeError(maxLifetime, `this one cannot expire after ${limit.toISOString()}. Rotate it for a key with a lifetime of its own.`)
+    set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
+  }
   await (db as any).updateTable(TABLE).set(set).where('id', '=', id).execute()
   forgetCached(String(row.key_hash))
   const updated = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
@@ -464,6 +514,10 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
  * By default the old key is revoked at once. With `overlapSeconds`, it stays
  * valid that long (its expiry is brought forward to then, never pushed back),
  * so clients can be moved to the new key without an outage.
+ *
+ * The replacement keeps the old key's expiry. Under a maximum lifetime it
+ * expires no later than the maximum from now, which is how a key made before
+ * the maximum, or one that never expires, is brought within it.
  */
 export async function rotateApiKey(id: number, options: { overlapSeconds?: number } = {}): Promise<CreatedApiKey> {
   await assertFrameworkApiKeysTable()
@@ -484,6 +538,13 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
     if (old.suspendedAt)
       throw new Error(`[api-keys] API key ${id} is suspended; unsuspend it before rotating.`)
 
+    // The replacement keeps the old key's expiry, within the maximum lifetime
+    // (stacksjs/stacks#3607): a key that never expires, or one made to outlive
+    // the maximum before there was one, is replaced by one that lives the
+    // maximum from now.
+    const limit = apiKeyExpiryLimit(new Date())
+    const expiresAt = limit && (!old.expiresAt || old.expiresAt.getTime() > limit.getTime()) ? limit : old.expiresAt
+
     // Execute replacement key creation inside the same transaction so a failure rolls back atomically.
     const replacement = await createApiKeyWithExecutor(trx, {
       owner: { type: old.ownerType, id: old.ownerId },
@@ -492,7 +553,7 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
       scopes: old.scopes,
       allowedOrigins: old.allowedOrigins,
       allowedIps: old.allowedIps,
-      expiresAt: old.expiresAt,
+      expiresAt,
     })
     const overlap = Math.max(0, Math.floor(options.overlapSeconds ?? 0))
     const now = sqlDateTime()
@@ -515,6 +576,49 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
     forgetCached(oldKeyHash)
   }
   return created
+}
+
+/** The API keys still in use, as `buddy compliance:check` reports them (stacksjs/stacks#3607). */
+export interface ApiKeysInUse {
+  /** Keys neither revoked nor past their expiry. A suspended key counts: it can be reinstated. */
+  live: number
+  /** Of those, the keys with no expiry, which work until someone revokes them. */
+  withoutExpiry: number
+  /** For each of the rest, how long it lives from when it was made, in milliseconds. */
+  lifetimesMs: number[]
+}
+
+/**
+ * Count the keys still in use: how many never expire, and how long each of
+ * the others lives. A key made before a maximum lifetime keeps working, so
+ * this is how one that outlives it is found. No `api_keys` table means no
+ * key has been made; a table that is the app's own throws
+ * `ApiKeysTableClashError`, since its rows are not the framework's keys.
+ */
+export async function apiKeysInUse(now: Date = new Date()): Promise<ApiKeysInUse> {
+  if (!await tableExists(TABLE))
+    return { live: 0, withoutExpiry: 0, lifetimesMs: [] }
+  await assertFrameworkApiKeysTable()
+  const rows = await (db as any).selectFrom(TABLE)
+    .whereNull('revoked_at')
+    .select(['created_at', 'expires_at'])
+    .execute() as Array<Record<string, unknown>>
+
+  const inUse: ApiKeysInUse = { live: 0, withoutExpiry: 0, lifetimesMs: [] }
+  for (const row of rows) {
+    const expiresAt = parseDate(row.expires_at)
+    if (expiresAt && expiresAt.getTime() <= now.getTime())
+      continue
+    inUse.live++
+    if (!expiresAt) {
+      inUse.withoutExpiry++
+      continue
+    }
+    const createdAt = parseDate(row.created_at)
+    if (createdAt)
+      inUse.lifetimesMs.push(expiresAt.getTime() - createdAt.getTime())
+  }
+  return inUse
 }
 
 /* -------------------------------------------------------------------------- */
