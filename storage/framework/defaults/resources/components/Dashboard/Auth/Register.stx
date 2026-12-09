@@ -153,7 +153,7 @@ function handleSubmit(): void {
 <AuthCard title="{{ ssrTitle }}" :title="title()" subtitle="{{ ssrSubtitle }}" :subtitle="subtitle()" icon="{{ ssrIcon }}" :icon="icon()" eyebrow="{{ ssrEyebrow }}" :eyebrow="eyebrow()">
 
   <!-- Register Form -->
-  <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
+  <div data-auth-surface class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
     <!-- Error Message -->
       <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
         <div class="flex gap-2 items-center">

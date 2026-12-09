@@ -32,19 +32,106 @@ const icon = useReactiveProp('icon', ssrIcon)
 const eyebrow = useReactiveProp('eyebrow', ssrEyebrow)
 </script>
 
-<div class="flex items-center justify-center px-4 py-12 min-h-screen">
+<div data-stx-auth-card class="flex items-center justify-center px-4 py-12 min-h-screen">
   <div class="max-w-sm w-full">
     <div class="mb-8 text-center">
       <slot name="brand">
-        <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
+        <div data-auth-mark class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
           <span class="h-7 w-7 text-white {{ ssrIcon }}" :class="icon()"></span>
         </div>
       </slot>
-      <p :show="eyebrow()" @if(ssrEyebrow)x-no-cloak@endif :text="eyebrow()" class="mb-1 font-semibold text-blue-600 text-xs tracking-widest uppercase dark:text-blue-400">{{ ssrEyebrow }}</p>
+      <p :show="eyebrow()" @if(ssrEyebrow)x-no-cloak@endif :text="eyebrow()" data-auth-eyebrow class="mb-1 font-semibold text-blue-600 text-xs tracking-widest uppercase dark:text-blue-400">{{ ssrEyebrow }}</p>
       <h1 :text="title()" class="font-semibold text-2xl text-neutral-900 dark:text-white">{{ ssrTitle }}</h1>
-      <p :text="subtitle()" class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrSubtitle }}</p>
+      <p data-auth-subtitle :text="subtitle()" class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrSubtitle }}</p>
     </div>
 
     <slot />
   </div>
 </div>
+
+<style>
+/* Semantic theme role bindings for auth cards (stacksjs/stacks#3653).
+ * Apps defining --stx-* role tokens re-theme the mark, surface, links,
+ * checkboxes, focus rings and primary button automatically; apps that define
+ * nothing inherit the default blue/neutral palette unchanged. */
+[data-stx-auth-card] {
+  --stx-auth-card-bg: var(--stx-panel, #ffffff);
+  --stx-auth-card-border: var(--stx-line, rgb(229 229 229 / 0.6));
+  --stx-auth-fg: var(--stx-fg, #171717);
+  --stx-auth-fg-muted: var(--stx-fg-muted, #737373);
+  --stx-auth-accent: var(--stx-accent-solid, var(--stx-accent, #2563eb));
+  --stx-auth-accent-hover: var(--stx-accent-solid-hover, var(--stx-accent, #1d4ed8));
+  --stx-auth-accent-ink: var(--stx-accent-ink, #ffffff);
+  --stx-auth-link: var(--stx-link, var(--stx-accent, #2563eb));
+  --stx-auth-link-hover: var(--stx-link-hover, var(--stx-accent-solid-hover, #3b82f6));
+}
+.dark [data-stx-auth-card] {
+  --stx-auth-card-bg: var(--stx-panel, #171717);
+  --stx-auth-card-border: var(--stx-line, #262626);
+  --stx-auth-fg: var(--stx-fg, #ffffff);
+  --stx-auth-fg-muted: var(--stx-fg-muted, #a3a3a3);
+  --stx-auth-link: var(--stx-link, var(--stx-accent, #60a5fa));
+  --stx-auth-link-hover: var(--stx-link-hover, var(--stx-accent-solid-hover, #93c5fd));
+}
+[data-stx-auth-card] [data-auth-mark] {
+  background-image: linear-gradient(to bottom right, var(--stx-accent, #3b82f6), var(--stx-accent-solid, var(--stx-accent, #2563eb)));
+  color: var(--stx-auth-accent-ink);
+  box-shadow: 0 10px 15px -3px color-mix(in srgb, var(--stx-accent, #3b82f6) 25%, transparent);
+}
+[data-stx-auth-card] [data-auth-mark] > span {
+  color: var(--stx-auth-accent-ink);
+}
+[data-stx-auth-card] [data-auth-eyebrow] {
+  color: var(--stx-auth-link);
+}
+[data-stx-auth-card] h1 {
+  color: var(--stx-auth-fg);
+}
+[data-stx-auth-card] [data-auth-subtitle] {
+  color: var(--stx-auth-fg-muted);
+}
+[data-stx-auth-card] [data-auth-surface] {
+  background-color: var(--stx-auth-card-bg);
+  border-color: var(--stx-auth-card-border);
+}
+[data-stx-auth-card] a:not([data-dashboard-button]) {
+  color: var(--stx-auth-link);
+}
+[data-stx-auth-card] a:not([data-dashboard-button]):hover {
+  color: var(--stx-auth-link-hover);
+}
+[data-stx-auth-card] input[type="checkbox"] {
+  accent-color: var(--stx-auth-accent);
+  color: var(--stx-auth-accent);
+}
+[data-stx-auth-card] input[type="checkbox"]:focus-visible,
+[data-stx-auth-card] [data-dashboard-field]:focus {
+  border-color: var(--stx-auth-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--stx-accent, #3b82f6) 30%, transparent);
+}
+[data-stx-auth-card] [data-dashboard-button="primary"] {
+  background-image: none;
+  background-color: var(--stx-auth-accent);
+  color: var(--stx-auth-accent-ink);
+}
+[data-stx-auth-card] [data-dashboard-button="primary"]:hover:not(:disabled) {
+  background-color: var(--stx-auth-accent-hover);
+}
+[data-stx-auth-card] [data-dashboard-button="primary"]:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--stx-accent, #3b82f6) 40%, transparent);
+}
+[data-stx-auth-card] [role="alert"] {
+  background-color: var(--stx-danger-soft, #fef2f2);
+  border-color: var(--stx-danger-line, #fecaca);
+}
+.dark [data-stx-auth-card] [role="alert"] {
+  background-color: var(--stx-danger-soft, rgb(127 29 29 / 0.2));
+  border-color: var(--stx-danger-line, #991b1b);
+}
+[data-stx-auth-card] [role="alert"] p {
+  color: var(--stx-danger-fg, var(--stx-danger, #dc2626));
+}
+.dark [data-stx-auth-card] [role="alert"] p {
+  color: var(--stx-danger-fg, var(--stx-danger, #f87171));
+}
+</style>

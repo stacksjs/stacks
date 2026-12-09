@@ -32,17 +32,17 @@ function submit(): void {
 }
 </script>
 
-<div class="flex items-center justify-center px-4 py-12 min-h-screen">
+<div data-stx-auth-card class="flex items-center justify-center px-4 py-12 min-h-screen">
   <div class="max-w-sm w-full">
     <div class="mb-8 text-center">
-      <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
+      <div data-auth-mark class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
         <span aria-hidden="true" class="h-7 w-7 text-white i-hugeicons-shield-key"></span>
       </div>
       <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">{{ ssrAuth.twoFactor.title }}</h1>
-      <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrAuth.twoFactor.subtitle }}</p>
+      <p data-auth-subtitle class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrAuth.twoFactor.subtitle }}</p>
     </div>
 
-    <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
+    <div data-auth-surface class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
       <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
         <p class="text-red-600 text-sm dark:text-red-400">{{ error() }}</p>
       </div>
@@ -81,3 +81,40 @@ function submit(): void {
     </div>
   </div>
 </div>
+
+<style>
+[data-stx-auth-card] {
+  --stx-auth-card-bg: var(--stx-panel, #ffffff);
+  --stx-auth-card-border: var(--stx-line, rgb(229 229 229 / 0.6));
+  --stx-auth-fg: var(--stx-fg, #171717);
+  --stx-auth-fg-muted: var(--stx-fg-muted, #737373);
+  --stx-auth-accent: var(--stx-accent-solid, var(--stx-accent, #2563eb));
+  --stx-auth-accent-hover: var(--stx-accent-solid-hover, var(--stx-accent, #1d4ed8));
+  --stx-auth-accent-ink: var(--stx-accent-ink, #ffffff);
+}
+.dark [data-stx-auth-card] {
+  --stx-auth-card-bg: var(--stx-panel, #171717);
+  --stx-auth-card-border: var(--stx-line, #262626);
+  --stx-auth-fg: var(--stx-fg, #ffffff);
+  --stx-auth-fg-muted: var(--stx-fg-muted, #a3a3a3);
+}
+[data-stx-auth-card] [data-auth-mark] {
+  background-image: linear-gradient(to bottom right, var(--stx-accent, #3b82f6), var(--stx-accent-solid, var(--stx-accent, #2563eb)));
+  color: var(--stx-auth-accent-ink);
+  box-shadow: 0 10px 15px -3px color-mix(in srgb, var(--stx-accent, #3b82f6) 25%, transparent);
+}
+[data-stx-auth-card] [data-auth-surface] {
+  background-color: var(--stx-auth-card-bg);
+  border-color: var(--stx-auth-card-border);
+}
+[data-stx-auth-card] h1 { color: var(--stx-auth-fg); }
+[data-stx-auth-card] [data-auth-subtitle] { color: var(--stx-auth-fg-muted); }
+[data-stx-auth-card] [data-dashboard-button="primary"] {
+  background-image: none;
+  background-color: var(--stx-auth-accent);
+  color: var(--stx-auth-accent-ink);
+}
+[data-stx-auth-card] [data-dashboard-button="primary"]:hover:not(:disabled) {
+  background-color: var(--stx-auth-accent-hover);
+}
+</style>
