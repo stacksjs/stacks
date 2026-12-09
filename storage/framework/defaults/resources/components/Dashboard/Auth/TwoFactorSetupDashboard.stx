@@ -1,0 +1,256 @@
+@import('../UI/Input', '../UI/Button')
+<script server>
+import { config } from '@stacksjs/config'
+// The passkey choice is in the first paint when the page passed `passkeys="true"`
+// or the app turned `config.auth.passkeys.enabled` on, as on the sign-in page.
+const rawPasskeys = $props.passkeys === undefined ? (config.auth?.passkeys?.enabled === true ? 'true' : '') : String($props.passkeys).trim()
+export const ssrPasskeys = ['true', '1'].includes(rawPasskeys)
+</script>
+<script client>
+import { browserSupportsWebAuthn, startRegistration } from '@stacksjs/auth/passkeys-browser'
+import { safeAuthRedirect, useAuth } from '../../../../functions/auth'
+import { dashboardApi } from '../../../../functions/dashboard-api'
+import { copyToClipboard } from '../../../../functions/dashboard-browser-utils'
+
+/**
+ * Setting up a second factor, at `/two-factor/setup` (stacksjs/stacks#3601).
+ *
+ * An account that must have a second factor (`auth.mfa.required`) and has
+ * none is sent here after it signs in, and every other page sends it back
+ * until it has one. It adds an authenticator app, or a passkey where the app
+ * and the browser allow one, then goes on to `?next=`. Signing out is always
+ * on offer. Every request here is to a route marked `auth:enrolling`.
+ */
+const passkeys = useReactiveProp<string>('passkeys', typeof ssrPasskeys === 'boolean' && ssrPasskeys ? 'true' : '')
+const showPasskey = () => ['true', '1'].includes(String(passkeys()).trim()) && browserSupportsWebAuthn()
+// Name a passkey only where one can be added here.
+const intro = () => showPasskey()
+  ? 'Signing in will take your password and a code from an authenticator app on your phone, or a passkey. Set one up to continue.'
+  : 'Signing in will take your password and a code from an authenticator app on your phone. Set one up to continue.'
+
+const route = useRoute()
+const auth = useAuth()
+
+const step = state('choose') // choose | app | codes | done
+const isLoading = state(false)
+const error = state('')
+const email = state('')
+const qr = state('')
+const secret = state('')
+const code = state('')
+const recoveryCodes = state<string[]>([])
+const copied = state(false)
+
+// The server renders the QR code as SVG. As an image it is pixels, never markup on the page.
+// Once the account has a factor the card says so, not that it needs one.
+const enrolled = derived(() => step() === 'codes' || step() === 'done')
+const heading = derived(() => enrolled() ? 'Two-factor sign-in' : 'Set up two-factor sign-in')
+const subheading = derived(() => enrolled() ? 'This account has a second way to prove it is you.' : 'This account needs a second way to prove it is you.')
+const qrSrc = derived(() => qr() ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr())}` : '')
+const enteredCode = derived(() => code().replace(/\s+/g, ''))
+const codeIsComplete = derived(() => /^\d{6}$/.test(enteredCode()))
+
+function next(): string {
+  return safeAuthRedirect(route.query.next ?? route.query.redirect)
+}
+
+function failure(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback
+}
+
+async function load(): Promise<void> {
+  const me = await auth.fetchAuthUser()
+  if (me && typeof me.email === 'string')
+    email.set(me.email)
+  try {
+    const status = await dashboardApi<{ enabled?: boolean }>('/two-factor')
+    if (status?.enabled === true)
+      step.set('done')
+  }
+  catch {
+    // Not knowing is no reason to stop: turning it on says so if it is already on.
+  }
+}
+
+onMount(() => {
+  void load()
+})
+
+async function startApp(): Promise<void> {
+  if (isLoading()) return
+  isLoading.set(true)
+  error.set('')
+  try {
+    const setup = await dashboardApi<{ secret: string, qr: string }>('/generate-two-factor-secret', { method: 'POST' })
+    secret.set(setup.secret)
+    qr.set(setup.qr)
+    code.set('')
+    step.set('app')
+  }
+  catch (err) {
+    error.set(failure(err, 'Setup could not start. Please try again.'))
+  }
+  finally {
+    isLoading.set(false)
+  }
+}
+
+async function confirmApp(): Promise<void> {
+  if (isLoading() || !codeIsComplete()) return
+  isLoading.set(true)
+  error.set('')
+  try {
+    const result = await dashboardApi<{ enabled: boolean, recoveryCodes?: string[] }>('/enable-two-factor', { method: 'POST', body: { code: enteredCode() } })
+    recoveryCodes.set(Array.isArray(result?.recoveryCodes) ? result.recoveryCodes : [])
+    secret.set('')
+    qr.set('')
+    step.set(recoveryCodes().length ? 'codes' : 'done')
+  }
+  catch (err) {
+    error.set(failure(err, 'That code did not match. Enter the newest one from your app.'))
+  }
+  finally {
+    isLoading.set(false)
+  }
+}
+
+async function addPasskey(): Promise<void> {
+  if (isLoading()) return
+  isLoading.set(true)
+  error.set('')
+  try {
+    const begun = await dashboardApi<{ ceremony: string, options: Parameters<typeof startRegistration>[0] }>('/auth/passkeys/registration/options', { method: 'POST' })
+    const credential = await startRegistration(begun.options)
+    await dashboardApi('/auth/passkeys/registration', { method: 'POST', body: { ceremony: begun.ceremony, credential, name: 'Passkey' } })
+    step.set('done')
+  }
+  catch (err) {
+    // Dismissing the browser's prompt is a choice, not a failure worth a message.
+    if (!(err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError')))
+      error.set(failure(err, 'The passkey could not be added. Please try again.'))
+  }
+  finally {
+    isLoading.set(false)
+  }
+}
+
+function back(): void {
+  if (isLoading()) return
+  error.set('')
+  step.set('choose')
+}
+
+async function copyCodes(): Promise<void> {
+  copied.set(await copyToClipboard(recoveryCodes().join('\n')))
+}
+
+function finish(): void {
+  navigate(next(), { replace: true, reload: true })
+}
+
+async function signOut(): Promise<void> {
+  if (isLoading()) return
+  isLoading.set(true)
+  try {
+    await auth.logout()
+  }
+  finally {
+    navigate('/login', { replace: true, reload: true })
+  }
+}
+</script>
+
+<AuthCard title="Set up two-factor sign-in" :title="heading()" subtitle="This account needs a second way to prove it is you." :subtitle="subheading()" icon="i-hugeicons-shield-key">
+  <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20" :data-step="step()">
+    <div :if="error()" role="alert" class="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 rounded-lg dark:border-red-800">
+      <div class="flex gap-2 items-center">
+        <div aria-hidden="true" class="flex-shrink-0 h-4 w-4 text-red-600 dark:text-red-400 i-hugeicons-alert-circle"></div>
+        <p :text="error()" class="text-red-600 text-sm dark:text-red-400"></p>
+      </div>
+    </div>
+
+    <div :show="step() === 'choose'">
+      <p :text="intro()" class="leading-relaxed text-neutral-600 text-sm dark:text-neutral-300">
+        Signing in will take your password and a code from an authenticator app on your phone. Set one up to continue.
+      </p>
+      <div class="grid gap-3 mt-6">
+        <Button type="button" variant="primary" size="lg" fullWidth :loading="isLoading()" :disabled="isLoading()" @click="startApp">
+          Use an authenticator app
+        </Button>
+        <Button :if="showPasskey()" type="button" variant="outline" size="lg" fullWidth :disabled="isLoading()" @click="addPasskey">
+          Add a passkey
+        </Button>
+      </div>
+    </div>
+
+    <form :show="step() === 'app'" x-no-cloak @submit.prevent="confirmApp">
+      <p class="leading-relaxed text-neutral-600 text-sm dark:text-neutral-300">
+        Scan this code with your authenticator app, then enter the 6-digit code it shows.
+      </p>
+      <div class="flex justify-center my-5">
+        <img :if="qrSrc()" :src="qrSrc()" alt="QR code that adds this account to an authenticator app" width="192" height="192" class="p-3 h-48 w-48 bg-white border border-neutral-200 rounded-xl dark:border-neutral-700" />
+      </div>
+      <p class="text-neutral-500 text-xs dark:text-neutral-400">Can't scan it? Enter this key in the app instead:</p>
+      <p :text="secret()" class="mb-5 mt-1 px-3 py-2 break-all font-mono text-neutral-800 text-sm dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-800 rounded-lg select-all"></p>
+      <Input
+        type="text"
+        name="code"
+        label="6-digit code"
+        placeholder="123456"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        v-model:value="code"
+        required
+        :disabled="isLoading()"
+      />
+      <div class="grid gap-3 mt-6">
+        <Button type="submit" variant="primary" size="lg" fullWidth :loading="isLoading()" :disabled="isLoading() || !codeIsComplete()">
+          <span :text="isLoading() ? 'Checking...' : 'Turn on two-factor sign-in'">Turn on two-factor sign-in</span>
+        </Button>
+        <Button type="button" variant="ghost" size="lg" fullWidth :disabled="isLoading()" @click="back">
+          Back
+        </Button>
+      </div>
+    </form>
+
+    <div :show="step() === 'codes'" x-no-cloak role="status">
+      <div class="flex gap-2 items-center mb-3">
+        <div aria-hidden="true" class="flex-shrink-0 h-5 w-5 text-green-600 dark:text-green-400 i-hugeicons-checkmark-circle-02"></div>
+        <p class="font-medium text-neutral-900 text-sm dark:text-white">Two-factor sign-in is on.</p>
+      </div>
+      <p class="leading-relaxed text-neutral-600 text-sm dark:text-neutral-300">
+        Save these recovery codes somewhere safe. Each one signs you in once if you lose your phone. They are shown only now.
+      </p>
+      <ul aria-label="Recovery codes" class="grid gap-1.5 my-5 p-4 font-mono text-neutral-800 text-xs dark:text-neutral-100 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
+        <li :for="item in recoveryCodes()" class="whitespace-nowrap">{{ item }}</li>
+      </ul>
+      <div class="grid gap-3">
+        <Button type="button" variant="outline" size="lg" fullWidth @click="copyCodes">
+          <span :text="copied() ? 'Copied' : 'Copy codes'">Copy codes</span>
+        </Button>
+        <Button type="button" variant="primary" size="lg" fullWidth @click="finish">
+          I saved them, continue
+        </Button>
+      </div>
+    </div>
+
+    <div :show="step() === 'done'" x-no-cloak role="status">
+      <div class="flex gap-2 items-center">
+        <div aria-hidden="true" class="flex-shrink-0 h-5 w-5 text-green-600 dark:text-green-400 i-hugeicons-checkmark-circle-02"></div>
+        <p class="font-medium text-neutral-900 text-sm dark:text-white">This account has a second factor.</p>
+      </div>
+      <div class="grid gap-3 mt-6">
+        <Button type="button" variant="primary" size="lg" fullWidth @click="finish">
+          Continue
+        </Button>
+      </div>
+    </div>
+  </div>
+
+  <p class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
+    <span :if="email()">Signed in as <span :text="email()" class="font-medium text-neutral-700 dark:text-neutral-200"></span>.</span>
+    <button type="button" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300" :disabled="isLoading()" @click="signOut">
+      Sign out
+    </button>
+  </p>
+</AuthCard>

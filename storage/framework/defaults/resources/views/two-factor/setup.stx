@@ -1,0 +1,22 @@
+<script server>
+/**
+ * Setting up a second factor, at `/two-factor/setup` (stacksjs/stacks#3601).
+ *
+ * An account that must have one (`auth.mfa.required`) and has none is sent
+ * here after it signs in, and the page gate sends it back from every other
+ * page until it has one. Behind `auth` like any account page, so a visitor
+ * who is signed out signs in first and comes back.
+ *
+ * GET `/two-factor` without `/setup` is the API's status answer, which the
+ * views server forwards; this page is the only thing under it.
+ */
+import { config } from '@stacksjs/config'
+
+definePageMeta({ middleware: ['auth'] })
+
+// `auth.passkeys.enabled`: offer a passkey beside the authenticator app. The
+// container still hides it in browsers without WebAuthn.
+const passkeys = config.auth?.passkeys?.enabled ? 'true' : ''
+</script>
+
+<TwoFactorSetupDashboard passkeys="{{ passkeys }}" />
