@@ -3,7 +3,7 @@ import type { InferRelationNames } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
-import { log } from '@stacksjs/logging/runtime'
+import { addScrubFields, log } from '@stacksjs/logging/runtime'
 import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, recordPretendedQuery, runBeforeQueryHooks, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
 import { snakeCase } from '@stacksjs/strings'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -5583,6 +5583,11 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // the decrypt step yields plaintext into the cast layer's `get` for
   // type coercion. Models with no `encrypted: true` attributes pay nothing.
   const encryptedKeys = collectEncryptedAttributes(definition)
+  // A value encrypted at rest is not written to a log in plaintext either: the
+  // logger redacts these fields wherever a line carries them (#3612). Hidden
+  // attributes are not registered: a logged instance already leaves them out,
+  // and their names (`file`, `trace`, `subject`) are not secret elsewhere.
+  addScrubFields(...encryptedKeys)
   // Every table, encrypted columns or not: encryptRow() refuses a table it has
   // never heard of rather than taking it for one with none (#3359).
   const encryptedTable = definition.table ?? snakeCase(`${definition.name}s`)
