@@ -115,13 +115,17 @@ export interface HqServiceOptions {
   now?: () => Date
 }
 
-/** The request shape the handlers read. A Fetch `Request` and bun-router's request both fit. */
+/** The request shape the handlers read. A Fetch `Request` and bun-router's `EnhancedRequest` both fit directly. */
 export interface HqRequest {
   url: string
   method?: string
   headers: { get: (name: string) => string | null }
   json?: () => Promise<unknown>
+  /** Pre-parsed JSON body attached by `@stacksjs/router` after reading the stream. */
+  jsonBody?: unknown
   params?: Record<string, string | undefined>
+  /** Param accessor on `@stacksjs/router`'s `EnhancedRequest`. */
+  getParam?: (name: string) => string | undefined
 }
 
 export type ConnectPollResponse
@@ -276,10 +280,15 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
 
   async function startConnect(request: HqRequest): Promise<Response> {
     let body: unknown
-    try {
-      body = await request.json?.()
+    if (request.jsonBody !== undefined) {
+      body = request.jsonBody
     }
-    catch { /* a connect with no readable body still gets a code */ }
+    else {
+      try {
+        body = await request.json?.()
+      }
+      catch { /* a connect with no readable body still gets a code */ }
+    }
 
     const code = base64Url(crypto.getRandomValues(new Uint8Array(32)))
     const at = now().getTime()
@@ -378,7 +387,7 @@ export function createHqService<User = unknown>(adapter: HqServiceAdapter<User>,
   }
 
   async function pollConnect(request: HqRequest, given?: string): Promise<Response> {
-    const code = given ?? request.params?.code ?? safeDecode(pathOf(request).split('/').pop() ?? '')
+    const code = given ?? request.getParam?.('code') ?? request.params?.code ?? safeDecode(pathOf(request).split('/').pop() ?? '')
     const expired = (): Response => json({ status: 'expired' } satisfies ConnectPollResponse, 404)
     const record = await live(code)
     if (!record || record.status === 'locked')

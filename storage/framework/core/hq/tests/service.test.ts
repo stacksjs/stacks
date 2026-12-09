@@ -232,3 +232,34 @@ describe('a licence-only service', () => {
     expect(isLicenseGrant({ project: { id: '1', name: 'a' }, ingestKey: 'i', readKey: 'r', dashboardUrl: 'https://x.test' })).toBe(false)
   })
 })
+
+describe('EnhancedRequest compatibility (jsonBody + getParam)', () => {
+  test('reads pre-parsed jsonBody when the request stream is spent and resolves code via getParam', async () => {
+    const service = createHqService(createMemoryHqAdapter())
+    const enhancedStart = {
+      url: 'http://hq.test/api/cli/connect',
+      method: 'POST',
+      headers: new Headers({ 'content-type': 'application/json' }),
+      jsonBody: { app: 'my-stacks-app' },
+      json: async () => {
+        throw new Error('Body already used')
+      },
+    }
+
+    const started = await service.startConnect(enhancedStart)
+    expect(started.status).toBe(201)
+    const { code } = await started.json() as { code: string }
+    const described = await service.describeConnect(code)
+    expect(described?.app).toBe('my-stacks-app')
+
+    const enhancedPoll = {
+      url: 'http://hq.test/api/cli/connect/placeholder',
+      method: 'GET',
+      headers: new Headers(),
+      getParam: (name: string) => name === 'code' ? code : undefined,
+    }
+    const polled = await service.pollConnect(enhancedPoll)
+    expect(polled.status).toBe(200)
+    expect(await polled.json()).toEqual({ status: 'pending' })
+  })
+})
