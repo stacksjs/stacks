@@ -22,17 +22,21 @@ import { Buffer } from 'node:buffer'
 import {
   BACKUP_DIR_MODE,
   BACKUP_FILE_MODE,
+  backupBucketConfig,
   backupFileName,
   backupPolicyProblems,
   DEFAULT_BACKUP_DIR,
   DEFAULT_DUMP_TIMEOUT_SECONDS,
   DEFAULT_RETAIN,
+  downloadOffsiteBackup,
   dumpCommand,
   dumpSqlite,
   ensureBackupDir,
   isBackupFileName,
   isCompressedBackup,
+  listOffsiteBackups,
   prunableBackups,
+  pruneOffsiteBackups,
   readDump,
   resolveBackupTarget,
   backupObjectKey,
@@ -46,6 +50,7 @@ import {
   restoreSqlite,
   tightenBackups,
   toolFailureDetail,
+  uploadOffsite,
   withoutPassword,
   writeDump,
 } from '../src/database-backup'
@@ -766,6 +771,139 @@ describe('parseBackupDestination', () => {
   })
 })
 
+/**
+ * An S3-compatible server on loopback that remembers which bucket each
+ * request named. Path-style, as a custom endpoint is addressed:
+ * `/<bucket>/<key>`.
+ */
+function startBucketServer(): { endpoint: string, objects: Map<string, Uint8Array>, buckets: () => string[], stop: () => void } {
+  const objects = new Map<string, Uint8Array>()
+  const asked = new Set<string>()
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url)
+      const [bucket = '', ...rest] = url.pathname.replace(/^\/+/, '').split('/')
+      const key = decodeURIComponent(rest.join('/'))
+      asked.add(bucket)
+      const id = `${bucket}/${key}`
+
+      if (request.method === 'GET' && (url.searchParams.get('list-type') === '2' || !key)) {
+        const prefix = `${bucket}/${url.searchParams.get('prefix') ?? ''}`
+        const found = [...objects.entries()].filter(([name]) => name.startsWith(prefix)).sort(([a], [b]) => a.localeCompare(b))
+        const contents = found.map(([name, body]) => `<Contents><Key>${name.slice(bucket.length + 1)}</Key><LastModified>${new Date(0).toISOString()}</LastModified><ETag>"e"</ETag><Size>${body.byteLength}</Size></Contents>`).join('')
+        return new Response(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${bucket}</Name><KeyCount>${found.length}</KeyCount><IsTruncated>false</IsTruncated>${contents}</ListBucketResult>`, { headers: { 'Content-Type': 'application/xml' } })
+      }
+      if (request.method === 'PUT') {
+        objects.set(id, new Uint8Array(await request.arrayBuffer()))
+        return new Response(null, { headers: { ETag: '"e"' } })
+      }
+      const body = objects.get(id)
+      if (request.method === 'DELETE') {
+        objects.delete(id)
+        return new Response(null, { status: 204 })
+      }
+      if (!body)
+        return new Response('<Error><Code>NoSuchKey</Code></Error>', { status: 404, headers: { 'Content-Type': 'application/xml' } })
+      const headers = { 'Content-Length': String(body.byteLength), 'Content-Type': 'application/octet-stream', 'Last-Modified': new Date(0).toUTCString(), 'ETag': '"e"' }
+      return new Response(request.method === 'HEAD' ? null : body, { headers })
+    },
+  })
+  return { endpoint: `http://127.0.0.1:${server.port}`, objects, buckets: () => [...asked].sort(), stop: () => server.stop(true) }
+}
+
+// Made up, and shaped like nothing a provider issues.
+const FAKE_S3_CREDENTIALS = { accessKeyId: 'fixture-access-key', secretAccessKey: 'fixture-secret-key' }
+
+/*
+ * `s3://bucket/prefix` is documented as "an explicit bucket", and every
+ * offsite path asked for the app's `s3` disk instead, whose bucket is
+ * `filesystems.s3.bucket`. With none configured the upload failed with "Disk
+ * [s3] is not configured"; with another one the dump went there while the log
+ * named the bucket in the URI.
+ */
+describe('an s3:// destination names the bucket the dump goes to', () => {
+  const destination = parseBackupDestination('s3://named-bucket/daily')
+
+  it('takes the bucket from the destination, and how to reach it from the app\'s s3 disk', () => {
+    expect(backupBucketConfig(destination, {
+      region: 'eu-central-1',
+      endpoint: 'https://objects.example.test',
+      credentials: FAKE_S3_CREDENTIALS,
+    })).toEqual({
+      bucket: 'named-bucket',
+      region: 'eu-central-1',
+      endpoint: 'https://objects.example.test',
+      usePathStyleEndpoint: true,
+      credentials: FAKE_S3_CREDENTIALS,
+    })
+  })
+
+  it('never takes the app\'s own bucket or key prefix, even when the app has both', () => {
+    const settings = { bucket: 'configured-bucket', prefix: 'app-files', region: 'us-west-2' }
+    const config = backupBucketConfig(destination, settings)
+    expect(config.bucket).toBe('named-bucket')
+    expect(config).not.toHaveProperty('prefix')
+  })
+
+  it('passes no credentials when none are configured, so an instance profile still works', () => {
+    for (const s3 of [undefined, {}, { credentials: undefined }, { credentials: { accessKeyId: 'only-half' } }]) {
+      const config = backupBucketConfig(destination, s3)
+      expect(config).toEqual({ bucket: 'named-bucket', region: 'us-east-1', usePathStyleEndpoint: false })
+      expect(config).not.toHaveProperty('credentials')
+    }
+  })
+
+  it('keeps the addressing style the app chose for its endpoint', () => {
+    expect(backupBucketConfig(destination, { endpoint: 'https://s3.example.test', usePathStyleEndpoint: false }).usePathStyleEndpoint).toBe(false)
+    expect(backupBucketConfig(destination, { usePathStyleEndpoint: true }).usePathStyleEndpoint).toBe(true)
+  })
+
+  it('is not a way to reach a disk', () => {
+    expect(() => backupBucketConfig(parseBackupDestination('disk://backups/daily'), {})).toThrow('names a disk, not a bucket')
+  })
+
+  it('uploads to, lists, downloads from and prunes that bucket, and no other', async () => {
+    const wire = startBucketServer()
+    // The app's s3 disk is another bucket, under a prefix of its own.
+    const s3 = { bucket: 'configured-bucket', prefix: 'app-files', region: 'us-east-1', endpoint: wire.endpoint, credentials: FAKE_S3_CREDENTIALS }
+    try {
+      const older = backupFileName({ engine: 'sqlite', database: 'app.sqlite' }, new Date('2026-08-12T09:00:00.000Z'))
+      const newer = backupFileName({ engine: 'sqlite', database: 'app.sqlite' }, new Date('2026-08-13T09:00:00.000Z'))
+      for (const name of [older, newer])
+        writeFileSync(join(dir, name), `the dump called ${name}`)
+
+      // Where it says it went is where it went.
+      expect(await uploadOffsite(destination, join(dir, older), older, { s3 })).toBe(`s3://named-bucket/daily/${older}`)
+      expect(await uploadOffsite(destination, join(dir, newer), newer, { s3 })).toBe(`s3://named-bucket/daily/${newer}`)
+      expect([...wire.objects.keys()].sort()).toEqual([`named-bucket/daily/${older}`, `named-bucket/daily/${newer}`])
+
+      expect((await listOffsiteBackups(destination, { s3 })).map(entry => entry.uri)).toEqual([
+        `s3://named-bucket/daily/${older}`,
+        `s3://named-bucket/daily/${newer}`,
+      ])
+
+      const staged = await downloadOffsiteBackup('s3://named-bucket/daily/latest', { s3, tempDir: dir })
+      try {
+        expect(staged.name).toBe(newer)
+        expect(readFileSync(staged.file, 'utf8')).toBe(`the dump called ${newer}`)
+      }
+      finally {
+        staged.cleanup()
+      }
+
+      expect(await pruneOffsiteBackups(destination, 1, { s3 })).toEqual([older])
+      expect([...wire.objects.keys()]).toEqual([`named-bucket/daily/${newer}`])
+
+      expect(wire.buckets()).toEqual(['named-bucket'])
+    }
+    finally {
+      wire.stop()
+    }
+  })
+})
+
 describe('backupObjectKey', () => {
   it('joins the prefix to the file name', () => {
     const destination = parseBackupDestination('s3://b/db/daily')
@@ -1047,6 +1185,44 @@ describe('buddy db:backup and db:restore with a backup key (stacksjs/stacks#3617
     const restored = run(['db:restore', '--force'], { DB_BACKUP_KEY: key, DB_BACKUP_DIR: dumps })
     expect(restored.code, restored.out).toBe(0)
     expect(patients()).toEqual([{ name: 'Ada Lovelace' }, { name: 'Grace Hopper' }])
+  }, 120_000)
+
+  it('copies a dump to the bucket --destination names, whatever bucket the app\'s s3 disk has', async () => {
+    const wire = startBucketServer()
+    // The app's own s3 disk: another bucket, with a prefix, reached the same way.
+    writeFileSync(join(project, 'config/filesystems.ts'), `export default { driver: 'local', s3: { bucket: 'configured-bucket', prefix: 'app-files', region: 'us-east-1', endpoint: ${JSON.stringify(wire.endpoint)}, credentials: ${JSON.stringify(FAKE_S3_CREDENTIALS)} } }\n`)
+    // Not spawnSync: the bucket server answers from this process.
+    const runAsync = async (args: string[]): Promise<{ code: number, out: string }> => {
+      const child = Bun.spawn([process.execPath, '--no-env-file', CLI, ...args], { cwd: project, env: { ...base, DB_BACKUP_DIR: join(project, 'offsite-source') }, stdout: 'pipe', stderr: 'pipe' })
+      try {
+        const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+        return { code, out: `${stdout}${stderr}` }
+      }
+      finally {
+        child.kill('SIGKILL')
+      }
+    }
+    try {
+      const taken = await runAsync(['db:backup', '--destination', 's3://named-bucket/nightly'])
+      expect(taken.code, taken.out).toBe(0)
+      const stored = [...wire.objects.keys()].sort()
+      expect(stored).toHaveLength(2)
+      expect(stored[0]).toMatch(/^named-bucket\/nightly\/[\dT-]+\.sqlite\.sqlite$/)
+      expect(stored[1]).toBe(`${stored[0]}.json`)
+      // What the log names is where the dump is.
+      expect(taken.out).toContain(`Copied to s3://${stored[0]}, with its manifest`)
+
+      const listed = await runAsync(['db:backups', '--destination', 's3://named-bucket/nightly'])
+      expect(listed.code, listed.out).toBe(0)
+      expect(listed.out).toContain('1 dump(s) at s3://named-bucket/nightly')
+      expect(listed.out).toContain(stored[0]!.split('/').pop()!)
+
+      expect(wire.buckets()).toEqual(['named-bucket'])
+    }
+    finally {
+      wire.stop()
+      rmSync(join(project, 'config/filesystems.ts'), { force: true })
+    }
   }, 120_000)
 
   it.skipIf(!posix)('writes a dump, its manifest and the directory it creates for their owner only', () => {

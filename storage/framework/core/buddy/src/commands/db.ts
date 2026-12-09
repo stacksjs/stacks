@@ -13,7 +13,6 @@ import { formatReceipt, newestTestableDump, RECEIPTS_DIR, runRestoreTest, scratc
 import { formatBytes, inspectDatabase, inspectDatabaseTable, monitorDatabases } from '../database-inspect'
 import {
   backupFileName,
-  backupObjectKey,
   backupPolicyProblems,
   DEFAULT_BACKUP_DIR,
   DEFAULT_DUMP_TIMEOUT_SECONDS,
@@ -38,6 +37,7 @@ import {
   restoreCommand,
   restoreSqlite,
   tightenBackups,
+  uploadOffsite,
   writeDump,
 } from '../database-backup'
 
@@ -170,28 +170,9 @@ function isProduction(): boolean {
   return (process.env.APP_ENV ?? '').trim().toLowerCase() === 'production'
 }
 
-async function uploadBackup(destination: BackupDestination, file: string, fileName: string): Promise<string> {
-  const { Storage } = await import('@stacksjs/storage')
-  const key = backupObjectKey(destination, fileName)
-  const diskName = destination.kind === 'disk' ? destination.target : 's3'
-  const disk = Storage.disk(diskName)
-
-  // `putStream` is optional on the adapter interface, and the alternative is
-  // reading the whole dump into memory on a box sized for the web process.
-  // Refusing is the honest answer: an app that has configured a destination
-  // needs to know its dumps are not arriving, not to have the deploy OOM.
-  if (typeof disk.putStream !== 'function') {
-    throw new TypeError(
-      `The '${diskName}' disk cannot stream uploads, so a database dump cannot be copied to it. `
-      + 'Use an S3-backed disk for `backups.destination`.',
-    )
-  }
-
-  await disk.putStream(key, Bun.file(file).stream())
-
-  return destination.kind === 'disk'
-    ? `disk://${destination.target}/${key}`
-    : `s3://${destination.target}/${key}`
+/** Copy a dump, a manifest or a receipt to the destination: the disk, or the very bucket, it names. */
+function uploadBackup(destination: BackupDestination, file: string, fileName: string): Promise<string> {
+  return uploadOffsite(destination, file, fileName)
 }
 
 /** Where dumps are written and looked for, as an absolute path: see {@link resolveBackupDir}. */

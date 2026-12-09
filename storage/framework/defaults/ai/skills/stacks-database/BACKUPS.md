@@ -26,7 +26,13 @@ restore commands, retention, destination, `resolveBackupPolicy`),
   names both ids. Never log the key, only `key.id`.
 - Offsite: `DB_BACKUP_DESTINATION` or `backups.destination`, `s3://bucket/prefix`
   or `disk://name/prefix`; a local path is refused. The dump is uploaded, then
-  its manifest; receipts go under `receipts/`.
+  its manifest; receipts go under `receipts/`. `disk://name` is that disk from
+  `config/filesystems.ts`. `s3://bucket` is that very bucket
+  (`backupBucketConfig`): region, endpoint, path style and credentials come
+  from `filesystems.s3`, its `bucket` and `prefix` do not, and with no
+  credentials configured the ambient ones apply (an instance profile). Upload,
+  list, prune and download all resolve their storage through `offsiteDisk`, and
+  `storage:backup --destination` uploads through the same `uploadOffsite`.
 - TLS: `backupTarget()` sets `ssl` from `resolveDatabaseTls()`, the app
   connection's rule (`DB_SSL`, or a deployed profile; see [TLS](TLS.md)), and
   `clientTls()` makes the tools require it: `PGSSLMODE=require` for `pg_dump`

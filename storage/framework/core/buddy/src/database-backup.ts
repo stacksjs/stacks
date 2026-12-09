@@ -1029,8 +1029,9 @@ export function toolFailureDetail(stderr: string | Buffer, bin?: string): string
  *
  * Two forms, because the two situations are genuinely different:
  *
- *   `s3://bucket/prefix`   an explicit bucket, credentials from the app's
- *                          filesystems config for the s3 disk
+ *   `s3://bucket/prefix`   the bucket it names, reached with the region,
+ *                          endpoint and credentials of the app's s3 disk in
+ *                          config/filesystems.ts (see {@link backupBucketConfig})
  *   `disk://name/prefix`   a disk the app already configured, by name. The
  *                          scaffolded `config/cloud.ts` provisions an encrypted
  *                          versioned `backups` bucket, so `disk://backups` is
@@ -1288,15 +1289,118 @@ function formatOffsiteUri(destination: BackupDestination, key: string): string {
     : `s3://${destination.target}/${normalizedKey}`
 }
 
-async function resolveOffsiteDisk(
+/** What `filesystems.s3` in config/filesystems.ts says about reaching S3, whichever bucket is asked for. */
+export interface BackupS3Settings {
+  region?: string
+  endpoint?: string
+  usePathStyleEndpoint?: boolean
+  credentials?: { accessKeyId?: string, secretAccessKey?: string, sessionToken?: string }
+}
+
+/** How the bucket an `s3://` destination names is reached. */
+export interface BackupBucketConfig {
+  bucket: string
+  region: string
+  endpoint?: string
+  usePathStyleEndpoint: boolean
+  credentials?: { accessKeyId: string, secretAccessKey: string, sessionToken?: string }
+}
+
+/**
+ * The adapter config for the bucket an `s3://bucket/prefix` destination names.
+ *
+ * The bucket is the destination's, and nothing else's. This used to be the
+ * app's `s3` disk, whose bucket is `filesystems.s3.bucket`: with no
+ * `AWS_S3_BUCKET` the upload failed with "Disk [s3] is not configured", and
+ * with a different one the dump went to the configured bucket while the log
+ * named the one in the URI.
+ *
+ * How to reach it is still the app's: the region, the endpoint and its
+ * addressing style (an S3-compatible provider), and the credentials. With no
+ * credentials configured none are passed, so the client falls back to the
+ * ambient ones, an EC2 instance profile included. The disk's own key prefix is
+ * not applied: the destination already says where in the bucket the dump goes.
+ */
+export function backupBucketConfig(destination: BackupDestination, s3: BackupS3Settings | undefined): BackupBucketConfig {
+  if (destination.kind !== 's3')
+    throw new TypeError(`${destination.kind}://${destination.target} names a disk, not a bucket.`)
+  const credentials = s3?.credentials
+  return {
+    bucket: destination.target,
+    region: s3?.region || 'us-east-1',
+    ...(s3?.endpoint ? { endpoint: s3.endpoint } : {}),
+    // The rule the app's own s3 disk follows: an endpoint means path-style
+    // unless the app said otherwise.
+    usePathStyleEndpoint: s3?.usePathStyleEndpoint ?? Boolean(s3?.endpoint),
+    ...(credentials?.accessKeyId && credentials.secretAccessKey
+      ? { credentials: { accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey, ...(credentials.sessionToken ? { sessionToken: credentials.sessionToken } : {}) } }
+      : {}),
+  }
+}
+
+/** Where an offsite operation finds its disk: one handed in, or what the destination names. */
+export interface OffsiteDiskOptions {
+  /** Use this adapter instead of resolving one. */
+  disk?: OffsiteDiskLike
+  /** Read in place of `filesystems.s3` from config/filesystems.ts. */
+  s3?: BackupS3Settings
+}
+
+/**
+ * The storage a destination names: the disk for `disk://name`, an adapter for
+ * that very bucket for `s3://bucket`.
+ *
+ * Upload, list, prune and download all come through here, so what `db:backup`
+ * writes is what `db:backups`, retention and `db:restore --from` then find.
+ */
+export async function offsiteDisk(destination: BackupDestination, options: OffsiteDiskOptions = {}): Promise<OffsiteDiskLike> {
+  if (options.disk)
+    return options.disk
+  const { createS3Storage, Storage } = await import('@stacksjs/storage')
+  if (destination.kind === 'disk')
+    return Storage.disk(destination.target) as unknown as OffsiteDiskLike
+
+  let s3 = options.s3
+  if (!s3) {
+    const { filesystems, overridesReady } = await import('@stacksjs/config')
+    // Before the app's own config is layered in, a read answers the framework
+    // defaults: no endpoint and no credentials, for a bucket that needs both.
+    await overridesReady.catch(() => {})
+    s3 = filesystems?.s3 as BackupS3Settings | undefined
+  }
+  // `null` client: the adapter builds its own from the region on first use.
+  return createS3Storage(null, backupBucketConfig(destination, s3)) as unknown as OffsiteDiskLike
+}
+
+/**
+ * Copy `file` to `destination` as `fileName`, returning where it went.
+ *
+ * Failure throws rather than warns: the contract of a destination is that the
+ * file exists somewhere the box is not, and reporting success after the upload
+ * failed leaves exactly the belief this feature corrects.
+ */
+export async function uploadOffsite(
   destination: BackupDestination,
-  diskOverride?: OffsiteDiskLike,
-): Promise<OffsiteDiskLike> {
-  if (diskOverride)
-    return diskOverride
-  const { Storage } = await import('@stacksjs/storage')
-  const diskName = destination.kind === 'disk' ? destination.target : 's3'
-  return Storage.disk(diskName) as unknown as OffsiteDiskLike
+  file: string,
+  fileName: string,
+  options: OffsiteDiskOptions & { what?: string } = {},
+): Promise<string> {
+  const key = backupObjectKey(destination, fileName)
+  const disk = await offsiteDisk(destination, options)
+
+  // `putStream` is optional on the adapter interface, and the alternative is
+  // reading the whole file into memory on a box sized for the web process.
+  // Refusing is the honest answer: an app that has configured a destination
+  // needs to know its dumps are not arriving, not to have the deploy OOM.
+  if (typeof disk.putStream !== 'function') {
+    throw new TypeError(
+      `The '${destination.target}' ${destination.kind === 'disk' ? 'disk' : 'bucket'} cannot stream uploads, so ${options.what ?? 'a database dump'} cannot be copied to it. `
+      + 'Use an S3-backed disk for the destination.',
+    )
+  }
+
+  await disk.putStream(key, Bun.file(file).stream())
+  return formatOffsiteUri(destination, key)
 }
 
 /**
@@ -1330,10 +1434,10 @@ export function parseOffsiteBackupSource(uri: string): ParsedOffsiteBackupSource
  */
 export async function listOffsiteBackups(
   destination: BackupDestination,
-  options: { disk?: OffsiteDiskLike } = {},
+  options: OffsiteDiskOptions = {},
 ): Promise<OffsiteBackupEntry[]> {
   const { basename } = await import('node:path')
-  const disk = await resolveOffsiteDisk(destination, options.disk)
+  const disk = await offsiteDisk(destination, options)
   const prefix = destination.prefix ? `${destination.prefix}/` : ''
   const entries: OffsiteBackupEntry[] = []
 
@@ -1383,12 +1487,12 @@ export async function listOffsiteBackups(
 export async function pruneOffsiteBackups(
   destination: BackupDestination,
   retain: number,
-  options: { disk?: OffsiteDiskLike } = {},
+  options: OffsiteDiskOptions = {},
 ): Promise<string[]> {
   if (!Number.isFinite(retain) || retain < 1)
     return []
 
-  const disk = await resolveOffsiteDisk(destination, options.disk)
+  const disk = await offsiteDisk(destination, options)
   const existing = await listOffsiteBackups(destination, { disk })
   const toRemove = prunableBackups(existing.map(item => item.name), retain)
   if (!toRemove.length)
@@ -1444,7 +1548,7 @@ async function streamToFile(stream: ReadableStream<Uint8Array>, targetPath: stri
  */
 export async function downloadOffsiteBackup(
   fromUri: string,
-  options: { disk?: OffsiteDiskLike, tempDir?: string, requireManifest?: boolean } = {},
+  options: OffsiteDiskOptions & { tempDir?: string, requireManifest?: boolean } = {},
 ): Promise<StagedOffsiteBackup> {
   const { mkdtempSync, rmSync, statSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
@@ -1452,11 +1556,11 @@ export async function downloadOffsiteBackup(
   const { fileSha256, manifestPath, readBackupManifest } = await import('./backup-manifest')
 
   const { destination, fileName } = parseOffsiteBackupSource(fromUri)
-  const disk = await resolveOffsiteDisk(destination, options.disk)
+  const disk = await offsiteDisk(destination, options)
 
   if (typeof disk.getStream !== 'function') {
     throw new TypeError(
-      `The '${destination.kind === 'disk' ? destination.target : 's3'}' disk cannot stream downloads, so an offsite backup cannot be restored from it.`,
+      `The '${destination.target}' ${destination.kind === 'disk' ? 'disk' : 'bucket'} cannot stream downloads, so an offsite backup cannot be restored from it.`,
     )
   }
 

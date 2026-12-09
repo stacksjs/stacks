@@ -139,7 +139,7 @@ backups: {
 | Form | Where the dump goes |
 | --- | --- |
 | `disk://name/prefix` | A disk from `config/filesystems.ts`, by name. The scaffolded `config/cloud.ts` provisions an encrypted, versioned `backups` bucket, so `disk://backups` usually needs no new secrets. |
-| `s3://bucket/prefix` | A bucket you name, with the credentials of the app's `s3` disk. |
+| `s3://bucket/prefix` | The bucket you name, and no other. It is reached with the region, endpoint and credentials of `s3` in `config/filesystems.ts`; that disk's own bucket and key prefix are not used, so the app needs no `AWS_S3_BUCKET` for this. With no credentials configured, the ambient ones are used, such as an EC2 instance profile. |
 
 A local path is not accepted. `--out` already writes locally, and a second directory on the same machine is still one disk failure from nothing.
 

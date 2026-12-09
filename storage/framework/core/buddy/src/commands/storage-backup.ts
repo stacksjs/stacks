@@ -18,7 +18,7 @@ import process from 'node:process'
 import { intro, log, outro } from '@stacksjs/cli'
 import { config } from '@stacksjs/config'
 import { ExitCode } from '@stacksjs/types'
-import { backupObjectKey, parseBackupDestination } from '../database-backup'
+import { parseBackupDestination, uploadOffsite } from '../database-backup'
 import {
   isStorageBackupFileName,
   prunableStorageBackups,
@@ -69,25 +69,10 @@ function humanSize(bytes: number): string {
  * archive exists somewhere the box is not, and reporting success after the
  * upload failed leaves exactly the belief this feature corrects.
  */
-async function uploadBackup(destinationUri: string, file: string, fileName: string): Promise<string> {
-  const destination = parseBackupDestination(destinationUri)
-  const { Storage } = await import('@stacksjs/storage')
-  const key = backupObjectKey(destination, fileName)
-  const diskName = destination.kind === 'disk' ? destination.target : 's3'
-  const disk = Storage.disk(diskName)
-
-  if (typeof disk.putStream !== 'function') {
-    throw new TypeError(
-      `The '${diskName}' disk cannot stream uploads, so a storage archive cannot be copied to it. `
-      + 'Use an S3-backed disk for the destination.',
-    )
-  }
-
-  await disk.putStream(key, Bun.file(file).stream())
-
-  return destination.kind === 'disk'
-    ? `disk://${destination.target}/${key}`
-    : `s3://${destination.target}/${key}`
+function uploadBackup(destinationUri: string, file: string, fileName: string): Promise<string> {
+  // The same road a database dump takes, so `s3://bucket/prefix` is that
+  // bucket here too and not the app's s3 disk.
+  return uploadOffsite(parseBackupDestination(destinationUri), file, fileName, { what: 'a storage archive' })
 }
 
 export function storageBackup(buddy: CLI): void {

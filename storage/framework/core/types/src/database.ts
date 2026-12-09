@@ -89,6 +89,10 @@ export interface DatabaseBackupOptions {
    * encrypted, versioned `backups` bucket, so `disk://backups` usually needs
    * no new credentials.
    *
+   * `s3://bucket/prefix` is the bucket it names. Only how to reach it comes
+   * from `filesystems.s3` (region, endpoint, path style, credentials); that
+   * disk's own bucket and prefix are not used.
+   *
    * A local path is deliberately not accepted: `--out` already writes locally,
    * and a second copy on the same disk is not a backup of the box.
    *
