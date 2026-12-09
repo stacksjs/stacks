@@ -753,6 +753,8 @@ export const actions = {
   'Actions/Dashboard/Teams/team-invitation-delivery': '../defaults/app/Actions/Dashboard/Teams/team-invitation-delivery.ts',
   'Actions/Dashboard/Teams/team-member-count': '../defaults/app/Actions/Dashboard/Teams/team-member-count.ts',
   'Actions/Dashboard/Teams/team-records': '../defaults/app/Actions/Dashboard/Teams/team-records.ts',
+  'Actions/Dashboard/Users/UserDisableAction': '../defaults/app/Actions/Dashboard/Users/UserDisableAction.ts',
+  'Actions/Dashboard/Users/UserEnableAction': '../defaults/app/Actions/Dashboard/Users/UserEnableAction.ts',
   'Actions/Dashboard/Users/UserInviteAction': '../defaults/app/Actions/Dashboard/Users/UserInviteAction.ts',
   'Actions/Dashboard/Users/UserPasswordResetAction': '../defaults/app/Actions/Dashboard/Users/UserPasswordResetAction.ts',
   'Actions/Dashboard/Users/user-invitation': '../defaults/app/Actions/Dashboard/Users/user-invitation.ts',
