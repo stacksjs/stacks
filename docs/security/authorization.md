@@ -1,6 +1,6 @@
 ---
 title: Authorization
-description: How a Stacks app decides what a signed-in account may do - gates and policies, roles and permissions, the middleware that guards a route, and rows scoped to their owner.
+description: How a Stacks app decides what a signed-in account may do - gates and policies, roles and permissions, disabling an account when someone leaves, the middleware that guards a route, and rows scoped to their owner.
 ---
 # Authorization
 
@@ -135,6 +135,43 @@ It is safe to run on every deploy. It never takes a role away, so removing an ad
 
 By default the dashboard's own API needs a signed-in account with the `admin`, `superadmin`, `super-admin` or `owner` role. A local deployment is the exception: there it is open, so the dashboard works without signing in.
 
+## Offboarding
+
+When someone leaves, disable their account. It stays, with its history, its rows and its roles, but nothing signs it in until it is enabled again:
+
+```bash
+./buddy user:disable former@example.com   # or the account's id
+./buddy user:enable former@example.com
+```
+
+In the dashboard, a user's page has **Disable account**, and **Enable account** once it is disabled. Disabling the account you are signed in with is refused there: ask another administrator. From code:
+
+```ts
+import { disableUser, enableUser, isUserDisabled } from '@stacksjs/auth'
+
+const result = await disableUser(user.id) // null when there is no such account
+// { changed: true, disabledAt: Date, revokedApiKeys: 1 }, and changed: false when it already was disabled
+
+await isUserDisabled(user.id) // true
+await enableUser(user.id)
+```
+
+Disabling sets `users.disabled_at` and, in the same transaction, ends everything the account holds:
+
+- every session, so it is signed out of every browser
+- its access tokens, their refresh tokens, and its remember-me tokens
+- the sign-in links, password reset links and two-factor challenges it has not used
+- what it granted other apps through OAuth, and their pending authorization codes
+- the API keys it owns
+
+If one step fails, none of it happens. Like a password reset, it also moves the account's `password_changed_at`, so a token issued before then stays refused after the account is enabled.
+
+While it is disabled, every way in is refused: a password on either guard, the OAuth password grant, a magic link, a passkey, a second factor, social sign-in, and `Auth.loginUsingId` from your own code. The right password is answered like a wrong one, so the sign-in form does not tell anyone which accounts are disabled. A session, token or API key made for it anyway, by code that skips signing in, is refused where it is used. No API key can be created for it, and it is sent no sign-in or password reset link.
+
+Enabling it lets it sign in again and gives back nothing that disabling ended: the person signs in afresh, and is given new API keys if they still need them. Its roles stay through both, so enabling restores the access it had. Remove a role as well if that should not come back.
+
+`users.disabled_at` is one of the `users` columns `buddy migrate` adds itself. Until it has run, no account is disabled, and `disableUser` throws `DisabledAtMissingError`, whose message says to run it.
+
 ## Guarding a route
 
 Middleware does the asking before the action runs:
@@ -200,6 +237,7 @@ Check it with the `abilities` middleware, or in an action with `await request.to
 
 - **Support access** to an account is written to `auth_privileged_audits`, a hash chain: when it started and why, each request made, and when it ended. See [Audit Logging](/compliance/audit-logging).
 - **Granting or removing a role or a permission** is written to `security_events`, a hash chain, when it changes what an account or a role holds: who did it, to which account, the role or permission, and when. It is on under a compliance profile, or with `securityEvents: true` in `config/auth.ts`. See [Security events](/compliance/audit-logging#security-events).
+- **Disabling or enabling an account** is written there too, as `user:disabled` or `user:enabled`, with each API key it revoked as `api-key:revoked`. A sign-in refused because the account is disabled is `user:login-failed` with the reason `disabled`.
 
 ## What an audit asks
 
@@ -208,6 +246,6 @@ Check it with the `abilities` middleware, or in an action with `await request.to
 | Access is granted by role, and only what the job needs | CC6.3 | 164.308(a)(4), 164.312(a)(1) | roles and permissions, gates, policies |
 | Data is reached only by those it belongs to | CC6.1 | 164.312(a)(1) | signed-in routes by default, rows scoped to their owner |
 | Someone reviews who has access | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) | `buddy access:review` lists every account with its roles and direct permissions |
-| Access is removed when it is no longer needed | CC6.2 | 164.308(a)(3)(ii)(C) | removing a role or the account, by the reviewer |
+| Access is removed when it is no longer needed | CC6.2 | 164.308(a)(3)(ii)(C) | [disabling the account](#offboarding), which revokes its sessions, tokens and API keys at once; removing a role, by the reviewer |
 
 The review itself is a person's work. See [Access Reviews](/compliance/access-reviews) for how to run one and what to keep.

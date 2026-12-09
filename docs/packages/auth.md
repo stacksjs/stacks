@@ -769,6 +769,31 @@ still the stored one, runs the sweep and, after commit, sends the
 `password-changed` mail (pass `notify: false` or your own function). Enforce
 your password policy before calling it.
 
+## Disabling Accounts
+
+For someone who has left. A disabled account keeps its rows and roles, and
+nothing signs it in until it is enabled again:
+
+```typescript
+import { disableUser, enableUser, isUserDisabled } from '@stacksjs/auth'
+
+const result = await disableUser(user.id) // null when there is no such account
+// { changed: true, disabledAt: Date, revokedApiKeys: 2 }
+
+await isUserDisabled(user.id) // true: every sign-in path refuses it
+await enableUser(user.id) // it can sign in again
+```
+
+`disableUser` sets `users.disabled_at`, runs the credential sweep above and
+revokes the API keys the account owns, in one transaction. Enabling gives none
+of that back. Calling either on an account already in that state changes
+nothing and returns `changed: false`. Before `buddy migrate` has added the
+column, both throw `DisabledAtMissingError`.
+
+`buddy user:disable` and `user:enable` take an id or an email address, and a
+user's dashboard page has the same two buttons. See
+[Offboarding](/security/authorization#offboarding).
+
 ## Rate Limiting
 
 The login, magic-link and two-factor paths lock an address after five failures

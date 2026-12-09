@@ -114,8 +114,7 @@ Neither SOC 2 nor HIPAA names a number. The profile's 15 minutes and 12 hours ar
 - **Changing the password** signs out every other session and token, keeps the one that made the change, and emails the account holder.
 - **Resetting the password** signs out all of them.
 - Both also cancel what was pending for the account: reset links, magic links and two-factor challenges. A token issued before the password changed is refused even if a revocation was missed.
-
-An account cannot be disabled yet ([#3605](https://github.com/stacksjs/stacks/issues/3605)).
+- **Disabling the account** signs out all of them, revokes its API keys, and refuses every sign-in until it is enabled again. See [Offboarding](/security/authorization#offboarding).
 
 ### API keys
 
