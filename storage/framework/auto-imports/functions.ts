@@ -7,6 +7,7 @@ export type { AnalyticsOverview, TrafficDataPoint, AnalyticsMetricPoint, PageDat
 export { resolveApiBaseUrl } from '../defaults/functions/api-url'
 export { get, post, put, patch, del, createResource, useApi, DashboardApiEnvironmentError } from '../defaults/functions/api'
 export type { ApiResponse, ApiError } from '../defaults/functions/api'
+export { safeAuthReturn, requestedAuthReturn, withAuthReturn, socialSignInHref } from '../defaults/functions/auth-return'
 export { authGuard, isTwoFactorChallenge, isLoginResponse, safeAuthRedirect, clearDashboardClientCaches, useAuth, describeAuthError } from '../defaults/functions/auth'
 export type { AuthComposable } from '../defaults/functions/auth'
 export { fetchBillingOverview } from '../defaults/functions/billing/dashboard'

@@ -19,6 +19,10 @@ export const ssrTermsVersion = text($props.termsVersion, '')
 </script>
 
 <script client>
+import { requestedAuthReturn, withAuthReturn } from '../../../../functions/auth-return'
+// The other auth page keeps where this one was asked to return to, so somebody
+// who came from a page that needed them signed in still ends up there.
+const signInHref = (): string => withAuthReturn('/login', requestedAuthReturn(useRoute().query))
 import { createHoneypot } from '../../../../functions/honeypot'
 
 const emit = defineEmits(['submit'])
@@ -275,7 +279,7 @@ function handleSubmit(): void {
   <!-- Login Link -->
     <p :show="showLogin()" @if(ssrShowLogin)x-no-cloak@endif class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
       Already have an account?
-      <a href="/login" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
+      <a href="/login" :href="signInHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
         Sign in
       </a>
     </p>

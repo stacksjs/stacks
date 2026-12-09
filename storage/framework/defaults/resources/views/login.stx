@@ -23,6 +23,7 @@
  */
 import { config } from '@stacksjs/config'
 import { configuredSocialProviders } from '@stacksjs/socials'
+import { requestedAuthReturn, socialSignInHref } from '../../functions/auth-return'
 
 // `auth.passkeys.enabled`: offer "Sign in with a passkey" under the form. The
 // container still hides it in browsers without WebAuthn.
@@ -36,9 +37,21 @@ const PROVIDER_ICONS = {
   twitter: 'i-hugeicons-new-twitter',
 }
 
+// Where this page was asked to return to (`?redirect=` or `?next=`), handed
+// to each provider button: a social sign-in leaves the site, and its callback
+// only knows a return it was given. Without it the visitor who was sent here
+// from a page that needed them signed in ended on the default landing page.
+// `query` is what stx hands a server script; `requestContext` is the older
+// shim, kept for a serve path that fills it and not the scope variable.
+const authReturn = requestedAuthReturn(
+  typeof query !== 'undefined' && query
+    ? query
+    : (typeof requestContext !== 'undefined' ? requestContext.query() : {}),
+)
+
 const socialSignIn = configuredSocialProviders().map(provider => ({
   label: provider.label,
-  href: `/auth/${provider.name}`,
+  href: socialSignInHref(provider.name, authReturn),
   icon: PROVIDER_ICONS[provider.name] ?? 'i-hugeicons-user-circle',
 }))
 </script>

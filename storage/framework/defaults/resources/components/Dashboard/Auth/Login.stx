@@ -22,6 +22,10 @@ export const ssrShowPasskey = $props.showPasskey === true || $props.showPasskey 
 </script>
 
 <script client>
+import { requestedAuthReturn, withAuthReturn } from '../../../../functions/auth-return'
+// The other auth page keeps where this one was asked to return to, so somebody
+// who came from a page that needed them signed in still ends up there.
+const signUpHref = (): string => withAuthReturn('/register', requestedAuthReturn(useRoute().query))
 const emit = defineEmits(['submit', 'passkey'])
 const title = useReactiveProp<string>('title', ssrTitle)
 const subtitle = useReactiveProp<string>('subtitle', ssrSubtitle)
@@ -189,7 +193,7 @@ function handleSubmit(): void {
 
   <p :show="showSignUp()" @if(ssrShowSignUp)x-no-cloak@endif class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
     Don't have an account?
-    <a href="/register" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
+    <a href="/register" :href="signUpHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
       Sign up
     </a>
   </p>
