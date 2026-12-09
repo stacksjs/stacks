@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.809...v0.75.810)
+
+## ✅ Tests
+
+- **auth**: update auth-return-path and round5 TwoFactorLogin expectations for #3661 auth i18n ([776db70](https://github.com/stacksjs/stacks/commit/776db70)) _(by Chris Breuer)_ ([#3661](https://github.com/stacksjs/stacks/issues/3661))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.808...v0.75.809)
 
 ## ✨ Features
