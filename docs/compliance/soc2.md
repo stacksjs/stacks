@@ -105,7 +105,6 @@ These are open, and an auditor may ask about each. Write the control as the app 
 - Two-factor sign-in cannot be required ([#3601](https://github.com/stacksjs/stacks/issues/3601)).
 - The `useAuth` browser helper keeps tokens in `localStorage` ([#3603](https://github.com/stacksjs/stacks/issues/3603)).
 - Password rules stop at length ([#3604](https://github.com/stacksjs/stacks/issues/3604)), an account cannot be disabled ([#3605](https://github.com/stacksjs/stacks/issues/3605)), and an API key has no maximum lifetime ([#3607](https://github.com/stacksjs/stacks/issues/3607)).
-- Sign-ins, failed sign-ins and role changes are not recorded as events ([#3608](https://github.com/stacksjs/stacks/issues/3608)).
 - No built-in model turns on `useAudit`, and an audit row does not record the address or the request a change came from ([#3609](https://github.com/stacksjs/stacks/issues/3609)).
 - The logger writes the context it is given as it is, so a secret passed to `log.info()` reaches the log file ([#3612](https://github.com/stacksjs/stacks/issues/3612)).
 - Replacing the app key does not reach encrypted model attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)), and TLS to the database does not check the server's certificate.

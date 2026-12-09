@@ -1,10 +1,10 @@
 ---
 title: Audit Logging
-description: Stacks keeps its audit tables as hash chains, so an edited or deleted audit row shows. Verify, export and prune them with the buddy audit-log commands.
+description: Stacks keeps its audit tables, security events included, as hash chains, so an edited or deleted audit row shows. Verify, export and prune them with the buddy audit-log commands.
 ---
 # Audit Logging
 
-SOC 2 (CC7.2) and HIPAA (164.312(b)) expect a record of who changed what, and an auditor will ask how you know nobody changed that record. Stacks writes two audit tables and keeps each one as a hash chain. Every row carries a hash of its own values and of the row before it. A row that is edited, deleted or slipped in afterwards breaks the chain at that row, and `buddy audit-log:verify` says which one.
+SOC 2 (CC7.2) and HIPAA (164.312(b)) expect a record of who changed what, and an auditor will ask how you know nobody changed that record. Stacks writes three audit tables and keeps each one as a hash chain. Every row carries a hash of its own values and of the row before it. A row that is edited, deleted or slipped in afterwards breaks the chain at that row, and `buddy audit-log:verify` says which one.
 
 ```bash
 ./buddy audit-log:verify                                                   # check every chain in the database
@@ -16,6 +16,7 @@ SOC 2 (CC7.2) and HIPAA (164.312(b)) expect a record of who changed what, and an
 ```text
 model_audits: ok, 18204 rows checked from 1 to 18204. Head 18204 9f2c...e41a
 auth_privileged_audits: ok, 312 rows checked from 1 to 312. Head 312 07bd...c3f0
+security_events: ok, 4410 rows checked from 1 to 4410. Head 4410 3b9e...a7d2
 
 A chain proves its rows link up. Keep each head hash somewhere outside this database, so a rewrite of a whole chain shows too.
 ```
@@ -28,6 +29,7 @@ The real output prints each head hash in full: 64 hex characters.
 | --- | --- | --- |
 | `model_audits` | the `useAudit` model trait | create, update and delete of an audited model, with the old and new values and the user who made it |
 | `auth_privileged_audits` | support access (impersonation) and `recordPrivilegedAccess()` from `@stacksjs/auth` | start, access and end of a support session, and each platform operation recorded before protected data is released |
+| `security_events` | the sign-in, account and access paths, while `auth.securityEvents` is on | sign-in, refused sign-in, sign-out, password and email change, second factor and passkey change, role and permission change, and token and API key created or revoked. See [Security events](#security-events) |
 
 Add `useAudit: true` to the traits of every model whose changes an auditor will ask about. `buddy compliance:check` fails its `audit-trail` check when an account model has neither `useAudit` nor `useActivityLog`. See [Compliance Check](/guide/buddy/compliance).
 
@@ -38,6 +40,86 @@ The `activities` feed that `useActivityLog` writes is not a chain. It is a reada
 `buddy migrate` adds the chain columns (`chain_seq` and `chain_hash`) to each audit table, creates `audit_chains`, which holds each chain's newest position, and adds every row written before the upgrade to its chain, oldest first. `buddy migrate:fresh`, `buddy deploy` and the test database setup do the same. Nothing else changes: the same writes now go into the chain.
 
 Until `buddy migrate` has run, rows are written as before, and `audit-log:verify` reports the table as `not a hash chain yet` and exits 1.
+
+## Security events
+
+SOC 2 (CC7.2) asks you to watch for signs that an account is in the wrong hands, and HIPAA for a record of sign-in attempts (164.308(a)(5)(ii)(C)) and of access (164.312(b)). The framework announces each of these as an event where it happens, and records it in `security_events`:
+
+| Event | Announced when |
+| --- | --- |
+| `user:logged-in` | someone signs in: with a password on either guard, a session sign-in, a password-grant token, a passkey, a magic link, a second factor, or by signing up |
+| `user:login-failed` | a sign-in is refused. `details.reason` says why: `invalid-credentials` (a wrong password, or an address no account has), `invalid-two-factor-code` (a wrong second-factor or recovery code), or `locked` (too many attempts) |
+| `user:logged-out` | someone signs out. Signing out of every device at once adds `details.everywhere` |
+| `user:password-reset` | a password is reset from an emailed link |
+| `user:password-changed`, `user:email-changed` | the account settings change the password, or confirm a new address |
+| `user:two-factor-enabled`, `user:two-factor-disabled`, `user:recovery-codes-regenerated` | the second factor is turned on or off, or its recovery codes replaced |
+| `user:passkey-added`, `user:passkey-removed` | a passkey is added or removed |
+| `user:role-assigned`, `user:role-removed`, `user:permission-granted`, `user:permission-revoked` | the RBAC functions in `@stacksjs/auth` change what a user holds: `assignRole()`, `removeRole()`, `syncRoles()`, `givePermission()` and the rest. Granting what is already held, or revoking what is not, records nothing |
+| `role:permission-granted`, `role:permission-revoked` | a role gains or loses a permission |
+| `user:token-created`, `user:token-revoked` | someone makes a personal access token, or revokes one |
+| `api-key:created`, `api-key:revoked` | `createApiKey()`, `revokeApiKey()` or `rotateApiKey()` makes or revokes a key |
+
+Each row holds:
+
+| Column | What it holds |
+| --- | --- |
+| `event` | the event, from the table above |
+| `user_id` | the account it is about. Empty when it is about none: a sign-in to an address no account has, a change to a role, a key a team owns |
+| `actor_id` | who did it: the user signed in, the support agent working in the account (see [what is recorded](/security/authentication#what-is-recorded)), or the user a command or job names with `withTrailActor()` from `@stacksjs/orm/traits/actor`. Signing in, signing out and resetting a password are the account acting for itself. Empty when nobody was signed in, as for a refused sign-in |
+| `ip_address` | the client's address, read through your trusted proxies as rate limiting reads it |
+| `user_agent` | the client's user agent |
+| `request_id` | the request's `X-Request-ID`, the id its response carried, to find it in your logs |
+| `details` | the rest of the event as JSON: why a sign-in was refused, which role or permission, the token or key and its name. The account's address is in `users`, so it is left out, except the address a refused sign-in typed and the addresses of an email change |
+| `created_at` | when it happened |
+
+### On, off, and the table
+
+A [compliance profile](/compliance/profile) turns recording on. Without one it is off, as before. Set it yourself in `config/auth.ts`, which wins over the profile either way:
+
+```ts
+export default {
+  securityEvents: true,
+} satisfies AuthConfig
+```
+
+The events are announced whether recording is on or not, so your own listeners hear them in every app.
+
+`buddy migrate` creates `security_events` with the other auth tables and adds it to the chains. An app that upgrades and has not migrated yet signs in as before, and the log says once that the table is missing.
+
+### Listening and announcing
+
+Listen for any of them as for any other event:
+
+```ts
+import { listen } from '@stacksjs/events'
+
+listen('user:login-failed', ({ id, email, reason }) => {
+  // alert on a burst of refusals, notify the account holder, ...
+})
+```
+
+A change your own code makes is recorded the same way. `announceSecurityEvent()` from `@stacksjs/auth` waits for the transaction it is in to commit, and announces nothing if it rolls back; a refused sign-in is announced either way, because it was refused either way. Anything dispatched under one of these names is recorded too:
+
+```ts
+import { announceSecurityEvent } from '@stacksjs/auth'
+
+announceSecurityEvent('user:role-assigned', { id: user.id, role: 'billing', guard: 'web' })
+```
+
+The default actions announce the password, email, second-factor and passkey changes, and the personal tokens. The functions they call, such as `changePassword()` and `enableTwoFactor()`, announce nothing themselves, so an action of your own that calls one announces the change as the default action does.
+
+Rows are written in the background, so a sign-in does not wait for its record. A script that calls `process.exit()` right after a change awaits `securityEventsSettled()` from `@stacksjs/auth` first.
+
+### Reading them
+
+The dashboard lists them under Operations, Audit, Application Audit Trail: choose **Security events**. Search for an IP address to see everything that came from it. `buddy audit-log:export --chain security_events` exports them for an auditor.
+
+### What is not recorded
+
+- A passkey that fails to verify.
+- A wrong current password typed to change the password, and a wrong password given to `confirmPassword()`. They are answered on the form. A wrong password typed to turn off the second factor or to change the email address is recorded as a refused sign-in: it goes through the sign-in check, and counts toward the same lockout.
+- Refreshing a token, and a token an OAuth client takes for itself.
+- Deleting a role or permission. The accounts that held it are not recorded one by one.
 
 ## What verify reports
 
@@ -76,7 +158,7 @@ If that row's hash differs, the history up to the recorded head was rewritten. A
 ```
 
 - `--from` and `--to` select rows by when they were written. `--from` is inclusive and `--to` is not. The range is widened to every row between the first and last match, so the lines link up without a gap.
-- `--chain model_audits` or `--chain auth_privileged_audits` exports one table. Without it, both are exported.
+- `--chain model_audits`, `--chain auth_privileged_audits` or `--chain security_events` exports one table. Without it, every one is exported.
 - Without `--out`, the lines go to standard output and nothing else does, so they can be piped.
 
 `audit-log:verify --file` checks a file on its own: every row against its hash, and every hash against the `prev` of the next line. An edited or dropped line breaks it at that line. It proves the file is one unbroken piece of its chain. Whether that piece is the one in your database is what the head comparison above answers.
