@@ -204,6 +204,24 @@ back with the read key. `--no-open` and `--no-verify` skip those steps, and a
 service that answers 404 on the connect route is reported as not available yet
 without failing the others.
 
+`.env` is the dev server's file, and a deploy never reads it: `buddy deploy`
+loads `.env.<environment>`, and the BugHQ reporter, the LogHQ transport and the
+CommsHQ mail driver only run in production and staging. So connect with
+`--env production` (or `--env staging`) for an app that deploys:
+
+```bash
+./buddy hq:connect bughq loghq --env production
+```
+
+The keys are then written to `.env` and to `.env.production`, and the success
+line names both files. A file that already encrypts its values gets these
+encrypted under the same key, a plain one stays plain, and one that does not
+exist yet is created encrypted, since `.env.production` is a file an app
+commits. Without the flag, an app that has a `.env.production` is told after
+the connect that the keys are in `.env` only. `development`, `dev` and `local`
+name `.env` itself, as they do for `buddy env:set --env`. `buddy
+support:install` takes the same flag.
+
 `config/services.ts` lists each service's URL, keys and project, as
 `services.bughq`, `services.loghq` and so on. `config/logging.ts` and
 `config/monitoring.ts` take their LogHQ and BugHQ settings from it.

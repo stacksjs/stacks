@@ -65,6 +65,12 @@ export default {
 
 `buddy hq:connect bughq` writes `BUGHQ_KEY`, `BUGHQ_READ_KEY`, and `BUGHQ_PROJECT_ID` to `.env`, sends a synthetic test error, and reads it back via the read key.
 
+The reporter only runs in production and staging, and a deploy reads `.env.production`, never `.env`. Connect with `--env production` so the keys are written there too (encrypted when that file encrypts its values):
+
+```bash
+./buddy hq:connect bughq --env production
+```
+
 ## What reaches BugHQ
 
 Everything goes through `report()` from `@stacksjs/logging`, which writes the error log line and hands the error to every registered reporter:

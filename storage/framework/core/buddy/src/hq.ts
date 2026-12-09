@@ -2,6 +2,7 @@ import type { HqUnavailable } from '@stacksjs/hq/client'
 import type { HqServiceName, HqServicesConfig } from '@stacksjs/types'
 import type { RouteManifest } from '@stacksjs/hq/route-manifest'
 import type { HqServiceDefinition } from '@stacksjs/hq/registry'
+import { resolveEnvFile } from '@stacksjs/env'
 import { HQ_SERVICE_ENV_KEYS, HQ_SERVICE_NAMES, HQ_SERVICE_REGISTRY } from '@stacksjs/hq/registry'
 import { createHqClient } from '@stacksjs/hq/client'
 import { describeRouteSync, syncRoutes } from './hq-routes'
@@ -52,8 +53,13 @@ export interface HqCliDeps {
   /** Resolves after `ms`, or as soon as `signal` aborts. */
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>
   now: () => number
-  /** Persist `.env` entries. Must not echo a value. */
-  writeEnv: (entries: Record<string, string>) => Promise<void>
+  /**
+   * Persist entries to `.env`, or to `.env.<environment>` when one is named.
+   * Must not echo a value.
+   */
+  writeEnv: (entries: Record<string, string>, environment?: string) => Promise<void>
+  /** Whether the app has this env file (`.env.production`). Left out, none is assumed. */
+  envFileExists?: (file: string) => boolean
   /** Aborts when the person cancels (Ctrl+C). */
   signal?: AbortSignal
 }
@@ -61,6 +67,16 @@ export interface HqCliDeps {
 export interface HqConnectOptions {
   /** The app's name; the service creates or reuses a project under it. */
   app: string
+  /**
+   * The environment whose env file gets the keys too (`production` for
+   * `.env.production`).
+   *
+   * `.env` is what the dev server reads and a deploy never does: a deploy
+   * loads `.env.<environment>`, and the BugHQ reporter, the LogHQ transport and
+   * the CommsHQ mail driver only run in production and staging. Keys written
+   * to `.env` alone leave a deployed app reporting nothing, with no error.
+   */
+  environment?: string
   open?: boolean
   verify?: boolean
   /** How long to wait for the approval. Default ten minutes, which is how long a code lives. */
@@ -396,6 +412,20 @@ export function renderTable(headers: string[], rows: string[][]): string[] {
   return [line(headers), line(widths.map(width => '-'.repeat(width))), ...rows.map(line)]
 }
 
+/**
+ * The env file a deploy to `environment` reads: `.env.production`.
+ *
+ * The name becomes part of a path, so it is held to what an environment is
+ * called. Anything else (a slash, a dot, a space) is refused before a file is
+ * touched. Which file a name means is `buddy env:set --env`'s rule, not a
+ * second one: `development`, `dev` and `local` are `.env` itself.
+ */
+export function hqEnvFile(environment: string): string {
+  if (!/^[a-z][a-z0-9_-]*$/i.test(environment))
+    throw new Error(`"${environment}" is not an environment name. Use one like production or staging.`)
+  return resolveEnvFile(undefined, environment) || '.env'
+}
+
 const CONNECT_WORDS: Record<HqConnectStatus, string> = {
   connected: 'pass',
   unavailable: 'not available yet',
@@ -451,8 +481,12 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
       continue
     }
 
+    const entries = envEntries(service, grant)
+    // `--env development` names `.env`, which is written either way.
+    const named = options.environment ? hqEnvFile(options.environment) : '.env'
+    const deployFile = named === '.env' ? undefined : named
     try {
-      await deps.writeEnv(envEntries(service, grant))
+      await deps.writeEnv(entries)
     }
     catch (error) {
       // The message is the file system's, never the value's.
@@ -461,9 +495,21 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
       outcomes.push({ ...outcome, status: 'failed', detail: 'the keys could not be written to .env' })
       continue
     }
+    if (deployFile) {
+      try {
+        await deps.writeEnv(entries, options.environment)
+      }
+      catch (error) {
+        const why = error instanceof Error ? error.message : 'unknown error'
+        deps.print(`${label}: approved and the keys are in .env, but they could not be written to ${deployFile} (${why})`)
+        outcomes.push({ ...outcome, status: 'failed', detail: `the keys could not be written to ${deployFile}` })
+        continue
+      }
+    }
+    const written = deployFile ? `.env and ${deployFile}` : '.env'
     deps.print(grant.licenseKey
-      ? `${label}: licensed "${grant.project.name}". Licence written to .env.`
-      : `${label}: connected to project "${grant.project.name}". Keys written to .env.`)
+      ? `${label}: licensed "${grant.project.name}". Licence written to ${written}.`
+      : `${label}: connected to project "${grant.project.name}". Keys written to ${written}.`)
     if (grant.dashboardUrl)
       deps.print(`  Dashboard: ${grant.dashboardUrl}`)
     await deps.afterConnect?.(service, url, { ingestKey: grant.ingestKey, readKey: grant.readKey, project: grant.project })?.catch(() => {})
@@ -496,6 +542,13 @@ export async function runHqConnect(services: HqServiceName[], config: HqServices
   deps.print('')
   for (const line of connectTable(outcomes))
     deps.print(line)
+
+  // Said once, after everything else, so it is the last thing read: a connect
+  // that ends in a row of passes is otherwise taken for a finished job.
+  if (!options.environment && outcomes.some(outcome => outcome.status === 'connected') && deps.envFileExists?.(hqEnvFile('production'))) {
+    deps.print('')
+    deps.print(`The keys are in .env only, and a deploy reads ${hqEnvFile('production')}. Run this again with --env production to write them there too.`)
+  }
 
   const ok = outcomes.every(outcome =>
     outcome.status === 'unavailable'

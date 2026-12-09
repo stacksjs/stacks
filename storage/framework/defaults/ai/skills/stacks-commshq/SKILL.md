@@ -32,6 +32,12 @@ commshq: {
 
 When `COMMSHQ_KEY` is present in `production` or `staging` (and `MAIL_MAILER` is not explicitly overridden), `resolveDefaultMailDriver()` automatically routes `mail.send()` through `CommsHqDriver`. In local development, mail stays on the local/log driver so a developer machine never sends real emails by accident.
 
+`hq:connect` writes the keys to `.env`, which a deploy never reads. Add `--env production` so they are also written to `.env.production` (encrypted when that file encrypts its values), or the deployed app has no `COMMSHQ_KEY` and keeps its previous mail driver:
+
+```bash
+./buddy hq:connect commshq --env production
+```
+
 3. Automatic Domain Verification:
 `buddy hq:connect commshq` and `buddy deploy` invoke `commshq-domain.ts`, which registers the domain of `MAIL_FROM_ADDRESS` (or `APP_URL`) with CommsHQ, additively publishes ownership and DKIM TXT records through the project's DNS provider, and triggers verification. Until verified, CommsHQ sends under its verified fallback address with `Reply-To` pointing to the app.
 

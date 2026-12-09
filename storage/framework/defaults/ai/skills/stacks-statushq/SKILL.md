@@ -33,6 +33,12 @@ statushq: {
 
 `buddy hq:connect statushq` writes `STATUSHQ_KEY` and `STATUSHQ_READ_KEY` to `.env` and immediately sends your app's route manifest to `POST /api/v1/routes/sync`. Every `buddy deploy` re-syncs routes automatically once the release is live.
 
+That re-sync and the heartbeats below run with the deployed app's environment, which is `.env.production` and never `.env`. Connect with `--env production` so the keys are written there too (encrypted when that file encrypts its values):
+
+```bash
+./buddy hq:connect statushq --env production
+```
+
 ## Cron & Job Heartbeats
 
 Attach StatusHQ heartbeat monitoring to any scheduled task in `app/Scheduler.ts`:

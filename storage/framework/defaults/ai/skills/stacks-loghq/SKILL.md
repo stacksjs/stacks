@@ -64,6 +64,12 @@ export default {
 
 `buddy hq:connect loghq` writes `LOGHQ_KEY`, `LOGHQ_READ_KEY`, and `LOGHQ_PROJECT_ID` to `.env`, ships a test log record, and verifies it via the read API.
 
+The transport only runs in production and staging, and a deploy reads `.env.production`, never `.env`. Connect with `--env production` so the keys are written there too (encrypted when that file encrypts its values):
+
+```bash
+./buddy hq:connect loghq --env production
+```
+
 ## Environment Variables
 
 | Variable | Purpose | Scope |

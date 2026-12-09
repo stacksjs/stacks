@@ -2,12 +2,13 @@ import type { FakeHqService } from '@stacksjs/testing/hq'
 import type { HqServicesConfig } from '@stacksjs/types'
 import type { HqCliDeps } from '../src/hq'
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getEnv, setEnv } from '@stacksjs/env'
 import { createFakeHqService, fakeHqFetch } from '@stacksjs/testing/hq'
 import { writeEnvEntries } from '../src/commands/hq'
-import { describeReportsHqLicense, resolveHqServices, runHqConnect, runHqStatus, runSupportDoctor } from '../src/hq'
+import { describeReportsHqLicense, hqEnvFile, resolveHqServices, runHqConnect, runHqStatus, runSupportDoctor } from '../src/hq'
 import { getCommandNames } from '../src/lazy-commands'
 
 /**
@@ -360,6 +361,190 @@ describe('buddy hq:connect', () => {
       directory = mkdtempSync(join(tmpdir(), 'hq-connect-'))
       await writeEnvEntries({ BUGHQ_KEY: 'value-one' }, directory)
       expect(readFileSync(join(directory, '.env'), 'utf8')).toContain('BUGHQ_KEY="value-one"')
+    })
+  })
+
+  /*
+   * `.env` is the dev server's file. A deploy loads `.env.<environment>`, and
+   * the BugHQ reporter, the LogHQ transport and the CommsHQ mail driver only
+   * run in production and staging, so keys in `.env` alone left a deployed app
+   * reporting nothing, with no error, after a connect that printed all passes.
+   */
+  describe('--env <environment>', () => {
+    let directory = ''
+    afterEach(() => {
+      if (directory)
+        rmSync(directory, { recursive: true, force: true })
+      directory = ''
+    })
+
+    /** Run a connect that writes real files, with everything the writer prints captured too. */
+    async function connectInto(dir: string, environment?: string): Promise<{ ok: boolean, printed: string, service: FakeHqService }> {
+      const loghq = createFakeHqService({ service: 'loghq', approveOnPoll: 1 })
+      const h = harness([loghq], {
+        writeEnv: (entries, env) => writeEnvEntries(entries, dir, env),
+        envFileExists: file => existsSync(join(dir, file)),
+      })
+      const printed: string[] = []
+      const original = { log: console.log, info: console.info, error: console.error }
+      console.log = console.info = console.error = (...args: unknown[]) => void printed.push(args.join(' '))
+      try {
+        const result = await runHqConnect(['loghq'], configFor(loghq), { ...OPTIONS, environment }, h.deps)
+        return { ok: result.ok, printed: [...h.lines, ...printed].join('\n'), service: loghq }
+      }
+      finally {
+        Object.assign(console, original)
+      }
+    }
+
+    it('writes the keys to .env and to the file a deploy reads, and names both', async () => {
+      directory = mkdtempSync(join(tmpdir(), 'hq-connect-env-'))
+      writeFileSync(join(directory, '.env'), 'APP_ENV=local\n')
+      writeFileSync(join(directory, '.env.production'), 'APP_ENV=production\nLOGHQ_KEY=old\n')
+
+      const { ok, printed, service } = await connectInto(directory, 'production')
+
+      expect(ok).toBe(true)
+      const grant = service.grants()[0]!
+      for (const name of ['.env', '.env.production']) {
+        const file = readFileSync(join(directory, name), 'utf8')
+        expect(file).toContain(`LOGHQ_KEY="${grant.ingestKey}"`)
+        expect(file).toContain(`LOGHQ_READ_KEY="${grant.readKey}"`)
+        expect(file).toContain(`LOGHQ_PROJECT_ID="${grant.project.id}"`)
+        expect(file).not.toContain('LOGHQ_KEY=old')
+      }
+      // Each file keeps what it had, and a plain file stays plain.
+      expect(readFileSync(join(directory, '.env'), 'utf8')).toContain('APP_ENV=local')
+      const production = readFileSync(join(directory, '.env.production'), 'utf8')
+      expect(production).toContain('APP_ENV=production')
+      expect(production).not.toContain('DOTENV_PUBLIC_KEY')
+      expect(existsSync(join(directory, '.env.keys'))).toBe(false)
+
+      expect(printed).toContain('LogHQ: connected to project "my-app". Keys written to .env and .env.production.')
+      expect(printed).not.toContain('--env production')
+      expectNoKeyPrinted(printed, service)
+    })
+
+    it('encrypts the keys in a file that already encrypts its values', async () => {
+      directory = mkdtempSync(join(tmpdir(), 'hq-connect-env-'))
+      // The app's own tooling made this file: one encrypted value, and the
+      // private half beside it in .env.keys.
+      expect(setEnv('APP_KEY', 'fixture-app-key', { cwd: directory, file: '.env.production' }).success).toBe(true)
+      const publicKeyLine = readFileSync(join(directory, '.env.production'), 'utf8').split('\n').find(line => line.startsWith('DOTENV_PUBLIC_KEY'))
+
+      const { ok, printed, service } = await connectInto(directory, 'production')
+
+      expect(ok).toBe(true)
+      const grant = service.grants()[0]!
+      const production = readFileSync(join(directory, '.env.production'), 'utf8')
+      // No key sits in the committed file as plain text.
+      expect(production).not.toContain(grant.ingestKey)
+      expect(production).not.toContain(grant.readKey)
+      expect(production).toMatch(/^LOGHQ_KEY="encrypted:/m)
+      expect(production).toMatch(/^LOGHQ_READ_KEY="encrypted:/m)
+      // Under the key the file already used, so the value it had still reads.
+      expect(production.split('\n').filter(line => line.startsWith('DOTENV_PUBLIC_KEY'))).toEqual([publicKeyLine!])
+      expect(getEnv('LOGHQ_KEY', { cwd: directory, file: '.env.production' })).toMatchObject({ success: true, output: grant.ingestKey })
+      expect(getEnv('LOGHQ_READ_KEY', { cwd: directory, file: '.env.production' })).toMatchObject({ success: true, output: grant.readKey })
+      expect(getEnv('APP_KEY', { cwd: directory, file: '.env.production' })).toMatchObject({ success: true, output: 'fixture-app-key' })
+      // `.env` had no ciphertext, so it stays plain.
+      expect(readFileSync(join(directory, '.env'), 'utf8')).toContain(`LOGHQ_KEY="${grant.ingestKey}"`)
+
+      expect(printed).toContain('Keys written to .env and .env.production.')
+      expectNoKeyPrinted(printed, service)
+    })
+
+    it('creates the environment\'s file encrypted, because it is a file an app commits', async () => {
+      directory = mkdtempSync(join(tmpdir(), 'hq-connect-env-'))
+
+      const { ok, printed, service } = await connectInto(directory, 'staging')
+
+      expect(ok).toBe(true)
+      const grant = service.grants()[0]!
+      const staging = readFileSync(join(directory, '.env.staging'), 'utf8')
+      expect(staging).not.toContain(grant.ingestKey)
+      expect(staging).not.toContain(grant.readKey)
+      expect(getEnv('LOGHQ_KEY', { cwd: directory, file: '.env.staging' })).toMatchObject({ success: true, output: grant.ingestKey })
+      expect(printed).toContain('Keys written to .env and .env.staging.')
+      expectNoKeyPrinted(printed, service)
+    })
+
+    it('says so when the keys reached .env and not the environment\'s file', async () => {
+      const loghq = createFakeHqService({ service: 'loghq', approveOnPoll: 1 })
+      const h = harness([loghq], {
+        writeEnv: async (entries, environment) => {
+          if (environment)
+            throw new Error('permission denied')
+          Object.assign(h.env, entries)
+        },
+      })
+
+      const result = await runHqConnect(['loghq'], configFor(loghq), { ...OPTIONS, environment: 'production' }, h.deps)
+
+      expect(result.ok).toBe(false)
+      expect(result.outcomes[0]).toMatchObject({ status: 'failed', detail: 'the keys could not be written to .env.production' })
+      expect(h.env.LOGHQ_KEY).toBe(loghq.grants()[0]!.ingestKey)
+      expect(h.output()).toContain('LogHQ: approved and the keys are in .env, but they could not be written to .env.production (permission denied)')
+      expect(h.output()).not.toContain('Keys written to')
+      expectNoKeyPrinted(h.output(), loghq)
+    })
+
+    it('without the flag, tells an app that has .env.production where a deploy reads its keys', async () => {
+      directory = mkdtempSync(join(tmpdir(), 'hq-connect-env-'))
+      writeFileSync(join(directory, '.env.production'), 'APP_ENV=production\n')
+
+      const { ok, printed, service } = await connectInto(directory)
+
+      expect(ok).toBe(true)
+      expect(printed).toContain('Keys written to .env.')
+      const hint = 'The keys are in .env only, and a deploy reads .env.production. Run this again with --env production to write them there too.'
+      // Once, and after the table, so it is the last thing read.
+      expect(printed.split('\n').filter(line => line === hint)).toHaveLength(1)
+      expect(printed.trimEnd().endsWith(hint)).toBe(true)
+      // The file a deploy reads was not touched.
+      expect(readFileSync(join(directory, '.env.production'), 'utf8')).toBe('APP_ENV=production\n')
+      expectNoKeyPrinted(printed, service)
+    })
+
+    it('says nothing about a deploy to an app with no .env.production, or when nothing connected', async () => {
+      directory = mkdtempSync(join(tmpdir(), 'hq-connect-env-'))
+      const { printed } = await connectInto(directory)
+      expect(printed).not.toContain('--env production')
+      expect(existsSync(join(directory, '.env.production'))).toBe(false)
+
+      const absent = createFakeHqService({ service: 'loghq', contract: false })
+      const h = harness([absent], { envFileExists: () => true })
+      await runHqConnect(['loghq'], configFor(absent), OPTIONS, h.deps)
+      expect(h.output()).not.toContain('--env production')
+    })
+
+    it('writes .env once for an environment that is .env itself', async () => {
+      directory = mkdtempSync(join(tmpdir(), 'hq-connect-env-'))
+      writeFileSync(join(directory, '.env.production'), 'APP_ENV=production\n')
+
+      const { ok, printed, service } = await connectInto(directory, 'development')
+
+      expect(ok).toBe(true)
+      expect(readFileSync(join(directory, '.env'), 'utf8')).toContain(`LOGHQ_KEY="${service.grants()[0]!.ingestKey}"`)
+      expect(existsSync(join(directory, '.env.development'))).toBe(false)
+      expect(printed).toContain('Keys written to .env.')
+      // The person chose an environment, so they are not told to choose one.
+      expect(printed).not.toContain('--env production')
+      expectNoKeyPrinted(printed, service)
+    })
+
+    it('refuses an environment name that is not one before any file is touched', async () => {
+      expect(hqEnvFile('production')).toBe('.env.production')
+      expect(hqEnvFile('staging')).toBe('.env.staging')
+      // The rule `buddy env:set --env` follows: these three are `.env` itself.
+      for (const name of ['development', 'dev', 'local'])
+        expect(hqEnvFile(name)).toBe('.env')
+      for (const name of ['../outside', 'a/b', '.hidden', 'two words', ''])
+        expect(() => hqEnvFile(name)).toThrow('is not an environment name')
+
+      directory = mkdtempSync(join(tmpdir(), 'hq-connect-env-'))
+      await expect(writeEnvEntries({ BUGHQ_KEY: 'fixture-value' }, directory, '../outside')).rejects.toThrow('is not an environment name')
+      expect(existsSync(join(directory, '.env'))).toBe(false)
     })
   })
 })

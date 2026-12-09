@@ -54,6 +54,12 @@ export default {
 
 `buddy hq:connect analyticshq` creates or reuses the AnalyticsHQ site for your app and writes `ANALYTICSHQ_SITE_ID` and `ANALYTICSHQ_READ_KEY` to `.env`.
 
+A deploy reads `.env.production`, never `.env`. Connect with `--env production` so the site ID and read key are written there too (encrypted when that file encrypts its values):
+
+```bash
+./buddy hq:connect analyticshq --env production
+```
+
 ## Environment Variables
 
 | Variable | Purpose | Scope |

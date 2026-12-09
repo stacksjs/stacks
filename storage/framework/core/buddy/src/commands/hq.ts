@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { defineCommand } from '@stacksjs/cli'
-import { HQ_SERVICE_NAMES, resolveHqServices, runHqConnect, runHqRouteSync, runHqStatus, runSupportDoctor } from '../hq'
+import { HQ_SERVICE_NAMES, hqEnvFile, resolveHqServices, runHqConnect, runHqRouteSync, runHqStatus, runSupportDoctor } from '../hq'
 import { buildHqDeepLink, findInstalledDesktopApp, HQ_DESKTOP_APPS, HQ_DESKTOP_SERVICES, hqDesktopRegistryPath, isHqDesktopService, recordHqDesktopProfile, syncProjectHqProfiles } from '../hq-desktop'
 import { runSupportVerification } from '../support-verification'
 import { runSupportDocsSync, selectSupportDocuments } from '../support-documentation'
@@ -59,40 +59,51 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Write entries to the app's `.env`, and only there.
+ * Write entries to the app's `.env`, or to `.env.<environment>` when one is
+ * named, and only there.
  *
  * A file that already encrypts its values gets these encrypted too; a plain
  * file stays plain, because encrypting one value would start a keypair the
  * rest of the file does not use. Nothing here prints: `setEnv` answers a
  * summary that names the key, and it is dropped rather than shown.
+ *
+ * An environment's file that does not exist yet is the one exception: it is
+ * created encrypted. `.env` is ignored by git and `.env.production` is not, so
+ * a new one written plain would be a file of keys waiting to be committed.
  */
-export async function writeEnvEntries(entries: Record<string, string>, directory: string): Promise<void> {
+export async function writeEnvEntries(entries: Record<string, string>, directory: string, environment?: string): Promise<void> {
   const { envHasCiphertext, setEnv } = await import('@stacksjs/env')
-  const file = join(directory, '.env')
-  const content = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const plain = !envHasCiphertext(content)
+  const name = environment ? hqEnvFile(environment) : '.env'
+  const file = join(directory, name)
+  const exists = existsSync(file)
+  const content = exists ? readFileSync(file, 'utf8') : ''
+  const deployed = name !== '.env'
+  const plain = deployed && !exists ? false : !envHasCiphertext(content)
 
   for (const [key, value] of Object.entries(entries)) {
-    const result = setEnv(key, value, { cwd: directory, plain })
+    const result = setEnv(key, value, { cwd: directory, plain, ...(deployed ? { file: name } : {}) })
     if (!result.success)
       throw new Error(result.error ?? `could not set ${key}`)
     // The running process reads the new value too, so a later step in the
-    // same command does not see the old one.
-    process.env[key] = value
+    // same command does not see the old one. Only from `.env`: another
+    // environment's file is not this process's environment.
+    if (!deployed)
+      process.env[key] = value
   }
 }
 
-function deps(signal?: AbortSignal): HqCliDeps {
+function deps(signal?: AbortSignal, root?: string): HqCliDeps {
   return {
     fetch: (input, init) => fetch(input, init),
     print: line => console.log(line),
     open: openBrowser,
     sleep,
     now: () => Date.now(),
-    writeEnv: async (entries) => {
+    writeEnv: async (entries, environment) => {
       const { projectPath } = await import('@stacksjs/path')
-      await writeEnvEntries(entries, projectPath())
+      await writeEnvEntries(entries, projectPath(), environment)
     },
+    envFileExists: file => root !== undefined && existsSync(join(root, file)),
     // Sync read-only credentials to the native HQ desktop apps, and configure
     // CommsHQ's sending domain once connected.
     afterConnect: async (service, url, grant) => {
@@ -127,6 +138,7 @@ function connectCommand(supportOnly = false) {
     name: supportOnly ? 'support:install' : 'hq:connect [...services]',
     description: supportOnly ? 'Install the HQ Support SDK and connect a project' : 'Connect this app to HQ services (BugHQ and LogHQ by default) and write their keys to .env',
     options: {
+      '--env <environment>': 'Also write the keys to .env.<environment>, the file a deploy to that environment reads (production, staging)',
       '--no-open': 'Print the approve link without opening the browser',
       '--no-verify': 'Skip service read checks and test log/error delivery',
       '--timeout <seconds>': { description: 'How long to wait for each approval', default: 600 },
@@ -137,10 +149,11 @@ function connectCommand(supportOnly = false) {
         '--sdk-version <version>': 'Install this exact published HQ Support SDK version',
       } : {}),
     },
-    examples: supportOnly ? ['buddy support:install', 'buddy support:install --no-open', 'buddy support:install --sdk-only', 'buddy support:install --sdk-only --sdk-version 0.75.701'] : [
+    examples: supportOnly ? ['buddy support:install', 'buddy support:install --no-open', 'buddy support:install --env production', 'buddy support:install --sdk-only', 'buddy support:install --sdk-only --sdk-version 0.75.701'] : [
       'buddy hq:connect',
       'buddy hq:connect loghq',
       'buddy hq:connect bughq loghq --no-open',
+      'buddy hq:connect bughq loghq --env production',
       'buddy hq:connect mapshq',
     ],
     handle: async (options, ...args) => {
@@ -152,7 +165,7 @@ function connectCommand(supportOnly = false) {
         process.exit(1)
       }
 
-      const flags = options as { open?: boolean, verify?: boolean, timeout?: number | string, messenger?: boolean, layout?: string, sdkOnly?: boolean, 'sdk-only'?: boolean, sdkVersion?: string }
+      const flags = options as { env?: string, open?: boolean, verify?: boolean, timeout?: number | string, messenger?: boolean, layout?: string, sdkOnly?: boolean, 'sdk-only'?: boolean, sdkVersion?: string }
       const sdkOnly = supportOnly && (flags.sdkOnly || flags['sdk-only'])
       const sdkVersion = flags.sdkVersion
       if (sdkVersion !== undefined && !/^\d+\.\d+\.\d+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?$/.test(sdkVersion)) {
@@ -188,8 +201,20 @@ function connectCommand(supportOnly = false) {
         process.exitCode = await installSdk(projectPath()) ? 0 : 1
         return
       }
+      const environment = typeof flags.env === 'string' && flags.env.trim() ? flags.env.trim() : undefined
+      if (environment) {
+        try {
+          hqEnvFile(environment)
+        }
+        catch (error) {
+          console.error(error instanceof Error ? error.message : 'Use an environment name with --env, such as production.')
+          process.exitCode = 1
+          return
+        }
+      }
       const seconds = Number(flags.timeout)
       const { config, app } = await hqConfig()
+      const { projectPath: appPath } = await import('@stacksjs/path')
 
       // Ctrl+C stops the wait cleanly: nothing is written for the service that
       // was still pending, and what was already connected is reported.
@@ -200,11 +225,12 @@ function connectCommand(supportOnly = false) {
       try {
         const result = await runHqConnect(resolved.services, config, {
           app,
+          environment,
           open: flags.open !== false,
           verify: flags.verify !== false,
           timeoutMs: (Number.isFinite(seconds) && seconds > 0 ? seconds : 600) * 1000,
           routes: routeSyncInput,
-        }, deps(controller.signal))
+        }, deps(controller.signal, appPath()))
         const supportConnected = result.outcomes.some(outcome => outcome.service === 'supporthq' && outcome.status === 'connected')
         if (supportConnected && !controller.signal.aborted) {
           const { projectPath } = await import('@stacksjs/path')

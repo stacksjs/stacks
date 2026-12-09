@@ -3748,6 +3748,7 @@ Connect this app to HQ services (BugHQ and LogHQ by default) and write their key
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--env` | Also write the keys to .env.<environment>, the file a deploy to that environment reads (production, staging) | value, required | - |
 | `--no-open` | Print the approve link without opening the browser | boolean, optional, negated | `true` |
 | `--no-verify` | Skip service read checks and test log/error delivery | boolean, optional, negated | `true` |
 | `--timeout` | How long to wait for each approval | value, required | `600` |
@@ -3760,6 +3761,7 @@ Examples:
 buddy hq:connect
 buddy hq:connect loghq
 buddy hq:connect bughq loghq --no-open
+buddy hq:connect bughq loghq --env production
 buddy hq:connect mapshq
 ```
 
@@ -7511,6 +7513,7 @@ Install the HQ Support SDK and connect a project
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--env` | Also write the keys to .env.<environment>, the file a deploy to that environment reads (production, staging) | value, required | - |
 | `--no-open` | Print the approve link without opening the browser | boolean, optional, negated | `true` |
 | `--no-verify` | Skip service read checks and test log/error delivery | boolean, optional, negated | `true` |
 | `--timeout` | How long to wait for each approval | value, required | `600` |
@@ -7524,6 +7527,7 @@ Examples:
 ```bash
 buddy support:install
 buddy support:install --no-open
+buddy support:install --env production
 buddy support:install --sdk-only
 buddy support:install --sdk-only --sdk-version 0.75.701
 ```
