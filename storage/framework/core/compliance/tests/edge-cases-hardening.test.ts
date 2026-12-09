@@ -18,7 +18,8 @@ function makePassingInputs(overrides: Partial<ComplianceInputs> = {}): Complianc
       permissionsPolicy: 'geolocation=()',
     },
     database: { driver: 'postgres', host: 'db.prod.internal', ssl: true },
-    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000, mfaRequired: true, passwordPolicy: { minLength: 12, breached: 'api.pwnedpasswords.com', history: 5 } },
+    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000, mfaRequired: true, passwordPolicy: { minLength: 12, breached: 'api.pwnedpasswords.com', history: 5 }, apiKeyMaxLifetimeMs: 90 * 24 * 60 * 60_000 },
+    apiKeys: { live: 0, withoutExpiry: 0, lifetimesMs: [] },
     identityModels: [{ name: 'User', audit: true, activityLog: false }],
     backup: {
       dir: '/var/backups',
