@@ -23,6 +23,7 @@ export const actions = {
   'Actions/Auth/AuthUserAction': '../defaults/app/Actions/Auth/AuthUserAction.ts',
   'Actions/Auth/CreateReferralCodeAction': '../defaults/app/Actions/Auth/CreateReferralCodeAction.ts',
   'Actions/Auth/CreateTokenAction': '../defaults/app/Actions/Auth/CreateTokenAction.ts',
+  'Actions/Auth/CsrfTokenAction': '../defaults/app/Actions/Auth/CsrfTokenAction.ts',
   'Actions/Auth/DataExportAction': '../defaults/app/Actions/Auth/DataExportAction.ts',
   'Actions/Auth/DisableTwoFactorAction': '../defaults/app/Actions/Auth/DisableTwoFactorAction.ts',
   'Actions/Auth/EnableTwoFactorAction': '../defaults/app/Actions/Auth/EnableTwoFactorAction.ts',
