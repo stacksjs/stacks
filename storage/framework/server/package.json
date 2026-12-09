@@ -1,7 +1,7 @@
 {
   "name": "stacks-server",
   "type": "module",
-  "version": "0.75.806",
+  "version": "0.75.807",
   "description": "The Stacks server.",
   "author": "Chris Breuer",
   "license": "MIT",

@@ -1,5 +1,99 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.806...v0.75.807)
+
+## ✨ Features
+
+- **buddy**: state who must have a second factor in the evidence ([72474d0](https://github.com/stacksjs/stacks/commit/72474d0)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **compliance**: pass the mfa check when every account must enroll ([21f2b64](https://github.com/stacksjs/stacks/commit/21f2b64)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: label the two-factor flag Authenticator App ([5779939](https://github.com/stacksjs/stacks/commit/5779939)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: show each user's second factor in the list ([70874fc](https://github.com/stacksjs/stacks/commit/70874fc)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: let a list column color its own badge words ([717c11c](https://github.com/stacksjs/stacks/commit/717c11c)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: read who has a second factor for many accounts ([a6c59c5](https://github.com/stacksjs/stacks/commit/a6c59c5)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: open enrollment after registering or a sign-in link ([2daedab](https://github.com/stacksjs/stacks/commit/2daedab)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: open enrollment after a password or provider sign-in ([edd27dd](https://github.com/stacksjs/stacks/commit/edd27dd)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: add the page that sets up a second factor ([cdce46d](https://github.com/stacksjs/stacks/commit/cdce46d)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: tell a new account it must set up a second factor ([4ad58af](https://github.com/stacksjs/stacks/commit/4ad58af)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: send an account that must enroll to enrollment ([729bd55](https://github.com/stacksjs/stacks/commit/729bd55)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **routes**: let an account that must enroll reach enrollment ([d07fcb4](https://github.com/stacksjs/stacks/commit/d07fcb4)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: hold every sign-in to the MFA requirement ([a72cbc4](https://github.com/stacksjs/stacks/commit/a72cbc4)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: keep an account without a second factor at enrollment ([1ea3d4d](https://github.com/stacksjs/stacks/commit/1ea3d4d)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: decide who must have a second factor ([a9c6230](https://github.com/stacksjs/stacks/commit/a9c6230)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **dashboard**: offer Disable account on a user's page ([7ce43d1](https://github.com/stacksjs/stacks/commit/7ce43d1)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **dashboard**: add the user disable and enable actions ([39047e0](https://github.com/stacksjs/stacks/commit/39047e0)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **dashboard**: let a model action's when name values to avoid ([3bffa0a](https://github.com/stacksjs/stacks/commit/3bffa0a)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **buddy**: add user:disable and user:enable ([93067d7](https://github.com/stacksjs/stacks/commit/93067d7)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **buddy**: show disabled accounts in access:review ([d20228b](https://github.com/stacksjs/stacks/commit/d20228b)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **auth**: mark disabled accounts in the access review ([ca371cf](https://github.com/stacksjs/stacks/commit/ca371cf)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **auth**: send a disabled account no sign-in or reset link ([1dc5786](https://github.com/stacksjs/stacks/commit/1dc5786)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **auth**: disable and enable an account in one transaction ([8ae9e9b](https://github.com/stacksjs/stacks/commit/8ae9e9b)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **auth**: end a disabled account's sessions and sign-ins in flight ([48791ec](https://github.com/stacksjs/stacks/commit/48791ec)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **auth**: refuse a disabled account's sign-ins and tokens ([f5c45a2](https://github.com/stacksjs/stacks/commit/f5c45a2)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **events**: type the user:disabled and user:enabled events ([57345ec](https://github.com/stacksjs/stacks/commit/57345ec)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **database**: guarantee users.disabled_at ([89c8330](https://github.com/stacksjs/stacks/commit/89c8330)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **dashboard**: list security events in the audit trail ([55b95c6](https://github.com/stacksjs/stacks/commit/55b95c6)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **auth**: announce tokens made by hand and signing out everywhere ([c883dd4](https://github.com/stacksjs/stacks/commit/c883dd4)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **auth**: announce role and permission grants and revokes ([5da4576](https://github.com/stacksjs/stacks/commit/5da4576)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **auth**: announce password resets and API key changes ([cd07416](https://github.com/stacksjs/stacks/commit/cd07416)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **auth**: announce refused second-factor codes ([4acbaf9](https://github.com/stacksjs/stacks/commit/4acbaf9)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **auth**: announce sign-outs and refused password sign-ins ([59afed8](https://github.com/stacksjs/stacks/commit/59afed8)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **auth**: announce each completed sign-in ([b5c1430](https://github.com/stacksjs/stacks/commit/b5c1430)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **server**: register the security event recorder at boot ([ea9b444](https://github.com/stacksjs/stacks/commit/ea9b444)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **auth**: record security events in their hash chain ([acb2689](https://github.com/stacksjs/stacks/commit/acb2689)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **database**: create the security_events table with the auth tables ([e16f7bd](https://github.com/stacksjs/stacks/commit/e16f7bd)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **database**: security events are a hash chain ([b3fc06e](https://github.com/stacksjs/stacks/commit/b3fc06e)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **database**: run a callback after a transaction, committed or not ([6eea1b9](https://github.com/stacksjs/stacks/commit/6eea1b9)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **events**: name the security events auth will dispatch ([7a4bfcc](https://github.com/stacksjs/stacks/commit/7a4bfcc)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **config**: a compliance profile records security events ([c17e32f](https://github.com/stacksjs/stacks/commit/c17e32f)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **buddy**: add auto-imports parity, unthrottled auth route, placeholder metadata, and connect-return checks to doctor ([6cf6ecd](https://github.com/stacksjs/stacks/commit/6cf6ecd)) _(by Chris Breuer)_
+- **security**: add proxy-safe sameOrigin() and right-counted clientIp() helpers ([31176a7](https://github.com/stacksjs/stacks/commit/31176a7)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **actions**: let an action declare OPTIONS or HEAD ([c3aa003](https://github.com/stacksjs/stacks/commit/c3aa003)) _(by glennmichael123)_
+- **database**: leave an api_keys table an app model owns to the app ([4f3da28](https://github.com/stacksjs/stacks/commit/4f3da28)) _(by glennmichael123)_
+- **dashboard**: read the framework's offsetless ISO stamps as UTC ([c865aae](https://github.com/stacksjs/stacks/commit/c865aae)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+
+## 📝 Documentation
+
+- describe the mfa check and required MFA for agents ([b8dd893](https://github.com/stacksjs/stacks/commit/b8dd893)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **compliance**: count a required second factor as built ([1a18591](https://github.com/stacksjs/stacks/commit/1a18591)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: document requiring a second factor ([1a5abc1](https://github.com/stacksjs/stacks/commit/1a5abc1)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- regenerate the command reference, catalog and counts ([1264650](https://github.com/stacksjs/stacks/commit/1264650)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **skills**: describe when { not } and the user actions ([fb6394f](https://github.com/stacksjs/stacks/commit/fb6394f)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **skills**: teach agents disabled accounts ([ebff0ab](https://github.com/stacksjs/stacks/commit/ebff0ab)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **compliance**: map access removal to disabling an account ([6ea6990](https://github.com/stacksjs/stacks/commit/6ea6990)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **compliance**: list disabled accounts in reviews and events ([7886b1a](https://github.com/stacksjs/stacks/commit/7886b1a)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **security**: offboarding by disabling an account ([1b15eff](https://github.com/stacksjs/stacks/commit/1b15eff)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- refresh the command reference and native skills catalog ([34bba6b](https://github.com/stacksjs/stacks/commit/34bba6b)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **skills**: teach agents the security events record ([289feda](https://github.com/stacksjs/stacks/commit/289feda)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **security**: point the auth guides at the security events record ([f29918d](https://github.com/stacksjs/stacks/commit/f29918d)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **compliance**: document the security events record ([f4dd0e5](https://github.com/stacksjs/stacks/commit/f4dd0e5)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+- **skills**: document sameOrigin, clientIp, connect-return, and new doctor checks ([f4fdbfc](https://github.com/stacksjs/stacks/commit/f4fdbfc)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **orm**: pin columns kept out of mass assignment in the generated schema ([18d87f8](https://github.com/stacksjs/stacks/commit/18d87f8)) _(by glennmichael123)_
+- **compliance**: require a second factor in the passing inputs ([357d7e4](https://github.com/stacksjs/stacks/commit/357d7e4)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: visit every default auth route as an account to enroll ([ae318af](https://github.com/stacksjs/stacks/commit/ae318af)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **auth**: disable an account on Postgres and MySQL ([777d36f](https://github.com/stacksjs/stacks/commit/777d36f)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+- **auth**: every auth path records its security event once ([a273f56](https://github.com/stacksjs/stacks/commit/a273f56)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+
+## 👷 Build System
+
+- **auth**: depend on the events package ([4a54898](https://github.com/stacksjs/stacks/commit/4a54898)) _(by glennmichael123)_ ([stacksjs/stacks#3608](https://github.com/stacksjs/stacks/issues/3608))
+
+## 🔧 Chores
+
+- refresh the agent counts and the native skill catalog ([b1362ad](https://github.com/stacksjs/stacks/commit/b1362ad)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- regenerate the auto-imports for the MFA helpers ([98372b6](https://github.com/stacksjs/stacks/commit/98372b6)) _(by glennmichael123)_ ([stacksjs/stacks#3601](https://github.com/stacksjs/stacks/issues/3601))
+- **orm**: type users.disabled_at and regenerate the schema types ([919fcec](https://github.com/stacksjs/stacks/commit/919fcec)) _(by glennmichael123)_ ([stacksjs/stacks#3605](https://github.com/stacksjs/stacks/issues/3605))
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.805...v0.75.806)
 
 ## 🐛 Bug Fixes
