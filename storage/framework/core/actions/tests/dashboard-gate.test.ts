@@ -126,6 +126,39 @@ describe('assets', () => {
   })
 })
 
+describe('a second factor to enroll (stacksjs/stacks#3601)', () => {
+  /** User 1 must enroll a second factor; anyone else has one or need not. */
+  const pending = async (user: unknown) => (user as { id: number }).id === 1
+  const otherValid = async (token: string) => (token === 'other-token' ? { id: 2 } : undefined)
+
+  test('sends a signed-in user who must enroll to enrollment, from every other page', async () => {
+    for (const path of ['/', '/messages', '/models/users', '/login-history'])
+      expect(await decideDashboardAccess(get(path, 'valid-token'), onlyValid, { enrollmentPending: pending })).toEqual({ allow: false, reason: 'mfa-enrollment' })
+  })
+
+  test('lets that user see the enrollment page, with or without a trailing slash', async () => {
+    for (const path of ['/two-factor/setup', '/two-factor/setup/'])
+      expect(await decideDashboardAccess(get(path, 'valid-token'), onlyValid, { enrollmentPending: pending })).toEqual({ allow: true, reason: 'authenticated' })
+    expect(await decideDashboardAccess(get('/enroll', 'valid-token'), onlyValid, { enrollmentPending: pending, enrollPath: '/enroll' })).toEqual({ allow: true, reason: 'authenticated' })
+  })
+
+  test('changes nothing for anyone else', async () => {
+    expect(await decideDashboardAccess(get('/messages', 'other-token'), otherValid, { enrollmentPending: pending })).toEqual({ allow: true, reason: 'authenticated' })
+    // Signed out is still signed out, on the enrollment page too.
+    expect(await decideDashboardAccess(get('/two-factor/setup'), onlyValid, { enrollmentPending: pending })).toEqual({ allow: false, reason: 'no-session' })
+    expect(await decideDashboardAccess(get('/two-factor/setup', 'forged'), onlyValid, { enrollmentPending: pending })).toEqual({ allow: false, reason: 'invalid-session' })
+  })
+
+  test('asks after the staff role, so a user who is not staff is refused either way', async () => {
+    expect(await decideDashboardAccess(get('/messages', 'valid-token'), onlyValid, { authorize: async () => false, enrollmentPending: pending })).toEqual({ allow: false, reason: 'forbidden' })
+  })
+
+  test('a requirement that cannot be read fails the request, not the session', async () => {
+    const broken = async () => { throw new Error('auth.mfa.required must be true, false or { roles: [...] }') }
+    await expect(decideDashboardAccess(get('/messages', 'valid-token'), onlyValid, { enrollmentPending: broken })).rejects.toThrow(/auth\.mfa\.required/)
+  })
+})
+
 describe('what the router owns', () => {
   test('API paths pass through to be authenticated there', async () => {
     // These return 401 on their own terms; gating them here would either

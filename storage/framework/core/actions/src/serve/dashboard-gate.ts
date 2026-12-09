@@ -26,12 +26,23 @@ export type GateDecision =
   | { allow: true, reason: 'authenticated' }
   /** Send them to sign in or refuse with 403 when lacking staff role. */
   | { allow: false, reason: 'no-session' | 'invalid-session' | 'forbidden' }
+  /** Send them to set up the second factor they must have and do not (stacksjs/stacks#3601). */
+  | { allow: false, reason: 'mfa-enrollment' }
 
 export interface GateOptions {
   /** Page paths that must render for a signed-out visitor. */
   publicPaths?: readonly string[]
   /** Optional role/ability check run after `validate` resolves a signed-in user. */
   authorize?: (user: unknown) => Promise<boolean> | boolean
+  /**
+   * Whether a signed-in user must enroll a second factor before seeing any
+   * page but `enrollPath` (stacksjs/stacks#3601). Asked after `authorize`. It
+   * throwing is not an invalid session: a requirement that cannot be read
+   * fails the request rather than sending the user to sign in again.
+   */
+  enrollmentPending?: (user: unknown) => Promise<boolean> | boolean
+  /** The one page a user who must enroll may see. Defaults to `/two-factor/setup`. */
+  enrollPath?: string
 }
 
 /**
@@ -187,20 +198,27 @@ export async function decideDashboardAccess(
   if (!request.token)
     return { allow: false, reason: 'no-session' }
 
+  let user: unknown
   try {
-    const user = await validate(request.token)
-    if (user) {
-      if (options.authorize) {
-        const authorized = await options.authorize(user)
-        if (!authorized)
-          return { allow: false, reason: 'forbidden' }
-      }
-      return { allow: true, reason: 'authenticated' }
+    user = await validate(request.token)
+    if (user && options.authorize) {
+      const authorized = await options.authorize(user)
+      if (!authorized)
+        return { allow: false, reason: 'forbidden' }
     }
   }
   catch {
-    // Fall through: an exception is an invalid token, not a pass.
+    // An exception is an invalid token, not a pass.
+    user = undefined
   }
 
-  return { allow: false, reason: 'invalid-session' }
+  if (!user)
+    return { allow: false, reason: 'invalid-session' }
+
+  // Signed in, and required to have a second factor it does not have: the
+  // enrollment page is the one page it may see until it has one.
+  if (options.enrollmentPending && pathname !== (options.enrollPath ?? '/two-factor/setup') && await options.enrollmentPending(user))
+    return { allow: false, reason: 'mfa-enrollment' }
+
+  return { allow: true, reason: 'authenticated' }
 }

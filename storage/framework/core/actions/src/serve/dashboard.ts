@@ -114,7 +114,7 @@ const apiBase = resolveApiBase(config.ports?.api)
 // The app's own `proxy` config, so a plain `GET /health` on the API process
 // stays reachable from here exactly as it is from the public site.
 const apiProxyRules = resolveApiProxyRules(config.server?.proxy)
-const { Auth, hasAnyRole } = await import('@stacksjs/auth')
+const { Auth, hasAnyRole, MFA_ENROLLMENT_PATH, mfaEnrollmentPending } = await import('@stacksjs/auth')
 const { registerPeerSource, resolveDashboardAccess } = await import('@stacksjs/router')
 const { serve } = await import('bun-plugin-stx/serve')
 
@@ -215,6 +215,10 @@ const server = await serve({
           authorize: allowAnyAuthenticated
             ? undefined
             : async user => await hasAnyRole(user as Parameters<typeof hasAnyRole>[0], requiredDashboardRoles),
+          // `auth.mfa.required` (stacksjs/stacks#3601): an account without the
+          // second factor it must have sees the enrollment page and nothing else.
+          enrollmentPending: user => mfaEnrollmentPending(user as { id: unknown }),
+          enrollPath: MFA_ENROLLMENT_PATH,
         },
       )
 
@@ -253,6 +257,16 @@ const server = await serve({
         ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
 
         return localized ?? null
+      }
+
+      if (decision.reason === 'mfa-enrollment') {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            'location': `${MFA_ENROLLMENT_PATH}?next=${encodeURIComponent(url.pathname + url.search)}`,
+            'cache-control': 'no-store, private',
+          },
+        })
       }
 
       if (decision.reason === 'forbidden') {
