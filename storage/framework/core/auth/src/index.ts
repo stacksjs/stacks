@@ -76,6 +76,10 @@ export * from './session-auth'
 // each following the compliance profile when the app left it unset.
 export * from './session-policy'
 
+// Required MFA: who must have a second factor, and the refusal an account
+// that has none gets everywhere but enrollment (stacksjs/stacks#3601).
+export * from './mfa'
+
 // Security events: sign-ins, refused sign-ins, sign-outs, MFA, roles,
 // permissions, tokens and API keys, recorded in `security_events` when a
 // compliance profile or `auth.securityEvents` asks for it.

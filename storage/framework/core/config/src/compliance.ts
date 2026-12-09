@@ -124,6 +124,14 @@ export interface ComplianceDefaults {
    * (164.312(b)) and for monitoring log-in attempts (164.308(a)(5)(ii)(C)).
    */
   securityEvents: boolean
+  /**
+   * Who must have a second factor (`auth.mfa.required`, stacksjs/stacks#3601):
+   * `true` for every account, or `{ roles: [...] }` for some. SOC 2 CC6.1
+   * asks for strong authentication and HIPAA 164.312(d) for person or entity
+   * authentication; a compliance platform flags every account without a
+   * second factor. A profile requires one of everyone.
+   */
+  mfaRequired: boolean | { roles: string[] }
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -149,6 +157,7 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   apiCsp: "default-src 'none'; frame-ancestors 'none'",
   multiAzDatabases: false,
   securityEvents: true,
+  mfaRequired: true,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({

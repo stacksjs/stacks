@@ -386,6 +386,28 @@ export interface AuthOptions {
   /** Opt-in discoverable passkeys. Origin defaults to config.app.url. */
   passkeys?: { enabled?: boolean, origin?: string, name?: string }
 
+  /** Multi-factor authentication (stacksjs/stacks#3601). */
+  mfa?: {
+    /**
+     * Who must have a second factor: `true` for every account, or
+     * `{ roles: [...] }` for accounts holding any of those roles (matched by
+     * name, in any guard; team-scoped roles do not count). An authenticator
+     * app counts, and so does a passkey.
+     *
+     * An account that must have one and has none can still sign in, and is
+     * then sent to `/two-factor/setup`: until it has a second factor it
+     * reaches only the routes marked `auth:enrolling`, which are enrollment,
+     * the account itself and signing out. An account whose only factor is a
+     * passkey signs in with the passkey, not with its password alone.
+     *
+     * Unset, it is `true` under a compliance profile and `false` without one
+     * (SOC 2 CC6.1, HIPAA 164.312(d)). Anything but a boolean or
+     * `{ roles: string[] }` throws, so a misspelt setting never requires
+     * nothing.
+     */
+    required?: boolean | { roles: string[] }
+  }
+
   /** Magic-link (passwordless) sign-in configuration. */
   magicLink?: {
     /**

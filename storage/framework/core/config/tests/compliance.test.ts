@@ -104,6 +104,17 @@ describe('the profiles', () => {
     expect(complianceDefault('securityEvents', true, false, false)).toBe(true)
   })
 
+  test('both require a second factor of everyone, and an app that set its own keeps it (stacksjs/stacks#3601)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile].mfaRequired).toBe(true)
+      expect(complianceDefault('mfaRequired', false, false, profile)).toBe(false)
+      expect(complianceDefault('mfaRequired', { roles: ['admin'] }, false, profile)).toEqual({ roles: ['admin'] })
+    }
+    // Without a profile nobody has to, as before, unless the app asks.
+    expect(complianceDefault('mfaRequired', undefined, false, false)).toBe(false)
+    expect(complianceDefault('mfaRequired', true, false, false)).toBe(true)
+  })
+
   test('only hipaa runs its databases Multi-AZ, and a database that says otherwise keeps its answer (stacksjs/stacks#3623)', () => {
     expect(complianceDefault('multiAzDatabases', undefined, false, 'hipaa')).toBe(true)
     expect(complianceDefault('multiAzDatabases', undefined, false, 'soc2')).toBe(false)

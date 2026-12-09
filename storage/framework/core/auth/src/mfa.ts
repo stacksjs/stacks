@@ -1,0 +1,177 @@
+/**
+ * Required multi-factor authentication (stacksjs/stacks#3601).
+ *
+ * `auth.mfa.required` says who must have a second factor: every account
+ * (`true`) or the holders of some roles (`{ roles: [...] }`). Left unset it
+ * follows the compliance profile: everyone with one, nobody without.
+ *
+ * An account that must have a second factor and has none still signs in with
+ * its password. Until it enrolls an authenticator app or a passkey it reaches
+ * only the routes marked `auth:enrolling`: enrollment, the account itself and
+ * signing out. Every place that decides who is signed in asks
+ * {@link mfaEnrollmentPending}: the route `auth` middleware, the page gate,
+ * the production dashboard gate and `optionalRequestUser()`.
+ */
+import { complianceDefault, config } from '@stacksjs/config'
+import { db } from '@stacksjs/database/runtime'
+import { HttpError } from '@stacksjs/error-handling'
+import { getUserRoles } from './rbac'
+
+/** Who must have a second factor: everyone, nobody, or the holders of these roles. */
+export type MfaRequirement = boolean | { roles: string[] }
+
+/** An account: its id, and the two-factor flag when the row was read with it. */
+export type MfaAccount = number | string | { id: unknown, two_factor_enabled?: unknown }
+
+/** The page an account that has to enroll is sent to. */
+export const MFA_ENROLLMENT_PATH = '/two-factor/setup'
+
+/**
+ * The `auth` middleware parameter for a route an account that has to enroll
+ * may still reach: `.middleware('auth:enrolling')`. The route still needs a
+ * signed-in account.
+ */
+export const MFA_ENROLLING = 'enrolling'
+
+/** What a password, sign-in link or provider sign-in answers a passkey account that must use it. */
+export const PASSKEY_SIGN_IN_REQUIRED = 'This account signs in with its passkey.'
+
+/**
+ * Who must have a second factor: `auth.mfa.required` when the app set it,
+ * otherwise the compliance profile's answer, and nobody without a profile.
+ *
+ * Anything but a boolean or `{ roles: string[] }` throws. A misspelt
+ * requirement must never quietly require nothing.
+ */
+export function mfaRequirement(): MfaRequirement {
+  const explicit = (config.auth as { mfa?: { required?: unknown } } | undefined)?.mfa?.required
+  if (explicit === undefined || explicit === null)
+    return complianceDefault('mfaRequired', undefined, false)
+  if (typeof explicit === 'boolean')
+    return explicit
+  const roles = typeof explicit === 'object' ? (explicit as { roles?: unknown }).roles : undefined
+  if (!Array.isArray(roles) || !roles.every(role => typeof role === 'string') || Object.keys(explicit as object).some(key => key !== 'roles'))
+    throw new Error(`[auth] auth.mfa.required must be true, false or { roles: ['...'] }, got ${JSON.stringify(explicit)}.`)
+  return { roles: [...roles] }
+}
+
+function accountId(account: MfaAccount): number | string {
+  const raw = typeof account === 'object' ? account.id : account
+  const numeric = Number(raw)
+  return Number.isSafeInteger(numeric) && String(numeric) === String(raw) ? numeric : String(raw)
+}
+
+/** Postgres answers a boolean, SQLite and MySQL a 0 or 1. */
+function flag(value: unknown): boolean {
+  return value === true || value === 1 || value === 1n || value === '1' || value === 't' || value === 'true'
+}
+
+/** A database's answer for a table or column it does not have, in SQLite, Postgres or MySQL. */
+function isMissing(error: unknown, name: string): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return new RegExp(`no such (?:table|column): (?:main\\.)?${name}\\b|(?:relation|column) "${name}" does not exist|Table '(?:[^'.]+\\.)?${name}' doesn't exist|Unknown column '${name}'`, 'i').test(message)
+}
+
+/**
+ * The account's second factors: whether an authenticator app (TOTP) is on,
+ * and how many passkeys it has. Read from the primary, so a factor enrolled a
+ * moment ago counts. An app without the passkeys table, or without the
+ * two-factor columns, has none of that kind.
+ */
+export async function secondFactors(account: MfaAccount): Promise<{ totp: boolean, passkeys: number }> {
+  const id = accountId(account)
+  let totp = false
+  try {
+    const row = await db.primary.selectFrom('users').where('id', '=', id).select(['two_factor_enabled'] as never).executeTakeFirst() as { two_factor_enabled?: unknown } | undefined
+    totp = flag(row?.two_factor_enabled)
+  }
+  catch (error) {
+    if (!isMissing(error, 'two_factor_enabled')) throw error
+  }
+  let passkeys = 0
+  try {
+    passkeys = (await db.primary.selectFrom('passkeys').where('user_id', '=', id).select(['id'] as never).execute() as unknown[]).length
+  }
+  catch (error) {
+    if (!isMissing(error, 'passkeys')) throw error
+  }
+  return { totp, passkeys }
+}
+
+/**
+ * Whether the account must have a second factor. A role requirement matches
+ * the account's global roles by name, in any guard; a role held only within a
+ * team does not count.
+ */
+export async function mfaRequiredFor(account: MfaAccount): Promise<boolean> {
+  const requirement = mfaRequirement()
+  if (typeof requirement === 'boolean')
+    return requirement
+  if (requirement.roles.length === 0)
+    return false
+  const wanted = new Set(requirement.roles)
+  const id = accountId(account)
+  if (typeof id !== 'number')
+    return false
+  return (await getUserRoles(id)).some(role => wanted.has(String(role.name)))
+}
+
+/**
+ * Whether the account must enroll a second factor before it can use the app:
+ * it has to have one and has neither an authenticator app nor a passkey.
+ * Without a requirement this answers without touching the database, and an
+ * account whose row says its authenticator app is on needs no read either.
+ */
+export async function mfaEnrollmentPending(account: MfaAccount): Promise<boolean> {
+  if (mfaRequirement() === false)
+    return false
+  if (typeof account === 'object' && flag(account.two_factor_enabled))
+    return false
+  if (!await mfaRequiredFor(account))
+    return false
+  const factors = await secondFactors(account)
+  return !factors.totp && factors.passkeys === 0
+}
+
+/**
+ * The refusal an account that has to enroll gets everywhere but enrollment:
+ * 403, with `details` naming the page to send the person to.
+ */
+export class MfaEnrollmentRequiredError extends HttpError {
+  constructor() {
+    super(403, 'Set up two-factor sign-in to continue.', { mfaEnrollmentRequired: true, enroll: MFA_ENROLLMENT_PATH })
+  }
+}
+
+/**
+ * Refuse a signed-in account that has to enroll, unless the route is marked
+ * `auth:enrolling`. Each resolver of the signed-in user calls this once it
+ * has one.
+ */
+export async function refuseUntilEnrolled(request: { _middlewareParams?: Record<string, unknown> } | null | undefined, account: MfaAccount): Promise<void> {
+  if (request?._middlewareParams?.auth === MFA_ENROLLING)
+    return
+  if (await mfaEnrollmentPending(account))
+    throw new MfaEnrollmentRequiredError()
+}
+
+/**
+ * Whether a sign-in by password, sign-in link or provider must be refused
+ * because the account has to use its passkey: it must have a second factor,
+ * and a passkey is the only one it has. The password proves one factor; a
+ * passkey sign-in, which requires user verification, proves two.
+ *
+ * Asked only after the first factor checked out, so the answer tells nobody
+ * else which accounts have passkeys.
+ */
+export async function passkeySignInRequired(account: MfaAccount): Promise<boolean> {
+  if (mfaRequirement() === false || !await mfaRequiredFor(account))
+    return false
+  const factors = await secondFactors(account)
+  return !factors.totp && factors.passkeys > 0
+}
+
+/** The body of that refusal: a 403, which the sign-in page answers by offering the passkey. */
+export function passkeySignInRefusal(): { error: string, requires_passkey: true } {
+  return { error: PASSKEY_SIGN_IN_REQUIRED, requires_passkey: true }
+}
