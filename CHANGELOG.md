@@ -1,5 +1,244 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.802...v0.75.803)
+
+## ✨ Features
+
+- **buddy**: scaffold action-backed routes in make:hq-service and add doctor route hygiene check ([2d09e57](https://github.com/stacksjs/stacks/commit/2d09e57)) _(by Chris Breuer)_
+- **router**: make route.health() configurable, mount in core routes, and add CsrfTokenAction ([938a02d](https://github.com/stacksjs/stacks/commit/938a02d)) _(by Chris Breuer)_
+- **hq**: read parsed jsonBody and getParam directly from EnhancedRequest ([812c401](https://github.com/stacksjs/stacks/commit/812c401)) _(by Chris Breuer)_
+- **api**: map one parameterised use of a middleware to its own security schemes ([3c0c667](https://github.com/stacksjs/stacks/commit/3c0c667)) _(by Chris)_
+- **api**: check an app's committed OpenAPI document in CI, and declare its info and servers ([495a62d](https://github.com/stacksjs/stacks/commit/495a62d)) _(by Chris)_
+- **api**: document what a validated field is for in the OpenAPI spec ([ed20aca](https://github.com/stacksjs/stacks/commit/ed20aca)) _(by Chris)_
+- **deploy**: the older entry points apply the profile too ([f2e3c5f](https://github.com/stacksjs/stacks/commit/f2e3c5f)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **deploy**: the deploy package's stack applies the profile too ([fdc61f1](https://github.com/stacksjs/stacks/commit/fdc61f1)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **deploy**: build the stack with the profile's defaults ([4584d2b](https://github.com/stacksjs/stacks/commit/4584d2b)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **cloud**: apply the compliance profile to the stack's databases ([14519c4](https://github.com/stacksjs/stacks/commit/14519c4)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **config**: a hipaa profile runs its databases Multi-AZ ([9741739](https://github.com/stacksjs/stacks/commit/9741739)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **dashboard**: add CopyButton across operator surfaces and polish Buddy, Home, CI, GitHub Issues, Library, Releases, DNS, and NotFound ([6fed963](https://github.com/stacksjs/stacks/commit/6fed963)) _(by Chris Breuer)_
+- **dashboard**: add print CSS, theme top-bar/focus/reduced-motion, keyboard shortcuts, /dependencies link, 404 sections, and i18n wiring ([4e07eae](https://github.com/stacksjs/stacks/commit/4e07eae)) _(by Chris Breuer)_
+- **ui**: upgrade WCAG 2.1 AA primitives, password reveal, auth forms, access tokens, and settings guards ([561beaf](https://github.com/stacksjs/stacks/commit/561beaf)) _(by Chris Breuer)_
+- **email**: default reply-to from config.email.replyTo (#3659) ([4813886](https://github.com/stacksjs/stacks/commit/4813886)) _(by Chris)_ ([#3659](https://github.com/stacksjs/stacks/issues/3659))
+- **compliance**: report the TLS and header rules a profile holds an app to ([dbce459](https://github.com/stacksjs/stacks/commit/dbce459)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **server**: a report-only page CSP under a profile ([6b7eb26](https://github.com/stacksjs/stacks/commit/6b7eb26)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **router**: keep the headers on, and a strict CSP on JSON, under a profile ([439e28d](https://github.com/stacksjs/stacks/commit/439e28d)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **buddy**: backup and restore tools require TLS when the app does ([61975eb](https://github.com/stacksjs/stacks/commit/61975eb)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **server**: refuse to boot on a database setting the profile forbids ([770dc33](https://github.com/stacksjs/stacks/commit/770dc33)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **database**: the maintenance and migration connections follow it too ([7c2a026](https://github.com/stacksjs/stacks/commit/7c2a026)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **database**: the app connection and its replicas follow the TLS rule ([393f106](https://github.com/stacksjs/stacks/commit/393f106)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **database**: one TLS rule for every server connection ([2912e05](https://github.com/stacksjs/stacks/commit/2912e05)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **scheduler**: profile backups use the one deployed rule ([4559d96](https://github.com/stacksjs/stacks/commit/4559d96)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **config**: the profile's rules for a deployed app ([2b8de76](https://github.com/stacksjs/stacks/commit/2b8de76)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **compliance**: evidence records the session lifetime and remember-me ([c663de9](https://github.com/stacksjs/stacks/commit/c663de9)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **compliance**: check that a session ends a fixed time after sign-in ([73338d9](https://github.com/stacksjs/stacks/commit/73338d9)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **dashboard**: the sign-in page says why the person was signed out ([d35e221](https://github.com/stacksjs/stacks/commit/d35e221)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **browser**: useAuth passes on why the server ended a session ([fde949c](https://github.com/stacksjs/stacks/commit/fde949c)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **auth**: a request refused by automatic logoff says why ([6023391](https://github.com/stacksjs/stacks/commit/6023391)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **auth**: browser sessions end with the session, and remember-me follows the profile ([5686451](https://github.com/stacksjs/stacks/commit/5686451)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **auth**: automatic logoff settings follow the compliance profile ([5fbeb36](https://github.com/stacksjs/stacks/commit/5fbeb36)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **database**: refresh tokens keep the time their session started ([213accb](https://github.com/stacksjs/stacks/commit/213accb)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **config**: the compliance profile sets automatic logoff ([70c8705](https://github.com/stacksjs/stacks/commit/70c8705)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **config**: the compliance profile makes a failed decrypt fail the read ([b0e03dd](https://github.com/stacksjs/stacks/commit/b0e03dd)) _(by glennmichael123)_ ([stacksjs/stacks#3615](https://github.com/stacksjs/stacks/issues/3615))
+- **buddy**: docs:links checks #anchors and the sidebar ([a806d50](https://github.com/stacksjs/stacks/commit/a806d50)) _(by glennmichael123)_ ([stacksjs/stacks#3658](https://github.com/stacksjs/stacks/issues/3658))
+- **buddy**: cloud:harden for the AWS password policy and root-use alarm ([fa66d13](https://github.com/stacksjs/stacks/commit/fa66d13)) _(by glennmichael123)_ ([stacksjs/stacks#3625](https://github.com/stacksjs/stacks/issues/3625))
+- **storage**: ensureBucket() secures an AWS bucket it creates ([e47fdde](https://github.com/stacksjs/stacks/commit/e47fdde)) _(by glennmichael123)_ ([stacksjs/stacks#3624](https://github.com/stacksjs/stacks/issues/3624))
+- **deploy**: the CloudFormation template bucket refuses plain HTTP ([129065e](https://github.com/stacksjs/stacks/commit/129065e)) _(by glennmichael123)_ ([stacksjs/stacks#3624](https://github.com/stacksjs/stacks/issues/3624))
+- **logging**: declare scrub keys in config/logging.ts ([74cb87c](https://github.com/stacksjs/stacks/commit/74cb87c)) _(by Chris)_ ([#3656](https://github.com/stacksjs/stacks/issues/3656))
+- **health**: let a probe give a public reason, and say when Typesense is loading ([9ecd683](https://github.com/stacksjs/stacks/commit/9ecd683)) _(by Chris)_
+- **desktop**: add gate-protected loopback WebSocket support to webview agent ([1780c5e](https://github.com/stacksjs/stacks/commit/1780c5e)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **defaults**: give the SubscribeForm form an accessible name ([0f3db04](https://github.com/stacksjs/stacks/commit/0f3db04)) _(by Chris Breuer)_
+- **server,analytics**: let the page CSP pass the analytics tag the framework injects ([79f4da0](https://github.com/stacksjs/stacks/commit/79f4da0)) _(by Chris Breuer)_
+- **actions**: give blog posts a lastmod in the generated sitemap ([333687b](https://github.com/stacksjs/stacks/commit/333687b)) _(by Chris Breuer)_
+- **buddy**: send an s3:// backup to the bucket it names ([f4e13b8](https://github.com/stacksjs/stacks/commit/f4e13b8)) _(by Chris Breuer)_
+- **buddy**: write database dumps for their owner only ([1ac2194](https://github.com/stacksjs/stacks/commit/1ac2194)) _(by Chris Breuer)_
+- **mobile**: keep the new blocklists out of bundles that never read them ([d170c48](https://github.com/stacksjs/stacks/commit/d170c48)) _(by Chris Breuer)_ ([stacksjs/stacks#2670](https://github.com/stacksjs/stacks/issues/2670))
+- **security,compliance**: take long passwords and a report-only policy again ([b13156d](https://github.com/stacksjs/stacks/commit/b13156d)) _(by Chris Breuer)_
+- **server**: let maintenance mode reach the next request again ([ecd83ff](https://github.com/stacksjs/stacks/commit/ecd83ff)) _(by Chris Breuer)_
+- **commerce**: give upcoming coupons their date again and stop a release confirming the hold ([d9fbd48](https://github.com/stacksjs/stacks/commit/d9fbd48)) _(by Chris Breuer)_
+- **commerce**: name the platform and delivery tax shares in the ledger key type ([8785e28](https://github.com/stacksjs/stacks/commit/8785e28)) _(by Chris Breuer)_
+- **mobile**: pass the download policy to the web download's URL check ([c13c516](https://github.com/stacksjs/stacks/commit/c13c516)) _(by Chris Breuer)_
+- **ai**: type the reservation age the budget guard already stores ([723cb65](https://github.com/stacksjs/stacks/commit/723cb65)) _(by Chris Breuer)_
+- **buddy**: let hq:connect write its keys where a deploy reads them ([cd1c5db](https://github.com/stacksjs/stacks/commit/cd1c5db)) _(by Chris Breuer)_
+- **core**: resolve Wave 3 TypeScript and runtime reference issues across core packages ([2d6790a](https://github.com/stacksjs/stacks/commit/2d6790a)) _(by Chris Breuer)_
+- **dashboard,email,browser,buddy**: harden uploads, batch Kanban reorders, async FS discovery, and CSPRNG tokens ([1ac82dc](https://github.com/stacksjs/stacks/commit/1ac82dc)) _(by Chris Breuer)_
+- **dashboard**: keep a narrow section card's description to two lines ([73466c7](https://github.com/stacksjs/stacks/commit/73466c7)) _(by Chris Breuer)_
+- **dashboard**: expand the appearance bootstrap again and keep the open Settings window on its pane ([c699caf](https://github.com/stacksjs/stacks/commit/c699caf)) _(by Chris Breuer)_
+- **dashboard**: hand the admin check the user row as the id-bearing record it takes ([94b467c](https://github.com/stacksjs/stacks/commit/94b467c)) _(by Chris Breuer)_
+- **dashboard**: open a repository's CI runs through the shared Button ([e76651a](https://github.com/stacksjs/stacks/commit/e76651a)) _(by Chris Breuer)_
+- **commerce**: name the three actions that set a server-owned field, and stop a review edit claiming a verified purchase ([1c1240d](https://github.com/stacksjs/stacks/commit/1c1240d)) _(by Chris Breuer)_
+- **dashboard**: space the content and jobs pages with a flex gap so the error banner gets its margin ([4eb34a6](https://github.com/stacksjs/stacks/commit/4eb34a6)) _(by Chris Breuer)_
+- **dashboard**: restart the backend only for a core package's own src, not a nested src ([7db9ef9](https://github.com/stacksjs/stacks/commit/7db9ef9)) _(by Chris Breuer)_
+- **dashboard**: an unreadable cloud state file stops the page with its name instead of vanishing ([5bef96b](https://github.com/stacksjs/stacks/commit/5bef96b)) _(by Chris Breuer)_
+- **dashboard**: the mailbox page lists the archive policy among a mail store's settings ([b181538](https://github.com/stacksjs/stacks/commit/b181538)) _(by Chris Breuer)_
+- **billing**: the subscription the dashboard shows is named by its provider id again ([6bc08b1](https://github.com/stacksjs/stacks/commit/6bc08b1)) _(by Chris Breuer)_
+- **dashboard**: a record's back link follows only a query a list could have written ([232888e](https://github.com/stacksjs/stacks/commit/232888e)) _(by Chris Breuer)_
+- **buddy**: await the message two commands log right before they exit ([db0d796](https://github.com/stacksjs/stacks/commit/db0d796)) _(by Chris Breuer)_
+- **dashboard**: pass a db builder's whereRaw one fragment, not a ? and a binding it refuses ([24b60a7](https://github.com/stacksjs/stacks/commit/24b60a7)) _(by Chris Breuer)_
+- **router**: keep Secure on flash cookies at the configured https origin behind a gateway ([1e9b4a1](https://github.com/stacksjs/stacks/commit/1e9b4a1)) _(by Chris Breuer)_
+- **router**: parse form bodies from a clone so rawBody() and readTextBody() still see the wire body ([be59dbc](https://github.com/stacksjs/stacks/commit/be59dbc)) _(by Chris Breuer)_
+- **auth**: keep the auth cookie on a redeemed social hand-off when the CSRF cookie is rotated ([fa8ff50](https://github.com/stacksjs/stacks/commit/fa8ff50)) _(by Chris Breuer)_
+- **database**: the ledger audit waits for the app's database config before its first query ([8e9c5f8](https://github.com/stacksjs/stacks/commit/8e9c5f8)) _(by Chris Breuer)_
+- **realtime**: declare the config package its trusted-proxy lookup requires ([8b34031](https://github.com/stacksjs/stacks/commit/8b34031)) _(by Chris Breuer)_
+- **shell**: hand each new file to the editor as its own argument ([fb49606](https://github.com/stacksjs/stacks/commit/fb49606)) _(by Chris Breuer)_
+- **upgrade**: resolve the shell stage's home and write its zshrc through the framework's own boundaries ([ff08c1b](https://github.com/stacksjs/stacks/commit/ff08c1b)) _(by Chris Breuer)_
+- **dashboard**: set the update state's busy timeout before switching its journal mode ([9b4fb62](https://github.com/stacksjs/stacks/commit/9b4fb62)) _(by Chris Breuer)_
+- **dashboard**: enter the request scope before the first await in both dashboard servers ([41fca73](https://github.com/stacksjs/stacks/commit/41fca73)) _(by Chris Breuer)_
+- **dashboard**: bind the Pages and Posts tables, the 404 search button and the settings discard to names that exist ([73d3f7d](https://github.com/stacksjs/stacks/commit/73d3f7d)) _(by Chris Breuer)_
+- **views**: call useColorMode with the options it has in the theme partial ([b79c78e](https://github.com/stacksjs/stacks/commit/b79c78e)) _(by Chris Breuer)_
+- **build**: order workspace builds by dependencies, with dev and peer deps as hints ([5736b6b](https://github.com/stacksjs/stacks/commit/5736b6b)) _(by Chris Breuer)_
+- **cms,docs,build,cli**: harden feeds, redirects, style guide, build timeouts, and CLI process lifecycle ([480c8b3](https://github.com/stacksjs/stacks/commit/480c8b3)) _(by Chris Breuer)_
+- **desktop,mobile**: harden webview gate, locks, streaming updates, deep links, and media safety ([8458055](https://github.com/stacksjs/stacks/commit/8458055)) _(by Chris Breuer)_
+- **ci**: harden GitHub workflows, secret handling, permissions, timeouts, and publish scripts ([2e7b903](https://github.com/stacksjs/stacks/commit/2e7b903)) _(by Chris Breuer)_
+- **storage**: harden S3, GCS, Azure, SFTP, Local, Bun, and Scoped adapters with streaming checksums ([e20e51f](https://github.com/stacksjs/stacks/commit/e20e51f)) _(by Chris Breuer)_
+- **storage**: harden bucket provisioning, staged scans, TUS, zip, signed URLs, and static serving ([9c92057](https://github.com/stacksjs/stacks/commit/9c92057)) _(by Chris Breuer)_
+- **cloud**: harden IMAP and SMTP servers, S3 pagination, framing, and RFC 3501 compliance ([68f7970](https://github.com/stacksjs/stacks/commit/68f7970)) _(by Chris Breuer)_
+- **cloud,dns,tunnel**: harden backups, compliance, AWS cleanup, DNS sync, and tunnel SSRF ([22fa8c7](https://github.com/stacksjs/stacks/commit/22fa8c7)) _(by Chris Breuer)_
+- **notifications,chat**: reclaim stale webhook deliveries, fail-closed broadcast/delay, sanitize avatars, harden bplist/gateway/Teams/iMessage ([c39bdc5](https://github.com/stacksjs/stacks/commit/c39bdc5)) _(by Chris Breuer)_
+- **email**: harden markdown/CSS/template rendering, DKIM oversigning, webhook dedup, SMTP status/UTF-8, and atomic idempotency ([2ea3e94](https://github.com/stacksjs/stacks/commit/2ea3e94)) _(by Chris Breuer)_
+- **cache,realtime,events**: atomic failover lock release, O(1) LRU/events/replay paths, cluster reconnect/exclude, and SSE resync coalescing ([19b743b](https://github.com/stacksjs/stacks/commit/19b743b)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **router**: optimize hot paths (CORS/error/view/origin/CIDR/regex caches, in-place security headers, signed-url) and harden response helpers ([b28e507](https://github.com/stacksjs/stacks/commit/b28e507)) _(by Chris Breuer)_
+- **dashboard**: replace sync icon/model scans and spawnSync token lookup with watchers, TTL cache, and async spawn ([4801831](https://github.com/stacksjs/stacks/commit/4801831)) _(by Chris Breuer)_
+- **server**: eliminate hot-path sync fs, config require, multipart copies, and http/api client bugs ([52b05c2](https://github.com/stacksjs/stacks/commit/52b05c2)) _(by Chris Breuer)_
+
+## ♻️ Code Refactoring
+
+- decompose router, migrations, and deploy monoliths and fix strict typecheck issues ([95e0a4d](https://github.com/stacksjs/stacks/commit/95e0a4d)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: make the StatusHQ heartbeat example one that typechecks ([cb363a1](https://github.com/stacksjs/stacks/commit/cb363a1)) _(by Chris Breuer)_
+- **skills**: take the two em-dashes 180d1b2842 added back out ([2fe2622](https://github.com/stacksjs/stacks/commit/2fe2622)) _(by Chris Breuer)_
+- **agents**: count the CsrfTokenAction 938a02d383 added ([557e6d7](https://github.com/stacksjs/stacks/commit/557e6d7)) _(by Chris Breuer)_
+- **skills**: strengthen clean route/action, HQ service, and native pattern guidance ([180d1b2](https://github.com/stacksjs/stacks/commit/180d1b2)) _(by Chris Breuer)_
+- **skills**: count the test files added through 480c8b3e01 in the native catalog ([d0f2ce0](https://github.com/stacksjs/stacks/commit/d0f2ce0)) _(by Chris Breuer)_
+- **skills**: count the test files added through 818f2747c3 in the native catalog ([bb48ef1](https://github.com/stacksjs/stacks/commit/bb48ef1)) _(by Chris Breuer)_
+- **artifacts**: regenerate the OpenAPI document and native catalog for the tests and 403 added through 49c526a428 ([096238c](https://github.com/stacksjs/stacks/commit/096238c)) _(by Chris Breuer)_
+- **skills**: count the orm test file eb4cfa2438 added in the native catalog ([d76f30f](https://github.com/stacksjs/stacks/commit/d76f30f)) _(by Chris Breuer)_
+- **skills**: move the database TLS rule into its own reference file ([0df9134](https://github.com/stacksjs/stacks/commit/0df9134)) _(by Chris Breuer)_
+- refresh native skills catalog, agent counts & buddy command reference ([0895edf](https://github.com/stacksjs/stacks/commit/0895edf)) _(by Chris Breuer)_
+- **skills**: the databases a deploy creates, and the profile's Multi-AZ ([a9a2aee](https://github.com/stacksjs/stacks/commit/a9a2aee)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **upgrade**: generated database passwords, and an example without one ([4a2989c](https://github.com/stacksjs/stacks/commit/4a2989c)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **compliance**: databases on the SOC 2, HIPAA and security pages ([ef7fb6e](https://github.com/stacksjs/stacks/commit/ef7fb6e)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **compliance**: what a deploy sets on a database ([a50ddfb](https://github.com/stacksjs/stacks/commit/a50ddfb)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **upgrade**: the Pantry refresh limit and the .agents/skills ignore rule ([5365dbf](https://github.com/stacksjs/stacks/commit/5365dbf)) _(by Chris Breuer)_
+- **buddy**: list buddy dev's --no-native flag ([33b3f30](https://github.com/stacksjs/stacks/commit/33b3f30)) _(by glennmichael123)_
+- count the dashboard's account menu component ([44dc336](https://github.com/stacksjs/stacks/commit/44dc336)) _(by glennmichael123)_
+- **skills**: the TLS rule, the header rules and where the app is deployed ([1989095](https://github.com/stacksjs/stacks/commit/1989095)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- upgrade notes for TLS and headers under a profile ([6adb2e8](https://github.com/stacksjs/stacks/commit/6adb2e8)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **compliance**: the controls, standards and check rows for TLS and headers ([eff2f4a](https://github.com/stacksjs/stacks/commit/eff2f4a)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **security**: encryption in transit under a compliance profile ([ad75420](https://github.com/stacksjs/stacks/commit/ad75420)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **skills**: automatic logoff for agents ([3039aa8](https://github.com/stacksjs/stacks/commit/3039aa8)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **compliance**: the session-lifetime check and its evidence ([48d6fb8](https://github.com/stacksjs/stacks/commit/48d6fb8)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **compliance**: the profile sets automatic logoff ([307bf27](https://github.com/stacksjs/stacks/commit/307bf27)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **auth**: the automatic logoff settings and the client's reason ([3e633b2](https://github.com/stacksjs/stacks/commit/3e633b2)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **security**: automatic logoff ([0f83606](https://github.com/stacksjs/stacks/commit/0f83606)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+- **compliance**: the profile's decrypt setting, its control and its HIPAA row ([07a0e60](https://github.com/stacksjs/stacks/commit/07a0e60)) _(by glennmichael123)_ ([stacksjs/stacks#3615](https://github.com/stacksjs/stacks/issues/3615))
+- **security**: what a read does with a value that does not decrypt ([7e9f83c](https://github.com/stacksjs/stacks/commit/7e9f83c)) _(by glennmichael123)_ ([stacksjs/stacks#3615](https://github.com/stacksjs/stacks/issues/3615))
+- **skills**: the docs skill says what docs:links checks ([1f30337](https://github.com/stacksjs/stacks/commit/1f30337)) _(by glennmichael123)_ ([stacksjs/stacks#3658](https://github.com/stacksjs/stacks/issues/3658))
+- **agents**: "Before finishing" names three more gates CI applies ([5c0f3d1](https://github.com/stacksjs/stacks/commit/5c0f3d1)) _(by glennmichael123)_
+- **agents**: media work uses the framework's own libraries, not ffmpeg ([ff54a3a](https://github.com/stacksjs/stacks/commit/ff54a3a)) _(by glennmichael123)_
+- **skills**: how an agent starts the dashboard and judges an animation ([e5da8b3](https://github.com/stacksjs/stacks/commit/e5da8b3)) _(by glennmichael123)_ ([stacksjs/stacks#3255](https://github.com/stacksjs/stacks/issues/3255))
+- **skills**: five backend and platform pages say they are user-invoked ([e028000](https://github.com/stacksjs/stacks/commit/e028000)) _(by glennmichael123)_
+- **skills**: five craft skill pages say they are user-invoked ([b1a11f8](https://github.com/stacksjs/stacks/commit/b1a11f8)) _(by glennmichael123)_
+- **skills**: the four design preset pages say they are user-invoked ([ea5884c](https://github.com/stacksjs/stacks/commit/ea5884c)) _(by glennmichael123)_
+- **skills**: four design skill pages say they are user-invoked ([53da89e](https://github.com/stacksjs/stacks/commit/53da89e)) _(by glennmichael123)_
+- **auth**: token lifetimes and gate calls match the code ([c913b0d](https://github.com/stacksjs/stacks/commit/c913b0d)) _(by glennmichael123)_ ([stacksjs/stacks#3629](https://github.com/stacksjs/stacks/issues/3629))
+- **skills**: the compliance skill points at the guides ([9b80ecb](https://github.com/stacksjs/stacks/commit/9b80ecb)) _(by glennmichael123)_ ([stacksjs/stacks#3629](https://github.com/stacksjs/stacks/issues/3629))
+- **skills**: the audit and auth skills say what the code does ([379e491](https://github.com/stacksjs/stacks/commit/379e491)) _(by glennmichael123)_ ([stacksjs/stacks#3629](https://github.com/stacksjs/stacks/issues/3629))
+- **skills**: the security skill says what the code does ([8859790](https://github.com/stacksjs/stacks/commit/8859790)) _(by glennmichael123)_ ([stacksjs/stacks#3629](https://github.com/stacksjs/stacks/issues/3629))
+- **compliance**: point the existing pages at the new guides ([1477e03](https://github.com/stacksjs/stacks/commit/1477e03)) _(by glennmichael123)_ ([stacksjs/stacks#3629](https://github.com/stacksjs/stacks/issues/3629))
+- **compliance**: SOC 2, HIPAA and a control matrix ([d32d546](https://github.com/stacksjs/stacks/commit/d32d546)) _(by glennmichael123)_ ([stacksjs/stacks#3629](https://github.com/stacksjs/stacks/issues/3629))
+- **security**: authentication, authorization and encryption guides ([cb6855a](https://github.com/stacksjs/stacks/commit/cb6855a)) _(by glennmichael123)_ ([stacksjs/stacks#3629](https://github.com/stacksjs/stacks/issues/3629))
+- **skills**: cloud:harden, and what an AWS account needs once ([c623e31](https://github.com/stacksjs/stacks/commit/c623e31)) _(by glennmichael123)_ ([stacksjs/stacks#3625](https://github.com/stacksjs/stacks/issues/3625))
+- **buddy**: cloud:harden in the cloud guides ([ff99ce6](https://github.com/stacksjs/stacks/commit/ff99ce6)) _(by glennmichael123)_ ([stacksjs/stacks#3625](https://github.com/stacksjs/stacks/issues/3625))
+- **skills**: AWS hardening, and what server mode on AWS is ([bef0ba1](https://github.com/stacksjs/stacks/commit/bef0ba1)) _(by glennmichael123)_ ([stacksjs/stacks#3624](https://github.com/stacksjs/stacks/issues/3624), [stacksjs/stacks#3579](https://github.com/stacksjs/stacks/issues/3579))
+- **compliance**: what a deploy sets in the AWS account ([5eaf245](https://github.com/stacksjs/stacks/commit/5eaf245)) _(by glennmichael123)_ ([stacksjs/stacks#3624](https://github.com/stacksjs/stacks/issues/3624))
+- **maps**: switch to MapsHQ by key, with the previous driver as fallback ([a6c532b](https://github.com/stacksjs/stacks/commit/a6c532b)) _(by Chris)_
+- **skills**: refresh native skills catalog retained test counts ([0a810a3](https://github.com/stacksjs/stacks/commit/0a810a3)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **dashboard,email**: follow the reworded path refusal and the templated order rows ([67eb53a](https://github.com/stacksjs/stacks/commit/67eb53a)) _(by Chris Breuer)_
+- **api**: put back the Http interceptor a fetcher test replaces ([30112b8](https://github.com/stacksjs/stacks/commit/30112b8)) _(by Chris Breuer)_
+- **queue**: a failed batch command may close the shared Redis client ([ab9c80d](https://github.com/stacksjs/stacks/commit/ab9c80d)) _(by Chris Breuer)_
+- **router**: expect the billing role on the invoiced subscription route ([8053819](https://github.com/stacksjs/stacks/commit/8053819)) _(by Chris Breuer)_
+- **commerce**: expect inclusive VAT withheld from each party that earned it ([9bba2b0](https://github.com/stacksjs/stacks/commit/9bba2b0)) _(by Chris Breuer)_
+- **commerce**: send the storefront flow a signed cart cookie ([bd72be2](https://github.com/stacksjs/stacks/commit/bd72be2)) _(by Chris Breuer)_
+- **orm**: expect the quoted relation alias the qualifier now writes ([5bfc951](https://github.com/stacksjs/stacks/commit/5bfc951)) _(by Chris Breuer)_
+- **dashboard**: wait for the mail settings page to hydrate as well as load ([6eb404a](https://github.com/stacksjs/stacks/commit/6eb404a)) _(by Chris Breuer)_
+- **dashboard**: wait for the mail preferences to load before changing them ([b7b1871](https://github.com/stacksjs/stacks/commit/b7b1871)) _(by Chris Breuer)_
+- **dashboard**: find the env editor's text box by its role in the editor, not its name ([fc326a1](https://github.com/stacksjs/stacks/commit/fc326a1)) _(by Chris Breuer)_
+- **dashboard**: confirm the appearance reset dialog 561beafaf7 added ([b209702](https://github.com/stacksjs/stacks/commit/b209702)) _(by Chris Breuer)_
+- **dashboard**: find the env editor by the file name 561beafaf7 gave its text box ([c9176ea](https://github.com/stacksjs/stacks/commit/c9176ea)) _(by Chris Breuer)_
+- **dashboard**: confirm the theme removal dialog 561beafaf7 added ([670b504](https://github.com/stacksjs/stacks/commit/670b504)) _(by Chris Breuer)_
+- **dashboard**: pin the single-fragment whereRaw the db builder accepts, not the ? and binding it refuses ([289af12](https://github.com/stacksjs/stacks/commit/289af12)) _(by Chris Breuer)_
+- **kanban**: pin the attachment placeholder behind safeHttpUrl ([02e6355](https://github.com/stacksjs/stacks/commit/02e6355)) _(by Chris Breuer)_
+- **dashboard**: pin the anonymized gate on the edit page's new canEdit ([aa491a7](https://github.com/stacksjs/stacks/commit/aa491a7)) _(by Chris Breuer)_
+- **dashboard**: accept a wider client payload around the sidebar role map ([ca61fb6](https://github.com/stacksjs/stacks/commit/ca61fb6)) _(by Chris Breuer)_
+- **dashboard**: pin the relation picker's held press and click pick ([945423a](https://github.com/stacksjs/stacks/commit/945423a)) _(by Chris Breuer)_
+- **dashboard**: assert locale negotiation order in the dev hook, not its old spelling ([c82716d](https://github.com/stacksjs/stacks/commit/c82716d)) _(by Chris Breuer)_
+- **dashboard**: allow the section landing route its not-found status ([d470b35](https://github.com/stacksjs/stacks/commit/d470b35)) _(by Chris Breuer)_
+- **dashboard**: pin the model action form's per-instance id and its submit buttons ([1c419c0](https://github.com/stacksjs/stacks/commit/1c419c0)) _(by Chris Breuer)_
+- **dashboard**: expect the invitation route guarded and rate limited ([ac34040](https://github.com/stacksjs/stacks/commit/ac34040)) _(by Chris Breuer)_
+- **dashboard**: pin the feedback screenshot verdict before the transaction that files the card ([82a03b2](https://github.com/stacksjs/stacks/commit/82a03b2)) _(by Chris Breuer)_
+- **dashboard**: follow the related panels and create prefill into their new functions ([2157040](https://github.com/stacksjs/stacks/commit/2157040)) _(by Chris Breuer)_
+- **dashboard**: read the toast position from the host that holds both live regions ([1e193c3](https://github.com/stacksjs/stacks/commit/1e193c3)) _(by Chris Breuer)_
+- **dashboard**: accept forceCreate for the Kanban card's guarded creator column ([6479298](https://github.com/stacksjs/stacks/commit/6479298)) _(by Chris Breuer)_
+- **dashboard**: match the input's left icon padding where the server renders it ([7a38c15](https://github.com/stacksjs/stacks/commit/7a38c15)) _(by Chris Breuer)_
+- **dashboard**: expect the drawer's layer to span the window like the dialog's ([d6b5e73](https://github.com/stacksjs/stacks/commit/d6b5e73)) _(by Chris Breuer)_
+- **dashboard**: match the file manager's traversal refusal as it is now worded ([9485172](https://github.com/stacksjs/stacks/commit/9485172)) _(by Chris Breuer)_
+- **dashboard**: expect the AA-contrast colours on every badge variant ([d66cf16](https://github.com/stacksjs/stacks/commit/d66cf16)) _(by Chris Breuer)_
+- **dashboard**: expect number fields as numbers and the AA-contrast badge colours ([ceafafd](https://github.com/stacksjs/stacks/commit/ceafafd)) _(by Chris Breuer)_
+- **storefront**: read the cart pages through the app's connection, as they now do ([7b9a07d](https://github.com/stacksjs/stacks/commit/7b9a07d)) _(by Chris Breuer)_
+- **buddy**: a binary upgrade preview needs no root, the install still does ([120e743](https://github.com/stacksjs/stacks/commit/120e743)) _(by Chris Breuer)_
+- **debugbar**: shut the debugbar down after the remote-authorize tests ([04b4099](https://github.com/stacksjs/stacks/commit/04b4099)) _(by Chris Breuer)_
+- **logging**: keep the app's configured error reporters out of the report() tests ([3f68318](https://github.com/stacksjs/stacks/commit/3f68318)) _(by Chris Breuer)_
+- **api**: expect a malformed JSON body as text in the Fetcher contracts ([f1a9b28](https://github.com/stacksjs/stacks/commit/f1a9b28)) _(by Chris Breuer)_
+- **router**: expect route.redirect to merge the incoming query onto a target's own ([0e54ff4](https://github.com/stacksjs/stacks/commit/0e54ff4)) _(by Chris Breuer)_
+- **router**: hold route-model-binding to a leaf module now the runtime imports it ([5528134](https://github.com/stacksjs/stacks/commit/5528134)) _(by Chris Breuer)_
+- **router**: expect invalid-signature before expiry for forged signed URLs ([a4e9241](https://github.com/stacksjs/stacks/commit/a4e9241)) _(by Chris Breuer)_
+- **router**: match the auth page endpoint map to authMutatingFetch calls ([d805d2d](https://github.com/stacksjs/stacks/commit/d805d2d)) _(by Chris Breuer)_
+- **auth**: assert that signing out with a token also ends the session sent beside it ([a005d08](https://github.com/stacksjs/stacks/commit/a005d08)) _(by Chris Breuer)_
+- **auth**: stop the verified-middleware test leaving authenticatedUser mocked for later files ([dd35738](https://github.com/stacksjs/stacks/commit/dd35738)) _(by Chris Breuer)_
+- **auth**: assert the percent-encoded remember-me Set-Cookie and its round trip ([0ed2249](https://github.com/stacksjs/stacks/commit/0ed2249)) _(by Chris Breuer)_
+- **auth**: expect a web social sign-in to land on the login page that redeems its code ([44b696e](https://github.com/stacksjs/stacks/commit/44b696e)) _(by Chris Breuer)_
+- **browser**: check what fetchAuthUser stores, not which line stores it ([3c94290](https://github.com/stacksjs/stacks/commit/3c94290)) _(by Chris Breuer)_
+- **dashboard**: check the table comparator in the module it moved to ([3fdab47](https://github.com/stacksjs/stacks/commit/3fdab47)) _(by Chris Breuer)_
+- **dashboard**: align Round 3 and scaling test expectations with Round 4 hardening ([a9d4bbe](https://github.com/stacksjs/stacks/commit/a9d4bbe)) _(by Chris Breuer)_
+- **dashboard**: isolate concurrent .env test to tempDir envPath and backupPath ([fa9823a](https://github.com/stacksjs/stacks/commit/fa9823a)) _(by Chris Breuer)_
+- **database**: the TLS rule reaches every connection the app opens ([e2ff617](https://github.com/stacksjs/stacks/commit/e2ff617)) _(by glennmichael123)_ ([stacksjs/stacks#3616](https://github.com/stacksjs/stacks/issues/3616))
+- **compliance**: edge-case inputs give a session a lifetime ([d29984a](https://github.com/stacksjs/stacks/commit/d29984a)) _(by glennmichael123)_ ([stacksjs/stacks#3602](https://github.com/stacksjs/stacks/issues/3602))
+
+## 💚 Continuous Integration
+
+- harden GitHub Actions workflows and Docker build hygiene ([74e447d](https://github.com/stacksjs/stacks/commit/74e447d)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **auto-imports**: list the CsrfTokenAction 938a02d383 added ([7096585](https://github.com/stacksjs/stacks/commit/7096585)) _(by Chris Breuer)_
+- regenerate the native skill catalog ([e6694d2](https://github.com/stacksjs/stacks/commit/e6694d2)) _(by Chris Breuer)_
+- regenerate the OpenAPI document, API types and client ([e171f65](https://github.com/stacksjs/stacks/commit/e171f65)) _(by Chris Breuer)_
+- regenerate the buddy command reference and the auto-import inventory ([19dbbe1](https://github.com/stacksjs/stacks/commit/19dbbe1)) _(by Chris Breuer)_
+- **dashboard**: prune dead legacy files, fix retained wrappers, and refresh auto-imports ([4ed69fb](https://github.com/stacksjs/stacks/commit/4ed69fb)) _(by Chris Breuer)_
+- **deps**: ts-cloud 0.16.169, for private and encrypted databases ([524af3b](https://github.com/stacksjs/stacks/commit/524af3b)) _(by glennmichael123)_ ([stacksjs/stacks#3623](https://github.com/stacksjs/stacks/issues/3623))
+- **deps**: ts-cloud 0.16.168, so the CDN stops pinning unversioned assets ([6990809](https://github.com/stacksjs/stacks/commit/6990809)) _(by Chris Breuer)_
+- **deps**: ts-cloud 0.16.167, for AWS account hardening ([b6d1271](https://github.com/stacksjs/stacks/commit/b6d1271)) _(by glennmichael123)_ ([stacksjs/stacks#3625](https://github.com/stacksjs/stacks/issues/3625))
+- **deps**: require @stacksjs/ts-cloud 0.16.164 ([ca1b345](https://github.com/stacksjs/stacks/commit/ca1b345)) _(by glennmichael123)_ ([stacksjs/stacks#3624](https://github.com/stacksjs/stacks/issues/3624))
+- **deps**: sync pantry.lock with @stacksjs/waf buddy dependency ([71cbafa](https://github.com/stacksjs/stacks/commit/71cbafa)) _(by Chris Breuer)_
+- sync workspace manifests, fix lint errors/noise, and ignore tsbuildinfo ([d7e0f19](https://github.com/stacksjs/stacks/commit/d7e0f19)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.801...v0.75.802)
 
 ## 🐛 Bug Fixes
