@@ -1,5 +1,26 @@
 import type { GateUser } from '@stacksjs/auth'
 import { defineGates } from '@stacksjs/auth'
+import { hasAnyRole } from '@stacksjs/auth/rbac'
+
+/**
+ * The roles the dashboard treats as an administrator's. `buddy seed:admins`
+ * gives the addresses listed under `admins` in config/auth.ts the `admin` role.
+ */
+const ADMIN_ROLES = ['admin', 'superadmin', 'super-admin', 'owner']
+
+/**
+ * Whether `user` holds any of `roles`.
+ *
+ * Decide by role, not by email address: anyone can register an address at
+ * any domain, and an address is not verified unless the app asks for that
+ * (stacksjs/stacks#3607).
+ */
+async function holdsRole(user: GateUser | null, roles: string[]): Promise<boolean> {
+  const id = Number(user?.id)
+  if (!Number.isInteger(id) || id <= 0)
+    return false
+  return await hasAnyRole({ id }, roles)
+}
 
 /**
  * Authorization Gates Configuration
@@ -29,14 +50,13 @@ export default defineGates({
    */
   gates: {
     /** Check if user can access admin area */
-    'access-admin': (user: GateUser | null) => {
-      return user?.email?.endsWith('@stacksjs.com') ?? false
+    'access-admin': async (user: GateUser | null) => {
+      return await holdsRole(user, ADMIN_ROLES)
     },
 
     /** Check if user can edit application settings */
-    'edit-settings': (user: GateUser | null) => {
-      // Add your logic here
-      return user !== null
+    'edit-settings': async (user: GateUser | null) => {
+      return await holdsRole(user, ADMIN_ROLES)
     },
 
     /** Check if user can view dashboard */
@@ -54,8 +74,8 @@ export default defineGates({
      * correct default for a surface that runs commands on a server.
      *
      * @example Only the on-call team, and only on the app box
-     * 'run-remote-command': (user, hostKey) =>
-     *   hostKey === 'app' && user?.email?.endsWith('@example.com') === true,
+     * 'run-remote-command': async (user, hostKey) =>
+     *   hostKey === 'app' && await holdsRole(user, ['on-call']),
      */
     // 'run-remote-command': (user: GateUser | null, hostKey: string, commandKey: string) => false,
 
@@ -68,8 +88,8 @@ export default defineGates({
      * Without this gate defined, every session is refused.
      *
      * @example Only admins, and only on the app box
-     * 'open-remote-terminal': (user, hostKey) =>
-     *   hostKey === 'app' && user?.email?.endsWith('@example.com') === true,
+     * 'open-remote-terminal': async (user, hostKey) =>
+     *   hostKey === 'app' && await holdsRole(user, ADMIN_ROLES),
      */
     // 'open-remote-terminal': (user: GateUser | null, hostKey: string) => false,
 
@@ -112,8 +132,8 @@ export default defineGates({
    */
   before: [
     // Example: Super admin bypass
-    // (user) => {
-    //   if (user?.role === 'super-admin')
+    // async (user) => {
+    //   if (await holdsRole(user, ['super-admin']))
     //     return true // Allow everything for super admins
     //   return null // Continue to normal checks
     // },

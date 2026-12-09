@@ -173,10 +173,12 @@ type OnlyKnownModels<TPolicies> = {
  * ```ts
  * // app/Gates.ts
  * import { defineGates } from '@stacksjs/auth'
+ * import { hasAnyRole } from '@stacksjs/auth/rbac'
  *
  * export default defineGates({
  *   gates: {
- *     'access-admin': user => user?.email?.endsWith('@stacksjs.com') ?? false,
+ *     // By role, never by email address: anyone can register any address.
+ *     'access-admin': async user => user !== null && await hasAnyRole({ id: Number(user.id) }, ['admin']),
  *   },
  *   policies: {
  *     Post: 'PostPolicy',
