@@ -84,12 +84,24 @@ uses LOGHQ_KEY/project/baseUrl and initializeIntegration; the shared environment
 gate normally allows production/staging. Credentials alone do not justify sending
 local or CI telemetry. BugHQ reporters are a separate error-reporting sink.
 
-Scrubbing is on by default: values under sensitive keys (password, token,
-authorization, cookie, api_key and others) become `[REDACTED]` in log records,
-transport records and error-report context. config/logging.ts `scrub.keys` adds
-keys (a string matches any key containing it, a RegExp is tested against the
-key, so use `/^q$/` for an exact key); `scrub.enabled: false` turns it off;
-`addScrubKeys()` adds keys at runtime.
+Scrubbing is on by default: values under sensitive keys become `[REDACTED]` in
+console and file lines, transport and channel records and error-report context,
+at any depth (#3612). `DEFAULT_SCRUB_KEYS` in `scrub.ts` covers passwords,
+tokens, secrets, API keys, cookies, session ids, CSRF, JWTs, signatures,
+one-time and recovery codes and card numbers. config/logging.ts `scrub.keys`
+adds keys (a string matches any key containing it, a RegExp is tested against
+the key, so use `/^q$/` for an exact key); `addScrubKeys()` adds keys at
+runtime. `defineModel()` registers every `encrypted: true` attribute with
+`addScrubFields()` (`sensitive-fields.ts`, kept on `globalThis` and exported
+from `@stacksjs/logging/runtime` without loading the logger), matched by whole
+name in any spelling. Hidden and `personal` attributes are not registered: a
+model is logged as its `toJSON()`, which drops hidden ones, and personal names
+(`name`, `email`, `data`) are ordinary keys elsewhere, so a logged record keeps
+its personal values. In strings, bearer and basic credentials,
+URL passwords and query parameters whose name passes `isSensitiveKey()` are
+redacted. `readScrubSettings()` reads `scrub` the way the logger applies it,
+for the `log-redaction` compliance check, which fails on
+`scrub.enabled: false`.
 
 report(error, options?) is the framework exception chokepoint: ordinary 4xx are
 debug diagnostics; server failures reach captureError and log.error, with the ambient log context
@@ -102,6 +114,6 @@ Error identity is deduplicated at the reporter layer. See stacks-error-handling.
 
 Public narrow runtime: `@stacksjs/logging/runtime`. Implementation:
 `storage/framework/core/logging/src/index.ts` and loghq.ts.
-Tests under core/logging/tests: trace-context.test.ts, transports.test.ts,
-level-filtering.test.ts, context-normalization.test.ts, beforeexit-drain.test.ts,
-exit-flushes.test.ts and loghq.test.ts.
+Tests under core/logging/tests: log-redaction.test.ts, trace-context.test.ts,
+transports.test.ts, level-filtering.test.ts, context-normalization.test.ts,
+beforeexit-drain.test.ts, exit-flushes.test.ts and loghq.test.ts.

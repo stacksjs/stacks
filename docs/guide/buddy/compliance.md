@@ -40,10 +40,11 @@ Checked against SOC 2 (the profile in config/compliance.ts).
   manual  restore-test       A backup was restored and checked in the last month [A1.3]
                              No restore-test receipt is in storage/backups/database/receipts.
                              Fix: Run `buddy db:restore-test` on the server that keeps the backups. A compliance profile schedules it monthly.
+  pass    log-redaction      Secrets are redacted before anything is logged [CC6.1]
   pass    log-retention      Logs are kept long enough to audit [CC7.2]
   pass    audit-retention    Audit records are kept long enough to audit [CC7.2]
 
-14 passed, 1 failed, 3 to check by hand
+15 passed, 1 failed, 3 to check by hand
 ```
 
 ## Which standard it checks against
@@ -104,6 +105,7 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 | `backup-encryption` | A backup key is set and parses: `DB_BACKUP_KEY`, or `backups.key`, as `buddy db:backup-key` prints one. Only the key's id is printed. See [Encrypting dumps](/guide/buddy/db#encrypting-dumps). | CC6.1, CC6.7 | 164.312(a)(2)(iv), 164.312(e)(2)(ii) |
 | `backup-recent` | The newest dump with a manifest in the backups directory is under 26 hours old. `manual` where the directory holds none, as on a laptop: run the check on the server that takes the backups. | A1.2 | 164.308(a)(7)(ii)(A) |
 | `restore-test` | The newest receipt `buddy db:restore-test` wrote passed and is under 32 days old. `manual` where there is no receipt. See [Testing a restore](/guide/buddy/db#testing-a-restore). | A1.3 | 164.308(a)(7)(ii)(D) |
+| `log-redaction` | Redaction is on: `scrub.enabled` in `config/logging.ts` is not `false`, and each entry in `scrub.keys` is a non-empty string or a RegExp, since the logger skips any other. The pass lists the keys the app adds to the framework's own. See [Redaction](/basics/logging#redaction). | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(a)(1) |
 | `log-retention` | Daily log files are kept at least as long as the standard asks: 366 days for SOC 2, 2,192 days (6 years) for HIPAA. `0` keeps every file. Set with `retentionDays` in `config/logging.ts` or `LOG_RETENTION_DAYS`. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `audit-retention` | Audit rows are kept at least as long as the standard asks, by the same minimums. `0` keeps every row. The value is the one the daily audit prune uses: `AUDIT_RETENTION_DAYS`, then `auditRetentionDays` in `config/logging.ts`, then the app's own profile. So a `--profile hipaa` run fails an app on the `soc2` profile that sets no retention of its own, since `soc2` keeps rows a year. See [Audit Logging](/compliance/audit-logging). | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 

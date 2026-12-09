@@ -110,6 +110,7 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `backup-encryption` | `DB_BACKUP_KEY` or `database.backups.key` parses; only its id is shown | CC6.1, CC6.7 | 164.312(a)(2)(iv), (e)(2)(ii) |
 | `backup-recent` | newest `<dump>.json` manifest under 26 hours old; `manual` when there is none | A1.2 | 164.308(a)(7)(ii)(A) |
 | `restore-test` | newest `receipts/*.json` passed and under 32 days old; `manual` when there is none | A1.3 | 164.308(a)(7)(ii)(D) |
+| `log-redaction` | `readScrubSettings()` from `@stacksjs/logging/scrub` on `logging.scrub`: fails for `enabled: false` or an entry the logger skips (`ignored`); the pass names the keys added | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(a)(1) |
 | `log-retention` | log retention vs `COMPLIANCE_PROFILES[profile].auditRetentionDays` | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `audit-retention` | audit prune retention (env, `logging.auditRetentionDays`, the app's profile) vs the same minimum; 0 passes | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 
