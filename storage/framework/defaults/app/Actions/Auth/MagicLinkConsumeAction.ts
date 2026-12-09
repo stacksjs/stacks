@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, resolveBrowserSessionPolicy, withMagicLink } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, resolveBrowserSessionPolicy, withMagicLink } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
@@ -42,6 +42,11 @@ export default new Action({
           challengeToken: await createTwoFactorChallenge(grant.userId, { remembered: policy.remembered }),
         }
       }
+      // A link proves the first factor only. An account that must have a
+      // second factor, and whose one is a passkey, signs in with the passkey
+      // (stacksjs/stacks#3601).
+      if (await passkeySignInRequired(grant.userId))
+        return { kind: 'passkey' as const, grant }
       return {
         kind: 'login' as const,
         grant,
@@ -61,6 +66,9 @@ export default new Action({
       return response.unauthorized(messages[consumed.reason] ?? 'That sign-in link is not valid.')
     }
 
+    if (consumed.value.kind === 'passkey')
+      return response.json(passkeySignInRefusal(), { status: 403, headers: { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' } })
+
     if (consumed.value.kind === 'challenge') {
       return response.json({
         requires_two_factor: true,
@@ -79,6 +87,9 @@ export default new Action({
     const { grant, result } = consumed.value
     if (!result)
       return response.unauthorized('That sign-in link is not valid.')
+    // Signed in, and required to have a second factor it does not have yet
+    // (stacksjs/stacks#3601).
+    const enroll = await mfaEnrollmentPending(grant.userId)
 
     const res = response.json({
       access_token: result.token,
@@ -91,6 +102,7 @@ export default new Action({
         email: result.user?.email,
         name: result.user?.name,
       },
+      ...(enroll ? { mfa_enrollment_required: true } : {}),
     }, {
       headers: {
         'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),

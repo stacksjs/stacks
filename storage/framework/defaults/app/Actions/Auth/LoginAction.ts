@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { createCsrfCookie } from '../../Middleware/Csrf'
@@ -52,6 +52,10 @@ export default new Action({
           token: await createTwoFactorChallenge(authedUser.id as number, { remembered: policy.remembered }),
         }
       }
+      // An account that must have a second factor, and whose one factor is a
+      // passkey, signs in with the passkey (stacksjs/stacks#3601).
+      if (await passkeySignInRequired(authedUser.id as number))
+        return { kind: 'passkey' as const }
       return {
         kind: 'login' as const,
         result: await Auth.loginUsingId(authedUser.id as number, {
@@ -62,6 +66,9 @@ export default new Action({
     })
     if (!decision)
       return response.unauthorized('Incorrect email or password')
+
+    if (decision.kind === 'passkey')
+      return response.json(passkeySignInRefusal(), { status: 403, headers: { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' } })
 
     if (decision.kind === 'challenge') {
       return response.json({
@@ -80,6 +87,9 @@ export default new Action({
       return response.unauthorized('Incorrect email or password')
 
     const user = result.user
+    // Signed in, and required to have a second factor it does not have yet:
+    // the page sends the person to set one up (stacksjs/stacks#3601).
+    const enroll = user ? await mfaEnrollmentPending(Number(user.id)) : false
 
     // OAuth2-compatible payload. Clients should:
     //   - Send `Authorization: Bearer <access_token>` for API calls.
@@ -110,6 +120,7 @@ export default new Action({
         email: user?.email,
         name: user?.name,
       },
+      ...(enroll ? { mfa_enrollment_required: true } : {}),
     }, {
       headers: {
         'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),

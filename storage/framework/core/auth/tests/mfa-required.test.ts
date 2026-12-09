@@ -42,3 +42,10 @@ test('an account that must have a second factor and has none reaches only enroll
   expect(output).toContain('PASS the module, the library middleware and the page gate')
   expect(output).toContain('required MFA OK')
 }, 90_000)
+
+test('such an account signs in and is told to enroll; a passkey account signs in with its passkey', async () => {
+  const { code, output } = await runFixture('mfa-sign-in')
+  expect(code, output).toBe(0)
+  expect(output).toContain('PASS signing in')
+  expect(output).toContain('signing in under required MFA OK')
+}, 90_000)

@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwoFactorChallenge, getTwoFactorState, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 import { createCsrfCookie } from '../../Middleware/Csrf'
 
 /**
@@ -69,6 +69,11 @@ export default new Action({
       }, headers)
     }
 
+    // An account that must have a second factor, and whose one is a passkey,
+    // signs in with the passkey (stacksjs/stacks#3601).
+    if (await passkeySignInRequired(handoff.userId))
+      return json(passkeySignInRefusal(), headers, 403)
+
     const result = await Auth.loginUsingId(handoff.userId, {
       expiresInMinutes: policy.expiresInMinutes,
       withRefreshToken: policy.withRefreshToken,
@@ -79,6 +84,9 @@ export default new Action({
     headers.append('Set-Cookie', authCookieForBrowserSession(result.token, result.expiresIn))
     headers.append('Set-Cookie', createCsrfCookie(request as unknown as Request))
     const user = result.user
+    // Signed in, and required to have a second factor it does not have yet
+    // (stacksjs/stacks#3601).
+    const enroll = await mfaEnrollmentPending(handoff.userId)
     return json({
       access_token: result.token,
       refresh_token: result.refreshToken,
@@ -90,6 +98,7 @@ export default new Action({
         email: user?.email,
         name: user?.name,
       },
+      ...(enroll ? { mfa_enrollment_required: true } : {}),
     }, headers)
   },
 })
