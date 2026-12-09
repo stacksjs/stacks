@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { publicationEnvironment } from '../../storage/framework/core/actions/tests/helpers/publication-environment'
 import { frameworkBuildTargets } from './build-framework'
 
@@ -220,6 +220,87 @@ const cohortOwners = [...new Map([
   ...['error-handling', 'config', 'router', 'cron', 'cloud', 'validation', 'testing'].map(directory => ({ directory, name: `@stacksjs/${directory}` })),
 ].map(owner => [owner.directory, owner])).values()]
 
+interface SharedCohort {
+  directory: string
+  packer: { executable: string, sha256: string, version: string }
+  candidates: Candidate[]
+  entries: Array<{ name: string, version: string, archive: string, sha256: string }>
+}
+
+async function runPool<T, R>(items: readonly T[], concurrency: number, task: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await task(items[index]!, index)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, items.length)) }, worker))
+  return results
+}
+
+// Pack the workspace cohort once in parallel instead of packing all ~95
+// packages sequentially inside every fixture (516+ serial `pantry pack` calls).
+let sharedCohort: SharedCohort | undefined
+
+beforeAll(async () => {
+  if (process.env.STACKS_TYPE_SDK_ARCHIVES) return
+  const packer = Bun.which('pantry')
+  if (!packer) throw new Error('The canonical publication packer must be installed through Pantry setup')
+  const verProc = Bun.spawn([packer, '--version'], { cwd: checkout, env: publicationEnvironment(), stdout: 'pipe', stderr: 'pipe', timeout: 30_000 })
+  const [verCode, verOut, verErr] = await Promise.all([verProc.exited, new Response(verProc.stdout).text(), new Response(verProc.stderr).text()])
+  expect(verCode, verOut + verErr).toBe(0)
+  const packerInfo = { executable: await realpath(packer), sha256: hash(await readFile(packer)), version: (verOut + verErr).trim() }
+
+  const directory = await mkdtemp(join(tmpdir(), 'stacks-type-sdk-cohort-'))
+  const targets = await frameworkBuildTargets(checkout)
+  const packedEntries = await runPool(targets, 8, async (ownerDirectory, index) => {
+    const owner = JSON.parse(await readFile(join(ownerDirectory, 'package.json'), 'utf8')) as { name: string }
+    const candidateArchive = join(directory, `cohort-${index}.tgz`)
+    const scratch = await mkdtemp(join(directory, `pack-${index}-`))
+    try {
+      const child = Bun.spawn([packer, 'pack', ownerDirectory, '--ignore-scripts', '--filename', candidateArchive], {
+        cwd: checkout,
+        env: { ...publicationEnvironment(), TMPDIR: scratch },
+        stdout: 'pipe',
+        stderr: 'pipe',
+        timeout: 120_000,
+      })
+      const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+      expect(code, stdout + stderr).toBe(0)
+    }
+    finally {
+      await rm(scratch, { recursive: true, force: true })
+    }
+    const bytes = new Uint8Array(await readFile(candidateArchive))
+    const files = await new Bun.Archive(bytes).files()
+    const manifestFile = files.get('package/package.json')
+    expect(manifestFile).toBeDefined()
+    const manifest = await manifestFile!.json()
+    expect(manifest.name).toBe(owner.name)
+    return {
+      candidate: { manifest, bytes, files },
+      entry: { name: manifest.name, version: manifest.version, archive: candidateArchive, sha256: hash(bytes) },
+    }
+  })
+
+  const candidates = packedEntries.map(item => item.candidate)
+  for (const candidate of candidates) {
+    for (const [name, version] of Object.entries({ ...candidate.manifest.dependencies, ...candidate.manifest.peerDependencies })) {
+      if (name.startsWith('@stacksjs/') && version === candidate.manifest.version) {
+        expect(candidates.some(provider => provider.manifest.name === name && provider.manifest.version === version),
+          `Prepublication provider must supply ${name}@${version}, required by ${candidate.manifest.name}`).toBe(true)
+      }
+    }
+  }
+  sharedCohort = { directory, packer: packerInfo, candidates, entries: packedEntries.map(item => item.entry) }
+}, 180_000)
+
+afterAll(async () => {
+  if (sharedCohort) await rm(sharedCohort.directory, { recursive: true, force: true })
+})
+
 for (const fixture of fixtures) {
   test(`${fixture.name} supplies precise SDK types through ${fixture.declaration}`, async () => {
     const evidenceBase = process.env.STACKS_TYPE_SDK_EVIDENCE ?? tmpdir()
@@ -265,43 +346,17 @@ for (const fixture of fixtures) {
         }
       }
       else {
-        const packer = Bun.which('pantry')
-        if (!packer) throw new Error('The canonical publication packer must be installed through Pantry setup')
-        const packerVersion = await run('canonical-packer-version', [packer, '--version'], checkout)
-        expect(packerVersion.code, packerVersion.output).toBe(0)
-        receipt.packer = { executable: await realpath(packer), sha256: hash(await readFile(packer)), version: packerVersion.output.trim() }
+        if (!sharedCohort) throw new Error('Shared prepublication cohort was not initialized')
+        receipt.packer = sharedCohort.packer
         const declaration = await readFile(join(source, 'dist', fixture.declaration))
         receipt.declarationSHA256 = hash(declaration)
-        const cohort: Array<Record<string, unknown>> = []
-        // Exact workspace dependencies are not public yet during publication.
-        // Serve the same full source cohort that the release builder selects,
-        // including providers outside the ten SDKs under direct inspection.
-        for (const [index, ownerDirectory] of (await frameworkBuildTargets(checkout)).entries()) {
-          const owner = JSON.parse(await readFile(join(ownerDirectory, 'package.json'), 'utf8')) as { name: string }
-          const candidateArchive = join(directory, `cohort-${index}.tgz`)
-          const packed = await run(`pack-cohort-${index}`, [packer, 'pack', ownerDirectory, '--ignore-scripts', '--filename', candidateArchive], checkout)
-          expect(packed.code, packed.output).toBe(0)
-          const bytes = new Uint8Array(await readFile(candidateArchive))
-          const files = await new Bun.Archive(bytes).files()
-          const manifestFile = files.get('package/package.json')
-          expect(manifestFile).toBeDefined()
-          const manifest = await manifestFile!.json()
-          expect(manifest.name).toBe(owner.name)
-          candidates.push({ manifest, bytes, files })
-          cohort.push({ name: manifest.name, version: manifest.version, archive: candidateArchive, sha256: hash(bytes) })
-          if (owner.name === fixture.name) await copyFile(candidateArchive, archive)
-        }
-        for (const candidate of candidates) {
-          for (const [name, version] of Object.entries({ ...candidate.manifest.dependencies, ...candidate.manifest.peerDependencies })) {
-            if (name.startsWith('@stacksjs/') && version === candidate.manifest.version) {
-              expect(candidates.some(provider => provider.manifest.name === name && provider.manifest.version === version),
-              `Prepublication provider must supply ${name}@${version}, required by ${candidate.manifest.name}`).toBe(true)
-            }
-          }
-        }
+        candidates.push(...sharedCohort.candidates)
+        const fixtureEntry = sharedCohort.entries.find(entry => entry.name === fixture.name)
+        if (!fixtureEntry) throw new Error(`Shared cohort is missing ${fixture.name}`)
+        await copyFile(fixtureEntry.archive, archive)
         const requests: Array<Record<string, unknown>> = []
         registry = candidateRegistry(candidates, requests)
-        receipt.provider = { kind: 'owned-prepublication-candidate-registry', url: registry.url, cohort, requests, qualification: 'Candidate proof only; actual public publication is not qualified.' }
+        receipt.provider = { kind: 'owned-prepublication-candidate-registry', url: registry.url, cohort: sharedCohort.entries, requests, qualification: 'Candidate proof only; actual public publication is not qualified.' }
       }
       receipt.archiveSHA256 = hash(await readFile(archive))
       await mkdir(consumer)
@@ -378,15 +433,19 @@ for (const fixture of fixtures) {
         expect(compiler.version).toBe('7.0.2')
         receipt.compiler = { name: compiler.name, version: compiler.version }
 
-        for (const [index, control] of [{ text: fixture.positive }, ...fixture.negatives].entries()) {
-          await writeFile(join(consumer, 'control.ts'), `${fixture.prefix}\n${control.text}\n`)
-          const checked = await run(`${flags.length ? 'frozen' : 'normal'}-control-${index}`, [process.execPath, '--no-env-file', join(consumer, 'node_modules/typescript/lib/tsc.js'), '--project', 'tsconfig.json'], consumer)
+        const controls = [{ text: fixture.positive }, ...fixture.negatives]
+        await runPool(controls, 4, async (control, index) => {
+          const fileName = `control-${index}.ts`
+          const configName = `tsconfig-${index}.json`
+          await writeFile(join(consumer, fileName), `${fixture.prefix}\n${control.text}\n`)
+          await writeFile(join(consumer, configName), JSON.stringify({ compilerOptions, files: [fileName] }))
+          const checked = await run(`${flags.length ? 'frozen' : 'normal'}-control-${index}`, [process.execPath, '--no-env-file', join(consumer, 'node_modules/typescript/lib/tsc.js'), '--project', configName], consumer)
           expect(checked.code === 0, checked.output).toBe(index === 0)
           if ('code' in control) {
             expect(checked.output.match(/error TS\d+/g), checked.output).toEqual([`error TS${control.code}`])
-            expect(checked.output).toContain('control.ts(')
+            expect(checked.output).toContain(`${fileName}(`)
           }
-        }
+        })
         for (const sdk of fixture.sdks) {
           expect(typeof installedManifest.dependencies?.[sdk], `${fixture.name}'s public declarations require its own ${sdk} dependency`).toBe('string')
         }

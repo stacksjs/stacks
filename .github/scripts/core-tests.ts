@@ -1,12 +1,14 @@
 /**
  * The core packages' tests, split across CI jobs.
  *
- * CI ran every core package's suite one after another in one job: 15 of the
- * `test` job's 20 minutes, and the longest path to a deploy. Most of it is two
- * packages: auth (8 minutes; each scenario runs on SQLite, PostgreSQL and
- * MySQL) and buddy (2). So auth is split four ways by its own test files
- * (`bun test --shard`), buddy runs alone, and everything else is shared
- * between two jobs by measured time (`WEIGHTS`, seconds, CI 39209077336).
+ * Measured durations from CI run 48333926890 showed heavy imbalance across the
+ * original 7 shards (`test (buddy)` took 22.5 min while `auth-1..4` took 2-3
+ * min of tests each). Rebalancing splits auth 2 ways (~4.5m each), buddy 2 ways
+ * (~3.4m each), and the remaining core packages 3 ways (~4.4m each).
+ *
+ * `core/audio` and `core/docs` are the only core suites that invoke ffmpeg.
+ * Pinning both onto `core-3` lets every other shard skip installing ffmpeg
+ * (and its ~1.5 GB LLVM/Mesa/X11 dependency closure).
  *
  * What each package runs is unchanged from the single-job loop:
  *
@@ -35,18 +37,26 @@ export interface TestUnit {
   weight: number
 }
 
-/** Measured seconds per unit (CI 39209077336); anything unlisted counts as 2. */
+/** Measured seconds per unit (CI 48333926890); anything unlisted counts as 2. */
 export const WEIGHTS: Record<string, number> = {
-  'core/database': 57, 'core/newsletter': 26, 'core/actions': 24, 'core/router (shard 1/2)': 18, 'core/orm': 17,
-  'core/chat': 15, 'core/server': 11, 'core/security': 11, 'core/composables': 10, 'core/commerce': 8,
-  'core/config': 8, 'core/router (shard 2/2)': 8, 'core/commerce (src/tests)': 7, 'core/queue': 7, 'core/scheduler': 6,
-  'core/cache': 6, 'core/cli': 5, 'core/ai': 4, 'core/testing': 4, 'core/storage': 3, 'core/cloud': 3, 'core/cms': 2,
+  'core/actions': 158, 'core/database': 79, 'core/queue': 79, 'core/testing': 38, 'core/docs': 31,
+  'core/scheduler': 31, 'core/newsletter': 29, 'core/forms': 20, 'core/orm': 20, 'core/cache': 19,
+  'core/commerce': 16, 'core/router (shard 1/2)': 15, 'core/router (shard 2/2)': 15, 'core/ai': 14,
+  'core/api': 14, 'core/server': 14, 'core/utils': 14, 'core/arrays': 11, 'core/composables': 11,
+  'core/storage': 11, 'core/security': 10, 'core/cli': 9, 'core/config': 9, 'core/realtime': 8,
+  'core/desktop': 7, 'core/audio': 6, 'core/commerce (src/tests)': 6, 'core/chat': 5, 'core/cloud': 4,
+  'core/malware': 4, 'core/notifications': 4, 'core/cms': 3,
 }
 
 /** auth's test files run in this many jobs. */
-export const AUTH_SHARDS = 4
+export const AUTH_SHARDS = 2
+/** buddy's test files run in this many jobs. */
+export const BUDDY_SHARDS = 2
 /** The other packages (all but auth and buddy) share this many jobs. */
-export const CORE_SHARDS = 2
+export const CORE_SHARDS = 3
+/** Core packages that require ffmpeg, pinned to the single ffmpeg-equipped shard. */
+export const FFMPEG_SHARD = 'core-3'
+export const FFMPEG_PACKAGES = new Set(['core/audio', 'core/docs'])
 
 const CORE = 'storage/framework/core'
 
@@ -70,19 +80,20 @@ export function coreTestUnits(root: string): TestUnit[] {
   return units
 }
 
-/** The shard names CI's matrix lists, in order. */
+/** The core shard names CI's matrix lists, in order. */
 export function shardNames(): string[] {
   return [
     ...Array.from({ length: AUTH_SHARDS }, (_, i) => `auth-${i + 1}`),
-    'buddy',
+    ...Array.from({ length: BUDDY_SHARDS }, (_, i) => `buddy-${i + 1}`),
     ...Array.from({ length: CORE_SHARDS }, (_, i) => `core-${i + 1}`),
   ]
 }
 
 /**
- * Which units each shard runs. auth by file across its shards, buddy alone,
- * the rest by weight onto the lightest core shard (heaviest first, ties to
- * the earlier shard, so the split is the same on every run).
+ * Which units each shard runs. auth and buddy by file across their shards,
+ * ffmpeg-using units pinned to `FFMPEG_SHARD`, and the rest by weight onto the
+ * lightest core shard (heaviest first, ties to the earlier shard, so the split
+ * is deterministic on every run).
  */
 export function assignShards(units: readonly TestUnit[]): Record<string, TestUnit[]> {
   const shards: Record<string, TestUnit[]> = Object.fromEntries(shardNames().map(name => [name, []]))
@@ -94,10 +105,15 @@ export function assignShards(units: readonly TestUnit[]): Record<string, TestUni
         shards[`auth-${i}`]!.push({ ...item, label: `core/auth (shard ${i}/${AUTH_SHARDS})`, args: [...item.args, `--shard=${i}/${AUTH_SHARDS}`] })
     }
     else if (item.label === 'core/buddy') {
-      shards.buddy!.push(item)
+      for (let i = 1; i <= BUDDY_SHARDS; i++)
+        shards[`buddy-${i}`]!.push({ ...item, label: `core/buddy (shard ${i}/${BUDDY_SHARDS})`, args: [...item.args, `--shard=${i}/${BUDDY_SHARDS}`] })
+    }
+    else if (FFMPEG_PACKAGES.has(item.label)) {
+      shards[FFMPEG_SHARD]!.push(item)
+      load[FFMPEG_SHARD]! += item.weight
     }
   }
-  const rest = units.filter(item => item.label !== 'core/auth' && item.label !== 'core/buddy')
+  const rest = units.filter(item => item.label !== 'core/auth' && item.label !== 'core/buddy' && !FFMPEG_PACKAGES.has(item.label))
   for (const item of [...rest].sort((a, b) => b.weight - a.weight || a.label.localeCompare(b.label))) {
     const lightest = core.reduce((best, name) => (load[name]! < load[best]! ? name : best), core[0]!)
     shards[lightest]!.push(item)

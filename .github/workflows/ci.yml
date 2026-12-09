@@ -39,41 +39,52 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+      - name: Restore cached zig-waf shared library
+        id: zig-waf-cache
+        uses: actions/cache@v5
+        with:
+          path: .zig-waf/zig-out/lib/libzig-waf.so
+          key: ${{ runner.os }}-zig-waf-f6a40a28de8b4d6114a808f15eda4994d82bff68-0.17.0-dev.1441+d5181a9c9
       - name: Checkout zig-waf
+        if: steps.zig-waf-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v6
         with:
           repository: zig-utils/zig-waf
           ref: f6a40a28de8b4d6114a808f15eda4994d82bff68
           path: .zig-waf
       - name: Set up Zig
+        if: steps.zig-waf-cache.outputs.cache-hit != 'true'
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0-dev.1441+d5181a9c9
       - name: Set up Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        if: steps.zig-waf-cache.outputs.cache-hit != 'true'
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
       - name: Install zig-waf's native libraries
+        if: steps.zig-waf-cache.outputs.cache-hit != 'true'
         working-directory: .zig-waf
         run: |
-          pantry install --no-save openldap.org/liblmdb@0.9.35
-          pantry install --no-save gnome.org/libxml2@2.13.9
+          pantry install --no-save openldap.org/liblmdb@0.9.35 gnome.org/libxml2@2.13.9
       - name: Build zig-waf's shared library
+        if: steps.zig-waf-cache.outputs.cache-hit != 'true'
         working-directory: .zig-waf
         run: zig build -Doptimize=ReleaseFast
       - name: Set up the declared Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
       - name: Install the committed dependency graph
         run: bun install --frozen-lockfile
       - name: Build framework runtime packages
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts --runtime)
-          for pkg in $stacks_subpath_targets; do
-            (cd "storage/framework/core/$pkg" && bun run build)
-          done
+        run: bun .github/scripts/subpath-packages.ts --runtime --build
       - name: Inspect requests through zig-waf
         env:
           ZIG_WAF_LIBRARY: ${{ github.workspace }}/.zig-waf/zig-out/lib/libzig-waf.so
@@ -97,14 +108,15 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
       - name: Install the committed dependency graph
         run: bun install --frozen-lockfile
       - name: Build packages imported by subpath
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts)
-          for pkg in $stacks_subpath_targets; do
-            (cd "storage/framework/core/$pkg" && bun run build)
-          done
+        run: bun .github/scripts/subpath-packages.ts --build
       - name: Verify actual browser device scale
         working-directory: ${{ runner.temp }}
         run: bun "${{ github.workspace }}/tests/browser/browse-device-scale.ts"
@@ -153,6 +165,11 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('**/bun.lock') }}
       - name: Install the committed dependency graph
         run: bun install --frozen-lockfile
       - name: Build packages imported by subpath
@@ -176,6 +193,11 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Verify native platform
         run: bun -e 'if (process.platform !== "darwin" || process.arch !== "arm64" || Bun.version !== "1.4.4") throw new Error("Expected native macOS arm64 and Bun 1.4.4")'
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('**/bun.lock') }}
       - name: Install committed dependencies
         run: bun install --frozen-lockfile
       - name: Build source packages
@@ -199,6 +221,11 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - name: Verify native platform
         run: bun -e 'if (process.platform !== "darwin" || process.arch !== "arm64" || Bun.version !== "1.4.4") throw new Error("Expected native macOS arm64 and Bun 1.4.4")'
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('**/bun.lock') }}
       - name: Install committed dependencies
         run: bun install --frozen-lockfile
       - name: Build source packages
@@ -216,7 +243,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Set up the pinned dependency tools
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -234,13 +261,7 @@ jobs:
             pantry.lock
           if-no-files-found: error
       - name: Build packages imported by subpath
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts)
-          for pkg in $stacks_subpath_targets; do
-            echo "::group::build @stacksjs/$pkg"
-            (cd "storage/framework/core/$pkg" && bun run build)
-            echo "::endgroup::"
-          done
+        run: bun .github/scripts/subpath-packages.ts --build
       - name: Check the generated locks still describe the committed workspace
         run: |
           if ! git diff --exit-code -- bun.lock pantry.lock; then
@@ -259,7 +280,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -329,7 +350,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -370,13 +391,7 @@ jobs:
       # then `path`, but only after main had already gone red for a package
       # nobody had reason to know needed listing.
       - name: Build packages imported by subpath
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts)
-          for pkg in $stacks_subpath_targets; do
-            echo "::group::build @stacksjs/$pkg"
-            (cd "storage/framework/core/$pkg" && bun run build)
-            echo "::endgroup::"
-          done
+        run: bun .github/scripts/subpath-packages.ts --build
 
       # Three typecheck scripts cover three disjoint surfaces, and only the
       # first was running here. `typecheck:app` covers app/, config/, routes/
@@ -393,7 +408,7 @@ jobs:
       #
       # Kept as separate steps so a failure names the surface it came from.
       - name: Typecheck framework
-        run: bun run typecheck
+        run: bun .github/scripts/typecheck-parallel.ts
 
       # The framework config excludes tests, and `bun test` strips types, so
       # the `assertType<...>` and `@ts-expect-error` lines in the
@@ -431,26 +446,37 @@ jobs:
   test:
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    # A shard takes under 20 minutes. Without a bound, a Pantry download that
+    # A shard takes under 10 minutes. Without a bound, a Pantry download that
     # never returns held the job (and every main deploy behind it) for
     # GitHub's 6-hour default.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [auth-1, auth-2, auth-3, auth-4, buddy, core-1, core-2]
+        shard: [auth-1, auth-2, buddy-1, buddy-2, core-1, core-2, core-3, app-1, app-2]
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
 
-      - name: Setup Pantry
+      - name: Setup Pantry (with ffmpeg)
+        if: matrix.shard == 'core-3'
         timeout-minutes: 15
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org curl.se sqlite.org ffmpeg.org@9.0.2 zsh.sourceforge.io@5.9.0'
+          services: postgres@17.11 mysql@26.7.0 redis@8.8.0 dynamodb@3.3.0
+
+      - name: Setup Pantry
+        if: matrix.shard != 'core-3'
+        timeout-minutes: 15
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org curl.se sqlite.org zsh.sourceforge.io@5.9.0'
           services: postgres@17.11 mysql@26.7.0 redis@8.8.0 dynamodb@3.3.0
 
       - name: Use cached node_modules
@@ -467,20 +493,14 @@ jobs:
       # aliases. Build their runtime dependencies as well as subpath targets,
       # so a clean checkout resolves roots such as strings and model-meta.
       - name: Build framework runtime packages
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts --runtime)
-          for pkg in $stacks_subpath_targets; do
-            echo "::group::build @stacksjs/$pkg"
-            (cd "storage/framework/core/$pkg" && bun run build)
-            echo "::endgroup::"
-          done
+        run: bun .github/scripts/subpath-packages.ts --runtime --build
 
       - name: Configure private native CI service fixtures
         run: bun .github/scripts/configure-ci-services.ts
 
       - name: Test Suite
-        if: ${{ matrix.shard == 'buddy' }}
-        run: bun run test
+        if: ${{ startsWith(matrix.shard, 'app-') }}
+        run: bun .github/scripts/app-tests.ts "${{ matrix.shard }}"
 
       # `bun run test` shells out to `buddy test`, which only globs
       # <project>/tests/**, so nothing under storage/framework/core/**/tests
@@ -518,7 +538,7 @@ jobs:
       # f25e67af9d (2026-05-11) replaced this job's bare `bun test`, which
       # picked up test files across the checkout, with `buddy test`.
       - name: Core tests (all packages)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !startsWith(matrix.shard, 'app-') }}
         run: bun .github/scripts/core-tests.ts "${{ matrix.shard }}"
 
       - name: Cloud production tests
@@ -526,7 +546,7 @@ jobs:
         run: bun test ./cloud/production
 
       - name: Workspace recovery process-inspection integration
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 'buddy' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 'buddy-1' }}
         run: |
           # These positive recovery fixtures need complete process visibility.
           # Root on a shared CI host can still meet protected host processes.
@@ -543,12 +563,12 @@ jobs:
       # The VS Code extension is a package of its own, outside the workspaces,
       # and its tests build it against @stacksjs/stx-vscode.
       - name: Install VS Code extension dependencies
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 'buddy' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 'buddy-1' }}
         working-directory: storage/framework/defaults/ide/vscode
         run: bun install
 
       - name: Defaults and server tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 'buddy' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == 'buddy-1' }}
         run: bun test ./storage/framework/defaults ./storage/framework/server/test
 
   compile:
@@ -560,7 +580,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -615,13 +635,7 @@ jobs:
       # desktop/), so the source wildcard cannot resolve every root. Preparing
       # only subpaths left desktop-build/dist absent on clean Linux runners.
       - name: Build packages bundled by standalone Buddy
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts --runtime)
-          for pkg in $stacks_subpath_targets; do
-            echo "::group::build @stacksjs/$pkg"
-            (cd "storage/framework/core/$pkg" && bun run build)
-            echo "::endgroup::"
-          done
+        run: bun .github/scripts/subpath-packages.ts --runtime --build
 
       # The binaries are built only by the release job, on a tag, after npm
       # publish. So a dependency that grows a top-level await — which
@@ -643,7 +657,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -666,13 +680,7 @@ jobs:
       # `@stacksjs/logging/runtime`.
       - name: Build packages imported by subpath
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts)
-          for pkg in $stacks_subpath_targets; do
-            echo "::group::build @stacksjs/$pkg"
-            (cd "storage/framework/core/$pkg" && bun run build)
-            echo "::endgroup::"
-          done
+        run: bun .github/scripts/subpath-packages.ts --build
 
       # One step per check, rather than one `run:` block running all of them.
       #
@@ -792,11 +800,17 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org curl.se sqlite.org'
+
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile
@@ -821,11 +835,17 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org curl.se sqlite.org'
+
+      - name: Use cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile
@@ -848,7 +868,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -895,7 +915,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -991,7 +1011,7 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -1009,11 +1029,7 @@ jobs:
       # The registry rewrites workspace dependencies to these same-commit
       # packages. Build their roots as well as the explicitly checked SDKs.
       - name: Build framework runtime packages
-        run: |
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts --runtime)
-          for pkg in $stacks_subpath_targets; do
-            (cd "storage/framework/core/$pkg" && bun run build)
-          done
+        run: bun .github/scripts/subpath-packages.ts --runtime --build
 
       - name: Check the Support and Auth package previews
         run: |

@@ -170,6 +170,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.4'
+      - name: Use Cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
       # The committed graph supplies the repository's normal preload.
       # Source acceptance reads the CI run, and only reruns never-started jobs.
       - name: Install the committed dependency graph
@@ -191,11 +196,11 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
-          packages: bun.com@1.4.4 git-scm.org
+          packages: 'bun.com@1.4.4 git-scm.org curl.se sqlite.org'
 
       - name: Use Cached node_modules
         uses: actions/cache@v5
@@ -213,23 +218,31 @@ jobs:
 
       - name: Verify pinned checks against the tagged commit
         if: vars.RELEASE_GATE_BYPASS != 'true'
-        # Every check runs even after one fails, so a release blocked by two
-        # stale artifacts reports both instead of hiding the second behind the
-        # first. `::error::` surfaces each failure in the run summary.
+        # Run all pinned checks concurrently and report every failure instead
+        # of hiding the second behind the first.
         run: |
+          checks=(docs:buddy:check docs:artifacts:check docs:links:check)
+          pids=()
+          logs=()
+          for i in "${!checks[@]}"; do
+            log="$(mktemp)"
+            logs+=("$log")
+            timeout 120s bun run "${checks[$i]}" >"$log" 2>&1 &
+            pids+=("$!")
+          done
           status=0
-          for check in \
-            docs:buddy:check \
-            docs:artifacts:check \
-            docs:links:check
-          do
+          for i in "${!checks[@]}"; do
+            check="${checks[$i]}"
             echo "::group::$check"
-            if timeout 120s bun run "$check"; then
+            if wait "${pids[$i]}"; then
+              cat "${logs[$i]}"
               echo "$check ok"
             else
+              cat "${logs[$i]}"
               echo "::error title=Release gate::$check failed. Regenerate the artifact and create a new patch release."
               status=1
             fi
+            rm -f "${logs[$i]}"
             echo "::endgroup::"
           done
           exit $status
@@ -259,15 +272,13 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
-          packages: bun.com@1.4.4 git-scm.org
+          packages: 'bun.com@1.4.4 git-scm.org curl.se sqlite.org'
 
       - name: Use Cached node_modules
         uses: actions/cache@v5
@@ -284,17 +295,8 @@ jobs:
       - name: Build framework packages
         run: bun .github/scripts/build-framework.ts
 
-      - name: Verify the shipped deployment module without application aliases
-        run: bun test ./.github/scripts/deployment-package.acceptance.ts
-
-      - name: Verify the shipped validation messages without application aliases
-        run: bun test ./.github/scripts/validation-package.acceptance.ts
-
-      - name: Verify the shipped API generator entrypoints without application aliases
-        run: bun test ./.github/scripts/api-package.acceptance.ts
-
-      - name: Verify the shipped queue declarations without application aliases
-        run: bun test ./.github/scripts/queue-package.acceptance.ts
+      - name: Verify shipped package entrypoints without application aliases
+        run: bun test ./.github/scripts/deployment-package.acceptance.ts ./.github/scripts/validation-package.acceptance.ts ./.github/scripts/api-package.acceptance.ts ./.github/scripts/queue-package.acceptance.ts
 
       - name: Verify precise SDK ownership in original package archives
         id: type-sdk
@@ -524,9 +526,9 @@ jobs:
               head -1 install.log
             fi
 
-            # 10s for the first minute, then 30s: quick when the registry is
+            # 5s for the first 50s, then 15s: quick when the registry is
             # quick, patient when it is not.
-            if [ "$attempt" -le 6 ]; then sleep 10; else sleep 30; fi
+            if [ "$attempt" -le 10 ]; then sleep 5; else sleep 15; fi
           done
 
           if [ "$installed" = true ]; then
@@ -547,6 +549,65 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
+      - name: Extract tag version
+        id: get_version
+        run: |
+          version=${GITHUB_REF#refs/tags/}
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # Runs in parallel with `publish` so the dummy library's 2-4 minute npm
+  # automated review overlaps completely with the framework's npm publication.
+  publish-dummy-libs:
+    name: publish dummy libraries
+    needs: release-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+          packages: 'bun.com@1.4.4 git-scm.org curl.se sqlite.org'
+
+      - name: Use Cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Resolve release registries
+        id: registries
+        env:
+          RELEASE_REGISTRIES: ${{ vars.RELEASE_REGISTRIES }}
+        run: bun .github/scripts/release-registries.ts
+
+      - name: Verify original npm publications before resuming
+        if: steps.registries.outputs.npm == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STACKS_NPM_RESUME_RECEIPTS: ${{ runner.temp }}/stacks-npm-resume.json
+        run: bun .github/scripts/resume-npm-publication.ts
+
+      - name: Resolve npm release channel
+        id: npm_channel
+        if: steps.registries.outputs.npm == 'true'
+        run: |
+          tag="$(bun --config=/dev/null .github/scripts/npm-release-channel.ts)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "npm release channel is $tag"
+
       # npm's CLI exchanges this job's OIDC identity for the sample package.
       # The sample must grant release.yml direct publish access on npm.
       - name: Setup Node for trusted sample publishing
@@ -555,6 +616,10 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Build packages imported by subpath
+        if: steps.registries.outputs.npm == 'true'
+        run: bun .github/scripts/subpath-packages.ts --build
+
       - name: Publish Dummy Libraries
         if: steps.registries.outputs.npm == 'true'
         run: ./storage/framework/scripts/publish-dummy-libs
@@ -562,29 +627,83 @@ jobs:
           STACKS_NPM_RESUME_RECEIPTS: ${{ runner.temp }}/stacks-npm-resume.json
           STACKS_NPM_RELEASE_TAG: ${{ steps.npm_channel.outputs.tag }}
 
-      # The extension's tests include a build that must load as CommonJS on
-      # Node, the way VS Code loads it, so a bundle VS Code would refuse is
-      # never published. `bun run release` packages with --no-dependencies and
-      # then adds the stx TypeScript plugin's node_modules entry, which vsce
-      # leaves out, before publishing that VSIX (scripts/package.ts).
+  # Runs in parallel with `publish` so VS Code marketplace packaging/publishing
+  # adds zero wall-clock time to the release critical path.
+  publish-vscode:
+    name: publish VS Code extension
+    needs: release-gate
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+          packages: 'bun.com@1.4.4 git-scm.org curl.se sqlite.org'
+
+      - name: Use Cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Resolve npm release channel
+        id: npm_channel
+        run: |
+          tag="$(bun --config=/dev/null .github/scripts/npm-release-channel.ts)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Publish VS Code Extension
         if: "!startsWith(steps.npm_channel.outputs.tag, 'backfill-')"
-        continue-on-error: true
         run: |
           cd storage/framework/defaults/ide/vscode
           bun install
           bun test ./tests
           bun run release
-          cd ../../../../
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
-      - name: Extract tag version
-        id: get_version
-        run: |
-          version=${GITHUB_REF#refs/tags/}
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+  # Compiles and zips all 5 Buddy platform binaries in parallel while `publish`
+  # uploads packages to Pantry and npm, so assets are ready the moment publish finishes.
+  build-buddy-binaries:
+    name: build buddy binaries
+    needs: release-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+          packages: 'bun.com@1.4.4 git-scm.org curl.se sqlite.org'
+
+      - name: Use Cached node_modules
+        uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('**/bun.lock') }}
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build framework runtime packages
+        run: bun .github/scripts/subpath-packages.ts --runtime --build
 
       - name: Build Buddy Release Assets
         run: |
@@ -592,13 +711,44 @@ jobs:
           bun run compile:all
           bun run zip:all
 
+      - name: Upload Buddy Release Assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: buddy-release-binaries-${{ github.ref_name }}
+          path: |
+            storage/framework/core/buddy/bin/buddy-linux-x64.zip
+            storage/framework/core/buddy/bin/buddy-linux-arm64.zip
+            storage/framework/core/buddy/bin/buddy-windows-x64.zip
+            storage/framework/core/buddy/bin/buddy-darwin-x64.zip
+            storage/framework/core/buddy/bin/buddy-darwin-arm64.zip
+          if-no-files-found: error
+
+  github-release:
+    name: create GitHub release
+    needs: [publish, build-buddy-binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Download Buddy Release Assets
+        uses: actions/download-artifact@v8
+        with:
+          name: buddy-release-binaries-${{ github.ref_name }}
+          path: storage/framework/core/buddy/bin
+
       - name: Create GitHub Release
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
           release: 'true'
-          release-tag: ${{ steps.get_version.outputs.version }}
+          release-tag: ${{ needs.publish.outputs.version }}
           release-files: |
             storage/framework/core/buddy/bin/buddy-linux-x64.zip
             storage/framework/core/buddy/bin/buddy-linux-arm64.zip
@@ -609,7 +759,7 @@ jobs:
           release-token: ${{ secrets.GITHUB_TOKEN }}
 
   homebrew:
-    needs: publish
+    needs: [publish, github-release]
     if: "!startsWith(needs.publish.outputs.npm-tag, 'backfill-')"
     # Hashing release archives and updating a formula does not execute binaries.
     runs-on: ubuntu-latest
@@ -623,8 +773,6 @@ jobs:
 
       - name: Checkout Repository
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - name: Debug Tag
         env:
@@ -737,10 +885,14 @@ jobs:
             return 1
           }
 
-          download_with_retry "https://github.com/stacksjs/stacks/releases/download/$VERSION/buddy-darwin-arm64.zip" "buddy-darwin-arm64.zip"
-          download_with_retry "https://github.com/stacksjs/stacks/releases/download/$VERSION/buddy-darwin-x64.zip" "buddy-darwin-x64.zip"
-          download_with_retry "https://github.com/stacksjs/stacks/releases/download/$VERSION/buddy-linux-arm64.zip" "buddy-linux-arm64.zip"
-          download_with_retry "https://github.com/stacksjs/stacks/releases/download/$VERSION/buddy-linux-x64.zip" "buddy-linux-x64.zip"
+          pids=()
+          for asset in buddy-darwin-arm64.zip buddy-darwin-x64.zip buddy-linux-arm64.zip buddy-linux-x64.zip; do
+            download_with_retry "https://github.com/stacksjs/stacks/releases/download/$VERSION/$asset" "$asset" &
+            pids+=("$!")
+          done
+          for pid in "${pids[@]}"; do
+            wait "$pid"
+          done
 
           cd ../..
 

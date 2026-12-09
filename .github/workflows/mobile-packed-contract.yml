@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and managed Bun
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -29,14 +29,7 @@ jobs:
           sha256sum bun.lock pantry.lock > artifacts/mobile-source-contract/locks-before.sha256
           bun -e "for (const name of ['craft-native', '@stacksjs/stx', '@stacksjs/components', 'bun-plugin-stx']) { const p = await Bun.file('node_modules/' + name + '/package.json').json(); console.log(name, p.version) }" > artifacts/mobile-source-contract/public-cohort.txt
       - name: Build packages imported by subpath
-        run: |
-          set -euo pipefail
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts)
-          for pkg in $stacks_subpath_targets; do
-            echo "::group::build @stacksjs/$pkg"
-            (cd "storage/framework/core/$pkg" && bun run build)
-            echo "::endgroup::"
-          done
+        run: bun .github/scripts/subpath-packages.ts --build
       - name: Lint the normal framework
         run: |
           set -o pipefail
@@ -106,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and managed Bun
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -132,7 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and isolated native database services
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -141,12 +134,7 @@ jobs:
       - name: Install normal frozen workspace dependencies
         run: bun install --frozen-lockfile
       - name: Build the ordinary published runtime entrypoints
-        run: |
-          set -euo pipefail
-          stacks_subpath_targets=$(bun .github/scripts/subpath-packages.ts --runtime)
-          for pkg in $stacks_subpath_targets; do
-            (cd "storage/framework/core/$pkg" && bun run build)
-          done
+        run: bun .github/scripts/subpath-packages.ts --runtime --build
       - name: Verify real credential stamp precision and transaction rollback
         env:
           STACKS_TEST_POSTGRES_URL: ${{ env.POSTGRES_URL }}

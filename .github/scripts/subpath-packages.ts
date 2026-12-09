@@ -18,8 +18,10 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { workspacePackages as discoverWorkspacePackages } from '../../storage/framework/core/alias/src/workspace'
+import { buildWorkspacePackages } from '../../storage/framework/core/build/src/workspace'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const coreDir = join(root, 'storage/framework/core')
@@ -118,5 +120,17 @@ export function runtimeBuildTargets(): string[] {
   }).sort()
 }
 
-if (import.meta.main)
-  console.log((process.argv.includes('--runtime') ? runtimeBuildTargets() : subpathBuildTargets()).join('\n'))
+if (import.meta.main) {
+  const targets = process.argv.includes('--runtime') ? runtimeBuildTargets() : subpathBuildTargets()
+  if (process.argv.includes('--build')) {
+    const results = await buildWorkspacePackages(targets.map(dir => join(coreDir, dir)))
+    const failed = results.filter(result => result.exitCode !== 0)
+    if (failed.length) {
+      console.error(`Subpath package builds failed: ${failed.map(result => result.name).join(', ')}`)
+      process.exit(1)
+    }
+  }
+  else {
+    console.log(targets.join('\n'))
+  }
+}

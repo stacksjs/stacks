@@ -29,7 +29,7 @@ for (( index=1; index<$#; index++ )); do
 done
 
 for attempt in $(seq 1 "$attempts"); do
-  if [ "$publication_tag" = latest ]; then
+  if [ "$publication_tag" = latest ] && [ "${STACKS_LATEST_CHECKED:-}" != 1 ]; then
     bun --config=/dev/null "$script_dir/npm-release-channel.ts" --check-latest "${@: -1}" || exit 1
   fi
   log=$(mktemp)

@@ -138,10 +138,11 @@ describe('subpath imports', () => {
     for (const name of ['ci', 'mobile-packed-contract']) {
       const workflow = readFileSync(join(root, `.github/workflows/${name}.yml`), 'utf-8')
       const loops = [...workflow.matchAll(/for pkg in (.+?); do/g)].map(match => match[1]!)
-      const checkedDiscovery = [...workflow.matchAll(/stacks_subpath_targets=\$\(bun \.github\/scripts\/subpath-packages\.ts(?: --runtime)?\)\r?\n[ \t]*for pkg in \$stacks_subpath_targets; do/g)]
-      expect(loops.length).toBeGreaterThan(0)
-      expect(checkedDiscovery.length).toBe(loops.length)
+      const loopDiscovery = [...workflow.matchAll(/stacks_subpath_targets=\$\(bun \.github\/scripts\/subpath-packages\.ts(?: --runtime)?\)\r?\n[ \t]*for pkg in \$stacks_subpath_targets; do/g)]
+      const directBuilds = [...workflow.matchAll(/bun \.github\/scripts\/subpath-packages\.ts(?: --runtime)? --build\b/g)]
+      expect(loopDiscovery.length).toBe(loops.length)
       for (const loop of loops) expect(loop).toBe('$stacks_subpath_targets')
+      expect(loopDiscovery.length + directBuilds.length).toBeGreaterThan(0)
     }
   })
 

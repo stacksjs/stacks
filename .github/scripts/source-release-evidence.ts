@@ -22,9 +22,13 @@ if (import.meta.main) {
     console.log('::endgroup::')
   }
   switch (process.argv[2]) {
-    case 'build':
-      for (const name of subpathBuildTargets()) await run([process.execPath, 'run', 'build'], resolve(root, 'storage/framework/core', name))
+    case 'build': {
+      const { buildWorkspacePackages } = await import('../../storage/framework/core/build/src/workspace')
+      const results = await buildWorkspacePackages(subpathBuildTargets().map(name => resolve(root, 'storage/framework/core', name)))
+      const failed = results.filter(result => result.exitCode !== 0)
+      if (failed.length) throw new Error(`Source evidence build failed: ${failed.map(result => result.name).join(', ')}`)
       break
+    }
     case 'test': await run([process.execPath, 'test', ...releaseEvidenceTests]); break
     case 'stress': await run([process.execPath, 'test', './storage/framework/core/testing/tests/process-tree.test.ts', '--test-name-pattern', 'service-early-exit', '--rerun-each=20']); break
     default: throw new Error('Pass build, test or stress')

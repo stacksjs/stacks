@@ -1,0 +1,89 @@
+/**
+ * Run the framework's independent TypeScript typecheck targets concurrently.
+ *
+ * `package.json`'s `typecheck` script runs 12 separate `tsc --noEmit` commands
+ * sequentially (~66s on a 4-vCPU runner), and `orm`/`auth`/`router` rebuild
+ * their `dist/` outputs right before running `tsc`.
+ *
+ * Phase 1 builds those 7 packages once in parallel topological order so no
+ * concurrent `tsc` process ever reads a half-written `dist/`. Phase 2 runs all
+ * 12 pure read-only `tsc --noEmit` checks in a bounded pool.
+ */
+import { availableParallelism } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+import { buildWorkspacePackages } from '../../storage/framework/core/build/src/workspace'
+
+interface CheckTarget {
+  label: string
+  args: string[]
+  cwd?: string
+}
+
+const PREBUILD_PACKAGES = [
+  'storage/framework/core/validation',
+  'storage/framework/core/orm',
+  'storage/framework/core/faker',
+  'storage/framework/core/query-builder',
+  'storage/framework/core/types',
+  'storage/framework/core/auth',
+  'storage/framework/core/router',
+] as const
+
+const TARGETS: readonly CheckTarget[] = [
+  { label: 'tsconfig.framework.json', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'storage/framework/tsconfig.framework.json', '--pretty', 'false'] },
+  { label: 'tsconfig.defaults.json', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'storage/framework/tsconfig.defaults.json', '--pretty', 'false'] },
+  { label: 'orm typecheck:inference', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/orm' },
+  { label: 'router typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/router' },
+  { label: 'actions typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/actions' },
+  { label: 'cli typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/cli' },
+  { label: 'config typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/config' },
+  { label: 'env typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/env' },
+  { label: 'events typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/events' },
+  { label: 'auth typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/auth' },
+  { label: 'queue typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/queue' },
+  { label: 'email typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/email' },
+]
+
+const root = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
+const concurrency = Math.max(1, Math.min(Number(process.env.TYPECHECK_CONCURRENCY) || Math.min(4, availableParallelism()), TARGETS.length))
+
+const prebuilt = await buildWorkspacePackages(PREBUILD_PACKAGES.map(dir => join(root, dir)))
+const buildFailed = prebuilt.filter(result => result.exitCode !== 0)
+if (buildFailed.length) {
+  console.error(`Typecheck prebuild failed for: ${buildFailed.map(result => result.name).join(', ')}`)
+  process.exit(1)
+}
+
+let next = 0
+const failed: string[] = []
+
+async function worker(): Promise<void> {
+  while (next < TARGETS.length) {
+    const target = TARGETS[next++]!
+    const started = performance.now()
+    const child = Bun.spawn([process.execPath, ...target.args], {
+      cwd: target.cwd ? join(root, target.cwd) : root,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: process.env,
+    })
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ])
+    const seconds = ((performance.now() - started) / 1000).toFixed(1)
+    if (code !== 0) failed.push(target.label)
+    console.log(`::group::typecheck ${target.label} (${code === 0 ? 'ok' : `exit ${code}`}, ${seconds}s)`)
+    if (stdout) process.stdout.write(stdout)
+    if (stderr) process.stderr.write(stderr)
+    console.log('::endgroup::')
+  }
+}
+
+await Promise.all(Array.from({ length: concurrency }, worker))
+if (failed.length) {
+  console.error(`Typecheck failed for: ${failed.join(', ')}`)
+  process.exit(1)
+}

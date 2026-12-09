@@ -54,11 +54,12 @@ export async function npmPublicationTag(token: string, registry = 'https://regis
 export async function confirmPublications(
   packages: Publishable[],
   registry = 'https://registry.npmjs.org',
-  attempts = 180,
-  retryDelayMs = 10_000,
+  attempts = 360,
+  retryDelayMs?: number,
 ): Promise<void> {
   if (!Number.isInteger(attempts) || attempts < 1) throw new Error('Publication confirmation requires at least one attempt')
   let pending = packages
+  let lastLoggedAt = 0
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const results = await Promise.all(pending.map(async (pkg) => {
       try {
@@ -71,7 +72,16 @@ export async function confirmPublications(
     }))
     pending = results.filter((pkg): pkg is Publishable => pkg !== null)
     if (!pending.length) return
-    if (attempt < attempts) await Bun.sleep(retryDelayMs)
+    const now = performance.now()
+    if (retryDelayMs === undefined && now - lastLoggedAt >= 30_000) {
+      lastLoggedAt = now
+      const sample = pending.slice(0, 5).map(pkg => pkg.name).join(', ')
+      console.log(`  waiting on ${pending.length} package(s) from npm (${sample}${pending.length > 5 ? ', ...' : ''})`)
+    }
+    if (attempt < attempts) {
+      const delay = retryDelayMs ?? (attempt <= 10 ? 3_000 : 5_000)
+      await Bun.sleep(delay)
+    }
   }
   throw new Error(`Registry did not confirm publication of ${pending.map(pkg => `${pkg.name}@${pkg.version}`).join(', ')}. Accepted uploads may still be awaiting npm automated review.`)
 }

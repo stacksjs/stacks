@@ -62,6 +62,7 @@ import { describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
+import { assignAppShards } from '../../../../../.github/scripts/app-tests'
 import { assignShards, coreTestUnits } from '../../../../../.github/scripts/core-tests'
 import { resolveTestSuiteFilters } from '../../actions/src/test/runner'
 
@@ -511,6 +512,7 @@ function visitCommand(command: string, cwd: string, findings: Findings, depth: n
     const script = /^bun run ([\w:.-]+)$/.exec(segment)
     const test = /^bun test(?:\s+(.*))?$/.exec(segment)
     const shard = /^bun (?:\.\/)?\.github\/scripts\/core-tests\.ts\s+["']?([\w-]+)["']?$/.exec(segment)
+    const appShard = /^bun (?:\.\/)?\.github\/scripts\/app-tests\.ts\s+["']?([\w-]+)["']?$/.exec(segment)
     const found: Findings = { paths: new Set(), refused: [] }
 
     if (cd) {
@@ -534,6 +536,13 @@ function visitCommand(command: string, cwd: string, findings: Findings, depth: n
         for (const arg of unit.args.filter(arg => arg.startsWith('./')))
           found.paths.add(normalize(join(from, arg)))
       }
+    }
+    else if (appShard) {
+      const files = assignAppShards(join(root, dir))[appShard[1]! as keyof ReturnType<typeof assignAppShards>]
+      if (!files)
+        found.refused.push(`\`${segment}\` names no shard app-tests.ts knows`)
+      for (const file of files ?? [])
+        found.paths.add(normalize(join(dir, file)))
     }
     else if (/^(?:bun )?(?:\.\/)?buddy test$/.test(segment)) {
       for (const file of buddyTestFiles(dir))

@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { dependencyLayers } from './dependency-layers'
@@ -22,7 +23,7 @@ export function workspaceBuildTargets(root: string): string[] {
 }
 
 export interface BuildWorkspaceOptions {
-  /** Max concurrent package builds within a topological layer (default: 2). */
+  /** Max concurrent package builds within a topological layer (defaults to min(6, max(2, CPUs))). */
   concurrency?: number
 }
 
@@ -50,7 +51,11 @@ export async function buildWorkspacePackages(
     return { name: manifest.name, dir, dependencies: Object.keys(manifest.dependencies ?? {}), orderingHints }
   })
   const layers = dependencyLayers(packages)
-  const concurrency = Math.max(1, Math.floor(options.concurrency ?? 2))
+  const envConcurrency = Number(process.env.STACKS_BUILD_CONCURRENCY)
+  const defaultConcurrency = Number.isFinite(envConcurrency) && envConcurrency >= 1
+    ? envConcurrency
+    : Math.min(6, Math.max(2, availableParallelism()))
+  const concurrency = Math.max(1, Math.floor(options.concurrency ?? defaultConcurrency))
   const results: WorkspaceBuildResult[] = []
   const failedNames = new Set<string>()
   const activeChildren = new Set<ReturnType<typeof Bun.spawn>>()
