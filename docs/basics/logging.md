@@ -146,6 +146,9 @@ export default {
 
   // Ship the log stream somewhere else - see below
   transports: [],
+
+  // Keys to redact on top of the framework's - see Redaction below
+  scrub: { keys: [] },
 }
 ```
 
@@ -158,9 +161,9 @@ the setting the project ships with.
 ### Transports
 
 A transport receives every record *before* formatting collapses it, so `args`
-still holds the real `Error` and the real context object. That is the seam for
-shipping logs to a log service, an OTel exporter, or a test sink, without
-rewriting a single call site.
+still holds the `Error` and the context object, with secrets already redacted
+(see [Redaction](#redaction)). That is the seam for shipping logs to a log
+service, an OTel exporter, or a test sink, without rewriting a single call site.
 
 ```typescript
 export default {
@@ -201,6 +204,61 @@ transports it declares - they do not exist yet. Everything from that point on
 does. `await logger()` resolves once the config has been applied, if you need to
 wait for it (but never call it from inside a `config/*.ts` file, which would
 wait on its own load).
+
+## Redaction
+
+Values under sensitive keys are replaced with `[REDACTED]` before anything is
+written or sent: on the console, in the log file, at every transport and
+channel, and in error reports. It is on in every app, and it reaches any depth
+of the context, including arrays, `Map`s, `Headers`, `URLSearchParams` and the
+properties of an `Error`.
+
+```typescript
+log.info('Signed in', { user: { id: 42, password: 'hunter2' }, headers: { Authorization: 'Bearer eyJhbGciOi' } })
+// The password and the Authorization header are logged as [REDACTED]; the id as 42.
+```
+
+What is redacted:
+
+- **The framework's keys.** Passwords and passphrases, secrets, tokens, API
+  keys, authorization headers, cookies, session ids, CSRF tokens, JWTs,
+  signatures, one-time and recovery codes, private, signing and encryption
+  keys, card numbers and card codes, and social security numbers. A key
+  matches in any spelling (`apiKey`, `api_key`, `X-API-Key`), and a one-word
+  key also matches as a word of a longer one: `stripe_signature` and
+  `totp_code` are redacted, `session_idle_timeout` and `card_brand` are not.
+- **Your keys.** `scrub.keys` in `config/logging.ts`. A string matches any key
+  that contains it, so `card` also matches `card_number`. A RegExp is tested
+  against the key, so `/^mrn$/` matches `mrn` alone.
+- **Encrypted attributes.** Every attribute a model declares
+  `encrypted: true`, by its whole name in any spelling: `diagnosis` redacts
+  `diagnosis` and `Diagnosis`, not `diagnosis_code`. A value the app encrypts
+  at rest is not logged in plaintext either.
+- **Secrets inside a string.** A bearer or basic credential, the password in a
+  URL (`postgres://app:[REDACTED]@db.internal/app`), and a query parameter
+  whose name is one of the keys above (`?token=`, `&client_secret=`).
+
+```typescript
+// config/logging.ts
+export default {
+  scrub: {
+    keys: ['diagnosis', /^mrn$/],
+  },
+}
+```
+
+A model handed to the logger is logged as its `toJSON()`, so its hidden
+attributes are left out and its encrypted ones redacted. Its other attributes
+are logged as they are, including those marked `personal`: that marker decides
+what an access request exports and what erasure anonymizes, not what is
+logged. A name, an email address or a phone number looks like any other value
+to the logger. Log an id rather than the record, or add the field to
+`scrub.keys`. Redaction reads keys, so pass a value as context rather than
+building it into the message.
+
+To add keys from code, call `addScrubKeys()` from `@stacksjs/logging`.
+`scrub: { enabled: false }` turns redaction off, and `buddy compliance:check`
+fails while it is off.
 
 ## Log Channels
 
@@ -270,11 +328,11 @@ export async function loggingMiddleware(request, next) {
 - **Use structured logging** - Pass objects, not concatenated strings
 - **Include context** - Add relevant IDs (user, request, order)
 - **Log at appropriate levels** - Don't log debug info at error level
-- **Redact sensitive data** - Never log passwords, tokens, or PII
+- **Log ids, not records** - Redaction covers secrets and encrypted attributes, not every field that holds personal data
 
 ### DON'T
 
-- **Don't log sensitive data** - Passwords, tokens, credit cards
+- **Don't build secrets into the message** - Pass them as context, where their key marks them for redaction
 - **Don't over-log** - Too many logs make debugging harder
 - **Don't log in tight loops** - Can cause performance issues
 

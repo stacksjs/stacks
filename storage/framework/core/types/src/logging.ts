@@ -270,10 +270,13 @@ export interface LoggingOptions {
    *
    * Values under these keys are replaced with `[REDACTED]` in every log
    * record and every error report, on top of the framework's defaults
-   * (`password`, `token`, `authorization`, `cookie` and others). A string
+   * (`password`, `token`, `authorization`, `cookie`, one-time codes and
+   * others) and every attribute a model declares `encrypted: true`. A string
    * matches any key that contains it, so `card` also matches `card_number`;
-   * a RegExp is tested against the key, so `/^q$/` matches `q` alone.
-   * `enabled: false` turns scrubbing off.
+   * a RegExp is tested against the key, so `/^q$/` matches `q` alone. An
+   * entry that is neither a non-empty string nor a RegExp is skipped.
+   * `enabled: false` turns scrubbing off. `buddy compliance:check` fails on
+   * either.
    *
    * @default { enabled: true, keys: [] }
    */

@@ -63,7 +63,7 @@ export const loggingConfig = {
    *
    * Extra destinations for every log record, on top of the console and the log
    * file. Each one receives the record before formatting, so `args` still holds
-   * the real `Error` and the real context object.
+   * the `Error` and the context object, with secrets already redacted.
    *
    * `log()` must return immediately. A transport doing network I/O should
    * buffer there and deliver on its own timer, then drain in `flush()`, which
@@ -82,6 +82,25 @@ export const loggingConfig = {
    * @default []
    */
   transports: remoteTransport ? [remoteTransport] : [],
+
+  /**
+   * **Redaction**
+   *
+   * Values under sensitive keys become `[REDACTED]` before anything is
+   * logged: passwords, tokens, secrets, authorization headers, cookies, API
+   * keys, session ids, one-time and recovery codes, signatures and card
+   * numbers, and every attribute a model declares `encrypted: true`. Add your
+   * own here: a string matches any key that contains it, a RegExp is tested
+   * against the key. `buddy compliance:check` fails if `enabled` is false.
+   *
+   * @example
+   * scrub: { keys: ['diagnosis', /^mrn$/] },
+   *
+   * @default { enabled: true, keys: [] }
+   */
+  scrub: {
+    keys: [],
+  },
 } satisfies LoggingConfig
 
 export default loggingConfig
