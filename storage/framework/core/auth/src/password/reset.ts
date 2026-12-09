@@ -6,7 +6,7 @@ import { log } from '@stacksjs/logging'
 import { mountedDefaultRouteBundles } from '@stacksjs/router'
 import { makeHash, verifyHash } from '@stacksjs/security'
 import { authLinkBase } from '../link-url'
-import { findAuthUserRowByEmail, normalizeAuthEmail } from '../credential-user'
+import { findAuthUserRowByEmail, isDisabledAccount, normalizeAuthEmail } from '../credential-user'
 import { DUMMY_BCRYPT_HASH } from '../internal-constants'
 import { revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
 import { announceSecurityEvent } from '../security-events'
@@ -155,11 +155,12 @@ export function passwordResets(value: string): PasswordResetActions {
       // Lock a stable owner even when no reset row exists yet. Concurrent
       // replacements otherwise race between DELETE and INSERT on Postgres,
       // including on legacy schemas without the unique email index.
+      // Every column, so a disable that committed meanwhile is seen too.
       let ownerQuery = db.primary.selectFrom('users')
-        .where('id', '=', userId).select(['id', 'email'])
+        .where('id', '=', userId).selectAll()
       if (getDatabaseDialect() !== 'sqlite') ownerQuery = ownerQuery.lockForUpdate()
-      const owner = await ownerQuery.executeTakeFirst()
-      if (!owner || normalizeAuthEmail(String(owner.email ?? '')) !== email) return false
+      const owner = await ownerQuery.executeTakeFirst() as Record<string, unknown> | undefined
+      if (!owner || normalizeAuthEmail(String(owner.email ?? '')) !== email || isDisabledAccount(owner)) return false
 
       const current = await db.primary.selectFrom('password_resets')
         .where('email', '=', email).select('created_at')
@@ -209,7 +210,9 @@ export function passwordResets(value: string): PasswordResetActions {
     // Replica lag must not suppress recovery for a current account or send
     // a reset to an address that no longer belongs to one.
     const user = await findAuthUserRowByEmail(email)
-    if (!user)
+    // A disabled account (stacksjs/stacks#3605) is sent nothing, and the
+    // caller answers as it does for an address no account has.
+    if (!user || isDisabledAccount(user))
       return false
 
     const userId = Number(user.id)
@@ -367,7 +370,9 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
       let userQuery = trx.selectFrom('users').where('id', '=', ownerId).selectAll()
       if (getDatabaseDialect() !== 'sqlite') userQuery = userQuery.lockForUpdate()
       const user = await userQuery.executeTakeFirst()
-      if (!user || normalizeAuthEmail(String(user.email ?? '')) !== email) {
+      // A disabled account cannot be recovered this way (stacksjs/stacks#3605):
+      // disabling revoked its resets, and one issued meanwhile is refused.
+      if (!user || normalizeAuthEmail(String(user.email ?? '')) !== email || isDisabledAccount(user as Record<string, unknown>)) {
         await verifyHash(token, DUMMY_RESET_HASH)
         return { success: false as const, message: 'Invalid or expired reset token' }
       }

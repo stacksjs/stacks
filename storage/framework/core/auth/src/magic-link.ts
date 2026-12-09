@@ -3,7 +3,7 @@ import { config } from '@stacksjs/config'
 import { db, enqueueAfterCommit, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { mail, templateByName } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
-import { findAuthUserRowByEmail, normalizeAuthEmail } from './credential-user'
+import { findAuthUserRowByEmail, isDisabledAccount, normalizeAuthEmail } from './credential-user'
 import { authLinkBase } from './link-url'
 import { RateLimiter } from './rate-limiter'
 
@@ -151,7 +151,9 @@ export async function sendMagicLink(email: string, options: SendMagicLinkOptions
     user = await findAuthUserRowByEmail(normalized)
   }
 
-  if (!user)
+  // A disabled account gets no sign-in link (stacksjs/stacks#3605): the
+  // answer is the same as for an address no account has.
+  if (!user || isDisabledAccount(user))
     return
 
   const userId = Number(user.id)
@@ -160,11 +162,12 @@ export async function sendMagicLink(email: string, options: SendMagicLinkOptions
   const issued = await db.transaction(async () => {
     // Serialize even the first issue, when no token row exists to lock.
     // Recheck ownership before issuing against the earlier user lookup.
+    // Every column, so a disable that committed meanwhile is seen too.
     let ownerQuery = db.primary.selectFrom('users')
-      .where('id', '=', userId).select(['id', 'email'])
+      .where('id', '=', userId).selectAll()
     if (getDatabaseDialect() !== 'sqlite') ownerQuery = ownerQuery.lockForUpdate()
-    const owner = await ownerQuery.executeTakeFirst()
-    if (!owner || normalizeAuthEmail(String(owner.email ?? '')) !== normalized) return undefined
+    const owner = await ownerQuery.executeTakeFirst() as Record<string, unknown> | undefined
+    if (!owner || normalizeAuthEmail(String(owner.email ?? '')) !== normalized || isDisabledAccount(owner)) return undefined
 
     const raw = randomBytes(32).toString('base64url')
     const ttl = options.ttlMinutes ?? expireMinutes()
