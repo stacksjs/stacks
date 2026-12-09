@@ -1,10 +1,10 @@
 ---
 title: Authentication
-description: What protects sign-in in a Stacks app - how passwords are stored, the lockout after failed attempts, how long tokens and sessions last, passkeys and two-factor sign-in, and what ends a session.
+description: What protects sign-in in a Stacks app - how passwords are stored, the lockout after failed attempts, how long tokens and sessions last, passkeys and two-factor sign-in and who must have one, and what ends a session.
 ---
 # Authentication
 
-This page is about what protects sign-in: how a password is stored, what stops guessing, how long a token works, what a second factor adds, and what signs an account out. To build sign-in into an app, see the [Authentication guide](/guide/auth) and the [auth package](/packages/auth).
+This page is about what protects sign-in: how a password is stored, what stops guessing, how long a token works, what a second factor adds and who must have one, and what signs an account out. To build sign-in into an app, see the [Authentication guide](/guide/auth) and the [auth package](/packages/auth).
 
 ## Passwords
 
@@ -135,7 +135,34 @@ An account can add either kind, and both at once.
 - Every ceremony requires user verification, so the device asks for a fingerprint, a face or its PIN.
 - The signature counter must increase, which catches a copied authenticator.
 
-A second factor is each account's choice today. Nothing in `config/auth.ts` can require one, for everyone or for a role ([#3601](https://github.com/stacksjs/stacks/issues/3601)), so `buddy compliance:check` reports `mfa` as a check for a person. Until then, [`buddy access:review`](/compliance/access-reviews) lists each account with its second factors, and names the ones that have none.
+### Requiring a second factor
+
+`mfa.required` in `config/auth.ts` says who must have one:
+
+```ts
+// config/auth.ts
+export default {
+  mfa: { required: true }, // every account
+  // mfa: { required: { roles: ['admin'] } }, // the holders of these roles
+}
+```
+
+Left unset, it follows the [compliance profile](/compliance/profile): every account under `soc2` and `hipaa`, and none without a profile. `false` turns it off, under a profile too. Any other value, such as `'yes'` or `{ role: 'admin' }`, throws where it is read rather than require nothing: signed-in requests fail until it is fixed, and `buddy compliance:check` says why.
+
+Either kind counts: an authenticator app or a passkey.
+
+An account that must have one and has none still signs in, and is sent to set one up:
+
+- A sign-in with a password, a sign-in link or a provider answers with `mfa_enrollment_required: true`, and so does `/register`. The default pages then open `/two-factor/setup`, and go on to where they were headed once a factor is set up.
+- Until then the account reaches only setting up a factor, `/me` and signing out. Any other route answers `403` with `details: { mfaEnrollmentRequired: true, enroll: '/two-factor/setup' }`, and a page behind the `auth` middleware redirects to `/two-factor/setup`.
+- A route of your own that such an account must reach names `auth:enrolling` in place of `auth`. It still needs a signed-in account.
+- Roles are read on each request, so an account given a role that must have a second factor is sent to set one up on its next request.
+
+An account whose only second factor is a passkey signs in with the passkey. A password, sign-in link or provider sign-in for it answers `403` with `requires_passkey: true` and the message *This account signs in with its passkey.*, which the sign-in page shows above its **Sign in with a passkey** button. A password proves one factor; a passkey sign-in, which has the device ask for a fingerprint, a face or its PIN, proves two.
+
+The dashboard's list of users has a **Two-Factor** column: what each account has set up, and **Required, Not Set Up** for an account that must have a factor and has none.
+
+`buddy compliance:check` reports this as `mfa`. It passes when every account must have a second factor, is a check for a person when only some roles must, and fails when no account must or the setting cannot be read. [`buddy access:review`](/compliance/access-reviews) lists each account with its second factors.
 
 ## Other ways to sign in
 
@@ -162,7 +189,7 @@ The `requests` log, kept while `server.captureRequests` is on, has the requests 
 | Passwords are protected and have rules | CC6.1 | 164.308(a)(5)(ii)(D) | bcrypt or argon2id hashes, the length rule, the lockout |
 | An unused session ends | CC6.1 | 164.312(a)(2)(iii) | `idleTimeout`, 15 minutes under a compliance profile |
 | A session ends a fixed time after sign-in | CC6.1 | 164.312(a)(2)(iii) | `sessionLifetime`, 12 hours under a compliance profile, with remember-me cookies off |
-| Sign-in needs more than a password | CC6.1 | 164.312(d) | two-factor sign-in and passkeys, not yet enforceable |
+| Sign-in needs more than a password | CC6.1 | 164.312(d) | `mfa.required`, every account under a compliance profile: an authenticator app or a passkey |
 | Sign-in attempts are watched | CC7.2 | 164.308(a)(5)(ii)(C) | the lockout, and `security_events` |
 
-`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods, the reset link's lifetime, the length rule and how a password is hashed. See [Compliance Evidence](/compliance/evidence).
+`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the reset link's lifetime, the length rule and how a password is hashed. See [Compliance Evidence](/compliance/evidence).

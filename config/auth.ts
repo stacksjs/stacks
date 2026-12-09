@@ -88,6 +88,16 @@ export default {
   // securityEvents: true,
 
   /**
+   * Who must have a second factor: `true` for every account, or
+   * `{ roles: ['admin'] }` for the holders of those roles. An authenticator
+   * app counts, and so does a passkey. An account that must have one and has
+   * none is sent to /two-factor/setup after it signs in, and reaches nothing
+   * else until it has one. Left unset, it follows the compliance profile:
+   * required of everyone with one, of nobody without.
+   */
+  // mfa: { required: true },
+
+  /**
    * First-party browser-session policy. Lifetimes are absolute milliseconds.
    *
    * Matching the ordinary access-token lifetime preserves existing behavior.
