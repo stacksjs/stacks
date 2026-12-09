@@ -41,10 +41,8 @@ export const EVIDENCE_ITEMS: readonly EvidenceItem[] = Object.freeze([
     id: 'authentication',
     file: 'authentication.json',
     title: 'Session, sign-in and password settings',
-    shows: 'The idle timeout, session and token lifetimes, the session cookie\'s flags, the sign-in methods, the password length rule and how passwords are hashed.',
-    checks: ['idle-timeout', 'session-lifetime', 'mfa'],
-    // Password management is addressable under the HIPAA Security Rule.
-    also: { hipaa: ['164.308(a)(5)(ii)(D)'] },
+    shows: 'The idle timeout, session and token lifetimes, the session cookie\'s flags, the sign-in methods, the password policy a new password must meet (its length, the breach check and the history), each identity model\'s password rule and how passwords are hashed.',
+    checks: ['idle-timeout', 'session-lifetime', 'mfa', 'password-policy'],
   },
   {
     id: 'transport',

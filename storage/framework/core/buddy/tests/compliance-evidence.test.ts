@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { EVIDENCE_ITEMS, evidenceCriteria } from '@stacksjs/compliance'
-import { secondFactorPolicy } from '../src/compliance-evidence'
+import { newPasswordPolicy, secondFactorPolicy } from '../src/compliance-evidence'
 
 const root = resolve(import.meta.dir, '../../../../..')
 const CLI = join(root, 'storage/framework/core/buddy/src/cli.ts')
@@ -161,6 +161,14 @@ describe('buddy compliance:evidence', () => {
     expect(first.authentication.data.sessions).toMatchObject({ idleTimeoutMinutes: 15, sessionLifetimeMinutes: 720, rememberMe: false })
     expect(first.authentication.data.sessionCookie).toMatchObject({ httpOnly: true, sameSite: 'Lax' })
     expect(first.authentication.data.passwords).toEqual([{ model: 'User', minLength: 8, maxLength: 255, hashing: { algorithm: 'bcrypt', cost: 4 } }])
+    // The project sets a SOC 2 profile and no `auth.passwordPolicy`, so the profile's policy (stacksjs/stacks#3604).
+    expect(first.authentication.data.passwordPolicy).toMatchObject({
+      appliesTo: ['registration', 'password reset', 'password change'],
+      minLength: 12,
+      maxLength: 255,
+      breachCheck: { endpoint: 'https://api.pwnedpasswords.com/range/', timeoutMs: 3000 },
+      history: 5,
+    })
     expect(first.transport.data).toEqual({
       url: site.url.href,
       encrypted: false,
@@ -327,6 +335,18 @@ describe('buddy compliance:evidence', () => {
     expect(readFileSync(join(out, 'README.md'), 'utf8')).toContain('against HIPAA.')
     expect(existsSync(join(out, 'audit-log.json'))).toBe(true)
   }, 120_000)
+})
+
+describe('the password policy, in the bundle (stacksjs/stacks#3604)', () => {
+  it('says what a new password must meet and what the breach check sends, and never reads a broken setting as no policy', () => {
+    const policy = newPasswordPolicy(() => ({ minLength: 14, maxLength: 255, breached: { endpoint: 'https://breaches.example.com/range/', timeoutMs: 1500 }, history: 3 }))
+    expect(policy).toMatchObject({ minLength: 14, history: 3, breachCheck: { endpoint: 'https://breaches.example.com/range/', timeoutMs: 1500 } })
+    expect(policy.breachCheck.sends).toContain('first 5 characters')
+    expect(policy.breachCheck.whenUnavailable).toContain('accepted')
+    expect(newPasswordPolicy(() => ({ minLength: 8, maxLength: 255, breached: false, history: 0 }))).toMatchObject({ minLength: 8, breachCheck: null, history: 0 })
+    expect(newPasswordPolicy(() => { throw new Error('[auth] auth.passwordPolicy.minLength must be a whole number from 8 to 255, got 6.') }))
+      .toEqual({ unreadable: '[auth] auth.passwordPolicy.minLength must be a whole number from 8 to 255, got 6.' })
+  })
 })
 
 describe('who must have a second factor, in the bundle (stacksjs/stacks#3601)', () => {

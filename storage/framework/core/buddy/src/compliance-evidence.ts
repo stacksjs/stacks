@@ -10,6 +10,7 @@
  * `access:review` and `audit-log:verify` commands run, and the retention the
  * daily prunes use.
  */
+import type { PasswordPolicy } from '@stacksjs/auth/password-policy'
 import type { ComplianceInputs, ComplianceStandard, EvidenceContext, EvidenceFile, EvidenceId } from '@stacksjs/compliance'
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { isIP } from 'node:net'
@@ -120,9 +121,40 @@ export function secondFactorPolicy(read: () => boolean | { roles: string[] }): s
   }
 }
 
+/**
+ * What a new password must meet, from `passwordPolicy()` (stacksjs/stacks#3604):
+ * its length, the breach check and what that check sends, and how many of the
+ * account's passwords it may not repeat. A policy that cannot be read says
+ * why, rather than reading as no policy.
+ */
+export function newPasswordPolicy(read: () => PasswordPolicy): Loose {
+  try {
+    const policy = read()
+    return {
+      appliesTo: ['registration', 'password reset', 'password change'],
+      minLength: policy.minLength,
+      maxLength: policy.maxLength,
+      // Null: no check, so a password from a known data breach is accepted.
+      breachCheck: policy.breached === false
+        ? null
+        : {
+            endpoint: policy.breached.endpoint,
+            sends: 'The first 5 characters of the password\'s SHA-1 hash, asking for a padded answer. Never the password, the rest of its hash or the account.',
+            timeoutMs: policy.breached.timeoutMs,
+            whenUnavailable: 'The password is accepted, and a warning is logged.',
+          },
+      // How many of the account's latest passwords, the current one included, a new one may not repeat.
+      history: policy.history,
+    }
+  }
+  catch (error) {
+    return { unreadable: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 async function authentication(settings: Loose, root: string): Promise<Loose> {
   const auth: Loose = settings.auth ?? {}
-  const { authCookie, idleTimeoutMs, mfaRequirement, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
+  const { authCookie, idleTimeoutMs, mfaRequirement, passwordPolicy, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
   const browser = resolveBrowserSessionPolicy(false, auth as never)
   const remembered = resolveBrowserSessionPolicy(true, auth as never)
   return {
@@ -152,6 +184,8 @@ async function authentication(settings: Loose, root: string): Promise<Loose> {
       linkExpiresMinutes: Number(auth.passwordReset?.expire ?? 60),
       secondsBetweenRequests: Number(auth.passwordReset?.throttle ?? 60),
     },
+    // What a new password must meet: config/auth.ts, else the profile (stacksjs/stacks#3604).
+    passwordPolicy: newPasswordPolicy(() => passwordPolicy(auth)),
     passwords: await passwordPolicies(root),
   }
 }
