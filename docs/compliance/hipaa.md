@@ -70,7 +70,7 @@ Section 164.308 is mostly about how the organization is run. These are the parts
 | 164.308(a)(4)(ii)(B), (C) | Access is authorized, set up and changed by rule | A | Roles and permissions, and the access review. See [Access Reviews](/compliance/access-reviews). |
 | 164.308(a)(5)(ii)(B) | Protection from malicious software | A | Uploads and inbound attachments are scanned, and a detection goes to quarantine. See [Malware Scanning](/guide/malware-scanning). |
 | 164.308(a)(5)(ii)(C) | Log-in monitoring | A | The lockout after failed sign-ins, and a record of each sign-in and refused sign-in, with the address it came from, in `security_events`. See [Audit Logging](/compliance/audit-logging#security-events). |
-| 164.308(a)(5)(ii)(D) | Password management | A | Passwords stored as hashes, with a length rule. In AWS, `buddy cloud:harden` sets the IAM password policy. |
+| 164.308(a)(5)(ii)(D) | Password management | A | Passwords stored as hashes, and a password policy for every new one: 12 characters, the breach check and none of the account's last 5 under a `hipaa` profile. See [Authentication](/security/authentication#password-policy). In AWS, `buddy cloud:harden` sets the IAM password policy. |
 | 164.308(a)(7)(ii)(A) | Data backup plan | R | Under the profile, an encrypted dump every day with a copy offsite. In AWS, a database a deploy creates also keeps at least a week of automated backups. See [Backups](/compliance/backups). |
 | 164.308(a)(7)(ii)(D) | Testing and revision of the contingency plan | A | Under the profile, a restore test every month with a dated receipt. |
 | 164.308(a)(8) | Evaluation, repeated | | `buddy compliance:check` in CI, and [`buddy compliance:evidence`](/compliance/evidence) for the record of each run. |

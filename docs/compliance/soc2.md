@@ -21,7 +21,7 @@ What software can answer sits mostly in three groups of the common criteria, acc
 
 | Criterion | Asks, in plain words | What a Stacks app does | Read |
 | --- | --- | --- | --- |
-| CC6.1 | Only identified people and services reach data, and stored data is protected | Hashed passwords, a lockout after failed sign-ins, tokens that expire, sessions that end after 15 minutes unused or 12 hours after sign-in, and an authenticator app or a passkey on every account under a profile. The app key, and encrypted attributes, env files and backups. | [Authentication](/security/authentication), [Encryption](/security/encryption) |
+| CC6.1 | Only identified people and services reach data, and stored data is protected | Hashed passwords, a password policy (12 characters, the breach check and none of the last 5 under a profile), a lockout after failed sign-ins, tokens that expire, sessions that end after 15 minutes unused or 12 hours after sign-in, and an authenticator app or a passkey on every account under a profile. The app key, and encrypted attributes, env files and backups. | [Authentication](/security/authentication), [Encryption](/security/encryption) |
 | CC6.2 | Access is given on purpose, and taken away when it is no longer needed | A new account holds no role. `buddy access:review` lists every account with what it can do and when it last signed in, and `buddy user:disable` takes all of it away when someone leaves. | [Authorization](/security/authorization), [Access Reviews](/compliance/access-reviews) |
 | CC6.3 | Access follows the job, and no further | Roles and permissions, gates, policies, and rows scoped to their owner. In AWS, server roles that reach only the app's own resources. | [Authorization](/security/authorization), [Infrastructure](/compliance/infrastructure#what-the-roles-may-reach) |
 | CC6.6 | The system is protected from outside its boundary | Security headers on every page, instances that answer the metadata service to IMDSv2 only, and databases with no public address. | [Encryption](/security/encryption#to-the-browser), [Infrastructure](/compliance/infrastructure#instance-metadata) |
@@ -103,7 +103,7 @@ NODE_ENV=production ./buddy compliance:check   # in CI, so a gap stops a deploy
 These are open, and an auditor may ask about each. Write the control as the app is today, with what you do instead, rather than as you expect it to be.
 
 - The `useAuth` browser helper keeps tokens in `localStorage` ([#3603](https://github.com/stacksjs/stacks/issues/3603)).
-- Password rules stop at length ([#3604](https://github.com/stacksjs/stacks/issues/3604)), and an API key has no maximum lifetime ([#3607](https://github.com/stacksjs/stacks/issues/3607)).
+- An API key has no maximum lifetime ([#3607](https://github.com/stacksjs/stacks/issues/3607)).
 - No built-in model turns on `useAudit`, and an audit row does not record the address or the request a change came from ([#3609](https://github.com/stacksjs/stacks/issues/3609)).
 - The logger writes the context it is given as it is, so a secret passed to `log.info()` reaches the log file ([#3612](https://github.com/stacksjs/stacks/issues/3612)).
 - Replacing the app key does not reach encrypted model attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)), and TLS to the database does not check the server's certificate.

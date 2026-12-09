@@ -35,7 +35,7 @@ All 7 files collected. The README lists what each one supports. The bundle names
 | File | What it shows | SOC 2 | HIPAA |
 | --- | --- | --- | --- |
 | `compliance-check.json` | The full [`buddy compliance:check`](/guide/buddy/compliance) report: every check, what it found, and the fix for each gap. | Every check's criteria | Every check's sections |
-| `authentication.json` | The idle timeout and session lifetime, whether remember-me cookies work, the browser session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the password reset link's lifetime, the password length rule and how passwords are hashed. | CC6.1 | 164.312(a)(2)(iii), 164.312(d), 164.308(a)(5)(ii)(D) |
+| `authentication.json` | The idle timeout and session lifetime, whether remember-me cookies work, the browser session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the password reset link's lifetime, the password policy and what its breach check sends, each identity model's password length rule and how passwords are hashed. | CC6.1 | 164.312(a)(2)(iii), 164.312(d), 164.308(a)(5)(ii)(D) |
 | `transport.json` | What the live URL answers: its TLS version, cipher and certificate, the security headers it sends, and whether plain HTTP redirects to HTTPS. | CC6.6, CC6.7 | 164.312(c)(1), 164.312(e)(1), 164.312(e)(2)(ii) |
 | `access-review.json` | Every account that has not been deleted, with its roles, direct permissions, second factors, last sign-in and whether it is disabled, and the accounts to look at first. The same list as [`buddy access:review`](/compliance/access-reviews). | CC6.1, CC6.2, CC6.3 | 164.308(a)(4)(ii)(C), 164.312(d) |
 | `backups.json` | Where backups are copied, the id of the key that encrypts them, the newest dump's manifest and the newest restore-test receipt. See [Backups](/compliance/backups). | A1.2, A1.3, CC6.1, CC6.7 | 164.308(a)(7)(ii)(A), 164.308(a)(7)(ii)(D), 164.312(a)(2)(iv), 164.312(e)(2)(ii) |
@@ -43,12 +43,13 @@ All 7 files collected. The README lists what each one supports. The bundle names
 | `retention.json` | How many days log files, audit rows, the activity feed and the request log are kept, and where each number comes from: an env variable, `config/logging.ts`, the compliance profile or the default. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `README.md` | The same table for this bundle, with anything that could not be collected and why. | | |
 
-A file supports the criteria of the checks it is evidence for, so a file and the check that reports on the same setting always name the same criteria. Password management (164.308(a)(5)(ii)(D)) is the one section a file adds that no check reports on yet.
+A file supports the criteria of the checks it is evidence for, so a file and the check that reports on the same setting always name the same criteria.
 
 Every value comes from the code that acts on it, not a second reading of config:
 
 - The session lifetimes are the ones sign-in uses, and the cookie flags are those of the cookie it sets.
 - The idle timeout, the session lifetime and the remember-me setting are the ones sign-in and refresh enforce, so a compliance profile's values are recorded when `config/auth.ts` sets none.
+- The password policy is what `passwordPolicy()` returns, the function registration, a reset and a change ask, so it is what a new password is held to.
 - The password hash settings come from running the user model's own `set.password` hook on a throwaway value, so they show what a real password gets. A model without that hook says so instead.
 - The headers and certificate are what the URL actually sends, over a connection verified the way any client verifies it. A certificate that does not validate, such as an expired or self-signed one, is recorded with `authorized: false` and the reason (`CERT_HAS_EXPIRED`, `DEPTH_ZERO_SELF_SIGNED_CERT`, ...) rather than stopping the run, and the headers are then left out: behind an unverified certificate, anyone in between could have answered. To probe a server whose certificate comes from a private CA, trust that CA with `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
 - The access review and audit chains are read from the database the app is using.

@@ -20,7 +20,7 @@ A control marked "not yet" is one the app cannot enforce today. Write it down as
 | --- | --- | --- | --- | --- | --- |
 | Each person signs in as themselves | CC6.1 | 164.312(a)(2)(i) | One account for each email address | Always on | `access-review.json` |
 | Passwords are stored as hashes | CC6.1 | 164.308(a)(5)(ii)(D) | bcrypt at cost 12, or argon2id | `config/hashing.ts` | `authentication.json` |
-| Passwords have a length rule | CC6.1 | 164.308(a)(5)(ii)(D) | 8 to 255 characters | `app/password-policy.ts` | `authentication.json` |
+| New passwords meet a password policy | CC6.1 | 164.308(a)(5)(ii)(D) | At registration, a reset and a change: 12 characters, not in a known data breach, and none of the account's last 5 under a profile. 8 characters and nothing else without one. | `passwordPolicy` in `config/auth.ts` | The `password-policy` check, `authentication.json` |
 | Guessing is stopped | CC6.1 | 164.308(a)(5)(ii)(C) | Five failed sign-ins lock the address for 15 minutes | Always on | None collected. |
 | Sign-ins and account changes are recorded | CC7.2 | 164.308(a)(5)(ii)(C), 164.312(b) | Each sign-in, refused sign-in and sign-out, and each change to a password, second factor, role, permission, token or API key, with who, from where and when, in a hash chain | `securityEvents` in `config/auth.ts`, on under a profile | The `security_events` table. See [Audit Logging](/compliance/audit-logging#security-events). |
 | An unused session ends | CC6.1 | 164.312(a)(2)(iii) | The idle timeout, 15 minutes under a profile, which a refresh does not undo | `idleTimeout` in `config/auth.ts` | The `idle-timeout` check, `authentication.json` |
