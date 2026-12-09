@@ -63,6 +63,8 @@ auth/src/
 ├── password/reset.ts      # Password reset flow
 ├── password-policy.ts     # passwordPolicy(): length, breach check, history, from config alone
 ├── password-checks.ts     # passwordProblem(), breachedPassword(), the password_histories history
+├── api-keys.ts            # createApiKey(), rotateApiKey(), verifyApiKeyValue(), apiKeysInUse()
+├── api-key-policy.ts      # apiKeyMaxLifetimeMs(): the longest a key may live, from config alone
 ├── register.ts            # User registration
 ├── user.ts                # Auth user helpers
 ├── tokens.ts              # Token CRUD, scopes, refresh tokens, OAuth clients
@@ -164,6 +166,14 @@ Internal: database-backed `sessions` rows with expiry, optional IP/User-Agent fi
 - `password_histories` (an auth table) keeps `history - 1` replaced hashes per account: `rememberReplacedPassword()` trims it in the write, and `forgetPasswordHistory()` empties it on GDPR erasure. Without the table it warns and compares the current password only.
 - The sign-up and reset forms get the minimum as `password-min-length` from `RegisterDashboard` and `ResetPasswordDashboard`.
 - Tests never reach the real range service: point `breached.endpoint` at a local fake. Evidence: `auth/tests/password-policy.test.ts` and `password-policy-paths.test.ts`.
+
+## API key lifetime (api-key-policy.ts, api-keys.ts)
+
+`auth.apiKeys.maxLifetime` is the longest a key may live from when it is made, in milliseconds (stacksjs/stacks#3607). Unset, it follows the compliance profile (90 days) and is 0, no maximum, without one; `false` or `0` wins over a profile. Read it through `apiKeyMaxLifetimeMs()`, which throws on anything but a whole number up to 100 years.
+
+- `createApiKey()` gives a key made without an expiry the maximum and throws `ApiKeyLifetimeError` past it, inserting nothing. `updateApiKey()` refuses `expiresAt: null` or past `createdAt + max`; other changes are not checked. `rotateApiKey()` caps the replacement at now + max, which is how a legacy key is brought within it.
+- `verifyApiKeyValue()` does not apply it: keys made earlier keep working. `apiKeysInUse()` counts the live ones (not revoked, not expired; suspended counts) for the `api-key-lifetime` compliance check.
+- Evidence: `auth/tests/api-key-lifetime.test.ts`.
 
 ## Last sign-in and access reviews
 
@@ -329,12 +339,17 @@ forms.
 ## Application Gates (app/Gates.ts)
 
 ```typescript
+import type { GateUser } from '@stacksjs/auth'
 import { defineGates } from '@stacksjs/auth'
+import { hasAnyRole } from '@stacksjs/auth/rbac'
+
+const isAdmin = async (user: GateUser | null) =>
+  user !== null && await hasAnyRole({ id: Number(user.id) }, ['admin', 'superadmin', 'super-admin', 'owner'])
 
 export default defineGates({
   gates: {
-    'access-admin': user => user?.email?.endsWith('@stacksjs.com') ?? false,
-    'edit-settings': user => !!user,
+    'access-admin': isAdmin,
+    'edit-settings': isAdmin,
     'view-dashboard': user => !!user,
   },
   policies: {
@@ -342,6 +357,10 @@ export default defineGates({
   },
 })
 ```
+
+Decide by role, never by email address: anyone can register an address at any
+domain, unverified by default. The scaffolded `app/Gates.ts` does this
+(stacksjs/stacks#3607, evidence `tests/unit/sample-gates.test.ts`).
 
 Registered at boot by `initializeAuthorization()`, from
 `injectGlobalAutoImports()` - the one place every entry point comes through, so

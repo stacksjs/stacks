@@ -103,6 +103,7 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `session-lifetime` | `sessionLifetimeMs()`: `auth.sessionLifetime`, else the profile's 12 hours; set, and at most 24 hours (`MAX_SESSION_LIFETIME_MS`, NIST SP 800-63B-4 AAL2) | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | `mfaRequirement()` from `@stacksjs/auth/mfa-policy`: `auth.mfa.required`, else every account under a profile; passes for `true`, `manual` naming the roles for `{ roles }`, fails for `false`, no roles, or a value it throws on (`mfaInvalid`) | CC6.1 | 164.312(d) |
 | `password-policy` | `passwordPolicy()` from `@stacksjs/auth/password-policy`: `auth.passwordPolicy`, else the profile's 12 characters, breach check and history of 5; fails naming each rule below `COMPLIANCE_PROFILES[profile]`, or a value it throws on (`passwordPolicyInvalid`) | CC6.1 | 164.308(a)(5)(ii)(D) |
+| `api-key-lifetime` | `apiKeyMaxLifetimeMs()` from `@stacksjs/auth/api-key-policy`: `auth.apiKeys.maxLifetime`, else the profile's 90 days; fails when none, longer, or unreadable (`apiKeyMaxLifetimeInvalid`); then `apiKeysInUse()` in the app's database fails a key in use with no expiry or outliving it, `manual` when uncountable | CC6.1, CC6.2 | 164.312(a)(1) |
 | `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
@@ -170,6 +171,15 @@ resolve in `@stacksjs/auth/password-policy` (`passwordPolicy()`) against
 service anything. Enforcement is in `@stacksjs/auth/password-checks` (#3604).
 See `stacks-auth`.
 
+The profile's `apiKeyMaxLifetime` resolves in `@stacksjs/auth/api-key-policy`
+(`apiKeyMaxLifetimeMs()`) against `auth.apiKeys.maxLifetime`. Enforcement is
+in `@stacksjs/auth/api-keys` (#3607), which leaves keys made earlier working,
+so `api-key-lifetime` is the one check that reads the app's database: one
+`apiKeysInUse()` read, given 5 seconds, in `compliance-inputs.ts`. A SQLite
+file that does not exist is reported (`apiKeys.unreadable`), never created,
+and any error is `manual` with its message. `authentication.json` records the
+maximum and the counts (`apiKeys`).
+
 ## Adding a check
 
 1. Add the data it needs to `ComplianceInputs` and gather it in
@@ -197,7 +207,7 @@ the behaviour changes.
 | `docs/compliance/soc2.md` | What a SOC 2 audit asks, each criterion a Stacks app answers, what stays with the organization, and the open gaps |
 | `docs/compliance/hipaa.md` | The Security Rule section by section, required against addressable, the AWS Business Associate Addendum (accepted in AWS Artifact), HIPAA-eligible services, where PHI can leak |
 | `docs/compliance/controls.md` | The control matrix: control, criteria, feature, setting, evidence. A new control gets a row |
-| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's seventeen settings and where the app is deployed, the evidence bundle, the access review |
+| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's twenty settings and where the app is deployed, the evidence bundle, the access review |
 | `docs/compliance/audit-logging.md`, `backups.md`, `infrastructure.md`, `secure-development.md` | The hash-chained audit tables and `buddy audit-log:*`, encrypted dumps with the offsite copy and restore test, what is set in the AWS account (see `stacks-cloud`), CI checks and GitHub settings |
 | `docs/security.md`, `docs/security/*.md` | Authentication, authorization and encryption as an operator reads them (see `stacks-auth`, `stacks-security`) |
 
@@ -213,9 +223,11 @@ policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant: no software is SOC 2
 certified or HIPAA certified, and the reports are about the organization.
 
-A profile sets seventeen things only: three retentions, four backup switches,
+A profile sets twenty things only: three retentions, four backup switches,
 `throwOnDecryptFailure`, automatic logoff (an idle timeout, a session
-lifetime, remember-me off), recording security events, TLS to a database on another host, a report-only
+lifetime, remember-me off), recording security events, a second factor on
+every account, a password policy, a 90-day API key lifetime, TLS to a
+database on another host, a report-only
 page CSP, a strict CSP on JSON responses, security headers that
 `STACKS_SECURITY_HEADERS_DISABLE` cannot turn off where the app is deployed,
 and, under `hipaa` only, a Multi-AZ standby for each RDS database a deploy
