@@ -9,7 +9,7 @@ export const ssrTermsVersion = text($props.termsVersion, '')
 </script>
 <script client>
 import type { RegisterCredentials } from '../../../../types/dashboard'
-import { describeAuthError, safeAuthRedirect, useAuth } from '../../../../functions/auth'
+import { afterSignIn, describeAuthError, safeAuthRedirect, useAuth } from '../../../../functions/auth'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', ssrIcon)
 const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
@@ -43,7 +43,8 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
       return
     }
 
-    navigate(safeRedirect(), { replace: true, reload: true })
+    // A new account that must have a second factor sets one up first (stacksjs/stacks#3601).
+    navigate(afterSignIn(result, safeRedirect()), { replace: true, reload: true })
     handedOff = true
   }
   catch (err) {

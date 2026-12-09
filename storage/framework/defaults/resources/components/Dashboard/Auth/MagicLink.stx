@@ -1,6 +1,6 @@
 @import('./TwoFactorLogin')
 <script client>
-import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
+import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
 import { dashboardApi } from '../../../../functions/dashboard-api'
 
 /**
@@ -52,7 +52,8 @@ async function consume() {
       await auth.fetchAuthUser()
     }
     status.set('done')
-    navigate(redirectTarget(), { replace: true, reload: true })
+    // An account that must set up a second factor goes there first (stacksjs/stacks#3601).
+    navigate(afterSignIn(body, redirectTarget()), { replace: true, reload: true })
   }
   catch (err) {
     status.set('failed')
