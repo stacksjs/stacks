@@ -49,3 +49,9 @@ test('such an account signs in and is told to enroll; a passkey account signs in
   expect(output).toContain('PASS signing in')
   expect(output).toContain('signing in under required MFA OK')
 }, 90_000)
+
+test('of the default auth routes, only enrollment, the account itself and signing out let such an account through', async () => {
+  const { code, output } = await runFixture('mfa-enrolling-routes')
+  expect(code, output).toBe(0)
+  expect(output).toMatch(/PASS \d+ of \d+ signed-in routes refuse, the 12 enrollment routes do not/)
+}, 90_000)
