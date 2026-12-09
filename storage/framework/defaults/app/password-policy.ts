@@ -12,16 +12,21 @@
  * up refusing a 7-character password in the browser that `POST /register` would
  * have accepted.
  *
- * Change the policy here and every declaration follows. An app that wants a
- * different one edits this file, which is scaffolded into it.
+ * Change these and every declaration follows: this file is scaffolded into
+ * the app. What a new password must meet beyond them, a longer minimum, the
+ * breach check and a history, is `passwordPolicy` in config/auth.ts.
  */
 
 /**
- * Minimum length for a NEW password.
+ * The fewest characters the field declarations accept for a NEW password.
  *
  * Eight, because that is what the password-reset path already enforced and it
- * is the weaker of the two that was actually protecting anything. Raising the
- * registration minimum only affects accounts created from now on.
+ * is the weaker of the two that was actually protecting anything. It is also
+ * the floor `@stacksjs/auth` holds every new password to. To ask for more, set
+ * `passwordPolicy.minLength` in config/auth.ts rather than raise this: the
+ * policy is enforced on registration, a reset and a change, follows the
+ * compliance profile, and is what the sign-up and reset pages show
+ * (stacksjs/stacks#3604).
  */
 export const PASSWORD_MIN_LENGTH = 8
 

@@ -61,6 +61,14 @@ export default new Action({
     const result = await passwordResets(normalizedEmail).resetPassword(token, password)
 
     if (!result.success) {
+      // A password the policy refused (stacksjs/stacks#3604) is not a wrong
+      // link: the link still works, and the person only has to choose another
+      // password. It is a field error, and does not count toward the limit.
+      if (result.reason === 'password-policy') {
+        const message = result.message ?? PASSWORD_POLICY_MESSAGE
+        return response.json({ message, errors: { password: [message] } }, { status: 422 })
+      }
+
       // Record failed attempt for rate limiting
       await RateLimiter.recordFailedAttempt(rateLimitKey)
 

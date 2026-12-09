@@ -54,7 +54,10 @@ export default new Action({
         return response.json({ message: 'Your current password is not right.', errors: { current_password: ['Your current password is not right.'] } }, { status: 422 })
       if (result.reason === 'user-not-found')
         return response.unauthorized('Unauthenticated.')
-      return response.json({ message: PASSWORD_POLICY_MESSAGE }, { status: 422 })
+      // The password policy's own words (stacksjs/stacks#3604): too short, in
+      // a breach, or one of the account's recent passwords.
+      const message = result.message || PASSWORD_POLICY_MESSAGE
+      return response.json({ message, errors: { password: [message] } }, { status: 422 })
     }
 
     await logActivity({ type: 'account.password_changed', description: 'Changed their password; other sessions were signed out', subject: { type: 'User', id: user.id } })

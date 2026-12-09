@@ -140,6 +140,18 @@ describe('password', () => {
     expect((await json(await action.handle(request(body)))).body.errors).toHaveProperty('current_password')
     expect(logged).toEqual([])
   })
+
+  it('answers a password the policy refuses with the policy\'s own words (stacksjs/stacks#3604)', async () => {
+    const action = await load('UpdatePasswordAction')
+    for (const message of ['Password must be at least 12 characters.', 'This password has appeared in a data breach, so it is easy to guess. Choose a different one.', 'Choose a password different from your last 5 passwords.']) {
+      changeResult = { success: false, reason: 'invalid-new-password', rule: 'min-length', message }
+      expect(await json(await action.handle(request(body)))).toEqual({ status: 422, body: { message, errors: { password: [message] } } })
+    }
+    // A caller's own changePassword that gives no message still gets the form's.
+    changeResult = { success: false, reason: 'invalid-new-password' }
+    expect((await json(await action.handle(request(body)))).body.message).toBe('Password must be between 8 and 255 characters.')
+    expect(logged).toEqual([])
+  })
 })
 
 describe('email address', () => {
