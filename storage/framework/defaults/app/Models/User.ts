@@ -162,9 +162,11 @@ export default defineModel({
   },
   dashboard: {
     highlight: true,
-    // The list is for telling accounts apart. The two-factor step, the
-    // billing id and the rest are on the account's own page.
-    columns: ['name', 'email', 'emailVerifiedAt', 'createdAt'],
+    // The list is for telling accounts apart, and for seeing who has a
+    // second factor: an authenticator app, a passkey, or none, and whether
+    // they must have one (stacksjs/stacks#3601). The billing id and the rest
+    // are on the account's own page.
+    columns: ['name', 'email', 'emailVerifiedAt', 'secondFactor', 'createdAt'],
     // The row of numbers above the list: how many, how many are new, how
     // many confirmed their email.
     regions: { listTop: 'DataStatCards' },

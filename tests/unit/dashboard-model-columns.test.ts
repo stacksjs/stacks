@@ -66,8 +66,8 @@ describe('the columns a list shows', () => {
     expect(show).toContain('in dashboard.columns, which its table does not have (or hides)')
   })
 
-  test('User names the four that tell accounts apart', () => {
-    expect(source('storage/framework/defaults/app/Models/User.ts')).toContain('columns: [\'name\', \'email\', \'emailVerifiedAt\', \'createdAt\'],')
+  test('User names the four that tell accounts apart, and who has a second factor', () => {
+    expect(source('storage/framework/defaults/app/Models/User.ts')).toContain('columns: [\'name\', \'email\', \'emailVerifiedAt\', \'secondFactor\', \'createdAt\'],')
   })
 })
 
@@ -115,8 +115,10 @@ describe('a link to another record is shown by that record\'s name', () => {
 
 describe('the choices the shipped models make', () => {
   // Columns a trait adds to the table that the model's own definition does
-  // not list. Anything else a model names has to be one of its own.
-  const TRAIT_COLUMNS: Record<string, string[]> = { User: ['email_verified_at'] }
+  // not list, and the one the list action adds to an account's rows (its
+  // second factor, stacksjs/stacks#3601). Anything else a model names has to
+  // be one of its own.
+  const TRAIT_COLUMNS: Record<string, string[]> = { User: ['email_verified_at', 'second_factor'] }
 
   async function chosen() {
     const models = await loadModelRegistry({

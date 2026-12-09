@@ -13,6 +13,7 @@ import { applyModelFilters, type ModelFilter, type ModelFilterValue, modelFilter
 import { modelFormFields, reachableRelations } from './model-forms'
 import { isUnmigratedTable } from './model-migration'
 import { recordNames } from './model-options'
+import { addSecondFactorColumn, hasSecondFactorColumn, SECOND_FACTOR_COLUMN, SECOND_FACTOR_DISPLAY, SECOND_FACTOR_LABEL } from './model-second-factor'
 import { modelSwitchColumns, modelSwitchFields } from './model-switches'
 import type { ModelFieldDisplay } from './model-fields'
 import { humanizeIdentifier, isErasureSubject, isValidModelSlug, type ModelCreateField, type ModelWriteCapabilities, modelColumnDisplay, modelColumnLabel, modelFieldProblems, modelListColumns, modelRowKey, modelSchemaColumns, modelWritableColumns, modelWriteCapabilities, parseRowKey, slugToPascal } from './model-write'
@@ -156,11 +157,14 @@ function isStringKeyedColumn(column: string, Model?: any): boolean {
   return false
 }
 
-function typeForColumn(column: string, values: unknown[], Model?: any): ColumnMeta['type'] {
+/** What a column holds, for its alignment, its words and its filter: by its name first, then by what is stored. */
+export function typeForColumn(column: string, values: unknown[], Model?: any): ColumnMeta['type'] {
   if (column === 'id' || column.endsWith('_id'))
     return isStringKeyedColumn(column, Model) ? 'text' : 'number'
   if (column.endsWith('_at') || column.endsWith('_date')) return 'date'
-  if (column.startsWith('is_') || column.startsWith('has_')) return 'boolean'
+  // A yes-or-no by its name, whatever the database answers: SQLite and MySQL
+  // store `two_factor_enabled` as 0 or 1, which would read as a count.
+  if (column.startsWith('is_') || column.startsWith('has_') || column.endsWith('_enabled')) return 'boolean'
   return inferType(values)
 }
 
@@ -401,6 +405,15 @@ export default new Action({
           response.anonymizedColumns = personal.filter(column => response.columns.includes(column))
         }
       }
+
+      // An account's second factor, which no column of the table says whole:
+      // the authenticator app is a flag, a passkey a row of its own
+      // (stacksjs/stacks#3601). Read for this page's rows only.
+      if (hasSecondFactorColumn(Model) && response.rows.length > 0 && !response.columns.includes(SECOND_FACTOR_COLUMN)) {
+        const { mfaStatuses } = await import('@stacksjs/auth')
+        const statuses = await mfaStatuses(response.rows.map(row => row[primaryKey] as number | string))
+        response.columns = addSecondFactorColumn(response.columns, response.rows, primaryKey, statuses, new Set((response.anonymizedIds ?? []).map(String)))
+      }
     }
     catch (error) {
       // Not an error to report: the table simply has not been created yet, and
@@ -429,6 +442,8 @@ export default new Action({
     response.updateFields = response.writeCapabilities.update ? [...formFields(), ...modelSwitchFields(Model)] : []
     response.displayColumns = response.columns.filter(col => !col.startsWith('_'))
     response.columnMeta = response.displayColumns.map((name) => {
+      if (name === SECOND_FACTOR_COLUMN && hasSecondFactorColumn(Model))
+        return { name, label: SECOND_FACTOR_LABEL, type: 'text' as const, format: SECOND_FACTOR_DISPLAY }
       const format = modelColumnDisplay(Model, name)
       return {
         name,
@@ -482,7 +497,8 @@ export default new Action({
       if (offered.length > 0)
         response.rowActions[id] = offered
     }
-    response.searchable = response.columnMeta.filter(c => c.type === 'text').map(c => c.name)
+    // Not the two-factor column: it is worked out for the page, not stored.
+    response.searchable = response.columnMeta.filter(c => c.type === 'text' && !(c.name === SECOND_FACTOR_COLUMN && hasSecondFactorColumn(Model))).map(c => c.name)
     response.lastPage = Math.max(1, Math.ceil(response.totalCount / perPage))
 
     return response
