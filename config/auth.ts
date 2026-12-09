@@ -111,6 +111,16 @@ export default {
   // passwordPolicy: { minLength: 12, breached: true, history: 5 },
 
   /**
+   * The longest an API key may live from when it is made, in milliseconds.
+   * A key made without an expiry is given one that far ahead, and no key
+   * may be made or changed to outlive it. Keys made earlier keep working
+   * until they are rotated, and `buddy compliance:check` counts them.
+   * `false` for no maximum. Left unset, it follows the compliance profile:
+   * 90 days with one, no maximum without.
+   */
+  // apiKeys: { maxLifetime: 90 * 24 * 60 * 60 * 1000 },
+
+  /**
    * First-party browser-session policy. Lifetimes are absolute milliseconds.
    *
    * Matching the ordinary access-token lifetime preserves existing behavior.

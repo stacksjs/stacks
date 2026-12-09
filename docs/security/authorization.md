@@ -51,7 +51,11 @@ await Gate.authorize('export-reports', user) // throws when the answer is no
 - **A `before` callback can decide first.** Returning `true` or `false` settles the check, and `null` passes it on. An `after` callback that returns a boolean overrides the result, which is how to switch everything off at once.
 - The file is loaded when the app boots, for every entry point: a request, `buddy seed`, a scheduled job, a command.
 
-The sample `access-admin` gate in a scaffolded `app/Gates.ts` admits any address at one email domain. Replace it with a role check, as above, before the app has real accounts ([#3607](https://github.com/stacksjs/stacks/issues/3607)).
+### Decide by role, not by email address
+
+A new app's `app/Gates.ts` admits an account to `access-admin` and `edit-settings` only when it holds `admin`, `superadmin`, `super-admin` or `owner`: the roles the dashboard treats as an administrator's. `buddy seed:admins` gives the addresses listed under `admins` in `config/auth.ts` the `admin` role.
+
+An email address is not proof of who someone is. Anyone can register an address at any domain, and it is not verified unless the app asks for that. A gate like the sample's before [#3607](https://github.com/stacksjs/stacks/issues/3607), `user?.email?.endsWith('@example.com')`, lets anyone in who signs up with such an address. An app made before then still has that gate in its own `app/Gates.ts`, so replace it with a role check like the one above.
 
 ## Policies
 
@@ -246,6 +250,6 @@ Check it with the `abilities` middleware, or in an action with `await request.to
 | Access is granted by role, and only what the job needs | CC6.3 | 164.308(a)(4), 164.312(a)(1) | roles and permissions, gates, policies |
 | Data is reached only by those it belongs to | CC6.1 | 164.312(a)(1) | signed-in routes by default, rows scoped to their owner |
 | Someone reviews who has access | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) | `buddy access:review` lists every account with its roles and direct permissions |
-| Access is removed when it is no longer needed | CC6.2 | 164.308(a)(3)(ii)(C) | [disabling the account](#offboarding), which revokes its sessions, tokens and API keys at once; removing a role, by the reviewer |
+| Access is removed when it is no longer needed | CC6.2 | 164.308(a)(3)(ii)(C), 164.312(a)(1) | [disabling the account](#offboarding), which revokes its sessions, tokens and API keys at once; removing a role, by the reviewer; an API key that expires within [`apiKeys.maxLifetime`](/security/authentication#api-keys), 90 days under a compliance profile |
 
 The review itself is a person's work. See [Access Reviews](/compliance/access-reviews) for how to run one and what to keep.

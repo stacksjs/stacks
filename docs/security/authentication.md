@@ -145,7 +145,29 @@ Neither SOC 2 nor HIPAA names a number. The profile's 15 minutes and 12 hours ar
 
 ### API keys
 
-An API key is a long-lived credential for a server or a script. Only its SHA-256 hash is stored. A key does not expire unless it was given an expiry, and it can be scoped, rotated with an overlap, and revoked. A maximum lifetime for every key is not enforced yet ([#3607](https://github.com/stacksjs/stacks/issues/3607)).
+An API key is a long-lived credential for a server or a script. Only its SHA-256 hash is stored. A key can be scoped, rotated with an overlap, and revoked.
+
+`apiKeys.maxLifetime` in `config/auth.ts` sets the longest a key may live from when it is made, in milliseconds. It is 90 days under a compliance profile and unset without one, so a key made without an expiry never expires.
+
+```ts
+// config/auth.ts
+export default {
+  apiKeys: { maxLifetime: 30 * 24 * 60 * 60_000 }, // 30 days
+  // apiKeys: { maxLifetime: false }, // no maximum, under a profile too
+}
+```
+
+Under a maximum:
+
+- **A key made without an expiry is given one**, the maximum after it is made. `buddy make:api-key` prints it.
+- **A later expiry is refused.** `createApiKey()` throws an `ApiKeyLifetimeError`, and no key is made.
+- **An expiry can be brought forward**, but `updateApiKey()` will not remove it or move it past the maximum.
+- **A rotation keeps within it.** The replacement keeps the old key's expiry, or expires the maximum from now if that is sooner. With `overlapSeconds`, the old key works for the overlap as before.
+- **Keys made earlier keep working.** `buddy compliance:check` counts them and fails `api-key-lifetime` while any never expires or outlives the maximum. Rotate each one to bring it within the maximum, and revoke any that nothing uses.
+
+A key made by `buddy make:hq-service` expires too, so rotate it before it does.
+
+A value that is not a whole number of milliseconds up to 100 years, or `false`, throws where it is read. No key is made under a maximum nobody meant.
 
 ## Second factors
 
@@ -217,6 +239,7 @@ The `requests` log, kept while `server.captureRequests` is on, has the requests 
 | An unused session ends | CC6.1 | 164.312(a)(2)(iii) | `idleTimeout`, 15 minutes under a compliance profile |
 | A session ends a fixed time after sign-in | CC6.1 | 164.312(a)(2)(iii) | `sessionLifetime`, 12 hours under a compliance profile, with remember-me cookies off |
 | Sign-in needs more than a password | CC6.1 | 164.312(d) | `mfa.required`, every account under a compliance profile: an authenticator app or a passkey |
+| A credential for a program does not live forever | CC6.1, CC6.2 | 164.312(a)(1) | [`apiKeys.maxLifetime`](#api-keys), 90 days under a compliance profile |
 | Sign-in attempts are watched | CC7.2 | 164.308(a)(5)(ii)(C) | the lockout, and `security_events` |
 
-`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the reset link's lifetime, the password policy and what its breach check sends, and how a password is hashed. `buddy compliance:check` reports the policy as `password-policy`. See [Compliance Evidence](/compliance/evidence).
+`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the reset link's lifetime, the password policy and what its breach check sends, how a password is hashed, and the longest an API key may live with the keys in use. `buddy compliance:check` reports the policy as `password-policy` and the API keys as `api-key-lifetime`. See [Compliance Evidence](/compliance/evidence).

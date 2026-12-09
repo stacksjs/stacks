@@ -304,7 +304,7 @@ const revokedCount = await Auth.pruneRevokedTokens()
 
 ## API Keys
 
-For a public API, issue API keys rather than personal access tokens. A key belongs to anything (a team, a project, a user), never expires unless told to, needs no refresh token, and is checked with one indexed lookup that is then cached in process. Only its SHA-256 digest is stored; the plaintext is returned once.
+For a public API, issue API keys rather than personal access tokens. A key belongs to anything (a team, a project, a user), needs no refresh token, and is checked with one indexed lookup that is then cached in process. It never expires unless told to, or unless `auth.apiKeys.maxLifetime` sets a maximum (below). Only its SHA-256 digest is stored; the plaintext is returned once.
 
 ```ts
 import { createApiKey, revokeApiKey, rotateApiKey, suspendApiKey, unsuspendApiKey } from '@stacksjs/auth'
@@ -360,6 +360,21 @@ buddy api-key:revoke 12
 ```
 
 `make:api-key` prints the plaintext once. `--expires` takes a number of days or a date.
+
+### Maximum lifetime
+
+`auth.apiKeys.maxLifetime` is the longest a key may live from when it is made, in milliseconds: 90 days under a compliance profile, and no maximum without one. `false` or `0` turns it off, under a profile too. `apiKeyMaxLifetimeMs()` reads it.
+
+```ts
+// config/auth.ts
+export default {
+  apiKeys: { maxLifetime: 30 * 24 * 60 * 60_000 }, // 30 days
+}
+```
+
+Under a maximum, `createApiKey()` gives a key made without an expiry one, the maximum after it is made, and throws an `ApiKeyLifetimeError` for a later expiry. `updateApiKey()` can bring an expiry forward but will not remove it or move it past the maximum. `rotateApiKey()` keeps the old key's expiry, or the maximum from now when that is sooner, so rotating is how a key made before the maximum is brought within it.
+
+Keys made earlier keep working. `apiKeysInUse()` counts the keys neither revoked nor expired, how many of them never expire, and how long each of the rest lives. `buddy compliance:check` reports them as `api-key-lifetime`. See [API keys](/security/authentication#api-keys).
 
 ## Middleware
 
