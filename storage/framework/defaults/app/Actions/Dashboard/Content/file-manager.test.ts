@@ -180,7 +180,7 @@ describe('dashboard file manager', () => {
   })
 
   test('rejects traversal and invalid names before touching storage', () => {
-    expect(() => normalizeDashboardFilePath('../outside')).toThrow('invalid or hidden segment')
+    expect(() => normalizeDashboardFilePath('../outside')).toThrow('invalid segment')
     expect(() => normalizeDashboardFilePath('/absolute')).toThrow('relative')
     expect(() => normalizeDashboardFileName('.hidden')).toThrow('Hidden')
     expect(() => normalizeDashboardFileName('nested/name')).toThrow('separators')

@@ -710,7 +710,7 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
   // 5. Frontend STX, Mail Template, A11y, SEO & Cleanup
   // =========================================================================
   describe('Task 5: Frontend STX, Mail Template, A11y, SEO & Cleanup', () => {
-    it('ships default order-confirmation.stx without PetStore copy and escapes {{ in OrderConfirmation.ts', () => {
+    it('ships default order-confirmation.stx without PetStore copy and never re-reads {{ in a product name', async () => {
       const tplPath = join(REPO_ROOT, 'storage/framework/defaults/resources/emails/order-confirmation.stx')
       expect(existsSync(tplPath)).toBe(true)
       const tpl = readFileSync(tplPath, 'utf8')
@@ -720,8 +720,34 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
       const mailer = readRepoFile('storage/framework/defaults/app/Mail/OrderConfirmation.ts')
       expect(mailer).toContain("config.app.name || 'Stacks'")
       expect(mailer).not.toContain('PetStore')
-      expect(mailer).toContain('&#123;&#123;')
-    })
+
+      // The mailer hands the template the items themselves, and the template
+      // writes each name as text. A name that carries template syntax or
+      // markup has to arrive as the customer typed it: not read a second time
+      // as an expression, and not as HTML.
+      expect(mailer).toContain('items: options.items.map(')
+      const { template } = await import('@stacksjs/email')
+      const { html } = await template('order-confirmation', {
+        variables: {
+          orderId: 7,
+          orderUrl: 'https://shop.example.com/orders/7',
+          customerName: 'Ada',
+          appName: 'Corner Shop',
+          items: [{ name: 'Mug {{ appName }} {!! orderUrl !!} <b>bold</b>', qty: 1, lineTotalLabel: '$1.00' }],
+          subtotalLabel: '$1.00',
+          shippingLabel: '$0.00',
+          totalLabel: '$1.00',
+        },
+        inline: false,
+      })
+      const row = html.slice(html.indexOf('Mug '), html.indexOf('&times; 1'))
+      expect(row.length).toBeGreaterThan(0)
+      expect(row).not.toContain('Corner Shop')
+      expect(row).not.toContain('https://shop.example.com/orders/7')
+      expect(row).not.toContain('{{')
+      expect(row).not.toContain('{!!')
+      expect(row).toContain('&lt;b&gt;bold&lt;/b&gt;')
+    }, 60_000)
 
     it('fixes CookieConsent, TwoFactorLogin, QuarantineDashboard, uploads CSRF, embed sandbox, form block, Register, and ForumReplyForm', () => {
       const twoFa = readRepoFile('storage/framework/defaults/resources/components/Dashboard/Auth/TwoFactorLogin.stx')
