@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.807...v0.75.808)
+
+## ✨ Features
+
+- **router,error-handling**: boot app/Exceptions.ts and render router 404/405/413 refusals (Closes #3650) ([799ab68](https://github.com/stacksjs/stacks/commit/799ab68)) _(by Chris Breuer)_ ([#3650](https://github.com/stacksjs/stacks/issues/3650))
+- **auth**: style auth cards with semantic --stx-* theme roles (Closes #3653) ([a95c7d3](https://github.com/stacksjs/stacks/commit/a95c7d3)) _(by Chris Breuer)_ ([#3653](https://github.com/stacksjs/stacks/issues/3653))
+- **auth,i18n**: localize framework auth components via auth.* translations (Closes #3661) ([af4a4db](https://github.com/stacksjs/stacks/commit/af4a4db)) _(by Chris Breuer)_ ([#3661](https://github.com/stacksjs/stacks/issues/3661))
+
+## 🐛 Bug Fixes
+
+- **database,auth**: drop unique on Team.name and normalize double-prefixed SQLite indexes (Closes #3652) ([9a24d69](https://github.com/stacksjs/stacks/commit/9a24d69)) _(by Chris Breuer)_ ([#3652](https://github.com/stacksjs/stacks/issues/3652))
+- **server**: exclude @stacksjs/orm lazy model stubs from platformGlobalNames ([9f8dac2](https://github.com/stacksjs/stacks/commit/9f8dac2)) _(by Chris Breuer)_ ([#3662](https://github.com/stacksjs/stacks/issues/3662))
+- **testing**: import findChrome from local ./chrome in lighthouse.ts ([58487ab](https://github.com/stacksjs/stacks/commit/58487ab)) _(by Chris Breuer)_ ([#3663](https://github.com/stacksjs/stacks/issues/3663))
+
+## 🔧 Chores
+
+- refresh auto-imports, migration counts, and native skills catalog ([63f2b08](https://github.com/stacksjs/stacks/commit/63f2b08)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.806...v0.75.807)
 
 ## ✨ Features

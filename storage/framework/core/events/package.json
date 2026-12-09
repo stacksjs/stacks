@@ -2,7 +2,7 @@
   "name": "@stacksjs/events",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.807",
+  "version": "0.75.808",
   "description": "Functional event emitting.",
   "author": "Chris Breuer",
   "contributors": [
