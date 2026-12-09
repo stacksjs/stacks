@@ -7,7 +7,8 @@ import { join } from 'node:path'
 /**
  * accessReview() lists a seeded set of accounts exactly: roles, direct
  * permissions apart from role-derived ones, second factors, last sign-in,
- * and no soft-deleted account (stacksjs/stacks#3606). Postgres and MySQL run
+ * no soft-deleted account (stacksjs/stacks#3606), and a disabled account
+ * marked as one (stacksjs/stacks#3605). Postgres and MySQL run
  * when STACKS_TEST_POSTGRES_URL / STACKS_TEST_MYSQL_URL name a disposable
  * local server, because their ids and booleans come back in other shapes.
  */

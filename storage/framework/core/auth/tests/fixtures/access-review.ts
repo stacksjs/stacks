@@ -32,6 +32,7 @@ const { assignRole, createPermission, createRole, givePermission, givePermission
 const created = new Date('2030-01-01T00:00:00.000Z')
 const adaSignedIn = new Date('2030-02-03T04:05:06.000Z')
 const linusSignedIn = new Date('2030-02-10T11:12:13.000Z')
+const formerDisabled = new Date('2030-02-20T08:00:00.000Z')
 
 function passkey(id: string, userId: number) {
   return { id, user_id: userId, cred_public_key: 'unused', webauthn_user_id: `handle-${userId}`, counter: 0, credential_type: 'public-key',
@@ -49,10 +50,13 @@ try {
     { id: 2, name: 'Grace Editor', email: 'grace@example.com' },
     { id: 3, name: null, email: 'linus@example.com' },
     { id: 4, name: 'Gone', email: 'gone@example.com', deleted_at: sqlDateTime(created) },
+    { id: 5, name: 'Former Editor', email: 'former@example.com' },
   ]
   for (const user of users)
     await db.insertInto('users').values({ ...user, password: 'never-read', created_at: sqlDateTime(created) } as never).execute()
   await db.updateTable('users').set({ two_factor_enabled: true, two_factor_secret: 'never-read' } as never).where('id', '=', 1).execute()
+  // Someone who left (stacksjs/stacks#3605): listed, disabled, the role still held.
+  await db.updateTable('users').set({ disabled_at: sqlDateTime(formerDisabled) } as never).where('id', '=', 5).execute()
   await db.insertInto('passkeys').values([passkey('ada-key', 1), passkey('grace-laptop', 2), passkey('grace-phone', 2)] as never).execute()
 
   await createRole('admin')
@@ -66,6 +70,7 @@ try {
   await assignRole(2, 'editor')
   await givePermission(2, 'billing.refund')
   await assignRole(4, 'admin')
+  await assignRole(5, 'editor')
 
   await recordSignIn(1, adaSignedIn)
   await recordSignIn(3, linusSignedIn)
@@ -85,6 +90,7 @@ try {
         mfa: { totp: true, passkeys: 1 },
         lastLoginAt: adaSignedIn.toISOString(),
         disabled: false,
+        disabledAt: null,
         createdAt: created.toISOString(),
       },
       {
@@ -97,6 +103,7 @@ try {
         mfa: { totp: false, passkeys: 2 },
         lastLoginAt: null,
         disabled: false,
+        disabledAt: null,
         createdAt: created.toISOString(),
       },
       {
@@ -108,6 +115,19 @@ try {
         mfa: { totp: false, passkeys: 0 },
         lastLoginAt: linusSignedIn.toISOString(),
         disabled: false,
+        disabledAt: null,
+        createdAt: created.toISOString(),
+      },
+      {
+        id: 5,
+        email: 'former@example.com',
+        name: 'Former Editor',
+        roles: [{ name: 'editor', guard: 'web' }],
+        directPermissions: [],
+        mfa: { totp: false, passkeys: 0 },
+        lastLoginAt: null,
+        disabled: true,
+        disabledAt: formerDisabled.toISOString(),
         createdAt: created.toISOString(),
       },
     ],
