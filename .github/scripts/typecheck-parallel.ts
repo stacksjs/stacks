@@ -5,9 +5,10 @@
  * sequentially (~66s on a 4-vCPU runner), and `orm`/`auth`/`router` rebuild
  * their `dist/` outputs right before running `tsc`.
  *
- * Phase 1 builds those 7 packages once in parallel topological order so no
- * concurrent `tsc` process ever reads a half-written `dist/`. Phase 2 runs all
- * 12 pure read-only `tsc --noEmit` checks in a bounded pool.
+ * Phase 1 builds those 7 packages once in parallel topological order (and with
+ * `--all`, installs `bench/routing` peers concurrently) so no concurrent `tsc`
+ * process ever reads a half-written `dist/`. Phase 2 runs all pure read-only
+ * `tsc --noEmit` / `stx typecheck` / `test:bench` checks in a bounded pool.
  */
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +31,7 @@ const PREBUILD_PACKAGES = [
   'storage/framework/core/router',
 ] as const
 
-const TARGETS: readonly CheckTarget[] = [
+const FRAMEWORK_TARGETS: readonly CheckTarget[] = [
   { label: 'tsconfig.framework.json', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'storage/framework/tsconfig.framework.json', '--pretty', 'false'] },
   { label: 'tsconfig.defaults.json', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'storage/framework/tsconfig.defaults.json', '--pretty', 'false'] },
   { label: 'orm typecheck:inference', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/orm' },
@@ -45,10 +46,42 @@ const TARGETS: readonly CheckTarget[] = [
   { label: 'email typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/email' },
 ]
 
+const ALL_SURFACES_TARGETS: readonly CheckTarget[] = [
+  ...FRAMEWORK_TARGETS,
+  { label: 'typecheck:type-tests', args: ['run', 'typecheck:type-tests'] },
+  { label: 'typecheck:app', args: ['run', 'typecheck:app'] },
+  { label: 'typecheck:views', args: ['run', 'typecheck:views'] },
+  { label: 'typecheck:bench', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'bench/tsconfig.json', '--pretty', 'false'] },
+]
+
+const includeAll = process.argv.includes('--all')
+const TARGETS = includeAll ? ALL_SURFACES_TARGETS : FRAMEWORK_TARGETS
+
 const root = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
 const concurrency = Math.max(1, Math.min(Number(process.env.TYPECHECK_CONCURRENCY) || Math.min(4, availableParallelism()), TARGETS.length))
 
-const prebuilt = await buildWorkspacePackages(PREBUILD_PACKAGES.map(dir => join(root, dir)))
+const prebuildTask = buildWorkspacePackages(PREBUILD_PACKAGES.map(dir => join(root, dir)))
+const benchInstallTask = includeAll
+  ? (async () => {
+      const child = Bun.spawn([process.execPath, 'install', '--cwd', 'bench/routing', '--frozen-lockfile'], {
+        cwd: root,
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: process.env,
+      })
+      const [stdout, stderr, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ])
+      if (code !== 0) {
+        process.stderr.write(stdout + stderr)
+        throw new Error(`bench/routing install failed with exit code ${code}`)
+      }
+    })()
+  : Promise.resolve()
+
+const [prebuilt] = await Promise.all([prebuildTask, benchInstallTask])
 const buildFailed = prebuilt.filter(result => result.exitCode !== 0)
 if (buildFailed.length) {
   console.error(`Typecheck prebuild failed for: ${buildFailed.map(result => result.name).join(', ')}`)

@@ -196,7 +196,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -274,7 +274,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -572,7 +572,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -642,7 +642,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -687,7 +687,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -743,7 +743,7 @@ jobs:
           path: storage/framework/core/buddy/bin
 
       - name: Create GitHub Release
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'

@@ -28,11 +28,12 @@ export function assignAppShards(root: string): Record<AppShard, string[]> {
   }
 }
 
-/** Partition E2E files into two balanced concurrent groups (pages.test.ts alone vs the rest). */
+/** Partition E2E files into three balanced concurrent groups on a 4-vCPU runner. */
 export function splitE2EGroups(files: readonly string[]): string[][] {
-  const heavy = files.filter(file => file.endsWith('/pages.test.ts'))
-  const rest = files.filter(file => !file.endsWith('/pages.test.ts'))
-  return [heavy, rest].filter(group => group.length > 0)
+  const pages = files.filter(file => file.endsWith('/pages.test.ts'))
+  const appearance = files.filter(file => file.endsWith('/appearance-settings.test.ts'))
+  const rest = files.filter(file => !file.endsWith('/pages.test.ts') && !file.endsWith('/appearance-settings.test.ts'))
+  return [pages, appearance, rest].filter(group => group.length > 0)
 }
 
 async function runBatch(root: string, files: readonly string[], label: string, capture = false): Promise<number> {

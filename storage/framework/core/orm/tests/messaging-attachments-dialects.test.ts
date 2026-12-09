@@ -7,7 +7,7 @@ import { join } from 'node:path'
 /** See the fixture. Postgres and MySQL run against local disposable servers only. */
 for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
   const connection = dialect === 'postgres' ? process.env.STACKS_TEST_POSTGRES_URL : process.env.STACKS_TEST_MYSQL_URL
-  test.skipIf(dialect !== 'sqlite' && !connection)(`${dialect} messaging gains attachments on migrate and keeps sending before it`, async () => {
+  test.concurrent.skipIf(dialect !== 'sqlite' && !connection)(`${dialect} messaging gains attachments on migrate and keeps sending before it`, async () => {
     const url = dialect === 'sqlite' ? undefined : new URL(connection!)
     if (url && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
       throw new Error('Messaging dialect tests require a local disposable database server')

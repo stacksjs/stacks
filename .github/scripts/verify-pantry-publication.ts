@@ -71,19 +71,52 @@ export async function releasePackages(root: string): Promise<Publishable[]> {
   return packages
 }
 
+/** Batch-verify publications via Pantry's single-roundtrip endpoint when available. */
+export async function checkPantryPublicationsBatch(
+  packages: readonly Publishable[],
+  registry = PANTRY_REGISTRY,
+): Promise<PublicationCheck[] | null> {
+  const base = registry.replace(/\/$/, '')
+  try {
+    const response = await fetch(`${base}/api/v1/packages/verify-batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packages: packages.map(pkg => ({ name: pkg.name, version: pkg.version })) }),
+      signal: AbortSignal.timeout(20_000),
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    const payload = await response.json() as { results?: Array<{ name?: string, version?: string, found?: boolean, tarballUrl?: string }> }
+    if (!Array.isArray(payload.results) || payload.results.length !== packages.length) return null
+    return packages.map((pkg, index) => {
+      const entry = payload.results![index]!
+      if (!entry.found) return { pkg, ok: false, reason: 'not on the registry' }
+      if (entry.name !== pkg.name || entry.version !== pkg.version)
+        return { pkg, ok: false, reason: `the registry answered ${entry.name}@${entry.version}` }
+      if (!entry.tarballUrl || isNpmTarball(entry.tarballUrl))
+        return { pkg, ok: false, reason: `only npm's copy (${entry.tarballUrl ?? 'no tarball'}) is served; Pantry holds no publication of it` }
+      return { pkg, ok: true }
+    })
+  }
+  catch {
+    return null
+  }
+}
+
 async function main(): Promise<void> {
   const at = process.argv.indexOf('--registry')
   const registry = at > -1 ? process.argv[at + 1]! : PANTRY_REGISTRY
   const root = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
   const packages = await releasePackages(root)
-  const results = await inParallel(packages, 16, pkg => checkPantryPublication(pkg, registry))
+  const batchResults = await checkPantryPublicationsBatch(packages, registry)
+  const results = batchResults ?? await inParallel(packages, 16, pkg => checkPantryPublication(pkg, registry))
   const missing = results.filter((result): result is Extract<PublicationCheck, { ok: false }> => !result.ok)
   for (const result of missing) console.log(`::error title=Pantry publication::${result.pkg.name}@${result.pkg.version}: ${result.reason}`)
   if (missing.length) {
     console.log(`${missing.length} of ${packages.length} packages are not on ${registry}`)
     process.exit(1)
   }
-  console.log(`All ${packages.length} packages are on ${registry}`)
+  console.log(`All ${packages.length} packages are on ${registry}${batchResults ? ' (batch)' : ''}`)
 }
 
 if (import.meta.main)

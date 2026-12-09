@@ -58,11 +58,11 @@ test('release identity is its source SHA and never cancels an earlier identical-
   expect(policy({ ...release, run_id: 101 })).toEqual({ queue: 'max', cancel: false })
 })
 
-test('ordinary main commits keep the full queue even when their body mentions a release', () => {
+test('ordinary main commits coalesce superseded pending runs without cancelling in-progress work', () => {
   for (const message of ['fix: an ordinary change', 'fix: a release note\n\nchore: release v0.75.425', 'docs: chore: release v0.75.425']) {
     const github = { ...release, sha: 'c'.repeat(40), event: { head_commit: { message } } }
     expect(group(github)).toBe('ci-refs/heads/main')
-    expect(policy(github)).toEqual({ queue: 'max', cancel: false })
+    expect(policy(github)).toEqual({ queue: 'single', cancel: false })
   }
 })
 
@@ -85,6 +85,6 @@ test('dispatch, tags, other branches and missing head commits do not enter relea
     { ...release, event: {} },
   ]) {
     expect(group(github)).toBe(`ci-${github.ref}`)
-    expect(policy(github)).toEqual({ queue: 'max', cancel: false })
+    expect(policy(github)).toEqual({ queue: 'single', cancel: false })
   }
 })

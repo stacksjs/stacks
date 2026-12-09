@@ -36,7 +36,7 @@ describe('core test shards', () => {
     const byLabel = new Map(Object.values(shards).flat().map(item => [item.label, item]))
     expect(byLabel.get('core/database')!.args).toEqual(['./storage/framework/core/database/tests'])
     expect(byLabel.get('core/router (shard 2/2)')!.args).toEqual(['./storage/framework/core/router/tests', '--shard=2/2'])
-    expect(byLabel.get('core/auth (shard 2/2)')!.args).toEqual(['./storage/framework/core/auth/tests', '--shard=2/2'])
+    expect(byLabel.get('core/auth (shard 1/1)')!.args).toEqual(['./storage/framework/core/auth/tests', '--shard=1/1'])
     expect(byLabel.get('core/buddy (shard 2/2)')!.args).toEqual(['./storage/framework/core/buddy/tests', '--shard=2/2'])
     expect(byLabel.get('core/cms (src/tests)')).toMatchObject({ args: ['./src/tests'], cwd: 'storage/framework/core/cms' })
   })

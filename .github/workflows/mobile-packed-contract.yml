@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and managed Bun
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -99,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and managed Bun
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -125,7 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Set up published Pantry and isolated native database services
-        uses: pantry-pm/pantry/packages/action@b8b26996c42472c1d498c3b2945b1c67887770d2 # v0.11.231
+        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'

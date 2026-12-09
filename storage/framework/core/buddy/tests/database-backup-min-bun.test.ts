@@ -98,7 +98,7 @@ async function expectFlat(bun: string[], version: string): Promise<void> {
 }
 
 describe.skipIf(process.platform === 'win32')('a dump under the oldest supported Bun', () => {
-  it.each(OLDEST_SUPPORTED)('completes, round-trips and stays flat in memory on Bun %s', async (version) => {
+  it.concurrent.each(OLDEST_SUPPORTED)('completes, round-trips and stays flat in memory on Bun %s', async (version) => {
     const probe = await run([process.execPath, 'x', `bun@${version}`, '--version'])
     if (probe.code !== 0 || probe.stdout.trim() !== version) {
       // Without the registry there is no old Bun to run. CI has the registry,

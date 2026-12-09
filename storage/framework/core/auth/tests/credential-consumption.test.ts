@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
   const connection = dialect === 'postgres' ? process.env.STACKS_TEST_POSTGRES_URL : process.env.STACKS_TEST_MYSQL_URL
-  test.skipIf(dialect !== 'sqlite' && !connection)(`${dialect} authentication credentials are consumed atomically`, async () => {
+  test.concurrent.skipIf(dialect !== 'sqlite' && !connection)(`${dialect} authentication credentials are consumed atomically`, async () => {
     const url = dialect === 'sqlite' ? undefined : new URL(connection!)
     if (url && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
       throw new Error('Credential tests require a local disposable database server')

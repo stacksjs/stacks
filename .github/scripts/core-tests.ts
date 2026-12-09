@@ -48,8 +48,8 @@ export const WEIGHTS: Record<string, number> = {
   'core/malware': 4, 'core/notifications': 4, 'core/cms': 3,
 }
 
-/** auth's test files run in this many jobs. */
-export const AUTH_SHARDS = 2
+/** auth's test files run in this many jobs (dialects now execute concurrently via test.concurrent.skipIf). */
+export const AUTH_SHARDS = 1
 /** buddy's test files run in this many jobs. */
 export const BUDDY_SHARDS = 2
 /** The other packages (all but auth and buddy) share this many jobs. */

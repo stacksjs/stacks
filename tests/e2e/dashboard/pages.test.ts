@@ -10,7 +10,7 @@
  */
 import type { DashboardE2E } from './harness'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { auditPage, click, formatPageAudit, navigate, pageAuditClean, waitFor } from '@stacksjs/testing/browser'
+import { auditPage, click, formatPageAudit, launch, navigate, pageAuditClean, waitFor } from '@stacksjs/testing/browser'
 import { dashboardE2EAvailable, signIn, startDashboardE2E } from './harness'
 
 describe.skipIf(!dashboardE2EAvailable)('every dashboard page', () => {
@@ -51,30 +51,49 @@ describe.skipIf(!dashboardE2EAvailable)('every dashboard page', () => {
   }, 120_000)
 
   test('each one loads with no failed request and no page error', async () => {
-    const problems: string[] = []
-    for (const path of await sidebarPages(e2e!)) {
-      const { browser: { cdp }, origin } = e2e!
-      // Retire the prior document and its timers before observing this page.
-      await navigate(cdp, 'about:blank', { quietMs: 0, includeSpeculative: false })
-      const terminal = '/api/dashboard/deployments/terminal'
-      const terminalRequests: number[] = []
-      const stop = path === '/deployments' ? cdp.on('Network.requestWillBeSent', ({ request, timestamp }) => {
-        if (request.method === 'GET' && request.url === origin + terminal)
-          terminalRequests.push(timestamp)
-      }) : undefined
-      const report = await auditPage(origin + path, { cdp, includeSpeculative: false }).finally(() => stop?.())
-      // The terminal intentionally polls every four seconds. Keep near-simultaneous
-      // requests and every HTTP failure visible in the audit.
-      if (path === '/deployments') {
-        if (!terminalRequests.length)
-          problems.push('/deployments: terminal output was never requested')
-        else if (terminalRequests.slice(1).every((time, index) => time - terminalRequests[index]! >= 3.5))
-          delete report.duplicates[`GET ${terminal}`]
-      }
-      if (!pageAuditClean(report))
-        problems.push(`${formatPageAudit(report)}${report.errors.length ? `\n  ${report.errors.join('\n  ')}` : ''}`)
+    const pages = await sidebarPages(e2e!)
+    const { origin } = e2e!
+    // Open two extra tabs on the shared Chrome process and sign them into the
+    // same running dashboard server so read-only page audits run 3 at a time.
+    const extraBrowsers = await Promise.all([
+      launch({ viewport: { width: 1440, height: 1000 } }),
+      launch({ viewport: { width: 1440, height: 1000 } }),
+    ])
+    try {
+      await Promise.all(extraBrowsers.map(browser => signIn({ ...e2e!, browser })))
+      const tabs = [e2e!.browser.cdp, ...extraBrowsers.map(browser => browser.cdp)]
+      const problems: string[] = []
+      let next = 0
+
+      await Promise.all(tabs.map(async (cdp) => {
+        while (next < pages.length) {
+          const path = pages[next++]!
+          // Retire the prior document and its timers before observing this page.
+          await navigate(cdp, 'about:blank', { quietMs: 0, includeSpeculative: false })
+          const terminal = '/api/dashboard/deployments/terminal'
+          const terminalRequests: number[] = []
+          const stop = path === '/deployments' ? cdp.on('Network.requestWillBeSent', ({ request, timestamp }) => {
+            if (request.method === 'GET' && request.url === origin + terminal)
+              terminalRequests.push(timestamp)
+          }) : undefined
+          const report = await auditPage(origin + path, { cdp, includeSpeculative: false }).finally(() => stop?.())
+          // The terminal intentionally polls every four seconds. Keep near-simultaneous
+          // requests and every HTTP failure visible in the audit.
+          if (path === '/deployments') {
+            if (!terminalRequests.length)
+              problems.push('/deployments: terminal output was never requested')
+            else if (terminalRequests.slice(1).every((time, index) => time - terminalRequests[index]! >= 3.5))
+              delete report.duplicates[`GET ${terminal}`]
+          }
+          if (!pageAuditClean(report))
+            problems.push(`${formatPageAudit(report)}${report.errors.length ? `\n  ${report.errors.join('\n  ')}` : ''}`)
+        }
+      }))
+      expect(problems).toEqual([])
     }
-    expect(problems).toEqual([])
+    finally {
+      await Promise.all(extraBrowsers.map(browser => browser.close().catch(() => {})))
+    }
   }, 900_000)
 })
 
