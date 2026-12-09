@@ -59,21 +59,49 @@ export async function deleteMigrationFiles(): Promise<void> {
 }
 
 /**
+ * Rewrite relative module specifiers (`./...`, `../...`) in a cached model
+ * source file so dynamic `import()` from `storage/framework/cache/models/`
+ * still resolves sibling helpers like `../password-policy` relative to the
+ * model's original directory.
+ */
+function rewriteRelativeModelImports(source: string, fromDir: string, toDir: string): string {
+  const rewrite = (specifier: string): string => {
+    if (!specifier.startsWith('./') && !specifier.startsWith('../'))
+      return specifier
+    const target = path.resolve(fromDir, specifier)
+    let rel = path.relative(toDir, target).replace(/\\/g, '/')
+    if (!rel.startsWith('./') && !rel.startsWith('../'))
+      rel = `./${rel}`
+    return rel
+  }
+
+  return source.replace(
+    /((?:import|export)\s+(?:type\s+)?[\s\S]*?\bfrom\s*|import\s*\(\s*|import\s+)(['"])(\.\.?\/[^'"]+)\2/g,
+    (_, prefix: string, quote: string, spec: string) => `${prefix}${quote}${rewrite(spec)}${quote}`,
+  )
+}
+
+/**
  * Record a model file in `cache/models`, the snapshot later runs compare its
  * fields against.
  *
  * This used to shell out to `mkdir -p && cp`, and `cp` refuses with "File
  * exists" when another process creates the same destination between its
  * check and its write: two test files refreshing their databases at once made
- * one of them fail in setup. Copying to a private temporary name and renaming
+ * one of them fail in setup. Writing to a private temporary name and renaming
  * it over the destination is atomic, so concurrent writers both succeed and a
- * reader never sees half a file.
+ * reader never sees half a file. Relative imports (such as `../password-policy`
+ * in `User.ts`) are rewritten against the cache directory so importing the
+ * cached snapshot succeeds from `storage/framework/cache/models/`.
  */
 export function cacheModelFile(modelPath: string, copiedModelPath: string): void {
-  fs.mkdirSync(path.dirname(copiedModelPath), { recursive: true })
+  const destDir = path.dirname(copiedModelPath)
+  fs.mkdirSync(destDir, { recursive: true })
   const temporary = `${copiedModelPath}.${process.pid}.${crypto.randomUUID()}.tmp`
   try {
-    fs.copyFileSync(modelPath, temporary)
+    const raw = fs.readFileSync(modelPath, 'utf8')
+    const rewritten = rewriteRelativeModelImports(raw, path.dirname(modelPath), destDir)
+    fs.writeFileSync(temporary, rewritten, 'utf8')
     fs.renameSync(temporary, copiedModelPath)
   }
   finally {

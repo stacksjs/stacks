@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import process from 'node:process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cacheModelFile } from '../src/drivers/helpers'
@@ -47,4 +47,23 @@ describe('cacheModelFile', () => {
       rmSync(root, { recursive: true, force: true })
     }
   }, 60_000)
+
+  it('rewrites relative imports so cached models remain importable', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-cache-model-rel-'))
+    try {
+      mkdirSync(join(root, 'defaults', 'app', 'Models'), { recursive: true })
+      writeFileSync(join(root, 'defaults', 'app', 'password-policy.ts'), 'export const PASSWORD_MIN_LENGTH = 12\n')
+      const source = join(root, 'defaults', 'app', 'Models', 'User.ts')
+      const destination = join(root, 'cache', 'models', 'User.ts')
+      writeFileSync(source, `import { PASSWORD_MIN_LENGTH } from '../password-policy'\nexport default { name: 'User', min: PASSWORD_MIN_LENGTH }\n`)
+
+      cacheModelFile(source, destination)
+
+      const loaded = (await import(`${destination}?t=${Date.now()}`)).default as { name: string, min: number }
+      expect(loaded).toEqual({ name: 'User', min: 12 })
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
