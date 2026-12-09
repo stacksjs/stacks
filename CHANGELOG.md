@@ -1,5 +1,50 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.812...v0.75.813)
+
+## ✨ Features
+
+- **desktop**: webview.appStore.bundleId for a Store-only identifier ([414258b](https://github.com/stacksjs/stacks/commit/414258b)) _(by Chris Breuer)_
+- **desktop**: Mac App Store builds of web view apps, TestFlight testers ([e50b4f6](https://github.com/stacksjs/stacks/commit/e50b4f6)) _(by Chris Breuer)_
+- **buddy**: read what config/logging.ts redacts for compliance:check ([4920688](https://github.com/stacksjs/stacks/commit/4920688)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **compliance**: check that secrets are redacted before logging ([5347f51](https://github.com/stacksjs/stacks/commit/5347f51)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **orm**: keep encrypted attributes out of the logs ([8c0e556](https://github.com/stacksjs/stacks/commit/8c0e556)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **logging**: redact one-time codes, session ids, signatures and more ([99f3852](https://github.com/stacksjs/stacks/commit/99f3852)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **buddy**: record the API key lifetime in authentication.json ([81f4a14](https://github.com/stacksjs/stacks/commit/81f4a14)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+- **buddy**: count the API keys in use for compliance:check ([2fb1078](https://github.com/stacksjs/stacks/commit/2fb1078)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+- **compliance**: check that API keys expire within a maximum ([24e6a9d](https://github.com/stacksjs/stacks/commit/24e6a9d)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+- **auth**: give API keys a maximum lifetime ([3861e38](https://github.com/stacksjs/stacks/commit/3861e38)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+- **config**: let a compliance profile cap how long an API key lives ([cf9b2e6](https://github.com/stacksjs/stacks/commit/cf9b2e6)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+
+## 🐛 Bug Fixes
+
+- **logging**: scrub the message on every method, as transports see it ([bb7842b](https://github.com/stacksjs/stacks/commit/bb7842b)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **app**: ask the sample admin gate for a role, not an email domain ([2aed092](https://github.com/stacksjs/stacks/commit/2aed092)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+
+## ⚡ Performance Improvements
+
+- **release**: stage stacks at T=0 and promote latest via npm OIDC dist-tag ([a9a3653](https://github.com/stacksjs/stacks/commit/a9a3653)) _(by Chris Breuer)_
+- **ci,release**: DAG workspace scheduler, isolated E2E migration locks, core-media shard, incremental typecheck cache, and pre-staged release drafts ([44879a1](https://github.com/stacksjs/stacks/commit/44879a1)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- describe log redaction and its check for agents ([a13c60e](https://github.com/stacksjs/stacks/commit/a13c60e)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **compliance**: count log redaction as built ([1dacccc](https://github.com/stacksjs/stacks/commit/1dacccc)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **logging**: document redaction ([65565aa](https://github.com/stacksjs/stacks/commit/65565aa)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- describe the API key lifetime and its check for agents ([bfd2903](https://github.com/stacksjs/stacks/commit/bfd2903)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+- **compliance**: count the API key lifetime as built ([f4040ea](https://github.com/stacksjs/stacks/commit/f4040ea)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+- **auth**: document the API key lifetime and role-based gates ([60bbb92](https://github.com/stacksjs/stacks/commit/60bbb92)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+
+## ✅ Tests
+
+- **compliance**: report log redaction in the passing inputs ([7f3ef3e](https://github.com/stacksjs/stacks/commit/7f3ef3e)) _(by glennmichael123)_ ([stacksjs/stacks#3612](https://github.com/stacksjs/stacks/issues/3612))
+- **compliance**: report API keys in the passing inputs ([874581a](https://github.com/stacksjs/stacks/commit/874581a)) _(by glennmichael123)_ ([stacksjs/stacks#3607](https://github.com/stacksjs/stacks/issues/3607))
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.811...v0.75.812)
 
 ## 🐛 Bug Fixes
