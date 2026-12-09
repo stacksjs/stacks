@@ -21,6 +21,12 @@ export interface ModelFieldDisplay {
   currencyColumn?: string
   /** For `duration`: what the stored number counts. Milliseconds unless said. */
   unit?: 'ms' | 's'
+  /**
+   * For `badge`: the colour of each of a column's words, shown as written.
+   * The server sends it for a column it derives (the two-factor status of an
+   * account), whose words are not the status words the dashboard knows.
+   */
+  tones?: Record<string, ModelBadgeTone>
 }
 
 /** What a status-like word says: settled, ended, under way, or neither. */
@@ -188,8 +194,10 @@ export function modelFormattedValue(value: unknown, display: ModelFieldDisplay, 
       const options: Intl.DateTimeFormatOptions = display.format === 'date' ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }
       return { kind: 'text', text: new Intl.DateTimeFormat(undefined, options).format(at) }
     }
-    case 'badge':
-      return { kind: 'badge', text: titleCase(stored), tone: modelBadgeTone(stored) }
+    case 'badge': {
+      const tone = display.tones && Object.hasOwn(display.tones, stored) ? display.tones[stored] : undefined
+      return tone ? { kind: 'badge', text: stored, tone } : { kind: 'badge', text: titleCase(stored), tone: modelBadgeTone(stored) }
+    }
     case 'link': {
       const href = linkTarget(stored.trim())
       // Without the scheme: it is the same on every row and says nothing.

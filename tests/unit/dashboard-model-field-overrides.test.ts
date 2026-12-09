@@ -284,6 +284,11 @@ describe('how a stored value reads', () => {
     // A pill carries what its word says, for its colour: this one says nothing either way.
     expect(modelFormattedValue('in_review', { format: 'badge' })).toEqual({ kind: 'badge', text: 'In Review', tone: 'neutral' })
     expect(modelFormattedValue('active', { format: 'badge' })).toEqual({ kind: 'badge', text: 'Active', tone: 'positive' })
+    // A column the server derives names its own words' colours, and they are shown as written.
+    const tones = { 'Authenticator App': 'positive', 'Required, Not Set Up': 'negative' } as const
+    expect(modelFormattedValue('Required, Not Set Up', { format: 'badge', tones })).toEqual({ kind: 'badge', text: 'Required, Not Set Up', tone: 'negative' })
+    expect(modelFormattedValue('active', { format: 'badge', tones })).toEqual({ kind: 'badge', text: 'Active', tone: 'positive' })
+    expect(modelFormattedValue('toString', { format: 'badge', tones })).toEqual({ kind: 'badge', text: 'ToString', tone: 'neutral' })
     expect(modelFormattedValue('https://example.com/pricing/', { format: 'link' })).toEqual({ kind: 'link', text: 'example.com/pricing', href: 'https://example.com/pricing/' })
     expect(modelFormattedValue('ava@example.com', { format: 'link' })).toEqual({ kind: 'link', text: 'ava@example.com', href: 'mailto:ava@example.com' })
     expect(modelFormattedValue('https://example.com/a.png', { format: 'image' })).toEqual({ kind: 'image', text: 'https://example.com/a.png', href: 'https://example.com/a.png' })

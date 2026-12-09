@@ -33,6 +33,12 @@ export interface ModelFieldDisplay {
   currencyColumn?: string
   /** For `duration`: what the stored number counts. Milliseconds unless said. */
   unit?: 'ms' | 's'
+  /**
+   * For `badge`: the colour of each of a column's words, shown as written.
+   * Set by the list action for a column it derives (the two-factor status
+   * of an account), not by a model's `dashboard.fields`.
+   */
+  tones?: Record<string, 'positive' | 'negative' | 'pending' | 'neutral'>
 }
 
 export interface ModelFieldOverride {
