@@ -71,6 +71,7 @@ export const AUTH_TABLES: readonly string[] = [
   'oauth_flows',
   'api_keys',
   'security_events',
+  'password_histories',
 ]
 
 /**
@@ -1036,6 +1037,24 @@ export async function migrateAuthTables(options: { verbose?: boolean, userModels
       try { await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute() }
       catch (error) { if (!isDuplicateIndexError(error)) throw error }
     }
+
+    // `password_histories` - the hashes an account's password changes and
+    // resets replaced, for `auth.passwordPolicy.history` (@stacksjs/auth
+    // password-checks.ts, stacksjs/stacks#3604). Created whether or not a
+    // history is kept, so turning one on needs no migration. Each change
+    // trims an account's rows to what the history needs, so with no history
+    // it keeps none.
+    if (options.verbose) log.info('Creating password_histories table...')
+    await db.unsafe(`
+      CREATE TABLE IF NOT EXISTS password_histories (
+        ${pkColumn},
+        user_id INTEGER NOT NULL,
+        password VARCHAR(255) NOT NULL,
+        created_at ${datetime} DEFAULT ${utcNow}
+      )
+    `).execute()
+    try { await db.unsafe(indexSqlForDialect('CREATE INDEX IF NOT EXISTS idx_password_histories_user_id ON password_histories(user_id)', dbDriver)).execute() }
+    catch (error) { if (!isDuplicateIndexError(error)) throw error }
 
     // users.email_verified_at / password_changed_at / two_factor_* — see
     // {@link ensureUsersAuthColumns}. This first attempt runs before

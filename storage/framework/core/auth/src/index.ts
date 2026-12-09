@@ -40,6 +40,11 @@ export * from './password/reset'
 export * from './password/reset-token'
 export * from './password-confirm'
 
+// The password policy: length, the breach check and the history, each
+// following the compliance profile when the app left it unset (stacksjs/stacks#3604).
+export * from './password-policy'
+export * from './password-checks'
+
 export * from './register'
 export { recordSignIn } from './last-login'
 export * from './display-name'
