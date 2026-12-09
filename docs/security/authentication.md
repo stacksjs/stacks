@@ -1,10 +1,10 @@
 ---
 title: Authentication
-description: What protects sign-in in a Stacks app - how passwords are stored, the lockout after failed attempts, how long tokens and sessions last, passkeys and two-factor sign-in and who must have one, and what ends a session.
+description: What protects sign-in in a Stacks app - how passwords are stored and what a new one must meet, the lockout after failed attempts, how long tokens and sessions last, passkeys and two-factor sign-in and who must have one, and what ends a session.
 ---
 # Authentication
 
-This page is about what protects sign-in: how a password is stored, what stops guessing, how long a token works, what a second factor adds and who must have one, and what signs an account out. To build sign-in into an app, see the [Authentication guide](/guide/auth) and the [auth package](/packages/auth).
+This page is about what protects sign-in: how a password is stored and what a new one must meet, what stops guessing, how long a token works, what a second factor adds and who must have one, and what signs an account out. To build sign-in into an app, see the [Authentication guide](/guide/auth) and the [auth package](/packages/auth).
 
 ## Passwords
 
@@ -24,9 +24,36 @@ export default {
 
 - **Raising the cost reaches every account.** With `rehashOnLogin` on, a sign-in with the right password stores it again when the old hash does not match the configured driver and cost. So each account moves to the new settings the next time it signs in.
 - **Registration hashes with bcrypt**, whatever the driver. Under `argon2id`, a new account's hash is replaced at its first sign-in. A password change and a password reset use the configured driver straight away.
-- **The length rule is 8 to 255 characters.** It is `PASSWORD_MIN_LENGTH` and `PASSWORD_MAX_LENGTH` in `app/password-policy.ts`, a file `buddy make:auth` copies into the app. Registration, a password change and a reset all enforce it, and the change also refuses a new password equal to the current one.
+- **Every password has 8 to 255 characters.** The default actions declare that range for the field with `PASSWORD_MIN_LENGTH` and `PASSWORD_MAX_LENGTH` in `app/password-policy.ts`, a file `buddy make:auth` copies into the app. The [password policy](#password-policy) can ask for more. A password change also refuses a new password equal to the current one, with or without a history.
 
-There is no complexity rule and no check against breached passwords yet ([#3604](https://github.com/stacksjs/stacks/issues/3604)).
+### Password policy
+
+What a new password must meet, at registration, a reset and a change:
+
+```ts
+// config/auth.ts
+export default {
+  passwordPolicy: {
+    minLength: 12,  // characters, 8 to 255
+    breached: true, // not a password from a known data breach
+    history: 5,     // and none of the account's last 5, the current one included
+  },
+}
+```
+
+Left unset, each setting follows the [compliance profile](/compliance/profile): 12 characters, the breach check and a history of 5 under `soc2` and `hipaa`, and 8 characters, no check and no history without a profile. A value set here wins, `false` and `0` included. A setting that cannot be read, such as `minLength: 6` or a misspelt `minLenght`, throws where it is read rather than weaken the policy, and `buddy compliance:check` says why.
+
+- **Length** is counted in characters as a person counts them, so an emoji is one, as NIST SP 800-63B asks.
+- **The breach check** asks a range service whether the password has appeared in a known data breach. It sends the first 5 characters of the password's SHA-1 hash, and nothing else: not the password, not the rest of its hash, not the account. The service answers with every hash it knows under that prefix, padded so the answer's size gives nothing away, and the app makes the match itself. `breached: true` asks `api.pwnedpasswords.com`, the free Pwned Passwords service. `breached: { endpoint, timeout }` asks a range service of your own (HTTPS, or HTTP on the same machine) and sets how many milliseconds to wait, 3000 by default.
+- **When the range service cannot answer** in time, answers with an error or answers with something else, the password is accepted and a warning is logged. A breach list that cannot be reached does not stop sign-ups and resets.
+- **The history** refuses the account's last `history` passwords, the current one included. The hashes a change or a reset replaced are kept in `password_histories`, only as many as the history needs, and deleted when the history shrinks or the account is erased. `buddy migrate` creates the table.
+- **The history is compared only after the person has shown they may set the password**: the current password for a change, a working link for a reset. Compared earlier, the answer would tell anyone whether a guess was one of the account's passwords.
+
+A refused password answers `422` with the rule's own message, such as *Password must be at least 12 characters.*, in `message` and `errors.password`. A refused reset does not use the link up and does not count toward the reset limit: the person chooses another password and sends the form again. The sign-up and reset pages ask for the policy's length before the form is sent.
+
+`register()`, the reset link and `changePassword()` in `@stacksjs/auth` enforce the policy, so an action of your own that calls them is held to it too. `passwordPolicy()` returns the policy in force, and `passwordProblem(password)` checks a password's length and the breach check without an account.
+
+There is no rule that a password mix letters, digits and symbols. NIST SP 800-63B advises against one: a longer password and the breach check do more.
 
 ### Reset links
 
@@ -186,10 +213,10 @@ The `requests` log, kept while `server.captureRequests` is on, has the requests 
 | Requirement | SOC 2 | HIPAA | What does it in Stacks |
 | --- | --- | --- | --- |
 | Each person signs in as themselves | CC6.1 | 164.312(a)(2)(i), 164.312(d) | one account for each email address, and a password, passkey or link that proves it |
-| Passwords are protected and have rules | CC6.1 | 164.308(a)(5)(ii)(D) | bcrypt or argon2id hashes, the length rule, the lockout |
+| Passwords are protected and have rules | CC6.1 | 164.308(a)(5)(ii)(D) | bcrypt or argon2id hashes, the lockout, and the [password policy](#password-policy): 12 characters, the breach check and none of the last 5 under a compliance profile |
 | An unused session ends | CC6.1 | 164.312(a)(2)(iii) | `idleTimeout`, 15 minutes under a compliance profile |
 | A session ends a fixed time after sign-in | CC6.1 | 164.312(a)(2)(iii) | `sessionLifetime`, 12 hours under a compliance profile, with remember-me cookies off |
 | Sign-in needs more than a password | CC6.1 | 164.312(d) | `mfa.required`, every account under a compliance profile: an authenticator app or a passkey |
 | Sign-in attempts are watched | CC7.2 | 164.308(a)(5)(ii)(C) | the lockout, and `security_events` |
 
-`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the reset link's lifetime, the length rule and how a password is hashed. See [Compliance Evidence](/compliance/evidence).
+`buddy compliance:evidence` writes these settings to `authentication.json`: the idle timeout, the session lifetime, whether remember-me cookies work, the session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the reset link's lifetime, the password policy and what its breach check sends, and how a password is hashed. `buddy compliance:check` reports the policy as `password-policy`. See [Compliance Evidence](/compliance/evidence).

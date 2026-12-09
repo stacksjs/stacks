@@ -98,6 +98,19 @@ export default {
   // mfa: { required: true },
 
   /**
+   * What a new password must meet, at sign-up, a reset and a change:
+   * `minLength` characters (8 to 255), not in a known data breach, and none
+   * of the account's last `history` passwords (0 to 24, the current one
+   * included). The breach check sends only the first five characters of the
+   * password's SHA-1 hash to the range service, never the password, and lets
+   * the password through when the service cannot answer. `breached` also
+   * takes `{ endpoint, timeout }` to ask another range service. Left unset,
+   * each follows the compliance profile: 12 characters, the breach check
+   * and a history of 5 with one; 8, no check and no history without.
+   */
+  // passwordPolicy: { minLength: 12, breached: true, history: 5 },
+
+  /**
    * First-party browser-session policy. Lifetimes are absolute milliseconds.
    *
    * Matching the ordinary access-token lifetime preserves existing behavior.

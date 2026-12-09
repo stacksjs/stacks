@@ -68,10 +68,12 @@ export default {
   // idleTimeout: 15 * 60_000, // end a session unused for 15 minutes
   // sessionLifetime: 12 * 60 * 60_000, // end every session 12 hours after sign-in
   // rememberMe: false, // and let no remember-me cookie sign anyone back in
+  // What a new password must meet: 8 characters by default, and these under a compliance profile.
+  // passwordPolicy: { minLength: 12, breached: true, history: 5 },
 }
 ```
 
-The password length rule (8 to 255 characters) lives in `app/password-policy.ts`, and five failed sign-ins lock an address for 15 minutes without a setting. [Authentication](/security/authentication) covers what protects sign-in, and [Authorization](/security/authorization) covers gates, policies, roles and the middleware that guards a route.
+Every password has 8 to 255 characters, and `passwordPolicy` can ask for more: a longer minimum, a check against known data breaches and a history. See [Password policy](/security/authentication#password-policy). Five failed sign-ins lock an address for 15 minutes without a setting. [Authentication](/security/authentication) covers what protects sign-in, and [Authorization](/security/authorization) covers gates, policies, roles and the middleware that guards a route.
 
 ## Authentication Methods
 

@@ -508,7 +508,7 @@ A signed-in person manages their own account through these routes. Each refuses 
 | Route | What it does |
 |---|---|
 | `PATCH /api/me` `{ name }` | Change the display name, under the registration rules |
-| `PUT /api/me/password` `{ current_password, password, password_confirmation }` | Change the password. Every other session and token is signed out; this one stays. The person is emailed, and `user:password-changed` is dispatched |
+| `PUT /api/me/password` `{ current_password, password, password_confirmation }` | Change the password. Every other session and token is signed out; this one stays. The person is emailed, and `user:password-changed` is dispatched. A new password the [password policy](/security/authentication#password-policy) refuses answers 422 with the policy's message |
 | `POST /api/me/email` `{ email, password }` | Send a confirmation link to a new address (202). Nothing changes until it is followed |
 | `GET /email/change/{token}` | The link itself. Applies the change, marks the new address verified, and tells the old address |
 | `GET /api/me/sessions` | Signed-in browsers, with this one marked `current` |
