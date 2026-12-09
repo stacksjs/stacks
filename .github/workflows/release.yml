@@ -196,7 +196,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
+        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -274,7 +274,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
+        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -572,7 +572,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
+        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -642,7 +642,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
+        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -673,21 +673,26 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
-  # Compiles and zips all 5 Buddy platform binaries in parallel while `publish`
-  # uploads packages to Pantry and npm, so assets are ready the moment publish finishes.
+  # Compiles, zips, and pre-stages all 5 Buddy platform binaries onto a draft
+  # GitHub Release (with auto-generated changelog) in parallel while `publish`
+  # uploads packages to Pantry and npm. `github-release` then only flips the
+  # already-populated draft to published (~5s instead of ~72s).
   build-buddy-binaries:
     name: build buddy binaries
     needs: release-gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
+        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
@@ -711,17 +716,22 @@ jobs:
           bun run compile:all
           bun run zip:all
 
-      - name: Upload Buddy Release Assets
-        uses: actions/upload-artifact@v7
+      - name: Stage Draft GitHub Release with Buddy Assets
+        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
-          name: buddy-release-binaries-${{ github.ref_name }}
-          path: |
+          version: '0.11.231'
+          install: 'false'
+          release: 'true'
+          release-draft: 'true'
+          release-tag: ${{ github.ref_name }}
+          release-files: |
             storage/framework/core/buddy/bin/buddy-linux-x64.zip
             storage/framework/core/buddy/bin/buddy-linux-arm64.zip
             storage/framework/core/buddy/bin/buddy-windows-x64.zip
             storage/framework/core/buddy/bin/buddy-darwin-x64.zip
             storage/framework/core/buddy/bin/buddy-darwin-arm64.zip
-          if-no-files-found: error
+          release-changelog: auto
+          release-token: ${{ secrets.GITHUB_TOKEN }}
 
   github-release:
     name: create GitHub release
@@ -731,31 +741,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Download Buddy Release Assets
-        uses: actions/download-artifact@v8
-        with:
-          name: buddy-release-binaries-${{ github.ref_name }}
-          path: storage/framework/core/buddy/bin
-
-      - name: Create GitHub Release
-        uses: pantry-pm/pantry/packages/action@62409a2c9c3eaf1ecdfad628e386e6dcee2835bc # v0.11.231
+      - name: Publish Staged GitHub Release
+        uses: pantry-pm/pantry/packages/action@e5a8238f3ae5ede8a9631bc963bfe36cab1428e0 # v0.11.231
         with:
           version: '0.11.231'
           install: 'false'
           release: 'true'
+          release-draft: 'false'
           release-tag: ${{ needs.publish.outputs.version }}
-          release-files: |
-            storage/framework/core/buddy/bin/buddy-linux-x64.zip
-            storage/framework/core/buddy/bin/buddy-linux-arm64.zip
-            storage/framework/core/buddy/bin/buddy-windows-x64.zip
-            storage/framework/core/buddy/bin/buddy-darwin-x64.zip
-            storage/framework/core/buddy/bin/buddy-darwin-arm64.zip
-          release-changelog: auto
+          release-files: none
+          release-changelog: none
           release-token: ${{ secrets.GITHUB_TOKEN }}
 
   homebrew:

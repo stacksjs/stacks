@@ -150,3 +150,27 @@ test('the framework\'s own packages have a build order', () => {
     }
   }
 })
+
+test('ready dependents start immediately without waiting for unrelated slow siblings in earlier layers', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'stacks-workspace-dag-'))
+  try {
+    const events = join(root, 'events.txt')
+    const specs = [
+      { name: 'slow-leaf', deps: {}, script: `await Bun.sleep(350); import('node:fs').then(fs => fs.appendFileSync(${JSON.stringify(events)}, 'slow-done\\n'))` },
+      { name: 'fast-base', deps: {}, script: `import('node:fs').then(fs => fs.appendFileSync(${JSON.stringify(events)}, 'fast-base-done\\n'))` },
+      { name: 'fast-child', deps: { 'fast-base': '*' }, script: `import('node:fs').then(fs => fs.appendFileSync(${JSON.stringify(events)}, 'fast-child-done\\n'))` },
+    ]
+    for (const spec of specs) {
+      const dir = join(root, spec.name)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'package.json'), JSON.stringify({ name: spec.name, type: 'module', dependencies: spec.deps, scripts: { build: 'bun build.ts' } }))
+      await writeFile(join(dir, 'build.ts'), spec.script)
+    }
+    const results = await buildWorkspacePackages(specs.map(s => join(root, s.name)), { concurrency: 2 })
+    expect(results.map(r => r.exitCode)).toEqual([0, 0, 0])
+    const order = (await readFile(events, 'utf8')).trim().split('\n')
+    expect(order.indexOf('fast-base-done')).toBeLessThan(order.indexOf('fast-child-done'))
+    expect(order.indexOf('fast-child-done')).toBeLessThan(order.indexOf('slow-done'))
+  }
+  finally { await rm(root, { recursive: true, force: true }) }
+})

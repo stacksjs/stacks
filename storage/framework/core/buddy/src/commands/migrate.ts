@@ -2,7 +2,7 @@ import type { CLI, MigrateOptions } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { relative } from 'node:path'
+import { dirname, relative } from 'node:path'
 import process from 'node:process'
 import { confirm, intro, log, onUnknownSubcommand, outro, text } from "@stacksjs/cli"
 import { Action } from '@stacksjs/enums'
@@ -69,8 +69,9 @@ function reclaimStaleMigrateLock(lockFile: string): boolean {
 }
 
 function acquireMigrationLock(): { acquired: boolean, release: () => void } {
-  const lockDir = frameworkRuntimePath()
-  const lockFile = `${lockDir}/migrations.lock`
+  const overridePath = process.env.STACKS_MIGRATIONS_LOCK_PATH?.trim()
+  const lockFile = overridePath || `${frameworkRuntimePath()}/migrations.lock`
+  const lockDir = dirname(lockFile)
   const token = `${process.pid}-${Date.now()}-${randomUUID()}`
 
   const tryOpen = (): boolean => {

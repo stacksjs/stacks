@@ -51,12 +51,54 @@ export async function buildWorkspacePackages(
     return { name: manifest.name, dir, dependencies: Object.keys(manifest.dependencies ?? {}), orderingHints }
   })
   const layers = dependencyLayers(packages)
+  const ordered = layers.flat()
+  const indexByName = new Map(ordered.map((pkg, index) => [pkg.name, index] as const))
+  const layerByName = new Map(layers.flatMap((layer, layerIndex) => layer.map(pkg => [pkg.name, layerIndex] as const)))
+
+  // Build exact prerequisite edges: every hard workspace dependency plus any
+  // dev/peer ordering hint that sits in an earlier topological layer (which is
+  // guaranteed acyclic by `dependencyLayers`).
+  const prereqsByIndex = ordered.map((pkg) => {
+    const pkgLayer = layerByName.get(pkg.name)!
+    const prereqs = new Set<number>()
+    for (const dep of pkg.dependencies) {
+      const idx = indexByName.get(dep)
+      if (idx !== undefined && dep !== pkg.name) prereqs.add(idx)
+    }
+    for (const hint of pkg.orderingHints) {
+      const idx = indexByName.get(hint)
+      if (idx !== undefined && hint !== pkg.name && layerByName.get(hint)! < pkgLayer)
+        prereqs.add(idx)
+    }
+    return [...prereqs]
+  })
+  const dependentsByIndex: number[][] = Array.from({ length: ordered.length }, () => [])
+  const remainingPrereqs = new Int32Array(ordered.length)
+  for (let idx = 0; idx < ordered.length; idx++) {
+    const prereqs = prereqsByIndex[idx]!
+    remainingPrereqs[idx] = prereqs.length
+    for (const prereq of prereqs)
+      dependentsByIndex[prereq]!.push(idx)
+  }
+
+  // Prioritize packages with the deepest downstream dependency chains so
+  // critical-path hubs start as early as possible.
+  const criticalHeight = new Int32Array(ordered.length)
+  for (let idx = ordered.length - 1; idx >= 0; idx--) {
+    let maxChild = 0
+    for (const depIdx of dependentsByIndex[idx]!) {
+      const h = criticalHeight[depIdx]! + 1
+      if (h > maxChild) maxChild = h
+    }
+    criticalHeight[idx] = maxChild
+  }
+
   const envConcurrency = Number(process.env.STACKS_BUILD_CONCURRENCY)
   const defaultConcurrency = Number.isFinite(envConcurrency) && envConcurrency >= 1
     ? envConcurrency
     : Math.min(6, Math.max(2, availableParallelism()))
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? defaultConcurrency))
-  const results: WorkspaceBuildResult[] = []
+  const orderedResults: Array<WorkspaceBuildResult | undefined> = new Array(ordered.length)
   const failedNames = new Set<string>()
   const activeChildren = new Set<ReturnType<typeof Bun.spawn>>()
   let aborted = false
@@ -74,46 +116,72 @@ export async function buildWorkspacePackages(
   process.on('SIGINT', terminateActiveChildren)
   process.on('SIGTERM', terminateActiveChildren)
 
+  const ready: number[] = []
+  const enqueueReady = (idx: number) => {
+    ready.push(idx)
+    ready.sort((a, b) => criticalHeight[b]! - criticalHeight[a]! || a - b)
+  }
+  for (let idx = 0; idx < ordered.length; idx++) {
+    if (remainingPrereqs[idx] === 0) enqueueReady(idx)
+  }
+
+  let completed = 0
+  let inFlight = 0
+  const waiters: Array<() => void> = []
+  const wakeAll = () => {
+    while (waiters.length) waiters.pop()!()
+  }
+
+  const nextReady = async (): Promise<number | null> => {
+    while (true) {
+      if (aborted) return null
+      if (ready.length > 0) return ready.shift()!
+      if (completed === ordered.length || inFlight === 0) return null
+      await new Promise<void>(resolve => waiters.push(resolve))
+    }
+  }
+
+  const markFinished = (idx: number, result: WorkspaceBuildResult) => {
+    orderedResults[idx] = result
+    if (result.exitCode !== 0) failedNames.add(result.name)
+    completed++
+    for (const depIdx of dependentsByIndex[idx]!) {
+      remainingPrereqs[depIdx] = remainingPrereqs[depIdx]! - 1
+      if (remainingPrereqs[depIdx] === 0) enqueueReady(depIdx)
+    }
+    wakeAll()
+  }
+
   try {
-    for (const layer of layers) {
-      if (aborted)
-        break
-      const layerResults: WorkspaceBuildResult[] = new Array(layer.length)
-      let cursor = 0
-
-      const runWorker = async (): Promise<void> => {
-        while (!aborted && cursor < layer.length) {
-          const idx = cursor++
-          const { name, dir, dependencies } = layer[idx]!
-          const blockedBy = dependencies.filter(dep => failedNames.has(dep))
-          if (blockedBy.length) {
-            console.error(`Cannot build ${dir}: dependencies failed: ${blockedBy.join(', ')}`)
-            layerResults[idx] = { name, dir, exitCode: null, blockedBy }
-            continue
-          }
-          console.log(`Building ${dir}`)
-          const child = Bun.spawn([process.execPath, 'run', 'build'], { cwd: dir, stdout: 'inherit', stderr: 'inherit' })
-          activeChildren.add(child)
-          try {
-            layerResults[idx] = { name, dir, exitCode: await child.exited, blockedBy: [] }
-          }
-          finally {
-            activeChildren.delete(child)
-          }
-        }
-      }
-
-      const workerCount = Math.min(concurrency, layer.length)
-      await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-
-      for (const res of layerResults) {
-        if (!res)
+    const runWorker = async (): Promise<void> => {
+      while (true) {
+        const idx = await nextReady()
+        if (idx === null) return
+        const { name, dir, dependencies } = ordered[idx]!
+        const blockedBy = dependencies.filter(dep => failedNames.has(dep))
+        if (blockedBy.length) {
+          console.error(`Cannot build ${dir}: dependencies failed: ${blockedBy.join(', ')}`)
+          markFinished(idx, { name, dir, exitCode: null, blockedBy })
           continue
-        results.push(res)
-        if (res.exitCode !== 0)
-          failedNames.add(res.name)
+        }
+        inFlight++
+        console.log(`Building ${dir}`)
+        const child = Bun.spawn([process.execPath, 'run', 'build'], { cwd: dir, stdout: 'inherit', stderr: 'inherit' })
+        activeChildren.add(child)
+        let exitCode: number
+        try {
+          exitCode = await child.exited
+        }
+        finally {
+          activeChildren.delete(child)
+          inFlight--
+        }
+        markFinished(idx, { name, dir, exitCode, blockedBy: [] })
       }
     }
+
+    const workerCount = Math.min(concurrency, Math.max(1, ordered.length))
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
   }
   finally {
     process.off('SIGINT', terminateActiveChildren)
@@ -126,5 +194,5 @@ export async function buildWorkspacePackages(
     }
     activeChildren.clear()
   }
-  return results
+  return orderedResults.filter((res): res is WorkspaceBuildResult => res !== undefined)
 }

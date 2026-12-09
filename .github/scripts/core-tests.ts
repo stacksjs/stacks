@@ -48,14 +48,17 @@ export const WEIGHTS: Record<string, number> = {
   'core/malware': 4, 'core/notifications': 4, 'core/cms': 3,
 }
 
-/** auth's test files run in this many jobs (dialects now execute concurrently via test.concurrent.skipIf). */
-export const AUTH_SHARDS = 1
+/** auth's test files run across 2 shards (~3.5m each vs ~7.2m on a single runner). */
+export const AUTH_SHARDS = 2
 /** buddy's test files run in this many jobs. */
 export const BUDDY_SHARDS = 2
-/** The other packages (all but auth and buddy) share this many jobs. */
+/** Non-media core packages share this many DB-equipped jobs. */
 export const CORE_SHARDS = 3
-/** Core packages that require ffmpeg, pinned to the single ffmpeg-equipped shard. */
-export const FFMPEG_SHARD = 'core-3'
+/**
+ * Dedicated ffmpeg/zsh-only shard with zero database services. Keeps the ~1.5 GB
+ * ffmpeg closure off every DB shard and cuts core-media's cache in half.
+ */
+export const FFMPEG_SHARD = 'core-media'
 export const FFMPEG_PACKAGES = new Set(['core/audio', 'core/docs'])
 
 const CORE = 'storage/framework/core'
@@ -86,18 +89,19 @@ export function shardNames(): string[] {
     ...Array.from({ length: AUTH_SHARDS }, (_, i) => `auth-${i + 1}`),
     ...Array.from({ length: BUDDY_SHARDS }, (_, i) => `buddy-${i + 1}`),
     ...Array.from({ length: CORE_SHARDS }, (_, i) => `core-${i + 1}`),
+    FFMPEG_SHARD,
   ]
 }
 
 /**
  * Which units each shard runs. auth and buddy by file across their shards,
- * ffmpeg-using units pinned to `FFMPEG_SHARD`, and the rest by weight onto the
- * lightest core shard (heaviest first, ties to the earlier shard, so the split
- * is deterministic on every run).
+ * ffmpeg-using units pinned to `FFMPEG_SHARD` (which installs no DB services),
+ * and the rest by weight onto the lightest DB-equipped core shard (heaviest
+ * first, ties to the earlier shard, so the split is deterministic on every run).
  */
 export function assignShards(units: readonly TestUnit[]): Record<string, TestUnit[]> {
   const shards: Record<string, TestUnit[]> = Object.fromEntries(shardNames().map(name => [name, []]))
-  const core = shardNames().filter(name => name.startsWith('core-'))
+  const core = Array.from({ length: CORE_SHARDS }, (_, i) => `core-${i + 1}`)
   const load = Object.fromEntries(core.map(name => [name, 0])) as Record<string, number>
   for (const item of units) {
     if (item.label === 'core/auth') {
@@ -110,7 +114,6 @@ export function assignShards(units: readonly TestUnit[]): Record<string, TestUni
     }
     else if (FFMPEG_PACKAGES.has(item.label)) {
       shards[FFMPEG_SHARD]!.push(item)
-      load[FFMPEG_SHARD]! += item.weight
     }
   }
   const rest = units.filter(item => item.label !== 'core/auth' && item.label !== 'core/buddy' && !FFMPEG_PACKAGES.has(item.label))
@@ -121,7 +124,7 @@ export function assignShards(units: readonly TestUnit[]): Record<string, TestUni
   }
   // In the loop's own order within a shard, so the log reads the same.
   const order = new Map(units.map((item, index) => [item.label, index]))
-  for (const name of core)
+  for (const name of [...core, FFMPEG_SHARD])
     shards[name]!.sort((a, b) => order.get(a.label)! - order.get(b.label)!)
   return shards
 }

@@ -52,7 +52,7 @@ describe('documentation screenshot inventory', () => {
   })
 })
 
-test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('captures real pages with isolated roles, readiness, PNG hashes and complete inventory checks', async () => {
+test.concurrent.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('captures real pages with isolated roles, readiness, PNG hashes and complete inventory checks', async () => {
   const root = await fixture()
   const server = Bun.serve({ port: 0, fetch(request) {
     const path = new URL(request.url).pathname
@@ -88,7 +88,7 @@ test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' 
   finally { server.stop(true) }
 }, 90_000)
 
-test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('records timeout and redirect failures instead of photographing login as a successful screen', async () => {
+test.concurrent.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('records timeout and redirect failures instead of photographing login as a successful screen', async () => {
   const root = await fixture()
   const server = Bun.serve({ port: 0, fetch(request) {
     if (new URL(request.url).pathname === '/private') return Response.redirect('/login', 302)
@@ -125,7 +125,7 @@ test('refuses unowned image and manifest collisions before opening a browser', a
 })
 
 
-test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('refuses HTTP error pages and captures explicitly expected error states', async () => {
+test.concurrent.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('refuses HTTP error pages and captures explicitly expected error states', async () => {
   const root = await fixture()
   const outDir = join('pictures', 'nested-capture-directory'.repeat(7))
   const tempRecord = join(root, 'worker-temp.txt')
@@ -182,7 +182,7 @@ test('refuses a partial refresh with changed inputs before losing old image owne
 })
 
 
-test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('a failed refresh retains owned image bytes and permits recovery', async () => {
+test.concurrent.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('a failed refresh retains owned image bytes and permits recovery', async () => {
   const root = await fixture()
   let status = 200
   const server = Bun.serve({ port: 0, fetch: () => new Response('<title>Account</title><main>A fully loaded account screen.</main>', { status, headers: { 'Content-Type': 'text/html' } }) })
@@ -205,7 +205,7 @@ test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' 
   finally { server.stop(true) }
 }, 60_000)
 
-test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('a screen that stalls past its deadline is tried again; other failures are final', async () => {
+test.concurrent.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('a screen that stalls past its deadline is tried again; other failures are final', async () => {
   const root = await fixture()
   let requests = 0
   // The first request stalls past the deadline, as a busy app server can.
@@ -266,7 +266,7 @@ describe('screens discovered from stx views', () => {
   })
 })
 
-test.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('films the discovered screens, writes their documentation page and retires deleted views', async () => {
+test.concurrent.skipIf(typeof Bun.WebView !== 'function' || (process.platform !== 'darwin' && !process.env.STACKS_BROWSER_TESTS))('films the discovered screens, writes their documentation page and retires deleted views', async () => {
   const root = await fixture()
   const server = Bun.serve({ port: 0, fetch: request => new Response(`<title>Fixture</title><main><h1>${new URL(request.url).pathname}</h1></main>`, { headers: { 'Content-Type': 'text/html' } }) })
   try {

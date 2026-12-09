@@ -17,12 +17,33 @@ interface Candidate {
   manifest: { name: string, version: string, dependencies?: Record<string, string>, peerDependencies?: Record<string, string> }
   bytes: Uint8Array<ArrayBuffer>
   files: Map<string, File>
+  fileHashes: Map<string, string>
+  payloadPaths: string[]
 }
+
+async function computeFileHashes(files: Map<string, File>): Promise<{ fileHashes: Map<string, string>, payloadPaths: string[] }> {
+  const fileHashes = new Map<string, string>()
+  const payloadPaths: string[] = []
+  for (const [name, file] of files) {
+    fileHashes.set(name, hash(new Uint8Array(await file.arrayBuffer())))
+    payloadPaths.push(name.slice('package/'.length))
+  }
+  payloadPaths.sort()
+  return { fileHashes, payloadPaths }
+}
+
+// Cache public npm metadata GETs in-process across concurrent fixtures so
+// shared host/SDK packages (typescript, @types/bun, stripe, meilisearch) are
+// fetched once instead of 6+ times per test run.
+const publicMetadataCache = new Map<string, Promise<{ status: number, bytes: Uint8Array<ArrayBuffer>, sha256: string }>>()
 
 // Only prepublication checks use this owned provider. It serves unchanged,
 // normally packed candidates, while unrelated dependencies retain public
 // metadata and tarball URLs. External publication archives use public npm.
 function candidateRegistry(candidates: Candidate[], requests: Array<Record<string, unknown>>) {
+  const candidateByName = new Map<string, { candidate: Candidate, index: number }>(
+    candidates.map((candidate, index) => [candidate.manifest.name, { candidate, index }] as const),
+  )
   const archiveRoutes = new Map<string, Candidate>(candidates.map((candidate, index) => [`/archives/${index}.tgz`, candidate] as const))
   const pending = new Set<AbortController>()
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: 0,
@@ -31,9 +52,9 @@ function candidateRegistry(candidates: Candidate[], requests: Array<Record<strin
     const record: Record<string, unknown> = { method: request.method, path }
     requests.push(record)
     if (request.method !== 'GET') return new Response(null, { status: 405 })
-    const index = candidates.findIndex(candidate => decodeURIComponent(path.slice(1)) === candidate.manifest.name)
-    if (index >= 0) {
-      const candidate = candidates[index]!
+    const matched = candidateByName.get(decodeURIComponent(path.slice(1)))
+    if (matched) {
+      const { candidate, index } = matched
       record.kind = 'candidate-metadata'
       return Response.json({ name: candidate.manifest.name, 'dist-tags': { latest: candidate.manifest.version }, versions: {
         [candidate.manifest.version]: { ...candidate.manifest, dist: {
@@ -48,25 +69,36 @@ function candidateRegistry(candidates: Candidate[], requests: Array<Record<strin
       Object.assign(record, { kind: 'candidate-archive', package: candidate.manifest.name, sha256: hash(candidate.bytes) })
       return new Response(candidate.bytes, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' } })
     }
-    const controller = new AbortController()
-    pending.add(controller)
-    const timer = setTimeout(() => controller.abort(), 60_000)
+    let cached = publicMetadataCache.get(path)
+    if (!cached) {
+      const controller = new AbortController()
+      pending.add(controller)
+      const timer = setTimeout(() => controller.abort(), 60_000)
+      cached = (async () => {
+        try {
+          // Never forward incoming headers, credentials or query strings.
+          const upstream = new URL('https://registry.npmjs.org')
+          upstream.pathname = path
+          const response = await fetch(upstream, { signal: controller.signal, credentials: 'omit', redirect: 'error', headers: { accept: 'application/vnd.npm.install-v1+json, application/json' } })
+          const bytes = new Uint8Array(await response.arrayBuffer())
+          return { status: response.status, bytes, sha256: hash(bytes) }
+        }
+        finally {
+          clearTimeout(timer)
+          pending.delete(controller)
+        }
+      })()
+      publicMetadataCache.set(path, cached)
+      cached.catch(() => { publicMetadataCache.delete(path) })
+    }
     try {
-      // Never forward incoming headers, credentials or query strings.
-      const upstream = new URL('https://registry.npmjs.org')
-      upstream.pathname = path
-      const response = await fetch(upstream, { signal: controller.signal, credentials: 'omit', redirect: 'error', headers: { accept: 'application/vnd.npm.install-v1+json, application/json' } })
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      Object.assign(record, { kind: 'public-metadata', status: response.status, sha256: hash(bytes) })
-      return new Response(bytes, { status: response.status, headers: { 'content-type': 'application/json' } })
+      const resolved = await cached
+      Object.assign(record, { kind: 'public-metadata', status: resolved.status, sha256: resolved.sha256 })
+      return new Response(resolved.bytes, { status: resolved.status, headers: { 'content-type': 'application/json' } })
     }
     catch (error) {
       Object.assign(record, { kind: 'public-metadata', status: 502, error: error instanceof Error ? error.name : 'FetchFailure' })
       return new Response('Public metadata request failed', { status: 502 })
-    }
-    finally {
-      clearTimeout(timer)
-      pending.delete(controller)
     }
   },
 })
@@ -279,8 +311,9 @@ beforeAll(async () => {
     expect(manifestFile).toBeDefined()
     const manifest = await manifestFile!.json()
     expect(manifest.name).toBe(owner.name)
+    const { fileHashes, payloadPaths } = await computeFileHashes(files)
     return {
-      candidate: { manifest, bytes, files },
+      candidate: { manifest, bytes, files, fileHashes, payloadPaths },
       entry: { name: manifest.name, version: manifest.version, archive: candidateArchive, sha256: hash(bytes) },
     }
   })
@@ -301,8 +334,28 @@ afterAll(async () => {
   if (sharedCohort) await rm(sharedCohort.directory, { recursive: true, force: true })
 })
 
-for (const fixture of fixtures) {
-  test(`${fixture.name} supplies precise SDK types through ${fixture.declaration}`, async () => {
+// Bound concurrent fixture execution so all 6 fixtures overlap without
+// thrashing a 4-vCPU CI runner or exhausting local workstation RAM.
+const maxConcurrentFixtures = Math.max(1, Number(process.env.STACKS_TYPE_SDK_CONCURRENCY) || 3)
+let activeFixtures = 0
+const fixtureQueue: Array<() => void> = []
+async function withFixtureSlot<T>(fn: () => Promise<T>): Promise<T> {
+  while (activeFixtures >= maxConcurrentFixtures)
+    await new Promise<void>(resolve => fixtureQueue.push(resolve))
+  activeFixtures++
+  try {
+    return await fn()
+  }
+  finally {
+    activeFixtures--
+    fixtureQueue.shift()?.()
+  }
+}
+
+// Start the heaviest fixture (`orm/index.d.ts`) first so it overlaps with all
+// smaller fixtures instead of sitting at the tail of the suite.
+for (const fixture of [...fixtures].reverse()) {
+  test.concurrent(`${fixture.name} supplies precise SDK types through ${fixture.declaration}`, async () => await withFixtureSlot(async () => {
     const evidenceBase = process.env.STACKS_TYPE_SDK_EVIDENCE ?? tmpdir()
     await mkdir(evidenceBase, { recursive: true })
     const directory = await mkdtemp(join(evidenceBase, `stacks-type-sdk-${fixture.directory}-`))
@@ -338,7 +391,8 @@ for (const fixture of fixtures) {
           const manifest = await manifestFile!.json()
           expect(manifest.name).toBe(owner.name)
           expect(manifest.version).toBe(version)
-          candidates.push({ manifest, bytes, files })
+          const { fileHashes, payloadPaths } = await computeFileHashes(files)
+          candidates.push({ manifest, bytes, files, fileHashes, payloadPaths })
           if (owner.name === fixture.name) {
             receipt.archiveInput = supplied
             await copyFile(supplied, archive)
@@ -397,30 +451,32 @@ for (const fixture of fixtures) {
         else receipt.lockSHA256 = lock
         const installedRoot = join(consumer, 'node_modules', fixture.name)
         const installedCandidates: Array<Record<string, unknown>> = []
-        for (const candidate of candidates) {
-          const manifests = new Bun.Glob(`node_modules/**/${candidate.manifest.name}/package.json`)
-          for await (const manifestPath of manifests.scan({ cwd: consumer, onlyFiles: true, dot: true, followSymlinks: false })) {
-            // An unscoped name also matches the tail of a scoped package
-            // (`stacks` matched `@loghq/stacks`). Preserve package boundaries.
-            const normalized = manifestPath.replaceAll('\\', '/')
-            const suffix = `node_modules/${candidate.manifest.name}/package.json`
-            if (normalized !== suffix && !normalized.endsWith(`/${suffix}`)) continue
-            const identity = JSON.parse(await readFile(join(consumer, manifestPath), 'utf8')) as { name: string, version: string }
-            expect(identity.name).toBe(candidate.manifest.name)
-            expect(identity.version).toBe(candidate.manifest.version)
-            const root = dirname(join(consumer, manifestPath))
-            const inventory = await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: root, onlyFiles: true, dot: true, followSymlinks: false }))
-            // Bun adds its own tag and may nest dependency installations. Check
-            // those packages separately, without counting them as this payload.
-            const payload = inventory.filter(name => candidate.files.has(`package/${name}`) || name !== '.bun-tag' && !name.startsWith('node_modules/'))
-            expect(payload.sort()).toEqual([...candidate.files.keys()].map(name => name.slice('package/'.length)).sort())
-            for (const [name, file] of candidate.files) {
-              expect(name.startsWith('package/') && !name.split('/').includes('..')).toBe(true)
-              const installed = await readFile(join(root, name.slice('package/'.length)))
-              expect(hash(installed), `${candidate.manifest.name}/${name}`).toBe(hash(new Uint8Array(await file.arrayBuffer())))
-            }
-            installedCandidates.push({ name: candidate.manifest.name, version: candidate.manifest.version, root, files: candidate.files.size })
-          }
+        const candidateByName = new Map(candidates.map(candidate => [candidate.manifest.name, candidate] as const))
+        // Walk `node_modules` ONCE per installation instead of scanning the
+        // entire tree once per candidate (~95× redundant full-tree walks).
+        const discoveredManifests = new Bun.Glob('node_modules/**/package.json')
+        for await (const manifestPath of discoveredManifests.scan({ cwd: consumer, onlyFiles: true, dot: true, followSymlinks: false })) {
+          const normalized = manifestPath.replaceAll('\\', '/')
+          const marker = normalized.lastIndexOf('node_modules/')
+          if (marker < 0) continue
+          const packageSegment = normalized.slice(marker + 'node_modules/'.length, -'/package.json'.length)
+          const candidate = candidateByName.get(packageSegment)
+          if (!candidate) continue
+          const identity = JSON.parse(await readFile(join(consumer, manifestPath), 'utf8')) as { name: string, version: string }
+          expect(identity.name).toBe(candidate.manifest.name)
+          expect(identity.version).toBe(candidate.manifest.version)
+          const root = dirname(join(consumer, manifestPath))
+          const inventory = await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: root, onlyFiles: true, dot: true, followSymlinks: false }))
+          // Bun adds its own tag and may nest dependency installations. Check
+          // those packages separately, without counting them as this payload.
+          const payload = inventory.filter(name => candidate.files.has(`package/${name}`) || name !== '.bun-tag' && !name.startsWith('node_modules/'))
+          expect(payload.sort()).toEqual(candidate.payloadPaths)
+          await Promise.all([...candidate.fileHashes].map(async ([name, expectedHash]) => {
+            expect(name.startsWith('package/') && !name.split('/').includes('..')).toBe(true)
+            const installed = await readFile(join(root, name.slice('package/'.length)))
+            expect(hash(installed), `${candidate.manifest.name}/${name}`).toBe(expectedHash)
+          }))
+          installedCandidates.push({ name: candidate.manifest.name, version: candidate.manifest.version, root, files: candidate.files.size })
         }
         expect(installedCandidates.some(candidate => candidate.name === fixture.name)).toBe(true)
         installations.push({ phase: flags.length ? 'frozen' : 'normal', lockSHA256: lock, installedCandidates })
@@ -463,5 +519,5 @@ for (const fixture of fixtures) {
       await rm(installCache, { recursive: true, force: true })
       if (!process.env.STACKS_TYPE_SDK_EVIDENCE) await rm(directory, { recursive: true, force: true })
     }
-  }, 180_000)
+  }), 180_000)
 }

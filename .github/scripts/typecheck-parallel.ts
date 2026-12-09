@@ -10,6 +10,7 @@
  * process ever reads a half-written `dist/`. Phase 2 runs all pure read-only
  * `tsc --noEmit` / `stx typecheck` / `test:bench` checks in a bounded pool.
  */
+import { mkdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -19,6 +20,8 @@ interface CheckTarget {
   label: string
   args: string[]
   cwd?: string
+  /** Optional incremental buildinfo filename under storage/framework/.cache/typescript. */
+  buildInfo?: string
 }
 
 const PREBUILD_PACKAGES = [
@@ -31,33 +34,37 @@ const PREBUILD_PACKAGES = [
   'storage/framework/core/router',
 ] as const
 
+// Ordered heaviest-first so long-running checks start immediately and don't
+// create a tail straggler at the end of the worker pool.
 const FRAMEWORK_TARGETS: readonly CheckTarget[] = [
   { label: 'tsconfig.framework.json', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'storage/framework/tsconfig.framework.json', '--pretty', 'false'] },
   { label: 'tsconfig.defaults.json', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'storage/framework/tsconfig.defaults.json', '--pretty', 'false'] },
-  { label: 'orm typecheck:inference', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/orm' },
-  { label: 'router typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/router' },
-  { label: 'actions typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/actions' },
-  { label: 'cli typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/cli' },
-  { label: 'config typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/config' },
-  { label: 'env typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/env' },
-  { label: 'events typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/events' },
-  { label: 'auth typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/auth' },
-  { label: 'queue typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/queue' },
-  { label: 'email typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/email' },
+  { label: 'actions typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/actions', buildInfo: 'actions-types.tsbuildinfo' },
+  { label: 'env typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/env', buildInfo: 'env-types.tsbuildinfo' },
+  { label: 'router typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/router', buildInfo: 'router-types.tsbuildinfo' },
+  { label: 'cli typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/cli', buildInfo: 'cli-types.tsbuildinfo' },
+  { label: 'config typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/config', buildInfo: 'config-types.tsbuildinfo' },
+  { label: 'email typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/email', buildInfo: 'email-types.tsbuildinfo' },
+  { label: 'auth typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/auth', buildInfo: 'auth-types.tsbuildinfo' },
+  { label: 'queue typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/queue', buildInfo: 'queue-types.tsbuildinfo' },
+  { label: 'events typecheck:types', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/events', buildInfo: 'events-types.tsbuildinfo' },
+  { label: 'orm typecheck:inference', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'tsconfig.type-tests.json', '--pretty', 'false'], cwd: 'storage/framework/core/orm', buildInfo: 'orm-inference.tsbuildinfo' },
 ]
 
 const ALL_SURFACES_TARGETS: readonly CheckTarget[] = [
   ...FRAMEWORK_TARGETS,
-  { label: 'typecheck:type-tests', args: ['run', 'typecheck:type-tests'] },
-  { label: 'typecheck:app', args: ['run', 'typecheck:app'] },
   { label: 'typecheck:views', args: ['run', 'typecheck:views'] },
-  { label: 'typecheck:bench', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'bench/tsconfig.json', '--pretty', 'false'] },
+  { label: 'typecheck:app', args: ['run', 'typecheck:app'] },
+  { label: 'typecheck:type-tests', args: ['run', 'typecheck:type-tests'] },
+  { label: 'typecheck:bench', args: ['x', '--bun', 'tsc', '--noEmit', '-p', 'bench/tsconfig.json', '--pretty', 'false'], buildInfo: 'bench.tsbuildinfo' },
 ]
 
 const includeAll = process.argv.includes('--all')
 const TARGETS = includeAll ? ALL_SURFACES_TARGETS : FRAMEWORK_TARGETS
 
 const root = new URL('../../', import.meta.url).pathname.replace(/\/$/, '')
+const tsCacheDir = join(root, 'storage/framework/.cache/typescript')
+mkdirSync(tsCacheDir, { recursive: true })
 const concurrency = Math.max(1, Math.min(Number(process.env.TYPECHECK_CONCURRENCY) || Math.min(4, availableParallelism()), TARGETS.length))
 
 const prebuildTask = buildWorkspacePackages(PREBUILD_PACKAGES.map(dir => join(root, dir)))
@@ -95,7 +102,8 @@ async function worker(): Promise<void> {
   while (next < TARGETS.length) {
     const target = TARGETS[next++]!
     const started = performance.now()
-    const child = Bun.spawn([process.execPath, ...target.args], {
+    const extraArgs = target.buildInfo ? ['--incremental', '--tsBuildInfoFile', join(tsCacheDir, target.buildInfo)] : []
+    const child = Bun.spawn([process.execPath, ...target.args, ...extraArgs], {
       cwd: target.cwd ? join(root, target.cwd) : root,
       stdout: 'pipe',
       stderr: 'pipe',

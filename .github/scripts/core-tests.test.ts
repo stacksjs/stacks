@@ -36,14 +36,14 @@ describe('core test shards', () => {
     const byLabel = new Map(Object.values(shards).flat().map(item => [item.label, item]))
     expect(byLabel.get('core/database')!.args).toEqual(['./storage/framework/core/database/tests'])
     expect(byLabel.get('core/router (shard 2/2)')!.args).toEqual(['./storage/framework/core/router/tests', '--shard=2/2'])
-    expect(byLabel.get('core/auth (shard 1/1)')!.args).toEqual(['./storage/framework/core/auth/tests', '--shard=1/1'])
+    expect(byLabel.get('core/auth (shard 1/2)')!.args).toEqual(['./storage/framework/core/auth/tests', '--shard=1/2'])
     expect(byLabel.get('core/buddy (shard 2/2)')!.args).toEqual(['./storage/framework/core/buddy/tests', '--shard=2/2'])
     expect(byLabel.get('core/cms (src/tests)')).toMatchObject({ args: ['./src/tests'], cwd: 'storage/framework/core/cms' })
   })
 
   it('splits the rest evenly, and the same way every time', () => {
     const load = (name: string) => shards[name]!.reduce((sum, item) => sum + item.weight, 0)
-    const core = shardNames().filter(name => name.startsWith('core-'))
+    const core = shardNames().filter(name => name.startsWith('core-') && name !== FFMPEG_SHARD)
     expect(Math.max(...core.map(load)) - Math.min(...core.map(load))).toBeLessThan(20)
     expect(assignShards(coreTestUnits(root))).toEqual(shards)
   })

@@ -11,9 +11,9 @@ export const neverStarted = sourceJobNeverStarted
 // intentionally skipped publication commit are not execution evidence.
 export const requiredSourceJobs = [
   'lint', 'typecheck', 'compile', 'artifact-freshness', 'scaffold-smoke', 'browser-device-scale',
-  'test (auth-1)',
+  'test (auth-1)', 'test (auth-2)',
   'test (buddy-1)', 'test (buddy-2)',
-  'test (core-1)', 'test (core-2)', 'test (core-3)',
+  'test (core-1)', 'test (core-2)', 'test (core-3)', 'test (core-media)',
   'test (app-1)', 'test (app-2)',
   'Release evidence (ubuntu-latest)', 'Release evidence (macos-arm64)', 'Release evidence (windows-latest)',
   'deployment-target', 'deploy',

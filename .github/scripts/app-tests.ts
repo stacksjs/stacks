@@ -63,17 +63,16 @@ async function run(root: string, shard: string): Promise<void> {
   if (!files.length) return
 
   if (shard === 'app-2') {
-    // Dashboard E2E tests run buddy migrate against the repo root and share
-    // storage/framework/runtime/migrations.lock, so run groups sequentially.
+    // Each dashboard E2E test uses its own disposable Postgres database,
+    // scratch project, free port, Chrome instance, and per-run migrations.lock
+    // (via STACKS_MIGRATIONS_LOCK_PATH in harness.ts), so the 3 balanced groups
+    // run safely in parallel on a 4-vCPU runner (~140s vs ~355s serially).
     const groups = splitE2EGroups(files)
-    let failed = 0
-    for (const [index, group] of groups.entries()) {
-      console.log(`::group::app-2 e2e group ${index + 1}/${groups.length} (${group.length} files)`)
-      const code = await runBatch(root, group, `app-2 e2e group ${index + 1}/${groups.length}`)
-      console.log('::endgroup::')
-      if (code !== 0 && failed === 0) failed = code
-    }
-    if (failed !== 0) process.exit(failed)
+    const codes = await Promise.all(
+      groups.map((group, index) => runBatch(root, group, `app-2 e2e worker ${index + 1}/${groups.length} (${group.length} files)`, groups.length > 1)),
+    )
+    const firstFailure = codes.find(code => code !== 0)
+    if (firstFailure !== undefined) process.exit(firstFailure)
     return
   }
 

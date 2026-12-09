@@ -137,6 +137,10 @@ function dashboardEnv(database: CreatedDisposableDatabase): Record<string, strin
     STACKS_NO_NATIVE: '1',
     DB_MIGRATIONS_PATH: join(scratch, 'migrations'),
     DB_SNAPSHOT_PATH: join(scratch, 'snapshot'),
+    // Isolate the migration lock per disposable database so concurrent E2E
+    // workers migrating independent Postgres schemas never contend on the
+    // checkout's shared storage/framework/runtime/migrations.lock.
+    STACKS_MIGRATIONS_LOCK_PATH: join(scratch, 'migrations.lock'),
     // No AWS account: the checkout's `.env` and `~/.aws` hold real
     // credentials, and a test that reads a real bucket on one machine and
     // none on another passes on the first and fails on the second. Empty
