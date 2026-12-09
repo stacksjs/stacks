@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
-import { findChrome } from '../../../defaults/ai/skills/stacks-browse/scripts/chrome'
+import { findChrome } from './chrome'
 
 const lighthouseVersion = '13.6.0'
 export const lighthouseCategories = ['performance', 'accessibility', 'best-practices', 'seo'] as const

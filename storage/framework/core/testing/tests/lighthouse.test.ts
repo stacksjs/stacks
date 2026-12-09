@@ -234,3 +234,9 @@ test('reports main-thread evidence for a Total Blocking Time miss without copyin
   }
   finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+test('lighthouse source imports chrome helper locally instead of monorepo defaults path (#3663)', async () => {
+  const source = await readFile(join(import.meta.dir, '../src/lighthouse.ts'), 'utf8')
+  expect(source).toContain("from './chrome'")
+  expect(source).not.toContain('../../../defaults/')
+})
