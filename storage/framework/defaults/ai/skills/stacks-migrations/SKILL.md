@@ -1,6 +1,6 @@
 ---
 name: stacks-migrations
-description: Use for database migrations - generating from models, running, fresh/seed, status gates, and 262 built-in migration files. Covers database/migrations/.
+description: Use for database migrations - generating from models, running, fresh/seed, status gates, and 263 built-in migration files. Covers database/migrations/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -283,7 +283,7 @@ after `migrate` in a deploy (#3594).
 - Do not commit a second snapshot under `.qb/`; that indicates a missing `snapshotDir` configuration
 - If a generated SQLite migration rebuilds tables, test it against a copy of the current database and run `PRAGMA integrity_check` plus `PRAGMA foreign_key_check`
 - `--seed` flag after `migrate:fresh` seeds the database with factory data
-- 262 migration files exist by default for all framework models
+- 263 migration files exist by default for all framework models
 - SQLite >= 3.47.2 is required (system requirement)
 - For the database API (queries, connections), see the `stacks-database` skill
 
