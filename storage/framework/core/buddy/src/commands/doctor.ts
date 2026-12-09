@@ -5,7 +5,7 @@ import process from 'node:process'
 import { bold, dim, green, intro, log, onUnknownSubcommand, red, yellow } from '@stacksjs/cli'
 import { inspectDefaultsProvenance, installedDefaultsVersion, path, usesVendoredDefaults } from '@stacksjs/path'
 import { isSupportedBunVersion, isVersionGreaterThanOrEqual, minimumBunVersion } from '@stacksjs/utils'
-import { checkAppKeyEntropy, checkConfigValidity, checkDiskSpace, checkEnvParity, checkModelSnapshotFreshness, evaluateMigrationLedgerCheck } from '../doctor-checks'
+import { checkAppKeyEntropy, checkConfigValidity, checkDiskSpace, checkEnvParity, checkModelSnapshotFreshness, checkRouteFileHygiene, evaluateMigrationLedgerCheck } from '../doctor-checks'
 import { FEATURE_NAMES, featurePathsPresent } from './features'
 
 export type HealthCheckStatus = 'pass' | 'warn' | 'fail'
@@ -336,6 +336,10 @@ export function doctor(buddy: CLI): void {
       catch (error) {
         checks.push({ name: 'Form rules', status: 'warn', message: `The forms could not be checked against their routes: ${error instanceof Error ? error.message : String(error)}` })
       }
+
+      // Route file hygiene: flag multi-line inline handlers in routes/*.ts so
+      // apps keep route files clean and declarative (1 route per line → Actions/*).
+      checks.push(checkRouteFileHygiene({ cwd: resolve(process.cwd()) }))
 
       // Obsolete scaffold dependency declarations (stacksjs/stacks#2919).
       const depsPath = resolve(process.cwd(), 'config/deps.ts')

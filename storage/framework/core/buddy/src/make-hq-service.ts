@@ -68,6 +68,11 @@ export function hqServiceFiles(name: string, dialect: SqlDialect): Record<string
   return {
     'app/Hq/adapter.ts': adapterTemplate(name),
     'app/Hq/service.ts': serviceTemplate(name),
+    'app/Actions/Hq/StartConnectAction.ts': startConnectActionTemplate(),
+    'app/Actions/Hq/PollConnectAction.ts': pollConnectActionTemplate(),
+    'app/Actions/Hq/UsageAction.ts': usageActionTemplate(),
+    'app/Actions/Hq/DescribeConnectAction.ts': describeConnectActionTemplate(),
+    'app/Actions/Hq/ApproveConnectAction.ts': approveConnectActionTemplate(),
     'routes/hq.ts': routesTemplate(name),
     'resources/views/cli/connect.stx': connectViewTemplate(name),
     'tests/hq-service.test.ts': testTemplate(name),
@@ -142,7 +147,7 @@ export function registerHqRoutes(projectRoot: string, dryRun = false): boolean {
  * @see https://docs.stacksjs.com/routing
  */
 import type { RouteRegistry } from '@stacksjs/router'
-import defaults from '../storage/framework/defaults/app/Routes'
+import defaults from '@stacksjs/defaults/app/Routes.ts'
 
 export type { RouteDefinition, RouteRegistry } from '@stacksjs/router'
 
@@ -413,25 +418,60 @@ export const hq = createHqService(${name}Adapter)
 `
 }
 
-function routesTemplate(name: string): string {
-  return `/**
- * ${name}: the HQ connect and usage endpoints (\`@stacksjs/hq/service\`).
- *
- *   POST /api/cli/connect                  -> { code, approveUrl, confirmCode }
- *   GET  /api/cli/connect/{code}           -> pending | approved + keys (once) | expired
- *   GET  /api/v1/usage       (read key)    -> [{ meter, used, limit, period, state, upgradeUrl }]
- *   GET  /api/cli/connect/{code}/describe  -> the app asking, for the approve page (signed in)
- *   POST /api/cli/connect/{code}/approve   -> the approve page's action (signed in)
- *
- * \`buddy hq:connect ${name}\` drives the first two; an app's server reads the
- * third with its read key. Registered at the root in app/Routes.ts, because
- * every HQ client calls these exact paths.
- */
+function startConnectActionTemplate(): string {
+  return `import { Action } from '@stacksjs/actions/runtime'
+import { hq } from '../../Hq/service'
 
-import type { HqRequest } from '@stacksjs/hq/service'
-import { authenticatedUser } from '@stacksjs/auth/middleware'
-import { route } from '@stacksjs/router'
-import { hq } from '../app/Hq/service'
+export default new Action({
+  name: 'StartConnectAction',
+  description: 'Issue a CLI connect code and confirmation code',
+  method: 'POST',
+  apiResponse: false,
+
+  async handle(request) {
+    return hq.startConnect(request as never)
+  },
+})
+`
+}
+
+function pollConnectActionTemplate(): string {
+  return `import { Action } from '@stacksjs/actions/runtime'
+import { hq } from '../../Hq/service'
+
+export default new Action({
+  name: 'PollConnectAction',
+  description: 'Poll an HQ CLI connect code for pending or approved grant',
+  method: 'GET',
+  apiResponse: false,
+
+  async handle(request) {
+    return hq.pollConnect(request as never)
+  },
+})
+`
+}
+
+function usageActionTemplate(): string {
+  return `import { Action } from '@stacksjs/actions/runtime'
+import { hq } from '../../Hq/service'
+
+export default new Action({
+  name: 'UsageAction',
+  description: 'Report plan meter usage for a read-key principal',
+  method: 'GET',
+  apiResponse: false,
+
+  async handle(request) {
+    return hq.usage(request as never)
+  },
+})
+`
+}
+
+function describeConnectActionTemplate(): string {
+  return `import { Action } from '@stacksjs/actions/runtime'
+import { hq } from '../../Hq/service'
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -440,53 +480,73 @@ function json(data: unknown, status = 200): Response {
   })
 }
 
-/** The router has already parsed the body, so hand the package what it read. */
-function hqRequest(request: any): HqRequest {
-  return {
-    url: String(request.url),
-    method: request.method,
-    headers: request.headers,
-    params: request.params,
-    json: async () => request.jsonBody ?? {},
-  }
+export default new Action({
+  name: 'DescribeConnectAction',
+  description: 'Describe a pending HQ connect code for the approve page',
+  method: 'GET',
+  apiResponse: false,
+
+  async handle(request) {
+    const described = await hq.describeConnect(String(request.getParam?.('code') ?? request.params?.code ?? ''))
+    return described ? json({ app: described.app }) : json({ error: 'This connection request is no longer valid.' }, 404)
+  },
+})
+`
 }
 
-// Anyone can ask for a code, and each is a row for ten minutes: ten a minute
-// is far more than a CLI needs and bounds what a script can pile up. Called by
-// a CLI, with no browser and no cookie, so there is nothing to forge.
-route.post('/api/cli/connect', (request: any) => hq.startConnect(hqRequest(request))).rateLimit(10, 'minute').skipCsrf()
+function approveConnectActionTemplate(): string {
+  return `import { Action } from '@stacksjs/actions/runtime'
+import { authenticatedUser } from '@stacksjs/auth/middleware'
+import { hq } from '../../Hq/service'
 
-// A CLI polls about once a second while the person approves.
-route.get('/api/cli/connect/{code}', (request: any) => hq.pollConnect(hqRequest(request), String(request.params?.code ?? ''))).rateLimit(120, 'minute')
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  })
+}
 
-route.get('/api/v1/usage', (request: any) => hq.usage(hqRequest(request))).rateLimit(60, 'minute')
+export default new Action({
+  name: 'ApproveConnectAction',
+  description: 'Approve a pending HQ connect request after confirming the terminal code',
+  method: 'POST',
+  apiResponse: false,
 
-// Which app is asking. Signed-in only, and an unknown, expired or approved
-// code all answer the same 404, so the page cannot be used to test codes.
-route.get('/api/cli/connect/{code}/describe', async (request: any) => {
-  const described = await hq.describeConnect(String(request.params?.code ?? ''))
-  return described ? json({ app: described.app }) : json({ error: 'This connection request is no longer valid.' }, 404)
-}).middleware('auth').rateLimit(30, 'minute')
+  async handle(request) {
+    const user = await authenticatedUser(request)
+    if (!user?.id)
+      return json({ error: 'Sign in to approve this connection.' }, 401)
 
-// Approving hands a project's keys to whoever holds the code, so it takes a
-// signed-in session, the CSRF token, and the confirmation code from the
-// terminal that started the connect: the package provisions nothing on a
-// mismatch. Six characters at ten tries a minute per person cannot be guessed
-// in the ten minutes a connect lives.
-route.post('/api/cli/connect/{code}/approve', async (request: any) => {
-  const user = await authenticatedUser(request)
-  if (!user?.id)
-    return json({ error: 'Sign in to approve this connection.' }, 401)
+    const code = String(request.getParam?.('code') ?? request.params?.code ?? '')
+    const result = await hq.approveConnect(code, { id: user.id }, (request.jsonBody as { confirm?: unknown } | undefined)?.confirm)
+    if (result.ok)
+      return json({ ok: true, project: result.project })
+    if (result.reason === 'confirmation_mismatch')
+      return json({ error: 'That code does not match. Enter the confirmation code your terminal is showing.', reason: result.reason }, 422)
+    if (result.reason === 'already_approved')
+      return json({ error: 'This connection was already approved.', reason: result.reason }, 409)
+    return json({ error: 'This connection request has expired. Run the command again.', reason: result.reason }, 410)
+  },
+})
+`
+}
 
-  const result = await hq.approveConnect(String(request.params?.code ?? ''), { id: user.id }, request.jsonBody?.confirm)
-  if (result.ok)
-    return json({ ok: true, project: result.project })
-  if (result.reason === 'confirmation_mismatch')
-    return json({ error: 'That code does not match. Enter the confirmation code your terminal is showing.', reason: result.reason }, 422)
-  if (result.reason === 'already_approved')
-    return json({ error: 'This connection was already approved.', reason: result.reason }, 409)
-  return json({ error: 'This connection request has expired. Run the command again.', reason: result.reason }, 410)
-}).middleware('auth').rateLimit(10, 'minute')
+function routesTemplate(name: string): string {
+  return `/**
+ * ${name}: the HQ connect and usage endpoints (\`@stacksjs/hq/service\`).
+ *
+ * \`buddy hq:connect ${name}\` drives the connect endpoints; an app's server
+ * reads usage with its read key. Registered at the root in app/Routes.ts,
+ * because every HQ client calls these exact paths.
+ */
+
+import { route } from '@stacksjs/router'
+
+route.post('/api/cli/connect', 'Actions/Hq/StartConnectAction').rateLimit(10, 'minute').skipCsrf()
+route.get('/api/cli/connect/{code}', 'Actions/Hq/PollConnectAction').rateLimit(120, 'minute')
+route.get('/api/v1/usage', 'Actions/Hq/UsageAction').rateLimit(60, 'minute')
+route.get('/api/cli/connect/{code}/describe', 'Actions/Hq/DescribeConnectAction').middleware('auth').rateLimit(30, 'minute')
+route.post('/api/cli/connect/{code}/approve', 'Actions/Hq/ApproveConnectAction').middleware('auth').rateLimit(10, 'minute')
 `
 }
 

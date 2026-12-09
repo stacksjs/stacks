@@ -29,6 +29,11 @@ describe('buddy make:hq-service', () => {
     expect(result.written).toEqual([
       'app/Hq/adapter.ts',
       'app/Hq/service.ts',
+      'app/Actions/Hq/StartConnectAction.ts',
+      'app/Actions/Hq/PollConnectAction.ts',
+      'app/Actions/Hq/UsageAction.ts',
+      'app/Actions/Hq/DescribeConnectAction.ts',
+      'app/Actions/Hq/ApproveConnectAction.ts',
       'routes/hq.ts',
       'resources/views/cli/connect.stx',
       'tests/hq-service.test.ts',
@@ -39,10 +44,11 @@ describe('buddy make:hq-service', () => {
       expect(existsSync(join(projectRoot, file))).toBe(true)
 
     const routes = readFileSync(join(projectRoot, 'routes/hq.ts'), 'utf8')
-    // Every route the CLI or the page calls, each rate limited; the approve
-    // and describe routes behind auth, the CLI's start route without CSRF.
+    // Every route the CLI or the page calls, 1 route per line delegating to Actions/Hq/*.
     for (const path of ['/api/cli/connect\'', '/api/cli/connect/{code}\'', '/api/v1/usage\'', '/api/cli/connect/{code}/describe\'', '/api/cli/connect/{code}/approve\''])
       expect(routes).toContain(path)
+    expect(routes.match(/'Actions\/Hq\/\w+Action'/g)).toHaveLength(5)
+    expect(routes).not.toContain('=>')
     expect(routes.match(/\.rateLimit\(/g)).toHaveLength(5)
     expect(routes.match(/\.middleware\('auth'\)/g)).toHaveLength(2)
     expect(routes.match(/\.skipCsrf\(\)/g)).toHaveLength(1)
@@ -69,12 +75,12 @@ describe('buddy make:hq-service', () => {
     writeFileSync(join(projectRoot, 'app/Hq/service.ts'), '// edited\n')
     const again = makeHqService({ projectRoot, name: 'mapshq', dialect: 'sqlite', timestamp: 2 })
     expect(again.written).toEqual([])
-    expect(again.kept).toHaveLength(6)
+    expect(again.kept).toHaveLength(11)
     expect(again.registeredRoutes).toBe(false)
     expect(readFileSync(join(projectRoot, 'app/Hq/service.ts'), 'utf8')).toBe('// edited\n')
 
     const forced = makeHqService({ projectRoot, name: 'mapshq', dialect: 'sqlite', timestamp: 3, force: true })
-    expect(forced.written).toHaveLength(6)
+    expect(forced.written).toHaveLength(11)
     expect(readFileSync(join(projectRoot, 'app/Hq/service.ts'), 'utf8')).toContain('createMapshqAdapter')
     // Still one migration, under its first name.
     expect(readdirSync(join(projectRoot, 'database/migrations'))).toEqual([`1${HQ_MIGRATION_SUFFIX}`])
@@ -82,7 +88,7 @@ describe('buddy make:hq-service', () => {
 
   test('a dry run lists the files and writes nothing', () => {
     const result = makeHqService({ projectRoot, name: 'mapshq', dialect: 'sqlite', dryRun: true })
-    expect(result.written).toHaveLength(6)
+    expect(result.written).toHaveLength(11)
     expect(result.registeredRoutes).toBe(true)
     expect(existsSync(join(projectRoot, 'app/Hq'))).toBe(false)
     expect(readFileSync(join(projectRoot, 'app/Routes.ts'), 'utf8')).not.toContain('hq:')

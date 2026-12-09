@@ -573,3 +573,107 @@ export async function checkConfigValidity(options: ConfigValidationCheckOptions 
     }
   }
 }
+
+export interface RouteHygieneOptions {
+  readonly cwd?: string
+  /** Inline handler bodies longer than this many lines are flagged for extraction into `app/Actions/`. Default: 6. */
+  readonly maxInlineLines?: number
+}
+
+/**
+ * 7. Route file hygiene check: verifies that `routes/*.ts` stays declarative
+ *    (1 route per line backed by `Actions/...`) instead of accumulating large
+ *    inline business-logic handlers or relative `storage/framework/defaults` imports.
+ */
+export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): DoctorCheckResult {
+  const cwd = options.cwd ?? process.cwd()
+  const maxInlineLines = options.maxInlineLines ?? 6
+  const routesDir = resolve(cwd, 'routes')
+
+  if (!existsSync(routesDir)) {
+    return {
+      name: 'Route hygiene',
+      status: 'pass',
+      message: 'No routes/ directory to inspect',
+    }
+  }
+
+  const findings: string[] = []
+  let files: string[]
+  try {
+    files = readdirSync(routesDir).filter(f => f.endsWith('.ts')).sort()
+  }
+  catch {
+    return {
+      name: 'Route hygiene',
+      status: 'warn',
+      message: 'Could not read routes/ directory',
+    }
+  }
+
+  for (const file of files) {
+    const fullPath = join(routesDir, file)
+    let content: string
+    try {
+      content = readFileSync(fullPath, 'utf8')
+    }
+    catch {
+      continue
+    }
+
+    if (/\.\.\/storage\/framework\/defaults\b/.test(content))
+      findings.push(`routes/${file}: uses relative storage/framework/defaults import (use @stacksjs/defaults/*)`)
+
+    // Detect multi-line inline route handlers: `route.<method>(..., (req) => { ... })`
+    const lines = content.split(/\r?\n/)
+    let inlineBlocks = 0
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]!
+      if (!/^\s*route\.(?:get|post|put|patch|delete|options|any|match)\s*\(/.test(line))
+        continue
+      if (!/=>\s*\{|\bfunction\s*\(/.test(line))
+        continue
+
+      let depth = 0
+      let started = false
+      let endLine = i
+      for (let j = i; j < lines.length; j++) {
+        for (const ch of lines[j]!) {
+          if (ch === '{') {
+            depth++
+            started = true
+          }
+          else if (ch === '}') {
+            depth--
+          }
+        }
+        endLine = j
+        if (started && depth <= 0)
+          break
+      }
+
+      const span = endLine - i + 1
+      if (span > maxInlineLines)
+        inlineBlocks++
+    }
+
+    if (inlineBlocks > 0)
+      findings.push(`routes/${file}: ${inlineBlocks} multi-line inline handler(s) — move logic to app/Actions/ and register 1 route per line`)
+  }
+
+  if (findings.length === 0) {
+    return {
+      name: 'Route hygiene',
+      status: 'pass',
+      message: `${files.length} route file(s) follow clean declarative Action registration`,
+    }
+  }
+
+  const preview = findings.slice(0, 4).join('; ')
+  const more = findings.length > 4 ? ` (+${findings.length - 4} more)` : ''
+  return {
+    name: 'Route hygiene',
+    status: 'warn',
+    message: `${preview}${more}`,
+  }
+}
