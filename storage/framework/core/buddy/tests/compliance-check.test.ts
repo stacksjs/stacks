@@ -128,7 +128,7 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-redaction', 'log-retention', 'audit-retention'])
     for (const check of result.checks)
       expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
@@ -148,6 +148,22 @@ describe('buddy compliance:check', () => {
     const configured = check(project({ 'config/logging.ts': 'export default { retentionDays: 400, auditRetentionDays: 0 }\n' }), ['--json'])
     expect([configured.code, report(configured).checks.find(check => check.id === 'audit-retention')?.detail]).toEqual([0, 'Audit rows are never pruned. `buddy audit-log:verify` checks that none was edited or deleted.'])
   }, 60_000)
+
+  it('reads what config/logging.ts asks the logger to redact (stacksjs/stacks#3612)', () => {
+    const redaction = (run: Run) => report(run).checks.find(check => check.id === 'log-redaction')
+
+    const added = check(project({ 'config/logging.ts': `export default { retentionDays: 400, scrub: { keys: ['diagnosis', /^mrn$/] } }\n` }), ['--json'])
+    expect([added.code, redaction(added)?.status]).toEqual([0, 'pass'])
+    expect(redaction(added)?.detail).toContain('the 2 keys config/logging.ts adds (diagnosis, /^mrn$/)')
+
+    const off = check(project({ 'config/logging.ts': 'export default { retentionDays: 400, scrub: { enabled: false } }\n' }), ['--json'])
+    expect([off.code, failed(off)]).toEqual([1, ['log-redaction']])
+
+    // A string where the logger wants a list: it is skipped, so nothing under `diagnosis` is redacted.
+    const skipped = check(project({ 'config/logging.ts': `export default { retentionDays: 400, scrub: { keys: 'diagnosis' } }\n` }), ['--json'])
+    expect([skipped.code, failed(skipped)]).toEqual([1, ['log-redaction']])
+    expect(redaction(skipped)?.detail).toContain('keys: "diagnosis"')
+  }, 120_000)
 
   it('reads the env, models and committed files it reports on', () => {
     const run = check(project({

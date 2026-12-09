@@ -264,6 +264,10 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
   catch (error) {
     passwordPolicyInvalid = error instanceof Error ? error.message : String(error)
   }
+  // What the logger redacts, read the way it applies config/logging.ts
+  // (stacksjs/stacks#3612).
+  const { readScrubSettings } = await import('@stacksjs/logging/scrub')
+  const scrub = readScrubSettings(settings.logging?.scrub)
   // The longest an API key may live, the same way (stacksjs/stacks#3607).
   const { apiKeyMaxLifetimeMs } = await import('@stacksjs/auth/api-key-policy')
   let apiKeyMaxLifetime = 0
@@ -296,6 +300,7 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
     apiKeys: await apiKeys(root),
     identityModels: await identityModels(root),
     backup: await backup(settings, root, new Date()),
+    logRedaction: { enabled: scrub.enabled, keys: scrub.keys.map(String), ignored: scrub.ignored },
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),
     // What the daily audit prune uses: the app's profile, not a --profile override.
     auditRetentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: settings.logging?.auditRetentionDays }),
