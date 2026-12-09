@@ -68,6 +68,23 @@ function hours(ms: number): string {
   return total === 60 ? '1 hour' : `${total / 60} hours`
 }
 
+/** `a`, `a and b`, `a, b, and c`: clauses long enough to want the last comma. */
+function clauses(parts: string[]): string {
+  return parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`
+}
+
+/** The password policy as the inputs report it, or null when they report something else. */
+function reportedPasswordPolicy(value: unknown): ComplianceInputs['auth']['passwordPolicy'] | null {
+  if (typeof value !== 'object' || value === null)
+    return null
+  const { minLength, breached, history } = value as Record<string, unknown>
+  if (!Number.isInteger(minLength) || !Number.isInteger(history))
+    return null
+  if (breached !== false && (typeof breached !== 'string' || breached === ''))
+    return null
+  return { minLength: minLength as number, breached, history: history as number }
+}
+
 function databaseTls(database: ComplianceInputs['database']): ComplianceFinding {
   const fix = 'Set DB_SSL=true in the production env, so the connection uses TLS.'
   const driver = (database.driver ?? '').trim().toLowerCase()
@@ -245,6 +262,49 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
         `Accounts with the ${named} role must have a second factor. Every other account chooses.`,
         'Confirm with `buddy access:review` that every account that can reach protected data holds one of those roles, and keep the list as evidence. `mfa: { required: true }` in config/auth.ts covers every account instead.',
       )
+    },
+  },
+  {
+    id: 'password-policy',
+    title: 'New passwords meet a password policy',
+    soc2: ['CC6.1'],
+    hipaa: ['164.308(a)(5)(ii)(D)'],
+    // `auth.passwordPolicy` (stacksjs/stacks#3604), which sign-up, a reset
+    // link and a change of password are each held to.
+    run: ({ auth }, profile) => {
+      const wanted = COMPLIANCE_PROFILES[profile]
+      const standard = `the ${STANDARD_NAMES[profile]} profile`
+      if (auth.passwordPolicyInvalid)
+        return fail(auth.passwordPolicyInvalid, 'Correct `passwordPolicy` in config/auth.ts as the message says, or remove it to follow the compliance profile.')
+      const policy = reportedPasswordPolicy(auth.passwordPolicy)
+      const settings = `\`passwordPolicy: { minLength: ${wanted.passwordMinLength}, breached: ${wanted.breachedPasswords}, history: ${wanted.passwordHistory} }\``
+      if (!policy)
+        return fail('No password policy was reported, so nothing shows what a new password must meet.', `Set ${settings} in config/auth.ts, or leave it unset under a compliance profile, which asks for that.`)
+
+      const gaps: string[] = []
+      const fixes: string[] = []
+      if (policy.minLength < wanted.passwordMinLength) {
+        gaps.push(`A new password needs ${policy.minLength} characters; ${standard} asks for ${wanted.passwordMinLength}.`)
+        fixes.push(`set \`minLength\` to ${wanted.passwordMinLength} or more`)
+      }
+      if (wanted.breachedPasswords && policy.breached === false) {
+        gaps.push('No breach check runs, so a password from a known data breach is accepted.')
+        fixes.push('set `breached` to true')
+      }
+      if (policy.history < wanted.passwordHistory) {
+        const compared = policy.history === 0 ? 'is not compared with any earlier one' : policy.history === 1 ? 'is compared with the current one only' : `is compared with the last ${policy.history} only`
+        gaps.push(`A new password ${compared}; ${standard} asks for the last ${wanted.passwordHistory}.`)
+        fixes.push(`set \`history\` to ${wanted.passwordHistory} or more`)
+      }
+      if (gaps.length > 0)
+        return fail(gaps.join(' '), `In \`passwordPolicy\` in config/auth.ts, ${clauses(fixes)}. Or leave a setting unset under a compliance profile, which asks for those.`)
+
+      const meets = [`needs at least ${policy.minLength} characters`]
+      if (policy.breached !== false)
+        meets.push(`is checked against known data breaches at ${policy.breached}`)
+      if (policy.history > 0)
+        meets.push(`may not repeat ${policy.history === 1 ? 'the account\'s current password' : `the account's last ${policy.history} passwords`}`)
+      return pass(`At sign-up, a reset and a change, a new password ${clauses(meets)}.`)
     },
   },
   {

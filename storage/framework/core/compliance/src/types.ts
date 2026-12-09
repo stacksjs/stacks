@@ -70,6 +70,14 @@ export interface ComplianceInputs {
     mfaRequired: boolean | { roles: string[] }
     /** Why `auth.mfa.required` cannot be read, when it cannot. */
     mfaInvalid?: string
+    /**
+     * What a new password must meet: `auth.passwordPolicy`, else the
+     * profile's (stacksjs/stacks#3604). `breached` is the host the breach
+     * check asks, or `false` when no check runs.
+     */
+    passwordPolicy: { minLength: number, breached: string | false, history: number }
+    /** Why `auth.passwordPolicy` cannot be read, when it cannot. */
+    passwordPolicyInvalid?: string
   }
   /** Each loaded model with the `useAuth` trait, and its audit traits. */
   identityModels: Array<{ name: string, audit: boolean, activityLog: boolean }>

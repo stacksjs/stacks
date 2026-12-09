@@ -15,7 +15,7 @@ function clean(): ComplianceInputs {
     app: { key: `base64:${highEntropyKey}`, url: 'https://app.example.com' },
     headers: { hsts: 'max-age=31536000; includeSubDomains', hstsTurnedOff: false, crossOriginOpenerPolicy: 'same-origin-allow-popups', permissionsPolicy: 'usb=()', csp: 'enforced' },
     database: { driver: 'postgres', host: 'db.internal.example.com', ssl: true },
-    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000, mfaRequired: true },
+    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000, mfaRequired: true, passwordPolicy: { minLength: 12, breached: 'api.pwnedpasswords.com', history: 5 } },
     identityModels: [{ name: 'User', audit: true, activityLog: false }],
     backup: {
       destination: 's3://backups/db',
@@ -40,7 +40,7 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of COMPLIANCE_CHECKS) {
       expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
@@ -51,7 +51,7 @@ describe('the check catalog', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
     expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['access-review'])
-    expect(report.summary).toEqual({ pass: 15, fail: 0, manual: 1 })
+    expect(report.summary).toEqual({ pass: 16, fail: 0, manual: 1 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -225,6 +225,41 @@ describe('each check', () => {
     expect(statusOf(inputs, 'mfa')).toMatchObject({ status: 'fail', detail: inputs.auth.mfaInvalid })
   })
 
+  it('password-policy: passes the profile\'s policy, and names each rule that falls short (stacksjs/stacks#3604)', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'password-policy')).toMatchObject({
+      status: 'pass',
+      detail: 'At sign-up, a reset and a change, a new password needs at least 12 characters, is checked against known data breaches at api.pwnedpasswords.com, and may not repeat the account\'s last 5 passwords.',
+      fix: null,
+    })
+    // More than the profile asks is still a pass.
+    inputs.auth.passwordPolicy = { minLength: 16, breached: 'breaches.example.com', history: 10 }
+    expect(statusOf(inputs, 'password-policy', 'hipaa').status).toBe('pass')
+
+    // Every rule that falls short is named in the one finding, with its fix.
+    inputs.auth.passwordPolicy = { minLength: 8, breached: false, history: 0 }
+    const off = statusOf(inputs, 'password-policy')
+    expect(off.status).toBe('fail')
+    expect(off.detail).toBe('A new password needs 8 characters; the SOC 2 profile asks for 12. No breach check runs, so a password from a known data breach is accepted. A new password is not compared with any earlier one; the SOC 2 profile asks for the last 5.')
+    expect(off.fix).toBe('In `passwordPolicy` in config/auth.ts, set `minLength` to 12 or more, set `breached` to true, and set `history` to 5 or more. Or leave a setting unset under a compliance profile, which asks for those.')
+    inputs.auth.passwordPolicy = { minLength: 12, breached: 'api.pwnedpasswords.com', history: 1 }
+    expect(statusOf(inputs, 'password-policy', 'hipaa')).toMatchObject({
+      status: 'fail',
+      detail: 'A new password is compared with the current one only; the HIPAA profile asks for the last 5.',
+      fix: 'In `passwordPolicy` in config/auth.ts, set `history` to 5 or more. Or leave a setting unset under a compliance profile, which asks for those.',
+    })
+    inputs.auth.passwordPolicy = { minLength: 20, breached: 'api.pwnedpasswords.com', history: 3 }
+    expect(statusOf(inputs, 'password-policy').detail).toBe('A new password is compared with the last 3 only; the SOC 2 profile asks for the last 5.')
+
+    // An input without the policy, or with anything else, never crashes and never passes.
+    for (const odd of [undefined, null, 'strong', { minLength: '12', breached: 'x', history: 5 }, { minLength: 12, breached: true, history: 5 }, { minLength: 12, breached: '', history: 5.5 }])
+      expect(statusOf({ ...inputs, auth: { ...inputs.auth, passwordPolicy: odd as never } }, 'password-policy').status).toBe('fail')
+    // A policy that cannot be read is a failure, with the reason it gave.
+    inputs.auth.passwordPolicy = { minLength: 12, breached: 'api.pwnedpasswords.com', history: 5 }
+    inputs.auth.passwordPolicyInvalid = '[auth] auth.passwordPolicy.minLength must be a whole number from 8 to 255, got 6.'
+    expect(statusOf(inputs, 'password-policy')).toMatchObject({ status: 'fail', detail: inputs.auth.passwordPolicyInvalid })
+  })
+
   it('audit-trail: names each identity model with no audit trait', () => {
     const inputs = clean()
     inputs.identityModels = [{ name: 'User', audit: false, activityLog: true }, { name: 'Author', audit: false, activityLog: false }]
@@ -312,7 +347,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('14 passed, 1 failed, 1 to check by hand')
+    expect(text).toContain('15 passed, 1 failed, 1 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })
