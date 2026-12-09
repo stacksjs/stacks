@@ -420,33 +420,84 @@ jobs:
           bun .github/scripts/check-pantry-version.ts
 
           publication_tag="$RELEASE_TAG"
+          stacks_staged=false
+          stacks_stage_pid=""
+          stacks_stage_log=""
+          stacks_stage_tmp=""
           if [ "$RELEASE_TAG" = latest ]; then
             publication_tag="$(bun --config=/dev/null .github/scripts/promote-latest.ts --publication-tag)"
+            bun --config=/dev/null .github/scripts/npm-release-channel.ts --check-latest 'storage/framework/core'
+            if bun --config=/dev/null .github/scripts/promote-latest.ts --can-stage-stacks; then
+              stacks_staged=true
+              stacks_stage_log="$(mktemp)"
+              stacks_stage_tmp="$(mktemp -d)"
+              echo "OIDC dist-tag enabled for stacks; staging stacks alongside scoped packages at T=0."
+              (
+                unset NPM_TOKEN
+                rm -f ~/.npmrc
+                TMPDIR="$stacks_stage_tmp" pantry publish --npm --access public --tag staging --no-readback --ignore-scripts 'storage/framework/core'
+              ) >"$stacks_stage_log" 2>&1 &
+              stacks_stage_pid=$!
+            fi
           fi
-          # Publish a dependency layer at a time. Registry readback is
-          # performed across the full scoped set before publishing stacks.
+
+          finish_staged_stacks() {
+            if [ -n "$stacks_stage_pid" ]; then
+              stacks_status=0
+              wait "$stacks_stage_pid" || stacks_status=$?
+              echo "::group::stacks (staging, exit $stacks_status)"
+              cat "$stacks_stage_log"
+              echo "::endgroup::"
+              rm -rf "$stacks_stage_log" "$stacks_stage_tmp"
+              stacks_stage_pid=""
+              return "$stacks_status"
+            fi
+            return 0
+          }
+          trap 'finish_staged_stacks || true' EXIT
+
+          # Publish scoped packages in parallel (--no-readback, largest-first).
+          # When OIDC dist-tag is enabled for `stacks`, it uploads under `staging`
+          # at T=0 so its ~5m npm automated review runs 100% in parallel with the
+          # scoped packages, then flips `latest` in ~1s once all 96 are readable.
           if [ "$publication_tag" = staging ]; then
             bun .github/scripts/publish-layers.ts --npm --access public --ignore-scripts --tag staging --no-readback
-            bun .github/scripts/promote-latest.ts
+            if ! finish_staged_stacks; then
+              echo "::error::Failed to stage stacks@staging via OIDC"
+              exit 1
+            fi
+            if [ "$stacks_staged" = true ]; then
+              bun .github/scripts/promote-latest.ts --include-stacks
+            else
+              bun .github/scripts/promote-latest.ts
+            fi
           else
             echo "Using trusted publishing for $publication_tag."
             unset NPM_TOKEN
             bun .github/scripts/publish-layers.ts --npm --access public --ignore-scripts --tag "$publication_tag" --no-readback
-            bun .github/scripts/promote-latest.ts --verify-only
+            if ! finish_staged_stacks; then
+              echo "::error::Failed to stage stacks@staging via OIDC"
+              exit 1
+            fi
+            if [ "$stacks_staged" = true ]; then
+              bun .github/scripts/promote-latest.ts --verify-only --include-stacks
+            else
+              bun .github/scripts/promote-latest.ts --verify-only
+            fi
           fi
 
-          # The unscoped meta-package has trusted publishing configured, but
-          # the legacy token cannot mutate its dist-tags. Publish it through
-          # OIDC only after the scoped set is readable; this final write
-          # is the release commit point for `buddy upgrade` consumers when using latest.
-          # --no-readback: the next step asks the registry for this exact
-          # version before it installs, so pantry's own minute-long poll for it
-          # only delayed that.
+          # Finalize `stacks`: promote the already-confirmed staged version to
+          # `latest` via OIDC (~1s), or fall back to direct OIDC publish for
+          # non-latest channels / if dist-tag is ever disabled.
           rm -f ~/.npmrc
-          if [ "$RELEASE_TAG" = latest ]; then
-            bun --config=/dev/null .github/scripts/npm-release-channel.ts --check-latest 'storage/framework/core'
+          if [ "$stacks_staged" = true ]; then
+            bun --config=/dev/null .github/scripts/promote-latest.ts --promote-stacks-oidc
+          else
+            if [ "$RELEASE_TAG" = latest ]; then
+              bun --config=/dev/null .github/scripts/npm-release-channel.ts --check-latest 'storage/framework/core'
+            fi
+            pantry publish --npm --access public --tag "$RELEASE_TAG" --no-readback --ignore-scripts 'storage/framework/core'
           fi
-          pantry publish --npm --access public --tag "$RELEASE_TAG" --no-readback --ignore-scripts 'storage/framework/core'
 
       # Publishing succeeded is not enough: registry manifests can still carry
       # monorepo-only protocols that make the package impossible to install.

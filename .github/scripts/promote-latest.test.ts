@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { confirmPublications, inParallel, meaningfulNpmError, npmPublicationTag, promotionFailureSummary, promoteTags, publishables } from './promote-latest'
+import { canStageStacksViaOidc, confirmPublications, exchangeNpmOidcToken, inParallel, meaningfulNpmError, npmPublicationTag, promotionFailureSummary, promoteStacksViaOidc, promoteTags, publishables } from './promote-latest'
 
 const root = new URL('../../', import.meta.url).pathname
 
@@ -248,5 +248,95 @@ describe('registry tag promotion', () => {
       expect(failures.join()).toContain('would move latest backward from 0.75.243')
     }
     finally { server.stop(true) }
+  })
+})
+
+describe('stacks OIDC staging and promotion', () => {
+  it('exchanges a GitHub Actions OIDC JWT for a scoped npm token without following redirects', async () => {
+    const seen: Array<{ where: string, auth: string | null, audience?: string | null, path: string }> = []
+    const oidc = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      const url = new URL(request.url)
+      seen.push({ where: 'oidc', auth: request.headers.get('authorization'), audience: url.searchParams.get('audience'), path: url.pathname })
+      return Response.json({ value: 'gh-oidc-jwt' })
+    } })
+    const npm = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
+      const url = new URL(request.url)
+      seen.push({ where: 'npm', auth: request.headers.get('authorization'), path: url.pathname })
+      if (request.method === 'POST' && url.pathname === '/-/npm/v1/oidc/token/exchange/package/stacks')
+        return Response.json({ token: 'npm-short-lived-token' })
+      return new Response(null, { status: 404 })
+    } })
+    try {
+      const token = await exchangeNpmOidcToken('stacks', {
+        registry: npm.url.href,
+        requestUrl: `${oidc.url.href}token?id=1`,
+        requestToken: 'gh-request-token',
+      })
+      expect(token).toBe('npm-short-lived-token')
+      expect(seen).toEqual([
+        { where: 'oidc', auth: 'Bearer gh-request-token', audience: 'npm:registry.npmjs.org', path: '/token' },
+        { where: 'npm', auth: 'Bearer gh-oidc-jwt', path: '/-/npm/v1/oidc/token/exchange/package/stacks' },
+      ])
+      expect(await exchangeNpmOidcToken('stacks', { registry: npm.url.href, requestUrl: '', requestToken: '' })).toBeNull()
+    }
+    finally {
+      oidc.stop(true)
+      npm.stop(true)
+    }
+  })
+
+  it('probes dist-tag capability on staging without touching latest and falls back cleanly on 403', async () => {
+    let allowDistTag = true
+    const writes: Array<{ path: string, body: string, auth: string | null }> = []
+    const oidc = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ value: 'gh-jwt' }) })
+    const npm = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) {
+      const path = new URL(request.url).pathname
+      if (request.method === 'POST' && path === '/-/npm/v1/oidc/token/exchange/package/stacks')
+        return Response.json({ token: 'oidc-npm-token' })
+      if (request.method === 'GET' && path === '/-/package/stacks/dist-tags')
+        return Response.json({ latest: '0.75.812' })
+      if (request.method === 'PUT' && path === '/-/package/stacks/dist-tags/staging') {
+        writes.push({ path, body: await request.text(), auth: request.headers.get('authorization') })
+        return new Response(null, { status: allowDistTag ? 200 : 403 })
+      }
+      return new Response(null, { status: 404 })
+    } })
+    try {
+      expect(await canStageStacksViaOidc({ registry: npm.url.href, requestUrl: oidc.url.href, requestToken: 'req' })).toBe(true)
+      expect(writes).toEqual([{ path: '/-/package/stacks/dist-tags/staging', body: '"0.75.812"', auth: 'Bearer oidc-npm-token' }])
+      allowDistTag = false
+      expect(await canStageStacksViaOidc({ registry: npm.url.href, requestUrl: oidc.url.href, requestToken: 'req' })).toBe(false)
+    }
+    finally {
+      oidc.stop(true)
+      npm.stop(true)
+    }
+  })
+
+  it('promotes the staged stacks version to latest with a fresh OIDC token', async () => {
+    const meta = JSON.parse(readFileSync(`${root}storage/framework/core/package.json`, 'utf-8')) as { version: string }
+    const writes: Array<{ path: string, body: string, auth: string | null }> = []
+    const oidc = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ value: 'fresh-jwt' }) })
+    const npm = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) {
+      const path = new URL(request.url).pathname
+      if (request.method === 'POST' && path === '/-/npm/v1/oidc/token/exchange/package/stacks')
+        return Response.json({ token: 'fresh-npm-token' })
+      if (request.method === 'GET' && path === '/-/package/stacks/dist-tags')
+        return Response.json({ latest: '0.0.1' })
+      if (request.method === 'PUT' && path === '/-/package/stacks/dist-tags/latest') {
+        writes.push({ path, body: await request.text(), auth: request.headers.get('authorization') })
+        return new Response(null, { status: 204 })
+      }
+      return new Response(null, { status: 404 })
+    } })
+    try {
+      const failures = await promoteStacksViaOidc(root, { registry: npm.url.href, requestUrl: oidc.url.href, requestToken: 'req' })
+      expect(failures).toEqual([])
+      expect(writes).toEqual([{ path: '/-/package/stacks/dist-tags/latest', body: JSON.stringify(meta.version), auth: 'Bearer fresh-npm-token' }])
+    }
+    finally {
+      oidc.stop(true)
+      npm.stop(true)
+    }
   })
 })

@@ -21,7 +21,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertNpmLatestMayAdvance } from './npm-publication'
+import { assertNpmLatestMayAdvance, npmLatestVersion } from './npm-publication'
 
 export interface Publishable {
   name: string
@@ -163,6 +163,136 @@ export async function inParallel<T, R>(items: readonly T[], limit: number, task:
   return results
 }
 
+/** Read the unscoped `stacks` umbrella manifest. */
+export async function stacksPublishable(root: string): Promise<Publishable> {
+  const base = root.endsWith('/') ? root.slice(0, -1) : root
+  const manifest = await Bun.file(join(base, 'storage/framework/core/package.json')).json() as { name?: string, version?: string }
+  if (manifest.name !== 'stacks' || !manifest.version)
+    throw new Error('Expected storage/framework/core/package.json to describe the stacks package')
+  return { name: manifest.name, version: manifest.version, dir: 'storage/framework/core' }
+}
+
+export interface NpmOidcOptions {
+  registry?: string
+  requestUrl?: string
+  requestToken?: string
+  audience?: string
+  timeoutMs?: number
+}
+
+function validateRegistryUrl(raw: string): URL {
+  const registry = new URL(raw)
+  const loopback = registry.protocol === 'http:' && registry.hostname === '127.0.0.1'
+  if ((!loopback && registry.origin !== 'https://registry.npmjs.org') || registry.username || registry.password || registry.pathname !== '/' || registry.search || registry.hash)
+    throw new Error('Tag promotion requires the public registry or an owned loopback fixture')
+  return registry
+}
+
+/**
+ * Exchange a GitHub Actions OIDC JWT for a short-lived npm token scoped to
+ * `packageName` via npm Trusted Publishing (`/-/npm/v1/oidc/token/exchange`).
+ */
+export async function exchangeNpmOidcToken(packageName: string, options: NpmOidcOptions = {}): Promise<string | null> {
+  const requestUrl = (options.requestUrl ?? process.env.ACTIONS_ID_TOKEN_REQUEST_URL ?? '').trim()
+  const requestToken = (options.requestToken ?? process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN ?? '').trim()
+  if (!requestUrl || !requestToken) return null
+
+  const registry = validateRegistryUrl(options.registry ?? 'https://registry.npmjs.org')
+  const audience = options.audience ?? 'npm:registry.npmjs.org'
+  const timeoutMs = options.timeoutMs ?? 20_000
+
+  const oidcUrl = new URL(requestUrl)
+  oidcUrl.searchParams.set('audience', audience)
+  const jwtResponse = await fetch(oidcUrl.href, {
+    method: 'GET',
+    redirect: 'error',
+    headers: { Authorization: `Bearer ${requestToken}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!jwtResponse.ok) {
+    await jwtResponse.body?.cancel()
+    return null
+  }
+  const jwtBody = await jwtResponse.json().catch(() => null) as { value?: unknown } | null
+  if (typeof jwtBody?.value !== 'string' || !jwtBody.value) return null
+
+  const exchangeUrl = new URL(`/-/npm/v1/oidc/token/exchange/package/${encodeURIComponent(packageName)}`, registry)
+  const exchangeResponse = await fetch(exchangeUrl.href, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'Authorization': `Bearer ${jwtBody.value}`,
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!exchangeResponse.ok) {
+    await exchangeResponse.body?.cancel()
+    return null
+  }
+  const exchangeBody = await exchangeResponse.json().catch(() => null) as { token?: unknown } | null
+  return typeof exchangeBody?.token === 'string' && exchangeBody.token.length > 0 ? exchangeBody.token : null
+}
+
+/**
+ * Verify that `stacks`'s npm Trusted Publisher has "Allow npm dist-tag" enabled
+ * before staging `stacks@<new>` at T=0. Writes `staging` -> current `latest`
+ * (a no-op for `latest` consumers) so a 403 falls back cleanly to sequential
+ * publication after the scoped cohort confirms.
+ */
+export async function canStageStacksViaOidc(options: NpmOidcOptions = {}): Promise<boolean> {
+  const registry = validateRegistryUrl(options.registry ?? 'https://registry.npmjs.org')
+  const timeoutMs = options.timeoutMs ?? 20_000
+  let token: string | null
+  try {
+    token = await exchangeNpmOidcToken('stacks', { ...options, registry: registry.href, timeoutMs })
+  }
+  catch {
+    return false
+  }
+  if (!token) return false
+
+  let currentLatest: string | undefined
+  try {
+    currentLatest = await npmLatestVersion('stacks', registry.href, undefined, timeoutMs)
+  }
+  catch {
+    return false
+  }
+  if (!currentLatest) return false
+
+  try {
+    const probe = await fetch(new URL('/-/package/stacks/dist-tags/staging', registry), {
+      method: 'PUT',
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(currentLatest),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    await probe.body?.cancel()
+    return probe.ok
+  }
+  catch {
+    return false
+  }
+}
+
+/** Promote an already-confirmed staged `stacks` version to `latest` via OIDC. */
+export async function promoteStacksViaOidc(root: string, options: NpmOidcOptions & { attempts?: number, budgetMs?: number } = {}): Promise<string[]> {
+  const registry = validateRegistryUrl(options.registry ?? 'https://registry.npmjs.org')
+  const stacks = await stacksPublishable(root)
+  const token = await exchangeNpmOidcToken(stacks.name, { ...options, registry: registry.href })
+  if (!token) return [`${stacks.name}@${stacks.version}: could not exchange GitHub Actions OIDC token for npm`]
+  return await promoteTags([stacks], {
+    token,
+    registry: registry.href,
+    attempts: options.attempts,
+    concurrency: 1,
+    budgetMs: options.budgetMs,
+  })
+}
+
 /** Promote exact versions with one shared cooldown for the registry. */
 export async function promoteTags(packages: Publishable[], options: {
   token: string
@@ -172,10 +302,7 @@ export async function promoteTags(packages: Publishable[], options: {
   budgetMs?: number
 }): Promise<string[]> {
   if (!options.token.trim()) throw new Error('Tag promotion requires NPM_TOKEN')
-  const registry = new URL(options.registry ?? 'https://registry.npmjs.org')
-  const loopback = registry.protocol === 'http:' && registry.hostname === '127.0.0.1'
-  if ((!loopback && registry.origin !== 'https://registry.npmjs.org') || registry.username || registry.password || registry.pathname !== '/' || registry.search || registry.hash)
-    throw new Error('Tag promotion requires the public registry or an owned loopback fixture')
+  const registry = validateRegistryUrl(options.registry ?? 'https://registry.npmjs.org')
   const attempts = options.attempts ?? 5
   const concurrency = options.concurrency ?? PROMOTE_CONCURRENCY
   const budgetMs = options.budgetMs ?? 600_000
@@ -238,15 +365,35 @@ async function main(): Promise<void> {
     return
   }
 
+  if (process.argv.includes('--can-stage-stacks')) {
+    const ok = await canStageStacksViaOidc()
+    process.exit(ok ? 0 : 1)
+  }
+
+  const root = process.cwd()
+
+  if (process.argv.includes('--promote-stacks-oidc')) {
+    const stacks = await stacksPublishable(root)
+    const started = performance.now()
+    const failures = await promoteStacksViaOidc(root)
+    if (failures.length > 0) {
+      for (const failure of failures) console.error(`  ✗ ${failure}`)
+      process.exit(1)
+    }
+    console.log(`✓ Promoted ${stacks.name}@${stacks.version} to latest via OIDC in ${Math.round((performance.now() - started) / 1000)}s`)
+    return
+  }
+
   const dryRun = process.argv.includes('--dry-run')
   const verifyOnly = process.argv.includes('--verify-only')
-  const root = process.cwd()
+  const includeStacks = process.argv.includes('--include-stacks')
   const packages = await publishables(root)
+  const confirmSet = includeStacks ? [...packages, await stacksPublishable(root)] : packages
 
-  console.log(`${verifyOnly ? 'verifying' : 'promoting'} ${packages.length} package(s)`)
+  console.log(`${verifyOnly ? 'verifying' : 'promoting'} ${confirmSet.length} package(s)`)
 
   if (dryRun) {
-    for (const pkg of packages)
+    for (const pkg of confirmSet)
       console.log(`  would promote ${pkg.name}@${pkg.version}`)
     return
   }
@@ -255,8 +402,8 @@ async function main(): Promise<void> {
   // npm accepted Buddy 0.75.115 and allowed its tag write, but never exposed
   // that version. Advancing stacks first left clean installs impossible.
   let started = performance.now()
-  await confirmPublications(packages)
-  console.log(`  registry confirmed all ${packages.length} in ${Math.round((performance.now() - started) / 1000)}s`)
+  await confirmPublications(confirmSet)
+  console.log(`  registry confirmed all ${confirmSet.length} in ${Math.round((performance.now() - started) / 1000)}s`)
 
   if (verifyOnly) return
 
