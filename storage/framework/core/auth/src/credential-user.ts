@@ -6,6 +6,29 @@ export function normalizeAuthEmail(value: string): string {
   return value.trim().toLowerCase()
 }
 
+/**
+ * Whether a `users` row is a disabled account (stacksjs/stacks#3605): its
+ * `disabled_at` is set. Read it from a row selected with every column, so a
+ * schema that has no `disabled_at` yet, before `buddy migrate` adds it, has no
+ * disabled accounts rather than a failing query.
+ */
+export function isDisabledAccount(row: Record<string, unknown> | null | undefined): boolean {
+  return row !== null && row !== undefined && row.disabled_at !== null && row.disabled_at !== undefined
+}
+
+/**
+ * Whether an account is disabled (stacksjs/stacks#3605), read from its row
+ * on the primary. False when there is no such account, and on a schema
+ * without `users.disabled_at`.
+ */
+export async function isUserDisabled(userId: number | string): Promise<boolean> {
+  const id = Number(userId)
+  if (!Number.isSafeInteger(id) || id <= 0)
+    return false
+  const row = await db.primary.selectFrom('users').where('id', '=', id).selectAll().executeTakeFirst() as Record<string, unknown> | undefined
+  return isDisabledAccount(row)
+}
+
 /** Resolve the stored row without requiring the ORM model runtime to be booted. */
 export async function findAuthUserRowByEmail(value: string): Promise<Record<string, unknown> | undefined> {
   const email = normalizeAuthEmail(value)

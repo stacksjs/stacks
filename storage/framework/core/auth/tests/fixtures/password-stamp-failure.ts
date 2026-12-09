@@ -37,8 +37,9 @@ try {
         return [{ id: 1, password_changed_at: null }]
       },
     })
-    assert.deepEqual(owner, { exists: true, passwordChangedAt: null })
-    assert.equal(queries.length, 1, 'owner existence and password stamp share one normal-schema read')
+    assert.deepEqual(owner, { exists: true, passwordChangedAt: null, disabled: false })
+    assert.equal(queries.length, 1, 'owner existence, password stamp and disabled state share one normal-schema read')
+    assert.match(queries[0]!, /SELECT id, password_changed_at, disabled_at FROM "users"/)
   }
 
   await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, password_changed_at TIMESTAMP)').execute()
@@ -59,6 +60,18 @@ try {
     assert(await findToken(original.plainTextToken))
   })
 
+  // A disabled account's tokens are refused through each dialect's probe,
+  // and work again once it is enabled (stacksjs/stacks#3605).
+  await check('disabled owner', async () => {
+    await db.updateTable('users').set({ disabled_at: '2026-12-09 00:00:00' } as never).where('id', '=', 1).execute()
+    assert.equal((await getTokenOwnerCredentialState(1)).disabled, true)
+    assert.equal(await findToken(original.plainTextToken), null, 'a disabled owner\'s token is refused')
+    await assert.rejects(async () => refreshToken(original.refreshToken!), { status: 401 })
+    await db.updateTable('users').set({ disabled_at: null } as never).where('id', '=', 1).execute()
+    assert.equal((await getTokenOwnerCredentialState(1)).disabled, false)
+    assert(await findToken(original.plainTextToken), 'enabled again, the token works again')
+  })
+
   // Inject operational failures at the explicitly supported query-runner
   // seam. None may be converted into the legacy null-stamp result.
   for (const message of ['connection reset', 'permission denied', 'query timed out', 'no such table: other_credentials', 'relation "other_credentials" does not exist']) {
@@ -70,6 +83,9 @@ try {
 
   await db.unsafe('ALTER TABLE users RENAME COLUMN password_changed_at TO hidden_stamp').execute()
   assert.equal(await getPasswordChangedAt(1), null, 'an actually absent optional stamp remains supported')
+  // Neither optional column, as before `buddy migrate` adds them.
+  await db.unsafe('ALTER TABLE users RENAME COLUMN disabled_at TO hidden_disabled').execute()
+  assert.deepEqual(await getTokenOwnerCredentialState(1), { exists: true, passwordChangedAt: null, disabled: false }, 'an absent disabled_at reads as enabled')
   await db.transaction(async trx => {
     assert.equal(await getPasswordChangedAt(1, trx), null)
     assert.equal((await db.primary.selectFrom('users').selectAll().execute()).length, 1, 'legacy lookup must not abort the transaction')

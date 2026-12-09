@@ -364,6 +364,24 @@ export const DEFAULT_TOKENABLE_TYPE = 'users'
 export interface TokenOwnerCredentialState {
   exists: boolean
   passwordChangedAt: Date | null
+  /**
+   * The owner is a disabled account (stacksjs/stacks#3605): `users.disabled_at`
+   * is set. Every token it holds is refused while it is, including one minted
+   * after the disable swept the account. Only `users` rows are read for it;
+   * another owner table's `disabled_at`, if it has one, is its own business.
+   */
+  disabled: boolean
+}
+
+const ABSENT_OWNER: TokenOwnerCredentialState = Object.freeze({ exists: false, passwordChangedAt: null, disabled: false })
+
+/** The owner columns a legacy schema may lack, each read only when it is there. */
+type OptionalOwnerColumn = 'password_changed_at' | 'disabled_at'
+
+/** The optional column an error says is missing, on SQLite or Postgres. */
+function missingOwnerColumn(message: string): OptionalOwnerColumn | null {
+  const match = /^(?:no such column: (password_changed_at|disabled_at)|column "(password_changed_at|disabled_at)" does not exist)$/im.exec(message)
+  return (match?.[1] ?? match?.[2] ?? null) as OptionalOwnerColumn | null
 }
 
 function databaseBoolean(value: unknown): boolean {
@@ -439,41 +457,50 @@ export async function getTokenOwnerCredentialState(
 ): Promise<TokenOwnerCredentialState> {
   const { isMysql, isPostgres, param } = tokenSql()
   if (ownerId === null || ownerId === undefined)
-    return { exists: false, passwordChangedAt: null }
+    return ABSENT_OWNER
   // The polymorphic discriminator is a table name, not SQL. Escape its quote
   // delimiter while keeping the owner ID bound as a query parameter.
   const quote = isMysql ? '`' : '"'
   const table = `${quote}${ownerType.replaceAll(quote, quote + quote)}${quote}`
-  const readOwner = async (includePasswordStamp: boolean): Promise<TokenOwnerCredentialState> => {
+  const wanted: OptionalOwnerColumn[] = ownerType === DEFAULT_TOKENABLE_TYPE
+    ? ['password_changed_at', 'disabled_at']
+    : ['password_changed_at']
+  const readOwner = async (columns: readonly OptionalOwnerColumn[]): Promise<TokenOwnerCredentialState> => {
     const rows = await q.unsafe(`
-      SELECT ${includePasswordStamp ? 'id, password_changed_at' : 'id'} FROM ${table} WHERE id = ${param(1)} LIMIT 1
-    `, [ownerId]) as Array<{ id?: unknown, password_changed_at?: unknown }>
+      SELECT ${['id', ...columns].join(', ')} FROM ${table} WHERE id = ${param(1)} LIMIT 1
+    `, [ownerId]) as Array<{ id?: unknown, password_changed_at?: unknown, disabled_at?: unknown }>
     const row = rows[0]
     if (!row)
-      return { exists: false, passwordChangedAt: null }
+      return ABSENT_OWNER
     const value = row.password_changed_at
     return {
       exists: true,
       passwordChangedAt: value === null || value === undefined ? null : parseSqlDateTime(value),
+      disabled: row.disabled_at !== null && row.disabled_at !== undefined,
     }
   }
+  const missingOwner = (message: string): boolean =>
+    message === `no such table: ${ownerType}` || message === `relation "${ownerType}" does not exist`
   try {
     if (isMysql) {
-      // This stamp is optional on legacy models. Check existence instead of
-      // preparing an invalid query: MySQL drivers can retain a failed prepare
-      // even after a later schema upgrade adds the missing table or column.
+      // These columns are optional on legacy models. Check existence instead
+      // of preparing an invalid query: MySQL drivers can retain a failed
+      // prepare even after a later schema upgrade adds the missing column.
       const rows = await q.unsafe(`
         SELECT
           EXISTS(SELECT 1 FROM information_schema.tables
             WHERE table_schema = DATABASE() AND table_name = ?) AS table_exists,
           EXISTS(SELECT 1 FROM information_schema.columns
             WHERE table_schema = DATABASE() AND table_name = ?
-            AND column_name = 'password_changed_at') AS stamp_exists
-      `, [ownerType, ownerType])
-      const schema = (rows as Array<{ table_exists?: unknown, stamp_exists?: unknown }>)[0]
+            AND column_name = 'password_changed_at') AS stamp_exists,
+          EXISTS(SELECT 1 FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = ?
+            AND column_name = 'disabled_at') AS disabled_exists
+      `, [ownerType, ownerType, ownerType])
+      const schema = (rows as Array<{ table_exists?: unknown, stamp_exists?: unknown, disabled_exists?: unknown }>)[0]
       if (!databaseBoolean(schema?.table_exists))
-        return { exists: false, passwordChangedAt: null }
-      return readOwner(databaseBoolean(schema?.stamp_exists))
+        return ABSENT_OWNER
+      return readOwner(wanted.filter(column => databaseBoolean(column === 'disabled_at' ? schema?.disabled_exists : schema?.stamp_exists)))
     }
     else if (isPostgres) {
       // A missing optional column aborts a PostgreSQL transaction even when
@@ -484,34 +511,38 @@ export async function getTokenOwnerCredentialState(
           to_regclass($1) IS NOT NULL AS table_exists,
           EXISTS(SELECT 1 FROM pg_attribute
             WHERE attrelid = to_regclass($1) AND attname = 'password_changed_at'
-            AND attnum > 0 AND NOT attisdropped) AS stamp_exists
+            AND attnum > 0 AND NOT attisdropped) AS stamp_exists,
+          EXISTS(SELECT 1 FROM pg_attribute
+            WHERE attrelid = to_regclass($1) AND attname = 'disabled_at'
+            AND attnum > 0 AND NOT attisdropped) AS disabled_exists
       `, [table])
-      const schema = (rows as Array<{ table_exists?: unknown, stamp_exists?: unknown }>)[0]
+      const schema = (rows as Array<{ table_exists?: unknown, stamp_exists?: unknown, disabled_exists?: unknown }>)[0]
       if (!databaseBoolean(schema?.table_exists))
-        return { exists: false, passwordChangedAt: null }
-      return readOwner(databaseBoolean(schema?.stamp_exists))
+        return ABSENT_OWNER
+      return readOwner(wanted.filter(column => databaseBoolean(column === 'disabled_at' ? schema?.disabled_exists : schema?.stamp_exists)))
     }
-    return await readOwner(true)
+    // SQLite: ask for every optional column, and leave out each one the
+    // database says is missing. Only an absent legacy column is compatible
+    // with reading the owner without it. Losing access to existing credential
+    // state must never authorize a token.
+    let columns = wanted
+    for (;;) {
+      try {
+        return await readOwner(columns)
+      }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        const missing = missingOwnerColumn(message)
+        if (!missing || !columns.includes(missing))
+          throw error
+        columns = columns.filter(column => column !== missing)
+      }
+    }
   }
   catch (error) {
-    // Only absent legacy schema is compatible with a missing stamp. Losing
-    // access to existing credential state must never authorize a token.
     const message = error instanceof Error ? error.message : String(error)
-    const missingColumn = /^(?:no such column: password_changed_at|column "password_changed_at" does not exist)$/im.test(message)
-    const missingOwner = message === `no such table: ${ownerType}` || message === `relation "${ownerType}" does not exist`
-    if (missingOwner)
-      return { exists: false, passwordChangedAt: null }
-    if (missingColumn) {
-      try {
-        return await readOwner(false)
-      }
-      catch (fallbackError) {
-        const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
-        if (fallbackMessage === `no such table: ${ownerType}` || fallbackMessage === `relation "${ownerType}" does not exist`)
-          return { exists: false, passwordChangedAt: null }
-        throw fallbackError
-      }
-    }
+    if (missingOwner(message))
+      return ABSENT_OWNER
     throw error
   }
 }
@@ -650,8 +681,10 @@ export async function findToken(plainTextToken: string): Promise<AccessToken | n
 
   // Reject any token issued before the user last changed their password
   // (stacksjs/stacks#1957). This is the use-time backstop that makes the
-  // post-reset revocation sweep no longer load-bearing.
-  if (isIssuedBeforePasswordChange(row.created_at, await getPasswordChangedAt(row.tokenable_id ?? row.user_id, db, row.tokenable_type ?? DEFAULT_TOKENABLE_TYPE)))
+  // post-reset revocation sweep no longer load-bearing. A disabled account's
+  // tokens are refused the same way (stacksjs/stacks#3605).
+  const owner = await getTokenOwnerCredentialState(row.tokenable_id ?? row.user_id, db, row.tokenable_type ?? DEFAULT_TOKENABLE_TYPE)
+  if (owner.disabled || isIssuedBeforePasswordChange(row.created_at, owner.passwordChangedAt))
     return null
 
   return {
@@ -1113,9 +1146,11 @@ export async function refreshToken(
       throw new HttpError(401, 'Invalid or expired refresh token')
 
     // Reject a refresh token issued before the user last changed their
-    // password. Same generic message as the not-found branch so the
-    // endpoint never becomes a token-state oracle (#1957).
-    if (isIssuedBeforePasswordChange(refreshRow.created_at, await getPasswordChangedAt(refreshRow.tokenable_id, trx, refreshRow.tokenable_type ?? DEFAULT_TOKENABLE_TYPE))) {
+    // password, or held by a disabled account (stacksjs/stacks#3605). Same
+    // generic message as the not-found branch so the endpoint never becomes
+    // a token-state oracle (#1957).
+    const owner = await getTokenOwnerCredentialState(refreshRow.tokenable_id, trx, refreshRow.tokenable_type ?? DEFAULT_TOKENABLE_TYPE)
+    if (owner.disabled || isIssuedBeforePasswordChange(refreshRow.created_at, owner.passwordChangedAt)) {
       throw new HttpError(401, 'Invalid or expired refresh token')
     }
 
@@ -1202,11 +1237,12 @@ export async function refreshToken(
       ...tokenTimestamps(row),
     }
 
-    // Re-read the stamp once more inside the transaction. If a reset
-    // committed between the first read and the mint, the freshly minted
-    // pair would otherwise survive the sweep — throwing here rolls the
-    // whole exchange back (#1957).
-    if (isIssuedBeforePasswordChange(row.created_at, await getPasswordChangedAt(refreshRow.tokenable_id, trx, refreshRow.tokenable_type ?? DEFAULT_TOKENABLE_TYPE))) {
+    // Re-read the stamp once more inside the transaction. If a reset or a
+    // disable committed between the first read and the mint, the freshly
+    // minted pair would otherwise survive the sweep — throwing here rolls the
+    // whole exchange back (#1957, stacksjs/stacks#3605).
+    const current = await getTokenOwnerCredentialState(refreshRow.tokenable_id, trx, refreshRow.tokenable_type ?? DEFAULT_TOKENABLE_TYPE)
+    if (current.disabled || isIssuedBeforePasswordChange(row.created_at, current.passwordChangedAt)) {
       throw new HttpError(401, 'Invalid or expired refresh token')
     }
 

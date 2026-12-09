@@ -23,7 +23,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { decrypt, encrypt, verifyHash } from '@stacksjs/security'
 import { log } from '@stacksjs/logging'
 import { DUMMY_BCRYPT_HASH } from './internal-constants'
-import { findAuthUserByEmail, normalizeAuthEmail } from './credential-user'
+import { findAuthUserByEmail, findAuthUserRowByEmail, isDisabledAccount, isUserDisabled, normalizeAuthEmail } from './credential-user'
 import { RateLimiter } from './rate-limiter'
 import { withVerifiedPassword } from './credential-version'
 import { signedIn } from './last-login'
@@ -144,7 +144,7 @@ async function revokeObservedIdleAccessToken(accessToken: AccessTokenActivity): 
 
   await revoke.execute()
 }
-import { createToken as createRawToken, DEFAULT_TOKENABLE_TYPE, deleteExpiredTokens, deleteRevokedTokens, getPasswordChangedAt, getTokenOwnerCredentialState, isIssuedBeforePasswordChange, parseScopes } from './tokens'
+import { createToken as createRawToken, DEFAULT_TOKENABLE_TYPE, deleteExpiredTokens, deleteRevokedTokens, getTokenOwnerCredentialState, isIssuedBeforePasswordChange, parseScopes } from './tokens'
 
 
 /**
@@ -182,6 +182,12 @@ export class Auth {
     return this.defaultGuard() === 'api'
   }
 
+  /**
+   * The user a sign-in by id, a remembered sign-in and the web guard's
+   * provider resolve. A disabled account (stacksjs/stacks#3605) is no one to
+   * sign in as, so it is not found; its state is read from the row, not off
+   * the model.
+   */
   private static async findUserById(userId: number): Promise<UserModel | null | undefined> {
     if (isInTransaction()) {
       const definition: { table?: string, primaryKey?: string, traits?: { useSoftDeletes?: unknown } } = User.getDefinition()
@@ -189,8 +195,10 @@ export class Auth {
         .where(definition.primaryKey || 'id', '=', userId).selectAll()
       if (definition.traits?.useSoftDeletes) query = query.whereNull('deleted_at')
       const row = await query.executeTakeFirst()
-      return row ? await User.make(row) as UserModel : null
+      return row && !isDisabledAccount(row) ? await User.make(row) as UserModel : null
     }
+    if (await isUserDisabled(userId))
+      return null
     return await User.find(userId)
   }
 
@@ -504,7 +512,9 @@ export class Auth {
     // keeps targeting one inbox).
     const isRateLimited = await RateLimiter.isRateLimited(email)
 
-    const user = await findAuthUserByEmail(email)
+    // The row says whether the account is disabled; the model is built from it.
+    const row = await findAuthUserRowByEmail(email)
+    const user = row ? await User.make(row) as UserModel : undefined
     const authPass = credentials[password] || ''
 
     // Always run hash verification to prevent timing-based user enumeration
@@ -527,6 +537,14 @@ export class Auth {
     }
 
     if (hashCheck && user) {
+      // The right password for a disabled account (stacksjs/stacks#3605) is
+      // refused like a wrong one, after the same work, and recorded as what
+      // it is. Nobody guessed, so it neither counts toward a lockout nor
+      // clears one.
+      if (isDisabledAccount(row)) {
+        announceSecurityEvent('user:login-failed', { id: user.id ?? null, email, reason: 'disabled' })
+        return null
+      }
       await RateLimiter.resetAttempts(email)
       return { user, plaintext: authPass, hash: hashToVerify }
     }
@@ -612,9 +630,15 @@ export class Auth {
   public static async loginUsingId(userId: number, options?: TokenCreateOptions & { recordSignIn?: boolean }): Promise<
     { user: UserModel, token: AuthToken, refreshToken?: string, expiresIn?: number } | null
   > {
-    if (!this.isDefaultApiGuard())
-      return await this.guard().loginUsingId(userId, options)
-    return this.apiLoginUsingId(userId, options)
+    const result = !this.isDefaultApiGuard()
+      ? await this.guard().loginUsingId(userId, options)
+      : await this.apiLoginUsingId(userId, options)
+    // A magic link, a passkey, a second factor and social sign-in all end
+    // here, so this is where a disabled account (stacksjs/stacks#3605) is
+    // refused for them: recorded, unless someone else is acting as the user.
+    if (!result && options?.recordSignIn !== false && await isUserDisabled(userId))
+      announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'disabled' })
+    return result
   }
 
   private static async apiLoginUsingId(userId: number, options?: TokenCreateOptions & { recordSignIn?: boolean }): Promise<
@@ -1070,8 +1094,9 @@ export class Auth {
 
     // Reject tokens issued before the user last changed their password
     // (stacksjs/stacks#1957). Binds validity to the durable users row,
-    // so a stolen token survives neither a reset nor the sweep gap.
-    if (isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))
+    // so a stolen token survives neither a reset nor the sweep gap. A
+    // disabled account's tokens are refused the same way (stacksjs/stacks#3605).
+    if (owner.disabled || isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))
       return false
 
     // An idle credential is already invalid. Revoke only the activity version
@@ -1190,21 +1215,23 @@ export class Auth {
     if (!accessToken?.tokenable_id)
       return undefined
 
-    const user = await User.find(accessToken.tokenable_id as number)
-    if (!user)
-      return undefined
-
     // Reject tokens issued before the user last changed their password
-    // (stacksjs/stacks#1957). The previous code read
+    // (stacksjs/stacks#1957), and every token of a disabled account
+    // (stacksjs/stacks#3605). The previous code read
     // `user.password_changed_at` off the ORM instance, but that
     // column is undeclared (added by a defensive ALTER in auth-tables, not
     // part of the model schema), so the ORM never exposes it as a bare
     // property — the read was ALWAYS undefined and this backstop was inert
     // on the primary `authMiddleware` / `Auth.user()` path while the
     // `validateToken` path (query-backed) worked. Query the durable users
-    // row exactly like `validateToken`; getPasswordChangedAt degrades to
+    // row exactly like `validateToken`; the owner state degrades to
     // legacy-allow on a missing column/table. See stacksjs/stacks#1985.
-    if (isIssuedBeforePasswordChange(accessToken.created_at, await getPasswordChangedAt(accessToken.tokenable_id)))
+    const owner = await getTokenOwnerCredentialState(accessToken.tokenable_id)
+    if (owner.disabled || isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))
+      return undefined
+
+    const user = await User.find(accessToken.tokenable_id as number)
+    if (!user)
       return undefined
 
     const lastTouched = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
@@ -1310,7 +1337,7 @@ export class Auth {
       return undefined
 
     const owner = await getTokenOwnerCredentialState(accessToken.tokenable_id)
-    if (!owner.exists || isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))
+    if (!owner.exists || owner.disabled || isIssuedBeforePasswordChange(accessToken.created_at, owner.passwordChangedAt))
       return undefined
 
     const token = this.tokenFromRow(accessToken)
