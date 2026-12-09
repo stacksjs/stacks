@@ -23,9 +23,7 @@ Checked against SOC 2 (the profile in config/compliance.ts).
   pass    database-tls       The database connection is encrypted in transit [CC6.7]
   pass    idle-timeout       Idle sessions sign out automatically [CC6.1]
   pass    session-lifetime   Sessions end a fixed time after sign-in [CC6.1]
-  manual  mfa                Multi-factor authentication is required [CC6.1]
-                             Two-factor sign-in and passkeys are each user's choice: nothing in config/auth.ts can require them yet (stacksjs/stacks#3601).
-                             Fix: Require MFA by policy, or at the identity provider, and keep the evidence.
+  pass    mfa                Multi-factor authentication is required [CC6.1]
   manual  access-review      Someone reviews who has access [CC6.2, CC6.3]
                              An access review is a person checking every account, at least each quarter. `buddy access:review` lists each one with its roles, direct permissions, second factors and last sign-in.
                              Fix: Run `buddy access:review --csv` each quarter, remove access nobody needs, and keep the file and the sign-off as evidence.
@@ -43,7 +41,7 @@ Checked against SOC 2 (the profile in config/compliance.ts).
   pass    log-retention      Logs are kept long enough to audit [CC7.2]
   pass    audit-retention    Audit records are kept long enough to audit [CC7.2]
 
-11 passed, 1 failed, 4 to check by hand
+12 passed, 1 failed, 3 to check by hand
 ```
 
 ## Which standard it checks against
@@ -95,7 +93,7 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 | `database-tls` | The default connection is encrypted in transit. SQLite passes (it is a local file), as does a server on the same host. Postgres and MySQL need `DB_SSL=true`, or a profile where the app is deployed, which turns TLS on with `DB_SSL` unset. A `DB_SSL` that turns TLS off there fails, because the app refuses to start on it. Turso and DynamoDB need an `https://`, `wss://` or `libsql://` address. | CC6.7 | 164.312(e)(1), 164.312(e)(2)(ii) |
 | `idle-timeout` | An idle timeout applies, so an unused session stops working, and it is no longer than 60 minutes for SOC 2 or 30 minutes for HIPAA. The value is `auth.idleTimeout`, or 15 minutes when that is unset and `config/compliance.ts` sets a profile. The detail gives it. | CC6.1 | 164.312(a)(2)(iii) |
 | `session-lifetime` | A session lifetime applies, so a session ends that long after sign-in however often it is refreshed, and it is no longer than 24 hours, the limit NIST SP 800-63B-4 recommends for its middle assurance level. The value is `auth.sessionLifetime`, or 12 hours when that is unset and `config/compliance.ts` sets a profile. See [Automatic logoff](/security/authentication#automatic-logoff). | CC6.1 | 164.312(a)(2)(iii) |
-| `mfa` | Always `manual` for now: users can turn on two-factor sign-in and passkeys, but nothing can require them yet ([#3601](https://github.com/stacksjs/stacks/issues/3601)). | CC6.1 | 164.312(d) |
+| `mfa` | Every account must have a second factor, an authenticator app or a passkey: `auth.mfa.required`, which a profile sets for every account. `manual` when only the holders of some roles must, naming them, for a person to confirm those roles cover everyone who reaches protected data. Fails when no account must, or when the setting cannot be read. See [Authentication](/security/authentication#requiring-a-second-factor). | CC6.1 | 164.312(d) |
 | `access-review` | Always `manual`: a person reviews every account at least each quarter. `buddy access:review` lists them with their roles, direct permissions, second factors and last sign-in. See [Access Reviews](/compliance/access-reviews). | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | Every loaded model with the `useAuth` trait (`User`, and CMS `Author` when the CMS is on) has `useAudit` or `useActivityLog`. | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `buddy db:backup` has an offsite destination: `DB_BACKUP_DESTINATION`, or `backups.destination` in `config/database.ts`. | A1.2 | 164.308(a)(7)(ii)(A) |

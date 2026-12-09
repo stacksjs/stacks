@@ -69,6 +69,8 @@ auth/src/
 ├── authorizable.ts        # User authorization mixin
 ├── rbac.ts                # Full RBAC system
 ├── access-review.ts       # accessReview(): every account, its grants, MFA, last sign-in
+├── mfa-policy.ts          # mfaRequirement(): who must have a second factor, from config alone
+├── mfa.ts                 # Required MFA: mfaEnrollmentPending(), mfaStatuses(), auth:enrolling
 ├── last-login.ts          # recordSignIn(): stamps users.last_login_at; signedIn() also announces it
 ├── security-events.ts     # announceSecurityEvent(), the security_events recorder
 ├── email-verification.ts  # Email verification flow
@@ -140,6 +142,16 @@ Internal: database-backed `sessions` rows with expiry, optional IP/User-Agent fi
 - Remember-me off: `verifyRememberCookie` answers `{ valid: false, reason: 'disabled' }`, and `login(user, { remember: true })` sets no cookie.
 - The reason: `SessionEndedError` is a 401 with `details: { sessionEnded: 'idle' | 'lifetime' }`. `sessionEndOf(token)` names it only for an unrevoked, non-delegated session that automatic logoff ended; the auth middleware, `RefreshTokenAction` and the stx page gate (`?signed_out=`) use it. In the browser, `onSessionExpired` gets `ended` and `message`, and `authGuard` goes to `/login?signed_out=idle|lifetime`.
 - Evidence: `auth/tests/automatic-logoff.test.ts` runs every case with the profile on and off.
+
+## Required MFA (mfa-policy.ts, mfa.ts)
+
+`auth.mfa.required` is `true` or `{ roles: [...] }` (stacksjs/stacks#3601). Unset, it follows the compliance profile (every account) and is off without one; `false` wins over a profile. Read it through `mfaRequirement()`, which throws on any other shape rather than require nothing. An authenticator app (`two_factor_enabled`) or a passkey counts.
+
+- `mfaEnrollmentPending(account)`: must have a factor (`mfaRequiredFor`, roles from `getUserRoles`, so a new role applies on the next request) and has none (`secondFactors`, read from the primary). The route `auth` middleware, `optionalRequestUser()`, the stx page gate (redirects to `MFA_ENROLLMENT_PATH`) and the production dashboard gate (redirects with `?next=`) all ask it; the routes refuse with `MfaEnrollmentRequiredError`, a 403 with `details: { mfaEnrollmentRequired: true, enroll }`.
+- `.middleware('auth:enrolling')` (`MFA_ENROLLING`) is `auth` without that refusal: enrolling TOTP or a passkey, `/me`, the sign-outs, and the impersonation status and stop routes. `mfa-enrollment-client.test.ts` checks the setup page calls only those routes.
+- Sign-in still succeeds, answering `mfa_enrollment_required: true` (`LoginAction`, `RegisterAction`, `MagicLinkConsumeAction`, `SessionHandoffAction`); `afterSignIn(result, next)` in `functions/auth.ts` sends the browser to enrollment. An account whose only factor is a passkey is refused a password, link or provider sign-in (`passkeySignInRequired()`, 403 `requires_passkey: true`).
+- `mfaStatuses(accounts)` reads many accounts in two queries, plus each one's roles under a by-role requirement, for the dashboard's Two-Factor column (`model-second-factor.ts`).
+- Evidence: `auth/tests/mfa-required.test.ts` and its fixtures run every resolver with the requirement on, by role and off.
 
 ## Last sign-in and access reviews
 
@@ -340,8 +352,8 @@ is the declarative form and the one the ability-name completions come from.
 - `POST /auth/token` → CreateTokenAction
 - `GET /auth/tokens` → ListTokensAction (auth middleware)
 - `DELETE /auth/tokens/{id}` → RevokeTokenAction (auth middleware)
-- `GET /me` → GetMeAction (auth middleware)
-- `POST /logout` → LogoutAction (auth middleware)
+- `GET /me` → GetMeAction (`auth:enrolling`)
+- `POST /logout` → LogoutAction (`auth:enrolling`)
 - Social bundle: `GET /auth/{provider}` → SocialRedirectAction (issues the
   browser-bound OAuth state), `GET|POST /auth/{provider}/callback` →
   SocialCallbackAction (redeems it, redirects with `#stx_handoff=<code>`),

@@ -101,7 +101,7 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `database-tls` | default connection: sqlite, same host, `DB_SSL`, URL scheme; a deployed profile's TLS and its refusal (`resolveDatabaseTls()`, `assertDatabaseTlsAtBoot()`) | CC6.7 | 164.312(e)(1), (e)(2)(ii) |
 | `idle-timeout` | `idleTimeoutMs()`: `auth.idleTimeout`, else the profile's 15 minutes; set, and at most 60 minutes for SOC 2 or 30 for HIPAA (`MAX_IDLE_TIMEOUT_MS`) | CC6.1 | 164.312(a)(2)(iii) |
 | `session-lifetime` | `sessionLifetimeMs()`: `auth.sessionLifetime`, else the profile's 12 hours; set, and at most 24 hours (`MAX_SESSION_LIFETIME_MS`, NIST SP 800-63B-4 AAL2) | CC6.1 | 164.312(a)(2)(iii) |
-| `mfa` | always `manual` until `auth.mfa.required` exists (#3601) | CC6.1 | 164.312(d) |
+| `mfa` | `mfaRequirement()` from `@stacksjs/auth/mfa-policy`: `auth.mfa.required`, else every account under a profile; passes for `true`, `manual` naming the roles for `{ roles }`, fails for `false`, no roles, or a value it throws on (`mfaInvalid`) | CC6.1 | 164.312(d) |
 | `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
@@ -156,6 +156,12 @@ password, second-factor, role, permission, token and API key changes the auth
 paths announce are recorded in `security_events`, a hash chain (#3608). It has
 no check. See `stacks-auth`.
 
+The profile's `mfaRequired` resolves in `@stacksjs/auth/mfa-policy`
+(`mfaRequirement()`) against `auth.mfa.required`, which the `mfa` check and
+`authentication.json` (`signIn.twoFactor`) read. The module imports only
+config, so the check loads no database. Enforcement is in `@stacksjs/auth/mfa`
+(#3601). See `stacks-auth`.
+
 ## Adding a check
 
 1. Add the data it needs to `ComplianceInputs` and gather it in
@@ -207,9 +213,9 @@ page CSP, a strict CSP on JSON responses, security headers that
 and, under `hipaa` only, a Multi-AZ standby for each RDS database a deploy
 creates (`multiAzDatabases`, applied by `withComplianceDefaults()` from
 `@stacksjs/cloud`).
-It does not require a second factor, its database TLS does not check the
-server's certificate, and no built-in model turns on `useAudit`, so a new app
-fails `audit-trail` until someone sets it.
+Its database TLS does not check the server's certificate, and no built-in
+model turns on `useAudit`, so a new app fails `audit-trail` until someone sets
+it.
 
 `buddy deploy` sets IMDSv2, buckets that refuse plain HTTP, roles scoped to
 the app's own resources, and RDS databases that are private, encrypted, kept
