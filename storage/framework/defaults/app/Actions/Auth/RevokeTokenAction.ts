@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { currentAccessToken, revokeTokenById, tokens } from '@stacksjs/auth'
+import { announceSecurityEvent, currentAccessToken, revokeTokenById, tokens } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { hasFullAccountAccess } from './token-request'
 
@@ -38,6 +38,7 @@ export default new Action({
     }
 
     await revokeTokenById(tokenId)
+    announceSecurityEvent('user:token-revoked', { id: Number(user.id), tokenId, name: tokenToRevoke.name })
 
     return response.json({
       message: 'Token revoked successfully',

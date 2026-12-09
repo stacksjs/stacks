@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { createToken, currentAccessToken, getUserRoles } from '@stacksjs/auth'
+import { announceSecurityEvent, createToken, currentAccessToken, getUserRoles } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { DASHBOARD_ADMIN_ROLES } from '../Dashboard/dashboard-response'
@@ -70,6 +70,9 @@ export default new Action({
         withRefreshToken,
         refreshExpiresInDays: 30,
       })
+      // A token made by hand, for the security log (stacksjs/stacks#3608).
+      // Sign-ins mint theirs through createToken too, and are logged as sign-ins.
+      announceSecurityEvent('user:token-created', { id: Number(user.id), tokenId: result.accessToken.id, name: result.accessToken.name })
 
       return response.json({
         access_token: result.plainTextToken,

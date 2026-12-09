@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { clearAuthCookie, clearRememberCookie, getDefaultRememberTokenStore, revokeAllTokens, revokeRememberTokens, sessionDestroyAll } from '@stacksjs/auth'
+import { announceSecurityEvent, clearAuthCookie, clearRememberCookie, getDefaultRememberTokenStore, revokeAllTokens, revokeRememberTokens, sessionDestroyAll } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { createCsrfCookie } from '../../Middleware/Csrf'
 import { hasFullAccountAccess } from './token-request'
@@ -30,6 +30,9 @@ export default new Action({
     await revokeAllTokens(Number(user.id))
     await sessionDestroyAll(Number(user.id))
     await revokeRememberTokens(Number(user.id), getDefaultRememberTokenStore())
+    // For the security log (stacksjs/stacks#3608): signing out everywhere is
+    // what someone does when they think the account is in other hands.
+    announceSecurityEvent('user:logged-out', { id: Number(user.id), everywhere: true })
 
     const result = response.json({ message: 'Successfully logged out from all devices' })
     result.headers.set('Cache-Control', 'private, no-store')

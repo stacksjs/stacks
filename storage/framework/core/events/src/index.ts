@@ -828,6 +828,8 @@ export interface UserLoggedInEvent {
 
 export interface UserLoggedOutEvent {
   id: number | string
+  /** Signed out of every device at once: every token, session and remember-me token revoked. */
+  everywhere?: boolean
 }
 
 export interface UserPasswordEvent {
