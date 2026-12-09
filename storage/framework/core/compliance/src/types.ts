@@ -78,7 +78,22 @@ export interface ComplianceInputs {
     passwordPolicy: { minLength: number, breached: string | false, history: number }
     /** Why `auth.passwordPolicy` cannot be read, when it cannot. */
     passwordPolicyInvalid?: string
+    /**
+     * The most an API key may live from when it is made:
+     * `auth.apiKeys.maxLifetime`, 90 days under a profile
+     * (stacksjs/stacks#3607). 0 means no maximum.
+     */
+    apiKeyMaxLifetimeMs: number
+    /** Why `auth.apiKeys.maxLifetime` cannot be read, when it cannot. */
+    apiKeyMaxLifetimeInvalid?: string
   }
+  /**
+   * The API keys in the app's database that are still in use: neither revoked
+   * nor past their expiry (stacksjs/stacks#3607). How many never expire, and
+   * how long each of the rest lives from when it was made. `unreadable` says
+   * why they could not be counted, where they could not.
+   */
+  apiKeys: { live: number, withoutExpiry: number, lifetimesMs: number[] } | { unreadable: string }
   /** Each loaded model with the `useAuth` trait, and its audit traits. */
   identityModels: Array<{ name: string, audit: boolean, activityLog: boolean }>
   backup: {

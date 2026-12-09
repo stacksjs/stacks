@@ -68,6 +68,35 @@ function hours(ms: number): string {
   return total === 60 ? '1 hour' : `${total / 60} hours`
 }
 
+const DAY_MS = 24 * 60 * 60_000
+
+/** Whole days as days, anything else as hours or minutes. */
+function days(ms: number): string {
+  if (ms % DAY_MS !== 0) return hours(ms)
+  return ms === DAY_MS ? '1 day' : `${ms / DAY_MS} days`
+}
+
+/** A duration as config/auth.ts would write it: `90 * 24 * 60 * 60_000`. */
+function durationExpression(ms: number): string {
+  return ms % DAY_MS === 0 ? `${ms / DAY_MS} * 24 * 60 * 60_000` : String(ms)
+}
+
+/**
+ * A key's lifetime is its expiry less its creation, both kept to the second,
+ * so a key made with exactly the maximum can read up to a second over it.
+ */
+const API_KEY_LIFETIME_SLACK_MS = 1000
+
+/** The keys in use as the inputs report them, or null when they report something else. */
+function reportedApiKeys(value: unknown): { live: number, withoutExpiry: number, lifetimesMs: number[] } | null {
+  if (typeof value !== 'object' || value === null)
+    return null
+  const { live, withoutExpiry, lifetimesMs } = value as Record<string, unknown>
+  if (!Number.isInteger(live) || !Number.isInteger(withoutExpiry) || !Array.isArray(lifetimesMs) || !lifetimesMs.every(ms => typeof ms === 'number' && Number.isFinite(ms)))
+    return null
+  return { live: live as number, withoutExpiry: withoutExpiry as number, lifetimesMs: lifetimesMs as number[] }
+}
+
 /** `a`, `a and b`, `a, b, and c`: clauses long enough to want the last comma. */
 function clauses(parts: string[]): string {
   return parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`
@@ -305,6 +334,49 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
       if (policy.history > 0)
         meets.push(`may not repeat ${policy.history === 1 ? 'the account\'s current password' : `the account's last ${policy.history} passwords`}`)
       return pass(`At sign-up, a reset and a change, a new password ${clauses(meets)}.`)
+    },
+  },
+  {
+    id: 'api-key-lifetime',
+    title: 'API keys expire within a maximum lifetime',
+    soc2: ['CC6.1', 'CC6.2'],
+    hipaa: ['164.312(a)(1)'],
+    // `auth.apiKeys.maxLifetime` (stacksjs/stacks#3607): a key made without an
+    // expiry is given one, and the keys already made are counted in the
+    // database, since a key made before the maximum keeps working.
+    run: ({ auth, apiKeys }, profile) => {
+      const wanted = COMPLIANCE_PROFILES[profile].apiKeyMaxLifetime
+      if (auth.apiKeyMaxLifetimeInvalid)
+        return fail(auth.apiKeyMaxLifetimeInvalid, 'Correct `apiKeys.maxLifetime` in config/auth.ts as the message says, or remove it to follow the compliance profile.')
+      const max = auth.apiKeyMaxLifetimeMs
+      if (typeof max !== 'number' || !Number.isFinite(max) || max <= 0)
+        return fail('No maximum lifetime applies, so an API key made without an expiry works until someone revokes it.', `Set \`apiKeys: { maxLifetime: ${durationExpression(wanted)} }\` (${days(wanted)}) in config/auth.ts, or leave it unset under a compliance profile, which uses ${days(wanted)}.`)
+      if (max > wanted)
+        return fail(`An API key may live ${days(max)}; the ${STANDARD_NAMES[profile]} profile asks for ${days(wanted)} or less.`, `Lower \`apiKeys.maxLifetime\` in config/auth.ts to ${days(wanted)} (\`${durationExpression(wanted)}\`) or less.`)
+
+      const newKeys = `A new API key expires within ${days(max)} of being made`
+      const keys = reportedApiKeys(apiKeys)
+      if (!keys) {
+        const why = typeof apiKeys === 'object' && apiKeys !== null && typeof (apiKeys as { unreadable?: unknown }).unreadable === 'string'
+          ? (apiKeys as { unreadable: string }).unreadable
+          : 'nothing reported them.'
+        return manual(`${newKeys}. The API keys already made could not be counted: ${why}`, `Run \`buddy compliance:check\` where it can reach the app's database, or confirm by hand that every API key in use expires within ${days(max)}.`)
+      }
+
+      const outliving = keys.lifetimesMs.filter(ms => ms > max + API_KEY_LIFETIME_SLACK_MS).length
+      if (keys.withoutExpiry > 0 || outliving > 0) {
+        const gaps: string[] = []
+        if (keys.withoutExpiry > 0)
+          gaps.push(keys.withoutExpiry === 1 ? '1 API key in use never expires' : `${keys.withoutExpiry} API keys in use never expire`)
+        if (outliving > 0) {
+          const subject = keys.withoutExpiry > 0 ? `${outliving}` : outliving === 1 ? '1 API key in use' : `${outliving} API keys in use`
+          gaps.push(`${subject} ${outliving === 1 ? 'lives' : 'live'} longer than ${days(max)}`)
+        }
+        return fail(`${gaps.join(', and ')}. A key made before the maximum applied keeps the expiry it was made with.`, 'Rotate each with `rotateApiKey(id)`, with `overlapSeconds` if its clients need time to move: the replacement expires within the maximum. Revoke any key nothing uses.')
+      }
+      if (keys.live === 0)
+        return pass(`${newKeys}, and no API key is in use.`)
+      return pass(`${newKeys}, and ${keys.live === 1 ? 'the API key in use expires' : `each of the ${keys.live} API keys in use expires`} within that.`)
     },
   },
   {

@@ -8,6 +8,8 @@ import type { ComplianceInputs } from '../src'
 import { describe, expect, it } from 'bun:test'
 import { COMPLIANCE_CHECKS, complianceExitCode, formatComplianceReport, runComplianceChecks } from '../src'
 
+const DAY = 86_400_000
+
 /** An app with every check satisfied, so each test changes one thing. */
 function clean(): ComplianceInputs {
   const highEntropyKey = Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 7 + 13) & 0xFF)).toString('base64')
@@ -15,7 +17,8 @@ function clean(): ComplianceInputs {
     app: { key: `base64:${highEntropyKey}`, url: 'https://app.example.com' },
     headers: { hsts: 'max-age=31536000; includeSubDomains', hstsTurnedOff: false, crossOriginOpenerPolicy: 'same-origin-allow-popups', permissionsPolicy: 'usb=()', csp: 'enforced' },
     database: { driver: 'postgres', host: 'db.internal.example.com', ssl: true },
-    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000, mfaRequired: true, passwordPolicy: { minLength: 12, breached: 'api.pwnedpasswords.com', history: 5 } },
+    auth: { idleTimeoutMs: 15 * 60_000, sessionLifetimeMs: 12 * 60 * 60_000, mfaRequired: true, passwordPolicy: { minLength: 12, breached: 'api.pwnedpasswords.com', history: 5 }, apiKeyMaxLifetimeMs: 90 * DAY },
+    apiKeys: { live: 2, withoutExpiry: 0, lifetimesMs: [90 * DAY, 30 * DAY] },
     identityModels: [{ name: 'User', audit: true, activityLog: false }],
     backup: {
       destination: 's3://backups/db',
@@ -40,7 +43,7 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of COMPLIANCE_CHECKS) {
       expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
@@ -51,7 +54,7 @@ describe('the check catalog', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
     expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['access-review'])
-    expect(report.summary).toEqual({ pass: 16, fail: 0, manual: 1 })
+    expect(report.summary).toEqual({ pass: 17, fail: 0, manual: 1 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -260,6 +263,64 @@ describe('each check', () => {
     expect(statusOf(inputs, 'password-policy')).toMatchObject({ status: 'fail', detail: inputs.auth.passwordPolicyInvalid })
   })
 
+  it('api-key-lifetime: passes a maximum within the profile\'s while no key in use outlives it (stacksjs/stacks#3607)', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'api-key-lifetime')).toMatchObject({
+      status: 'pass',
+      detail: 'A new API key expires within 90 days of being made, and each of the 2 API keys in use expires within that.',
+      fix: null,
+    })
+    inputs.apiKeys = { live: 0, withoutExpiry: 0, lifetimesMs: [] }
+    expect(statusOf(inputs, 'api-key-lifetime').detail).toBe('A new API key expires within 90 days of being made, and no API key is in use.')
+    // A shorter maximum is still a pass, and timestamps kept to the second do not make a key outlive it.
+    inputs.auth.apiKeyMaxLifetimeMs = 30 * DAY
+    inputs.apiKeys = { live: 1, withoutExpiry: 0, lifetimesMs: [30 * DAY + 900] }
+    expect(statusOf(inputs, 'api-key-lifetime', 'hipaa')).toMatchObject({ status: 'pass', detail: 'A new API key expires within 30 days of being made, and the API key in use expires within that.' })
+  })
+
+  it('api-key-lifetime: fails without a maximum, with a longer one, or with keys in use that outlive it', () => {
+    const inputs = clean()
+    inputs.auth.apiKeyMaxLifetimeMs = 0
+    expect(statusOf(inputs, 'api-key-lifetime')).toMatchObject({
+      status: 'fail',
+      detail: 'No maximum lifetime applies, so an API key made without an expiry works until someone revokes it.',
+      fix: 'Set `apiKeys: { maxLifetime: 90 * 24 * 60 * 60_000 }` (90 days) in config/auth.ts, or leave it unset under a compliance profile, which uses 90 days.',
+    })
+    inputs.auth.apiKeyMaxLifetimeMs = 365 * DAY
+    expect(statusOf(inputs, 'api-key-lifetime', 'hipaa')).toMatchObject({
+      status: 'fail',
+      detail: 'An API key may live 365 days; the HIPAA profile asks for 90 days or less.',
+      fix: 'Lower `apiKeys.maxLifetime` in config/auth.ts to 90 days (`90 * 24 * 60 * 60_000`) or less.',
+    })
+
+    inputs.auth.apiKeyMaxLifetimeMs = 90 * DAY
+    inputs.apiKeys = { live: 5, withoutExpiry: 2, lifetimesMs: [365 * DAY, 90 * DAY + 500, 10 * DAY] }
+    const keys = statusOf(inputs, 'api-key-lifetime')
+    expect(keys.status).toBe('fail')
+    expect(keys.detail).toBe('2 API keys in use never expire, and 1 lives longer than 90 days. A key made before the maximum applied keeps the expiry it was made with.')
+    expect(keys.fix).toBe('Rotate each with `rotateApiKey(id)`, with `overlapSeconds` if its clients need time to move: the replacement expires within the maximum. Revoke any key nothing uses.')
+    inputs.apiKeys = { live: 1, withoutExpiry: 1, lifetimesMs: [] }
+    expect(statusOf(inputs, 'api-key-lifetime').detail).toBe('1 API key in use never expires. A key made before the maximum applied keeps the expiry it was made with.')
+
+    // A maximum that cannot be read is a failure, with the reason it gave.
+    inputs.auth.apiKeyMaxLifetimeInvalid = '[auth] auth.apiKeys.maxLifetime must be a whole number of milliseconds, up to 100 years (90 * 24 * 60 * 60_000 is 90 days), or false for no maximum, got "90d".'
+    expect(statusOf(inputs, 'api-key-lifetime')).toMatchObject({ status: 'fail', detail: inputs.auth.apiKeyMaxLifetimeInvalid })
+  })
+
+  it('api-key-lifetime: asks a person to confirm the keys when they cannot be counted, and never passes on odd inputs', () => {
+    const inputs = clean()
+    inputs.apiKeys = { unreadable: 'There is no SQLite database at database/stacks.sqlite.' }
+    expect(statusOf(inputs, 'api-key-lifetime')).toMatchObject({
+      status: 'manual',
+      detail: 'A new API key expires within 90 days of being made. The API keys already made could not be counted: There is no SQLite database at database/stacks.sqlite.',
+      fix: 'Run `buddy compliance:check` where it can reach the app\'s database, or confirm by hand that every API key in use expires within 90 days.',
+    })
+    for (const odd of [undefined, null, 'none', { live: '2', withoutExpiry: 0, lifetimesMs: [] }, { live: 1, withoutExpiry: 0 }])
+      expect(statusOf({ ...inputs, apiKeys: odd as never }, 'api-key-lifetime').status).toBe('manual')
+    for (const odd of [undefined, '90', Number.NaN, -1])
+      expect(statusOf({ ...inputs, auth: { ...inputs.auth, apiKeyMaxLifetimeMs: odd as never } }, 'api-key-lifetime').status).toBe('fail')
+  })
+
   it('audit-trail: names each identity model with no audit trait', () => {
     const inputs = clean()
     inputs.identityModels = [{ name: 'User', audit: false, activityLog: true }, { name: 'Author', audit: false, activityLog: false }]
@@ -347,7 +408,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('15 passed, 1 failed, 1 to check by hand')
+    expect(text).toContain('16 passed, 1 failed, 1 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })
