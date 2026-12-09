@@ -1,7 +1,7 @@
 import { BlockList, isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { db, enqueueAfterCommit, getDatabaseDialect, sqlDateTime } from '@stacksjs/database/runtime'
+import { APP_CLAIMABLE_AUTH_TABLES, appOwnedAuthTables, db, enqueueAfterCommit, getDatabaseDialect, sqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 import { clientAddress } from '@stacksjs/router'
 import { generateApiKey, hashApiKey } from '@stacksjs/security'
 import { isDisabledAccount } from './credential-user'
@@ -72,6 +72,85 @@ function settings(): Required<Omit<ApiKeysConfig, 'prefixes'>> & { prefixes: Rec
 }
 
 const TABLE = 'api_keys'
+
+/**
+ * `api_keys` is this app's own table, not the framework's.
+ *
+ * An app can model a table of that name with columns of its own, and then
+ * `migrateAuthTables` leaves it alone (`appOwnedAuthTables`). These functions
+ * read and write the framework's columns, so on that table they would fail
+ * with an SQL error about `key_hash` or `owner_id`, or, where the table still
+ * has the framework's shape, quietly use a table the app's model now owns.
+ * This says why instead. `reason` is what makes it the app's.
+ */
+export class ApiKeysTableClashError extends Error {
+  constructor(reason = 'it has no key_hash column') {
+    super(`[api-keys] The api_keys table belongs to this app (${reason}), so the framework's API keys `
+      + '(@stacksjs/auth createApiKey, verifyApiKey, the `api` middleware) cannot use it. Use the app\'s own key functions, '
+      + 'or give the app\'s model a different table so the framework can create its own api_keys.')
+    this.name = 'ApiKeysTableClashError'
+  }
+}
+
+/**
+ * The columns only the framework's `api_keys` has, the list
+ * `migrateAuthTables` also decides by (`APP_CLAIMABLE_AUTH_TABLES`).
+ * `key_hash` alone is not enough: an app's own keys table may well have one.
+ */
+const FRAMEWORK_COLUMNS = APP_CLAIMABLE_AUTH_TABLES[TABLE] ?? []
+
+let frameworkTableConfirmed = false
+let appModelOwner: string | null | undefined
+
+/**
+ * The app model that owns `api_keys`, if one does: the same answer
+ * `migrateAuthTables` acts on (`appOwnedAuthTables`). It reads the app's model
+ * files from source and comes from the request-time entry, so the first key
+ * checked in a process (or the first account disabled, inside its transaction)
+ * loads no migration tooling. Model files do not change under a running
+ * process, so the answer is kept until `clearApiKeyCache`.
+ */
+function appApiKeysModel(): string | null {
+  if (appModelOwner === undefined)
+    appModelOwner = appOwnedAuthTables().get(TABLE) ?? null
+  return appModelOwner
+}
+
+/**
+ * Why `api_keys` is the app's rather than the framework's, or null when it is
+ * the framework's or does not exist yet. Remembered once the table is
+ * confirmed to be the framework's.
+ *
+ * The table is the app's when it lacks one of the framework's columns, or when
+ * an app model declares it (the model wins over the live shape, as it does in
+ * `migrateAuthTables`: an app that used the framework's keys and then modelled
+ * its own `api_keys` has handed the table to its own migrations).
+ */
+async function apiKeysTableClash(): Promise<string | null> {
+  if (frameworkTableConfirmed)
+    return null
+  const exists = await tableExists(TABLE)
+  if (exists) {
+    for (const column of FRAMEWORK_COLUMNS) {
+      if (!await tableHasColumn(TABLE, column))
+        return `it has no ${column} column`
+    }
+  }
+  const model = appApiKeysModel()
+  if (model)
+    return `the app model ${model} declares it`
+  // Absent altogether, with no app model, is a database that has not been
+  // migrated: the query that follows reports that itself.
+  if (exists)
+    frameworkTableConfirmed = true
+  return null
+}
+
+async function assertFrameworkApiKeysTable(): Promise<void> {
+  const reason = await apiKeysTableClash()
+  if (reason)
+    throw new ApiKeysTableClashError(reason)
+}
 
 function parseList(value: unknown): string[] {
   if (Array.isArray(value))
@@ -228,11 +307,13 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
 
 /** Create a key. The plaintext is in the result and nowhere else: store only what `key` holds. */
 export async function createApiKey(options: CreateApiKeyOptions): Promise<CreatedApiKey> {
+  await assertFrameworkApiKeysTable()
   return createApiKeyWithExecutor(db as any, options)
 }
 
 /** Keys an owner holds, newest first. Revoked keys included; their `revokedAt` says so. */
 export async function listApiKeys(owner: { type: string, id: number | string }): Promise<ApiKeyRecord[]> {
+  await assertFrameworkApiKeysTable()
   const rows = await (db as any).selectFrom(TABLE)
     .where('owner_type', '=', owner.type)
     .where('owner_id', '=', String(owner.id))
@@ -244,6 +325,7 @@ export async function listApiKeys(owner: { type: string, id: number | string }):
 
 /** Revoke a key. Other processes stop accepting it within `cacheTtlSeconds`. */
 export async function revokeApiKey(id: number): Promise<boolean> {
+  await assertFrameworkApiKeysTable()
   const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at', 'name', 'owner_type', 'owner_id']).executeTakeFirst()
   if (!row)
     return false
@@ -269,6 +351,10 @@ export async function revokeApiKey(id: number): Promise<boolean> {
  * keys it owns this way (stacksjs/stacks#3605).
  */
 export async function revokeOwnerApiKeys(owner: { type: string, id: number | string }): Promise<number> {
+  // An app that owns `api_keys` holds no framework keys, so there are none to
+  // revoke. Refusing instead would roll back the disable that called this.
+  if (await apiKeysTableClash())
+    return 0
   const wanted = owner.type.toLowerCase()
   const revoked = await db.transaction(async () => {
     let query = (db as any).selectFrom(TABLE)
@@ -315,6 +401,7 @@ export async function unsuspendApiKey(id: number): Promise<boolean> {
 }
 
 async function setSuspended(id: number, suspended: boolean): Promise<boolean> {
+  await assertFrameworkApiKeysTable()
   const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
   if (!row)
     return false
@@ -344,6 +431,7 @@ export interface UpdateApiKeyOptions {
  * null when there is no such key.
  */
 export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Promise<ApiKeyRecord | null> {
+  await assertFrameworkApiKeysTable()
   const row = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
   if (!row)
     return null
@@ -378,6 +466,7 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
  * so clients can be moved to the new key without an outage.
  */
 export async function rotateApiKey(id: number, options: { overlapSeconds?: number } = {}): Promise<CreatedApiKey> {
+  await assertFrameworkApiKeysTable()
   let oldKeyHash: string | null = null
   const created = await db.transaction(async (rawTrx) => {
     const trx = rawTrx as any
@@ -459,6 +548,8 @@ function forgetCached(hash: string): void {
 
 /** Forget every cached lookup (tests, or after changing keys out of band). */
 export function clearApiKeyCache(): void {
+  frameworkTableConfirmed = false
+  appModelOwner = undefined
   cacheGeneration++
   cache.clear()
   negativeCache.clear()
@@ -477,6 +568,7 @@ async function lookup(hash: string): Promise<FoundKey | null> {
     negativeCache.delete(hash)
   }
 
+  await assertFrameworkApiKeysTable()
   const generation = cacheGeneration
   const row = await (db.primary as any).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
   const key = row ? decode(row) : null

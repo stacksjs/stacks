@@ -19,6 +19,16 @@ const DROP_TABLE_RE = /^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["'`]?(\w+)["'`]?/i
  */
 export const RUNTIME_OWNED_TABLES: readonly string[] = [...AUTH_TABLES, ...WEBHOOK_TABLES]
 
+/**
+ * {@link RUNTIME_OWNED_TABLES} without the ones this app's own models own
+ * (`appOwnedAuthTables()` in `auth-tables.ts`). An app's `api_keys` model is
+ * the only description of that table, so its generated DDL is kept.
+ */
+export function runtimeOwnedTables(appOwned: Iterable<string> = []): string[] {
+  const owned = new Set([...appOwned].map(table => table.toLowerCase()))
+  return RUNTIME_OWNED_TABLES.filter(table => !owned.has(table))
+}
+
 function afterCommonTableExpressions(statement: string): string {
   if (!/^\s*WITH\b/i.test(statement))
     return statement

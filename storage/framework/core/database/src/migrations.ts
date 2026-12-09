@@ -65,12 +65,14 @@ import { ensureNotificationForeignKeys, migrateNotificationTables, notificationT
 import { traitTableNames, traitTablePrerequisiteSql } from './trait-tables'
 import { dropRemainingTables } from './drop-remaining-tables'
 import { migrateWebhookTables } from './webhook-tables'
+import { appOwnedAuthTables } from './auth-tables'
 import {
   guardPostgresEnumTypes,
   idempotentSql,
   normalizePostgresMigrationSql,
   orderPostgresColumnTypeChanges,
   RUNTIME_OWNED_TABLES,
+  runtimeOwnedTables,
   statementReferencesTable,
   statementTable,
   withoutGatedStatements,
@@ -83,6 +85,7 @@ export {
   normalizePostgresMigrationSql,
   orderPostgresColumnTypeChanges,
   RUNTIME_OWNED_TABLES,
+  runtimeOwnedTables,
   statementReferencesTable,
   statementTable,
   withoutGatedStatements,
@@ -2409,8 +2412,9 @@ async function pendingMigrationOperationsForDialect(options: GenerateMigrationsO
 
 async function relevantMigrationOperations(source: MigrationOperation[], protectedTables: string[]): Promise<MigrationOperation[]> {
   // Tables the framework creates itself are never generated, so they are
-  // never pending either (see `withoutRuntimeOwnedTableSql`).
-  const runtimeOwned = new Set(RUNTIME_OWNED_TABLES)
+  // never pending either (see `withoutRuntimeOwnedTableSql`). One an app model
+  // owns instead (`appOwnedAuthTables`) is the app's to generate.
+  const runtimeOwned = new Set(runtimeOwnedTables(appOwnedAuthTables().keys()))
   let operations = source.filter(op => !runtimeOwned.has(op.table.toLowerCase()))
   // Protected tables are never dropped (see `withoutProtectedTableDropSql`),
   // so they must not appear in the confirmation gate either — sixty phantom
@@ -2789,7 +2793,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     if (dialect === 'sqlite')
       sqlStatements = inlineSqliteAddedColumnReferences(sqlStatements, result.plan)
     {
-      const runtimeOwned = withoutRuntimeOwnedTableSql(sqlStatements)
+      const runtimeOwned = withoutRuntimeOwnedTableSql(sqlStatements, runtimeOwnedTables(appOwnedAuthTables().keys()))
       if (runtimeOwned.removed.length > 0)
         log.debug(`[migration] Left out ${runtimeOwned.removed.length} generated statement(s) for tables the framework creates itself`)
       sqlStatements = runtimeOwned.statements

@@ -42,7 +42,7 @@
 import { log } from '@stacksjs/logging'
 import { db } from './utils'
 import { dialectCapabilities, resolvedDatabaseDriver } from './dialect'
-import { frameworkDatetimeTables } from './datetime-columns'
+import { appOwnedDatetimeTables, frameworkDatetimeTables } from './datetime-columns'
 import { sqlHelpers } from './sql-helpers'
 
 /** One column whose default is the session's clock rather than UTC. */
@@ -58,10 +58,11 @@ export interface SessionClockDefault {
  * One list rather than two, so a framework table added there is repaired here
  * as well without anybody remembering. `migrations` is added because the ledger
  * is created by its own runner rather than by a table-creator, and it had the
- * same bare default.
+ * same bare default. `appOwned` is left out of both, as it is there: an app's
+ * own `api_keys` declares its own defaults.
  */
-export function utcDefaultTables(): string[] {
-  return [...frameworkDatetimeTables(), 'migrations']
+export function utcDefaultTables(appOwned: Iterable<string> = []): string[] {
+  return [...frameworkDatetimeTables(appOwned), 'migrations']
 }
 
 /**
@@ -74,7 +75,7 @@ export function utcDefaultTables(): string[] {
  * pinned reads as `(now() AT TIME ZONE 'utc'::text)` or `utc_timestamp()`, and
  * is left alone, as is a column with no default at all.
  */
-export async function findSessionClockDefaults(driver: string = resolvedDatabaseDriver()): Promise<SessionClockDefault[]> {
+export async function findSessionClockDefaults(driver: string = resolvedDatabaseDriver(), options: { userModelsRoot?: string } = {}): Promise<SessionClockDefault[]> {
   const schema = dialectCapabilities(driver).wire === 'mysql' ? 'DATABASE()' : 'current_schema()'
 
   /*
@@ -85,12 +86,13 @@ export async function findSessionClockDefaults(driver: string = resolvedDatabase
    * a list bound one way is a syntax error on the other. The sibling repair
    * next door gets away with `?` only because it is MySQL-only.
    *
-   * These names are `utcDefaultTables()`, a compile-time constant, and every
+   * These names are `utcDefaultTables()`, a compile-time constant less any
+   * table the app owns, and every
    * one is checked against the same identifier pattern the `ALTER` below uses.
    * Nothing here comes from a caller.
    */
   const safe = /^[a-z_]\w*$/i
-  const names = utcDefaultTables()
+  const names = utcDefaultTables(await appOwnedDatetimeTables(options))
     .filter(table => safe.test(table))
     .map(table => `'${table}'`)
     .join(', ')
@@ -142,7 +144,7 @@ export function utcDefaultSql(target: SessionClockDefault, driver: string = reso
  * column default in any case.
  */
 export async function ensureUtcTimestampDefaults(
-  options: { verbose?: boolean } = {},
+  options: { verbose?: boolean, userModelsRoot?: string } = {},
 ): Promise<{ success: boolean, pinned: number, error?: string }> {
   const driver = resolvedDatabaseDriver()
 
@@ -150,7 +152,7 @@ export async function ensureUtcTimestampDefaults(
     return { success: true, pinned: 0 }
 
   try {
-    const targets = await findSessionClockDefaults(driver)
+    const targets = await findSessionClockDefaults(driver, options)
 
     if (targets.length === 0) {
       if (options.verbose)

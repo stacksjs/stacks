@@ -2,6 +2,7 @@ import type { BuildOutput, BunPlugin } from 'bun'
 import { describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
 import { db as rootDb } from '../src'
+import * as runtime from '../src/runtime'
 import { db as runtimeDb } from '../src/runtime'
 
 const sourceAliases: BunPlugin = {
@@ -60,6 +61,8 @@ describe('database runtime entry', () => {
       'auth-tables.ts',
       'erd.ts',
       'migrations.ts',
+      'model-sources.ts',
+      'package-models.ts',
       'schema-drift.ts',
       'schema.ts',
       'seeder.ts',
@@ -69,6 +72,20 @@ describe('database runtime entry', () => {
       expect([...inputs].some(source => source.endsWith(`/database/src/${module}`))).toBe(false)
     }
     expect([...inputs].some(source => source.includes('/database/src/drivers/'))).toBe(false)
+  })
+
+  // The framework's API keys ask on their first request whether an app model
+  // owns api_keys. That answer has to come from this entry: the root barrel
+  // (migrations, the generator, model staging) took ~300 ms to load on that
+  // request, inside disableUser's row lock when an account was disabled first.
+  it('answers which auth tables the app owns without the tooling barrel', async () => {
+    expect(typeof runtime.appOwnedAuthTables).toBe('function')
+    expect(runtime.APP_CLAIMABLE_AUTH_TABLES.api_keys).toEqual(['key_hash', 'owner_type', 'owner_id', 'prefix', 'uuid'])
+
+    const result = await runtimeBuild()
+    expect(result.success).toBe(true)
+    const inputs = staticInputs(result)
+    expect([...inputs].some(source => source.endsWith('/database/src/app-owned-tables.ts'))).toBe(true)
   })
 
   it('uses the env runtime entry without evaluating the env root', async () => {

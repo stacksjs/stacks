@@ -60,14 +60,19 @@ import { dialectCapabilities, resolvedDatabaseDriver } from './dialect'
 import type { MaintenanceClient } from './ensure-database'
 import { buildConnectionUrl, resolveConnectionTarget } from './ensure-database'
 import { traitTableNames } from './trait-tables'
+import { appOwnedAuthTableReasons } from './auth-tables'
 
 /**
  * The framework-owned tables whose datetime columns this guarantee covers.
  *
  * Model-backed tables are deliberately absent: their columns come from the
  * migration generator, which is a separate path with its own column types.
+ * `appOwned` names the auth tables an app's own model owns instead (an app's
+ * `api_keys`, see {@link appOwnedDatetimeTables}), which are model-backed
+ * and so left out too.
  */
-export function frameworkDatetimeTables(): string[] {
+export function frameworkDatetimeTables(appOwned: Iterable<string> = []): string[] {
+  const owned = new Set([...appOwned].map(table => table.toLowerCase()))
   return [
     // trait-tables.ts — these shipped briefly with VARCHAR timestamp columns
     // before `sqlDateTime()` made a real datetime column workable on MySQL.
@@ -96,7 +101,21 @@ export function frameworkDatetimeTables(): string[] {
     'notifications',
     'notification_preferences',
     'notification_deliveries',
-  ]
+  ].filter(table => !owned.has(table))
+}
+
+/**
+ * The tables in {@link frameworkDatetimeTables} this app owns instead, left out
+ * of the repairs the same way `migrateAuthTables` leaves them alone
+ * (`appOwnedAuthTableReasons` in `auth-tables.ts`). An app's own `api_keys`
+ * declares its column types itself (HQ's are `timestamptz` on purpose), so
+ * reporting, converting or re-defaulting them would fight the app's migration.
+ */
+export async function appOwnedDatetimeTables(options: { userModelsRoot?: string } = {}): Promise<string[]> {
+  const reasons = await appOwnedAuthTableReasons({ userRoot: options.userModelsRoot })
+  for (const [table, reason] of reasons)
+    log.debug(`[datetime-columns] Skipping ${table}: ${reason}.`)
+  return [...reasons.keys()]
 }
 
 interface TimestampColumn {
@@ -115,8 +134,8 @@ interface TimestampColumn {
  * Reads `information_schema` rather than `SHOW COLUMNS` so the query is a
  * single round-trip and can be filtered to the current schema.
  */
-export async function findTimestampColumns(): Promise<TimestampColumn[]> {
-  const tables = frameworkDatetimeTables()
+export async function findTimestampColumns(options: { userModelsRoot?: string } = {}): Promise<TimestampColumn[]> {
+  const tables = frameworkDatetimeTables(await appOwnedDatetimeTables(options))
   const placeholders = tables.map(() => '?').join(', ')
 
   // `varchar` is matched too, and only for the two timestamp column names:
@@ -276,8 +295,8 @@ export interface AwareTimestampColumn {
  * framework built has none of these. One appears from a hand-written
  * migration, an older corpus, or a restore from a database that had them.
  */
-export async function findAwareTimestampColumns(): Promise<AwareTimestampColumn[]> {
-  const tables = frameworkDatetimeTables()
+export async function findAwareTimestampColumns(options: { userModelsRoot?: string } = {}): Promise<AwareTimestampColumn[]> {
+  const tables = frameworkDatetimeTables(await appOwnedDatetimeTables(options))
   const placeholders = tables.map((_, index) => `$${index + 1}`).join(', ')
 
   const rows = await db.unsafe(
@@ -388,9 +407,11 @@ export function formatAwareTimestampWarning(columns: readonly AwareTimestampColu
  * Convert every remaining `TIMESTAMP` column on a framework table to
  * `DATETIME`. MySQL-only and idempotent — once converted the
  * `information_schema` query returns nothing and this is a single cheap
- * SELECT.
+ * SELECT. A claimable auth table the app owns is not a framework table here
+ * ({@link appOwnedDatetimeTables}); `userModelsRoot` points that check at a
+ * models directory other than the app's `app/Models`.
  */
-export async function ensureUtcDatetimeColumns(options: { verbose?: boolean } = {}): Promise<{ success: boolean, converted: number, error?: string }> {
+export async function ensureUtcDatetimeColumns(options: { verbose?: boolean, userModelsRoot?: string } = {}): Promise<{ success: boolean, converted: number, error?: string }> {
   const driver = resolvedDatabaseDriver()
   const wire = dialectCapabilities(driver).wire
 
@@ -406,7 +427,7 @@ export async function ensureUtcDatetimeColumns(options: { verbose?: boolean } = 
     return { success: true, converted: 0 }
 
   try {
-    const columns = await findTimestampColumns()
+    const columns = await findTimestampColumns(options)
     if (columns.length === 0) {
       if (options.verbose) log.info('No TIMESTAMP columns left to convert')
       return { success: true, converted: 0 }
@@ -452,9 +473,9 @@ async function isKnownZoneName(zone: string): Promise<boolean> {
   return rows.length > 0
 }
 
-async function ensureNaiveTimestampColumns(options: { verbose?: boolean }): Promise<{ success: boolean, converted: number, error?: string }> {
+async function ensureNaiveTimestampColumns(options: { verbose?: boolean, userModelsRoot?: string }): Promise<{ success: boolean, converted: number, error?: string }> {
   try {
-    const columns = await findAwareTimestampColumns()
+    const columns = await findAwareTimestampColumns(options)
     if (columns.length === 0) {
       if (options.verbose) log.info('No aware timestamp columns on framework tables')
       return { success: true, converted: 0 }

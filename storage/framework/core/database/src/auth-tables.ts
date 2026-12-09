@@ -27,6 +27,12 @@ import { db } from './utils'
 import { sqlHelpers } from './sql-helpers'
 import { sealTwoFactorSecrets } from './two-factor-secrets'
 import { indexSqlForDialect, isDuplicateColumnError, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
+import { APP_CLAIMABLE_AUTH_TABLES, appOwnedAuthTables } from './app-owned-tables'
+import { tableExists, tableHasColumn } from './table-exists'
+
+// Kept in a module of their own so the request-time entry can carry them: the
+// framework's API keys ask the same question while handling a request.
+export { APP_CLAIMABLE_AUTH_TABLES, appModelsForTable, appOwnedAuthTables } from './app-owned-tables'
 
 type SqlHelpers = ReturnType<typeof sqlHelpers>
 
@@ -66,6 +72,56 @@ export const AUTH_TABLES: readonly string[] = [
   'api_keys',
   'security_events',
 ]
+
+/**
+ * Whether the framework should leave `table` alone, and why.
+ *
+ * Either an app model owns it ({@link appOwnedAuthTables}), or the table
+ * already exists without one of the framework's marking columns, which is an app's
+ * table whatever declares it now: altering or indexing it as the framework's
+ * would fail, and failing would take the rest of the auth migration with it.
+ *
+ * The model wins over the live table. A table that still has the framework's
+ * full shape (an app that used the framework's keys, then modelled its own
+ * `api_keys`) is the app's once its model says so: the app's migrations now
+ * describe it, so the framework neither alters nor indexes it, and the
+ * framework's key functions refuse it (`ApiKeysTableClashError` in
+ * @stacksjs/auth) rather than reading rows the app's model is about to reshape.
+ */
+export async function appOwnedTableReason(table: string, appOwned: Map<string, string>): Promise<string | null> {
+  const model = appOwned.get(table)
+  if (model)
+    return `${table} belongs to the app model ${model}, so the framework neither creates nor alters it`
+  const markers = APP_CLAIMABLE_AUTH_TABLES[table]
+  if (!markers || !await tableExists(table))
+    return null
+  for (const marker of markers) {
+    if (!await tableHasColumn(table, marker))
+      return `${table} already exists without ${marker}, so it is the app's table and the framework leaves it alone`
+  }
+  return null
+}
+
+/**
+ * Every claimable auth table the framework leaves to the app, with why
+ * ({@link appOwnedTableReason}).
+ *
+ * For the framework's passes over its own tables after `migrateAuthTables`:
+ * the datetime type and UTC default repairs (`datetime-columns.ts`,
+ * `utc-defaults.ts`) list `api_keys` as the framework's, and must skip it when
+ * it is the app's, as `migrateAuthTables` does. `userRoot` points the model
+ * check at a models directory other than the app's `app/Models`.
+ */
+export async function appOwnedAuthTableReasons(options: { userRoot?: string } = {}): Promise<Map<string, string>> {
+  const appOwned = appOwnedAuthTables(options)
+  const reasons = new Map<string, string>()
+  for (const table of Object.keys(APP_CLAIMABLE_AUTH_TABLES)) {
+    const reason = await appOwnedTableReason(table, appOwned)
+    if (reason)
+      reasons.set(table, reason)
+  }
+  return reasons
+}
 
 /**
  * Defensive ALTER guaranteeing `users.email_verified_at` — the column
@@ -352,8 +408,13 @@ export async function ensureUsersAuthColumns(sql: SqlHelpers, options: { verbose
 
 /**
  * Create all authentication tables
+ *
+ * A claimable table an app owns ({@link APP_CLAIMABLE_AUTH_TABLES}) is left
+ * to the app's own migration: not created, altered or indexed here.
+ * `userModelsRoot` points the ownership check at a models directory other than
+ * the app's `app/Models`.
  */
-export async function migrateAuthTables(options: { verbose?: boolean } = {}): Promise<{ success: boolean, error?: string }> {
+export async function migrateAuthTables(options: { verbose?: boolean, userModelsRoot?: string } = {}): Promise<{ success: boolean, error?: string }> {
   const dbDriver = resolvedDatabaseDriver()
   const sql = sqlHelpers(dbDriver)
   const { isPostgres, boolTrue, now, pkColumn, nullableTimestamp, datetime, utcNow } = sql
@@ -902,43 +963,50 @@ export async function migrateAuthTables(options: { verbose?: boolean } = {}): Pr
     // stacksjs/stacks#3555). Only the SHA-256 digest of a key is stored; the
     // plaintext is shown once at creation. The owner is polymorphic (a team,
     // a project, a user). Lists are JSON arrays.
-    if (options.verbose) log.info('Creating api_keys table...')
-    await db.unsafe(`
-      CREATE TABLE IF NOT EXISTS api_keys (
-        ${pkColumn},
-        uuid VARCHAR(36),
-        owner_type VARCHAR(255) NOT NULL,
-        owner_id VARCHAR(255) NOT NULL,
-        name VARCHAR(255) NOT NULL,
-        kind VARCHAR(16) NOT NULL DEFAULT 'secret',
-        prefix VARCHAR(64) NOT NULL,
-        key_hash VARCHAR(64) NOT NULL,
-        hint VARCHAR(80),
-        scopes TEXT,
-        allowed_origins TEXT,
-        allowed_ips TEXT,
-        expires_at ${nullableTimestamp},
-        last_used_at ${nullableTimestamp},
-        revoked_at ${nullableTimestamp},
-        suspended_at ${nullableTimestamp},
-        created_at ${datetime} DEFAULT ${utcNow},
-        updated_at ${nullableTimestamp}
-      )
-    `).execute()
-    // Added after the table first shipped: tables created before it need it.
-    try {
-      await db.unsafe(`ALTER TABLE api_keys ADD COLUMN suspended_at ${nullableTimestamp}`).execute()
+    const apiKeysOwner = await appOwnedTableReason('api_keys', appOwnedAuthTables({ userRoot: options.userModelsRoot }))
+    if (apiKeysOwner) {
+      if (options.verbose) log.info(`Skipping api_keys: ${apiKeysOwner}.`)
+      else log.debug(`[auth-tables] Skipping api_keys: ${apiKeysOwner}.`)
     }
-    catch (error) {
-      if (!isDuplicateColumnError(error)) throw error
-    }
-    for (const statement of [
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)',
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_uuid ON api_keys(uuid)',
-      'CREATE INDEX IF NOT EXISTS idx_api_keys_owner ON api_keys(owner_type, owner_id)',
-    ]) {
-      try { await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute() }
-      catch (error) { if (!isDuplicateIndexError(error)) throw error }
+    else {
+      if (options.verbose) log.info('Creating api_keys table...')
+      await db.unsafe(`
+        CREATE TABLE IF NOT EXISTS api_keys (
+          ${pkColumn},
+          uuid VARCHAR(36),
+          owner_type VARCHAR(255) NOT NULL,
+          owner_id VARCHAR(255) NOT NULL,
+          name VARCHAR(255) NOT NULL,
+          kind VARCHAR(16) NOT NULL DEFAULT 'secret',
+          prefix VARCHAR(64) NOT NULL,
+          key_hash VARCHAR(64) NOT NULL,
+          hint VARCHAR(80),
+          scopes TEXT,
+          allowed_origins TEXT,
+          allowed_ips TEXT,
+          expires_at ${nullableTimestamp},
+          last_used_at ${nullableTimestamp},
+          revoked_at ${nullableTimestamp},
+          suspended_at ${nullableTimestamp},
+          created_at ${datetime} DEFAULT ${utcNow},
+          updated_at ${nullableTimestamp}
+        )
+      `).execute()
+      // Added after the table first shipped: tables created before it need it.
+      try {
+        await db.unsafe(`ALTER TABLE api_keys ADD COLUMN suspended_at ${nullableTimestamp}`).execute()
+      }
+      catch (error) {
+        if (!isDuplicateColumnError(error)) throw error
+      }
+      for (const statement of [
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)',
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_uuid ON api_keys(uuid)',
+        'CREATE INDEX IF NOT EXISTS idx_api_keys_owner ON api_keys(owner_type, owner_id)',
+      ]) {
+        try { await db.unsafe(indexSqlForDialect(statement, dbDriver)).execute() }
+        catch (error) { if (!isDuplicateIndexError(error)) throw error }
+      }
     }
 
     // `security_events` - sign-ins, failed sign-ins, and changes to how an
