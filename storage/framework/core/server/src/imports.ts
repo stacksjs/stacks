@@ -1457,12 +1457,18 @@ export async function injectGlobalAutoImports(): Promise<void> {
   if ((globalThis as { __stacksAutoImportsInjected?: boolean }).__stacksAutoImportsInjected) return
   ;(globalThis as { __stacksAutoImportsInjected?: boolean }).__stacksAutoImportsInjected = true
   const platformGlobalsSymbol = Symbol.for('stacks.platformGlobals')
+  const ormGlobalsSymbol = Symbol.for('stacks.ormModelGlobals')
   const sharedPlatformGlobals = (globalThis as Record<PropertyKey, unknown>)[platformGlobalsSymbol]
   if (!platformGlobalNames) {
     platformGlobalNames = sharedPlatformGlobals instanceof Set
       ? (sharedPlatformGlobals as Set<string>)
       : new Set(Object.getOwnPropertyNames(globalThis))
     ;(globalThis as Record<PropertyKey, unknown>)[platformGlobalsSymbol] = platformGlobalNames
+  }
+  const ormAdded = (globalThis as Record<PropertyKey, unknown>)[ormGlobalsSymbol]
+  if (ormAdded instanceof Set) {
+    for (const name of ormAdded)
+      platformGlobalNames.delete(name)
   }
 
   const errors: Error[] = []

@@ -817,9 +817,14 @@ const _allExports: Record<string, any> = {
   UsageEvent,
   WaitlistProduct, WaitlistRestaurant, Websocket,
 }
-const g = globalThis as Record<string, any>
+const g = globalThis as Record<PropertyKey, any>
+const ormGlobalsSymbol = Symbol.for('stacks.ormModelGlobals')
+const ormAdded: Set<string> = g[ormGlobalsSymbol] instanceof Set ? g[ormGlobalsSymbol] : (g[ormGlobalsSymbol] = new Set<string>())
 for (const [name, M] of Object.entries(_allExports)) {
-  if (M && g[name] === undefined) g[name] = M
+  if (M && g[name] === undefined) {
+    g[name] = M
+    ormAdded.add(name)
+  }
 }
 
 /**

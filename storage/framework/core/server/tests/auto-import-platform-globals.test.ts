@@ -45,4 +45,12 @@ describe('auto-import globals and the platform', () => {
     expect(source).toContain('assignBarrelGlobals(globalThis as Record<string, unknown>, mod, platformGlobalNames)')
     expect(source).not.toMatch(/Object\.assign\(globalThis, mod\)/)
   })
+
+  it('excludes @stacksjs/orm lazy model stubs from platformGlobalNames so app models can override them (#3662)', () => {
+    const importsSource = readFileSync(join(import.meta.dir, '../src/imports.ts'), 'utf8')
+    const ormSource = readFileSync(join(import.meta.dir, '../../orm/src/index.ts'), 'utf8')
+    expect(ormSource).toContain("Symbol.for('stacks.ormModelGlobals')")
+    expect(importsSource).toContain("Symbol.for('stacks.ormModelGlobals')")
+    expect(importsSource).toContain('platformGlobalNames.delete(name)')
+  })
 })
