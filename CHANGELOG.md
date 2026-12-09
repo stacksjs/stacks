@@ -1,5 +1,30 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.804...v0.75.805)
+
+## ✨ Features
+
+- **buddy**: add test setup, dependency, and native shim hygiene checks to doctor ([af7b92b](https://github.com/stacksjs/stacks/commit/af7b92b)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **scheduler**: schedule:run stays up once its tasks are registered ([969a51e](https://github.com/stacksjs/stacks/commit/969a51e)) _(by Chris Breuer)_
+- **buddy**: return 429 for too_many_attempts in scaffolded HQ ApproveConnectAction ([9eea2cc](https://github.com/stacksjs/stacks/commit/9eea2cc)) _(by Chris Breuer)_
+- **testing**: let app model overrides win when caching models in truncateSqlite ([341c1dd](https://github.com/stacksjs/stacks/commit/341c1dd)) _(by Chris Breuer)_
+- **database**: rewrite relative imports when caching model files ([a31bf41](https://github.com/stacksjs/stacks/commit/a31bf41)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: document @stacksjs/auth/cookie and buddy doctor hygiene checks ([1bd615b](https://github.com/stacksjs/stacks/commit/1bd615b)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **auth**: follow the sign-in pages onto the return helpers ([f684134](https://github.com/stacksjs/stacks/commit/f684134)) _(by Chris Breuer)_ ([#174](https://github.com/stacksjs/stacks/issues/174))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.803...v0.75.804)
 
 ## 🐛 Bug Fixes
