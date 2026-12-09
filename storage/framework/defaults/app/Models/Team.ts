@@ -41,7 +41,6 @@ export default defineModel({
   attributes: {
     name: {
       order: 1,
-      unique: true,
       fillable: true,
       validation: {
         rule: schema.string().required().min(2).max(100),

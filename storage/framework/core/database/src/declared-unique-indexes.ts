@@ -59,8 +59,25 @@ export interface DeclaredUniqueIndex {
 
 const quoted = `["'\`]?(\\w+)["'\`]?`
 const CREATE_UNIQUE_INDEX = new RegExp(`^\\s*CREATE\\s+UNIQUE\\s+INDEX\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${quoted}\\s+ON\\s+${quoted}\\s*\\(`, 'i')
+const REWRITE_INDEX_NAME = new RegExp(`^(\\s*CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+)(?:IF\\s+NOT\\s+EXISTS\\s+)?${quoted}`, 'i')
 const DROP_INDEX = new RegExp(`^\\s*DROP\\s+INDEX\\s+(?:IF\\s+EXISTS\\s+)?${quoted}`, 'i')
 const PLAIN_COLUMN = new RegExp(`^${quoted}(?:\\s+COLLATE\\s+\\w+)?(?:\\s+(?:ASC|DESC))?$`, 'i')
+
+/**
+ * Strip a legacy doubled table prefix from an index name (`teams_teams_uuid_unique`
+ * -> `teams_uuid_unique`, stacksjs/stacks#3652). Names without a doubled prefix
+ * are returned unchanged.
+ */
+export function canonicalIndexName(name: string, table: string): string {
+  const doubled = `${table.toLowerCase()}_${table.toLowerCase()}_`
+  if (name.toLowerCase().startsWith(doubled) && name.length > table.length + 1)
+    return name.slice(table.length + 1)
+  return name
+}
+
+function rewriteIndexName(statement: string, newName: string): string {
+  return statement.replace(REWRITE_INDEX_NAME, `$1IF NOT EXISTS "${newName}"`)
+}
 
 /** The comma-separated terms of the parenthesised list that opens at `start`. */
 function columnTerms(statement: string, start: number): string[] {
@@ -101,7 +118,10 @@ export function parseUniqueIndex(statement: string, file: string): DeclaredUniqu
     .map(term => PLAIN_COLUMN.exec(term)?.[1])
     .filter((column): column is string => Boolean(column))
 
-  return { file, name: match[1], table: match[2], columns, statement }
+  const table = match[2]
+  const name = canonicalIndexName(match[1], table)
+  const normalizedStatement = name !== match[1] ? rewriteIndexName(statement, name) : statement
+  return { file, name, table, columns, statement: normalizedStatement }
 }
 
 /**
@@ -138,9 +158,11 @@ export function corpusUniqueIndexes(corpus: Array<{ file: string, content: strin
       declared.set(file, only)
 
     for (const statement of sqlStatementsOf(content)) {
-      const created = CREATE_UNIQUE_INDEX.exec(statement)?.[1]
-      if (created) {
-        lastEvent.set(created.toLowerCase(), 'create')
+      const createdMatch = CREATE_UNIQUE_INDEX.exec(statement)
+      if (createdMatch?.[1] && createdMatch[2]) {
+        const canonical = canonicalIndexName(createdMatch[1], createdMatch[2]).toLowerCase()
+        lastEvent.set(canonical, 'create')
+        lastEvent.set(createdMatch[1].toLowerCase(), 'create')
         continue
       }
       const dropped = DROP_INDEX.exec(statement)?.[1]
@@ -149,8 +171,13 @@ export function corpusUniqueIndexes(corpus: Array<{ file: string, content: strin
     }
   }
 
-  for (const [file, indexes] of declared)
-    declared.set(file, indexes.filter(index => lastEvent.get(index.name.toLowerCase()) !== 'drop'))
+  for (const [file, indexes] of declared) {
+    declared.set(file, indexes.filter((index) => {
+      const canonicalKey = index.name.toLowerCase()
+      const doubledKey = `${index.table.toLowerCase()}_${canonicalKey}`
+      return lastEvent.get(canonicalKey) !== 'drop' && lastEvent.get(doubledKey) !== 'drop'
+    }))
+  }
 
   return declared
 }
@@ -217,7 +244,61 @@ export function restorableMissingUniqueIndexes(db: Database, migrationsDir: stri
   return missing
 }
 
+export interface DoublePrefixedIndexRename {
+  oldName: string
+  newName: string
+  table: string
+  dropSql: string
+  createSql: string | null
+}
+
+/**
+ * Find every legacy `<table>_<table>_<rest>` index in `sqlite_master` and build
+ * the statements that rename it to the canonical `<table>_<rest>` spelling
+ * (stacksjs/stacks#3652).
+ */
+export function doublePrefixedIndexRenames(db: Database): DoublePrefixedIndexRename[] {
+  const rows = db.prepare(
+    `SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL`,
+  ).all() as Array<{ name: string, tbl_name: string, sql: string }>
+
+  const renames: DoublePrefixedIndexRename[] = []
+  const scheduledCreates = new Set<string>()
+  for (const row of rows) {
+    const newName = canonicalIndexName(row.name, row.tbl_name)
+    if (newName === row.name)
+      continue
+    const canonicalKey = newName.toLowerCase()
+    const needsCreate = !hasIndex(db, newName) && !scheduledCreates.has(canonicalKey)
+    if (needsCreate)
+      scheduledCreates.add(canonicalKey)
+    renames.push({
+      oldName: row.name,
+      newName,
+      table: row.tbl_name,
+      dropSql: `DROP INDEX IF EXISTS "${row.name}"`,
+      createSql: needsCreate ? rewriteIndexName(row.sql, newName) : null,
+    })
+  }
+  return renames
+}
+
+/**
+ * Rename every legacy double-prefixed index in a SQLite database to its
+ * canonical `<table>_<rest>` name (stacksjs/stacks#3652).
+ */
+export function normalizeDoublePrefixedIndexes(db: Database): DoublePrefixedIndexRename[] {
+  const renames = doublePrefixedIndexRenames(db)
+  for (const rename of renames) {
+    db.exec(rename.dropSql)
+    if (rename.createSql)
+      db.exec(rename.createSql)
+  }
+  return renames
+}
+
 export function restoreDroppedUniqueIndexes(db: Database, migrationsDir: string): DeclaredUniqueIndex[] {
+  normalizeDoublePrefixedIndexes(db)
   const restored: DeclaredUniqueIndex[] = []
 
   for (const indexes of corpusUniqueIndexes(readCorpus(migrationsDir)).values()) {

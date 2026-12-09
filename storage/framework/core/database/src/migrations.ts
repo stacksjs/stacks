@@ -96,7 +96,7 @@ import { migrateFrameworkFeatureTables } from './feature-tables'
 import { ensureMigrationBatchColumn, getAppliedMigrations, getLastMigrationBatch, recordMigrationBatch } from './rollback'
 import { enumTypesCreatedBy, guardedBlockStatements, SQL_IDENTIFIER, sqlStatementsOf } from './sql-statements'
 import { indexShape } from './index-shape'
-import { corpusUniqueIndexes, hasIndex, restorableMissingUniqueIndexes, restoreDroppedUniqueIndexes, uniqueIndexIsRestorable } from './declared-unique-indexes'
+import { corpusUniqueIndexes, doublePrefixedIndexRenames, hasIndex, normalizeDoublePrefixedIndexes, restorableMissingUniqueIndexes, restoreDroppedUniqueIndexes, uniqueIndexIsRestorable } from './declared-unique-indexes'
 import { ensureUuidColumns } from './uuid-columns'
 import { sqlHelpers } from './sql-helpers'
 import { GENERATED_MIGRATION_MARKER, isGeneratedMigration } from './generated-migration-marker'
@@ -639,7 +639,11 @@ export function preprocessSqliteMigrations(options: PreprocessSqliteOptions = {}
     const declaredUniques = uniqueIndexFiles.get(file)
     if (sqliteDb && declaredUniques) {
       const liveDb = sqliteDb
-      const missing = declaredUniques.filter(index => !hasIndex(liveDb, index.name) && uniqueIndexIsRestorable(liveDb, index))
+      const missing = declaredUniques.filter(index =>
+        !hasIndex(liveDb, index.name)
+        && !hasIndex(liveDb, `${index.table}_${index.name}`)
+        && uniqueIndexIsRestorable(liveDb, index),
+      )
       if (missing.length > 0) {
         log.info(`Re-queueing unique-index migration (index missing from database): ${file}`)
         replayMigrations.push(file)
@@ -1433,11 +1437,49 @@ async function preprocessLibsqlMigrations(): Promise<Array<{ original: string, h
 }
 
 /**
+ * Normalize legacy double-prefixed SQLite index names (`<table>_<table>_<rest>`
+ * -> `<table>_<rest>`, stacksjs/stacks#3652) before or after a migration batch.
+ */
+async function normalizeDoublePrefixedIndexesInDb(): Promise<void> {
+  if (usesLibsql()) {
+    const mirror = await loadLibsqlSchemaMirror()
+    let renames: ReturnType<typeof doublePrefixedIndexRenames>
+    try {
+      renames = doublePrefixedIndexRenames(mirror)
+    }
+    finally {
+      mirror.close()
+    }
+    for (const rename of renames) {
+      await db.unsafe(rename.dropSql).execute()
+      if (rename.createSql)
+        await db.unsafe(rename.createSql).execute()
+    }
+    return
+  }
+
+  const dbPath = sqliteDatabasePath()
+  if (!existsSync(dbPath))
+    return
+
+  const { Database } = require('bun:sqlite') as typeof import('bun:sqlite')
+  const liveDb = new Database(dbPath)
+  try {
+    liveDb.exec('PRAGMA busy_timeout = 5000')
+    normalizeDoublePrefixedIndexes(liveDb)
+  }
+  finally {
+    liveDb.close()
+  }
+}
+
+/**
  * Re-create the declared unique indexes this batch's table rebuilds dropped.
  * See `declared-unique-indexes.ts`.
  */
 async function restoreUniqueIndexesAfterBatch(corpusDir: string): Promise<void> {
   if (usesLibsql()) {
+    await normalizeDoublePrefixedIndexesInDb()
     const mirror = await loadLibsqlSchemaMirror()
     let missing: ReturnType<typeof restorableMissingUniqueIndexes>
     try {
@@ -1665,6 +1707,8 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     // written for the new names finds them. After, because an app's own corpus
     // predates the rename, so a fresh database gets the OLD tables from it.
     await catchUpFrameworkRenames()
+    if (dialect === 'sqlite' && appliedBefore > 0)
+      await normalizeDoublePrefixedIndexesInDb()
 
     // Execute existing migration files
     log.debug(`[migration] Running migrations from: ${corpusDir}`)

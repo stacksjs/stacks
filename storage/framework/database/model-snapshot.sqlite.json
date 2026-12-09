@@ -4426,13 +4426,6 @@
         ],
         "indexes": [
           {
-            "name": "teams_name_unique",
-            "columns": [
-              "name"
-            ],
-            "type": "unique"
-          },
-          {
             "name": "teams_uuid_unique",
             "columns": [
               "uuid"

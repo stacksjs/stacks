@@ -18,8 +18,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  canonicalIndexName,
   corpusUniqueIndexes,
   hasIndex,
+  normalizeDoublePrefixedIndexes,
   parseUniqueIndex,
   restoreDroppedUniqueIndexes,
   uniqueIndexOnlyFile,
@@ -188,6 +190,34 @@ describe('the committed corpus, migrated once', () => {
       .map(index => `${index.name} (${index.file})`)
 
     expect(missing).toEqual([])
+    db.close()
+  })
+
+  it('normalizes every legacy double-prefixed index and allows duplicate personal team names (stacksjs/stacks#3652)', () => {
+    const db = new Database(':memory:')
+    applySqliteCorpus(db, CORPUS)
+    restoreDroppedUniqueIndexes(db, CORPUS)
+
+    const indexes = db.query(
+      `SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL`,
+    ).all() as Array<{ name: string, tbl_name: string }>
+    const doubled = indexes.filter(row => row.name.toLowerCase().startsWith(`${row.tbl_name.toLowerCase()}_${row.tbl_name.toLowerCase()}_`))
+    expect(doubled).toEqual([])
+
+    // Removing unique from Team.name lets two users with the same display name create personal teams.
+    expect(hasIndex(db, 'teams_name_unique')).toBe(false)
+    expect(hasIndex(db, 'teams_teams_name_unique')).toBe(false)
+    expect(hasIndex(db, 'teams_uuid_unique')).toBe(true)
+
+    db.exec(`INSERT INTO "teams" ("uuid", "name", "member_count", "status") VALUES ('uuid-1', 'Ada''s Team', 1, 'active')`)
+    db.exec(`INSERT INTO "teams" ("uuid", "name", "member_count", "status") VALUES ('uuid-2', 'Ada''s Team', 1, 'active')`)
+    const count = db.query(`SELECT COUNT(*) AS c FROM "teams" WHERE "name" = 'Ada''s Team'`).get() as { c: number }
+    expect(count.c).toBe(2)
+
+    // Subsequent normalization is a no-op.
+    expect(normalizeDoublePrefixedIndexes(db)).toEqual([])
+    expect(canonicalIndexName('teams_teams_uuid_unique', 'teams')).toBe('teams_uuid_unique')
+    expect(canonicalIndexName('teams_uuid_unique', 'teams')).toBe('teams_uuid_unique')
     db.close()
   })
 })
