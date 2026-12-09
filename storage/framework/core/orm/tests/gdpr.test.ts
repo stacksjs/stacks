@@ -392,6 +392,19 @@ describe('erasure', () => {
     expect(await rows('bookmarks')).toHaveLength(1)
   })
 
+  test('forgets the password hashes kept for the subject\'s password history, and no one else\'s (stacksjs/stacks#3604)', async () => {
+    await db.unsafe('CREATE TABLE IF NOT EXISTS password_histories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, password VARCHAR(255) NOT NULL, created_at TIMESTAMP)').execute()
+    await db.unsafe('DELETE FROM password_histories').execute()
+    for (const userId of [1, 2, 1])
+      await db.unsafe('INSERT INTO password_histories (user_id, password) VALUES (?, ?)', [userId, `hash-replaced-${userId}`]).execute()
+
+    const result = await eraseSubject('ada@example.com', { models, actor: 'cli' })
+    expect(result.credentialsRevoked).toBe(true)
+    const left = await db.unsafe('SELECT user_id, password FROM password_histories ORDER BY id').execute() as Array<{ user_id: number, password: string }>
+    expect(left.map(row => [Number(row.user_id), row.password])).toEqual([[2, 'hash-replaced-2']])
+    await db.unsafe('DROP TABLE password_histories').execute()
+  })
+
   test('records the erasure in the audit ledger, without the erased data', async () => {
     await eraseSubject(1, { models, actor: 'cli', revokeCredentials: false })
     const audit = await rows('gdpr_requests')

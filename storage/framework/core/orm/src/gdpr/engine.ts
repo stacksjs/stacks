@@ -529,7 +529,9 @@ export async function eraseSubject(reference: number | string, options: GdprEras
 }
 
 /**
- * End every session the subject still holds.
+ * End every session the subject still holds, and forget the password hashes
+ * kept for its password history (stacksjs/stacks#3604): the account's own
+ * hash is erased with its row, and the ones it replaced go with it.
  *
  * After the commit, not inside it: the auth layer runs its own transactions,
  * and on SQLite a second writer inside an open one waits on itself. Failing
@@ -537,7 +539,11 @@ export async function eraseSubject(reference: number | string, options: GdprEras
  * reported success that left a token alive would be the worse outcome.
  */
 async function revokeCredentials(subjectId: number | string): Promise<boolean> {
-  let auth: { revokeAllTokens?: (id: number) => Promise<void>, sessionDestroyAll?: (id: number) => Promise<void> }
+  let auth: {
+    revokeAllTokens?: (id: number) => Promise<void>
+    sessionDestroyAll?: (id: number) => Promise<void>
+    forgetPasswordHistory?: (id: number) => Promise<number>
+  }
   try {
     auth = await loadOptionalPackage<typeof auth>('@stacksjs/auth')
   }
@@ -553,6 +559,8 @@ async function revokeCredentials(subjectId: number | string): Promise<boolean> {
     await auth.revokeAllTokens(id)
   if (auth.sessionDestroyAll)
     await auth.sessionDestroyAll(id)
+  if (auth.forgetPasswordHistory)
+    await auth.forgetPasswordHistory(id)
   return true
 }
 
