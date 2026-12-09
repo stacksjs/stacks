@@ -59,7 +59,7 @@ listen('user:logged-in', (user) => { void user.id })
 listen('user:login-failed', (attempt) => {
   const id: number | string | null = attempt.id
   const email: string | null = attempt.email
-  const reason: 'invalid-credentials' | 'locked' | 'invalid-two-factor-code' = attempt.reason
+  const reason: 'invalid-credentials' | 'locked' | 'invalid-two-factor-code' | 'disabled' = attempt.reason
   void [id, email, reason]
 })
 
@@ -82,9 +82,19 @@ listen('api-key:created', (key) => {
 })
 listen('api-key:revoked', (key) => { void [key.keyId, key.owner.type] })
 
+// ── disabled accounts (stacksjs/stacks#3605) ──────────────────────────────
+
+listen('user:disabled', (account) => {
+  const id: number | string = account.id
+  void id
+})
+listen('user:enabled', (account) => { void account.id })
+
 export function securityEventPayloads(): void {
   // @ts-expect-error a failed sign-in says why it failed
   listen('user:login-failed', attempt => attempt.reason === 'wrong-password')
+  // @ts-expect-error disabling names the account, and nothing else
+  listen('user:disabled', account => account.email)
 }
 
 export const ok = true

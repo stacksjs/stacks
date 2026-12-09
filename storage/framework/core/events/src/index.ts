@@ -861,14 +861,26 @@ export interface UserEmailChangedEvent {
 /**
  * A sign-in, or a password or second-factor check, that failed
  * (stacksjs/stacks#3608). `locked` is an attempt refused because the account
- * is locked out after too many failures, whatever was typed.
+ * is locked out after too many failures, whatever was typed. `disabled` is
+ * the right password, or another proof of who it is, for an account that is
+ * disabled (stacksjs/stacks#3605).
  */
 export interface UserLoginFailedEvent {
   /** The account the attempt was for, or null when no account has that email. */
   id: number | string | null
-  /** The email as typed, normalized. Null for a second-factor code, which names the account by id. */
+  /** The email as typed, normalized. Null where the account is named by id: a second-factor code, a sign-in link. */
   email: string | null
-  reason: 'invalid-credentials' | 'locked' | 'invalid-two-factor-code'
+  reason: 'invalid-credentials' | 'locked' | 'invalid-two-factor-code' | 'disabled'
+}
+
+/**
+ * An account disabled, or enabled again (stacksjs/stacks#3605). Disabling
+ * ends every session, token and API key it holds; while it is disabled no
+ * sign-in lets it in.
+ */
+export interface UserAccountStatusEvent {
+  /** The account. */
+  id: number | string
 }
 
 /** A role given to a user, or taken away. */
@@ -966,6 +978,8 @@ export interface AuthEvents {
   'user:token-revoked': UserTokenEvent
   'api-key:created': ApiKeyEvent
   'api-key:revoked': ApiKeyEvent
+  'user:disabled': UserAccountStatusEvent
+  'user:enabled': UserAccountStatusEvent
 }
 
 /**
