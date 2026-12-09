@@ -624,6 +624,20 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
     if (/\.\.\/storage\/framework\/defaults\b/.test(content))
       findings.push(`routes/${file}: uses relative storage/framework/defaults import (use @stacksjs/defaults/*)`)
 
+    // Flag dead commented-only scaffold route files (e.g. leftover routes/users.ts),
+    // but allow canonical placeholder entrypoints like routes/api.ts.
+    if (file !== 'api.ts') {
+      const stripped = content
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split(/\r?\n/)
+        .map(l => l.replace(/\/\/.*$/, '').trim())
+        .filter(Boolean)
+      if (stripped.length === 0) {
+        findings.push(`routes/${file}: commented-only scaffold file — remove if unused`)
+        continue
+      }
+    }
+
     // Detect multi-line inline route handlers: `route.<method>(..., (req) => { ... })`
     const lines = content.split(/\r?\n/)
     let inlineBlocks = 0
@@ -661,6 +675,19 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
       findings.push(`routes/${file}: ${inlineBlocks} multi-line inline handler(s) — move logic to app/Actions/ and register 1 route per line`)
   }
 
+  // Also check app/Routes.ts for relative storage/framework/defaults imports.
+  const appRoutesPath = resolve(cwd, 'app/Routes.ts')
+  if (existsSync(appRoutesPath)) {
+    try {
+      const appRoutesContent = readFileSync(appRoutesPath, 'utf8')
+      if (/(?:\.\.\/|\.\/)storage\/framework\/defaults\b/.test(appRoutesContent))
+        findings.push('app/Routes.ts: uses relative storage/framework/defaults import (use @stacksjs/defaults/app/Routes.ts)')
+    }
+    catch {
+      // ignore unreadable app/Routes.ts
+    }
+  }
+
   if (findings.length === 0) {
     return {
       name: 'Route hygiene',
@@ -675,5 +702,209 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
     name: 'Route hygiene',
     status: 'warn',
     message: `${preview}${more}`,
+  }
+}
+
+export interface ProjectHygieneOptions {
+  /** Project root directory. Defaults to `process.cwd()`. */
+  readonly cwd?: string
+}
+
+/**
+ * 8. Test setup hygiene: flags legacy `setupTestEnvironment()` calls in
+ *    `tests/setup.ts` that should migrate to `await bootTestEnvironment()`.
+ */
+export function checkTestSetupHygiene(options: ProjectHygieneOptions = {}): DoctorCheckResult {
+  const cwd = options.cwd ?? process.cwd()
+  const setupPath = resolve(cwd, 'tests/setup.ts')
+
+  if (!existsSync(setupPath)) {
+    return {
+      name: 'Test setup',
+      status: 'pass',
+      message: 'No tests/setup.ts found',
+    }
+  }
+
+  let content: string
+  try {
+    content = readFileSync(setupPath, 'utf8')
+  }
+  catch {
+    return {
+      name: 'Test setup',
+      status: 'warn',
+      message: 'Could not read tests/setup.ts',
+    }
+  }
+
+  if (/\bsetupTestEnvironment\s*\(/.test(content) && !/\bbootTestEnvironment\s*\(/.test(content)) {
+    return {
+      name: 'Test setup',
+      status: 'warn',
+      message: 'tests/setup.ts calls legacy setupTestEnvironment() — switch to `await bootTestEnvironment()` from `@stacksjs/testing` for auto-imports and disposable test DB isolation',
+    }
+  }
+
+  return {
+    name: 'Test setup',
+    status: 'pass',
+    message: 'tests/setup.ts uses modern test bootstrap',
+  }
+}
+
+const BETTER_DX_BUNDLED_TOOLS = [
+  'typescript',
+  'pickier',
+  'bun-plugin-dtsx',
+  'bun-git-hooks',
+  '@stacksjs/gitlint',
+  'bunfig',
+  '@types/bun',
+] as const
+
+/**
+ * 9. Dependency hygiene: checks `package.json` and `bunfig.toml` against
+ *    Stacks dependency rules (`better-dx` overlap in devDependencies,
+ *    `catalog:` protocol, and `linker = "hoisted"` when using `better-dx`).
+ */
+export function checkDependencyHygiene(options: ProjectHygieneOptions = {}): DoctorCheckResult {
+  const cwd = options.cwd ?? process.cwd()
+  const pkgPath = resolve(cwd, 'package.json')
+
+  if (!existsSync(pkgPath)) {
+    return {
+      name: 'Dependency hygiene',
+      status: 'pass',
+      message: 'No package.json found',
+    }
+  }
+
+  let pkg: { dependencies?: Record<string, string>, devDependencies?: Record<string, string> }
+  try {
+    pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  }
+  catch {
+    return {
+      name: 'Dependency hygiene',
+      status: 'warn',
+      message: 'Could not parse package.json',
+    }
+  }
+
+  const findings: string[] = []
+  const deps = pkg.dependencies ?? {}
+  const devDeps = pkg.devDependencies ?? {}
+
+  for (const [sectionName, section] of [['dependencies', deps], ['devDependencies', devDeps]] as const) {
+    const catalogKeys = Object.entries(section)
+      .filter(([, value]) => typeof value === 'string' && value.startsWith('catalog:'))
+      .map(([key]) => key)
+    if (catalogKeys.length > 0)
+      findings.push(`${sectionName} uses Bun catalog: protocol (${catalogKeys.join(', ')}) — declare explicit version ranges instead`)
+  }
+
+  const hasBetterDx = 'better-dx' in deps || 'better-dx' in devDeps
+  if (hasBetterDx) {
+    const overlaps = BETTER_DX_BUNDLED_TOOLS.filter(tool => tool in devDeps)
+    if (overlaps.length > 0)
+      findings.push(`devDependencies overlaps with better-dx (${overlaps.join(', ')}) — remove duplicate dev entries`)
+
+    const bunfigPath = resolve(cwd, 'bunfig.toml')
+    if (existsSync(bunfigPath)) {
+      try {
+        const bunfig = readFileSync(bunfigPath, 'utf8')
+        if (!/\blinker\s*=\s*["']hoisted["']/.test(bunfig))
+          findings.push('bunfig.toml should set `linker = "hoisted"` when using better-dx')
+      }
+      catch {
+        // ignore unreadable bunfig.toml
+      }
+    }
+  }
+
+  if (findings.length === 0) {
+    return {
+      name: 'Dependency hygiene',
+      status: 'pass',
+      message: 'package.json and bunfig.toml follow Stacks dependency conventions',
+    }
+  }
+
+  return {
+    name: 'Dependency hygiene',
+    status: 'warn',
+    message: findings.join('; '),
+  }
+}
+
+/**
+ * 10. Native shim duplication check: warns when `app/Support/` contains local
+ *     shims that duplicate built-in Stacks modules (`@stacksjs/auth/cookie`,
+ *     `@stacksjs/forms/spam`, `route.health()`).
+ */
+export function checkNativeShimDuplication(options: ProjectHygieneOptions = {}): DoctorCheckResult {
+  const cwd = options.cwd ?? process.cwd()
+  const supportDir = resolve(cwd, 'app/Support')
+
+  if (!existsSync(supportDir)) {
+    return {
+      name: 'Native shims',
+      status: 'pass',
+      message: 'No duplicated framework shims found in app/Support/',
+    }
+  }
+
+  const findings: string[] = []
+  const candidates: Array<{ file: string, detect: RegExp, nativeImport: RegExp, hint: string }> = [
+    {
+      file: 'authCookie.ts',
+      detect: /\bfunction\s+(?:buildAuthCookie|clearAuthCookie)\b/,
+      nativeImport: /from\s+['"]@stacksjs\/auth\/cookie['"]/,
+      hint: 'use `@stacksjs/auth/cookie` (`authCookie`, `clearAuthCookie`, `authCookieToken`)',
+    },
+    {
+      file: 'signup-guard.ts',
+      detect: /\bfunction\s+nameContainsLink\b/,
+      nativeImport: /from\s+['"]@stacksjs\/forms\/spam['"]/,
+      hint: 'use `@stacksjs/forms/spam` (`nameContainsLink`, `checkSubmissionSpam`) + `.middleware(\'honeypot\')`',
+    },
+    {
+      file: 'health.ts',
+      detect: /\bfunction\s+healthResponse\b/,
+      nativeImport: /\broute\.health\s*\(/,
+      hint: 'use native `route.health({ app, extra, aliasPaths })` from `@stacksjs/router`',
+    },
+  ]
+
+  for (const item of candidates) {
+    const fullPath = join(supportDir, item.file)
+    if (!existsSync(fullPath))
+      continue
+    try {
+      const raw = readFileSync(fullPath, 'utf8')
+      const codeOnly = raw
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+      if (item.detect.test(codeOnly) && !item.nativeImport.test(codeOnly))
+        findings.push(`app/Support/${item.file} duplicates native Stacks API — ${item.hint}`)
+    }
+    catch {
+      // ignore unreadable file
+    }
+  }
+
+  if (findings.length === 0) {
+    return {
+      name: 'Native shims',
+      status: 'pass',
+      message: 'No duplicated framework shims found in app/Support/',
+    }
+  }
+
+  return {
+    name: 'Native shims',
+    status: 'warn',
+    message: findings.join('; '),
   }
 }
