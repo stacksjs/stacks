@@ -328,7 +328,9 @@ not forward root GETs to the API.
 
 - **Listed**: every static route under `resources/views`, with `lastmod` from the file, plus the
   blog's published posts (`content/blog`, or a CMS-built `dist/blog/sitemap.xml`) merged into the
-  same file. `/blog/sitemap.xml` is still served too.
+  same file. A `content/blog` post's `lastmod` is its frontmatter `updated`, else its `date`
+  (`YYYY-MM-DD`), and `/blog` carries the newest; a date that cannot be read gives none.
+  `/blog/sitemap.xml` is still served too.
 - **Not listed**: dynamic routes (`[slug].stx`), error and holding pages (`404`, `errors/*`,
   `coming-soon`), `components/`, `layouts/`, `partials/`, `emails/`, `_`-prefixed files, pages behind
   `definePageMeta({ middleware: ['auth'] })`, paths in `seo.sitemap.exclude`, paths robots.txt

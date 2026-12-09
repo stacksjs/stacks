@@ -510,10 +510,75 @@ async function blogConfig(bp: BunPress, fm: Record<string, any>) {
  * missing from every one of them rather than from some.
  */
 export function blogSitemapPaths(contentDir: string = CONTENT_DIR): string[] {
+  return blogSitemapEntries(contentDir).map(entry => entry.path)
+}
+
+/** A blog path for `/sitemap.xml`, with the day it last changed where the post says. */
+export interface BlogSitemapEntry {
+  path: string
+  /** `YYYY-MM-DD`. Left out when the post's dates cannot be read as one. */
+  lastmod?: string
+}
+
+/**
+ * {@link blogSitemapPaths} with each path's `lastmod`.
+ *
+ * A post's is its frontmatter `updated`, else its `date`: every published
+ * post has a date, and the sitemap used to list all of them with none, so a
+ * crawler had nothing to tell a post edited yesterday from one untouched for a
+ * year. The `/blog` listing changes when a post does, so it carries the newest.
+ *
+ * A date that cannot be read gives no `lastmod` at all. Today's date in its
+ * place would say the post changed on every fetch, and a `lastmod` that is
+ * wrong some of the time is one a crawler learns to ignore all of the time.
+ */
+export function blogSitemapEntries(contentDir: string = CONTENT_DIR): BlogSitemapEntry[] {
   const posts = listPosts(contentDir)
   if (posts.length === 0)
     return []
-  return ['/blog', ...posts.map(post => `/blog/${post.slug}`)]
+
+  const entries = posts.map((post): BlogSitemapEntry => {
+    const lastmod = sitemapDate(post.fm.updated) ?? sitemapDate(post.fm.date)
+    return { path: `/blog/${post.slug}`, ...(lastmod ? { lastmod } : {}) }
+  })
+  // `YYYY-MM-DD` sorts as text the way it sorts as a date.
+  const newest = entries.map(entry => entry.lastmod).filter((day): day is string => Boolean(day)).sort().pop()
+  return [{ path: '/blog', ...(newest ? { lastmod: newest } : {}) }, ...entries]
+}
+
+/**
+ * A frontmatter date as the `YYYY-MM-DD` a sitemap takes, or undefined.
+ *
+ * One written `2026-01-05`, with or without a time after it, is that day as
+ * written: no clock or time zone is consulted, so the same file gives the same
+ * `lastmod` on every machine. A named month and a year (`January 5, 2026`) is
+ * read in local time and answered in local time, which is the day that was
+ * written. A day that does not exist (`2026-02-30`), a bare number and a
+ * numeric date with slashes are no date.
+ */
+export function sitemapDate(value?: string): string | undefined {
+  const text = String(value ?? '').trim()
+  if (!text)
+    return undefined
+
+  const written = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/)
+  if (written) {
+    const day = `${written[1]}-${written[2]}-${written[3]}`
+    const parsed = new Date(`${day}T00:00:00Z`)
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(day) ? day : undefined
+  }
+
+  // `Date` reads far more than dates: a bare number is a year or a count of
+  // milliseconds, `01/02/2026` is two different days depending on who wrote
+  // it, and some engines find a date in any word followed by a digit. Only a
+  // named month beside a four-digit year is taken as one.
+  if (!/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.test(text) || !/\b\d{4}\b/.test(text))
+    return undefined
+  const parsed = new Date(text)
+  if (Number.isNaN(parsed.getTime()))
+    return undefined
+  const pad = (part: number): string => String(part).padStart(2, '0')
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`
 }
 
 /**

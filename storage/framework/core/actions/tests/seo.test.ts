@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { blogSitemapEntries, blogSitemapPaths, sitemapDate } from '../src/blog'
 import {
   buildRobotsTxt,
   buildSitemapXml,
@@ -52,7 +53,10 @@ beforeAll(() => {
   write('resources/views/account.stx', '<script server>\ndefinePageMeta({ middleware: [\'auth\'] })\n</script>')
   write('resources/views/admin/index.stx')
   write('content/blog/hello.md', '---\ntitle: Hello\ndate: 2026-01-01\n---\nBody')
-  write('content/blog/wip.md', '---\ntitle: WIP\ndate: 2026-02-01\ndraft: true\n---\nBody')
+  write('content/blog/edited.md', '---\ntitle: Edited\ndate: 2026-01-10\nupdated: 2026-03-05\n---\nBody')
+  write('content/blog/undated.md', '---\ntitle: Undated\ndate: sometime soon\n---\nBody')
+  // Newer than every published post, and never listed, so it dates nothing.
+  write('content/blog/wip.md', '---\ntitle: WIP\ndate: 2026-02-01\nupdated: 2026-12-01\ndraft: true\n---\nBody')
 })
 
 afterAll(() => {
@@ -228,14 +232,77 @@ describe('collectSitemapEntries', () => {
   })
 })
 
+describe('a blog post\'s date, as a sitemap takes it', () => {
+  it('is the day as written, with or without a time, on any machine', () => {
+    expect(sitemapDate('2026-01-05')).toBe('2026-01-05')
+    expect(sitemapDate(' 2026-01-05 ')).toBe('2026-01-05')
+    // Late evening west of Greenwich is still the day the author wrote.
+    expect(sitemapDate('2026-01-05T23:30:00-08:00')).toBe('2026-01-05')
+    expect(sitemapDate('2026-01-05 09:00')).toBe('2026-01-05')
+  })
+
+  it('reads a named month and a year as that day', () => {
+    expect(sitemapDate('January 5, 2026')).toBe('2026-01-05')
+    expect(sitemapDate('5 Mar 2026')).toBe('2026-03-05')
+  })
+
+  it('is nothing for what is not a date, rather than a guess', () => {
+    for (const value of [undefined, '', '   ', 'sometime soon', 'draft 1', '2026', '1767225600000', '01/02/2026', '2026-02-30', '2026-13-01', '2026-1-5'])
+      expect(sitemapDate(value), String(value)).toBeUndefined()
+  })
+
+  it('lists the published posts with their dates, newest on the listing', () => {
+    expect(blogSitemapEntries(join(root, 'content/blog')).sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+      { path: '/blog', lastmod: '2026-03-05' },
+      { path: '/blog/edited', lastmod: '2026-03-05' },
+      { path: '/blog/hello', lastmod: '2026-01-01' },
+      { path: '/blog/undated' },
+    ])
+    expect(blogSitemapPaths(join(root, 'content/blog')).sort()).toEqual(['/blog', '/blog/edited', '/blog/hello', '/blog/undated'])
+    expect(blogSitemapEntries(join(root, 'content/none'))).toEqual([])
+  })
+
+  it('gives the listing no date when no post has one', () => {
+    const dir = join(root, 'content/undated-only')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'one.md'), '---\ntitle: One\ndate: to be decided\n---\nBody')
+    expect(blogSitemapEntries(dir)).toEqual([{ path: '/blog' }, { path: '/blog/one' }])
+  })
+})
+
 describe('the generated files', () => {
   it('writes absolute URLs, and a lastmod only where one is known', async () => {
     const xml = await buildSitemapXml({ root, origin: 'https://example.com' })
     expect(sitemapLocs(xml)).toContain('https://example.com/pricing')
     expect(sitemapLocs(xml)).toContain('https://example.com/blog/hello')
-    // The blog post has no file date to offer, so it carries none rather than today's.
-    const post = xml.slice(xml.indexOf('https://example.com/blog/hello'))
+    // A post whose date cannot be read carries none rather than today's.
+    const post = xml.slice(xml.indexOf('https://example.com/blog/undated'))
     expect(post.slice(0, post.indexOf('</url>'))).not.toContain('<lastmod>')
+  })
+
+  // Every post's frontmatter has a date, and the sitemap listed all of them
+  // with no `lastmod`, so a crawler could not tell which had changed.
+  it('dates each blog post from its frontmatter, and the listing from the newest', async () => {
+    const xml = await buildSitemapXml({ root, origin: 'https://example.com' })
+    const lastmodOf = (path: string): string | undefined => {
+      const url = xml.split('<url>').find(block => block.includes(`<loc>https://example.com${path}</loc>`))
+      expect(url, path).toBeDefined()
+      return url!.match(/<lastmod>([^<]*)<\/lastmod>/)?.[1]
+    }
+
+    expect(lastmodOf('/blog/hello')).toBe('2026-01-01')
+    // `updated` is when it last changed; `date` is when it was published.
+    expect(lastmodOf('/blog/edited')).toBe('2026-03-05')
+    expect(lastmodOf('/blog/undated')).toBeUndefined()
+    // The listing changed when the newest post did. The draft's date is not it.
+    expect(lastmodOf('/blog')).toBe('2026-03-05')
+    expect(xml).not.toContain('2026-12-01')
+    expect(xml).not.toContain('/blog/wip')
+  })
+
+  it('lets config restate a post with a lastmod of its own', async () => {
+    const entries = await collectSitemapEntries({ root, origin: '', seo: { sitemap: { include: [{ loc: '/blog/hello', lastmod: '2026-06-30' }] } } })
+    expect(entries.find(entry => entry.loc === '/blog/hello')).toMatchObject({ lastmod: '2026-06-30', priority: 0.6 })
   })
 
   it('writes language alternates as xhtml:link on each <url>', async () => {

@@ -379,10 +379,12 @@ async function blogEntries(root: string): Promise<SeoSitemapEntry[]> {
   const contentDir = join(root, 'content/blog')
   if (existsSync(contentDir)) {
     try {
-      const { blogSitemapPaths } = await import('./blog')
-      const paths = blogSitemapPaths(contentDir)
-      if (paths.length > 0)
-        return paths.map(loc => ({ loc, priority: loc === '/blog' ? 0.7 : 0.6 }))
+      const { blogSitemapEntries } = await import('./blog')
+      const posts = blogSitemapEntries(contentDir)
+      // A post's `lastmod` is its frontmatter `updated` or `date`, and the
+      // listing's is the newest of them. One that cannot be read has none.
+      if (posts.length > 0)
+        return posts.map(({ path, lastmod }) => ({ loc: path, ...(lastmod && { lastmod }), priority: path === '/blog' ? 0.7 : 0.6 }))
     }
     catch { /* a blog that cannot load lists nothing rather than failing the sitemap */ }
   }
