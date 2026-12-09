@@ -1,7 +1,20 @@
 @import('./TwoFactorLogin')
+<script server>
+import { localizeAuthHref } from '../../../../functions/auth-i18n'
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
+
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrLocale = authI18n.locale
+export const ssrAuth = authI18n.messages
+export const ssrLoginHref = localizeAuthHref('/login', authI18n.localePrefix)
+</script>
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
+import { authMessage } from '../../../../functions/auth-i18n'
 import { dashboardApi } from '../../../../functions/dashboard-api'
+
+const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
 
 /**
  * The magic-link interstitial.
@@ -57,7 +70,7 @@ async function consume() {
   }
   catch (err) {
     status.set('failed')
-    message.set(err instanceof Error && err.message ? err.message : 'That sign-in link is not valid.')
+    message.set(err instanceof Error && err.message ? err.message : msg('errors.magicLinkInvalid'))
   }
 }
 
@@ -69,14 +82,14 @@ async function handleTwoFactorSubmit(code: string): Promise<void> {
   try {
     const result = await auth.verifyTwoFactorLogin(challengeToken(), code)
     if (!isLoginResponse(result)) {
-      twoFactorError.set(describeAuthError(result, 'Invalid authentication code.'))
+      twoFactorError.set(describeAuthError(result, msg('errors.magicLinkCodeInvalid'), ssrAuth))
       return
     }
     status.set('done')
     navigate(redirectTarget(), { replace: true, reload: true })
   }
   catch (err) {
-    twoFactorError.set(err instanceof Error && err.message ? err.message : 'Could not verify code.')
+    twoFactorError.set(err instanceof Error && err.message ? err.message : msg('errors.magicLinkVerifyFailed'))
   }
   finally {
     verifyingTwoFactor.set(false)
@@ -84,7 +97,7 @@ async function handleTwoFactorSubmit(code: string): Promise<void> {
 }
 
 function restartLogin(): void {
-  navigate('/login', { replace: true })
+  navigate(ssrLoginHref || '/login', { replace: true })
 }
 
 // `consume` reads `status()`, so calling it from inside the effect makes the
@@ -106,6 +119,7 @@ effect(() => {
 <template>
   <TwoFactorLogin
     :if="status() === 'two-factor'"
+    locale="{{ ssrLocale }}"
     :isLoading="verifyingTwoFactor()"
     :error="twoFactorError()"
     @submit="handleTwoFactorSubmit($event)"
@@ -117,24 +131,24 @@ effect(() => {
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-red-50 dark:bg-red-950/50 rounded-full">
           <span aria-hidden="true" class="h-6 w-6 text-red-500 dark:text-red-400 i-hugeicons-alert-02"></span>
         </div>
-        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Sign-in link problem</h1>
+        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">{{ ssrAuth.magicLink.failedTitle }}</h1>
         <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">{{ message() }}</p>
-        <a href="/login" class="inline-block mt-6 px-5 py-2.5 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-colors">Back to sign in</a>
+        <a href="{{ ssrLoginHref }}" class="inline-block mt-6 px-5 py-2.5 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-colors">{{ ssrAuth.common.backToSignIn }}</a>
       </div>
       <div :else-if="status() === 'working' || status() === 'done'" role="status" aria-live="polite">
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded-full">
           <span aria-hidden="true" class="h-6 w-6 text-neutral-500 dark:text-neutral-400 motion-safe:animate-spin i-hugeicons-loading-03"></span>
         </div>
-        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Signing you in</h1>
-        <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">One moment.</p>
+        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">{{ ssrAuth.magicLink.workingTitle }}</h1>
+        <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">{{ ssrAuth.magicLink.workingBody }}</p>
       </div>
       <div :else>
         <div class="flex items-center justify-center mx-auto h-12 w-12 bg-neutral-100 dark:bg-neutral-800 rounded-full">
           <span aria-hidden="true" class="h-6 w-6 text-neutral-600 dark:text-neutral-300 i-hugeicons-mail-open-01"></span>
         </div>
-        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">Continue to sign in</h1>
-        <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">Tap below to finish signing in with your emailed link.</p>
-        <button type="button" @click="consume" class="mt-6 px-6 py-3 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-transform active:scale-[0.98]">Continue</button>
+        <h1 class="mt-5 font-semibold text-neutral-900 text-xl tracking-tight dark:text-white">{{ ssrAuth.magicLink.readyTitle }}</h1>
+        <p class="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">{{ ssrAuth.magicLink.readyBody }}</p>
+        <button type="button" @click="consume" class="mt-6 px-6 py-3 font-medium text-white dark:text-neutral-900 bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 rounded-lg transition-transform active:scale-[0.98]">{{ ssrAuth.magicLink.continueButton }}</button>
       </div>
     </div>
   </main>

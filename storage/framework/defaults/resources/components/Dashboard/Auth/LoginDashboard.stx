@@ -1,6 +1,7 @@
 @import('./Login')
 <script server>
 import { config } from '@stacksjs/config'
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 // The branding the page passed, rendered into the first paint (see Login).
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
@@ -10,11 +11,16 @@ export const ssrEyebrow = text($props.eyebrow, '')
 // not explicitly disable it via `passkeys="false"`).
 const rawPasskeys = $props.passkeys === undefined ? (config.auth?.passkeys?.enabled === true ? 'true' : '') : String($props.passkeys).trim()
 export const ssrPasskeys = ['true', '1'].includes(rawPasskeys)
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrLocale = authI18n.locale
+export const ssrAuth = authI18n.messages
 </script>
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import type { AuthUser } from '../../../../types/dashboard'
 import { browserSupportsWebAuthn } from '@stacksjs/auth/passkeys-browser'
 import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '../../../../functions/auth'
+import { authMessage } from '../../../../functions/auth-i18n'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', ssrIcon)
 const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
@@ -22,6 +28,7 @@ const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
 // The button shows only where the browser can also use one.
 const passkeys = useReactiveProp<string>('passkeys', typeof ssrPasskeys === 'boolean' && ssrPasskeys ? 'true' : '')
 const showPasskey = () => ['true', '1'].includes(String(passkeys()).trim()) && browserSupportsWebAuthn()
+const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
 
 const { completeSocialLogin, login, loginWithPasskey, verifyTwoFactorLogin } = useAuth()
 const route = useRoute()
@@ -37,9 +44,9 @@ const challengeToken = state('')
  */
 function signedOutNotice(reason: unknown): string {
   if (reason === 'idle')
-    return 'You were signed out after a period without activity. Sign in again to continue.'
+    return msg('signedOut.idle')
   if (reason === 'lifetime')
-    return 'Your session reached its time limit. Sign in again to continue.'
+    return msg('signedOut.lifetime')
   return ''
 }
 
@@ -63,7 +70,7 @@ async function handleLogin(credentials: AuthUser): Promise<void> {
     }
 
     if (!isLoginResponse(result)) {
-      error.set(describeAuthError(result, 'Invalid credentials'))
+      error.set(describeAuthError(result, msg('errors.invalidCredentials'), ssrAuth))
       return
     }
 
@@ -72,7 +79,7 @@ async function handleLogin(credentials: AuthUser): Promise<void> {
     handedOff = true
   }
   catch (err) {
-    error.set(err instanceof Error ? err.message : 'An error occurred during login')
+    error.set(err instanceof Error ? err.message : msg('errors.loginError'))
   }
   finally {
     if (!handedOff) isLoading.set(false)
@@ -88,11 +95,12 @@ async function handleTwoFactor(code: string): Promise<void> {
   try {
     const result = await verifyTwoFactorLogin(challengeToken(), code)
     if (!isLoginResponse(result)) {
-      const message = describeAuthError(result, 'Invalid or expired login attempt. Please sign in again.')
+      const rawMessage = describeAuthError(result, 'Invalid or expired login attempt. Please sign in again.')
+      const message = describeAuthError(result, msg('errors.twoFactorInvalidOrExpired'), ssrAuth)
       // Keep the challenge active on a mistyped OTP so the user can retry without re-entering
       // their password; reset when the server signals the challenge expired/invalidated or
       // returned an unusable payload.
-      if (/expired|challenge|sign in again|restart|too many/i.test(message))
+      if (/expired|challenge|sign in again|restart|too many/i.test(rawMessage))
         challengeToken.set('')
       error.set(message)
       return
@@ -102,7 +110,7 @@ async function handleTwoFactor(code: string): Promise<void> {
     handedOff = true
   }
   catch (err) {
-    error.set(err instanceof Error ? err.message : 'Unable to verify the authentication code')
+    error.set(err instanceof Error ? err.message : msg('errors.twoFactorVerifyError'))
   }
   finally {
     if (!handedOff) isLoading.set(false)
@@ -118,7 +126,7 @@ async function handlePasskey(options: { remember?: boolean } = {}): Promise<void
   try {
     const result = await loginWithPasskey(Boolean(options.remember))
     if (!isLoginResponse(result)) {
-      error.set(describeAuthError(result, 'That passkey was not recognised.'))
+      error.set(describeAuthError(result, msg('errors.passkeyUnrecognised'), ssrAuth))
       return
     }
 
@@ -128,7 +136,7 @@ async function handlePasskey(options: { remember?: boolean } = {}): Promise<void
   catch (err) {
     // Dismissing the browser's prompt is a choice, not a failure worth a message.
     if (!(err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError')))
-      error.set(err instanceof Error ? err.message : 'Passkey sign-in failed')
+      error.set(err instanceof Error ? err.message : msg('errors.passkeyFailed'))
   }
   finally {
     if (!handedOff) isLoading.set(false)
@@ -140,18 +148,18 @@ async function handlePasskey(options: { remember?: boolean } = {}): Promise<void
 // once on load: an account with 2FA continues in the code prompt below, any
 // other goes on to where it was headed.
 const SOCIAL_ERROR_MESSAGES: Record<string, string> = {
-  access_denied: 'Sign-in was cancelled. Please try again.',
-  state_mismatch: 'Your sign-in session expired. Please try again.',
-  invalid_provider: 'That sign-in provider is not configured.',
-  already_linked: 'That external account is already connected to another user.',
-  unverified_email: 'Please verify your email address with your provider before signing in.',
-  expired: 'This sign-in expired. Please try again.',
-  failed: 'Social sign-in could not be completed. Please try again.',
+  access_denied: msg('socialError.access_denied'),
+  state_mismatch: msg('socialError.state_mismatch'),
+  invalid_provider: msg('socialError.invalid_provider'),
+  already_linked: msg('socialError.already_linked'),
+  unverified_email: msg('socialError.unverified_email'),
+  expired: msg('socialError.expired'),
+  failed: msg('socialError.failed'),
 }
 
 function socialErrorMessage(raw: string): string {
   const key = raw.trim().toLowerCase()
-  return SOCIAL_ERROR_MESSAGES[key] ?? 'Social sign-in could not be completed. Please try again.'
+  return SOCIAL_ERROR_MESSAGES[key] ?? msg('socialError.failed')
 }
 
 async function redeemSocialSignIn(): Promise<void> {
@@ -174,14 +182,14 @@ async function redeemSocialSignIn(): Promise<void> {
       return
     }
     if (!isLoginResponse(result)) {
-      error.set(describeAuthError(result, 'This sign-in expired. Please try again.'))
+      error.set(describeAuthError(result, msg('errors.signInExpired'), ssrAuth))
       return
     }
     navigate(afterSignIn(result, safeRedirect()), { replace: true, reload: true })
     handedOff = true
   }
   catch (err) {
-    error.set(err instanceof Error ? err.message : 'Sign-in could not be completed. Please try again.')
+    error.set(err instanceof Error ? err.message : msg('errors.signInFailed'))
   }
   finally {
     if (!handedOff) isLoading.set(false)
@@ -212,6 +220,7 @@ function restartLogin(): void {
       :icon="icon()"
       eyebrow="{{ ssrEyebrow }}"
       :eyebrow="eyebrow()"
+    locale="{{ ssrLocale }}"
       @submit="handleLogin"
       @passkey="handlePasskey"
       show-passkey="{{ ssrPasskeys ? 'true' : '' }}"
@@ -228,6 +237,7 @@ function restartLogin(): void {
   </div>
   <TwoFactorLogin
     :if="challengeToken()"
+    locale="{{ ssrLocale }}"
     @submit="handleTwoFactor"
     @restart="restartLogin"
     :isLoading="isLoading()"

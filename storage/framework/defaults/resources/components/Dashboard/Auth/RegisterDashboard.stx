@@ -1,4 +1,5 @@
 <script server>
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 // What the page passed, rendered into the first paint (see Register).
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
@@ -6,10 +7,15 @@ export const ssrEyebrow = text($props.eyebrow, '')
 export const ssrTermsUrl = text($props.termsUrl, '')
 export const ssrPrivacyUrl = text($props.privacyUrl, '')
 export const ssrTermsVersion = text($props.termsVersion, '')
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrLocale = authI18n.locale
+export const ssrAuth = authI18n.messages
 </script>
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
 import type { RegisterCredentials } from '../../../../types/dashboard'
 import { afterSignIn, describeAuthError, safeAuthRedirect, useAuth } from '../../../../functions/auth'
+import { authMessage } from '../../../../functions/auth-i18n'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', ssrIcon)
 const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
@@ -17,6 +23,7 @@ const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
 const termsUrl = useReactiveProp<string>('termsUrl', ssrTermsUrl)
 const privacyUrl = useReactiveProp<string>('privacyUrl', ssrPrivacyUrl)
 const termsVersion = useReactiveProp<string>('termsVersion', ssrTermsVersion)
+const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
 
 const { register } = useAuth()
 const route = useRoute()
@@ -39,7 +46,7 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
     const result = await register(credentials)
 
     if (!result || !('token' in result)) {
-      error.set(describeAuthError(result, 'Registration failed'))
+      error.set(describeAuthError(result, msg('errors.registrationFailed'), ssrAuth))
       return
     }
 
@@ -48,7 +55,7 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
     handedOff = true
   }
   catch (err) {
-    error.set(err instanceof Error ? err.message : 'An error occurred during registration')
+    error.set(err instanceof Error ? err.message : msg('errors.registrationError'))
   }
   finally {
     if (!handedOff) isLoading.set(false)
@@ -62,6 +69,7 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
     :icon="icon()"
     eyebrow="{{ ssrEyebrow }}"
     :eyebrow="eyebrow()"
+    locale="{{ ssrLocale }}"
     terms-url="{{ ssrTermsUrl }}"
     :termsUrl="termsUrl()"
     privacy-url="{{ ssrPrivacyUrl }}"

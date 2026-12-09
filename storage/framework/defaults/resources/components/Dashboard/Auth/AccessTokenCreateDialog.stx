@@ -1,6 +1,17 @@
 @import('../UI/Button', '../UI/Checkbox', '../UI/Select', '../UI/Textarea')
+<script server>
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
+
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrAuth = authI18n.messages
+</script>
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
+import { authMessage } from '../../../../functions/auth-i18n'
 import { copyToClipboard } from '../../../../functions/dashboard-browser-utils'
+
+const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
+
 interface ScopeOption {
   name: string
   description: string
@@ -14,11 +25,18 @@ interface TokenDraft {
 }
 
 const ALL_SCOPES: ScopeOption[] = [
-  { name: 'read', description: 'Read application resources' },
-  { name: 'write', description: 'Create and update resources' },
-  { name: 'delete', description: 'Delete application resources' },
-  { name: 'deploy', description: 'Run deployment operations', privileged: true },
-  { name: 'admin', description: 'Use administrative operations', privileged: true },
+  { name: 'read', description: msg('accessTokenCreate.scopeRead') },
+  { name: 'write', description: msg('accessTokenCreate.scopeWrite') },
+  { name: 'delete', description: msg('accessTokenCreate.scopeDelete') },
+  { name: 'deploy', description: msg('accessTokenCreate.scopeDeploy'), privileged: true },
+  { name: 'admin', description: msg('accessTokenCreate.scopeAdmin'), privileged: true },
+]
+
+const EXPIRY_OPTIONS = [
+  { value: '60', label: msg('accessTokenCreate.expiry1Hour') },
+  { value: '1440', label: msg('accessTokenCreate.expiry1Day') },
+  { value: '10080', label: msg('accessTokenCreate.expiry7Days') },
+  { value: '43200', label: msg('accessTokenCreate.expiry30Days') },
 ]
 
 const open = useReactiveProp('open', false)
@@ -61,11 +79,11 @@ function submit(): void {
     return
   localError.set('')
   if (!tokenName().trim()) {
-    localError.set('Enter a name for this token.')
+    localError.set(msg('accessTokenCreate.nameRequired'))
     return
   }
   if (selectedScopes().length === 0) {
-    localError.set('Select at least one scope.')
+    localError.set(msg('accessTokenCreate.scopeRequired'))
     return
   }
 
@@ -98,14 +116,14 @@ async function copyToken(): Promise<void> {
   if (ok)
     copied.set(true)
   else
-    localError.set('Clipboard access is unavailable. Select and copy the token manually.')
+    localError.set(msg('accessTokenCreate.clipboardUnavailable'))
 }
 </script>
 
 <Modal
   :isOpen="open()"
-  title="Create Access Token"
-  description="Grant only the scopes this integration needs."
+  title="{{ ssrAuth.accessTokenCreate.title }}"
+  description="{{ ssrAuth.accessTokenCreate.description }}"
   :closable="!busy()"
   @close="close"
 >
@@ -114,16 +132,16 @@ async function copyToken(): Promise<void> {
       {{ message() }}
     </div>
     <div>
-      <Textarea :value="createdToken()" label="New token" ariaLabel="New access token" :readonly="true" :rows="4" :monospace="true" />
+      <Textarea :value="createdToken()" label="{{ ssrAuth.accessTokenCreate.newTokenLabel }}" ariaLabel="{{ ssrAuth.accessTokenCreate.newTokenAriaLabel }}" :readonly="true" :rows="4" :monospace="true" />
     </div>
   </div>
 
   <form :if="!createdToken()" id="access-token-create-form" class="grid gap-5" @submit.prevent="submit">
-    <Input v-model:value="tokenName" name="name" label="Token name" :maxLength="255" :required="true" :disabled="busy()" autofocus placeholder="CI deployment" />
-    <Select v-model:value="expiryMinutes" name="expires_in_minutes" label="Expires after" placeholder="" :disabled="busy()" :options="[{ value: '60', label: '1 hour' }, { value: '1440', label: '1 day' }, { value: '10080', label: '7 days' }, { value: '43200', label: '30 days' }]" />
+    <Input v-model:value="tokenName" name="name" label="{{ ssrAuth.accessTokenCreate.tokenNameLabel }}" :maxLength="255" :required="true" :disabled="busy()" autofocus placeholder="{{ ssrAuth.accessTokenCreate.tokenNamePlaceholder }}" />
+    <Select v-model:value="expiryMinutes" name="expires_in_minutes" label="{{ ssrAuth.accessTokenCreate.expiresAfterLabel }}" placeholder="" :disabled="busy()" :options="EXPIRY_OPTIONS" />
 
     <fieldset>
-      <legend class="font-medium text-neutral-700 text-sm dark:text-neutral-300">Scopes</legend>
+      <legend class="font-medium text-neutral-700 text-sm dark:text-neutral-300">{{ ssrAuth.accessTokenCreate.scopesLegend }}</legend>
       <div class="grid gap-2 grid-cols-1 sm:grid-cols-2 mt-2">
         <!-- Several of many: a shared checkbox per scope. The loop is on the card, not the component. -->
         <div :for="scope in availableScopes()" class="p-3 border border-neutral-200 rounded-lg dark:border-neutral-700">
@@ -139,16 +157,16 @@ async function copyToken(): Promise<void> {
 
   <template #footer>
     <div :if="createdToken()" class="flex gap-2 justify-end w-full">
-      <Button variant="secondary" @click="close">Done</Button>
+      <Button variant="secondary" @click="close">{{ ssrAuth.common.done }}</Button>
       <Button @click="copyToken">
         <span aria-hidden="true" class="h-4 w-4 i-hugeicons-copy-01"></span>
-        {{ copied() ? 'Copied' : 'Copy Token' }}
+        {{ copied() ? msg('accessTokenCreate.copied') : msg('accessTokenCreate.copyToken') }}
       </Button>
     </div>
     <div :if="!createdToken()" class="flex gap-2 justify-end w-full">
-      <Button variant="secondary" :disabled="busy()" @click="close">Cancel</Button>
+      <Button variant="secondary" :disabled="busy()" @click="close">{{ ssrAuth.common.cancel }}</Button>
       <Button type="submit" form="access-token-create-form" :loading="busy()">
-        {{ busy() ? 'Creating...' : 'Create Token' }}
+        {{ busy() ? msg('accessTokenCreate.creating') : msg('accessTokenCreate.createToken') }}
       </Button>
     </div>
   </template>
@@ -156,10 +174,10 @@ async function copyToken(): Promise<void> {
 
 <ConfirmDialog
   :isOpen="confirmingCloseUncopied()"
-  title="Close without copying token?"
-  description="This personal access token will not be shown again once you close this dialog."
+  title="{{ ssrAuth.accessTokenCreate.closeUncopiedTitle }}"
+  description="{{ ssrAuth.accessTokenCreate.closeUncopiedDescription }}"
   variant="warning"
-  confirmLabel="Close anyway"
+  confirmLabel="{{ ssrAuth.accessTokenCreate.closeAnyway }}"
   @close="confirmingCloseUncopied.set(false)"
   @confirm="forceClose"
 />

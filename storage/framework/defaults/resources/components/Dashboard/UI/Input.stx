@@ -71,6 +71,8 @@ const liveAutofocus = useReactiveProp('autofocus', false)
 const livePattern = useReactiveProp('pattern', '')
 // Show a password visibility toggle button on password inputs by default.
 const liveRevealable = useReactiveProp('revealable', true)
+const liveShowPasswordLabel = useReactiveProp('showPasswordLabel', 'Show password')
+const liveHidePasswordLabel = useReactiveProp('hidePasswordLabel', 'Hide password')
 // Optional combobox / listbox ARIA attributes forwarded directly to the `<input>`.
 const liveRole = useReactiveProp('role', '')
 const liveAriaExpanded = useReactiveProp('ariaExpanded', '')
@@ -222,7 +224,7 @@ function handleKeydown(event: KeyboardEvent): void {
       :if="canRevealPassword()"
       type="button"
       class="flex absolute inset-y-0 right-0 items-center justify-center px-2.5 text-stone-400 dark:text-neutral-400 hover:text-stone-700 dark:hover:text-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-r-lg"
-      :aria-label="passwordRevealed() ? 'Hide password' : 'Show password'"
+      :aria-label="passwordRevealed() ? liveHidePasswordLabel() : liveShowPasswordLabel()"
       :aria-pressed="String(passwordRevealed())"
       @click="togglePasswordVisibility"
     >

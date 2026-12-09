@@ -1,6 +1,17 @@
 @import('../UI/Input', '../UI/Button')
 
+<script server>
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
+
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrAuth = authI18n.messages
+</script>
+
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
+import { authMessage } from '../../../../functions/auth-i18n'
+
+const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
 const emit = defineEmits(['submit', 'restart'])
 const isLoading = useReactiveProp<boolean>('isLoading', false)
 const error = useReactiveProp<string>('error', '')
@@ -9,7 +20,7 @@ function isValidTwoFactorInput(value: string): boolean {
   const trimmed = value.trim()
   return trimmed.length >= 6 && trimmed.length <= 64
 }
-const codeError = derived(() => code() && !isValidTwoFactorInput(code()) ? 'Enter a 6-digit authenticator code or a recovery code' : '')
+const codeError = derived(() => code() && !isValidTwoFactorInput(code()) ? msg('errors.twoFactorCodeHint') : '')
 
 function submit(): void {
   const trimmed = code().trim()
@@ -27,8 +38,8 @@ function submit(): void {
       <div class="inline-flex items-center justify-center mb-4 h-12 w-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-blue-500/25 shadow-lg">
         <span aria-hidden="true" class="h-7 w-7 text-white i-hugeicons-shield-key"></span>
       </div>
-      <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">Two-factor authentication</h1>
-      <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">Enter a 6-digit code from your authenticator app or a recovery code.</p>
+      <h1 class="font-semibold text-2xl text-neutral-900 dark:text-white">{{ ssrAuth.twoFactor.title }}</h1>
+      <p class="mt-2 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrAuth.twoFactor.subtitle }}</p>
     </div>
 
     <div class="p-6 bg-white dark:bg-neutral-900 border border-neutral-200/60 rounded-2xl dark:border-neutral-800 shadow-black/5 shadow-xl dark:shadow-black/20">
@@ -40,8 +51,8 @@ function submit(): void {
         <Input
           type="text"
           name="code"
-          label="Authentication or recovery code"
-          placeholder="123456 or recovery code"
+          label="{{ ssrAuth.twoFactor.codeLabel }}"
+          placeholder="{{ ssrAuth.twoFactor.codePlaceholder }}"
           autocomplete="one-time-code"
           v-model:value="code"
           :error="codeError()"
@@ -59,11 +70,11 @@ function submit(): void {
             :loading="isLoading()"
             :disabled="isLoading() || !isValidTwoFactorInput(code())"
           >
-            <span :if="isLoading()">Verifying…</span>
-            <span :if="!isLoading()">Verify and sign in</span>
+            <span :if="isLoading()">{{ ssrAuth.twoFactor.submitting }}</span>
+            <span :if="!isLoading()">{{ ssrAuth.twoFactor.submit }}</span>
           </Button>
           <Button type="button" variant="ghost" size="lg" fullWidth :disabled="isLoading()" @click="emit('restart')">
-            Back to sign in
+            {{ ssrAuth.common.backToSignIn }}
           </Button>
         </div>
       </form>

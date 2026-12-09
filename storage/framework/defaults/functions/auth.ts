@@ -1,11 +1,13 @@
-import { resolveApiBaseUrl } from './api-url'
 import type { Ref } from '@stacksjs/stx'
+import type { AuthMessageKey, PartialAuthMessages } from './auth-i18n'
 import type { AuthUser, LoginError, LoginResponse, LoginResult, MeResponse, RegisterCredentials, RegisterError, RegisterResponse, ResponseError, TwoFactorLoginChallenge, UserData } from '../types/dashboard'
 import { startAuthentication } from '@stacksjs/auth/passkeys-browser'
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composables/session-handoff'
 import { useStorage } from '@stacksjs/browser/composables/useStorage'
 import { ref } from '@stacksjs/stx'
+import { resolveApiBaseUrl } from './api-url'
+import { authMessage } from './auth-i18n'
 
 interface SharedDashboardAuthState {
   token: ReturnType<typeof useStorage<string>>
@@ -492,14 +494,40 @@ export function useAuth(): AuthComposable {
   }
 }
 
-export function describeAuthError(error: RegisterError | undefined, fallback: string): string {
+const AUTH_ERROR_MESSAGE_KEYS: Record<string, AuthMessageKey> = {
+  'invalid credentials': 'errors.invalidCredentials',
+  'invalid email or password': 'errors.invalidCredentials',
+  'registration failed': 'errors.registrationFailed',
+  'too many requests': 'errors.tooManyRequests',
+  'too many login attempts': 'errors.tooManyRequests',
+  'invalid or expired login attempt. please sign in again.': 'errors.twoFactorInvalidOrExpired',
+  'invalid authentication code.': 'errors.magicLinkCodeInvalid',
+  'invalid authentication code': 'errors.magicLinkCodeInvalid',
+  'that passkey was not recognised.': 'errors.passkeyUnrecognised',
+  'this sign-in expired. please try again.': 'errors.signInExpired',
+  'that sign-in link is not valid.': 'errors.magicLinkInvalid',
+}
+
+function translateAuthErrorText(raw: string, messages?: PartialAuthMessages): string {
+  if (!messages)
+    return raw
+  const key = AUTH_ERROR_MESSAGE_KEYS[raw.trim().toLowerCase()]
+  return key ? authMessage(messages, key) : raw
+}
+
+export function describeAuthError(
+  error: RegisterError | undefined,
+  fallback: string,
+  messages?: PartialAuthMessages,
+): string {
   if (!error)
     return fallback
   if (error.message)
-    return error.message
+    return translateAuthErrorText(error.message, messages)
   if (error.error)
-    return error.error
-  return responseErrorMessage(error.errors) || fallback
+    return translateAuthErrorText(error.error, messages)
+  const nested = responseErrorMessage(error.errors)
+  return nested ? translateAuthErrorText(nested, messages) : fallback
 }
 
 function responseErrorMessage(error: ResponseError | undefined): string {

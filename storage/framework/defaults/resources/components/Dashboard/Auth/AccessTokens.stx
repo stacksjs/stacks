@@ -1,9 +1,23 @@
 @import('../UI/Table', '../UI/Button', '../UI/Card', '../UI/EmptyState')
 
+<script server>
+import { localizeAuthHref } from '../../../../functions/auth-i18n'
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
+
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrLocale = authI18n.locale
+export const ssrAuth = authI18n.messages
+export const ssrLoginRedirectHref = localizeAuthHref('/login?redirect=/access-tokens', authI18n.localePrefix)
+</script>
+
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
+import { authMessage } from '../../../../functions/auth-i18n'
 import { DashboardApiError, dashboardApi } from '../../../../functions/dashboard-api'
 import { parseDashboardDate } from '../../../../functions/dashboard-dates'
 import { authStore } from '../../../../views/dashboard/stores/auth'
+
+const msg = (key: AuthMessageKey, values?: Record<string, string | number>): string => authMessage(ssrAuth, key, values)
 
 interface AccessTokenRow {
   id: number
@@ -53,8 +67,8 @@ const activeCount = derived(() => tokens().filter(token => tokenStatus(token) ==
 const expiredCount = derived(() => tokens().filter(token => tokenStatus(token) === 'expired').length)
 const tokenToRevoke = derived(() => tokens().find(token => token.id === confirmingRevoke()) ?? null)
 const revokeDescription = derived(() => tokenToRevoke()
-  ? `${tokenToRevoke()?.name} will immediately stop authorizing API requests.`
-  : 'This access token will immediately stop authorizing API requests.')
+  ? msg('accessTokens.revokeConfirmNamed', { name: tokenToRevoke()!.name })
+  : msg('accessTokens.revokeConfirmDescription'))
 
 function tokenStatus(token: AccessTokenRow): 'active' | 'expired' {
   if (!token.expires_at)
@@ -66,25 +80,25 @@ function tokenStatus(token: AccessTokenRow): 'active' | 'expired' {
 }
 
 const TOKEN_COLUMNS = [
-  { key: 'name', label: 'Token', sortable: true, subtitleKey: 'createdLabel', class: 'font-medium text-neutral-900 dark:text-white' },
-  { key: 'scopesLabel', label: 'Scopes', slotted: true },
+  { key: 'name', label: msg('accessTokens.colToken'), sortable: true, subtitleKey: 'createdLabel', class: 'font-medium text-neutral-900 dark:text-white' },
+  { key: 'scopesLabel', label: msg('accessTokens.colScopes'), slotted: true },
   {
     key: 'status',
-    label: 'Status',
+    label: msg('accessTokens.colStatus'),
     type: 'badge' as const,
     sortable: true,
     badgeClasses: {
       active: 'text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-950/40',
       expired: 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40',
     },
-    badgeLabels: { active: 'Active', expired: 'Expired' },
+    badgeLabels: { active: msg('accessTokens.active'), expired: msg('accessTokens.expired') },
   },
-  { key: 'expires_at', label: 'Expires', align: 'right' as const, sortable: true, slotted: true, searchable: false },
+  { key: 'expires_at', label: msg('accessTokens.colExpires'), align: 'right' as const, sortable: true, slotted: true, searchable: false },
 ]
 
 const tokenRows = derived(() => tokens().map(token => ({
   ...token,
-  createdLabel: `Created ${formatDate(token.created_at)}`,
+  createdLabel: msg('accessTokens.createdPrefix', { date: formatDate(token.created_at) }),
   // Searchable text for the scope pills the cell draws.
   scopesLabel: token.scopes.join(' '),
   status: tokenStatus(token),
@@ -93,9 +107,9 @@ const tokenRows = derived(() => tokens().map(token => ({
 
 function formatDate(value: string | null): string {
   if (!value)
-    return 'Never'
+    return msg('accessTokens.never')
   const date = parseDashboardDate(value)
-  return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? msg('accessTokens.unknown') : date.toLocaleString()
 }
 
 function openCreate(): void {
@@ -122,7 +136,7 @@ async function loadTokens(options: { silent?: boolean } = {}): Promise<void> {
     if (authStore.error()) {
       if (!options.silent)
         tokens.set([])
-      loadError.set(authStore.error() || 'The signed-in account could not be verified.')
+      loadError.set(authStore.error() || msg('accessTokens.verifyAccountFailed'))
       return
     }
 
@@ -143,7 +157,7 @@ async function loadTokens(options: { silent?: boolean } = {}): Promise<void> {
       authenticationRequired.set(true)
     }
     else {
-      loadError.set(error instanceof Error ? error.message : 'Access tokens could not be loaded.')
+      loadError.set(error instanceof Error ? error.message : msg('accessTokens.loadFailed'))
     }
   }
   finally {
@@ -170,7 +184,7 @@ async function createAccessToken(draft: TokenDraft): Promise<void> {
       },
     })
     createdToken.set(response.access_token)
-    actionMessage.set('Token created. Copy it now because it will not be shown again.')
+    actionMessage.set(msg('accessTokens.tokenCreated'))
     await loadTokens({ silent: true })
   }
   catch (error) {
@@ -180,7 +194,7 @@ async function createAccessToken(draft: TokenDraft): Promise<void> {
       actionError.set('')
     }
     else {
-      actionError.set(error instanceof Error ? error.message : 'The access token could not be created.')
+      actionError.set(error instanceof Error ? error.message : msg('accessTokens.createFailed'))
     }
   }
   finally {
@@ -199,7 +213,7 @@ async function revokeToken(): Promise<void> {
   try {
     await dashboardApi(`/auth/tokens/${encodeURIComponent(String(id))}`, { method: 'DELETE' })
     confirmingRevoke.set(null)
-    actionMessage.set('Access token revoked.')
+    actionMessage.set(msg('accessTokens.tokenRevoked'))
     await loadTokens({ silent: true })
   }
   catch (error) {
@@ -208,7 +222,7 @@ async function revokeToken(): Promise<void> {
       actionError.set('')
     }
     else {
-      actionError.set(error instanceof Error ? error.message : 'The access token could not be revoked.')
+      actionError.set(error instanceof Error ? error.message : msg('accessTokens.revokeFailed'))
     }
   }
   finally {
@@ -224,34 +238,34 @@ onMount(() => {
 <div class="flex flex-col gap-6">
   <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div>
-      <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">Access Tokens</h1>
-      <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">Create and revoke personal API credentials for the signed-in account.</p>
+      <h1 class="font-bold text-2xl text-neutral-900 tracking-tight dark:text-white">{{ ssrAuth.accessTokens.title }}</h1>
+      <p class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ ssrAuth.accessTokens.subtitle }}</p>
     </div>
     <Button :if="!loading() && !authenticationRequired()" @click="openCreate">
       <span aria-hidden="true" class="h-4 w-4 i-hugeicons-key-02"></span>
-      Create Token
+      {{ ssrAuth.accessTokens.createButton }}
     </Button>
-    <Button :if="!loading() && authenticationRequired()" tag="a" href="/login?redirect=/access-tokens">
+    <Button :if="!loading() && authenticationRequired()" tag="a" href="{{ ssrLoginRedirectHref }}">
       <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
-      Sign in
+      {{ ssrAuth.common.signIn }}
     </Button>
   </header>
 
   <div :if="!loading() && !authenticationRequired()" class="grid gap-4 grid-cols-1 sm:grid-cols-3">
-    <StatsCard title="Total Tokens" icon="i-hugeicons-key-01" iconBg="primary">
+    <StatsCard title="{{ ssrAuth.accessTokens.totalTokens }}" icon="i-hugeicons-key-01" iconBg="primary">
       <template #value>{{ tokens().length }}</template>
     </StatsCard>
-    <StatsCard title="Active" icon="i-hugeicons-checkmark-circle-02" iconBg="success">
+    <StatsCard title="{{ ssrAuth.accessTokens.active }}" icon="i-hugeicons-checkmark-circle-02" iconBg="success">
       <template #value>{{ activeCount() }}</template>
     </StatsCard>
-    <StatsCard title="Expired" icon="i-hugeicons-clock-01" iconBg="warning">
+    <StatsCard title="{{ ssrAuth.accessTokens.expired }}" icon="i-hugeicons-clock-01" iconBg="warning">
       <template #value>{{ expiredCount() }}</template>
     </StatsCard>
   </div>
 
   <div :if="loadError()" role="alert" class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">
     <span>{{ loadError() }}</span>
-    <Button variant="secondary" size="sm" @click="loadTokens">Try again</Button>
+    <Button variant="secondary" size="sm" @click="loadTokens">{{ ssrAuth.common.tryAgain }}</Button>
   </div>
 
   <div :if="actionError() && !showCreate()" role="alert" class="px-4 py-3 text-red-700 text-sm dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 rounded-lg dark:border-red-900">{{ actionError() }}</div>
@@ -260,27 +274,27 @@ onMount(() => {
   <Card padding="none">
     <div class="flex items-center justify-between p-5 border-b border-neutral-200 dark:border-neutral-700">
       <div>
-        <h2 class="font-semibold text-neutral-900 dark:text-white">Personal Access Tokens</h2>
-        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">Existing token values are hashed and cannot be retrieved.</p>
+        <h2 class="font-semibold text-neutral-900 dark:text-white">{{ ssrAuth.accessTokens.personalTitle }}</h2>
+        <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">{{ ssrAuth.accessTokens.personalSubtitle }}</p>
       </div>
       <Button :if="!authenticationRequired()" variant="secondary" :loading="loading()" @click="loadTokens">
         <span :if="!loading()" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
-        Refresh
+        {{ ssrAuth.accessTokens.refresh }}
       </Button>
     </div>
 
-    <div :if="loading()"><SkeletonTable label="Loading access tokens" :framed="false" :rows="4" :columns="4" /></div>
+    <div :if="loading()"><SkeletonTable label="{{ ssrAuth.accessTokens.loadingLabel }}" :framed="false" :rows="4" :columns="4" /></div>
 
     <EmptyState
       :if="!loading() && authenticationRequired()"
       icon="i-hugeicons-user-lock-01"
-      title="Sign in to manage access tokens"
-      description="Personal access tokens belong to an authenticated account. Sign in to create, inspect, or revoke them."
+      title="{{ ssrAuth.accessTokens.signInTitle }}"
+      description="{{ ssrAuth.accessTokens.signInDescription }}"
     >
       <template #action>
-        <Button tag="a" href="/login?redirect=/access-tokens">
+        <Button tag="a" href="{{ ssrLoginRedirectHref }}">
           <span aria-hidden="true" class="h-4 w-4 i-hugeicons-login-03"></span>
-          Sign in
+          {{ ssrAuth.common.signIn }}
         </Button>
       </template>
     </EmptyState>
@@ -288,13 +302,13 @@ onMount(() => {
     <EmptyState
       :if="!loading() && !authenticationRequired() && !loadError() && tokens().length === 0"
       icon="i-hugeicons-key-01"
-      title="No access tokens"
-      description="Create a scoped token when an integration needs API access."
+      title="{{ ssrAuth.accessTokens.emptyTitle }}"
+      description="{{ ssrAuth.accessTokens.emptyDescription }}"
     >
       <template #action>
         <Button @click="openCreate">
           <span aria-hidden="true" class="h-4 w-4 i-hugeicons-add-01"></span>
-          Create Token
+          {{ ssrAuth.accessTokens.createButton }}
         </Button>
       </template>
     </EmptyState>
@@ -319,10 +333,10 @@ onMount(() => {
         <template #actions="{ row }">
           <div class="text-right whitespace-nowrap">
             <template :if="revoking() === row.id">
-              <Button variant="danger" size="sm" loading>Revoking...</Button>
+              <Button variant="danger" size="sm" loading>{{ ssrAuth.accessTokens.revoking }}</Button>
             </template>
             <template :else>
-              <Button variant="danger" size="sm" :ariaLabel="'Revoke ' + row.name" @click="confirmingRevoke.set(row.id)">Revoke</Button>
+              <Button variant="danger" size="sm" :ariaLabel="msg('accessTokens.revokeAria', { name: row.name })" @click="confirmingRevoke.set(row.id)">{{ ssrAuth.accessTokens.revoke }}</Button>
             </template>
           </div>
         </template>
@@ -331,6 +345,7 @@ onMount(() => {
   </Card>
 
   <AccessTokenCreateDialog
+    locale="{{ ssrLocale }}"
     :open="showCreate()"
     :busy="creating()"
     :canGrantPrivileged="authStore.isAdmin()"
@@ -343,11 +358,11 @@ onMount(() => {
 
   <ConfirmDialog
     :isOpen="confirmingRevoke() !== null"
-    title="Revoke this access token?"
+    title="{{ ssrAuth.accessTokens.revokeConfirmTitle }}"
     :description="revokeDescription()"
     :busy="revoking() !== null"
     :error="actionError()"
-    confirmLabel="Revoke"
+    confirmLabel="{{ ssrAuth.accessTokens.revoke }}"
     @close="if (revoking() === null) confirmingRevoke.set(null)"
     @confirm="revokeToken"
   />

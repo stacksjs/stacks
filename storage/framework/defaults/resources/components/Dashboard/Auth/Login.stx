@@ -7,10 +7,18 @@
  * over once mounted, starting from the same values, so nothing moves when it
  * does.
  */
+import { localizeAuthHref } from '../../../../functions/auth-i18n'
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
+
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
 const shown = (value: unknown): boolean => value !== false && value !== 'false'
-export const ssrTitle = text($props.title, 'Welcome back')
-export const ssrSubtitle = text($props.subtitle, 'Sign in to your account')
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrAuth = authI18n.messages
+export const ssrLocalePrefix = authI18n.localePrefix
+export const ssrForgotHref = localizeAuthHref('/forgot-password', ssrLocalePrefix)
+export const ssrRegisterHref = localizeAuthHref('/register', ssrLocalePrefix)
+export const ssrTitle = text($props.title, ssrAuth.login.title)
+export const ssrSubtitle = text($props.subtitle, ssrAuth.login.subtitle)
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
 export const ssrShowRememberMe = shown($props.showRememberMe)
@@ -22,10 +30,14 @@ export const ssrShowPasskey = $props.showPasskey === true || $props.showPasskey 
 </script>
 
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
+import { authMessage, localizeAuthHref } from '../../../../functions/auth-i18n'
 import { requestedAuthReturn, withAuthReturn } from '../../../../functions/auth-return'
+
+const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
 // The other auth page keeps where this one was asked to return to, so somebody
 // who came from a page that needed them signed in still ends up there.
-const signUpHref = (): string => withAuthReturn('/register', requestedAuthReturn(useRoute().query))
+const signUpHref = (): string => withAuthReturn(localizeAuthHref('/register', ssrLocalePrefix), requestedAuthReturn(useRoute().query))
 const emit = defineEmits(['submit', 'passkey'])
 const title = useReactiveProp<string>('title', ssrTitle)
 const subtitle = useReactiveProp<string>('subtitle', ssrSubtitle)
@@ -56,11 +68,11 @@ function fieldError(field: string): string {
 
 function validateEmail(): boolean {
   if (!email().trim()) {
-    setFieldError('email', 'Email is required')
+    setFieldError('email', msg('errors.emailRequired'))
     return false
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email())) {
-    setFieldError('email', 'Please enter a valid email address')
+    setFieldError('email', msg('errors.emailInvalid'))
     return false
   }
   setFieldError('email', '')
@@ -69,7 +81,7 @@ function validateEmail(): boolean {
 
 function validatePassword(): boolean {
   if (!password()) {
-    setFieldError('password', 'Password is required')
+    setFieldError('password', msg('errors.passwordRequired'))
     return false
   }
   setFieldError('password', '')
@@ -116,8 +128,8 @@ function handleSubmit(): void {
           type="email"
           name="email"
           autocomplete="email"
-          label="Email address"
-          placeholder="you@example.com"
+          label="{{ ssrAuth.common.emailLabel }}"
+          placeholder="{{ ssrAuth.common.emailPlaceholder }}"
           v-model:value="email"
           @blur="validateEmail()"
           :error="fieldError('email')"
@@ -131,8 +143,10 @@ function handleSubmit(): void {
           type="password"
           name="password"
           autocomplete="current-password"
-          label="Password"
-          placeholder="Enter your password"
+          label="{{ ssrAuth.common.passwordLabel }}"
+          placeholder="{{ ssrAuth.common.passwordPlaceholder }}"
+          show-password-label="{{ ssrAuth.common.showPassword }}"
+          hide-password-label="{{ ssrAuth.common.hidePassword }}"
           v-model:value="password"
           @blur="validatePassword()"
           :error="fieldError('password')"
@@ -149,11 +163,11 @@ function handleSubmit(): void {
             x-model="rememberMe"
             :disabled="isLoading()"
           />
-          <span class="text-neutral-600 text-sm dark:text-neutral-400">Remember me</span>
+          <span class="text-neutral-600 text-sm dark:text-neutral-400">{{ ssrAuth.login.rememberMe }}</span>
         </label>
 
-        <a :show="showForgotPassword()" @if(ssrShowForgotLink)x-no-cloak@endif href="/forgot-password" class="font-medium text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
-          Forgot password?
+        <a :show="showForgotPassword()" @if(ssrShowForgotLink)x-no-cloak@endif href="{{ ssrForgotHref }}" class="font-medium text-blue-600 text-sm dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
+          {{ ssrAuth.login.forgotPassword }}
         </a>
       </div>
 
@@ -165,7 +179,7 @@ function handleSubmit(): void {
         :loading="isLoading()"
         :disabled="isLoading()"
       >
-        <span :text="isLoading() ? 'Signing in…' : 'Sign in'">Sign in</span>
+        <span :text="isLoading() ? msg('login.submitting') : msg('login.submit')">{{ ssrAuth.login.submit }}</span>
       </Button>
     </form>
 
@@ -179,7 +193,7 @@ function handleSubmit(): void {
       data-auth-passkey
     >
       <i class="h-5 w-5 i-hugeicons-finger-print" aria-hidden="true"></i>
-      <span>Sign in with a passkey</span>
+      <span>{{ ssrAuth.login.passkey }}</span>
     </button>
 
     {{--
@@ -192,9 +206,9 @@ function handleSubmit(): void {
   </div>
 
   <p :show="showSignUp()" @if(ssrShowSignUp)x-no-cloak@endif class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
-    Don't have an account?
-    <a href="/register" :href="signUpHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
-      Sign up
+    {{ ssrAuth.login.noAccount }}
+    <a href="{{ ssrRegisterHref }}" :href="signUpHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
+      {{ ssrAuth.login.signUpLink }}
     </a>
   </p>
 </AuthCard>

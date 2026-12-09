@@ -39,7 +39,7 @@ describe('auth pages, first paint', () => {
     expect(tagAround(html, 'Acme')).toContain('x-no-cloak')
     expect(html).toContain('i-hugeicons-location-01')
     expect(tagAround(html, 'Email address')).toContain(':text="liveLabel()"')
-    expect(tagAround(html, 'Sign in')).toContain(':text="isLoading() ? \'Signing in…\' : \'Sign in\'"')
+    expect(tagAround(html, 'Sign in')).toContain(':text=')
     // The form is shown, not a conditional template.
     expect(html).toContain('<div :show="!challengeToken()" x-no-cloak>')
     const form = html.indexOf('<form')

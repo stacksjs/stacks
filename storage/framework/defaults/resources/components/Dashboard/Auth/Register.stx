@@ -7,23 +7,38 @@
  * shows. The client takes over once mounted, starting from the same values,
  * so nothing moves when it does.
  */
+import { localizeAuthHref } from '../../../../functions/auth-i18n'
+import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
+
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
-export const ssrTitle = text($props.title, 'Create an account')
-export const ssrSubtitle = text($props.subtitle, 'Get started with your free account')
+const authI18n = await resolveAuthI18n($props.locale)
+export const ssrAuth = authI18n.messages
+export const ssrLocalePrefix = authI18n.localePrefix
+export const ssrTitle = text($props.title, ssrAuth.register.title)
+export const ssrSubtitle = text($props.subtitle, ssrAuth.register.subtitle)
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
 export const ssrShowLogin = $props.showLogin !== false && $props.showLogin !== 'false'
-export const ssrTermsUrl = text($props.termsUrl, '')
-export const ssrPrivacyUrl = text($props.privacyUrl, '')
+export const ssrTermsUrl = localizeAuthHref(text($props.termsUrl, ''), ssrLocalePrefix)
+export const ssrPrivacyUrl = localizeAuthHref(text($props.privacyUrl, ''), ssrLocalePrefix)
 export const ssrTermsVersion = text($props.termsVersion, '')
+export const ssrLoginHref = localizeAuthHref('/login', ssrLocalePrefix)
+export const ssrDefaultTermsHref = localizeAuthHref('/terms', ssrLocalePrefix)
+export const ssrDefaultPrivacyHref = localizeAuthHref('/privacy', ssrLocalePrefix)
 </script>
 
 <script client>
+import type { AuthMessageKey } from '../../../../functions/auth-i18n'
+import { authMessage, localizeAuthHref } from '../../../../functions/auth-i18n'
 import { requestedAuthReturn, withAuthReturn } from '../../../../functions/auth-return'
+import { createHoneypot } from '../../../../functions/honeypot'
+
+const msg = (key: AuthMessageKey): string => authMessage(ssrAuth, key)
 // The other auth page keeps where this one was asked to return to, so somebody
 // who came from a page that needed them signed in still ends up there.
-const signInHref = (): string => withAuthReturn('/login', requestedAuthReturn(useRoute().query))
-import { createHoneypot } from '../../../../functions/honeypot'
+const signInHref = (): string => withAuthReturn(localizeAuthHref('/login', ssrLocalePrefix), requestedAuthReturn(useRoute().query))
+const localizedTermsHref = (): string => localizeAuthHref(termsUrl() || '/terms', ssrLocalePrefix)
+const localizedPrivacyHref = (): string => localizeAuthHref(privacyUrl() || '/privacy', ssrLocalePrefix)
 
 const emit = defineEmits(['submit'])
 // A hidden input and a clock, read by the `honeypot` middleware on /register.
@@ -59,7 +74,7 @@ function computePasswordStrength(pw: string): number {
 
 const passwordStrength = derived(() => computePasswordStrength(password()))
 const passwordStrengthLabel = derived(() => {
-  const labels = ['', 'Weak', 'Fair', 'Good', 'Strong']
+  const labels = ['', msg('strength.weak'), msg('strength.fair'), msg('strength.good'), msg('strength.strong')]
   return password() ? labels[passwordStrength()] || '' : ''
 })
 
@@ -73,47 +88,47 @@ function fieldError(field: string): string {
 
 function validateEmail(): void {
   if (!email().trim())
-    setFieldError('email', 'Email is required')
+    setFieldError('email', msg('errors.emailRequired'))
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email()))
-    setFieldError('email', 'Please enter a valid email')
+    setFieldError('email', msg('errors.emailInvalidShort'))
   else
     setFieldError('email', '')
 }
 
 function validatePassword(): void {
   if (!password())
-    setFieldError('password', 'Password is required')
+    setFieldError('password', msg('errors.passwordRequired'))
   else if (password().length < 8)
-    setFieldError('password', 'Password must be at least 8 characters')
+    setFieldError('password', msg('errors.passwordTooShort'))
   else
     setFieldError('password', '')
 }
 
 function validateConfirmation(): void {
-  setFieldError('passwordConfirmation', passwordConfirmation() && password() !== passwordConfirmation() ? 'Passwords do not match' : '')
+  setFieldError('passwordConfirmation', passwordConfirmation() && password() !== passwordConfirmation() ? msg('errors.passwordsMismatch') : '')
 }
 
 function validateForm(): boolean {
   const newErrors: Record<string, string> = {}
 
   if (!name().trim())
-    newErrors.name = 'Name is required'
+    newErrors.name = msg('errors.nameRequired')
 
   if (!email().trim())
-    newErrors.email = 'Email is required'
+    newErrors.email = msg('errors.emailRequired')
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email()))
-    newErrors.email = 'Please enter a valid email'
+    newErrors.email = msg('errors.emailInvalidShort')
 
   if (!password())
-    newErrors.password = 'Password is required'
+    newErrors.password = msg('errors.passwordRequired')
   else if (password().length < 8)
-    newErrors.password = 'Password must be at least 8 characters'
+    newErrors.password = msg('errors.passwordTooShort')
 
   if (password() !== passwordConfirmation())
-    newErrors.passwordConfirmation = 'Passwords do not match'
+    newErrors.passwordConfirmation = msg('errors.passwordsMismatch')
 
   if (!agreeToTerms())
-    newErrors.terms = 'You must agree to the terms'
+    newErrors.terms = msg('errors.termsRequired')
 
   errors.set(newErrors)
   return Object.keys(newErrors).length === 0
@@ -153,8 +168,8 @@ function handleSubmit(): void {
         <Input
           type="text"
           name="name"
-          label="Full name"
-          placeholder="John Doe"
+          label="{{ ssrAuth.register.nameLabel }}"
+          placeholder="{{ ssrAuth.register.namePlaceholder }}"
           autocomplete="name"
           v-model:value="name"
           :error="fieldError('name')"
@@ -168,8 +183,8 @@ function handleSubmit(): void {
         <Input
           type="email"
           name="email"
-          label="Email address"
-          placeholder="you@example.com"
+          label="{{ ssrAuth.common.emailLabel }}"
+          placeholder="{{ ssrAuth.common.emailPlaceholder }}"
           autocomplete="email"
           v-model:value="email"
           @blur="validateEmail()"
@@ -184,8 +199,10 @@ function handleSubmit(): void {
         <Input
           type="password"
           name="password"
-          label="Password"
-          placeholder="At least 8 characters"
+          label="{{ ssrAuth.common.passwordLabel }}"
+          placeholder="{{ ssrAuth.register.passwordPlaceholder }}"
+          show-password-label="{{ ssrAuth.common.showPassword }}"
+          hide-password-label="{{ ssrAuth.common.hidePassword }}"
           autocomplete="new-password"
           v-model:value="password"
           @input="validatePassword()"
@@ -198,7 +215,7 @@ function handleSubmit(): void {
           <div :if="password().length > 0" class="mt-2">
             <div
               role="progressbar"
-              aria-label="Password strength"
+              aria-label="{{ ssrAuth.strength.ariaLabel }}"
               :aria-valuenow="passwordStrength()"
               aria-valuemin="0"
               aria-valuemax="4"
@@ -221,8 +238,10 @@ function handleSubmit(): void {
         <Input
           type="password"
           name="password_confirmation"
-          label="Confirm password"
-          placeholder="Confirm your password"
+          label="{{ ssrAuth.register.confirmPasswordLabel }}"
+          placeholder="{{ ssrAuth.register.confirmPasswordPlaceholder }}"
+          show-password-label="{{ ssrAuth.common.showPassword }}"
+          hide-password-label="{{ ssrAuth.common.hidePassword }}"
           autocomplete="new-password"
           v-model:value="passwordConfirmation"
           @input="validateConfirmation()"
@@ -245,10 +264,10 @@ function handleSubmit(): void {
             :disabled="isLoading()"
           />
           <span class="text-neutral-600 text-sm dark:text-neutral-400">
-            I agree to the
-            <a :show="!termsUrl()" @if(!ssrTermsUrl)x-no-cloak@endif href="/terms" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a><a :show="termsUrl()" @if(ssrTermsUrl)x-no-cloak@endif href="{{ ssrTermsUrl || '/terms' }}" :href="termsUrl() || '/terms'" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Terms of Service</a>
-            and
-            <a :show="!privacyUrl() && !termsUrl()" @if(!ssrPrivacyUrl && !ssrTermsUrl)x-no-cloak@endif href="/privacy" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a><a :show="privacyUrl() || termsUrl()" @if(ssrPrivacyUrl || ssrTermsUrl)x-no-cloak@endif href="{{ ssrPrivacyUrl || '/privacy' }}" :href="privacyUrl() || '/privacy'" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">Privacy Policy</a>
+            {{ ssrAuth.register.agreePrefix }}
+            <a :show="!termsUrl()" @if(!ssrTermsUrl)x-no-cloak@endif href="{{ ssrDefaultTermsHref }}" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.termsOfService }}</a><a :show="termsUrl()" @if(ssrTermsUrl)x-no-cloak@endif href="{{ ssrTermsUrl || ssrDefaultTermsHref }}" :href="localizedTermsHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.termsOfService }}</a>
+            {{ ssrAuth.register.agreeAnd }}
+            <a :show="!privacyUrl() && !termsUrl()" @if(!ssrPrivacyUrl && !ssrTermsUrl)x-no-cloak@endif href="{{ ssrDefaultPrivacyHref }}" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.privacyPolicy }}</a><a :show="privacyUrl() || termsUrl()" @if(ssrPrivacyUrl || ssrTermsUrl)x-no-cloak@endif href="{{ ssrPrivacyUrl || ssrDefaultPrivacyHref }}" :href="localizedPrivacyHref()" target="_blank" rel="noopener noreferrer" class="text-blue-600 dark:text-blue-400 hover:text-blue-500">{{ ssrAuth.register.privacyPolicy }}</a>
           </span>
         </label>
           <p :if="fieldError('terms')" role="alert" class="mt-1 text-red-600 text-sm dark:text-red-400">{{ fieldError('terms') }}</p>
@@ -263,7 +282,7 @@ function handleSubmit(): void {
         :loading="isLoading()"
         :disabled="isLoading()"
       >
-        <span :text="isLoading() ? 'Creating account...' : 'Create account'">Create account</span>
+        <span :text="isLoading() ? msg('register.submitting') : msg('register.submit')">{{ ssrAuth.register.submit }}</span>
       </Button>
     </form>
 
@@ -278,9 +297,9 @@ function handleSubmit(): void {
 
   <!-- Login Link -->
     <p :show="showLogin()" @if(ssrShowLogin)x-no-cloak@endif class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
-      Already have an account?
-      <a href="/login" :href="signInHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
-        Sign in
+      {{ ssrAuth.register.haveAccount }}
+      <a href="{{ ssrLoginHref }}" :href="signInHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
+        {{ ssrAuth.register.signInLink }}
       </a>
     </p>
 </AuthCard>

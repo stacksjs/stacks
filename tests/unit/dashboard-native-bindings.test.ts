@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect } from '../../storage/framework/defaults/functions/auth'
+import { AUTH_DEFAULT_MESSAGES, authMessage } from '../../storage/framework/defaults/functions/auth-i18n'
 
 const dashboardComponents = resolve(
   'storage/framework/defaults/resources/components/Dashboard',
@@ -53,10 +54,11 @@ function loginDashboardHarness(options: {
   const body = script.replace(/^import .*$/gm, '')
   const transpiler = new Bun.Transpiler({ loader: 'ts', target: 'bun' })
   const compiled = transpiler.transformSync(`
-    function createHarness(useAuth, useRoute, state, navigate, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useReactiveProp, onMount) {
+    function createHarness(useAuth, useRoute, state, navigate, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useReactiveProp, onMount, authMessage, ssrAuth) {
       // What the server script hands the client script, for a page that passed no branding.
       const ssrIcon = 'i-hugeicons-cube'
       const ssrEyebrow = ''
+      const ssrPasskeys = false
       ${body}
       return { challengeToken, error, handleLogin, handleTwoFactor, isLoading, notice, restartLogin }
     }
@@ -92,6 +94,8 @@ function loginDashboardHarness(options: {
     // A prop the page did not pass reads as its fallback.
     (_name: string, fallback: unknown) => () => fallback,
     (callback: () => void) => { mounted.push(callback) },
+    authMessage,
+    AUTH_DEFAULT_MESSAGES,
   )
 
   return { ...harness, navigations, mount: () => mounted.splice(0).forEach(callback => callback()) }
