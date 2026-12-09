@@ -408,6 +408,39 @@ export interface AuthOptions {
     required?: boolean | { roles: string[] }
   }
 
+  /**
+   * What a new password must meet (stacksjs/stacks#3604), wherever one is
+   * set: registration, a reset or account-setup link, and a change. A rule
+   * left unset follows the compliance profile: 12 characters, the breach
+   * check and a history of 5 with one; 8 characters and nothing else without.
+   * A value the framework cannot read throws where it is read, so a misspelt
+   * setting never weakens the policy.
+   */
+  passwordPolicy?: {
+    /** The fewest characters, counted as Unicode code points: a whole number from 8 to 255. */
+    minLength?: number
+    /**
+     * Refuse a password that has appeared in a data breach. The range
+     * service is sent the first five characters of the password's SHA-1
+     * hash, never the password or the rest of its hash (k-anonymity), and
+     * answers with the hashes it knows under that prefix.
+     *
+     * `true` asks `https://api.pwnedpasswords.com/range/`. An object names
+     * another service with the same API (`endpoint`, HTTPS unless it is on
+     * this machine) or a timeout in milliseconds (default 3000, at most
+     * 60000). A service that cannot answer in time lets the password
+     * through, and the log says so.
+     */
+    breached?: boolean | { endpoint?: string, timeout?: number }
+    /**
+     * How many of the account's latest passwords, the current one included,
+     * a new one may not repeat: a whole number from 0 to 24. `0` keeps no
+     * history. The replaced hashes are kept in `password_histories`, as many
+     * as the history needs and no more.
+     */
+    history?: number
+  }
+
   /** Magic-link (passwordless) sign-in configuration. */
   magicLink?: {
     /**

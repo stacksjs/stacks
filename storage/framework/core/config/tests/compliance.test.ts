@@ -115,6 +115,21 @@ describe('the profiles', () => {
     expect(complianceDefault('mfaRequired', true, false, false)).toBe(true)
   })
 
+  test('both ask a new password for 12 characters, a breach check and the last 5, and an app that set its own keeps it (stacksjs/stacks#3604)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile].passwordMinLength).toBe(12)
+      expect(COMPLIANCE_PROFILES[profile].breachedPasswords).toBe(true)
+      expect(COMPLIANCE_PROFILES[profile].passwordHistory).toBe(5)
+      expect(complianceDefault('passwordMinLength', 8, 8, profile)).toBe(8)
+      expect(complianceDefault('breachedPasswords', false, false, profile)).toBe(false)
+      expect(complianceDefault('passwordHistory', 0, 0, profile)).toBe(0)
+    }
+    // Without a profile: 8 characters, no breach check, no history, as before.
+    expect(complianceDefault('passwordMinLength', undefined, 8, false)).toBe(8)
+    expect(complianceDefault('breachedPasswords', undefined, false, false)).toBe(false)
+    expect(complianceDefault('passwordHistory', undefined, 0, false)).toBe(0)
+  })
+
   test('only hipaa runs its databases Multi-AZ, and a database that says otherwise keeps its answer (stacksjs/stacks#3623)', () => {
     expect(complianceDefault('multiAzDatabases', undefined, false, 'hipaa')).toBe(true)
     expect(complianceDefault('multiAzDatabases', undefined, false, 'soc2')).toBe(false)

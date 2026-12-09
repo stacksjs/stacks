@@ -132,6 +132,27 @@ export interface ComplianceDefaults {
    * second factor. A profile requires one of everyone.
    */
   mfaRequired: boolean | { roles: string[] }
+  /**
+   * The fewest characters a new password may have (`auth.passwordPolicy.minLength`,
+   * stacksjs/stacks#3604). SOC 2 CC6.1 and HIPAA 164.308(a)(5)(ii)(D) ask
+   * for password management, and the password policies auditors are handed
+   * ask for 12 characters or more.
+   */
+  passwordMinLength: number
+  /**
+   * Whether a new password is refused when it has appeared in a data breach
+   * (`auth.passwordPolicy.breached`, stacksjs/stacks#3604). The range service
+   * is sent the first five characters of the password's SHA-1 hash and
+   * nothing else. NIST SP 800-63B asks a verifier to refuse passwords found
+   * in breach corpuses.
+   */
+  breachedPasswords: boolean
+  /**
+   * How many of an account's latest passwords, the current one included, a
+   * new password may not repeat (`auth.passwordPolicy.history`,
+   * stacksjs/stacks#3604).
+   */
+  passwordHistory: number
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -158,6 +179,9 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   multiAzDatabases: false,
   securityEvents: true,
   mfaRequired: true,
+  passwordMinLength: 12,
+  breachedPasswords: true,
+  passwordHistory: 5,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
