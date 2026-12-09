@@ -1,7 +1,8 @@
 # Audit hash chains
 
-`model_audits` (`useAudit`) and `auth_privileged_audits` (support access via
-`recordPrivilegedAccess`) are hash chains. Each row carries `chain_seq` and
+`model_audits` (`useAudit`), `auth_privileged_audits` (support access via
+`recordPrivilegedAccess`) and `security_events` (the auth security log,
+written by `@stacksjs/auth`) are hash chains. Each row carries `chain_seq` and
 `chain_hash`. The SHA-256 hash covers
 the previous hash, chain, position and stored row values. `audit_chains` holds
 each chain's head and its anchor after pruning. The implementation lives in
@@ -23,7 +24,7 @@ each chain's head and its anchor after pruning. The implementation lives in
   each chain, stops before the first failed verification, and moves the anchor.
   Set `retentionDays` to `0` to disable pruning.
 
-Scope the chain to the two audit tables. GDPR erasure can anonymize `activities`.
+Scope the chain to the three audit tables. GDPR erasure can anonymize `activities`.
 
 Use `buddy audit-log:verify [--file]`, `buddy audit-log:export`, and
 `buddy audit-log:prune` from the CLI. The framework guide lives in

@@ -149,6 +149,13 @@ resolves in `@stacksjs/auth/session-policy` against the same keys in
 `config/auth.ts`, and both the checks and `authentication.json` read it from
 there, so they report what sign-in enforces (#3602). See `stacks-auth`.
 
+The profile's `securityEvents` resolves in `@stacksjs/auth`
+(`securityEventsEnabled()`, `security-events.ts`) against
+`auth.securityEvents`. On, the sign-ins, refused sign-ins, sign-outs and the
+password, second-factor, role, permission, token and API key changes the auth
+paths announce are recorded in `security_events`, a hash chain (#3608). It has
+no check. See `stacks-auth`.
+
 ## Adding a check
 
 1. Add the data it needs to `ComplianceInputs` and gather it in
@@ -176,7 +183,7 @@ the behaviour changes.
 | `docs/compliance/soc2.md` | What a SOC 2 audit asks, each criterion a Stacks app answers, what stays with the organization, and the open gaps |
 | `docs/compliance/hipaa.md` | The Security Rule section by section, required against addressable, the AWS Business Associate Addendum (accepted in AWS Artifact), HIPAA-eligible services, where PHI can leak |
 | `docs/compliance/controls.md` | The control matrix: control, criteria, feature, setting, evidence. A new control gets a row |
-| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's sixteen settings and where the app is deployed, the evidence bundle, the access review |
+| `docs/compliance/profile.md`, `evidence.md`, `access-reviews.md` | The profile's seventeen settings and where the app is deployed, the evidence bundle, the access review |
 | `docs/compliance/audit-logging.md`, `backups.md`, `infrastructure.md`, `secure-development.md` | The hash-chained audit tables and `buddy audit-log:*`, encrypted dumps with the offsite copy and restore test, what is set in the AWS account (see `stacks-cloud`), CI checks and GitHub settings |
 | `docs/security.md`, `docs/security/*.md` | Authentication, authorization and encryption as an operator reads them (see `stacks-auth`, `stacks-security`) |
 
@@ -192,9 +199,9 @@ policies, training, vendor agreements or the risk analysis. Say so rather than
 implying a passing report means an app is compliant: no software is SOC 2
 certified or HIPAA certified, and the reports are about the organization.
 
-A profile sets sixteen things only: three retentions, four backup switches,
+A profile sets seventeen things only: three retentions, four backup switches,
 `throwOnDecryptFailure`, automatic logoff (an idle timeout, a session
-lifetime, remember-me off), TLS to a database on another host, a report-only
+lifetime, remember-me off), recording security events, TLS to a database on another host, a report-only
 page CSP, a strict CSP on JSON responses, security headers that
 `STACKS_SECURITY_HEADERS_DISABLE` cannot turn off where the app is deployed,
 and, under `hipaa` only, a Multi-AZ standby for each RDS database a deploy

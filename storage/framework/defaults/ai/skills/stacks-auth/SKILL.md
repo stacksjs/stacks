@@ -69,7 +69,8 @@ auth/src/
 ├── authorizable.ts        # User authorization mixin
 ├── rbac.ts                # Full RBAC system
 ├── access-review.ts       # accessReview(): every account, its grants, MFA, last sign-in
-├── last-login.ts          # recordSignIn(): stamps users.last_login_at
+├── last-login.ts          # recordSignIn(): stamps users.last_login_at; signedIn() also announces it
+├── security-events.ts     # announceSecurityEvent(), the security_events recorder
 ├── email-verification.ts  # Email verification flow
 └── session-auth.ts        # Session-based SPA auth
 ```
@@ -142,10 +143,20 @@ Internal: database-backed `sessions` rows with expiry, optional IP/User-Agent fi
 
 ## Last sign-in and access reviews
 
-- A sign-in that issues a session stamps `users.last_login_at` through `recordSignIn(userId)` (`last-login.ts`), after the credential is issued and inside the sign-in's transaction. `Auth.loginUsingId` does it, so every shipped sign-in action does; `register()`, `Auth.login`, `requestUserTokenWithClient` and `SessionAuth.login` call it themselves. A token refresh does not.
+- A sign-in that issues a session goes through `signedIn(user)` (`last-login.ts`): `recordSignIn(userId)` stamps `users.last_login_at`, after the credential is issued and inside the sign-in's transaction, and `user:logged-in` is announced. `Auth.loginUsingId` does it, so every shipped sign-in action does; `register()`, `Auth.login`, `requestUserTokenWithClient` and `SessionAuth.login` call it themselves. The `web` guard announces from its `onLogin` hook. A token refresh does not.
 - `Auth.loginUsingId(id, { recordSignIn: false })` when someone acts as the user (the debugbar's "Sign in as").
 - The column comes from `ensureUsersAuthColumns`. Without it, `recordSignIn` returns `false` and logs once; sign-in still works.
 - `accessReview()` (`access-review.ts`) lists every account that can sign in: roles, direct permissions (`getUserDirectPermissions`, not role-derived), TOTP and passkey count, last sign-in. `buddy access:review [--json|--csv]` prints it. See `docs/compliance/access-reviews.md`.
+
+## Security events
+
+`security-events.ts` (#3608). `SECURITY_EVENTS` lists the names; payload types are in `core/events/src/index.ts`.
+
+- `announceSecurityEvent(event, payload)` dispatches after the surrounding transaction commits and not at all on rollback (`enqueueAfterCommit`); `user:login-failed` goes out either way (`enqueueAfterTransaction`). Outside a transaction it dispatches now.
+- The recorder is one listener per name, registered once per process: at server boot (`core/server/src/imports.ts`) and by the first announcement. It writes `security_events` through `appendToAuditChain()` when `securityEventsEnabled()`: `auth.securityEvents`, else the compliance profile, else off. It captures the actor (`resolveTrailActorId()`), `clientAddress()`, user agent and `getTraceId()` when the event fires. A missing table warns once. `securityEventsSettled()` waits for the writes.
+- Where each is announced: sign-ins in `signedIn()` and the `web` guard's `onLogin`; refusals in `Auth.verifyCredentials` (both guards, and the password re-checks that use it), `SessionAuth.login`, and the second-factor checks through `RateLimiter.validateAttempt(key, refused)`, whose callback runs only for a lockout; sign-outs in `apiLogout`, the `web` guard's `onLogout` and `LogoutAllAction` (`everywhere: true`); resets in `resetPassword`; RBAC changes in `rbac.ts`, only when what is held changes; API keys in `api-keys.ts`. Personal tokens are announced in `CreateTokenAction` and `RevokeTokenAction`, not in `createToken()`, which every sign-in also calls. Password, email, second-factor and passkey changes are dispatched by their default actions.
+- Not announced: a failed passkey assertion, `changePassword()`'s and `confirmPassword()`'s own checks, a token refresh, deleting a role.
+- Tests: `auth/tests/security-events.test.ts` runs `fixtures/security-events.ts` (the recorder) and `fixtures/security-event-paths.ts` (each path once, then every row chained). Removing any announcement fails the second.
 
 ## Durable database browser sessions
 
