@@ -6,13 +6,13 @@
  * app does rather than a second reading of its config: the views server's and
  * the router's own header resolvers, the database package's TLS rule, the
  * logger's own retention rules, the backup command's own destination parser,
- * the env scanner `buddy env:check` runs, and the model registry the API
- * routes load.
+ * the env scanner `buddy env:check` runs, the model registry the API routes
+ * load, and the auth package's own count of the API keys in use.
  */
 import type { ComplianceInputs } from '@stacksjs/compliance'
 import type { BackupManifest } from './backup-manifest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import process from 'node:process'
 
 type Loose = Record<string, any>
@@ -63,6 +63,44 @@ async function database(config: Loose): Promise<ComplianceInputs['database']> {
     // A DB_SSL that turned TLS off would be refused: the profile holds this connection to TLS.
     tlsRequired: resolveDatabaseTls({ driver, host }, { ssl: 'false' }).refusal !== null,
     ...(tlsRefusal ? { tlsRefusal } : {}),
+  }
+}
+
+/** How long the API keys may take to count before a person is asked to confirm them instead. */
+const API_KEY_COUNT_TIMEOUT_MS = 5000
+
+/**
+ * The API keys in the app's database still in use (stacksjs/stacks#3607),
+ * counted by the auth package's own reading of a key's life. Where they
+ * cannot be counted, as in a CI job with no database or with one that does
+ * not answer in time, the reason is reported and a person confirms them. A
+ * SQLite database that does not exist is not created by looking for it.
+ */
+async function apiKeys(root: string): Promise<ComplianceInputs['apiKeys']> {
+  try {
+    const { ensureDatabaseConfigLoaded, fetchSqliteFile, resolvedDatabaseConfig } = await import('@stacksjs/database')
+    await ensureDatabaseConfigLoaded()
+    if (resolvedDatabaseConfig().driver === 'sqlite') {
+      const file = fetchSqliteFile()
+      if (!existsSync(file)) {
+        const shown = relative(root, file)
+        return { unreadable: `There is no SQLite database at ${shown && !shown.startsWith('..') && !isAbsolute(shown) ? shown : file}.` }
+      }
+    }
+    const { apiKeysInUse } = await import('@stacksjs/auth/api-keys')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`The database did not answer within ${API_KEY_COUNT_TIMEOUT_MS / 1000} seconds.`)), API_KEY_COUNT_TIMEOUT_MS)
+    })
+    try {
+      return await Promise.race([apiKeysInUse(), late])
+    }
+    finally {
+      clearTimeout(timer)
+    }
+  }
+  catch (error) {
+    return { unreadable: error instanceof Error ? error.message : String(error) }
   }
 }
 
@@ -226,6 +264,16 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
   catch (error) {
     passwordPolicyInvalid = error instanceof Error ? error.message : String(error)
   }
+  // The longest an API key may live, the same way (stacksjs/stacks#3607).
+  const { apiKeyMaxLifetimeMs } = await import('@stacksjs/auth/api-key-policy')
+  let apiKeyMaxLifetime = 0
+  let apiKeyMaxLifetimeInvalid: string | undefined
+  try {
+    apiKeyMaxLifetime = apiKeyMaxLifetimeMs(settings.auth)
+  }
+  catch (error) {
+    apiKeyMaxLifetimeInvalid = error instanceof Error ? error.message : String(error)
+  }
 
   return {
     app: { key: String(settings.app?.key ?? ''), url: String(settings.app?.url ?? '') },
@@ -233,7 +281,8 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
     database: await database(settings),
     // What the app enforces: config/auth.ts, else its profile (stacksjs/stacks#3602).
     // Who must have a second factor, the same way (stacksjs/stacks#3601),
-    // and what a new password must meet (stacksjs/stacks#3604).
+    // what a new password must meet (stacksjs/stacks#3604), and how long
+    // an API key may live (stacksjs/stacks#3607).
     auth: {
       idleTimeoutMs: idleTimeoutMs(settings.auth),
       sessionLifetimeMs: sessionLifetimeMs(settings.auth),
@@ -241,7 +290,10 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
       ...(mfaInvalid ? { mfaInvalid } : {}),
       passwordPolicy: policy,
       ...(passwordPolicyInvalid ? { passwordPolicyInvalid } : {}),
+      apiKeyMaxLifetimeMs: apiKeyMaxLifetime,
+      ...(apiKeyMaxLifetimeInvalid ? { apiKeyMaxLifetimeInvalid } : {}),
     },
+    apiKeys: await apiKeys(root),
     identityModels: await identityModels(root),
     backup: await backup(settings, root, new Date()),
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),

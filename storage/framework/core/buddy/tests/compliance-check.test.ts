@@ -8,8 +8,9 @@
  * `core/compliance/tests/checks.test.ts`; this file proves the gathering, the
  * exit code and the `--json` shape.
  */
+import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
@@ -86,6 +87,34 @@ function report(run: Run) {
 
 const failed = (run: Run) => report(run).checks.filter(check => check.status === 'fail').map(check => check.id)
 
+const DAY = 86_400_000
+
+/** A date as the framework writes it to SQLite, in UTC. */
+const sqlDate = (date: Date | null | undefined): string | null => date ? date.toISOString().replace('T', ' ').slice(0, 19) : null
+
+/**
+ * The fixture's SQLite database, `database/stacks.sqlite`, with the
+ * framework's `api_keys` table holding `keys`, or with no such table.
+ */
+function database(directory: string, keys: Array<{ name: string, created: Date, expires?: Date, revoked?: Date }> | null): void {
+  mkdirSync(join(directory, 'database'), { recursive: true })
+  const sqlite = new Database(join(directory, 'database/stacks.sqlite'), { create: true })
+  try {
+    if (!keys) {
+      sqlite.run('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT)')
+      return
+    }
+    sqlite.run(`CREATE TABLE api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid VARCHAR(36), owner_type VARCHAR(255) NOT NULL, owner_id VARCHAR(255) NOT NULL,
+      name VARCHAR(255) NOT NULL, kind VARCHAR(16) NOT NULL DEFAULT 'secret', prefix VARCHAR(64) NOT NULL, key_hash VARCHAR(64) NOT NULL, hint VARCHAR(80),
+      scopes TEXT, allowed_origins TEXT, allowed_ips TEXT, expires_at TEXT, last_used_at TEXT, revoked_at TEXT, suspended_at TEXT, created_at TEXT, updated_at TEXT)`)
+    const insert = sqlite.prepare('INSERT INTO api_keys (uuid, owner_type, owner_id, name, prefix, key_hash, hint, expires_at, revoked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    keys.forEach((key, index) => insert.run(`fixture-${index}`, 'Team', '1', key.name, 'sk_', String(index).padStart(64, '0'), 'sk_...0000', sqlDate(key.expires), sqlDate(key.revoked), sqlDate(key.created)))
+  }
+  finally {
+    sqlite.close()
+  }
+}
+
 afterAll(() => {
   for (const directory of made) rmSync(directory, { recursive: true, force: true })
 })
@@ -99,7 +128,7 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of result.checks)
       expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
@@ -202,6 +231,42 @@ describe('buddy compliance:check', () => {
     expect(policy(misspelt)?.detail).toBe('[auth] auth.passwordPolicy has no `minLenght`: its settings are minLength, breached, history.')
     // Without a profile, the framework's floor: 8 characters and nothing else.
     expect(policy(check(project({ 'config/compliance.ts': 'export default { profile: false }\n', 'config/auth.ts': 'export default {}\n' }), ['--json']))?.status).toBe('fail')
+  }, 120_000)
+
+  it('counts the API keys in use in the app\'s database, and reads their maximum lifetime (stacksjs/stacks#3607)', () => {
+    const lifetime = (run: Run) => report(run).checks.find(check => check.id === 'api-key-lifetime')
+
+    // No database here, as in a CI job: the keys cannot be counted, so a person
+    // confirms them. The file is not created by looking for it.
+    const absent = project()
+    const unread = check(absent, ['--json'])
+    expect([unread.code, lifetime(unread)?.status, lifetime(unread)?.detail]).toEqual([0, 'manual', 'A new API key expires within 90 days of being made. The API keys already made could not be counted: There is no SQLite database at database/stacks.sqlite.'])
+    expect(existsSync(join(absent, 'database/stacks.sqlite'))).toBe(false)
+
+    // A database without the table has no keys.
+    const empty = project()
+    database(empty, null)
+    expect(lifetime(check(empty, ['--json']))).toMatchObject({ status: 'pass', detail: 'A new API key expires within 90 days of being made, and no API key is in use.' })
+
+    // Keys made before the maximum keep working, so they are counted; a revoked or expired one is not.
+    const now = Date.now()
+    const keyed = project()
+    database(keyed, [
+      { name: 'Never expires', created: new Date(now - 300 * DAY) },
+      { name: 'A year', created: new Date(now - 30 * DAY), expires: new Date(now + 335 * DAY) },
+      { name: 'A month', created: new Date(now - DAY), expires: new Date(now + 29 * DAY) },
+      { name: 'Revoked', created: new Date(now - 200 * DAY), revoked: new Date(now - 100 * DAY) },
+      { name: 'Expired', created: new Date(now - 400 * DAY), expires: new Date(now - 35 * DAY) },
+    ])
+    const counted = check(keyed, ['--json'])
+    expect([counted.code, failed(counted)]).toEqual([1, ['api-key-lifetime']])
+    expect(lifetime(counted)?.detail).toBe('1 API key in use never expires, and 1 lives longer than 90 days. A key made before the maximum applied keeps the expiry it was made with.')
+
+    // No maximum, or one that cannot be read, fails on the setting itself.
+    const off = check(project({ 'config/auth.ts': 'export default { apiKeys: { maxLifetime: false } }\n' }), ['--json'])
+    expect([off.code, failed(off), lifetime(off)?.detail]).toEqual([1, ['api-key-lifetime'], 'No maximum lifetime applies, so an API key made without an expiry works until someone revokes it.'])
+    const misspelt = check(project({ 'config/auth.ts': `export default { apiKeys: { maxLifetime: '90d' } }\n` }), ['--json'])
+    expect([misspelt.code, lifetime(misspelt)?.detail]).toEqual([1, '[auth] auth.apiKeys.maxLifetime must be a whole number of milliseconds, up to 100 years (90 * 24 * 60 * 60_000 is 90 days), or false for no maximum, got "90d".'])
   }, 120_000)
 
   it('reports the TLS and header rules a profile holds a deployed app to (stacksjs/stacks#3616)', () => {
