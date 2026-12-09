@@ -245,6 +245,49 @@ describe('attribute → TS type mapping', () => {
     expect(file).toContain('payload: Uint8Array')
     expect(file).toContain('rating: number')
   })
+
+  /*
+   * `DatabaseSchema` types the RAW query builder, and `WriteOf<T>` takes every
+   * column it lists. `fillable`, `guarded` and `hidden` govern the model API
+   * (mass assignment, serialization); they say nothing about whether the
+   * column exists. Dropping such a column here would make
+   * `db.insertInto(t).values({ column })` - the escape hatch for exactly those
+   * columns - stop compiling. This pins existing behaviour: an app whose raw
+   * write fails on such a column has a stale committed `database/types.d.ts`
+   * and needs `buddy generate:db-types`, not a generator change.
+   */
+  test('emits columns the model keeps out of mass assignment and serialization', async () => {
+    const root = mkScratch()
+    const modelsDir = join(root, 'app/Models')
+    const outFile = join(root, 'database/types.d.ts')
+
+    writeModel(modelsDir, 'Session.ts', `
+      export default {
+        name: 'Session',
+        table: 'sessions',
+        attributes: {
+          title: { type: 'string', fillable: true },
+          caloriesSource: { type: 'string', fillable: false, hidden: true },
+          steps: { type: 'integer', fillable: false, hidden: true },
+          secret: { type: 'string', guarded: true },
+        },
+      }
+    `)
+
+    const result = await buildDatabaseSchema({
+      modelsDir,
+      defaultsDir: join(root, 'no-defaults'),
+      outFile,
+      migrationsDir: false,
+    })
+    const columns = result.tables.find(entry => entry.table === 'sessions')?.columns
+    expect(columns).toMatchObject({
+      title: 'string',
+      calories_source: 'string',
+      steps: 'number',
+      secret: 'string',
+    })
+  })
 })
 
 describe('belongsToMany pivot tables (stacksjs/stacks#1938)', () => {
