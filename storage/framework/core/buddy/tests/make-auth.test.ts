@@ -69,12 +69,24 @@ describe('buddy make:auth', () => {
   test('force writes the framework copy over the app one', async () => {
     await makeAuth({ projectRoot, defaultsRoot })
     const login = join(projectRoot, 'resources/views/login.stx')
+    // The copy as make:auth writes it: the same page, with any relative import
+    // of a framework helper pointed at @stacksjs/defaults.
+    const frameworkCopy = readFileSync(login, 'utf-8')
     writeFileSync(login, '<p>our own login</p>\n')
 
     const forced = await makeAuth({ projectRoot, defaultsRoot, force: true })
 
     expect(forced.written).toContain('resources/views/login.stx')
-    expect(readFileSync(login, 'utf-8')).toBe(readFileSync(join(defaultsRoot, 'resources/views/login.stx'), 'utf-8'))
+    expect(readFileSync(login, 'utf-8')).toBe(frameworkCopy)
+  })
+
+  test('the copied pages import the return helpers from @stacksjs/defaults', async () => {
+    await makeAuth({ projectRoot, defaultsRoot })
+    for (const page of ['resources/views/login.stx', 'resources/views/register.stx']) {
+      const source = readFileSync(join(projectRoot, page), 'utf-8')
+      expect(source).toContain("from '@stacksjs/defaults/functions/auth-return'")
+      expect(source).not.toContain('../../functions/auth-return')
+    }
   })
 
   test('api copies the actions and no pages', async () => {

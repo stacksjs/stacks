@@ -8,6 +8,7 @@ import {
   resetIdempotencyStore,
 } from '../../storage/framework/defaults/app/Middleware/IdempotencyKey'
 import { normalizeTrustedProxyHeaders } from '../../storage/framework/defaults/app/Middleware/TrustProxies'
+import { socialSignInHref } from '../../storage/framework/defaults/functions/auth-return'
 
 const ROOT = resolve(import.meta.dir, '../..')
 
@@ -27,13 +28,17 @@ describe('wave 2 dashboard, auth views, and middleware hardening (#173-#177, #19
     expect(src).toContain('resolveDashboardAccess(configured ?? config.dashboard?.access)')
   })
 
-  test('#174: login.stx and register.stx link to /auth/${provider.name} without /redirect', () => {
+  test('#174: login.stx and register.stx link to /auth/<provider> without /redirect', () => {
     const loginSrc = readFileSync(resolve(ROOT, 'storage/framework/defaults/resources/views/login.stx'), 'utf8')
     const registerSrc = readFileSync(resolve(ROOT, 'storage/framework/defaults/resources/views/register.stx'), 'utf8')
-    expect(loginSrc).toContain('/auth/${provider.name}')
-    expect(loginSrc).not.toContain('/auth/${provider.name}/redirect')
-    expect(registerSrc).toContain('/auth/${provider.name}')
-    expect(registerSrc).not.toContain('/auth/${provider.name}/redirect')
+    // Both pages build the link through one helper, which also carries where
+    // the sign-in was asked to return to (05950b83af).
+    expect(loginSrc).toContain('socialSignInHref(provider.name')
+    expect(registerSrc).toContain('socialSignInHref(provider.name')
+    expect(loginSrc).not.toContain('/redirect`')
+    expect(registerSrc).not.toContain('/redirect`')
+    expect(socialSignInHref('github', '')).toBe('/auth/github')
+    expect(socialSignInHref('github', '/dashboard')).toBe('/auth/github?redirect_to=%2Fdashboard')
   })
 
   test('#175: MeAction emits localDev flag and auth store gates unauthenticated admin/dev on localDev', async () => {
