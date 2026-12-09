@@ -5,9 +5,11 @@ import { dashboardApi } from '../../../../functions/dashboard-api'
 import { fetchAuditOperations } from '../../../../functions/operations'
 import { pushToast } from '../../../../functions/toasts'
 
+type AppAuditSource = 'model' | 'auth' | 'security'
+
 interface AppAuditEntry {
   id: string
-  source: 'model' | 'auth'
+  source: AppAuditSource
   event: string
   model: string
   targetId: string
@@ -17,6 +19,9 @@ interface AppAuditEntry {
   oldValues: unknown
   newValues: unknown
   details: unknown
+  ipAddress?: string | null
+  userAgent?: string | null
+  requestId?: string | null
   chainSeq: number | null
   chainHash: string | null
 }
@@ -47,6 +52,7 @@ interface AppAuditResponse {
     total: number
     modelCount: number
     authCount: number
+    securityCount: number
     chainsHealthy: boolean
   }
   chainIntegrity: {
@@ -64,7 +70,7 @@ const appAudit = state<AppAuditResponse | null>(null)
 const appLoading = state(false)
 const appError = state('')
 const appSearch = state('')
-const appSource = state<'all' | 'model' | 'auth'>('all')
+const appSource = state<'all' | AppAuditSource>('all')
 const appModel = state('')
 const appEvent = state('')
 const appPage = state(1)
@@ -180,7 +186,7 @@ function scheduleAppAuditSearch(): void {
 
 function setSourceFilter(value: string): void {
   cancelAppAuditSearch()
-  appSource.set(value === 'model' || value === 'auth' ? value : 'all')
+  appSource.set(value === 'model' || value === 'auth' || value === 'security' ? value : 'all')
   appPage.set(1)
   void loadAppAudit()
 }
@@ -229,8 +235,19 @@ function date(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(parsed)
 }
 
+const SOURCE_BADGES: Record<AppAuditSource, string> = {
+  model: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200',
+  auth: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+  security: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200',
+}
+
+/** The badge for an entry's source; one this page does not know looks like a model audit. */
+function sourceBadge(entry: AppAuditEntry): string {
+  return SOURCE_BADGES[entry.source] || SOURCE_BADGES.model
+}
+
 function summarizePayload(entry: AppAuditEntry): string {
-  const payload = entry.source === 'auth'
+  const payload = entry.source !== 'model'
     ? entry.details
     : (entry.newValues ?? entry.oldValues)
   if (payload === null || payload === undefined)
@@ -250,7 +267,7 @@ onMount(() => void loadOperator())
 </script>
 
 <div class="flex flex-col gap-6">
-  <PageHeader title="Operations" description="Inspect operator infrastructure events and tamper-evident model & auth audit trails.">
+  <PageHeader title="Operations" description="Inspect operator infrastructure events and tamper-evident model, auth and security audit trails.">
     <template #actions>
       <Button variant="secondary" :loading="activeTab() === 'application' ? appLoading() : loading()" @click="refreshActive">
         <span :if="!(activeTab() === 'application' ? appLoading() : loading())" aria-hidden="true" class="h-4 w-4 i-hugeicons-refresh"></span>
@@ -332,10 +349,11 @@ onMount(() => void loadOperator())
   <div id="audit-panel-application" role="tabpanel" aria-labelledby="audit-tab-application" :if="activeTab() === 'application'" class="flex flex-col gap-6">
     <ErrorBanner :message="appError()" :loading="appLoading()" @retry="loadAppAudit" />
 
-    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <StatsCard title="Total entries" :value="String(appAudit()?.summary.total || 0)" icon="i-hugeicons-list-view" iconBg="primary" :loading="appLoading()" />
       <StatsCard title="Model audits" :value="String(appAudit()?.summary.modelCount || 0)" icon="i-hugeicons-database-01" iconBg="neutral" :loading="appLoading()" />
       <StatsCard title="Auth & impersonation" :value="String(appAudit()?.summary.authCount || 0)" icon="i-hugeicons-shield-01" iconBg="warning" :loading="appLoading()" />
+      <StatsCard title="Security events" :value="String(appAudit()?.summary.securityCount || 0)" icon="i-hugeicons-user-lock-01" iconBg="neutral" :loading="appLoading()" />
       <StatsCard title="Chain integrity" :value="appAudit() === null ? '-' : (appAudit()?.chainIntegrity.healthy === true ? 'Verified' : 'Broken')" icon="i-hugeicons-security-check" :iconBg="appAudit() === null ? 'neutral' : (appAudit()?.chainIntegrity.healthy === true ? 'success' : 'warning')" :loading="appLoading()" />
     </section>
 
@@ -355,7 +373,7 @@ onMount(() => void loadOperator())
       <div class="flex flex-wrap gap-3 items-center justify-between px-4 py-4 border-b border-gray-200 dark:border-neutral-800">
         <div>
           <h2 class="font-semibold text-gray-900 dark:text-white">Application Audit Trail</h2>
-          <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Tamper-evident record of <code>model_audits</code> and <code>auth_privileged_audits</code>.</p>
+          <p class="mt-0.5 text-gray-500 text-xs dark:text-neutral-400">Tamper-evident record of <code>model_audits</code>, <code>auth_privileged_audits</code> and <code>security_events</code>: sign-ins, refused sign-ins, and changes to roles, second factors, tokens and API keys.</p>
         </div>
 
         <div class="flex flex-wrap gap-2 items-center">
@@ -372,7 +390,7 @@ onMount(() => void loadOperator())
             ariaLabel="Filter by audit source"
             size="sm"
             placeholder=""
-            :options="[{ value: 'all', label: 'All sources' }, { value: 'model', label: 'Model audits' }, { value: 'auth', label: 'Auth privileged' }]"
+            :options="[{ value: 'all', label: 'All sources' }, { value: 'model', label: 'Model audits' }, { value: 'auth', label: 'Auth privileged' }, { value: 'security', label: 'Security events' }]"
             @change="setSourceFilter"
           />
 
@@ -408,7 +426,7 @@ onMount(() => void loadOperator())
         <div :for="entry in appAudit()?.entries || []" class="grid gap-3 items-start md:grid-cols-[6rem_8rem_1fr_9rem_11rem] px-4 py-3 text-sm">
           <span
             class="inline-flex items-center justify-center px-2 py-0.5 font-medium text-[11px] uppercase rounded-full"
-            :class="entry.source === 'auth' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'"
+            :class="sourceBadge(entry)"
           >
             {{ entry.source }}
           </span>
@@ -423,8 +441,9 @@ onMount(() => void loadOperator())
           </div>
           <div class="text-neutral-600 text-xs dark:text-neutral-300">
             <span :if="entry.actorId">Actor #{{ entry.actorId }}</span>
-            <span :if="!entry.actorId" class="text-neutral-600 dark:text-neutral-400">System</span>
+            <span :if="!entry.actorId" class="text-neutral-600 dark:text-neutral-400">{{ entry.source === 'security' ? 'Not signed in' : 'System' }}</span>
             <span :if="entry.subjectId" class="block text-amber-700 dark:text-amber-300">Subject #{{ entry.subjectId }}</span>
+            <span :if="entry.ipAddress" class="block font-mono text-neutral-500 dark:text-neutral-400" :title="entry.userAgent || ''">from {{ entry.ipAddress }}</span>
           </div>
           <time class="text-neutral-500 text-right text-xs dark:text-neutral-400">{{ date(entry.occurredAt) }}</time>
         </div>

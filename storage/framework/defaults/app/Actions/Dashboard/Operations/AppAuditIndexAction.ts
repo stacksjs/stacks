@@ -1,6 +1,6 @@
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
-import { db, tableExists, verifyAuditChains } from '@stacksjs/database/runtime'
+import { db, parseSqlDateTime, tableExists, verifyAuditChains } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
 import { SENSITIVE_MODEL_COLUMNS } from '../../../../resources/functions/dashboard/model-columns'
 import { dashboardOperationalError, requireDashboardAdmin } from '../dashboard-response'
@@ -46,7 +46,7 @@ export function redactAuditPayload(value: unknown, depth = 0): unknown {
   return redacted
 }
 
-export type AppAuditSource = 'model' | 'auth'
+export type AppAuditSource = 'model' | 'auth' | 'security'
 
 export interface AppAuditEntry {
   readonly id: string
@@ -60,6 +60,10 @@ export interface AppAuditEntry {
   readonly oldValues: unknown
   readonly newValues: unknown
   readonly details: unknown
+  /** Where a security event came from. Model and auth audits do not record it. */
+  readonly ipAddress?: string | null
+  readonly userAgent?: string | null
+  readonly requestId?: string | null
   readonly chainSeq: number | null
   readonly chainHash: string | null
 }
@@ -128,10 +132,9 @@ function normalizeTimestamp(value: unknown): string {
       if (Number.isFinite(asNum))
         return new Date(asNum).toISOString()
     }
-    const parsed = new Date(trimmed)
-    if (!Number.isNaN(parsed.getTime()))
-      return parsed.toISOString()
-    return trimmed
+    // Stored without an offset, and meant as UTC: `new Date()` would read it
+    // as the server's local time.
+    return parseSqlDateTime(trimmed)?.toISOString() ?? trimmed
   }
   return new Date(0).toISOString()
 }
@@ -192,7 +195,34 @@ export function normalizeAuthAuditRow(row: Record<string, unknown>): AppAuditEnt
 }
 
 /**
- * Filter, sort (newest-first), and paginate combined model and auth audit entries.
+ * Normalize a raw `security_events` row (stacksjs/stacks#3608) into a unified
+ * `AppAuditEntry`: a sign-in, a refused one, a sign-out, a password reset, a
+ * second-factor, role, permission, token or API key change. It is about the
+ * account in `user_id`, when there is one.
+ */
+export function normalizeSecurityEventRow(row: Record<string, unknown>): AppAuditEntry {
+  return {
+    id: `security:${String(row.id ?? '')}`,
+    source: 'security',
+    event: String(row.event ?? 'unknown'),
+    model: 'User',
+    targetId: String(row.user_id ?? ''),
+    actorId: nullableString(row.actor_id),
+    subjectId: null,
+    occurredAt: normalizeTimestamp(row.created_at),
+    oldValues: null,
+    newValues: null,
+    details: redactAuditPayload(safeParseJson(row.details)),
+    ipAddress: nullableString(row.ip_address),
+    userAgent: nullableString(row.user_agent),
+    requestId: nullableString(row.request_id),
+    chainSeq: nullableNumber(row.chain_seq),
+    chainHash: nullableString(row.chain_hash),
+  }
+}
+
+/**
+ * Filter, sort (newest-first), and paginate combined model, auth and security audit entries.
  */
 export function filterAndPaginateAuditEntries(
   allEntries: readonly AppAuditEntry[],
@@ -226,6 +256,8 @@ export function filterAndPaginateAuditEntries(
           entry.oldValues ? JSON.stringify(entry.oldValues) : '',
           entry.newValues ? JSON.stringify(entry.newValues) : '',
           entry.details ? JSON.stringify(entry.details) : '',
+          entry.ipAddress ?? '',
+          entry.requestId ?? '',
         ].join(' ').toLowerCase()
         if (!haystack.includes(q))
           return false
@@ -291,11 +323,17 @@ function queryParam(request: RequestInstance, key: string, fallback = ''): strin
   return raw == null ? fallback : String(raw)
 }
 
-async function fetchTableRows(table: 'model_audits' | 'auth_privileged_audits'): Promise<Array<Record<string, unknown>>> {
+const ORDER_COLUMNS = {
+  model_audits: 'id',
+  auth_privileged_audits: 'occurred_at',
+  security_events: 'created_at',
+} as const
+
+async function fetchTableRows(table: keyof typeof ORDER_COLUMNS): Promise<Array<Record<string, unknown>>> {
   if (!await tableExists(table))
     return []
 
-  const orderColumn = table === 'model_audits' ? 'id' : 'occurred_at'
+  const orderColumn = ORDER_COLUMNS[table]
   const result = await db
     .unsafe(`SELECT * FROM ${table} ORDER BY ${orderColumn} DESC LIMIT ${MAX_FETCH_PER_TABLE}`)
     .execute()
@@ -304,7 +342,7 @@ async function fetchTableRows(table: 'model_audits' | 'auth_privileged_audits'):
 
 export default new Action({
   name: 'AppAuditIndexAction',
-  description: 'Queries model_audits and auth_privileged_audits with search, filtering, pagination, and chain integrity summary.',
+  description: 'Queries model_audits, auth_privileged_audits and security_events with search, filtering, pagination, and chain integrity summary.',
   method: 'GET',
   apiResponse: true,
   async handle(request: RequestInstance) {
@@ -314,7 +352,7 @@ export default new Action({
 
     try {
       const rawSource = queryParam(request, 'source', 'all').trim().toLowerCase()
-      const source: 'all' | AppAuditSource = rawSource === 'model' || rawSource === 'auth' ? rawSource : 'all'
+      const source: 'all' | AppAuditSource = rawSource === 'model' || rawSource === 'auth' || rawSource === 'security' ? rawSource : 'all'
       const q = queryParam(request, 'q').trim().slice(0, 200)
       const model = queryParam(request, 'model').trim()
       const event = queryParam(request, 'event').trim()
@@ -327,15 +365,17 @@ export default new Action({
       if (forceVerify)
         lastForcedVerifyAt = now
 
-      const [modelRows, authRows, chainIntegrity] = await Promise.all([
+      const [modelRows, authRows, securityRows, chainIntegrity] = await Promise.all([
         fetchTableRows('model_audits'),
         fetchTableRows('auth_privileged_audits'),
+        fetchTableRows('security_events'),
         auditChainCache.get({ fresh: forceVerify }),
       ])
 
       const normalizedModel = modelRows.map(normalizeModelAuditRow)
       const normalizedAuth = authRows.map(normalizeAuthAuditRow)
-      const combined = [...normalizedModel, ...normalizedAuth]
+      const normalizedSecurity = securityRows.map(normalizeSecurityEventRow)
+      const combined = [...normalizedModel, ...normalizedAuth, ...normalizedSecurity]
 
       const paginated = filterAndPaginateAuditEntries(combined, {
         source,
@@ -362,6 +402,7 @@ export default new Action({
           total: combined.length,
           modelCount: normalizedModel.length,
           authCount: normalizedAuth.length,
+          securityCount: normalizedSecurity.length,
           chainsHealthy: chainIntegrity.healthy,
         },
         chainIntegrity,

@@ -59,7 +59,7 @@ const QUICK_PAGES: SpotlightItem[] = [
 
 const QUICK_ACTIONS: SpotlightItem[] = [
   { id: 'action-browse-models', title: 'Browse & Export Model Data', subtitle: 'Jump to model tables with CSV & NDJSON export', href: '/models', icon: 'i-hugeicons-download-01', keywords: ['export', 'csv', 'ndjson', 'table'] },
-  { id: 'action-audit-trail', title: 'Inspect Application Audit Trail', subtitle: 'Verify model_audits and auth_privileged_audits chains', href: '/operations/audit', icon: 'i-hugeicons-security-check', keywords: ['verify', 'chain', 'audit', 'impersonation'], roles: ['admin'] },
+  { id: 'action-audit-trail', title: 'Inspect Application Audit Trail', subtitle: 'Verify model_audits, auth_privileged_audits and security_events chains', href: '/operations/audit', icon: 'i-hugeicons-security-check', keywords: ['verify', 'chain', 'audit', 'impersonation', 'sign-in', 'sign in', 'login', 'security events'], roles: ['admin'] },
   { id: 'action-health-check', title: 'View System Health Checks', subtitle: 'Check database, cache, disk, and queue readiness', href: '/health', icon: 'i-hugeicons-activity-03', keywords: ['doctor', 'ready', 'live', 'check'] },
   { id: 'action-api-reference', title: 'Open Interactive API Reference', subtitle: 'Explore live OpenAPI endpoints at /docs/api', href: '/docs/api', icon: 'i-hugeicons-book-open-01', keywords: ['openapi', 'scalar', 'docs', 'api'] },
   { id: 'action-settings', title: 'Open Workspace Settings', subtitle: 'Configure application and security settings', href: '/settings', icon: 'i-hugeicons-sliders-horizontal', keywords: ['settings', 'preferences'] },

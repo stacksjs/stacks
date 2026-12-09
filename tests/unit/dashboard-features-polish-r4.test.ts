@@ -38,7 +38,7 @@ describe('Round 4 Feature Dashboards Polish (#142-#145)', () => {
     }
 
     expect(read('Deployments/LiveTerminalOutput.stx')).not.toContain('text-neutral-500')
-    expect(read('Operations/AuditDashboard.stx')).toContain('<span :if="!entry.actorId" class="text-neutral-600 dark:text-neutral-400">System</span>')
+    expect(read('Operations/AuditDashboard.stx')).toContain(`<span :if="!entry.actorId" class="text-neutral-600 dark:text-neutral-400">{{ entry.source === 'security' ? 'Not signed in' : 'System' }}</span>`)
     expect(read('Infrastructure/ServerlessDashboard.stx')).toContain('<div><dt class="text-neutral-400 text-xs">Mode</dt>')
   })
 
