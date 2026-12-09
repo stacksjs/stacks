@@ -1,4 +1,7 @@
 <script server>
+// The fewest characters the password policy asks of a new password
+// (stacksjs/stacks#3604): 12 under a compliance profile, 8 without one.
+import { passwordPolicy } from '@stacksjs/auth/password-policy'
 import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 // What the page passed, rendered into the first paint (see Register).
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
@@ -7,6 +10,7 @@ export const ssrEyebrow = text($props.eyebrow, '')
 export const ssrTermsUrl = text($props.termsUrl, '')
 export const ssrPrivacyUrl = text($props.privacyUrl, '')
 export const ssrTermsVersion = text($props.termsVersion, '')
+export const ssrMinimumLength = passwordPolicy().minLength
 const authI18n = await resolveAuthI18n($props.locale)
 export const ssrLocale = authI18n.locale
 export const ssrAuth = authI18n.messages
@@ -76,6 +80,7 @@ async function handleRegister(credentials: RegisterCredentials): Promise<void> {
     :privacyUrl="privacyUrl()"
     terms-version="{{ ssrTermsVersion }}"
     :termsVersion="termsVersion()"
+    password-min-length="{{ ssrMinimumLength }}"
     @submit="handleRegister"
     :isLoading="isLoading()"
     :error="error()"

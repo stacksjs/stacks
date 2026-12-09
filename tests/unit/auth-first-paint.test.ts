@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { resolve } from 'node:path'
+import { config } from '@stacksjs/config'
 import { processDirectives } from '@stacksjs/stx'
 
 /**
@@ -77,5 +78,26 @@ describe('auth pages, first paint', () => {
     expect(tagAround(html, 'Forgot password?')).toContain('<h1 :text="title()"')
     expect(html).toContain('<div :show="!success()" x-no-cloak>')
     expect(tagAround(html, 'Send reset link')).toContain(':text=')
+  }, 60_000)
+
+  it('register and reset: the password field asks for the policy\'s minimum (stacksjs/stacks#3604)', async () => {
+    const auth = config.auth as { passwordPolicy?: unknown }
+    const before = auth.passwordPolicy
+    const asked = (html: string): string[] => [...html.matchAll(/<input[^>]*type="password"[^>]*>/g)]
+      .map(input => /placeholder="([^"]*)"/.exec(input[0])?.[1] ?? '')
+      .filter(placeholder => placeholder.startsWith('At least'))
+    try {
+      for (const minLength of [14, 10]) {
+        auth.passwordPolicy = { minLength }
+        const wanted = `At least ${minLength} characters`
+        expect(asked(await render('<RegisterDashboard></RegisterDashboard>'))).toEqual([wanted])
+        expect(asked(await render('<ResetPasswordDashboard></ResetPasswordDashboard>'))).toEqual([wanted])
+      }
+      // A form no container told keeps the framework's floor.
+      expect(asked(await render('<Register></Register>'))).toEqual(['At least 8 characters'])
+    }
+    finally {
+      auth.passwordPolicy = before
+    }
   }, 60_000)
 })

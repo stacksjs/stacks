@@ -40,7 +40,7 @@ const DE_AUTH = {
     emailInvalid: 'Bitte gib eine gültige E-Mail-Adresse ein',
     emailInvalidShort: 'Bitte gib eine gültige E-Mail ein',
     passwordRequired: 'Passwort ist erforderlich',
-    passwordTooShort: 'Das Passwort muss mindestens 8 Zeichen lang sein',
+    passwordTooShort: 'Das Passwort muss mindestens {min} Zeichen lang sein',
     passwordsMismatch: 'Die Passwörter stimmen nicht überein',
     passwordsMustMatch: 'Beide Passwörter müssen übereinstimmen',
     nameRequired: 'Name ist erforderlich',
@@ -93,7 +93,7 @@ const DE_AUTH = {
     subtitle: 'Starte mit deinem kostenlosen Konto',
     nameLabel: 'Vollständiger Name',
     namePlaceholder: 'Erika Musterfrau',
-    passwordPlaceholder: 'Mindestens 8 Zeichen',
+    passwordPlaceholder: 'Mindestens {min} Zeichen',
     confirmPasswordLabel: 'Passwort bestätigen',
     confirmPasswordPlaceholder: 'Passwort wiederholen',
     agreePrefix: 'Ich stimme den',
@@ -282,6 +282,9 @@ describe('auth components i18n (stacksjs/stacks#3661)', () => {
     expect(html).toContain('href="/de/legal/terms"')
     expect(html).toContain('href="https://acme.test/privacy"')
     expect(html).toContain('aria-label="Passwortstärke"')
+    // The password policy's minimum, filled into the translation (stacksjs/stacks#3604).
+    expect(html).toContain('placeholder="Mindestens 8 Zeichen"')
+    expect(html).not.toContain('{min}')
 
     for (const english of [
       AUTH_DEFAULT_MESSAGES.register.title,
@@ -311,6 +314,8 @@ describe('auth components i18n (stacksjs/stacks#3661)', () => {
     expect(resetHtml).toContain('Link wird geprüft')
     expect(resetHtml).toContain('Dieser Link funktioniert nicht mehr')
     expect(resetHtml).toContain('Passwort geändert')
+    expect(resetHtml).toContain('placeholder="Mindestens 8 Zeichen"')
+    expect(resetHtml).not.toContain('{min}')
     expect(resetHtml).toContain('/de/forgot-password')
     expect(resetHtml).toContain('href="/de/login"')
     expect(resetHtml).not.toContain('href="/login"')
