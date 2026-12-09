@@ -66,7 +66,7 @@ Section 164.308 is mostly about how the organization is run. These are the parts
 | --- | --- | --- | --- |
 | 164.308(a)(1)(ii)(B) | Risk management | R | `buddy compliance:check` and `buddy security:scan` say which technical gaps are open. |
 | 164.308(a)(1)(ii)(D) | Information system activity review | R | `buddy audit-log:verify` and `audit-log:export` give the reviewer the audit trail. In AWS, `buddy cloud:harden` adds an alarm on use of the root user. |
-| 164.308(a)(3)(ii)(C) | Termination procedures | A | `buddy access:review` shows what an account can still do. Removing its roles or the account is the reviewer's step, since an account cannot be disabled yet ([#3605](https://github.com/stacksjs/stacks/issues/3605)). |
+| 164.308(a)(3)(ii)(C) | Termination procedures | A | `buddy user:disable`, or **Disable account** in the dashboard, ends a departing person's access: the account cannot sign in, and its sessions, tokens and API keys are revoked at once. `buddy access:review` shows what every account can still do. See [Offboarding](/security/authorization#offboarding). |
 | 164.308(a)(4)(ii)(B), (C) | Access is authorized, set up and changed by rule | A | Roles and permissions, and the access review. See [Access Reviews](/compliance/access-reviews). |
 | 164.308(a)(5)(ii)(B) | Protection from malicious software | A | Uploads and inbound attachments are scanned, and a detection goes to quarantine. See [Malware Scanning](/guide/malware-scanning). |
 | 164.308(a)(5)(ii)(C) | Log-in monitoring | A | The lockout after failed sign-ins, and a record of each sign-in and refused sign-in, with the address it came from, in `security_events`. See [Audit Logging](/compliance/audit-logging#security-events). |
