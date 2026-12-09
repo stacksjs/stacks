@@ -1,9 +1,10 @@
 import { BlockList, isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, sqlDateTime } from '@stacksjs/database/runtime'
+import { db, enqueueAfterCommit, getDatabaseDialect, sqlDateTime } from '@stacksjs/database/runtime'
 import { clientAddress } from '@stacksjs/router'
 import { generateApiKey, hashApiKey } from '@stacksjs/security'
+import { isDisabledAccount } from './credential-user'
 import { announceSecurityEvent } from './security-events'
 
 /**
@@ -153,6 +154,37 @@ function validateIps(ips: readonly string[]): void {
   }
 }
 
+/**
+ * A key a user owns, as the security log reads an owner: the type is `User`,
+ * in any case. Disabling the account revokes these (stacksjs/stacks#3605).
+ */
+function userOwned(ownerType: string): boolean {
+  return ownerType.toLowerCase() === 'user'
+}
+
+/**
+ * Whether the user a key belongs to is disabled. Every column is read, so a
+ * schema without `users.disabled_at` reads as enabled rather than failing.
+ * An owner id that is not a number names no `users` row.
+ */
+async function ownerAccountDisabled(executor: any, ownerId: number | string): Promise<boolean> {
+  const id = String(ownerId)
+  if (!/^\d+$/.test(id))
+    return false
+  try {
+    const row = await executor.selectFrom('users').where('id', '=', Number(id)).selectAll().executeTakeFirst()
+    return isDisabledAccount(row)
+  }
+  catch (error) {
+    // An app with no users table has no accounts to disable. Anything else
+    // is not evidence that the owner may use the key.
+    const message = error instanceof Error ? error.message : String(error)
+    if (/^(?:no such table: (?:main\.)?users|relation "users" does not exist|Table '(?:[^'.]+\.)?users' doesn't exist)$/i.test(message))
+      return false
+    throw error
+  }
+}
+
 async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOptions): Promise<CreatedApiKey> {
   const kind = options.kind ?? 'secret'
   if (!options.name?.trim())
@@ -160,6 +192,9 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
   if (kind === 'publishable' && !(options.allowedOrigins?.length))
     throw new Error('[api-keys] A publishable key needs the origins it may be used from (allowedOrigins).')
   validateIps(options.allowedIps ?? [])
+  // It would be refused wherever it was used.
+  if (userOwned(options.owner.type) && await ownerAccountDisabled(executor, options.owner.id))
+    throw new Error(`[api-keys] User ${options.owner.id} is disabled. Enable the account before giving it a key.`)
 
   const prefix = settings().prefixes[kind]
   const generated = generateApiKey(prefix)
@@ -222,6 +257,45 @@ export async function revokeApiKey(id: number): Promise<boolean> {
   // Only a key this call revoked: one already revoked was announced then.
   announceSecurityEvent('api-key:revoked', { keyId: id, name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
   return true
+}
+
+/**
+ * Revoke every key an owner holds that is not revoked already, as
+ * `revokeApiKey` revokes one, and return how many it revoked. The owner's
+ * type is matched without regard to case, so `User` and `user` are one
+ * owner. In a transaction it is part of it: the keys are announced, and
+ * forgotten by this process's cache, once it commits; other processes stop
+ * accepting them within `cacheTtlSeconds`. Disabling an account revokes the
+ * keys it owns this way (stacksjs/stacks#3605).
+ */
+export async function revokeOwnerApiKeys(owner: { type: string, id: number | string }): Promise<number> {
+  const wanted = owner.type.toLowerCase()
+  const revoked = await db.transaction(async () => {
+    let query = (db as any).selectFrom(TABLE)
+      .where('owner_id', '=', String(owner.id))
+      .whereNull('revoked_at')
+      .select(['id', 'key_hash', 'name', 'owner_type', 'owner_id'])
+    if (getDatabaseDialect() !== 'sqlite' && typeof query.lockForUpdate === 'function')
+      query = query.lockForUpdate()
+    const rows = await query.execute() as Array<Record<string, unknown>>
+    const live = rows.filter(row => String(row.owner_type).toLowerCase() === wanted)
+    if (!live.length)
+      return []
+    const now = sqlDateTime()
+    await (db as any).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', 'in', live.map(row => Number(row.id))).execute()
+    for (const row of live)
+      announceSecurityEvent('api-key:revoked', { keyId: Number(row.id), name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
+    return live
+  })
+  if (!revoked.length)
+    return 0
+  const forget = (): void => {
+    for (const row of revoked)
+      forgetCached(String(row.key_hash))
+  }
+  if (!enqueueAfterCommit(forget))
+    forget()
+  return revoked.length
 }
 
 /**
@@ -360,7 +434,14 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
 
 interface CachedLookup {
   key: ApiKeyRecord | null
+  /** The user who owns it is disabled (stacksjs/stacks#3605). */
+  ownerDisabled: boolean
   until: number
+}
+
+interface FoundKey {
+  key: ApiKeyRecord
+  ownerDisabled: boolean
 }
 
 const cache = new Map<string, CachedLookup>()
@@ -383,11 +464,11 @@ export function clearApiKeyCache(): void {
   negativeCache.clear()
 }
 
-async function lookup(hash: string): Promise<ApiKeyRecord | null> {
+async function lookup(hash: string): Promise<FoundKey | null> {
   const now = Date.now()
   const cached = cache.get(hash)
   if (cached && cached.until > now)
-    return cached.key
+    return cached.key ? { key: cached.key, ownerDisabled: cached.ownerDisabled } : null
 
   const negUntil = negativeCache.get(hash)
   if (negUntil !== undefined) {
@@ -399,20 +480,25 @@ async function lookup(hash: string): Promise<ApiKeyRecord | null> {
   const generation = cacheGeneration
   const row = await (db.primary as any).selectFrom(TABLE).where('key_hash', '=', hash).selectAll().executeTakeFirst()
   const key = row ? decode(row) : null
+  // A key that outlived its owner's disable (made while the disable ran, or
+  // inserted by hand) is refused like a revoked one. Only a live key costs
+  // the extra read.
+  const ownerDisabled = key !== null && !key.revokedAt && userOwned(key.ownerType)
+    && await ownerAccountDisabled(db.primary, key.ownerId)
   if (generation !== cacheGeneration)
-    return key
+    return key ? { key, ownerDisabled } : null
   const { cacheTtlSeconds, negativeCacheTtlSeconds } = settings()
   if (key) {
     if (cache.size >= MAX_CACHED)
       cache.delete(cache.keys().next().value!)
-    cache.set(hash, { key, until: now + cacheTtlSeconds * 1000 })
+    cache.set(hash, { key, ownerDisabled, until: now + cacheTtlSeconds * 1000 })
   }
   else {
     if (negativeCache.size >= MAX_NEGATIVE_CACHED)
       negativeCache.delete(negativeCache.keys().next().value!)
     negativeCache.set(hash, now + negativeCacheTtlSeconds * 1000)
   }
-  return key
+  return key ? { key, ownerDisabled } : null
 }
 
 /** The key a request carries: the configured header, or a bearer token with a key prefix. */
@@ -540,10 +626,13 @@ export async function verifyApiKeyValue(plaintext: string | null | undefined, op
   if (!plaintext)
     return { ok: false, status: 401, reason: 'missing', message: `An API key is required: send it in the ${settings().header} header.` }
 
-  const key = await lookup(hashApiKey(plaintext))
-  if (!key)
+  const found = await lookup(hashApiKey(plaintext))
+  if (!found)
     return { ok: false, status: 401, reason: 'unknown', message: 'The API key is not valid.' }
-  if (key.revokedAt)
+  const { key } = found
+  // Disabling an account revokes its keys, so one that is still live is
+  // refused as revoked (stacksjs/stacks#3605).
+  if (key.revokedAt || found.ownerDisabled)
     return { ok: false, status: 401, reason: 'revoked', message: 'The API key has been revoked.' }
   if (key.expiresAt && key.expiresAt.getTime() <= Date.now())
     return { ok: false, status: 401, reason: 'expired', message: 'The API key has expired.' }
