@@ -122,12 +122,16 @@ return new Response(null, {
 
 To start a new service, run `buddy make:hq-service <name>` rather than writing
 these files by hand: it generates `app/Hq/adapter.ts`, `app/Hq/service.ts`,
+thin actions under `app/Actions/Hq/*Action.ts`, a clean 1-route-per-line
 `routes/hq.ts` (rate limited, mounted at the root), the approve page
 `resources/views/cli/connect.stx`, the tables' migration and a
 `hqServiceContract` test that passes as generated. See the hq README.
 
-`createHqService(adapter)` returns handlers a service mounts in its own
-`routes/hq.ts`. They take a Fetch-style request and return a `Response`.
+`createHqService(adapter)` returns handlers a service delegates to from its
+`app/Actions/Hq/*Action.ts` actions. They accept a Fetch `Request` **or** a
+Stacks `EnhancedRequest` directly (reading `request.jsonBody` when the router
+has already parsed the stream, and `request.getParam('code')` / `request.params`),
+so no manual `hqRequest(request)` adapter is needed.
 
 | Route | Answer |
 |---|---|

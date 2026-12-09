@@ -367,7 +367,9 @@ This generates:
 - `ListTokensAction` - GET /auth/tokens (auth required)
 - `RevokeTokenAction` - DELETE /auth/tokens/{id}
 - `GetMeAction` - GET /me (auth required)
+- `CsrfTokenAction` - GET /csrf-token (returns `{ token }` with `Cache-Control: no-store` and sets the CSRF cookie)
 - `PasskeyRegistrationAction` - passkey authentication options
+- `Password/SendPasswordResetEmailAction`, `Password/VerifyResetTokenAction`, `Password/PasswordResetAction` - anti-enumeration password reset flow
 
 ### Dashboard Settings Actions (40+)
 For each settings category (AI, Analytics, App, Cache, Cloud, Database, DNS, Email, Environment, FileSystems, Hashing, Library, Logging, Notifications, Payment, Ports, Queue, SearchEngine, Security, Services, Storage, Team, UI):
@@ -403,11 +405,19 @@ async handle(request: EnhancedRequest) {
 }
 ```
 
+## Organizing Domain Actions
+
+Keep `routes/*.ts` at 1 route per line and place HTTP boundary logic in thin Actions grouped by domain under `app/Actions/<Domain>/`:
+- `app/Actions/Projects/ListProjectsAction.ts`, `CreateProjectAction.ts`, `DeleteProjectAction.ts`
+- `app/Actions/Hq/StartConnectAction.ts`, `PollConnectAction.ts`, `ApproveConnectAction.ts`, `UsageAction.ts`
+
+Actions validate/authorize input, call domain modules under `app/<Domain>/`, and return a `response.*` helper (or raw `Response` with `apiResponse: false` when owning exact headers/status).
+
 ## Using Actions in Routes
 
 ```typescript
-// String-based (auto-loaded)
-route.post('/users', 'Actions/CreateUser')
+// String-based (preferred: 1 route per line, auto-loaded)
+route.post('/users', 'Actions/Users/CreateUserAction')
 
 // In events (app/Events.ts)
 { 'user:registered': ['SendWelcomeEmail'] }  // action name as listener
