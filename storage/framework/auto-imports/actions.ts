@@ -639,6 +639,7 @@ export const actions = {
   'Actions/Dashboard/Models/model-related': '../defaults/app/Actions/Dashboard/Models/model-related.ts',
   'Actions/Dashboard/Models/model-relations': '../defaults/app/Actions/Dashboard/Models/model-relations.ts',
   'Actions/Dashboard/Models/model-row-writes': '../defaults/app/Actions/Dashboard/Models/model-row-writes.ts',
+  'Actions/Dashboard/Models/model-second-factor': '../defaults/app/Actions/Dashboard/Models/model-second-factor.ts',
   'Actions/Dashboard/Models/model-switches': '../defaults/app/Actions/Dashboard/Models/model-switches.ts',
   'Actions/Dashboard/Models/model-upload': '../defaults/app/Actions/Dashboard/Models/model-upload.ts',
   'Actions/Dashboard/Models/model-write': '../defaults/app/Actions/Dashboard/Models/model-write.ts',
