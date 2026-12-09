@@ -15,7 +15,12 @@ identity. It has no runtime dependencies; a database client or a store is
 passed in.
 
 Import from the subpath you need: `@stacksjs/hq/meter`, `@stacksjs/hq/service`,
-`@stacksjs/hq/client`, `@stacksjs/hq/testing`.
+`@stacksjs/hq/connect-return`, `@stacksjs/hq/client`, `@stacksjs/hq/testing`.
+
+Use `@stacksjs/hq/connect-return` (`connectPath`, `connectReturn`, `withConnectReturn`)
+for safe post-login redirects back to `/cli/connect?code=...` rather than copying a
+local `resources/data/connect-return.ts` file (the subpath is zero-dependency and
+safe to import in stx client scripts).
 
 For service-specific setup, environment variables, and endpoints, read:
 - `stacks-bughq`: BugHQ error monitoring (`createBugHqReporter`, `config/monitoring.ts`)

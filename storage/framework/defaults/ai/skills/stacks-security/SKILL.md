@@ -20,7 +20,9 @@ security/src/
 ├── index.ts    # all exports
 ├── key.ts      # generateAppKey()
 ├── crypt.ts    # encrypt/decrypt (AES via APP_KEY)
-└── hash.ts     # password hashing (bcrypt/argon2)
+├── hash.ts     # password hashing (bcrypt/argon2)
+├── outbound.ts # SSRF-safe outbound URL validation
+└── request.ts  # sameOrigin() CSRF guard and proxy-safe clientIp()
 ```
 
 ## Scanning a project: `buddy security:scan`
@@ -48,6 +50,23 @@ A finding that is fine is set aside with a reason, never silently:
 - In `.security-ignore.json`: `{ "ignore": [{ "rule": "code/sql-interpolation", "path": "database/seed.ts", "reason": "ids from rows it just selected", "expires": "2027-06-30" }] }`. `rule` takes `code/*`; `path` is a file or a directory ending in `/`; for an advisory use `"reference": "GHSA-…"` or the package name. An entry without a reason, or past its `expires`, is reported and no longer applies.
 
 A check that cannot run (offline, no `bun.lock`) is listed under "not checked", never reported as clean. Programmatic use: `import { runSecurityScan } from '@stacksjs/security/scan'`.
+
+## Request Origin & Client IP (`@stacksjs/security`)
+
+Use the built-in request helpers rather than writing app-local `app/Support/origin.ts` or `app/Support/client-ip.ts` shims:
+
+```typescript
+import { clientIp, sameOrigin } from '@stacksjs/security'
+
+// Proxy-safe CSRF Origin check: compares Origin against APP_URL / APP_DOMAIN
+// (plus www. apex sibling), never trusting reverse-proxy Host headers.
+if (!sameOrigin(request))
+  return Response.json({ error: 'forbidden' }, { status: 403 })
+
+// Right-counted X-Forwarded-For IP resolution (honors TRUSTED_PROXY_HOPS,
+// default 1) so clients cannot spoof their IP by prepending XFF entries.
+const ip = clientIp(request)
+```
 
 ## App Key Generation
 

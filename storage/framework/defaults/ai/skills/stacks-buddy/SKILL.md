@@ -285,10 +285,11 @@ export default {
 
 `./buddy doctor` audits both runtime readiness (Bun, SQLite, `APP_KEY`, database/cache/queue/mail probes, migration ledger, free dev ports, framework default parity) and static project hygiene:
 
-- **Route hygiene**: flags multi-line inline route handlers in `routes/*.ts`, dead commented-only scaffold files (such as unused `routes/users.ts`), and relative `../storage/framework/defaults` imports in `routes/*.ts` or `app/Routes.ts`.
+- **Route hygiene**: flags multi-line inline route handlers in `routes/*.ts`, dead commented-only scaffold files (such as unused `routes/users.ts`), unthrottled public auth/password POST routes, and relative `../storage/framework/defaults` imports in `routes/*.ts` or `app/Routes.ts`.
 - **Test setup**: warns when `tests/setup.ts` calls legacy `setupTestEnvironment()` instead of `await bootTestEnvironment()`.
-- **Dependency hygiene**: warns on `devDependencies` overlapping with `better-dx`, Bun `catalog:` protocol entries, or missing `linker = "hoisted"` in `bunfig.toml`.
-- **Native shims**: warns when `app/Support/` carries local shims (`authCookie.ts`, `signup-guard.ts`, `health.ts`) that duplicate `@stacksjs/auth/cookie`, `@stacksjs/forms/spam`, or `route.health()`.
+- **Dependency hygiene**: warns on `devDependencies` overlapping with `better-dx`, Bun `catalog:` protocol entries, missing `linker = "hoisted"` in `bunfig.toml`, or scaffold placeholder metadata in `package.json`.
+- **Native shims**: warns when `app/Support/` or `resources/data/` carries local shims (`authCookie.ts`, `signup-guard.ts`, `health.ts`, `connect-return.ts`) that duplicate `@stacksjs/auth/cookie`, `@stacksjs/forms/spam`, `route.health()`, or `@stacksjs/hq/connect-return`.
+- **Auto-imports parity**: verifies every `@stacksjs/defaults/*` export in `storage/framework/auto-imports/*.ts` exists in the installed `@stacksjs/defaults` package so stale barrels after upgrades are caught immediately.
 
 ---
 
