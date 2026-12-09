@@ -116,6 +116,7 @@ See [Secure Development](/compliance/secure-development).
 
 | Control | SOC 2 | HIPAA | What does it | Setting | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| Secrets are kept out of the logs | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(a)(1) | Passwords, tokens, keys, one-time codes and encrypted attributes become `[REDACTED]` before a line is written or sent | Always on. `scrub.keys` in `config/logging.ts` adds keys | The `log-redaction` check |
 | Malicious files are kept out | CC6.8 | 164.308(a)(5)(ii)(B) | Uploads and attachments are scanned, and a detection is quarantined | `driver` and `failClosed` in `config/malware.ts` | The records under `storage/quarantine/` |
 | Data is deleted when its time is up | C1.2, P4.2, P4.3 | | A retention declared on the model, applied every day | `retention` in the model's `gdpr` trait | The `retention` rows in `gdpr_requests` |
 | A person can get a copy of their data, and have it erased | P5.1 | | Access exports and erasure from what the models declare | `personal` attributes and the `gdpr` trait | The rows in `gdpr_requests`, and the processing register |
