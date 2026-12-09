@@ -39,6 +39,7 @@ import { isSealed, openSealed, seal } from '@stacksjs/security'
 import { verifyTOTPWithCounter } from '@stacksjs/ts-auth'
 import { generateTwoFactorSecret, generateTwoFactorUri, twoFactorQrCode } from './authenticator'
 import { RateLimiter } from './rate-limiter'
+import { announceSecurityEvent } from './security-events'
 
 const DEFAULT_CHALLENGE_TTL_SECONDS = 5 * 60
 const BASELINE_CHALLENGE_PREFIX = 'baseline.'
@@ -311,7 +312,7 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
   // the correct password. Throws HttpError(429) when locked out, exactly like
   // the password step (Auth.attempt). stacksjs/stacks#1985.
   const rateKey = `${TWO_FACTOR_RATE_LIMIT_PREFIX}${userId}`
-  await RateLimiter.validateAttempt(rateKey)
+  await RateLimiter.validateAttempt(rateKey, () => announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'locked' }))
 
   const { stored, secret, enabled } = await readTwoFactorRow(userId)
   if (!enabled || !secret || stored === null)
@@ -322,6 +323,7 @@ export async function verifyTwoFactorLoginCode(userId: number, code: string): Pr
     // Only a genuine wrong code counts toward the lockout; a fresh valid code
     // clears the counter so a legitimate user is never progressively locked.
     await RateLimiter.recordFailedAttempt(rateKey)
+    announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'invalid-two-factor-code' })
     return false
   }
 

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { db, getDatabaseDialect, mutationCount, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { openSealed } from '@stacksjs/security'
 import { RateLimiter } from './rate-limiter'
+import { announceSecurityEvent } from './security-events'
 import { disableTwoFactor, enableTwoFactor, getTwoFactorState, revokeTwoFactorChallenges, revokeTwoFactorRecoveryCodes, verifyTwoFactorLoginCode } from './two-factor'
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -59,7 +60,7 @@ export async function remainingTwoFactorRecoveryCodes(userId: number): Promise<n
 /** A recovery code is another second factor, with the same account lockout. */
 export async function verifyTwoFactorRecoveryCode(userId: number, value: string): Promise<boolean> {
   const rateKey = `2fa:${userId}`
-  await RateLimiter.validateAttempt(rateKey)
+  await RateLimiter.validateAttempt(rateKey, () => announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'locked' }))
   const code = value.replace(/[\s-]/g, '').toLowerCase()
   const verified = /^[a-f0-9]{32}$/.test(code) && await withOwner(userId, async () => {
     const factor = await getTwoFactorState(userId)
@@ -68,8 +69,13 @@ export async function verifyTwoFactorRecoveryCode(userId: number, value: string)
       .where('code_hash', '=', digest(code)).where('secret_digest', '=', digest(factor.secret)).execute()
     return mutationCount(claimed) === 1
   })
-  if (verified) await RateLimiter.resetAttempts(rateKey)
-  else await RateLimiter.recordFailedAttempt(rateKey)
+  if (verified) {
+    await RateLimiter.resetAttempts(rateKey)
+  }
+  else {
+    await RateLimiter.recordFailedAttempt(rateKey)
+    announceSecurityEvent('user:login-failed', { id: userId, email: null, reason: 'invalid-two-factor-code' })
+  }
   return verified
 }
 

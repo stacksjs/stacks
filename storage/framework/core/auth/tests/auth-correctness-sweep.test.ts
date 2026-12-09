@@ -141,7 +141,8 @@ describe('2FA verify has an account-scoped lockout independent of the password s
 
   it('verifyTwoFactorLoginCode wires validate/record/reset with the 2fa: key', () => {
     const s = src('two-factor.ts')
-    expect(s).toContain('RateLimiter.validateAttempt(rateKey)')
+    // The lockout check also records the refusal (stacksjs/stacks#3608).
+    expect(s).toContain('RateLimiter.validateAttempt(rateKey, ')
     expect(s).toContain('RateLimiter.recordFailedAttempt(rateKey)')
     expect(s).toContain('RateLimiter.resetAttempts(rateKey)')
     expect(s).toContain('const TWO_FACTOR_RATE_LIMIT_PREFIX = \'2fa:\'')

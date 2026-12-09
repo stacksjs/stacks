@@ -350,8 +350,15 @@ export class RateLimiter {
     await (await configuredStore()).delete(email.toLowerCase())
   }
 
-  static async validateAttempt(email: string): Promise<void> {
-    if (await this.isRateLimited(email))
+  /**
+   * Refuse a locked-out key with a 429. `refused` runs first, only when it is
+   * refused: the second-factor checks record the refusal there
+   * (stacksjs/stacks#3608).
+   */
+  static async validateAttempt(email: string, refused?: () => void): Promise<void> {
+    if (await this.isRateLimited(email)) {
+      refused?.()
       throw new HttpError(429, 'Too many login attempts. Please try again later.')
+    }
   }
 }
