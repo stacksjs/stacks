@@ -283,7 +283,18 @@ export async function truncateSqlite(): Promise<void> {
   await dropSqliteTables()
   await deleteFrameworkModels()
 
+  // App model overrides (`app/Models/*.ts`) take precedence over framework
+  // defaults with the same filename so `copyModelFiles` never clobbers an
+  // overridden model (e.g. `app/Models/User.ts`) with the default copy.
+  const seenModels = new Set<string>()
   const modelFiles = globSync([path.userModelsPath('*.ts'), path.defaultsPath('app/Models/**/*.ts')], { absolute: true })
+    .filter((file) => {
+      const name = basename(file)
+      if (seenModels.has(name))
+        return false
+      seenModels.add(name)
+      return true
+    })
 
   for (const file of modelFiles) {
     await copyModelFiles(file)
