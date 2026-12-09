@@ -505,25 +505,22 @@ export async function recordMigrationBatch(migrations: string[], batch?: number)
   const targetBatch = batch ?? ((await getLastMigrationBatch()) + 1)
   const dialect = getDatabaseDialect()
 
+  // Update the row when it exists, insert it when it does not. Not an upsert:
+  // ON CONFLICT / ON DUPLICATE KEY need a unique constraint on the name, and a
+  // `migrations` table created by an older release has none. On PostgreSQL the
+  // upsert then failed outright ("no unique or exclusion constraint matching
+  // the ON CONFLICT specification") and the deploy stopped after the
+  // migrations had already run; on MySQL it silently inserted a duplicate.
   for (const migration of migrations) {
-    if (dialect === 'postgres') {
-      await runExec(
-        `INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?) ON CONFLICT (${nameCol}) DO UPDATE SET batch = EXCLUDED.batch`,
-        [migration, targetBatch],
-      )
-    }
-    else if (dialect === 'mysql' || dialect === 'singlestore' || dialect === 'vitess') {
-      await runExec(
-        `INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?) ON DUPLICATE KEY UPDATE batch = VALUES(batch)`,
-        [migration, targetBatch],
-      )
-    }
-    else {
-      await runExec(
-        `INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?) ON CONFLICT (${nameCol}) DO UPDATE SET batch = excluded.batch`,
-        [migration, targetBatch],
-      )
-    }
+    const existing = await runQuery(
+      `SELECT COUNT(*) AS n FROM migrations WHERE ${nameCol} = ?`,
+      [migration],
+      dialect,
+    )
+    if (Number(existing[0]?.n ?? 0) > 0)
+      await runExec(`UPDATE migrations SET batch = ? WHERE ${nameCol} = ?`, [targetBatch, migration], dialect)
+    else
+      await runExec(`INSERT INTO migrations (${nameCol}, batch) VALUES (?, ?)`, [migration, targetBatch], dialect)
   }
   return targetBatch
 }
