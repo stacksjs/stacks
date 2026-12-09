@@ -152,9 +152,38 @@ export function newPasswordPolicy(read: () => PasswordPolicy): Loose {
   }
 }
 
-async function authentication(settings: Loose, root: string): Promise<Loose> {
+const DAY_MS = 86_400_000
+
+/**
+ * The longest an API key may live, from `apiKeyMaxLifetimeMs()`
+ * (stacksjs/stacks#3607), and the keys in use as `compliance:check` counted
+ * them. A maximum that cannot be read says why, rather than reading as none.
+ */
+export function apiKeyLifetime(read: () => number, inUse: ComplianceInputs['apiKeys']): Loose {
+  let policy: Loose
+  try {
+    const max = read()
+    policy = max > 0
+      ? { maxLifetimeDays: max / DAY_MS, madeWithoutExpiry: 'Given one: it expires the maximum lifetime after it is made. A later expiry is refused.' }
+      // Null: no maximum, so a key made without an expiry works until someone revokes it.
+      : { maxLifetimeDays: null, madeWithoutExpiry: 'Never expires.' }
+  }
+  catch (error) {
+    policy = { unreadable: error instanceof Error ? error.message : String(error) }
+  }
+  if ('unreadable' in inUse)
+    return { ...policy, inUse: { unreadable: inUse.unreadable } }
+  const longest = inUse.lifetimesMs.reduce<number | null>((most, ms) => most === null || ms > most ? ms : most, null)
+  return {
+    ...policy,
+    // The keys neither revoked nor expired, those of them that never expire, and the longest any of the rest lives.
+    inUse: { live: inUse.live, withoutExpiry: inUse.withoutExpiry, longestLifetimeDays: longest === null ? null : Math.round(longest / DAY_MS * 100) / 100 },
+  }
+}
+
+async function authentication(settings: Loose, root: string, inputs: ComplianceInputs): Promise<Loose> {
   const auth: Loose = settings.auth ?? {}
-  const { authCookie, idleTimeoutMs, mfaRequirement, passwordPolicy, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
+  const { apiKeyMaxLifetimeMs, authCookie, idleTimeoutMs, mfaRequirement, passwordPolicy, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
   const browser = resolveBrowserSessionPolicy(false, auth as never)
   const remembered = resolveBrowserSessionPolicy(true, auth as never)
   return {
@@ -187,6 +216,8 @@ async function authentication(settings: Loose, root: string): Promise<Loose> {
     // What a new password must meet: config/auth.ts, else the profile (stacksjs/stacks#3604).
     passwordPolicy: newPasswordPolicy(() => passwordPolicy(auth)),
     passwords: await passwordPolicies(root),
+    // The longest an API key may live: config/auth.ts, else the profile (stacksjs/stacks#3607).
+    apiKeys: apiKeyLifetime(() => apiKeyMaxLifetimeMs(auth), inputs.apiKeys),
   }
 }
 
@@ -414,7 +445,7 @@ export async function collectEvidence(root: string, options: EvidenceOptions): P
 
   const collectors: Record<EvidenceId, () => Promise<unknown>> = {
     'compliance-check': async () => runComplianceChecks(inputs, { profile: options.profile, configured: options.configured }),
-    'authentication': () => authentication(settings, root),
+    'authentication': () => authentication(settings, root, inputs),
     'transport': () => transport(settings, options, now),
     'access-review': () => accessReviewExport(),
     'backups': () => backups(settings, root, inputs),

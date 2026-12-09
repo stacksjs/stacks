@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { EVIDENCE_ITEMS, evidenceCriteria } from '@stacksjs/compliance'
-import { newPasswordPolicy, secondFactorPolicy } from '../src/compliance-evidence'
+import { apiKeyLifetime, newPasswordPolicy, secondFactorPolicy } from '../src/compliance-evidence'
 
 const root = resolve(import.meta.dir, '../../../../..')
 const CLI = join(root, 'storage/framework/core/buddy/src/cli.ts')
@@ -169,6 +169,13 @@ describe('buddy compliance:evidence', () => {
       breachCheck: { endpoint: 'https://api.pwnedpasswords.com/range/', timeoutMs: 3000 },
       history: 5,
     })
+    // No `auth.apiKeys.maxLifetime` either, so the profile's 90 days, and the
+    // auth tables are migrated with no key made yet (stacksjs/stacks#3607).
+    expect(first.authentication.data.apiKeys).toEqual({
+      maxLifetimeDays: 90,
+      madeWithoutExpiry: 'Given one: it expires the maximum lifetime after it is made. A later expiry is refused.',
+      inUse: { live: 0, withoutExpiry: 0, longestLifetimeDays: null },
+    })
     expect(first.transport.data).toEqual({
       url: site.url.href,
       encrypted: false,
@@ -237,6 +244,9 @@ describe('buddy compliance:evidence', () => {
       model: 'User', minLength: 12, maxLength: 128,
       hashing: { algorithm: 'argon2id', version: 19, memoryKiB: 4096, iterations: 2, parallelism: 1 },
     }])
+    // The key the seed made with no expiry, as one made before the maximum would be.
+    expect(second.authentication.data.apiKeys.inUse).toEqual({ live: 1, withoutExpiry: 1, longestLifetimeDays: null })
+    expect(status(second, 'api-key-lifetime')).toBe('fail')
 
     expect(second.transport.data.headers).toMatchObject({ 'x-frame-options': 'SAMEORIGIN', 'strict-transport-security': 'max-age=63072000', 'content-security-policy': null })
 
@@ -346,6 +356,28 @@ describe('the password policy, in the bundle (stacksjs/stacks#3604)', () => {
     expect(newPasswordPolicy(() => ({ minLength: 8, maxLength: 255, breached: false, history: 0 }))).toMatchObject({ minLength: 8, breachCheck: null, history: 0 })
     expect(newPasswordPolicy(() => { throw new Error('[auth] auth.passwordPolicy.minLength must be a whole number from 8 to 255, got 6.') }))
       .toEqual({ unreadable: '[auth] auth.passwordPolicy.minLength must be a whole number from 8 to 255, got 6.' })
+  })
+})
+
+describe('the longest an API key may live, in the bundle (stacksjs/stacks#3607)', () => {
+  it('gives the maximum and the keys in use, and never reads a broken setting as no maximum', () => {
+    const DAY = 86_400_000
+    // The longest to the hundredth of a day: 90 days and 6 hours.
+    expect(apiKeyLifetime(() => 30 * DAY, { live: 3, withoutExpiry: 1, lifetimesMs: [7 * DAY, 90 * DAY + 6 * 3_600_000] })).toEqual({
+      maxLifetimeDays: 30,
+      madeWithoutExpiry: 'Given one: it expires the maximum lifetime after it is made. A later expiry is refused.',
+      inUse: { live: 3, withoutExpiry: 1, longestLifetimeDays: 90.25 },
+    })
+    // Null: no maximum, so a key made without an expiry works until someone revokes it.
+    expect(apiKeyLifetime(() => 0, { live: 0, withoutExpiry: 0, lifetimesMs: [] })).toEqual({
+      maxLifetimeDays: null,
+      madeWithoutExpiry: 'Never expires.',
+      inUse: { live: 0, withoutExpiry: 0, longestLifetimeDays: null },
+    })
+    expect(apiKeyLifetime(() => { throw new Error('[auth] auth.apiKeys.maxLifetime must be a whole number of milliseconds, got "90d".') }, { unreadable: 'There is no SQLite database at database/stacks.sqlite.' })).toEqual({
+      unreadable: '[auth] auth.apiKeys.maxLifetime must be a whole number of milliseconds, got "90d".',
+      inUse: { unreadable: 'There is no SQLite database at database/stacks.sqlite.' },
+    })
   })
 })
 

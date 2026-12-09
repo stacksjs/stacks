@@ -34,7 +34,7 @@ describe('the evidence bundle', () => {
       expect(supports.soc2.length).toBeGreaterThan(0)
       expect(supports.hipaa.length).toBeGreaterThan(0)
     }
-    expect(evidenceCriteria(item('authentication'))).toEqual({ soc2: ['CC6.1'], hipaa: ['164.312(a)(2)(iii)', '164.312(d)', '164.308(a)(5)(ii)(D)'] })
+    expect(evidenceCriteria(item('authentication'))).toEqual({ soc2: ['CC6.1', 'CC6.2'], hipaa: ['164.312(a)(2)(iii)', '164.312(d)', '164.308(a)(5)(ii)(D)', '164.312(a)(1)'] })
     expect(evidenceCriteria(item('transport'))).toEqual({ soc2: ['CC6.6', 'CC6.7'], hipaa: ['164.312(c)(1)', '164.312(e)(1)', '164.312(e)(2)(ii)'] })
     expect(evidenceCriteria(item('retention'))).toEqual({ soc2: ['CC7.2'], hipaa: ['164.312(b)', '164.316(b)(2)(i)'] })
     // The report is evidence for every check.

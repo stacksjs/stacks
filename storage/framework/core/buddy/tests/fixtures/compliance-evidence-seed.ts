@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 // Seeds the SQLite file `buddy compliance:evidence` reads in
 // compliance-evidence.test.ts, through the same migrators an app uses.
 // `accounts` makes one administrator with a second factor; `audit` adds an
-// account without one and the audit tables, with one chained row.
+// account without one, the audit tables with one chained row, and an API key
+// that never expires.
 const database = process.env.DB_DATABASE_PATH
 const stage = process.argv[2]
 assert(database)
@@ -37,6 +38,11 @@ try {
     await db.insertInto('users').values({ id: 2, name: 'Grace', email: 'grace@example.com', password: 'x', created_at: created } as never).execute()
     assert((await migrateTraitTables()).success)
     assert((await migrateAuditChains()).success)
+    // An API key with no expiry, as one made before a maximum lifetime applied (stacksjs/stacks#3607).
+    await db.insertInto('api_keys').values({
+      uuid: '00000000-0000-4000-8000-000000003607', owner_type: 'User', owner_id: '1', name: 'Made before the maximum', kind: 'secret',
+      prefix: 'sk_', key_hash: 'f'.repeat(64), hint: 'sk_...ffff', expires_at: null, created_at: created, updated_at: created,
+    } as never).execute()
     const { chained } = await appendToAuditChain('model_audits', {
       auditable_type: 'User', auditable_id: '2', event: 'created', old_values: null,
       new_values: JSON.stringify({ email: 'grace@example.com' }), user_id: 1, created_at: created,
