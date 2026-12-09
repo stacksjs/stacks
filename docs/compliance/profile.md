@@ -42,6 +42,7 @@ A misspelled profile, such as `'HIPAA'` or `'soc-2'`, is an error: the type chec
 | Idle timeout (`auth.idleTimeout`) | off | 15 minutes | 15 minutes | A session nobody has used for 15 minutes ends, and a refresh does not bring it back (SOC 2 CC6.1, HIPAA 164.312(a)(2)(iii)). 15 minutes is the inactivity limit NIST SP 800-63B-4 gives its highest assurance level. |
 | Session lifetime (`auth.sessionLifetime`) | off | 12 hours | 12 hours | A session ends 12 hours after sign-in, however often it is refreshed, which is NIST's overall limit for the same level. |
 | Security events (`auth.securityEvents`) | off: announced, not recorded | on | on | Each sign-in, refused sign-in and sign-out, and each change to a password, second factor, role, permission, token or API key, is recorded in `security_events`, a hash chain (SOC 2 CC7.2, HIPAA 164.308(a)(5)(ii)(C) and 164.312(b)). See [Audit Logging](/compliance/audit-logging#security-events). |
+| A second factor (`auth.mfa.required`) | off | every account | every account | An account without an authenticator app or a passkey is sent to set one up after it signs in, and reaches nothing else until it has one (SOC 2 CC6.1, HIPAA 164.312(d)). See [Authentication](/security/authentication#requiring-a-second-factor). |
 | Remember-me cookies (`auth.rememberMe`) | on | off | off | A remember-me cookie signs a person back in without a password, which would undo the two limits above. See [Authentication](/security/authentication#automatic-logoff). |
 | TLS to a database on another host (`DB_SSL`) | when `DB_SSL` is `true` | required where deployed | required where deployed | Postgres and MySQL connections are encrypted with `DB_SSL` unset, and a `DB_SSL` that turns TLS off stops the app at boot (SOC 2 CC6.7, HIPAA 164.312(e)(1)). See [Encryption](/security/encryption#to-the-database). |
 | Page Content-Security-Policy (`server.security.csp`) | none | report-only | report-only | The browser reports what the default policy would block, and blocks nothing (SOC 2 CC6.6, HIPAA 164.312(c)(1)). Set `csp: true` to enforce it once the reports are quiet. Pages under a policy are not cached. See [Encryption](/security/encryption#to-the-browser). |
@@ -51,7 +52,7 @@ A misspelled profile, such as `'HIPAA'` or `'soc-2'`, is an error: the type chec
 
 The audit retention is applied by a daily prune of the audit tables, and the activity and request retention by the daily retention run. See [Audit Logging](/compliance/audit-logging#retention). The backup settings need a backup key and a destination from you, and `buddy deploy` refuses a release that lacks them. See [Backups](/compliance/backups).
 
-More rows arrive as the rest of the compliance work lands. The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) lists what is planned: required two-factor sign-in, password policy and encryption at rest.
+More rows arrive as the rest of the compliance work lands. The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) lists what is planned: password policy and encryption at rest.
 
 ## Where the app is deployed
 
@@ -87,6 +88,6 @@ The profiles and their values are exported as `COMPLIANCE_PROFILES`.
 
 ## What a profile cannot do
 
-A profile configures software, and only the settings in the table above. It does not require a second factor, and the database TLS it requires does not check the server's certificate: [`buddy compliance:check`](/guide/buddy/compliance) says what is still open.
+A profile configures software, and only the settings in the table above. The database TLS it requires does not check the server's certificate: [`buddy compliance:check`](/guide/buddy/compliance) says what is still open.
 
 SOC 2 and HIPAA also need things no framework can provide: written policies, security training, a risk analysis, vendor agreements (a Business Associate Agreement with AWS and every other vendor that handles PHI), access reviews and penetration tests. [SOC 2](/compliance/soc2#what-stays-with-your-organization) and [HIPAA](/compliance/hipaa#what-stays-with-your-organization) list them. For access reviews, Stacks gives the reviewer the list: see [Access Reviews](/compliance/access-reviews). See [Secure Development](/compliance/secure-development) for the GitHub side.

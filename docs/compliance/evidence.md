@@ -35,7 +35,7 @@ All 7 files collected. The README lists what each one supports. The bundle names
 | File | What it shows | SOC 2 | HIPAA |
 | --- | --- | --- | --- |
 | `compliance-check.json` | The full [`buddy compliance:check`](/guide/buddy/compliance) report: every check, what it found, and the fix for each gap. | Every check's criteria | Every check's sections |
-| `authentication.json` | The idle timeout and session lifetime, whether remember-me cookies work, the browser session and token lifetimes, the session cookie's flags, the sign-in methods, the password reset link's lifetime, the password length rule and how passwords are hashed. | CC6.1 | 164.312(a)(2)(iii), 164.312(d), 164.308(a)(5)(ii)(D) |
+| `authentication.json` | The idle timeout and session lifetime, whether remember-me cookies work, the browser session and token lifetimes, the session cookie's flags, the sign-in methods and who must have a second factor, the password reset link's lifetime, the password length rule and how passwords are hashed. | CC6.1 | 164.312(a)(2)(iii), 164.312(d), 164.308(a)(5)(ii)(D) |
 | `transport.json` | What the live URL answers: its TLS version, cipher and certificate, the security headers it sends, and whether plain HTTP redirects to HTTPS. | CC6.6, CC6.7 | 164.312(c)(1), 164.312(e)(1), 164.312(e)(2)(ii) |
 | `access-review.json` | Every account that has not been deleted, with its roles, direct permissions, second factors, last sign-in and whether it is disabled, and the accounts to look at first. The same list as [`buddy access:review`](/compliance/access-reviews). | CC6.1, CC6.2, CC6.3 | 164.308(a)(4)(ii)(C), 164.312(d) |
 | `backups.json` | Where backups are copied, the id of the key that encrypts them, the newest dump's manifest and the newest restore-test receipt. See [Backups](/compliance/backups). | A1.2, A1.3, CC6.1, CC6.7 | 164.308(a)(7)(ii)(A), 164.308(a)(7)(ii)(D), 164.312(a)(2)(iv), 164.312(e)(2)(ii) |
@@ -132,5 +132,4 @@ The [Control Matrix](/compliance/controls) names the file that shows each contro
 ## What it does not cover
 
 - It collects what the app can show. Your cloud account, GitHub organization, written policies, training, vendor agreements and risk analysis need their own evidence. See [SOC 2](/compliance/soc2#what-stays-with-your-organization), [HIPAA](/compliance/hipaa#what-stays-with-your-organization) and [Secure Development](/compliance/secure-development).
-- `authentication.json` records two-factor sign-in as each user's choice. Nothing can require it yet ([#3601](https://github.com/stacksjs/stacks/issues/3601)).
 - `access-review.json` is the list for a review, not the review. A person still checks every account and keeps the sign-off. See [Access Reviews](/compliance/access-reviews).
