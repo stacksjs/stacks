@@ -1,5 +1,6 @@
 import { Auth } from './authentication'
 import { authCookieName } from './cookie-auth'
+import { MFA_ENROLLMENT_PATH, mfaEnrollmentPending } from './mfa'
 import { sessionEndOf } from './tokens'
 
 /**
@@ -39,6 +40,12 @@ export interface PageGateOptions {
   /** Where `guest` sends a signed-in visitor. Defaults to `/`. */
   home?: string
   /**
+   * Where `auth` sends a signed-in visitor who must enroll a second factor
+   * and has not (stacksjs/stacks#3601), with `?next=` added. Defaults to
+   * `/two-factor/setup`, the one page such a visitor may see.
+   */
+  enrollTo?: string
+  /**
    * Resolves a token to its user, or to undefined for anything invalid.
    * Defaults to `Auth.getUserFromToken` — the same check a bearer gets.
    */
@@ -57,6 +64,7 @@ type StxPageMiddleware = ((request: Request, context: StxPageContext) => Promise
 export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'auth' | 'guest', StxPageMiddleware> {
   const redirectTo = options.redirectTo ?? '/login'
   const home = options.home ?? '/'
+  const enrollTo = options.enrollTo ?? MFA_ENROLLMENT_PATH
   const validate = options.validate ?? (token => Auth.getUserFromToken(token))
 
   async function signedInUser(ctx: StxPageContext): Promise<unknown> {
@@ -98,9 +106,25 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
     return ended ? `${redirectTo}${redirectTo.includes('?') ? '&' : '?'}signed_out=${ended}` : redirectTo
   }
 
+  /** Whether the request is for the enrollment page itself, with or without a trailing slash. */
+  function isEnrollmentPage(req: Request): boolean {
+    try {
+      const pathname = new URL(req.url).pathname
+      return (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname) === enrollTo
+    }
+    catch {
+      return false
+    }
+  }
+
   const auth = Object.assign(async (req: Request, ctx: StxPageContext) => {
       const user = await signedInUser(ctx)
       if (user) {
+        // Signed in, but required to have a second factor it does not have:
+        // enrollment is the only page it may see until it has one. Only the
+        // default validation knows the account behind the token.
+        if (!options.validate && !isEnrollmentPage(req) && await mfaEnrollmentPending(user as { id: unknown }))
+          return ctx.redirect(enrollTo)
         // Stamped as the route `Auth` middleware stamps it. This gate replaces
         // that middleware on pages, and what runs after it reads the user from
         // the request: `can:ability` (`authenticatedUser()`), `request.user()`

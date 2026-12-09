@@ -1,5 +1,6 @@
 import { Auth } from './authentication'
 import { authCookieToken } from './cookie'
+import { mfaEnrollmentPending, refuseUntilEnrolled } from './mfa'
 import { requestToken } from './request-token'
 import { sessionUser } from './session-auth'
 
@@ -46,6 +47,10 @@ export async function authMiddleware(request: any): Promise<void> {
   // Get and store the access token for ability checks
   const accessToken = bearerToken ? await Auth.currentAccessToken() : undefined
   request._currentAccessToken = accessToken
+
+  // An account that must have a second factor and has none gets no further
+  // than the routes marked `auth:enrolling` (stacksjs/stacks#3601).
+  await refuseUntilEnrolled(request, user)
 }
 
 /**
@@ -109,7 +114,9 @@ export async function authenticatedUser(request: any): Promise<any | undefined> 
  * Resolution matches `authMiddleware`: a bearer token (header or auth cookie)
  * first, then the database session. A missing, expired or invalid credential
  * is simply nobody; it never throws, and an invalid explicit token does not
- * fall through to the session.
+ * fall through to the session. So is an account that must enroll a second
+ * factor and has not (stacksjs/stacks#3601): it is signed in for enrollment
+ * and nothing else.
  */
 export async function optionalRequestUser(request: any): Promise<any | undefined> {
   const known = await authenticatedUser(request)
@@ -122,7 +129,7 @@ export async function optionalRequestUser(request: any): Promise<any | undefined
   if (!bearerToken && !sessionId)
     return undefined
   const user = bearerToken ? await Auth.getUserFromToken(bearerToken) : await sessionUser(sessionId!)
-  return isUserLike(user) ? user : undefined
+  return isUserLike(user) && !await mfaEnrollmentPending(user as { id: unknown }) ? user : undefined
 }
 
 /**
