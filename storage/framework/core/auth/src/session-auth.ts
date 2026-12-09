@@ -8,7 +8,7 @@ import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime, tableHasColumn }
 import { clientAddress, getCurrentRequest } from '@stacksjs/router'
 import { authCookieToken } from './cookie'
 import { DUMMY_BCRYPT_HASH } from './internal-constants'
-import { findAuthUserByEmail, normalizeAuthEmail } from './credential-user'
+import { findAuthUserRowByEmail, isDisabledAccount, normalizeAuthEmail } from './credential-user'
 import { RateLimiter } from './rate-limiter'
 import { withVerifiedPassword } from './credential-version'
 import { signedIn } from './last-login'
@@ -157,7 +157,9 @@ export async function sessionLogin(
   const normalizedEmail = normalizeAuthEmail(email || '')
   const isRateLimited = await RateLimiter.isRateLimited(normalizedEmail)
 
-  const user = await findAuthUserByEmail(normalizedEmail)
+  // The row says whether the account is disabled; the model is built from it.
+  const row = await findAuthUserRowByEmail(normalizedEmail)
+  const user = row ? await User.make(row) as UserModel : undefined
 
   // Always run hash verification to prevent timing-based user enumeration
   const hashToVerify = user?.password || DUMMY_BCRYPT_HASH
@@ -171,6 +173,13 @@ export async function sessionLogin(
   if (!isValid || !user) {
     await RateLimiter.recordFailedAttempt(normalizedEmail)
     announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email: normalizedEmail || null, reason: 'invalid-credentials' })
+    throw new HttpError(401, 'Invalid credentials')
+  }
+
+  // The right password for a disabled account (stacksjs/stacks#3605) gets
+  // the same answer as a wrong one, and is recorded as what it is.
+  if (isDisabledAccount(row)) {
+    announceSecurityEvent('user:login-failed', { id: user.id ?? null, email: normalizedEmail || null, reason: 'disabled' })
     throw new HttpError(401, 'Invalid credentials')
   }
 
@@ -347,13 +356,21 @@ async function deleteObservedOrphanedSession(
   await cleanup.execute()
 }
 
-async function sessionOwnerExists(userId: number, lock = false): Promise<boolean> {
+/**
+ * Whether the session's owner may still use it: the account exists and is
+ * not disabled (stacksjs/stacks#3605). Disabling deletes an account's
+ * sessions; this also ends one that was being created while it ran. Every
+ * column is read, so a schema without `disabled_at` behaves as before. The
+ * caller deletes a session that fails: enabling the account again does not
+ * bring one back.
+ */
+async function sessionOwnerUsable(userId: number, lock = false): Promise<boolean> {
   let query = db.primary.selectFrom('users')
     .where('id', '=', userId)
-    .select('id')
+    .selectAll()
   if (lock && getDatabaseDialect() !== 'sqlite') query = query.lockForUpdate()
-  const owner = await query.executeTakeFirst()
-  return owner !== undefined
+  const owner = await query.executeTakeFirst() as Record<string, unknown> | undefined
+  return owner !== undefined && !isDisabledAccount(owner)
 }
 
 function sessionIdleTimeoutExceeded(lastActivity: unknown): boolean {
@@ -492,6 +509,10 @@ export async function sessionUser(
     }
 
     const userId = session.user_id as number
+    if (!await sessionOwnerUsable(userId)) {
+      await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
+      return undefined
+    }
     if (typeof User.find !== 'function')
       await ormReady
     const user = await User.find(userId)
@@ -542,7 +563,7 @@ export async function sessionCheck(
       return false
 
     const userId = session.user_id as number
-    if (!await sessionOwnerExists(userId)) {
+    if (!await sessionOwnerUsable(userId)) {
       await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
       return false
     }
@@ -607,7 +628,7 @@ export async function sessionRefresh(sessionId: string, ttlMs = 24 * 60 * 60 * 1
         if (!current || String(current.id) !== sessionId) return false
       }
       const userId = session.user_id as number
-      if (!await sessionOwnerExists(userId, true)) {
+      if (!await sessionOwnerUsable(userId, true)) {
         await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
         return false
       }
@@ -652,8 +673,8 @@ export async function sessionRefresh(sessionId: string, ttlMs = 24 * 60 * 60 * 1
         || Number(stored.last_activity) !== lastActivity
         || Date.now() >= Math.min(expiresAt, newExpiry.getTime()))
         throw new Error('[auth] Session renewal did not persist the requested credential.')
-      if (!await sessionOwnerExists(userId, true))
-        throw new Error('[auth] Session owner disappeared during renewal.')
+      if (!await sessionOwnerUsable(userId, true))
+        throw new Error('[auth] Session owner disappeared or was disabled during renewal.')
       return true
     })
   }

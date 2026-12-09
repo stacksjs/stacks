@@ -1,10 +1,12 @@
 import { db, getDatabaseDialect, sqliteWriteOptions } from '@stacksjs/database/runtime'
+import { isDisabledAccount } from './credential-user'
 
 /**
  * Bind credential issuance to the password version actually verified.
- * Bcrypt runs before this short critical section. A completed password reset
- * or account deletion must not be followed by an old in-flight login issuing
- * a new credential after the reset's revocation sweep.
+ * Bcrypt runs before this short critical section. A completed password reset,
+ * account deletion or disable (stacksjs/stacks#3605) must not be followed by
+ * an old in-flight login issuing a new credential after the revocation sweep.
+ * Every column is read, so a schema without `disabled_at` behaves as before.
  */
 export async function withVerifiedPassword<T>(
   userId: number | string,
@@ -14,10 +16,10 @@ export async function withVerifiedPassword<T>(
   if (typeof verifiedHash !== 'string' || verifiedHash.length === 0) return null
   const dialect = getDatabaseDialect()
   return db.transaction(async () => {
-    let query = db.primary.selectFrom('users').where('id', '=', userId).select(['id', 'password'])
+    let query = db.primary.selectFrom('users').where('id', '=', userId).selectAll()
     if (dialect !== 'sqlite') query = query.lockForUpdate()
-    const current = await query.executeTakeFirst()
-    if (!current || current.password !== verifiedHash) return null
+    const current = await query.executeTakeFirst() as Record<string, unknown> | undefined
+    if (!current || current.password !== verifiedHash || isDisabledAccount(current)) return null
     return issue()
   }, sqliteWriteOptions(dialect))
 }

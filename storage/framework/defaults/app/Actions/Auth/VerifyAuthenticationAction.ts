@@ -107,8 +107,10 @@ export default new Action({
         expiresInMinutes: policy.expiresInMinutes,
         withRefreshToken: policy.withRefreshToken,
       })
+      // Refused, not broken: a disabled account (stacksjs/stacks#3605) gets
+      // the answer any other failed passkey gets.
       if (!session)
-        return response.serverError('Authentication session could not be created')
+        return response.unauthorized('Authentication failed')
 
       const res = response.json({
         ...verification,
