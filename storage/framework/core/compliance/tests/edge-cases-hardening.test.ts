@@ -41,6 +41,7 @@ function makePassingInputs(overrides: Partial<ComplianceInputs> = {}): Complianc
         problems: [],
       },
     },
+    logRedaction: { enabled: true, keys: [], ignored: [] },
     logRetentionDays: 2192,
     auditRetentionDays: 2192,
     ...overrides,

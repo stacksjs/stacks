@@ -25,6 +25,7 @@ function baseInputs(): ComplianceInputs {
       last: { file: 'dump.sql.enc', createdAt: '2026-12-04T00:00:00Z', ageHours: 2, encrypted: true, tables: 5, rows: 100 },
       lastRestoreTest: { file: 'test.json', testedAt: '2026-12-01T00:00:00Z', ageDays: 3, passed: true, problems: [] },
     },
+    logRedaction: { enabled: true, keys: [], ignored: [] },
     logRetentionDays: 2200,
     auditRetentionDays: 2200,
     committedEnv: [],
