@@ -16,6 +16,8 @@ config.compliance.profile = false
 config.auth.securityEvents = false
 config.auth.mfa = undefined
 config.auth.magicLink = { ...config.auth.magicLink, enabled: true }
+// Registering is limited per address by the hour; that is not what this tests.
+config.auth.registration = { ...config.auth.registration, rateLimit: { perIp: false, perEmail: false } }
 
 const { db, ensureDatabaseConfigLoaded, initializeDbConfig, closeDatabaseConnection, sqlDateTime, sqlHelpers } = await import('@stacksjs/database/runtime')
 await ensureDatabaseConfigLoaded()
@@ -32,6 +34,7 @@ const { createSessionHandoff } = await import('../../src/session-handoff')
 const LoginAction = (await import('../../../../defaults/app/Actions/Auth/LoginAction')).default
 const MagicLinkConsumeAction = (await import('../../../../defaults/app/Actions/Auth/MagicLinkConsumeAction')).default
 const SessionHandoffAction = (await import('../../../../defaults/app/Actions/Auth/SessionHandoffAction')).default
+const RegisterAction = (await import('../../../../defaults/app/Actions/Auth/RegisterAction')).default
 
 const PASSWORD = 'correct-horse-battery'
 const ADA = 1 // no second factor
@@ -124,6 +127,21 @@ try {
   answer = await handoff(ADA)
   assert.equal(answer.status, 200)
   assert.equal(answer.body.mfa_enrollment_required, true)
+
+  // Registering signs the new account in, and it has no second factor yet.
+  const signUp = async (address: string) => {
+    const response = await RegisterAction.handle(Object.assign(fields({ email: address, password: PASSWORD, name: 'New Person' }), { url: 'https://app.example/register', headers: new Headers() })) as Response
+    return { status: response.status, body: await body(response) }
+  }
+  answer = await signUp('new@example.com')
+  assert.equal(answer.status, 200, JSON.stringify(answer.body))
+  assert.equal(typeof answer.body.token, 'string')
+  assert.equal(answer.body.mfa_enrollment_required, true)
+  config.auth.mfa = undefined
+  answer = await signUp('newer@example.com')
+  assert.equal(answer.status, 200, JSON.stringify(answer.body))
+  assert.equal('mfa_enrollment_required' in answer.body, false)
+  config.auth.mfa = { required: true }
   console.log('PASS signing in')
 
   console.log('signing in under required MFA OK')

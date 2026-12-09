@@ -39,6 +39,8 @@ export interface RegisterResponse {
     email: string
     name: string
   }
+  /** The account must set up a second factor before anything else (stacksjs/stacks#3601). */
+  mfa_enrollment_required?: true
 }
 
 // LoginAction additionally mints an OAuth2-compatible token pack; `token`
@@ -54,6 +56,8 @@ export interface LoginResponse {
     email: string
     name: string
   }
+  /** The account must set up a second factor before anything else (stacksjs/stacks#3601). */
+  mfa_enrollment_required?: true
 }
 
 export interface TwoFactorLoginChallenge {

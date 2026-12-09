@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { Auth, authCookieForBrowserSession, DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH, greetingName, normalizeAuthEmail, register, resolveBrowserSessionPolicy } from '@stacksjs/auth'
+import { Auth, authCookieForBrowserSession, DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH, greetingName, mfaEnrollmentPending, normalizeAuthEmail, register, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { dispatch } from '@stacksjs/events'
 import { getCurrentRequest, rateLimit, response } from '@stacksjs/router'
@@ -116,6 +116,11 @@ export default new Action({
       // the other three and carries the cookie for the same reason: the very
       // next thing a server-rendered app does is redirect to an authenticated
       // page (#2306).
+      //
+      // A new account has no second factor yet. When it must have one
+      // (`auth.mfa.required`, stacksjs/stacks#3601) the answer says so, and
+      // the page sends the person to set one up.
+      const enroll = user ? await mfaEnrollmentPending(Number(user.id)) : false
       const res = response.json({
         access_token: result.token,
         refresh_token: result.refreshToken,
@@ -127,6 +132,7 @@ export default new Action({
           email: user?.email,
           name: user?.name,
         },
+        ...(enroll ? { mfa_enrollment_required: true } : {}),
       }, {
         headers: {
           'Set-Cookie': authCookieForBrowserSession(result.token, result.expiresIn),
