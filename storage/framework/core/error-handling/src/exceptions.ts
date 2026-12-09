@@ -1,4 +1,6 @@
 import type { ErrorReportContext } from '@stacksjs/types'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { HttpError } from './http-error'
 import { redactSensitiveData } from './error-page-template'
 import { captureError } from './reporters'
@@ -587,6 +589,29 @@ class ExceptionsConfigurator {
   }
 
   /**
+   * Whether any custom `renderable` callbacks have been registered.
+   */
+  hasRenderables(): boolean {
+    return this.renderables.length > 0
+  }
+
+  /**
+   * Run only the registered `renderable` callbacks (without falling back to
+   * default JSON rendering). Returns `undefined` when none match.
+   */
+  async renderWithRenderables(err: unknown, request?: Request): Promise<Response | undefined> {
+    if (this.renderables.length === 0)
+      return undefined
+    const mapped = this.mapError(err)
+    for (const cb of this.renderables) {
+      const response = await cb(mapped, request)
+      if (response instanceof Response)
+        return response
+    }
+    return undefined
+  }
+
+  /**
    * Reset all configured exception rules back to clean defaults (for tests).
    */
   reset(): this {
@@ -600,6 +625,7 @@ class ExceptionsConfigurator {
     this.dontFlashKeys = new Set(DEFAULT_DONT_FLASH)
     this.shouldRenderJsonCallbacks = []
     this.problemDetailsEnabled = false
+    loadedExceptionFiles.clear()
     return this
   }
 }
@@ -608,3 +634,52 @@ class ExceptionsConfigurator {
  * Laravel 11-style declarative exception configurator.
  */
 export const Exceptions = new ExceptionsConfigurator()
+
+const loadedExceptionFiles = new Set<string>()
+
+/**
+ * Load an application's optional `app/Exceptions.ts` at boot (stacksjs/stacks#3650),
+ * mirroring `initializeAuthorization()` for `app/Gates.ts`.
+ *
+ * The file may register renderers at top level (`Exceptions.renderable(...)`)
+ * and/or export a `default` or `register` function receiving `Exceptions`.
+ * Idempotent per file path until `Exceptions.reset()` is called.
+ */
+export async function initializeExceptions(options: { base?: string } = {}): Promise<boolean> {
+  let exceptionsPath: string
+  if (options.base) {
+    exceptionsPath = resolve(options.base, 'app/Exceptions.ts')
+  }
+  else {
+    try {
+      const p = await import('@stacksjs/path')
+      exceptionsPath = p.appPath('Exceptions.ts')
+    }
+    catch {
+      exceptionsPath = resolve(process.cwd(), 'app/Exceptions.ts')
+    }
+  }
+
+  if (!existsSync(exceptionsPath))
+    return false
+
+  if (loadedExceptionFiles.has(exceptionsPath))
+    return true
+
+  loadedExceptionFiles.add(exceptionsPath)
+  try {
+    const mod = await import(exceptionsPath) as {
+      default?: ((exceptions: ExceptionsConfigurator) => void | Promise<void>) | unknown
+      register?: (exceptions: ExceptionsConfigurator) => void | Promise<void>
+    }
+    if (typeof mod.default === 'function')
+      await mod.default(Exceptions)
+    else if (typeof mod.register === 'function')
+      await mod.register(Exceptions)
+    return true
+  }
+  catch (err) {
+    loadedExceptionFiles.delete(exceptionsPath)
+    throw err
+  }
+}

@@ -148,6 +148,7 @@ export {
   configureN1Detection,
   createErrorResponse,
   createMiddlewareErrorResponse,
+  renderRouterRefusalResponse,
   createNotFoundResponse,
   createValidationErrorResponse,
   getN1DetectionConfig,

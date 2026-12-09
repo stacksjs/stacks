@@ -257,6 +257,10 @@ async function createNotFoundErrorResponse(...args: Parameters<ErrorHandlerModul
   return (await loadErrorHandlerModule()).createNotFoundResponse(...args)
 }
 
+async function renderRouterRefusalResponse(...args: Parameters<ErrorHandlerModule['renderRouterRefusalResponse']>): Promise<Response | null> {
+  return (await loadErrorHandlerModule()).renderRouterRefusalResponse(...args)
+}
+
 interface RouterContextStore {
   data: Record<string, unknown>
   hidden: Record<string, unknown>
@@ -7586,6 +7590,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
             if (fallbackRouteHandler && await isUnmatchedRouteResponse(res, req)) {
               const enhanced = bunRouter.enhanceRequest(req, {})
               res = await fallbackRouteHandler(enhanced)
+            }
+            else if (res.status === 404 || res.status === 405) {
+              const isUnmatched404 = res.status === 404 ? await isUnmatchedRouteResponse(res, req) : false
+              const custom = await renderRouterRefusalResponse(res, req, { isUnmatched404 })
+              if (custom)
+                res = custom
             }
 
             responseStatus = res.status

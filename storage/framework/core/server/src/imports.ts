@@ -1630,6 +1630,15 @@ export async function injectGlobalAutoImports(): Promise<void> {
     errors.push(err as Error)
   }
 
+  // Application exception renderers (`app/Exceptions.ts`, stacksjs/stacks#3650).
+  try {
+    const { initializeExceptions } = await import('@stacksjs/error-handling')
+    await initializeExceptions({ base: path.projectPath() })
+  }
+  catch (err) {
+    errors.push(err as Error)
+  }
+
   // The listener that records security events (stacksjs/stacks#3608). The
   // framework's own sign-in, role, token and API key paths register it when
   // they first announce one; registering here as well means an event the

@@ -553,6 +553,104 @@ export async function createErrorResponse(
 }
 
 /**
+ * Route framework-generated 404 (unmatched path) and 405 (Method Not Allowed)
+ * responses from bun-router through registered `Exceptions.renderable()`
+ * callbacks (stacksjs/stacks#3650).
+ *
+ * Returns `null` immediately when no renderables are registered or none match,
+ * leaving default responses untouched. On a 405, preserves or attaches the
+ * `Allow` header on the rendered response.
+ */
+export async function renderRouterRefusalResponse(
+  response: Response,
+  request: Request | EnhancedRequest,
+  options: { isUnmatched404?: boolean } = {},
+): Promise<Response | null> {
+  if (response.status !== 404 && response.status !== 405)
+    return null
+
+  const mod = await loadExceptionsModule()
+  const renderables = mod?.Exceptions?.renderables
+  if (!mod || !Array.isArray(renderables) || renderables.length === 0)
+    return null
+
+  const reqId = (request as EnhancedRequest)._requestId as string | undefined
+    ?? response.headers.get('x-request-id')
+    ?? undefined
+
+  let allowed: string[] = []
+  let allowHeader = response.headers.get('allow') ?? ''
+
+  if (response.status === 404) {
+    if (!options.isUnmatched404)
+      return null
+  }
+  else {
+    // 405: recognize router-generated Method Not Allowed responses (which carry
+    // `Allow` or `{ message: 'Method Not Allowed', allowed: [...] }`), leaving
+    // custom action-authored 405 responses alone unless they match that shape.
+    let isRouter405 = Boolean(allowHeader)
+    if (response.headers.get('content-type')?.includes('json')) {
+      try {
+        const body = JSON.parse(await response.clone().text()) as Record<string, unknown>
+        if (Array.isArray(body?.allowed)) {
+          allowed = body.allowed.filter((m): m is string => typeof m === 'string' && m.length > 0)
+          isRouter405 = true
+        }
+        else if (body?.message === 'Method Not Allowed' && body?.success === false) {
+          isRouter405 = true
+        }
+      }
+      catch {
+        // Non-JSON body; rely on Allow header check above.
+      }
+    }
+    if (!isRouter405)
+      return null
+    if (allowed.length === 0 && allowHeader)
+      allowed = allowHeader.split(',').map(s => s.trim()).filter(Boolean)
+    if (!allowHeader && allowed.length > 0)
+      allowHeader = allowed.join(', ')
+  }
+
+  const err = new Error(response.status === 405 ? 'Method Not Allowed' : 'Not Found') as Error & {
+    status: number
+    statusCode: number
+    allowed?: string[]
+    headers?: Record<string, string>
+    requestId?: string
+  }
+  err.name = response.status === 405 ? 'Method Not Allowed' : 'Not Found'
+  err.status = response.status
+  err.statusCode = response.status
+  if (response.status === 405) {
+    err.allowed = allowed
+    if (allowHeader)
+      err.headers = { Allow: allowHeader }
+  }
+  if (reqId)
+    err.requestId = reqId
+
+  const mapped = mod.Exceptions.mapError(err)
+  const rawReq = request as unknown as Request
+  for (const cb of renderables) {
+    const rendered = await cb(mapped, rawReq)
+    if (rendered instanceof Response) {
+      const extraHeaders: Record<string, string> = {}
+      if (response.status === 405 && allowHeader && !rendered.headers.has('allow'))
+        extraHeaders.Allow = allowHeader
+      if (reqId && !rendered.headers.has('x-request-id'))
+        extraHeaders['X-Request-ID'] = reqId
+      return Object.keys(extraHeaders).length > 0
+        ? withErrorHeaders(rendered, extraHeaders)
+        : rendered
+    }
+  }
+
+  return null
+}
+
+/**
  * Create a middleware error response (401, 403, etc.)
  *
  * Reads `statusCode` OR `status` off the error so both shapes are honored:
