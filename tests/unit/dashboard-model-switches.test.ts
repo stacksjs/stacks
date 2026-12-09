@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { modelSwitchColumns, modelSwitches, modelSwitchFields, modelSwitchOn, planSwitches, requestedSwitches } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-switches'
+import { modelColumnLabel } from '../../storage/framework/defaults/app/Actions/Dashboard/Models/model-write'
 import { modelFieldInputValue, modelFormFieldsFor, modelFormPayload, modelFormValues } from '../../storage/framework/defaults/functions/dashboard-model-record'
 
 /**
@@ -33,9 +34,16 @@ describe('which models have switches', () => {
   it('each is a yes-or-no field of the form, with what to say under it', () => {
     const [email, twoFactor] = modelSwitchFields(account)
     expect(email).toMatchObject({ name: 'emailVerifiedAt', label: 'Email Verified', type: 'boolean', required: false, switch: {} })
-    expect(twoFactor).toMatchObject({ name: 'twoFactorEnabled', label: 'Two Factor Enabled', type: 'boolean', switch: { only: 'off' } })
+    expect(twoFactor).toMatchObject({ name: 'twoFactorEnabled', label: 'Authenticator App', type: 'boolean', switch: { only: 'off' } })
     expect(twoFactor!.switch!.lockedHelp).toContain('Only the account holder can turn this on')
     expect(twoFactor!.help).toContain('recovery codes stop working')
+  })
+
+  it('calls the two-factor flag the authenticator app it is: a passkey is a second factor too (stacksjs/stacks#3601)', () => {
+    expect(modelColumnLabel(account, 'two_factor_enabled')).toBe('Authenticator App')
+    expect(modelColumnLabel(account, 'twoFactorEnabled')).toBe('Authenticator App')
+    // The model's own word still wins.
+    expect(modelColumnLabel({ ...account, dashboard: { fields: { twoFactorEnabled: { label: 'TOTP' } } } }, 'two_factor_enabled')).toBe('TOTP')
   })
 })
 
@@ -51,7 +59,7 @@ describe('what a save asks of a switch', () => {
   it('refuses what is neither, instead of reading it as off', () => {
     expect(requestedSwitches(account, { emailVerifiedAt: '2020-01-01', twoFactorEnabled: null })).toEqual({
       asked: [],
-      errors: { emailVerifiedAt: ['Email Verified is on or off.'], twoFactorEnabled: ['Two Factor Enabled is on or off.'] },
+      errors: { emailVerifiedAt: ['Email Verified is on or off.'], twoFactorEnabled: ['Authenticator App is on or off.'] },
     })
   })
 

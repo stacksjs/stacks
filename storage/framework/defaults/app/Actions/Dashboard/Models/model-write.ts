@@ -157,6 +157,11 @@ const humanize = humanizeIdentifier
 function defaultColumnLabel(column: string): string {
   if (column === 'updated_at')
     return 'Last Updated'
+  // The auth trait's flag is the authenticator app alone: a passkey is a
+  // second factor too, and an account's page says which it has under
+  // Two-Factor (stacksjs/stacks#3601).
+  if (column === 'two_factor_enabled')
+    return 'Authenticator App'
   const label = humanize(column)
   return /_(?:at|on)$/.test(column) ? label.replace(/\s+(?:At|On)$/, '') : label
 }
