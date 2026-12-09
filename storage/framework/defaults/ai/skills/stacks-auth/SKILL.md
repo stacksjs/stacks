@@ -61,6 +61,8 @@ auth/src/
 ├── rate-limiter.ts        # RateLimiter class (5 attempts, 15min lockout)
 ├── passkey.ts             # WebAuthn/Passkey support
 ├── password/reset.ts      # Password reset flow
+├── password-policy.ts     # passwordPolicy(): length, breach check, history, from config alone
+├── password-checks.ts     # passwordProblem(), breachedPassword(), the password_histories history
 ├── register.ts            # User registration
 ├── user.ts                # Auth user helpers
 ├── tokens.ts              # Token CRUD, scopes, refresh tokens, OAuth clients
@@ -152,6 +154,16 @@ Internal: database-backed `sessions` rows with expiry, optional IP/User-Agent fi
 - Sign-in still succeeds, answering `mfa_enrollment_required: true` (`LoginAction`, `RegisterAction`, `MagicLinkConsumeAction`, `SessionHandoffAction`); `afterSignIn(result, next)` in `functions/auth.ts` sends the browser to enrollment. An account whose only factor is a passkey is refused a password, link or provider sign-in (`passkeySignInRequired()`, 403 `requires_passkey: true`).
 - `mfaStatuses(accounts)` reads many accounts in two queries, plus each one's roles under a by-role requirement, for the dashboard's Two-Factor column (`model-second-factor.ts`).
 - Evidence: `auth/tests/mfa-required.test.ts` and its fixtures run every resolver with the requirement on, by role and off.
+
+## Password policy (password-policy.ts, password-checks.ts)
+
+`auth.passwordPolicy` is `{ minLength, breached, history }` (stacksjs/stacks#3604); `auth.password` already names the password field. Unset, each follows the compliance profile (12, `true`, 5) and is 8, `false`, 0 without one. Read it through `passwordPolicy()`, which imports only config and throws on what it cannot read: an unknown key, `minLength` outside 8 to 255, `history` outside 0 to 24, a non-HTTPS `breached.endpoint` off this machine.
+
+- `register()`, `resetPassword()` and `changePassword()` enforce it, so every caller is held to it. Length (code points) and the breach check (`passwordProblem()`) come first; the history (`reusesRecentPassword()`) only after the current password or a live reset link, so it is no oracle. Refusals: `PasswordPolicyError` (422, `details.rule`) from `register()`; `{ reason: 'password-policy', rule }` from a reset, which keeps the link and is not a failed attempt in `PasswordResetAction`; `{ reason: 'invalid-new-password', rule, message }` from a change.
+- `breachedPassword()` sends the 5-character SHA-1 prefix with `Add-Padding: true`, refuses redirects, and returns `null` (fail open, logged) when the service cannot answer within `timeout`.
+- `password_histories` (an auth table) keeps `history - 1` replaced hashes per account: `rememberReplacedPassword()` trims it in the write, and `forgetPasswordHistory()` empties it on GDPR erasure. Without the table it warns and compares the current password only.
+- The sign-up and reset forms get the minimum as `password-min-length` from `RegisterDashboard` and `ResetPasswordDashboard`.
+- Tests never reach the real range service: point `breached.endpoint` at a local fake. Evidence: `auth/tests/password-policy.test.ts` and `password-policy-paths.test.ts`.
 
 ## Last sign-in and access reviews
 

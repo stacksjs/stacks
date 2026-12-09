@@ -102,6 +102,7 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `idle-timeout` | `idleTimeoutMs()`: `auth.idleTimeout`, else the profile's 15 minutes; set, and at most 60 minutes for SOC 2 or 30 for HIPAA (`MAX_IDLE_TIMEOUT_MS`) | CC6.1 | 164.312(a)(2)(iii) |
 | `session-lifetime` | `sessionLifetimeMs()`: `auth.sessionLifetime`, else the profile's 12 hours; set, and at most 24 hours (`MAX_SESSION_LIFETIME_MS`, NIST SP 800-63B-4 AAL2) | CC6.1 | 164.312(a)(2)(iii) |
 | `mfa` | `mfaRequirement()` from `@stacksjs/auth/mfa-policy`: `auth.mfa.required`, else every account under a profile; passes for `true`, `manual` naming the roles for `{ roles }`, fails for `false`, no roles, or a value it throws on (`mfaInvalid`) | CC6.1 | 164.312(d) |
+| `password-policy` | `passwordPolicy()` from `@stacksjs/auth/password-policy`: `auth.passwordPolicy`, else the profile's 12 characters, breach check and history of 5; fails naming each rule below `COMPLIANCE_PROFILES[profile]`, or a value it throws on (`passwordPolicyInvalid`) | CC6.1 | 164.308(a)(5)(ii)(D) |
 | `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
 | `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
@@ -161,6 +162,13 @@ The profile's `mfaRequired` resolves in `@stacksjs/auth/mfa-policy`
 `authentication.json` (`signIn.twoFactor`) read. The module imports only
 config, so the check loads no database. Enforcement is in `@stacksjs/auth/mfa`
 (#3601). See `stacks-auth`.
+
+The profile's `passwordMinLength`, `breachedPasswords` and `passwordHistory`
+resolve in `@stacksjs/auth/password-policy` (`passwordPolicy()`) against
+`auth.passwordPolicy`, which the `password-policy` check and
+`authentication.json` (`passwordPolicy`) read. Neither asks the breach range
+service anything. Enforcement is in `@stacksjs/auth/password-checks` (#3604).
+See `stacks-auth`.
 
 ## Adding a check
 
