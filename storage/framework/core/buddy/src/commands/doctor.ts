@@ -7,6 +7,7 @@ import { inspectDefaultsProvenance, installedDefaultsVersion, path, usesVendored
 import { isSupportedBunVersion, isVersionGreaterThanOrEqual, minimumBunVersion } from '@stacksjs/utils'
 import {
   checkAppKeyEntropy,
+  checkAutoImportsParity,
   checkConfigValidity,
   checkDependencyHygiene,
   checkDiskSpace,
@@ -356,6 +357,7 @@ export function doctor(buddy: CLI): void {
         checkTestSetupHygiene({ cwd: projectCwd }),
         checkDependencyHygiene({ cwd: projectCwd }),
         checkNativeShimDuplication({ cwd: projectCwd }),
+        checkAutoImportsParity({ cwd: projectCwd }),
       )
 
       // Obsolete scaffold dependency declarations (stacksjs/stacks#2919).

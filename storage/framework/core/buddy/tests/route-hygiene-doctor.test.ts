@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  checkAutoImportsParity,
   checkDependencyHygiene,
   checkNativeShimDuplication,
   checkRouteFileHygiene,
@@ -59,6 +60,17 @@ route.post('/projects', async (request) => {
     expect(result.message).toContain('@stacksjs/defaults/*')
     expect(result.message).toContain('routes/users.ts')
     expect(result.message).toContain('app/Routes.ts')
+  })
+
+  test('warns on unthrottled public auth/password POST routes', () => {
+    writeFileSync(join(root, 'routes/auth.ts'), `import { route } from '@stacksjs/router'
+route.post('/forgot', 'Actions/Auth/ForgotPasswordAction').skipCsrf()
+route.post('/reset', 'Actions/Auth/ResetPasswordAction').skipCsrf().rateLimit(5, 'minute')
+`)
+    const result = checkRouteFileHygiene({ cwd: root })
+    expect(result.status).toBe('warn')
+    expect(result.message).toContain('/forgot')
+    expect(result.message).not.toContain('/reset')
   })
 })
 
@@ -148,5 +160,41 @@ describe('checkNativeShimDuplication()', () => {
     expect(result.message).toContain('@stacksjs/auth/cookie')
     expect(result.message).toContain('@stacksjs/forms/spam')
     expect(result.message).toContain('route.health')
+  })
+
+  test('warns on duplicated resources/data/connect-return.ts', () => {
+    mkdirSync(join(root, 'resources/data'), { recursive: true })
+    writeFileSync(join(root, 'resources/data/connect-return.ts'), `export function connectReturn(next: unknown) { return String(next ?? '') }\n`)
+    const result = checkNativeShimDuplication({ cwd: root })
+    expect(result.status).toBe('warn')
+    expect(result.message).toContain('@stacksjs/hq/connect-return')
+  })
+})
+
+describe('checkAutoImportsParity()', () => {
+  let root: string
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'stacks-auto-imports-parity-'))
+    mkdirSync(join(root, 'storage/framework/auto-imports'), { recursive: true })
+    mkdirSync(join(root, 'node_modules/@stacksjs/defaults/functions'), { recursive: true })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  test('passes when all @stacksjs/defaults imports exist', () => {
+    writeFileSync(join(root, 'node_modules/@stacksjs/defaults/functions/api.ts'), 'export const api = true\n')
+    writeFileSync(join(root, 'storage/framework/auto-imports/functions.ts'), `export { api } from '@stacksjs/defaults/functions/api.ts'\n`)
+    expect(checkAutoImportsParity({ cwd: root }).status).toBe('pass')
+  })
+
+  test('warns when generated auto-imports point at removed @stacksjs/defaults files', () => {
+    writeFileSync(join(root, 'storage/framework/auto-imports/functions.ts'), `export { posts } from '@stacksjs/defaults/functions/cms/removed.ts'\n`)
+    const result = checkAutoImportsParity({ cwd: root })
+    expect(result.status).toBe('warn')
+    expect(result.message).toContain('functions/cms/removed.ts')
+    expect(result.message).toContain('./buddy generate')
   })
 })

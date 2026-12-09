@@ -673,6 +673,18 @@ export function checkRouteFileHygiene(options: RouteHygieneOptions = {}): Doctor
 
     if (inlineBlocks > 0)
       findings.push(`routes/${file}: ${inlineBlocks} multi-line inline handler(s) — move logic to app/Actions/ and register 1 route per line`)
+
+    // Detect public auth/password POST routes with no declarative rate limit or throttle middleware.
+    const unthrottledAuth: string[] = []
+    for (const rawLine of lines) {
+      const m = /^\s*route\.post\s*\(\s*['"]((?:\/api)?(?:\/auth)?\/(?:login|register|forgot|reset|password\/forgot|password\/reset|verify-two-factor-login|cli\/connect))['"]/.exec(rawLine)
+      if (!m)
+        continue
+      if (!/\.rateLimit\s*\(|throttle|signin-limits/.test(rawLine))
+        unthrottledAuth.push(m[1]!)
+    }
+    if (unthrottledAuth.length > 0)
+      findings.push(`routes/${file}: unthrottled public auth route(s) (${unthrottledAuth.join(', ')}) — chain .rateLimit(...) or throttle middleware`)
   }
 
   // Also check app/Routes.ts for relative storage/framework/defaults imports.
@@ -780,7 +792,13 @@ export function checkDependencyHygiene(options: ProjectHygieneOptions = {}): Doc
     }
   }
 
-  let pkg: { dependencies?: Record<string, string>, devDependencies?: Record<string, string> }
+  let pkg: {
+    name?: string
+    description?: string
+    author?: unknown
+    dependencies?: Record<string, string>
+    devDependencies?: Record<string, string>
+  }
   try {
     pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
   }
@@ -795,6 +813,9 @@ export function checkDependencyHygiene(options: ProjectHygieneOptions = {}): Doc
   const findings: string[] = []
   const deps = pkg.dependencies ?? {}
   const devDeps = pkg.devDependencies ?? {}
+
+  if (pkg.description === 'Your project description' || pkg.author === 'your-name <your-email>')
+    findings.push('package.json still contains scaffold placeholder metadata (description/author) — fill in real project metadata')
 
   for (const [sectionName, section] of [['dependencies', deps], ['devDependencies', devDeps]] as const) {
     const catalogKeys = Object.entries(section)
@@ -839,46 +860,44 @@ export function checkDependencyHygiene(options: ProjectHygieneOptions = {}): Doc
 }
 
 /**
- * 10. Native shim duplication check: warns when `app/Support/` contains local
- *     shims that duplicate built-in Stacks modules (`@stacksjs/auth/cookie`,
- *     `@stacksjs/forms/spam`, `route.health()`).
+ * 10. Native shim duplication check: warns when `app/Support/` or
+ *     `resources/data/` contains local shims that duplicate built-in Stacks
+ *     modules (`@stacksjs/auth/cookie`, `@stacksjs/forms/spam`, `route.health()`,
+ *     `@stacksjs/hq/connect-return`, `@stacksjs/security`).
  */
 export function checkNativeShimDuplication(options: ProjectHygieneOptions = {}): DoctorCheckResult {
   const cwd = options.cwd ?? process.cwd()
-  const supportDir = resolve(cwd, 'app/Support')
-
-  if (!existsSync(supportDir)) {
-    return {
-      name: 'Native shims',
-      status: 'pass',
-      message: 'No duplicated framework shims found in app/Support/',
-    }
-  }
-
   const findings: string[] = []
-  const candidates: Array<{ file: string, detect: RegExp, nativeImport: RegExp, hint: string }> = [
+
+  const candidates: Array<{ relPath: string, detect: RegExp, nativeImport: RegExp, hint: string }> = [
     {
-      file: 'authCookie.ts',
+      relPath: 'app/Support/authCookie.ts',
       detect: /\bfunction\s+(?:buildAuthCookie|clearAuthCookie)\b/,
       nativeImport: /from\s+['"]@stacksjs\/auth\/cookie['"]/,
       hint: 'use `@stacksjs/auth/cookie` (`authCookie`, `clearAuthCookie`, `authCookieToken`)',
     },
     {
-      file: 'signup-guard.ts',
+      relPath: 'app/Support/signup-guard.ts',
       detect: /\bfunction\s+nameContainsLink\b/,
       nativeImport: /from\s+['"]@stacksjs\/forms\/spam['"]/,
       hint: 'use `@stacksjs/forms/spam` (`nameContainsLink`, `checkSubmissionSpam`) + `.middleware(\'honeypot\')`',
     },
     {
-      file: 'health.ts',
+      relPath: 'app/Support/health.ts',
       detect: /\bfunction\s+healthResponse\b/,
       nativeImport: /\broute\.health\s*\(/,
       hint: 'use native `route.health({ app, extra, aliasPaths })` from `@stacksjs/router`',
     },
+    {
+      relPath: 'resources/data/connect-return.ts',
+      detect: /\bfunction\s+connectReturn\b/,
+      nativeImport: /from\s+['"]@stacksjs\/hq\/connect-return['"]/,
+      hint: 'import `connectPath`, `connectReturn`, `withConnectReturn` from `@stacksjs/hq/connect-return`',
+    },
   ]
 
   for (const item of candidates) {
-    const fullPath = join(supportDir, item.file)
+    const fullPath = resolve(cwd, item.relPath)
     if (!existsSync(fullPath))
       continue
     try {
@@ -887,7 +906,7 @@ export function checkNativeShimDuplication(options: ProjectHygieneOptions = {}):
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '')
       if (item.detect.test(codeOnly) && !item.nativeImport.test(codeOnly))
-        findings.push(`app/Support/${item.file} duplicates native Stacks API — ${item.hint}`)
+        findings.push(`${item.relPath} duplicates native Stacks API — ${item.hint}`)
     }
     catch {
       // ignore unreadable file
@@ -898,7 +917,7 @@ export function checkNativeShimDuplication(options: ProjectHygieneOptions = {}):
     return {
       name: 'Native shims',
       status: 'pass',
-      message: 'No duplicated framework shims found in app/Support/',
+      message: 'No duplicated framework shims found',
     }
   }
 
@@ -906,5 +925,86 @@ export function checkNativeShimDuplication(options: ProjectHygieneOptions = {}):
     name: 'Native shims',
     status: 'warn',
     message: findings.join('; '),
+  }
+}
+
+/**
+ * 11. Auto-imports parity check: verifies that every `@stacksjs/defaults/...`
+ *     specifier in `storage/framework/auto-imports/*.ts` resolves to a file
+ *     present in the installed `@stacksjs/defaults` package (or vendored
+ *     `storage/framework/defaults`). Catches stale barrels after `stacks`
+ *     upgrades that would otherwise break `bootTestEnvironment()` and server
+ *     auto-imports with `Cannot find package '@stacksjs/defaults'`.
+ */
+export function checkAutoImportsParity(options: ProjectHygieneOptions = {}): DoctorCheckResult {
+  const cwd = options.cwd ?? process.cwd()
+  const autoImportsDir = resolve(cwd, 'storage/framework/auto-imports')
+
+  if (!existsSync(autoImportsDir)) {
+    return {
+      name: 'Auto-imports parity',
+      status: 'pass',
+      message: 'No generated auto-imports directory to check',
+    }
+  }
+
+  const defaultsRoots = [
+    resolve(cwd, 'node_modules/@stacksjs/defaults'),
+    resolve(cwd, 'storage/framework/defaults'),
+  ].filter(root => existsSync(root))
+
+  if (defaultsRoots.length === 0) {
+    return {
+      name: 'Auto-imports parity',
+      status: 'pass',
+      message: 'No @stacksjs/defaults root installed (skipped)',
+    }
+  }
+
+  const broken: string[] = []
+  let files: string[]
+  try {
+    files = readdirSync(autoImportsDir).filter(f => f.endsWith('.ts')).sort()
+  }
+  catch {
+    return {
+      name: 'Auto-imports parity',
+      status: 'warn',
+      message: 'Could not read storage/framework/auto-imports/',
+    }
+  }
+
+  const specifierRe = /from\s+['"]@stacksjs\/defaults\/([^'"]+)['"]/g
+  for (const file of files) {
+    let content: string
+    try {
+      content = readFileSync(join(autoImportsDir, file), 'utf8')
+    }
+    catch {
+      continue
+    }
+
+    for (const match of content.matchAll(specifierRe)) {
+      const subPath = match[1]!
+      const found = defaultsRoots.some(root => existsSync(join(root, subPath)))
+      if (!found)
+        broken.push(`${file} → @stacksjs/defaults/${subPath}`)
+    }
+  }
+
+  if (broken.length === 0) {
+    return {
+      name: 'Auto-imports parity',
+      status: 'pass',
+      message: `${files.length} auto-import barrel(s) match installed @stacksjs/defaults`,
+    }
+  }
+
+  const preview = broken.slice(0, 3).join('; ')
+  const more = broken.length > 3 ? ` (+${broken.length - 3} more)` : ''
+  return {
+    name: 'Auto-imports parity',
+    status: 'warn',
+    message: `Stale auto-imports reference missing defaults (${preview}${more}) — run \`./buddy generate\``,
   }
 }
