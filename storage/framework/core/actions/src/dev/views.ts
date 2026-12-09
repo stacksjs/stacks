@@ -72,7 +72,7 @@ async function startDefaultServer() {
   const readyToken = await beginDevWorkerReadiness()
   await overridesReady
 
-  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   const { applyRequestLocale } = await import('@stacksjs/i18n')
   await injectGlobalAutoImports()
 
@@ -129,7 +129,18 @@ async function startDefaultServer() {
   const rewriteRules = resolveRewriteRules(config.server?.rewrites)
   // One URL per page: `app.redirectUrls` hosts and `server.trailingSlash`.
   const canonicalRules = resolveCanonicalUrlRules({ appUrl: config.app?.url, redirectUrls: config.app?.redirectUrls, trailingSlash: config.server?.trailingSlash })
-  const embeddableRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
+  let embeddableRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
+  // The analytics tag `injectHead` adds is the framework's own, so the page
+  // policy the framework writes allows its script and its beacon on the paths
+  // that get it. Mirrors `buddy serve`.
+  const analyticsConfig = (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics
+  if (embeddableRules.csp && analyticsConfig?.injectHead) {
+    const { analyticsCspSources, injectsAnalyticsHead } = await import('@stacksjs/analytics')
+    embeddableRules = allowCspSources(embeddableRules, analyticsCspSources(analyticsConfig), {
+      applies: pathname => injectsAnalyticsHead(analyticsConfig, pathname),
+      what: 'the analytics tag injectHead adds',
+    })
+  }
 
   // Announce the rules only when the app has widened them. A route that
   // definitely exists returning 404 is very hard to diagnose when the rule

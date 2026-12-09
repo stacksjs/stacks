@@ -46,6 +46,18 @@ layout that should carry it, or opt in with `injectHead: true` in
 paths in `injectHeadExcept` (default `['/dashboard/**']`) get none, and a page
 that already loads the script keeps its one tag and logs a warning.
 
+With a page Content-Security-Policy on (`server.security.csp`), the injected tag
+passes it without any `directives` of your own: on the paths that get the tag,
+the servers add the script's origin to `script-src` (an inline tag, as Google
+Analytics' bootstrap and the self-hosted tracker are, by its `'sha256-...'`
+hash) and the origin the tracker reports to to `connect-src`.
+`analyticsCspSources(config)` returns that list. It is sources, not a nonce, so
+the page stays cacheable. Two cases are still yours: a tag you render in a
+layout with `injectHead` off (list its origins in `csp.directives`), and a
+`script-src` that uses `'strict-dynamic'`, where browsers ignore origins (turn
+on `csp.stampHtmlNonces`, which nonces the injected tag with the rest). A
+directive you set to `'none'` stays `'none'`, and boot logs what it blocks.
+
 ## Drivers
 
 ### Fathom

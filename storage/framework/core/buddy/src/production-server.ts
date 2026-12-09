@@ -230,7 +230,7 @@ export async function startProductionServer(options?: { port?: string | number, 
   const { ensureDiscoveredPackages } = await import('@stacksjs/actions')
   await ensureDiscoveredPackages()
 
-  const { applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
+  const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, loadRouteRedirects, resolveApiBase, resolveApiProxyRules, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirectRules, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
   // The one copy of this. It used to be duplicated here verbatim — the shared
   // module was extracted precisely so the dev and production servers could not
   // drift, and then this half kept its own.
@@ -427,7 +427,18 @@ export async function startProductionServer(options?: { port?: string | number, 
         log.info(`Document cache: ${documentCacheControl}`)
 
       // Resolved at boot for the same reason (stacksjs/stacks#2325).
-      const embeddableRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
+      let embeddableRules = resolveViewSecurityRules(config.server?.security, config.app?.url)
+      // The analytics tag `injectHead` adds is the framework's own, so the
+      // page policy the framework writes allows its script and its beacon on
+      // the paths that get it. Mirrors `buddy dev`.
+      const analyticsConfig = (config as { analytics?: import('@stacksjs/types').AnalyticsConfig }).analytics
+      if (embeddableRules.csp && analyticsConfig?.injectHead) {
+        const { analyticsCspSources, injectsAnalyticsHead } = await import('@stacksjs/analytics')
+        embeddableRules = allowCspSources(embeddableRules, analyticsCspSources(analyticsConfig), {
+          applies: pathname => injectsAnalyticsHead(analyticsConfig, pathname),
+          what: 'the analytics tag injectHead adds',
+        })
+      }
       if (embeddableRules.paths.length > 0 || embeddableRules.prefixes.length > 0)
         log.info(`Frameable by other origins: ${[...embeddableRules.paths, ...embeddableRules.prefixes].join(' ')}`)
 

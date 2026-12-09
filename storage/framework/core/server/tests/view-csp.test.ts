@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { applyViewSecurityHeaders, pageContentSecurityPolicy, resolveViewSecurityRules } from '../src/security-headers'
+import { allowCspSources, applyViewSecurityHeaders, pageContentSecurityPolicy, resolveViewSecurityRules } from '../src/security-headers'
 
 // stacksjs/stacks#3358. A page CSP, opt-in: every <script> the page carries
 // gets a per-response nonce, and the policy allows exactly those. Report-only
@@ -103,5 +103,88 @@ describe('the page CSP', () => {
     expect(res.headers.get('X-Extra')).toBe('1')
     expect(res.headers.get('X-Frame-Options')).toBe('SAMEORIGIN')
     expect(res.headers.get('Strict-Transport-Security')).not.toBeNull()
+  })
+})
+
+// What the framework itself puts on a page has to pass the policy the
+// framework writes. The injected analytics tag did not: `script-src 'self'`
+// refused its script and `connect-src 'self'` its beacon, with no error.
+describe('sources the framework adds for its own tags', () => {
+  const tracker = { 'script-src': ['https://analyticshq.org'], 'connect-src': ['https://analyticshq.org'] }
+  const directive = (policy: string | null, name: string): string | undefined => policy?.split('; ').find(part => part === name || part.startsWith(`${name} `))
+  const policyOf = async (rules: ReturnType<typeof resolveViewSecurityRules>, path = '/pricing', response = page()): Promise<string | null> =>
+    (await served(rules, response, path)).res.headers.get('Content-Security-Policy')
+
+  test('are added to the defaults, and nothing else changes', async () => {
+    const plain = resolveViewSecurityRules({ csp: true }, undefined)
+    const rules = allowCspSources(plain, tracker)
+    const policy = await policyOf(rules)
+    expect(directive(policy, 'script-src')).toBe("script-src 'self' https://analyticshq.org")
+    expect(directive(policy, 'connect-src')).toBe("connect-src 'self' https://analyticshq.org")
+    expect(policy!.replaceAll(' https://analyticshq.org', '')).toBe(await policyOf(plain))
+    // No nonce was needed, so the page is still one a shared cache can serve.
+    expect((await served(rules)).res.headers.get('Cache-Control')).toBeNull()
+    // The rules it was given are not the ones it changed.
+    expect(await policyOf(plain)).not.toContain('analyticshq.org')
+  })
+
+  test('are added to the app\'s own directive, once, beside a nonce when there is one', async () => {
+    const rules = allowCspSources(resolveViewSecurityRules({ csp: { directives: { 'connect-src': ["'self'", 'https://api.example.com', 'https://analyticshq.org'] }, stampHtmlNonces: true } }, undefined), tracker)
+    const policy = await policyOf(rules)
+    expect(directive(policy, 'connect-src')).toBe("connect-src 'self' https://api.example.com https://analyticshq.org")
+    expect(directive(policy, 'script-src')).toMatch(/^script-src 'self' https:\/\/analyticshq\.org 'nonce-[^']+'$/)
+  })
+
+  test('go to default-src when the app dropped the directive, and nowhere when nothing restricts it', async () => {
+    const dropped = allowCspSources(resolveViewSecurityRules({ csp: { directives: { 'connect-src': false } } }, undefined), tracker)
+    // With no connect-src the browser applies default-src, so that is the list the beacon has to be on.
+    expect(directive(await policyOf(dropped), 'connect-src')).toBe("connect-src 'self' https://analyticshq.org")
+
+    const open = allowCspSources(resolveViewSecurityRules({ csp: { directives: { 'connect-src': false, 'default-src': false } } }, undefined), tracker)
+    const policy = await policyOf(open)
+    expect(directive(policy, 'connect-src')).toBeUndefined()
+    expect(directive(policy, 'default-src')).toBeUndefined()
+    expect(directive(policy, 'script-src')).toBe("script-src 'self' https://analyticshq.org")
+  })
+
+  test('only on the paths the tag is on', async () => {
+    const rules = allowCspSources(resolveViewSecurityRules({ csp: true }, undefined), tracker, { applies: pathname => !pathname.startsWith('/dashboard') })
+    expect(await policyOf(rules, '/pricing')).toContain('https://analyticshq.org')
+    expect(await policyOf(rules, '/pricing?ref=dashboard')).toContain('https://analyticshq.org')
+    expect(await policyOf(rules, '/dashboard/orders')).not.toContain('analyticshq.org')
+  })
+
+  test('report-only policies carry them too, so the reports are not about the framework\'s own tag', async () => {
+    const rules = allowCspSources(resolveViewSecurityRules({ csp: 'report-only' }, undefined), tracker)
+    const { res } = await served(rules)
+    expect(directive(res.headers.get('Content-Security-Policy-Report-Only'), 'script-src')).toBe("script-src 'self' https://analyticshq.org")
+  })
+
+  test('a directive the app set to \'none\' stays \'none\', and says what it blocks', async () => {
+    const warnings: string[] = []
+    const rules = allowCspSources(resolveViewSecurityRules({ csp: { directives: { 'connect-src': ["'none'"] } } }, undefined), tracker, { what: 'the analytics tag', onWarning: message => warnings.push(message) })
+    const policy = await policyOf(rules)
+    expect(directive(policy, 'connect-src')).toBe("connect-src 'none'")
+    expect(directive(policy, 'script-src')).toBe("script-src 'self' https://analyticshq.org")
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain("sets connect-src to 'none'")
+    expect(warnings[0]).toContain('the analytics tag')
+    expect(warnings[0]).toContain('https://analyticshq.org')
+  })
+
+  test('nothing to add leaves the rules as they were: no policy, no sources, or sources already listed', () => {
+    const off = resolveViewSecurityRules(undefined, undefined, false)
+    expect(allowCspSources(off, tracker)).toBe(off)
+    const on = resolveViewSecurityRules({ csp: true }, undefined)
+    expect(allowCspSources(on, undefined)).toBe(on)
+    expect(allowCspSources(on, {})).toBe(on)
+    expect(allowCspSources(on, { 'script-src': ["'self'"], 'connect-src': [] })).toBe(on)
+  })
+
+  test('a source cannot carry a second directive in with it', async () => {
+    const rules = allowCspSources(resolveViewSecurityRules({ csp: true }, undefined), { 'script-src': ["https://cdn.example.com; script-src-elem *\r\nX-Injected: 1"] })
+    const policy = await policyOf(rules)
+    expect(policy).not.toContain('\n')
+    expect(policy!.split('; ').filter(part => part.startsWith('script-src'))).toHaveLength(1)
   })
 })

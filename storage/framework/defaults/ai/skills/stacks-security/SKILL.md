@@ -177,7 +177,10 @@ The views server stamps `X-Content-Type-Options`, `Referrer-Policy` and
   styles allowed, `object-src 'none'`. `csp.directives` merge over the defaults;
   `false` drops one. Inline `on*=` attributes are blocked when enforced, so
   start report-only. A compliance profile sends it report-only while `csp` is
-  unset; `csp: false` sends none.
+  unset; `csp: false` sends none. The analytics tag `analytics.injectHead` adds
+  is allowed without configuration: its script origin (or inline hash) joins
+  `script-src` and its report origin joins `connect-src`, on the paths that get
+  the tag (`allowCspSources` in `@stacksjs/server`).
 
 A header the response already carries always wins, and
 `STACKS_SECURITY_HEADERS_DISABLE=true` turns the set off behind a proxy that

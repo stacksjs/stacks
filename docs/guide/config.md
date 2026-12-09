@@ -491,6 +491,14 @@ receiver implemented by your application. For an enforcing policy, set
 `csp: true` or omit `reportOnly` from the policy object. The `directives`
 field customizes the defaults. `STACKS_CSP` configures the API policy.
 
+With `injectHead: true` in `config/analytics.ts`, the policy already allows the
+analytics tag Stacks adds to the page. On the paths that get the tag, the
+script's origin is added to `script-src` (an inline tag is allowed by its
+SHA-256 hash) and the origin the tracker reports to is added to `connect-src`.
+You do not list the driver's hosts in `directives`. A tag you render yourself in
+a layout is yours to allow, and a directive you set to `'none'` stays `'none'`:
+boot logs a warning that names what it blocks.
+
 Stacks assigns a fresh nonce to the HTML scripts and excludes the resulting
 response from shared document caching. Before enabling enforcement, verify
 reactive controls, forms, and third-party assets in a browser. The installed

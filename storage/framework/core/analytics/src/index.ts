@@ -19,6 +19,8 @@ export type {
   UtmParamKey,
   UtmParams,
 } from './capture'
+export { analyticsCspSources, inlineScriptCspSource } from './csp'
+export type { AnalyticsCspSources } from './csp'
 export * from './drivers'
 export {
   DEFAULT_INJECT_HEAD_EXCEPT,

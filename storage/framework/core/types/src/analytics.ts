@@ -24,6 +24,10 @@ export interface AnalyticsOptions {
    * `enabled` and `environments` still decide whether there is a tag. A page
    * that already loads the script is left alone, with a warning. Off by
    * default.
+   *
+   * With `server.security.csp` on, the page policy allows the tag on the
+   * paths that get it: the script's origin in `script-src` (an inline tag by
+   * its hash) and the origin it reports to in `connect-src`.
    */
   injectHead?: boolean
 

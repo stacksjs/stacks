@@ -61,6 +61,21 @@ interface ResolvedPageCsp {
   directives: CspDirectives
   reportUri?: string
   stampHtmlNonces: boolean
+  /** `directives` with a framework feature's sources added, on the paths it applies to (`allowCspSources`). */
+  widened?: { directives: CspDirectives, applies: (pathname: string) => boolean }
+}
+
+/** Sources a framework feature needs a page policy to allow, by directive. */
+export type CspSources = Record<string, readonly string[]>
+
+/** For `allowCspSources`. */
+export interface AllowCspSourcesOptions {
+  /** The paths whose policy gets the sources. Every path, when left out. */
+  applies?: (pathname: string) => boolean
+  /** What needs them, for the warning when the app's policy refuses: `the analytics tag`. */
+  what?: string
+  /** Told about a directive the app set to `'none'`. Logged as a warning when left out. */
+  onWarning?: (message: string) => void
 }
 
 /** The page security settings in `config.server.security`. */
@@ -135,6 +150,53 @@ export function resolveViewSecurityRules(security: ViewSecurityOptions | undefin
       : { reportOnly: csp.reportOnly === true, directives: csp.directives ?? {}, reportUri: csp.reportUri, stampHtmlNonces: csp.stampHtmlNonces === true }
 
   return rules
+}
+
+/**
+ * The rules with a page policy that also allows `sources`, for something the
+ * framework itself puts on the page.
+ *
+ * The injected analytics tag is the case: with `analytics.injectHead` and
+ * `security.csp` both on, the framework wrote `<script
+ * src="https://analyticshq.org/script.js">` into a page whose policy it also
+ * wrote as `script-src 'self'`, so the browser refused the tag and its
+ * beacon, and nothing said so. The app had asked for both, and each was
+ * doing what it was told.
+ *
+ * Sources are added to what the app's directive already lists, or to
+ * `default-src` when the app dropped the directive, since that is what the
+ * browser then applies. A directive nothing restricts is left alone. One the
+ * app set to `'none'` stays `'none'`, with a warning, because that is a
+ * refusal and not a default.
+ *
+ * Without a page policy the rules come back as they were. Resolved once at
+ * boot, like the rest.
+ */
+export function allowCspSources(rules: ViewSecurityRules, sources: CspSources | undefined, options: AllowCspSourcesOptions = {}): ViewSecurityRules {
+  const csp = rules.csp
+  if (!csp || !sources)
+    return rules
+
+  const effective: Record<string, readonly string[] | false> = { ...PAGE_CSP_DEFAULTS, ...csp.directives }
+  const added: Record<string, readonly string[]> = {}
+  for (const [name, wanted] of Object.entries(sources)) {
+    const clean = wanted.map(sanitizeCspToken).filter(Boolean)
+    const base = effective[name] || effective['default-src']
+    if (clean.length === 0 || !base)
+      continue
+    if (base.some(source => source.toLowerCase() === "'none'")) {
+      const warn = options.onWarning ?? ((message: string) => log.warn(message))
+      warn(`[security] The page Content-Security-Policy sets ${effective[name] ? name : 'default-src'} to 'none', so the browser will block ${options.what ?? 'what the framework adds to the page'} (${clean.join(' ')}). List the sources in server.security.csp.directives, or turn the feature off.`)
+      continue
+    }
+    const missing = clean.filter(source => !base.includes(source))
+    if (missing.length > 0)
+      added[name] = [...base, ...missing]
+  }
+
+  if (Object.keys(added).length === 0)
+    return rules
+  return { ...rules, csp: { ...csp, widened: { directives: { ...csp.directives, ...added }, applies: options.applies ?? (() => true) } } }
 }
 
 /**
@@ -263,7 +325,7 @@ function newNonce(): string {
  * Only an HTML response is rewritten, and one that already carries a policy
  * of its own is left as it is.
  */
-function withPageCsp(response: Response, csp: ResolvedPageCsp, embeddable: boolean): Response {
+function withPageCsp(response: Response, csp: ResolvedPageCsp, embeddable: boolean, pathname: string): Response {
   const header = csp.reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy'
   if (!/^text\/html\b/i.test(response.headers.get('Content-Type') ?? '')
     || response.headers.has('Content-Security-Policy') || response.headers.has('Content-Security-Policy-Report-Only'))
@@ -277,7 +339,8 @@ function withPageCsp(response: Response, csp: ResolvedPageCsp, embeddable: boole
         .transform(response)
     : response
   const headers = new Headers(baseResponse.headers)
-  headers.set(header, pageContentSecurityPolicy(csp.directives, nonce, embeddable, csp.reportUri))
+  const directives = csp.widened?.applies(pathname) ? csp.widened.directives : csp.directives
+  headers.set(header, pageContentSecurityPolicy(directives, nonce, embeddable, csp.reportUri))
   if (nonce)
     headers.set('Cache-Control', 'private, no-store')
   if (csp.stampHtmlNonces && nonce)
@@ -384,7 +447,8 @@ export function applyViewSecurityHeaders(
   if (isDisabled())
     return undefined
 
-  const embeddable = isEmbeddablePath(fastPathname(req.url), rules)
+  const pathname = fastPathname(req.url)
+  const embeddable = isEmbeddablePath(pathname, rules)
 
   const wanted: Array<[string, string]> = [
     ['X-Content-Type-Options', 'nosniff'],
@@ -431,7 +495,7 @@ export function applyViewSecurityHeaders(
     return secured
 
   const current = secured ?? response
-  const withCsp = withPageCsp(current, view.csp, embeddable)
+  const withCsp = withPageCsp(current, view.csp, embeddable, pathname)
   return withCsp === current ? secured : withCsp
 }
 
