@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.810...v0.75.811)
+
+## 🐛 Bug Fixes
+
+- **server,auth**: declare @stacksjs/error-handling in @stacksjs/server and sync auth contract tests ([6c619b5](https://github.com/stacksjs/stacks/commit/6c619b5)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **ci,tests**: parallelize multi-dialect and E2E suites, coalesce main queue, prune shard services ([fe6b071](https://github.com/stacksjs/stacks/commit/fe6b071)) _(by Chris Breuer)_
+- **ci,release**: rebalance test shards, parallelize builds and typecheck, and overlap release jobs ([9cb5a84](https://github.com/stacksjs/stacks/commit/9cb5a84)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.809...v0.75.810)
 
 ## ✅ Tests
