@@ -26,7 +26,8 @@ import { DUMMY_BCRYPT_HASH } from './internal-constants'
 import { findAuthUserByEmail, normalizeAuthEmail } from './credential-user'
 import { RateLimiter } from './rate-limiter'
 import { withVerifiedPassword } from './credential-version'
-import { recordSignIn } from './last-login'
+import { signedIn } from './last-login'
+import { announceSecurityEvent } from './security-events'
 import { tokenDate, tokenTimestamps } from './token-dates'
 import { schedulePasswordRehash } from './password-rehash'
 import { IMPERSONATION_HEADER } from './impersonation'
@@ -248,10 +249,21 @@ export class Auth {
           return undefined
         return await sessionUser(sessionId)
       },
-      onLogout: async () => {
+      // The API guard announces these where it issues and revokes its
+      // credentials; this guard's sign-ins and sign-outs end here
+      // (stacksjs/stacks#3608). `recordSignIn: false` is someone acting as
+      // the user, as the debugbar's "Sign in as" is.
+      onLogin: (user, options) => {
+        if ((options as { recordSignIn?: boolean } | undefined)?.recordSignIn === false || user.id == null)
+          return
+        announceSecurityEvent('user:logged-in', { id: user.id, email: typeof user.email === 'string' ? user.email : '' })
+      },
+      onLogout: async (user) => {
         const sessionId = getCurrentRequest()?.cookie?.('session_id')
         if (sessionId)
           await sessionLogout(sessionId)
+        if (user?.id != null)
+          announceSecurityEvent('user:logged-out', { id: user.id })
       },
     })
   }
@@ -507,8 +519,12 @@ export class Auth {
 
     // If the account is currently locked out, refuse — AFTER the dummy
     // hash above so the response timing matches the wrong-password branch.
-    if (isRateLimited)
+    // Every refusal is a security event (stacksjs/stacks#3608), whichever
+    // guard asked: the web guard checks credentials through here too.
+    if (isRateLimited) {
+      announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email, reason: 'locked' })
       return null
+    }
 
     if (hashCheck && user) {
       await RateLimiter.resetAttempts(email)
@@ -516,6 +532,7 @@ export class Auth {
     }
 
     await RateLimiter.recordFailedAttempt(email)
+    announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email, reason: 'invalid-credentials' })
     return null
   }
 
@@ -571,7 +588,7 @@ export class Auth {
   > {
     const result = await this.withVerifiedCredentials(credentials, async (user) => {
       const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, options)
-      await recordSignIn(user.id as number)
+      await signedIn({ id: user.id as number, email: user.email })
       return { user, token: plainTextToken, refreshToken, expiresIn }
     })
     if (!result) return null
@@ -610,7 +627,7 @@ export class Auth {
     const state = authStateOrNull()
     const { recordSignIn: record = true, ...tokenOptions } = options ?? {}
     const { plainTextToken, refreshToken, expiresIn } = await this.createTokenForUser(user, tokenOptions)
-    if (record) await recordSignIn(user.id as number)
+    if (record) await signedIn({ id: user.id as number, email: user.email })
     // A failed mint must not authenticate a guest or replace the request's
     // previous principal. Publish the new user only after issuance succeeds.
     if (state) {
@@ -675,8 +692,12 @@ export class Auth {
     if (sessionId)
       await sessionLogout(sessionId)
 
-    if (userId !== undefined)
+    if (userId !== undefined) {
       await revokeRememberTokens(userId, this.getRememberTokenStore())
+      // Before the request forgets who it was: support staff signing out of
+      // an account they were acting in are the actor, not the account.
+      announceSecurityEvent('user:logged-out', { id: userId })
+    }
 
     if (state) {
       state.authUser = undefined
@@ -985,7 +1006,7 @@ export class Auth {
       if (!current || current.revoked || current.secret !== client.secret)
         throw new HttpError(401, 'Invalid client credentials')
       const issued = await this.createTokenForUser(user, { name: 'user-auth-token', clientId: client.id })
-      await recordSignIn(user.id as number)
+      await signedIn({ id: user.id as number, email: user.email })
       return { user, token: issued.plainTextToken }
     })
     const state = authStateOrNull()

@@ -11,7 +11,8 @@ import { DUMMY_BCRYPT_HASH } from './internal-constants'
 import { findAuthUserByEmail, normalizeAuthEmail } from './credential-user'
 import { RateLimiter } from './rate-limiter'
 import { withVerifiedPassword } from './credential-version'
-import { recordSignIn } from './last-login'
+import { signedIn } from './last-login'
+import { announceSecurityEvent } from './security-events'
 import { schedulePasswordRehash } from './password-rehash'
 import { sessionCredentialIdentifier } from './session-credential'
 import { idleTimeoutMs, sessionLifetimeMs } from './session-policy'
@@ -162,11 +163,14 @@ export async function sessionLogin(
   const hashToVerify = user?.password || DUMMY_BCRYPT_HASH
   const isValid = await verifyHash(password, hashToVerify)
 
-  if (isRateLimited)
+  if (isRateLimited) {
+    announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email: normalizedEmail || null, reason: 'locked' })
     throw new HttpError(429, 'Too many login attempts. Please try again later.')
+  }
 
   if (!isValid || !user) {
     await RateLimiter.recordFailedAttempt(normalizedEmail)
+    announceSecurityEvent('user:login-failed', { id: user?.id ?? null, email: normalizedEmail || null, reason: 'invalid-credentials' })
     throw new HttpError(401, 'Invalid credentials')
   }
 
@@ -226,7 +230,7 @@ export async function sessionLogin(
         || parseSqlDateTime(stored.expires_at)?.getTime() !== expiresAt.getTime()
         || (parseSqlDateTime(stored.expires_at)?.getTime() ?? 0) <= Date.now())
         throw new Error('Session insert did not persist a usable credential for the verified user.')
-      await recordSignIn(user.id!)
+      await signedIn({ id: user.id!, email: user.email })
       return true
     })
   }
