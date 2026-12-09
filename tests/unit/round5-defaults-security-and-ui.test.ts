@@ -752,7 +752,8 @@ describe('Round 5+6 Defaults Security, Actions, Routes, Models, Queue Ops & UI',
     it('fixes CookieConsent, TwoFactorLogin, QuarantineDashboard, uploads CSRF, embed sandbox, form block, Register, and ForumReplyForm', () => {
       const twoFa = readRepoFile('storage/framework/defaults/resources/components/Dashboard/Auth/TwoFactorLogin.stx')
       expect(twoFa).toContain('trimmed.length >= 6 && trimmed.length <= 64')
-      expect(twoFa).toContain('recovery code')
+      expect(twoFa).toContain('ssrAuth.twoFactor.subtitle')
+      expect(readRepoFile('storage/framework/defaults/functions/auth-i18n.ts')).toContain('recovery code')
 
       const quarantine = readRepoFile('storage/framework/defaults/resources/components/Dashboard/Security/QuarantineDashboard.stx')
       expect(quarantine).toContain('dashboardApi')
