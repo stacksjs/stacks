@@ -99,7 +99,7 @@ describe('buddy compliance:check', () => {
     expect([run.code, failed(run)]).toEqual([0, []])
     expect(Object.keys(result)).toEqual(['version', 'profile', 'configured', 'generatedAt', 'summary', 'checks'])
     expect([result.version, result.profile, result.configured]).toEqual([1, 'soc2', 'soc2'])
-    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(result.checks.map(check => check.id)).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
     for (const check of result.checks)
       expect(Object.keys(check)).toEqual(['id', 'title', 'status', 'soc2', 'hipaa', 'detail', 'fix'])
     expect(result.checks.find(check => check.id === 'backups')?.detail).toContain('s3://fixture-backups/db')
@@ -180,6 +180,28 @@ describe('buddy compliance:check', () => {
     expect(mfa(misspelt)?.detail).toBe('[auth] auth.mfa.required must be true, false or { roles: [\'...\'] }, got "yes".')
     // Without a profile, nothing is required unless the app says so.
     expect(mfa(check(project({ 'config/compliance.ts': 'export default { profile: false }\n', 'config/auth.ts': 'export default {}\n' }), ['--json']))?.status).toBe('fail')
+  }, 120_000)
+
+  it('reads the password policy a new password must meet, the profile\'s included (stacksjs/stacks#3604)', () => {
+    const policy = (run: Run) => report(run).checks.find(check => check.id === 'password-policy')
+    // A profile and no `auth.passwordPolicy`: 12 characters, the breach check and a history of 5.
+    expect(policy(check(project({ 'config/auth.ts': 'export default {}\n' }), ['--json']))).toMatchObject({
+      status: 'pass',
+      detail: 'At sign-up, a reset and a change, a new password needs at least 12 characters, is checked against known data breaches at api.pwnedpasswords.com, and may not repeat the account\'s last 5 passwords.',
+    })
+    // A range service of the app's own is named by its host.
+    const own = check(project({ 'config/auth.ts': `export default { passwordPolicy: { breached: { endpoint: 'https://breaches.example.com/range' } } }\n` }), ['--json'])
+    expect(policy(own)?.detail).toContain('at breaches.example.com,')
+    // Weaker than the profile: a failed check, by id, that says by how much.
+    const short = check(project({ 'config/auth.ts': 'export default { passwordPolicy: { minLength: 8, breached: false } }\n' }), ['--json'])
+    expect([short.code, failed(short)]).toEqual([1, ['password-policy']])
+    expect(policy(short)?.detail).toBe('A new password needs 8 characters; the SOC 2 profile asks for 12. No breach check runs, so a password from a known data breach is accepted.')
+    // A misspelt setting is a failed check that says why, not a crash.
+    const misspelt = check(project({ 'config/auth.ts': 'export default { passwordPolicy: { minLenght: 12 } }\n' }), ['--json'])
+    expect([misspelt.code, failed(misspelt)]).toEqual([1, ['password-policy']])
+    expect(policy(misspelt)?.detail).toBe('[auth] auth.passwordPolicy has no `minLenght`: its settings are minLength, breached, history.')
+    // Without a profile, the framework's floor: 8 characters and nothing else.
+    expect(policy(check(project({ 'config/compliance.ts': 'export default { profile: false }\n', 'config/auth.ts': 'export default {}\n' }), ['--json']))?.status).toBe('fail')
   }, 120_000)
 
   it('reports the TLS and header rules a profile holds a deployed app to (stacksjs/stacks#3616)', () => {

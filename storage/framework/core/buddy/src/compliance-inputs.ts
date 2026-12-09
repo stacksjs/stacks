@@ -214,14 +214,34 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
   catch (error) {
     mfaInvalid = error instanceof Error ? error.message : String(error)
   }
+  // The password policy, the same way (stacksjs/stacks#3604). Read from
+  // config alone: nothing here asks the breach range service anything.
+  const { passwordPolicy } = await import('@stacksjs/auth/password-policy')
+  let policy: ComplianceInputs['auth']['passwordPolicy'] = { minLength: 8, breached: false, history: 0 }
+  let passwordPolicyInvalid: string | undefined
+  try {
+    const read = passwordPolicy(settings.auth)
+    policy = { minLength: read.minLength, breached: read.breached === false ? false : new URL(read.breached.endpoint).host, history: read.history }
+  }
+  catch (error) {
+    passwordPolicyInvalid = error instanceof Error ? error.message : String(error)
+  }
 
   return {
     app: { key: String(settings.app?.key ?? ''), url: String(settings.app?.url ?? '') },
     headers: await headers(settings),
     database: await database(settings),
     // What the app enforces: config/auth.ts, else its profile (stacksjs/stacks#3602).
-    // Who must have a second factor, the same way (stacksjs/stacks#3601).
-    auth: { idleTimeoutMs: idleTimeoutMs(settings.auth), sessionLifetimeMs: sessionLifetimeMs(settings.auth), mfaRequired, ...(mfaInvalid ? { mfaInvalid } : {}) },
+    // Who must have a second factor, the same way (stacksjs/stacks#3601),
+    // and what a new password must meet (stacksjs/stacks#3604).
+    auth: {
+      idleTimeoutMs: idleTimeoutMs(settings.auth),
+      sessionLifetimeMs: sessionLifetimeMs(settings.auth),
+      mfaRequired,
+      ...(mfaInvalid ? { mfaInvalid } : {}),
+      passwordPolicy: policy,
+      ...(passwordPolicyInvalid ? { passwordPolicyInvalid } : {}),
+    },
     identityModels: await identityModels(root),
     backup: await backup(settings, root, new Date()),
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),
