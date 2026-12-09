@@ -604,6 +604,16 @@ async function describe(): Promise<void> {
   }
 }
 
+// Somebody who signs in elsewhere (another tab, a password manager's window)
+// comes back to a page still asking them to sign in, and nothing on it says a
+// refresh would move it on. Coming back to the tab asks again. The tab becoming
+// visible, not the window gaining focus: focus also fires on the mouse-down of
+// a click that arrives from another app.
+useEventListener('visibilitychange', (event: Event) => {
+  if ((event.target as Document | null)?.visibilityState === 'visible' && status() === 'signed-out')
+    describe()
+})
+
 async function approve(event: Event): Promise<void> {
   event.preventDefault()
   if (busy())
