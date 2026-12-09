@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { EVIDENCE_ITEMS, evidenceCriteria } from '@stacksjs/compliance'
+import { secondFactorPolicy } from '../src/compliance-evidence'
 
 const root = resolve(import.meta.dir, '../../../../..')
 const CLI = join(root, 'storage/framework/core/buddy/src/cli.ts')
@@ -222,7 +223,8 @@ describe('buddy compliance:evidence', () => {
     expect([status(first, 'backup-recent'), status(second, 'backup-recent')]).toEqual(['manual', 'pass'])
 
     expect(second.authentication.data.sessions).toMatchObject({ idleTimeoutMinutes: 30, sessionLifetimeMinutes: 720 })
-    expect(second.authentication.data.signIn).toEqual({ password: true, twoFactor: 'optional, per user', passkeys: true, magicLink: { linkExpiresMinutes: 10 } })
+    // The project sets a SOC 2 profile and no `auth.mfa`, so every account must have a second factor.
+    expect(second.authentication.data.signIn).toEqual({ password: true, twoFactor: 'required of every account', passkeys: true, magicLink: { linkExpiresMinutes: 10 } })
     expect(second.authentication.data.passwords).toEqual([{
       model: 'User', minLength: 12, maxLength: 128,
       hashing: { algorithm: 'argon2id', version: 19, memoryKiB: 4096, iterations: 2, parallelism: 1 },
@@ -325,4 +327,15 @@ describe('buddy compliance:evidence', () => {
     expect(readFileSync(join(out, 'README.md'), 'utf8')).toContain('against HIPAA.')
     expect(existsSync(join(out, 'audit-log.json'))).toBe(true)
   }, 120_000)
+})
+
+describe('who must have a second factor, in the bundle (stacksjs/stacks#3601)', () => {
+  it('says it in words, and never reads a broken setting as optional', () => {
+    expect(secondFactorPolicy(() => true)).toBe('required of every account')
+    expect(secondFactorPolicy(() => false)).toBe('optional, per user')
+    expect(secondFactorPolicy(() => ({ roles: [] }))).toBe('optional, per user')
+    expect(secondFactorPolicy(() => ({ roles: ['admin'] }))).toBe('required of the admin role, optional for others')
+    expect(secondFactorPolicy(() => ({ roles: ['admin', 'owner'] }))).toBe('required of the admin, owner roles, optional for others')
+    expect(secondFactorPolicy(() => { throw new Error('[auth] auth.mfa.required must be true, false or { roles: [\'...\'] }, got "yes".') })).toBe('unreadable: [auth] auth.mfa.required must be true, false or { roles: [\'...\'] }, got "yes".')
+  })
 })

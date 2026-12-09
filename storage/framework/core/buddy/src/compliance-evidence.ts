@@ -101,9 +101,28 @@ async function passwordPolicies(root: string): Promise<Loose[]> {
   return policies
 }
 
+/**
+ * Who must have a second factor, in words, from `mfaRequirement()`
+ * (stacksjs/stacks#3601). A requirement that cannot be read says why, rather
+ * than reading as optional.
+ */
+export function secondFactorPolicy(read: () => boolean | { roles: string[] }): string {
+  try {
+    const required = read()
+    if (required === true)
+      return 'required of every account'
+    if (required === false || required.roles.length === 0)
+      return 'optional, per user'
+    return `required of the ${required.roles.join(', ')} role${required.roles.length === 1 ? '' : 's'}, optional for others`
+  }
+  catch (error) {
+    return `unreadable: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
 async function authentication(settings: Loose, root: string): Promise<Loose> {
   const auth: Loose = settings.auth ?? {}
-  const { authCookie, idleTimeoutMs, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
+  const { authCookie, idleTimeoutMs, mfaRequirement, rememberMeAllowed, resolveBrowserSessionPolicy, sessionLifetimeMs } = await import('@stacksjs/auth')
   const browser = resolveBrowserSessionPolicy(false, auth as never)
   const remembered = resolveBrowserSessionPolicy(true, auth as never)
   return {
@@ -124,8 +143,8 @@ async function authentication(settings: Loose, root: string): Promise<Loose> {
     sessionCookie: cookieAttributes(authCookie('evidence')),
     signIn: {
       password: true,
-      // Each user chooses an authenticator app for their own account; nothing can require one yet (stacksjs/stacks#3601).
-      twoFactor: 'optional, per user',
+      // Who must have a second factor, an authenticator app or a passkey: config/auth.ts, else the profile (stacksjs/stacks#3601).
+      twoFactor: secondFactorPolicy(mfaRequirement),
       passkeys: Boolean(auth.passkeys?.enabled),
       magicLink: auth.magicLink?.enabled ? { linkExpiresMinutes: Number(auth.magicLink.expire ?? 15) } : false,
     },
