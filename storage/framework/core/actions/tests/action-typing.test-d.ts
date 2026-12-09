@@ -230,3 +230,38 @@ void new Action({
   next: () => 42,
   handle: () => ({ ok: true }),
 })
+
+// ── method: every verb the router can register an action under ───────────
+
+/*
+ * `route.options('/*', 'Actions/CorsPreflightAction')` and
+ * `route.match(['HEAD'], ...)` both register an action, so the action has to
+ * be able to say so. `method` used to stop at DELETE, and an app declaring its
+ * CORS preflight action with `method: 'OPTIONS'` failed typecheck.
+ */
+void new Action({
+  name: 'CorsPreflight',
+  method: 'OPTIONS',
+  apiResponse: false,
+  handle: () => new Response(null, { status: 204 }),
+})
+
+void new Action({
+  name: 'HealthHead',
+  method: 'HEAD',
+  handle: () => new Response(null, { status: 200 }),
+})
+
+void new Action({
+  name: 'NotAVerb',
+  // @ts-expect-error - not a method the router registers.
+  method: 'FETCH',
+  handle: () => ({ ok: true }),
+})
+
+void new Action({
+  name: 'NoTrace',
+  // @ts-expect-error - the router has no TRACE or CONNECT route.
+  method: 'TRACE',
+  handle: () => ({ ok: true }),
+})

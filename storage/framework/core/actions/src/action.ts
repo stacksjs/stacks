@@ -81,6 +81,17 @@ export interface ActionResponse {
 /** Documented answers, keyed by status code. */
 export type ActionResponses = Record<string | number, ActionResponse>
 
+/**
+ * The HTTP methods an action can be routed under: every verb the router
+ * registers a route for (`route.get` ... `route.delete`, `route.options`,
+ * `route.any`, and `route.match([...])`, which also takes HEAD).
+ *
+ * It stopped at DELETE, so an action written for `route.options('/*', ...)`,
+ * a CORS preflight, could not say `method: 'OPTIONS'` and failed typecheck.
+ * CONNECT and TRACE stay out: the router has no route for either.
+ */
+export type ActionMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD'
+
 interface ActionOptions<
   TModel = string,
   TValidations extends ActionValidations | undefined = undefined,
@@ -139,7 +150,7 @@ interface ActionOptions<
    */
   invocation?: TInvocation
   validations?: TValidations
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  method?: ActionMethod
   rate?: JobOptions['rate']
   tries?: JobOptions['tries']
   backoff?: JobOptions['backoff']
