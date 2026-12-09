@@ -1900,7 +1900,9 @@ Manage Mac App Store signing, provisioning, packaging, and publishing (csr, prov
 | `--sandbox-check` | Make a locally signed sandboxed app for testing a configured launcher (package) | boolean, optional | - |
 | `--validate-only` | Validate with App Store Connect without uploading (publish) | boolean, optional | - |
 | `--package-only` | Create the signed package without contacting App Store Connect (publish) | boolean, optional | - |
-| `--testflight` | After the upload, wait for processing and give the build to these comma-separated TestFlight groups (publish) | value, required | - |
+| `--testflight` | After the upload, wait for processing and give the build to these comma-separated TestFlight groups (publish; default webview.appStore.testflightGroups) | value, required | - |
+| `--testers` | Invite these comma-separated Apple account emails to the first TestFlight group (publish; default webview.appStore.testers) | value, required | - |
+| `--app` | Package this already-built .app instead of building one (package, publish) | value, required | - |
 | `--whats-new` | TestFlight "What to Test" (default: the commit subjects since the last tag) (publish) | value, required | - |
 
 Examples:
@@ -1912,6 +1914,8 @@ buddy desktop:apple provision --plan
 buddy desktop:apple init
 buddy desktop:apple package
 buddy desktop:apple publish --testflight beta
+buddy desktop:apple publish --build-number next --testflight 'Internal Testers' --testers me@example.com
+buddy desktop:apple publish --app storage/framework/desktop/webview/darwin-arm64/App.app --build-number next
 ```
 
 ### `desktop:keygen`

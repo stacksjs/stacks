@@ -2,13 +2,16 @@ import type { CLI, DesktopLauncherConfig } from '@stacksjs/types'
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -16,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
-import type { ResolvedMacosDesktop } from '@stacksjs/desktop-build'
+import type { ResolvedMacosDesktop, ResolvedWebviewDesktop } from '@stacksjs/desktop-build'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { resultFailed } from '../result'
 
@@ -52,7 +55,9 @@ interface AppleDesktopOptions {
   craftX64?: string
   keychain?: string
   testflight?: string
+  testers?: string
   whatsNew?: string
+  app?: string
 }
 
 export interface AppleDesktopConfig {
@@ -108,6 +113,17 @@ async function nativeAppleConfig(): Promise<ResolvedMacosDesktop | null> {
   return loadMacosDesktop(projectPath(), packageMetadata().version)
 }
 
+/**
+ * The project's web view app, from config/desktop.ts, or null, resolved as the
+ * Store build sees it: `DESKTOP_DISTRIBUTION=app-store`, so without its updater
+ * and with `appStore.version` over its own.
+ */
+async function webviewAppleConfig(): Promise<ResolvedWebviewDesktop | null> {
+  const { loadDesktopConfig, resolveWebviewDesktop } = await import('@stacksjs/desktop-build')
+  const config = (await loadDesktopConfig(projectPath()))?.webview
+  return config ? resolveWebviewDesktop(config, packageMetadata().version, { ...process.env, DESKTOP_DISTRIBUTION: 'app-store' }) : null
+}
+
 function packageMetadata(): { name: string, version: string } {
   const packageJson = JSON.parse(readFileSync(projectPath('package.json'), 'utf8')) as { name?: string, version?: string }
   return {
@@ -122,7 +138,7 @@ function packageMetadata(): { name: string, version: string } {
  * needs the Apple variables for what is not secret: the name, bundle id, team,
  * version, category and icon.
  */
-export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, native?: ResolvedMacosDesktop | null, launcher?: DesktopLauncherConfig): AppleDesktopConfig {
+export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, native?: ResolvedMacosDesktop | null, launcher?: DesktopLauncherConfig, webview?: ResolvedWebviewDesktop | null): AppleDesktopConfig {
   const metadata = packageMetadata()
   const provisioningProfile = options.provisioningProfile || env('APPLE_PROVISIONING_PROFILE')
   const apiKeyPath = options.apiKeyPath || env('APP_STORE_CONNECT_API_KEY_PATH')
@@ -130,13 +146,13 @@ export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, nat
   const craftX64 = options.craftX64 || env('CRAFT_BIN_X64')
   const keychain = options.keychain || env('APPLE_KEYCHAIN')
   return {
-    appName: options.appName || env('APPLE_APP_NAME') || native?.appName || launcher?.appName || env('APP_NAME') || metadata.name,
-    bundleId: options.bundleId || env('APPLE_BUNDLE_ID') || native?.bundleId || launcher?.bundleId || '',
-    teamId: options.teamId || env('APPLE_TEAM_ID') || native?.teamId || launcher?.appStore?.teamId || '',
-    version: options.appVersion || env('APPLE_APP_VERSION') || native?.version || launcher?.appStore?.version || metadata.version,
+    appName: options.appName || env('APPLE_APP_NAME') || native?.appName || launcher?.appName || webview?.appName || env('APP_NAME') || metadata.name,
+    bundleId: options.bundleId || env('APPLE_BUNDLE_ID') || native?.bundleId || launcher?.bundleId || webview?.macos?.bundleId || webview?.appId || '',
+    teamId: options.teamId || env('APPLE_TEAM_ID') || native?.teamId || launcher?.appStore?.teamId || webview?.appStore?.teamId || '',
+    version: options.appVersion || env('APPLE_APP_VERSION') || native?.version || launcher?.appStore?.version || webview?.version || metadata.version,
     buildNumber: options.buildNumber || env('APPLE_BUILD_NUMBER') || (native ? native.buildNumber : '') || env('GITHUB_RUN_NUMBER') || String(Math.floor(Date.now() / 1000)),
-    minimumMacos: options.minimumMacos || env('APPLE_MINIMUM_MACOS') || native?.minimumSystemVersion || launcher?.appStore?.minimumSystemVersion || '13.0',
-    category: options.category || env('APPLE_APP_CATEGORY') || native?.category || launcher?.appStore?.category || 'public.app-category.productivity',
+    minimumMacos: options.minimumMacos || env('APPLE_MINIMUM_MACOS') || native?.minimumSystemVersion || launcher?.appStore?.minimumSystemVersion || webview?.macos?.minimumSystemVersion || '13.0',
+    category: options.category || env('APPLE_APP_CATEGORY') || native?.category || launcher?.appStore?.category || webview?.macos?.category || 'public.app-category.productivity',
     appSigningIdentity: options.appSigningIdentity || env('APPLE_APP_SIGNING_IDENTITY'),
     installerSigningIdentity: options.installerSigningIdentity || env('APPLE_INSTALLER_SIGNING_IDENTITY'),
     provisioningProfile: provisioningProfile ? resolve(provisioningProfile) : '',
@@ -424,8 +440,8 @@ export interface SigningPlanInput {
   identity: string
   /** The `.app` bundle. */
   appPath: string
-  /** The embedded Craft runtime inside `Contents/MacOS`. */
-  helperPath: string
+  /** The embedded Craft runtime inside `Contents/MacOS`, or every nested executable, innermost first. */
+  helperPath: string | readonly string[]
   appEntitlements: string
   helperEntitlements: string
   /** Restrict the identity lookup to this keychain file. */
@@ -462,8 +478,9 @@ export function signingPlan(input: SigningPlanInput): string[][] {
     target,
   ]
 
+  const helpers = typeof input.helperPath === 'string' ? [input.helperPath] : input.helperPath
   return [
-    sign(input.helperEntitlements, input.helperPath),
+    ...helpers.map(helper => sign(input.helperEntitlements, helper)),
     sign(input.appEntitlements, input.appPath),
   ]
 }
@@ -659,7 +676,9 @@ async function withDownloadedProfile(config: AppleDesktopConfig): Promise<AppleD
     .filter(item => item.attributes.profileState === 'ACTIVE' && item.attributes.profileContent)
     .sort((a, b) => String(b.attributes.expirationDate).localeCompare(String(a.attributes.expirationDate)))[0]
   if (!profile) throw new Error(`No active Mac App Store profile for ${config.bundleId}. Run buddy desktop:apple provision --apply first.`)
-  const directory = storagePath('framework/desktop-dist/apple')
+  // Not in desktop-dist/apple: every packager empties that directory before it
+  // copies the profile into the bundle, which then found no file to copy.
+  const directory = storagePath('framework/desktop-dist/profiles')
   mkdirSync(directory, { recursive: true })
   const provisioningProfile = join(directory, `${config.bundleId}.provisionprofile`)
   writeFileSync(provisioningProfile, Buffer.from(String(profile.attributes.profileContent), 'base64'), { mode: 0o644 })
@@ -682,23 +701,121 @@ async function withNextBuildNumber(config: AppleDesktopConfig): Promise<AppleDes
 }
 
 /** Everything a release resolves before it builds: the key file, identities, profile and build number. */
-async function releaseConfig(options: AppleDesktopOptions, native: ResolvedMacosDesktop | null): Promise<AppleDesktopConfig> {
-  const config = withKeychainIdentities(withApiKeyFile(resolveAppleDesktopConfig(options, native)))
+async function releaseConfig(options: AppleDesktopOptions, native: ResolvedMacosDesktop | null, launcher?: DesktopLauncherConfig, webview?: ResolvedWebviewDesktop | null): Promise<AppleDesktopConfig> {
+  const config = withKeychainIdentities(withApiKeyFile(resolveAppleDesktopConfig(options, native, launcher, webview)))
   return await withNextBuildNumber(await withDownloadedProfile(config))
 }
 
-async function distributeToTestFlight(config: AppleDesktopConfig, groups: string[], whatsNew: string): Promise<void> {
+/** The calls tester management makes of App Store Connect: `AppStoreConnectClient.request`, or a fake. */
+export interface AppStoreRequester {
+  request: <T>(path: string, init?: RequestInit) => Promise<T>
+}
+
+interface ApiResource<T> { id: string, attributes: T }
+interface BetaGroup { name: string, isInternalGroup?: boolean, hasAccessToAllBuilds?: boolean }
+
+/** Comma- or newline-separated names or emails, trimmed, empty ones and repeats dropped. */
+export function parseList(value: string | readonly string[] | undefined): string[] {
+  const items = typeof value === 'string' ? value.split(/[\n,]/) : [...(value ?? [])]
+  return [...new Set(items.map(item => item.trim()).filter(Boolean))]
+}
+
+/**
+ * The named TestFlight groups of an app, creating the missing ones as internal
+ * groups that receive every build. A release that runs on its own (a tag push)
+ * has nobody to create the group by hand first, and an internal group is what
+ * the team's own testers are in.
+ */
+export async function ensureBetaGroups(client: AppStoreRequester, appId: string, names: readonly string[]): Promise<Array<ApiResource<BetaGroup> & { created: boolean }>> {
+  const query = new URLSearchParams({ 'filter[app]': appId, 'limit': '200' })
+  const existing = (await client.request<{ data: Array<ApiResource<BetaGroup>> }>(`/betaGroups?${query}`)).data
+  const groups: Array<ApiResource<BetaGroup> & { created: boolean }> = []
+  for (const name of names) {
+    const found = existing.find(group => group.attributes.name === name)
+    if (found) {
+      groups.push({ ...found, created: false })
+      continue
+    }
+    const response = await client.request<{ data: ApiResource<BetaGroup> }>('/betaGroups', {
+      method: 'POST',
+      body: JSON.stringify({
+        data: {
+          type: 'betaGroups',
+          attributes: { name, isInternalGroup: true, hasAccessToAllBuilds: true, feedbackEnabled: true },
+          relationships: { app: { data: { type: 'apps', id: appId } } },
+        },
+      }),
+    })
+    groups.push({ ...response.data, created: true })
+  }
+  return groups
+}
+
+/**
+ * Invite people to a TestFlight group by email, skipping those already in it.
+ * A member of an internal group has to be a user of the team who can see the
+ * app, so a user limited to some apps is given this one first; somebody who
+ * is not a user at all is left to App Store Connect to refuse, by name.
+ */
+export async function inviteTestFlightTesters(client: AppStoreRequester, appId: string, groupId: string, emails: readonly string[]): Promise<{ invited: string[], existing: string[] }> {
+  const invited: string[] = []
+  const existing: string[] = []
+  for (const email of emails) {
+    const users = await client.request<{ data: Array<ApiResource<{ username?: string, allAppsVisible?: boolean }>> }>(
+      `/users?${new URLSearchParams({ 'filter[username]': email, 'fields[users]': 'username,allAppsVisible', 'limit': '5' })}`,
+    ).catch(() => ({ data: [] }))
+    const user = users.data.find(item => item.attributes.username?.toLowerCase() === email.toLowerCase())
+    if (user && !user.attributes.allAppsVisible) {
+      await client.request(`/users/${user.id}/relationships/visibleApps`, {
+        method: 'POST',
+        body: JSON.stringify({ data: [{ type: 'apps', id: appId }] }),
+      }).catch(() => undefined)
+    }
+    const testers = await client.request<{ data: Array<ApiResource<{ email?: string }>> }>(
+      `/betaTesters?${new URLSearchParams({ 'filter[email]': email, 'filter[betaGroups]': groupId, 'limit': '10' })}`,
+    )
+    if (testers.data.some(tester => tester.attributes.email?.toLowerCase() === email.toLowerCase())) {
+      existing.push(email)
+      continue
+    }
+    await client.request('/betaTesters', {
+      method: 'POST',
+      body: JSON.stringify({
+        data: {
+          type: 'betaTesters',
+          attributes: { email },
+          relationships: { betaGroups: { data: [{ type: 'betaGroups', id: groupId }] } },
+        },
+      }),
+    })
+    invited.push(email)
+  }
+  return { invited, existing }
+}
+
+async function distributeToTestFlight(config: AppleDesktopConfig, groups: string[], whatsNew: string, testers: string[] = []): Promise<void> {
   const client = await appStoreClient(config)
   const { distributeTestFlightBuild } = await import('ts-pantry')
+  const appId = await appStoreAppId(client, config.bundleId)
+  for (const group of await ensureBetaGroups(client, appId, groups)) {
+    if (group.created) log.info(`Created the internal TestFlight group "${group.attributes.name}"`)
+  }
   log.info(`Waiting for App Store Connect to process ${config.version} (${config.buildNumber})...`)
   const result = await distributeTestFlightBuild(client, {
-    appId: await appStoreAppId(client, config.bundleId),
+    appId,
     version: config.version,
     buildNumber: config.buildNumber,
+    platform: 'MAC_OS',
     groups,
     whatsNew,
   })
   log.success(`${config.version} (${config.buildNumber}) is on TestFlight for ${result.groups.map(group => group.name).join(', ')}`)
+  const first = result.groups[0]
+  if (first && testers.length) {
+    const { invited, existing } = await inviteTestFlightTesters(client, appId, first.id, testers)
+    if (invited.length) log.success(`Invited ${invited.join(', ')} to "${first.name}"`)
+    if (existing.length) log.info(`Already testing in "${first.name}": ${existing.join(', ')}`)
+  }
 }
 
 /** The commit subjects since the last tag (at most 20), as TestFlight's "What to Test". */
@@ -740,7 +857,178 @@ function sha256(path: string): string {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
-async function packageAppleDesktop(config: AppleDesktopConfig, skipBuild = false, native: ResolvedMacosDesktop | null = null): Promise<string> {
+/** What every packager checks before it builds: the settings, both identities and the profile. */
+function packagePreflight(config: AppleDesktopConfig): string[] {
+  const errors = validateAppleDesktopConfig(config, false)
+  if (config.keychain && !existsSync(config.keychain))
+    errors.push(`APPLE_KEYCHAIN does not exist: ${config.keychain}`)
+  const where = config.keychain ? ` in ${config.keychain}` : ''
+  if (!signingIdentityExists(config.appSigningIdentity, config.keychain))
+    errors.push(`App signing identity is not installed${where}: ${config.appSigningIdentity}`)
+  if (!signingIdentityExists(config.installerSigningIdentity, config.keychain))
+    errors.push(`Installer signing identity is not installed${where}: ${config.installerSigningIdentity}`)
+  if (!provisioningProfileMatches(config))
+    errors.push(`Provisioning profile does not match ${config.teamId}.${config.bundleId}`)
+  return errors
+}
+
+function readHead(path: string): Uint8Array {
+  const fd = openSync(path, 'r')
+  try {
+    const head = new Uint8Array(4)
+    return head.subarray(0, readSync(fd, head, 0, 4, 0))
+  }
+  finally {
+    closeSync(fd)
+  }
+}
+
+/** Whether these leading bytes start a Mach-O file, thin (either byte order, 32 or 64 bit) or universal. */
+export function isMachO(head: Uint8Array): boolean {
+  if (head.length < 4) return false
+  const magic = ((head[0]! << 24) | (head[1]! << 16) | (head[2]! << 8) | head[3]!) >>> 0
+  return [0xFEEDFACE, 0xFEEDFACF, 0xCEFAEDFE, 0xCFFAEDFE, 0xCAFEBABE, 0xBEBAFECA].includes(magic)
+}
+
+/**
+ * The nested code of a bundle that has to be signed before the bundle itself:
+ * every Mach-O file under `Contents` except the main executable, innermost
+ * first, as `codesign` wants. `isCode` reads a file's first bytes.
+ */
+export function nestedCodePaths(files: readonly string[], executable: string, isCode: (file: string) => boolean): string[] {
+  const main = `Contents/MacOS/${executable}`
+  return files
+    .filter(file => file.startsWith('Contents/') && file !== main && !file.startsWith('Contents/_CodeSignature/') && isCode(file))
+    .sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b))
+}
+
+function plistEntry(key: string, value: boolean | string | readonly string[]): string {
+  const rendered = typeof value === 'boolean'
+    ? (value ? '<true/>' : '<false/>')
+    : typeof value === 'string'
+      ? `<string>${xml(value)}</string>`
+      : `<array>${value.map(item => `<string>${xml(item)}</string>`).join('')}</array>`
+  return `\n  <key>${xml(key)}</key>\n  ${rendered}`
+}
+
+/**
+ * The entitlements of a web view app's Store build: the sandbox, the network
+ * (the window talks to the agent on 127.0.0.1, so it listens as well as
+ * connects), the JIT and executable memory a compiled Bun agent needs under the
+ * hardened runtime, the app's identity, and whatever `webview.appStore.entitlements`
+ * and `webview.macos.entitlements` add, the Store's last.
+ */
+export function renderWebviewStoreEntitlements(config: Pick<AppleDesktopConfig, 'teamId' | 'bundleId'>, extra: Record<string, boolean | string | string[]> = {}): string {
+  const entries: Record<string, boolean | string | readonly string[]> = {
+    'com.apple.application-identifier': `${config.teamId}.${config.bundleId}`,
+    'com.apple.developer.team-identifier': config.teamId,
+    'com.apple.security.app-sandbox': true,
+    'com.apple.security.network.client': true,
+    'com.apple.security.network.server': true,
+    'com.apple.security.cs.allow-jit': true,
+    'com.apple.security.cs.allow-unsigned-executable-memory': true,
+    'com.apple.security.cs.disable-library-validation': true,
+    ...extra,
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>${Object.entries(entries).map(([key, value]) => plistEntry(key, value)).join('')}
+</dict>
+</plist>
+`
+}
+
+/** The web view build for this Mac, made the Store's way: no updater, the release's build number. */
+async function buildWebviewForStore(config: AppleDesktopConfig, webview: ResolvedWebviewDesktop): Promise<string> {
+  const { hostDesktopTarget } = await import('@stacksjs/desktop-build')
+  const target = hostDesktopTarget()
+  const result = Bun.spawnSync([process.execPath, projectPath('buddy'), 'build:desktop', '--target', target], {
+    cwd: projectPath(),
+    env: { ...process.env, DESKTOP_DISTRIBUTION: 'app-store', DESKTOP_BUILD_NUMBER: config.buildNumber },
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  })
+  if (result.exitCode !== 0) throw new Error(`buddy build:desktop --target ${target} exited with code ${result.exitCode}`)
+  return projectPath(join(webview.output, target, `${webview.appName}.app`))
+}
+
+/**
+ * The Mac App Store package of an app that is already built: a web view app
+ * from `buddy build:desktop`, or one a project assembles itself (`--app`). The
+ * bundle is copied, given the Store's identity, version and build number and
+ * the provisioning profile, and signed inside out: every nested executable as a
+ * sandboxed helper that inherits the app's sandbox, then the app.
+ *
+ * Build it the Store's way first (`DESKTOP_DISTRIBUTION=app-store`), so it has
+ * no updater: the Store updates its own apps.
+ */
+async function packageBuiltApp(config: AppleDesktopConfig, source: string, webview: ResolvedWebviewDesktop | null): Promise<string> {
+  if (!existsSync(join(source, 'Contents', 'Info.plist'))) throw new Error(`Not an app bundle: ${source}`)
+  const appleDir = storagePath('framework/desktop-dist/apple')
+  const appPath = join(appleDir, `${config.appName}.app`)
+  rmSync(appleDir, { recursive: true, force: true })
+  mkdirSync(appleDir, { recursive: true })
+  cpSync(source, appPath, { recursive: true, verbatimSymlinks: true })
+  rmSync(join(appPath, 'Contents', '_CodeSignature'), { recursive: true, force: true })
+
+  const contents = join(appPath, 'Contents')
+  const infoPlist = join(contents, 'Info.plist')
+  const read = Bun.spawnSync(['plutil', '-extract', 'CFBundleExecutable', 'raw', '-o', '-', infoPlist], { stdout: 'pipe', stderr: 'pipe' })
+  const executable = read.stdout.toString().trim()
+  if (read.exitCode !== 0 || !executable) throw new Error(`${infoPlist} names no CFBundleExecutable`)
+  for (const [key, value] of [
+    ['CFBundleIdentifier', config.bundleId],
+    ['CFBundleShortVersionString', config.version],
+    ['CFBundleVersion', config.buildNumber],
+    ['LSMinimumSystemVersion', config.minimumMacos],
+    ['LSApplicationCategoryType', config.category],
+  ] as const) command(['plutil', '-replace', key, '-string', value, infoPlist])
+
+  const profile = join(contents, 'embedded.provisionprofile')
+  copyFileSync(config.provisioningProfile, profile)
+  chmodSync(profile, 0o644)
+
+  const files = bundleFiles(appPath)
+  const helpers = nestedCodePaths(files, executable, file => isMachO(readHead(join(appPath, file))))
+    .map(file => join(appPath, file))
+
+  const appEntitlements = join(appleDir, 'app.entitlements')
+  const helperEntitlements = join(appleDir, 'helper.entitlements')
+  writeFileSync(appEntitlements, renderWebviewStoreEntitlements(config, { ...webview?.macos?.entitlements, ...webview?.appStore?.entitlements }))
+  writeFileSync(helperEntitlements, renderHelperEntitlements())
+  command(['plutil', '-lint', infoPlist, appEntitlements, helperEntitlements])
+  for (const args of signingPlan({
+    identity: config.appSigningIdentity,
+    appPath,
+    helperPath: helpers,
+    appEntitlements,
+    helperEntitlements,
+    keychain: config.keychain,
+  })) command(args)
+  command(['codesign', '--verify', '--deep', '--strict', '--verbose=2', appPath])
+  command(['codesign', '-d', '--entitlements', '-', '--xml', appPath])
+
+  await verifyStoreBundle(appPath, executable, config.minimumMacos)
+  const archs = Bun.spawnSync(['lipo', '-archs', join(contents, 'MacOS', executable)], { stdout: 'pipe', stderr: 'pipe' })
+  const runtime = join(contents, 'MacOS', 'craft-runtime')
+  return finishPackage(config, appPath, appleDir, {
+    architectures: archs.exitCode === 0 ? parseLipoArchs(archs.stdout.toString()) : [process.arch === 'x64' ? 'x86_64' : process.arch],
+    craft: { kind: 'webview', ...(existsSync(runtime) ? { sha256: sha256(runtime) } : {}) },
+  })
+}
+
+async function packageAppleDesktop(config: AppleDesktopConfig, skipBuild = false, native: ResolvedMacosDesktop | null = null, built?: { app?: string, webview?: ResolvedWebviewDesktop | null }): Promise<string> {
+  if (built?.app || (built?.webview && !native)) {
+    const errors = packagePreflight(config)
+    if (config.universal) errors.push('--universal is not supported for a built app: package each architecture\'s bundle, or build it universal first')
+    if (errors.length) throw new Error(errors.join('\n'))
+    const source = built.app ? resolve(built.app) : skipBuild
+      ? projectPath(join(built.webview!.output, (await import('@stacksjs/desktop-build')).hostDesktopTarget(), `${built.webview!.appName}.app`))
+      : await buildWebviewForStore(config, built.webview!)
+    return packageBuiltApp(config, source, built.webview ?? null)
+  }
   const errors = validateAppleDesktopConfig(config, false)
   if (config.keychain && !existsSync(config.keychain))
     errors.push(`APPLE_KEYCHAIN does not exist: ${config.keychain}`)
@@ -1107,7 +1395,9 @@ export function desktopApple(buddy: CLI): void {
     .option('--sandbox-check', 'Make a locally signed sandboxed app for testing a configured launcher (package)')
     .option('--validate-only', 'Validate with App Store Connect without uploading (publish)')
     .option('--package-only', 'Create the signed package without contacting App Store Connect (publish)')
-    .option('--testflight <groups>', 'After the upload, wait for processing and give the build to these comma-separated TestFlight groups (publish)')
+    .option('--testflight <groups>', 'After the upload, wait for processing and give the build to these comma-separated TestFlight groups (publish; default webview.appStore.testflightGroups)')
+    .option('--testers <emails>', 'Invite these comma-separated Apple account emails to the first TestFlight group (publish; default webview.appStore.testers)')
+    .option('--app <path>', 'Package this already-built .app instead of building one (package, publish)')
     .option('--whats-new <text>', 'TestFlight "What to Test" (default: the commit subjects since the last tag) (publish)')
     .example('buddy desktop:apple doctor')
     .example('buddy desktop:apple csr')
@@ -1115,6 +1405,8 @@ export function desktopApple(buddy: CLI): void {
     .example('buddy desktop:apple init')
     .example('buddy desktop:apple package')
     .example('buddy desktop:apple publish --testflight beta')
+    .example('buddy desktop:apple publish --build-number next --testflight \'Internal Testers\' --testers me@example.com')
+    .example('buddy desktop:apple publish --app storage/framework/desktop/webview/darwin-arm64/App.app --build-number next')
     .action(async (action: string, options: AppleDesktopOptions & { force?: boolean }) => {
       try {
         const normalized = action.trim().toLowerCase()
@@ -1134,7 +1426,8 @@ export function desktopApple(buddy: CLI): void {
         if (normalized === 'provision') {
           if (options.plan && options.apply)
             throw new Error('Choose either --plan or --apply')
-          const config = withApiKeyFile(resolveAppleDesktopConfig(options, await nativeAppleConfig()))
+          const native = await nativeAppleConfig()
+          const config = withApiKeyFile(resolveAppleDesktopConfig(options, native, undefined, native ? null : await webviewAppleConfig()))
           if (!config.bundleId)
             throw new Error('APPLE_BUNDLE_ID or --bundle-id is required')
           if (!config.apiKeyId || !config.apiIssuerId || !config.apiKeyPath || !existsSync(config.apiKeyPath))
@@ -1224,7 +1517,8 @@ export function desktopApple(buddy: CLI): void {
         }
 
         if (normalized === 'doctor') {
-          const config = withApiKeyFile(resolveAppleDesktopConfig(options, await nativeAppleConfig()))
+          const native = await nativeAppleConfig()
+          const config = withApiKeyFile(resolveAppleDesktopConfig(options, native, undefined, native ? null : await webviewAppleConfig()))
           const errors = validateAppleDesktopConfig(config, true)
           if (!signingIdentityExists(config.appSigningIdentity, config.keychain))
             errors.push(`App signing identity is not installed: ${config.appSigningIdentity}`)
@@ -1251,7 +1545,8 @@ export function desktopApple(buddy: CLI): void {
           const { loadDesktopConfig } = await import('@stacksjs/desktop-build')
           const launcher = (await loadDesktopConfig(projectPath()))?.launcher
           const native = await nativeAppleConfig()
-          const config = resolveAppleDesktopConfig(options, native, launcher)
+          const webview = native || launcher ? null : await webviewAppleConfig()
+          const config = resolveAppleDesktopConfig(options, native, launcher, webview)
           if (options.sandboxCheck) {
             if (native || !launcher?.appStore) throw new Error('--sandbox-check requires desktop.launcher.appStore')
             if (!options.skipBuild) await buildDesktop()
@@ -1259,18 +1554,26 @@ export function desktopApple(buddy: CLI): void {
             log.success(`Built sandboxed app ${app}`)
             return
           }
-          const packagePath = await packageAppleDesktop(withKeychainIdentities(config), Boolean(options.skipBuild), native)
+          const packagePath = await packageAppleDesktop(withKeychainIdentities(config), Boolean(options.skipBuild), native, { app: options.app, webview })
           log.success(`Created signed Mac App Store package ${packagePath}`)
           return
         }
 
         if (normalized === 'publish') {
-          const groups = options.testflight?.split(',').map(name => name.trim()).filter(Boolean) ?? []
-          if (groups.length && (options.validateOnly || options.packageOnly))
-            throw new Error('--testflight needs an upload, so it cannot be combined with --validate-only or --package-only')
+          const { loadDesktopConfig } = await import('@stacksjs/desktop-build')
+          const launcher = (await loadDesktopConfig(projectPath()))?.launcher
           const native = await nativeAppleConfig()
-          const config = await releaseConfig(options, native)
-          const packagePath = await packageAppleDesktop(config, Boolean(options.skipBuild), native)
+          const webview = native || launcher ? null : await webviewAppleConfig()
+          const uploading = !options.validateOnly && !options.packageOnly
+          const explicit = parseList(options.testflight)
+          if ((explicit.length || options.testers) && !uploading)
+            throw new Error('--testflight and --testers need an upload, so they cannot be combined with --validate-only or --package-only')
+          const testers = parseList(options.testers ?? webview?.appStore?.testers)
+          const groups = explicit.length ? explicit : uploading ? parseList(webview?.appStore?.testflightGroups) : []
+          if (testers.length && !groups.length)
+            throw new Error('Testers are invited to a TestFlight group: name one with --testflight or webview.appStore.testflightGroups')
+          const config = await releaseConfig(options, native, launcher, webview)
+          const packagePath = await packageAppleDesktop(config, Boolean(options.skipBuild), native, { app: options.app, webview })
           if (!options.packageOnly)
             validateOrUpload(packagePath, config, Boolean(options.validateOnly))
           log.success(options.packageOnly
@@ -1279,7 +1582,7 @@ export function desktopApple(buddy: CLI): void {
               ? `Validated ${packagePath} with App Store Connect`
               : `Uploaded ${packagePath} to App Store Connect`)
           if (groups.length)
-            await distributeToTestFlight(config, groups, options.whatsNew ?? commitsSinceLastTag())
+            await distributeToTestFlight(config, groups, options.whatsNew ?? commitsSinceLastTag(), testers)
           return
         }
 

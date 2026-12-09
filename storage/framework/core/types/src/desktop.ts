@@ -267,6 +267,16 @@ export interface WebviewDesktopConfig {
     /** Extra `Info.plist` keys. The keys the build owns are ignored. */
     infoPlist?: Record<string, unknown>
   }
+  /**
+   * The Mac App Store build of this app (`buddy desktop:apple publish`): the
+   * same bundle, sandboxed, without the in-app updater (the Store updates
+   * it), signed for distribution and uploaded to App Store Connect.
+   *
+   * ```ts
+   * appStore: { teamId: 'ABCDE12345', testflightGroups: ['Internal Testers'], testers: ['me@example.com'] }
+   * ```
+   */
+  appStore?: WebviewAppStoreConfig
   windows?: {
     /**
      * Extra files installed beside the executable, relative to the project root.
@@ -284,6 +294,27 @@ export interface WebviewDesktopConfig {
   }
   /** Where builds go, relative to the project root. Default `storage/framework/desktop/webview`. */
   output?: string
+}
+
+/** `webview.appStore`: what the Mac App Store build adds to the web view app. */
+export interface WebviewAppStoreConfig {
+  /** The Apple Developer team (10 characters); not a secret, it is in every signed bundle. */
+  teamId?: string
+  /** Marketing version for the Store. Default: the app's version. */
+  version?: string
+  /**
+   * Entitlements added to the sandbox defaults (`app-sandbox`, `network.client`,
+   * `network.server` for the loopback agent, and the JIT a compiled Bun agent needs).
+   */
+  entitlements?: Record<string, boolean | string | string[]>
+  /** The TestFlight groups every uploaded build goes to. A missing group is created as an internal one. */
+  testflightGroups?: string[]
+  /**
+   * People invited to test every build, by the email of their Apple account,
+   * added to the first of `testflightGroups`. An internal group takes only
+   * App Store Connect users of the team.
+   */
+  testers?: string[]
 }
 
 export interface MacosWindowConfig {

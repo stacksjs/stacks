@@ -6,6 +6,7 @@ import process from 'node:process'
 import { compareVersions } from '../src/updater'
 import {
   bunCompileTarget,
+  isAppStoreDistribution,
   collectViewFiles,
   parseDesktopTargets,
   probeCraftFlags,
@@ -36,6 +37,18 @@ const base = { appName: 'Fettler', appId: 'org.fettler.app' }
 const keys = { main: 'ed25519-public:MCowBQYDK2VwAyEA' }
 
 describe('desktop.webview, resolved', () => {
+  test('the Mac App Store build has no updater and takes the Store version', () => {
+    const config = { ...base, version: '0.3.3', updates: { feedUrl: 'https://example.com/api/updates', publicKeys: keys }, appStore: { version: '1.0.0' } }
+    const direct = resolveWebviewDesktop(config, '0.3.3', {})
+    expect(direct.updates?.feedUrl).toBe('https://example.com/api/updates')
+    expect(direct.version).toBe('0.3.3')
+    const store = resolveWebviewDesktop(config, '0.3.3', { DESKTOP_DISTRIBUTION: 'app-store' })
+    expect(store.updates).toBeUndefined()
+    expect(store.version).toBe('1.0.0')
+    expect(isAppStoreDistribution({ DESKTOP_DISTRIBUTION: 'app-store' })).toBe(true)
+    expect(isAppStoreDistribution({ DESKTOP_DISTRIBUTION: 'direct' })).toBe(false)
+  })
+
   test('a build number tells two builds of one version apart', () => {
     const plain = resolveWebviewDesktop(base, '0.3.1-beta.2', {})
     expect(plain.buildNumber).toBe('0.3.1')

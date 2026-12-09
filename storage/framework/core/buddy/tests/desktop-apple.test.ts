@@ -7,6 +7,12 @@ import process from 'node:process'
 import {
   buildUniversalPayload,
   captureCommand,
+  ensureBetaGroups,
+  inviteTestFlightTesters,
+  isMachO,
+  nestedCodePaths,
+  parseList,
+  renderWebviewStoreEntitlements,
   launcherSliceCompileArgs,
   mergeUniversalBinary,
   parseDistributionIdentities,
@@ -601,5 +607,127 @@ describe('signing identities from the keychain', () => {
 
   it('refuses the unresolved word next as a build number', () => {
     expect(validateAppleDesktopConfig({ ...config, buildNumber: 'next' }, false).join('\n')).toContain('--build-number next is resolved by desktop:apple publish')
+  })
+})
+
+describe('web view apps in the Mac App Store', () => {
+  const webview = {
+    appName: 'Postline',
+    appId: 'org.stacksjs.postline',
+    version: '0.3.3',
+    buildNumber: '0.3.3',
+    executable: 'Postline',
+    slug: 'postline',
+    output: 'storage/framework/desktop/webview',
+    window: { title: 'Postline', width: 1400, height: 900 },
+    agent: { views: 'resources/views' },
+    macos: { minimumSystemVersion: '13.0', category: 'public.app-category.social-networking' },
+    appStore: { teamId: '3JJRNQW6B7', testers: ['a@example.com'] },
+  }
+
+  test('config/desktop.ts webview supplies the name, bundle id, team, version and category', () => {
+    const resolved = resolveAppleDesktopConfig({}, null, undefined, webview as never)
+    expect(resolved.appName).toBe('Postline')
+    expect(resolved.bundleId).toBe('org.stacksjs.postline')
+    expect(resolved.teamId).toBe('3JJRNQW6B7')
+    expect(resolved.version).toBe('0.3.3')
+    expect(resolved.minimumMacos).toBe('13.0')
+    expect(resolved.category).toBe('public.app-category.social-networking')
+    expect(resolveAppleDesktopConfig({}, null, undefined, { ...webview, macos: { bundleId: 'org.example.store' } } as never).bundleId).toBe('org.example.store')
+  })
+
+  test('the entitlements sandbox the app, let the agent listen on loopback, and keep its JIT', () => {
+    const plist = renderWebviewStoreEntitlements({ teamId: 'ABCDE12345', bundleId: 'org.example.app' }, { 'com.apple.security.files.user-selected.read-write': true, 'com.apple.security.cs.disable-library-validation': false })
+    for (const key of ['com.apple.security.app-sandbox', 'com.apple.security.network.client', 'com.apple.security.network.server', 'com.apple.security.cs.allow-jit', 'com.apple.security.files.user-selected.read-write'])
+      expect(plist).toContain(`<key>${key}</key>\n  <true/>`)
+    expect(plist).toContain('<key>com.apple.security.cs.disable-library-validation</key>\n  <false/>')
+    expect(plist).toContain('<string>ABCDE12345.org.example.app</string>')
+    if (Bun.which('plutil')) expect(Bun.spawnSync(['plutil', '-lint', '-'], { stdin: new TextEncoder().encode(plist) }).exitCode).toBe(0)
+  })
+
+  test('nested code is signed innermost first, the main executable last', () => {
+    const files = [
+      'Contents/Info.plist',
+      'Contents/MacOS/Postline',
+      'Contents/MacOS/craft-runtime',
+      'Contents/Helpers/zav',
+      'Contents/Frameworks/Lib.framework/Versions/A/Lib',
+      'Contents/Resources/launcher.bundle.js',
+      'Contents/_CodeSignature/CodeResources',
+    ]
+    const code = new Set(['Contents/MacOS/Postline', 'Contents/MacOS/craft-runtime', 'Contents/Helpers/zav', 'Contents/Frameworks/Lib.framework/Versions/A/Lib', 'Contents/_CodeSignature/CodeResources'])
+    expect(nestedCodePaths(files, 'Postline', file => code.has(file))).toEqual([
+      'Contents/Frameworks/Lib.framework/Versions/A/Lib',
+      'Contents/Helpers/zav',
+      'Contents/MacOS/craft-runtime',
+    ])
+  })
+
+  test('Mach-O files are told from scripts and data by their magic', () => {
+    expect(isMachO(new Uint8Array([0xCF, 0xFA, 0xED, 0xFE]))).toBe(true)
+    expect(isMachO(new Uint8Array([0xCA, 0xFE, 0xBA, 0xBE]))).toBe(true)
+    expect(isMachO(new TextEncoder().encode('#!/bin/sh'))).toBe(false)
+    expect(isMachO(new Uint8Array([0xCF]))).toBe(false)
+  })
+
+  test('every helper is signed with the inheriting entitlements before the app', () => {
+    const plan = signingPlan({ identity: 'Apple Distribution: X', appPath: '/A.app', helperPath: ['/A.app/Contents/Helpers/zav', '/A.app/Contents/MacOS/craft-runtime'], appEntitlements: '/app.plist', helperEntitlements: '/helper.plist' })
+    expect(plan.map(args => args.at(-1))).toEqual(['/A.app/Contents/Helpers/zav', '/A.app/Contents/MacOS/craft-runtime', '/A.app'])
+    expect(plan[0]).toContain('/helper.plist')
+    expect(plan[2]).toContain('/app.plist')
+  })
+
+  test('lists are split on commas and lines, trimmed and deduplicated', () => {
+    expect(parseList(' a@example.com, b@example.com\na@example.com ,, ')).toEqual(['a@example.com', 'b@example.com'])
+    expect(parseList(['Internal Testers', ' Internal Testers '])).toEqual(['Internal Testers'])
+    expect(parseList(undefined)).toEqual([])
+  })
+})
+
+describe('TestFlight groups and testers', () => {
+  function fakeClient(state: { groups: Array<{ id: string, attributes: { name: string, isInternalGroup?: boolean } }>, testers: string[], users: Array<{ id: string, attributes: { username: string, allAppsVisible: boolean } }> }) {
+    const calls: Array<{ path: string, method: string, body?: any }> = []
+    return {
+      calls,
+      async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+        const method = init.method ?? 'GET'
+        const body = init.body ? JSON.parse(String(init.body)) : undefined
+        calls.push({ path, method, body })
+        if (method === 'GET' && path.startsWith('/betaGroups')) return { data: state.groups } as T
+        if (method === 'POST' && path === '/betaGroups') return { data: { id: 'new', attributes: body.data.attributes } } as T
+        if (method === 'GET' && path.startsWith('/users')) {
+          const name = new URLSearchParams(path.split('?')[1]).get('filter[username]')
+          return { data: state.users.filter(user => user.attributes.username === name) } as T
+        }
+        if (method === 'GET' && path.startsWith('/betaTesters')) {
+          const email = new URLSearchParams(path.split('?')[1]).get('filter[email]')
+          return { data: state.testers.filter(item => item === email).map(item => ({ id: item, attributes: { email: item } })) } as T
+        }
+        return { data: {} } as T
+      },
+    }
+  }
+
+  test('a missing group is created as an internal one that gets every build', async () => {
+    const client = fakeClient({ groups: [{ id: 'g1', attributes: { name: 'Beta' } }], testers: [], users: [] })
+    const groups = await ensureBetaGroups(client, 'app1', ['Beta', 'Internal Testers'])
+    expect(groups.map(group => [group.id, group.created])).toEqual([['g1', false], ['new', true]])
+    const created = client.calls.find(call => call.method === 'POST')!
+    expect(created.body.data.attributes).toMatchObject({ name: 'Internal Testers', isInternalGroup: true, hasAccessToAllBuilds: true })
+    expect(created.body.data.relationships.app.data.id).toBe('app1')
+  })
+
+  test('testers are invited once, and a user limited to some apps is shown this one', async () => {
+    const client = fakeClient({
+      groups: [],
+      testers: ['old@example.com'],
+      users: [{ id: 'u1', attributes: { username: 'new@example.com', allAppsVisible: false } }],
+    })
+    const result = await inviteTestFlightTesters(client, 'app1', 'g1', ['new@example.com', 'old@example.com'])
+    expect(result).toEqual({ invited: ['new@example.com'], existing: ['old@example.com'] })
+    expect(client.calls.some(call => call.method === 'POST' && call.path === '/users/u1/relationships/visibleApps')).toBe(true)
+    const invite = client.calls.find(call => call.method === 'POST' && call.path === '/betaTesters')!
+    expect(invite.body.data).toMatchObject({ type: 'betaTesters', attributes: { email: 'new@example.com' } })
+    expect(invite.body.data.relationships.betaGroups.data[0].id).toBe('g1')
   })
 })

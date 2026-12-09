@@ -51,10 +51,20 @@ export async function loadWebviewDesktop(root: string, packageVersion = '0.0.0')
   return config?.webview ? resolveWebviewDesktop(config.webview, packageVersion) : null
 }
 
+/** Whether this build is the Mac App Store one: `DESKTOP_DISTRIBUTION=app-store`, which `buddy desktop:apple publish` sets. */
+export function isAppStoreDistribution(env: Record<string, string | undefined> = process.env): boolean {
+  return env.DESKTOP_DISTRIBUTION?.trim() === 'app-store'
+}
+
 export function resolveWebviewDesktop(config: WebviewDesktopConfig, packageVersion = '0.0.0', env: Record<string, string | undefined> = process.env): ResolvedWebviewDesktop {
-  const version = config.version ?? packageVersion
+  const store = isAppStoreDistribution(env)
+  const version = (store ? config.appStore?.version : undefined) ?? config.version ?? packageVersion
+  // The Store updates its own apps, and App Review refuses one that
+  // downloads a newer copy of itself: a Store build has no updater.
+  const { updates, ...rest } = config
   return {
-    ...config,
+    ...rest,
+    ...(updates && !store ? { updates } : {}),
     version,
     buildNumber: String(config.buildNumber ?? env.DESKTOP_BUILD_NUMBER ?? '').trim() || version.replace(/-.*$/, ''),
     window: { ...config.window, title: config.window?.title ?? config.appName, width: config.window?.width ?? WEBVIEW_DEFAULTS.width, height: config.window?.height ?? WEBVIEW_DEFAULTS.height },

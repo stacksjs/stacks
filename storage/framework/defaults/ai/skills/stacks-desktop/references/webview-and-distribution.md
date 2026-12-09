@@ -303,11 +303,27 @@ APP_ENV=production buddy desktop:apple publish --build-number next --testflight 
 `--build-number next` asks App Store Connect for the app's highest build and
 uses one more, so every upload is `<version> (n + 1)` with no counter kept
 anywhere. `--testflight` waits for processing, gives the build to the named beta
-groups (they must already exist; an automatic-distribution internal group gets it
-without an explicit add), and sets "What to Test" from `--whats-new` or the
-commit subjects since the last tag. Signing identities not named by a variable
+groups (a missing one is created as an internal group that gets every build; an
+automatic-distribution internal group gets it without an explicit add), and sets
+"What to Test" from `--whats-new` or the commit subjects since the last tag.
+`--testers a@x.com,b@y.com` then invites those Apple accounts to the first group
+(an internal group takes only team users; one limited to some apps is shown this
+one first). Signing identities not named by a variable
 are read from the keychain for the team, and a missing
 `APPLE_PROVISIONING_PROFILE` is downloaded from App Store Connect.
+
+A **web view app** (`webview` in config/desktop.ts) ships to the Store the same
+way. `webview.appStore` holds what the Store build adds: `teamId`, an optional
+`version`, extra `entitlements`, and the `testflightGroups` and `testers` every
+upload goes to when no flag names them. `desktop:apple publish` builds the app
+for this Mac with `DESKTOP_DISTRIBUTION=app-store`, which drops `updates` (the
+Store updates its own apps), then copies the bundle, stamps its identity, version
+and build number, embeds the profile, and signs it inside out: every nested
+Mach-O (Craft's runtime, helpers) with `app-sandbox` + `inherit`, then the app
+with the sandbox, `network.client`/`network.server` for the loopback agent, and
+the JIT entitlements a compiled agent needs. A project that assembles its own
+bundle builds it with `DESKTOP_DISTRIBUTION=app-store` and passes it with
+`--app path/to/App.app`.
 
 `desktop:probe` opens a visible Craft window (not `--headless`, which stops
 requestAnimationFrame) and measures WebGL2/WebGPU, frame pacing under load,
