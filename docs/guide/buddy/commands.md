@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **452 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **454 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -98,7 +98,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `unlink` | 1 |
 | `unpublish` | 2 |
 | `upgrade` | 5 |
-| `user` | 3 |
+| `user` | 5 |
 | `webhooks` | 1 |
 | `workflow` | 8 |
 
@@ -128,7 +128,7 @@ buddy about --json
 
 ### `access:review`
 
-List every account with its roles, direct permissions, second factors and last sign-in, for an access review
+List every account with its roles, direct permissions, second factors, last sign-in and whether it is disabled, for an access review
 
 - Usage: `$ buddy access:review`
 - Namespace: `access`
@@ -8061,6 +8061,37 @@ Examples:
 ```bash
 buddy user:audit
 buddy user:audit --json
+```
+
+### `user:disable`
+
+Disable an account: it cannot sign in, and its sessions, tokens and API keys stop working
+
+- Usage: `$ buddy user:disable <account>`
+- Namespace: `user`
+- Aliases: none
+- Arguments: `<account>`
+
+Examples:
+
+```bash
+buddy user:disable 42
+buddy user:disable former@example.com
+```
+
+### `user:enable`
+
+Enable a disabled account, so it can sign in again
+
+- Usage: `$ buddy user:enable <account>`
+- Namespace: `user`
+- Aliases: none
+- Arguments: `<account>`
+
+Examples:
+
+```bash
+buddy user:enable former@example.com
 ```
 
 ### `user:list`
