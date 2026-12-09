@@ -300,6 +300,11 @@ export interface WebviewDesktopConfig {
 export interface WebviewAppStoreConfig {
   /** The Apple Developer team (10 characters); not a secret, it is in every signed bundle. */
   teamId?: string
+  /**
+   * The Store build's bundle identifier, when it differs from the direct
+   * build's (`macos.bundleId`, then `appId`): the App Store Connect record's.
+   */
+  bundleId?: string
   /** Marketing version for the Store. Default: the app's version. */
   version?: string
   /**

@@ -634,6 +634,7 @@ describe('web view apps in the Mac App Store', () => {
     expect(resolved.minimumMacos).toBe('13.0')
     expect(resolved.category).toBe('public.app-category.social-networking')
     expect(resolveAppleDesktopConfig({}, null, undefined, { ...webview, macos: { bundleId: 'org.example.store' } } as never).bundleId).toBe('org.example.store')
+    expect(resolveAppleDesktopConfig({}, null, undefined, { ...webview, macos: { bundleId: 'org.example.direct' }, appStore: { bundleId: 'com.example.store' } } as never).bundleId).toBe('com.example.store')
   })
 
   test('the entitlements sandbox the app, let the agent listen on loopback, and keep its JIT', () => {

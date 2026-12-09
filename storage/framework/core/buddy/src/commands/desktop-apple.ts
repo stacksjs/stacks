@@ -147,7 +147,7 @@ export function resolveAppleDesktopConfig(options: AppleDesktopOptions = {}, nat
   const keychain = options.keychain || env('APPLE_KEYCHAIN')
   return {
     appName: options.appName || env('APPLE_APP_NAME') || native?.appName || launcher?.appName || webview?.appName || env('APP_NAME') || metadata.name,
-    bundleId: options.bundleId || env('APPLE_BUNDLE_ID') || native?.bundleId || launcher?.bundleId || webview?.macos?.bundleId || webview?.appId || '',
+    bundleId: options.bundleId || env('APPLE_BUNDLE_ID') || native?.bundleId || launcher?.bundleId || webview?.appStore?.bundleId || webview?.macos?.bundleId || webview?.appId || '',
     teamId: options.teamId || env('APPLE_TEAM_ID') || native?.teamId || launcher?.appStore?.teamId || webview?.appStore?.teamId || '',
     version: options.appVersion || env('APPLE_APP_VERSION') || native?.version || launcher?.appStore?.version || webview?.version || metadata.version,
     buildNumber: options.buildNumber || env('APPLE_BUILD_NUMBER') || (native ? native.buildNumber : '') || env('GITHUB_RUN_NUMBER') || String(Math.floor(Date.now() / 1000)),

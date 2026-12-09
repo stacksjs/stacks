@@ -314,7 +314,7 @@ are read from the keychain for the team, and a missing
 
 A **web view app** (`webview` in config/desktop.ts) ships to the Store the same
 way. `webview.appStore` holds what the Store build adds: `teamId`, an optional
-`version`, extra `entitlements`, and the `testflightGroups` and `testers` every
+`bundleId` (the App Store Connect record's, when it differs from `appId`), `version`, extra `entitlements`, and the `testflightGroups` and `testers` every
 upload goes to when no flag names them. `desktop:apple publish` builds the app
 for this Mac with `DESKTOP_DISTRIBUTION=app-store`, which drops `updates` (the
 Store updates its own apps), then copies the bundle, stamps its identity, version
