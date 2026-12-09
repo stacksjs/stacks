@@ -35,7 +35,7 @@ describe('Phase 5b: Shared UI primitives accessibility & ergonomics', () => {
     const input = readComponent('UI/Input.stx')
     expect(input).toContain("useReactiveProp('revealable', true)")
     expect(input).toContain('togglePasswordVisibility')
-    expect(input).toContain("passwordRevealed() ? 'Hide password' : 'Show password'")
+    expect(input).toContain("passwordRevealed() ? liveHidePasswordLabel() : liveShowPasswordLabel()")
     // Appended to the box classes the server renders, hence the leading space.
     expect(input).toContain("class=\"{{ ssrBoxClass }}{{ $slots.iconLeft ? ' !pl-8' : '' }}\"")
   })
@@ -122,12 +122,12 @@ describe('Phase 5b: Auth, AccessTokens, Settings, and POS Cart UX', () => {
   it('AccessTokens and AccessTokenCreateDialog guard uncopied tokens, safe dates, and per-row labels', () => {
     const tokens = readComponent('Auth/AccessTokens.stx')
     expect(tokens).toContain('Number.isNaN(expiresAt)')
-    expect(tokens).toContain(":ariaLabel=\"'Revoke ' + row.name\"")
+    expect(tokens).toContain(":ariaLabel=\"msg('accessTokens.revokeAria', { name: row.name })\"")
 
     const create = readComponent('Auth/AccessTokenCreateDialog.stx')
     expect(create).toContain('copyToClipboard')
     expect(create).toContain('confirmingCloseUncopied')
-    expect(create).toContain('Close without copying token?')
+    expect(create).toContain('title="{{ ssrAuth.accessTokenCreate.closeUncopiedTitle }}"')
   })
 
   it('Settings workspace guards dirty switches, editor Cmd+F, reverts, destructive confirms, and busy checks', () => {

@@ -100,11 +100,11 @@ const eyebrow = useReactiveProp('eyebrow', ssrEyebrow)
 [data-stx-auth-card] a:not([data-dashboard-button]):hover {
   color: var(--stx-auth-link-hover);
 }
-[data-stx-auth-card] input[type="checkbox"] {
+[data-stx-auth-card] input[type=checkbox] {
   accent-color: var(--stx-auth-accent);
   color: var(--stx-auth-accent);
 }
-[data-stx-auth-card] input[type="checkbox"]:focus-visible,
+[data-stx-auth-card] input[type=checkbox]:focus-visible,
 [data-stx-auth-card] [data-dashboard-field]:focus {
   border-color: var(--stx-auth-accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--stx-accent, #3b82f6) 30%, transparent);

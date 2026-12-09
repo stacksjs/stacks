@@ -13,8 +13,10 @@ describe('dashboard authentication legal navigation', () => {
   test('registration links resolve to componentized dashboard routes', () => {
     const register = read(resolve(components, 'Register.stx'))
 
-    expect(register).toContain('href="/terms"')
-    expect(register).toContain('href="/privacy"')
+    expect(register).toContain("localizeAuthHref('/terms', ssrLocalePrefix)")
+    expect(register).toContain("localizeAuthHref('/privacy', ssrLocalePrefix)")
+    expect(register).toContain('href="{{ ssrDefaultTermsHref }}"')
+    expect(register).toContain('href="{{ ssrDefaultPrivacyHref }}"')
     expect(read(resolve(views, 'terms.stx'))).toContain('<TermsDashboard />')
     expect(read(resolve(views, 'privacy.stx'))).toContain('<PrivacyDashboard />')
   })

@@ -62,6 +62,7 @@
     "@stacksjs/bun-router": "^0.1.25",
     "@stacksjs/cache": "workspace:*",
     "@stacksjs/config": "workspace:*",
+    "@stacksjs/error-handling": "workspace:*",
     "@stacksjs/events": "workspace:*",
     "@stacksjs/feature-flags": "workspace:*",
     "@stacksjs/i18n": "workspace:*",
