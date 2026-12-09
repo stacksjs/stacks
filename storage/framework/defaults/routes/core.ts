@@ -9,6 +9,13 @@ import { route } from '@stacksjs/router'
  */
 route.get('/locale/{locale}', 'Actions/Locale/SetLocaleAction')
 
+// Readiness, liveness and `/up` health endpoints belong to every Stacks app,
+// independent of whether `config/dashboard.ts` enables the admin UI. User
+// routes load first and `route.health()` never clobbers already-registered
+// paths, so an app calling `route.health({ app, extra, aliasPaths })` or
+// registering its own `/api/health` always wins.
+route.health()
+
 // config/saas.ts plans are checked at boot, so a duplicate key or an overage
 // on an unlimited meter is reported before the first request rather than on
 // the first entitlement check (stacksjs/stacks#3561).

@@ -146,6 +146,33 @@ describe('the endpoints', () => {
   it('liveness touches no dependency', () => {
     expect(livenessReport(() => 42)).toMatchObject({ status: 'ok', timestamp: 42 })
   })
+
+  it('health(options) attaches app, extra facts, aliasPaths and preserves earlier registration on repeated calls', async () => {
+    registerHealthProbe('db', async () => true, { required: true })
+    const router = createStacksRouter()
+    router.health({
+      app: 'statushq',
+      extra: async () => ({ migrations: { pending: 0 } }),
+      aliasPaths: ['/health'],
+    })
+    // Subsequent framework default call must not clobber the app's configured health routes.
+    router.health()
+
+    const alias = await router.handleRequest(new Request('http://localhost/health'))
+    expect(alias.status).toBe(200)
+    expect(alias.headers.get('cache-control')).toBe('no-store')
+    const aliasBody = await alias.json()
+    expect(aliasBody.app).toBe('statushq')
+    expect(aliasBody.migrations).toEqual({ pending: 0 })
+
+    const apiHealth = await router.handleRequest(new Request('http://localhost/api/health'))
+    expect(apiHealth.status).toBe(200)
+    expect((await apiHealth.json()).app).toBe('statushq')
+
+    const live = await router.handleRequest(new Request('http://localhost/api/health/live'))
+    expect(live.status).toBe(200)
+    expect((await live.json()).app).toBe('statushq')
+  })
 })
 
 describe('ready-made probes', () => {

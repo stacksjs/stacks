@@ -8415,23 +8415,43 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     //                      queue when configured, and whatever the app
     //                      registered); gate traffic on this one.
     // `/api/health` stays as an alias of ready.
-    health() {
+    health(options?: HealthRouteOptions) {
+      const hasGetRoute = (p: string): boolean =>
+        routeStates.has(`GET:${p}`)
+        || bunRouter.routes.some(r => (r.method === 'GET' || r.method === 'ALL') && r.path === p)
+
       const ready = async () => {
         const { checkReadiness, healthReportStatusCode } = await import('./health')
         const report = await checkReadiness()
-        return Response.json(report, { status: healthReportStatusCode(report), headers: { 'Cache-Control': 'no-store' } })
+        const extra = typeof options?.extra === 'function' ? await options.extra() : options?.extra
+        const body = {
+          ...(options?.app ? { app: options.app } : {}),
+          ...report,
+          ...(extra ?? {}),
+        }
+        return Response.json(body, { status: healthReportStatusCode(report), headers: { 'Cache-Control': 'no-store' } })
       }
-      bunRouter.get('/api/health/live', async () => {
-        const { livenessReport } = await import('./health')
-        return Response.json(livenessReport(), { headers: { 'Cache-Control': 'no-store' } })
-      })
-      bunRouter.get('/api/health/ready', ready)
-      bunRouter.get('/api/health', ready)
+      if (!hasGetRoute('/api/health/live')) {
+        bunRouter.get('/api/health/live', async () => {
+          const { livenessReport } = await import('./health')
+          const report = livenessReport()
+          return Response.json(options?.app ? { app: options.app, ...report } : report, { headers: { 'Cache-Control': 'no-store' } })
+        })
+      }
+      if (!hasGetRoute('/api/health/ready'))
+        bunRouter.get('/api/health/ready', ready)
+      if (!hasGetRoute('/api/health'))
+        bunRouter.get('/api/health', ready)
+      if (options?.aliasPaths) {
+        for (const aliasPath of options.aliasPaths) {
+          if (aliasPath && !hasGetRoute(aliasPath))
+            bunRouter.get(aliasPath, ready)
+        }
+      }
 
       // Fast `/up` liveness endpoint (Laravel 11/12 parity). Never clobbers a
       // user-defined `GET /up` registered before or after `health()`.
-      const hasUpRoute = routeStates.has('GET:/up')
-        || bunRouter.routes.some(r => (r.method === 'GET' || r.method === 'ALL') && r.path === '/up')
+      const hasUpRoute = hasGetRoute('/up')
       if (!hasUpRoute) {
         defaultUpHandlerRegistered = true
         bunRouter.get('/up', (req: EnhancedRequest) => {
@@ -8455,10 +8475,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       // implementation accepted `STACKS_EXPOSE_ROUTES=1` in prod with
       // no auth gate, publishing the full route table + action paths
       // to anyone who learned the URL.
-      bunRouter.get('/__routes', (req: Request) => {
-        if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
-        return Response.json(listRegisteredRoutes())
-      })
+      if (!hasGetRoute('/__routes')) {
+        bunRouter.get('/__routes', (req: Request) => {
+          if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
+          return Response.json(listRegisteredRoutes())
+        })
+      }
 
       // Signed-URL file server for the local disk. Pairs with
       // `Storage.disk('local').signedUrl(...)`. Always-on (no env gate)
@@ -8466,7 +8488,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
       // token, every response is 403. The token is verified against
       // both the path AND the expiry, so a leaked URL stops working
       // at `exp` regardless of who holds it.
-      bunRouter.get('/__storage/{path}', async (req: Request) => {
+      if (!hasGetRoute('/__storage/{path}')) {
+        bunRouter.get('/__storage/{path}', async (req: Request) => {
         const url = new URL(req.url)
         const token = url.searchParams.get('token')
         // Route parameters are already decoded. Decode only the URL
@@ -8548,13 +8571,15 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
           log.error('[storage] signed-url fetch failed:', err)
           return new Response('Internal Error', { status: 500 })
         }
-      })
+        })
+      }
 
       // OpenAPI spec — live, regenerated on each hit. Same env gate as
       // /__routes because exposing the full schema is implicitly
       // exposing the route table. SwaggerUI/Insomnia/Postman can point
       // straight at this URL in dev for instant docs.
-      bunRouter.get('/__openapi.json', async (req: Request) => {
+      if (!hasGetRoute('/__openapi.json')) {
+        bunRouter.get('/__openapi.json', async (req: Request) => {
         if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
         try {
           const { generateOpenApi } = await import('@stacksjs/api')
@@ -8579,12 +8604,14 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
             { status: 500 },
           )
         }
-      })
+        })
+      }
 
       // Interactive Scalar API Reference UI — shares the same authorization
       // gate as /__openapi.json and /__routes, lazily importing @stacksjs/api
       // so router startup never eagerly pulls in the API docs generator.
-      bunRouter.get('/docs/api', async (req: Request) => {
+      if (!hasGetRoute('/docs/api')) {
+        bunRouter.get('/docs/api', async (req: Request) => {
         if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
         try {
           const { createApiDocsResponse } = await import('@stacksjs/api')
@@ -8596,7 +8623,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
             { status: 500 },
           )
         }
-      })
+        })
+      }
       return stacksRouter
     },
 
@@ -9212,6 +9240,15 @@ export function disableViewRouting(bunRouter: Router): boolean {
   return true
 }
 
+export interface HealthRouteOptions {
+  /** Optional application identifier included as `app` in readiness/liveness bodies. */
+  app?: string
+  /** Optional extra facts merged into the readiness JSON body (never alters status code). */
+  extra?: Record<string, unknown> | (() => Record<string, unknown> | Promise<Record<string, unknown>>)
+  /** Additional GET paths (e.g. `['/health']`) that alias the readiness endpoint without clobbering user routes. */
+  aliasPaths?: readonly string[]
+}
+
 export interface StacksRouterInstance {
   bunRouter: Router
   routes: Route[]
@@ -9334,7 +9371,7 @@ export interface StacksRouterInstance {
    * Register an explicit custom route parameter binder (alias of `model`).
    */
   bind: (param: string, resolver: RouteModelResolver | BindableModelLike) => StacksRouterInstance
-  health: () => StacksRouterInstance
+  health: (options?: HealthRouteOptions) => StacksRouterInstance
   /** Lazily mount signed on-the-fly image transforms (`@stacksjs/image`) under `prefix` (default `'/_img'`). */
   imageTransform: (prefix?: string, options?: ImageTransformRouteOptions) => StacksRouterInstance
   /** Lazily mount tus 1.0.0 resumable uploads (`@stacksjs/storage`) under `prefix` (default `'/tus'`). */

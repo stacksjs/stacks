@@ -281,7 +281,7 @@ export type { ApplicationHealthCheck, ApplicationHealthReport, ApplicationHealth
 // `stream(asyncGen, { type: 'sse' })` and the router pipes it back
 // with the right Content-Type + no-cache headers.
 export { stream } from './stacks-router'
-export type { StreamOptions } from './stacks-router'
+export type { HealthRouteOptions, StreamOptions } from './stacks-router'
 
 // Refuse a browser form from inside `handle()`: `{ error }` for a caller that
 // asked for data, its page with the message for a browser (stacksjs/stacks#3311).
