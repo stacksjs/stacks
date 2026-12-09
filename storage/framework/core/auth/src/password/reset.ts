@@ -9,6 +9,7 @@ import { authLinkBase } from '../link-url'
 import { findAuthUserRowByEmail, normalizeAuthEmail } from '../credential-user'
 import { DUMMY_BCRYPT_HASH } from '../internal-constants'
 import { revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
+import { announceSecurityEvent } from '../security-events'
 
 export { changePassword, revokeAccountCredentials, sendPasswordChangedNotification } from './credentials'
 export type { ChangePasswordOptions, ChangePasswordResult, RevokeAccountCredentialsOptions, RevokeAccountCredentialsResult } from './credentials'
@@ -446,6 +447,8 @@ const DUMMY_RESET_HASH = DUMMY_BCRYPT_HASH
         console.error('[PasswordReset] Failed to send notification:', err)
       })
       if (!enqueueAfterCommit(notify)) void notify()
+      // Waits for an outer transaction the same way (stacksjs/stacks#3608).
+      announceSecurityEvent('user:password-reset', { id: ownerId, email })
 
       return { success: true }
     }

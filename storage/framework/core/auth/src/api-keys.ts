@@ -4,6 +4,7 @@ import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, sqlDateTime } from '@stacksjs/database/runtime'
 import { clientAddress } from '@stacksjs/router'
 import { generateApiKey, hashApiKey } from '@stacksjs/security'
+import { announceSecurityEvent } from './security-events'
 
 /**
  * First-party API keys (stacksjs/stacks#3555).
@@ -183,7 +184,11 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
   const row = await executor.selectFrom(TABLE).where('uuid', '=', uuid).selectAll().executeTakeFirst()
   if (!row)
     throw new Error('[api-keys] The created key could not be read back.')
-  return { plaintext: generated.key, key: decode(row) }
+  const key = decode(row)
+  // For the security log (stacksjs/stacks#3608); after the commit when the
+  // key is created in a transaction, as a rotation's replacement is.
+  announceSecurityEvent('api-key:created', { keyId: key.id, name: key.name, owner: { type: options.owner.type, id: options.owner.id } })
+  return { plaintext: generated.key, key }
 }
 
 /** Create a key. The plaintext is in the result and nowhere else: store only what `key` holds. */
@@ -204,7 +209,7 @@ export async function listApiKeys(owner: { type: string, id: number | string }):
 
 /** Revoke a key. Other processes stop accepting it within `cacheTtlSeconds`. */
 export async function revokeApiKey(id: number): Promise<boolean> {
-  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at']).executeTakeFirst()
+  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at', 'name', 'owner_type', 'owner_id']).executeTakeFirst()
   if (!row)
     return false
   if (row.revoked_at) {
@@ -214,6 +219,8 @@ export async function revokeApiKey(id: number): Promise<boolean> {
   const now = sqlDateTime()
   await (db as any).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
   forgetCached(String(row.key_hash))
+  // Only a key this call revoked: one already revoked was announced then.
+  announceSecurityEvent('api-key:revoked', { keyId: id, name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
   return true
 }
 
@@ -333,6 +340,9 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
     }
     else {
       await trx.updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
+      // An overlapping key is not revoked; it expires when the overlap ends.
+      // Announced once the rotation commits, like the replacement's creation.
+      announceSecurityEvent('api-key:revoked', { keyId: old.id, name: old.name, owner: { type: old.ownerType, id: old.ownerId } })
     }
     oldKeyHash = String(row.key_hash)
     return replacement
