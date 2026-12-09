@@ -378,5 +378,7 @@ hooks in events or app-owned actions rather than copying these files.
 - Any change to how an account proves who it is runs
   `revokeAccountCredentials()` (`stacks-auth`): stamp, then revoke challenges,
   magic links, OAuth grants, tokens and sessions in one transaction.
+  `disableUser()` runs it too, and revokes the account's API keys, for
+  offboarding: a disabled account is refused on every sign-in path.
 - SMS STOP is never bypassed by `ignorePreferences`; only an explicit
   `ignoreOptOut` for legally required messages (`stacks-notifications`).

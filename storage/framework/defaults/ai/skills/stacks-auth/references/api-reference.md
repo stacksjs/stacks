@@ -506,6 +506,11 @@ one off). It also carries the `honeypot` middleware (see `stacks-forms`).
 `buddy user:audit` lists accounts whose stored name would be refused today,
 with the reason and whether the address was ever verified. It only lists.
 
+`buddy user:disable <id|email>` and `buddy user:enable <id|email>` run
+`disableUser` / `enableUser` (`disabled-accounts.ts`): a disabled account
+cannot sign in by any path, and disabling revokes its sessions, tokens and
+API keys in one transaction. An account that does not exist exits 1.
+
 ## User Helpers (user.ts)
 
 - `authUser(): Promise<AuthUser | undefined>` - `AuthUser` is the User row `User.find` returns

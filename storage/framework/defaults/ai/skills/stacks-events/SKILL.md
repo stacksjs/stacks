@@ -59,8 +59,8 @@ dispatch('invoice:settled', { id: 1, total: 1200 })
 
 Built-in auth names include `user:registered`, `user:logged-in`,
 `user:login-failed`, `user:logged-out`, `user:password-reset` and
-`user:password-changed`, with the role, permission, token and API key events
-in `SECURITY_EVENTS` (`core/auth/src/security-events.ts`). `@stacksjs/auth`
+`user:password-changed`, with the role, permission, token, API key and
+account status (`user:disabled`, `user:enabled`) events in `SECURITY_EVENTS` (`core/auth/src/security-events.ts`). `@stacksjs/auth`
 announces those after the change commits, and records them in
 `security_events` under a compliance profile; see `stacks-auth`.
 Read their payload types from `core/events/src/index.ts` rather than guessing.
