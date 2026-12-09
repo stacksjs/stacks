@@ -31,9 +31,11 @@ try {
     assert.deepEqual(db.query('PRAGMA integrity_check').all(), [{ integrity_check: 'ok' }])
 
     // An index on a column nothing provides is dropped rather than left to
-    // block the rename; the model-backed uuid index is kept.
+    // block the rename; the model-backed uuid index is kept (normalized from
+    // its legacy double-prefixed name, #3652).
     const userIndexes = (db.query(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'users' AND sql IS NOT NULL`).all() as Array<{ name: string }>).map(index => index.name)
-    assert(userIndexes.includes('users_users_uuid_unique'))
+    assert(userIndexes.includes('users_uuid_unique'))
+    assert(!userIndexes.includes('users_users_uuid_unique'))
     assert(!userIndexes.includes('users_users_nickname_index'))
     assert.deepEqual(db.query('PRAGMA foreign_key_check').all(), [])
   }
