@@ -29,6 +29,16 @@ describe('parseDashboardDate', () => {
       expect(await inZone(zone, `parseDashboardDate('2026-10-01 14:30:00').toISOString()`)).toBe('2026-10-01T14:30:00.000Z')
   })
 
+  // What `sqlDateTime()` writes: ISO with a `T` and no offset. A disabled
+  // account's `disabled_at`, and every other stamp the framework writes on
+  // SQLite, read eight hours early in Manila (stacksjs/stacks#3605).
+  it('reads the framework\'s own offsetless ISO stamp as UTC too', async () => {
+    for (const zone of ['America/Los_Angeles', 'Asia/Manila']) {
+      expect(await inZone(zone, `parseDashboardDate('2026-12-09T12:38:40.223').toISOString()`)).toBe('2026-12-09T12:38:40.223Z')
+      expect(await inZone(zone, `parseDashboardDate('2026-12-09T12:38').toISOString()`)).toBe('2026-12-09T12:38:00.000Z')
+    }
+  })
+
   it('leaves an ISO string with an offset, and a Date, as they are', async () => {
     expect(await inZone('America/Los_Angeles', `parseDashboardDate('2026-10-01T14:30:00+08:00').toISOString()`)).toBe('2026-10-01T06:30:00.000Z')
     const at = new Date('2026-10-01T00:00:00Z')
