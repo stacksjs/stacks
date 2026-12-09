@@ -476,6 +476,29 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     },
   },
   {
+    id: 'log-redaction',
+    title: 'Secrets are redacted before anything is logged',
+    soc2: ['CC6.1'],
+    hipaa: ['164.308(a)(5)(ii)(D)', '164.312(a)(1)'],
+    run: ({ logRedaction }) => {
+      if (!logRedaction.enabled) {
+        return fail(
+          '`scrub.enabled` is false in config/logging.ts, so a password, token or other secret passed to the logger is written to the log file and sent to every transport as it is.',
+          'Remove `enabled: false` from `scrub` in config/logging.ts.',
+        )
+      }
+      if (logRedaction.ignored.length > 0) {
+        return fail(
+          `\`scrub.keys\` in config/logging.ts lists what the logger cannot use, so a value under it is written as it is: ${logRedaction.ignored.join(', ')}.`,
+          'List each key as a string, which matches any key that contains it, or a RegExp tested against the key.',
+        )
+      }
+      const count = logRedaction.keys.length
+      const added = count === 0 ? '' : `, ${count === 1 ? 'the key' : `the ${count} keys`} config/logging.ts adds (${logRedaction.keys.join(', ')})`
+      return pass(`Values under passwords, tokens, secrets, authorization headers, cookies, API keys, one-time codes and similar keys${added}, and under each attribute a model declares \`encrypted: true\`, are replaced with [REDACTED] in every log line, transport record and error report.`)
+    },
+  },
+  {
     id: 'log-retention',
     title: 'Logs are kept long enough to audit',
     soc2: ['CC7.2'],

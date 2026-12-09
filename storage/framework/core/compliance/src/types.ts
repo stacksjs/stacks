@@ -112,6 +112,12 @@ export interface ComplianceInputs {
     /** The newest restore-test receipt there, and how old it is. */
     lastRestoreTest: { file: string, testedAt: string, ageDays: number, passed: boolean, problems: string[] } | null
   }
+  /**
+   * `scrub` in config/logging.ts, as the logger applies it
+   * (stacksjs/stacks#3612): whether redaction is on, the keys the app adds,
+   * and what it lists that the logger cannot use.
+   */
+  logRedaction: { enabled: boolean, keys: string[], ignored: string[] }
   /** Days of daily log files kept; 0 keeps every file. */
   logRetentionDays: number
   /** Days audit rows are kept before the daily prune deletes them; 0 keeps every row. */

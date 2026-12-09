@@ -32,6 +32,7 @@ function makePassingInputs(overrides: Partial<ComplianceInputs> = {}): Complianc
       last: { file: 'dump.sql.enc', ageHours: 2, tables: 12, rows: 500, encrypted: true },
       lastRestoreTest: { file: 'r1.json', ageDays: 5, passed: true, problems: [] },
     },
+    logRedaction: { enabled: true, keys: [], ignored: [] },
     logRetentionDays: 2192,
     auditRetentionDays: 2192,
     ...overrides,

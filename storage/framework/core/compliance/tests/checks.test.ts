@@ -27,6 +27,7 @@ function clean(): ComplianceInputs {
       last: { file: '2030-01-04T02-30-00-000.postgres.sql.gz.enc', createdAt: '2030-01-04T02:30:00.000Z', ageHours: 3, encrypted: true, tables: 12, rows: 3400 },
       lastRestoreTest: { file: '2030-01-01T05-00-00-000.json', testedAt: '2030-01-01T05:00:00.000Z', ageDays: 3, passed: true, problems: [] },
     },
+    logRedaction: { enabled: true, keys: [], ignored: [] },
     logRetentionDays: 400,
     auditRetentionDays: 366,
     committedEnv: [{ file: '.env.production', plaintext: [] }],
@@ -43,7 +44,7 @@ describe('the check catalog', () => {
   it('names each check once, with a criterion for each standard it supports', () => {
     const ids = COMPLIANCE_CHECKS.map(check => check.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-retention', 'audit-retention'])
+    expect(ids).toEqual(['app-key', 'env-encrypted', 'security-headers', 'hsts', 'database-tls', 'idle-timeout', 'session-lifetime', 'mfa', 'password-policy', 'api-key-lifetime', 'access-review', 'audit-trail', 'backups', 'backup-encryption', 'backup-recent', 'restore-test', 'log-redaction', 'log-retention', 'audit-retention'])
     for (const check of COMPLIANCE_CHECKS) {
       expect(check.soc2.length + check.hipaa.length).toBeGreaterThan(0)
       expect(check.title).not.toMatch(/[–—]/)
@@ -54,7 +55,7 @@ describe('the check catalog', () => {
     const report = runComplianceChecks(clean(), { profile: 'soc2' })
     expect(report.checks.filter(check => check.status === 'fail')).toEqual([])
     expect(report.checks.filter(check => check.status === 'manual').map(check => check.id)).toEqual(['access-review'])
-    expect(report.summary).toEqual({ pass: 17, fail: 0, manual: 1 })
+    expect(report.summary).toEqual({ pass: 18, fail: 0, manual: 1 })
     expect(complianceExitCode(report)).toBe(0)
   })
 
@@ -372,6 +373,23 @@ describe('each check', () => {
     expect(statusOf(inputs, 'restore-test').status).toBe('manual')
   })
 
+  it('log-redaction: on unless config/logging.ts turns it off, and naming the keys it adds (stacksjs/stacks#3612)', () => {
+    const inputs = clean()
+    expect(statusOf(inputs, 'log-redaction')).toMatchObject({ status: 'pass', soc2: ['CC6.1'], hipaa: ['164.308(a)(5)(ii)(D)', '164.312(a)(1)'] })
+    expect(statusOf(inputs, 'log-redaction').detail).toContain('`encrypted: true`')
+    inputs.logRedaction = { enabled: true, keys: ['diagnosis', '/^mrn$/'], ignored: [] }
+    expect(statusOf(inputs, 'log-redaction').detail).toContain('the 2 keys config/logging.ts adds (diagnosis, /^mrn$/)')
+    inputs.logRedaction = { enabled: true, keys: ['diagnosis'], ignored: [] }
+    expect(statusOf(inputs, 'log-redaction').detail).toContain('the key config/logging.ts adds (diagnosis)')
+
+    // A key the logger skips is a value it writes as it is.
+    inputs.logRedaction = { enabled: true, keys: [], ignored: ['keys: "diagnosis"'] }
+    expect(statusOf(inputs, 'log-redaction')).toMatchObject({ status: 'fail', detail: expect.stringContaining('keys: "diagnosis"') })
+
+    inputs.logRedaction = { enabled: false, keys: ['diagnosis'], ignored: [] }
+    expect(statusOf(inputs, 'log-redaction', 'hipaa')).toMatchObject({ status: 'fail', fix: 'Remove `enabled: false` from `scrub` in config/logging.ts.' })
+  })
+
   it('log-retention: holds the standard\'s minimum, and 0 keeps everything', () => {
     const inputs = clean()
     inputs.logRetentionDays = 400
@@ -408,7 +426,7 @@ describe('the text report', () => {
     const row = text.split('\n').findIndex(line => /FAIL\s+backups/.test(line))
     expect(text.split('\n')[row + 1]!.search(/\S/)).toBe(text.split('\n')[row]!.indexOf('Database backups'))
     expect(text).toContain('Fix: ')
-    expect(text).toContain('16 passed, 1 failed, 1 to check by hand')
+    expect(text).toContain('17 passed, 1 failed, 1 to check by hand')
     expect(text).not.toMatch(/[–—]/)
   })
 })
