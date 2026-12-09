@@ -662,7 +662,7 @@ async function runFixture(dialect: Dialect, fixture: string, env: Record<string,
 
 for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
   for (const run of runs.filter(run => dialect === 'sqlite' || !run.sqliteOnly)) {
-    test.concurrent.skipIf(dialect !== 'sqlite' && !serverUrl(dialect))(`${dialect} ${run.title}`, async () => {
+    test.skipIf(dialect !== 'sqlite' && !serverUrl(dialect))(`${dialect} ${run.title}`, async () => {
       const { stdout, stderr } = await runFixture(dialect, 'query-log-bindings.ts', {
         APP_ENV: run.appEnv,
         ...(run.setting === undefined ? {} : { DB_QUERY_LOGGING_CAPTURE_BINDINGS: run.setting }),
@@ -686,7 +686,7 @@ for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
     // and the entry beside it still counts.
     { title: 'query logs redact a column the application lists, in bindings and errors', appEnv: 'test', expect: 'values', sensitiveColumns: '["gift_cards.code","gift_cards.*"]' },
   ]) {
-    test.concurrent.skipIf(dialect !== 'sqlite' && !serverUrl(dialect))(`${dialect} ${run.title}`, async () => {
+    test.skipIf(dialect !== 'sqlite' && !serverUrl(dialect))(`${dialect} ${run.title}`, async () => {
       const { stdout, stderr } = await runFixture(dialect, 'query-log-errors.ts', {
         APP_ENV: run.appEnv,
         STACKS_QUERY_LOG_BINDINGS_EXPECT: run.expect,
