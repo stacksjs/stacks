@@ -130,6 +130,16 @@ describe('the profiles', () => {
     expect(complianceDefault('passwordHistory', undefined, 0, false)).toBe(0)
   })
 
+  test('both let an API key live 90 days at most, and an app that set its own keeps it (stacksjs/stacks#3607)', () => {
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(COMPLIANCE_PROFILES[profile].apiKeyMaxLifetime).toBe(90 * 24 * 60 * 60_000)
+      expect(complianceDefault('apiKeyMaxLifetime', 30 * 24 * 60 * 60_000, 0, profile)).toBe(30 * 24 * 60 * 60_000)
+      expect(complianceDefault('apiKeyMaxLifetime', 0, 0, profile)).toBe(0)
+    }
+    // Without a profile a key lives until it is revoked, as before, unless the app asks.
+    expect(complianceDefault('apiKeyMaxLifetime', undefined, 0, false)).toBe(0)
+  })
+
   test('only hipaa runs its databases Multi-AZ, and a database that says otherwise keeps its answer (stacksjs/stacks#3623)', () => {
     expect(complianceDefault('multiAzDatabases', undefined, false, 'hipaa')).toBe(true)
     expect(complianceDefault('multiAzDatabases', undefined, false, 'soc2')).toBe(false)

@@ -153,6 +153,15 @@ export interface ComplianceDefaults {
    * stacksjs/stacks#3604).
    */
   passwordHistory: number
+  /**
+   * Milliseconds an API key may live from when it is made
+   * (`auth.apiKeys.maxLifetime`, stacksjs/stacks#3607). A key made without
+   * an expiry is given one that far ahead, and no key may be made or changed
+   * to outlive it. SOC 2 CC6.1 and HIPAA 164.312(a)(1) ask for access that
+   * ends; 90 days is the rotation period the CIS AWS Foundations Benchmark
+   * sets for access keys.
+   */
+  apiKeyMaxLifetime: number
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -161,6 +170,7 @@ const ONE_YEAR = 366
 const SIX_YEARS = 6 * 365 + 2
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
 
 const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   auditRetentionDays: ONE_YEAR,
@@ -182,6 +192,7 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   passwordMinLength: 12,
   breachedPasswords: true,
   passwordHistory: 5,
+  apiKeyMaxLifetime: 90 * DAY,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
