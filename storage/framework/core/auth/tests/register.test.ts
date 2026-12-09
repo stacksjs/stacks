@@ -194,13 +194,13 @@ mock.module('../src/authentication', () => ({
 }))
 
 // Registration signs the new account in, so it is the account's first sign-in
-// for an access review (stacksjs/stacks#3606).
+// for an access review (stacksjs/stacks#3606) and for the security log
+// (stacksjs/stacks#3608).
 const signInsRecorded: unknown[] = []
 mock.module('../src/last-login', () => ({
-  recordSignIn: async (userId: unknown) => {
+  signedIn: async (user: { id: unknown, email?: unknown }) => {
     ops.push('record-sign-in')
-    signInsRecorded.push(userId)
-    return true
+    signInsRecorded.push(user)
   },
 }))
 
@@ -332,7 +332,7 @@ describe('register() transactional create (#1953)', () => {
     expect(userFindId).toBe(7)
     // The sign-in is recorded for the new id, once its session exists.
     expect(ops).toEqual(['hash', 'select', 'insert', 'select', 'find', 'mint', 'record-sign-in'])
-    expect(signInsRecorded).toEqual([7])
+    expect(signInsRecorded).toEqual([{ id: 7, email: 'fresh@example.com' }])
   })
 
   test('stores one canonical email form', async () => {

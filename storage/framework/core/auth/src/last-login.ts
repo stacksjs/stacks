@@ -1,5 +1,6 @@
 import { db, sqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
+import { announceSecurityEvent } from './security-events'
 
 let warnedMissing = false
 
@@ -35,4 +36,17 @@ export async function recordSignIn(userId: number | string, at: Date = new Date(
     .where('id', '=', userId)
     .execute()
   return true
+}
+
+/**
+ * A sign-in that just succeeded: stamp `users.last_login_at`, then announce
+ * `user:logged-in` for the security log (stacksjs/stacks#3608).
+ *
+ * Every sign-in the framework completes ends here. In the sign-in's
+ * transaction the stamp rolls back with it and the announcement waits for the
+ * commit, so a sign-in that never happened is neither stamped nor recorded.
+ */
+export async function signedIn(user: { id: number | string, email?: unknown }): Promise<void> {
+  await recordSignIn(user.id)
+  announceSecurityEvent('user:logged-in', { id: user.id, email: typeof user.email === 'string' ? user.email : '' })
 }

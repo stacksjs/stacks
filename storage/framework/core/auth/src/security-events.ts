@@ -24,7 +24,8 @@ import { appendToAuditChain, enqueueAfterCommit, enqueueAfterTransaction, sqlDat
 import { dispatch, listen } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import { resolveTrailActorId } from '@stacksjs/orm/traits/actor'
-import { clientAddress, getCurrentRequest, getTraceId } from '@stacksjs/router'
+import { getCurrentRequest, getTraceId } from '@stacksjs/router/request-context'
+import { clientAddress } from '@stacksjs/router/security-settings'
 
 /** The events recorded in `security_events`. */
 export const SECURITY_EVENTS = Object.freeze([
