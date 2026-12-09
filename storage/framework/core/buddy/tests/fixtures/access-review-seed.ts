@@ -23,8 +23,11 @@ try {
     { id: 1, name: 'Ada Admin', email: 'ada@example.com', password: 'x', created_at: created },
     // Typed by the account holder: a spreadsheet must show it, not run it.
     { id: 2, name: '=HYPERLINK("https://evil.example","refund")', email: 'grace@example.com', password: 'x', created_at: created },
+    { id: 3, name: 'Former', email: 'former@example.com', password: 'x', created_at: created },
   ] as never).execute()
   await db.updateTable('users').set({ two_factor_enabled: true } as never).where('id', '=', 1).execute()
+  // Someone who left: listed as disabled (stacksjs/stacks#3605).
+  await db.updateTable('users').set({ disabled_at: sqlDateTime(new Date('2030-02-20T08:00:00.000Z')) } as never).where('id', '=', 3).execute()
 
   await createRole('admin')
   await createPermission('billing.refund')
