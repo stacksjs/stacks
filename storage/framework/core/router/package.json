@@ -2,7 +2,7 @@
   "name": "@stacksjs/router",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.821",
+  "version": "0.75.822",
   "description": "The Stacks framework router.",
   "author": "Chris Breuer",
   "contributors": [
