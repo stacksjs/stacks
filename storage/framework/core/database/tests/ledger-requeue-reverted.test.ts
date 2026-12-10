@@ -72,6 +72,18 @@ describe('reconcileMigrationLedger --requeue-reverted (stacksjs/stacks#2860)', (
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('ignores the generated foreign-key guard after a SQLite rebuild', async () => {
+    const migration = '0000000007-validate-repair-settings.sql'
+    writeFileSync(join(dir, migration), [
+      'CREATE TEMP TABLE "_qb_tmp_repair_settings_guard" ("foreign_key_check" INTEGER NOT NULL ON CONFLICT ROLLBACK)',
+      'INSERT INTO temp."_qb_tmp_repair_settings_guard" SELECT NULL FROM pragma_foreign_key_check(\'repair_settings\') LIMIT 1',
+      'DROP TABLE temp."_qb_tmp_repair_settings_guard"',
+    ].join(';\n'))
+    migrate()
+
+    expect((await auditMissingTables({ dir, dialect: 'sqlite', run })).missing).toEqual([])
+  })
+
   it('reports the drift the requeue repairs', async () => {
     db.run('DROP TABLE repair_settings')
 
@@ -175,6 +187,15 @@ describe('planRequeue', () => {
       file('0002-drop-a.sql', 'DROP TABLE a'),
     ], new Set())
     expect(plan.missing).toEqual([])
+  })
+
+  it('can still detect a missing persistent table named temp', () => {
+    const plan = planRequeue([
+      file('0001-create-temp.sql', 'CREATE TABLE "temp" (id INTEGER)'),
+      file('0002-check.sql', 'CREATE TEMP TABLE guard (id INTEGER); DROP TABLE temp.guard'),
+    ], new Set())
+    expect(plan.missing).toEqual(['temp'])
+    expect(plan.requeue).toEqual(['0001-create-temp.sql'])
   })
 
   it('follows a rename to the table the corpus ends with', () => {

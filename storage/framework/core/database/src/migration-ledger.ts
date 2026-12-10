@@ -318,7 +318,7 @@ export function logicalName(file: string): string {
  * unrelated history.
  */
 const DROP_INDEX_RE = new RegExp(String.raw`^DROP\s+INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
-const DROP_TABLE_RE = new RegExp(String.raw`^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
+const DROP_TABLE_RE = new RegExp(String.raw`^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}(?=\s*(?:[,;]|$)|\s+(?:CASCADE|RESTRICT)\b)`, 'i')
 const DROP_TYPE_RE = new RegExp(String.raw`^DROP\s+TYPE\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
 const ALTER_TABLE_RE = new RegExp(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?${IDENT}\s+(.*)$`, 'is')
 const DROP_CONSTRAINT_RE = new RegExp(String.raw`^\s*DROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?${IDENT}`, 'i')
@@ -1214,6 +1214,7 @@ interface StatementShape {
   /** Data or schema changes, by table (lower-case). */
   modifies: string[]
   creates?: string
+  temporary?: boolean
   drops?: string
   rename?: { from: string, to: string }
   index?: { name: string, table: string }
@@ -1223,8 +1224,7 @@ interface StatementShape {
 
 const Q = (pattern: string): RegExp => new RegExp(pattern.replaceAll('{id}', IDENT), 'i')
 
-const CREATE_TABLE = Q(String.raw`^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{id}`)
-const DROP_TABLE = Q(String.raw`^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?{id}`)
+const CREATE_TABLE = Q(String.raw`^CREATE\s+(?:(TEMP(?:ORARY)?)\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{id}`)
 const RENAME_TABLE = Q(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{id}\s+RENAME\s+TO\s+{id}`)
 const ALTER_TABLE = Q(String.raw`^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{id}`)
 const CREATE_INDEX = Q(String.raw`^CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:CONCURRENTLY\s+)?(?:IF\s+NOT\s+EXISTS\s+)?{id}\s+ON\s+(?:ONLY\s+)?{id}`)
@@ -1252,9 +1252,9 @@ function statementShape(statement: string, indexTables: ReadonlyMap<string, stri
 
   m = CREATE_TABLE.exec(statement)
   if (m)
-    return { modifies: [lower(m[1])], creates: lower(m[1]) }
+    return { modifies: [lower(m[2])], creates: lower(m[2]), temporary: Boolean(m[1]) }
 
-  m = DROP_TABLE.exec(statement)
+  m = DROP_TABLE_RE.exec(statement)
   if (m)
     return { modifies: [lower(m[1])], drops: lower(m[1]) }
 
@@ -1392,7 +1392,7 @@ export function planRequeue(
     for (const shape of statements) {
       if (shape.index)
         indexTables.set(shape.index.name, shape.index.table)
-      if (shape.creates)
+      if (shape.creates && !shape.temporary)
         expected.add(shape.creates)
       if (shape.drops)
         expected.delete(shape.drops)
