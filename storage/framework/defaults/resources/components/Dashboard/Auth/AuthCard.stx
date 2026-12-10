@@ -87,7 +87,7 @@ const eyebrow = useReactiveProp('eyebrow', ssrEyebrow)
 [data-stx-auth-card] h1 {
   color: var(--stx-auth-fg);
 }
-/* The line under the card ("Don't have an account?") sits on the page, not
+/* The footer line under the card (data-auth-footer) sits on the page, not
  * the card. A fixed neutral-500 there fell under 4.5:1 on an off-white page
  * background, so it takes the muted role colour like the subtitle. */
 [data-stx-auth-card] [data-auth-subtitle],
