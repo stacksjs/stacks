@@ -9,6 +9,11 @@ if (import.meta.main) {
   const root = resolve(import.meta.dir, '../../../../../..')
   const defaults = join(root, 'storage/framework/defaults')
   const routes = dashboardAssetRoutes(defaults, root, () => 'local')
+  const styles = await Promise.all([
+    'views/dashboard/layouts/default.stx',
+    'resources/components/Dashboard/UI/Modal.stx',
+    'resources/components/Dashboard/UI/Drawer.stx',
+  ].map(async file => (await Bun.file(join(defaults, file)).text()).match(/<style>[\s\S]*?<\/style>/)?.[0] ?? ''))
   const appearance = {
     storageKey: 'stacks-dashboard-appearance',
     appearance: { key: 'sidebarStyle', attribute: 'appearance', allowed: ['macos', 'arc'], default: 'macos' },
@@ -16,11 +21,16 @@ if (import.meta.main) {
   }
 
   const page = processAppearanceBootstrapDirective(`<html><head>
+    <link rel="stylesheet" href="/__deps/dashboard-theme.css">
+    ${styles.join('\n')}
     <script src="/__deps/dashboard-preferences.js"></script>
     <script src="/__deps/dashboard-theme.js"></script>
   </head><body>
     @appearanceBootstrap(${JSON.stringify(appearance)})
-    <main>Dashboard</main>
+    <div data-dashboard-web-sidebar><aside data-stx-sidebar style="width: 250px">Sidebar</aside></div>
+    <main data-stx-content>Dashboard</main>
+    <dialog class="dashboard-modal-dialog dashboard-modal-layer"><div data-dashboard-overlay="modal">Modal</div></dialog>
+    <dialog class="dashboard-drawer-dialog dashboard-modal-layer"><section data-dashboard-overlay="drawer">Drawer</section></dialog>
   </body></html>`, {})
 
   const server = Bun.serve({
@@ -33,8 +43,9 @@ if (import.meta.main) {
   })
   try {
     for (const mode of ['dark', 'light'] as const) {
+      const animation = mode === 'dark' ? 'snappy' : 'off'
       await patchDashboardPreferences('local', {
-        appearance: { sidebarStyle: 'arc', colorMode: mode, hiddenSections: [] },
+        appearance: { sidebarStyle: 'arc', colorMode: mode, hiddenSections: [], animation },
         themes: { active: 'system-cleaner', installed: [] },
       })
       const browser = await launch()
@@ -45,11 +56,58 @@ if (import.meta.main) {
             globalThis.firstDashboardPaint = {
               mode: document.documentElement.dataset.colorMode,
               theme: document.documentElement.dataset.dashboardTheme,
+              motion: document.documentElement.dataset.dashboardMotion,
             }
           })`,
         })
         await navigate(browser.cdp, server.url.href)
-        deepEqual(await browser.cdp.evaluate('globalThis.firstDashboardPaint'), { mode, theme: 'system-cleaner' })
+        deepEqual(await browser.cdp.evaluate('globalThis.firstDashboardPaint'), { mode, theme: 'system-cleaner', motion: animation })
+        if (mode === 'light') {
+          const timings = [
+            { motion: 'natural', sidebar: '0.3s', open: '0.22s', close: '0.16s' },
+            { motion: 'snappy', sidebar: '0.17s', open: '0.125s', close: '0.09s' },
+            { motion: 'off', sidebar: '0s', open: '0s', close: '0s' },
+          ]
+          for (const reduce of [false, true]) {
+            await browser.cdp.send('Emulation.setEmulatedMedia', {
+              features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }],
+            })
+            for (const timing of timings) {
+              const result = await browser.cdp.evaluate(`(() => {
+                document.documentElement.dataset.dashboardMotion = ${JSON.stringify(timing.motion)};
+                const sidebar = document.querySelector('[data-stx-sidebar]');
+                const main = document.querySelector('[data-stx-content]');
+                const slide = ['0px', '250px'].map(width => {
+                  sidebar.style.width = width;
+                  main.style.setProperty('--stx-sidebar-width', width);
+                  return [getComputedStyle(sidebar).transitionDuration, getComputedStyle(main).transitionDuration];
+                });
+                const overlays = ['modal', 'drawer'].map(type => {
+                  const dialog = document.querySelector('.dashboard-' + type + '-dialog');
+                  const panel = dialog.querySelector('[data-dashboard-overlay]');
+                  dialog.showModal();
+                  const open = getComputedStyle(panel).animationDuration;
+                  dialog.close();
+                  const leaving = 'dashboard-' + type + '-leave-active';
+                  dialog.classList.add(leaving);
+                  const close = getComputedStyle(panel).transitionDuration.split(', ')[0];
+                  dialog.classList.remove(leaving);
+                  return [open, close];
+                });
+                return { slide, overlays };
+              })()`)
+              const width = reduce ? '0s' : timing.sidebar
+              const open = reduce ? '0s' : timing.open
+              const close = reduce ? '0s' : timing.close
+              deepEqual(result, {
+                slide: [[width, width], [width, width]],
+                overlays: [[open, close], [open, close]],
+              }, `${timing.motion} with Reduce Motion ${reduce ? 'on' : 'off'}`)
+              console.log('measured dashboard motion', { mode: timing.motion, reduce, result })
+            }
+          }
+        }
+
       }
       finally { await browser.close() }
     }

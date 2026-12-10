@@ -40,7 +40,7 @@ test('prepaint cache migrates the legacy browser once and replaces it on account
   expect(readPreferenceCache(cache)).toEqual({})
 })
 
-test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('fresh browser contexts see saved color mode and theme at first paint', async () => {
+test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('fresh browser contexts apply saved appearance before first paint and measure motion', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'stacks-dashboard-preferences-browser-'))
   try {
     const result = await runIsolated(join(import.meta.dir, 'fixtures/dashboard-preferences-browser.ts'), {

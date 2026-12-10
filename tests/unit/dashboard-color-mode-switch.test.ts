@@ -103,3 +103,25 @@ describe('the switch', () => {
     expect(switchSource).toContain('@click="appearance.toggleColorMode()"')
   })
 })
+
+describe('dashboard motion preference', () => {
+  test('applies and saves the selected timing, then restores Natural', async () => {
+    const { APPEARANCE_STORAGE_KEY, useAppearance } = await import(appearancePath)
+    const appearance = useAppearance()
+    const root = win.document.documentElement
+    const saved = () => JSON.parse(win.localStorage.getItem(APPEARANCE_STORAGE_KEY)).animation
+
+    expect(appearance.animation()).toBe('natural')
+    for (const mode of ['snappy', 'off'] as const) {
+      appearance.setAnimation(mode)
+      expect(appearance.animation()).toBe(mode)
+      expect(root.dataset.dashboardMotion).toBe(mode)
+      expect(saved()).toBe(mode)
+    }
+
+    appearance.reset()
+    expect(appearance.animation()).toBe('natural')
+    expect(root.dataset.dashboardMotion).toBe('natural')
+    expect(saved()).toBe('natural')
+  })
+})

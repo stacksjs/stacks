@@ -87,6 +87,30 @@ describe('dashboard layout client architecture', () => {
     expect(select).toContain('i-hugeicons-arrow-down-01')
   })
 
+  test('takes shell, overlay, and appearance timing from the shared motion properties', () => {
+    const files = [
+      'views/dashboard/layouts/default.stx',
+      'styles/dashboard-theme.css',
+      'resources/components/Dashboard/UI/Modal.stx',
+      'resources/components/Dashboard/UI/Drawer.stx',
+      'resources/components/Dashboard/Settings/AppearanceSettingsDashboard.stx',
+    ]
+    for (const file of files) {
+      const source = readFileSync(resolve('storage/framework/defaults', file), 'utf8')
+      const declarations = [...source.matchAll(/(?:^|[;{])\s*(?:transition|animation)(?:-duration)?:\s*([^;{}]+);/gm)]
+        .map(match => match[1]!.trim())
+        .filter(value => value !== 'none')
+      expect(declarations.length).toBeGreaterThan(0)
+      for (const value of declarations) {
+        // Ignore the standalone component's fallbacks. A time outside the
+        // shared property would make this declaration ignore Off.
+        const shared = /var\(--dashboard-motion-[\w-]+(?:,\s*(?:[\w.]+|cubic-bezier\([^()]*\)))?\)/g
+        expect(value, `${file}: ${value}`).toMatch(shared)
+        expect(value.replace(shared, ''), `${file}: ${value}`).not.toMatch(/\d+(?:\.\d+)?m?s\b/)
+      }
+    }
+  })
+
   test('contains wide page content inside the dashboard shell', () => {
     expect(layoutSource).toMatch(/\[data-stx-content\] \{[\s\S]*?overflow-x: hidden;/)
   })
