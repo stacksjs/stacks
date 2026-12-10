@@ -317,6 +317,18 @@ export function configureOrm(options: Parameters<typeof bunQueryBuilder.configur
 }
 
 /**
+ * Drop-in replacement for bun-query-builder's `resetConnection` that clears
+ * the query-builder pragma signature cache too. Without this, reopening the
+ * same SQLite file after a reset skips Stacks' extra bootstrap pragmas
+ * (`synchronous = NORMAL`, `temp_store = MEMORY`, `cache_size`,
+ * `wal_autocheckpoint`) because the target path and pragma list did not change.
+ */
+export function resetConnection(): void {
+  lastAppliedQbPragmaSig = null
+  bunQueryBuilder.resetConnection()
+}
+
+/**
  * Drop-in replacement for bun-query-builder's `createQueryBuilder` that
  * bootstraps every fresh SQLite connection with the pragmas above.
  *

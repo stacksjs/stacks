@@ -11,7 +11,7 @@
 // proving the write path runs with `foreign_keys = ON`. Pre-fix, the orphan
 // insert below succeeded silently and the cascade never fired.
 import { afterAll, describe, expect, it } from 'bun:test'
-import { config, configureOrm, createModel, createQueryBuilder, getDatabase, setConfig, SQLITE_BOOTSTRAP_PRAGMAS } from '../src/index'
+import { config, configureOrm, createModel, createQueryBuilder, getDatabase, resetConnection, setConfig, SQLITE_BOOTSTRAP_PRAGMAS } from '../src/index'
 import { releaseOrm } from 'bun-query-builder'
 
 // Config is process-wide; snapshot what sibling test files may have set and
@@ -89,6 +89,20 @@ describe('wrapped createQueryBuilder sqlite pragmas (stacksjs/stacks#1951)', () 
 
     const rows = await db.unsafe('SELECT COUNT(*) AS count FROM c_1951qb').execute()
     expect(rows[0].count).toBe(0)
+  })
+
+  it('re-applies all bootstrap pragmas after resetConnection() on the same SQLite target', async () => {
+    resetConnection()
+    const fresh = createQueryBuilder() as any
+    // bun-query-builder's own constructor only sets journal_mode, foreign_keys
+    // and busy_timeout; Stacks' extra pragmas must be re-applied after a reset
+    // even when the target path and pragma list did not change.
+    const cacheRows = await fresh.unsafe('PRAGMA cache_size').execute()
+    expect(cacheRows).toEqual([{ cache_size: -16000 }])
+    const tempRows = await fresh.unsafe('PRAGMA temp_store').execute()
+    expect(tempRows).toEqual([{ temp_store: 2 }])
+    const syncRows = await fresh.unsafe('PRAGMA synchronous').execute()
+    expect(syncRows).toEqual([{ synchronous: 1 }])
   })
 })
 
