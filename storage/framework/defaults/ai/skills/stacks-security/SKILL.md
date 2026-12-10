@@ -290,8 +290,11 @@ PBKDF2-SHA-256 at 600,000 iterations (version 1). `decrypt()` retains legacy
 formats for upgrades, and after the current key it tries each previous one:
 `APP_PREVIOUS_KEYS` (comma-separated), then `config.app.previousKeys`
 (`getPreviousAppKeys()`). `needsReencryption(value)` says which values to
-encrypt again under the current key. Encrypted model attributes do not use
-previous keys (stacksjs/stacks#3614). Encryption/hashing/encoding are distinct APIs; use the exported
+encrypt again under the current key. Encrypted ORM attributes also try the
+previous keys. `buddy key:rotate` atomically updates the env file, and
+`buddy key:reencrypt` rewrites declared encrypted attributes, sealed TOTP
+secrets, and outgoing webhook secrets. It reports values it could not rewrite.
+Encryption/hashing/encoding are distinct APIs; use the exported
 webhook helpers from `core/security/src/webhook.ts` for signed callback
 validation rather than inventing a string comparison. To SEND signed webhooks,
 `signWebhook(secret | secrets[], body, { timestamp? })` returns the

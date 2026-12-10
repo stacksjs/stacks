@@ -90,26 +90,30 @@ buddy key:generate
 
 ### Security Incident
 
-Regenerate the key if you suspect it may have been compromised:
-
-```bash
-buddy key:generate
-```
-
-**Warning**: This will invalidate all existing encrypted data and sessions.
+If the key was exposed, use your incident response procedure. While an old key is retained, the app can still accept values and links authenticated by it. Limit access during recovery and remove the old key as soon as the data and dependent services have been migrated.
 
 ### Key Rotation
 
-For security best practices, rotate keys periodically:
+Rotate the key in the env file the application uses:
 
 ```bash
-# Backup current key
-cp .env .env.backup
-
-# Generate new key
-buddy key:generate
+buddy key:rotate
+buddy key:rotate --env staging
+buddy key:rotate --file .env.production
 ```
 
+Run only the command for the environment being rotated. The command replaces `APP_KEY` and prepends the former key to `APP_PREVIOUS_KEYS` in one write. It uses the existing dotenv keypair when the file is encrypted and prints only the number of retained keys. For a deployment whose keys come from a secret manager, update both variables there as well.
+
+Restart the processes that read and write encrypted data with the complete keyring. In the target runtime, with its database and new key configured, run:
+
+```bash
+buddy key:reencrypt --dry-run
+buddy key:reencrypt
+```
+
+The command reports counts for encrypted model attributes, sealed TOTP secrets, and both outbound-webhook secrets. It rewrites only authenticated old-key ciphertext and leaves unreadable values in place for investigation. A run with remaining values exits unsuccessfully so an automated rotation cannot silently retire keys it still needs. The dry run lists pending values and makes no database changes.
+
+Before removing previous keys, also account for queued encrypted jobs, signed links and sessions, restorable backups, and ciphertext held in app-defined stores outside the declared encrypted attributes. See [Encryption](/security/encryption#replacing-the-app-key).
 ## Key Format
 
 The generated key follows this format:
@@ -211,8 +215,7 @@ Error: Cannot write to .env file
 **Solution**: Fix file permissions:
 
 ```bash
-chmod 644 .env
-buddy key:generate
+chmod 600 .env
 ```
 
 ### Key Already Exists
@@ -254,13 +257,7 @@ APP_KEY=base64:prodkey...
 
 ### Backup Before Rotation
 
-```bash
-# Backup current key
-echo "OLD_APP_KEY=$(grep APP_KEY .env)" >> .env.backup
-
-# Generate new key
-buddy key:generate
-```
+Keep a protected backup of the environment keyring and database under your normal recovery policy. Use `key:rotate` for existing applications so readable data survives the key change.
 
 ### CI/CD Configuration
 

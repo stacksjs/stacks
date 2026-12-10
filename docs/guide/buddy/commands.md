@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **455 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **457 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -52,7 +52,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `hq` | 4 |
 | `inspire` | 1 |
 | `integrations` | 1 |
-| `key` | 1 |
+| `key` | 3 |
 | `lang` | 1 |
 | `libs` | 2 |
 | `license` | 1 |
@@ -3919,6 +3919,32 @@ Generate and set the application key
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+### `key:reencrypt`
+
+Rewrite stored app-key ciphertext with the active key
+
+- Usage: `$ buddy key:reencrypt`
+- Namespace: `key`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--dry-run` | Count values without changing them | boolean, optional | - |
+
+### `key:rotate`
+
+Generate an app key and retain the current key for decryption
+
+- Usage: `$ buddy key:rotate`
+- Namespace: `key`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `-f`, `--file` | Select an env file | value, required | - |
 
 ### `lang:check`
 

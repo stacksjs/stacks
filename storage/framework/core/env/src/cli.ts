@@ -3,7 +3,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { decryptValue, encryptValue, generateKeypair, publicKeyMatchesPrivateKey } from './crypto'
 import { isEncryptedValue } from './encrypted-value'
@@ -732,6 +732,57 @@ export function setEnv(
       error: `Failed to set: ${error instanceof Error ? error.message : 'Unknown error'}`,
     }
   }
+}
+
+/** Replace an app key and its keyring in the same file write, without changing the env keypair. */
+export function rotateAppKeyFile(newKey: string, options: Pick<SetOptions, 'file' | 'cwd'> = {}, configuredPrevious: readonly string[] = []): number {
+  const envPath = realpathSync(resolve(options.cwd ?? process.cwd(), options.file || '.env'))
+  const content = readFileSync(envPath, 'utf8')
+  const lines = content.split(/\r?\n/)
+  const assignment = /^\s*(?:export\s+)?(APP_KEY|APP_PREVIOUS_KEYS)\s*=/
+  const privateKey = resolveEnvPrivateKey({ cwd: dirname(envPath), file: options.file })
+  const { parsed, skippedEncrypted } = parse(content, { privateKey })
+  if (skippedEncrypted.some(name => name === 'APP_KEY' || name === 'APP_PREVIOUS_KEYS'))
+    throw new Error('The selected env file contains an unreadable app key or keyring. Supply its dotenv private key.')
+
+  const oldKey = parsed.APP_KEY
+  if (!oldKey)
+    throw new Error('The selected env file does not define APP_KEY. Set the current key in that file before rotating it.')
+  if (oldKey.includes(',') || oldKey.trim() !== oldKey)
+    throw new Error('The current APP_KEY cannot be represented in a comma-separated keyring.')
+
+  const previous = parsed.APP_PREVIOUS_KEYS?.split(',') ?? configuredPrevious
+  const ring = [...new Set([oldKey, ...previous.map(key => key.trim())].filter(key => key && key !== newKey))]
+  const declared = declaredEnvPublicKey(content, options.file)
+  if (declared && (!privateKey || !publicKeyMatchesPrivateKey(declared.key, privateKey)))
+    throw new Error('The selected env file requires its matching dotenv private key before rotating the app key.')
+
+  const encoded = (value: string): string => {
+    const stored = declared ? encryptValue(value, declared.key) : value
+    return `"${escapeEnvDoubleQuoted(stored).replace(/\$/g, '\\$')}"`
+  }
+  const replacement = new Map([
+    ['APP_KEY', encoded(newKey)],
+    ['APP_PREVIOUS_KEYS', encoded(ring.join(','))],
+  ])
+  const output: string[] = []
+  for (const line of lines) {
+    const name = line.match(assignment)?.[1]
+    if (!name) {
+      output.push(line)
+      continue
+    }
+    const value = replacement.get(name)
+    if (value !== undefined) {
+      output.push(`${name}=${value}`)
+      replacement.delete(name)
+    }
+  }
+  while (output.at(-1) === '') output.pop()
+  for (const [name, value] of replacement) output.push(`${name}=${value}`)
+  output.push('')
+  writePrivateKeys(envPath, output.join(content.includes('\r\n') ? '\r\n' : '\n'))
+  return ring.length
 }
 
 /**

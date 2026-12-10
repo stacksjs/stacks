@@ -125,6 +125,7 @@ export interface FrameworkEnv {
   // `env.APP_ENV === 'production'` was reported as an impossible comparison.
   APP_ENV: 'local' | 'dev' | 'development' | 'stage' | 'staging' | 'prod' | 'production' | undefined
   APP_KEY: string | undefined
+  APP_PREVIOUS_KEYS: string | undefined
   APP_URL: string | undefined
   APP_DOMAIN: string | undefined
   APP_MAINTENANCE: boolean | undefined

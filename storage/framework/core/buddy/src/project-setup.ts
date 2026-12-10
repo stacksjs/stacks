@@ -69,6 +69,8 @@ const APP_KEY_OPTIONAL_COMMANDS = [
   'generate',
   'make',
   'key:generate',
+  'key:rotate',
+  'key:reencrypt',
   'scaffold:crud',
   'telemetry',
   'security',

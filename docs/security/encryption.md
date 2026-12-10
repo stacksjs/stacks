@@ -54,7 +54,9 @@ APP_PREVIOUS_KEYS=base64:the-old-key,base64:the-one-before
 
 So values encrypted under an old key keep decrypting, and `needsReencryption(value)` says which ones to encrypt again under the new key. `previousKeys` in `config/app.ts` is read when the variable is not set.
 
-Previous keys cover `decrypt()` and the sealed values built on it. They do not cover encrypted model attributes: see below before replacing the key of an app that has any.
+The keyring also covers encrypted model attributes and sealed values such as TOTP secrets. `buddy key:rotate` replaces the key and retains the old one in the selected env file. Restart the application and workers with the new keys, then run `buddy key:reencrypt --dry-run` and `buddy key:reencrypt` with the target database configured. The command authenticates and rewrites old-key ciphertext in declared encrypted model attributes, sealed TOTP secrets, and outbound webhook secrets. It reports unreadable or concurrently changed values without overwriting them. Running it again leaves values that already use the active key untouched.
+
+Keep previous keys until the verification run reports no remaining values and other consumers have drained or been migrated. Encrypted queue jobs and application-managed settings or stores may contain old ciphertext outside those database fields. Older backups also retain the keys needed to read their data.
 
 ## Encrypted model attributes
 
@@ -76,11 +78,10 @@ export default defineModel({
 
 The column holds `enc:` followed by the nonce, the tag and the ciphertext, so a database dump shows at a glance which values are protected. The cipher is AES-256-GCM with a fresh nonce on each write.
 
-Three limits to know before you rely on it:
+Two limits to know before you rely on it:
 
 - **An encrypted column cannot be searched or filtered.** The same text encrypts differently every time, so `where('diagnosis', ...)` matches nothing, and the generated API's `?search=` skips these columns.
 - **Only text is encrypted.** A number or a boolean in an `encrypted` attribute is stored as it is.
-- **Previous app keys are not tried.** After `APP_KEY` changes, no value encrypted under the old one decrypts until it is encrypted again, and there is no command for that yet ([#3614](https://github.com/stacksjs/stacks/issues/3614)). Do not replace the app key of an app with encrypted attributes until you have a plan to re-encrypt them.
 
 A write refuses to store the value in plaintext when no app key is set.
 
