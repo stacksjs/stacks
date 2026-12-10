@@ -247,7 +247,7 @@ async function signOut(): Promise<void> {
     </div>
   </div>
 
-  <p class="mt-6 text-center text-neutral-500 text-sm dark:text-neutral-400">
+  <p data-auth-footer class="mt-6 text-center text-sm">
     <span :if="email()">Signed in as <span :text="email()" class="font-medium text-neutral-700 dark:text-neutral-200"></span>.</span>
     <button type="button" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300" :disabled="isLoading()" @click="signOut">
       Sign out

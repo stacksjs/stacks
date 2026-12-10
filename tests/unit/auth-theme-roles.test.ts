@@ -38,4 +38,20 @@ describe('auth card semantic theme roles (stacksjs/stacks#3653)', () => {
     expect(html).toContain('--stx-accent-ink, #ffffff')
     expect(html).toContain('[data-dashboard-button="primary"]')
   }, 60_000)
+
+  // The line under the card sits on the page background. neutral-500 is
+  // 4.45:1 on an off-white page (#f6f8fa), under WCAG AA's 4.5:1, so it takes
+  // the card's muted role, which an app sets to a colour that passes.
+  it.each([
+    ['LoginDashboard', '<LoginDashboard></LoginDashboard>'],
+    ['RegisterDashboard', '<RegisterDashboard></RegisterDashboard>'],
+    ['ForgotPasswordDashboard', '<ForgotPasswordDashboard></ForgotPasswordDashboard>'],
+    ['ResetPasswordDashboard', '<ResetPasswordDashboard></ResetPasswordDashboard>'],
+  ])('%s colours the footer line under the card with the muted role', async (_name, markup) => {
+    const html = await renderRaw(markup)
+    const footer = html.match(/<p\b[^>]*\bdata-auth-footer\b[^>]*>/)?.[0]
+    expect(footer).toBeDefined()
+    expect(footer).not.toContain('text-neutral-500')
+    expect(html).toMatch(/\[data-stx-auth-card\] \[data-auth-footer\][^{]*\{\s*color: var\(--stx-auth-fg-muted\);/)
+  }, 60_000)
 })
