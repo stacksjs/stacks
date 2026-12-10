@@ -20,6 +20,7 @@ const NATIVE_CHECKBOXES: Record<string, { count: number, because: string }> = {
   'UI/Table.stx': { count: 3, because: 'picking rows' },
   'Models/ModelRecordsDashboard.stx': { count: 2, because: 'picking rows' },
   'Management/AssignmentDrawer.stx': { count: 1, because: 'what is assigned: several of many' },
+  'Settings/AccountSettingsDashboard.stx': { count: 1, because: 'confirming permanent account deletion: an explicit acknowledgement, not a kept setting' },
   'Settings/MailSettingsDashboard.stx': { count: 5, because: 'clear a stored secret on this save: an instruction, not a state that is kept' },
   'Auth/Login.stx': { count: 1, because: 'remember me, on the sign-in form' },
   'Auth/Register.stx': { count: 1, because: 'agreeing to the terms' },

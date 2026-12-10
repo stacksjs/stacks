@@ -156,11 +156,14 @@ describe('Phase 5b: Auth, AccessTokens, Settings, and POS Cart UX', () => {
     expect(dns).toContain('placeholder=""')
 
     const appearance = readComponent('Settings/AppearanceSettingsDashboard.stx')
-    expect(appearance).toContain(':disabled="!usesOriginalTheme()"')
+    expect(appearance).toContain('@click="resetAll()"')
     expect(appearance).toContain('confirmingReset')
+    expect(appearance).toContain('@confirm="confirmResetAll()"')
 
-    const themePicker = readComponent('Settings/DashboardThemePicker.stx')
-    expect(themePicker).toContain('confirmingRemove')
+    const themeManager = readComponent('Settings/DashboardThemeManager.stx')
+    expect(themeManager).toContain('removeCandidate')
+    expect(themeManager).toContain('<ConfirmDialog')
+    expect(themeManager).toContain('@confirm="deleteTheme()"')
 
     const updates = readComponent('Settings/SoftwareUpdateDashboard.stx')
     expect(updates).toContain('if (busy())\n    return')

@@ -92,8 +92,14 @@ describe.skipIf(!dashboardE2EAvailable)('dashboard onboarding', () => {
     const preferences = await (await fetch(`${origin}/api/dashboard/preferences`)).json()
     expect(preferences.preferences.onboarding.skippedAt).toEqual(expect.any(String))
 
+    await waitFor(() => cdp.evaluate<boolean>('document.readyState === "complete"'), 10_000, { label: 'dashboard ready for shortcuts' })
     await press(cdp, ',', 'Comma', 188, process.platform === 'darwin' ? 4 : 2)
-    await waitFor(async () => await cdp.evaluate<boolean>(`location.pathname.startsWith('/settings')`) || null, 15_000, { label: 'settings shortcut' })
+    await waitFor(async () => {
+      if (await cdp.evaluate<boolean>(`location.pathname.startsWith('/settings')`))
+        return true
+      const { targetInfos } = await cdp.send<{ targetInfos: Array<{ type: string, url: string }> }>('Target.getTargets')
+      return targetInfos.some(target => target.type === 'page' && target.url.startsWith(`${origin}/settings`)) || null
+    }, 15_000, { label: 'settings shortcut' })
     await navigate(cdp, `${origin}/settings/appearance`)
     await click(cdp, { selector: 'button', text: 'Show onboarding' })
     await waitForStep(cdp, 'Welcome')

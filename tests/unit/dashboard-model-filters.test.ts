@@ -391,7 +391,7 @@ describe('the list page', () => {
 
   it('makes a heading a sort button only where the list can be ordered by it', () => {
     expect(list).toContain('<button :if="canSort(column)" type="button" @click="toggleSort(column)"')
-    expect(list).toContain('<span :if="!canSort(column)" :class="plainHeaderClass(column)">')
+    expect(list).toContain('<span :if="!canSort(column)" :class="plainHeaderClass(column)"')
     expect(list).toContain('return sortable().includes(column.name)')
     expect(list).toContain('if (!canSort(column)) return')
   })

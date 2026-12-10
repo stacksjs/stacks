@@ -61,7 +61,9 @@ describe('passkey sign-in', () => {
     expect(String(path)).toEndWith('/auth/passkeys/authentication')
     expect(init?.method).toBe('POST')
     expect(JSON.parse(String(init?.body))).toEqual({ ceremony: 'cer-1', credential: { id: 'cred-1', type: 'public-key', response: {} }, remember: true })
-    expect(useAuth().token.value).toBe('passkey-token')
+    // Same-origin browser sessions stay cookie-backed instead of retaining the bearer token in client state.
+    expect(useAuth().token.value).toBe('')
+    expect(useAuth().isAuthenticated.value).toBe(true)
     expect(useAuth().user.value).toMatchObject({ id: 7 })
   })
 

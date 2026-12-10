@@ -187,6 +187,9 @@ describe('dialogs outside commerce', () => {
 const NATIVE_FILTER_CONTROLS_KEPT: Record<string, { selects: number, searches: number, because: string }> = {
   'GlobalSearch.stx': { selects: 0, searches: 1, because: 'the search palette: focused on open and driven by its own keys, not a filter row' },
   'Settings/DashboardSettingsSearch.stx': { selects: 0, searches: 1, because: 'the Settings window search opens the matching pane or file' },
+  'Settings/DashboardThemeEditor.stx': { selects: 3, searches: 0, because: 'layout, navigation and overview selectors inside the theme editor form, not a list filter' },
+  'Settings/DashboardThemeManager.stx': { selects: 1, searches: 0, because: 'choosing which saved theme to edit in Appearance settings, not a list filter' },
+  'Settings/DashboardThemePicker.stx': { selects: 0, searches: 1, because: 'searching bundled theme palettes inside Appearance settings, not a list filter' },
   'Settings/SettingsPicker.stx': { selects: 1, searches: 0, because: 'the shared Settings picker uses this select when a native context menu is unavailable' },
   'Email/InboxSettingsDashboard.stx': { selects: 6, searches: 0, because: 'a settings form, not a list filter' },
   'Teams/TeamPeopleDashboard.stx': { selects: 2, searches: 0, because: 'the invite form and each member row\'s role, not a list filter' },

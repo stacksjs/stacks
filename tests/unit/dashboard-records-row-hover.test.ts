@@ -16,7 +16,7 @@ import { resolve } from 'node:path'
  */
 const source = readFileSync(resolve('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx'), 'utf8')
 const row = source.match(/<tr :for="row in rows\(\)" class="([^"]*)"/)![1]!.split(/\s+/)
-const sticky = source.match(/<td class="([^"]*\bsticky\b[^"]*)">\s*<ModelRecordActions/)![1]!.split(/\s+/)
+const sticky = source.match(/<td class="([^"]*\bsticky\b[^"]*)"[^>]*>\s*<ModelRecordActions/)![1]!.split(/\s+/)
 
 describe('a hovered records row', () => {
   test('the row names one opaque hover colour for each theme', () => {

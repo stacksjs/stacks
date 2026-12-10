@@ -252,10 +252,10 @@ describe('the browser side is a supported call (#2236 ask 3)', () => {
   })
 
   it('it writes through the storage refs, never localStorage directly', () => {
-    // The whole point. `token.value = …` applies useStorage's encoding; a
-    // direct `localStorage.setItem` is what forced apps to know about the
-    // double stringify and got `user` stored as "[object Object]".
-    expect(useAuthSource).toContain('token.value = resolved.token')
+    // Browser handoffs finish through the cookie while explicit token packs
+    // stay in memory on the token ref; never write credentials directly to
+    // localStorage.
+    expect(useAuthSource).toContain("token.value = bearer ? resolved.token : ''")
     expect(useAuthSource).not.toContain('localStorage.setItem')
   })
 
