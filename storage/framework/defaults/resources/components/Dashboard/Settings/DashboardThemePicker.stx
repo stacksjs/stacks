@@ -238,7 +238,7 @@ function removeTheme(): void {
 
 <section :for="picker in pickers" class="stx-settings-section" data-settings-section>
   <h3 class="stx-settings-section-header" :text="picker.label"></h3>
-  <div class="stx-settings-card dashboard-theme-choice-grid" role="group" :aria-label="picker.label" :data-theme-side="picker.side">
+  <div class="dashboard-theme-choice-grid stx-settings-card" role="group" :aria-label="picker.label" :data-theme-side="picker.side">
     <button
       :for="theme in themeCards(picker.side)"
       type="button"

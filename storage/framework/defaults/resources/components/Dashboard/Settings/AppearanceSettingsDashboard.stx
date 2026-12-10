@@ -253,7 +253,7 @@ const selected = (a: unknown, b: unknown) => String(a === b)
     <div class="grid gap-4 sm:grid-cols-2 p-3">
       <button :for="option in styleOptions"
         type="button"
-        class="flex flex-col gap-3 p-4 w-full text-left rounded-xl appearance-option disabled:opacity-45 disabled:cursor-not-allowed"
+        class="flex flex-col gap-3 p-4 w-full text-left rounded-xl disabled:opacity-45 appearance-option disabled:cursor-not-allowed"
         :disabled="!usesOriginalTheme()"
         :data-selected="selected(sidebarStyle(), option.id)"
         :aria-pressed="String(selected(sidebarStyle(), option.id))"
