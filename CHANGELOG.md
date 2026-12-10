@@ -1,5 +1,38 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.819...v0.75.820)
+
+## ✨ Features
+
+- **desktop**: keep macOS webview agents running after close ([a066ac4](https://github.com/stacksjs/stacks/commit/a066ac4)) _(by Chris Breuer)_ ([#3370](https://github.com/stacksjs/stacks/issues/3370))
+
+## 🐛 Bug Fixes
+
+- **testing**: validate optional SQLite connection config ([449e73d](https://github.com/stacksjs/stacks/commit/449e73d)) _(by Chris Breuer)_
+- **testing**: stop when SQLite test isolation cannot be configured ([3d325e4](https://github.com/stacksjs/stacks/commit/3d325e4)) _(by Chris Breuer)_ ([#3362](https://github.com/stacksjs/stacks/issues/3362))
+- **deps**: synchronize Pantry lock for SQLite migration safeguards ([e2203fb](https://github.com/stacksjs/stacks/commit/e2203fb)) _(by Chris Breuer)_
+- **deps**: require guarded SQLite rebuilds from bun-query-builder 0.6.12 ([348410d](https://github.com/stacksjs/stacks/commit/348410d)) _(by Chris Breuer)_
+- **migrations**: record SQLite table rebuilds independently ([fe7ab4a](https://github.com/stacksjs/stacks/commit/fe7ab4a)) _(by Chris Breuer)_
+- **email**: record recipients from legacy CommsHQ refusals ([9e7cb58](https://github.com/stacksjs/stacks/commit/9e7cb58)) _(by Chris Breuer)_ ([#3660](https://github.com/stacksjs/stacks/issues/3660))
+- **dashboard**: show page counts for hosted logs ([6fb76b4](https://github.com/stacksjs/stacks/commit/6fb76b4)) _(by Chris Breuer)_ ([#2915](https://github.com/stacksjs/stacks/issues/2915))
+- **types**: include stampHtmlNonces on ServerSecurityOptions['csp'] ([cce7992](https://github.com/stacksjs/stacks/commit/cce7992)) _(by glennmichael123)_ ([stacksjs/stacks#3666](https://github.com/stacksjs/stacks/issues/3666))
+
+## 📝 Documentation
+
+- **dashboard**: show every bundled theme in both appearances ([4495915](https://github.com/stacksjs/stacks/commit/4495915)) _(by Chris Breuer)_ ([#3648](https://github.com/stacksjs/stacks/issues/3648))
+- **dashboard**: guide onboarding and theme preferences ([cf7917b](https://github.com/stacksjs/stacks/commit/cf7917b)) _(by Chris Breuer)_ ([#3648](https://github.com/stacksjs/stacks/issues/3648))
+
+## ✅ Tests
+
+- **sms**: use the supported test environment in fixtures ([46a7470](https://github.com/stacksjs/stacks/commit/46a7470)) _(by Chris Breuer)_
+- **dashboard**: verify account preferences across browser profiles ([78a22e5](https://github.com/stacksjs/stacks/commit/78a22e5)) _(by Chris Breuer)_ ([#3636](https://github.com/stacksjs/stacks/issues/3636))
+- **dashboard**: verify the theme after onboarding finishes ([8573bee](https://github.com/stacksjs/stacks/commit/8573bee)) _(by Chris Breuer)_ ([#3643](https://github.com/stacksjs/stacks/issues/3643))
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.818...v0.75.819)
 
 ## ✨ Features

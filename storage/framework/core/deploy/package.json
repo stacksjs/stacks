@@ -1,6 +1,6 @@
 {
   "name": "@stacksjs/deploy",
-  "version": "0.75.819",
+  "version": "0.75.820",
   "type": "module",
   "sideEffects": false,
   "description": "Deployment module for Stacks using ts-cloud",
@@ -15,6 +15,6 @@
   "dependencies": {
     "@stacksjs/cloud": "workspace:*",
     "@stacksjs/ts-cloud": "^0.16.169",
-    "@stacksjs/utils": "0.75.819"
+    "@stacksjs/utils": "0.75.820"
   }
 }
