@@ -127,7 +127,7 @@ onMount(async () => {
     <div :if="step().id === 'devices' && deployedDevices()" class="onboarding-step">
       <p>Scan this code with your phone or tablet and sign in as you would in any browser.</p>
       <img class="mt-4 rounded-lg" :src="deployedDevices()?.qr" alt="QR code for the dashboard URL" width="208" height="208" />
-      <a class="mt-3 block break-all underline" :href="deployedDevices()?.url" :text="deployedDevices()?.url"></a>
+      <a class="block mt-3 break-all underline" :href="deployedDevices()?.url" :text="deployedDevices()?.url"></a>
     </div>
     <div :if="finished()" class="onboarding-step">
       <p>Use these shortcuts to get around the dashboard.</p>
