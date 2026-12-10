@@ -6,12 +6,14 @@ import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { User } from '@stacksjs/orm'
+import { recordModelAudit } from '@stacksjs/orm/traits/audit'
 import { makeHash } from '@stacksjs/security'
 import { Auth } from './authentication'
 import { normalizeAuthEmail } from './credential-user'
 import { displayNameMessage, displayNameProblem, normalizeDisplayName } from './display-name'
 import { PasswordPolicyError, passwordProblem, passwordRuleMessage } from './password-checks'
 import { isUniqueViolation } from './rbac-store-bqb'
+import { identityAuditEnabled } from './identity-audit'
 import { signedIn } from './last-login'
 import { createPersonalTeam } from './personal-team'
 import { attributeReferral } from './referrals'
@@ -169,7 +171,10 @@ export async function register(credentials: NewUser & { referralCode?: string },
     if (config.auth?.registration?.personalTeams === true)
       await createPersonalTeam(trx, Number(created.id), name, email)
 
-    return Number(created.id)
+    const id = Number(created.id)
+    if (identityAuditEnabled())
+      await recordModelAudit('User', id, null, { name, email })
+    return id
   })
 
   const user = await User.find(userId)

@@ -28,7 +28,7 @@ const { configureOrm, releaseOrm } = await import('bun-query-builder')
 configureOrm({ database })
 const { ormReady } = await import('@stacksjs/orm')
 await ormReady
-const { ensureUsersAuthColumns } = await import('@stacksjs/database')
+const { ensureUsersAuthColumns, migrateTraitTables } = await import('@stacksjs/database')
 const { makeHash, verifyHash } = await import('@stacksjs/security')
 const { ensureFrameworkAuthTables } = await import('../helpers/auth-schema')
 const { register } = await import('../../src/register')
@@ -144,6 +144,7 @@ try {
   // A change and a reset revoke the account's sign-in links.
   await db.unsafe('CREATE TABLE magic_link_tokens (id INTEGER PRIMARY KEY, email VARCHAR(255), user_id INTEGER, token VARCHAR(64) UNIQUE, expires_at TIMESTAMP, consumed_at TIMESTAMP, redirect_to TEXT, site_id INTEGER, created_at TIMESTAMP, updated_at TIMESTAMP)').execute()
   await ensureFrameworkAuthTables()
+  assert((await migrateTraitTables()).success)
   await ensureUsersAuthColumns(sqlHelpers('sqlite'))
   breached('password1234')
 
@@ -180,6 +181,20 @@ try {
   assert.match(lookups[0]!, /^[0-9A-F]{5}$/)
   assert.deepEqual(await signUp('grace@example.com', 'first-passphrase'), { ok: true })
   const grace = await idOf('grace@example.com')
+  const registrationAudit = await db.selectFrom('model_audits').select(['event', 'new_values'])
+    .where('auditable_type', '=', 'User').where('auditable_id', '=', String(grace)).executeTakeFirst()
+  assert.equal(registrationAudit?.event, 'created')
+  assert.deepEqual(JSON.parse(String(registrationAudit?.new_values)), {
+    email: 'grace@example.com', name: 'Fixture Person',
+  })
+  await db.unsafe(`
+    CREATE TRIGGER reject_registration_audit BEFORE INSERT ON model_audits
+    WHEN NEW.auditable_type = 'User'
+    BEGIN SELECT RAISE(ABORT, 'audit is unavailable'); END
+  `).execute()
+  refused(await signUp('rollback@example.com', 'first-passphrase'), 'audit is unavailable', 'registration without an audit')
+  assert.equal(await db.selectFrom('users').where('email', '=', 'rollback@example.com').executeTakeFirst(), undefined)
+  await db.unsafe('DROP TRIGGER reject_registration_audit').execute()
   console.log('PASS registration refuses a short or breached password')
 
   // A change.
