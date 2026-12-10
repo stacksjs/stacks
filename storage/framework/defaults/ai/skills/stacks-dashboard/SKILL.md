@@ -104,6 +104,26 @@ inject message HTML into the dashboard document.
 - `/releases` - release management
 - `/packages`, `/dependencies` - package and dependency inspection
 
+### Onboarding and saved appearance
+
+`/onboarding` is the tour for first-time viewers. Open it again with **Show
+onboarding** in Settings or Spotlight. The steps live in the dashboard's
+`dashboard-onboarding.ts` composable and render through `DashboardOnboarding.stx`.
+Use a stable step ID and the existing heading, navigation, and completion flow
+when adding a page. Operators use `buddy dashboard:setup` to create or promote the
+first administrator of a deployment.
+
+Settings → Appearance uses the same independent light and dark theme choices
+as onboarding. `DashboardThemeManager.stx` manages imports, exports, and editing.
+Keep the theme-format table in sync with `parseDashboardTheme()` and the editor
+labels. Appearance, themes, and onboarding use `/api/dashboard/preferences` and
+the first-paint preference cache. A deployed dashboard saves these groups by
+account. A local dashboard saves them by project.
+
+User guides cover [onboarding](https://stacksjs.com/docs/dashboard/onboarding),
+[themes](https://stacksjs.com/docs/dashboard/themes), and
+[preferences](https://stacksjs.com/docs/dashboard/preferences).
+
 ### Settings
 - `/settings` - Command-Comma opens General in the Craft Settings window. Project settings have dedicated panes under `/settings/config/:section` for database, security, networking, and other concerns. The sidebar shows sections with files and searches for individual configs. Unknown project files appear in Custom Configuration. Field forms organize related literal values and use adjacent source comments as help. TypeScript mode edits bindings, named exports, and structure. The dev dashboard loads one selected file at a time and refuses to overwrite newer disk edits.
 - `/settings/appearance` - dashboard appearance

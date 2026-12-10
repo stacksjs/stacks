@@ -95,6 +95,15 @@ const config: BunPressOptions = {
           ],
         },
         {
+          text: 'Dashboard',
+          collapsed: true,
+          items: [
+            { text: 'Onboarding', link: '/dashboard/onboarding' },
+            { text: 'Themes', link: '/dashboard/themes' },
+            { text: 'Preferences', link: '/dashboard/preferences' },
+          ],
+        },
+        {
           text: 'Basics',
           collapsed: true,
           items: [

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { Window } from 'very-happy-dom'
 import {
   createDashboardThemeDraft,
+  DASHBOARD_THEME_COLOR_LABELS,
   DASHBOARD_THEME_CONTRAST_PAIRS,
   DASHBOARD_THEME_MIN_CONTRAST,
   dashboardThemeContrastRatio,
@@ -171,4 +172,18 @@ test('draft color previews use safe values and report the exact pairs that need 
   expect(dashboardThemeContrastWarnings(preview)).toContainEqual({ side: 'light', foreground: 'text', background: 'canvas', ratio: 1 })
   expect(() => parseInstalledDashboardTheme(value)).toThrow('Use a six-digit hex color for light.accent.')
   expect(parseInstalledDashboardTheme(preview)).toEqual(preview)
+})
+
+test('the dashboard theme reference matches the parsed fields and palette labels', async () => {
+  const guide = await Bun.file(new URL('../../docs/dashboard/themes.md', import.meta.url)).text()
+  const root = guide.slice(guide.indexOf('## Theme file format'))
+  const [themeTable, paletteTable] = root.split('| Palette field |')
+  const fields = (table: string) => Object.fromEntries(
+    [...table.matchAll(/^\| `([a-zA-Z]+)` \| ([^|]+?) \|/gm)].map(([, key, label]) => [key, label]),
+  )
+  const theme = parseDashboardTheme(SYSTEM_CLEANER_THEME)
+  expect(Object.keys(fields(themeTable!)).sort()).toEqual(Object.keys(theme).sort())
+  expect(Object.keys(fields(paletteTable!)).sort()).toEqual(Object.keys(theme.light).sort())
+  expect(Object.keys(fields(paletteTable!)).sort()).toEqual(Object.keys(theme.dark).sort())
+  expect(fields(paletteTable!)).toEqual(DASHBOARD_THEME_COLOR_LABELS)
 })
