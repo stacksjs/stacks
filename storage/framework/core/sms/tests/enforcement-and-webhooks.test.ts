@@ -8,7 +8,7 @@ import process from 'node:process'
 const DB_PATH = join(tmpdir(), `stacks-sms-enforce-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
+process.env.APP_ENV = 'test'
 
 const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig } = await import('@stacksjs/database')
 const {
@@ -34,7 +34,7 @@ async function forceConfig(): Promise<void> {
   try {
     await ensureDatabaseConfigLoaded()
     initializeDbConfig({
-      app: { env: 'testing' },
+      app: { env: 'test' },
       database: {
         default: 'sqlite',
         connections: { sqlite: { database: DB_PATH, prefix: '' } },
