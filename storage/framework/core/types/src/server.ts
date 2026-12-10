@@ -379,7 +379,7 @@ export interface ServerSecurityOptions {
    * still applies. An entry ending in `/` is a prefix, anything else is an
    * exact path.
    */
-  embeddable?: string[]
+  embeddable?: readonly string[]
 
   /**
    * `Strict-Transport-Security` on pages. Sent by default when `APP_URL` is
@@ -408,17 +408,26 @@ export interface ServerSecurityOptions {
   /**
    * A Content-Security-Policy on pages. Off by default. `true` enforces it,
    * `'report-only'` (or `{ reportOnly: true }`) only reports, which is how to
-   * find out what a page would break before enforcing. Every `<script>` the
-   * page carries gets a fresh per-response nonce, and `script-src` allows it.
-   * `directives` merge over the defaults (`default-src 'self'`, inline styles
-   * allowed, `object-src 'none'`, `base-uri`/`form-action`/`frame-ancestors
-   * 'self'`); `false` drops one. By default, enforcement blocks inline
-   * event attributes and runtime evaluation of stx template expressions.
+   * find out what a page would break before enforcing. `directives` merge over
+   * the defaults (`default-src 'self'`, inline styles allowed, `object-src
+   * 'none'`, `base-uri`/`form-action`/`frame-ancestors 'self'`); `false` drops
+   * one. Set `stampHtmlNonces: true` to opt in to a post-render HTMLRewriter
+   * pass that stamps a fresh per-response `nonce="..."` on every `<script>`
+   * tag (off by default; prefer passing `cspNonce()` directly into trusted
+   * templates). By default, enforcement blocks inline event attributes and
+   * runtime evaluation of stx template expressions.
    */
   csp?: boolean | 'report-only' | {
     reportOnly?: boolean
     directives?: Record<string, readonly string[] | false>
     reportUri?: string
+    /**
+     * Opt-in post-render HTMLRewriter pass that stamps `nonce="..."` on every
+     * `<script>` tag. Defaults to `false` because blindly noncing post-render
+     * HTML also nonces attacker-injected `<script>` tags; prefer passing
+     * `cspNonce()` directly into trusted templates.
+     */
+    stampHtmlNonces?: boolean
   }
 }
 
