@@ -73,6 +73,7 @@
         "@stacksjs/events": "0.75.818",
         "@stacksjs/faker": "0.75.818",
         "@stacksjs/feature-flags": "0.75.818",
+        "@stacksjs/features": "0.75.818",
         "@stacksjs/forms": "0.75.818",
         "@stacksjs/git": "0.75.818",
         "@stacksjs/github": "0.75.818",
