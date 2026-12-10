@@ -113,10 +113,11 @@ export async function authenticatedUser(request: any): Promise<any | undefined> 
  *
  * Resolution matches `authMiddleware`: a bearer token (header or auth cookie)
  * first, then the database session. A missing, expired or invalid credential
- * is simply nobody; it never throws, and an invalid explicit token does not
+ * is simply nobody, never an error, and an invalid explicit token does not
  * fall through to the session. So is an account that must enroll a second
  * factor and has not (stacksjs/stacks#3601): it is signed in for enrollment
- * and nothing else.
+ * and nothing else. A lookup the database could not answer throws: nobody
+ * would be a guess.
  */
 export async function optionalRequestUser(request: any): Promise<any | undefined> {
   const known = await authenticatedUser(request)

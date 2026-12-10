@@ -130,6 +130,10 @@ function accessTokenExceededIdleTimeout(accessToken: AccessTokenActivity): boole
   return idleTooLong(parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at))
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 async function revokeObservedIdleAccessToken(accessToken: AccessTokenActivity): Promise<void> {
   let revoke = db.updateTable('oauth_access_tokens')
     .set({ revoked: true })
@@ -142,7 +146,39 @@ async function revokeObservedIdleAccessToken(accessToken: AccessTokenActivity): 
     ? revoke.whereNull('updated_at')
     : revoke.where('updated_at', '=', accessToken.updated_at)
 
-  await revoke.execute()
+  try {
+    await revoke.execute()
+  }
+  catch (error) {
+    // Refused either way: the token is idle by its own last use, and the
+    // next lookup finds it so and tries the revoke again.
+    log.warn(`[auth] Could not revoke idle token#${String(accessToken.id)}, which stays refused: ${errorText(error)}`)
+  }
+}
+
+/**
+ * Record that a token was used, if the database takes the write.
+ *
+ * The last use is bookkeeping, not part of whether the token is good. A
+ * write that fails (a locked SQLite file, a database refusing writes for a
+ * moment) leaves the old value and the owner signed in. Thrown, it read as
+ * "no such user" to every caller that catches, and the page gate sent valid
+ * sessions to sign in. An idle timeout still counts from the last use that
+ * was written, so a database that never takes the write ends the session at
+ * the timeout instead of keeping it open.
+ */
+async function touchAccessToken(id: unknown, at: string): Promise<boolean> {
+  try {
+    await db.updateTable('oauth_access_tokens')
+      .set({ updated_at: at })
+      .where('id', '=', id)
+      .execute()
+    return true
+  }
+  catch (error) {
+    log.warn(`[auth] Could not record the use of token#${String(id)}, which keeps its last recorded use: ${errorText(error)}`)
+    return false
+  }
 }
 import { createToken as createRawToken, DEFAULT_TOKENABLE_TYPE, deleteExpiredTokens, deleteRevokedTokens, getTokenOwnerCredentialState, isIssuedBeforePasswordChange, parseScopes } from './tokens'
 
@@ -1122,12 +1158,8 @@ export class Auth {
     // and SQLite lock contention on every authenticated request.
     const lastTouched = parseSqlDateTime(accessToken.updated_at ?? accessToken.created_at)
     const touchThresholdMs = 60_000
-    if (!lastTouched || (Date.now() - lastTouched.getTime()) >= touchThresholdMs) {
-      await db.updateTable('oauth_access_tokens')
-        .set({ updated_at: formatDate(new Date()) })
-        .where('id', '=', accessToken.id)
-        .execute()
-    }
+    if (!lastTouched || (Date.now() - lastTouched.getTime()) >= touchThresholdMs)
+      await touchAccessToken(accessToken.id, formatDate(new Date()))
 
     log.debug(`[auth] Token validated for token#${accessToken.id}`)
     return true
@@ -1242,11 +1274,9 @@ export class Auth {
     const touchIntervalMs = idleTimeoutMs ? Math.min(60_000, Math.max(1_000, Math.floor(idleTimeoutMs / 4))) : 60_000
     let updatedAt = accessToken.updated_at
     if (!lastTouched || (nowDate.getTime() - lastTouched.getTime()) >= touchIntervalMs) {
-      updatedAt = formatDate(nowDate)
-      await db.updateTable('oauth_access_tokens')
-        .set({ updated_at: updatedAt })
-        .where('id', '=', accessToken.id)
-        .execute()
+      const touchedAt = formatDate(nowDate)
+      if (await touchAccessToken(accessToken.id, touchedAt))
+        updatedAt = touchedAt
     }
 
     const currentRequest = getCurrentRequest()

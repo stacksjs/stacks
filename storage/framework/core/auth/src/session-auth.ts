@@ -325,12 +325,36 @@ export async function sessionDestroyAll(userId: number, options: { exceptId?: st
         })
       }
       catch (error) {
-        const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error)
-        const missing = /^(?:no such table: (?:main\.)?(sessions|auth_browser_sessions)|relation "(sessions|auth_browser_sessions)" does not exist|Table '(?:[^'.]+\.)?(sessions|auth_browser_sessions)' doesn't exist)$/i.exec(message)
-        if (!missing?.slice(1).some(name => name?.toLowerCase() === table)) throw error
+        if (missingSessionTable(error) !== table) throw error
       }
     }
   })
+}
+
+function errorText(error: unknown): string {
+  return error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error)
+}
+
+/** The session table an error says does not exist, if it says so. */
+function missingSessionTable(error: unknown): 'sessions' | 'auth_browser_sessions' | undefined {
+  const missing = /^(?:no such table: (?:main\.)?(sessions|auth_browser_sessions)|relation "(sessions|auth_browser_sessions)" does not exist|Table '(?:[^'.]+\.)?(sessions|auth_browser_sessions)' doesn't exist)$/i.exec(errorText(error))
+  const table = missing?.slice(1).find(name => name !== undefined)?.toLowerCase()
+  return table === 'sessions' || table === 'auth_browser_sessions' ? table : undefined
+}
+
+/**
+ * Delete a session that is refused anyway, if the database takes the write.
+ * The refusal is the answer. A delete that fails is tried again by the next
+ * request that presents the session, and is no reason to report the lookup
+ * as failed.
+ */
+async function forgetRefusedSession(cleanup: Promise<void>): Promise<void> {
+  try {
+    await cleanup
+  }
+  catch (error) {
+    log.warn(`[auth] Could not delete a refused session, which stays refused: ${errorText(error)}`)
+  }
 }
 
 /** Delete the observed expired version without removing a concurrent renewal. */
@@ -469,7 +493,16 @@ async function touchSessionActivity(
     .where('id', '=', sessionId)
   touch = expiresAt == null ? touch.whereNull('expires_at') : touch.where('expires_at', '=', expiresAt)
   touch = lastActivity == null ? touch.whereNull('last_activity') : touch.where('last_activity', '=', lastActivity)
-  await touch.execute()
+  try {
+    await touch.execute()
+  }
+  catch (error) {
+    // Bookkeeping, as a token's last use is: a write the database does not
+    // take leaves the session signed in with the activity it last recorded,
+    // and the idle timeout counting from there.
+    log.warn(`[auth] Could not record activity on a session, which keeps its last recorded activity: ${errorText(error)}`)
+    return false
+  }
   return true
 }
 
@@ -494,12 +527,12 @@ export async function sessionUser(
     if (Date.now() >= expiresAt) {
       // Delete only the expired version we read. A concurrent refresh may have
       // renewed this session before the cleanup reaches the database.
-      await deleteObservedExpiredSession(sessionId, session.expires_at)
+      await forgetRefusedSession(deleteObservedExpiredSession(sessionId, session.expires_at))
       return undefined
     }
 
     if (sessionIdleTimeoutExceeded(session.last_activity)) {
-      await deleteObservedIdleSession(sessionId, session.user_id as number, session.expires_at, session.last_activity)
+      await forgetRefusedSession(deleteObservedIdleSession(sessionId, session.user_id as number, session.expires_at, session.last_activity))
       return undefined
     }
 
@@ -510,22 +543,28 @@ export async function sessionUser(
 
     const userId = session.user_id as number
     if (!await sessionOwnerUsable(userId)) {
-      await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
+      await forgetRefusedSession(deleteObservedOrphanedSession(sessionId, userId, session.expires_at))
       return undefined
     }
     if (typeof User.find !== 'function')
       await ormReady
     const user = await User.find(userId)
     if (!user) {
-      await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
+      await forgetRefusedSession(deleteObservedOrphanedSession(sessionId, userId, session.expires_at))
       return undefined
     }
     await touchSessionActivity(sessionId, session.expires_at, session.last_activity, options?.touchIntervalMs)
     return user
   }
-  catch {
-    // Sessions table may not exist
-    return undefined
+  catch (error) {
+    // No sessions table, no database sessions: nobody signed in with one.
+    // Any other failure is a lookup that could not be made, which says
+    // nothing about the visitor. Answered as "nobody", a database that was
+    // busy for a moment signed out every session it touched (the page gate
+    // sent them to sign in). The caller decides what a failed check means.
+    if (missingSessionTable(error) === sessionTable(sessionId))
+      return undefined
+    throw error
   }
 }
 
@@ -550,12 +589,12 @@ export async function sessionCheck(
 
     const expiresAt = parseSqlDateTime(session.expires_at)?.getTime() ?? 0
     if (Date.now() >= expiresAt) {
-      await deleteObservedExpiredSession(sessionId, session.expires_at)
+      await forgetRefusedSession(deleteObservedExpiredSession(sessionId, session.expires_at))
       return false
     }
 
     if (sessionIdleTimeoutExceeded(session.last_activity)) {
-      await deleteObservedIdleSession(sessionId, session.user_id as number, session.expires_at, session.last_activity)
+      await forgetRefusedSession(deleteObservedIdleSession(sessionId, session.user_id as number, session.expires_at, session.last_activity))
       return false
     }
 
@@ -564,7 +603,7 @@ export async function sessionCheck(
 
     const userId = session.user_id as number
     if (!await sessionOwnerUsable(userId)) {
-      await deleteObservedOrphanedSession(sessionId, userId, session.expires_at)
+      await forgetRefusedSession(deleteObservedOrphanedSession(sessionId, userId, session.expires_at))
       return false
     }
 
@@ -572,8 +611,11 @@ export async function sessionCheck(
 
     return true
   }
-  catch {
-    return false
+  catch (error) {
+    // As in `sessionUser`: only a missing sessions table means nobody.
+    if (missingSessionTable(error) === sessionTable(sessionId))
+      return false
+    throw error
   }
 }
 
