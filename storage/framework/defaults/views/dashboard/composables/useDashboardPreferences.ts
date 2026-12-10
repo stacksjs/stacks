@@ -28,7 +28,7 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
   const initialQueue = storage && scope ? readPreferenceQueue(storage, scope) : { preferences: {}, initialize: false }
   let pending = initialQueue.preferences
   let initialize = initialQueue.initialize
-  let running = false
+  let running: Promise<void> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let failures = 0
   let epoch = 0
@@ -49,8 +49,12 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
   }
 
   async function sync(refresh: boolean): Promise<void> {
-    if (running || switching) return
-    running = true
+    if (switching) return
+    running ??= Promise.resolve().then(() => synchronize(refresh))
+    return running
+  }
+
+  async function synchronize(refresh: boolean): Promise<void> {
     const attempt = epoch
     try {
       if (refresh || !scope) {
@@ -111,7 +115,7 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
       retry = setTimeout(() => { void sync(refresh) }, Math.min(300_000, 1000 * 2 ** Math.min(failures, 9)))
     }
     finally {
-      running = false
+      running = undefined
       if (attempt !== epoch && !switching) void sync(true)
     }
   }
@@ -140,7 +144,7 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
     void sync(seed == null)
   }
 
-  function save<K extends keyof DashboardPreferences>(group: K, value: NonNullable<DashboardPreferences[K]>): void {
+  function save<K extends keyof DashboardPreferences>(group: K, value: NonNullable<DashboardPreferences[K]>): Promise<void> | undefined {
     if (typeof window === 'undefined') return
     start()
     pending = { ...pending, [group]: value }
@@ -151,7 +155,7 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
       onboarding.set(value as OnboardingPreferences)
     }
     clearTimeout(retry)
-    void sync(false)
+    return sync(false)
   }
 
   return { ready, onboarding, start, save }

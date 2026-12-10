@@ -493,11 +493,12 @@ import { useToasts, dismissToast, pauseToast, resumeToast } from '@stacksjs/defa
 import { openGlobalSearch } from '@stacksjs/defaults/functions/search'
 import { ensureCraftNativeSidebarMarker, useCraftSidebarSelection } from '@stacksjs/defaults/functions/craft'
 import { dashboardNavigationPath } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
+import { DASHBOARD_ONBOARDING_PATH, needsDashboardOnboarding } from '@stacksjs/defaults/views/dashboard/composables/dashboard-onboarding'
 import { dashboardPreferences } from '@stacksjs/defaults/views/dashboard/composables/useDashboardPreferences'
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { handleDashboardSettingsClick, listenForSettingsCommand, openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
-import { dashboardSidebarHosts, dispatchCloseMobileSidebar, escapeCssSelectorValue } from '@stacksjs/defaults/views/dashboard/composables/dashboard-sidebar-hosts'
+import { dashboardSidebarHosts, dispatchCloseMobileSidebar, escapeCssSelectorValue, toggleDashboardSidebar } from '@stacksjs/defaults/views/dashboard/composables/dashboard-sidebar-hosts'
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 import { kanbanStore } from '@stacksjs/defaults/views/dashboard/stores/kanban'
 import { createDashboardSidebarOrder } from '@stacksjs/defaults/functions/dashboard-sidebar-order'
@@ -627,7 +628,17 @@ effect(() => {
 // ---------------------------------------------------------------------------
 
 const appearance = useAppearance()
-onMount(() => dashboardPreferences.start())
+onMount(() => {
+  dashboardPreferences.start()
+  const onboardingRoute = useRoute()
+  effect(() => {
+    if (dashboardPreferences.ready() && needsDashboardOnboarding(dashboardPreferences.onboarding())
+      && onboardingRoute.query['dashboard-preview'] !== '1') {
+      const next = encodeURIComponent(onboardingRoute.fullPath || '/')
+      navigate(`${DASHBOARD_ONBOARDING_PATH}?next=${next}`, { replace: true, reload: true })
+    }
+  })
+})
 const themes = useDashboardThemes()
 
 effect(() => {
@@ -672,6 +683,8 @@ const shortcutHandler = createDashboardShortcutHandler({
   openSearch: () => openGlobalSearch(),
   openHelp: () => shortcutsHelpOpen.set(true),
   openSettings: () => openDashboardSettings(),
+  toggleColorMode: () => appearance.toggleColorMode(),
+  toggleSidebar: toggleDashboardSidebar,
   isSettingsShortcutHandledByNative: () => Boolean(removeSettingsCommand),
   availablePaths: availableShortcutPaths,
   isReordering: () => sidebarReordering(),

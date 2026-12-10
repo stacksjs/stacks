@@ -24,3 +24,11 @@ export function dispatchCloseMobileSidebar(): void {
   if (typeof window !== 'undefined')
     window.dispatchEvent(new CustomEvent('stacks:close-mobile-sidebar'))
 }
+
+export function toggleDashboardSidebar(): void {
+  const pane = dashboardSidebarHosts().home?.querySelector('[data-stx-sidebar]')
+  const owner = pane?.closest('[data-stx-scope]') as (HTMLElement & {
+    __stx_exposed?: { toggle?: () => void }
+  }) | null
+  owner?.__stx_exposed?.toggle?.()
+}

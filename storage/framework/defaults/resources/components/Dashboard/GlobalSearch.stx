@@ -20,15 +20,18 @@ const SPOTLIGHT_PATHS = [
   '/dependencies',
   '/settings',
   '/docs/api',
+  '/onboarding',
 ]
 
-export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || path === '/docs/api' || isPageAvailable(path))
+export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || path === '/docs/api' || path === '/onboarding' || isPageAvailable(path))
 </script>
 
 <script client>
 import type { SearchResultItem, SearchResults, SearchUnavailable } from '../../../functions/search'
 import { openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
+import { DASHBOARD_ONBOARDING_PATH } from '../../../views/dashboard/composables/dashboard-onboarding'
+import { matchesDashboardShortcut } from '../../../functions/dashboard-shortcuts'
 import { assignLocation, fetchGlobalSearch, scrollElementIntoView } from '../../../functions/search'
 
 interface SpotlightItem extends SearchResultItem {
@@ -58,6 +61,7 @@ const QUICK_PAGES: SpotlightItem[] = [
 ]
 
 const QUICK_ACTIONS: SpotlightItem[] = [
+  { id: 'action-onboarding', title: 'Show onboarding', href: DASHBOARD_ONBOARDING_PATH, icon: 'i-hugeicons-compass-01', keywords: ['welcome', 'setup', 'tour'] },
   { id: 'action-browse-models', title: 'Browse & Export Model Data', subtitle: 'Jump to model tables with CSV & NDJSON export', href: '/models', icon: 'i-hugeicons-download-01', keywords: ['export', 'csv', 'ndjson', 'table'] },
   { id: 'action-audit-trail', title: 'Inspect Application Audit Trail', subtitle: 'Verify model_audits, auth_privileged_audits and security_events chains', href: '/operations/audit', icon: 'i-hugeicons-security-check', keywords: ['verify', 'chain', 'audit', 'impersonation', 'sign-in', 'sign in', 'login', 'security events'], roles: ['admin'] },
   { id: 'action-health-check', title: 'View System Health Checks', subtitle: 'Check database, cache, disk, and queue readiness', href: '/health', icon: 'i-hugeicons-activity-03', keywords: ['doctor', 'ready', 'live', 'check'] },
@@ -233,7 +237,7 @@ function moveDown(): void {
 
 function openResult(item: SearchResultItem): void {
   close()
-  if (item.href === '/docs/api' || item.href.startsWith('/docs/')) {
+  if (item.href === DASHBOARD_ONBOARDING_PATH || item.href === '/docs/api' || item.href.startsWith('/docs/')) {
     assignLocation(item.href)
     return
   }
@@ -262,7 +266,7 @@ function handleDialogKeydown(event: KeyboardEvent): void {
 }
 
 function handleGlobalKeydown(event: KeyboardEvent): void {
-  if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+  if (!event.defaultPrevented && matchesDashboardShortcut(event, 'search')) {
     event.preventDefault()
     isOpen() ? close() : open()
   }

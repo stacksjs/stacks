@@ -15,13 +15,40 @@ export interface DashboardShortcutGroup {
   items: DashboardShortcutItem[]
 }
 
+const primaryKeys = ['Cmd/Ctrl']
+const alternateKeys = ['Alt', 'Shift']
+
+const DASHBOARD_BINDINGS = {
+  search: { modifiers: primaryKeys, key: 'K', description: 'Open command palette' },
+  settings: { modifiers: primaryKeys, key: ',', description: 'Open dashboard settings' },
+  theme: { modifiers: alternateKeys, key: 'L', description: 'Switch light or dark mode' },
+  sidebar: { modifiers: alternateKeys, key: 'B', description: 'Collapse or expand the sidebar' },
+}
+
+type DashboardBinding = keyof typeof DASHBOARD_BINDINGS
+
+export const DASHBOARD_ONBOARDING_SHORTCUTS = Object.values(DASHBOARD_BINDINGS).map(({ modifiers, key, description }) => {
+  const keys = [...modifiers, key]
+  return { keys, label: keys.join(' + '), description }
+})
+
+export function matchesDashboardShortcut(event: KeyboardEvent, name: DashboardBinding): boolean {
+  const { key, modifiers } = DASHBOARD_BINDINGS[name]
+  const primary = modifiers.includes('Cmd/Ctrl')
+  if ((event.metaKey || event.ctrlKey) !== primary
+    || event.altKey !== modifiers.includes('Alt') || event.shiftKey !== modifiers.includes('Shift'))
+    return false
+  // Option can produce an accented character on a Mac. The physical letter
+  // still names the announced binding for this modifier combination.
+  return event.key.toUpperCase() === key || (event.altKey && event.code === `Key${key}`)
+}
+
 export const DASHBOARD_SHORTCUT_GROUPS: DashboardShortcutGroup[] = [
   {
     title: 'General',
     items: [
-      { keys: ['Cmd/Ctrl', 'K'], description: 'Open command palette' },
+      ...DASHBOARD_ONBOARDING_SHORTCUTS,
       { keys: ['/'], description: 'Focus search palette' },
-      { keys: ['Cmd/Ctrl', ','], description: 'Open dashboard settings' },
       { keys: ['?'], description: 'Show keyboard shortcuts' },
       { keys: ['Esc'], description: 'Close dialog or exit sidebar reorder mode' },
     ],
@@ -53,6 +80,8 @@ export interface DashboardShortcutActions {
   openSearch: () => void
   openHelp: () => void
   openSettings: () => boolean
+  toggleColorMode?: () => void
+  toggleSidebar?: () => void
   /** True when the native Craft menu already handles Cmd/Ctrl+, so the web listener should not double-fire. */
   isSettingsShortcutHandledByNative?: () => boolean
   /** Optional list of available dashboard paths used to suppress unavailable `g <key>` targets. */
@@ -113,7 +142,7 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
     if (event.defaultPrevented || event.isComposing)
       return
 
-    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key === ',') {
+    if (matchesDashboardShortcut(event, 'settings')) {
       if (!actions.isSettingsShortcutHandledByNative?.()) {
         event.preventDefault()
         if (!actions.openSettings())
@@ -133,6 +162,18 @@ export function createDashboardShortcutHandler(actions: DashboardShortcutActions
       if (actions.isReordering()) {
         event.preventDefault()
         actions.exitReorderMode()
+      }
+      return
+    }
+
+    const alternateAction = matchesDashboardShortcut(event, 'theme')
+      ? actions.toggleColorMode
+      : matchesDashboardShortcut(event, 'sidebar') ? actions.toggleSidebar : undefined
+    if (alternateAction) {
+      reset()
+      if (!event.repeat && !isShortcutEditableTarget(event.target) && !hasBlockingDashboardOverlay()) {
+        event.preventDefault()
+        alternateAction()
       }
       return
     }

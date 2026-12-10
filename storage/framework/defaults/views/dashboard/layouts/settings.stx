@@ -44,6 +44,7 @@ import { projectConfigSections, sectionForConfig, projectConfigHref } from '@sta
 import { settingsPaneLabel } from '@stacksjs/defaults/resources/functions/dashboard/settings-panes'
 import { hasUnsavedProjectConfig, useProjectConfigInventory } from '@stacksjs/defaults/views/dashboard/composables/useProjectConfigEditor'
 import { useSettingsWindow } from '@stacksjs/defaults/views/dashboard/composables/useSettingsWindow'
+import { DASHBOARD_ONBOARDING_PATH, needsDashboardOnboarding } from '@stacksjs/defaults/views/dashboard/composables/dashboard-onboarding'
 import { dashboardPreferences } from '@stacksjs/defaults/views/dashboard/composables/useDashboardPreferences'
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 
@@ -144,7 +145,17 @@ useEventListener('beforeunload', (event: BeforeUnloadEvent) => {
   }
 })
 const appearance = useAppearance()
-onMount(() => dashboardPreferences.start())
+onMount(() => {
+  dashboardPreferences.start()
+  const onboardingRoute = useRoute()
+  effect(() => {
+    if (dashboardPreferences.ready() && needsDashboardOnboarding(dashboardPreferences.onboarding())
+      && onboardingRoute.query['dashboard-preview'] !== '1') {
+      const next = encodeURIComponent(onboardingRoute.fullPath || '/')
+      navigate(`${DASHBOARD_ONBOARDING_PATH}?next=${next}`, { replace: true, reload: true })
+    }
+  })
+})
 
 effect(() => {
   native()

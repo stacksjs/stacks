@@ -3,6 +3,7 @@
 <script client>
 import { afterSignIn } from '../../../../functions/auth'
 import { dashboardApi } from '../../../../functions/dashboard-api'
+import { DASHBOARD_ONBOARDING_PATH } from '../../../../views/dashboard/composables/dashboard-onboarding'
 
 const setupToken = new URLSearchParams(useRoute().hash.replace(/^#/, '')).get('token')
 const status = state<'checking' | 'ready' | 'invalid'>(setupToken ? 'checking' : 'invalid')
@@ -58,8 +59,7 @@ async function submit(): Promise<void> {
         password_confirmation: confirmation(),
       },
     })
-    // The dashboard landing page is also the entry point for first-run onboarding.
-    navigate(afterSignIn(result, '/'), { replace: true, reload: true })
+    navigate(afterSignIn(result, DASHBOARD_ONBOARDING_PATH), { replace: true, reload: true })
   }
   catch (failure) {
     error.set(message(failure, 'Could not create the administrator account.'))

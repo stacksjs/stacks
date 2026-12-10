@@ -207,6 +207,20 @@ export function dashboardAssetRoutes(
   }
 
   return {
+    '/__deps/dashboard-app.json': async () => {
+      const { app, overridesReady } = await import('@stacksjs/config')
+      await overridesReady
+      const name = typeof app?.name === 'string' ? app.name.trim() : ''
+      return Response.json({ name }, { headers: { 'Cache-Control': 'no-cache' } })
+    },
+    '/__deps/dashboard-app-icon.png': async () => {
+      const relativeIcon = 'resources/assets/images/app-icon.png'
+      const userIcon = Bun.file(join(projectRoot, relativeIcon))
+      const icon = await userIcon.exists() ? userIcon : Bun.file(join(defaultsRoot, relativeIcon))
+      return await icon.exists()
+        ? new Response(icon, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' } })
+        : new Response(null, { status: 404 })
+    },
     '/__deps/charts.js': async (request) => {
       charts ??= bundleCharts()
       try {

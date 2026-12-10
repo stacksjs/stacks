@@ -294,6 +294,9 @@ const selected = (a: unknown, b: unknown) => String(a === b)
   </SettingsGroup>
 
   <SettingsGroup>
+    <SettingsRow label="Onboarding" description="Revisit the dashboard welcome and shortcuts." setting="show-onboarding">
+      <Button variant="secondary" size="sm" @click="navigate('/onboarding', { reload: true })">Show onboarding</Button>
+    </SettingsRow>
     <SettingsRow label="Restore defaults" description="Reset dashboard appearance and sidebar preferences in this browser." setting="reset-appearance">
       <Button variant="secondary" size="sm" @click="resetAll()">Reset to defaults</Button>
     </SettingsRow>

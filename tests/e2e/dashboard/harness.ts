@@ -37,13 +37,14 @@ import { SQL } from 'bun'
 import { cpSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { dashboardOnboardingResult } from '../../../storage/framework/defaults/views/dashboard/composables/dashboard-onboarding'
 
 const checkout = resolve(import.meta.dir, '../../..')
 
 export const dashboardE2EAvailable: boolean = Boolean(disposablePostgresUrl()) && Boolean(findChrome())
 
 export interface DashboardE2E {
-  /** Where the dashboard answers, e.g. `http://localhost:61234`. */
+  /** Where the dashboard answers, e.g. `http://127.0.0.1:61234`. */
   origin: string
   database: CreatedDisposableDatabase
   browser: LaunchedChrome
@@ -59,7 +60,7 @@ export interface DashboardE2E {
 }
 
 /** Start the dashboard on a fresh, migrated and seeded database. */
-export async function startDashboardE2E(): Promise<DashboardE2E> {
+export async function startDashboardE2E(options: { onboarding?: boolean } = {}): Promise<DashboardE2E> {
   const database = await createDisposableDatabase('postgres', { prefix: 'stacks_e2e' })
   const checkoutBefore = trackedChanges()
   let server: ReturnType<typeof Bun.spawn> | undefined
@@ -95,9 +96,11 @@ export async function startDashboardE2E(): Promise<DashboardE2E> {
       stdout: Bun.file(out),
       stderr: Bun.file(err),
     })
-    // The worker listens on `localhost`, which may be IPv6 only.
-    const origin = `http://localhost:${port}`
+    // The dashboard worker binds the IPv4 loopback address.
+    const origin = `http://127.0.0.1:${port}`
     await waitUntilServing(server, origin, () => `${tail(out)}\n${tail(err)}`)
+    if (!options.onboarding)
+      await finishFixtureOnboarding(origin)
 
     browser = await launch({ viewport: { width: 1440, height: 1000 } })
     client = new SQL(database.sqlOptions!)
@@ -115,6 +118,26 @@ export async function startDashboardE2E(): Promise<DashboardE2E> {
     await close()
     throw error
   }
+}
+
+/** Dashboard tests begin in an established project unless they cover first visit. */
+async function finishFixtureOnboarding(origin: string): Promise<void> {
+  const endpoint = `${origin}/api/dashboard/preferences`
+  const initial = await fetch(endpoint)
+  if (!initial.ok) throw new Error(`Read dashboard preferences: HTTP ${initial.status}`)
+  const { scope } = await initial.json()
+  const csrf = initial.headers.getSetCookie().find(cookie => cookie.startsWith('X-CSRF-Token='))?.split(';')[0]
+  if (!csrf) throw new Error('Dashboard fixture did not receive a CSRF cookie')
+  const response = await fetch(endpoint, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Cookie: csrf, 'X-CSRF-Token': decodeURIComponent(csrf.slice('X-CSRF-Token='.length)) },
+    body: JSON.stringify({
+      scope,
+      preferences: { onboarding: dashboardOnboardingResult('completed', '2026-01-01T00:00:00.000Z') },
+    }),
+  })
+  if (!response.ok)
+    throw new Error(`Set dashboard fixture preferences: HTTP ${response.status} ${await response.text()}`)
 }
 
 /**
@@ -274,13 +297,13 @@ async function freePort(): Promise<number> {
   return port
 }
 
-/** Ready once the models API answers: the routes, the database and the models are all up. */
+/** Wait for the worker to publish that the routes and project are ready. */
 async function waitUntilServing(server: ReturnType<typeof Bun.spawn>, origin: string, output: () => string): Promise<void> {
   const deadline = Date.now() + 90_000
   while (Date.now() < deadline) {
-    if (server.exitCode !== null)
-      throw new Error(`The dashboard exited (${server.exitCode}) before serving:\n${output()}`)
-    const ready = await fetch(`${origin}/api/dashboard/models`).then(response => response.status === 200, () => false)
+    if (server.exitCode !== null || server.signalCode !== null)
+      throw new Error(`The dashboard exited (${server.signalCode ?? server.exitCode}) before serving:\n${output()}`)
+    const ready = await fetch(`${origin}/__buddy/dashboard-ready`, { method: 'HEAD' }).then(response => response.status === 204, () => false)
     if (ready) return
     await Bun.sleep(200)
   }

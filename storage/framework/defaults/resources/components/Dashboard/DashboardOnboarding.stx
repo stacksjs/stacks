@@ -1,0 +1,174 @@
+<script client>
+import { safeAuthRedirect } from '../../../functions/auth'
+import { DASHBOARD_ONBOARDING_SHORTCUTS } from '../../../functions/dashboard-shortcuts'
+import { DASHBOARD_ONBOARDING_PATH, dashboardOnboardingResult, dashboardOnboardingSteps } from '../../../views/dashboard/composables/dashboard-onboarding'
+import { dashboardPreferences } from '../../../views/dashboard/composables/useDashboardPreferences'
+
+const current = state(0)
+const leaving = state(false)
+const steps = dashboardOnboardingSteps()
+const step = derived(() => steps[current()]!)
+const finished = derived(() => current() === steps.length - 1)
+const appName = state('')
+const welcome = derived(() => appName() ? `Welcome to ${appName()}` : 'Welcome to your dashboard')
+const heading = useRef<HTMLHeadingElement>('onboardingHeading')
+const route = useRoute()
+const wide = useMediaQuery('(min-width: 768px)')
+
+function focusHeading(): void {
+  void nextTick(() => heading.current?.focus())
+}
+
+async function exit(outcome: 'completed' | 'skipped'): Promise<void> {
+  if (leaving()) return
+  leaving.set(true)
+  await dashboardPreferences.save('onboarding', dashboardOnboardingResult(outcome))
+  const destination = safeAuthRedirect(route.query.next)
+  navigate(destination.split(/[?#]/)[0] === DASHBOARD_ONBOARDING_PATH ? '/' : destination, { replace: true, reload: true })
+}
+
+function forward(): void {
+  if (finished()) {
+    void exit('completed')
+    return
+  }
+  current.update(index => index + 1)
+  focusHeading()
+}
+
+function back(): void {
+  if (current() === 0) return
+  current.update(index => index - 1)
+  focusHeading()
+}
+
+function keyboard(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey)
+    return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    void exit('skipped')
+    return
+  }
+  if (event.shiftKey && event.key === 'Enter') {
+    event.preventDefault()
+    back()
+    return
+  }
+  const target = event.target as HTMLElement | null
+  // Keep native keyboard activation for buttons and any future step fields.
+  if (target?.closest('button, a, input, textarea, select, [contenteditable]'))
+    return
+  if (!event.shiftKey && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault()
+    forward()
+  }
+}
+
+useEventListener('keydown', keyboard)
+onMount(async () => {
+  dashboardPreferences.start()
+  focusHeading()
+  try {
+    const response = await fetch('/__deps/dashboard-app.json')
+    if (response.ok) appName.set((await response.json()).name)
+  }
+  catch { /* Keep the generic welcome if the app name is unavailable. */ }
+})
+</script>
+
+<div class="dashboard-onboarding grid min-h-[100dvh]" data-dashboard-onboarding>
+  <section class="onboarding-content flex flex-col justify-center" aria-labelledby="onboarding-title">
+    <img class="onboarding-icon" src="/__deps/dashboard-app-icon.png" alt="" width="72" height="72" />
+    <h1 id="onboarding-title" ref="onboardingHeading" tabindex="-1" class="onboarding-title">
+      <span :text="finished() ? 'You’re ready to go' : welcome()">Welcome to your dashboard</span>
+      <span class="onboarding-title-secondary" :text="finished() ? 'Make it yours' : 'Your app at a glance'">Your app at a glance</span>
+    </h1>
+    <div :if="!finished()" class="onboarding-step">
+      <p>See how your app is running, manage its content and data, and change its settings here.</p>
+    </div>
+    <div :if="finished()" class="onboarding-step">
+      <p>Use these shortcuts to get around the dashboard.</p>
+      <dl class="onboarding-shortcuts">
+        <div :for="shortcut in DASHBOARD_ONBOARDING_SHORTCUTS">
+          <dt :text="shortcut.description"></dt>
+          <dd><kbd :text="shortcut.label"></kbd></dd>
+        </div>
+      </dl>
+    </div>
+    <div class="onboarding-actions flex flex-wrap items-center gap-3">
+      <button type="button" class="onboarding-primary" :disabled="leaving()" @click="forward" :text="finished() ? 'Open dashboard' : 'Continue'">Continue</button>
+      <button :if="current() > 0" type="button" class="onboarding-secondary" :disabled="leaving()" @click="back">Back</button>
+      <button type="button" class="onboarding-secondary" :disabled="leaving()" @click="exit('skipped')">Skip</button>
+    </div>
+    <ol class="onboarding-steps flex gap-2" aria-label="Onboarding progress">
+      <li :for="(item, index) in steps" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
+    </ol>
+    <p class="sr-only" role="status" :text="`${step().title}, step ${current() + 1} of ${steps.length}`"></p>
+  </section>
+  <div :if="wide()" class="onboarding-preview" aria-hidden="true" inert>
+    <div class="onboarding-preview-window">
+      <iframe title="Live dashboard preview" src="/?dashboard-preview=1" tabindex="-1"></iframe>
+    </div>
+  </div>
+</div>
+
+<style>
+.dashboard-onboarding {
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--dashboard-canvas, light-dark(#fafafa, #1b1b20));
+  color: var(--dashboard-text, light-dark(#18181b, #f4f4f5));
+}
+.onboarding-content { padding: clamp(24px, 5.2vw, 82px); min-width: 0; }
+.onboarding-icon { display: block; width: 72px; height: 72px; border-radius: 16px; object-fit: contain; margin-bottom: 30px; }
+.onboarding-title { font-size: clamp(2rem, 4.6vw, 4rem); line-height: 1.04; letter-spacing: -.053em; font-weight: 710; overflow-wrap: anywhere; }
+.onboarding-title:focus { outline: none; }
+.onboarding-title-secondary { display: block; color: var(--dashboard-muted, light-dark(#52525b, #a1a1aa)); font-weight: 450; }
+.onboarding-step { margin-top: 23px; max-width: 28rem; min-height: 5rem; }
+.onboarding-step p { color: var(--dashboard-muted, light-dark(#52525b, #a1a1aa)); font-size: 1rem; line-height: 1.6; }
+.onboarding-actions { margin-top: 24px; }
+.onboarding-primary, .onboarding-secondary { min-height: 44px; border-radius: 999px; padding: 0 17px; font-weight: 600; }
+.onboarding-primary { background: var(--dashboard-accent-fill, #185cb6); color: var(--dashboard-accent-text, #f7faff); padding-inline: 24px; }
+.onboarding-secondary:hover { background: var(--dashboard-surface-muted, light-dark(#ededee, #27272b)); }
+.onboarding-actions button:focus-visible { outline: 2px solid var(--dashboard-accent, #1765c1); outline-offset: 3px; }
+.onboarding-steps { margin-top: 24px; }
+.onboarding-steps li { list-style: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dashboard-muted, #777780); opacity: .57; }
+.onboarding-steps [aria-current="step"] { background: var(--dashboard-accent-fill, #185cb6); opacity: 1; }
+.onboarding-shortcuts { margin: 14px 0 0; }
+.onboarding-shortcuts div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; }
+.onboarding-shortcuts kbd { font-size: .75rem; font-weight: 600; border: 1px solid var(--dashboard-border, light-dark(#ceced2, #52525b)); border-radius: 6px; padding: 3px 7px; white-space: nowrap; }
+.onboarding-preview { display: none; }
+@media (min-width: 768px) {
+  .dashboard-onboarding { grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); }
+  .onboarding-preview {
+    display: grid;
+    align-items: center;
+    padding: clamp(16px, 4vw, 76px);
+    background: linear-gradient(145deg, var(--dashboard-hero-start, light-dark(#dce9f4, #34445f)), var(--dashboard-hero-end, light-dark(#a9bfd7, #1c3040)));
+  }
+  .onboarding-preview-window {
+    position: relative;
+    aspect-ratio: 1.35;
+    overflow: hidden;
+    isolation: isolate;
+    border: 1px solid var(--dashboard-border, light-dark(#ceced2, #52525b));
+    border-radius: 15px;
+    background: var(--dashboard-surface, light-dark(#f7f8fa, #202028));
+    box-shadow: 0 22px 56px rgb(15 24 39 / .28);
+  }
+  .onboarding-preview iframe {
+    position: absolute;
+    inset: 0;
+    width: 240%;
+    height: 240%;
+    transform: scale(.4166667);
+    transform-origin: top left;
+    border: 0;
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-step { animation: onboarding-step-enter var(--dashboard-motion-fast, 160ms) var(--dashboard-motion-ease-out, ease-out) both; }
+  @keyframes onboarding-step-enter { from { opacity: 0; transform: translateY(5px); } }
+}
+</style>
