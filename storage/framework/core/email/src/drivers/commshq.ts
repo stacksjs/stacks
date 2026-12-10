@@ -1,4 +1,4 @@
-import type { EmailAddress, EmailAttachment, EmailMessage, EmailResult } from '@stacksjs/types'
+import type { EmailAddress, EmailAttachment, EmailMessage, EmailResult, EmailSuppressedRecipient } from '@stacksjs/types'
 import { Buffer } from 'node:buffer'
 import { config } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
@@ -7,7 +7,7 @@ import { templateByName } from '../template'
 import { filterStringHeaders } from '../validation'
 import type { SuppressionType } from '../suppression'
 import { suppress } from '../suppression'
-import { emitEmailBounceHard, emitEmailComplaint, emitEmailSuppressed, emitEmailUnsubscribe } from '../webhook-events'
+import { emitEmailBounceHard, emitEmailComplaint, emitEmailSuppressed, emitEmailUnsubscribe, emitMailSuppressed } from '../webhook-events'
 import { BaseEmailDriver } from './base'
 
 /**
@@ -155,6 +155,7 @@ export class CommsHqDriver extends BaseEmailDriver {
   public async send(message: EmailMessage, options?: TemplateOptions): Promise<EmailResult> {
     const { url, key } = this.settings()
     log.info('Sending email via CommsHQ...', { provider: this.name, to: message.to, subject: message.subject })
+    let suppressed: EmailSuppressedRecipient[] = []
 
     try {
       this.validateMessage(message)
@@ -181,27 +182,27 @@ export class CommsHqDriver extends BaseEmailDriver {
       // Recipients CommsHQ skipped because they bounced, complained or
       // unsubscribed (stacksjs/stacks#3660): recorded here, so the next send
       // to them stops before it leaves, and announced, so the app can mark them.
-      const suppressed = commsHqSuppressed(answer?.suppressed)
+      suppressed = commsHqSuppressed(answer?.suppressed)
       await recordCommsHqSuppressions(suppressed, answer)
       if (!response.ok)
         throw new Error(`[commshq] ${answer?.error || `The service answered ${response.status}`}`)
 
-      const result = await this.handleSuccess(message, answer?.id)
-      return suppressed.length > 0
-        ? { ...result, metadata: { ...result.metadata, suppressed: suppressed.map(entry => entry.address) } }
-        : result
+      return withSuppressedRecipients(await this.handleSuccess(message, answer?.id), suppressed)
     }
     catch (error) {
-      return this.handleError(error, message)
+      return withSuppressedRecipients(await this.handleError(error, message), suppressed)
     }
   }
 }
 
-/** A recipient CommsHQ refused, and why when it said. */
-export interface CommsHqSuppressedRecipient {
-  address: string
-  reason?: string
+function withSuppressedRecipients(result: EmailResult, suppressed: EmailSuppressedRecipient[]): EmailResult {
+  if (suppressed.length === 0)
+    return result
+  return { ...result, suppressed, metadata: { ...result.metadata, suppressed: suppressed.map(entry => entry.address) } }
 }
+
+/** A recipient CommsHQ refused, and why when it said. */
+export type CommsHqSuppressedRecipient = EmailSuppressedRecipient
 
 /**
  * The `suppressed` list of a CommsHQ send answer: addresses, or
@@ -236,6 +237,7 @@ async function recordCommsHqSuppressions(recipients: CommsHqSuppressedRecipient[
     catch (error) {
       log.warn(`[commshq] Could not record that ${address} is suppressed: ${error instanceof Error ? error.message : String(error)}`)
     }
+    await emitMailSuppressed({ address, type, provider: 'commshq' })
     const payload = { email: address, provider: 'commshq' as const, ...(reason ? { reason } : {}), raw }
     await emitEmailSuppressed(payload)
     if (type === 'bounce')

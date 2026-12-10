@@ -266,6 +266,10 @@ describe('recipients CommsHQ refused (#3660)', () => {
       })
       expect(result.success).toBe(true)
       expect(result.messageId).toBe('msg_sup_1')
+      expect(result.suppressed).toEqual([
+        { address: 'gone@example.com' },
+        { address: 'spam@example.com', reason: 'complaint' },
+      ])
       expect(result.metadata?.suppressed).toEqual(['gone@example.com', 'spam@example.com'])
       expect(suppressed).toEqual([
         { email: 'gone@example.com', provider: 'commshq' },
@@ -281,6 +285,41 @@ describe('recipients CommsHQ refused (#3660)', () => {
         delete process.env.COMMSHQ_KEY
       else
         process.env.COMMSHQ_KEY = prevKey
+    }
+  })
+
+  test('keeps reported recipients on an all-suppressed failure', async () => {
+    const previousKey = process.env.COMMSHQ_KEY
+    const previousFetch = globalThis.fetch
+    process.env.COMMSHQ_KEY = 'chq_test_suppressed_key'
+    const suppressed = [{ address: 'unsubscribed@example.com', reason: 'unsubscribe' }]
+    globalThis.fetch = (async () => Response.json({ error: 'Every recipient in to is suppressed', suppressed }, { status: 422 })) as typeof fetch
+
+    const events: unknown[] = []
+    const onSuppressed = async (event: unknown) => {
+      await Promise.resolve()
+      events.push(event)
+    }
+    listen('mail:suppressed', onSuppressed)
+    try {
+      const result = await new CommsHqDriver().send({
+        from: { name: 'App', address: 'noreply@example.com' },
+        to: 'unsubscribed@example.com',
+        subject: 'Hello',
+        text: 'Body',
+      })
+      expect(result.success).toBe(false)
+      expect(result.suppressed).toEqual(suppressed)
+      expect(result.metadata?.suppressed).toEqual(['unsubscribed@example.com'])
+      expect(events).toEqual([{ address: 'unsubscribed@example.com', type: 'unsubscribe', provider: 'commshq' }])
+    }
+    finally {
+      off('mail:suppressed', onSuppressed)
+      globalThis.fetch = previousFetch
+      if (previousKey === undefined)
+        delete process.env.COMMSHQ_KEY
+      else
+        process.env.COMMSHQ_KEY = previousKey
     }
   })
 })

@@ -11,6 +11,7 @@
  * Mirrors the pattern from commerce/orders/events.ts.
  */
 
+import type { MailSuppressedEvent } from '@stacksjs/events'
 import type { SuppressionType } from './suppression'
 
 export type EmailBounceType = 'hard' | 'soft'
@@ -93,4 +94,15 @@ export function suppressionTypeFor(classification: EmailEventClassification): Su
  */
 export async function emitEmailSuppressed(payload: EmailEventPayload): Promise<void> {
   await emit('email:suppressed', payload)
+}
+
+/** Wait for applications to record the suppression before returning the send result. */
+export async function emitMailSuppressed(payload: MailSuppressedEvent): Promise<void> {
+  try {
+    const { dispatchAsync } = await import('@stacksjs/events')
+    await dispatchAsync('mail:suppressed', payload)
+  }
+  catch {
+    // Delivery has already been decided by the provider.
+  }
 }

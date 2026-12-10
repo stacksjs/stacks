@@ -982,6 +982,12 @@ export interface AuthEvents {
   'user:enabled': UserAccountStatusEvent
 }
 
+export interface MailSuppressedEvent {
+  address: string
+  type: 'bounce' | 'complaint' | 'unsubscribe' | 'manual'
+  provider: string
+}
+
 /**
  * Application-wide event types, in precedence order.
  *
@@ -1001,7 +1007,7 @@ export interface AuthEvents {
  * a dispatch that had nothing to do. Declare an application's own events on
  * `AppEvents` and the typo becomes a compile error.
  */
-export type StacksEvents = AppEvents & AuthEvents
+export type StacksEvents = AppEvents & AuthEvents & { 'mail:suppressed': MailSuppressedEvent }
 
 /**
  * Every event name this application can dispatch or listen for.

@@ -480,9 +480,17 @@ export interface MailtrapConfig extends EmailDriverConfig {
   token: string
   inboxId?: number
 }
+
+export interface EmailSuppressedRecipient {
+  address: string
+  reason?: string
+}
+
 interface EmailResultFields {
   message: string
   provider: string
+  /** Recipients the provider reported it skipped, on either send outcome. */
+  suppressed?: EmailSuppressedRecipient[]
   /** Additional metadata from the email provider */
   metadata?: Record<string, unknown>
 }
