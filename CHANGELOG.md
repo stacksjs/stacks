@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.813...v0.75.814)
+
+## ✅ Tests
+
+- **server**: count the redaction field list in the controller import ([d98da25](https://github.com/stacksjs/stacks/commit/d98da25)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.812...v0.75.813)
 
 ## ✨ Features
