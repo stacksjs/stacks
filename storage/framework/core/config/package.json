@@ -2,7 +2,7 @@
   "name": "@stacksjs/config",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.817",
+  "version": "0.75.818",
   "description": "The Stacks config helper methods.",
   "author": "Chris Breuer",
   "contributors": [

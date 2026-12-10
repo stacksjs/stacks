@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.817...v0.75.818)
+
+## 🐛 Bug Fixes
+
+- **teams**: read invitation and member timestamps a PostgreSQL Date included ([163c8aa](https://github.com/stacksjs/stacks/commit/163c8aa)) _(by Chris Breuer)_
+- **testing**: keep the personal access client across a Postgres or MySQL refresh ([a5d63ef](https://github.com/stacksjs/stacks/commit/a5d63ef)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.816...v0.75.817)
 
 ## 🐛 Bug Fixes
