@@ -163,12 +163,24 @@ describe('generated table drops', () => {
     ],
   }
 
+  it('records each SQLite rebuild separately so a later failure can be retried', () => {
+    const first = emitted[4]!
+    const second = first.replaceAll('delivery_routes', 'deliveries')
+    const unrelatedSql = 'UPDATE "delivery_routes" SET "courier_id" = NULL;'
+
+    expect(groupGeneratedStatements([first, unrelatedSql, second])).toEqual([
+      { label: 'rebuild-delivery_routes', statements: [first] },
+      { label: 'auto-misc', statements: [unrelatedSql] },
+      { label: 'rebuild-deliveries', statements: [second] },
+    ])
+  })
+
   it('drops tables after the rebuilds that stop referencing them, children first', () => {
     const labels = groupGeneratedStatements(emitted, previousPlan).map(group => group.label)
     expect(labels).toEqual([
       'create-couriers-table',
       'create-courier_pings-table',
-      'auto-misc',
+      'rebuild-delivery_routes',
       'drop-driver_pings-table',
       'drop-drivers-table',
     ])

@@ -4660,7 +4660,8 @@ function normalizeCreateStatements(sqlStatements: string[]): string[] {
  * Group generated SQL by the migration filename style the runner already
  * uses for hand-written files: `create-<table>-table`,
  * `alter-<table>-<col>`, `create-<index>-index-in-<table>`, or
- * `drop-<table>-table`. Anything we can't match falls back to `auto-misc`.
+ * `drop-<table>-table`. A SQLite rebuild has its own transaction and file.
+ * Anything we can't match falls back to `auto-misc`.
  */
 export function groupGeneratedStatements(sqlStatements: string[], previousPlan?: MigrationPlan): GeneratedGroup[] {
   // A dry-run diff returns a comment when the schema has not changed. Extension
@@ -4682,6 +4683,17 @@ export function groupGeneratedStatements(sqlStatements: string[], previousPlan?:
   for (const raw of normalizedStatements) {
     const stmt = raw.trim()
     if (!stmt) continue
+
+    if (/^PRAGMA\s+foreign_keys\s*=\s*OFF\s*;/i.test(stmt)) {
+      // Each rebuild commits independently. Combining several in auto-misc
+      // made a failure in a later rebuild replay already-committed changes.
+      const rename = /^ALTER\s+TABLE\s+["`]?_qb_tmp_\w+["`]?\s+RENAME\s+TO\s+["`]?(\w+)["`]?$/i
+      const table = sqlStatementsOf(stmt).map(statement => rename.exec(statement)?.[1]).find(Boolean)
+      if (table) {
+        push(`rebuild-${table}`, stmt)
+        continue
+      }
+    }
 
     if (/^\s*CREATE\s+EXTENSION\b/i.test(stmt)) { push('create-database-extensions', stmt); continue }
 
