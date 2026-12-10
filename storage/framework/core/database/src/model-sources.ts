@@ -33,7 +33,7 @@
  * can read completely.
  */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import process from 'node:process'
 import { config } from '@stacksjs/config'
@@ -194,6 +194,8 @@ export function modelStagingDir(): string {
   return path.frameworkRuntimePath('model-sources')
 }
 
+const stagedDirs = new Set<string>()
+
 /**
  * Build the flat directory. Symlinks where the platform allows it (cheap, and
  * keeps the file identity obvious when debugging), falling back to a real copy
@@ -203,27 +205,25 @@ export function modelStagingDir(): string {
  * copy cannot break relative specifiers.
  */
 function stage(models: ModelSource[]): string {
-  const dir = modelStagingDir()
-
-  // Rebuild from scratch: a model deleted upstream must not survive here.
+  const root = modelStagingDir()
+  mkdirSync(root, { recursive: true })
+  // Another migration may still be reading its inputs, even in another process.
+  const dir = mkdtempSync(join(root, 'generation-'))
+  stagedDirs.add(dir)
   try {
-    rmSync(dir, { recursive: true, force: true })
-  }
-  catch { /* first run, or a stale handle; mkdir below still succeeds */ }
-
-  mkdirSync(dir, { recursive: true })
-
-  for (const model of models) {
-    const target = join(dir, `${model.name}.ts`)
-    try {
-      symlinkSync(model.file, target)
-    }
-    catch {
+    for (const model of models) {
+      const target = join(dir, `${model.name}.ts`)
       try {
+        symlinkSync(model.file, target)
+      }
+      catch {
         writeFileSync(target, readFileSync(model.file))
       }
-      catch { /* skip an unreadable model rather than abort the whole run */ }
     }
+  }
+  catch (error) {
+    cleanupModelStaging(dir)
+    throw error
   }
 
   return dir
@@ -462,15 +462,20 @@ export function resolveModelSources(options: {
   return { dir: stage(models), models, roots, staged: true, shadowed, excluded, excludedTables, outOfScopeRelations }
 }
 
-/** Remove the staging directory. Safe to call when it was never created. */
-export function cleanupModelStaging(): void {
-  const dir = modelStagingDir()
-  try {
-    if (existsSync(dir) && lstatSync(dir).isDirectory())
-      rmSync(dir, { recursive: true, force: true })
+/** Remove one staging directory, or every one created by this process. */
+export function cleanupModelStaging(dir?: string): void {
+  for (const stagedDir of dir === undefined ? stagedDirs : [dir]) {
+    if (!stagedDirs.has(stagedDir))
+      continue
+    try {
+      rmSync(stagedDir, { recursive: true, force: true })
+      stagedDirs.delete(stagedDir)
+    }
+    catch { /* try again at process exit */ }
   }
-  catch { /* best effort */ }
 }
+
+process.once('exit', () => cleanupModelStaging())
 
 /**
  * Every table any model declares, from every root: userland, the framework

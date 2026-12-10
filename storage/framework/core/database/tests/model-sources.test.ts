@@ -165,6 +165,22 @@ describe('resolveModelSources', () => {
 
     expect(readdirSync(second.dir).some(f => f === 'Ghost.ts')).toBe(false)
   })
+
+  it('keeps the staged files for overlapping generations readable', () => {
+    const framework = join(TMP, 'framework')
+    makeModel(join(framework, 'nested'), 'Board')
+    makeModel(framework, 'User')
+    const options = { userRoot: join(TMP, 'none'), frameworkRoot: framework }
+
+    const first = resolveModelSources({ ...options, include: ['Board'] })!
+    const second = resolveModelSources({ ...options, include: ['User'] })!
+
+    expect(readdirSync(first.dir)).toEqual(['Board.ts'])
+    expect(readdirSync(second.dir)).toEqual(['User.ts'])
+    cleanupModelStaging(second.dir)
+    expect(existsSync(second.dir)).toBe(false)
+    expect(readdirSync(first.dir)).toEqual(['Board.ts'])
+  })
 })
 
 describe('withoutProtectedTableDropSql', () => {
@@ -328,15 +344,17 @@ describe('listModelSources', () => {
   it('writes nothing: the staging directory is the generator\'s alone', () => {
     const [, merged] = cases()
     cleanupModelStaging()
+    const before = existsSync(modelStagingDir()) ? readdirSync(modelStagingDir()).sort() : []
     for (let i = 0; i < 3; i++) listModelSources(merged!.options)
-    expect(existsSync(modelStagingDir())).toBe(false)
+    expect(existsSync(modelStagingDir()) ? readdirSync(modelStagingDir()).sort() : []).toEqual(before)
     // The control: the generator's entry point, asked the same thing, builds it.
-    expect(resolveModelSources(merged!.options)!.staged).toBe(true)
-    expect(existsSync(modelStagingDir())).toBe(true)
+    const resolved = resolveModelSources(merged!.options)!
+    expect(resolved.staged).toBe(true)
+    expect(existsSync(resolved.dir)).toBe(true)
     // ...and a list afterwards leaves what was staged as it is.
-    const staged = readdirSync(modelStagingDir()).sort()
+    const staged = readdirSync(resolved.dir).sort()
     listModelSources(merged!.options)
-    expect(readdirSync(modelStagingDir()).sort()).toEqual(staged)
+    expect(readdirSync(resolved.dir).sort()).toEqual(staged)
   })
 
   it('is null when neither root holds a model, and refuses the selections the generator refuses', () => {

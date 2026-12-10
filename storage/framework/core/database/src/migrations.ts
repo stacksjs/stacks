@@ -49,7 +49,7 @@ import {
   probeTargetDatabase,
   resolveConnectionTarget,
 } from './ensure-database'
-import { appModelTables, declaredModelTables, outOfScopeRelationMessage, resolveModelSources } from './model-sources'
+import { appModelTables, cleanupModelStaging, declaredModelTables, outOfScopeRelationMessage, resolveModelSources } from './model-sources'
 import type { DatabaseRenameResult, FrameworkRename, RenameSqlRunner } from './framework-renames'
 import { applicableFrameworkRenames, applyFrameworkRenamesToDatabase, applyFrameworkRenamesToPlan } from './framework-renames'
 import { findShadowedColumnDrops, shadowDropsAllowed, shadowedDropMessage } from './shadowed-models'
@@ -352,6 +352,7 @@ function configureQueryBuilder(
 
 export function prepareMigrationModelsDir(): {
   modelsDir: string
+  sources: ReturnType<typeof resolveModelSources>
   skip: boolean
   /**
    * Tables owned by framework default models that are out of scope. Reported to
@@ -378,9 +379,19 @@ export function prepareMigrationModelsDir(): {
   const excludedTables = sources?.excludedTables ?? []
   return {
     modelsDir: sources?.dir ?? path.userModelsPath(),
+    sources,
     skip: !sources,
     excludedTables,
     protectedTables: [...new Set([...excludedTables, ...traitTableNames()])],
+  }
+}
+
+async function generateFromMigrationModels(modelsDir: string, options: Parameters<typeof qbGenerateMigration>[1]): ReturnType<typeof qbGenerateMigration> {
+  try {
+    return await qbGenerateMigration(modelsDir, options)
+  }
+  finally {
+    cleanupModelStaging(modelsDir)
   }
 }
 
@@ -2436,7 +2447,7 @@ async function pendingMigrationOperationsForDialect(options: GenerateMigrationsO
     return []
   const { applyRenames, fromDb } = resolveGenerateOptions(options)
   const qbDialect = getQbDialect()
-  const result = await qbGenerateMigration(modelsDir, {
+  const result = await generateFromMigrationModels(modelsDir, {
     dialect: qbDialect,
     vitessSharded: qbDialect === 'vitess' ? isVitessSharded(dbConfig.connections.vitess.sharded) : undefined,
     dryRun: true,
@@ -2711,7 +2722,7 @@ export async function dialectsBehindModels(): Promise<GenerationDialect[]> {
       const { modelsDir, skip } = prepareMigrationModelsDir()
       if (skip)
         return false
-      const result = await qbGenerateMigration(modelsDir, { dialect: getQbDialect(), dryRun: true })
+      const result = await generateFromMigrationModels(modelsDir, { dialect: getQbDialect(), dryRun: true })
       return Boolean(result.hasChanges)
     }).catch(() => false)
     if (changed)
@@ -2775,8 +2786,8 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
 
     const storedPlan = readStoredMigrationPlan(getQbDialect())
 
-    const { modelsDir, skip, excludedTables, protectedTables } = prepareMigrationModelsDir()
-    if (skip) {
+    const { modelsDir, sources, excludedTables, protectedTables } = prepareMigrationModelsDir()
+    if (!sources) {
       if (options.trackIgnored !== false)
         trackIgnoredGeneratedMigrations(migrationDirectory())
       log.debug('No app/Models directory found; using committed framework migrations')
@@ -2809,7 +2820,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     // so a new corpus is generated whole from the models instead
     // (stacksjs/stacks#2949).
     const full = otherDialect && !existsSync(snapshotPathFor(qbDialect))
-    const result = await qbGenerateMigration(modelsDir, {
+    const result = await generateFromMigrationModels(modelsDir, {
       dialect: qbDialect,
       vitessSharded: qbDialect === 'vitess' ? isVitessSharded(dbConfig.connections.vitess.sharded) : undefined,
       dryRun: true,
@@ -2832,7 +2843,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     // guaranteed by runtime ALTERs (ensureUsersAuthColumns / ensureUuidColumns),
     // not the model, so the differ re-proposes dropping them every run and a
     // stray `y` destroys auth/billing data (stacksjs/stacks#2075).
-    const extensionStatements = await modelDatabaseExtensionStatements(resolveModelSources()?.models ?? [], dialect)
+    const extensionStatements = await modelDatabaseExtensionStatements(sources.models, dialect)
     let sqlStatements = [...extensionStatements, ...(result.sqlStatements ?? [])]
     if (dialect === 'sqlite')
       sqlStatements = inlineSqliteAddedColumnReferences(sqlStatements, result.plan)
@@ -2909,8 +2920,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     // this one applies cleanly and says nothing until a page that has always
     // worked stops finding a column. See `shadowed-models.ts`.
     if (result.hasChanges && sqlStatements.length > 0 && !shadowDropsAllowed()) {
-      const shadowed = resolveModelSources()?.shadowed ?? []
-      const drops = findShadowedColumnDrops(sqlStatements, shadowed)
+      const drops = findShadowedColumnDrops(sqlStatements, sources.shadowed)
 
       if (drops.length > 0)
         return err(new Error(shadowedDropMessage(drops)))
@@ -2951,7 +2961,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     if (options.trackIgnored !== false)
       trackIgnoredGeneratedMigrations(migrationDirectory())
 
-    const outOfScope = resolveModelSources()?.outOfScopeRelations ?? []
+    const outOfScope = sources.outOfScopeRelations
     if (outOfScope.length > 0)
       log.warn(outOfScopeRelationMessage(outOfScope))
 
@@ -3782,7 +3792,7 @@ export async function generateFullModelMigration(options: {
     // bun-query-builder reads `.qb-migrations.<dialect>.json` from the models
     // directory as a starting state, so an empty plan there means "assume
     // nothing exists". Writing it is only safe because of the `forceStage`
-    // above: the staging directory is ours and is rebuilt on every call, so
+    // above: this call owns its staging directory, so
     // this cannot leak into the user's project. Drop that flag and the sentinel
     // lands in `app/Models` (stacksjs/stacks#2255).
     try {
@@ -4912,7 +4922,7 @@ export async function generateMigrations2(): Promise<Result<string, Error>> {
     // generateMigrations() above; bun-query-builder's own file writer
     // doesn't know about already-committed migration numbering.
     const qbDialect = getQbDialect()
-    await qbGenerateMigration(modelsDir, {
+    await generateFromMigrationModels(modelsDir, {
       dialect: qbDialect,
       vitessSharded: qbDialect === 'vitess' ? isVitessSharded(dbConfig.connections.vitess.sharded) : undefined,
       full: true,
