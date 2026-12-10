@@ -74,6 +74,8 @@ export interface GdprPersonalField {
   attribute: string
   column: string
   export: boolean
+  /** The anonymized value still needs encryption when it is non-null. */
+  sensitive?: true
   /** True when anonymization writes a per-row value (`erased-<id>`). */
   perRow: boolean
   /** The fixed value anonymization writes, when not per-row. */

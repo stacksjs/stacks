@@ -87,16 +87,22 @@ type EnabledRoutes<M>
 
 type Attributes<M> = Definition<M> extends { attributes: infer A } ? A : never
 
-/** Attributes flagged `hidden: true`, which never appear in a response. */
+/** Attributes omitted from the default generated response. */
 type HiddenKeys<M> = {
-  [K in keyof Attributes<M>]: Attributes<M>[K] extends { hidden: true } ? K : never
+  [K in keyof Attributes<M>]: Attributes<M>[K] extends { hidden: true } | { sensitive: true } ? K : never
 }[keyof Attributes<M>]
 
 /** A row as the generated endpoints actually return it: hidden fields removed. */
 export type ApiRow<M> = Omit<ModelRow<M>, Extract<HiddenKeys<M>, keyof ModelRow<M>>>
 
-/** What a write accepts: fillable fields, minus anything hidden. */
-export type ApiWriteData<M> = Omit<ModelCreateData<M>, Extract<HiddenKeys<M>, keyof ModelCreateData<M>>>
+/** Hidden credentials remain read- and write-protected. Sensitive fields can be writable when fillable. */
+type ReadOnlyHiddenKeys<M> = {
+  [K in keyof Attributes<M>]: Attributes<M>[K] extends { hidden: true }
+    ? Attributes<M>[K] extends { sensitive: true } ? never : K
+    : never
+}[keyof Attributes<M>]
+
+export type ApiWriteData<M> = Omit<ModelCreateData<M>, Extract<ReadOnlyHiddenKeys<M>, keyof ModelCreateData<M>>>
 
 /** The listing envelope: rows and the flat paginator. */
 export interface ApiIndexResponse<TRow> extends IndexPaginator {

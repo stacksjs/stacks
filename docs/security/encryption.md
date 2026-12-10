@@ -109,6 +109,28 @@ Reading a value as `null` does not change what is stored. Saving the model write
 
 `EncryptedAttributeError` is exported by `@stacksjs/orm`. Its `reason` is `no-key`, `wrong-key` or `malformed`, and `wrong-key` also covers a value changed after it was encrypted, since the cipher cannot tell the two apart.
 
+### Sensitive model attributes
+
+Use `sensitive: true` for regulated text such as a clinical note:
+
+```ts
+attributes: {
+  clinicalNote: {
+    sensitive: true,
+    fillable: true,
+    validation: { rule: schema.string() },
+  },
+},
+```
+
+The model stores the field as encrypted text, omits it from default JSON and generated API responses, treats it as `personal` for GDPR, and excludes its name from framework search projections. The logger registers the field name for redaction, including camelCase and snake_case spellings. With the `hipaa` profile, generated API and dashboard model reads record the actor and record IDs in the audit chain. `buddy compliance:check` lists each sensitive field and these controls.
+
+To expose a field through generated index or show routes, name it in `traits.useApi.sensitiveFields`. An authenticated client then selects it with `?fields=clinicalNote` under the route's existing middleware and row policies. Use a field-specific policy or a dedicated authorized action when access should be narrower than ordinary model reads. In custom server code, `record.makeVisible('clinicalNote').toJSON()` explicitly includes a field after authorization.
+
+Sensitive fields take strings or null, and they cannot declare a plaintext database default. When classifying an existing column, migrate it to text and backfill existing plaintext with the ORM's `encryptRow()` helper. Rebuild any existing search index from the new projection and dispose of old index copies according to your retention policy. Apply the same policy to earlier database dumps and log files.
+
+Use `encryptRow()` for direct query-builder writes. Keep regulated values out of raw SQL expressions, app-authored search projections, and arbitrary log messages. The framework can redact a registered field name in structured data, while an app that changes the name or interpolates the value into a message owns that redaction.
+
 ## Env files
 
 A deployed environment's secrets live in its env file, encrypted, so the file can be committed and reviewed like code:

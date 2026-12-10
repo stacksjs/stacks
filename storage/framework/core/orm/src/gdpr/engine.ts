@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { db, getDatabaseDialect, parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { transaction } from '../transaction'
-import { decryptValue, isEncrypted } from '../utils/encrypted'
+import { decryptValue, encryptValueInPlace, isEncrypted } from '../utils/encrypted'
 import { loadOptionalPackage } from '../utils/optional-import'
 import { assertGdprPlan, GDPR_SUBJECT_MODEL, resolveGdprPlan } from './plan'
 
@@ -299,9 +299,39 @@ function same(stored: unknown, target: unknown): boolean {
   return String(stored) === String(target)
 }
 
-function needsAnonymizing(model: GdprModelPlan, row: Row): boolean {
+async function needsAnonymizing(model: GdprModelPlan, row: Row): Promise<boolean> {
   const target = targetValues(model, row)
-  return Object.entries(target).some(([column, value]) => !same(row[column], value))
+  for (const { column, sensitive } of model.personal) {
+    const value = row[column]
+    if (sensitive && value != null) {
+      if (!isEncrypted(value))
+        return true
+      if (same(await decryptValue(value, { model: model.model, table: model.table, attribute: column }), target[column]) && target[column] != null)
+        continue
+      return true
+    }
+    if (!same(value, target[column]))
+      return true
+  }
+  return false
+}
+
+async function rowsToAnonymize(model: GdprModelPlan, rows: Row[]): Promise<Row[]> {
+  const pending: Row[] = []
+  for (const row of rows) {
+    if (await needsAnonymizing(model, row))
+      pending.push(row)
+  }
+  return pending
+}
+
+async function encryptedTargetValues(model: GdprModelPlan, row: Row): Promise<Row> {
+  const values = targetValues(model, row)
+  for (const { column, sensitive } of model.personal) {
+    if (sensitive)
+      values[column] = await encryptValueInPlace(values[column], column)
+  }
+  return values
 }
 
 /**
@@ -322,10 +352,17 @@ export async function anonymizedRows(modelName: string, rows: Row[], options: Gd
   const model = plan.models.find(candidate => candidate.model === modelName)
   if (!model || model.personal.length === 0)
     return rows.map(() => false)
-  return rows.map((row) => {
-    const carried = Object.entries(targetValues(model, row)).filter(([column]) => column in row)
-    return carried.length > 0 && carried.every(([column, value]) => same(row[column], value))
-  })
+  return Promise.all(rows.map(async (row) => {
+    const targets = targetValues(model, row)
+    const carried = model.personal.filter(field => field.column in row)
+    for (const { column, sensitive } of carried) {
+      const raw = row[column]
+      const value = sensitive && isEncrypted(raw) ? await decryptValue(raw, { model: model.model, table: model.table, attribute: column }) : raw
+      if (!same(value, targets[column]))
+        return false
+    }
+    return carried.length > 0
+  }))
 }
 
 /**
@@ -345,9 +382,9 @@ export async function personalColumns(modelName: string, options: GdprRunOptions
 async function anonymizeRows(handle: Handle, model: GdprModelPlan, rows: Row[]): Promise<void> {
   if (!rows.length)
     return
-  if (model.personal.some(field => field.perRow)) {
+  if (model.personal.some(field => field.perRow || field.sensitive)) {
     for (const row of rows)
-      await handle.updateTable(model.table).set(targetValues(model, row)).where(model.primaryKey, '=', row[model.primaryKey]).execute()
+      await handle.updateTable(model.table).set(await encryptedTargetValues(model, row)).where(model.primaryKey, '=', row[model.primaryKey]).execute()
     return
   }
   const values = targetValues(model, rows[0]!)
@@ -500,7 +537,7 @@ export async function eraseSubject(reference: number | string, options: GdprEras
         changes.push({ model: model.model, table: model.table, action: 'delete', matched: rows.length, changed: rows.length, fields: [] })
       }
       else if (model.erasure === 'anonymize') {
-        const pending = rows.filter(row => needsAnonymizing(model, row))
+        const pending = await rowsToAnonymize(model, rows)
         if (!dryRun)
           await anonymizeRows(handle, model, pending)
         changes.push({ model: model.model, table: model.table, action: 'anonymize', matched: rows.length, changed: pending.length, fields: model.personal.map(field => field.column) })
@@ -634,7 +671,7 @@ export async function pruneRetainedData(options: GdprPruneOptions = {}): Promise
           const at = parseSqlDateTime(row[retention.column])
           return Boolean(at && at.getTime() < cutoff.getTime())
         })
-        const pending = retention.action === 'delete' ? expired : expired.filter(row => needsAnonymizing(model, row))
+        const pending = retention.action === 'delete' ? expired : await rowsToAnonymize(model, expired)
         last = page[page.length - 1]![model.primaryKey]
         if (options.batchSize !== undefined && page.length === size) {
           if (typeof last === 'bigint') last = last.toString()

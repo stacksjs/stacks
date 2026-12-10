@@ -171,8 +171,10 @@ export async function encryptValue(value: unknown): Promise<unknown> {
  * `decryptValueInPlace`): a write to an encrypted column does not have to wait
  * for a cipher that is synchronous.
  */
-export function encryptValueInPlace(value: unknown): unknown | Promise<unknown> {
+export function encryptValueInPlace(value: unknown, sensitiveField?: string): unknown | Promise<unknown> {
   if (value == null) return value
+  if (sensitiveField && typeof value !== 'string')
+    throw new TypeError(`[orm] Sensitive attribute '${sensitiveField}' requires a string or null.`)
   if (isEncrypted(value)) return value
   if (typeof value !== 'string') return value
   const key = getKeyNow()
@@ -397,11 +399,12 @@ export function reencryptAttribute(value: string, currentKey: string, previousKe
 export async function encryptRowForWrite(
   row: Record<string, unknown>,
   encryptedKeys: ReadonlyArray<string>,
+  sensitiveFields?: ReadonlySet<string>,
 ): Promise<Record<string, unknown>> {
   if (!row || typeof row !== 'object' || encryptedKeys.length === 0) return row
   const out = { ...row }
   for (const key of encryptedKeys) {
-    if (key in out) out[key] = await encryptValue(out[key])
+    if (key in out) out[key] = await encryptValueInPlace(out[key], sensitiveFields?.has(key) ? key : undefined)
   }
   return out
 }
@@ -450,7 +453,7 @@ export function collectEncryptedAttributes(
   if (!attrs || typeof attrs !== 'object') return []
   const out: string[] = []
   for (const [name, def] of Object.entries(attrs)) {
-    if (def && typeof def === 'object' && def.encrypted === true) out.push(name)
+    if (def && typeof def === 'object' && (def.encrypted === true || def.sensitive === true)) out.push(name)
   }
   return out
 }
@@ -466,20 +469,26 @@ export function collectEncryptedAttributes(
  * (stacksjs/stacks#3359). These maps are what `encryptRow()` and
  * `decryptRow()` read.
  */
-const encryptedByTable = new Map<string, { model: string, columns: Map<string, string> }>()
+interface TableEncryption {
+  model: string
+  columns: Map<string, string>
+  sensitive: Set<string>
+}
+
+const encryptedByTable = new Map<string, TableEncryption>()
 
 /** Called by `defineModel()`: `attributes` are the model's encrypted attribute names. */
-export function registerEncryptedTable(table: string, model: string, attributes: ReadonlyArray<string>): void {
+export function registerEncryptedTable(table: string, model: string, attributes: ReadonlyArray<string>, sensitiveAttributes: ReadonlyArray<string> = []): void {
   const columns = new Map<string, string>()
   for (const attribute of attributes) {
     const column = snakeCase(attribute)
     columns.set(column, column)
     columns.set(attribute, column)
   }
-  encryptedByTable.set(table, { model, columns })
+  encryptedByTable.set(table, { model, columns, sensitive: new Set(sensitiveAttributes.map(name => snakeCase(name))) })
 }
 
-function tableEncryption(table: string): { model: string, columns: Map<string, string> } {
+function tableEncryption(table: string): TableEncryption {
   const entry = encryptedByTable.get(table)
   if (!entry) {
     throw new Error(
@@ -510,11 +519,12 @@ export function encryptedColumns(table: string): string[] {
  * ```
  */
 export async function encryptRow<T extends Record<string, unknown>>(table: string, row: T): Promise<T> {
-  const { columns } = tableEncryption(table)
+  const { columns, sensitive } = tableEncryption(table)
   if (columns.size === 0 || !row || typeof row !== 'object') return row
   const out: Record<string, unknown> = { ...row }
   for (const key of Object.keys(out)) {
-    if (columns.has(key)) out[key] = await encryptValue(out[key])
+    const column = columns.get(key)
+    if (column) out[key] = await encryptValueInPlace(out[key], sensitive.has(column) ? key : undefined)
   }
   return out as T
 }

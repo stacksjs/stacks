@@ -281,6 +281,8 @@ export interface ApiSettings {
   /** Path segment placed after /api and before the resource URI. */
   prefix: string
   middleware: ApiMiddleware
+  /** Sensitive attributes authenticated callers may request with `?fields=`. */
+  sensitiveFields?: string[]
   routes:
     | {
       [key in ApiRoutes]: Action
@@ -527,7 +529,7 @@ export interface PersonalAttributeOptions {
 export type PersonalAttribute = boolean | PersonalAttributeOptions
 
 export interface Attribute {
-  /** Classify this value as sensitive for the HIPAA compliance profile. */
+  /** Encrypt text, hide it by default, and include it in regulated data controls. */
   sensitive?: boolean
   /** Require a value and emit a NOT NULL database column. */
   required?: boolean

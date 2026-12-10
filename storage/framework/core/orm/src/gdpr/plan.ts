@@ -112,6 +112,7 @@ interface AttributeShape {
   unique?: boolean
   type?: string
   personal?: unknown
+  sensitive?: boolean
   validation?: { rule?: { name?: string, isRequired?: boolean } }
 }
 
@@ -136,7 +137,7 @@ function anonymizedValue(attribute: AttributeShape, options: PersonalAttributeOp
   if (!notNull)
     return { perRow: false, value: null }
 
-  const type = attribute.validation?.rule?.name ?? attribute.type ?? 'string'
+  const type = attribute.sensitive ? 'text' : attribute.validation?.rule?.name ?? attribute.type ?? 'string'
 
   if (type === 'string' || type === 'text')
     return attribute.unique ? { perRow: true, value: null } : { perRow: false, value: '[erased]' }
@@ -169,7 +170,7 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
     const userRelation = belongsTo.find(entry => entry.model === GDPR_SUBJECT_MODEL)
 
     const personalAttributes = Object.entries(attributes)
-      .map(([attribute, shape]) => ({ attribute, shape, options: personalOptions(shape?.personal) }))
+      .map(([attribute, shape]) => ({ attribute, shape, options: personalOptions(shape?.personal) ?? (shape?.sensitive ? {} : null) }))
       .filter((entry): entry is { attribute: string, shape: AttributeShape, options: PersonalAttributeOptions } => entry.options !== null)
 
     if (!gdpr && personalAttributes.length === 0) {
@@ -258,11 +259,12 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
     const anonymizes = (erasure === 'anonymize' && subject !== null) || retention?.action === 'anonymize'
     const personal: GdprPersonalField[] = []
     for (const { attribute, shape, options } of personalAttributes) {
+      const sensitive = shape.sensitive ? { sensitive: true as const } : {}
       const resolved = anonymizedValue(shape, options)
       if ('problem' in resolved) {
         if (anonymizes)
           problem(name, `personal attribute '${attribute}' ${resolved.problem}`)
-        personal.push({ attribute, column: snakeCase(attribute), export: options.export !== false, perRow: false, anonymizeTo: null })
+        personal.push({ attribute, column: snakeCase(attribute), export: options.export !== false, perRow: false, anonymizeTo: null, ...sensitive })
         continue
       }
       personal.push({
@@ -271,6 +273,7 @@ export function resolveGdprPlan(models: GdprModels, options: GdprPlanOptions = {
         export: options.export !== false,
         perRow: resolved.perRow,
         anonymizeTo: resolved.value,
+        ...sensitive,
       })
     }
 

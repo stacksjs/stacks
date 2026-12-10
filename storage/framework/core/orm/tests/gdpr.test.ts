@@ -722,3 +722,36 @@ describe('processing register', () => {
     )
   })
 })
+
+test('exports sensitive fields and anonymizes them to encrypted placeholders exactly once', async () => {
+  const { encryptValue, isEncrypted } = await import('../src/utils/encrypted')
+  process.env.APP_KEY ??= 'sensitive-field-tests-encryption-key'
+  await db.unsafe('CREATE TABLE clinical_cases (id INTEGER PRIMARY KEY, user_id INTEGER, note TEXT NOT NULL)').execute()
+  await db.unsafe('INSERT INTO clinical_cases VALUES (?, ?, ?)', [1, 1, await encryptValue('clinical diagnosis')]).execute()
+  const clinical = {
+    User: models.User,
+    ClinicalCase: {
+      name: 'ClinicalCase',
+      table: 'clinical_cases',
+      belongsTo: ['User'],
+      attributes: { note: { required: true, sensitive: true } },
+    },
+  } as const
+  try {
+    expect((await exportSubjectData(1, { models: clinical })).data.ClinicalCase)
+      .toEqual([{ id: 1, note: 'clinical diagnosis' }])
+    const first = await eraseSubject(1, { models: clinical, revokeCredentials: false })
+    expect(first.changes.find(change => change.model === 'ClinicalCase')?.changed).toBe(1)
+    const stored = await rows('clinical_cases')
+    expect(isEncrypted(stored[0]!.note)).toBe(true)
+    expect(await anonymizedRows('ClinicalCase', stored, { models: clinical })).toEqual([true])
+    expect((await exportSubjectData(1, { models: clinical })).data.ClinicalCase)
+      .toEqual([{ id: 1, note: '[erased]' }])
+    const again = await eraseSubject(1, { models: clinical, revokeCredentials: false })
+    expect(again.changes.find(change => change.model === 'ClinicalCase')?.changed).toBe(0)
+    expect(await rows('clinical_cases')).toEqual(stored)
+  }
+  finally {
+    await db.unsafe('DROP TABLE clinical_cases').execute()
+  }
+})

@@ -469,6 +469,9 @@ function resolveRelationPath(
   for (const segment of segments) {
     if (current == null || typeof current !== 'object') return null
     const obj = current as Record<string, unknown>
+    const definition = obj._definition as BQBModelDefinition | undefined
+    if (sensitiveColumn(definition, segment))
+      return null
     // Relations are wrapped instances — read from `_attributes` first
     // so the path-walk doesn't need to know about the proxy tag.
     if ('_attributes' in obj && obj._attributes && typeof obj._attributes === 'object') {
@@ -902,6 +905,7 @@ async function executeAtomicIncrement(
   whereSql: string,
   whereParams: unknown[],
   hasTimestamps: boolean,
+  definition?: { attributes?: Record<string, unknown> },
 ): Promise<number> {
   assertSafeIdentifier(table, { context: 'increment table' })
   const entries = Object.entries(columnDeltas)
@@ -915,6 +919,8 @@ async function executeAtomicIncrement(
   for (const [rawCol, delta] of entries) {
     const col = toColumnName(rawCol)
     assertSafeIdentifier(col, { context: 'increment column' })
+    if (sensitiveColumn(definition, col))
+      throw new TypeError(`[orm] Sensitive attribute '${col}' cannot be incremented.`)
     const amount = Number(delta)
     if (!Number.isFinite(amount))
       throw new TypeError(`[ORM] Increment amount for '${rawCol}' must be a finite number`)
@@ -935,7 +941,7 @@ async function executeAtomicIncrement(
       const col = toColumnName(k)
       assertSafeIdentifier(col, { context: 'increment extra column' })
       setClauses.push(`${q(col)} = ?`)
-      params.push(v)
+      params.push(await encryptValueInPlace(v, sensitiveColumn(definition, col)))
       extraColumns.add(col)
     }
   }
@@ -970,7 +976,7 @@ async function executeInstanceIncrement(
   appendActiveScopePredicates(def as { name?: string, traits?: Record<string, unknown> }, dialect, whereParts, whereParams)
 
   const hasTimestamps = Boolean(def.traits?.useTimestamps || def.traits?.timestampable)
-  const affected = await executeAtomicIncrement(def.table, columnDeltas, extra, whereParts.join(' AND '), whereParams, hasTimestamps)
+  const affected = await executeAtomicIncrement(def.table, columnDeltas, extra, whereParts.join(' AND '), whereParams, hasTimestamps, def)
 
   if (affected > 0 && target._attributes) {
     for (const [rawCol, delta] of Object.entries(columnDeltas)) {
@@ -1049,7 +1055,7 @@ async function executeOptimisticInstanceUpdate(
   for (const key of encryptedKeys) {
     for (const alias of encryptedAliases(key)) {
       if (alias in dirtyBeforeSave)
-        dirtyBeforeSave[alias] = await encryptValueInPlace(dirtyBeforeSave[alias])
+        dirtyBeforeSave[alias] = await encryptValueInPlace(dirtyBeforeSave[alias], sensitiveColumn(def, key))
     }
   }
 
@@ -1186,6 +1192,56 @@ function getOrCreateMethodCache(rawTarget: object): Map<string | symbol, unknown
   return cache
 }
 
+function encryptSensitivePayload<Row extends Record<string, unknown>>(definition: { attributes?: Record<string, unknown> } | undefined, row: Row): Row {
+  const fields = sensitiveAttributes(definition)
+  if (!fields.length)
+    return row
+  return settle(function* (): Generator<unknown, Row, unknown> {
+    const safe = { ...row } as Record<string, unknown>
+    for (const field of fields) {
+      for (const key of encryptedAliases(field)) {
+        if (Object.hasOwn(row, key))
+          safe[key] = yield* wait(encryptValueInPlace(row[key], field))
+      }
+    }
+    return safe as Row
+  })
+}
+
+function saveWithSensitiveAttributes(target: WrappedModelInstance): unknown {
+  const fields = sensitiveAttributes(target._definition)
+  if (fields.length === 0)
+    return target.save()
+
+  return settle(function* () {
+    const changes = computeDirtyAttributes(target)
+    const write: Record<string, unknown> = {}
+    for (const field of fields) {
+      for (const key of encryptedAliases(field)) {
+        if (Object.hasOwn(changes, key))
+          write[key] = yield* wait(encryptValueInPlace(changes[key], field))
+      }
+    }
+    for (const [key, encrypted] of Object.entries(write))
+      target._attributes[key] = encrypted
+    let saved = false
+    try {
+      const result = yield* wait(target.save())
+      saved = Boolean(result)
+      return result
+    }
+    finally {
+      for (const [key, encrypted] of Object.entries(write)) {
+        if (target._attributes[key] === encrypted)
+          target._attributes[key] = changes[key]
+        const original = target._original
+        if (saved && original && original[key] === encrypted)
+          original[key] = changes[key]
+      }
+    }
+  })
+}
+
 function createSaveMethod(
   rawTarget: object,
   target: WrappedModelInstance,
@@ -1223,7 +1279,7 @@ function createSaveMethod(
     if (!setters || Object.keys(setters).length === 0 || typeof target.isDirty !== 'function') {
       const dirtyBeforeSave = computeDirtyAttributes(target)
       try {
-        const saved = yield* wait(keepWrapped(target.save(), rawTarget, recv))
+        const saved = yield* wait(keepWrapped(saveWithSensitiveAttributes(target), rawTarget, recv))
         persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
         return saved
       }
@@ -1244,7 +1300,7 @@ function createSaveMethod(
     const attrObj = target._attributes as object | undefined
     if (attrObj) settersAlreadyApplied.add(attrObj)
     try {
-      const result = yield* wait(keepWrapped(target.save(), rawTarget, recv))
+      const result = yield* wait(keepWrapped(saveWithSensitiveAttributes(target), rawTarget, recv))
       persistedChangesByTarget.set(rawTarget, dirtyBeforeSave)
       return result
     }
@@ -1563,13 +1619,12 @@ const PROXY_METHOD_DISPATCH: Record<string, ProxyMethodFactory> = {
   },
   toSearchableObject: ({ target }) => function toSearchableObject() {
     const def = target._definition as (BQBModelDefinition & { traits?: { useSearch?: boolean | SearchOptions } }) | undefined
-    const search = def?.traits?.useSearch
-    if (!search) return null
+    const searchCfg = resolveSearchConfig(def?.traits?.useSearch, def)
+    if (!searchCfg) return null
 
     const attrs = target._attributes as Record<string, unknown> | undefined
     if (!attrs) return null
 
-    const searchCfg = search === true ? {} : search
     const doc = searchDocumentFromRow(
       attrs,
       searchCfg,
@@ -2480,22 +2535,22 @@ function wrapQueryBuilder(
             const col = String(incArgs[0] ?? '')
             const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
             const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
-            return await executeAtomicIncrement(state.definition.table, { [col]: amount }, extra, whereSql, whereParams, hasTimestamps)
+            return await executeAtomicIncrement(state.definition.table, { [col]: amount }, extra, whereSql, whereParams, hasTimestamps, state.definition)
           }
           if (propName === 'decrement') {
             const col = String(incArgs[0] ?? '')
             const amount = incArgs[1] !== undefined ? Number(incArgs[1]) : 1
             const extra = (incArgs[2] && typeof incArgs[2] === 'object' ? incArgs[2] : {}) as Record<string, unknown>
-            return await executeAtomicIncrement(state.definition.table, { [col]: -amount }, extra, whereSql, whereParams, hasTimestamps)
+            return await executeAtomicIncrement(state.definition.table, { [col]: -amount }, extra, whereSql, whereParams, hasTimestamps, state.definition)
           }
           const colsMap = (incArgs[0] && typeof incArgs[0] === 'object' ? incArgs[0] : {}) as Record<string, number>
           const extra = (incArgs[1] && typeof incArgs[1] === 'object' ? incArgs[1] : {}) as Record<string, unknown>
           if (propName === 'decrementEach') {
             const negated: Record<string, number> = {}
             for (const [k, v] of Object.entries(colsMap)) negated[k] = -Number(v)
-            return await executeAtomicIncrement(state.definition.table, negated, extra, whereSql, whereParams, hasTimestamps)
+            return await executeAtomicIncrement(state.definition.table, negated, extra, whereSql, whereParams, hasTimestamps, state.definition)
           }
-          return await executeAtomicIncrement(state.definition.table, colsMap, extra, whereSql, whereParams, hasTimestamps)
+          return await executeAtomicIncrement(state.definition.table, colsMap, extra, whereSql, whereParams, hasTimestamps, state.definition)
         }
       }
 
@@ -2933,6 +2988,12 @@ function wrapQueryBuilder(
         const invokeTerminal = () => {
           if (propName === 'delete' || propName === 'forceDelete')
             return writeResult(waits, () => v.apply(target, callArgs))
+          if (propName === 'update' && callArgs[0] && typeof callArgs[0] === 'object') {
+            return settle(function* () {
+              const values = yield* wait(encryptSensitivePayload(state.definition, callArgs[0]))
+              return (yield* wait(v.call(target, values, ...callArgs.slice(1))))
+            })
+          }
           const result = v.apply(target, callArgs)
           if (!QB_TERMINATORS[propName] && result === target)
             return recv
@@ -3448,7 +3509,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           for (const key of encKeys) {
             for (const alias of encryptedAliases(key)) {
               if (alias in encryptedData)
-                encryptedData[alias] = yield* wait(encryptValueInPlace(encryptedData[alias]))
+                encryptedData[alias] = yield* wait(encryptValueInPlace(encryptedData[alias], sensitiveColumn(definition, key)))
             }
           }
           const expectedVersionRaw = encryptedData[versionCol]
@@ -3660,7 +3721,7 @@ function addStaticHelpers(baseModel: Record<string, unknown>, definition: BQBMod
           for (const key of encryptedKeys) {
             for (const alias of encryptedAliases(key)) {
               if (alias in processed)
-                processed[alias] = await encryptValueInPlace(processed[alias])
+                processed[alias] = await encryptValueInPlace(processed[alias], sensitiveColumn(definition, key))
             }
           }
         }
@@ -4259,7 +4320,7 @@ export async function projectDocumentsFromTrait(
       )
     }
 
-    return docs.filter(Boolean).map(searchProjectionRecord)
+    return docs.filter(Boolean).map(doc => omitSensitiveSearchFields(searchProjectionRecord(doc), config.sensitive))
   }
 
   const projected = await Promise.all(models.map(model => projectDocumentFromTrait(model, config)))
@@ -4314,6 +4375,7 @@ interface SearchFieldDeclaration {
   filterable?: readonly string[]
   sortable?: readonly string[]
   denormalize?: Record<string, string>
+  sensitive?: ReadonlySet<string>
 }
 
 /**
@@ -4369,6 +4431,8 @@ function searchDocumentFromRow(
 
     for (const key of fields) {
       const snake = snakeCase(key)
+      if (search.sensitive?.has(snake))
+        continue
 
       // 1) Own attribute on the row.
       const own = attrs[snake] ?? attrs[key]
@@ -4413,6 +4477,23 @@ function withoutHidden(
   return safe
 }
 
+function omitSensitiveSearchFields(document: Record<string, unknown>, fields?: ReadonlySet<string>): Record<string, unknown> {
+  if (!fields?.size)
+    return document
+
+  const strip = (value: unknown): unknown => {
+    if (Array.isArray(value))
+      return value.map(strip)
+    if (value && typeof value === 'object' && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
+      return Object.fromEntries(Object.entries(value)
+        .filter(([key]) => !fields.has(snakeCase(key.split('.').at(-1)!)))
+        .map(([key, nested]) => [key, strip(nested)]))
+    }
+    return value
+  }
+  return strip(document) as Record<string, unknown>
+}
+
 async function projectDocumentFromTrait(
   model: any,
   config: SearchableTraitConfig,
@@ -4426,10 +4507,10 @@ async function projectDocumentFromTrait(
 
   if (typeof config.shape === 'function') {
     const document = await config.shape(model)
-    return document == null ? document : attachSoftDelete(searchProjectionRecord(document))
+    return document == null ? document : attachSoftDelete(omitSensitiveSearchFields(searchProjectionRecord(document), config.sensitive))
   }
   const fromHook = (model as { toSearchableObject?: () => Record<string, unknown> | null })?.toSearchableObject?.()
-  if (fromHook !== undefined) return attachSoftDelete(fromHook)
+  if (fromHook !== undefined) return attachSoftDelete(fromHook && omitSensitiveSearchFields(fromHook, config.sensitive))
 
   if (!attrs || typeof attrs !== 'object')
     return null
@@ -4799,7 +4880,7 @@ function wrapWritesWithMassAssignment(baseModel: Record<string, unknown>, defini
     if (optLockCfg && (prepared[optLockCfg.column] === undefined || prepared[optLockCfg.column] === null)) {
       prepared = { ...prepared, [optLockCfg.column]: 1 }
     }
-    return prepared
+    return (yield* wait(encryptSensitivePayload(definition, prepared)))
   })
 
   const origCreate = baseModel.create
@@ -4996,8 +5077,9 @@ function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Re
 type BQBModelAttribute = BQBModelDefinition['attributes'][string]
 
 export type StacksModelAttribute = Omit<BQBModelAttribute, 'factory'> & {
-  /** Classify this value as sensitive for the HIPAA compliance profile. */
+  /** Encrypt text, hide it by default, and include it in regulated data controls. */
   sensitive?: boolean
+  encrypted?: boolean
   /**
    * Fake value for seeding. Receives the attributes this record's factories
    * have already produced (those declared above it, by attribute name), so a
@@ -5119,6 +5201,8 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
       readonly prefix?: string
       readonly routes?: readonly string[]
       readonly middleware?: ApiMiddleware
+      /** Sensitive attributes authenticated callers may request with `?fields=`. */
+      readonly sensitiveFields?: readonly string[]
     }
     /**
      * The traits Stacks adds on top of bun-query-builder's set.
@@ -5317,6 +5401,7 @@ import { createTwoFactorMethods } from './traits/two-factor'
 import { createSoftDeleteMethods, resolveSoftDeleteOptions, cascadeSoftDelete } from './traits/soft-deletes'
 import { applyAudit, auditHooks, resolveAuditOptions, type AuditHelpers, type AuditOptions } from './traits/audit'
 import { activityLogHooks, applyActivityLog, resolveActivityLogOptions } from './traits/activity-log'
+import { sensitiveAttributes, sensitiveColumn, withSensitiveAttributes } from './sensitive-attributes'
 import { collectEncryptedAttributes, decryptValueInPlace, encryptValueInPlace, isEncrypted, registerEncryptedTable } from './utils/encrypted'
 
 /**
@@ -5517,7 +5602,35 @@ const KNOWN_TRAITS: ReadonlySet<string> = new Set([
   'belongsToTenant',
 ])
 
-export function defineModel<const TDef extends ModelDefinition>(definition: TDef): StacksModelStatic<TDef> {
+function omitSensitiveSearchDeclarations<T extends ModelDefinition>(model: T): T {
+  const useSearch = model.traits?.useSearch
+  const sensitive = new Set(sensitiveAttributes(model).map(name => snakeCase(name)))
+  if (!sensitive.size || !useSearch || typeof useSearch !== 'object')
+    return model
+  const base = { ...useSearch }
+  const safe = (column: string) => !sensitive.has(snakeCase(column.split('.').at(-1)!))
+  // If every explicit field is excluded, the document still uses a field
+  // allowlist (id only), rather than reverting to the implicit whole row.
+  for (const key of ['displayable', 'searchable', 'filterable', 'sortable'] as const) {
+    if (base[key]?.length) {
+      const fields = base[key]!.filter(safe)
+      base[key] = fields.length ? fields : undefined
+    }
+  }
+  if (declaredSearchFields(useSearch).length && !declaredSearchFields(base).length)
+    base.displayable = ['id']
+  if (base.schema) {
+    base.schema = {
+      ...base.schema,
+      fields: base.schema.fields.filter(field => safe(field.name)),
+      defaultSortingField: base.schema.defaultSortingField && safe(base.schema.defaultSortingField) ? base.schema.defaultSortingField : undefined,
+    }
+  }
+  return { ...model, traits: { ...model.traits, useSearch: base } }
+}
+
+export function defineModel<const TDef extends ModelDefinition>(declared: TDef): StacksModelStatic<TDef> {
+  const definition = omitSensitiveSearchDeclarations(withSensitiveAttributes(declared))
   log.debug(`[orm] Defining model: ${definition.name} (table: ${definition.table})`)
 
   // A warning rather than a throw: a package may ship a model declaring a trait
@@ -5657,9 +5770,9 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // Every table, encrypted columns or not: encryptRow() refuses a table it has
   // never heard of rather than taking it for one with none (#3359).
   const encryptedTable = definition.table ?? snakeCase(`${definition.name}s`)
-  registerEncryptedTable(encryptedTable, definition.name, encryptedKeys)
+  registerEncryptedTable(encryptedTable, definition.name, encryptedKeys, sensitiveAttributes(definition))
   if (encryptedKeys.length > 0) {
-    wrapWritesWithEncryption(baseModel, encryptedKeys)
+    wrapWritesWithEncryption(baseModel, encryptedKeys.filter(name => !sensitiveColumn(definition, name)))
     // The model and table name an attribute that fails to decrypt (#3615).
     wrapReadsWithEncryption(baseModel, encryptedKeys, { model: definition.name, table: encryptedTable })
   }
@@ -6246,6 +6359,8 @@ interface SearchableTraitConfig {
    * the default projection cannot write a password hash into a search index.
    */
   hidden?: Set<string>
+  /** Column names removed from declarations and custom search projections. */
+  sensitive?: ReadonlySet<string>
   /**
    * When `true`, the search-sync runs through a queued job
    * (`SyncSearchIndexJob`) instead of inline. Recommended for
@@ -6296,6 +6411,9 @@ function resolveSearchConfig(useSearch: unknown, definition?: BQBModelDefinition
   if (definition)
     base.hidden = hiddenAttributeNames(definition)
 
+  const sensitive = new Set(sensitiveAttributes(definition).map(name => snakeCase(name)))
+  if (sensitive.size)
+    base.sensitive = sensitive
   return base
 }
 

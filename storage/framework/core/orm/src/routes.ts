@@ -30,6 +30,7 @@ import { log } from '@stacksjs/logging/runtime'
 import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
 import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
+import { sensitiveAttributes } from './sensitive-attributes'
 import { resolveOptimisticLockingConfig } from './optimistic-lock'
 import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
@@ -221,8 +222,20 @@ function routeClaimed(method: string, path: string): boolean {
 function getHiddenFields(model: any): string[] {
   if (!model.attributes) return []
   return Object.entries(model.attributes)
-    .filter(([_, attr]: [string, any]) => attr.hidden === true)
+    .filter(([_, attr]: [string, any]) => attr.hidden === true || attr.sensitive === true)
     .map(([name]: [string, any]) => name)
+}
+
+async function selectedSensitiveFields(url: URL, req: EnhancedRequest, allowed: ReadonlySet<string>): Promise<Set<string>> {
+  const fields = url.searchParams.get('fields')
+  if (!fields || !allowed.size)
+    return new Set()
+  const requested = fields.split(',')
+    .map(field => field.trim())
+    .filter(field => /^[a-z_][a-z0-9_]*$/i.test(field))
+    .map(toSnakeCase)
+    .filter(field => allowed.has(field))
+  return requested.length && await authedUserFromRequest(req) ? new Set(requested) : new Set()
 }
 
 // Naive English pluralization for hasMany relation names. Matches
@@ -767,6 +780,11 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   const table = model.table || uri
   const fillableFields = getWritableFields(model)
   const hiddenFields = getHiddenFields(model)
+  const sensitiveNames = sensitiveAttributes(model)
+  const sensitiveColumns = new Set(sensitiveNames.flatMap(name => [name, toSnakeCase(name)]))
+  const writableHiddenFields = hiddenFields.filter(name => !sensitiveColumns.has(name) || model.attributes?.[name]?.guarded)
+  const configuredSensitive = new Set<string>((apiConfig.sensitiveFields ?? []).map(toSnakeCase)
+    .filter((name: string) => sensitiveColumns.has(name)))
   const basePath = apiBasePath(uri, apiConfig.prefix)
 
   // Read-path column allowlist: declared model attributes + system columns +
@@ -967,13 +985,16 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const auditReads = auditsModelReads(model)
         const auditKey = toSnakeCase(model.primaryKey ?? 'id')
         const fieldsParam = url.searchParams.get('fields')
+        const exposedSensitive = await selectedSensitiveFields(url, req, configuredSensitive)
+        const responseHiddenFields = hiddenFields.filter(name => !exposedSensitive.has(toSnakeCase(name)))
+        const hiddenSensitive = sensitiveNames.filter(name => !exposedSensitive.has(toSnakeCase(name)))
         let auditOnlyColumn = false
         if (fieldsParam) {
           const selectedFields = fieldsParam.split(',')
             .map(f => f.trim())
             .filter(f => /^[a-z_][a-z0-9_]*$/i.test(f))
             .map(f => toSnakeCase(f))
-            .filter(f => allowedSelectableFields.has(f))
+            .filter(f => allowedSelectableFields.has(f) && (!sensitiveColumns.has(f) || exposedSensitive.has(f)))
           if (selectedFields.length > 0) {
             auditOnlyColumn = auditReads && !selectedFields.includes(auditKey)
             query = query.select(auditOnlyColumn ? [...selectedFields, auditKey] : selectedFields)
@@ -1038,10 +1059,11 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const modelEncryptedKeys = encryptedKeysForModel(model)
         let records = await Promise.all(pageRows.map(async (r: any) => {
           // Keep the audit-only column out of the casts, includes, and payload.
-          const projected = auditOnlyColumn ? { ...r } : r
+          const visible = stripHidden(r, hiddenSensitive)
+          const projected = auditOnlyColumn ? { ...visible } : visible
           if (auditOnlyColumn) delete projected[auditKey]
           const decrypted = modelEncryptedKeys.length ? await decryptRowForRead(projected, modelEncryptedKeys, { model: modelName, table }) : projected
-          return stripHidden(applyReadCasts(decrypted, model), hiddenFields)
+          return stripHidden(applyReadCasts(decrypted, model), responseHiddenFields)
         }))
 
         const includeParam = url.searchParams.get('include')
@@ -1104,7 +1126,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // auth/role middleware, no row ownership scoping (even for admins with
         // bypass, who see every tenant's rows!), and no policy. Otherwise keep
         // responses private so CDNs/proxies never leak authed/multi-tenant data.
-        const isPublicIndex = !auditReads && audits.size === 0 && indexMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
+        const isPublicIndex = configuredSensitive.size === 0 && !auditReads && audits.size === 0 && indexMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
         respHeaders['Cache-Control'] = isPublicIndex
           ? 'public, max-age=15, must-revalidate'
           : 'private, no-store'
@@ -1191,8 +1213,11 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           addAuditedRows(audits, modelName, [(result as Record<string, unknown>)[auditKey]])
         }
         const modelEncryptedKeys = encryptedKeysForModel(model)
-        const decryptedResult = modelEncryptedKeys.length ? await decryptRowForRead(result, modelEncryptedKeys, { model: modelName, table }) : result
-        let payload: any = stripHidden(applyReadCasts(decryptedResult, model), hiddenFields)
+        const exposedSensitive = await selectedSensitiveFields(url, req, configuredSensitive)
+        const responseHiddenFields = hiddenFields.filter(name => !exposedSensitive.has(toSnakeCase(name)))
+        const visible = stripHidden(result, sensitiveNames.filter(name => !exposedSensitive.has(toSnakeCase(name))))
+        const decryptedResult = modelEncryptedKeys.length ? await decryptRowForRead(visible, modelEncryptedKeys, { model: modelName, table }) : visible
+        let payload: any = stripHidden(applyReadCasts(decryptedResult, model), responseHiddenFields)
 
         // ?include=user,host_profile,car_photos hydrates declared relations.
         // Hidden fields are recursively stripped from each loaded relation.
@@ -1202,7 +1227,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           payload = withRel
         }
 
-        const isPublicShow = audits.size === 0 && showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
+        const isPublicShow = configuredSensitive.size === 0 && audits.size === 0 && showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
         const cacheControl = isPublicShow
           ? 'public, max-age=30, must-revalidate'
           : 'private, no-store'
@@ -1254,7 +1279,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // Belt-and-suspenders: drop hidden inputs FIRST so a curious client
         // can't sneak `payment_intent_id` etc. into a POST even if a future
         // change accidentally flips them to fillable.
-        const safeBody = dropHiddenInputs(body, hiddenFields)
+        const safeBody = dropHiddenInputs(body, writableHiddenFields)
         let data = filterFillable(safeBody, fillableFields)
 
         // Stamp ownership / context-aware fields from the authed user before
@@ -1340,7 +1365,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const hookedData = await applyDefinedSetters(data, model)
         const rawWriteData = toSnakeCaseKeys(applySetCasts(hookedData, model))
         const writeData = modelEncryptedKeys.length
-          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys)
+          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys, sensitiveColumns)
           : rawWriteData
 
         const insertBuilder = dynamicDb().insertInto(table).values(writeData) as DynamicQuery & { returningAll?: () => DynamicQuery }
@@ -1393,7 +1418,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           return jsonResponse({ error: 'Invalid ID parameter' }, 400)
         }
         const body = await getRequestBody(req)
-        const safeBody = dropHiddenInputs(body, hiddenFields)
+        const safeBody = dropHiddenInputs(body, writableHiddenFields)
         const data = filterFillable(safeBody, fillableFields)
 
         // Apply authedFill.updating stamps authoritatively so clients cannot
@@ -1474,7 +1499,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const hookedData = await applyDefinedSetters(data, model)
         const rawWriteData = toSnakeCaseKeys(applySetCasts(hookedData, model))
         const writeData = modelEncryptedKeys.length
-          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys)
+          ? await encryptRowForWrite(rawWriteData, modelEncryptedKeys, sensitiveColumns)
           : rawWriteData
 
         // Enforce optimistic locking version check when declared

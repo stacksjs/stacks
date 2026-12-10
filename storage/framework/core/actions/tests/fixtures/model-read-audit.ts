@@ -7,6 +7,7 @@ import { Database } from 'bun:sqlite'
 const project = process.cwd()
 const file = join(project, 'fixture.sqlite')
 assert.equal(process.env.DB_DATABASE_PATH, file)
+process.env.APP_KEY = 'sensitive-chart-api-fixture-encryption-key'
 await mkdir(join(project, 'app/Models'), { recursive: true })
 await mkdir(join(project, 'app/Middleware'), { recursive: true })
 await mkdir(join(project, 'config'), { recursive: true })
@@ -32,7 +33,12 @@ for (const [name, table, audit, sensitive] of [
     ownership: false,
     traits: {
       useTimestamps: false,
-      useApi: { routes: ['index', 'show'], ...(name === 'Folder' && { middleware: { read: [] } }) },
+      useApi: {
+        routes: ['index', 'show'],
+        ...(name === 'Folder' && { middleware: { read: [] } }),
+        ...(name === 'MedicalNote' && { sensitiveFields: ['name'] }),
+        ...(name === 'DisabledNote' && { sensitiveFields: ['name'], middleware: { read: [] } }),
+      },
     },
     ...(name === 'Folder' && { hasMany: ['AuditedNote'] }),
     attributes: {
@@ -43,10 +49,15 @@ for (const [name, table, audit, sensitive] of [
   await writeFile(join(project, `app/Models/${name}.ts`), `import { defineModel } from ${JSON.stringify(definition)}\nexport default defineModel(${JSON.stringify(options)} as const)\n`)
 }
 
+const { encryptValue } = await import('../../../orm/src/utils/encrypted')
 const sql = new Database(file)
 for (const table of ['audited_notes', 'plain_notes', 'medical_notes', 'disabled_notes', 'folders']) {
   sql.run(`CREATE TABLE ${table} (id INTEGER PRIMARY KEY, name TEXT, password TEXT, folder_id INTEGER)`)
-  sql.run(`INSERT INTO ${table} VALUES (1, 'clinical-detail', 'credential-canary', 1), (2, 'another-note', 'credential-canary', 2)`)
+  const names = ['clinical-detail', 'another-note'] as const
+  const values = table === 'medical_notes' || table === 'disabled_notes' ? await Promise.all(names.map(encryptValue)) : names
+  const insert = sql.query(`INSERT INTO ${table} VALUES (?, ?, 'credential-canary', ?)`)
+  for (const [index, name] of values.entries())
+    insert.run(index + 1, String(name), index + 1)
 }
 sql.run('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)')
 sql.run("INSERT INTO users VALUES (1, 'Read Auditor')")
@@ -123,7 +134,17 @@ for (const nativeRoutes of [false, true]) {
     await read('/api/audited_notes/99', 404)
     await read('/api/audited_notes/1', 401)
     await read('/api/plain_notes/1', 200)
-    await read('/api/medical_notes/1', 200, 'MedicalNote', 'show', ['1'])
+    const medical = await read('/api/medical_notes/1', 200, 'MedicalNote', 'show', ['1'])
+    assert.equal('name' in medical.data, false)
+    const selected = await read('/api/medical_notes/1?fields=name,password', 200, 'MedicalNote', 'show', ['1'])
+    assert.equal(selected.data.name, 'clinical-detail')
+    assert.equal('password' in selected.data, false)
+    const selectedIndex = await read('/api/medical_notes?fields=name&per_page=1', 200, 'MedicalNote', 'index', ['1'])
+    assert.deepEqual(selectedIndex.data, [{ name: 'clinical-detail' }])
+    const anonymous = await fetch(`${base}/api/disabled_notes/1?fields=name`)
+    assert.equal(anonymous.status, 200)
+    assert.equal(anonymous.headers.get('cache-control'), 'private, no-store')
+    assert.equal('name' in (await anonymous.json()).data, false)
     await read('/api/disabled_notes/1', 200)
     await read('/api/folders/1?include=audited_notes,audited_notes', 200, 'AuditedNote', 'show', ['1'])
     await read('/api/dashboard/models/audited-note?record=2', 200, 'AuditedNote', 'show', ['2'])
