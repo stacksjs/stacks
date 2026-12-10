@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.815...v0.75.816)
+
+## 🐛 Bug Fixes
+
+- **auth**: keep English copy out of the auth card's footer comment ([d9d6d95](https://github.com/stacksjs/stacks/commit/d9d6d95)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.814...v0.75.815)
 
 ## 🐛 Bug Fixes
