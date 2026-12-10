@@ -8,6 +8,7 @@
   <title>Stacks Dashboard</title>
   <link rel="stylesheet" href="/__deps/dashboard-theme.css" />
   <link rel="stylesheet" href="/__deps/dashboard-icons.css" />
+  <script src="/__deps/dashboard-preferences.js"></script>
   <script src="/__deps/dashboard-theme.js"></script>
   @appearanceBootstrap({
     storageKey: 'stacks-dashboard-appearance',

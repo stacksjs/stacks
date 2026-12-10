@@ -55,6 +55,7 @@ defineClientPayload({ sidebarRoleMap, sidebarMatchPrefixes, sidebarSections, ava
 <link rel="icon" href="/images/logos/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/__deps/dashboard-theme.css">
 <link rel="stylesheet" href="/__deps/dashboard-icons.css">
+<script src="/__deps/dashboard-preferences.js"></script>
 <script src="/__deps/dashboard-theme.js"></script>
 @endhead
 
@@ -492,6 +493,7 @@ import { useToasts, dismissToast, pauseToast, resumeToast } from '@stacksjs/defa
 import { openGlobalSearch } from '@stacksjs/defaults/functions/search'
 import { ensureCraftNativeSidebarMarker, useCraftSidebarSelection } from '@stacksjs/defaults/functions/craft'
 import { dashboardNavigationPath } from '@stacksjs/defaults/resources/functions/dashboard/section-navigation'
+import { dashboardPreferences } from '@stacksjs/defaults/views/dashboard/composables/useDashboardPreferences'
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { handleDashboardSettingsClick, listenForSettingsCommand, openDashboardSettings } from '@stacksjs/defaults/views/dashboard/composables/settings-window'
 import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
@@ -625,6 +627,7 @@ effect(() => {
 // ---------------------------------------------------------------------------
 
 const appearance = useAppearance()
+onMount(() => dashboardPreferences.start())
 const themes = useDashboardThemes()
 
 effect(() => {

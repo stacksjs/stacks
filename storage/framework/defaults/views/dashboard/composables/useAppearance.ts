@@ -30,26 +30,19 @@
  * package ships `arc`, `sidebarThemeFor()` starts returning it and the row skin
  * in the layout becomes redundant — the shell rules stay either way.
  *
- * localStorage rather than a cookie because none of this needs to reach the
- * server: the skin is CSS, and the layout's native `@appearanceBootstrap`
- * directive stamps the attributes before first paint.
+ * The browser cache holds the server preferences for the layout's native
+ * `@appearanceBootstrap` directive to apply before first paint.
  *
  * @module
  */
+import type { AppearancePreferences, ColorMode, DashboardPreferences, SidebarStyle } from './dashboard-preferences'
 import { defineStore, state } from '@stacksjs/stx'
+import { APPEARANCE_STORAGE_KEY } from './dashboard-preferences'
+import { dashboardPreferences, DASHBOARD_PREFERENCES_CHANGED } from './useDashboardPreferences'
 
-export type SidebarStyle = 'macos' | 'arc'
-export type ColorMode = 'light' | 'dark' | 'system'
+export { APPEARANCE_STORAGE_KEY } from './dashboard-preferences'
 
-export interface AppearancePreferences {
-  sidebarStyle: SidebarStyle
-  colorMode: ColorMode
-  /** Section ids the viewer has hidden. Absent means visible. */
-  hiddenSections: string[]
-}
-
-/** localStorage key. Also read by `@appearanceBootstrap` in the layout. */
-export const APPEARANCE_STORAGE_KEY = 'stacks-dashboard-appearance'
+export type { AppearancePreferences, ColorMode, SidebarStyle } from './dashboard-preferences'
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
   sidebarStyle: 'macos',
@@ -161,6 +154,7 @@ export function normalizeAppearance(raw: unknown): AppearancePreferences {
   return {
     sidebarStyle,
     colorMode,
+    ...(['snappy', 'natural', 'off'].includes(input.animation ?? '') ? { animation: input.animation } : {}),
     hiddenSections: Array.isArray(input.hiddenSections)
       ? input.hiddenSections.filter((id): id is string => typeof id === 'string')
       : [],
@@ -213,6 +207,7 @@ export const appearanceStore = defineStore('appearance', () => {
   const sidebarStyle = state(saved.sidebarStyle)
   const colorMode = state(saved.colorMode)
   const hiddenSections = state(saved.hiddenSections)
+  const animation = state(saved.animation)
   // What is on screen, for controls that show it: `system` resolved against
   // the device. `apply()` keeps it current.
   const isDark = state(resolvesToDark(saved.colorMode, systemPrefersDark()))
@@ -222,20 +217,23 @@ export const appearanceStore = defineStore('appearance', () => {
       sidebarStyle: sidebarStyle(),
       colorMode: colorMode(),
       hiddenSections: hiddenSections(),
+      ...(animation() === undefined ? {} : { animation: animation() }),
     }
   }
 
   function persist(): void {
     if (typeof window === 'undefined')
       return
+    const next = snapshot()
     try {
       // Save during the interaction so an immediate navigation sees the new
       // value in the synchronous appearance bootstrap.
-      window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(snapshot()))
+      window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(next))
     }
     catch {
       // The appearance still works in this document if storage is disabled.
     }
+    dashboardPreferences.save('appearance', next)
   }
 
   /**
@@ -306,6 +304,7 @@ export const appearanceStore = defineStore('appearance', () => {
     sidebarStyle.set(DEFAULT_APPEARANCE.sidebarStyle)
     colorMode.set(DEFAULT_APPEARANCE.colorMode)
     hiddenSections.set([])
+    animation.set(undefined)
     persist()
     apply()
   }
@@ -314,6 +313,7 @@ export const appearanceStore = defineStore('appearance', () => {
     sidebarStyle,
     colorMode,
     hiddenSections,
+    animation,
     isDark,
     isSectionHidden,
     setSidebarStyle,
@@ -347,14 +347,18 @@ function installAppearanceListeners(): void {
   if (g.__stacksAppearanceListenersInstalled)
     return
   g.__stacksAppearanceListenersInstalled = true
-  window.addEventListener('storage', (event) => {
-    if (event.key !== APPEARANCE_STORAGE_KEY && event.key !== null)
-      return
-    const next = readStoredAppearance()
+  function sync(next: AppearancePreferences): void {
     appearanceStore.sidebarStyle.set(next.sidebarStyle)
     appearanceStore.colorMode.set(next.colorMode)
     appearanceStore.hiddenSections.set(next.hiddenSections)
+    appearanceStore.animation.set(next.animation)
     appearanceStore.apply()
+  }
+  window.addEventListener(DASHBOARD_PREFERENCES_CHANGED, (event) => {
+    sync((event as CustomEvent<DashboardPreferences>).detail.appearance ?? DEFAULT_APPEARANCE)
+  })
+  window.addEventListener('storage', (event) => {
+    if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) sync(readStoredAppearance())
   })
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => {
     const store = appearanceStore

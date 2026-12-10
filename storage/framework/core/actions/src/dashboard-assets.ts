@@ -36,7 +36,11 @@ function assetResponse(request: Request, asset: CachedAsset, contentType: string
   return new Response(asset.body, { headers })
 }
 
-export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string): Record<string, (request: Request) => Response | Promise<Response>> {
+export function dashboardAssetRoutes(
+  defaultsRoot: string,
+  projectRoot: string,
+  resolvePreferenceViewer?: (request: Request) => Promise<'local' | number | undefined> | 'local' | number | undefined,
+): Record<string, (request: Request) => Response | Promise<Response>> {
   let script: Promise<CachedAsset> | undefined
   let scriptMtime = 0
   let scriptLastChecked = 0
@@ -107,7 +111,10 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
 
   function bootstrapMtime(): number {
     let max = 0
-    for (const entry of [bootstrapEntry, themesEntry]) {
+    for (const entry of [bootstrapEntry, themesEntry,
+      join(defaultsRoot, 'views/dashboard/composables/dashboard-preferences.ts'),
+      join(defaultsRoot, 'views/dashboard/composables/dashboard-preferences-cache.ts'),
+    ]) {
       try {
         const mtime = statSync(entry).mtimeMs
         if (mtime > max)
@@ -243,6 +250,31 @@ export function dashboardAssetRoutes(defaultsRoot: string, projectRoot: string):
       catch (error) {
         iconCss = undefined
         throw error
+      }
+    },
+    // This request-scoped data stays outside STX's shared render cache.
+    '/__deps/dashboard-preferences.js': async (request) => {
+      const headers = {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'private, no-store',
+        'cross-origin-resource-policy': 'same-origin',
+        'x-content-type-options': 'nosniff',
+      }
+      if (request.headers.get('sec-fetch-site') && request.headers.get('sec-fetch-site') !== 'same-origin')
+        return new Response(null, { status: 403, headers })
+      try {
+        const viewer = await resolvePreferenceViewer?.(request)
+        if (viewer === undefined)
+          return new Response('globalThis.__stacksDashboardPreferenceSeed = null;', { headers })
+        const { readDashboardPreferences } = await import(
+          join(defaultsRoot, 'app/Actions/Dashboard/Settings/dashboard-preferences-store.ts')
+        )
+        const value = await readDashboardPreferences(viewer, projectRoot)
+        return new Response(`globalThis.__stacksDashboardPreferenceSeed = ${JSON.stringify(value)};`, { headers })
+      }
+      catch {
+        // If storage or the DB is unavailable keep the last cached appearance.
+        return new Response(null, { status: 503, headers })
       }
     },
     '/__deps/dashboard-theme.js': async (request) => {

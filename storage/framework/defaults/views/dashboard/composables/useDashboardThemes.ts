@@ -1,3 +1,4 @@
+import type { DashboardPreferences } from './dashboard-preferences'
 import type { DashboardThemePreferences } from './dashboard-themes'
 import { defineStore, derived, state } from '@stacksjs/stx'
 import {
@@ -9,6 +10,8 @@ import {
   readDashboardThemes,
   resolveDashboardTheme,
 } from './dashboard-themes'
+
+import { dashboardPreferences, DASHBOARD_PREFERENCES_CHANGED } from './useDashboardPreferences'
 
 function read(): DashboardThemePreferences {
   try {
@@ -43,6 +46,9 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
       window.removeEventListener('storage', g.__stacksDashboardThemeStorageListener)
     g.__stacksDashboardThemeStorageListener = listener
     window.addEventListener('storage', listener)
+    window.addEventListener(DASHBOARD_PREFERENCES_CHANGED, (event) => {
+      apply((event as CustomEvent<DashboardPreferences>).detail.themes ?? { active: ORIGINAL_DASHBOARD_THEME, installed: [] })
+    })
   }
 
   function save(next: DashboardThemePreferences): void {
@@ -51,28 +57,32 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
         window.localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, JSON.stringify(next))
     }
     catch {
-      throw new Error('The browser could not save your dashboard themes.')
+      // The authenticated dashboard can still sync without browser storage.
     }
     apply(next)
+    dashboardPreferences.save('themes', next)
   }
 
   function select(id: string): void {
-    const current = read()
+    const current = preferences()
     if (id === ORIGINAL_DASHBOARD_THEME || resolveDashboardTheme(id, current.installed))
       save({ ...current, active: id })
   }
 
   function install(value: unknown): string {
     const theme = parseDashboardTheme(value)
-    save(installDashboardTheme(read(), theme))
+    save(installDashboardTheme(preferences(), theme))
     return theme.name
   }
 
   function remove(id: string): void {
-    const current = read()
+    const current = preferences()
     if (!current.installed.some(theme => theme.id === id))
       return
     save({
+      ...current,
+      ...(current.light === id ? { light: ORIGINAL_DASHBOARD_THEME } : {}),
+      ...(current.dark === id ? { dark: ORIGINAL_DASHBOARD_THEME } : {}),
       active: current.active === id ? ORIGINAL_DASHBOARD_THEME : current.active,
       installed: current.installed.filter(theme => theme.id !== id),
     })

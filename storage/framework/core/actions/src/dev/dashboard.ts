@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { bold, cyan, dim, green } from '@stacksjs/cli'
+import { isLocalDeployment } from '@stacksjs/env'
 import { enterRequestScope, installRequestScope, setScopedStxContext } from '@stacksjs/config'
 import { clearProjectService, defaultsPath, projectPath, publicPath, recordProjectService, storagePath } from '@stacksjs/path'
 import { seedCsrfPageResponse, validateDevCsrfRequest } from './csrf'
@@ -229,7 +230,7 @@ async function startStxServer(): Promise<void> {
   }
 
   const configRoutes: Record<string, (req: Request) => Response | Promise<Response>> = {
-    ...dashboardAssetRoutes(defaultsPath(), projectPath()),
+    ...dashboardAssetRoutes(defaultsPath(), projectPath(), () => isLocalDeployment() ? 'local' : undefined),
     ...projectSwitcherRoutes({
       root: projectPath(),
       get url() { return dashboardBrowserUrl },

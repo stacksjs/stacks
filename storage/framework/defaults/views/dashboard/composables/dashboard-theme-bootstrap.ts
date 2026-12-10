@@ -1,7 +1,11 @@
+import { applyDashboardPreferenceSeed, dashboardPreferenceSeed } from './dashboard-preferences-cache'
 import { applyDashboardTheme, readDashboardThemes, resolveDashboardTheme } from './dashboard-themes'
 
 const root = document.documentElement
 try {
+  const seed = dashboardPreferenceSeed()
+  if (seed !== undefined)
+    applyDashboardPreferenceSeed(window.localStorage, seed)
   const { active, installed } = readDashboardThemes(window.localStorage)
   applyDashboardTheme(root, resolveDashboardTheme(active, installed))
 }

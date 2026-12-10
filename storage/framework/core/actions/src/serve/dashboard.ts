@@ -178,7 +178,13 @@ const server = await serve({
   // Assets belong to the application even when the page came from framework
   // storage.
   publicDir: publicPath(),
-  routes: dashboardAssetRoutes(defaultsRoot, projectPath()),
+  routes: dashboardAssetRoutes(defaultsRoot, projectPath(), async (request) => {
+    const token = readCookie(request.headers.get('cookie'), authCookie)
+    if (!token) return undefined
+    const user = await Auth.getUserFromToken(token)
+    const id = Number(user?.id)
+    return Number.isSafeInteger(id) && id > 0 ? id : undefined
+  }),
 
   quiet: true,
 

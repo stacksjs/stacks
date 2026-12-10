@@ -194,6 +194,41 @@ export default new Action({
     const notANumber = await fetch(`${origin}/api/dashboard/models/runtime-probe/abc`, { method: 'PATCH', headers: saveHeaders, body: JSON.stringify({ fields: { name: 'x' } }) })
     expect(notANumber.status).toBe(400)
     if (loading === 'defaults') {
+      const preferencesUrl = `${origin}/api/dashboard/preferences`
+      const initial = await fetch(preferencesUrl)
+      expect(initial.status).toBe(200)
+      expect(initial.headers.get('cache-control')).toBe('private, no-store')
+      const { scope, preferences } = await initial.json()
+      expect(preferences).toEqual({})
+      const appearance = { sidebarStyle: 'arc', colorMode: 'dark', hiddenSections: ['data'] }
+      const themes = { active: 'system-cleaner', installed: [] }
+      const patch = (preferences: unknown) => fetch(preferencesUrl, {
+        method: 'PATCH', headers: saveHeaders, body: JSON.stringify({ scope, preferences }),
+      })
+      const saves = await Promise.all([patch({ appearance }), patch({ themes })])
+      expect(saves.map(save => save.status)).toEqual([200, 200])
+      expect((await (await fetch(preferencesUrl)).json()).preferences).toEqual({ appearance, themes })
+      const invalid = await patch({ appearance: { ...appearance, colorMode: 'orange' } })
+      expect(invalid.status).toBe(422)
+      expect(await invalid.json()).toMatchObject({ errors: { 'appearance.colorMode': ['Choose system, light, dark.'] } })
+
+      const bootstrapUrl = `${origin}/__deps/dashboard-preferences.js`
+      const seed = await fetch(bootstrapUrl)
+      expect(seed.status).toBe(200)
+      expect(seed.headers.get('cache-control')).toBe('private, no-store')
+      expect(await seed.text()).toContain('"colorMode":"dark"')
+      const crossOrigin = await fetch(bootstrapUrl, { headers: { 'Sec-Fetch-Site': 'same-site' } })
+      expect(crossOrigin.status).toBe(403)
+
+      if (process.env.STACKS_BROWSER_TESTS === '1') {
+        const { verifyDashboardPreferencePaint } = await import('./fixtures/dashboard-preferences-browser')
+        try { await verifyDashboardPreferencePaint(origin) }
+        catch (error) {
+          throw new Error(`Dashboard browser verification failed (dashboard exit: ${child.exitCode}): ${transcript}`, { cause: error })
+        }
+      }
+    }
+    if (loading === 'defaults') {
       const home = await fetch(`${origin}/api/dashboard/home`)
       expect(home.status).toBe(200)
     }
