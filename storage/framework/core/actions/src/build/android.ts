@@ -10,7 +10,7 @@ import { resolveCraftBuilderProvenance } from './craft-provenance'
 import { androidRelease, assertCraftSupportsAndroid, assertCraftSupportsAndroidMapProvider, toCraftAndroidConfig, uploadAndroidMapping, validateAndroidMobileConfig } from './android-config'
 import { assertCraftSupportsChromeFonts, portablePaths, resolveCrashReporting, resolveMobilePath, resolveNativeFonts, assertCraftSupportsNativeFonts } from './ios-config'
 import { assertCraftSupportsRouteConstraints, compileNativeScreens } from './native-screens'
-import { androidIconTable, findMissingAndroidSymbols, writeAndroidIconTable } from './android-icons'
+import { androidIconTable, findMissingAndroidBundleSymbols, writeAndroidIconTable } from './android-icons'
 import { reportMobileBuildTarget } from './mobile-target'
 import { resolveMobileSplash } from './mobile-splash'
 
@@ -118,7 +118,7 @@ const iconsPath = native ? writeAndroidIconTable(projectPath(), output, LUCIDE_T
 if (native && !iconsPath)
   log.warn('No @iconify-json/lucide in the app: Android draws its own glyphs for the screens\' icons.')
 if (native && nativeBundle?.outFile && existsSync(nativeBundle.outFile)) {
-  const missingSymbols = findMissingAndroidSymbols(readFileSync(nativeBundle.outFile, 'utf8'), iconTable)
+  const missingSymbols = findMissingAndroidBundleSymbols(nativeBundle.outFile, iconTable)
   if (missingSymbols.length > 0)
     log.warn(`Android native screens reference ${missingSymbols.length} symbol(s) missing from craft-icons.json: ${missingSymbols.join(', ')}. Map them in config/mobile.ts under android.nativeIcons.symbols.`)
 }

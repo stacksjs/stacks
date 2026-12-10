@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
-import { androidIconTable, findMissingAndroidSymbols, writeAndroidIconTable } from '../src/build/android-icons'
+import { androidIconTable, findMissingAndroidBundleSymbols, findMissingAndroidSymbols, writeAndroidIconTable } from '../src/build/android-icons'
 
 let root = ''
 afterEach(() => {
@@ -83,5 +83,22 @@ describe('Android icon table', () => {
 
     const compiled = 'h("Icon", { symbol: "sun.max" }); <Icon symbol="star.fill" /><Icon symbol="bolt.slash" />'
     expect(findMissingAndroidSymbols(compiled, table)).toEqual(['bolt.slash'])
+  })
+
+  it('checks both native bundle layouts, including the shared runtime and app files', () => {
+    const dir = app({})
+    const bundle = join(dir, 'native-screens.js')
+    writeFileSync(bundle, 'icon({ symbol: "bolt.slash" })')
+    expect(findMissingAndroidBundleSymbols(bundle, null)).toEqual(['bolt.slash'])
+
+    const routes = join(dir, 'native-screens')
+    mkdirSync(join(routes, '__messages'), { recursive: true })
+    writeFileSync(join(routes, 'Home.js'), 'icon({ symbol: "bolt.slash" })')
+    writeFileSync(join(routes, 'Account.js'), 'icon({ symbol: "bolt.slash" }); icon({ symbol: "person" })')
+    writeFileSync(join(routes, '__runtime.js'), 'icon({ symbol: "location.fill" })')
+    writeFileSync(join(routes, '__app.js'), 'icon({ symbol: "paperplane" })')
+    writeFileSync(join(routes, '__messages', 'en.json'), 'symbol: "not-an-icon"')
+    expect(findMissingAndroidBundleSymbols(routes, { viewBox: 24, strokeWidth: 2, icons: { person: '<circle/>' } }))
+      .toEqual(['bolt.slash', 'location.fill', 'paperplane'])
   })
 })

@@ -1,5 +1,5 @@
 import type { AndroidMobileConfig } from '@stacksjs/types'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
@@ -106,8 +106,8 @@ export function androidIconTable(root: string, lucideToSf: Record<string, string
  * Scan compiled native screen source(s) for `symbol="..."` / `symbol: "..."`
  * references that are missing from the generated Android `craft-icons.json` table.
  */
-export function findMissingAndroidSymbols(sources: string | readonly string[], table: AndroidIconTable | null): string[] {
-  const inputs = Array.isArray(sources) ? sources : [sources]
+export function findMissingAndroidSymbols(sources: string | Iterable<string>, table: AndroidIconTable | null): string[] {
+  const inputs = typeof sources === 'string' ? [sources] : sources
   const referenced = new Set<string>()
   for (const source of inputs) {
     for (const match of source.matchAll(/\bsymbol\s*(?:=|:)\s*(['"])([A-Za-z0-9._:-]+)\1/g)) {
@@ -117,6 +117,22 @@ export function findMissingAndroidSymbols(sources: string | readonly string[], t
   }
   const available = table?.icons ?? {}
   return [...referenced].filter(name => !(name in available)).sort()
+}
+
+/** Scan either the single bundle or the generated route bundles and their shared JavaScript. */
+export function findMissingAndroidBundleSymbols(bundlePath: string, table: AndroidIconTable | null): string[] {
+  return findMissingAndroidSymbols(readBundleSources(bundlePath), table)
+}
+
+function* readBundleSources(bundlePath: string): Generator<string> {
+  if (statSync(bundlePath).isFile()) {
+    yield readFileSync(bundlePath, 'utf8')
+    return
+  }
+  for (const entry of readdirSync(bundlePath, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.js'))
+      yield readFileSync(join(bundlePath, entry.name), 'utf8')
+  }
 }
 
 /** Writes the table next to the generated project and answers its path, or null. */
