@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect } from '../../storage/framework/defaults/functions/auth'
+import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect } from '../../storage/framework/defaults/functions/auth'
 import { AUTH_DEFAULT_MESSAGES, authMessage } from '../../storage/framework/defaults/functions/auth-i18n'
 
 const dashboardComponents = resolve(
@@ -54,7 +54,7 @@ function loginDashboardHarness(options: {
   const body = script.replace(/^import .*$/gm, '')
   const transpiler = new Bun.Transpiler({ loader: 'ts', target: 'bun' })
   const compiled = transpiler.transformSync(`
-    function createHarness(useAuth, useRoute, state, navigate, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useReactiveProp, onMount, authMessage, ssrAuth) {
+    function createHarness(useAuth, useRoute, state, navigate, afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useReactiveProp, onMount, authMessage, ssrAuth) {
       // What the server script hands the client script, for a page that passed no branding.
       const ssrIcon = 'i-hugeicons-cube'
       const ssrEyebrow = ''
@@ -87,6 +87,7 @@ function loginDashboardHarness(options: {
       navigations.push(target)
       options.navigate?.(target, navigationOptions)
     },
+    afterSignIn,
     describeAuthError,
     isLoginResponse,
     isTwoFactorChallenge,
