@@ -1,16 +1,24 @@
 <script client>
+import type { DashboardOnboardingDevices } from '../../../views/dashboard/composables/dashboard-onboarding'
 import { safeAuthRedirect } from '../../../functions/auth'
 import { DASHBOARD_ONBOARDING_SHORTCUTS } from '../../../functions/dashboard-shortcuts'
-import { DASHBOARD_ONBOARDING_PATH, dashboardOnboardingResult, dashboardOnboardingSteps } from '../../../views/dashboard/composables/dashboard-onboarding'
+import { DASHBOARD_ONBOARDING_PATH, DASHBOARD_ONBOARDING_STEPS, dashboardDeviceStep, dashboardOnboardingResult, dashboardOnboardingSteps } from '../../../views/dashboard/composables/dashboard-onboarding'
 import { dashboardPreferences } from '../../../views/dashboard/composables/useDashboardPreferences'
 
 const current = state(0)
 const leaving = state(false)
-const steps = dashboardOnboardingSteps()
-const step = derived(() => steps[current()]!)
-const finished = derived(() => current() === steps.length - 1)
+const loading = state(true)
+const devices = state<DashboardOnboardingDevices | null>(null)
+const steps = derived(() => dashboardOnboardingSteps([
+  ...DASHBOARD_ONBOARDING_STEPS.slice(0, -1),
+  dashboardDeviceStep(devices()),
+  DASHBOARD_ONBOARDING_STEPS[DASHBOARD_ONBOARDING_STEPS.length - 1]!,
+]))
+const step = derived(() => steps()[current()]!)
+const finished = derived(() => step().id === 'finish')
 const appName = state('')
 const welcome = derived(() => appName() ? `Welcome to ${appName()}` : 'Welcome to your dashboard')
+const title = derived(() => finished() ? 'You’re ready to go' : step().id === 'welcome' ? welcome() : step().title)
 const heading = useRef<HTMLHeadingElement>('onboardingHeading')
 const route = useRoute()
 const wide = useMediaQuery('(min-width: 768px)')
@@ -28,6 +36,7 @@ async function exit(outcome: 'completed' | 'skipped'): Promise<void> {
 }
 
 function forward(): void {
+  if (loading()) return
   if (finished()) {
     void exit('completed')
     return
@@ -70,10 +79,15 @@ onMount(async () => {
   dashboardPreferences.start()
   focusHeading()
   try {
-    const response = await fetch('/__deps/dashboard-app.json')
-    if (response.ok) appName.set((await response.json()).name)
+    const response = await fetch('/__deps/dashboard-app.json', { signal: AbortSignal.timeout(4000) })
+    if (response.ok) {
+      const info = await response.json()
+      appName.set(info.name)
+      devices.set(info.devices ?? null)
+    }
   }
   catch { /* Keep the generic welcome if the app name is unavailable. */ }
+  finally { loading.set(false) }
 })
 </script>
 
@@ -81,11 +95,28 @@ onMount(async () => {
   <section class="onboarding-content flex flex-col justify-center" aria-labelledby="onboarding-title">
     <img class="onboarding-icon" src="/__deps/dashboard-app-icon.png" alt="" width="72" height="72" />
     <h1 id="onboarding-title" ref="onboardingHeading" tabindex="-1" class="onboarding-title">
-      <span :text="finished() ? 'You’re ready to go' : welcome()">Welcome to your dashboard</span>
-      <span class="onboarding-title-secondary" :text="finished() ? 'Make it yours' : 'Your app at a glance'">Your app at a glance</span>
+      <span :text="title()">Welcome to your dashboard</span>
+      <span :if="step().id !== 'devices'" class="onboarding-title-secondary" :text="finished() ? 'Make it yours' : 'Your app at a glance'">Your app at a glance</span>
     </h1>
-    <div :if="!finished()" class="onboarding-step">
+    <div :if="step().id === 'welcome'" class="onboarding-step">
       <p>See how your app is running, manage its content and data, and change its settings here.</p>
+    </div>
+    <div :if="step().id === 'devices' && devices()?.mode === 'local'" class="onboarding-step">
+      <dl class="grid gap-5">
+        <div>
+          <dt class="font-semibold">Desktop window</dt>
+          <dd><p>Open the dashboard in its own window and switch to it from your Dock.</p><code>buddy dev:dashboard</code></dd>
+        </div>
+        <div>
+          <dt class="font-semibold">Menu bar</dt>
+          <dd><p>Keep the dashboard within reach from the menu bar.</p><code>buddy dev:tray</code></dd>
+        </div>
+      </dl>
+    </div>
+    <div :if="step().id === 'devices' && devices()?.mode === 'deployed'" class="onboarding-step">
+      <p>Scan this code with your phone or tablet and sign in as you would in any browser.</p>
+      <img class="mt-4 rounded-lg" :src="devices()?.qr" alt="QR code for the dashboard URL" width="208" height="208" />
+      <a class="mt-3 block break-all underline" :href="devices()?.url" :text="devices()?.url"></a>
     </div>
     <div :if="finished()" class="onboarding-step">
       <p>Use these shortcuts to get around the dashboard.</p>
@@ -97,14 +128,14 @@ onMount(async () => {
       </dl>
     </div>
     <div class="onboarding-actions flex flex-wrap items-center gap-3">
-      <button type="button" class="onboarding-primary" :disabled="leaving()" @click="forward" :text="finished() ? 'Open dashboard' : 'Continue'">Continue</button>
+      <button type="button" class="onboarding-primary" :disabled="leaving() || loading()" @click="forward" :text="finished() ? 'Open dashboard' : 'Continue'">Continue</button>
       <button :if="current() > 0" type="button" class="onboarding-secondary" :disabled="leaving()" @click="back">Back</button>
       <button type="button" class="onboarding-secondary" :disabled="leaving()" @click="exit('skipped')">Skip</button>
     </div>
     <ol class="onboarding-steps flex gap-2" aria-label="Onboarding progress">
-      <li :for="(item, index) in steps" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
+      <li :for="(item, index) in steps()" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
     </ol>
-    <p class="sr-only" role="status" :text="`${step().title}, step ${current() + 1} of ${steps.length}`"></p>
+    <p class="sr-only" role="status" :text="`${step().title}, step ${current() + 1} of ${steps().length}`"></p>
   </section>
   <div :if="wide()" class="onboarding-preview" aria-hidden="true" inert>
     <div class="onboarding-preview-window">

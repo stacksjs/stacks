@@ -14,6 +14,12 @@ export const DASHBOARD_ONBOARDING_STEPS: readonly DashboardOnboardingStep[] = [
   { id: 'finish', title: 'Finish' },
 ]
 
+export type DashboardOnboardingDevices = { mode: 'local' } | { mode: 'deployed', url: string, qr: string }
+
+export function dashboardDeviceStep(devices: DashboardOnboardingDevices | null): DashboardOnboardingStep {
+  return { id: 'devices', title: 'Devices', when: () => devices !== null }
+}
+
 export function dashboardOnboardingSteps(steps = DASHBOARD_ONBOARDING_STEPS): readonly DashboardOnboardingStep[] {
   return steps.filter(step => step.when?.() ?? true)
 }

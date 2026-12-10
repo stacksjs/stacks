@@ -207,11 +207,15 @@ export function dashboardAssetRoutes(
   }
 
   return {
-    '/__deps/dashboard-app.json': async () => {
-      const { app, overridesReady } = await import('@stacksjs/config')
+    '/__deps/dashboard-app.json': async (request) => {
+      const { config, overridesReady } = await import('@stacksjs/config')
       await overridesReady
-      const name = typeof app?.name === 'string' ? app.name.trim() : ''
-      return Response.json({ name }, { headers: { 'Cache-Control': 'no-cache' } })
+      const { name: appName, url } = config.app ?? {}
+      const name = typeof appName === 'string' ? appName.trim() : ''
+      const viewer = await resolvePreferenceViewer?.(request)
+      const { dashboardOnboardingDevices } = await import(join(defaultsRoot, 'resources/functions/dashboard/onboarding-devices.ts'))
+      const devices = dashboardOnboardingDevices(viewer, url)
+      return Response.json({ name, devices }, { headers: { 'Cache-Control': 'private, no-store' } })
     },
     '/__deps/dashboard-app-icon.png': async () => {
       const relativeIcon = 'resources/assets/images/app-icon.png'
