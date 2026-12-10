@@ -155,6 +155,9 @@ export interface OAuthProviderConfig {
 }
 
 export interface AuthOptions {
+  /** Runs inside self-service erasure before disabling the account. Throw an HttpError to refuse the request. */
+  beforeUserDelete?: (userId: number) => void | Promise<void>
+
   /**
    * The `auth` gate that `feature('auth')` reads. When `false`, `@stacksjs/orm`
    * does not load the framework's account-family models - `Team`,

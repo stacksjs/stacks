@@ -162,6 +162,7 @@ route.group({ middleware: 'auth' }, () => {
   // portability, stacksjs/stacks#365). Reads every table the user touches,
   // so it is held to a few an hour; each one is recorded in gdpr_requests.
   route.get('/me/data-export', 'Actions/Auth/DataExportAction').rateLimit(3, 'hour')
+  route.delete('/api/me', 'Actions/Auth/DeleteAccountAction').rateLimit(5, 'minute')
 
   // Account settings: the signed-in person's own name, password, email
   // address, sessions and connected provider accounts. A scoped token is
