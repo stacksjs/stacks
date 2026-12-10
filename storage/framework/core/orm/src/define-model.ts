@@ -5193,13 +5193,13 @@ type NormalizeMorphMany<T> = [T] extends [readonly string[]]
       : readonly string[] | undefined
 type QueryMorphMany<TDef extends ModelDefinition> = (TDef extends { morphToMany: infer M } ? { morphToMany: NormalizeMorphMany<M> } : { morphToMany?: undefined })
   & (TDef extends { morphedByMany: infer M } ? { morphedByMany: NormalizeMorphMany<M> } : { morphedByMany?: undefined })
-type QueryDefinition<TDef extends ModelDefinition, TWaits extends boolean = ModelWritesWait<TDef>> = Omit<TDef, 'morphToMany' | 'morphedByMany'>
+type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, 'morphToMany' | 'morphedByMany'>
   & QueryMorphMany<TDef>
   & {
     attributes: { [TKey in keyof TDef['attributes']]: QueryAttribute<TDef['attributes'][TKey]> }
   }
   & QueryTraits<TDef>
-  & (TWaits extends true ? AsynchronousWrites : unknown)
+  & (ModelWritesWait<TDef> extends true ? AsynchronousWrites : unknown)
 
 /** Whether a trait is switched on in a definition's type: declared, and not `false`. */
 type TraitIsOn<TDef, TTrait extends string> = TDef extends { traits: infer TTraits }
@@ -5248,8 +5248,16 @@ interface AsynchronousWrites {
   hooks: { beforeCreate: (data: Record<string, unknown>) => Promise<void> }
 }
 type ConditionallyAudited = { traits: { useAudit: { enabled: () => boolean } } }
+type ConfigurableWriteMethod = 'create' | 'createMany' | 'firstOrCreate' | 'updateOrCreate' | 'update' | 'delete' | 'destroy' | 'remove'
+type WithConfigurableWrites<T> = {
+  [TKey in keyof T]: TKey extends ConfigurableWriteMethod
+    ? T[TKey] extends (...args: infer TArgs) => PromiseLike<infer TResult>
+      ? (...args: TArgs) => TResult | Promise<TResult>
+      : T[TKey]
+    : T[TKey]
+}
 type QueryModel<TDef extends ModelDefinition> = TDef extends ConditionallyAudited
-  ? OrmModelStatic<QueryDefinition<TDef, false>> | OrmModelStatic<QueryDefinition<TDef, true>>
+  ? WithConfigurableWrites<OrmModelStatic<QueryDefinition<TDef>>>
   : OrmModelStatic<QueryDefinition<TDef>>
 type ModelWriteData<TDef extends ModelDefinition> = Parameters<QueryModel<TDef>['create']>[0]
 type ModelForceWriteData<TDef extends ModelDefinition> = Parameters<ReturnType<QueryModel<TDef>['make']>['forceFill']>[0]
