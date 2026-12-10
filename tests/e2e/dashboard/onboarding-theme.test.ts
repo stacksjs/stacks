@@ -31,6 +31,8 @@ test.skipIf(!dashboardE2EAvailable)('onboarding previews and saves both themes a
     expect(await cdp.evaluate(`document.querySelector('${stage} [data-color-modes] button[aria-pressed="true"]').innerText`)).toBe('Auto')
     expect(await cdp.evaluate(`document.querySelectorAll('${stage} [data-theme-side="light"] button').length`)).toBe(8)
 
+    await waitFor(() => cdp.evaluate<boolean>(`document.activeElement?.id === 'onboarding-title'
+      && document.querySelector('[data-dashboard-onboarding]')?.getAttribute('data-onboarding-step') === 'theme'`), 5_000, { label: 'Theme step heading focus' })
     await cdp.evaluate(`document.querySelector('${card('light', 'original')}').focus()`)
     await press(cdp, 'ArrowRight', 'ArrowRight', 39)
     expect(await cdp.evaluate('document.activeElement.dataset.themeId')).toBe('system-cleaner')
