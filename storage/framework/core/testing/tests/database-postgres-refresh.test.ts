@@ -21,7 +21,7 @@ async function truncateIn(database: DisposableDatabase): Promise<{ code: number,
     process.exit(0)
   `], {
     cwd: projectPath(),
-    env: { ...process.env, ...database.env },
+    env: { ...process.env, APP_ENV: 'test', ...database.env },
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -40,7 +40,7 @@ async function refreshIn(database: DisposableDatabase): Promise<{ code: number, 
     process.exit(0)
   `], {
     cwd: projectPath(),
-    env: { ...process.env, ...database.env },
+    env: { ...process.env, APP_ENV: 'test', ...database.env },
     stdout: 'pipe',
     stderr: 'pipe',
   })
