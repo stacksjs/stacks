@@ -61,6 +61,13 @@ describe('runFlyDeploy', () => {
     expect(result.url).toBe('https://acme-production.fly.dev')
   })
 
+  it('passes the image identifier and full checkout commit to the running Machine', async () => {
+    const h = harness({ appExists: true })
+    const commit = 'a'.repeat(40)
+    await runFlyDeploy({ ...input, commit }, h.deps)
+    expect(h.converged().env).toMatchObject({ APP_RELEASE_ID: input.release, APP_RELEASE: commit })
+  })
+
   it('does not create an app that exists', async () => {
     const h = harness({ appExists: true })
     await runFlyDeploy(input, h.deps)

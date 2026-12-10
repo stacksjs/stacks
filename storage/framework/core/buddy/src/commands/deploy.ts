@@ -22,6 +22,7 @@ import { ExitCode } from '@stacksjs/types'
 import { getErrorMessage } from '@stacksjs/utils'
 import { withDeployNotification } from '../deploy-notify'
 import { loadDeploymentEnvironment } from '../deploy-environment'
+import { applyAppReleaseMetadata, resolveAppRelease } from '../deploy-app-release'
 import { deploymentIdentityConfig, withDeploymentIdentity } from '../deploy-identity'
 import type { DeploymentRevisionCheck } from '../deployment-revision'
 import { assertCurrentDeploymentRevision, assertNotBehindLiveRelease, automatedDeploymentRevision, liveReleasesCommand, SupersededDeploymentError } from '../deployment-revision'
@@ -2768,6 +2769,7 @@ async function startGithubDeployments(args: {
     return records
 
   const seen = new Set<string>()
+  const releaseCommits = new Map<string, string>()
   for (const [siteName, site] of deploymentReleaseSites<any>(sites, onlySite, { shipsARelease })) {
     const source = await resolveSiteGithubSource(site.root || '.')
     if (!source)
@@ -3312,6 +3314,9 @@ async function runSshDeploy(args: {
     }
 
     const root = site.root || '.'
+    const commit = resolveAppRelease(root)
+    if (commit)
+      releaseCommits.set(siteName, commit)
     const tarballPath = join(releaseDir, `${slug}-${siteName}-${sha}.tar.gz`)
 
     // Paths the SERVER owns, declared per site.
@@ -3399,7 +3404,7 @@ async function runSshDeploy(args: {
   // The release-writes check goes last of all, so it ends preStart: it marks
   // the new release live, and what preStart itself wrote must predate that
   // mark (stacksjs/stacks#3367).
-  const sitesWithResolvedEnv = applyReleaseWriteCheck(applyPreMigrationBackup(
+  const sitesWithResolvedEnv = applyAppReleaseMetadata(applyReleaseWriteCheck(applyPreMigrationBackup(
     applySharedBackupDir(
       applyScheduledWork(
         applyPersistentStatePaths(
@@ -3412,7 +3417,7 @@ async function runSshDeploy(args: {
       backupsDir,
     ),
     backupsDir,
-  ))
+  )), releaseCommits)
 
   // With the other preventable refusals: a release whose pre-migration dump
   // would refuse to run is refused here, before anything is uploaded.
@@ -6321,14 +6326,8 @@ async function deployToFlyProvider(tsCloudConfig: any, environment: string, verb
     process.exit(ExitCode.FatalError)
   }
 
-  const { execSync } = await import('node:child_process')
-  let release: string
-  try {
-    release = execSync('git rev-parse --short=12 HEAD', { cwd: p.projectPath(), stdio: 'pipe' }).toString().trim()
-  }
-  catch {
-    release = `build-${Date.now()}`
-  }
+  const commit = resolveAppRelease(p.projectPath())
+  const release = commit?.slice(0, 12) ?? `build-${Date.now()}`
 
   const deployEnv = (environment === 'prod' ? 'production' : environment) as 'production' | 'staging' | 'development'
   try {
@@ -6337,6 +6336,7 @@ async function deployToFlyProvider(tsCloudConfig: any, environment: string, verb
       environment: deployEnv,
       token: process.env.FLY_API_TOKEN,
       release,
+      commit,
       // Fly stores every value as an app secret: its own API token is not one.
       envValues: partitionDeployOnlyEnv(await resolveDeployEnvValues(deployEnv, tsCloudConfig, envFile), await resolveDeployOnlyEnvOptions()).runtime,
       projectRoot: p.projectPath(),

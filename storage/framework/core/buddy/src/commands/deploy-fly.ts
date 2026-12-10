@@ -25,8 +25,10 @@ export interface FlyDeployInput {
   environment: string
   /** `FLY_API_TOKEN`. */
   token: string | undefined
-  /** The commit being deployed; it tags the image. */
+  /** The release identifier that tags the image. */
   release: string
+  /** Full source commit when the checkout or CI provides one. */
+  commit?: string
   /** The decrypted `.env.<environment>` values. */
   envValues: Record<string, string>
   projectRoot: string
@@ -54,6 +56,10 @@ export async function runFlyDeploy(input: FlyDeployInput, deps: FlyDeployDeps): 
     throw new FlyDeployError(`No ${FLY_DOCKERFILE} to build the Fly image from.`, 'Regenerate it with `pantry container:generate`, or restore it from the framework.')
 
   const { secrets, env } = splitFlyEnv(input.envValues, input.environment)
+  if (!secrets.APP_RELEASE_ID)
+    env.APP_RELEASE_ID = input.release
+  if (input.commit && !secrets.APP_RELEASE)
+    env.APP_RELEASE = input.commit
   // The image name needs the app name, so resolve the options once without it.
   const planned = deps.api.flyDeployOptions(input.config, { environment: input.environment, image: '', release: input.release, env, secrets })
   const image = `registry.fly.io/${planned.app}:${input.release}`

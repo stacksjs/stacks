@@ -7,6 +7,7 @@ import type { BunPlugin } from 'bun'
 import { existsSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { loadAppRelease } from './app-release'
 import { decryptValue, getPrivateKey } from './crypto'
 import { parse } from './parser'
 import { isEncryptedValue } from './encrypted-value'
@@ -478,11 +479,13 @@ export function autoLoadEnv(options: Omit<EnvPluginOptions, 'path'> = {}): { loa
     cachedPrivateKey = undefined
   }
 
-  return loadEnv({
+  const result = loadEnv({
     ...options,
     path: environmentFiles(env, cwd),
     env,
   })
+  loadAppRelease(cwd)
+  return result
 }
 
 /**

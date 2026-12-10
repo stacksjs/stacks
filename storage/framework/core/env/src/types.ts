@@ -72,6 +72,8 @@ export type EnvConfig = Record<string, EnvValueConfig>
  * the interface it is augmenting and TypeScript would reject the cycle.
  */
 export interface FrameworkEnv {
+  APP_RELEASE: string | undefined
+  APP_RELEASE_ID: string | undefined
   // Opt-in HQ.support identity and messenger integration.
   SUPPORTHQ_URL: string | undefined
   SUPPORTHQ_KEY: string | undefined
