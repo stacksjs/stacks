@@ -13,7 +13,7 @@ async function press(cdp: Cdp, key: string, code: string, windowsVirtualKeyCode:
 
 async function waitForStep(cdp: Cdp, step: 'Welcome' | 'Your app' | 'Devices' | 'Finish'): Promise<void> {
   await waitFor(async () => await cdp.evaluate<boolean>(`document.querySelector('[data-onboarding-progress]')?.textContent.startsWith(${JSON.stringify(step)})`) || null, 15_000, { label: `${step} onboarding step` })
-  expect(await cdp.evaluate('document.activeElement?.id')).toBe('onboarding-title')
+  await waitFor(() => cdp.evaluate<boolean>('document.activeElement?.id === "onboarding-title"'), 5_000, { label: `${step} heading focus` })
 }
 
 async function waitForDashboard(cdp: Cdp): Promise<void> {

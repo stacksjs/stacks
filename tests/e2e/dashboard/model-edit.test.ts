@@ -19,17 +19,15 @@ describe.skipIf(!dashboardE2EAvailable)('a record and its rows, saved together',
   let userId = 0
   // Two teams: the first joined in the first test, the second in the
   // rollback, so neither save is refused for repeating a membership.
-  let team: { id: number, name: string } = { id: 0, name: '' }
-  let otherTeam: { id: number, name: string } = { id: 0, name: '' }
+  const team = 'Model Edit First Team'
+  const otherTeam = 'Model Edit Second Team'
 
   beforeAll(async () => {
     e2e = await startDashboardE2E()
     await signIn(e2e)
     ;[{ id: userId }] = await e2e.sql<{ id: number }>('SELECT id FROM users ORDER BY id DESC LIMIT 1')
-    const teams = await e2e.sql<{ id: number, name: string }>('SELECT id, name FROM teams WHERE id NOT IN (SELECT team_id FROM team_members WHERE user_id = $1) ORDER BY id LIMIT 2', userId)
-    if (teams.length < 2) throw new Error('The seeded database needs two teams the user is not in.')
+    await e2e.sql('INSERT INTO teams (name, created_at) VALUES ($1, now()), ($2, now())', team, otherTeam)
     userId = Number(userId)
-    ;[team, otherTeam] = teams.map(row => ({ id: Number(row.id), name: row.name }))
   }, 180_000)
 
   afterAll(async () => {
@@ -44,7 +42,7 @@ describe.skipIf(!dashboardE2EAvailable)('a record and its rows, saved together',
     const before = await memberships()
     await openEditPage(cdp, e2e!.origin, userId)
     await rename(cdp, 'Saved Together')
-    await addTeamMember(cdp, team.name)
+    await addTeamMember(cdp, team)
     await save(cdp)
 
     await waitFor(async () => (await cdp.evaluate<string>('location.pathname')) === '/models/user' || null, 20_000, { label: 'the save to return to the list' })
@@ -62,7 +60,7 @@ describe.skipIf(!dashboardE2EAvailable)('a record and its rows, saved together',
 
     await openEditPage(cdp, e2e!.origin, userId)
     await rename(cdp, 'Never Saved')
-    await addTeamMember(cdp, otherTeam.name)
+    await addTeamMember(cdp, otherTeam)
     await addTeamMember(cdp, 'Doomed Team')
     await e2e!.sql('DELETE FROM teams WHERE id = $1', doomed)
     await save(cdp)
@@ -80,7 +78,7 @@ describe.skipIf(!dashboardE2EAvailable)('a record and its rows, saved together',
     const membershipsBefore = await memberships()
     await openEditPage(cdp, e2e!.origin, userId)
     // The first test made this user a member of this team.
-    await addTeamMember(cdp, team.name)
+    await addTeamMember(cdp, team)
     await save(cdp)
 
     const alert = await waitFor(async () => await cdp.evaluate<string | null>(`[...document.querySelectorAll('[role="alert"]')].map(node => node.textContent.trim()).find(text => text.startsWith('Nothing was saved.')) ?? null`), 20_000, { label: 'the refusal' })
@@ -94,7 +92,7 @@ describe.skipIf(!dashboardE2EAvailable)('a record and its rows, saved together',
   test('a staged row can be discarded (stacksjs/stx#2197)', async () => {
     const { cdp } = e2e!.browser
     await openEditPage(cdp, e2e!.origin, userId)
-    await addTeamMember(cdp, team.name)
+    await addTeamMember(cdp, team)
     const staged = `document.querySelectorAll('[data-draft-state="added"]').length`
     expect(await cdp.evaluate<number>(staged)).toBe(1)
     expect(await cdp.evaluate<number>(`document.querySelectorAll('[data-draft-state] [data-stx-lazy]').length`)).toBe(0)
@@ -130,7 +128,9 @@ async function addTeamMember(cdp: Cdp, teamName: string): Promise<void> {
   await settle(cdp)
   for (let step = 0; step < 20 && !(await cdp.evaluate<boolean>(`${named}?.getAttribute('aria-selected') === 'true'`)); step++)
     await press(cdp, 'ArrowDown')
+  expect(await cdp.evaluate<boolean>(`${named}?.getAttribute('aria-selected') === 'true'`)).toBe(true)
   await press(cdp, 'Enter')
+  await waitFor(() => cdp.evaluate<boolean>(`document.querySelector('[data-related-draft-editor] [data-relation-chosen] .font-medium')?.textContent.trim() === ${JSON.stringify(teamName)}`), 5_000, { label: `${teamName} selected for the new member` })
   await click(cdp, { selector: '[data-related-draft-editor] button[type="submit"]', text: 'Keep' })
   await waitFor(async () => await cdp.evaluate<boolean>(`!document.querySelector('[data-related-draft-editor]')`) || null, 10_000, { label: 'the row form to close' })
 }

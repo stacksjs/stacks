@@ -142,7 +142,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       for (const id of ['original', 'system-cleaner']) {
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
         await openAppearance(cdp, origin)
-        await click(cdp, `button[data-theme-id="${id}"]`)
+        await selectThemePair(cdp, id)
         await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Light' })
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 760, deviceScaleFactor: 1, mobile: true })
         await navigate(cdp, origin)
@@ -300,7 +300,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
         { theme: 'original', link: '[data-dashboard-sidebar-tree] [href="/queue"]', path: '/queue' },
       ]) {
         await openAppearance(cdp, origin)
-        await click(cdp, `button[data-theme-id="${theme}"]`)
+        await selectThemePair(cdp, theme)
         if (theme === 'original')
           await click(cdp, 'button[aria-pressed]:has([data-style="arc"])')
         await navigate(cdp, origin)
