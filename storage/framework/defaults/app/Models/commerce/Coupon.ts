@@ -29,7 +29,7 @@ export default defineModel({
 
     useApi: {
       uri: 'coupons',
-      middleware: ['auth'],
+      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
     },
 
     observe: true,

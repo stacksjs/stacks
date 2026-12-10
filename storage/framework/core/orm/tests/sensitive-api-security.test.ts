@@ -73,7 +73,6 @@ describe('sensitive model API security', () => {
     ['cart', Cart],
     ['cart item', CartItem],
     ['comment', Comment],
-    ['coupon', Coupon],
     ['customer', Customer],
     ['delivery route', DeliveryRoute],
     ['digital delivery', DigitalDelivery],
@@ -123,6 +122,12 @@ describe('sensitive model API security', () => {
     ['request log', RequestModel],
   ])('requires an admin to write %s rows', (_name, model) => {
     expect(model.traits.useApi).toMatchObject({
+      middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
+    })
+  })
+
+  test('keeps coupon writes administrative and coupon reads authenticated', () => {
+    expect(Coupon.traits.useApi).toMatchObject({
       middleware: { read: ['auth'], write: ['auth', 'role:admin'] },
     })
   })
