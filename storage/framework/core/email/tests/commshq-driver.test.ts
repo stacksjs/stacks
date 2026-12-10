@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { listen, off } from '@stacksjs/events'
+import { withDisposableDatabase } from '@stacksjs/testing/disposable-database'
+import { assertIsolatedOk, runIsolated } from '@stacksjs/testing/isolated'
+import { join } from 'node:path'
 import { commsHqSuppressed, commsHqSuppressionType, CommsHqDriver, provisionCommsHqSignupForm, resolveDefaultMailDriver, upsertCommsHqContact } from '../src/drivers/commshq'
 
 describe('which mailer an app sends with', () => {
@@ -225,6 +228,17 @@ describe('CommsHQ contacts and signup-form helpers', () => {
 })
 
 describe('recipients CommsHQ refused (#3660)', () => {
+  test('records the To recipients when the legacy 422 says all of them are suppressed', async () => {
+    await withDisposableDatabase('sqlite', async (database) => {
+      const result = await runIsolated(join(import.meta.dir, 'fixtures/commshq-legacy-suppression.ts'), {
+        env: { ...database.env, APP_ENV: 'test', COMMSHQ_KEY: 'chq_test_suppressed_key' },
+        envFile: false,
+        preload: [],
+      })
+      assertIsolatedOk(result, 'CommsHQ legacy suppressions recorded')
+    })
+  }, 20_000)
+
   test('reads addresses and { address, reason } entries, ignoring anything else', () => {
     expect(commsHqSuppressed(['a@example.com', { address: 'b@example.com', reason: 'complaint' }, 42, { address: 'nope' }, null])).toEqual([
       { address: 'a@example.com' },

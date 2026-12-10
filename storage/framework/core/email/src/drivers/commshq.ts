@@ -172,10 +172,11 @@ export class CommsHqDriver extends BaseEmailDriver {
         }
       }
 
+      const body = this.body(message, html, text)
       const response = await fetch(`${url}/api/v1/send`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(this.body(message, html, text)),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(20_000),
       })
       const answer = await response.json().catch(() => null) as { id?: string, error?: string, suppressed?: unknown } | null
@@ -183,6 +184,13 @@ export class CommsHqDriver extends BaseEmailDriver {
       // unsubscribed (stacksjs/stacks#3660): recorded here, so the next send
       // to them stops before it leaves, and announced, so the app can mark them.
       suppressed = commsHqSuppressed(answer?.suppressed)
+      // The legacy response identifies every To recipient as suppressed but
+      // does not return the addresses or tell us anything about Cc and Bcc.
+      if (response.status === 422 && answer?.suppressed === undefined
+        && answer?.error === 'Every recipient in to is suppressed: they bounced, complained or unsubscribed') {
+        const addresses = new Set(body.to.map(recipient => (/<([^<>]+)>\s*$/.exec(recipient)?.[1] ?? recipient).trim().toLowerCase()))
+        suppressed = [...addresses].map(address => ({ address }))
+      }
       await recordCommsHqSuppressions(suppressed, answer)
       if (!response.ok)
         throw new Error(`[commshq] ${answer?.error || `The service answered ${response.status}`}`)
