@@ -17,6 +17,10 @@ const statusLabels: Record<DashboardOnboardingAppData['services'][number]['statu
   'could-not-check': 'Could not check',
 }
 
+function statusLabel(status: string): string {
+  return statusLabels[status as keyof typeof statusLabels] ?? status
+}
+
 async function loadSetup(): Promise<void> {
   loading.set(true)
   couldNotCheck.set(false)
@@ -65,7 +69,7 @@ onMount(loadSetup)
         <li :for="service in services()" class="onboarding-app-item">
           <div class="flex gap-2 items-start justify-between">
             <strong :text="service.label"></strong>
-            <span :data-status="service.status" :text="statusLabels[service.status]"></span>
+            <span :data-status="service.status" :text="statusLabel(service.status)"></span>
           </div>
           <p :if="service.detail" class="onboarding-app-description" :text="service.detail"></p>
           <div :if="service.status === 'not-set-up' || service.status === 'could-not-check'">

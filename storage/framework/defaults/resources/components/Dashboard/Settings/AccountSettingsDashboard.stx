@@ -1,3 +1,4 @@
+@import('../UI/Button')
 <script client>
 import { startAuthentication } from '@stacksjs/auth/passkeys-browser'
 import { clearDashboardClientCaches } from '../../../../functions/auth'
@@ -61,8 +62,10 @@ async function erase(usingPasskey = false): Promise<void> {
     </label>
     <p :if="error()" :text="error()" role="alert" class="text-red-700 text-sm dark:text-red-300"></p>
     <div class="flex flex-wrap gap-3 items-center">
-      <button type="submit" :disabled="busy() || !confirmed() || (!password() && !code().trim())" class="px-4 py-2 font-semibold text-sm text-white bg-red-700 rounded-md disabled:opacity-50" :text="busy() ? 'Deleting…' : 'Delete account'">Delete account</button>
-      <button :if="passkeys()" type="button" :disabled="busy() || !confirmed()" @click="erase(true)" class="px-4 py-2 font-semibold text-sm border border-neutral-300 rounded-md dark:border-neutral-600 disabled:opacity-50">Delete with passkey</button>
+      <Button variant="danger" type="submit" :loading="busy()" :disabled="busy() || !confirmed() || (!password() && !code().trim())">
+        <span :text="busy() ? 'Deleting…' : 'Delete account'">Delete account</span>
+      </Button>
+      <Button :if="passkeys()" variant="outline" :disabled="busy() || !confirmed()" @click="erase(true)">Delete with passkey</Button>
     </div>
   </form>
 </section>
