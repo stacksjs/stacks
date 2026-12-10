@@ -219,14 +219,6 @@ export default new Action({
       expect(await seed.text()).toContain('"colorMode":"dark"')
       const crossOrigin = await fetch(bootstrapUrl, { headers: { 'Sec-Fetch-Site': 'same-site' } })
       expect(crossOrigin.status).toBe(403)
-
-      if (process.env.STACKS_BROWSER_TESTS === '1') {
-        const { verifyDashboardPreferencePaint } = await import('./fixtures/dashboard-preferences-browser')
-        try { await verifyDashboardPreferencePaint(origin) }
-        catch (error) {
-          throw new Error(`Dashboard browser verification failed (dashboard exit: ${child.exitCode}): ${transcript}`, { cause: error })
-        }
-      }
     }
     if (loading === 'defaults') {
       const home = await fetch(`${origin}/api/dashboard/home`)

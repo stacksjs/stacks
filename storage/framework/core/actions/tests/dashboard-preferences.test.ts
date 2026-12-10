@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { withDisposableDatabase } from '@stacksjs/testing/disposable-database'
 import { assertIsolatedOk, runIsolated } from '@stacksjs/testing/isolated'
@@ -37,3 +39,17 @@ test('prepaint cache migrates the legacy browser once and replaces it on account
   applyDashboardPreferenceSeed(cache, null)
   expect(readPreferenceCache(cache)).toEqual({})
 })
+
+test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('fresh browser contexts see saved color mode and theme at first paint', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'stacks-dashboard-preferences-browser-'))
+  try {
+    const result = await runIsolated(join(import.meta.dir, 'fixtures/dashboard-preferences-browser.ts'), {
+      env: { XDG_CONFIG_HOME: directory },
+      envFile: false,
+      preload: [],
+      timeoutMs: 60_000,
+    })
+    assertIsolatedOk(result, 'dashboard preference first paint OK')
+  }
+  finally { await rm(directory, { recursive: true, force: true }) }
+}, 65_000)
