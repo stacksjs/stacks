@@ -1,0 +1,116 @@
+@import('./UI/CopyButton')
+<script client>
+import type { DashboardOnboardingAppData } from '../../../app/Actions/Dashboard/Onboarding/onboarding-app'
+import { dashboardApi } from '../../../functions/dashboard-api'
+
+const app = state<DashboardOnboardingAppData | null>(null)
+const loading = state(true)
+const couldNotCheck = state(false)
+const features = derived(() => app()?.features ?? [])
+const services = derived(() => app()?.services ?? [])
+const compliance = derived(() => app()?.compliance === 'soc2' ? 'SOC 2' : app()?.compliance === 'hipaa' ? 'HIPAA' : null)
+
+const statusLabels: Record<DashboardOnboardingAppData['services'][number]['status'], string> = {
+  'set-up': 'Set up',
+  'not-set-up': 'Not set up',
+  'not-needed': 'Not needed',
+  'could-not-check': 'Could not check',
+}
+
+async function loadSetup(): Promise<void> {
+  loading.set(true)
+  couldNotCheck.set(false)
+  try {
+    app.set(await dashboardApi<DashboardOnboardingAppData>('/api/dashboard/onboarding/app'))
+  }
+  catch { couldNotCheck.set(true) }
+  finally { loading.set(false) }
+}
+
+onMount(loadSetup)
+</script>
+
+<div data-onboarding-app>
+  <p :if="loading()" role="status">Checking your app’s setup…</p>
+  <div :if="couldNotCheck()" class="grid gap-2">
+    <p role="status">Could not check your app. The dashboard setup check is unavailable.</p>
+    <button type="button" class="onboarding-app-retry" @click="loadSetup">Try again</button>
+  </div>
+
+  <div :if="app()" class="grid gap-5 onboarding-app-results" tabindex="0" aria-label="Your app configuration">
+    <section aria-labelledby="onboarding-app-features">
+      <h2 id="onboarding-app-features" class="font-semibold text-base">Features</h2>
+      <ul role="list">
+        <li :for="item in features()" class="onboarding-app-item">
+          <div class="flex gap-2 items-start justify-between">
+            <strong :text="item.label"></strong>
+            <span :data-status="item.enabled === true ? 'set-up' : item.enabled === false ? 'not-needed' : 'could-not-check'" :text="item.enabled === true ? 'On' : item.enabled === false ? 'Off' : 'Could not check'"></span>
+          </div>
+          <p class="onboarding-app-description" :text="item.description"></p>
+          <p :if="item.detail" class="onboarding-app-description" :text="item.detail"></p>
+          <div :if="item.install" class="flex flex-wrap gap-1.5 items-center mt-1">
+            <code :text="item.install"></code>
+            <CopyButton :value="item.install" :ariaLabel="`Copy ${item.install}`" />
+          </div>
+          <p :if="item.enabled === false && !item.install" class="onboarding-app-description">
+            Set <code>enabled: true</code> in <code :text="`config/${item.id}.ts`"></code>.
+          </p>
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="onboarding-app-services">
+      <h2 id="onboarding-app-services" class="font-semibold text-base">Services</h2>
+      <ul role="list">
+        <li :for="service in services()" class="onboarding-app-item">
+          <div class="flex gap-2 items-start justify-between">
+            <strong :text="service.label"></strong>
+            <span :data-status="service.status" :text="statusLabels[service.status]"></span>
+          </div>
+          <p :if="service.detail" class="onboarding-app-description" :text="service.detail"></p>
+          <div :if="service.status === 'not-set-up' || service.status === 'could-not-check'">
+            <p class="onboarding-app-description" :text="service.description"></p>
+            <a class="onboarding-app-link" :href="`https://stacksjs.com${service.docs}`" :aria-label="`${service.label} setup guide`">Setup guide</a>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section :if="compliance() || app()?.complianceError" aria-labelledby="onboarding-app-compliance">
+      <h2 id="onboarding-app-compliance" class="font-semibold text-base">Compliance</h2>
+      <p :if="compliance()" class="onboarding-app-description">
+        Held to <span :text="compliance()"></span>. Run <code>buddy compliance:check</code> to see the gaps.
+      </p>
+      <p :if="app()?.complianceError" class="onboarding-app-description" :text="`Could not check. ${app()?.complianceError}`"></p>
+    </section>
+  </div>
+</div>
+
+<style>
+.onboarding-app-results {
+  max-block-size: min(45vh, 28rem);
+  overflow: auto;
+  padding: 0 8px 4px 0;
+  scrollbar-gutter: stable;
+}
+.onboarding-app-results:focus-visible, .onboarding-app-retry:focus-visible {
+  outline: 2px solid var(--dashboard-accent, #1765c1);
+  outline-offset: 2px;
+}
+.onboarding-app-item {
+  padding-block: .55rem;
+  border-bottom: 1px solid var(--dashboard-border, light-dark(#dedee3, #4b4b55));
+}
+.onboarding-app-item [data-status] {
+  text-align: right;
+  font-size: .875rem;
+  color: var(--dashboard-muted, light-dark(#52525b, #b2b2bb));
+}
+.onboarding-app-item [data-status="set-up"] {
+  font-weight: 600;
+  color: var(--dashboard-accent, light-dark(#185cb6, #a5cef7));
+}
+.onboarding-app-description { font-size: .9rem; color: var(--dashboard-muted, light-dark(#52525b, #b2b2bb)); }
+.onboarding-app-retry { justify-self: start; }
+.onboarding-app-link, .onboarding-app-retry { text-decoration: underline; text-underline-offset: .2em; }
+</style>
