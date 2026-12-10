@@ -559,6 +559,16 @@ declare module '@stacksjs/database' {
       avatar: string
       user_id: number
     }
+    dashboard_preferences: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      appearance: unknown
+      themes: unknown
+      onboarding: unknown
+    }
     dead_letter_jobs: {
       // columns
       id: number

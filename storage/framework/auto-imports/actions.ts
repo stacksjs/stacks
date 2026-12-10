@@ -860,6 +860,7 @@ export const actions = {
   'Actions/Teams/TransferTeamOwnershipAction': '../defaults/app/Actions/Teams/TransferTeamOwnershipAction.ts',
   'Actions/Teams/UpdateTeamAction': '../defaults/app/Actions/Teams/UpdateTeamAction.ts',
   'Actions/Teams/UpdateTeamMemberAction': '../defaults/app/Actions/Teams/UpdateTeamMemberAction.ts',
+  'Actions/Teams/delete-team-references': '../defaults/app/Actions/Teams/delete-team-references.ts',
   'Actions/Teams/team-access': '../defaults/app/Actions/Teams/team-access.ts',
   'Actions/Teams/team-response': '../defaults/app/Actions/Teams/team-response.ts',
   'Actions/TestErrorAction': '../defaults/app/Actions/TestErrorAction.ts',
