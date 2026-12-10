@@ -1,5 +1,127 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.818...v0.75.819)
+
+## ✨ Features
+
+- **dashboard**: save app icons per viewer ([6e2288b](https://github.com/stacksjs/stacks/commit/6e2288b)) _(by Chris Breuer)_ ([#3647](https://github.com/stacksjs/stacks/issues/3647))
+- **dashboard**: edit and manage account themes ([8d118ca](https://github.com/stacksjs/stacks/commit/8d118ca)) _(by Chris Breuer)_ ([#3641](https://github.com/stacksjs/stacks/issues/3641))
+- **dashboard**: manage theme drafts and check contrast ([b91c02d](https://github.com/stacksjs/stacks/commit/b91c02d)) _(by Chris Breuer)_
+- **dashboard**: add live theme choices to onboarding ([0968918](https://github.com/stacksjs/stacks/commit/0968918)) _(by Chris Breuer)_ ([#3643](https://github.com/stacksjs/stacks/issues/3643))
+- **dashboard**: share theme and sidebar controls with onboarding ([fea377e](https://github.com/stacksjs/stacks/commit/fea377e)) _(by Chris Breuer)_ ([#3643](https://github.com/stacksjs/stacks/issues/3643))
+- **dashboard**: let an explicit sidebar style override the theme layout ([d1542de](https://github.com/stacksjs/stacks/commit/d1542de)) _(by Chris Breuer)_ ([#3643](https://github.com/stacksjs/stacks/issues/3643))
+- **dashboard**: add the project setup step to onboarding ([b404880](https://github.com/stacksjs/stacks/commit/b404880)) _(by Chris Breuer)_ ([#3644](https://github.com/stacksjs/stacks/issues/3644))
+- **dashboard**: show app setup during onboarding ([dc9806a](https://github.com/stacksjs/stacks/commit/dc9806a)) _(by Chris Breuer)_ ([#3644](https://github.com/stacksjs/stacks/issues/3644))
+- **dashboard**: group and search theme previews ([0919103](https://github.com/stacksjs/stacks/commit/0919103)) _(by Chris Breuer)_ ([#3640](https://github.com/stacksjs/stacks/issues/3640))
+- **dashboard**: bundle contrast-checked theme palettes ([ad705ac](https://github.com/stacksjs/stacks/commit/ad705ac)) _(by Chris Breuer)_ ([#3640](https://github.com/stacksjs/stacks/issues/3640))
+- **dashboard**: let viewers delete their account in settings ([b21e426](https://github.com/stacksjs/stacks/commit/b21e426)) _(by Chris Breuer)_ ([#3654](https://github.com/stacksjs/stacks/issues/3654))
+- **auth**: erase accounts through the self-service API ([8fb70d4](https://github.com/stacksjs/stacks/commit/8fb70d4)) _(by Chris Breuer)_ ([#3654](https://github.com/stacksjs/stacks/issues/3654))
+- **api**: document JSON bodies on opted-in delete actions ([26b59d8](https://github.com/stacksjs/stacks/commit/26b59d8)) _(by Chris Breuer)_
+- **compliance**: report sensitive model field controls ([934fbc2](https://github.com/stacksjs/stacks/commit/934fbc2)) _(by Chris Breuer)_ ([#3613](https://github.com/stacksjs/stacks/issues/3613))
+- **orm**: protect sensitive model attributes ([d91d1c3](https://github.com/stacksjs/stacks/commit/d91d1c3)) _(by Chris Breuer)_ ([#3613](https://github.com/stacksjs/stacks/issues/3613))
+- **dashboard**: select light and dark themes independently ([158c51e](https://github.com/stacksjs/stacks/commit/158c51e)) _(by Chris Breuer)_
+- **dashboard**: show onboarding options for other devices ([e58d13a](https://github.com/stacksjs/stacks/commit/e58d13a)) _(by Chris Breuer)_ ([#3645](https://github.com/stacksjs/stacks/issues/3645))
+- **dashboard**: add first-run onboarding ([4067468](https://github.com/stacksjs/stacks/commit/4067468)) _(by Chris Breuer)_ ([#3642](https://github.com/stacksjs/stacks/issues/3642))
+- **orm**: audit generated model reads ([8f664f5](https://github.com/stacksjs/stacks/commit/8f664f5)) _(by Chris Breuer)_ ([#3610](https://github.com/stacksjs/stacks/issues/3610))
+- **dashboard**: add shared animation preferences ([5c5bc46](https://github.com/stacksjs/stacks/commit/5c5bc46)) _(by Chris Breuer)_ ([#3638](https://github.com/stacksjs/stacks/issues/3638))
+- **orm**: write many-to-many relationships through their pivots ([41fee39](https://github.com/stacksjs/stacks/commit/41fee39)) _(by Chris Breuer)_ ([#3649](https://github.com/stacksjs/stacks/issues/3649))
+- **security**: rotate app keys and re-encrypt stored credentials ([fe5b0ff](https://github.com/stacksjs/stacks/commit/fe5b0ff)) _(by Chris Breuer)_ ([#3614](https://github.com/stacksjs/stacks/issues/3614))
+- **dashboard**: set up the first administrator from Buddy ([455e6b4](https://github.com/stacksjs/stacks/commit/455e6b4)) _(by Chris Breuer)_ ([#3646](https://github.com/stacksjs/stacks/issues/3646))
+- **auth**: allow one-time provisioning of the first administrator ([aa9c78e](https://github.com/stacksjs/stacks/commit/aa9c78e)) _(by Chris Breuer)_ ([#3646](https://github.com/stacksjs/stacks/issues/3646))
+- **auth**: commit registration and its audit together ([81da6d6](https://github.com/stacksjs/stacks/commit/81da6d6)) _(by Chris Breuer)_
+- **orm**: apply compliance auditing to built-in identity models ([c491f4c](https://github.com/stacksjs/stacks/commit/c491f4c)) _(by Chris Breuer)_
+- **auth**: audit personal access token issuance and revocation ([8e12e6b](https://github.com/stacksjs/stacks/commit/8e12e6b)) _(by Chris Breuer)_
+- **auth**: audit API key changes in their transactions ([c1ba0d9](https://github.com/stacksjs/stacks/commit/c1ba0d9)) _(by Chris Breuer)_
+- **auth**: audit role and permission writes transactionally ([fe96835](https://github.com/stacksjs/stacks/commit/fe96835)) _(by Chris Breuer)_
+- **orm**: record request context in model audits ([ccffade](https://github.com/stacksjs/stacks/commit/ccffade)) _(by Chris Breuer)_
+- **dashboard**: sync personal preferences before first paint ([9913b17](https://github.com/stacksjs/stacks/commit/9913b17)) _(by Chris Breuer)_ ([#3636](https://github.com/stacksjs/stacks/issues/3636))
+- **dashboard**: store preference groups per viewer ([ae953f8](https://github.com/stacksjs/stacks/commit/ae953f8)) _(by Chris Breuer)_ ([#3636](https://github.com/stacksjs/stacks/issues/3636))
+- **monitoring**: tag BugHQ and LogHQ with the deployed commit ([c6ee6c8](https://github.com/stacksjs/stacks/commit/c6ee6c8)) _(by Chris Breuer)_ ([#3657](https://github.com/stacksjs/stacks/issues/3657))
+- **deploy**: keep commit and release IDs with the deployed app ([a16cf79](https://github.com/stacksjs/stacks/commit/a16cf79)) _(by Chris Breuer)_ ([#3657](https://github.com/stacksjs/stacks/issues/3657))
+- **security**: configure WAF refusals and request caps ([801e440](https://github.com/stacksjs/stacks/commit/801e440)) _(by Chris Breuer)_ ([#3651](https://github.com/stacksjs/stacks/issues/3651))
+
+## 🐛 Bug Fixes
+
+- **dashboard**: use typed statusLabel helper and shared Button component ([f89d988](https://github.com/stacksjs/stacks/commit/f89d988)) _(by glennmichael123)_
+- **stacks**: declare @stacksjs/features in meta package and lockfiles ([8e0be41](https://github.com/stacksjs/stacks/commit/8e0be41)) _(by glennmichael123)_
+- **database**: guard SQLite connections against leaked transactions and commit-depth drift ([0513af0](https://github.com/stacksjs/stacks/commit/0513af0)) _(by glennmichael123)_ ([stacksjs/bun-query-builder#1219](https://github.com/stacksjs/bun-query-builder/issues/1219))
+- **query-builder**: re-apply SQLite bootstrap pragmas after resetConnection ([8d1692a](https://github.com/stacksjs/stacks/commit/8d1692a)) _(by glennmichael123)_
+- **dashboard**: answer 503 when the gate cannot check a sign-in ([ae68101](https://github.com/stacksjs/stacks/commit/ae68101)) _(by glennmichael123)_ ([stacksjs/stacks#3665](https://github.com/stacksjs/stacks/issues/3665))
+- **auth**: keep sessions through a failed bookkeeping write ([a3af95b](https://github.com/stacksjs/stacks/commit/a3af95b)) _(by glennmichael123)_ ([stacksjs/stacks#3665](https://github.com/stacksjs/stacks/issues/3665))
+- **auth**: answer 503 when the page gate cannot check a sign-in ([23f0dd3](https://github.com/stacksjs/stacks/commit/23f0dd3)) _(by glennmichael123)_ ([stacksjs/stacks#3665](https://github.com/stacksjs/stacks/issues/3665))
+- **dashboard**: use the shared client for onboarding metadata ([4e30183](https://github.com/stacksjs/stacks/commit/4e30183)) _(by Chris)_
+- **auth**: revoke grants when erasing an account ([d3cfd06](https://github.com/stacksjs/stacks/commit/d3cfd06)) _(by Chris Breuer)_
+- **auth**: keep browser credentials out of web storage ([3915a9b](https://github.com/stacksjs/stacks/commit/3915a9b)) _(by Chris Breuer)_ ([#3603](https://github.com/stacksjs/stacks/issues/3603))
+- **dashboard**: apply theme colors to models and overlays ([34a3416](https://github.com/stacksjs/stacks/commit/34a3416)) _(by Chris Breuer)_ ([#3640](https://github.com/stacksjs/stacks/issues/3640))
+- **dashboard**: narrow device details in onboarding ([c9701ba](https://github.com/stacksjs/stacks/commit/c9701ba)) _(by Chris)_
+- **orm**: register setup tokens and exercise real pivot transactions ([8acc2fb](https://github.com/stacksjs/stacks/commit/8acc2fb)) _(by Chris)_
+- **orm**: preserve non-null records when hiding fields ([ea4f8bc](https://github.com/stacksjs/stacks/commit/ea4f8bc)) _(by Chris Breuer)_
+- **dashboard**: show the tint setting label once ([ce27b8a](https://github.com/stacksjs/stacks/commit/ce27b8a)) _(by Chris Breuer)_
+- **dashboard**: ignore stale preference sync on account switch ([ff4f4aa](https://github.com/stacksjs/stacks/commit/ff4f4aa)) _(by Chris Breuer)_ ([#3642](https://github.com/stacksjs/stacks/issues/3642))
+- **orm**: read encrypted model fields with previous app keys ([4b561d3](https://github.com/stacksjs/stacks/commit/4b561d3)) _(by Chris Breuer)_
+- **dashboard**: render first-account guidance inside the sign-in component ([75b2e07](https://github.com/stacksjs/stacks/commit/75b2e07)) _(by Chris Breuer)_ ([#3646](https://github.com/stacksjs/stacks/issues/3646))
+- **dashboard**: register preferences and verify feature-gated fixtures ([ac63116](https://github.com/stacksjs/stacks/commit/ac63116)) _(by Chris)_
+- **teams**: clear framework references before deletion ([5a4a96b](https://github.com/stacksjs/stacks/commit/5a4a96b)) _(by Chris Breuer)_ ([#3655](https://github.com/stacksjs/stacks/issues/3655))
+- **dashboard**: keep the login route a thin component mount ([0c6025c](https://github.com/stacksjs/stacks/commit/0c6025c)) _(by Chris Breuer)_ ([#3637](https://github.com/stacksjs/stacks/issues/3637))
+- **deploy**: collect commit metadata with packaged releases ([0e0af66](https://github.com/stacksjs/stacks/commit/0e0af66)) _(by Chris Breuer)_ ([#3657](https://github.com/stacksjs/stacks/issues/3657))
+- **orm**: preserve query types with configurable model audits ([f0fdcce](https://github.com/stacksjs/stacks/commit/f0fdcce)) _(by Chris Breuer)_
+- **android**: scan icons in native route bundles ([6a5057d](https://github.com/stacksjs/stacks/commit/6a5057d)) _(by Chris)_
+- **ci**: cache a portable zig-waf build ([9bc7d54](https://github.com/stacksjs/stacks/commit/9bc7d54)) _(by Chris Breuer)_
+- **testing**: defer mail dependencies until the fake is used ([942c902](https://github.com/stacksjs/stacks/commit/942c902)) _(by Chris Breuer)_ ([#3633](https://github.com/stacksjs/stacks/issues/3633))
+- **dashboard**: restore signed-out password recovery ([d35277d](https://github.com/stacksjs/stacks/commit/d35277d)) _(by Chris Breuer)_ ([#3637](https://github.com/stacksjs/stacks/issues/3637))
+- **email**: preserve CommsHQ suppression details on failed sends ([55ca07c](https://github.com/stacksjs/stacks/commit/55ca07c)) _(by Chris Breuer)_ ([#3660](https://github.com/stacksjs/stacks/issues/3660))
+- **server**: resolve a view request's user from its own credentials ([c00582d](https://github.com/stacksjs/stacks/commit/c00582d)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **database**: document the SQLite stuck-transaction guard ([4669163](https://github.com/stacksjs/stacks/commit/4669163)) _(by glennmichael123)_
+- **auth**: describe sign-in through a database failure ([c122953](https://github.com/stacksjs/stacks/commit/c122953)) _(by glennmichael123)_ ([stacksjs/stacks#3665](https://github.com/stacksjs/stacks/issues/3665))
+- **skills**: refresh dashboard appearance inventory ([ab45345](https://github.com/stacksjs/stacks/commit/ab45345)) _(by Chris Breuer)_
+- **skills**: refresh account and dashboard inventories ([a9606d9](https://github.com/stacksjs/stacks/commit/a9606d9)) _(by Chris Breuer)_
+- **auth**: document cookie-backed browser sessions ([8508314](https://github.com/stacksjs/stacks/commit/8508314)) _(by Chris Breuer)_ ([#3603](https://github.com/stacksjs/stacks/issues/3603))
+- **skills**: refresh ORM and dashboard test references ([9718644](https://github.com/stacksjs/stacks/commit/9718644)) _(by Chris Breuer)_
+- **dashboard**: explain theme pairs and window tint ([95ccfc9](https://github.com/stacksjs/stacks/commit/95ccfc9)) _(by Chris Breuer)_
+- **skills**: refresh native ORM and dashboard references ([3d349ab](https://github.com/stacksjs/stacks/commit/3d349ab)) _(by Chris Breuer)_
+- **skills**: refresh first administrator guidance and counts ([66cd909](https://github.com/stacksjs/stacks/commit/66cd909)) _(by Chris Breuer)_
+- **skills**: refresh preferences, deploy and audit references ([ee25dc4](https://github.com/stacksjs/stacks/commit/ee25dc4)) _(by Chris Breuer)_
+- **skills**: refresh dashboard preference inventory ([2d17a6d](https://github.com/stacksjs/stacks/commit/2d17a6d)) _(by Chris Breuer)_
+- **skills**: refresh native package evidence ([b519dd8](https://github.com/stacksjs/stacks/commit/b519dd8)) _(by Chris Breuer)_
+- **skills**: count the server package's new view-context test in the catalog ([3f36f0e](https://github.com/stacksjs/stacks/commit/3f36f0e)) _(by Chris Breuer)_
+
+## 💄 Styles
+
+- **dashboard**: order the device link utility classes ([f6b5fe4](https://github.com/stacksjs/stacks/commit/f6b5fe4)) _(by Chris Breuer)_
+- **dashboard**: order appearance card classes ([95f2cd1](https://github.com/stacksjs/stacks/commit/95f2cd1)) _(by Chris Breuer)_
+- **orm**: document the configurable write signature lint exception ([fb84580](https://github.com/stacksjs/stacks/commit/fb84580)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **auth,dashboard**: align unit and onboarding tests with cookie sessions and theme UI ([3db81d3](https://github.com/stacksjs/stacks/commit/3db81d3)) _(by glennmichael123)_
+- **testing**: pin APP_ENV=test in Postgres refreshDatabase child fixtures ([96c169b](https://github.com/stacksjs/stacks/commit/96c169b)) _(by glennmichael123)_
+- **dashboard**: stabilize theme, membership, and onboarding journeys ([f3eb999](https://github.com/stacksjs/stacks/commit/f3eb999)) _(by Chris)_
+- **dashboard**: identify onboarding progress independently ([acb5b56](https://github.com/stacksjs/stacks/commit/acb5b56)) _(by Chris Breuer)_ ([#3644](https://github.com/stacksjs/stacks/issues/3644))
+- **dashboard**: verify setup endpoints, audit errors and motion settings ([56d21ad](https://github.com/stacksjs/stacks/commit/56d21ad)) _(by Chris)_
+- **orm**: preserve ciphertext on unrelated saves ([bb88a53](https://github.com/stacksjs/stacks/commit/bb88a53)) _(by Chris Breuer)_ ([#3613](https://github.com/stacksjs/stacks/issues/3613))
+- **dashboard**: use a visible sidebar link for theme navigation ([aec5477](https://github.com/stacksjs/stacks/commit/aec5477)) _(by Chris Breuer)_
+- **dashboard**: cover theme pairing and first paint ([ef59263](https://github.com/stacksjs/stacks/commit/ef59263)) _(by Chris Breuer)_
+- **mail**: verify configured reply-to through mailables and notifications ([bf01ed5](https://github.com/stacksjs/stacks/commit/bf01ed5)) _(by Chris Breuer)_ ([#3659](https://github.com/stacksjs/stacks/issues/3659))
+- **dashboard**: measure shell and overlay motion in Chrome ([c0a0fad](https://github.com/stacksjs/stacks/commit/c0a0fad)) _(by Chris Breuer)_
+- **dashboard**: verify preference assets before first paint ([faf0f11](https://github.com/stacksjs/stacks/commit/faf0f11)) _(by Chris Breuer)_
+- **dashboard**: bind the sign-in redirect helper in the harness ([6098849](https://github.com/stacksjs/stacks/commit/6098849)) _(by Chris Breuer)_ ([#3637](https://github.com/stacksjs/stacks/issues/3637))
+
+## 🔧 Chores
+
+- **api**: regenerate account and onboarding operations ([a8462f1](https://github.com/stacksjs/stacks/commit/a8462f1)) _(by Chris Breuer)_
+- **api**: regenerate first administrator setup operations ([a447d5a](https://github.com/stacksjs/stacks/commit/a447d5a)) _(by Chris Breuer)_
+- regenerate dashboard API artifacts for release ([eb755dd](https://github.com/stacksjs/stacks/commit/eb755dd)) _(by Chris)_
+- refresh generated dashboard and team declarations ([7f4a549](https://github.com/stacksjs/stacks/commit/7f4a549)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.817...v0.75.818)
 
 ## 🐛 Bug Fixes
