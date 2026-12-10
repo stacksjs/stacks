@@ -201,6 +201,29 @@ async function writeAuditRow(payload: {
   }
 }
 
+/** Record an ORM-style audit for a write that needs its own database statements.
+ * The caller runs both the write and this audit in the same transaction.
+ */
+export async function recordModelAudit(
+  modelName: string,
+  id: number | string | bigint,
+  before: Record<string, unknown> | null,
+  after: Record<string, unknown> | null,
+): Promise<void> {
+  if (!before && !after) return
+  const { old, next } = diffAttrs(before, after)
+  if (before && after && next && Object.keys(next).length === 0) return
+
+  await writeAuditRow({
+    auditable_type: modelName,
+    auditable_id: String(id),
+    event: before ? (after ? 'updated' : 'deleted') : 'created',
+    old_values: redactSensitive(old),
+    new_values: redactSensitive(next),
+    user_id: await resolveAuditUserId(),
+  }, true)
+}
+
 export type AuditTarget = Date | string | number
 
 export interface AuditDiff {

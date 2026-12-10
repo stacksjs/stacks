@@ -285,6 +285,9 @@ export interface AuthOptions {
    */
   securityEvents?: boolean
 
+  /** Make built-in identity writes fail if their audit row cannot be written. On under a compliance profile. */
+  identityAudit?: boolean
+
   /**
    * How long a user's roles and permissions are cached, in milliseconds.
    * Defaults to 30 seconds; zero turns the cache off.

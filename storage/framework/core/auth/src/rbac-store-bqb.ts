@@ -23,7 +23,7 @@
  */
 
 import type { PermissionRecord, RbacStore, RoleRecord } from './rbac'
-import { db, parseSqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
+import { db, lockRow, parseSqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
 // `isUniqueViolation` now lives in the cycle-free `@stacksjs/orm` package so
 // every framework write path (auto-CRUD routes, commerce/cms) can share it —
 // see stacksjs/stacks#1957. Re-exported here so existing consumers
@@ -31,6 +31,8 @@ import { db, parseSqlDateTime, tableHasColumn } from '@stacksjs/database/runtime
 // import paths unchanged. auth already statically imports @stacksjs/orm
 // (register.ts imports User), so this adds no new dependency edge.
 import { isUniqueViolation } from '@stacksjs/orm'
+import { recordModelAudit } from '@stacksjs/orm/traits/audit'
+import { identityAuditEnabled, withIdentityAudit } from './identity-audit'
 
 export { isUniqueViolation }
 
@@ -86,26 +88,30 @@ async function insertAndFetch(
   guardName: string,
   description?: string,
 ): Promise<RoleRecord | PermissionRecord> {
-  await (db.insertInto(table))
-    .values({ name, guard_name: guardName, description: description ?? null })
-    .execute()
+  return withIdentityAudit(async (audit) => {
+    await (db.insertInto(table))
+      .values({ name, guard_name: guardName, description: description ?? null })
+      .execute()
 
-  const row = await (db.primary.selectFrom(table))
-    .select(['id', 'name', 'guard_name', 'description', 'created_at', 'updated_at'])
-    .where('name', '=', name)
-    .where('guard_name', '=', guardName)
-    .orderBy('id', 'desc')
-    .limit(1)
-    .executeTakeFirst()
+    const row = await (db.primary.selectFrom(table))
+      .select(['id', 'name', 'guard_name', 'description', 'created_at', 'updated_at'])
+      .where('name', '=', name)
+      .where('guard_name', '=', guardName)
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
 
-  const rec = toRecord<RoleRecord | PermissionRecord>(row)
-  if (!rec) {
-    // The INSERT succeeded above; if the read can't find the row something
-    // is very wrong (cross-connection visibility, schema mismatch). Surface
-    // it loudly instead of returning a fake record.
-    throw new Error(`[rbac] insertAndFetch(${table}, ${name}, ${guardName}) succeeded but follow-up SELECT returned nothing`)
-  }
-  return rec
+    const rec = toRecord<RoleRecord | PermissionRecord>(row)
+    if (!rec) {
+      // The INSERT succeeded above; if the read can't find the row something
+      // is very wrong (cross-connection visibility, schema mismatch). Surface
+      // it loudly instead of returning a fake record.
+      throw new Error(`[rbac] insertAndFetch(${table}, ${name}, ${guardName}) succeeded but follow-up SELECT returned nothing`)
+    }
+    if (audit && row)
+      await recordModelAudit(table === 'roles' ? 'Role' : 'Permission', rec.id, null, row)
+    return rec
+  })
 }
 
 /**
@@ -271,10 +277,13 @@ export function createBqbRbacStore(): RbacStore {
     async deleteRole(id: number): Promise<void> {
       // Cascade-clean the pivots atomically so a deleted role never leaves
       // orphan rows in `user_roles` / `role_permissions`.
+      const audit = identityAuditEnabled()
       await db.transaction(async (trx) => {
+        const before = audit ? await lockRow(trx, 'roles', { id }) : undefined
         await trx.deleteFrom('user_roles').where('role_id', '=', id).execute()
         await trx.deleteFrom('role_permissions').where('role_id', '=', id).execute()
         await trx.deleteFrom('roles').where('id', '=', id).execute()
+        if (before) await recordModelAudit('Role', id, before, null)
       })
     },
 
@@ -312,10 +321,13 @@ export function createBqbRbacStore(): RbacStore {
     },
 
     async deletePermission(id: number): Promise<void> {
+      const audit = identityAuditEnabled()
       await db.transaction(async (trx) => {
+        const before = audit ? await lockRow(trx, 'permissions', { id }) : undefined
         await trx.deleteFrom('user_permissions').where('permission_id', '=', id).execute()
         await trx.deleteFrom('role_permissions').where('permission_id', '=', id).execute()
         await trx.deleteFrom('permissions').where('id', '=', id).execute()
+        if (before) await recordModelAudit('Permission', id, before, null)
       })
     },
 

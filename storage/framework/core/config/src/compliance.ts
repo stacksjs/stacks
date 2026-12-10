@@ -124,6 +124,8 @@ export interface ComplianceDefaults {
    * (164.312(b)) and for monitoring log-in attempts (164.308(a)(5)(ii)(C)).
    */
   securityEvents: boolean
+  /** Whether built-in identity changes require a model audit in the same transaction. */
+  identityAudit: boolean
   /**
    * Who must have a second factor (`auth.mfa.required`, stacksjs/stacks#3601):
    * `true` for every account, or `{ roles: [...] }` for some. SOC 2 CC6.1
@@ -188,6 +190,7 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   apiCsp: "default-src 'none'; frame-ancestors 'none'",
   multiAzDatabases: false,
   securityEvents: true,
+  identityAudit: true,
   mfaRequired: true,
   passwordMinLength: 12,
   breachedPasswords: true,
