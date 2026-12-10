@@ -85,7 +85,9 @@ function runControllerProbe(): ControllerProbeResult {
 test('built-in controller import stays on the narrow server entry', () => {
   expect(runControllerProbe()).toEqual({
     controllerName: 'ComingSoonController',
-    frameworkModuleCount: 3,
+    // base.ts, router's response.ts, logging's runtime.ts and the field list
+    // it redacts (sensitive-fields.ts, a leaf with no imports of its own).
+    frameworkModuleCount: 4,
     serverModuleCount: 1,
     serverRootLoaded: false,
     baseSourceLoaded: true,
