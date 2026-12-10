@@ -1,0 +1,206 @@
+@import('../UI/Button')
+<script client>
+import type { DashboardTheme } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
+import { readDashboardThemeJson } from '@stacksjs/defaults/views/dashboard/composables/dashboard-theme-editor'
+import {
+  BUNDLED_DASHBOARD_THEMES,
+  MAX_THEME_FILE_SIZE,
+  ORIGINAL_DASHBOARD_THEME,
+  resolveDashboardTheme,
+  SYSTEM_CLEANER_THEME,
+} from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
+import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
+
+const themes = useDashboardThemes()
+const themeFile = useRef<HTMLInputElement>('dashboardThemeFile')
+const controls = useRef<HTMLDivElement>('dashboardThemeControls')
+const pasteInput = useRef<HTMLTextAreaElement>('dashboardThemeJson')
+const pasted = state('')
+const pasting = state(false)
+const managedId = state('')
+const feedback = state('')
+const failure = state('')
+const removeCandidate = state<DashboardTheme | null>(null)
+const editing = derived(() => Boolean(themes.editor()))
+
+const options = derived(() => [
+  { id: ORIGINAL_DASHBOARD_THEME, name: 'The Original' },
+  ...BUNDLED_DASHBOARD_THEMES,
+  ...themes.installed(),
+])
+const selectedId = derived(() => {
+  const id = managedId()
+  if (options().some(theme => theme.id === id)) return id
+  const active = themes.active()
+  return options().some(theme => theme.id === active) ? active : ORIGINAL_DASHBOARD_THEME
+})
+const installed = derived(() => themes.installed().find(theme => theme.id === selectedId()))
+const downloadable = derived(() => resolveDashboardTheme(selectedId(), themes.installed()) ?? {
+  ...SYSTEM_CLEANER_THEME,
+  id: 'my-dashboard',
+  name: 'My Dashboard',
+})
+
+let editorOpener: HTMLElement | undefined
+let importVersion = 0
+function begin(mode: 'new' | 'duplicate' | 'edit', event: Event): void {
+  const target = event.target
+  editorOpener = target instanceof Element ? target.closest('button') ?? undefined : undefined
+  feedback.set('')
+  failure.set('')
+  pasting.set(false)
+  themes.startEditor(mode, selectedId())
+}
+
+function selectManagedTheme(event: Event): void {
+  managedId.set((event.currentTarget as HTMLSelectElement).value)
+}
+
+function restoreEditorFocus(): void {
+  const opener = editorOpener
+  editorOpener = undefined
+  nextTick(() => (opener?.isConnected ? opener : controls.current?.querySelector('button'))?.focus())
+}
+
+function saved(theme: DashboardTheme): void {
+  managedId.set(theme.id)
+  feedback.set(`${theme.name} was saved.`)
+  restoreEditorFocus()
+}
+
+function downloadHref(): string {
+  return `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(downloadable(), null, 2))}`
+}
+
+function install(source: string): void {
+  const name = themes.install(readDashboardThemeJson(source))
+  managedId.set('')
+  feedback.set(`${name} is installed for light and dark mode.`)
+}
+
+async function importTheme(event: Event): Promise<void> {
+  const input = event.currentTarget as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  input.value = ''
+  const version = ++importVersion
+  feedback.set('')
+  failure.set('')
+  try {
+    if (file.size > MAX_THEME_FILE_SIZE)
+      throw new Error('Use theme JSON smaller than 16 KB.')
+    const source = await file.text()
+    if (version === importVersion) install(source)
+  }
+  catch (error) {
+    if (version === importVersion) failure.set((error as Error).message)
+  }
+}
+
+function openPaste(): void {
+  pasting.set(true)
+  failure.set('')
+  feedback.set('')
+  nextTick(() => pasteInput.current?.focus())
+}
+
+function submitPaste(): void {
+  feedback.set('')
+  failure.set('')
+  try {
+    install(pasted())
+    pasted.set('')
+    pasting.set(false)
+  }
+  catch (error) {
+    failure.set((error as Error).message)
+  }
+}
+
+function closePaste(): void {
+  pasted.set('')
+  pasting.set(false)
+  failure.set('')
+}
+
+function deleteTheme(): void {
+  const theme = removeCandidate()
+  removeCandidate.set(null)
+  if (!theme) return
+  themes.remove(theme.id)
+  managedId.set('')
+  failure.set('')
+  feedback.set(`${theme.name} was deleted.`)
+}
+
+useEventListener('stacks:auth-changing', () => {
+  importVersion++
+  editorOpener = undefined
+  managedId.set('')
+  feedback.set('')
+  removeCandidate.set(null)
+  closePaste()
+})
+onDestroy(() => {
+  importVersion++
+  themes.cancelEditor()
+})
+</script>
+
+<template>
+<SettingsGroup header="Custom themes">
+  <div class="p-3" data-dashboard-theme-manager>
+    <div ref="dashboardThemeControls" :hidden="editing()" class="grid gap-3 dashboard-theme-manager-controls">
+      <div class="flex flex-wrap gap-2">
+        <Button size="sm" @click="begin('new', $event)">New theme</Button>
+        <input ref="dashboardThemeFile" hidden type="file" accept=".json,application/json" @change="importTheme($event)" />
+        <Button variant="secondary" size="sm" @click="themeFile.current?.click()">Import theme</Button>
+        <Button variant="secondary" size="sm" @click="openPaste()">Paste JSON</Button>
+      </div>
+
+      <form :if="pasting()" class="grid gap-2" @submit.prevent="submitPaste()">
+        <label class="grid gap-1 font-medium text-sm">
+          Theme JSON
+          <textarea ref="dashboardThemeJson" data-dashboard-field class="p-2 w-full font-mono text-sm border rounded-lg"
+            rows="5" spellcheck="false" x-model="pasted"></textarea>
+        </label>
+        <div class="flex gap-2">
+          <Button type="submit" size="sm">Import JSON</Button>
+          <Button variant="secondary" size="sm" @click="closePaste()">Cancel</Button>
+        </div>
+      </form>
+
+      <label class="grid gap-1 max-w-sm font-medium text-sm">
+        Theme to manage
+        <select class="px-3 py-2 border rounded-lg" data-dashboard-field data-ui-select @change="selectManagedTheme($event)">
+          <option :for="option in options()" :key="option.id" :value="option.id" :selected="option.id === selectedId()" :text="option.name"></option>
+        </select>
+      </label>
+
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" @click="begin('duplicate', $event)">Duplicate</Button>
+        <Button :if="installed()" variant="outline" size="sm" @click="begin('edit', $event)">Edit</Button>
+        <Button tag="a" variant="outline" size="sm" :href="downloadHref()" :download="downloadable().id + '.json'">
+          {{ selectedId() === ORIGINAL_DASHBOARD_THEME ? 'Download starter theme' : 'Export theme' }}
+        </Button>
+        <Button :if="installed()" variant="outline" size="sm" @click="removeCandidate.set(installed() ?? null)">Delete theme</Button>
+      </div>
+    </div>
+    <DashboardThemeEditor @cancel="restoreEditorFocus()" @saved="saved($event)" />
+    <p :if="feedback()" class="mt-2 text-sm" data-dashboard-muted role="status" :text="feedback()"></p>
+    <p :if="failure()" class="mt-2 text-red-700 text-sm dark:text-red-300" role="alert" :text="failure()"></p>
+  </div>
+  <ConfirmDialog
+    :isOpen="Boolean(removeCandidate())"
+    :title="'Delete ' + (removeCandidate()?.name || 'this theme') + '?'"
+    description="This theme will be gone from your account. The Original replaces it wherever it’s selected."
+    confirmLabel="Delete theme"
+    @close="removeCandidate.set(null)"
+    @confirm="deleteTheme()"
+  />
+</SettingsGroup>
+</template>
+
+<style>
+.dashboard-theme-manager-controls[hidden] { display: none; }
+</style>

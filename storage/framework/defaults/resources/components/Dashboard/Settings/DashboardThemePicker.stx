@@ -1,4 +1,3 @@
-@import('../UI/Button')
 <script server>
 const { compact } = defineProps<{ compact?: boolean }>()
 export const compactThemePicker = compact === true
@@ -12,9 +11,7 @@ import {
   BUNDLED_DASHBOARD_THEMES,
   ORIGINAL_DASHBOARD_PALETTE,
   resolveDashboardTheme,
-  MAX_THEME_FILE_SIZE,
   ORIGINAL_DASHBOARD_THEME,
-  SYSTEM_CLEANER_THEME,
 } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
 import { COLOR_MODE_OPTIONS, useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { moveDashboardCardFocus } from '@stacksjs/defaults/views/dashboard/composables/dashboard-card-focus'
@@ -25,11 +22,7 @@ const appearance = useAppearance()
 const colorMode = appearance.colorMode
 const systemDark = appearance.systemDark
 const installed = themes.installed
-const themeFile = useRef('dashboardThemeFile')
 const search = state('')
-const feedback = state('')
-const failure = state('')
-const confirmingRemove = state(false)
 const compact = {{ compactThemePicker }}
 const expanded = state(!compact)
 const initialThemeCount = 8
@@ -69,13 +62,6 @@ const modeCards = derived(() => COLOR_MODE_OPTIONS.map((option) => {
   const theme = resolveDashboardTheme(themes.preferences()[side], installed())
   return { ...option, ...preview(side, theme, themes.tint()) }
 }))
-
-const selectedInstallation = derived(() => installed().find(theme => theme.id === themes.active()))
-const downloadable = derived(() => selectedInstallation() || {
-  ...SYSTEM_CLEANER_THEME,
-  id: 'my-dashboard',
-  name: 'My Dashboard',
-})
 
 function preview(side: DashboardThemeSide, theme?: DashboardTheme, tint = true) {
   const original = ORIGINAL_DASHBOARD_PALETTE[side]
@@ -124,61 +110,8 @@ function selectColorMode(mode: ColorMode): void {
   appearance.setColorMode(mode)
 }
 
-function downloadHref(): string {
-  return `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(downloadable(), null, 2))}`
-}
-
 function selectTheme(side: DashboardThemeSide, id: string): void {
-  feedback.set('')
-  failure.set('')
-  try {
-    themes.select(side, id)
-  }
-  catch (error) {
-    failure.set((error as Error).message)
-  }
-}
-
-async function importTheme(event: Event): Promise<void> {
-  const input = event.currentTarget as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file)
-    return
-  input.value = ''
-  feedback.set('')
-  failure.set('')
-  try {
-    if (file.size > MAX_THEME_FILE_SIZE)
-      throw new Error('Choose a theme JSON file smaller than 16 KB.')
-    let manifest: unknown
-    try {
-      manifest = JSON.parse(await file.text())
-    }
-    catch {
-      throw new Error('Choose a valid theme JSON file.')
-    }
-    const name = themes.install(manifest)
-    feedback.set(`${name} is installed for light and dark mode.`)
-  }
-  catch (error) {
-    failure.set((error as Error).message)
-  }
-}
-
-function removeTheme(): void {
-  const theme = selectedInstallation()
-  confirmingRemove.set(false)
-  if (!theme)
-    return
-  feedback.set('')
-  failure.set('')
-  try {
-    themes.remove(theme.id)
-    feedback.set(`${theme.name} was removed.`)
-  }
-  catch (error) {
-    failure.set((error as Error).message)
-  }
+  themes.select(side, id)
 }
 </script>
 
@@ -308,6 +241,7 @@ function removeTheme(): void {
 </SettingsGroup>
 
 <button :if="compact" type="button" class="font-medium text-sm underline" :aria-expanded="String(expanded())" @click="toggleThemeLibrary()" :text="expanded() ? 'Fewer themes' : 'More themes'">More themes</button>
+<div :if="!compact"><DashboardThemeManager /></div>
 
 <div :if="showSearch()" class="stx-settings-section" data-settings-section>
   <label for="dashboard-theme-search" class="stx-settings-section-header">Find a theme</label>
@@ -350,30 +284,5 @@ function removeTheme(): void {
   </div>
 </section>
 
-<div :if="!compact">
-<SettingsGroup header="Custom themes" footer="Download the starter JSON to build and install your own theme.">
-  <div class="pb-3 px-3">
-    <div class="flex flex-wrap gap-2">
-      <input ref="dashboardThemeFile" hidden type="file" accept=".json,application/json" @change="importTheme($event)" />
-      <Button variant="secondary" size="sm" @click="themeFile.current?.click()">Install theme</Button>
-      <Button tag="a" variant="outline" size="sm" :href="downloadHref()" :download="downloadable().id + '.json'">
-        {{ selectedInstallation() ? 'Export theme' : 'Download starter theme' }}
-      </Button>
-      <Button :if="selectedInstallation()" variant="outline" size="sm" @click="confirmingRemove.set(true)">Remove theme</Button>
-    </div>
-    <p :if="feedback()" class="mt-2 text-neutral-700 text-sm dark:text-neutral-200" role="status" :text="feedback()"></p>
-    <p :if="failure()" class="mt-2 text-red-700 text-sm dark:text-red-300" role="alert" :text="failure()"></p>
-  </div>
-  <ConfirmDialog
-    :isOpen="confirmingRemove()"
-    :title="'Remove ' + (selectedInstallation()?.name || 'this theme') + '?'"
-    description="The Original will replace this theme in any color mode that uses it."
-    variant="warning"
-    confirmLabel="Remove theme"
-    @close="confirmingRemove.set(false)"
-    @confirm="removeTheme()"
-  />
-</SettingsGroup>
-</div>
 </div>
 </template>

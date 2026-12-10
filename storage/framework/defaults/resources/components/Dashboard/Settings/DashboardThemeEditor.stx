@@ -1,0 +1,198 @@
+@import('../UI/Button')
+<script client>
+import type { DashboardTheme, DashboardThemeColor, DashboardThemeSide } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
+import { DASHBOARD_THEME_COLOR_LABELS, dashboardThemeContrastWarnings } from '@stacksjs/defaults/views/dashboard/composables/dashboard-theme-editor'
+import { isDashboardThemeColor } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
+import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
+
+const themes = useDashboardThemes()
+const draft = derived(() => themes.editor()?.value)
+const failure = state('')
+const nameInput = useRef<HTMLInputElement>('dashboardThemeName')
+const emit = defineEmits(['cancel', 'saved'])
+const warnings = derived(() => {
+  const value = draft()
+  return value ? dashboardThemeContrastWarnings(value).map(warning => ({
+    key: warning.side + warning.foreground + warning.background,
+    text: `${warning.side === 'light' ? 'Light' : 'Dark'}: ${DASHBOARD_THEME_COLOR_LABELS[warning.foreground]} on ${DASHBOARD_THEME_COLOR_LABELS[warning.background]} (${warning.ratio.toFixed(2)}:1)`,
+  })) : []
+})
+const palettes: readonly { side: DashboardThemeSide, label: string }[] = [
+  { side: 'light', label: 'Light palette' },
+  { side: 'dark', label: 'Dark palette' },
+]
+const fields = Object.entries(DASHBOARD_THEME_COLOR_LABELS).map(([key, label]) => ({
+  key: key as DashboardThemeColor,
+  label,
+}))
+
+let lastDraftId: string | undefined
+effect(() => {
+  const id = draft()?.id
+  if (id === lastDraftId) return
+  lastDraftId = id
+  failure.set('')
+  if (id)
+    nextTick(() => nameInput.current?.focus())
+})
+
+function inputValue(event: Event): string {
+  return (event.currentTarget as HTMLInputElement).value
+}
+
+function text(field: 'name' | 'description', event: Event): void {
+  themes.editDraft(value => ({ ...value, [field]: inputValue(event) }))
+}
+
+function updateSelect(field: 'layout' | 'navigation' | 'overview', event: Event): void {
+  const value = (event.currentTarget as HTMLSelectElement).value
+  themes.editDraft(theme => ({ ...theme, [field]: value as DashboardTheme[typeof field] }))
+}
+
+function updateRadius(event: Event): void {
+  const radius = (event.currentTarget as HTMLInputElement).valueAsNumber
+  themes.editDraft(value => ({ ...value, radius }))
+}
+
+function updateColor(side: DashboardThemeSide, key: DashboardThemeColor, event: Event): void {
+  const color = inputValue(event)
+  themes.editDraft(value => ({ ...value, [side]: { ...value[side], [key]: color } }))
+}
+
+function swatch(color: string | undefined): string {
+  return isDashboardThemeColor(color) ? `background-color:${color}` : ''
+}
+
+function submit(): void {
+  failure.set('')
+  try {
+    const theme = themes.saveDraft()
+    if (theme) emit('saved', theme)
+  }
+  catch (error) {
+    failure.set((error as Error).message)
+  }
+}
+
+function cancel(): void {
+  themes.cancelEditor()
+  emit('cancel')
+}
+</script>
+
+<template>
+<form :if="draft()" class="grid gap-5 dashboard-theme-editor" :aria-label="themes.editor()?.editing ? 'Edit theme' : 'New theme'"
+  novalidate @submit.prevent="submit()" @keydown.escape.stop="cancel()">
+  <div>
+    <h4 class="font-semibold text-base">{{ themes.editor()?.editing ? 'Edit theme' : 'New theme' }}</h4>
+    <p class="mt-1 text-sm" data-dashboard-muted>Changes preview across the dashboard. Save to keep them.</p>
+  </div>
+
+  <div class="grid gap-3">
+    <label class="grid gap-1 font-medium text-sm">
+      Name
+      <input ref="dashboardThemeName" data-dashboard-field name="name" required maxlength="64" :value="draft()?.name ?? ''" @input="text('name', $event)" />
+    </label>
+    <label class="grid gap-1 font-medium text-sm">
+      Description
+      <textarea data-dashboard-field name="description" rows="2" maxlength="180" :value="draft()?.description ?? ''" @input="text('description', $event)"></textarea>
+    </label>
+  </div>
+
+  <div class="grid gap-3 dashboard-theme-editor-options">
+    <label class="grid gap-1 font-medium text-sm">
+      Layout
+      <select data-dashboard-field data-ui-select name="layout" @change="updateSelect('layout', $event)">
+        <option value="flush" :selected="draft()?.layout === 'flush'">Flush</option>
+        <option value="inset" :selected="draft()?.layout === 'inset'">Inset</option>
+      </select>
+    </label>
+    <label class="grid gap-1 font-medium text-sm">
+      Navigation
+      <select data-dashboard-field data-ui-select name="navigation" @change="updateSelect('navigation', $event)">
+        <option value="plain" :selected="draft()?.navigation === 'plain'">Plain</option>
+        <option value="tiles" :selected="draft()?.navigation === 'tiles'">Tiles</option>
+        <option value="sections" :selected="draft()?.navigation === 'sections'">Sections</option>
+      </select>
+    </label>
+    <label class="grid gap-1 font-medium text-sm">
+      Overview
+      <select data-dashboard-field data-ui-select name="overview" @change="updateSelect('overview', $event)">
+        <option value="panel" :selected="draft()?.overview === 'panel'">Panel</option>
+        <option value="immersive" :selected="draft()?.overview === 'immersive'">Immersive</option>
+      </select>
+    </label>
+    <label class="grid gap-1 font-medium text-sm">
+      Corner radius (px)
+      <input data-dashboard-field name="radius" type="number" min="0" max="24" step="1"
+        :value="Number.isFinite(draft()?.radius) ? draft()?.radius : ''" @input="updateRadius($event)" />
+    </label>
+  </div>
+
+  <div class="grid gap-4 dashboard-theme-editor-palettes">
+    <fieldset :for="palette in palettes" class="min-w-0">
+      <legend class="mb-2 font-semibold text-sm" :text="palette.label"></legend>
+      <div class="grid gap-3">
+        <label :for="field in fields" class="grid gap-1 min-w-0">
+          <span class="flex flex-wrap gap-x-2 items-baseline">
+            <span class="font-medium text-sm" :text="field.label"></span>
+            <code class="text-xs" data-dashboard-muted :text="field.key"></code>
+          </span>
+          <span class="dashboard-theme-editor-color">
+            <span class="dashboard-theme-editor-swatch" aria-hidden="true" :style="swatch(draft()?.[palette.side][field.key])"></span>
+            <input data-dashboard-field spellcheck="false" autocomplete="off" maxlength="7" class="font-mono"
+              :name="palette.side + '.' + field.key" :aria-label="palette.label + ': ' + field.label"
+              :value="draft()?.[palette.side][field.key] ?? ''" @input="updateColor(palette.side, field.key, $event)" />
+          </span>
+        </label>
+      </div>
+    </fieldset>
+  </div>
+
+  <div :if="warnings().length" class="grid gap-2 p-3 text-sm border rounded-lg dashboard-theme-editor-warnings" role="status">
+    <p class="font-semibold">Below WCAG AA contrast (4.5:1)</p>
+    <ul class="pl-5 list-disc">
+      <li :for="warning in warnings()" :key="warning.key" :text="warning.text"></li>
+    </ul>
+  </div>
+  <p :if="failure()" class="text-red-700 text-sm dark:text-red-300" role="alert" :text="failure()"></p>
+  <div class="flex gap-2">
+    <Button type="submit" size="sm">Save theme</Button>
+    <Button variant="secondary" size="sm" @click="cancel()">Cancel</Button>
+  </div>
+</form>
+</template>
+
+<style>
+.dashboard-theme-editor [data-dashboard-field] {
+  min-width: 0;
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--dashboard-border, light-dark(#d4d4d8, #52525b));
+  border-radius: 0.5rem;
+}
+.dashboard-theme-editor-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dashboard-theme-editor-palettes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dashboard-theme-editor-color {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+.dashboard-theme-editor-swatch {
+  aspect-ratio: 1;
+  border-radius: 0.25rem;
+  border: 1px solid var(--dashboard-border, light-dark(#d4d4d8, #52525b));
+}
+.dashboard-theme-editor-warnings {
+  border-color: var(--dashboard-border, light-dark(#d4d4d8, #52525b));
+  background-color: var(--dashboard-surface-muted, light-dark(#fafaf9, #27272a));
+}
+@media (max-width: 430px) {
+  .dashboard-theme-editor-palettes { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

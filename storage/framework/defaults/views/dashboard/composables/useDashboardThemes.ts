@@ -124,7 +124,7 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
     if (draft) editor.set({ ...draft, value: update(draft.value) })
   }
 
-  function saveDraft(): string | undefined {
+  function saveDraft(): DashboardTheme | undefined {
     const draft = editor()
     if (!draft) return
     const current = preferences()
@@ -136,7 +136,7 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
       save(next)
       editor.set(null)
     })
-    return theme.name
+    return theme
   }
 
   return {

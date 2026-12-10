@@ -414,13 +414,63 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     })()`)).toEqual(['rgb(41, 40, 65)', 'rgb(242, 239, 255)'])
 
     await openAppearance(cdp, origin)
-    await click(cdp, { selector: 'button', text: 'Remove theme' })
-    await confirmDialog(cdp, 'Remove theme')
+    await click(cdp, { selector: 'button', text: 'Delete theme' })
+    await confirmDialog(cdp, 'Delete theme')
     await waitFor(() => themeApplied(cdp, 'original', 0), 5_000)
     expect(await cdp.evaluate(`document.querySelector('${original}')?.getAttribute('aria-pressed')`)).toBe('true')
     expect(await cdp.evaluate(`document.querySelector('button[data-theme-id="${imported.id}"]')`)).toBeNull()
     await click(cdp, { selector: 'button', text: 'Reset to defaults' })
     await confirmDialog(cdp, 'Reset to defaults')
+  }, 120_000)
+
+  test('previews theme drafts, restores on cancel, and saves an editable account theme', async () => {
+    const { cdp } = e2e!.browser
+    const origin = e2e!.origin
+    await openAppearance(cdp, origin)
+    await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Light' })
+    const manager = '[data-dashboard-theme-manager]'
+    const editor = 'form.dashboard-theme-editor'
+    const command = (label: string, scope = manager) => click(cdp, { selector: `${scope} button`, text: label })
+    const activeTheme = () => cdp.evaluate<string>('document.documentElement.dataset.dashboardTheme')
+    const fill = async (name: string, value: string) => {
+      const selector = `${editor} [name="${name}"]`
+      await cdp.evaluate(`(() => { const field = document.querySelector(${JSON.stringify(selector)}); field.focus(); field.select() })()`)
+      await cdp.send('Input.insertText', { text: value })
+    }
+    const savedTheme = await activeTheme()
+    await command('New theme')
+    await waitFor(() => cdp.evaluate(`document.activeElement?.getAttribute('name') === 'name'`), 5_000)
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    expect(await cdp.evaluate(`document.activeElement?.getAttribute('name')`)).toBe('description')
+    for (const [field, color] of [['canvas', '#ead5c4'], ['surface', '#f4e4d8'], ['accent', '#752c19']]) {
+      await fill(`light.${field}`, color!)
+      expect(await cdp.evaluate(`document.documentElement.style.getPropertyValue('--dashboard-${field}')`)).toContain(color!)
+    }
+    await command('Cancel', editor)
+    await waitFor(async () => await activeTheme() === savedTheme, 5_000)
+    expect(await cdp.evaluate(`Boolean(document.querySelector('${editor}'))`)).toBe(false)
+
+    await command('New theme')
+    await waitFor(() => cdp.evaluate(`Boolean(document.querySelector('${editor}'))`), 5_000)
+    await fill('name', 'Terracotta test theme')
+    await fill('light.canvas', '#ead5c4')
+    const created = await activeTheme()
+    await command('Save theme', editor)
+    await waitFor(() => cdp.evaluate(`document.querySelector('${manager} [role="status"]')?.textContent?.includes('was saved')`), 5_000)
+    await openAppearance(cdp, origin)
+    expect(await activeTheme()).toBe(created)
+    expect(await cdp.evaluate("document.documentElement.style.getPropertyValue('--dashboard-canvas')")).toContain('#ead5c4')
+
+    await command('Edit')
+    await waitFor(() => cdp.evaluate(`Boolean(document.querySelector('${editor}'))`), 5_000)
+    await fill('name', 'Renamed test theme')
+    await command('Save theme', editor)
+    await waitFor(() => cdp.evaluate(`document.querySelector('${manager} [role="status"]')?.textContent?.includes('Renamed test theme was saved')`), 5_000)
+    expect(await activeTheme()).toBe(created)
+    await command('Delete theme')
+    await confirmDialog(cdp, 'Delete theme')
+    await waitFor(async () => await activeTheme() === 'original', 5_000)
   }, 120_000)
 
   test('the Settings panes use the same native-style layout in both themes', async () => {
