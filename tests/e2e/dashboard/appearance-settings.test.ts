@@ -254,7 +254,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
           if (mobile)
             await click(cdp, 'button[aria-label="Open dashboard navigation"]')
           const sidebar = mobile ? '[data-dashboard-mobile-sidebar]' : '[data-dashboard-web-sidebar]'
-          const destination = theme === 'original' ? '/jobs/history' : '/sections/data'
+          const destination = theme === 'original' ? '/actions' : '/sections/data'
           const link = `${sidebar} a[href="${destination}"]`
           await waitFor(() => cdp.evaluate(`[...document.querySelectorAll(${JSON.stringify(link)})].some(link => link.getClientRects().length > 0)`), 5_000)
           await cdp.evaluate('globalThis.themeNavigationMarker = true')
