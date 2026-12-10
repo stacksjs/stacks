@@ -195,6 +195,8 @@ interface ActionOptions<
    * catch it is a test that calls the endpoint.
    */
   responses?: ActionResponses
+  /** Document the validated JSON body on a DELETE action that explicitly accepts one. */
+  documentDeleteBody?: boolean
   /**
    * Response headers every answer from this endpoint carries.
    *
@@ -464,6 +466,7 @@ export class Action<
   requestFile?: string
   /** @see {@link ActionOptions.responses} */
   responses?: ActionResponses
+  documentDeleteBody?: boolean
   /** @see {@link ActionOptions.responseHeaders} */
   responseHeaders?: ActionOptions['responseHeaders']
   /** @see {@link ActionOptions.requestHeaders} */
@@ -523,6 +526,7 @@ export class Action<
     method,
     requestFile,
     responses,
+    documentDeleteBody,
     responseHeaders,
     requestHeaders,
     model,
@@ -549,6 +553,7 @@ export class Action<
     this.handle = handle
     this.requestFile = requestFile
     this.responses = responses
+    this.documentDeleteBody = documentDeleteBody
     this.responseHeaders = responseHeaders
     this.requestHeaders = requestHeaders
     this.skipCsrf = skipCsrf

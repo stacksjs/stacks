@@ -1057,7 +1057,8 @@ export async function generateOpenApi(options: GenerateOpenApiOptions = {}): Pro
     }
 
     if (validations && Object.keys(validations).length > 0) {
-      if (method === 'get' || method === 'head' || method === 'delete') {
+      const documentDeleteBody = (action as { documentDeleteBody?: boolean })?.documentDeleteBody === true
+      if (method === 'get' || method === 'head' || (method === 'delete' && !documentDeleteBody)) {
         /*
          * Query parameters, not a body.
          *
