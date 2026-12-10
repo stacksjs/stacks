@@ -46,7 +46,8 @@ describe('how a skeleton looks', () => {
 
   it('is hidden for as long as the dashboard waits before saying it is loading', () => {
     // A shape seen for a few frames is a flicker, and most answers come sooner.
-    expect(theme).toContain(`[data-dashboard-skeleton] {\n  animation: dashboard-skeleton-in 200ms ease-out ${DASHBOARD_LOADER_DELAY}ms both;\n}`)
+    expect(theme).toContain(`--dashboard-motion-skeleton-delay: ${DASHBOARD_LOADER_DELAY}ms;`)
+    expect(theme).toMatch(/\[data-dashboard-skeleton\]\s*\{[^}]*animation: dashboard-skeleton-in [^;]+ var\(--dashboard-motion-skeleton-delay\) both;/)
     expect(theme).toContain('@keyframes dashboard-skeleton-in {\n  from { opacity: 0; }\n}')
   })
 
@@ -55,9 +56,7 @@ describe('how a skeleton looks', () => {
   })
 
   it('pulses only for a viewer who has not asked for less motion', () => {
-    const calm = theme.indexOf('@media (prefers-reduced-motion: no-preference) {\n  [data-dashboard-bone]')
-    expect(calm).toBeGreaterThan(-1)
-    expect(theme.indexOf('animation: dashboard-bone-pulse')).toBeGreaterThan(calm)
+    expect(theme).toMatch(/@media \(prefers-reduced-motion: no-preference\)\s*\{\s*:root:not\(\[data-dashboard-motion="off"\]\) \[data-dashboard-bone\]\s*\{\s*animation: dashboard-bone-pulse var\(--dashboard-motion-pulse\) ease-in-out infinite;/)
   })
 })
 

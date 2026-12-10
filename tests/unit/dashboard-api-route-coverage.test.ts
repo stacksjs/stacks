@@ -14,19 +14,21 @@ interface DashboardClientCall {
   path: string
 }
 
-const dashboardRouteSource = readFileSync(
-  resolve('storage/framework/defaults/routes/dashboard-api.ts'),
-  'utf8',
-)
-
 function dashboardRoutes(): DashboardRoute[] {
-  return [...dashboardRouteSource.matchAll(
-    /route\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"],\s*['"]([^'"]+)['"]/g,
-  )].map(match => ({
-    method: match[1].toUpperCase(),
-    path: `/api/dashboard${match[2]}`,
-    action: match[3],
-  }))
+  const sources = [
+    { file: 'dashboard-api.ts', prefix: '/api/dashboard' },
+    { file: 'auth.ts', prefix: '' },
+  ]
+  return sources.flatMap(({ file, prefix }) => {
+    const source = readFileSync(resolve('storage/framework/defaults/routes', file), 'utf8')
+    return [...source.matchAll(
+      /route\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"],\s*['"]([^'"]+)['"]/g,
+    )].map(match => ({
+      method: match[1].toUpperCase(),
+      path: prefix + match[2],
+      action: match[3],
+    })).filter(route => route.path.startsWith('/api/dashboard/'))
+  })
 }
 
 function sourceFiles(path: string): string[] {
