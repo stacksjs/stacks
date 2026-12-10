@@ -109,6 +109,8 @@ export interface LogHqLoggingOptions {
   baseUrl?: string
   /** Searchable project label attached to every entry. */
   project?: string
+  /** Release attached to each record. Defaults to BUGHQ_RELEASE or APP_RELEASE. */
+  release?: string
   /**
    * The LogHQ channel of every entry that does not name its own (a `struct`
    * event names its own), so one app's lines can be told from another's:

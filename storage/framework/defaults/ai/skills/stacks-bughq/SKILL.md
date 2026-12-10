@@ -91,7 +91,9 @@ Each event carries the ambient log context (`trace_id`, `shareContext()`, `withL
 | `BUGHQ_READ_KEY` | Project read key for dashboard and CLI queries | Server-only secret |
 | `BUGHQ_PROJECT_ID` | BugHQ project identifier | Server |
 | `BUGHQ_DSN` | Optional DSN override | Server |
-| `BUGHQ_RELEASE` | Optional release/commit SHA tag | Server |
+| `BUGHQ_RELEASE` | Optional override for the release tag | Server |
+| `APP_RELEASE` | Deployed Git commit, set by Buddy on box and Fly deployments | Server |
+| `APP_RELEASE_ID` | The box release directory name or Fly image tag | Server |
 
 `createBugHqReporter` only activates in `REMOTE_TELEMETRY_ENVIRONMENTS` (`production`, `staging`), so local dev and test runs never pollute production issues.
 

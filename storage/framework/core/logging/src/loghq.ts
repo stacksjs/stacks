@@ -1,4 +1,5 @@
 import type { LogHqLoggingOptions, LogLevel, LogTransport } from '@stacksjs/types'
+import process from 'node:process'
 import { loghqTransport } from '@loghq/stacks'
 
 export interface CreateLogHqTransportOptions extends LogHqLoggingOptions {
@@ -23,6 +24,7 @@ export function createLogHqTransport(options: CreateLogHqTransportOptions): LogT
     return null
 
   const project = options.project?.trim()
+  const release = options.release?.trim() || process.env.BUGHQ_RELEASE?.trim() || process.env.APP_RELEASE?.trim()
   const level = logHqLevel(options.level)
   const transport = loghqTransport({
     key,
@@ -36,10 +38,10 @@ export function createLogHqTransport(options: CreateLogHqTransportOptions): LogT
     maxQueueSize: options.maxQueueSize,
     timeout: options.timeout,
     maxRetries: options.maxRetries,
-    beforeSend: project
+    beforeSend: project || release
       ? entry => ({
           ...entry,
-          context: { ...entry.context, project },
+          context: { ...entry.context, ...(project && { project }), ...(release && { release }) },
         })
       : undefined,
   }) as LogTransport

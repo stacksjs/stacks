@@ -79,6 +79,36 @@ describe('BugHQ error reporter', () => {
     expect(() => reporter.report(event())).not.toThrow()
     await expect(reporter.flush?.()).resolves.toBeUndefined()
   })
+
+  test('tags errors with the deployed commit and respects the BugHQ override', async () => {
+    const previousApp = process.env.APP_RELEASE
+    const previousOverride = process.env.BUGHQ_RELEASE
+    const releases: unknown[] = []
+    globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+      releases.push(JSON.parse(String(init?.body)).release)
+      return new Response(null, { status: 201 })
+    }, originalFetch)
+
+    const commit = 'c'.repeat(40)
+    process.env.APP_RELEASE = commit
+    delete process.env.BUGHQ_RELEASE
+    try {
+      for (const override of [undefined, 'named-release']) {
+        if (override)
+          process.env.BUGHQ_RELEASE = override
+        const reporter = createBugHqReporter({ key: 'bughq_test', environment: 'production' })!
+        reporter.report(event())
+        await reporter.flush?.()
+      }
+      expect(releases).toEqual([commit, 'named-release'])
+    }
+    finally {
+      if (previousApp === undefined) delete process.env.APP_RELEASE
+      else process.env.APP_RELEASE = previousApp
+      if (previousOverride === undefined) delete process.env.BUGHQ_RELEASE
+      else process.env.BUGHQ_RELEASE = previousOverride
+    }
+  })
 })
 
 describe('default monitoring config', () => {

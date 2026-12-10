@@ -1,4 +1,5 @@
 import type { BugHqMonitoringOptions, ErrorReporter } from '@stacksjs/types'
+import process from 'node:process'
 import { BugHQClient } from '@bughq/sdk'
 
 export interface CreateBugHqReporterOptions extends BugHqMonitoringOptions {
@@ -23,7 +24,7 @@ export function createBugHqReporter(options: CreateBugHqReporterOptions): ErrorR
     dsn: dsn || undefined,
     host: options.host?.trim() || undefined,
     project: options.project?.trim() || undefined,
-    release: options.release?.trim() || undefined,
+    release: options.release?.trim() || process.env.BUGHQ_RELEASE?.trim() || process.env.APP_RELEASE?.trim() || undefined,
     environment: options.environment,
     enabled: options.enabled,
     sampleRate: options.sampleRate,

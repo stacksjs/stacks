@@ -120,6 +120,34 @@ describe('LogHQ transport', () => {
     expect(requests).toBe(1)
   })
 
+  test('adds the deployed release to searchable log context', async () => {
+    const previousApp = process.env.APP_RELEASE
+    const previousOverride = process.env.BUGHQ_RELEASE
+    const releases: unknown[] = []
+    globalThis.fetch = Object.assign(async (_input: string | URL | Request, init?: RequestInit) => {
+      releases.push(JSON.parse(String(init?.body)).logs[0].context.release)
+      return Response.json({ ok: true, stored: 1 }, { status: 201 })
+    }, originalFetch)
+
+    const commit = 'd'.repeat(40)
+    process.env.APP_RELEASE = commit
+    delete process.env.BUGHQ_RELEASE
+    try {
+      for (const release of [undefined, 'named-release']) {
+        const transport = createLogHqTransport({ key: 'loghq_test', environment: 'production', release, flushInterval: 0 })!
+        transport.log(record('info', 'checkout'))
+        await transport.flush?.()
+      }
+      expect(releases).toEqual([commit, 'named-release'])
+    }
+    finally {
+      if (previousApp === undefined) delete process.env.APP_RELEASE
+      else process.env.APP_RELEASE = previousApp
+      if (previousOverride === undefined) delete process.env.BUGHQ_RELEASE
+      else process.env.BUGHQ_RELEASE = previousOverride
+    }
+  })
+
   test('can ship debug records while the console remains at info', async () => {
     const previousLevel = process.env.LOG_LEVEL
     const bodies: Array<{ logs?: Array<{ message?: string, level?: string }> }> = []
