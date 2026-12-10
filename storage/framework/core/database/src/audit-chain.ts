@@ -46,6 +46,8 @@ export interface AuditChainColumn {
   name: string
   /** `datetime` columns are hashed as ISO 8601; everything else as text. */
   kind: 'text' | 'datetime'
+  /** Omit empty values for columns added after the chain was introduced. */
+  optional?: true
 }
 
 export interface AuditChainSpec {
@@ -62,6 +64,7 @@ export interface AuditChainSpec {
 }
 
 const text = (name: string): AuditChainColumn => ({ name, kind: 'text' })
+const optionalText = (name: string): AuditChainColumn => ({ name, kind: 'text', optional: true })
 
 /**
  * The tables kept as chains. `activities` is not one: it is a feed, which
@@ -72,7 +75,11 @@ export const AUDIT_CHAIN_SPECS: readonly AuditChainSpec[] = Object.freeze([
     // `useAudit` model changes (orm/src/traits/audit.ts).
     table: 'model_audits',
     key: 'id',
-    columns: [text('id'), text('auditable_type'), text('auditable_id'), text('event'), text('old_values'), text('new_values'), text('user_id'), { name: 'created_at', kind: 'datetime' }],
+    columns: [
+      text('id'), text('auditable_type'), text('auditable_id'), text('event'), text('old_values'), text('new_values'), text('user_id'),
+      { name: 'created_at', kind: 'datetime' },
+      optionalText('ip_address'), optionalText('user_agent'), optionalText('request_id'),
+    ],
     time: { column: 'created_at', kind: 'datetime' },
     order: ['id'],
   },
@@ -119,7 +126,7 @@ export function canonicalAuditRow(spec: AuditChainSpec, row: Record<string, unkn
   for (const column of spec.columns) {
     const value = row[column.name]
     if (value === null || value === undefined) {
-      out[column.name] = null
+      if (!column.optional) out[column.name] = null
     }
     else if (column.kind === 'datetime') {
       // An unreadable date still has to hash as what it is, not as null.
@@ -239,6 +246,10 @@ async function readHead(chain: string, connection: Parameters<typeof lockRow>[0]
 }
 
 function hashedColumns(spec: AuditChainSpec): string[] {
+  // Read optional columns when they exist. Before the schema upgrade, the
+  // same chain still verifies and can accept writes with no request context.
+  if (spec.columns.some(column => column.optional))
+    return ['*']
   return [...new Set([...spec.columns.map(column => column.name), spec.key, spec.time.column])]
 }
 
@@ -422,7 +433,7 @@ async function* chainRows(spec: AuditChainSpec, after: number, through: number, 
   let last = after
   for (;;) {
     const rows = await db.selectFrom(spec.table)
-      .select([...columns, 'chain_seq', 'chain_hash'] as never)
+      .select((columns.includes('*') ? columns : [...columns, 'chain_seq', 'chain_hash']) as never)
       .where('chain_seq', '>', last)
       .where('chain_seq', '<=', through)
       .orderBy('chain_seq', 'asc')

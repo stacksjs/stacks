@@ -32,6 +32,9 @@
  *   old_values      TEXT,                   -- JSON, null on create
  *   new_values      TEXT,                   -- JSON, null on delete
  *   user_id         INTEGER,                -- nullable (CLI/cron audits have none)
+ *   ip_address      VARCHAR(45),            -- client address from the router
+ *   user_agent      VARCHAR(512),
+ *   request_id      VARCHAR(100),
  *   created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  *   chain_seq       BIGINT UNIQUE,          -- its place in the hash chain
  *   chain_hash      VARCHAR(64)             -- SHA-256 over the previous hash and this row
@@ -51,7 +54,7 @@ import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { assertSafeIdentifier } from '@stacksjs/query-builder'
 import { snakeCase } from '@stacksjs/strings'
-import { resolveRequestTrailActorId, SENSITIVE_FIELD_PATTERNS } from './actor'
+import { resolveRequestTrailActorId, resolveTrailIp, resolveTrailRequestId, resolveTrailUserAgent, SENSITIVE_FIELD_PATTERNS } from './actor'
 import type { TrailHooks } from './trail-scope'
 import { inStaticTrailWrite, originalAttributes, runStaticTrailWrite } from './trail-scope'
 
@@ -176,6 +179,9 @@ async function writeAuditRow(payload: {
 }, transactional = false): Promise<void> {
   try {
     const { appendToAuditChain } = await import('@stacksjs/database/runtime')
+    const ip = (await resolveTrailIp())?.slice(0, 45)
+    const userAgent = resolveTrailUserAgent()
+    const requestId = await resolveTrailRequestId()
     await appendToAuditChain(AUDITS_TABLE, {
       auditable_type: payload.auditable_type,
       auditable_id: payload.auditable_id,
@@ -183,6 +189,9 @@ async function writeAuditRow(payload: {
       old_values: payload.old_values ? JSON.stringify(payload.old_values) : null,
       new_values: payload.new_values ? JSON.stringify(payload.new_values) : null,
       user_id: payload.user_id,
+      ...(ip && { ip_address: ip }),
+      ...(userAgent && { user_agent: userAgent }),
+      ...(requestId && { request_id: requestId }),
       created_at: sqlDateTime(),
     })
   }

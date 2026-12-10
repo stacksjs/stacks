@@ -141,6 +141,12 @@ export function commentablesTableSql(sql: SqlHelpers): string {
   )`
 }
 
+const modelAuditContextColumns = [
+  { table: 'model_audits', column: 'ip_address', definition: 'VARCHAR(45)' },
+  { table: 'model_audits', column: 'user_agent', definition: 'VARCHAR(512)' },
+  { table: 'model_audits', column: 'request_id', definition: 'VARCHAR(100)' },
+] as const
+
 /**
  * `model_audits` — one row per create, update and delete of a model that
  * declares `traits: { useAudit: true }` (orm/src/traits/audit.ts).
@@ -163,6 +169,7 @@ export function modelAuditsTableSql(sql: SqlHelpers): string {
     old_values TEXT,
     new_values TEXT,
     user_id INTEGER,
+    ${modelAuditContextColumns.map(({ column, definition }) => `${column} ${definition}`).join(',\n    ')},
     ${createdAt(sql)}
   )`
 }
@@ -364,6 +371,7 @@ export interface TraitTableColumnGuarantee {
 
 export function traitTableColumnGuarantees(sql: SqlHelpers): TraitTableColumnGuarantee[] {
   return [
+    ...modelAuditContextColumns,
     { table: 'taggables', column: taggableOrderColumn(sql), definition: 'INTEGER NOT NULL DEFAULT 0' },
     {
       // Messaging predates attachments, so a database created before them

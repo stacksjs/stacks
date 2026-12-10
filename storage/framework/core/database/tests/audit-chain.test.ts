@@ -35,7 +35,10 @@ describe('audit chain hashing', () => {
     expect(canonicalAuditRow(spec, { ...row, created_at: '2030-03-01 00:00:00' })).toEqual(expected)
     expect(canonicalAuditRow(spec, { ...row, old_values: undefined })).toEqual(expected)
     // Keys follow the spec, whatever order the row came in.
-    expect(Object.keys(canonicalAuditRow(spec, Object.fromEntries(Object.entries(row).reverse())))).toEqual(spec.columns.map(column => column.name))
+    const withContext = { ...row, ip_address: '203.0.113.15', user_agent: 'AuditFixture/1.0', request_id: 'audit-request-1' }
+    expect(Object.keys(canonicalAuditRow(spec, Object.fromEntries(Object.entries(withContext).reverse())))).toEqual(spec.columns.map(column => column.name))
+    // A schema upgrade must preserve hashes written before these columns existed.
+    expect(canonicalAuditRow(spec, { ...row, ip_address: null, user_agent: null, request_id: null })).toEqual(expected)
     // An unreadable date is hashed as itself, never as a missing one.
     expect(canonicalAuditRow(spec, { ...row, created_at: 'yesterday' }).created_at).toBe('unreadable:yesterday')
   })

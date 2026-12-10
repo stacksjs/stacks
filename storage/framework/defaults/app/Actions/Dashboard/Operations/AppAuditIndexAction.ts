@@ -168,6 +168,9 @@ export function normalizeModelAuditRow(row: Record<string, unknown>): AppAuditEn
     oldValues: redactAuditPayload(safeParseJson(row.old_values)),
     newValues: redactAuditPayload(safeParseJson(row.new_values)),
     details: null,
+    ipAddress: nullableString(row.ip_address),
+    userAgent: nullableString(row.user_agent),
+    requestId: nullableString(row.request_id),
     chainSeq: nullableNumber(row.chain_seq),
     chainHash: nullableString(row.chain_hash),
   }

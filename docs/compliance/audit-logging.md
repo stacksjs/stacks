@@ -27,11 +27,13 @@ The real output prints each head hash in full: 64 hex characters.
 
 | Table | Written by | One row for each |
 | --- | --- | --- |
-| `model_audits` | the `useAudit` model trait | create, update and delete of an audited model, with the old and new values and the user who made it |
+| `model_audits` | the `useAudit` model trait | create, update and delete of an audited model, with the old and new values, the actor, and the request's client IP address, user agent and request ID |
 | `auth_privileged_audits` | support access (impersonation) and `recordPrivilegedAccess()` from `@stacksjs/auth` | start, access and end of a support session, and each platform operation recorded before protected data is released |
 | `security_events` | the sign-in, account and access paths, while `auth.securityEvents` is on | sign-in, refused sign-in, sign-out, password and email change, second factor and passkey change, role and permission change, and token and API key created or revoked. See [Security events](#security-events) |
 
 Add `useAudit: true` to the traits of every model whose changes an auditor will ask about. `buddy compliance:check` fails its `audit-trail` check when an account model has neither `useAudit` nor `useActivityLog`. See [Compliance Check](/guide/buddy/compliance).
+
+Run `buddy migrate` to add the request context columns on an existing database. Audit rows written outside an HTTP request have empty context columns. Existing audit hashes remain valid after the migration. New request metadata is included in the hash.
 
 The `activities` feed that `useActivityLog` writes is not a chain. It is a readable feed that the app itself changes: a GDPR erasure anonymizes its rows, for one. Use `useAudit` for evidence.
 

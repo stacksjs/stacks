@@ -127,6 +127,11 @@ export async function resolveTrailIp(): Promise<string | null> {
   }
 }
 
+/** The client user agent, bounded to the audit table's column width. */
+export function resolveTrailUserAgent(): string | null {
+  return getCurrentRequest()?.headers?.get('user-agent')?.slice(0, 512) || null
+}
+
 /**
  * A copy of `attributes` with every sensitive field dropped.
  *
