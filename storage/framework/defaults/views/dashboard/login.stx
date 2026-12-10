@@ -1,12 +1,6 @@
-<script server>
-import { config } from '@stacksjs/config'
-
-export const registrationDisabled = config.dashboard?.selfRegistration !== true
-</script>
-
 @extends('layouts/guest')
 
 @section('content')
 @title('Login - Stacks Dashboard')
-<LoginDashboard registration-disabled="{{ registrationDisabled }}" />
+<LoginDashboard />
 @endsection
