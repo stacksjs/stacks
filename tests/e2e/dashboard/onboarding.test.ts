@@ -11,7 +11,7 @@ async function press(cdp: Cdp, key: string, code: string, windowsVirtualKeyCode:
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
 }
 
-async function waitForStep(cdp: Cdp, step: 'Welcome' | 'Devices' | 'Finish'): Promise<void> {
+async function waitForStep(cdp: Cdp, step: 'Welcome' | 'Your app' | 'Devices' | 'Finish'): Promise<void> {
   await waitFor(async () => await cdp.evaluate<boolean>(`document.querySelector('[data-dashboard-onboarding] [role="status"]')?.textContent.startsWith(${JSON.stringify(step)})`) || null, 15_000, { label: `${step} onboarding step` })
   expect(await cdp.evaluate('document.activeElement?.id')).toBe('onboarding-title')
 }
@@ -39,17 +39,19 @@ describe.skipIf(!dashboardE2EAvailable)('dashboard onboarding', () => {
     await waitFor(async () => await cdp.evaluate<boolean>(`Boolean(document.querySelector('iframe[title="Live dashboard preview"]')?.contentDocument?.querySelector('[data-dashboard-web-sidebar]'))`) || null, 15_000, { label: 'live dashboard preview' })
 
     await click(cdp, { selector: 'button', text: 'Continue' })
-    await waitForStep(cdp, 'Devices')
-    expect(await cdp.evaluate(`Array.from(document.querySelectorAll('.onboarding-step code'), command => command.textContent)`)).toEqual(['buddy dev:dashboard', 'buddy dev:tray'])
-    expect(await cdp.evaluate(`document.querySelector('img[alt="QR code for the dashboard URL"]')`)).toBe(null)
+    await waitForStep(cdp, 'Your app')
     await click(cdp, { selector: 'button', text: 'Back' })
     await waitForStep(cdp, 'Welcome')
     await press(cdp, 'Enter', 'Enter', 13)
-    await waitForStep(cdp, 'Devices')
+    await waitForStep(cdp, 'Your app')
     await press(cdp, 'Enter', 'Enter', 13, 8)
     await waitForStep(cdp, 'Welcome')
     await press(cdp, ' ', 'Space', 32)
+    await waitForStep(cdp, 'Your app')
+    await click(cdp, { selector: 'button', text: 'Continue' })
     await waitForStep(cdp, 'Devices')
+    expect(await cdp.evaluate(`Array.from(document.querySelectorAll('.onboarding-step code'), command => command.textContent)`)).toEqual(['buddy dev:dashboard', 'buddy dev:tray'])
+    expect(await cdp.evaluate(`document.querySelector('img[alt="QR code for the dashboard URL"]')`)).toBe(null)
     await click(cdp, { selector: 'button', text: 'Continue' })
     await waitForStep(cdp, 'Finish')
     expect(await cdp.evaluate(`[...document.querySelectorAll('.onboarding-shortcuts kbd')].map(key => key.textContent)`)).toEqual([

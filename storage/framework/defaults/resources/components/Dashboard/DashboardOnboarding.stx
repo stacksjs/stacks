@@ -15,6 +15,7 @@ const deployedDevices = derived(() => {
 })
 const steps = derived(() => dashboardOnboardingSteps([
   ...DASHBOARD_ONBOARDING_STEPS.slice(0, -1),
+  { id: 'your-app', title: 'Your app' },
   dashboardDeviceStep(devices()),
   DASHBOARD_ONBOARDING_STEPS[DASHBOARD_ONBOARDING_STEPS.length - 1]!,
 ]))
@@ -100,10 +101,13 @@ onMount(async () => {
     <img class="onboarding-icon" src="/__deps/dashboard-app-icon.png" alt="" width="72" height="72" />
     <h1 id="onboarding-title" ref="onboardingHeading" tabindex="-1" class="onboarding-title">
       <span :text="title()">Welcome to your dashboard</span>
-      <span :if="step().id !== 'devices'" class="onboarding-title-secondary" :text="finished() ? 'Make it yours' : 'Your app at a glance'">Your app at a glance</span>
+      <span :if="finished() || step().id === 'welcome'" class="onboarding-title-secondary" :text="finished() ? 'Make it yours' : 'Your app at a glance'">Your app at a glance</span>
     </h1>
     <div :if="step().id === 'welcome'" class="onboarding-step">
       <p>See how your app is running, manage its content and data, and change its settings here.</p>
+    </div>
+    <div :if="step().id === 'your-app'" class="onboarding-step">
+      <DashboardOnboardingApp />
     </div>
     <div :if="step().id === 'devices' && devices()?.mode === 'local'" class="onboarding-step">
       <dl class="grid gap-5">
