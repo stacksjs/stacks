@@ -42,6 +42,8 @@ export interface DashboardLogPagination {
   perPage: number
   total: number
   totalPages: number
+  /** The provider offers cursors and can only count records on the current page. */
+  kind?: 'cursor'
 }
 
 export interface DashboardLogOptions {
@@ -215,8 +217,10 @@ export function hqLogsProvider(client: Pick<HqClient, 'logs'>, now: () => number
   return {
     async logs(query: DashboardLogQuery): Promise<DashboardLogPayload> {
       const levels = query.type ? HQ_LEVELS_BY_TYPE[query.type] ?? [query.type] : undefined
-      if (levels && !levels.length)
-        return { ...emptyLogPayload('', query), unavailable: undefined }
+      if (levels && !levels.length) {
+        const empty = emptyLogPayload('', query)
+        return { ...empty, pagination: { ...empty.pagination, kind: 'cursor' }, unavailable: undefined }
+      }
 
       const cutoff = query.range === 'all' ? 0 : now() - Number(query.range) * 86400000
       let page = 1
@@ -242,7 +246,7 @@ export function hqLogsProvider(client: Pick<HqClient, 'logs'>, now: () => number
       const all = entries?.data.logs ?? []
       // Newest first, so everything after the first entry older than the range is older too.
       const inRange = cutoff ? all.filter(log => !(Date.parse(log.timestamp) < cutoff)) : all
-      const hasMore = Boolean(entries?.data.nextCursor) && inRange.length === all.length
+      const hasMore = page < HQ_MAX_PAGE_WALK && Boolean(entries?.data.nextCursor) && inRange.length === all.length
       const offset = (page - 1) * query.perPage
 
       const logs = inRange.map((log, index) => normalizeDashboardLog({
@@ -263,8 +267,8 @@ export function hqLogsProvider(client: Pick<HqClient, 'logs'>, now: () => number
 
       return {
         logs,
-        summary: summarizeDashboardLogTypes([...typeCounts].map(([type, count]) => ({ type, count })), total),
-        pagination: { page, perPage: query.perPage, total, totalPages: page + (hasMore ? 1 : 0) },
+        summary: summarizeDashboardLogTypes([...typeCounts].map(([type, count]) => ({ type, count })), logs.length),
+        pagination: { page, perPage: query.perPage, total, totalPages: page + (hasMore ? 1 : 0), kind: 'cursor' },
         options: {
           sources: [...new Set(logs.map(log => log.source).filter(Boolean))].sort(),
           projects: [],

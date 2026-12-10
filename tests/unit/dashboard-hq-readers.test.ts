@@ -71,7 +71,7 @@ describe('dashboard hq logs reader', () => {
     ])
     expect(payload.logs[0]!.timestamp).toBe(at(1))
     expect(payload.summary).toEqual({ total: 3, error: 1, warning: 1, info: 1, success: 0 })
-    expect(payload.pagination).toEqual({ page: 1, perPage: 25, total: 3, totalPages: 1 })
+    expect(payload.pagination).toEqual({ page: 1, perPage: 25, total: 3, totalPages: 1, kind: 'cursor' })
     expect(payload.options.types).toEqual(['error', 'warning', 'info', 'success'])
   })
 
@@ -101,16 +101,28 @@ describe('dashboard hq logs reader', () => {
 
     const first = await provider.logs({ ...LOG_QUERY, perPage: 2 })
     expect(first.logs.map(log => log.message)).toEqual(['entry 1', 'entry 2'])
-    expect(first.pagination).toEqual({ page: 1, perPage: 2, total: 3, totalPages: 2 })
+    expect(first.pagination).toEqual({ page: 1, perPage: 2, total: 3, totalPages: 2, kind: 'cursor' })
+    expect(first.summary.total).toBe(2)
 
     const third = await provider.logs({ ...LOG_QUERY, perPage: 2, page: 3 })
     expect(third.logs.map(log => [log.id, log.message])).toEqual([[5, 'entry 5']])
-    expect(third.pagination).toEqual({ page: 3, perPage: 2, total: 5, totalPages: 3 })
+    expect(third.pagination).toEqual({ page: 3, perPage: 2, total: 5, totalPages: 3, kind: 'cursor' })
 
     // A page past the end is moved back to the last one that exists.
     const beyond = await provider.logs({ ...LOG_QUERY, perPage: 2, page: 9 })
     expect(beyond.pagination.page).toBe(3)
     expect(beyond.logs.map(log => log.message)).toEqual(['entry 5'])
+  })
+
+  test('the cursor pager stops at the furthest page it can read', async () => {
+    const loghq = createFakeHqService({ service: 'loghq' })
+    const { client, grant } = clientFor(loghq)
+    await sendLogs(loghq, grant.ingestKey, Array.from({ length: 11 }, (_, index) => ({
+      level: 'info', message: `entry ${index}`, timestamp: at(index),
+    })))
+    const page = await hqLogsProvider(client, now).logs({ ...LOG_QUERY, page: 10, perPage: 1 })
+    expect(page.pagination).toEqual({ page: 10, perPage: 1, total: 10, totalPages: 10, kind: 'cursor' })
+    expect(page.summary.total).toBe(1)
   })
 
   test('entries older than the range are left out', async () => {

@@ -3,7 +3,6 @@ import {
   localLogsProvider,
 } from '../../storage/framework/defaults/app/Actions/Dashboard/Infrastructure/log-provider'
 import {
-  HQ_READ_UNAVAILABLE,
   readThroughProvider,
   resetDashboardProviders,
   resolveDashboardDriver,
@@ -99,12 +98,6 @@ describe('dashboard provider seam', () => {
     const payload = await readThroughProvider('logs', () => good, async () => good, () => true)
 
     expect(payload).toBe(good)
-  })
-
-  test('selecting hq for analytics says why it is empty rather than pretending to be down', () => {
-    // Logs and Errors read LogHQ and BugHQ with a read key (see
-    // dashboard-hq-readers.test.ts). AnalyticsHQ has no read-key endpoint yet.
-    expect(HQ_READ_UNAVAILABLE).toContain('no read API')
   })
 
   test('the empty analytics payload is the real aggregation over no rows', () => {

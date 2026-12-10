@@ -71,20 +71,23 @@ it is not something to opt into.
 
 ## Data providers
 
-Each section reads from this application's database by default. Point Logs or
-Errors at its hosted product instead:
+Each section reads from this application's database by default. Select the
+hosted provider for Logs, Errors, or Analytics in `config/dashboard.ts`.
 
 ```typescript
 providers: {
   logs: { driver: 'hq' },
   errors: { driver: 'hq' },
+  analytics: { driver: 'hq' },
 },
 ```
 
-Logs reads LogHQ and Errors reads BugHQ, each with the read key and project in
-`config/services.ts`. `./buddy hq:connect` fills those in and
-`./buddy hq:status` shows usage against each allowance. A section whose service
-is not connected, or cannot be reached, renders empty and says why.
+Logs reads LogHQ, Errors reads BugHQ, and Analytics reads AnalyticsHQ. Each
+uses the read key and project or site in `config/services.ts`.
+`./buddy hq:connect` fills those in and `./buddy hq:status` shows usage against
+each allowance. The section shows an explanation when its service is
+disconnected or unreachable. LogHQ supplies cursor pages, so the log counts
+describe the records on the current page.
 
 To point one section at another project or a self-hosted instance, override it
 in place:
@@ -100,8 +103,6 @@ errors: {
 The key an app uses to SEND logs or errors identifies a project and grants no
 read access. Reusing it here produces an empty section.
 :::
-
-Analytics has no hosted read yet and stays local.
 
 Health has no provider and cannot be pointed anywhere. It reports the process
 serving the request, and the same probe backs the framework's liveness route.
