@@ -34,12 +34,21 @@ describe('deny by default', () => {
     expect(decision).toEqual({ allow: false, reason: 'invalid-session' })
   })
 
-  test('refuses when the validator throws', async () => {
-    // A malformed token that breaks the lookup is an invalid token, not a
-    // visitor. Failing open here would turn a crash into an access grant.
-    const explodes = async () => { throw new Error('malformed token') }
-    const decision = await decideDashboardAccess(get('/messages', '{{'), explodes)
-    expect(decision).toEqual({ allow: false, reason: 'invalid-session' })
+  test('refuses when the validator throws, without calling the session invalid', async () => {
+    // Failing open here would turn a crash into an access grant. But a lookup
+    // that throws has not found the token invalid: the database was locked or
+    // restarting, and the visitor may well be signed in. So the server answers
+    // 503 for this one, not the sign-in page.
+    const failure = new Error('database is locked')
+    const explodes = async () => { throw failure }
+    const decision = await decideDashboardAccess(get('/messages', 'valid-token'), explodes)
+    expect(decision).toEqual({ allow: false, reason: 'unchecked', error: failure })
+  })
+
+  test('a role check that cannot be read refuses as unchecked, not forbidden', async () => {
+    const failure = new Error('database is locked')
+    const decision = await decideDashboardAccess(get('/messages', 'valid-token'), onlyValid, { authorize: async () => { throw failure } })
+    expect(decision).toEqual({ allow: false, reason: 'unchecked', error: failure })
   })
 
   test('refuses an empty token', async () => {

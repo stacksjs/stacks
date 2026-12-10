@@ -8,7 +8,11 @@ const checkout = resolve(import.meta.dir, '../../../../..')
 const dashboardEntry = join(checkout, 'storage/framework/core/actions/src/serve/dashboard.ts')
 const projects: { directory: string, server: ReturnType<typeof Bun.spawn> }[] = []
 
-async function startDashboard(selfRegistration: boolean, emptyAccounts = false): Promise<string> {
+/**
+ * Start the production dashboard in a scratch project. `schema`, when given,
+ * is the SQL its own SQLite database starts with.
+ */
+async function startDashboard(selfRegistration: boolean, schema?: string): Promise<string> {
   const directory = mkdtempSync(join(tmpdir(), 'stacks-dashboard-auth-pages-'))
   mkdirSync(join(directory, 'config'))
   mkdirSync(join(directory, 'storage/framework'), { recursive: true })
@@ -18,9 +22,9 @@ async function startDashboard(selfRegistration: boolean, emptyAccounts = false):
   if (selfRegistration)
     writeFileSync(join(directory, 'config/dashboard.ts'), 'export default { selfRegistration: true }')
   const sqlitePath = join(directory, 'dashboard.sqlite')
-  if (emptyAccounts) {
+  if (schema) {
     const sqlite = new Database(sqlitePath)
-    sqlite.exec('CREATE TABLE users (id INTEGER PRIMARY KEY)')
+    sqlite.exec(schema)
     sqlite.close()
     writeFileSync(join(directory, 'config/database.ts'), `export default { default: 'sqlite', connections: { sqlite: { database: ${JSON.stringify(sqlitePath)} } } }`)
   }
@@ -38,7 +42,7 @@ async function startDashboard(selfRegistration: boolean, emptyAccounts = false):
       NODE_ENV: 'production',
       PORT_DASHBOARD: String(port),
       STACKS_DEFAULT_ROUTES: 'auth,dashboard',
-      ...(emptyAccounts ? { DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: sqlitePath } : {}),
+      ...(schema ? { DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: sqlitePath } : {}),
     },
     stderr: log,
     stdout: log,
@@ -105,11 +109,31 @@ test.each([false, true])('dashboard sign-in links match the production gate (sel
 }, 45_000)
 
 test('an empty deployed dashboard shows the operator how to create its first account', async () => {
-  const origin = await startDashboard(false, true)
+  const origin = await startDashboard(false, 'CREATE TABLE users (id INTEGER PRIMARY KEY)')
   const login = await fetch(`${origin}/login`)
   expect(login.status).toBe(200)
   const html = await login.text()
   expect(html.includes('This dashboard has no accounts yet.'), await Bun.file(join(projects.at(-1)!.directory, 'dashboard.log')).text()).toBe(true)
   expect(html.includes('buddy dashboard:setup')).toBe(true)
   expect(html.includes('name="password"')).toBe(false)
+}, 45_000)
+
+test('a sign-in the database cannot check answers 503, not the sign-in page', async () => {
+  // The token table is a view that fails every read, the way a database that
+  // is locked or restarting fails the lookup. The visitor may well be signed
+  // in, so the sign-in page would be the wrong answer.
+  const origin = await startDashboard(false, `
+    CREATE TABLE users (id INTEGER PRIMARY KEY);
+    CREATE TABLE oauth_access_tokens_kept (id INTEGER PRIMARY KEY, user_id INTEGER, oauth_client_id INTEGER, name TEXT, token TEXT, scopes TEXT, tokenable_type TEXT, tokenable_id INTEGER, revoked INTEGER, expires_at TEXT, created_at TEXT, updated_at TEXT);
+    CREATE VIEW oauth_access_tokens AS SELECT * FROM oauth_access_tokens_kept WHERE abs(-9223372036854775808) > 0;
+  `)
+  const signedOut = await fetch(origin, { redirect: 'manual' })
+  expect(signedOut.status).toBe(302)
+  const page = await fetch(origin, { redirect: 'manual', headers: { cookie: 'auth-token=a-token-the-database-cannot-check' } })
+  const log = await Bun.file(join(projects.at(-1)!.directory, 'dashboard.log')).text()
+  expect(page.status, log).toBe(503)
+  expect(page.headers.get('location')).toBeNull()
+  expect(page.headers.get('retry-after')).toBe('5')
+  expect(page.headers.get('cache-control')).toContain('no-store')
+  expect(await page.text()).toContain('Reload the page to try again.')
 }, 45_000)

@@ -65,7 +65,7 @@ const appDashboard = projectPath('resources/views/dashboard')
 // wait for user overrides before reading any of them.
 await overridesReady
 
-const { authCookieName } = await import('@stacksjs/auth')
+const { authCookieName, uncheckedSignInResponse } = await import('@stacksjs/auth')
 const authCookie = authCookieName()
 
 /**
@@ -264,6 +264,14 @@ const server = await serve({
         ;(req as unknown as Record<string, unknown>)._stxContext = stxContext
 
         return localized ?? null
+      }
+
+      // The sign-in lookup failed, not the sign-in: a 503 that asks for a
+      // reload, never the sign-in page for a visitor who may be signed in.
+      if (decision.reason === 'unchecked') {
+        const error = decision.error
+        log.error(`[dashboard] Could not check a sign-in: ${error instanceof Error ? error.message : String(error)}`)
+        return uncheckedSignInResponse()
       }
 
       if (decision.reason === 'mfa-enrollment') {

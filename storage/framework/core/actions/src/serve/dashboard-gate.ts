@@ -26,6 +26,12 @@ export type GateDecision =
   | { allow: true, reason: 'authenticated' }
   /** Send them to sign in or refuse with 403 when lacking staff role. */
   | { allow: false, reason: 'no-session' | 'invalid-session' | 'forbidden' }
+  /**
+   * The token or role lookup itself failed, a database that is locked or
+   * restarting. Refused, but not an invalid session: the visitor may well be
+   * signed in, so the server answers 503 instead of the sign-in page.
+   */
+  | { allow: false, reason: 'unchecked', error: unknown }
   /** The production dashboard does not accept public registration. */
   | { allow: false, reason: 'registration-disabled' }
   /** Send them to set up the second factor they must have and do not (stacksjs/stacks#3601). */
@@ -174,8 +180,8 @@ export function isDelegatedRequest(method: string, pathname: string): boolean {
  *
  * `validate` resolves a token to its user, or to anything falsy for a token
  * that is forged, expired or revoked - the same check a bearer token gets. It
- * throwing counts as invalid: a malformed token that breaks the lookup is not
- * an authenticated visitor.
+ * throwing, or `authorize` throwing, means the lookup itself failed: the
+ * request is refused as `unchecked`, never admitted.
  */
 export async function decideDashboardAccess(
   request: { method: string, pathname: string, token: string | undefined },
@@ -218,9 +224,10 @@ export async function decideDashboardAccess(
         return { allow: false, reason: 'forbidden' }
     }
   }
-  catch {
-    // An exception is an invalid token, not a pass.
-    user = undefined
+  catch (error) {
+    // Never a pass: a crash is not an access grant. Nor an invalid session:
+    // a lookup that failed found nothing out about the visitor.
+    return { allow: false, reason: 'unchecked', error }
   }
 
   if (!user)
