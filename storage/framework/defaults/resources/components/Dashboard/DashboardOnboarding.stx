@@ -16,7 +16,6 @@ const deployedDevices = derived(() => {
 })
 const steps = derived(() => dashboardOnboardingSteps([
   ...DASHBOARD_ONBOARDING_STEPS.slice(0, -1),
-  { id: 'your-app', title: 'Your app' },
   dashboardDeviceStep(devices()),
   DASHBOARD_ONBOARDING_STEPS[DASHBOARD_ONBOARDING_STEPS.length - 1]!,
 ]))
@@ -97,8 +96,8 @@ onMount(async () => {
 })
 </script>
 
-<div class="dashboard-onboarding grid min-h-[100dvh]" data-dashboard-onboarding>
-  <section class="onboarding-content flex flex-col justify-center" aria-labelledby="onboarding-title">
+<div class="grid min-h-[100dvh] dashboard-onboarding" data-dashboard-onboarding :data-onboarding-step="step().id">
+  <section class="flex flex-col justify-center onboarding-content" aria-labelledby="onboarding-title">
     <img class="onboarding-icon" src="/__deps/dashboard-app-icon.png" alt="" width="72" height="72" />
     <h1 id="onboarding-title" ref="onboardingHeading" tabindex="-1" class="onboarding-title">
       <span :text="title()">Welcome to your dashboard</span>
@@ -106,6 +105,9 @@ onMount(async () => {
     </h1>
     <div :if="step().id === 'welcome'" class="onboarding-step">
       <p>See how your app is running, manage its content and data, and change its settings here.</p>
+    </div>
+    <div :if="step().id === 'theme'" class="onboarding-step onboarding-step-theme">
+      <DashboardOnboardingTheme />
     </div>
     <div :if="step().id === 'your-app'" class="onboarding-step">
       <DashboardOnboardingApp />
@@ -136,12 +138,12 @@ onMount(async () => {
         </div>
       </dl>
     </div>
-    <div class="onboarding-actions flex flex-wrap items-center gap-3">
+    <div class="flex flex-wrap gap-3 items-center onboarding-actions">
       <button type="button" class="onboarding-primary" :disabled="leaving() || loading()" @click="forward" :text="finished() ? 'Open dashboard' : 'Continue'">Continue</button>
       <button :if="current() > 0" type="button" class="onboarding-secondary" :disabled="leaving()" @click="back">Back</button>
       <button type="button" class="onboarding-secondary" :disabled="leaving()" @click="exit('skipped')">Skip</button>
     </div>
-    <ol class="onboarding-steps flex gap-2" aria-label="Onboarding progress">
+    <ol class="flex gap-2 onboarding-steps" aria-label="Onboarding progress">
       <li :for="(item, index) in steps()" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
     </ol>
     <p class="sr-only" role="status" data-onboarding-progress :text="`${step().title}, step ${current() + 1} of ${steps().length}`"></p>
@@ -195,6 +197,11 @@ onMount(async () => {
     border-radius: 15px;
     background: var(--dashboard-surface, light-dark(#f7f8fa, #202028));
     box-shadow: 0 22px 56px rgb(15 24 39 / .28);
+  }
+  [data-onboarding-step="theme"] .onboarding-preview { align-items: start; }
+  [data-onboarding-step="theme"] .onboarding-preview-window {
+    position: sticky;
+    top: 24px;
   }
   .onboarding-preview iframe {
     position: absolute;

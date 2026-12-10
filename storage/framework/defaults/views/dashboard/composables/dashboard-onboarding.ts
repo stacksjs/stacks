@@ -11,6 +11,8 @@ export interface DashboardOnboardingStep {
 
 export const DASHBOARD_ONBOARDING_STEPS: readonly DashboardOnboardingStep[] = [
   { id: 'welcome', title: 'Welcome' },
+  { id: 'theme', title: 'Theme' },
+  { id: 'your-app', title: 'Your app' },
   { id: 'finish', title: 'Finish' },
 ]
 

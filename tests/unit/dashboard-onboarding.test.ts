@@ -24,10 +24,10 @@ describe('dashboard onboarding', () => {
   })
 
   test('skips steps whose required feature is unavailable', () => {
-    const [welcome, finish] = dashboardOnboardingSteps()
+    const [welcome, theme, yourApp, finish] = dashboardOnboardingSteps()
     const enabled = { id: 'enabled', title: 'Enabled add-on', when: () => true }
     const disabled = { id: 'disabled', title: 'Disabled add-on', when: () => false }
-    expect(dashboardOnboardingSteps([welcome!, disabled, enabled, finish!])).toEqual([welcome!, enabled, finish!])
+    expect(dashboardOnboardingSteps([welcome!, theme!, yourApp!, disabled, enabled, finish!])).toEqual([welcome!, theme!, yourApp!, enabled, finish!])
   })
 
   test('only offers desktop commands to the local viewer and a dashboard URL to a signed-in deployment', () => {
