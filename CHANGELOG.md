@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.814...v0.75.815)
+
+## 🐛 Bug Fixes
+
+- **auth**: colour the line under the auth card with the muted role ([9644461](https://github.com/stacksjs/stacks/commit/9644461)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.813...v0.75.814)
 
 ## ✅ Tests
