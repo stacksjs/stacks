@@ -17,9 +17,11 @@
  * after a downstream Stacks app starts throwing at runtime.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { Database } from 'bun:sqlite'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { configureOrm, getDatabase, releaseOrm } from 'bun-query-builder'
-import { acquireDbConfigLock } from '@stacksjs/database'
+import { acquireDbConfigLock, ensureDatabaseConfigLoaded, initializeDbConfig, resetDatabaseConnection, resolvedDatabaseConfig } from '@stacksjs/database'
 import { defineModel } from '../src/define-model'
 
 describe('belongsToMany pivot accessor (audit #8)', () => {
@@ -28,10 +30,17 @@ describe('belongsToMany pivot accessor (audit #8)', () => {
   // lock for this file's entire lifetime so a sibling file's own config
   // call (via either entry point) can't repoint our connection mid-run.
   let releaseDbConfigLock: () => void
+  let originalDatabase: ReturnType<typeof resolvedDatabaseConfig>
+  const directory = mkdtempSync(join(tmpdir(), 'stacks-pivot-relations-'))
+  const database = join(directory, 'test.sqlite')
 
   beforeAll(async () => {
     releaseDbConfigLock = await acquireDbConfigLock()
-    configureOrm({ database: ':memory:' })
+    await ensureDatabaseConfigLoaded()
+    originalDatabase = resolvedDatabaseConfig()
+    // Both the model proxy and the framework pivot transaction use this fixture.
+    initializeDbConfig({ database: { default: 'sqlite', connections: { sqlite: { database } } } })
+    configureOrm({ database })
     const db = getDatabase()
     db.run('CREATE TABLE coaches (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)')
     db.run('CREATE TABLE athletes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)')
@@ -56,8 +65,10 @@ describe('belongsToMany pivot accessor (audit #8)', () => {
      * gap between letting go and the next file configuring its own.
      */
     releaseOrm()
-
-
+    if (originalDatabase)
+      initializeDbConfig({ database: { default: originalDatabase.driver, connections: originalDatabase.connections } })
+    resetDatabaseConnection()
+    rmSync(directory, { recursive: true, force: true })
     releaseDbConfigLock()
   })
 
