@@ -2769,7 +2769,6 @@ async function startGithubDeployments(args: {
     return records
 
   const seen = new Set<string>()
-  const releaseCommits = new Map<string, string>()
   for (const [siteName, site] of deploymentReleaseSites<any>(sites, onlySite, { shipsARelease })) {
     const source = await resolveSiteGithubSource(site.root || '.')
     if (!source)
@@ -3291,6 +3290,7 @@ async function runSshDeploy(args: {
   }
 
   const tarballs = new Map<string, string>()
+  const releaseCommits = new Map<string, string>()
   // This deploy's release archives, in a directory of its own that goes when
   // the deploy does. Written straight into the temp dir they stayed there: a CI
   // runner's /tmp held every release of every site (HQ's: 138 archives, 3.7 GB,
