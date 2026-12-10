@@ -5,7 +5,6 @@ import { Database } from 'bun:sqlite'
 
 const models = resolve('app/Models')
 const corpus = resolve('database/migrations')
-const snapshot = resolve('storage/framework/database/model-snapshot.sqlite.json')
 const orm = resolve(import.meta.dir, '../../../orm/src/index.ts')
 const validation = resolve(import.meta.dir, '../../../validation/src/schema.ts')
 const imports = `import { defineModel } from ${JSON.stringify(orm)}
@@ -27,6 +26,8 @@ export default defineModel({
 
 const { generateMigrations, runDatabaseMigration } = await import('../../src/migrations')
 const { hashMigrationPlan } = await import('@stacksjs/query-builder')
+const { qbSnapshotDir } = await import('../../src/utils')
+const snapshot = join(qbSnapshotDir(), 'model-snapshot.sqlite.json')
 const initial = await generateMigrations({ trackIgnored: false })
 assert.equal(initial.isOk, true, String(initial.isErr ? initial.error : ''))
 const files = readdirSync(corpus).sort()
