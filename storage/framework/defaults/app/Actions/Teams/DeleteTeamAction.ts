@@ -77,12 +77,15 @@ export default new Action({
     try {
       await db.transaction(async () => {
         await lockRow(db, 'teams', { id: teamId })
+        // The team's own invitations and memberships go first: an app that
+        // defines TeamMember or TeamInvitation itself owns those tables, so
+        // the reference check below would otherwise count them as blockers.
+        // A refusal rolls these back with the rest of the transaction.
+        await db.deleteFrom('team_invitations').where('team_id', '=', teamId).execute()
+        await db.deleteFrom('team_members').where('team_id', '=', teamId).execute()
         const remaining = await deleteTeamReferences(teamId)
         if (remaining.length)
           throw new TeamReferencesRemain(remaining)
-        // Older application schemas can lack the membership foreign keys.
-        await db.deleteFrom('team_invitations').where('team_id', '=', teamId).execute()
-        await db.deleteFrom('team_members').where('team_id', '=', teamId).execute()
         await db.deleteFrom('teams').where('id', '=', teamId).execute()
       }, readCommittedTransactionOptions())
     }

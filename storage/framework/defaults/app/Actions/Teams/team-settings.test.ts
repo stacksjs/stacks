@@ -196,5 +196,7 @@ describe('deleting a team', () => {
     expect(result.body.tables).toEqual(['projects'])
     expect(await count('SELECT COUNT(*) AS n FROM campaigns WHERE team_id = 1')).toBe(1)
     expect(await count('SELECT COUNT(*) AS n FROM teams WHERE id = 1')).toBe(1)
+    // Memberships are removed before the check, and come back with the rollback.
+    expect(await count('SELECT COUNT(*) AS n FROM team_members WHERE team_id = 1')).toBe(3)
   })
 })
