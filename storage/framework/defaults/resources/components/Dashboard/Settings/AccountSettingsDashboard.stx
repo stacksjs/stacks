@@ -1,0 +1,68 @@
+<script client>
+import { startAuthentication } from '@stacksjs/auth/passkeys-browser'
+import { clearDashboardClientCaches } from '../../../../functions/auth'
+import { dashboardApi } from '../../../../functions/dashboard-api'
+import { authStore } from '../../../../views/dashboard/stores/auth'
+
+const password = state('')
+const code = state('')
+const confirmed = state(false)
+const busy = state(false)
+const error = state('')
+const passkeys = state(false)
+onMount(() => {
+  passkeys.set(typeof PublicKeyCredential !== 'undefined')
+  void authStore.load()
+})
+
+async function erase(usingPasskey = false): Promise<void> {
+  if (!confirmed() || busy()) return
+  busy.set(true)
+  error.set('')
+  try {
+    let body: object = password() ? { password: password() } : { code: code().trim() }
+    if (usingPasskey) {
+      const { ceremony, options } = await dashboardApi<{ ceremony: string, options: Parameters<typeof startAuthentication>[0] }>('/auth/passkeys/confirmation/options', { method: 'POST' })
+      body = { ceremony, credential: await startAuthentication(options) }
+    }
+    await dashboardApi('/api/me', { method: 'DELETE', body })
+    clearDashboardClientCaches()
+    navigate('/login', { replace: true, reload: true })
+  }
+  catch (failure) {
+    if (!(failure instanceof Error && (failure.name === 'NotAllowedError' || failure.name === 'AbortError')))
+      error.set(failure instanceof Error ? failure.message : 'Could not delete your account. Try again.')
+  }
+  finally {
+    password.set('')
+    code.set('')
+    busy.set(false)
+  }
+}
+</script>
+
+<section class="p-6 space-y-4 max-w-lg" aria-labelledby="delete-account-title">
+  <h2 id="delete-account-title" class="font-semibold text-lg">Delete account</h2>
+  <p class="text-sm" :if="authStore.loaded() && authStore.userId() === null">Sign in to manage your account.</p>
+  <form :if="authStore.userId() !== null" @submit.prevent="erase()" class="space-y-4">
+    <p class="text-sm">This permanently closes your account and signs you out on every device.</p>
+    <div class="space-y-2">
+      <label for="close-account-password" class="block font-medium text-sm">Current password</label>
+      <input id="close-account-password" type="password" name="password" autocomplete="current-password" :value="password()" @input="password.set($event.target.value)" class="px-3 py-2 w-full bg-transparent border border-neutral-300 rounded-md dark:border-neutral-600" />
+    </div>
+    <div class="space-y-2">
+      <label for="close-account-code" class="block font-medium text-sm">Authenticator or recovery code</label>
+      <input id="close-account-code" type="text" name="code" autocomplete="one-time-code" :value="code()" @input="code.set($event.target.value)" class="px-3 py-2 w-full bg-transparent border border-neutral-300 rounded-md dark:border-neutral-600" />
+      <p class="text-sm">Use a code or a passkey if your account has no password.</p>
+    </div>
+    <label class="flex gap-2 items-center text-sm">
+      <input type="checkbox" :checked="confirmed()" @change="confirmed.set($event.target.checked)" />
+      I understand that account deletion is permanent.
+    </label>
+    <p :if="error()" :text="error()" role="alert" class="text-red-700 text-sm dark:text-red-300"></p>
+    <div class="flex flex-wrap gap-3 items-center">
+      <button type="submit" :disabled="busy() || !confirmed() || (!password() && !code().trim())" class="px-4 py-2 font-semibold text-sm text-white bg-red-700 rounded-md disabled:opacity-50" :text="busy() ? 'Deleting…' : 'Delete account'">Delete account</button>
+      <button :if="passkeys()" type="button" :disabled="busy() || !confirmed()" @click="erase(true)" class="px-4 py-2 font-semibold text-sm border border-neutral-300 rounded-md dark:border-neutral-600 disabled:opacity-50">Delete with passkey</button>
+    </div>
+  </form>
+</section>

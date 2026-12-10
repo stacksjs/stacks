@@ -553,6 +553,26 @@ An email-change link is signed with `APP_KEY`, names the account and both addres
 
 To connect a provider account, send the signed-in browser to `/auth/{provider}?intent=link&redirect_to=/settings`. The provider's callback links that identity to the same person who started it (an identity linked to another account is refused, not moved) and lands back on `redirect_to` with `?social_linked=<provider>` or `?social_error=<message>`. Disconnecting is refused when it would leave no way back in: no other provider, no passkey, and an unverified email address that a password reset could not reach.
 
+## Delete your account
+
+In the dashboard, open **Settings → Account** and select **Delete account**.
+API clients can send `DELETE /api/me` with `{ "password": "…" }` in the JSON
+body. An account without a password can send an authenticator or unused
+recovery `code`, or a fresh `ceremony` and passkey `credential` from
+`POST /auth/passkeys/confirmation/options`.
+
+The request returns `409` while the account is the sole owner of a team with
+other members or has a running subscription. Transfer or delete the team and
+cancel the subscription before trying again. An application can define
+`auth.beforeUserDelete(userId)` in `config/auth.ts` to clean up its records or
+throw an `HttpError` to refuse deletion. Database changes in the hook roll back
+if erasure fails.
+
+Storing the erasure in `gdpr_requests`, applying each model's data policy, and
+revoking the account's credentials happen in one transaction. When a policy
+keeps an anonymized account row for records that still reference it, that row
+remains disabled.
+
 ## Passkeys and two-factor authentication
 
 Enable passkeys on the user model with `useAuth: { usePasskey: true }`. The package exports WebAuthn registration and authentication helpers plus TOTP secret, URI, token, and verification functions.

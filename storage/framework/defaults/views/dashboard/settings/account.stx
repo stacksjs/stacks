@@ -1,0 +1,8 @@
+@extends('layouts/settings')
+
+@section('content')
+@title('Dashboard - Account')
+
+<DashboardSettingsIntro pane="account" />
+<AccountSettingsDashboard />
+@endsection
