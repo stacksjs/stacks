@@ -137,6 +137,10 @@ export async function grantDashboardAdministrator(email: string): Promise<void> 
 export async function dashboardNeedsFirstAccount(): Promise<boolean> {
   if (config.auth?.adminRole === false)
     return false
+  // With public sign-up the visitor creates their own account from the page,
+  // so an empty users table is a new app, not one waiting for an operator.
+  if (config.dashboard?.selfRegistration === true)
+    return false
   await ensureDatabaseConfigLoaded()
   const { driver, connections } = resolvedDatabaseConfig()
   const file = connections.sqlite.database

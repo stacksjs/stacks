@@ -49,6 +49,14 @@ try {
   assert.equal(await dashboardNeedsFirstAccount(), true)
 
   switch (scenario) {
+    case 'self-registration': {
+      // Public sign-up: the sign-in page keeps its form on an empty database.
+      config.dashboard = { ...config.dashboard, selfRegistration: true }
+      assert.equal(await dashboardNeedsFirstAccount(), false)
+      config.dashboard = { ...config.dashboard, selfRegistration: false }
+      assert.equal(await dashboardNeedsFirstAccount(), true)
+      break
+    }
     case 'expiry': {
       const issuedAt = new Date('2026-12-01T09:00:00Z')
       const token = await issueDashboardSetupToken(issuedAt)
