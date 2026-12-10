@@ -410,8 +410,8 @@ bundles, and feature gates decide the mounted surface; inspect `buddy route:list
 - `/monitoring/errors/*`
 
 ### Health
-- `GET /api/health/live`: `{ status: 'ok', timestamp, uptimeSeconds }`, no dependency checks (point restart policies here)
-- `GET /api/health/ready` (and its alias `GET /api/health`): `{ status: 'ok' | 'degraded' | 'critical', services: [{ name, status, required, latencyMs, message? }], timestamp }`, 503 when a required probe fails (point deploy health checks and the rpx gateway here)
+- `GET /api/health/live`: `{ status: 'ok', timestamp, uptimeSeconds, release?, releaseId? }`, no dependency checks (point restart policies here)
+- `GET /api/health/ready` (and its alias `GET /api/health`): `{ status: 'ok' | 'degraded' | 'critical', services: [{ name, status, required, latencyMs, message? }], timestamp, release?, releaseId? }`, 503 when a required probe fails (point deploy health checks and the rpx gateway here); `release` and `releaseId` are included when `APP_RELEASE` / `APP_RELEASE_ID` are set
 - Probes: database, cache, the queue when configured, plus `registerHealthProbe(name, fn, { required, timeoutMs, readinessOnly })` or `config/health.ts` (`{ cacheMs, timeoutMs, probes }`). Ready-made: `searchEngineHealthProbe(searchEngineReady)` from `@stacksjs/search-engine` (pass the `{ name, run }` probe straight to `registerHealthProbe`), `objectStorageHealthProbe({ disk })`, `fileExistsHealthProbe(path)`, `databaseHealthProbe`, `cacheHealthProbe`, `queueHealthProbe`. Concurrent, per-probe timeouts, cached 2s
 
 ## Server Integration

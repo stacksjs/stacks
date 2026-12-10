@@ -147,6 +147,19 @@ export interface ApplicationHealthReport {
   status: 'ok' | 'degraded' | 'critical'
   timestamp: number
   services: HealthComponentReport[]
+  /** Deployed commit SHA or release tag (`APP_RELEASE`), when set. */
+  release?: string
+  /** Deployed release directory or platform release identifier (`APP_RELEASE_ID`), when set. */
+  releaseId?: string
+}
+
+function appReleaseMetadata(env: NodeJS.ProcessEnv = process.env): { release?: string, releaseId?: string } {
+  const release = env.APP_RELEASE?.trim()
+  const releaseId = env.APP_RELEASE_ID?.trim()
+  return {
+    ...(release ? { release } : {}),
+    ...(releaseId ? { releaseId } : {}),
+  }
 }
 
 /**
@@ -177,6 +190,7 @@ export function healthReport(result: ApplicationHealthResult, components: Health
     status: failing.length === 0 ? 'ok' : failing.some(service => service.required) ? 'critical' : 'degraded',
     timestamp: result.timestamp,
     services,
+    ...appReleaseMetadata(),
   }
 }
 
@@ -390,8 +404,8 @@ export function loadHealthConfig(): Promise<void> {
 }
 
 /** The liveness answer: the process is up and serving. No dependency is checked. */
-export function livenessReport(now: () => number = Date.now): { status: 'ok', timestamp: number, uptimeSeconds: number } {
-  return { status: 'ok', timestamp: now(), uptimeSeconds: Math.floor(process.uptime()) }
+export function livenessReport(now: () => number = Date.now): { status: 'ok', timestamp: number, uptimeSeconds: number, release?: string, releaseId?: string } {
+  return { status: 'ok', timestamp: now(), uptimeSeconds: Math.floor(process.uptime()), ...appReleaseMetadata() }
 }
 
 let readinessCache: { at: number, report: Promise<ApplicationHealthReport> } | undefined

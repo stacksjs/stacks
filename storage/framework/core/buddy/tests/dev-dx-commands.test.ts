@@ -338,6 +338,36 @@ describe('buddy about', () => {
     expect(formatted).toContain('CACHED')
     expect(formatted).not.toContain('AcmeApp')
   })
+
+  it('shows deployed release metadata from .stacks-release or env, and omits it locally', async () => {
+    const dir = makeTempDir('stacks-about-release-')
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo', version: '1.2.3' }))
+    const cachePath = join(dir, 'routes.json')
+
+    const localInfo = await gatherAboutInfo({ cwd: dir, routeCachePath: cachePath, config: {}, env: {} })
+    expect(localInfo.environment.release).toBeUndefined()
+    expect(localInfo.environment.releaseId).toBeUndefined()
+    expect(formatAboutInfo(localInfo)).not.toContain('Release')
+
+    const sha = 'a'.repeat(40)
+    writeFileSync(join(dir, '.stacks-release'), `${sha}\n20261211-01\n`)
+
+    const fileInfo = await gatherAboutInfo({ cwd: dir, routeCachePath: cachePath, config: {}, env: {} })
+    expect(fileInfo.environment.release).toBe(sha)
+    expect(fileInfo.environment.releaseId).toBe('20261211-01')
+    const formatted = formatAboutInfo(fileInfo)
+    expect(formatted).toContain('Release')
+    expect(formatted).toContain(sha)
+    expect(formatted).toContain('Release ID')
+    expect(formatted).toContain('20261211-01')
+
+    const overrideEnv: NodeJS.ProcessEnv = { APP_RELEASE: 'manual-tag' }
+    const envInfo = await gatherAboutInfo({ cwd: dir, routeCachePath: cachePath, config: {}, env: overrideEnv })
+    expect(envInfo.environment.release).toBe('manual-tag')
+    expect(envInfo.environment.releaseId).toBe('20261211-01')
+    // Must not mutate the caller-supplied env object.
+    expect(overrideEnv.APP_RELEASE_ID).toBeUndefined()
+  })
 })
 
 describe('buddy route:cache and route:clear', () => {

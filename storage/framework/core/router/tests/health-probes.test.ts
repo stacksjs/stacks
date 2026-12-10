@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import process from 'node:process'
 import {
   applyHealthConfig,
   checkApplicationComponents,
@@ -172,6 +173,48 @@ describe('the endpoints', () => {
     const live = await router.handleRequest(new Request('http://localhost/api/health/live'))
     expect(live.status).toBe(200)
     expect((await live.json()).app).toBe('statushq')
+  })
+
+  it('includes APP_RELEASE and APP_RELEASE_ID on health endpoints when set, and omits them when unset', async () => {
+    const previousRelease = process.env.APP_RELEASE
+    const previousReleaseId = process.env.APP_RELEASE_ID
+    try {
+      delete process.env.APP_RELEASE
+      delete process.env.APP_RELEASE_ID
+
+      registerHealthProbe('db', async () => true, { required: true })
+      const router = createStacksRouter()
+      router.health()
+
+      const localLive = await (await router.handleRequest(new Request('http://localhost/api/health/live'))).json()
+      const localReady = await (await router.handleRequest(new Request('http://localhost/api/health'))).json()
+      expect(localLive).not.toHaveProperty('release')
+      expect(localLive).not.toHaveProperty('releaseId')
+      expect(localReady).not.toHaveProperty('release')
+      expect(localReady).not.toHaveProperty('releaseId')
+
+      const sha = 'b'.repeat(40)
+      process.env.APP_RELEASE = sha
+      process.env.APP_RELEASE_ID = 'rel-20261211'
+
+      // Bypass readiness cache so the new env is observed immediately.
+      resetHealthProbes()
+      registerHealthProbe('db', async () => true, { required: true })
+
+      const deployedLive = await (await router.handleRequest(new Request('http://localhost/api/health/live'))).json()
+      const deployedReady = await (await router.handleRequest(new Request('http://localhost/api/health/ready'))).json()
+      const deployedAlias = await (await router.handleRequest(new Request('http://localhost/api/health'))).json()
+
+      expect(deployedLive).toMatchObject({ status: 'ok', release: sha, releaseId: 'rel-20261211' })
+      expect(deployedReady).toMatchObject({ status: 'ok', release: sha, releaseId: 'rel-20261211' })
+      expect(deployedAlias).toMatchObject({ status: 'ok', release: sha, releaseId: 'rel-20261211' })
+    }
+    finally {
+      if (previousRelease === undefined) delete process.env.APP_RELEASE
+      else process.env.APP_RELEASE = previousRelease
+      if (previousReleaseId === undefined) delete process.env.APP_RELEASE_ID
+      else process.env.APP_RELEASE_ID = previousReleaseId
+    }
   })
 })
 

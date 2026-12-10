@@ -4,6 +4,7 @@ import { release as osRelease } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { bold, cyan, dim, formatTable, green, intro, log, onUnknownSubcommand, yellow } from '@stacksjs/cli'
+import { loadAppRelease } from '@stacksjs/env/app-release'
 import { ExitCode } from '@stacksjs/types'
 import { stacksVersion } from '../version-info'
 
@@ -16,6 +17,10 @@ export interface AboutInfo {
     stacksVersion: string
     /** The application's own package.json version. */
     appVersion: string
+    /** Deployed Git commit SHA (`APP_RELEASE` or `.stacks-release`), when set. */
+    release?: string
+    /** Deployed release identifier (`APP_RELEASE_ID` or `.stacks-release`), when set. */
+    releaseId?: string
     bunVersion: string
     nodeVersion: string
     environment: string
@@ -108,7 +113,11 @@ export async function gatherAboutInfo(options: {
   routeCachePath?: string
 } = {}): Promise<AboutInfo> {
   const cwd = options.cwd ?? process.cwd()
-  const env = options.env ?? process.env
+  const resolvedEnv: NodeJS.ProcessEnv = { ...(options.env ?? process.env) }
+  loadAppRelease(cwd, resolvedEnv)
+  const env = resolvedEnv
+  const release = env.APP_RELEASE?.trim() || undefined
+  const releaseId = env.APP_RELEASE_ID?.trim() || undefined
 
   let cfg: Record<string, any> = options.config ?? {}
   if (!options.config) {
@@ -149,6 +158,8 @@ export async function gatherAboutInfo(options: {
       appName: readSetting(cfg, env, ['app.name'], ['APP_NAME'], 'Stacks'),
       stacksVersion,
       appVersion,
+      ...(release ? { release } : {}),
+      ...(releaseId ? { releaseId } : {}),
       bunVersion: typeof Bun !== 'undefined' ? Bun.version : (process.versions.bun || 'N/A'),
       nodeVersion: process.versions.node || 'N/A',
       environment: readSetting(cfg, env, ['app.env'], ['APP_ENV', 'NODE_ENV'], 'development'),
@@ -202,6 +213,8 @@ export function formatAboutInfo(data: Partial<AboutInfo>): string {
         ['App Name', cyan(e.appName)],
         ['Stacks Version', e.stacksVersion],
         ...(e.appVersion !== e.stacksVersion ? [['App Version', e.appVersion]] : []),
+        ...(e.release ? [['Release', e.release]] : []),
+        ...(e.releaseId ? [['Release ID', e.releaseId]] : []),
         ['Bun Version', e.bunVersion],
         ['Node Compat', e.nodeVersion],
         ['Environment', e.environment === 'production' ? green(e.environment) : yellow(e.environment)],
