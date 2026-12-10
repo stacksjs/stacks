@@ -61,7 +61,12 @@ test.skipIf(!dashboardE2EAvailable)('onboarding previews and saves both themes a
       await click(cdp, next)
       await waitFor(() => cdp.evaluate(`location.pathname !== '/onboarding' || document.querySelector("[data-dashboard-onboarding]").dataset.onboardingStep !== ${JSON.stringify(before)}`), 10_000)
     }
-    await waitFor(() => cdp.evaluate('location.pathname === "/" && document.documentElement.dataset.dashboardTheme === "stacks-deep-sound"'), 15_000)
+    await waitFor(() => cdp.evaluate('location.pathname === "/" && !!document.querySelector("[data-dashboard-web-sidebar]")'), 30_000, { label: 'the dashboard after finishing onboarding' })
+    expect(await cdp.evaluate('({ mode: document.documentElement.dataset.colorMode, theme: document.documentElement.dataset.dashboardTheme, systemDark: matchMedia("(prefers-color-scheme: dark)").matches })')).toEqual({
+      mode: 'system',
+      theme: 'stacks-deep-sound',
+      systemDark: true,
+    })
     await navigate(cdp, `${origin}/settings/appearance`)
     for (const selector of [card('light', 'stacks-claywork'), card('dark', 'stacks-deep-sound'), arc])
       await waitFor(() => cdp.evaluate(`document.querySelector('${selector}')?.getAttribute('aria-pressed') === 'true'`), 10_000)
