@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.816...v0.75.817)
+
+## 🐛 Bug Fixes
+
+- **database**: guarantee the activities and queue_workers tables ([f84c6a6](https://github.com/stacksjs/stacks/commit/f84c6a6)) _(by Chris Breuer)_ ([stacksjs/stacks#3591](https://github.com/stacksjs/stacks/issues/3591))
+
+## 🔧 Chores
+
+- **docs**: count the new database test in the native skill catalog ([33c0e82](https://github.com/stacksjs/stacks/commit/33c0e82)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.815...v0.75.816)
 
 ## 🐛 Bug Fixes
