@@ -1,6 +1,6 @@
 ---
 name: stacks-models
-description: Use for defining/extending models - defineModel, extendModel, attributes, relationships, traits, ownership, and the 117 built-in framework models. Covers app/Models/.
+description: Use for defining/extending models - defineModel, extendModel, attributes, relationships, traits, ownership, and the 118 built-in framework models. Covers app/Models/.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript, SQLite >= 3.47.2
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -412,7 +412,7 @@ need generating.
 - `buddy make:factory [name]` - standalone factory
 - `buddy seed` - seed every model carrying a `useSeeder` trait
 
-The framework directory `storage/framework/defaults/app/Models/` holds 117, and that catalog is grouped in `references/seeding-and-builtin-catalog.md`.
+The framework directory `storage/framework/defaults/app/Models/` holds 118, and that catalog is grouped in `references/seeding-and-builtin-catalog.md`.
 
 ## Disclosed References
 
