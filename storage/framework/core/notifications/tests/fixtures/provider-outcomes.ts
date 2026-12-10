@@ -3,6 +3,7 @@ import { configure as configureSms, init as initSms } from '@stacksjs/sms'
 import { configureSlack } from '@stacksjs/chat'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database/runtime'
+import { CaptureEmailDriver, mail } from '@stacksjs/email'
 import { ensureSuccessfulNotificationResults, notify, resolveDeliveryRecipient, useSMS } from '../../src/index'
 
 assert.equal(typeof useSMS().send, 'function', 'the default SMS transport must use the native facade')
@@ -33,6 +34,16 @@ assert.equal(new URLSearchParams(requests.find(request => request.url.includes('
 const chat = JSON.parse(requests.find(request => request.url.includes('slack'))!.body)
 assert.equal(chat.channel, 'Cfixture')
 assert.equal(chat.text, payload.body)
+config.email.replyTo = { address: 'support@example.com' }
+const previousMailDriver = mail.fake()
+try {
+  const sentEmail = await notify({ email: 'recipient@example.com' }, payload, ['email'])
+  ensureSuccessfulNotificationResults(sentEmail)
+  assert.deepEqual(CaptureEmailDriver.last()?.replyTo, { address: 'support@example.com' })
+}
+finally {
+  mail.restoreDriver(previousMailDriver)
+}
 rejected = true
 const failed = await notify(recipient, payload, ['sms', 'chat', 'push', 'broadcast'], { ignorePreferences: true })
 assert(failed.every(result => !result.success), JSON.stringify(failed))

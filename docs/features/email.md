@@ -72,6 +72,7 @@ export default {
     name: 'Your App',
     address: 'no-reply@yourdomain.com',
   },
+  replyTo: { name: 'Support', address: 'support@yourdomain.com' },
 
   domain: 'yourdomain.com',
 
@@ -95,6 +96,10 @@ export default {
   default: 'ses',
 }
 ```
+
+The optional `replyTo` sends replies to a monitored inbox for direct sends,
+Mailables, notifications, and framework mail such as password resets. A message's
+own reply-to takes precedence over this default. `mail.alwaysReplyTo()` overrides both.
 
 ## Deployment
 

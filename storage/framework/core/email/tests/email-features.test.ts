@@ -230,6 +230,26 @@ describe('Email: Mail.alwaysTo / alwaysFrom / alwaysReplyTo', () => {
     }
   })
 
+  it('applies the configured reply-to when sending a Mailable', async () => {
+    class Receipt extends Mailable {
+      build() {
+        return this.to('buyer@example.com').subject('Receipt').text('Paid')
+      }
+    }
+
+    const previousReplyTo = config.email.replyTo
+    const previousDriver = mail.fake()
+    config.email.replyTo = { address: 'support@example.com' }
+    try {
+      expect((await new Receipt().send()).success).toBe(true)
+      expect(CaptureEmailDriver.last()?.replyTo).toEqual({ address: 'support@example.com' })
+    }
+    finally {
+      config.email.replyTo = previousReplyTo
+      mail.restoreDriver(previousDriver)
+    }
+  })
+
   it('propagates global overrides through mail.use(driver)', async () => {
     const m = new Mail({ defaultDriver: 'log' })
     m.alwaysTo('qa@example.com')
