@@ -100,6 +100,7 @@ onDestroy(() => {
 <dialog
   :if="open()"
   ref="dashboardDrawerDialog"
+  data-stx-if-transition="dashboard-drawer"
   role="dialog"
   aria-modal="true"
   tabindex="-1"
@@ -153,5 +154,33 @@ onDestroy(() => {
   background: rgb(0 0 0 / 45%);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
+}
+
+.dashboard-drawer-dialog[open] [data-dashboard-overlay="drawer"] {
+  animation: dashboard-drawer-panel-in var(--dashboard-motion-normal, 220ms) var(--dashboard-motion-enter-ease, ease-out);
+}
+@keyframes dashboard-drawer-panel-in {
+  from { opacity: 0; transform: translateX(12px); }
+}
+.dashboard-drawer-dialog.dashboard-drawer-leave-active {
+  display: block;
+  transition: opacity var(--dashboard-motion-fast, 160ms) var(--dashboard-motion-ease-in, ease-in);
+}
+.dashboard-drawer-leave-active [data-dashboard-overlay="drawer"] {
+  transition: transform var(--dashboard-motion-fast, 160ms) var(--dashboard-motion-ease-in, ease-in);
+}
+.dashboard-drawer-leave-to { opacity: 0; }
+.dashboard-drawer-leave-to [data-dashboard-overlay="drawer"] { transform: translateX(12px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-drawer-dialog {
+    --dashboard-motion-fast: 0s;
+  }
+  .dashboard-drawer-dialog[open] [data-dashboard-overlay="drawer"] {
+    animation: none;
+  }
+  .dashboard-drawer-dialog.dashboard-drawer-leave-active {
+    display: none;
+  }
 }
 </style>

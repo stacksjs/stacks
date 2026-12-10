@@ -223,10 +223,10 @@ onDestroy(() => {
  * first appears) does this without any script.
  */
 .dashboard-modal-dialog[open] {
-  animation: dashboard-modal-backdrop-in 180ms ease-out;
+  animation: dashboard-modal-backdrop-in var(--dashboard-motion-fast, 180ms) var(--dashboard-motion-ease-out, ease-out);
 }
 .dashboard-modal-dialog[open] [data-dashboard-overlay="modal"] {
-  animation: dashboard-modal-panel-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: dashboard-modal-panel-in var(--dashboard-motion-normal, 220ms) var(--dashboard-motion-enter-ease, cubic-bezier(0.16, 1, 0.3, 1));
 }
 @keyframes dashboard-modal-backdrop-in {
   from { opacity: 0; }
@@ -248,10 +248,12 @@ onDestroy(() => {
  */
 .dashboard-modal-dialog.dashboard-modal-leave-active {
   display: block;
-  transition: opacity 160ms ease-in;
+  transition: opacity var(--dashboard-motion-fast, 160ms) var(--dashboard-motion-ease-in, ease-in);
 }
 .dashboard-modal-leave-active [data-dashboard-overlay="modal"] {
-  transition: opacity 160ms ease-in, transform 160ms ease-in;
+  transition:
+    opacity var(--dashboard-motion-fast, 160ms) var(--dashboard-motion-ease-in, ease-in),
+    transform var(--dashboard-motion-fast, 160ms) var(--dashboard-motion-ease-in, ease-in);
 }
 .dashboard-modal-dialog.dashboard-modal-leave-to {
   opacity: 0;
@@ -261,21 +263,17 @@ onDestroy(() => {
   transform: translateY(8px) scale(0.96);
 }
 
-/*
- * Asked for less motion, the panel does not move: opening is immediate and
- * closing is a short fade, so a closed dialog does not linger.
- */
+/* Also respect the system preference when the modal is used outside the dashboard. */
 @media (prefers-reduced-motion: reduce) {
+  .dashboard-modal-dialog {
+    --dashboard-motion-fast: 0s;
+  }
   .dashboard-modal-dialog[open],
   .dashboard-modal-dialog[open] [data-dashboard-overlay="modal"] {
     animation: none;
   }
-  .dashboard-modal-dialog.dashboard-modal-leave-active,
-  .dashboard-modal-leave-active [data-dashboard-overlay="modal"] {
-    transition: opacity 100ms linear;
-  }
-  .dashboard-modal-leave-to [data-dashboard-overlay="modal"] {
-    transform: none;
+  .dashboard-modal-dialog.dashboard-modal-leave-active {
+    display: none;
   }
 }
 </style>

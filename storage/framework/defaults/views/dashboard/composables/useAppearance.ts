@@ -1,14 +1,14 @@
 /**
  * useAppearance — the dashboard's shell appearance preferences.
  *
- * Two settings, both per-viewer rather than per-project, and all applied to
- * the SAME place: attributes on `<html>`. Everything downstream — the sidebar
+ * Per-viewer settings written as attributes on `<html>`. Everything downstream — the sidebar
  * skin, the floating content card, the color palette — is CSS keyed on those
  * attributes, which is what makes switching instant and total instead of
  * per-page.
  *
  *   sidebarStyle   'macos' | 'arc'   the whole shell's look
  *   colorMode      'light' | 'dark' | 'system'
+ *   animation      'snappy' | 'natural' | 'off'
  *
  * Plus per-viewer visibility for each navigation section. `config/dashboard.ts`
  * decides which sections a PROJECT has; this decides which of those a PERSON
@@ -35,9 +35,9 @@
  *
  * @module
  */
-import type { AppearancePreferences, ColorMode, DashboardPreferences, SidebarStyle } from './dashboard-preferences'
+import type { AppearancePreferences, ColorMode, DashboardAnimation, DashboardPreferences, SidebarStyle } from './dashboard-preferences'
 import { defineStore, state } from '@stacksjs/stx'
-import { APPEARANCE_STORAGE_KEY } from './dashboard-preferences'
+import { APPEARANCE_STORAGE_KEY, DEFAULT_DASHBOARD_ANIMATION, isDashboardAnimation } from './dashboard-preferences'
 import { dashboardPreferences, DASHBOARD_PREFERENCES_CHANGED } from './useDashboardPreferences'
 
 export { APPEARANCE_STORAGE_KEY } from './dashboard-preferences'
@@ -154,7 +154,7 @@ export function normalizeAppearance(raw: unknown): AppearancePreferences {
   return {
     sidebarStyle,
     colorMode,
-    ...(['snappy', 'natural', 'off'].includes(input.animation ?? '') ? { animation: input.animation } : {}),
+    ...(isDashboardAnimation(input.animation) ? { animation: input.animation } : {}),
     hiddenSections: Array.isArray(input.hiddenSections)
       ? input.hiddenSections.filter((id): id is string => typeof id === 'string')
       : [],
@@ -199,15 +199,14 @@ export function sidebarThemeFor(style: SidebarStyle, knownThemes: Record<string,
  * own rule: state two places share is a store, not module state.
  *
  * Persistence is the store's, keyed and shaped to match what the layout's
- * `@appearanceBootstrap` reads: `{ sidebarStyle, colorMode, hiddenSections }`
- * under `APPEARANCE_STORAGE_KEY`.
+ * `@appearanceBootstrap` and theme asset read under `APPEARANCE_STORAGE_KEY`.
  */
 export const appearanceStore = defineStore('appearance', () => {
   const saved = readStoredAppearance()
   const sidebarStyle = state(saved.sidebarStyle)
   const colorMode = state(saved.colorMode)
   const hiddenSections = state(saved.hiddenSections)
-  const animation = state(saved.animation)
+  const animation = state(saved.animation ?? DEFAULT_DASHBOARD_ANIMATION)
   // What is on screen, for controls that show it: `system` resolved against
   // the device. `apply()` keeps it current.
   const isDark = state(resolvesToDark(saved.colorMode, systemPrefersDark()))
@@ -217,7 +216,7 @@ export const appearanceStore = defineStore('appearance', () => {
       sidebarStyle: sidebarStyle(),
       colorMode: colorMode(),
       hiddenSections: hiddenSections(),
-      ...(animation() === undefined ? {} : { animation: animation() }),
+      animation: animation(),
     }
   }
 
@@ -253,6 +252,7 @@ export const appearanceStore = defineStore('appearance', () => {
 
     root.dataset.appearance = prefs.sidebarStyle
     root.dataset.colorMode = prefs.colorMode
+    root.dataset.dashboardMotion = animation()
     root.classList.toggle('dark', dark)
 
     // Claims ownership of the appearance from the Sidebar component, which
@@ -283,6 +283,14 @@ export const appearanceStore = defineStore('appearance', () => {
     apply()
   }
 
+  function setAnimation(value: DashboardAnimation): void {
+    if (!isDashboardAnimation(value))
+      return
+    animation.set(value)
+    apply()
+    persist()
+  }
+
   /** Switch between light and dark: the top bar's one-press control. */
   function toggleColorMode(): void {
     setColorMode(oppositeColorMode(colorMode(), systemPrefersDark()))
@@ -304,7 +312,7 @@ export const appearanceStore = defineStore('appearance', () => {
     sidebarStyle.set(DEFAULT_APPEARANCE.sidebarStyle)
     colorMode.set(DEFAULT_APPEARANCE.colorMode)
     hiddenSections.set([])
-    animation.set(undefined)
+    animation.set(DEFAULT_DASHBOARD_ANIMATION)
     persist()
     apply()
   }
@@ -318,6 +326,7 @@ export const appearanceStore = defineStore('appearance', () => {
     isSectionHidden,
     setSidebarStyle,
     setColorMode,
+    setAnimation,
     toggleColorMode,
     toggleSection,
     reset,
@@ -351,7 +360,7 @@ function installAppearanceListeners(): void {
     appearanceStore.sidebarStyle.set(next.sidebarStyle)
     appearanceStore.colorMode.set(next.colorMode)
     appearanceStore.hiddenSections.set(next.hiddenSections)
-    appearanceStore.animation.set(next.animation)
+    appearanceStore.animation.set(next.animation ?? DEFAULT_DASHBOARD_ANIMATION)
     appearanceStore.apply()
   }
   window.addEventListener(DASHBOARD_PREFERENCES_CHANGED, (event) => {

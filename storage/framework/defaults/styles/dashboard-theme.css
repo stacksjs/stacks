@@ -1,3 +1,79 @@
+/* Shared timing for the dashboard shell, overlays, and page changes. */
+:root {
+  --dashboard-motion-fast: 160ms;
+  --dashboard-motion-normal: 220ms;
+  --dashboard-motion-slow: 300ms;
+  --dashboard-motion-page-slide: 350ms;
+  --dashboard-motion-pulse: 1.6s;
+  --dashboard-motion-skeleton-delay: 250ms;
+  --dashboard-motion-ease-out: ease-out;
+  --dashboard-motion-enter-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dashboard-motion-ease-in: ease-in;
+}
+
+:root:where([data-dashboard-motion="snappy"]) {
+  --dashboard-motion-fast: 90ms;
+  --dashboard-motion-normal: 125ms;
+  --dashboard-motion-slow: 170ms;
+  --dashboard-motion-page-slide: 190ms;
+  --dashboard-motion-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --dashboard-motion-enter-ease: var(--dashboard-motion-ease-out);
+  --dashboard-motion-ease-in: var(--dashboard-motion-ease-out);
+}
+
+:root:where([data-dashboard-motion="off"]) {
+  --dashboard-motion-fast: 0s;
+  --dashboard-motion-normal: 0s;
+  --dashboard-motion-slow: 0s;
+  --dashboard-motion-page-slide: 0s;
+  --dashboard-motion-pulse: 0s;
+}
+
+/* The system preference wins without changing the saved dashboard setting. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dashboard-motion-fast: 0s;
+    --dashboard-motion-normal: 0s;
+    --dashboard-motion-slow: 0s;
+    --dashboard-motion-page-slide: 0s;
+    --dashboard-motion-pulse: 0s;
+  }
+}
+
+/* Match the sidebar's width transition to the adjacent content offset. The
+ * dashboard selector wins over the shared component's width utility. */
+html [data-dashboard-web-sidebar] [data-stx-sidebar] {
+  transition: width var(--dashboard-motion-slow) var(--dashboard-motion-ease-out);
+}
+
+html::view-transition-group(stx-content),
+html::view-transition-old(stx-content),
+html::view-transition-new(stx-content) {
+  animation-duration: var(--dashboard-motion-normal);
+  animation-timing-function: var(--dashboard-motion-enter-ease);
+}
+
+html[data-dashboard-motion][data-nav-direction] :is([data-stx-screen-enter], [data-stx-screen-leave], [data-stx-screen-dim]) {
+  animation-duration: var(--dashboard-motion-page-slide);
+  animation-timing-function: var(--dashboard-motion-enter-ease);
+}
+
+/* STX also falls back to an inline opacity transition where the View
+ * Transitions API is unavailable. Keep its visual timing consistent. */
+html .stx-navigating [data-stx-content][style*="transition: opacity"] {
+  transition-duration: var(--dashboard-motion-fast) !important;
+  transition-timing-function: var(--dashboard-motion-ease-out) !important;
+}
+
+html #stx-router-progress {
+  transition: transform var(--dashboard-motion-fast) var(--dashboard-motion-ease-out),
+    opacity var(--dashboard-motion-normal) var(--dashboard-motion-ease-out);
+}
+
+html[data-dashboard-motion="off"] :is(.dashboard-modal-leave-active, .dashboard-drawer-leave-active) {
+  display: none;
+}
+
 html[data-color-mode] {
   color-scheme: light;
 }
@@ -737,7 +813,8 @@ html[data-dashboard-theme="system-cleaner"]:has([data-dashboard-section-page][da
   font-size: .86rem;
   font-weight: 650;
   text-decoration: none;
-  transition: transform 160ms cubic-bezier(.2, .75, .2, 1), filter 160ms cubic-bezier(.2, .75, .2, 1);
+  transition: transform var(--dashboard-motion-fast) var(--dashboard-motion-ease-out),
+    filter var(--dashboard-motion-fast) var(--dashboard-motion-ease-out);
 }
 
 [data-dashboard-section-primary] > span { width: 1rem; height: 1rem; }
@@ -757,7 +834,7 @@ html[data-dashboard-theme="system-cleaner"]:has([data-dashboard-section-page][da
   border-radius: .7rem;
   color: inherit;
   text-decoration: none;
-  transition: background-color 160ms cubic-bezier(.2, .75, .2, 1);
+  transition: background-color var(--dashboard-motion-fast) var(--dashboard-motion-ease-out);
 }
 
 .dashboard-section-row:hover { background-color: var(--section-control); }
@@ -1478,7 +1555,7 @@ html .dashboard-settings [data-dashboard-button="secondary"]:hover {
  * both modes without a colour of their own.
  */
 [data-dashboard-skeleton] {
-  animation: dashboard-skeleton-in 200ms ease-out 250ms both;
+  animation: dashboard-skeleton-in var(--dashboard-motion-normal) var(--dashboard-motion-ease-out) var(--dashboard-motion-skeleton-delay) both;
 }
 
 [data-dashboard-bone] {
@@ -1496,8 +1573,8 @@ html .dashboard-settings [data-dashboard-button="secondary"]:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-dashboard-bone] {
-    animation: dashboard-bone-pulse 1.6s ease-in-out infinite;
+  :root:not([data-dashboard-motion="off"]) [data-dashboard-bone] {
+    animation: dashboard-bone-pulse var(--dashboard-motion-pulse) ease-in-out infinite;
   }
 }
 
@@ -1508,22 +1585,30 @@ html .dashboard-settings [data-dashboard-button="secondary"]:hover {
   }
 }
 
-/* Asked for less motion, disable skeleton fades, smooth scroll, and shell transitions. */
+/* Also suppress embedded controls' own motion when the dashboard is still. */
+html[data-dashboard-motion="off"],
+html[data-dashboard-motion="off"] .smooth-scroll {
+  scroll-behavior: auto !important;
+}
+html[data-dashboard-motion="off"] [data-dashboard-skeleton] {
+  animation: none;
+}
+html[data-dashboard-motion="off"] :is([data-dashboard-card], [data-dashboard-navigation-card], [data-dashboard-button]) {
+  transition-duration: var(--dashboard-motion-fast) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html,
   .smooth-scroll {
     scroll-behavior: auto !important;
   }
   [data-dashboard-skeleton] {
-    animation-duration: 1ms;
+    animation: none;
   }
-  [data-stx-content],
-  [data-stx-sidebar],
   [data-dashboard-card],
   [data-dashboard-navigation-card],
-  [data-dashboard-button],
-  .dashboard-modal-layer {
-    transition: none !important;
+  [data-dashboard-button] {
+    transition-duration: var(--dashboard-motion-fast) !important;
   }
   [data-dashboard-button]:active,
   [data-dashboard-card]:active {

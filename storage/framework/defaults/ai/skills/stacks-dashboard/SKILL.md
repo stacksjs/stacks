@@ -322,6 +322,11 @@ and flips between light and dark in one press with `appearance.toggleColorMode()
 From System it goes to the opposite of what the device shows. Read what is on
 screen from `appearance.isDark()`, not from `colorMode()`, which can be `system`.
 
+Settings → Appearance also controls animation. Natural is the default, Snappy
+shortens transitions, and Off applies zero-duration timing. The browser's Reduce
+Motion setting takes precedence. Dashboard views and overlays use the
+`--dashboard-motion-*` duration and easing properties from `styles/dashboard-theme.css`.
+
 Dashboard themes are selected in Settings → Appearance. The Original
 retains both existing sidebar styles. System Cleaner and imported version 1
 JSON themes apply validated light and dark palettes to the shared shell and

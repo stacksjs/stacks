@@ -21,6 +21,7 @@ defineClientPayload({ navSections })
 
 <script client>
 import type { ColorMode, SidebarStyle } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
+import type { DashboardAnimation } from '@stacksjs/defaults/views/dashboard/composables/dashboard-preferences'
 import { ORIGINAL_DASHBOARD_THEME } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
 import {
   COLOR_MODE_OPTIONS,
@@ -42,6 +43,21 @@ const confirmingReset = state(false)
 const styleOptions = SIDEBAR_STYLE_OPTIONS
 const colorModes = COLOR_MODE_OPTIONS.map(({ id, label }) => ({ value: id, label }))
 const sections = {{ navSections }}
+
+const animationOptions: Array<{ value: DashboardAnimation, label: string }> = [
+  { value: 'snappy', label: 'Snappy' },
+  { value: 'natural', label: 'Natural' },
+  { value: 'off', label: 'Off' },
+]
+const animation = appearance.animation
+const reduceMotion = usePreferredReducedMotion()
+const animationDescription = derived(() => reduceMotion()
+  ? 'Your device’s Reduce Motion setting turns animations off.'
+  : 'Controls motion when opening panels and moving between pages.')
+
+function selectAnimation(value: DashboardAnimation) {
+  appearance.setAnimation(value)
+}
 
 const sidebarStyle = appearance.sidebarStyle
 const colorMode = appearance.colorMode
@@ -94,7 +110,10 @@ const selected = (a: unknown, b: unknown) => String(a === b)
 .appearance-option {
   border: 1px solid rgba(120, 113, 108, 0.25);
   background: #fff;
-  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color var(--dashboard-motion-fast) var(--dashboard-motion-ease-out),
+    background-color var(--dashboard-motion-fast) var(--dashboard-motion-ease-out),
+    box-shadow var(--dashboard-motion-fast) var(--dashboard-motion-ease-out);
 }
 .appearance-option:hover {
   background: #fafaf9;
@@ -227,6 +246,9 @@ const selected = (a: unknown, b: unknown) => String(a === b)
     <SettingsRow label="Color mode" description="System follows your device’s light or dark mode." setting="color-mode">
       <SegmentedControl :value="colorMode()" :options="colorModes" label="Color mode" variant="mac" @change="selectColorMode($event)" />
     </SettingsRow>
+    <SettingsRow label="Animation" :description="animationDescription()" setting="animation">
+      <SegmentedControl :value="animation()" :options="animationOptions" label="Animation" variant="mac" @change="selectAnimation($event)" />
+    </SettingsRow>
   </SettingsGroup>
 
   <DashboardThemePicker />
@@ -281,7 +303,7 @@ const selected = (a: unknown, b: unknown) => String(a === b)
   <ConfirmDialog
     :isOpen="confirmingReset()"
     title="Reset appearance to defaults?"
-    description="Your theme, color mode, sidebar style, and hidden sidebar sections in this browser will be reset."
+    description="Your theme, color mode, animation and sidebar settings will be reset."
     variant="warning"
     confirmLabel="Reset to defaults"
     @close="confirmingReset.set(false)"

@@ -3,7 +3,13 @@ import { MAX_INSTALLED_THEMES, ORIGINAL_DASHBOARD_THEME, parseDashboardTheme, re
 
 export type SidebarStyle = 'macos' | 'arc'
 export type ColorMode = 'light' | 'dark' | 'system'
-export type DashboardAnimation = 'snappy' | 'natural' | 'off'
+export const DASHBOARD_ANIMATIONS = ['snappy', 'natural', 'off'] as const
+export type DashboardAnimation = typeof DASHBOARD_ANIMATIONS[number]
+export const DEFAULT_DASHBOARD_ANIMATION: DashboardAnimation = 'natural'
+
+export function isDashboardAnimation(value: unknown): value is DashboardAnimation {
+  return DASHBOARD_ANIMATIONS.some(animation => animation === value)
+}
 
 export interface AppearancePreferences {
   sidebarStyle: SidebarStyle
@@ -57,7 +63,7 @@ function parseAppearance(value: unknown): AppearancePreferences {
     sidebarStyle: choice(sidebarStyle, ['macos', 'arc'], 'appearance.sidebarStyle'),
     colorMode: choice(colorMode, ['system', 'light', 'dark'], 'appearance.colorMode'),
     hiddenSections: [...new Set(hiddenSections)] as string[],
-    ...(animation === undefined ? {} : { animation: choice(animation, ['snappy', 'natural', 'off'], 'appearance.animation') }),
+    ...(animation === undefined ? {} : { animation: choice(animation, DASHBOARD_ANIMATIONS, 'appearance.animation') }),
   }
 }
 
