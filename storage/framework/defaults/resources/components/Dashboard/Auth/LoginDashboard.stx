@@ -212,12 +212,12 @@ function restartLogin(): void {
 }
 </script>
 
-@if(ssrNeedsFirstAccount)
-<AuthCard title="Set up your dashboard" icon="i-hugeicons-cube">
-  <p class="text-sm">This dashboard has no accounts yet. Run <code>buddy dashboard:setup</code> on the server to create the first one.</p>
-</AuthCard>
-@else
 <template>
+  @if(ssrNeedsFirstAccount)
+  <AuthCard title="Set up your dashboard" icon="i-hugeicons-cube">
+    <p class="text-sm">This dashboard has no accounts yet. Run <code>buddy dashboard:setup</code> on the server to create the first one.</p>
+  </AuthCard>
+  @else
   <!-- Shown, not conditional: the form is what every visit starts on, so it
        is in the page the server sends. A conditional wrapped it in a
        template the browser does not render, and the page painted empty until
@@ -253,5 +253,5 @@ function restartLogin(): void {
     :isLoading="isLoading()"
     :error="error()"
   />
+  @endif
 </template>
-@endif

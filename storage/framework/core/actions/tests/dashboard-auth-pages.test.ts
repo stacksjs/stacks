@@ -22,6 +22,7 @@ async function startDashboard(selfRegistration: boolean, emptyAccounts = false):
     const sqlite = new Database(sqlitePath)
     sqlite.exec('CREATE TABLE users (id INTEGER PRIMARY KEY)')
     sqlite.close()
+    writeFileSync(join(directory, 'config/database.ts'), `export default { default: 'sqlite', connections: { sqlite: { database: ${JSON.stringify(sqlitePath)} } } }`)
   }
 
   const reservation = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
@@ -108,7 +109,7 @@ test('an empty deployed dashboard shows the operator how to create its first acc
   const login = await fetch(`${origin}/login`)
   expect(login.status).toBe(200)
   const html = await login.text()
-  expect(html).toContain('This dashboard has no accounts yet.')
-  expect(html).toContain('buddy dashboard:setup')
-  expect(html).not.toContain('name="password"')
+  expect(html.includes('This dashboard has no accounts yet.'), await Bun.file(join(projects.at(-1)!.directory, 'dashboard.log')).text()).toBe(true)
+  expect(html.includes('buddy dashboard:setup')).toBe(true)
+  expect(html.includes('name="password"')).toBe(false)
 }, 45_000)
