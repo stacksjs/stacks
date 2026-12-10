@@ -43,6 +43,15 @@ inspect the result, rather than assuming a resolved call means signed-in state.
 Browser state uses imported storage helpers, not direct document/window mutation
 inside STX scripts.
 
+First-party sign-in relies on the server's HttpOnly cookie. `authFetch()` sends
+it, including the CSRF header on writes, and `fetchAuthUser()` confirms identity.
+Migrate code that reads `localStorage.token` to those methods. `getToken()` is
+empty for a cookie session. Explicit bearer packs, configured cross-origin
+bearers, and refresh tokens live in this page's memory only. `AUTH_BEARER: true`
+opts a custom same-origin API into the same memory-only bearer transport. On
+reload the cookie remains usable until it expires. A storage event with no
+credential clears the in-memory state in other tabs after successful sign-out.
+
 refreshSession coalesces concurrent refresh attempts. A server refusal clears the
 session and returns false; a network failure, 5xx, 408 or 429 keeps the existing
 credential and returns false. authFetch retries the eligible request after
@@ -63,7 +72,7 @@ session. A burst of such 401s makes one /me request, one clear and one
 onSessionExpired(listener) call. Answers to requests sent before a new sign-in
 are ignored. logout() does not fire onSessionExpired.
 
-completeSocialLogin applies the native handoff through the same storage refs and
+completeSocialLogin applies the native handoff through the same browser state and
 strips its URL fragment. The default callback sends a one-use stx_handoff code.
 Called with no argument, completeSocialLogin redeems it with a credentialed POST
 to /auth/handoff (AUTH_HANDOFF_PATH); a refused or unreachable redemption
@@ -75,10 +84,10 @@ custom callback still works. Use socialHandoffRedirect on the server; a
 hand-built inline script writing token/user keys duplicates the
 encoding/security contract.
 
-authGuard controls client navigation; guard server pages/actions independently.
-With a stored but unconfirmed token it checks /api/me instead of redirecting,
-so a network blip on page load keeps the user on the page. A 401 then, or any
-later session expiry on that page, redirects to /login once.
+authGuard controls client navigation. Guard server pages/actions independently.
+It checks /api/me for a valid cookie, so a network blip on page load keeps the
+user on the page. A 401 then, or any later session expiry on that page, redirects
+to /login once.
 
 ## API transports and errors
 

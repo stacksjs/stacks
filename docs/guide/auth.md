@@ -243,6 +243,23 @@ Without overrides it uses Path `/`, SameSite `Lax`, an app-URL-derived Secure
 flag, and unconditional HttpOnly. Framework browser sessions always override a
 configured `maxAge` with the lifetime of the token that was actually issued.
 
+Browser sign-in uses this cookie by default. Replace reads of
+`localStorage.getItem('token')` with `useAuth().authFetch()` for requests and
+`useAuth().fetchAuthUser()` for identity. The browser client removes the old
+`token`, `refresh_token`, and `auth_token` keys from Web Storage. It tells other
+tabs about sign-out with a notification that carries no credentials.
+
+`getToken()` is empty for cookie-backed sign-in. An application that needs an
+explicit bearer credential can hand `useAuth()` a custom token pack through
+`completeSocialLogin(pack)`, or configure `AUTH_BEARER: true` for a custom
+same-origin sign-in API that does not issue cookies. The bearer credential
+stays in memory, as does the credential for a configured cross-origin API.
+Browser token pairs can still refresh while the page holds the refresh token.
+After a full reload only the cookie remains. It authenticates the new page
+until the server's session lifetime ends, when the browser asks the person to
+sign in again. The JSON response contract for non-browser API clients is
+unchanged.
+
 On the client, `useAuth()` from `@stacksjs/browser` ends a session only when the
 server answers 401. If `/api/me` fails because of the network, a 5xx, or a 403,
 the token and user are kept. A 403 means the user is known but not allowed, so
