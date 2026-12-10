@@ -112,6 +112,12 @@ export interface WafRuleExclusion {
   reason: string
 }
 
+export interface WafRefusal {
+  status: number
+  ruleId?: number
+  reason: 'rule' | 'body_too_large' | 'unavailable'
+}
+
 /**
  * The web application firewall (zig-waf) in front of the app.
  *
@@ -133,6 +139,14 @@ export interface WafSecurityOptions {
   outboundThreshold?: number
   /** Largest request body inspected, in bytes. */
   maxBodyBytes?: number
+  /** Maximum number of request headers inspected in-process. @default 128 */
+  maxHeaderCount?: number
+  /** Maximum bytes of request headers inspected in-process. @default 65536 */
+  maxHeaderBytes?: number
+  /** Maximum request-target bytes inspected in-process. @default 8192 */
+  maxRequestTargetBytes?: number
+  /** Customize the response when the in-process middleware refuses a request. */
+  refusal?: (info: WafRefusal, request: Request) => Response | Promise<Response>
   /** Paths never inspected. Each one is an unguarded route. */
   bypassPaths?: string[]
   /** Reviewed rule exclusions. */

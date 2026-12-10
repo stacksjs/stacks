@@ -266,6 +266,10 @@ import { eraseSubject, exportSubjectData, pruneRetainedData } from '@stacksjs/or
   request through; blocking refuses it with the rule's status. `dataDir` (default: the last rule
   file's directory, a CRS checkout's `rules/`) is where `.data` files resolve, and `allowedMethods`
   defaults to CRS's GET HEAD POST OPTIONS plus PUT, PATCH and DELETE, which CRS alone would refuse.
+  `maxHeaderCount`, `maxHeaderBytes`, and `maxRequestTargetBytes` set the in-process engine's
+  request limits. `refusal(info, request)` can return a custom response with the supplied status.
+  Its reasons are `rule` (with a rule ID when available), `body_too_large`, and `unavailable`.
+  Buddy reports these in-process settings when deploying to a proxy that cannot use them.
   At most `maxBodyBytes` of a body is read; blocking refuses a larger one with 413. In blocking mode a WAF that cannot
   start answers 503 instead of letting everything through; in detection mode it logs and passes. A
   request built in-process has no socket and is not inspected. With zig-utils/zig-waf#84 a two-rule set

@@ -5,7 +5,7 @@
 // `waf` builds it. The fail-open and fail-closed tests below run without it,
 // since a WAF that cannot start is exactly what they are about.
 
-import type { WafSecurityOptions } from '@stacksjs/types'
+import type { WafRefusal, WafSecurityOptions } from '@stacksjs/types'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import process from 'node:process'
@@ -31,6 +31,8 @@ beforeAll(() => {
         return Response.json({ decision, body })
       }
       catch (error) {
+        if (error instanceof Response)
+          return error
         if (error instanceof HttpError)
           return new Response(null, { status: error.status })
         throw error
@@ -43,6 +45,13 @@ afterAll(() => server.stop(true))
 
 const call = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:${server.port}${path}`, init)
 
+async function problem(info: WafRefusal, request: Request): Promise<Response> {
+  return Response.json({ ...info, path: new URL(request.url).pathname }, {
+    status: info.status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  })
+}
+
 describe.skipIf(!library)('the waf middleware, against zig-waf', () => {
   test('detection mode lets a CRS-detected SQL injection through and reports it', async () => {
     settings = { mode: 'detection', library, rules }
@@ -54,6 +63,14 @@ describe.skipIf(!library)('the waf middleware, against zig-waf', () => {
   test('blocking mode refuses it with the status the rule asked for', async () => {
     settings = { mode: 'blocking', library, rules }
     expect((await call(sqli)).status).toBe(403)
+  })
+
+  test('the refusal hook receives the enforced rule ID and the request', async () => {
+    settings = { mode: 'blocking', library, rules, refusal: problem }
+    const response = await call(sqli)
+    expect(response.status).toBe(403)
+    expect(response.headers.get('Content-Type')).toBe('application/problem+json')
+    expect(await response.json()).toEqual({ status: 403, ruleId: 949110, reason: 'rule', path: '/search' })
   })
 
   test('it reads the body of a form post', async () => {
@@ -97,6 +114,13 @@ describe.skipIf(!library)('the waf middleware and the request body', () => {
     expect(response.status).toBe(413)
   })
 
+  test('the refusal hook identifies a body over the cap', async () => {
+    settings = { mode: 'blocking', library, rules, maxBodyBytes: 3, refusal: problem }
+    const response = await call('/contact', { method: 'POST', body: 'hello' })
+    expect(response.status).toBe(413)
+    expect(await response.json()).toEqual({ status: 413, reason: 'body_too_large', path: '/contact' })
+  })
+
   test('blocking refuses one that grows past it without declaring a length', async () => {
     settings = { mode: 'blocking', library, rules, maxBodyBytes: 64 }
     const stream = new ReadableStream({
@@ -130,6 +154,13 @@ describe('the waf middleware, when it cannot inspect', () => {
   test('blocking mode that cannot start refuses rather than letting everything through', async () => {
     settings = { mode: 'blocking', library: '/nowhere/libzig-waf.so', rules }
     expect((await call('/search?q=hello')).status).toBe(503)
+  })
+
+  test('the refusal hook identifies an unavailable engine', async () => {
+    settings = { mode: 'blocking', library: '/nowhere/libzig-waf.so', rules, refusal: problem }
+    const response = await call('/search?q=hello')
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ status: 503, reason: 'unavailable', path: '/search' })
   })
 
   test('detection mode that cannot start logs and lets the request through', async () => {

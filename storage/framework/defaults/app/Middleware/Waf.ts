@@ -1,4 +1,4 @@
-import type { WafSecurityOptions } from '@stacksjs/types'
+import type { WafRefusal, WafSecurityOptions } from '@stacksjs/types'
 import type { WafDecision } from '@stacksjs/waf'
 import { isAbsolute } from 'node:path'
 import { config } from '@stacksjs/config'
@@ -50,6 +50,17 @@ export default new Middleware({
 })
 
 const engines = new Map<string, Waf>()
+const refusalMessages: Record<WafRefusal['reason'], string> = {
+  rule: 'Forbidden',
+  body_too_large: 'Payload Too Large',
+  unavailable: 'Service Unavailable',
+}
+
+async function refuse(request: Request, settings: WafSecurityOptions, info: WafRefusal): Promise<never> {
+  if (settings.refusal)
+    throw await settings.refusal(info, request)
+  throw new HttpError(info.status, refusalMessages[info.reason])
+}
 
 /** A configured path, relative to the project root unless it is absolute. */
 function fromProject(file: string): string {
@@ -75,9 +86,8 @@ function engineFor(settings: WafSecurityOptions): Waf {
 }
 
 /**
- * Inspect one request under `settings`; refuse it with an `HttpError` when the
- * engine enforces a decision. Returns what the engine decided, or `null` when
- * the request was not inspected.
+ * Inspect one request under `settings`. Throw the configured response or an
+ * `HttpError` on refusal. Return the decision, or `null` without inspection.
  */
 export async function inspectWithWaf(request: Request, settings: WafSecurityOptions): Promise<WafDecision | null> {
   if (settings.mode === 'off')
@@ -96,7 +106,7 @@ export async function inspectWithWaf(request: Request, settings: WafSecurityOpti
     // through; one asked only to watch should not take the app down.
     log.error(`[waf] ${(error as Error).message}`)
     if (settings.mode === 'blocking')
-      throw new HttpError(503, 'Service Unavailable')
+      await refuse(request, settings, { status: 503, reason: 'unavailable' })
     return null
   }
 
@@ -107,7 +117,7 @@ export async function inspectWithWaf(request: Request, settings: WafSecurityOpti
     // would carry anything past every rule. Blocking refuses it; detection
     // inspects what fits and says what it could not see.
     if (settings.mode === 'blocking')
-      throw new HttpError(413, 'Payload Too Large')
+      await refuse(request, settings, { status: 413, reason: 'body_too_large' })
     log.warn(`[waf] ${request.method} ${url.pathname}: the body is larger than maxBodyBytes (${waf.maxBodyBytes}); only its start was inspected`)
   }
 
@@ -125,7 +135,7 @@ export async function inspectWithWaf(request: Request, settings: WafSecurityOpti
   if (decision.matched) {
     log.warn(`[waf] rule ${decision.ruleId ?? 'unknown'} matched ${request.method} ${url.pathname} from ${clientAddress(request) ?? socket.address}: ${decision.enforced ? 'refused' : 'allowed (detection mode)'}`)
     if (decision.enforced)
-      throw new HttpError(decision.status ?? 403, 'Forbidden')
+      await refuse(request, settings, { status: decision.status ?? 403, ruleId: decision.ruleId, reason: 'rule' })
   }
   return decision
 }

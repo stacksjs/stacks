@@ -22,11 +22,16 @@ const COMPUTE_FIELDS = ['mode', 'paranoiaLevel', 'inboundThreshold', 'outboundTh
 
 /** Options zig-waf understands that AWS WAF's managed rule groups have no equivalent for. */
 const AWS_UNSUPPORTED = ['paranoiaLevel', 'inboundThreshold', 'outboundThreshold', 'maxBodyBytes', 'bypassPaths', 'exclusions', 'forward', 'allowedMethods'] as const
+const IN_PROCESS_ONLY = ['maxHeaderCount', 'maxHeaderBytes', 'maxRequestTargetBytes', 'refusal'] as const
 
 export function applySecurityWaf(tsCloudConfig: any, waf: WafSettings | undefined, provider: string): AppliedWaf {
   const warnings: string[] = []
   if (!tsCloudConfig || !waf)
     return { config: tsCloudConfig, warnings }
+
+  const inProcess = IN_PROCESS_ONLY.filter(key => waf[key] !== undefined)
+  if (inProcess.length > 0)
+    warnings.push(`security.waf: ${inProcess.join(', ')} apply only to the in-process waf middleware.`)
 
   if (provider === 'aws') {
     const unsupported = AWS_UNSUPPORTED.filter(key => waf[key] !== undefined)

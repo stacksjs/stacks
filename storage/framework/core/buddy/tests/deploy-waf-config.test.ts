@@ -43,6 +43,19 @@ describe('security.waf on deploy targets', () => {
     expect(warnings).toEqual([])
   })
 
+  it.each(['aws', 'hetzner'])('reports options that apply only in-process on %s', (provider) => {
+    const { config, warnings } = applySecurityWaf(box, {
+      maxHeaderCount: 16,
+      maxHeaderBytes: 2048,
+      maxRequestTargetBytes: 1024,
+      refusal: ({ status }) => new Response(null, { status }),
+    }, provider)
+    expect(config.infrastructure.compute.waf ?? {}).not.toHaveProperty('maxHeaderCount')
+    expect(warnings).toEqual([
+      'security.waf: maxHeaderCount, maxHeaderBytes, maxRequestTargetBytes, refusal apply only to the in-process waf middleware.',
+    ])
+  })
+
   it('respects compute.waf: false', () => {
     const disabled = { ...box, infrastructure: { compute: { runtime: 'bun', waf: false } } }
     const { config, warnings } = applySecurityWaf(disabled, { mode: 'detection' }, 'hetzner')
