@@ -93,7 +93,7 @@ describe('dashboard layout client architecture', () => {
       'styles/dashboard-theme.css',
       'resources/components/Dashboard/UI/Modal.stx',
       'resources/components/Dashboard/UI/Drawer.stx',
-      'resources/components/Dashboard/Settings/AppearanceSettingsDashboard.stx',
+      'resources/components/Dashboard/Settings/DashboardSidebarStylePicker.stx',
     ]
     for (const file of files) {
       const source = readFileSync(resolve('storage/framework/defaults', file), 'utf8')

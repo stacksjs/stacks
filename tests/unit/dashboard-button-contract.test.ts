@@ -73,7 +73,8 @@ describe('dashboard button contract', () => {
       'storage/framework/defaults/resources/components/Dashboard/Queries/QueryDashboard.stx',
       'storage/framework/defaults/resources/components/Dashboard/Email/InboxDashboard.stx',
       'storage/framework/defaults/resources/components/Dashboard/Email/EmailActivityDashboard.stx',
-      'storage/framework/defaults/resources/components/Dashboard/Settings/AppearanceSettingsDashboard.stx',
+      'storage/framework/defaults/resources/components/Dashboard/Settings/DashboardSidebarStylePicker.stx',
+      'storage/framework/defaults/resources/components/Dashboard/Settings/DashboardThemePicker.stx',
       'storage/framework/defaults/resources/components/Dashboard/Ci/CiDashboard.stx',
       'storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanBoardsDashboard.stx',
       'storage/framework/defaults/resources/components/Dashboard/Kanban/KanbanCardDialog.stx',
@@ -400,9 +401,15 @@ describe('dashboard button contract', () => {
       resolve('storage/framework/defaults/views/dashboard/layouts/default.stx'),
       'utf8',
     )
-    const appearanceButtons = [...appearance.matchAll(/<button\b[^>]*>/g)].map(match => match[0])
+    const sidebarStyle = readFileSync(
+      resolve('storage/framework/defaults/resources/components/Dashboard/Settings/DashboardSidebarStylePicker.stx'),
+      'utf8',
+    )
+    const appearanceButtons = [...sidebarStyle.matchAll(/<button\s+:for=.+?class="([^"]+)"/gs)].map(match => match[1])
 
     expect(appearance).toContain('<Button variant="secondary" size="sm" @click="resetAll()">')
+    expect(appearance).toContain('<DashboardSidebarStylePicker />')
+    expect(appearanceButtons).toHaveLength(1)
     expect(appearanceButtons.every(button => button.includes('appearance-option'))).toBe(true)
     expect(appearanceView).toContain('<AppearanceSettingsDashboard />')
     expect(appearanceView).not.toContain('<script')

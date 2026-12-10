@@ -1,0 +1,185 @@
+<script client>
+import { moveDashboardCardFocus } from '@stacksjs/defaults/views/dashboard/composables/dashboard-card-focus'
+import { ORIGINAL_DASHBOARD_THEME } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
+import { SIDEBAR_STYLE_OPTIONS, useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
+import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
+
+const appearance = useAppearance()
+const themes = useDashboardThemes()
+const sidebarStyle = appearance.sidebarStyle
+const styleOptions = SIDEBAR_STYLE_OPTIONS
+const usesOriginalTheme = derived(() => themes.active() === ORIGINAL_DASHBOARD_THEME)
+const usingThemeDefault = derived(() => !usesOriginalTheme() && !appearance.themeSidebarOverride())
+const selectStyle = appearance.setSidebarStyle
+</script>
+
+<style>
+.appearance-option {
+  border: 1px solid rgba(120, 113, 108, 0.25);
+  background: #fff;
+  transition:
+    border-color var(--dashboard-motion-fast) var(--dashboard-motion-ease-out),
+    background-color var(--dashboard-motion-fast) var(--dashboard-motion-ease-out),
+    box-shadow var(--dashboard-motion-fast) var(--dashboard-motion-ease-out);
+}
+.appearance-option:hover {
+  background: #fafaf9;
+}
+.appearance-option[data-selected="true"] {
+  border-color: #3b82f6;
+  background: rgba(239, 246, 255, 0.7);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+}
+.appearance-option:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+.appearance-option .appearance-check {
+  color: rgba(168, 162, 158, 0.7);
+}
+.appearance-option[data-selected="true"] .appearance-check {
+  color: #2563eb;
+}
+
+.dark .appearance-option {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+.dark .appearance-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.dark .appearance-option[data-selected="true"] {
+  border-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.12);
+}
+.dark .appearance-option[data-selected="true"] .appearance-check {
+  color: #93c5fd;
+}
+/*
+ * Shell miniatures.
+ *
+ * Each option is previewed by a small drawing of the shell it produces, built
+ * from elements rather than an image so it follows the palette and cannot go
+ * stale against the real thing. The two differ in exactly the ways the options
+ * describe: macOS runs its rows edge to edge with an accent selection and a
+ * flush content pane; Arc insets a rounded card on a tinted panel and lifts the
+ * selected row into a white card.
+ */
+.appearance-preview {
+  display: flex;
+  height: 6rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+.appearance-preview-nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  width: 34%;
+}
+.appearance-preview-row {
+  height: 7px;
+  background: rgba(0, 0, 0, 0.1);
+}
+.appearance-preview-row.is-short {
+  width: 60%;
+}
+.appearance-preview-main {
+  flex: 1;
+}
+
+.appearance-preview[data-style="macos"] {
+  background: #f2f2f4;
+}
+.appearance-preview[data-style="macos"] .appearance-preview-row.is-active {
+  background: #007aff;
+}
+.appearance-preview[data-style="macos"] .appearance-preview-main {
+  background: #f4f4f5;
+}
+
+.appearance-preview[data-style="arc"] {
+  background: #f7f5f1;
+  padding: 6px;
+  gap: 6px;
+}
+.appearance-preview[data-style="arc"] .appearance-preview-nav {
+  padding-top: 2px;
+}
+.appearance-preview[data-style="arc"] .appearance-preview-row {
+  margin-right: 6px;
+  border-radius: 3px;
+}
+.appearance-preview[data-style="arc"] .appearance-preview-row.is-active {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.appearance-preview[data-style="arc"] .appearance-preview-main {
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.dark .appearance-preview {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.dark .appearance-preview-row {
+  background: rgba(255, 255, 255, 0.15);
+}
+.dark .appearance-preview[data-style="macos"] {
+  background: #1c1c1e;
+}
+.dark .appearance-preview[data-style="macos"] .appearance-preview-main {
+  background: #0a0a0a;
+}
+.dark .appearance-preview[data-style="arc"] {
+  background: #171717;
+}
+.dark .appearance-preview[data-style="arc"] .appearance-preview-row.is-active {
+  background: rgba(255, 255, 255, 0.18);
+}
+.dark .appearance-preview[data-style="arc"] .appearance-preview-main {
+  background: #0a0a0a;
+}
+</style>
+
+<template>
+<SettingsGroup header="Sidebar style">
+  <div class="grid gap-3 grid-cols-2 p-3" role="group" aria-label="Sidebar style" @keydown="moveDashboardCardFocus($event)">
+    <button :for="option in styleOptions"
+      type="button"
+      class="flex flex-col gap-2 p-3 w-full text-left rounded-xl appearance-option"
+      :data-selected="String(!usingThemeDefault() && sidebarStyle() === option.id)"
+      :aria-pressed="String(!usingThemeDefault() && sidebarStyle() === option.id)"
+      @click="selectStyle(option.id)"
+    >
+      <span class="appearance-preview" :data-style="option.id" aria-hidden="true">
+        <span class="appearance-preview-nav">
+          <span class="appearance-preview-row is-active"></span>
+          <span class="appearance-preview-row"></span>
+          <span class="appearance-preview-row"></span>
+          <span class="appearance-preview-row is-short"></span>
+        </span>
+        <span class="appearance-preview-main"></span>
+      </span>
+
+      <span class="flex gap-2 items-center">
+        <span
+          class="flex-none h-4 w-4 appearance-check i-hugeicons-checkmark-circle-02"
+          aria-hidden="true"
+        ></span>
+        <span class="font-medium text-neutral-900 text-sm dark:text-white">{{ option.label }}</span>
+      </span>
+      <span class="leading-relaxed text-neutral-500 text-xs dark:text-neutral-400">{{ option.description }}</span>
+    </button>
+  </div>
+  <div :if="!usesOriginalTheme()" class="pb-3 px-3">
+    <p :if="usingThemeDefault()" class="text-sm" data-dashboard-muted>Using the theme’s layout.</p>
+    <button :if="!usingThemeDefault()" type="button" class="font-medium text-sm underline" @click="appearance.useThemeSidebar()">Use theme layout</button>
+  </div>
+</SettingsGroup>
+</template>
