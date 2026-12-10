@@ -49,6 +49,7 @@ import {
   type StateTransitionHistoryEntry,
 } from './state-machine'
 import { inStaticTrailWrite } from './traits/trail-scope'
+import { createPivotWrites, type PivotWrites } from './pivot-writes'
 import { loadOptionalPackage } from './utils/optional-import'
 import {
   applyMultiAttributeSet,
@@ -91,6 +92,7 @@ import {
   mergeWithArgs,
   parseAggregateSpecs,
   quoteSqlIdent,
+  resolveOrmRelation,
   touchInstance,
   touchParents,
   type AggregateKind,
@@ -1768,6 +1770,26 @@ function wrapModelInstance<T extends object>(
             const column = toColumnName(prop)
             if (column !== prop && Object.hasOwn(a, column))
               return a[column]
+          }
+
+          const definition = target._definition
+          if (definition?.belongsToMany && (prop === 'pivot' || getDeclaredRelationNames(definition).has(prop))) {
+            const pivot = (name: string) => {
+              const relation = resolveOrmRelation(definition, name)
+              if (relation?.type !== 'belongsToMany' || !definition.table)
+                throw new Error(`'${name}' is not a belongsToMany relation on ${definition.name}.`)
+              return createPivotWrites(definition.table, target._attributes?.[relation.localKey], relation, () => {
+                if (target._relations)
+                  delete target._relations[relation.name]
+                instanceRelationWrapperCache.get(rawTarget)?.delete(relation.name)
+              })
+            }
+            if (prop === 'pivot' && !(prop in target))
+              return pivot
+            if (resolveOrmRelation(definition, prop)?.type === 'belongsToMany') {
+              const query = Reflect.get(target, prop, target)
+              return () => Object.assign(typeof query === 'function' ? query.call(target) : {}, pivot(prop))
+            }
           }
 
           // 7) Strict mode checks on existing instances when property was not found
@@ -5257,6 +5279,25 @@ type WithConfigurableWrites<T> = {
       : T[TKey]
     : T[TKey]
 }
+type PivotNames<TDef> = TDef extends { name: string, table: string, attributes: object, belongsToMany: infer Relations }
+  ? Relations extends readonly unknown[]
+    ? InferRelationNames<Pick<TDef, 'name' | 'table' | 'attributes' | 'belongsToMany'>> & string
+    : keyof Relations & string
+  : never
+type PivotResult<TDef, TResult> = TResult extends Promise<infer Value> ? Promise<PivotResult<TDef, Value>>
+  : TResult extends ReadonlyArray<infer Value> ? PivotResult<TDef, Value>[]
+    : TResult extends { getAttributes: () => object } ? Omit<TResult, PivotNames<TDef>>
+      & { [Key in PivotNames<TDef>]: () => PivotWrites }
+      & { pivot: (relation: PivotNames<TDef>) => PivotWrites }
+      : TResult
+type PivotStaticMethod = 'all' | 'create' | 'createMany' | 'find' | 'findOrFail' | 'first' | 'firstOrFail' | 'make'
+type WithPivotAccess<TDef, T> = {
+  // eslint-disable-next-line pickier/no-unused-vars
+  [Key in keyof T]: Key extends PivotStaticMethod ? T[Key] extends (...args: infer Args) => infer Value
+    // eslint-disable-next-line pickier/no-unused-vars
+    ? (...args: Args) => PivotResult<TDef, Value>
+    : T[Key] : T[Key]
+}
 type QueryModel<TDef extends ModelDefinition> = TDef extends ConditionallyAudited
   ? WithConfigurableWrites<OrmModelStatic<QueryDefinition<TDef>>>
   : OrmModelStatic<QueryDefinition<TDef>>
@@ -5346,7 +5387,11 @@ export type ModelAuditStatics<TDef> = TDef extends { traits: { useAudit: true | 
   ? AuditHelpers
   : {}
 
-export type StacksModelStatic<TDef extends ModelDefinition> = Omit<QueryModel<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & {
+type ModelWithPivotAccess<TDef extends ModelDefinition> = TDef extends { belongsToMany: object }
+  ? WithPivotAccess<TDef, QueryModel<TDef>>
+  : QueryModel<TDef>
+
+export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivotAccess<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & {
   readonly [MODEL_DEFINITION]: TDef
   paginate: (perPage?: number, page?: number) => Paginator<ReturnType<QueryModel<TDef>['paginate']>['data'][number]>
   /** One page without the COUNT query; only knows whether another page follows. */

@@ -588,6 +588,8 @@ export interface ResolvedOrmRelation {
   pivotTable?: string
   pivotFkParent?: string
   pivotFkRelated?: string
+  pivotTimestamps?: boolean
+  pivotWritableColumns?: readonly string[]
   // through
   throughModelName?: string
   throughTable?: string
@@ -910,19 +912,21 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
       const relatedTable = relDef?.table ?? pluralizeSimple(snakeCase(modelName || key))
       const relatedPk = relDef?.primaryKey ?? 'id'
       const relatedSnake = snakeCase(modelName || singularizeSimple(relatedTable))
+      const options = typeof entry === 'object' ? entry : undefined
+      const throughDef = options?.through ? getDefinitionOf(resolveRegisteredModel(options.through)) : undefined
       let pivotTable: string
-      if (typeof entry === 'object' && entry?.table) {
-        pivotTable = entry.table
+      if (options?.table || options?.pivotTable) {
+        pivotTable = options.table ?? options.pivotTable
       }
-      else if (typeof entry === 'object' && entry?.through) {
-        const throughDef = getDefinitionOf(resolveRegisteredModel(entry.through))
-        pivotTable = throughDef?.table ?? pluralizeSimple(snakeCase(entry.through))
+      else if (options?.through) {
+        pivotTable = throughDef?.table ?? pluralizeSimple(snakeCase(options.through))
       }
       else {
         pivotTable = [parentSnake, relatedSnake].sort().join('_')
       }
-      const pivotFkParent = (typeof entry === 'object' && entry?.foreignKey) || `${parentSnake}_id`
-      const pivotFkRelated = (typeof entry === 'object' && entry?.relatedKey) || `${relatedSnake}_id`
+      const pivotFkParent = options?.foreignKey || options?.firstForeignKey || `${parentSnake}_id`
+      const pivotFkRelated = options?.relatedKey || options?.secondForeignKey || `${relatedSnake}_id`
+      const pivotColumns = options?.pivot?.columns ?? throughDef?.attributes
       return {
         name: key,
         type: 'belongsToMany',
@@ -934,6 +938,8 @@ export function resolveOrmRelation(definition: Record<string, any>, relationName
         pivotTable,
         pivotFkParent,
         pivotFkRelated,
+        pivotTimestamps: options?.pivot?.timestamps ?? (typeof entry === 'string' || Boolean(options?.pivotTable || options?.firstForeignKey || options?.secondForeignKey)),
+        pivotWritableColumns: pivotColumns ? Object.keys(pivotColumns).map(column => snakeCase(column)) : undefined,
       }
     }
   }

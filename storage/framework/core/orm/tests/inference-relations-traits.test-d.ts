@@ -29,6 +29,14 @@ const Mission = defineModel({
   },
 })
 
+const mission = Mission.find(1)
+if (mission) {
+  mission.assignees().syncWithoutDetaching([1, 3])
+  mission.pivot('assignees').sync({ 1: {} })
+  // @ts-expect-error only belongsToMany relations can write a pivot
+  mission.pivot('observations')
+}
+
 const RecordRelations = defineModel({
   name: 'RecordRelations',
   table: 'record_relations',

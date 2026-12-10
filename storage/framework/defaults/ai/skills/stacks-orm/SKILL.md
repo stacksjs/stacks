@@ -36,6 +36,15 @@ model is not made usable merely by an ambient declaration.
 
 ## Model calls answer in place
 
+For a `belongsToMany` relation, `build.sourceReleases()` exposes `attach`,
+`detach`, `sync`, `syncWithoutDetaching`, and `toggle`. `attach` skips existing
+pairs. `sync` replaces membership and `syncWithoutDetaching` keeps other
+links. Both accept an ID list or a record keyed by related ID with declared
+`pivot.columns` values. `detach()` removes all links for that parent. When a
+relation was eager-loaded, use `build.pivot('sourceReleases')` to write while
+preserving the ordinary collection accessor. Pivot changes are transactional
+and invalidate the loaded collection on the instance.
+
 A model call returns its value where it is written, on SQLite, MySQL and
 Postgres:
 
