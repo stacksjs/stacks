@@ -384,6 +384,29 @@ html[data-dashboard-navigation="tiles"] [data-sidebar-selection][data-window-key
   color: var(--dashboard-muted);
 }
 
+html[data-dashboard-sidebar-override="macos"] [data-sidebar-item] {
+  width: 100%;
+  margin-inline: 0;
+  border-radius: 0;
+}
+
+html[data-dashboard-sidebar-override="macos"] [data-sidebar-selection][data-window-key="true"] [data-sidebar-item][data-active="true"] {
+  background-color: var(--dashboard-accent-fill);
+  color: var(--dashboard-accent-text);
+}
+
+html[data-dashboard-sidebar-override="arc"] [data-sidebar-item] {
+  width: calc(100% - 12px);
+  margin-inline: 6px;
+  border-radius: 6px;
+}
+
+html[data-dashboard-sidebar-override="arc"] [data-sidebar-selection][data-window-key] [data-sidebar-item][data-active="true"] {
+  background-color: var(--dashboard-surface);
+  color: var(--dashboard-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .16);
+}
+
 html[data-dashboard-theme="system-cleaner"] [data-section-id="library"] { --dashboard-tile: #2863bb; }
 html[data-dashboard-theme="system-cleaner"] [data-section-id="app"] { --dashboard-tile: #b64a27; }
 html[data-dashboard-theme="system-cleaner"] [data-section-id="data"] { --dashboard-tile: #126a83; }

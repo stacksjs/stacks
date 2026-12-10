@@ -22,6 +22,7 @@ export function isDashboardAnimation(value: unknown): value is DashboardAnimatio
 
 export interface AppearancePreferences {
   sidebarStyle: SidebarStyle
+  themeSidebarOverride?: boolean
   colorMode: ColorMode
   hiddenSections: string[]
   animation?: DashboardAnimation
@@ -65,11 +66,14 @@ function choice<const T extends string>(value: unknown, choices: readonly T[], f
 }
 
 function parseAppearance(value: unknown): AppearancePreferences {
-  const { sidebarStyle, colorMode, hiddenSections, animation } = object(value, 'appearance')
+  const { sidebarStyle, themeSidebarOverride, colorMode, hiddenSections, animation } = object(value, 'appearance')
   if (!Array.isArray(hiddenSections) || hiddenSections.length > 200 || hiddenSections.some(id => typeof id !== 'string' || !id || id.length > 256))
     throw new InvalidDashboardPreference('appearance.hiddenSections', 'Enter at most 200 section identifiers.')
+  if (themeSidebarOverride !== undefined && typeof themeSidebarOverride !== 'boolean')
+    throw new InvalidDashboardPreference('appearance.themeSidebarOverride', 'Choose true or false.')
   return {
     sidebarStyle: choice(sidebarStyle, ['macos', 'arc'], 'appearance.sidebarStyle'),
+    ...(themeSidebarOverride === true ? { themeSidebarOverride } : {}),
     colorMode: choice(colorMode, ['system', 'light', 'dark'], 'appearance.colorMode'),
     hiddenSections: [...new Set(hiddenSections)] as string[],
     ...(animation === undefined ? {} : { animation: choice(animation, DASHBOARD_ANIMATIONS, 'appearance.animation') }),

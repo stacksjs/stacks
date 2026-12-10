@@ -36,7 +36,10 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
   const sectionNavigation = derived(() => resolveDashboardTheme(active(), installed())?.navigation === 'sections')
 
   if (typeof document !== 'undefined') {
-    effect(() => applyDashboardTheme(document.documentElement, preferences(), side()))
+    effect(() => {
+      const sidebar = appearance.themeSidebarOverride() ? appearance.sidebarStyle() : undefined
+      applyDashboardTheme(document.documentElement, preferences(), side(), sidebar)
+    })
   }
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {

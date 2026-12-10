@@ -144,6 +144,7 @@ export function normalizeAppearance(raw: unknown): AppearancePreferences {
 
   return {
     sidebarStyle,
+    ...(input.themeSidebarOverride === true ? { themeSidebarOverride: true } : {}),
     colorMode,
     ...(isDashboardAnimation(input.animation) ? { animation: input.animation } : {}),
     hiddenSections: Array.isArray(input.hiddenSections)
@@ -195,6 +196,7 @@ export function sidebarThemeFor(style: SidebarStyle, knownThemes: Record<string,
 export const appearanceStore = defineStore('appearance', () => {
   const saved = readStoredAppearance()
   const sidebarStyle = state(saved.sidebarStyle)
+  const themeSidebarOverride = state(saved.themeSidebarOverride === true)
   const colorMode = state(saved.colorMode)
   const hiddenSections = state(saved.hiddenSections)
   const animation = state(saved.animation ?? DEFAULT_DASHBOARD_ANIMATION)
@@ -206,6 +208,7 @@ export const appearanceStore = defineStore('appearance', () => {
   function snapshot(): AppearancePreferences {
     return {
       sidebarStyle: sidebarStyle(),
+      ...(themeSidebarOverride() ? { themeSidebarOverride: true } : {}),
       colorMode: colorMode(),
       hiddenSections: hiddenSections(),
       animation: animation(),
@@ -263,6 +266,13 @@ export const appearanceStore = defineStore('appearance', () => {
     if (!isSidebarStyle(style))
       return
     sidebarStyle.set(style)
+    themeSidebarOverride.set(true)
+    persist()
+    apply()
+  }
+
+  function useThemeSidebar(): void {
+    themeSidebarOverride.set(false)
     persist()
     apply()
   }
@@ -302,6 +312,7 @@ export const appearanceStore = defineStore('appearance', () => {
 
   function reset(): void {
     sidebarStyle.set(DEFAULT_APPEARANCE.sidebarStyle)
+    themeSidebarOverride.set(false)
     colorMode.set(DEFAULT_APPEARANCE.colorMode)
     hiddenSections.set([])
     animation.set(DEFAULT_DASHBOARD_ANIMATION)
@@ -311,6 +322,7 @@ export const appearanceStore = defineStore('appearance', () => {
 
   return {
     sidebarStyle,
+    themeSidebarOverride,
     colorMode,
     hiddenSections,
     animation,
@@ -318,6 +330,7 @@ export const appearanceStore = defineStore('appearance', () => {
     systemDark,
     isSectionHidden,
     setSidebarStyle,
+    useThemeSidebar,
     setColorMode,
     setAnimation,
     toggleColorMode,
@@ -351,6 +364,7 @@ function installAppearanceListeners(): void {
   g.__stacksAppearanceListenersInstalled = true
   function sync(next: AppearancePreferences): void {
     appearanceStore.sidebarStyle.set(next.sidebarStyle)
+    appearanceStore.themeSidebarOverride.set(next.themeSidebarOverride === true)
     appearanceStore.colorMode.set(next.colorMode)
     appearanceStore.hiddenSections.set(next.hiddenSections)
     appearanceStore.animation.set(next.animation ?? DEFAULT_DASHBOARD_ANIMATION)

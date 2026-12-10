@@ -119,3 +119,29 @@ test('each CSS color pairs the chosen light and dark palettes and layout follows
   expect(root.style.getPropertyValue('--dashboard-window')).toBe('')
   expect(root.style.getPropertyValue('--dashboard-radius')).toBe('')
 })
+
+test('an explicit sidebar layout overrides both themes without replacing their palettes', () => {
+  const { document } = new Window()
+  const root = document.documentElement as unknown as HTMLElement
+  const light = BUNDLED_DASHBOARD_THEMES.find(theme => theme.layout === 'flush')!
+  const dark = BUNDLED_DASHBOARD_THEMES.find(theme => theme.layout === 'inset')!
+  const preferences = { light: light.id, dark: dark.id, installed: [], tint: true }
+  applyDashboardTheme(root, preferences, 'light', 'arc')
+  expect(root.dataset.dashboardTheme).toBe(light.id)
+  expect(root.dataset.dashboardLayout).toBe('inset')
+  expect(root.dataset.dashboardSidebarOverride).toBe('arc')
+  expect(root.style.getPropertyValue('--dashboard-window')).toBe(`light-dark(${light.light.window}, ${dark.dark.window})`)
+  applyDashboardTheme(root, preferences, 'dark', 'macos')
+  expect(root.dataset.dashboardTheme).toBe(dark.id)
+  expect(root.dataset.dashboardLayout).toBe('flush')
+  applyDashboardTheme(root, preferences, 'dark')
+  expect(root.dataset.dashboardLayout).toBe('inset')
+  expect(root.hasAttribute('data-dashboard-sidebar-override')).toBe(false)
+
+  const appearance = { sidebarStyle: 'arc', colorMode: 'system', hiddenSections: [] }
+  expect(parseDashboardPreferences({ appearance }).appearance).toEqual(appearance)
+  expect(parseDashboardPreferences({ appearance: { ...appearance, themeSidebarOverride: true } }).appearance)
+    .toEqual({ ...appearance, themeSidebarOverride: true })
+  expect(() => parseDashboardPreferences({ appearance: { ...appearance, themeSidebarOverride: 'true' } }))
+    .toThrow('Choose true or false.')
+})

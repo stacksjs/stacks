@@ -210,7 +210,7 @@ export function installDashboardTheme(prefs: DashboardThemePreferences, theme: D
   return { ...prefs, light: theme.id, dark: theme.id, installed }
 }
 
-export function applyDashboardTheme(root: HTMLElement, preferences: DashboardThemePreferences, side: DashboardThemeSide): void {
+export function applyDashboardTheme(root: HTMLElement, preferences: DashboardThemePreferences, side: DashboardThemeSide, sidebar?: 'macos' | 'arc'): void {
   const lightTheme = resolveDashboardTheme(preferences.light, preferences.installed)
   const darkTheme = resolveDashboardTheme(preferences.dark, preferences.installed)
   const light = lightTheme?.light ?? ORIGINAL_DASHBOARD_PALETTE.light
@@ -231,13 +231,18 @@ export function applyDashboardTheme(root: HTMLElement, preferences: DashboardThe
   }
 
   if (rendered) {
-    root.dataset.dashboardLayout = rendered.layout
+    root.dataset.dashboardLayout = sidebar === 'arc' ? 'inset' : sidebar === 'macos' ? 'flush' : rendered.layout
+    if (sidebar)
+      root.dataset.dashboardSidebarOverride = sidebar
+    else
+      root.removeAttribute('data-dashboard-sidebar-override')
     root.dataset.dashboardNavigation = rendered.navigation
     root.dataset.dashboardOverview = rendered.overview
     root.style.setProperty('--dashboard-radius', `${rendered.radius}px`)
   }
   else {
     root.removeAttribute('data-dashboard-layout')
+    root.removeAttribute('data-dashboard-sidebar-override')
     root.removeAttribute('data-dashboard-navigation')
     root.removeAttribute('data-dashboard-overview')
     root.style.removeProperty('--dashboard-radius')
