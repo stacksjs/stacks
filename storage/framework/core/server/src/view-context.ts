@@ -30,7 +30,8 @@ export interface BuildStxRequestContextOptions {
 const CSRF_COOKIE_NAMES = ['X-CSRF-Token', 'csrf-token'] as const
 
 let cachedConfigModulePromise: Promise<typeof import('@stacksjs/config')> | undefined
-let cachedAuthModulePromise: Promise<{ authenticatedUser?: (request: Request) => Promise<Record<string, unknown> | null> }> | undefined
+type UserResolver = (request: Request) => Promise<Record<string, unknown> | null | undefined>
+let cachedAuthModulePromise: Promise<{ optionalRequestUser?: UserResolver }> | undefined
 
 function mintCsrfToken(): string {
   const bytes = new Uint8Array(32)
@@ -38,15 +39,20 @@ function mintCsrfToken(): string {
   return Buffer.from(bytes).toString('hex')
 }
 
+/**
+ * The visitor a view request carries credentials for: its bearer token, auth
+ * cookie or session, as `optionalRequestUser` reads them.
+ *
+ * This runs on the raw request, before any route middleware, so
+ * `authenticatedUser` - which only returns a user a middleware already
+ * attached - answered undefined here for every visitor, and every page's
+ * `requestContext.auth()` read a guest even when signed in.
+ */
 async function defaultResolveUser(req: Request): Promise<Record<string, unknown> | null> {
   try {
-    const authMod = await (cachedAuthModulePromise ??= import('@stacksjs/auth') as Promise<{
-      authenticatedUser?: (request: Request) => Promise<Record<string, unknown> | null>
-    }>)
-    if (typeof authMod.authenticatedUser === 'function') {
-      const user = await authMod.authenticatedUser(req)
-      return user ?? null
-    }
+    const authMod = await (cachedAuthModulePromise ??= import('@stacksjs/auth') as Promise<{ optionalRequestUser?: UserResolver }>)
+    if (typeof authMod.optionalRequestUser === 'function')
+      return (await authMod.optionalRequestUser(req)) ?? null
   }
   catch {
     // Auth module or DB unavailable for this render.
