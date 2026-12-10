@@ -83,7 +83,12 @@ html[data-color-mode].dark {
 }
 
 html[data-dashboard-layout] {
-  --dashboard-overlay-surface: light-dark(#fff, #171717);
+  /* Keep the theme's opaque palette when an immersive view gives its content
+     and sidebar transparent surfaces. */
+  --dashboard-overlay-surface: var(--dashboard-surface);
+  --dashboard-overlay-text: var(--dashboard-text);
+  --dashboard-overlay-muted: var(--dashboard-muted);
+  --dashboard-overlay-border: var(--dashboard-border);
   --dashboard-overview-gradient:
     radial-gradient(ellipse at 85% 0%, color-mix(in srgb, var(--dashboard-hero-start) 90%, white), transparent 65%),
     linear-gradient(155deg, var(--dashboard-hero-start), var(--dashboard-hero-end));
@@ -107,8 +112,13 @@ html[data-dashboard-layout] [data-dashboard-table] {
 }
 
 html[data-dashboard-layout] [data-dashboard-overlay] {
+  --dashboard-surface: var(--dashboard-overlay-surface);
+  --dashboard-text: var(--dashboard-overlay-text);
+  --dashboard-muted: var(--dashboard-overlay-muted);
+  --dashboard-border: var(--dashboard-overlay-border);
   background: var(--dashboard-overlay-surface, var(--dashboard-surface));
   border-color: var(--dashboard-border);
+  color: var(--dashboard-text);
 }
 
 html[data-dashboard-layout] [data-dashboard-card="outline"] {
@@ -136,7 +146,16 @@ html[data-dashboard-layout] [data-dashboard-table] :is(thead, th, td) {
 }
 
 html[data-dashboard-layout] [data-dashboard-card] > footer,
-html[data-dashboard-layout] [data-dashboard-table] thead {
+html[data-dashboard-layout] [data-dashboard-table] :is(thead, th[data-dashboard-sticky-cell]) {
+  background: var(--dashboard-surface-muted);
+}
+
+html[data-dashboard-layout] [data-dashboard-table] td[data-dashboard-sticky-cell] {
+  background: var(--dashboard-surface);
+}
+
+html[data-dashboard-layout] [data-dashboard-table] tbody tr:hover,
+html[data-dashboard-layout] [data-dashboard-table] tbody tr:hover td[data-dashboard-sticky-cell] {
   background: var(--dashboard-surface-muted);
 }
 

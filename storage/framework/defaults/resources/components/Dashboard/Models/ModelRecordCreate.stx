@@ -161,7 +161,7 @@ onMount(() => {
       <span aria-hidden="true" class="h-4 w-4 i-hugeicons-arrow-right-01"></span>
       <span aria-current="page">Create</span>
     </nav>
-    <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white">Create {{ modelName() }}</h1>
+    <h1 class="font-bold text-3xl text-neutral-900 tracking-tight truncate dark:text-white" data-dashboard-ink>Create {{ modelName() }}</h1>
   </header>
 
   <SkeletonForm :if="loading()" label="Loading form" />
@@ -195,8 +195,8 @@ onMount(() => {
     <div class="max-w-3xl">
       <Card padding="none">
         <div class="px-6 py-4 border-b border-neutral-200 dark:border-neutral-700">
-          <h2 class="font-semibold text-base text-neutral-900 dark:text-white">{{ modelName() }} Details</h2>
-          <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400">The fields a new {{ modelName().toLowerCase() }} can be given. Anything else is set by the application.</p>
+          <h2 class="font-semibold text-base text-neutral-900 dark:text-white" data-dashboard-ink>{{ modelName() }} Details</h2>
+          <p class="mt-1 text-neutral-500 text-xs dark:text-neutral-400" data-dashboard-muted>The fields a new {{ modelName().toLowerCase() }} can be given. Anything else is set by the application.</p>
         </div>
         <div class="p-6">
           <ModelFieldInputs :fields="fields()" :slug="slug()" :values="values()" :errors="createErrors()" :disabled="creating()" @change="setValue" />

@@ -115,8 +115,8 @@ onDestroy(() => {
       <header :if="liveTitle() || liveDescription() || liveClosable()" class="flex gap-4 items-start px-5 py-4 border-b border-neutral-200 dark:border-neutral-800">
         <slot name="header-leading" />
         <div class="flex-1 min-w-0">
-          <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 truncate dark:text-white">{{ liveTitle() }}</h2>
-          <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">{{ liveDescription() }}</p>
+          <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 truncate dark:text-white" data-dashboard-ink>{{ liveTitle() }}</h2>
+          <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400" data-dashboard-muted>{{ liveDescription() }}</p>
         </div>
         <slot name="header-trailing" />
         <Button :if="liveClosable()" variant="ghost" size="sm" iconOnly ariaLabel="Close drawer" @click="close">

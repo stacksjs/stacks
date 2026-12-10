@@ -759,7 +759,7 @@ onDestroy(() => {
       would stay empty for a title that only exists once the fetch resolves.
       `:text` bindings here stay reactive. -->
   <div class="flex flex-wrap gap-4 items-start justify-between">
-    <div class="min-w-0">
+    <div class="min-w-0" data-dashboard-page-heading>
       <h1 class="font-bold text-2xl text-neutral-900 truncate dark:text-white" :text="title()"></h1>
       <p class="mt-1 text-[13px] text-neutral-500 dark:text-neutral-400" :text="subtitle()"></p>
     </div>
@@ -931,7 +931,7 @@ onDestroy(() => {
       column is known yet, so it draws bars and no header, count or footer. -->
   <SkeletonTable :if="!loaded()" :label="loadingLabel()" />
 
-  <div :if="loaded() && !error() && migrated() && rows().length > 0" class="overflow-hidden bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10">
+  <div :if="loaded() && !error() && migrated() && rows().length > 0" class="overflow-hidden bg-white dark:bg-neutral-900 border border-black/8 rounded-xl dark:border-white/10" data-dashboard-table data-dashboard-framed="true">
     <div class="overflow-x-auto">
       <table class="min-w-full">
         <thead class="bg-neutral-50 dark:bg-white/5">
@@ -948,14 +948,14 @@ onDestroy(() => {
               />
             </th>
             <th :for="column in columnMeta()" scope="col" class="px-3 py-2 whitespace-nowrap group" :aria-sort="sort() === column.name ? (dir() === 'asc' ? 'ascending' : 'descending') : null">
-              <button :if="canSort(column)" type="button" @click="toggleSort(column)" :class="headerClass(column)">
+              <button :if="canSort(column)" type="button" @click="toggleSort(column)" :class="headerClass(column)" data-dashboard-muted>
                 <span>{{ column.label }}</span>
                 <span aria-hidden="true" :class="sortIconClass(column)"></span>
               </button>
               <!-- Prose, a structure, or another record's name: nothing a list is ordered by. -->
-              <span :if="!canSort(column)" :class="plainHeaderClass(column)">{{ column.label }}</span>
+              <span :if="!canSort(column)" :class="plainHeaderClass(column)" data-dashboard-muted>{{ column.label }}</span>
             </th>
-            <th scope="col" class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800 border-black/5 border-l dark:border-white/10">Actions</th>
+            <th scope="col" class="right-0 sticky z-20 px-3 py-2 w-28 font-medium text-[11px] text-neutral-500 text-right tracking-wide uppercase dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800 border-black/5 border-l dark:border-white/10" data-dashboard-muted data-dashboard-sticky-cell>Actions</th>
           </tr>
         </thead>
 
@@ -973,7 +973,7 @@ onDestroy(() => {
                 @change="toggleSelected(row)"
               />
             </td>
-            <td :for="column in columnMeta()" :class="cellClass(column)" :title="cellValue(row, column)">
+            <td :for="column in columnMeta()" :class="cellClass(column)" :title="cellValue(row, column)" data-dashboard-ink>
               <StxLink :if="relationHref(row, column)" :to="relationHref(row, column)" class="font-medium text-blue-600 dark:text-blue-400 hover:underline">{{ cellValue(row, column) }}</StxLink>
               <span :if="cellKind(row, column) === 'text'">{{ cellValue(row, column) }}</span>
               <ModelBadge :if="cellKind(row, column) === 'badge'" :text="cellValue(row, column)" :tone="cellTone(row, column)" />
@@ -983,7 +983,7 @@ onDestroy(() => {
               <span :if="cellKind(row, column) === 'image' && failedThumbnails()[cellHref(row, column)]" class="text-neutral-400 text-xs dark:text-neutral-500">-</span>
               <code :if="cellKind(row, column) === 'code'" class="font-mono text-[12px]">{{ cellValue(row, column) }}</code>
             </td>
-            <td class="right-0 sticky z-10 px-3 py-2 text-right bg-white dark:bg-neutral-900 group-hover:bg-[var(--row-hover)] border-black/5 border-l dark:border-white/10 transition-colors">
+            <td class="right-0 sticky z-10 px-3 py-2 text-right bg-white dark:bg-neutral-900 group-hover:bg-[var(--row-hover)] border-black/5 border-l dark:border-white/10 transition-colors" data-dashboard-sticky-cell>
               <ModelRecordActions
                 :record="row"
                 :modelName="modelName()"

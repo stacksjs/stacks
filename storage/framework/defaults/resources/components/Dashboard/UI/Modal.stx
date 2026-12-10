@@ -154,10 +154,10 @@ onDestroy(() => {
           <div class="flex gap-3 items-start min-w-0">
             <slot name="header-leading" />
             <div class="min-w-0">
-                <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 dark:text-white">
+                <h2 :if="liveTitle()" :id="titleId" class="font-semibold text-lg text-neutral-900 dark:text-white" data-dashboard-ink>
                   {{ liveTitle() }}
                 </h2>
-                <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400">
+                <p :if="liveDescription()" :id="descriptionId" class="mt-1 text-neutral-500 text-sm dark:text-neutral-400" data-dashboard-muted>
                   {{ liveDescription() }}
                 </p>
             </div>
