@@ -48,6 +48,8 @@ export interface DashboardE2E {
   origin: string
   database: CreatedDisposableDatabase
   browser: LaunchedChrome
+  /** Password for users in this fixture's disposable database. */
+  password: string
   /**
    * The project directory the dashboard runs in: the checkout's code, with
    * its own `config/`, `.env` and runtime state (see `scratchProject`).
@@ -60,10 +62,11 @@ export interface DashboardE2E {
 }
 
 /** Start the dashboard on a fresh, migrated and seeded database. */
-export async function startDashboardE2E(options: { onboarding?: boolean } = {}): Promise<DashboardE2E> {
+export async function startDashboardE2E(options: { onboarding?: boolean, deployed?: boolean } = {}): Promise<DashboardE2E> {
   const database = await createDisposableDatabase('postgres', { prefix: 'stacks_e2e' })
   const checkoutBefore = trackedChanges()
   let server: ReturnType<typeof Bun.spawn> | undefined
+  let api: ReturnType<typeof Bun.spawn> | undefined
   let browser: LaunchedChrome | undefined
   let client: SQL | undefined
   let closed = false
@@ -72,7 +75,8 @@ export async function startDashboardE2E(options: { onboarding?: boolean } = {}):
     closed = true
     await browser?.close().catch(() => {})
     server?.kill()
-    await server?.exited
+    api?.kill()
+    await Promise.all([server?.exited, api?.exited])
     await client?.close().catch(() => {})
     await database.drop()
     const written = [...trackedChanges()].filter(line => !checkoutBefore.has(line))
@@ -84,31 +88,56 @@ export async function startDashboardE2E(options: { onboarding?: boolean } = {}):
     const env = dashboardEnv(database)
     await buddy(['migrate', '--generate', '--force'], env, database.directory, 'migrate')
     await buddy(['seed'], env, database.directory, 'seed')
+    const sql = client = new SQL(database.sqlOptions!)
 
     const port = await freePort()
     const out = join(database.directory, 'dashboard.out')
     const err = join(database.directory, 'dashboard.err')
     const project = scratchProject(join(database.directory, 'project'))
-    server = Bun.spawn([process.execPath, join(checkout, 'storage/framework/core/actions/src/dev/dashboard.ts')], {
+    const origin = `http://127.0.0.1:${port}`
+    const password = options.deployed ? crypto.randomUUID() : SEEDED_PASSWORD
+    let dashboardEntry = 'dev/dashboard.ts'
+    let serverEnv: Record<string, string> = { ...env, PORT_ADMIN: String(port), STACKS_DASHBOARD_WORKER: '1', STACKS_DEV_SERVER: '1', STACKS_DEV_AUTO_MIGRATE: '0' }
+    if (options.deployed) {
+      // Ordinary seeded users can exercise their own preferences end to end.
+      await sql`UPDATE users SET password = ${await Bun.password.hash(password, { algorithm: 'bcrypt' })}`
+      writeFileSync(join(project, 'config/dashboard.ts'), "export default { access: { '/dashboard': '*' } }\n")
+      const apiPort = await freePort()
+      const apiOrigin = `http://127.0.0.1:${apiPort}`
+      const apiLog = join(database.directory, 'api.log')
+      const productionEnv = { ...env, APP_ENV: 'production', NODE_ENV: 'production', APP_URL: origin, API_URL: apiOrigin, STACKS_DEFAULT_ROUTES: 'auth,dashboard', SHUTDOWN_GRACE_MS: '1000' }
+      api = Bun.spawn([process.execPath, join(checkout, 'storage/framework/core/actions/src/serve/api.ts')], {
+        cwd: project,
+        env: { ...productionEnv, PORT: String(apiPort), API_HOST: '127.0.0.1' },
+        stdin: 'ignore',
+        stdout: Bun.file(apiLog),
+        stderr: Bun.file(apiLog),
+      })
+      await waitUntilServing(api, apiOrigin, () => tail(apiLog), { path: '/api/dashboard/preferences', status: 401 })
+      dashboardEntry = 'serve/dashboard.ts'
+      serverEnv = { ...productionEnv, PORT_DASHBOARD: String(port), DASHBOARD_REUSE_PORT: 'false' }
+    }
+    server = Bun.spawn([process.execPath, join(checkout, 'storage/framework/core/actions/src', dashboardEntry)], {
       cwd: project,
-      env: { ...env, PORT_ADMIN: String(port), STACKS_DASHBOARD_WORKER: '1', STACKS_DEV_SERVER: '1', STACKS_DEV_AUTO_MIGRATE: '0' },
+      env: serverEnv,
       stdin: 'ignore',
       stdout: Bun.file(out),
       stderr: Bun.file(err),
     })
-    // The dashboard worker binds the IPv4 loopback address.
-    const origin = `http://127.0.0.1:${port}`
-    await waitUntilServing(server, origin, () => `${tail(out)}\n${tail(err)}`)
-    if (!options.onboarding)
+    const logs = () => `${tail(out)}\n${tail(err)}`
+    if (options.deployed)
+      await waitUntilServing(server, origin, logs, { path: '/', status: 302 })
+    else
+      await waitUntilServing(server, origin, logs)
+    if (!options.deployed && !options.onboarding)
       await finishFixtureOnboarding(origin)
 
     browser = await launch({ viewport: { width: 1440, height: 1000 } })
-    client = new SQL(database.sqlOptions!)
-    const sql = client
     return {
       origin,
       database,
       browser,
+      password,
       project,
       sql: async <T>(query: string, ...values: unknown[]) => await sql.unsafe(query, values) as T[],
       close,
@@ -204,7 +233,7 @@ export async function signIn(e2e: DashboardE2E): Promise<string> {
   await click(cdp, 'input[type="email"]')
   await cdp.send('Input.insertText', { text: user.email })
   await click(cdp, 'input[type="password"]')
-  await cdp.send('Input.insertText', { text: SEEDED_PASSWORD })
+  await cdp.send('Input.insertText', { text: e2e.password })
   await click(cdp, 'button[type="submit"]')
   await waitFor(async () => (await cdp.evaluate<string>('location.pathname')) !== '/login' || null, 20_000, { label: `sign in as ${user.email}` })
   return user.email
@@ -298,12 +327,13 @@ async function freePort(): Promise<number> {
 }
 
 /** Wait for the worker to publish that the routes and project are ready. */
-async function waitUntilServing(server: ReturnType<typeof Bun.spawn>, origin: string, output: () => string): Promise<void> {
+async function waitUntilServing(server: ReturnType<typeof Bun.spawn>, origin: string, output: () => string, probe?: { path: string, status: number }): Promise<void> {
   const deadline = Date.now() + 90_000
   while (Date.now() < deadline) {
     if (server.exitCode !== null || server.signalCode !== null)
       throw new Error(`The dashboard exited (${server.signalCode ?? server.exitCode}) before serving:\n${output()}`)
-    const ready = await fetch(`${origin}/__buddy/dashboard-ready`, { method: 'HEAD' }).then(response => response.status === 204, () => false)
+    const ready = await fetch(origin + (probe?.path ?? '/__buddy/dashboard-ready'), { method: probe ? 'GET' : 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(1_000) })
+      .then(response => response.status === (probe?.status ?? 204), () => false)
     if (ready) return
     await Bun.sleep(200)
   }
