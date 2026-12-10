@@ -143,7 +143,7 @@ onMount(async () => {
     <ol class="onboarding-steps flex gap-2" aria-label="Onboarding progress">
       <li :for="(item, index) in steps()" :aria-current="current() === index ? 'step' : null"><span class="sr-only" :text="item.title"></span></li>
     </ol>
-    <p class="sr-only" role="status" :text="`${step().title}, step ${current() + 1} of ${steps().length}`"></p>
+    <p class="sr-only" role="status" data-onboarding-progress :text="`${step().title}, step ${current() + 1} of ${steps().length}`"></p>
   </section>
   <div :if="wide()" class="onboarding-preview" aria-hidden="true" inert>
     <div class="onboarding-preview-window">
