@@ -2,7 +2,7 @@ import type { NewUser } from '@stacksjs/orm'
 import type { TokenCreateOptions } from '@stacksjs/types'
 import type { AuthToken } from './token'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
+import { db, getDatabaseDialect, readCommittedTransactionOptions, sqlHelpers } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { User } from '@stacksjs/orm'
@@ -78,7 +78,12 @@ export interface RegistrationResult {
  *
  * Additive, so `const { token } = await register(...)` is unaffected.
  */
-export async function register(credentials: NewUser & { referralCode?: string }, tokenOptions?: TokenCreateOptions): Promise<RegistrationResult> {
+export async function register(
+  credentials: NewUser & { referralCode?: string },
+  tokenOptions?: TokenCreateOptions,
+  /** Server-owned work that must commit with the new account, such as its initial role. */
+  afterCreate?: (userId: number) => Promise<void>,
+): Promise<RegistrationResult> {
   const { email: rawEmail, password } = credentials
   const email = typeof rawEmail === 'string' ? normalizeAuthEmail(rawEmail) : rawEmail
 
@@ -165,17 +170,19 @@ export async function register(credentials: NewUser & { referralCode?: string },
     if (!created)
       throw new Error('Failed to retrieve created user')
 
+    const id = Number(created.id)
+    await afterCreate?.(id)
+
     if (credentials.referralCode)
-      await attributeReferral(Number(created.id), credentials.referralCode, trx)
+      await attributeReferral(id, credentials.referralCode, trx)
 
     if (config.auth?.registration?.personalTeams === true)
-      await createPersonalTeam(trx, Number(created.id), name, email)
+      await createPersonalTeam(trx, id, name, email)
 
-    const id = Number(created.id)
     if (identityAuditEnabled())
       await recordModelAudit('User', id, null, { name, email })
     return id
-  })
+  }, afterCreate ? readCommittedTransactionOptions() : undefined)
 
   const user = await User.find(userId)
 

@@ -561,6 +561,12 @@ export interface FrameworkSchema {
     avatar: string
     user_id: number
   }
+  dashboard_setup_tokens: {
+    // columns
+    id: number
+    token: string
+    expires_at: string
+  }
   dead_letter_jobs: {
     // columns
     id: number

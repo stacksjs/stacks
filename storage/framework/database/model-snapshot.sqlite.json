@@ -15628,10 +15628,49 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "dashboard_setup_tokens",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "token",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "expires_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "dashboard_setup_tokens_token_unique",
+            "columns": [
+              "token"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "811ca5020beb4fe7d0f3750bd37f612f54c22bd9402bb3854fe6c817a988f005",
+  "hash": "7f87efb3c07cede4c076461e67375c419dcbe2df91555f1d27a19d8d4bd588e6",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-10T05:06:01.361Z"
+  "updatedAt": "2026-12-10T05:26:25.338Z"
 }

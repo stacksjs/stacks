@@ -569,6 +569,12 @@ declare module '@stacksjs/database' {
       themes: unknown
       onboarding: unknown
     }
+    dashboard_setup_tokens: {
+      // columns
+      id: number
+      token: string
+      expires_at: string
+    }
     dead_letter_jobs: {
       // columns
       id: number
