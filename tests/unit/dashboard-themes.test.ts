@@ -3,11 +3,67 @@ import { Window } from 'very-happy-dom'
 import { parseDashboardPreferences } from '../../storage/framework/defaults/views/dashboard/composables/dashboard-preferences'
 import {
   applyDashboardTheme,
+  BUNDLED_DASHBOARD_THEMES,
   DASHBOARD_THEME_STORAGE_KEY,
   ORIGINAL_DASHBOARD_PALETTE,
+  parseDashboardTheme,
+  parseInstalledDashboardTheme,
   readDashboardThemes,
   SYSTEM_CLEANER_THEME,
 } from '../../storage/framework/defaults/views/dashboard/composables/dashboard-themes'
+
+function relativeLuminance(hex: string): number {
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const first = relativeLuminance(foreground)
+  const second = relativeLuminance(background)
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+}
+
+test('bundled themes use unique IDs and pass the theme manifest parser', () => {
+  const ids = new Set(BUNDLED_DASHBOARD_THEMES.map(theme => theme.id))
+  expect(ids.size).toBeGreaterThan(12)
+  expect(ids.size).toBe(BUNDLED_DASHBOARD_THEMES.length)
+  expect(ids.has('original')).toBe(false)
+  for (const theme of BUNDLED_DASHBOARD_THEMES) {
+    expect(parseDashboardTheme(theme)).toEqual(theme)
+    expect(theme.description?.length).toBeGreaterThan(0)
+  }
+})
+
+test('bundled IDs remain reserved in uploaded themes and account preferences', () => {
+  const lookalike = { ...BUNDLED_DASHBOARD_THEMES[1]!, name: 'Replacement' }
+  expect(() => parseInstalledDashboardTheme(lookalike)).toThrow('belongs to a bundled theme')
+  expect(() => parseDashboardPreferences({ themes: { light: lookalike.id, dark: 'original', installed: [lookalike] } })).toThrow('belongs to a bundled theme')
+  const { localStorage } = new Window()
+  localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, JSON.stringify({ light: lookalike.id, installed: [lookalike] }))
+  expect(readDashboardThemes(localStorage)).toEqual({ light: lookalike.id, dark: 'original', installed: [], tint: true })
+})
+
+test('bundled theme text meets WCAG AA contrast in both palettes', () => {
+  const pairs = [
+    ['text', 'canvas'],
+    ['text', 'surface'],
+    ['muted', 'surface'],
+    ['accentText', 'accentFill'],
+    ['heroText', 'heroStart'],
+    ['heroText', 'heroEnd'],
+  ] as const
+  for (const theme of BUNDLED_DASHBOARD_THEMES) {
+    for (const side of ['light', 'dark'] as const) {
+      const palette = theme[side]
+      for (const [foreground, background] of pairs) {
+        expect(contrastRatio(palette[foreground], palette[background]), `${theme.name} (${side}) ${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  }
+})
 
 test('a legacy active theme becomes the light and dark theme in storage and account preferences', () => {
   const { localStorage } = new Window()

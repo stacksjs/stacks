@@ -7,7 +7,7 @@ import {
   DEFAULT_DASHBOARD_THEMES,
   installDashboardTheme,
   ORIGINAL_DASHBOARD_THEME,
-  parseDashboardTheme,
+  parseInstalledDashboardTheme,
   readDashboardThemes,
   resolveDashboardTheme,
 } from './dashboard-themes'
@@ -81,7 +81,7 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
   }
 
   function install(value: unknown): string {
-    const theme = parseDashboardTheme(value)
+    const theme = parseInstalledDashboardTheme(value)
     save(installDashboardTheme(preferences(), theme))
     return theme.name
   }

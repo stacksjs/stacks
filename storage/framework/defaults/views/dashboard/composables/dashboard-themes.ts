@@ -1,3 +1,5 @@
+import { DASHBOARD_THEME_LIBRARY } from './dashboard-theme-library'
+
 export const DASHBOARD_THEME_STORAGE_KEY = 'stacks-dashboard-themes'
 export const ORIGINAL_DASHBOARD_THEME = 'original'
 export const MAX_THEME_FILE_SIZE = 16_384
@@ -115,7 +117,7 @@ export const SYSTEM_CLEANER_THEME: DashboardTheme = {
   },
 }
 
-export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [SYSTEM_CLEANER_THEME]
+export const BUNDLED_DASHBOARD_THEMES: readonly DashboardTheme[] = [SYSTEM_CLEANER_THEME, ...DASHBOARD_THEME_LIBRARY]
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -139,8 +141,6 @@ export function parseDashboardTheme(value: unknown): DashboardTheme {
     throw new Error('Set the theme version to 1.')
   if (typeof id !== 'string' || id !== id.trim() || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id) || id.length > 48)
     throw new Error('Use a theme ID of up to 48 lowercase letters, digits, and hyphens. Start with a letter.')
-  if (id === ORIGINAL_DASHBOARD_THEME || BUNDLED_DASHBOARD_THEMES.some(theme => theme.id === id))
-    throw new Error('Choose a new ID. That ID belongs to a bundled theme.')
   if (typeof name !== 'string' || !name.trim() || name.length > 64)
     throw new Error('Enter a theme name of up to 64 characters.')
   if (description !== undefined && (typeof description !== 'string' || description.length > 180))
@@ -156,6 +156,13 @@ export function parseDashboardTheme(value: unknown): DashboardTheme {
   return { version, id, name: name.trim(), description: description?.trim(), layout, navigation, overview, radius, light: readPalette(light, 'light'), dark: readPalette(dark, 'dark') }
 }
 
+export function parseInstalledDashboardTheme(value: unknown): DashboardTheme {
+  const theme = parseDashboardTheme(value)
+  if (theme.id === ORIGINAL_DASHBOARD_THEME || BUNDLED_DASHBOARD_THEMES.some(bundled => bundled.id === theme.id))
+    throw new Error('Choose a new ID. That ID belongs to a bundled theme.')
+  return theme
+}
+
 export function resolveDashboardTheme(id: unknown, installed: readonly DashboardTheme[]): DashboardTheme | undefined {
   return BUNDLED_DASHBOARD_THEMES.find(theme => theme.id === id) ?? installed.find(theme => theme.id === id)
 }
@@ -167,7 +174,7 @@ export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): Dashboar
     if (Array.isArray(saved.installed)) {
       for (const input of saved.installed.slice(0, MAX_INSTALLED_THEMES)) {
         try {
-          const theme = parseDashboardTheme(input)
+          const theme = parseInstalledDashboardTheme(input)
           installed.set(theme.id, theme)
         }
         catch {

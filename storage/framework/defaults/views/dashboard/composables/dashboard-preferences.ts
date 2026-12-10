@@ -1,5 +1,5 @@
 import type { DashboardThemePreferences } from './dashboard-themes'
-import { DEFAULT_DASHBOARD_THEMES, MAX_INSTALLED_THEMES, ORIGINAL_DASHBOARD_THEME, parseDashboardTheme, resolveDashboardTheme } from './dashboard-themes'
+import { DEFAULT_DASHBOARD_THEMES, MAX_INSTALLED_THEMES, ORIGINAL_DASHBOARD_THEME, parseInstalledDashboardTheme, resolveDashboardTheme } from './dashboard-themes'
 
 export type SidebarStyle = 'macos' | 'arc'
 export type ColorMode = 'light' | 'dark' | 'system'
@@ -81,7 +81,7 @@ function parseThemes(value: unknown): DashboardThemePreferences {
   if (!Array.isArray(installed) || installed.length > MAX_INSTALLED_THEMES)
     throw new InvalidDashboardPreference('themes.installed', `Save up to ${MAX_INSTALLED_THEMES} custom themes.`)
   const themes = installed.map((theme, index) => {
-    try { return parseDashboardTheme(theme) }
+    try { return parseInstalledDashboardTheme(theme) }
     catch (error) { throw new InvalidDashboardPreference(`themes.installed.${index}`, (error as Error).message) }
   })
   if (new Set(themes.map(theme => theme.id)).size !== themes.length)
