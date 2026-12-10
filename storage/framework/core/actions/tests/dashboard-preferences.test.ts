@@ -32,7 +32,7 @@ test('prepaint cache migrates the legacy browser once and replaces it on account
   expect(readPendingPreferences(cache, 'first')).toEqual({ appearance })
   expect(readPreferenceCache(cache)).toEqual({ appearance })
 
-  const themes = { active: 'system-cleaner', installed: [] }
+  const themes = { light: 'system-cleaner', dark: 'system-cleaner', installed: [], tint: true }
   applyDashboardPreferenceSeed(cache, { scope: 'second', preferences: { themes } })
   expect(readPendingPreferences(cache, 'second')).toEqual({})
   expect(readPreferenceCache(cache)).toEqual({ themes })

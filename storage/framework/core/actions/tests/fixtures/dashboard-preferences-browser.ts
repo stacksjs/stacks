@@ -46,7 +46,7 @@ if (import.meta.main) {
       const animation = mode === 'dark' ? 'snappy' : 'off'
       await patchDashboardPreferences('local', {
         appearance: { sidebarStyle: 'arc', colorMode: mode, hiddenSections: [], animation },
-        themes: { active: 'system-cleaner', installed: [] },
+        themes: { light: 'system-cleaner', dark: 'original', installed: [], tint: false },
       })
       const browser = await launch()
       try {
@@ -57,11 +57,23 @@ if (import.meta.main) {
               mode: document.documentElement.dataset.colorMode,
               theme: document.documentElement.dataset.dashboardTheme,
               motion: document.documentElement.dataset.dashboardMotion,
+              layout: document.documentElement.dataset.dashboardLayout ?? null,
+              tint: document.documentElement.dataset.dashboardTint,
+              scheme: getComputedStyle(document.documentElement).colorScheme,
+              palette: document.documentElement.style.getPropertyValue('--dashboard-canvas'),
             }
           })`,
         })
         await navigate(browser.cdp, server.url.href)
-        deepEqual(await browser.cdp.evaluate('globalThis.firstDashboardPaint'), { mode, theme: 'system-cleaner', motion: animation })
+        deepEqual(await browser.cdp.evaluate('globalThis.firstDashboardPaint'), {
+          mode,
+          theme: mode === 'light' ? 'system-cleaner' : 'original',
+          motion: animation,
+          layout: mode === 'light' ? 'inset' : null,
+          tint: 'false',
+          scheme: mode,
+          palette: mode === 'light' ? 'light-dark(#f5f5f7, #121318)' : '',
+        })
         if (mode === 'light') {
           const timings = [
             { motion: 'natural', sidebar: '0.3s', open: '0.22s', close: '0.16s' },

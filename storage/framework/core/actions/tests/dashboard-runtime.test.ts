@@ -201,7 +201,7 @@ export default new Action({
       const { scope, preferences } = await initial.json()
       expect(preferences).toEqual({})
       const appearance = { sidebarStyle: 'arc', colorMode: 'dark', hiddenSections: ['data'] }
-      const themes = { active: 'system-cleaner', installed: [] }
+      const themes = { light: 'system-cleaner', dark: 'system-cleaner', installed: [], tint: true }
       const patch = (preferences: unknown) => fetch(preferencesUrl, {
         method: 'PATCH', headers: saveHeaders, body: JSON.stringify({ scope, preferences }),
       })

@@ -38,7 +38,7 @@ if (import.meta.main) {
   deepEqual(ada.preferences, {})
   deepEqual(bess.preferences, {})
   const appearance = { colorMode: 'dark', sidebarStyle: 'macos', hiddenSections: [] }
-  const themes = { active: 'system-cleaner', installed: [], light: 'original', dark: 'system-cleaner', tint: true }
+  const themes = { light: 'original', dark: 'system-cleaner', installed: [], tint: true }
   const onboarding = { version: 1, completedAt: null, skippedAt: null }
   const saves = await Promise.all([
     save(1, { scope: ada.scope, preferences: { appearance } }),

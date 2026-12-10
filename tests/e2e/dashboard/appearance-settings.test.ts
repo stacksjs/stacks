@@ -1,13 +1,4 @@
-/**
- * Settings, Appearance: what a viewer picks applies to the page at once and
- * is still there on the next page. Nothing here goes to the server: the
- * choices are kept in this browser and written onto `<html>`, where the
- * shell's CSS reads them.
- *
- * What this does not see: the layout also stamps them before the first paint
- * so a reload never flashes the defaults, and the page's own script applies
- * them again once it loads, which is all a check after load can observe.
- */
+/** Dashboard appearance applies immediately, survives reload, and follows sidebar navigation. */
 import type { Cdp } from '@stacksjs/testing/browser'
 import type { DashboardE2E } from './harness'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -105,7 +96,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     const { cdp } = e2e!.browser
     const origin = e2e!.origin
     await openAppearance(cdp, origin)
-    await click(cdp, 'button[data-theme-id="system-cleaner"]')
+    await selectThemePair(cdp, 'system-cleaner')
     await navigate(cdp, origin)
     const appLink = '[data-dashboard-section-sidebar] [href="/sections/app"]'
     const appCard = '[data-dashboard-section-overview] [data-dashboard-navigation-card][href="/sections/app"]'
@@ -139,7 +130,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     expect(await cdp.evaluate('getComputedStyle(document.body).backgroundImage')).not.toBe(appGradient)
 
     await openAppearance(cdp, origin)
-    await click(cdp, 'button[data-theme-id="original"]')
+    await selectThemePair(cdp, 'original')
     await navigate(cdp, origin)
     expect(await cdp.evaluate(`[...document.querySelectorAll('[data-sidebar-section-header')].some(element => element.getClientRects().length > 0)`)).toBe(true)
   }, 120_000)
@@ -193,8 +184,8 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     const { origin } = e2e!
     try {
       await openAppearance(cdp, origin)
-      await click(cdp, 'button[data-theme-id="system-cleaner"]')
-      await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'System' })
+      await selectThemePair(cdp, 'system-cleaner')
+      await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Auto' })
       const setSystemAppearance = (value: 'light' | 'dark') => cdp.send('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-color-scheme', value }],
       })
@@ -206,6 +197,90 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       expect(await cdp.evaluate('getComputedStyle(document.body).backgroundImage')).not.toBe(before)
     }
     finally {
+      await openAppearance(cdp, origin)
+      await click(cdp, { selector: 'button', text: 'Reset to defaults' })
+      await confirmDialog(cdp, 'Reset to defaults')
+    }
+  }, 120_000)
+
+  test('independent theme palettes and tint survive first paint and sidebar navigation on desktop and phone', async () => {
+    const { cdp } = e2e!.browser
+    const { origin } = e2e!
+    const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `requestAnimationFrame(function firstPaint() {
+        const content = document.querySelector('[data-dashboard-content]')
+        if (!content) return requestAnimationFrame(firstPaint)
+        const { dashboardTheme, dashboardLayout, dashboardTint } = document.documentElement.dataset
+        globalThis.firstThemePaint = {
+          dashboardTheme, dashboardLayout: dashboardLayout ?? null, dashboardTint,
+          scheme: getComputedStyle(document.documentElement).colorScheme,
+          palette: document.documentElement.style.getPropertyValue('--dashboard-canvas'),
+        }
+      })`,
+    })
+    const system = (value: 'light' | 'dark') => cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value }],
+    })
+    try {
+      for (const width of [1280, 390]) {
+        const mobile = width === 390
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 840, deviceScaleFactor: 1, mobile })
+        await system('dark')
+        await openAppearance(cdp, origin)
+        await click(cdp, '[data-theme-side="light"] [data-theme-id="system-cleaner"]')
+        expect(await cdp.evaluate(`document.querySelector('[data-theme-side="dark"] [data-theme-id="original"]').getAttribute('aria-pressed')`)).toBe('true')
+        expect(await cdp.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
+
+        for (const [mode, theme, layout] of [
+          ['Auto', 'original', null],
+          ['Light', 'system-cleaner', 'inset'],
+          ['Dark', 'original', null],
+        ] as const) {
+          await click(cdp, { selector: '[aria-label="Color mode"] button', text: mode })
+          await waitFor(() => cdp.evaluate(`document.documentElement.dataset.dashboardTheme === ${JSON.stringify(theme)}`), 5_000)
+          expect(await pressed(cdp, mode)).toBe('true')
+          await navigate(cdp, origin)
+          expect(await cdp.evaluate('globalThis.firstThemePaint')).toEqual({
+            dashboardTheme: theme, dashboardLayout: layout, dashboardTint: 'true',
+            scheme: layout ? 'light' : 'dark', palette: layout ? 'light-dark(#f5f5f7, #121318)' : '',
+          })
+          if (mode === 'Auto') {
+            await system('light')
+            await waitFor(() => cdp.evaluate(`document.documentElement.dataset.dashboardNavigation === 'sections'`), 5_000)
+            await system('dark')
+            await waitFor(() => cdp.evaluate(`document.documentElement.dataset.dashboardTheme === 'original'`), 5_000)
+          }
+
+          if (mobile)
+            await click(cdp, 'button[aria-label="Open dashboard navigation"]')
+          const sidebar = mobile ? '[data-dashboard-mobile-sidebar]' : '[data-dashboard-web-sidebar]'
+          const destination = theme === 'original' ? '/jobs/history' : '/sections/data'
+          const link = `${sidebar} a[href="${destination}"]`
+          await waitFor(() => cdp.evaluate(`[...document.querySelectorAll(${JSON.stringify(link)})].some(link => link.getClientRects().length > 0)`), 5_000)
+          await cdp.evaluate('globalThis.themeNavigationMarker = true')
+          await click(cdp, link)
+          await waitFor(() => cdp.evaluate(`location.pathname === ${JSON.stringify(destination)}`), 5_000)
+          expect(await cdp.evaluate('globalThis.themeNavigationMarker')).toBe(true)
+          expect(await cdp.evaluate('document.documentElement.dataset.dashboardTheme')).toBe(theme)
+          await openAppearance(cdp, origin)
+        }
+
+        await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Light' })
+        await click(cdp, 'button[role="switch"][aria-label="Tint with theme"]')
+        await navigate(cdp, origin)
+        expect(await cdp.evaluate('globalThis.firstThemePaint')).toEqual({
+          dashboardTheme: 'system-cleaner', dashboardLayout: 'inset', dashboardTint: 'false',
+          scheme: 'light', palette: 'light-dark(#f5f5f7, #121318)',
+        })
+        expect(await cdp.evaluate(`getComputedStyle(document.querySelector('[data-dashboard-content]')).backgroundImage.includes('gradient')`)).toBe(true)
+        expect(await cdp.evaluate(`getComputedStyle(document.querySelector('[data-stx-sidebar]')).backgroundColor`)).toBe('rgb(242, 242, 244)')
+        await openAppearance(cdp, origin)
+        await click(cdp, 'button[role="switch"][aria-label="Tint with theme"]')
+      }
+    }
+    finally {
+      await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
       await openAppearance(cdp, origin)
       await click(cdp, { selector: 'button', text: 'Reset to defaults' })
       await confirmDialog(cdp, 'Reset to defaults')
@@ -255,14 +330,13 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
 
     await openAppearance(cdp, origin)
     const original = 'button[data-theme-id="original"]'
-    const cleaner = 'button[data-theme-id="system-cleaner"]'
     await waitFor(() => cdp.evaluate(`!!document.querySelector('${cleaner}')`), 10_000)
     expect(await pressed(cdp, 'The Original')).toBe('true')
     const starterUrl = await cdp.evaluate<string>(`document.querySelector('a[download="my-dashboard.json"]')?.href`)
     expect(starterUrl).toStartWith('data:application/json;')
     const starter = JSON.parse(decodeURIComponent(starterUrl.slice(starterUrl.indexOf(',') + 1)))
 
-    await click(cdp, cleaner)
+    await selectThemePair(cdp, 'system-cleaner')
     await waitFor(() => themeApplied(cdp, 'system-cleaner', 0), 5_000)
     expect(await pressed(cdp, 'System Cleaner')).toBe('true')
 
@@ -306,7 +380,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     await Bun.write(manifest, JSON.stringify({ ...imported, layout: 'inset', radius: 18 }))
     await chooseThemeFile(cdp, manifest)
     await waitFor(() => themeApplied(cdp, imported.id, 0), 5_000)
-    expect(await cdp.evaluate(`document.querySelectorAll('button[data-theme-id="${imported.id}"]').length`)).toBe(1)
+    expect(await cdp.evaluate(`document.querySelectorAll('button[data-theme-id="${imported.id}"]').length`)).toBe(2)
 
     await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Dark' })
     await navigate(cdp, origin)
@@ -338,14 +412,14 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     await openAppearance(cdp, origin)
     await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Light' })
     const original = await settingsStyle(cdp)
-    await click(cdp, 'button[data-theme-id="system-cleaner"]')
+    await selectThemePair(cdp, 'system-cleaner')
     await waitFor(() => themeApplied(cdp, 'system-cleaner', 0), 5_000)
     expect(await settingsStyle(cdp)).toEqual(original)
 
     await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Dark' })
     const cleanerDark = await settingsStyle(cdp)
     expect(cleanerDark).not.toEqual(original)
-    await click(cdp, 'button[data-theme-id="original"]')
+    await selectThemePair(cdp, 'original')
     await waitFor(() => themeApplied(cdp, 'original', 0), 5_000)
     expect(await settingsStyle(cdp)).toEqual(cleanerDark)
 
@@ -408,7 +482,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
       await waitFor(() => settings.evaluate(`location.pathname === '/settings/appearance' && Boolean(document.querySelector('button[data-theme-id="system-cleaner"]'))`), 10_000)
 
       await click(settings, { selector: '[aria-label="Color mode"] button', text: 'Dark' })
-      await click(settings, 'button[data-theme-id="system-cleaner"]')
+      await selectThemePair(settings, 'system-cleaner')
       await waitFor(() => cdp.evaluate(`document.documentElement.dataset.dashboardTheme === 'system-cleaner' && document.documentElement.dataset.colorMode === 'dark'`), 10_000)
       await click(cdp, '[data-dashboard-section-sidebar] [href="/settings"]')
       expect((await settingsTargets()).map(window => window.id)).toEqual([target.id])
@@ -555,6 +629,11 @@ async function sectionShown(cdp: Cdp, id: string): Promise<boolean> {
     const node = document.querySelector('[data-sidebar-section][data-section-id=' + JSON.stringify(${JSON.stringify(id)}) + ']')
     return !!node && node.getClientRects().length > 0
   })()`)
+}
+
+async function selectThemePair(cdp: Cdp, id: string): Promise<void> {
+  for (const side of ['light', 'dark'])
+    await click(cdp, `[data-theme-side="${side}"] [data-theme-id="${id}"]`)
 }
 
 async function chooseThemeFile(cdp: Cdp, path: string): Promise<void> {
