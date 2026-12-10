@@ -4,9 +4,12 @@ import { db, ensureDatabaseConfigLoaded, migrateAuditChains, migrateAuthTables, 
 import { runWithRequest } from '@stacksjs/router/request-context'
 import { createApiKey, listApiKeys, revokeApiKey, rotateApiKey, suspendApiKey, updateApiKey } from '../../src/api-keys'
 import { createPermission, createRole, deletePermission, deleteRole, findRole } from '../../src/rbac'
+import { createToken, refreshToken, revokeTokenById } from '../../src/tokens'
 
 await overridesReady
 await ensureDatabaseConfigLoaded()
+await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)').execute()
+await db.unsafe("INSERT INTO users (id, email) VALUES (42, 'audit@example.test')").execute()
 assert((await migrateAuthTables()).success)
 assert((await migrateRbacTables()).success)
 assert((await migrateTraitTables()).success)
@@ -81,5 +84,35 @@ assert.equal(keys[0]?.revokedAt, null)
 await db.unsafe('DROP TRIGGER reject_key_audit').execute()
 assert(await revokeApiKey(key.id))
 assert((await listApiKeys(owner))[0]?.revokedAt)
+assert.equal((await verifyAuditChain('model_audits')).status, 'ok')
+const issued = await runWithRequest(request as Parameters<typeof runWithRequest>[0], () => createToken(42, 'Audit token'))
+const tokenId = Number(issued.accessToken.id)
+const tokenAudit = await db.selectFrom('model_audits').selectAll().where('auditable_type', '=', 'PersonalAccessToken').executeTakeFirst()
+assert.equal(tokenAudit?.event, 'created')
+assert.equal(String(tokenAudit?.auditable_id), String(tokenId))
+assert.equal(tokenAudit?.request_id, 'identity-request')
+assert.equal(JSON.parse(String(tokenAudit?.new_values)).name, 'Audit token')
+assert(!String(tokenAudit?.new_values).includes(issued.plainTextToken))
+assert(!Object.hasOwn(JSON.parse(String(tokenAudit?.new_values)), 'token'))
+
+await db.unsafe(`
+  CREATE TRIGGER reject_token_audit BEFORE INSERT ON model_audits
+  WHEN NEW.auditable_type = 'PersonalAccessToken'
+  BEGIN SELECT RAISE(ABORT, 'audit is unavailable'); END
+`).execute()
+await assert.rejects(createToken(42, 'Rolled back'), /audit is unavailable/)
+await assert.rejects(revokeTokenById(tokenId), /audit is unavailable/)
+const tokens = await db.selectFrom('oauth_access_tokens').select(['id', 'revoked']).execute()
+assert.deepEqual(tokens.map(row => [Number(row.id), Number(row.revoked)]), [[tokenId, 0]])
+await db.unsafe('DROP TRIGGER reject_token_audit').execute()
+assert(issued.refreshToken)
+const refreshed = await refreshToken(issued.refreshToken)
+const refreshedId = Number(refreshed.accessToken.id)
+await revokeTokenById(refreshedId)
+await revokeTokenById(refreshedId)
+const tokenEntries = await db.selectFrom('model_audits').select(['auditable_id', 'event']).where('auditable_type', '=', 'PersonalAccessToken').orderBy('id', 'asc').execute()
+assert.deepEqual(tokenEntries.map(row => [Number(row.auditable_id), row.event]), [
+  [tokenId, 'created'], [tokenId, 'updated'], [refreshedId, 'created'], [refreshedId, 'updated'],
+])
 assert.equal((await verifyAuditChain('model_audits')).status, 'ok')
 console.log('identity audit OK')

@@ -1,19 +1,28 @@
 import { db, getDatabaseDialect, markContextWrote, sqlDateTimeLiteral, sqlHelpers } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
+import { recordModelAudit } from '@stacksjs/orm/traits/audit'
+import { identityAuditEnabled } from './identity-audit'
 
 interface TokenIdRow { id: number | string | bigint }
+interface RevokingToken extends TokenIdRow { revoked: boolean | number | string | null }
+
+async function auditRevokedToken(token: RevokingToken): Promise<void> {
+  if (token.revoked === true || Number(token.revoked) === 1) return
+  await recordModelAudit('PersonalAccessToken', token.id, { revoked: token.revoked }, { revoked: true })
+}
 
 /** Revoke one access/refresh pair without partially applying a failed logout. */
 export async function revokeTokenPair(selector: { id: number } | { hash: string }): Promise<void> {
+  const audit = identityAuditEnabled()
   await db.transaction(async (trx) => {
     const sql = sqlHelpers(getDatabaseDialect())
     const byId = 'id' in selector
     // Match refresh and bulk revocation's access-row lock. A failed cascade
     // rolls back as one unit, and no unrelated session is selected (#2610).
     const rows = await trx.unsafe(`
-      SELECT id FROM oauth_access_tokens
+      SELECT id, revoked FROM oauth_access_tokens
       WHERE ${byId ? 'id' : 'token'} = ${sql.param(1)}${sql.isSqlite ? '' : ' FOR UPDATE'}
-    `, [byId ? selector.id : selector.hash]) as unknown as TokenIdRow[]
+    `, [byId ? selector.id : selector.hash]) as unknown as RevokingToken[]
     const row = rows[0]
     if (!row) return
     // Raw transaction writes bypass the facade's updateTable marker. Keep
@@ -39,11 +48,13 @@ export async function revokeTokenPair(selector: { id: number } | { hash: string 
     `, [row.id, row.id]) as unknown as TokenIdRow[]
     if (remaining.length > 0)
       throw new HttpError(500, 'Failed to revoke the token pair.')
+    if (audit) await auditRevokedToken(row)
   }, { retries: 2, sqlStates: ['40001', '40P01'] })
 }
 
 /** Revoke an owner's access/refresh pairs, optionally keeping one session. */
 export async function revokeTokenPairs(userId: number, ownerType: string, exceptId?: number): Promise<void> {
+  const audit = identityAuditEnabled()
   await db.transaction(async (trx) => {
     const sql = sqlHelpers(getDatabaseDialect())
     const processed = new Set<string>()
@@ -60,14 +71,15 @@ export async function revokeTokenPairs(userId: number, ownerType: string, except
       // IDs can be allocated before commit, so an id > cursor scan could miss
       // a lower-ID row that becomes visible later. Locks live until commit.
       const rows = await trx.unsafe(`
-        SELECT id FROM oauth_access_tokens WHERE ${where}
+        SELECT id, revoked FROM oauth_access_tokens WHERE ${where}
         ORDER BY id${sql.isSqlite ? '' : ' FOR UPDATE'}
-      `, bindings) as unknown as TokenIdRow[]
-      const pending = rows.filter(row => !processed.has(String(row.id))).map(row => row.id)
+      `, bindings) as unknown as RevokingToken[]
+      const pending = rows.filter(row => !processed.has(String(row.id)))
       if (pending.length === 0) break
       // Bound parameter counts independently of the owner's session count.
       for (let offset = 0; offset < pending.length; offset += 100) {
-        const ids = pending.slice(offset, offset + 100)
+        const batch = pending.slice(offset, offset + 100)
+        const ids = batch.map(row => row.id)
         const placeholders = sql.params(...ids).sql
         await trx.unsafe(`
           UPDATE oauth_refresh_tokens SET revoked = ${sql.boolTrue}
@@ -90,7 +102,10 @@ export async function revokeTokenPairs(userId: number, ownerType: string, except
         `, [...ids, ...ids]) as unknown as TokenIdRow[]
         if (remaining.length > 0)
           throw new HttpError(500, 'Failed to revoke all selected token pairs.')
-        for (const id of ids) processed.add(String(id))
+        for (const row of batch) {
+          if (audit) await auditRevokedToken(row)
+          processed.add(String(row.id))
+        }
       }
     }
   }, { retries: 2, sqlStates: ['40001', '40P01'] })

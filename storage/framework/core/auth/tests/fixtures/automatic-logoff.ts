@@ -28,6 +28,7 @@ const { databaseSessionLifetimeMs, sessionRefresh } = await import('../../src/se
 const { createRememberToken, MemoryRememberTokenStore, verifyRememberCookie } = await import('../../src/remember-me')
 const { stxPageAuthMiddleware } = await import('../../src/page-gate')
 const { authCookieName } = await import('../../src/cookie')
+const { migrateTraitTables } = await import('@stacksjs/database')
 const { ensureFrameworkAuthTables } = await import('../helpers/auth-schema')
 
 const MINUTE = 60_000
@@ -99,6 +100,7 @@ try {
   await db.insertInto('users').values({ id: 1, name: 'Logoff fixture', email: 'logoff@example.invalid', password: 'unused' }).execute()
   await db.unsafe('CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER, expires_at TEXT, last_activity INTEGER, ip_address TEXT, user_agent TEXT, payload TEXT)').execute()
   await ensureFrameworkAuthTables()
+  assert((await migrateTraitTables()).success)
 
   for (const profile of ['soc2', 'hipaa'] as const) {
     await check(`${profile}: 15 idle minutes, a 12-hour session and no remember-me, unless config/auth.ts says otherwise`, async () => {

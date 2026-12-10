@@ -23,9 +23,11 @@ import { createHash, randomBytes } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect, markContextWrote, mutationCount } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
+import { recordModelAudit } from '@stacksjs/orm/traits/audit'
 import { getCurrentRequest } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
 import type { SessionEnd } from './session-policy'
+import { identityAuditEnabled } from './identity-audit'
 import { revokeTokenPair, revokeTokenPairs } from './token-revocation'
 import { requestToken } from './request-token'
 import { capAtSessionEnd, idleTooLong, sessionDeadline, SessionEndedError } from './session-policy'
@@ -833,6 +835,12 @@ export async function tokenAbilities(): Promise<string[]> {
 // TOKEN CREATION FUNCTIONS
 // ============================================================================
 
+async function auditTokenIssuance(row: AccessTokenRow): Promise<void> {
+  if (!identityAuditEnabled()) return
+  const { expires_at_matches, ...values } = row
+  await recordModelAudit('PersonalAccessToken', row.id, null, values)
+}
+
 /**
  * Create a new personal access token for a user
  * Tokens are hashed before storage for security
@@ -1010,6 +1018,7 @@ export async function createToken(
       await verifyRefreshTokenInsert(trx, hashedRefreshToken, accessToken.id, refreshExpiresAt)
     }
 
+    await auditTokenIssuance(row)
     return {
       accessToken,
       plainTextToken,
@@ -1265,6 +1274,7 @@ export async function refreshToken(
     }
     await verifyRefreshTokenInsert(trx, newHashedRefreshToken, accessToken.id, refreshExpiresAt)
 
+    await auditTokenIssuance(row)
     return {
       accessToken,
       plainTextToken,

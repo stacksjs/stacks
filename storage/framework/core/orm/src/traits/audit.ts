@@ -152,6 +152,13 @@ function diffAttrs(
   return { old, next }
 }
 
+function serializeAuditValues(values: Record<string, unknown> | null): string | null {
+  return values === null
+    ? null
+    // eslint-disable-next-line pickier/no-unused-vars
+    : JSON.stringify(values, (key, value) => typeof value === 'bigint' ? String(value) : value)
+}
+
 /**
  * Insert a single audit row, as the next link of the `model_audits` hash
  * chain (stacksjs/stacks#3611), so `buddy audit-log:verify` shows whether it was
@@ -186,8 +193,8 @@ async function writeAuditRow(payload: {
       auditable_type: payload.auditable_type,
       auditable_id: payload.auditable_id,
       event: payload.event,
-      old_values: payload.old_values ? JSON.stringify(payload.old_values) : null,
-      new_values: payload.new_values ? JSON.stringify(payload.new_values) : null,
+      old_values: serializeAuditValues(payload.old_values),
+      new_values: serializeAuditValues(payload.new_values),
       user_id: payload.user_id,
       ...(ip && { ip_address: ip }),
       ...(userAgent && { user_agent: userAgent }),
