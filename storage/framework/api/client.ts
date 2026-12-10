@@ -3476,6 +3476,20 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/dashboard/preferences
+   */
+  getDashboardPreferences(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/dashboard/preferences", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * PATCH /api/dashboard/preferences
+   */
+  patchDashboardPreferences(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PATCH", "/api/dashboard/preferences", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/queries
    */
   getDashboardQueries(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
