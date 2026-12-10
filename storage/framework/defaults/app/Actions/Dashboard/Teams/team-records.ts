@@ -1,4 +1,5 @@
 import { assignableTeamRoles } from '@stacksjs/auth/team-roles'
+import { parseSqlDateTime } from '@stacksjs/database/runtime'
 import { positiveIdOrNull } from '@stacksjs/validation/input'
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -67,18 +68,21 @@ export function invitationStatus(status: unknown, expiresAt: unknown, now: Date 
   if (value !== 'pending')
     return value
 
-  const raw = String(expiresAt || '').trim()
-  if (!raw)
-    return 'expired'
-
-  // `sqlTimestamp` writes UTC without a timezone suffix; parse as UTC so
-  // non-UTC servers never drift expiry by the local offset.
-  const iso = raw.replace(' ', 'T')
-  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`
-  const expires = new Date(normalized)
-  return !Number.isNaN(expires.getTime()) && expires.getTime() > now.getTime()
+  // `sqlTimestamp` writes UTC without a timezone suffix, and PostgreSQL hands
+  // the column back as a Date: parseSqlDateTime reads both as UTC. Reading the
+  // Date as `String(date)` made every invitation on PostgreSQL expired.
+  const expires = parseSqlDateTime(expiresAt)
+  return expires && expires.getTime() > now.getTime()
     ? value
     : 'expired'
+}
+
+/**
+ * A team record's timestamp for an API answer: ISO 8601 in UTC, whether the
+ * driver returned text (SQLite, MySQL) or a Date (PostgreSQL), or null.
+ */
+export function teamRecordTime(value: unknown): string | null {
+  return parseSqlDateTime(value)?.toISOString() ?? null
 }
 
 export function invitationUrl(baseUrl: string, token: string): string {

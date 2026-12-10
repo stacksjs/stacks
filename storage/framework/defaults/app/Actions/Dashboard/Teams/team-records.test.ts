@@ -8,6 +8,7 @@ import {
   normalizeInvitationEmail,
   normalizeInvitationRole,
   parsePositiveId,
+  teamRecordTime,
 } from './team-records'
 
 describe('team records', () => {
@@ -42,5 +43,19 @@ describe('team records', () => {
     expect(invitationStatus('pending', '2026-07-31 12:00:00', now)).toBe('pending')
     expect(invitationStatus('pending', '2026-07-29 12:00:00', now)).toBe('expired')
     expect(invitationStatus('accepted', '2026-07-29 12:00:00', now)).toBe('accepted')
+  })
+
+  // PostgreSQL returns a timestamp column as a Date, and `String(date)` is not
+  // a date any parser reads back, so every invitation there was expired.
+  test('reads an expiry the driver returned as a Date or with an offset', () => {
+    const now = new Date('2026-07-30T12:00:00.000Z')
+    expect(invitationStatus('pending', new Date('2026-07-31T12:00:00Z'), now)).toBe('pending')
+    expect(invitationStatus('pending', new Date('2026-07-29T12:00:00Z'), now)).toBe('expired')
+    expect(invitationStatus('pending', '2026-07-31 12:00:00+00', now)).toBe('pending')
+    expect(invitationStatus('pending', null, now)).toBe('expired')
+    expect(invitationStatus('pending', 'not a date', now)).toBe('expired')
+    expect(teamRecordTime(new Date('2026-07-31T12:00:00Z'))).toBe('2026-07-31T12:00:00.000Z')
+    expect(teamRecordTime('2026-07-31 12:00:00')).toBe('2026-07-31T12:00:00.000Z')
+    expect(teamRecordTime(null)).toBeNull()
   })
 })

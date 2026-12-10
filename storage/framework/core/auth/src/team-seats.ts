@@ -1,4 +1,4 @@
-import { db } from '@stacksjs/database/runtime'
+import { db, parseSqlDateTime } from '@stacksjs/database/runtime'
 import { verifyHash } from '@stacksjs/security'
 import { teamsConfig } from './team-roles'
 
@@ -29,11 +29,7 @@ export class TeamSeatLimitError extends Error {
 }
 
 function timestampMs(value: unknown): number {
-  if (value instanceof Date)
-    return value.getTime()
-  const text = String(value ?? '')
-  // `YYYY-MM-DD HH:MM:SS` is how the team records are written, in UTC.
-  return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+  return parseSqlDateTime(value)?.getTime() ?? Number.NaN
 }
 
 /**

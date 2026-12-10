@@ -2,7 +2,7 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database/runtime'
 import { response } from '@stacksjs/router'
-import { hashInvitationToken, invitationStatus } from '../Dashboard/Teams/team-records'
+import { hashInvitationToken, invitationStatus, teamRecordTime } from '../Dashboard/Teams/team-records'
 import { teamOperationalError } from './team-response'
 
 export default new Action({
@@ -46,7 +46,7 @@ export default new Action({
         email: String(invitation.email),
         role: String(invitation.role),
         status: invitationStatus(invitation.status, invitation.expires_at),
-        expiresAt: String(invitation.expires_at),
+        expiresAt: teamRecordTime(invitation.expires_at),
       },
     }
   },
