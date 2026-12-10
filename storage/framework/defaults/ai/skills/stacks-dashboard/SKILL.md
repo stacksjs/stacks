@@ -331,6 +331,10 @@ Light theme and Dark theme are independent. The active side controls the
 dashboard's layout, navigation, overview and corner radius. The Original
 retains both existing sidebar styles. System Cleaner and imported version 1
 JSON themes apply validated palettes to the shared shell and components.
+The picker shows bundled themes before account themes and searches their names
+and descriptions. To add a bundled theme, edit `dashboard-theme-library.ts`
+beside `dashboard-themes.ts`. The contrast test checks both palettes for
+normal text, muted text, accent labels, and overview headings.
 Tint with theme is on by default. Turning it off keeps the sidebar and window
 frame neutral while the content keeps its theme. Keep theme definitions in `views/dashboard/composables/dashboard-themes.ts`
 and reusable styling in `styles/dashboard-theme.css`. Extend shared components

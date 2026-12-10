@@ -19,19 +19,35 @@ const colorMode = appearance.colorMode
 const systemDark = appearance.systemDark
 const installed = themes.installed
 const themeFile = useRef('dashboardThemeFile')
+const search = state('')
 const feedback = state('')
 const failure = state('')
 const confirmingRemove = state(false)
 
-const availableThemes = derived(() => [
+type ThemeOption = Pick<DashboardTheme, 'id' | 'name' | 'description'>
+
+const bundled: readonly ThemeOption[] = [
   {
     id: ORIGINAL_DASHBOARD_THEME,
     name: 'The Original',
     description: 'The classic Stacks dashboard with your choice of sidebar style.',
   },
   ...BUNDLED_DASHBOARD_THEMES,
-  ...installed(),
-])
+]
+const showSearch = derived(() => bundled.length + installed().length > 12)
+const groups = derived(() => [
+  { id: 'bundled', label: 'Bundled', themes: matchingThemes(bundled) },
+  { id: 'installed', label: 'Your themes', themes: matchingThemes(installed()) },
+].filter(group => group.themes.length > 0))
+
+function matchingThemes(choices: readonly ThemeOption[]): readonly ThemeOption[] {
+  const query = search().trim().toLowerCase()
+  return query ? choices.filter(theme => `${theme.name} ${theme.description ?? ''}`.toLowerCase().includes(query)) : choices
+}
+
+function updateSearch(event: Event): void {
+  search.set((event.currentTarget as HTMLInputElement).value)
+}
 
 const pickers = [
   { side: 'light', label: 'Light theme' },
@@ -41,7 +57,7 @@ const pickers = [
 const modeCards = derived(() => COLOR_MODE_OPTIONS.map((option) => {
   const side = option.id === 'system' ? (systemDark() ? 'dark' : 'light') : option.id
   const theme = resolveDashboardTheme(themes.preferences()[side], installed())
-  return { ...option, ...preview(side, theme) }
+  return { ...option, ...preview(side, theme, themes.tint()) }
 }))
 
 const selectedInstallation = derived(() => installed().find(theme => theme.id === themes.active()))
@@ -51,10 +67,10 @@ const downloadable = derived(() => selectedInstallation() || {
   name: 'My Dashboard',
 })
 
-function preview(side: DashboardThemeSide, theme?: DashboardTheme) {
+function preview(side: DashboardThemeSide, theme?: DashboardTheme, tint = true) {
   const original = ORIGINAL_DASHBOARD_PALETTE[side]
   const palette = theme?.[side] ?? original
-  const chrome = themes.tint() ? palette : original
+  const chrome = tint ? palette : original
   const immersive = theme?.overview === 'immersive'
   const inset = theme ? theme.layout === 'inset' : appearance.sidebarStyle() === 'arc'
   return {
@@ -71,8 +87,8 @@ function preview(side: DashboardThemeSide, theme?: DashboardTheme) {
   }
 }
 
-function themeCards(side: DashboardThemeSide) {
-  return availableThemes().map(theme => ({
+function themeCards(side: DashboardThemeSide, choices: readonly ThemeOption[]) {
+  return choices.map(theme => ({
     id: theme.id,
     name: theme.name,
     description: theme.description,
@@ -236,24 +252,43 @@ function removeTheme(): void {
   </div>
 </SettingsGroup>
 
+<div :if="showSearch()" class="stx-settings-section" data-settings-section>
+  <label for="dashboard-theme-search" class="stx-settings-section-header">Find a theme</label>
+  <input
+    id="dashboard-theme-search"
+    type="search"
+    class="px-3 py-2 w-full text-sm border rounded-lg"
+    data-dashboard-field
+    placeholder="Search by name or description"
+    :value="search()"
+    @input="updateSearch($event)"
+  />
+  <p :if="groups().length === 0" class="mt-2 text-sm" data-dashboard-muted role="status">No themes match your search.</p>
+</div>
+
 <section :for="picker in pickers" class="stx-settings-section" data-settings-section>
   <h3 class="stx-settings-section-header" :text="picker.label"></h3>
-  <div class="dashboard-theme-choice-grid stx-settings-card" role="group" :aria-label="picker.label" :data-theme-side="picker.side">
-    <button
-      :for="theme in themeCards(picker.side)"
-      type="button"
-      class="flex flex-col gap-2 p-2 text-left border rounded-xl dashboard-theme-choice"
-      :data-theme-id="theme.id"
-      :aria-pressed="String(themes.preferences()[picker.side] === theme.id)"
-      @click="selectTheme(picker.side, theme.id)"
-    >
-      <span class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview" :style="theme.style" :data-immersive="String(theme.immersive)" aria-hidden="true">
-        <span class="dashboard-theme-preview-nav"><span></span><span></span><span></span></span>
-        <span class="dashboard-theme-preview-page"><span></span><span></span><span></span><span></span></span>
-      </span>
-      <span class="font-medium text-neutral-900 text-sm dark:text-white" :text="theme.name"></span>
-      <span :if="theme.description" class="text-neutral-500 text-xs dark:text-neutral-400" :text="theme.description"></span>
-    </button>
+  <div class="stx-settings-card" role="group" :aria-label="picker.label" :data-theme-side="picker.side">
+    <div :for="group in groups()" :data-theme-group="group.id">
+      <h4 class="pt-3 px-3 font-medium text-sm" data-dashboard-muted :text="group.label"></h4>
+      <div class="dashboard-theme-choice-grid">
+        <button
+          :for="theme in themeCards(picker.side, group.themes)"
+          type="button"
+          class="flex flex-col gap-2 p-2 text-left border rounded-xl dashboard-theme-choice"
+          :data-theme-id="theme.id"
+          :aria-pressed="String(themes.preferences()[picker.side] === theme.id)"
+          @click="selectTheme(picker.side, theme.id)"
+        >
+          <span class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview" :style="theme.style" :data-immersive="String(theme.immersive)" aria-hidden="true">
+            <span class="dashboard-theme-preview-nav"><span></span><span></span><span></span></span>
+            <span class="dashboard-theme-preview-page"><span></span><span></span><span></span><span></span></span>
+          </span>
+          <span class="font-medium text-neutral-900 text-sm dark:text-white" :text="theme.name"></span>
+          <span :if="theme.description" class="text-neutral-500 text-xs dark:text-neutral-400" :text="theme.description"></span>
+        </button>
+      </div>
+    </div>
   </div>
 </section>
 

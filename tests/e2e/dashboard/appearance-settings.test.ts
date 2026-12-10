@@ -324,13 +324,30 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     }
   }, 120_000)
 
+  test('searches bundled themes by description and previews their light and dark palettes', async () => {
+    const { cdp } = e2e!.browser
+    await openAppearance(cdp, e2e!.origin)
+    const preview = (side: string) => `[data-theme-side="${side}"] [data-theme-id="stacks-limestone"] .dashboard-theme-preview`
+    await waitFor(() => cdp.evaluate(`Boolean(document.querySelector(${JSON.stringify(preview('dark'))}))`), 5_000)
+    expect(await cdp.evaluate(`['light', 'dark'].map(side =>
+      getComputedStyle(document.querySelector('[data-theme-side="' + side + '"] [data-theme-id="stacks-limestone"] .dashboard-theme-preview')).backgroundColor
+    )`)).toEqual(['rgb(231, 228, 223)', 'rgb(32, 31, 29)'])
+    const search = '#dashboard-theme-search'
+    await click(cdp, search)
+    await cdp.send('Input.insertText', { text: 'sea-glass' })
+    await waitFor(() => cdp.evaluate(`Array.from(document.querySelectorAll('button[data-theme-id]'), button => button.dataset.themeId).join(',') === 'stacks-deep-sound,stacks-deep-sound'`), 5_000)
+    await cdp.send('Input.insertText', { text: '-missing' })
+    await waitFor(() => cdp.evaluate(`document.body.innerText.includes('No themes match your search.')`), 5_000)
+    expect(await cdp.evaluate(`document.querySelectorAll('button[data-theme-id]').length`)).toBe(0)
+  }, 120_000)
+
   test('selects, imports, updates and removes themes across real dashboard pages', async () => {
     const { cdp } = e2e!.browser
     const origin = e2e!.origin
 
     await openAppearance(cdp, origin)
     const original = 'button[data-theme-id="original"]'
-    await waitFor(() => cdp.evaluate(`!!document.querySelector('${cleaner}')`), 10_000)
+    await waitFor(() => cdp.evaluate(`!!document.querySelector('[data-theme-id="system-cleaner"]')`), 10_000)
     expect(await pressed(cdp, 'The Original')).toBe('true')
     const starterUrl = await cdp.evaluate<string>(`document.querySelector('a[download="my-dashboard.json"]')?.href`)
     expect(starterUrl).toStartWith('data:application/json;')
@@ -380,7 +397,7 @@ describe.skipIf(!dashboardE2EAvailable)('appearance settings', () => {
     await Bun.write(manifest, JSON.stringify({ ...imported, layout: 'inset', radius: 18 }))
     await chooseThemeFile(cdp, manifest)
     await waitFor(() => themeApplied(cdp, imported.id, 0), 5_000)
-    expect(await cdp.evaluate(`document.querySelectorAll('button[data-theme-id="${imported.id}"]').length`)).toBe(2)
+    expect(await cdp.evaluate(`document.querySelectorAll('[data-theme-group="installed"] button[data-theme-id="${imported.id}"]').length`)).toBe(2)
 
     await click(cdp, { selector: '[aria-label="Color mode"] button', text: 'Dark' })
     await navigate(cdp, origin)
