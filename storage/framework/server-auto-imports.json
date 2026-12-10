@@ -38,6 +38,7 @@
     "Courier": true,
     "CourierPing": true,
     "Customer": true,
+    "DashboardPreference": true,
     "DateTime": true,
     "DeliverWebhookJob": true,
     "DeliveryRoute": true,

@@ -4367,7 +4367,7 @@
             "name": "name",
             "type": "string",
             "isPrimaryKey": false,
-            "isUnique": true,
+            "isUnique": false,
             "isNullable": false,
             "hasDefault": false,
             "maxLength": 100
@@ -15569,10 +15569,69 @@
           }
         ],
         "indexes": []
+      },
+      {
+        "table": "dashboard_preferences",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "user_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "users",
+              "column": "id",
+              "onDelete": "cascade"
+            }
+          },
+          {
+            "name": "appearance",
+            "type": "json",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "themes",
+            "type": "json",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "onboarding",
+            "type": "json",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "dashboard_preferences_user_id_unique",
+            "columns": [
+              "user_id"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "ac1396cd2c35f2b8df0dc2398198e03c017ff83b8f551e6130e6062218977d38",
+  "hash": "811ca5020beb4fe7d0f3750bd37f612f54c22bd9402bb3854fe6c817a988f005",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-04T05:27:10.892Z"
+  "updatedAt": "2026-12-10T05:06:01.361Z"
 }

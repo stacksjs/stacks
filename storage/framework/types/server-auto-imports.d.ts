@@ -108,6 +108,7 @@ declare global {
   const Comment: typeof import('../defaults/app/Models/Comment')['default']
   const CommunicationSuppression: typeof import('../defaults/app/Models/CommunicationSuppression')['default']
   const ConsentEvent: typeof import('../defaults/app/Models/ConsentEvent')['default']
+  const DashboardPreference: typeof import('../defaults/app/Models/DashboardPreference')['default']
   const Deployment: typeof import('../defaults/app/Models/Deployment')['default']
   const EmailIdempotency: typeof import('../defaults/app/Models/EmailIdempotency')['default']
   const EmailList: typeof import('../defaults/app/Models/EmailList')['default']

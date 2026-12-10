@@ -66,6 +66,16 @@ describe('dashboard API guard', () => {
     expect(unguarded.filter(route => !route.endsWith('/api/dashboard/auth/me'))).toEqual([])
   }, 30_000)
 
+  test('personal preferences require a session without requiring an admin role', async () => {
+    const deployed = await guardsFor({ APP_ENV: 'production', APP_URL: 'https://app.example.com' })
+    const local = await guardsFor({ APP_ENV: 'development', APP_URL: 'stacks.localhost' })
+    for (const method of ['GET', 'PATCH']) {
+      const key = `${method} /api/dashboard/preferences`
+      expect(deployed.get(key)).toEqual(['auth'])
+      expect(local.get(key)).toEqual([])
+    }
+  }, 30_000)
+
   test('a loopback URL keeps the dashboard open for local development', async () => {
     const guards = await guardsFor({ APP_ENV: 'development', APP_URL: 'stacks.localhost' })
 

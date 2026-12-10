@@ -157,6 +157,13 @@ function authenticatedGuard(r: any): any {
 }
 
 route.group({ prefix: '/api/dashboard', apiResponse: true }, () => {
+  const showPreferences = route.get('/preferences', 'Actions/Dashboard/Settings/DashboardPreferencesShowAction')
+  const updatePreferences = route.patch('/preferences', 'Actions/Dashboard/Settings/DashboardPreferencesUpdateAction')
+  if (!IS_LOCAL_ENV) {
+    showPreferences.middleware('auth')
+    updatePreferences.middleware('auth')
+  }
+
   guard(route.get('/sidebar-order', 'Actions/Dashboard/Settings/SidebarOrderShowAction'))
   guard(route.put('/sidebar-order', 'Actions/Dashboard/Settings/SidebarOrderUpdateAction'))
   guard(route.get('/home', 'Actions/Dashboard/DashboardHomeAction'))

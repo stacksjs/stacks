@@ -1,7 +1,7 @@
 export const DASHBOARD_THEME_STORAGE_KEY = 'stacks-dashboard-themes'
 export const ORIGINAL_DASHBOARD_THEME = 'original'
 export const MAX_THEME_FILE_SIZE = 16_384
-const MAX_INSTALLED_THEMES = 24
+export const MAX_INSTALLED_THEMES = 24
 
 const paletteKeys = [
   'window', 'canvas', 'surface', 'surfaceMuted', 'text', 'muted', 'border',
@@ -26,6 +26,9 @@ export interface DashboardTheme {
 export interface DashboardThemePreferences {
   active: string
   installed: DashboardTheme[]
+  light?: string
+  dark?: string
+  tint?: boolean
 }
 
 export const SYSTEM_CLEANER_THEME: DashboardTheme = {
@@ -130,7 +133,14 @@ export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): Dashboar
       }
     }
     const themes = [...installed.values()]
-    return { active: resolveDashboardTheme(saved.active, themes)?.id ?? ORIGINAL_DASHBOARD_THEME, installed: themes }
+    const selection = (id: unknown) => resolveDashboardTheme(id, themes)?.id ?? ORIGINAL_DASHBOARD_THEME
+    return {
+      active: selection(saved.active),
+      installed: themes,
+      ...(saved.light === undefined ? {} : { light: selection(saved.light) }),
+      ...(saved.dark === undefined ? {} : { dark: selection(saved.dark) }),
+      ...(typeof saved.tint === 'boolean' ? { tint: saved.tint } : {}),
+    }
   }
   catch {
     return { active: ORIGINAL_DASHBOARD_THEME, installed: [] }
@@ -148,7 +158,7 @@ export function installDashboardTheme(prefs: DashboardThemePreferences, theme: D
   else {
     installed[index] = theme
   }
-  return { active: theme.id, installed }
+  return { ...prefs, active: theme.id, installed }
 }
 
 function colorProperty(key: string): string {

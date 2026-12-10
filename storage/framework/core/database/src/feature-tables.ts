@@ -17,8 +17,9 @@
  */
 
 import { log } from '@stacksjs/logging'
-import { indexSqlForDialect, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
+import { dialectCapabilities, indexSqlForDialect, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
 import { sqlHelpers } from './sql-helpers'
+import { tableExists } from './table-exists'
 import { db } from './utils'
 
 type SqlHelpers = ReturnType<typeof sqlHelpers>
@@ -34,6 +35,7 @@ export type FrameworkFeatureTable
     | 'cache_entries'
     | 'feature_flags'
     | 'queue_workers'
+    | 'dashboard_preferences'
 
 /** Every table {@link migrateFrameworkFeatureTables} creates. */
 export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
@@ -47,6 +49,7 @@ export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
   'cache_entries',
   'feature_flags',
   'queue_workers',
+  'dashboard_preferences',
 ] as const
 
 function quoteIdent(ident: string, sql: SqlHelpers): string {
@@ -231,6 +234,21 @@ export function queueWorkersTableSql(sql?: SqlHelpers): string {
   )`
 }
 
+// The dashboard uses this model even when the app owns its schema. The
+// model-generated migration is authoritative when defaults are installed.
+function dashboardPreferencesTableSql(sql: SqlHelpers): string {
+  const { bigPkColumn, bigInteger } = sql
+  const foreignKey = dialectCapabilities(sql.driver).supportsForeignKeys ? ', FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE' : ''
+  return `CREATE TABLE IF NOT EXISTS dashboard_preferences (
+    ${bigPkColumn},
+    user_id ${bigInteger} NOT NULL,
+    appearance TEXT,
+    themes TEXT,
+    onboarding TEXT,
+    CONSTRAINT dashboard_preferences_user_id_unique UNIQUE (user_id)${foreignKey}
+  )`
+}
+
 export interface FeatureTableIndex {
   table: FrameworkFeatureTable
   sql: string
@@ -285,6 +303,7 @@ const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => str
   cache_entries: cacheEntriesTableSql,
   feature_flags: featureFlagsTableSql,
   queue_workers: queueWorkersTableSql,
+  dashboard_preferences: dashboardPreferencesTableSql,
 }
 
 export interface MigrateFrameworkFeatureTablesOptions {
@@ -322,7 +341,7 @@ export async function migrateFrameworkFeatureTables(
   try {
     for (const table of targetTables) {
       const builder = TABLE_DDL_BUILDERS[table]
-      if (!builder) continue
+      if (!builder || (table === 'dashboard_preferences' && !await tableExists('users'))) continue
       if (options.verbose) log.info(`Creating ${table} table...`)
       await db.unsafe(builder(sql)).execute()
       migrated.push(table)
