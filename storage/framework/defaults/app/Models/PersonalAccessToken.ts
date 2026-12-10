@@ -1,3 +1,4 @@
+import { identityAuditEnabled } from '@stacksjs/config/compliance'
 import { defineModel, selfOwnership } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -27,6 +28,7 @@ export default defineModel({
   autoIncrement: true,
 
   traits: {
+    useAudit: { transactional: true, enabled: identityAuditEnabled },
     gdpr: { subject: { column: 'tokenable_id', where: { tokenable_type: 'users' } }, erasure: 'anonymize', basis: 'contract', purpose: 'API tokens, revoked on erasure' },
     useTimestamps: true,
     // Deliberately no `useApi`.

@@ -31,7 +31,9 @@ The real output prints each head hash in full: 64 hex characters.
 | `auth_privileged_audits` | support access (impersonation) and `recordPrivilegedAccess()` from `@stacksjs/auth` | start, access and end of a support session, and each platform operation recorded before protected data is released |
 | `security_events` | the sign-in, account and access paths, while `auth.securityEvents` is on | sign-in, refused sign-in, sign-out, password and email change, second factor and passkey change, role and permission change, and token and API key created or revoked. See [Security events](#security-events) |
 
-Add `useAudit: true` to the traits of every model whose changes an auditor will ask about. `buddy compliance:check` fails its `audit-trail` check when an account model has neither `useAudit` nor `useActivityLog`. See [Compliance Check](/guide/buddy/compliance).
+With a compliance profile, the default `User`, `PersonalAccessToken` and `ApiKey` models use `useAudit: { transactional: true }`. The framework's role and permission catalogue, personal access token and API key services write to the same trail. If the audit write fails, the corresponding identity write rolls back. `auth.identityAudit` in `config/auth.ts` overrides the profile default.
+
+Add `useAudit: true` to the traits of other models whose changes an auditor will ask about. Choose `useAudit: { transactional: true }` when a failed audit must also fail the write. `buddy compliance:check` fails its `audit-trail` check when an account model has neither `useAudit` nor `useActivityLog`. See [Compliance Check](/guide/buddy/compliance).
 
 Run `buddy migrate` to add the request context columns on an existing database. Audit rows written outside an HTTP request have empty context columns. Existing audit hashes remain valid after the migration. New request metadata is included in the hash.
 

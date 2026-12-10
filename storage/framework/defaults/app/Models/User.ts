@@ -1,4 +1,5 @@
 import type { Attributes } from '@stacksjs/types'
+import { identityAuditEnabled } from '@stacksjs/config/compliance'
 import { defineModel, selfOwnership } from '@stacksjs/orm'
 import { makeHashSync } from '@stacksjs/security'
 // soon, these will be auto-imported
@@ -25,6 +26,7 @@ export default defineModel({
   ownership: selfOwnership(),
 
   traits: {
+    useAudit: { transactional: true, enabled: identityAuditEnabled },
     gdpr: { erasure: 'anonymize', basis: 'contract', purpose: 'User account and sign-in' },
     useAuth: {
       usePasskey: true,

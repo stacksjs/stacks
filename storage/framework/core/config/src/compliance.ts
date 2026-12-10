@@ -242,6 +242,11 @@ export function complianceDefault<K extends keyof ComplianceDefaults>(
   return profile === false ? fallback : COMPLIANCE_PROFILES[profile][key]
 }
 
+/** Built-in identity records require a transactional model audit under a profile. */
+export function identityAuditEnabled(): boolean {
+  return complianceDefault('identityAudit', config.auth?.identityAudit, false)
+}
+
 /** A host only a developer's machine answers to: loopback, `*.localhost` or a `.test` name. */
 function isDevelopmentHost(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, '').toLowerCase()

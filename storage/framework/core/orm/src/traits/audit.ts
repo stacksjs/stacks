@@ -684,10 +684,19 @@ function safeJsonParse(value: string): unknown {
  * write). Centralized so the wrapper functions below have a single
  * boolean to check.
  */
-export function resolveAuditOptions(useAudit: unknown): { transactional: boolean } {
-  if (useAudit && typeof useAudit === 'object' && 'transactional' in useAudit)
-    return { transactional: (useAudit as { transactional?: unknown }).transactional === true }
-  return { transactional: false }
+export interface AuditOptions {
+  transactional?: boolean
+  /** Evaluate at the write boundary when policy may be loaded after the model. */
+  enabled?: () => boolean
+}
+
+export function resolveAuditOptions(useAudit: unknown): AuditOptions {
+  if (!useAudit || typeof useAudit !== 'object') return {}
+  const options = useAudit as AuditOptions
+  return {
+    transactional: options.transactional === true,
+    enabled: typeof options.enabled === 'function' ? options.enabled : undefined,
+  }
 }
 
 /**
@@ -722,10 +731,11 @@ export function applyAudit(
   baseModel: Record<string, unknown>,
   modelName: string,
   primaryKey: string = 'id',
-  opts: { transactional?: boolean, table?: string } = {},
+  opts: AuditOptions & { table?: string } = {},
   hidden: readonly string[] = [],
 ): void {
   const transactional = opts.transactional === true
+  const enabled = opts.enabled
   const extraHidden = hidden.length > 0 ? new Set(hidden) : undefined
   const model = baseModel as AuditCapableModel & Record<string, unknown>
   const tableName = opts.table || (typeof baseModel.table === 'string' && baseModel.table) || snakeCase(`${modelName}s`)
@@ -753,8 +763,10 @@ export function applyAudit(
   // CREATE: capture the inserted row as new_values.
   const origCreate = baseModel.create
   if (typeof origCreate === 'function') {
-    baseModel.create = async function (...args: unknown[]) {
-      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
+    baseModel.create = function (...args: unknown[]) {
+      if (enabled && !enabled())
+        return origCreate.apply(this, args)
+      return runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const result = await (origCreate as (...a: unknown[]) => unknown).apply(this, args)
         try {
           const newAttrs = plainAttrs(result)
@@ -784,8 +796,10 @@ export function applyAudit(
   // The batch and its audit rows share the optional transaction.
   const origCreateMany = baseModel.createMany
   if (typeof origCreateMany === 'function') {
-    baseModel.createMany = async function (...args: unknown[]) {
-      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
+    baseModel.createMany = function (...args: unknown[]) {
+      if (enabled && !enabled())
+        return origCreateMany.apply(this, args)
+      return runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const result = await (origCreateMany as (...a: unknown[]) => unknown).apply(this, args)
         try {
           const userId = Array.isArray(result) && result.length ? await resolveAuditUserId() : null
@@ -818,8 +832,10 @@ export function applyAudit(
   // row — exactly what we want.
   const origUpdate = baseModel.update
   if (typeof origUpdate === 'function') {
-    baseModel.update = async function (id: number | string, data: Record<string, unknown>) {
-      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
+    baseModel.update = function (id: number | string, data: Record<string, unknown>) {
+      if (enabled && !enabled())
+        return origUpdate.call(this, id, data)
+      return runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const find = model.find as ((_id: number | string) => Promise<unknown>) | undefined
         const before = typeof find === 'function' ? plainAttrs(await find.call(model, id)) : null
         const result = await (origUpdate as (i: number | string, d: Record<string, unknown>) => unknown).call(this, id, data)
@@ -856,8 +872,10 @@ export function applyAudit(
   const wrapDelete = (key: 'delete' | 'softDelete') => {
     const orig = baseModel[key]
     if (typeof orig !== 'function') return
-    baseModel[key] = async function (id: number | string) {
-      return await runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
+    baseModel[key] = function (id: number | string) {
+      if (enabled && !enabled())
+        return orig.call(this, id)
+      return runStaticTrailWrite(modelName, () => runWithOptionalTx(async () => {
         const find = model.find as ((_id: number | string) => Promise<unknown>) | undefined
         const before = typeof find === 'function' ? plainAttrs(await find.call(model, id)) : null
         const result = await (orig as (i: number | string) => unknown).call(this, id)
@@ -906,10 +924,12 @@ export function applyAudit(
 export function auditHooks(
   modelName: string,
   primaryKey: string = 'id',
-  opts: { transactional?: boolean } = {},
+  opts: AuditOptions = {},
   hidden: readonly string[] = [],
 ): TrailHooks {
   const transactional = opts.transactional === true
+  const enabled = opts.enabled
+  const active = () => !inStaticTrailWrite(modelName) && (!enabled || enabled())
   const extraHidden = hidden.length > 0 ? new Set(hidden) : undefined
   const before = new WeakMap<object, Record<string, unknown>>()
 
@@ -933,34 +953,34 @@ export function auditHooks(
   }
 
   return {
-    async afterCreate(model) {
-      if (inStaticTrailWrite(modelName))
+    afterCreate(model) {
+      if (!active())
         return
       const attrs = plainAttrs(model)
-      await write('created', attrs?.[primaryKey] ?? model?.[primaryKey], null, attrs)
+      return write('created', attrs?.[primaryKey] ?? model?.[primaryKey], null, attrs)
     },
     beforeUpdate(model) {
-      if (inStaticTrailWrite(modelName) || !model || typeof model !== 'object')
+      if (!active() || !model || typeof model !== 'object')
         return
       const original = originalAttributes(model)
       if (original)
         before.set(model, original)
     },
-    async afterUpdate(model) {
-      if (inStaticTrailWrite(modelName) || !model || typeof model !== 'object')
+    afterUpdate(model) {
+      if (!active() || !model || typeof model !== 'object')
         return
       const old = before.get(model) ?? null
       before.delete(model)
       const { old: changedFrom, next } = diffAttrs(old, plainAttrs(model))
       if (!next || Object.keys(next).length === 0)
         return
-      await write('updated', plainAttrs(model)?.[primaryKey] ?? model[primaryKey], changedFrom, next)
+      return write('updated', plainAttrs(model)?.[primaryKey] ?? model[primaryKey], changedFrom, next)
     },
-    async afterDelete(model) {
-      if (inStaticTrailWrite(modelName))
+    afterDelete(model) {
+      if (!active())
         return
       const attrs = plainAttrs(model)
-      await write('deleted', attrs?.[primaryKey] ?? model?.[primaryKey], attrs, null)
+      return write('deleted', attrs?.[primaryKey] ?? model?.[primaryKey], attrs, null)
     },
   }
 }

@@ -211,8 +211,15 @@ export async function loadIdentityModels(root: string): Promise<Loose[]> {
 }
 
 async function identityModels(root: string): Promise<ComplianceInputs['identityModels']> {
-  return (await loadIdentityModels(root))
-    .map(model => ({ name: String(model.name), audit: Boolean(model.traits.useAudit), activityLog: Boolean(model.traits.useActivityLog) }))
+  const { resolveAuditOptions } = await import('@stacksjs/orm/traits/audit')
+  return (await loadIdentityModels(root)).map((model) => {
+    const audit = model.traits.useAudit
+    return {
+      name: String(model.name),
+      audit: Boolean(audit) && resolveAuditOptions(audit).enabled?.() !== false,
+      activityLog: Boolean(model.traits.useActivityLog),
+    }
+  })
 }
 
 /** Each committed env file and its secret-shaped plaintext keys, or null outside git. */

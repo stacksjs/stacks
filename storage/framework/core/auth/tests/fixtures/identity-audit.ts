@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { config, overridesReady } from '@stacksjs/config'
+import { configureOrm, releaseOrm } from '@stacksjs/query-builder'
 import { db, ensureDatabaseConfigLoaded, migrateAuditChains, migrateAuthTables, migrateRbacTables, migrateTraitTables, verifyAuditChain } from '@stacksjs/database'
+import User from '../../../../defaults/app/Models/User'
 import { runWithRequest } from '@stacksjs/router/request-context'
 import { createApiKey, listApiKeys, revokeApiKey, rotateApiKey, suspendApiKey, updateApiKey } from '../../src/api-keys'
 import { createPermission, createRole, deletePermission, deleteRole, findRole } from '../../src/rbac'
@@ -8,13 +10,17 @@ import { createToken, refreshToken, revokeTokenById } from '../../src/tokens'
 
 await overridesReady
 await ensureDatabaseConfigLoaded()
-await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)').execute()
-await db.unsafe("INSERT INTO users (id, email) VALUES (42, 'audit@example.test')").execute()
+configureOrm({ database: process.env.DB_DATABASE_PATH! })
+await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, updated_at TEXT)').execute()
+await db.unsafe("INSERT INTO users (id, name, email) VALUES (42, 'Initial', 'audit@example.test')").execute()
 assert((await migrateAuthTables()).success)
 assert((await migrateRbacTables()).success)
 assert((await migrateTraitTables()).success)
 assert((await migrateAuditChains()).success)
 
+const initialUpdate = User.update(42, { name: 'Untracked' })
+assert(!(initialUpdate instanceof Promise), 'default user writes answer in place without a profile')
+assert.equal((await initialUpdate)?.name, 'Untracked')
 await createRole('untracked')
 assert.equal((await verifyAuditChain('model_audits')).checked, 0)
 
@@ -115,4 +121,25 @@ assert.deepEqual(tokenEntries.map(row => [Number(row.auditable_id), row.event]),
   [tokenId, 'created'], [tokenId, 'updated'], [refreshedId, 'created'], [refreshedId, 'updated'],
 ])
 assert.equal((await verifyAuditChain('model_audits')).status, 'ok')
+const profileUpdate = runWithRequest(request as Parameters<typeof runWithRequest>[0], () => User.update(42, { name: 'Audited user' }))
+assert(profileUpdate instanceof Promise)
+assert.equal((await profileUpdate)?.name, 'Audited user')
+const instance = User.findOrFail(42)
+await instance.update({ name: 'Audited instance' })
+const userEntries = await db.selectFrom('model_audits').select(['request_id', 'new_values']).where('auditable_type', '=', 'User').orderBy('id', 'asc').execute()
+assert.deepEqual(userEntries.map(row => [row.request_id, JSON.parse(String(row.new_values)).name]), [
+  ['identity-request', 'Audited user'], [null, 'Audited instance'],
+])
+await db.unsafe(`
+  CREATE TRIGGER reject_user_audit BEFORE INSERT ON model_audits
+  WHEN NEW.auditable_type = 'User'
+  BEGIN SELECT RAISE(ABORT, 'audit is unavailable'); END
+`).execute()
+await assert.rejects(async () => User.update(42, { name: 'Rolled back' }), /audit is unavailable/)
+assert.equal(User.findOrFail(42).name, 'Audited instance')
+config.set('auth.identityAudit', false)
+const optedOut = User.update(42, { name: 'Opted out' })
+assert(!(optedOut instanceof Promise))
+assert.equal((await optedOut)?.name, 'Opted out')
+releaseOrm()
 console.log('identity audit OK')

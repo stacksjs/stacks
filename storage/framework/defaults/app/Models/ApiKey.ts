@@ -1,3 +1,4 @@
+import { identityAuditEnabled } from '@stacksjs/config/compliance'
 import { defineModel } from '@stacksjs/orm'
 import { schema } from '@stacksjs/validation/runtime'
 
@@ -24,6 +25,7 @@ export default defineModel({
   autoIncrement: true,
 
   traits: {
+    useAudit: { transactional: true, enabled: identityAuditEnabled },
     useTimestamps: true,
     // Deliberately no `useApi`.
     //

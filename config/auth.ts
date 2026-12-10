@@ -87,6 +87,9 @@ export default {
    */
   // securityEvents: true,
 
+  /** Require built-in identity writes to commit with their model audit. */
+  // identityAudit: true,
+
   /**
    * Who must have a second factor: `true` for every account, or
    * `{ roles: ['admin'] }` for the holders of those roles. An authenticator

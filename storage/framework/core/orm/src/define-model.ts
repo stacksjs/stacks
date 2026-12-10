@@ -529,7 +529,7 @@ type MutableModelDefinition = Omit<ModelDefinition, 'set' | 'traits'> & {
   /** Trait method bags, attached by the trait installers. */
   __traitMethods?: unknown
   /** Stamped by `defineModel`: whether this model's writes wait (see `modelWritesWait`). */
-  __writesWait?: boolean
+  __writesWait?: boolean | (() => boolean)
 }
 
 interface WrappedModelInstance {
@@ -594,10 +594,22 @@ export function modelWritesWait(definition: object): boolean {
   if (traits) {
     for (const trait of WAITING_TRAITS) {
       const value = traits[trait]
-      if (value !== undefined && value !== null && value !== false) return true
+      if (value === undefined || value === null || value === false) continue
+      if (trait !== 'useAudit' || resolveAuditOptions(value).enabled?.() !== false) return true
     }
   }
   return hasAsyncMember((definition as { set?: unknown }).set) || hasAsyncMember((definition as { hooks?: unknown }).hooks)
+}
+
+function waitsForWrite(setting: boolean | (() => boolean) | undefined): boolean {
+  return typeof setting === 'function' ? setting() : Boolean(setting)
+}
+
+function waitsForTransactionalAudit(definition: MutableModelDefinition | undefined): boolean {
+  const useAudit = definition?.traits?.useAudit
+  if (!useAudit || inStaticTrailWrite(String(definition.name ?? ''))) return false
+  const audit = resolveAuditOptions(useAudit)
+  return audit.transactional === true && audit.enabled?.() !== false
 }
 
 /**
@@ -1245,15 +1257,10 @@ function createSaveMethod(
 
   const save = (): unknown => {
     const def = target._definition
-    const transactionalAudit = Boolean(
-      def?.traits?.useAudit
-      && resolveAuditOptions(def.traits.useAudit).transactional
-      && !inStaticTrailWrite(String(def.name ?? '')),
-    )
-    if (transactionalAudit) {
+    if (waitsForTransactionalAudit(def)) {
       return db.transaction(async () => await executeSave())
     }
-    return writeResult(Boolean(def?.__writesWait), executeSave)
+    return writeResult(waitsForWrite(def?.__writesWait), executeSave)
   }
   return asAsync ? async () => save() : save
 }
@@ -1801,15 +1808,10 @@ function wrapModelInstance<T extends object>(
                   throw err
                 }
               })
-              const transactionalAudit = Boolean(
-                def?.traits?.useAudit
-                && resolveAuditOptions(def.traits.useAudit).transactional
-                && !inStaticTrailWrite(String(def.name ?? '')),
-              )
-              if (transactionalAudit) {
+              if (waitsForTransactionalAudit(def)) {
                 return db.transaction(async () => await runWrite())
               }
-              return writeResult(Boolean(def?.__writesWait), runWrite)
+              return writeResult(waitsForWrite(def?.__writesWait), runWrite)
             }
           : v.bind(target)
 
@@ -2929,7 +2931,7 @@ function wrapQueryBuilder(
 function wrapReadsWithProxy(
   baseModel: Record<string, unknown>,
   casts?: Record<string, CastDefinition>,
-  waits = false,
+  waits: boolean | (() => boolean) = false,
   definition?: Record<string, any>,
 ) {
   const applyReadResult = (result: any) => Array.isArray(result)
@@ -3012,7 +3014,7 @@ function wrapReadsWithProxy(
     if (typeof original !== 'function') continue
     baseModel[method] = function (...args: any[]) {
       const qb = (original as Function).apply(this, args)
-      return wrapQueryBuilder(qb, casts, waits, definition, baseModel)
+      return wrapQueryBuilder(qb, casts, waitsForWrite(waits), definition, baseModel)
     }
   }
 
@@ -5073,6 +5075,7 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
    * ```
    */
   /**
+   * The local traits below override the query builder's definitions.
    * `useApi.middleware` is widened past bun-query-builder's
    * `readonly string[]` to also accept `{ read, write }`.
    *
@@ -5080,10 +5083,11 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
    * (stacksjs/stacks#2224), which leaves a flat list unable to express the
    * commonest real shape — public catalog reads with authenticated writes —
    * since `middleware: []` opens reads and writes together. The split form
-   * says it exactly. Only that one trait is overridden; everything else still
-   * comes from bqb, so its typing stays authoritative.
+   * says it exactly. Other traits retain the query builder's typing unless
+   * Stacks adds to their options.
    */
-  traits?: Omit<NonNullable<BQBModelDefinition['traits']>, 'useApi' | 'useSearch'> & {
+  traits?: Omit<NonNullable<BQBModelDefinition['traits']>, 'useApi' | 'useSearch' | 'useAudit'> & {
+    useAudit?: boolean | AuditOptions
     useSearch?: boolean | SearchableTraitConfig
     useApi?: boolean | {
       readonly uri?: string
@@ -5189,13 +5193,13 @@ type NormalizeMorphMany<T> = [T] extends [readonly string[]]
       : readonly string[] | undefined
 type QueryMorphMany<TDef extends ModelDefinition> = (TDef extends { morphToMany: infer M } ? { morphToMany: NormalizeMorphMany<M> } : { morphToMany?: undefined })
   & (TDef extends { morphedByMany: infer M } ? { morphedByMany: NormalizeMorphMany<M> } : { morphedByMany?: undefined })
-type QueryDefinition<TDef extends ModelDefinition> = Omit<TDef, 'morphToMany' | 'morphedByMany'>
+type QueryDefinition<TDef extends ModelDefinition, TWaits extends boolean = ModelWritesWait<TDef>> = Omit<TDef, 'morphToMany' | 'morphedByMany'>
   & QueryMorphMany<TDef>
   & {
     attributes: { [TKey in keyof TDef['attributes']]: QueryAttribute<TDef['attributes'][TKey]> }
   }
   & QueryTraits<TDef>
-  & (ModelWritesWait<TDef> extends true ? AsynchronousWrites : unknown)
+  & (TWaits extends true ? AsynchronousWrites : unknown)
 
 /** Whether a trait is switched on in a definition's type: declared, and not `false`. */
 type TraitIsOn<TDef, TTrait extends string> = TDef extends { traits: infer TTraits }
@@ -5231,7 +5235,9 @@ export type ModelWritesWait<TDef> = true extends (
 ) ? true : false
 
 /** What a write on a model returns: a promise where its writes wait, the value where they do not. */
-export type ModelWrite<TDef, TResult> = ModelWritesWait<TDef> extends true ? Promise<TResult> : TResult
+export type ModelWrite<TDef, TResult> = TDef extends ConditionallyAudited
+  ? TResult | Promise<TResult>
+  : ModelWritesWait<TDef> extends true ? Promise<TResult> : TResult
 
 /**
  * Tells the query builder's types that this model's writes are promises. The
@@ -5241,7 +5247,10 @@ export type ModelWrite<TDef, TResult> = ModelWritesWait<TDef> extends true ? Pro
 interface AsynchronousWrites {
   hooks: { beforeCreate: (data: Record<string, unknown>) => Promise<void> }
 }
-type QueryModel<TDef extends ModelDefinition> = OrmModelStatic<QueryDefinition<TDef>>
+type ConditionallyAudited = { traits: { useAudit: { enabled: () => boolean } } }
+type QueryModel<TDef extends ModelDefinition> = TDef extends ConditionallyAudited
+  ? OrmModelStatic<QueryDefinition<TDef, false>> | OrmModelStatic<QueryDefinition<TDef, true>>
+  : OrmModelStatic<QueryDefinition<TDef>>
 type ModelWriteData<TDef extends ModelDefinition> = Parameters<QueryModel<TDef>['create']>[0]
 type ModelForceWriteData<TDef extends ModelDefinition> = Parameters<ReturnType<QueryModel<TDef>['make']>['forceFill']>[0]
   & Partial<BelongsToForeignKeys<QueryDefinition<TDef>>>
@@ -5253,7 +5262,7 @@ import { BILLABLE_INSTANCE_METHODS, createBillableMethods } from './traits/billa
 import { createLikeableMethods } from './traits/likeable'
 import { createTwoFactorMethods } from './traits/two-factor'
 import { createSoftDeleteMethods, resolveSoftDeleteOptions, cascadeSoftDelete } from './traits/soft-deletes'
-import { applyAudit, auditHooks, resolveAuditOptions, type AuditHelpers } from './traits/audit'
+import { applyAudit, auditHooks, resolveAuditOptions, type AuditHelpers, type AuditOptions } from './traits/audit'
 import { activityLogHooks, applyActivityLog, resolveActivityLogOptions } from './traits/activity-log'
 import { collectEncryptedAttributes, decryptValueInPlace, encryptValueInPlace, isEncrypted, registerEncryptedTable } from './utils/encrypted'
 
@@ -5499,7 +5508,7 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
   // instance proxy and the query wrappers read it from here.
   // A trail writes its row after the model's own write, so with one an
   // instance write is a promise, as the static writes already are.
-  const writesWait = modelWritesWait(definition) || Boolean(auditTrailHooks || activityTrailHooks)
+  const writesWait = auditOpts?.enabled ? () => modelWritesWait(definition) : modelWritesWait(definition)
   ;(definition as unknown as Record<string, unknown>).__writesWait = writesWait
 
   // A model that declares `useAuth` can hold personal access tokens, so it gets
@@ -5784,7 +5793,7 @@ export function defineModel<const TDef extends ModelDefinition>(definition: TDef
       const write = (baseModel as Record<string, unknown>)[method]
       if (typeof write !== 'function') continue
       ;(baseModel as Record<string, unknown>)[method] = function (this: unknown, ...args: unknown[]) {
-        return promisedWrite(() => (write as (...inner: unknown[]) => unknown).apply(this, args))
+        return writeResult(waitsForWrite(writesWait), () => (write as (...inner: unknown[]) => unknown).apply(this, args))
       }
     }
   }

@@ -33,10 +33,10 @@ export function inStaticTrailWrite(modelName: string): boolean {
 
 /** The lifecycle hooks a trail installs for instance writes. */
 export interface TrailHooks {
-  afterCreate?: (model: any) => Promise<void>
+  afterCreate?: (model: any) => void | Promise<void>
   beforeUpdate?: (model: any, data: Record<string, unknown>) => void
-  afterUpdate?: (model: any) => Promise<void>
-  afterDelete?: (model: any) => Promise<void>
+  afterUpdate?: (model: any) => void | Promise<void>
+  afterDelete?: (model: any) => void | Promise<void>
 }
 
 /**
