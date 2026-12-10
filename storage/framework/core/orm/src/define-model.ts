@@ -5252,6 +5252,7 @@ type ConfigurableWriteMethod = 'create' | 'createMany' | 'firstOrCreate' | 'upda
 type WithConfigurableWrites<T> = {
   [TKey in keyof T]: TKey extends ConfigurableWriteMethod
     ? T[TKey] extends (...args: infer TArgs) => PromiseLike<infer TResult>
+      // eslint-disable-next-line pickier/no-unused-vars
       ? (...args: TArgs) => TResult | Promise<TResult>
       : T[TKey]
     : T[TKey]
