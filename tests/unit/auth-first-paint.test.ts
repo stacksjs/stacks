@@ -33,7 +33,7 @@ function tagAround(html: string, text: string): string {
 
 describe('auth pages, first paint', () => {
   it('sign in: the form, its heading, labels and links, outside any template', async () => {
-    const html = await render('<LoginDashboard passkeys="true" icon="i-hugeicons-location-01" eyebrow="Acme"></LoginDashboard>')
+    const html = await render('<LoginDashboard registration-disabled="false" passkeys="true" icon="i-hugeicons-location-01" eyebrow="Acme"></LoginDashboard>')
 
     expect(tagAround(html, 'Welcome back')).toContain('<h1 :text="title()"')
     expect(tagAround(html, 'Sign in to your account')).toContain(':text="subtitle()"')

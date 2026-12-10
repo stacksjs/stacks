@@ -236,7 +236,7 @@ afterAll(() => {
 describe('auth components i18n (stacksjs/stacks#3661)', () => {
   it('renders LoginDashboard in German with localized links and no English defaults', async () => {
     setLocale('de')
-    const html = await renderMarkup('<LoginDashboard passkeys="true"></LoginDashboard>')
+    const html = await renderMarkup('<LoginDashboard registration-disabled="false" passkeys="true"></LoginDashboard>')
 
     expect(html).toContain('Willkommen zurück')
     expect(html).toContain('Melde dich in deinem Konto an')
@@ -368,7 +368,7 @@ describe('auth components i18n (stacksjs/stacks#3661)', () => {
 
   it('falls back to exact English defaults when no auth.* translations are registered for a locale', async () => {
     setLocale('en')
-    const html = await renderMarkup('<LoginDashboard passkeys="true"></LoginDashboard>')
+    const html = await renderMarkup('<LoginDashboard registration-disabled="false" passkeys="true"></LoginDashboard>')
     expect(html).toContain(AUTH_DEFAULT_MESSAGES.login.title)
     expect(html).toContain(AUTH_DEFAULT_MESSAGES.common.emailLabel)
     expect(html).toContain(AUTH_DEFAULT_MESSAGES.login.passkey)

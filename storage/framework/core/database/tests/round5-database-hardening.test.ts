@@ -165,13 +165,19 @@ describe('@stacksjs/database Round 5+6 hardening', () => {
 
     test('executes idempotently on SQLite and enforces constraints', async () => {
       setupTempSqliteDb()
+      // Preferences depend on accounts. A framework without an accounts
+      // table still migrates every independent feature.
       const first = await migrateFrameworkFeatureTables()
       expect(first.success).toBe(true)
-      expect(first.tables).toEqual([...FRAMEWORK_FEATURE_TABLES])
+      expect(first.tables).toEqual(FRAMEWORK_FEATURE_TABLES.filter(table => table !== 'dashboard_preferences'))
+
+      await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY)').execute()
 
       // Idempotent second run
       const second = await migrateFrameworkFeatureTables()
       expect(second.success).toBe(true)
+      expect(second.tables).toEqual([...FRAMEWORK_FEATURE_TABLES])
+      expect((await migrateFrameworkFeatureTables()).tables).toEqual([...FRAMEWORK_FEATURE_TABLES])
 
       // 64-bit millisecond timestamps fit cleanly in inventory_holds
       const nowMs = Date.now() + 60_000

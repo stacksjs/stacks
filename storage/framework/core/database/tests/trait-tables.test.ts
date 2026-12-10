@@ -535,6 +535,7 @@ describe('drifted catalogue tables', () => {
     for (const statement of messagingTableSql(sql)) db.run(statement)
     // The Activity model's table, as an app migrated today has it.
     db.run('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, team_id INTEGER, request_id VARCHAR(100), changes TEXT)')
+    db.run(modelAuditsTableSql(sql))
 
     for (const { table, column, definition } of traitTableColumnGuarantees(sql)) {
       // Adding a column that exists throws, and the caller tolerates exactly
@@ -546,7 +547,7 @@ describe('drifted catalogue tables', () => {
     db.close()
   })
 
-  test('guarantees the owner column on both catalogues and the guest author on comments', () => {
+  test('declares column guarantees for older trait tables', () => {
     const guarantees = traitTableColumnGuarantees(sqlHelpers('sqlite'))
 
     expect(guarantees.map(g => `${g.table}.${g.column}`).sort())
@@ -560,6 +561,9 @@ describe('drifted catalogue tables', () => {
         'chat_messages.edited_at',
         'commentables.author_email',
         'commentables.author_name',
+        'model_audits.ip_address',
+        'model_audits.request_id',
+        'model_audits.user_agent',
         'taggables."order"',
         'taggables.taggable_id',
       ])

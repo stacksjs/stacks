@@ -43,7 +43,7 @@ describe('auth card semantic theme roles (stacksjs/stacks#3653)', () => {
   // 4.45:1 on an off-white page (#f6f8fa), under WCAG AA's 4.5:1, so it takes
   // the card's muted role, which an app sets to a colour that passes.
   it.each([
-    ['LoginDashboard', '<LoginDashboard></LoginDashboard>'],
+    ['LoginDashboard', '<LoginDashboard registration-disabled="false"></LoginDashboard>'],
     ['RegisterDashboard', '<RegisterDashboard></RegisterDashboard>'],
     ['ForgotPasswordDashboard', '<ForgotPasswordDashboard></ForgotPasswordDashboard>'],
     ['ResetPasswordDashboard', '<ResetPasswordDashboard></ResetPasswordDashboard>'],

@@ -535,6 +535,7 @@ const FRAMEWORK_MODEL_MANIFEST: Array<[name: string, subdirs: string[], feature:
   // Dashboard (admin SPA + monitoring dashboards)
   ['Activity', [''], 'dashboard'],
   ['Board', [''], 'dashboard'],
+  ['DashboardPreference', [''], 'dashboard'],
   ['BoardColumn', [''], 'dashboard'],
   ['Card', [''], 'dashboard'],
   ['CardAttachment', [''], 'dashboard'],
@@ -686,6 +687,7 @@ export const AuctionItem = lazyModel<typeof import('../../../defaults/app/Models
 export const Author = lazyModel<typeof import('../../../defaults/app/Models/Content/Author').default>('Author')
 export const Bid = lazyModel<typeof import('../../../defaults/app/Models/commerce/Bid').default>('Bid')
 export const Board = lazyModel<typeof import('../../../defaults/app/Models/Board').default>('Board')
+export const DashboardPreference = lazyModel<typeof import('../../../defaults/app/Models/DashboardPreference').default>('DashboardPreference')
 export const BoardColumn = lazyModel<typeof import('../../../defaults/app/Models/BoardColumn').default>('BoardColumn')
 export const Campaign = lazyModel<typeof import('../../../defaults/app/Models/Campaign').default>('Campaign')
 export const Card = lazyModel<typeof import('../../../defaults/app/Models/Card').default>('Card')
