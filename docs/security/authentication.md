@@ -143,6 +143,14 @@ Neither SOC 2 nor HIPAA names a number. The profile's 15 minutes and 12 hours ar
 - Both also cancel what was pending for the account: reset links, magic links and two-factor challenges. A token issued before the password changed is refused even if a revocation was missed.
 - **Disabling the account** signs out all of them, revokes its API keys, and refuses every sign-in until it is enabled again. See [Offboarding](/security/authorization#offboarding).
 
+### When the database fails
+
+A database that fails for a moment, such as a locked SQLite file or a database server that is restarting, signs nobody out:
+
+- **Recording use is best effort.** A token records its last use, and a database session its activity, as requests come in. When that write fails, the request goes on signed in, the old value stays, and the log gets a warning. The idle timeout counts from the last use that was written, so a database that never takes the write ends the session at the timeout rather than keeping it open.
+- **A refusal does not wait for its cleanup.** An idle token is refused when revoking it fails, and an idle or expired database session when deleting it fails. The next request that presents it tries again.
+- **A lookup that cannot read is not an answer.** A page behind the `auth` page middleware, and a page of the production dashboard, answers 503 with a page that asks for a reload, instead of sending a visitor who may be signed in to the sign-in page. A `guest` page is shown. An API request gets a 500 instead of a 401, so the `useAuth` helper keeps its session. A page server of your own can answer the same way with `uncheckedSignInResponse()` from `@stacksjs/auth`. Without a `sessions` table, nobody is signed in by a database session.
+
 ### API keys
 
 An API key is a long-lived credential for a server or a script. Only its SHA-256 hash is stored. A key can be scoped, rotated with an overlap, and revoked.

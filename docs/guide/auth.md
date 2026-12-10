@@ -275,6 +275,10 @@ const { onSessionExpired } = useAuth()
 onSessionExpired(({ reason }) => toast(`Signed out (${reason})`))
 ```
 
+The server keeps sessions through a database failure too: a page behind the
+`auth` page middleware answers 503 and an API request 500, never a 401. See
+[When the database fails](/security/authentication#when-the-database-fails).
+
 When the server's automatic logoff ended the session, the event also carries
 `ended`, `'idle'` or `'lifetime'`, and the server's `message` for the person.
 `authGuard` then sends the browser to `/login?signed_out=idle` or

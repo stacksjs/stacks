@@ -147,6 +147,14 @@ Internal: database-backed `sessions` rows with expiry, optional IP/User-Agent fi
 - The reason: `SessionEndedError` is a 401 with `details: { sessionEnded: 'idle' | 'lifetime' }`. `sessionEndOf(token)` names it only for an unrevoked, non-delegated session that automatic logoff ended; the auth middleware, `RefreshTokenAction` and the stx page gate (`?signed_out=`) use it. In the browser, `onSessionExpired` gets `ended` and `message`, and `authGuard` goes to `/login?signed_out=idle|lifetime`.
 - Evidence: `auth/tests/automatic-logoff.test.ts` runs every case with the profile on and off.
 
+## When the database fails
+
+A database that fails for a moment signs nobody out.
+
+- Bookkeeping writes are best effort: a token's last use (`touchAccessToken`), a database session's `last_activity` (`touchSessionActivity`), the revoke of an idle token and the delete of a refused session (`forgetRefusedSession`). A failure is a logged warning, and the request keeps its answer.
+- A lookup that cannot read throws: `getUserFromToken`, `validateToken`, `sessionUser` and `sessionCheck`. Only a missing sessions table means nobody (`missingSessionTable`). The stx page gate answers the throw with a 503 from `auth` and the page from `guest`, never a redirect to sign in, so a custom `validate` throws only when it could not check. The production dashboard's gate refuses it as `unchecked` and answers the same 503 (`uncheckedSignInResponse()`). The route `Auth` middleware lets it out as a 500, which `useAuth` rides out.
+- Evidence: `auth/tests/sign-in-database-failure.test.ts` (writes refused by a trigger, reads by a view that errors), `auth/tests/page-gate.test.ts`, `actions/tests/dashboard-gate.test.ts` and `actions/tests/dashboard-auth-pages.test.ts`.
+
 ## Required MFA (mfa-policy.ts, mfa.ts)
 
 `auth.mfa.required` is `true` or `{ roles: [...] }` (stacksjs/stacks#3601). Unset, it follows the compliance profile (every account) and is off without one; `false` wins over a profile. Read it through `mfaRequirement()`, which throws on any other shape rather than require nothing. An authenticator app (`two_factor_enabled`) or a passkey counts.
