@@ -1,11 +1,13 @@
 import { BlockList, isIP } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { config } from '@stacksjs/config'
-import { APP_CLAIMABLE_AUTH_TABLES, appOwnedAuthTables, db, enqueueAfterCommit, getDatabaseDialect, sqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
+import { APP_CLAIMABLE_AUTH_TABLES, appOwnedAuthTables, db, enqueueAfterCommit, getDatabaseDialect, lockRow, sqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
+import { recordModelAudit } from '@stacksjs/orm/traits/audit'
 import { clientAddress } from '@stacksjs/router'
 import { generateApiKey, hashApiKey } from '@stacksjs/security'
 import { apiKeyExpiryLimit, apiKeyMaxLifetimeMs, describeLifetime } from './api-key-policy'
 import { isDisabledAccount } from './credential-user'
+import { identityAuditEnabled, withIdentityAudit } from './identity-audit'
 import { announceSecurityEvent } from './security-events'
 
 /**
@@ -292,7 +294,7 @@ async function ownerAccountDisabled(executor: any, ownerId: number | string): Pr
   }
 }
 
-async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOptions): Promise<CreatedApiKey> {
+async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOptions, audit: boolean): Promise<CreatedApiKey> {
   const kind = options.kind ?? 'secret'
   if (!options.name?.trim())
     throw new Error('[api-keys] A key needs a name.')
@@ -335,6 +337,8 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
   if (!row)
     throw new Error('[api-keys] The created key could not be read back.')
   const key = decode(row)
+  if (audit)
+    await recordModelAudit('ApiKey', key.id, null, row)
   // For the security log (stacksjs/stacks#3608); after the commit when the
   // key is created in a transaction, as a rotation's replacement is.
   announceSecurityEvent('api-key:created', { keyId: key.id, name: key.name, owner: { type: options.owner.type, id: options.owner.id } })
@@ -344,7 +348,7 @@ async function createApiKeyWithExecutor(executor: any, options: CreateApiKeyOpti
 /** Create a key. The plaintext is in the result and nowhere else: store only what `key` holds. */
 export async function createApiKey(options: CreateApiKeyOptions): Promise<CreatedApiKey> {
   await assertFrameworkApiKeysTable()
-  return createApiKeyWithExecutor(db as any, options)
+  return withIdentityAudit(audit => createApiKeyWithExecutor(db as any, options, audit))
 }
 
 /** Keys an owner holds, newest first. Revoked keys included; their `revokedAt` says so. */
@@ -360,21 +364,30 @@ export async function listApiKeys(owner: { type: string, id: number | string }):
 }
 
 /** Revoke a key. Other processes stop accepting it within `cacheTtlSeconds`. */
+function forgetCachedAfterCommit(hash: string): void {
+  if (!enqueueAfterCommit(() => forgetCached(hash)))
+    forgetCached(hash)
+}
+
 export async function revokeApiKey(id: number): Promise<boolean> {
   await assertFrameworkApiKeysTable()
-  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at', 'name', 'owner_type', 'owner_id']).executeTakeFirst()
-  if (!row)
-    return false
-  if (row.revoked_at) {
-    forgetCached(String(row.key_hash))
+  return withIdentityAudit(async (audit) => {
+    const row = audit
+      ? await lockRow(db, TABLE, { id })
+      : await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'revoked_at', 'name', 'owner_type', 'owner_id']).executeTakeFirst()
+    if (!row)
+      return false
+    if (!row.revoked_at) {
+      const now = sqlDateTime()
+      const changes = { revoked_at: now, updated_at: now }
+      await (db as any).updateTable(TABLE).set(changes).where('id', '=', id).execute()
+      if (audit)
+        await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
+      announceSecurityEvent('api-key:revoked', { keyId: id, name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
+    }
+    forgetCachedAfterCommit(String(row.key_hash))
     return true
-  }
-  const now = sqlDateTime()
-  await (db as any).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
-  forgetCached(String(row.key_hash))
-  // Only a key this call revoked: one already revoked was announced then.
-  announceSecurityEvent('api-key:revoked', { keyId: id, name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
-  return true
+  })
 }
 
 /**
@@ -392,11 +405,12 @@ export async function revokeOwnerApiKeys(owner: { type: string, id: number | str
   if (await apiKeysTableClash())
     return 0
   const wanted = owner.type.toLowerCase()
+  const audit = identityAuditEnabled()
   const revoked = await db.transaction(async () => {
     let query = (db as any).selectFrom(TABLE)
       .where('owner_id', '=', String(owner.id))
       .whereNull('revoked_at')
-      .select(['id', 'key_hash', 'name', 'owner_type', 'owner_id'])
+      .select(['id', 'key_hash', 'name', 'owner_type', 'owner_id', 'revoked_at', 'updated_at'])
     if (getDatabaseDialect() !== 'sqlite' && typeof query.lockForUpdate === 'function')
       query = query.lockForUpdate()
     const rows = await query.execute() as Array<Record<string, unknown>>
@@ -405,8 +419,11 @@ export async function revokeOwnerApiKeys(owner: { type: string, id: number | str
       return []
     const now = sqlDateTime()
     await (db as any).updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', 'in', live.map(row => Number(row.id))).execute()
-    for (const row of live)
+    for (const row of live) {
+      if (audit)
+        await recordModelAudit('ApiKey', Number(row.id), row, { ...row, revoked_at: now, updated_at: now })
       announceSecurityEvent('api-key:revoked', { keyId: Number(row.id), name: String(row.name), owner: { type: String(row.owner_type), id: String(row.owner_id) } })
+    }
     return live
   })
   if (!revoked.length)
@@ -438,17 +455,22 @@ export async function unsuspendApiKey(id: number): Promise<boolean> {
 
 async function setSuspended(id: number, suspended: boolean): Promise<boolean> {
   await assertFrameworkApiKeysTable()
-  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
-  if (!row)
-    return false
-  if (Boolean(row.suspended_at) === suspended) {
-    forgetCached(String(row.key_hash))
+  return withIdentityAudit(async (audit) => {
+    const row = audit
+      ? await lockRow(db, TABLE, { id })
+      : await (db as any).selectFrom(TABLE).where('id', '=', id).select(['key_hash', 'suspended_at']).executeTakeFirst()
+    if (!row)
+      return false
+    if (Boolean(row.suspended_at) !== suspended) {
+      const now = sqlDateTime()
+      const changes = { suspended_at: suspended ? now : null, updated_at: now }
+      await (db as any).updateTable(TABLE).set(changes).where('id', '=', id).execute()
+      if (audit)
+        await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
+    }
+    forgetCachedAfterCommit(String(row.key_hash))
     return true
-  }
-  const now = sqlDateTime()
-  await (db as any).updateTable(TABLE).set({ suspended_at: suspended ? now : null, updated_at: now }).where('id', '=', id).execute()
-  forgetCached(String(row.key_hash))
-  return true
+  })
 }
 
 /** What `updateApiKey` may change. The key itself, its owner and its kind never change. */
@@ -472,39 +494,45 @@ export interface UpdateApiKeyOptions {
  */
 export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Promise<ApiKeyRecord | null> {
   await assertFrameworkApiKeysTable()
-  const row = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
-  if (!row)
-    return null
-  const set: Record<string, unknown> = { updated_at: sqlDateTime() }
-  if (changes.name !== undefined) {
-    if (!changes.name.trim()) throw new Error('[api-keys] An API key needs a name.')
-    set.name = changes.name.trim()
-  }
-  if (changes.scopes !== undefined) set.scopes = JSON.stringify(changes.scopes)
-  if (changes.allowedOrigins !== undefined) {
-    if (String(row.kind) === 'publishable' && changes.allowedOrigins.length === 0)
-      throw new Error('[api-keys] A publishable API key must keep at least one allowed origin.')
-    set.allowed_origins = JSON.stringify(changes.allowedOrigins)
-  }
-  if (changes.allowedIps !== undefined) {
-    validateIps(changes.allowedIps)
-    set.allowed_ips = JSON.stringify(changes.allowedIps)
-  }
-  if (changes.expiresAt !== undefined) {
-    // Within the maximum lifetime, counted from when the key was made
-    // (stacksjs/stacks#3607). A key that should live longer is rotated.
-    const maxLifetime = apiKeyMaxLifetimeMs()
-    const limit = apiKeyExpiryLimit(parseDate(row.created_at) ?? new Date(), maxLifetime)
-    if (limit && changes.expiresAt === null)
-      throw new ApiKeyLifetimeError(maxLifetime, 'its expiry cannot be removed.')
-    if (limit && changes.expiresAt && changes.expiresAt.getTime() > limit.getTime())
-      throw new ApiKeyLifetimeError(maxLifetime, `this one cannot expire after ${limit.toISOString()}. Rotate it for a key with a lifetime of its own.`)
-    set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
-  }
-  await (db as any).updateTable(TABLE).set(set).where('id', '=', id).execute()
-  forgetCached(String(row.key_hash))
-  const updated = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
-  return updated ? decode(updated) : null
+  return withIdentityAudit(async (audit) => {
+    const row = audit
+      ? await lockRow(db, TABLE, { id })
+      : await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
+    if (!row)
+      return null
+    const set: Record<string, unknown> = { updated_at: sqlDateTime() }
+    if (changes.name !== undefined) {
+      if (!changes.name.trim()) throw new Error('[api-keys] An API key needs a name.')
+      set.name = changes.name.trim()
+    }
+    if (changes.scopes !== undefined) set.scopes = JSON.stringify(changes.scopes)
+    if (changes.allowedOrigins !== undefined) {
+      if (String(row.kind) === 'publishable' && changes.allowedOrigins.length === 0)
+        throw new Error('[api-keys] A publishable API key must keep at least one allowed origin.')
+      set.allowed_origins = JSON.stringify(changes.allowedOrigins)
+    }
+    if (changes.allowedIps !== undefined) {
+      validateIps(changes.allowedIps)
+      set.allowed_ips = JSON.stringify(changes.allowedIps)
+    }
+    if (changes.expiresAt !== undefined) {
+      // Within the maximum lifetime, counted from when the key was made
+      // (stacksjs/stacks#3607). A key that should live longer is rotated.
+      const maxLifetime = apiKeyMaxLifetimeMs()
+      const limit = apiKeyExpiryLimit(parseDate(row.created_at) ?? new Date(), maxLifetime)
+      if (limit && changes.expiresAt === null)
+        throw new ApiKeyLifetimeError(maxLifetime, 'its expiry cannot be removed.')
+      if (limit && changes.expiresAt && changes.expiresAt.getTime() > limit.getTime())
+        throw new ApiKeyLifetimeError(maxLifetime, `this one cannot expire after ${limit.toISOString()}. Rotate it for a key with a lifetime of its own.`)
+      set.expires_at = changes.expiresAt ? sqlDateTime(changes.expiresAt) : null
+    }
+    await (db as any).updateTable(TABLE).set(set).where('id', '=', id).execute()
+    const updated = await (db as any).selectFrom(TABLE).where('id', '=', id).selectAll().executeTakeFirst()
+    if (audit && updated)
+      await recordModelAudit('ApiKey', id, row, updated)
+    forgetCachedAfterCommit(String(row.key_hash))
+    return updated ? decode(updated) : null
+  })
 }
 
 /**
@@ -522,6 +550,7 @@ export async function updateApiKey(id: number, changes: UpdateApiKeyOptions): Pr
 export async function rotateApiKey(id: number, options: { overlapSeconds?: number } = {}): Promise<CreatedApiKey> {
   await assertFrameworkApiKeysTable()
   let oldKeyHash: string | null = null
+  const audit = identityAuditEnabled()
   const created = await db.transaction(async (rawTrx) => {
     const trx = rawTrx as any
     let query = trx.selectFrom(TABLE).where('id', '=', id).selectAll()
@@ -554,16 +583,17 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
       allowedOrigins: old.allowedOrigins,
       allowedIps: old.allowedIps,
       expiresAt,
-    })
+    }, audit)
     const overlap = Math.max(0, Math.floor(options.overlapSeconds ?? 0))
     const now = sqlDateTime()
-    if (overlap > 0) {
-      const until = new Date(Date.now() + overlap * 1000)
-      const expiresAt = old.expiresAt && old.expiresAt < until ? old.expiresAt : until
-      await trx.updateTable(TABLE).set({ expires_at: sqlDateTime(expiresAt), updated_at: now }).where('id', '=', id).execute()
-    }
-    else {
-      await trx.updateTable(TABLE).set({ revoked_at: now, updated_at: now }).where('id', '=', id).execute()
+    const until = new Date(Date.now() + overlap * 1000)
+    const changes = overlap > 0
+      ? { expires_at: sqlDateTime(old.expiresAt && old.expiresAt < until ? old.expiresAt : until), updated_at: now }
+      : { revoked_at: now, updated_at: now }
+    await trx.updateTable(TABLE).set(changes).where('id', '=', id).execute()
+    if (audit)
+      await recordModelAudit('ApiKey', id, row, { ...row, ...changes })
+    if (overlap === 0) {
       // An overlapping key is not revoked; it expires when the overlap ends.
       // Announced once the rotation commits, like the replacement's creation.
       announceSecurityEvent('api-key:revoked', { keyId: old.id, name: old.name, owner: { type: old.ownerType, id: old.ownerId } })
@@ -573,7 +603,7 @@ export async function rotateApiKey(id: number, options: { overlapSeconds?: numbe
   })
   // Invalidate cached lookup only after the transaction has committed.
   if (oldKeyHash) {
-    forgetCached(oldKeyHash)
+    forgetCachedAfterCommit(oldKeyHash)
   }
   return created
 }

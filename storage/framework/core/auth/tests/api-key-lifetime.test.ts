@@ -22,7 +22,7 @@ process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
 process.env.APP_ENV = 'test'
 
-const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, migrateAuthTables } = await import('@stacksjs/database')
+const { acquireDbConfigLock, db, ensureDatabaseConfigLoaded, initializeDbConfig, migrateAuthTables, migrateTraitTables } = await import('@stacksjs/database')
 const { config } = await import('@stacksjs/config')
 const keys = await import('../src/api-keys')
 const { apiKeyMaxLifetimeMs } = await import('../src/api-key-policy')
@@ -59,6 +59,7 @@ beforeAll(async () => {
     release()
   }
   expect(await migrateAuthTables()).toMatchObject({ success: true })
+  expect(await migrateTraitTables()).toMatchObject({ success: true })
 })
 
 beforeEach(async () => {

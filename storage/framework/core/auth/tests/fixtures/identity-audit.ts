@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { config, overridesReady } from '@stacksjs/config'
-import { db, ensureDatabaseConfigLoaded, migrateAuditChains, migrateRbacTables, migrateTraitTables, verifyAuditChain } from '@stacksjs/database'
+import { db, ensureDatabaseConfigLoaded, migrateAuditChains, migrateAuthTables, migrateRbacTables, migrateTraitTables, verifyAuditChain } from '@stacksjs/database'
 import { runWithRequest } from '@stacksjs/router/request-context'
+import { createApiKey, listApiKeys, revokeApiKey, rotateApiKey, suspendApiKey, updateApiKey } from '../../src/api-keys'
 import { createPermission, createRole, deletePermission, deleteRole, findRole } from '../../src/rbac'
 
 await overridesReady
 await ensureDatabaseConfigLoaded()
+assert((await migrateAuthTables()).success)
 assert((await migrateRbacTables()).success)
 assert((await migrateTraitTables()).success)
 assert((await migrateAuditChains()).success)
@@ -50,5 +52,34 @@ assert.deepEqual(entries, [
   { auditable_type: 'Permission', event: 'created' },
   { auditable_type: 'Permission', event: 'deleted' },
 ])
+assert.equal((await verifyAuditChain('model_audits')).status, 'ok')
+const owner = { type: 'Team', id: 92 }
+const { key, plaintext } = await runWithRequest(request as Parameters<typeof runWithRequest>[0], () => createApiKey({ owner, name: 'Reports' }))
+const apiAudit = await db.selectFrom('model_audits').selectAll().where('auditable_type', '=', 'ApiKey').executeTakeFirst()
+assert.equal(apiAudit?.event, 'created')
+assert.equal(String(apiAudit?.auditable_id), String(key.id))
+assert.equal(apiAudit?.request_id, 'identity-request')
+assert.equal(JSON.parse(String(apiAudit?.new_values)).name, 'Reports')
+assert(!String(apiAudit?.new_values).includes(plaintext))
+assert(!Object.hasOwn(JSON.parse(String(apiAudit?.new_values)), 'key_hash'))
+
+await db.unsafe(`
+  CREATE TRIGGER reject_key_audit BEFORE INSERT ON model_audits
+  WHEN NEW.auditable_type = 'ApiKey'
+  BEGIN SELECT RAISE(ABORT, 'audit is unavailable'); END
+`).execute()
+await assert.rejects(createApiKey({ owner, name: 'Rolled back' }), /audit is unavailable/)
+await assert.rejects(rotateApiKey(key.id), /audit is unavailable/)
+await assert.rejects(suspendApiKey(key.id), /audit is unavailable/)
+await assert.rejects(updateApiKey(key.id, { name: 'Rolled back' }), /audit is unavailable/)
+await assert.rejects(revokeApiKey(key.id), /audit is unavailable/)
+const keys = await listApiKeys(owner)
+assert.equal(keys.length, 1)
+assert.equal(keys[0]?.name, 'Reports')
+assert.equal(keys[0]?.suspendedAt, null)
+assert.equal(keys[0]?.revokedAt, null)
+await db.unsafe('DROP TRIGGER reject_key_audit').execute()
+assert(await revokeApiKey(key.id))
+assert((await listApiKeys(owner))[0]?.revokedAt)
 assert.equal((await verifyAuditChain('model_audits')).status, 'ok')
 console.log('identity audit OK')
