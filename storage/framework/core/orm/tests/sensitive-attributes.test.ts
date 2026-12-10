@@ -67,3 +67,13 @@ test('keeps sensitive fields encrypted across instance, bulk, and forced writes'
   expect(getDatabase().query('SELECT medical_note FROM sensitive_patient_notes WHERE id = ?').get(forced.id))
     .toHaveProperty('medical_note', expect.stringContaining('enc:'))
 })
+
+test('leaves the ciphertext alone when only an unrelated field changes', async () => {
+  const created = await PatientNote.create({ title: 'Visit', medicalNote: 'unchanged sensitive note' })
+  const stored = () => getDatabase().query('SELECT medical_note FROM sensitive_patient_notes WHERE id = ?').get(created.id) as { medical_note: string }
+  const before = stored()
+  const note = (await PatientNote.find(created.id))!
+  expect(note.isDirty('medical_note')).toBe(false)
+  await note.update({ title: 'Updated title' })
+  expect(stored()).toEqual(before)
+})
