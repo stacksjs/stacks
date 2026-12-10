@@ -2934,7 +2934,7 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     }
 
     if (result.hasChanges || extensionStatements.length > 0) {
-      const written = persistGeneratedMigrations(sqlStatements, storedPlan, await claimedMigrationNames(migrationDirectory()), options.guard)
+      const written = persistGeneratedMigrations(sqlStatements, storedPlan, await claimedMigrationNames(migrationDirectory()), options.guard, !fromDb)
       // Only announce when we actually wrote files. `hasChanges` can be
       // true while `written === 0` if the qb diff restated statements
       // already covered by committed migrations — that's a no-op from
@@ -4328,6 +4328,64 @@ export function indexCommittedMigrations(fileContents: readonly string[]): Commi
   return { sql: normalizeSqlForComparison(fileContents.join('\n')), createdTables, indexShapes: new Set(indexes.values()) }
 }
 
+// Keep quoted text intact: whitespace and case can change a SQLite DEFAULT,
+// CHECK, generated expression, or collating sequence. Only unquoted tokens
+// and the optional IF NOT EXISTS clause are normalized.
+const SQLITE_TABLE_BODY = new RegExp(String.raw`^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${SQL_IDENTIFIER}\s*(\([\s\S]+)$`, 'i')
+const SQLITE_MUTATED_TABLE = new RegExp(String.raw`^\s*(?:ALTER\s+TABLE|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+${SQL_IDENTIFIER}`, 'i')
+const SQLITE_RENAMED_TABLE = new RegExp(String.raw`^\s*ALTER\s+TABLE\s+${SQL_IDENTIFIER}\s+RENAME\s+TO\s+${SQL_IDENTIFIER}`, 'i')
+
+function sqliteCreateSignature(statement: string): string | null {
+  const body = SQLITE_TABLE_BODY.exec(statement)?.[2]
+  if (!body)
+    return null
+  const tokens = body.match(/'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\w$]+|[^\s;]/g) ?? []
+  return JSON.stringify(tokens.map(token => /^[\w$]/.test(token) ? token.toLowerCase() : token))
+}
+
+/** Refuse to adopt an omitted table into a snapshot without a matching definition. */
+function assertSqliteSnapshotCreates(
+  statements: readonly string[],
+  previousPlan: MigrationPlan,
+  committed: readonly string[],
+  index: CommittedMigrationIndex,
+): void {
+  const knownTables = new Set(previousPlan.tables.map(table => table.table.toLowerCase()))
+  const pending = new Map<string, string | null>()
+  for (const statement of statements) {
+    const table = createdTableName(statement)
+    if (table && !knownTables.has(table) && index.createdTables.has(table))
+      pending.set(table, sqliteCreateSignature(statement))
+  }
+  if (pending.size === 0)
+    return
+
+  const definitions = new Map<string, string | null>()
+  for (const content of committed) {
+    for (const statement of sqlStatementsOf(content)) {
+      const created = createdTableName(statement)
+      if (created && pending.has(created) && !definitions.has(created)) {
+        definitions.set(created, sqliteCreateSignature(statement))
+        continue
+      }
+      const mutated = SQLITE_MUTATED_TABLE.exec(statement)?.[1]?.toLowerCase()
+      if (mutated && pending.has(mutated))
+        definitions.set(mutated, null)
+      const renamed = SQLITE_RENAMED_TABLE.exec(statement)?.[2]?.toLowerCase()
+      if (renamed && pending.has(renamed))
+        definitions.set(renamed, null)
+    }
+  }
+  const unresolved = [...pending].filter(([table, desired]) => desired === null || definitions.get(table) !== desired).map(([table]) => table)
+  if (unresolved.length > 0) {
+    throw new Error(
+      `The committed SQLite migrations already create ${unresolved.join(', ')}, but their definitions cannot be verified against the models from the incomplete snapshot. `
+      + 'Apply the committed corpus to a clean development database with `./buddy migrate --no-generate`, '
+      + 'then review `./buddy migrate --diff --from-db` and reconcile with `./buddy migrate --generate --from-db`.',
+    )
+  }
+}
+
 function normalizeSqlForComparison(sql: string): string {
   return sql.replace(/\s+/g, ' ').trim()
 }
@@ -4461,7 +4519,7 @@ async function ledgerNamesForNumbering(timeoutMs = 5000): Promise<string[] | nul
  * or under one of their ordinals: the ledger keys on the filename alone, so a
  * reused name is a migration `migrate` silently skips.
  */
-export function persistGeneratedMigrations(sqlStatements: string[], previousPlan?: MigrationPlan, claimed: readonly string[] = [], guard?: GenerationFileGuard): number {
+export function persistGeneratedMigrations(sqlStatements: string[], previousPlan?: MigrationPlan, claimed: readonly string[] = [], guard?: GenerationFileGuard, fromSnapshot = false): number {
   if (!sqlStatements?.length)
     return 0
 
@@ -4481,6 +4539,8 @@ export function persistGeneratedMigrations(sqlStatements: string[], previousPlan
   }
   catch { /* nothing committed yet */ }
   const index = indexCommittedMigrations(committed)
+  if (fromSnapshot && previousPlan && getDialect() === 'sqlite')
+    assertSqliteSnapshotCreates(sqlStatements, previousPlan, committed, index)
 
   const groups = groupGeneratedStatements(sqlStatements, previousPlan)
   let written = 0
