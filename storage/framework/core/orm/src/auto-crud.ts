@@ -394,7 +394,7 @@ export function dropHiddenInputs(data: Record<string, any>, hiddenFields: string
  * `payment_details` on public reads. Response-side mirror of
  * `dropHiddenInputs`.
  */
-export function stripHidden<T extends Record<string, unknown>>(record: T | null | undefined, hiddenFields: string[]): T | null | undefined {
+export function stripHidden<T extends Record<string, unknown> | null | undefined>(record: T, hiddenFields: string[]): T {
   if (!record || hiddenFields.length === 0) return record
   const result = { ...record }
   for (const { field, snake } of resolveFieldSpellings(hiddenFields)) {
