@@ -21,6 +21,8 @@ process.env.APP_KEY = 'fixture-delete-account-key-unique-characters'
 const sql = new Database(file)
 for (const migration of [
   '0000000044-create-users-table.sql',
+  '0000000101-create-roles-table.sql',
+  '0000000103-create-user_roles-table.sql',
   '0000000165-add-avatar-to-users.sql',
   '1789486698558-create-gdpr_requests-table.sql',
 ]) sql.exec(await Bun.file(join(migrations, migration)).text())
@@ -42,7 +44,7 @@ configureOrm({ database: file })
 const { ensureFrameworkAuthTables } = await import('../../../auth/tests/helpers/auth-schema')
 await ensureFrameworkAuthTables()
 await ensureUsersAuthColumns(sqlHelpers('sqlite'))
-const { authCookieName, createToken, enableTwoFactor, findToken, generateTOTP, generateTwoFactorRecoveryCodes, generateTwoFactorSecret, getTwoFactorState, REMEMBER_COOKIE_NAME, startBrowserSession } = await import('@stacksjs/auth')
+const { assignRole, authCookieName, createRole, createToken, enableTwoFactor, findToken, generateTOTP, generateTwoFactorRecoveryCodes, generateTwoFactorSecret, getTwoFactorState, getUserRoles, REMEMBER_COOKIE_NAME, startBrowserSession } = await import('@stacksjs/auth')
 const { HttpError } = await import('@stacksjs/error-handling')
 const { listen } = await import('@stacksjs/events')
 const { route: router } = await import('@stacksjs/router')
@@ -54,6 +56,8 @@ insert.run(1, 'Erased Account', 'eraseme@example.test', hash)
 insert.run(2, 'Unrelated Account', 'unrelated@example.test', hash)
 insert.run(3, 'Passwordless Account', 'passwordless@example.test', '')
 sql.run("INSERT INTO team_members VALUES (1, 1, 1, 'owner', 'active'), (2, 1, 2, 'member', 'active')")
+await createRole('admin')
+await assignRole(1, 'admin')
 
 const deleted: number[] = []
 listen('user:deleted', (user: { id: number }) => { deleted.push(user.id) })
@@ -116,6 +120,7 @@ try {
   assert.equal(unavailable.response.status, 500)
   assert.equal(readUser(1)?.disabled_at, null)
   assert(await findToken(otherToken.plainTextToken))
+  assert.equal((await getUserRoles(1)).length, 1)
   assert.equal(countAudit().count, 0)
   sql.run('DROP TRIGGER reject_erasure')
 
@@ -130,6 +135,7 @@ try {
   assert.notEqual(readUser(1)?.name, 'Erased Account')
   assert.notEqual(readUser(1)?.password, hash)
   assert(readUser(1)?.disabled_at)
+  assert.equal((await getUserRoles(1)).length, 0)
   assert.equal(readUser(2)?.email, 'unrelated@example.test')
   assert.equal(await findToken(token.plainTextToken), null)
   assert.equal(await findToken(otherToken.plainTextToken), null)
@@ -143,8 +149,11 @@ try {
   assert(await enableTwoFactor(3, secret, await generateTOTP({ secret })))
   assert((await getTwoFactorState(3)).enabled)
   const [proof] = await generateTwoFactorRecoveryCodes(3)
-  const passless = await erase({ code: proof }, passlessToken.plainTextToken)
-  assert.equal(passless.response.status, 200, JSON.stringify(passless.body))
+  const { createClient } = await import('../../../../api/client')
+  const passless = await createClient({ baseUrl: base, token: passlessToken.plainTextToken }).deleteMe({ body: { code: proof } })
+  assert.equal(passless.status, 200)
+  assert(passless.ok)
+  assert.deepEqual(passless.data, { deleted: true })
   assert.equal((await getTwoFactorState(3)).enabled, false)
   assert.deepEqual(deleted, [1, 3])
   console.log('account erasure HTTP OK')

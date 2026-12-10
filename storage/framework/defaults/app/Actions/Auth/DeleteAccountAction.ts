@@ -1,7 +1,7 @@
 import type { AuthenticationCredentialJSON } from '@stacksjs/ts-auth'
 import type { StacksEvents } from '@stacksjs/events'
 import { Action } from '@stacksjs/actions/runtime'
-import { clearActiveTeamCookie, clearAuthCookie, clearRememberCookie, disableTwoFactor, disableUser, finishPasskeyConfirmation, forgetPasswordHistory, isDisabledAccount, PasskeyError, verifyTwoFactorCredential } from '@stacksjs/auth'
+import { clearActiveTeamCookie, clearAuthCookie, clearRememberCookie, disableTwoFactor, disableUser, finishPasskeyConfirmation, forgetPasswordHistory, isDisabledAccount, PasskeyError, removeAllRoles, revokeAllPermissions, verifyTwoFactorCredential } from '@stacksjs/auth'
 import { TEAM_OWNER_ROLE } from '@stacksjs/auth/team-roles'
 import { confirmUserPassword } from '@stacksjs/auth/team-seats'
 import { config } from '@stacksjs/config'
@@ -107,6 +107,8 @@ export default new Action({
         await disableUser(id)
         await disableTwoFactor(id)
         await forgetPasswordHistory(id)
+        if (await tableExists('user_roles')) await removeAllRoles(id)
+        if (await tableExists('user_permissions')) await revokeAllPermissions(id)
         const result = await eraseSubject(id, { actor: `api:user:${id}`, revokeCredentials: false })
         const subject = result.changes.find(change => change.model === GDPR_SUBJECT_MODEL)
         if (!subject || subject.action === 'keep')
