@@ -1,6 +1,6 @@
 ---
 name: stacks-orm
-description: Use for querying/writing models, transactions, relationships, inferred ModelRow types, and model traits across 118 built-in models. Covers @stacksjs/orm.
+description: Use for querying/writing models, transactions, relationships, inferred ModelRow types, and model traits across 119 built-in models. Covers @stacksjs/orm.
 license: MIT
 compatibility: Bun >= 1.3.0, TypeScript
 allowed-tools: Read Edit Write Bash Grep Glob
@@ -10,7 +10,7 @@ allowed-tools: Read Edit Write Bash Grep Glob
 
 `defineModel` produces an immediately usable query surface over
 `bun-query-builder`. Model-driven migrations change the schema; there are no
-per-model ORM classes to generate. The framework declares 118 models on disk,
+per-model ORM classes to generate. The framework declares 119 models on disk,
 but optional feature gates determine which built-ins load in a running app.
 
 ## Definitions and typed rows
