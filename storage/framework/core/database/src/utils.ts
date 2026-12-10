@@ -36,7 +36,11 @@ import type { PretendedQuery } from './pretend'
 import { extractBuilderSql, isPretending, pretend, recordPretendedQuery } from './pretend'
 import type { SlowQueryCallback, WhenQueryingForLongerThanOptions } from './slow-query'
 import { hasActiveQueryObservers, onSlowQueryRegistryChange, recordQueryExecution, whenQueryingForLongerThan } from './slow-query'
+import { checkStraySqliteTransaction, clearStraySqliteTransaction, configureSqliteTransactionGuard, inspectSqliteDatabase, recoverFailedSqliteCommit, recoverLeakedSqliteTransaction, resetSqliteTransactionGuard, startLongSqliteTransactionWatchdog } from './sqlite-transaction-guard'
 import { sqlStatementsOf } from './sql-statements'
+
+export { configureSqliteTransactionGuard, resetSqliteTransactionGuard }
+export type { SqliteTransactionGuardEvent, SqliteTransactionGuardEventKind, SqliteTransactionGuardOptions } from './sqlite-transaction-guard'
 
 interface DbConnectionConfig {
   database?: string
@@ -817,19 +821,48 @@ interface SqliteTransactionOwner {
 const sqliteTxOwner = new AsyncLocalStorage<SqliteTransactionOwner>()
 /** The transaction that holds the shared connection, and those queued behind it. None when it is free. */
 let sqliteTxTail: Promise<void> | undefined
+/** Number of outermost SQLite transactions currently executing on the shared connection. */
+let activeSqliteOuterTransactions = 0
+/** Number of outermost SQLite transactions currently waiting in `sqliteTxTail`. */
+let queuedSqliteTransactions = 0
+/** The dispatch-scoped (unserialized) transaction method for each primary builder instance. */
+const unserializedSqliteTransactions = new WeakMap<RawQueryBuilder, RawQueryBuilder['transaction']>()
 
-function runOwnedSqliteTransaction<T>(run: () => T, parent?: SqliteTransactionOwner): T {
+function isLocalSqliteDialect(): boolean {
+  return getDialect() === 'sqlite' && !isLibsqlDriver(getDriver())
+}
+
+function runOwnedSqliteTransaction<T>(run: (isOuter: boolean) => T, parent?: SqliteTransactionOwner): T {
   const owner: SqliteTransactionOwner = { parent, accepting: true, transactions: 0 }
+  activeSqliteOuterTransactions++
   return sqliteTxOwner.run(owner, () => settle(function* (): Generator<unknown, T, unknown> {
     try {
-      return (yield* wait(run())) as T
+      return (yield* wait(run(true))) as T
     }
     finally {
       // Lingering continuations must acquire a fresh lock. Already-enrolled
       // completion transactions finish before we release the shared connection.
       owner.accepting = false
-      if (owner.completionTail)
-        yield* wait(owner.completionTail)
+      try {
+        if (owner.completionTail)
+          yield* wait(owner.completionTail)
+      }
+      finally {
+        activeSqliteOuterTransactions--
+        // Final safety net in case an after-commit callback left a raw SQLite
+        // transaction open after the outermost transaction finished.
+        if (activeSqliteOuterTransactions === 0 && isLocalSqliteDialect() && _dbInstance) {
+          const sqliteDb = inspectSqliteDatabase(_dbInstance)
+          if (sqliteDb?.inTransaction) {
+            recoverLeakedSqliteTransaction({
+              kind: 'leaked-after-transaction',
+              database: sqliteDb,
+              resetConnection: resetDatabaseConnection,
+              resetAfterRollback: true,
+            })
+          }
+        }
+      }
     }
   }))
 }
@@ -841,14 +874,14 @@ function runOwnedSqliteTransaction<T>(run: () => T, parent?: SqliteTransactionOw
  * is held until it settles; a transaction that arrives meanwhile queues behind
  * it, and is a promise too, whatever its own callback does.
  */
-function serializeSqliteTransaction<T>(run: () => T): T {
+function serializeSqliteTransaction<T>(run: (isOuter: boolean) => T): T {
   let owner = sqliteTxOwner.getStore()
   // A child's late continuation can still belong to an active ancestor's
   // completion. Queueing it globally would make that ancestor wait on itself.
   while (owner && !owner.accepting)
     owner = owner.parent
   if (owner?.accepting && owner.transactions > 0)
-    return sqliteTxOwner.run(owner, run)
+    return sqliteTxOwner.run(owner, () => run(false))
 
   // Completion still owns the connection, but its new transactions are not
   // savepoints. Give siblings a local queue instead of bypassing serialization
@@ -880,9 +913,17 @@ function serializeSqliteTransaction<T>(run: () => T): T {
       hold(result)
     return result
   }
-  const result = ahead.then(() => runOwnedSqliteTransaction(run, completionOwner))
+  queuedSqliteTransactions++
+  const result = ahead.then(() => {
+    queuedSqliteTransactions--
+    return runOwnedSqliteTransaction(run, completionOwner)
+  })
   hold(result)
   return result as T
+}
+
+function resolveUnserializedTransaction(instance: RawQueryBuilder): RawQueryBuilder['transaction'] {
+  return unserializedSqliteTransactions.get(instance) ?? (instance.transaction as RawQueryBuilder['transaction'])
 }
 
 function applySqliteTransactionSerialization(instance: RawQueryBuilder): void {
@@ -890,8 +931,46 @@ function applySqliteTransactionSerialization(instance: RawQueryBuilder): void {
   // like `transactional()` — which invokes `this.transaction(...)` — are
   // serialized too.
   const original = (instance.transaction as (...args: any[]) => unknown).bind(instance)
+  unserializedSqliteTransactions.set(instance, original as RawQueryBuilder['transaction'])
   ;(instance).transaction = ((...args: any[]) =>
-    serializeSqliteTransaction(() => original(...args))) as RawQueryBuilder['transaction']
+    serializeSqliteTransaction((isOuter) => {
+      if (!isOuter)
+        return original(...args)
+
+      clearStraySqliteTransaction()
+
+      let targetInstance = instance
+      let targetTransaction = original
+      // A previous transaction may have reset the shared SQLite handle while
+      // this call was queued behind it. Re-acquire the live builder instead of
+      // running against the retired connection.
+      if (targetInstance !== _dbInstance) {
+        targetInstance = getDb()
+        targetTransaction = resolveUnserializedTransaction(targetInstance)
+      }
+
+      if (isLocalSqliteDialect()) {
+        const sqliteDb = inspectSqliteDatabase(targetInstance)
+        if (sqliteDb?.inTransaction) {
+          const wasReset = recoverLeakedSqliteTransaction({
+            kind: 'leaked-before-transaction',
+            database: sqliteDb,
+            resetConnection: resetDatabaseConnection,
+          })
+          if (wasReset) {
+            targetInstance = getDb()
+            targetTransaction = resolveUnserializedTransaction(targetInstance)
+          }
+        }
+      }
+
+      const result = targetTransaction(...args)
+      if (isPromise(result) && isLocalSqliteDialect()) {
+        const stopWatchdog = startLongSqliteTransactionWatchdog(() => queuedSqliteTransactions)
+        void Promise.resolve(result).then(stopWatchdog, stopWatchdog)
+      }
+      return result
+    })) as RawQueryBuilder['transaction']
 }
 
 /**
@@ -1051,20 +1130,69 @@ function applyTransactionDispatchScope(instance: RawQueryBuilder): void {
             // so it is told here what it could otherwise see for itself:
             // whether that callback is `async` and will hold the transaction
             // open across an `await`.
+            let callbackCompleted = false
+            let commitFailed = false
             const runCallback = standingFor((tx: RawQueryBuilder) => runAttempt(() => {
+              callbackCompleted = false
               applyTransactionDispatchScope(tx)
               const scope: TransactionConnectionScope = { connection: tx, parent, active: true, nested: false }
               return transactionConnection.run(scope, () => settle(function* (): Generator<unknown, unknown, unknown> {
-                try { return yield* wait(callback(tx)) }
+                try {
+                  const value = yield* wait(callback(tx))
+                  callbackCompleted = true
+                  return value
+                }
                 finally { scope.active = false }
               }))
             }), callback)
-            return yield* wait((original as (...args: unknown[]) => unknown)(runCallback, method === 'transaction' ? {
-              ...options, afterCommit: undefined,
-              onRollback: parentObserver(effectiveOptions.onRollback),
-              afterRollback: parentObserver(effectiveOptions.afterRollback),
-              onRetry: parentObserver(effectiveOptions.onRetry),
-            } : options))
+            const guardOuterSqliteAfterTransaction = (threw: boolean): void => {
+              if (parent || method !== 'transaction' || !isLocalSqliteDialect())
+                return
+              if (threw && callbackCompleted)
+                commitFailed = true
+              const sqliteDb = inspectSqliteDatabase(instance)
+              if (!sqliteDb)
+                return
+              if (sqliteDb.inTransaction) {
+                recoverLeakedSqliteTransaction({
+                  kind: 'leaked-after-transaction',
+                  database: sqliteDb,
+                  resetConnection: resetDatabaseConnection,
+                  resetAfterRollback: true,
+                })
+              }
+              else if (commitFailed) {
+                recoverFailedSqliteCommit({
+                  database: sqliteDb,
+                  resetConnection: resetDatabaseConnection,
+                })
+              }
+            }
+            const wrappedRetry = parentObserver(effectiveOptions.onRetry)
+            const onRetry = method === 'transaction'
+              ? (...retryArgs: Parameters<NonNullable<typeof effectiveOptions.onRetry>>) => {
+                  if (callbackCompleted) {
+                    commitFailed = true
+                    callbackCompleted = false
+                  }
+                  wrappedRetry?.(...retryArgs)
+                }
+              : undefined
+            try {
+              const value = yield* wait((original as (...args: unknown[]) => unknown)(runCallback, method === 'transaction' ? {
+                ...options,
+                afterCommit: undefined,
+                onRollback: parentObserver(effectiveOptions.onRollback),
+                afterRollback: parentObserver(effectiveOptions.afterRollback),
+                onRetry,
+              } : options))
+              guardOuterSqliteAfterTransaction(false)
+              return value
+            }
+            catch (error) {
+              guardOuterSqliteAfterTransaction(true)
+              throw error
+            }
           }
           finally {
             if (parent) parent.nested = false
@@ -1104,6 +1232,16 @@ function getDb(): ReturnType<typeof createQueryBuilder> {
     throw new Error('Database connections are shutting down')
   const active = activeTransactionConnection()
   if (active) return active
+  if (_dbInstance && isLocalSqliteDialect()) {
+    const sqliteDb = inspectSqliteDatabase(_dbInstance)
+    if (sqliteDb) {
+      checkStraySqliteTransaction(_dbInstance, sqliteDb, {
+        isTransactionActive: () => activeSqliteOuterTransactions > 0 || sqliteTxTail !== undefined,
+        isCurrentInstance: inst => _dbInstance === inst,
+        resetConnection: resetDatabaseConnection,
+      })
+    }
+  }
   if (!_dbInstance) {
     // The config is not set again here. Module load and every config reload
     // (initializeDbConfig) already set it, so setting it here only replaced a
@@ -1159,6 +1297,7 @@ const _retiredConnectionClosures: PendingDatabaseConnectionClosures = new Set()
  * reset and replay, so both caches must be invalidated as one operation.
  */
 export function resetDatabaseConnection(): void {
+  clearStraySqliteTransaction()
   const connections = [
     ...(_dbInstance ? [_dbInstance] : []),
     ..._replicaInstances.values(),
@@ -1167,6 +1306,8 @@ export function resetDatabaseConnection(): void {
     retireDatabaseConnections(_retiredConnectionClosures, connections, error => console.error(`[database] Failed to close retired connection: ${(error as Error).message}`))
   resetQueryBuilderConnection()
   lastGeneralSqliteStatement = undefined
+  lastParameterizedSqliteSelect = undefined
+  lastUnparameterizedSqliteSelect = undefined
   _dbInstance = null
   _replicaInstances = new Map()
 }
@@ -1182,6 +1323,7 @@ export function closeDatabaseConnection(): Promise<void> {
   if (_databaseClosePromise)
     return _databaseClosePromise
 
+  clearStraySqliteTransaction()
   const connections = [
     ...(_dbInstance ? [_dbInstance] : []),
     ..._replicaInstances.values(),
@@ -1189,6 +1331,8 @@ export function closeDatabaseConnection(): Promise<void> {
   _dbInstance = null
   _replicaInstances = new Map()
   lastGeneralSqliteStatement = undefined
+  lastParameterizedSqliteSelect = undefined
+  lastUnparameterizedSqliteSelect = undefined
 
   const closing = (async () => {
     try {

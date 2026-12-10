@@ -836,8 +836,18 @@ async function storeQueryLogs(logRecords: QueryLogRecord[], reportFailure = true
         db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
       }
       catch (error) {
-        db.unsafe('ROLLBACK TO SAVEPOINT stacks_query_log_batch').executeSync()
-        db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
+        try {
+          db.unsafe('ROLLBACK TO SAVEPOINT stacks_query_log_batch').executeSync()
+        }
+        finally {
+          try {
+            db.unsafe('RELEASE SAVEPOINT stacks_query_log_batch').executeSync()
+          }
+          catch {
+            // If RELEASE also fails, the SQLite transaction guard recovers
+            // the connection so the WAL snapshot is not left pinned.
+          }
+        }
         throw error
       }
     }
