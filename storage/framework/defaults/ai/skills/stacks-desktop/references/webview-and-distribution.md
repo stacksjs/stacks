@@ -65,8 +65,10 @@ What the launcher (`runWebviewApp`) does, the same on every platform:
   reach the agent. A request without the cookie gets 401, pages included.
 - **A wider PATH.** `widenedPath()` puts `~/.local/bin`, `~/.bun/bin`, Homebrew and `/usr/local/bin` ahead of what
   the process was given (see the launchd trap below).
-- **One lifetime.** Closing the window ends the agent (`stop()` runs, the lock is released); a signal to the agent
-  closes the window. `craft.app.relaunch()` restarts the agent, not a bare window with a dead token.
+- **One lifetime.** When Craft exits, the agent runs `stop()` and releases its lock. On macOS,
+  `window.keepRunning: true` keeps both processes running after the last window closes, and `false`
+  quits even when a tray icon is present. Omitting the setting uses Craft's default. A signal to the
+  agent closes the window. `craft.app.relaunch()` restarts the agent as well as the window.
 
 `agent.publicPaths` opens paths to callers without the cookie (an MCP endpoint behind its own bearer token). The
 app's handler must authenticate those itself; the views are never served there.
