@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite'
 import process from 'node:process'
 import { decryptRow, decryptRows, encryptedColumns, encryptRow, isEncrypted } from '../src'
 import { defineModel } from '../src/define-model'
+import { _clearEncryptedKeyCache } from '../src/utils/encrypted'
 
 // stacksjs/stacks#3359. A model's `encrypted: true` attributes are encrypted
 // on the model's own writes, but code that writes through the query builder
@@ -52,6 +53,34 @@ describe('rows written and read through the query builder', () => {
     const stored = await encryptRow('encrypted_rows_probes', { name: 'Postline', api_token: 'tok-123', refresh_secret: 'rs-456' })
     expect(await decryptRow('encrypted_rows_probes', stored)).toEqual({ name: 'Postline', api_token: 'tok-123', refresh_secret: 'rs-456' })
     expect(await decryptRows('encrypted_rows_probes', [stored, stored])).toHaveLength(2)
+  })
+
+  test('reads previously encrypted rows after rotation and writes with the replacement key', async () => {
+    const originalKey = process.env.APP_KEY
+    const originalPrevious = process.env.APP_PREVIOUS_KEYS
+    const oldKey = 'old-model-encryption-key'
+    const newKey = 'replacement-model-encryption-key'
+    try {
+      process.env.APP_KEY = oldKey
+      _clearEncryptedKeyCache()
+      const old = await encryptRow('encrypted_rows_probes', { api_token: 'original-value' })
+
+      process.env.APP_KEY = newKey
+      process.env.APP_PREVIOUS_KEYS = `unrelated-key, ${oldKey}`
+      _clearEncryptedKeyCache()
+      expect(await decryptRow('encrypted_rows_probes', old)).toEqual({ api_token: 'original-value' })
+      const fresh = await encryptRow('encrypted_rows_probes', { api_token: 'new-value' })
+
+      delete process.env.APP_PREVIOUS_KEYS
+      expect(await decryptRow('encrypted_rows_probes', fresh)).toEqual({ api_token: 'new-value' })
+    }
+    finally {
+      if (originalKey === undefined) delete process.env.APP_KEY
+      else process.env.APP_KEY = originalKey
+      if (originalPrevious === undefined) delete process.env.APP_PREVIOUS_KEYS
+      else process.env.APP_PREVIOUS_KEYS = originalPrevious
+      _clearEncryptedKeyCache()
+    }
   })
 
   test('encrypting twice does not double-encrypt', async () => {

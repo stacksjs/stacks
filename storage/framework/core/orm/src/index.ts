@@ -55,6 +55,7 @@ export {
   encryptRow,
   encryptValue,
   isEncrypted,
+  reencryptAttribute,
 } from './utils/encrypted'
 // Audit trait public API: setAuditUser is the queue/cron escape hatch for
 // attributing audit rows to a user when there's no current HTTP request.

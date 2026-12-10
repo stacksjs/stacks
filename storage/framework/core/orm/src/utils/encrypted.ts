@@ -75,7 +75,7 @@ function getKeyNow(): Buffer | undefined {
   if (_cachedKey) return _cachedKey
   const raw = process.env.APP_KEY
   if (!raw) return undefined
-  _cachedKey = createHash('sha256').update(raw).digest()
+  _cachedKey = deriveKey(raw)
   return _cachedKey
 }
 
@@ -92,8 +92,19 @@ async function getKey(): Promise<Buffer | null> {
   if (!raw) return null
   // SHA-256 deterministically produces 32 bytes regardless of APP_KEY's
   // own length / encoding (base64, hex, raw). Same input → same key.
-  _cachedKey = createHash('sha256').update(raw).digest()
+  _cachedKey = deriveKey(raw)
   return _cachedKey
+}
+
+function deriveKey(raw: string): Buffer {
+  return createHash('sha256').update(raw).digest()
+}
+
+function previousAttributeKeys(): Buffer[] {
+  const configured = (config.app as { previousKeys?: string | string[] } | undefined)?.previousKeys
+  const candidates = process.env.APP_PREVIOUS_KEYS ?? configured ?? []
+  const keys = typeof candidates === 'string' ? candidates.split(',') : candidates
+  return keys.map(key => key.trim()).filter(Boolean).map(deriveKey)
 }
 
 /**
@@ -168,7 +179,7 @@ export function encryptValueInPlace(value: unknown): unknown | Promise<unknown> 
   return key ? encryptWith(value, key) : encryptValue(value)
 }
 
-function encryptWith(value: string, key: Buffer | null): unknown {
+function encryptWith(value: string, key: Buffer | null): string {
   if (!key) {
     throw new Error('[orm] encrypted attribute: APP_KEY is not set - refusing to store encrypted attribute in plaintext')
   }
@@ -317,26 +328,59 @@ export function decryptValueInPlace(value: unknown, source?: DecryptSource): unk
   return key ? decryptEnvelope(value, key, source) : decryptValue(value, source)
 }
 
-function decryptEnvelope(value: string, key: Buffer | null, source: DecryptSource | undefined): unknown {
-  if (!key) return failed('no-key', source)
+function envelopeParts(value: string): { iv: Buffer, tag: Buffer, ciphertext: Buffer } | undefined {
   const parts = value.split(':')
   const [, ivB64, tagB64, ctB64] = parts
-  if (parts.length !== 4 || !ivB64 || !tagB64 || ctB64 === undefined) return failed('malformed', source)
+  if (parts.length !== 4 || !ivB64 || !tagB64 || ctB64 === undefined) return
   const iv = Buffer.from(ivB64, 'base64')
   const tag = Buffer.from(tagB64, 'base64')
-  if (iv.length !== IV_LEN || tag.length !== AUTH_TAG_LEN) return failed('malformed', source)
-  let plaintext: Buffer
+  if (iv.length !== IV_LEN || tag.length !== AUTH_TAG_LEN) return
+  return { iv, tag, ciphertext: Buffer.from(ctB64, 'base64') }
+}
+
+function decryptWith(parts: NonNullable<ReturnType<typeof envelopeParts>>, key: Buffer): string {
+  const decipher = createDecipheriv(ALGO, key, parts.iv)
+  decipher.setAuthTag(parts.tag)
+  return Buffer.concat([decipher.update(parts.ciphertext), decipher.final()]).toString('utf8')
+}
+
+function decryptEnvelope(value: string, key: Buffer | null, source: DecryptSource | undefined): unknown {
+  if (!key) return failed('no-key', source)
+  const parts = envelopeParts(value)
+  if (!parts) return failed('malformed', source)
   try {
-    const decipher = createDecipheriv(ALGO, key, iv)
-    decipher.setAuthTag(tag)
-    plaintext = Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64')), decipher.final()])
+    return decryptWith(parts, key)
   }
   catch (cause) {
-    // GCM's authentication failed: most often APP_KEY was replaced after the
-    // value was written, otherwise the stored value was changed.
+    for (const previous of previousAttributeKeys()) {
+      if (previous.equals(key)) continue
+      try { return decryptWith(parts, previous) }
+      catch { /* try the next key */ }
+    }
     return failed('wrong-key', source, cause)
   }
-  return plaintext.toString('utf8')
+}
+
+/** Rewrite an encrypted attribute only when a previous key authenticated it. */
+export function reencryptAttribute(value: string, currentKey: string, previousKeys: readonly string[]): string | undefined {
+  if (!value.startsWith(PREFIX)) return
+  const parts = envelopeParts(value)
+  if (!parts) throw new EncryptedAttributeError('malformed')
+  const primary = deriveKey(currentKey)
+  try {
+    decryptWith(parts, primary)
+    return
+  }
+  catch { /* the value may use a previous key */ }
+
+  for (const previous of previousKeys) {
+    if (previous === currentKey) continue
+    let plaintext: string
+    try { plaintext = decryptWith(parts, deriveKey(previous)) }
+    catch { continue }
+    return encryptWith(plaintext, primary)
+  }
+  throw new EncryptedAttributeError('wrong-key')
 }
 
 /**
