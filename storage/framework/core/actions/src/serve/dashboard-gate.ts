@@ -54,7 +54,7 @@ export interface GateOptions {
  *
  * Sign-in, password recovery, and liveness are available before sign-in.
  */
-const DEFAULT_PUBLIC_PATHS = ['/login', '/health', '/forgot-password'] as const
+const DEFAULT_PUBLIC_PATHS = ['/login', '/health', '/forgot-password', '/setup'] as const
 // The default mail link's token occupies one path segment.
 const RESET_PASSWORD_PAGE = /^\/password\/reset\/[A-Za-z0-9_-]+$/
 

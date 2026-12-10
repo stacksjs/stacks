@@ -53,6 +53,7 @@ const commandRegistry: Record<string, CommandLoader> = {
   // Machine-level: buddy in the background, and a project's dashboard from anywhere.
   'daemon': { path: './commands/daemon.ts', load: () => import('./commands/daemon.ts'), exportName: 'daemon' },
   'dashboard': { path: './commands/dashboard.ts', load: () => import('./commands/dashboard.ts'), exportName: 'dashboard' },
+  'dashboard:setup': { path: './commands/dashboard.ts', load: () => import('./commands/dashboard.ts'), exportName: 'dashboard' },
   'changelog': { path: './commands/changelog.ts', load: () => import('./commands/changelog.ts'), exportName: 'changelog' },
   'clean': { path: './commands/clean.ts', load: () => import('./commands/clean.ts'), exportName: 'clean' },
   'cloud': { path: './commands/cloud.ts', load: () => import('./commands/cloud.ts'), exportName: 'cloud' },

@@ -302,6 +302,29 @@ Set `selfRegistration: true` in `config/dashboard.ts` to show the dashboard's
 sign-up link and accept registration through the dashboard. This setting is
 off by default. Dashboard access still follows the configured role policy.
 
+### Create the first dashboard administrator
+
+On the deployed server, run the database migrations and then create a setup
+link. Supply the dashboard origin if it uses a different host.
+
+```bash
+buddy migrate
+buddy dashboard:setup --url https://admin.example.com
+```
+
+Open the link within one hour. Issuing a new link replaces the old one. Stacks
+prints the link to the terminal and stores only a hash of its token. The setup
+form creates the account, grants the configured `auth.adminRole`, and starts
+a session. Accounts that require a second factor complete enrollment before
+continuing to the dashboard.
+
+If the person already has an account, grant the role directly with
+`buddy dashboard:setup --email operator@example.com`. Setup is unavailable
+once an administrator exists. Use the normal role management workflow after
+that. For a customized dashboard, the configured admin role must match its
+access policy.
+
+
 Each page is a thin view over a component in
 `resources/components/Dashboard/Auth/`. Override any of them by creating the
 same path under your own `resources/views/` - yours wins. To replace only the

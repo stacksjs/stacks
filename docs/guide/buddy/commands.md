@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **454 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **455 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -30,7 +30,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `configure` | 1 |
 | `core` | 1 |
 | `daemon` | 5 |
-| `dashboard` | 2 |
+| `dashboard` | 3 |
 | `db` | 9 |
 | `deploy` | 2 |
 | `desktop` | 3 |
@@ -1578,6 +1578,20 @@ Activate the dashboard feature bundle — Admin SPA shell + Activity/Log/Request
 | `--publish-all` | Also copy every dashboard file into the project so you can edit it in place. Not needed to run the feature - see `publish:action`/`publish:model` to take ownership of one file at a time. | boolean, optional | - |
 | `--force` | With --publish-all, overwrite existing dashboard files (default skips existing paths so the copy is idempotent). | boolean, optional | - |
 | `--dry-run` | Say what dashboard:install would change, and change nothing. | boolean, optional | `false` |
+
+### `dashboard:setup`
+
+Create the first administrator of a deployed dashboard
+
+- Usage: `$ buddy dashboard:setup`
+- Namespace: `dashboard`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--email` | Grant the role to an existing account | value, required | - |
+| `--url` | Public dashboard origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL) | value, required | - |
 
 ### `dashboard:uninstall`
 

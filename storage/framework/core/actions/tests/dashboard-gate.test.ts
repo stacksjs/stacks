@@ -65,6 +65,14 @@ describe('the allowlist', () => {
       expect((await decideDashboardAccess(get(path), onlyValid)).allow).toBe(false)
   })
 
+  test('lets signed-out operators open the setup form without exposing adjacent pages', async () => {
+    const validate = async () => null
+    const decision = (pathname: string) => decideDashboardAccess({ method: 'GET', pathname, token: undefined }, validate)
+    expect(await decision('/setup')).toEqual({ allow: true, reason: 'public-page' })
+    expect(await decision('/setup/')).toEqual({ allow: true, reason: 'public-page' })
+    expect(await decision('/setup/settings')).toEqual({ allow: false, reason: 'no-session' })
+  })
+
   test('only makes the registration page public with self-registration enabled', async () => {
     for (const options of [{}, { selfRegistration: false }])
       expect(await decideDashboardAccess(get('/register'), onlyValid, options)).toEqual({ allow: false, reason: 'no-session' })

@@ -225,6 +225,17 @@ servers build their registry from `app/Middleware.ts`:
 definePageMeta({ middleware: ['auth', 'role:admin'] })
 ```
 
+### First administrator on a deployed dashboard
+
+After `buddy migrate`, run `buddy dashboard:setup --url https://admin.example.com`
+on the server. It writes the one-time link to the terminal, keeps only the
+token hash in the database, and expires the link in one hour. Use
+`buddy dashboard:setup --email operator@example.com` to grant the configured
+administrator role to an existing account. Both operations refuse once an
+administrator exists. The production page gate permits `/setup` while signed
+out. The API validates and consumes the token, issues the browser session,
+and leaves required MFA enrollment in force.
+
 ## Dashboard Development
 
 ```bash

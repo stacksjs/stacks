@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,7 @@ const checkout = resolve(import.meta.dir, '../../../../..')
 const dashboardEntry = join(checkout, 'storage/framework/core/actions/src/serve/dashboard.ts')
 const projects: { directory: string, server: ReturnType<typeof Bun.spawn> }[] = []
 
-async function startDashboard(selfRegistration: boolean): Promise<string> {
+async function startDashboard(selfRegistration: boolean, emptyAccounts = false): Promise<string> {
   const directory = mkdtempSync(join(tmpdir(), 'stacks-dashboard-auth-pages-'))
   mkdirSync(join(directory, 'config'))
   mkdirSync(join(directory, 'storage/framework'), { recursive: true })
@@ -16,6 +17,12 @@ async function startDashboard(selfRegistration: boolean): Promise<string> {
   writeFileSync(join(directory, 'package.json'), '{"name":"dashboard-auth-pages-test","private":true}')
   if (selfRegistration)
     writeFileSync(join(directory, 'config/dashboard.ts'), 'export default { selfRegistration: true }')
+  const sqlitePath = join(directory, 'dashboard.sqlite')
+  if (emptyAccounts) {
+    const sqlite = new Database(sqlitePath)
+    sqlite.exec('CREATE TABLE users (id INTEGER PRIMARY KEY)')
+    sqlite.close()
+  }
 
   const reservation = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
   const port = reservation.port!
@@ -30,6 +37,7 @@ async function startDashboard(selfRegistration: boolean): Promise<string> {
       NODE_ENV: 'production',
       PORT_DASHBOARD: String(port),
       STACKS_DEFAULT_ROUTES: 'auth,dashboard',
+      ...(emptyAccounts ? { DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: sqlitePath } : {}),
     },
     stderr: log,
     stdout: log,
@@ -93,4 +101,14 @@ test.each([false, true])('dashboard sign-in links match the production gate (sel
   const privatePage = await fetch(origin, { redirect: 'manual' })
   expect(privatePage.status).toBe(302)
   expect(privatePage.headers.get('location')).toBe('/login?next=%2F')
+}, 45_000)
+
+test('an empty deployed dashboard shows the operator how to create its first account', async () => {
+  const origin = await startDashboard(false, true)
+  const login = await fetch(`${origin}/login`)
+  expect(login.status).toBe(200)
+  const html = await login.text()
+  expect(html).toContain('This dashboard has no accounts yet.')
+  expect(html).toContain('buddy dashboard:setup')
+  expect(html).not.toContain('name="password"')
 }, 45_000)

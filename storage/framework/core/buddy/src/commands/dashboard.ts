@@ -85,4 +85,59 @@ export function dashboard(buddy: CLI): void {
 
       process.exit(ExitCode.Success)
     })
+
+  buddy
+    .command('dashboard:setup', 'Create the first administrator of a deployed dashboard')
+    .option('--email <address>', 'Grant the role to an existing account')
+    .option('--url <origin>', 'Public dashboard origin (defaults to DASHBOARD_URL or the dashboard subdomain of APP_URL)')
+    .action(async (options: { email?: string, url?: string }) => {
+      const { grantDashboardAdministrator, issueDashboardSetupToken } = await import('@stacksjs/auth/dashboard-setup')
+      const { HttpError } = await import('@stacksjs/error-handling')
+      if (options.email !== undefined) {
+        try {
+          await grantDashboardAdministrator(options.email)
+          process.stdout.write('Granted the dashboard administrator role.\n')
+          return
+        }
+        catch (error) {
+          fail(error instanceof HttpError ? error.message : 'Could not grant the first administrator role. Check the database and run buddy migrate.')
+        }
+      }
+
+      const { config, overridesReady } = await import('@stacksjs/config')
+      const { resolveDashboardDomain } = await import('@stacksjs/actions/dev/dashboard-proxy')
+      await overridesReady
+      const domain = resolveDashboardDomain(config.app?.url ?? '')
+      const origin = options.url || process.env.DASHBOARD_URL || (domain ? `https://${domain}` : '')
+      if (!origin)
+        fail('Set DASHBOARD_URL or pass --url with the deployed dashboard origin.')
+
+      let link: URL
+      try {
+        link = new URL('/setup', dashboardSetupOrigin(origin))
+      }
+      catch {
+        fail('Use an HTTPS dashboard origin, or an HTTP loopback origin for local testing.')
+      }
+      try {
+        // A fragment stays in the browser. The setup page sends it in a POST
+        // body so gateways, referrers, and HTTP access logs never carry it.
+        link.hash = `token=${await issueDashboardSetupToken()}`
+      }
+      catch (error) {
+        fail(error instanceof HttpError ? error.message : 'Could not create a setup link. Check the database and run buddy migrate.')
+      }
+
+      process.stdout.write(`Open this one-time link within one hour:\n${link.href}\n`)
+    })
+}
+
+function dashboardSetupOrigin(value: string): URL {
+  const url = new URL(value)
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash
+    || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) {
+    throw new Error('Use an HTTPS dashboard origin, or an HTTP loopback origin for local testing.')
+  }
+  return url
 }

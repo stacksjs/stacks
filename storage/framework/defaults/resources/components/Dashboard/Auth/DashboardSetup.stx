@@ -1,0 +1,88 @@
+@import('../UI/Input', '../UI/Button')
+
+<script client>
+import { afterSignIn } from '../../../../functions/auth'
+import { dashboardApi } from '../../../../functions/dashboard-api'
+
+const setupToken = new URLSearchParams(useRoute().hash.replace(/^#/, '')).get('token')
+const status = state<'checking' | 'ready' | 'invalid'>(setupToken ? 'checking' : 'invalid')
+const error = state('Ask the operator for a dashboard setup link.')
+const name = state('')
+const email = state('')
+const password = state('')
+const minimumLength = state(0)
+const confirmation = state('')
+const submitting = state(false)
+
+function message(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
+}
+
+onMount(async () => {
+  if (!setupToken)
+    return
+
+  try {
+    const policy = await dashboardApi<{ minimumLength: number }>('/api/dashboard/setup/validate', {
+      method: 'POST', auth: false, body: { token: setupToken },
+    })
+    minimumLength.set(policy.minimumLength)
+    status.set('ready')
+    error.set('')
+  }
+  catch (failure) {
+    status.set('invalid')
+    error.set(message(failure, 'Could not check this setup link.'))
+  }
+})
+
+async function submit(): Promise<void> {
+  if (status() !== 'ready' || submitting())
+    return
+
+  if (password() !== confirmation()) {
+    error.set('The two passwords must match.')
+    return
+  }
+  submitting.set(true)
+  error.set('')
+  try {
+    const result = await dashboardApi('/api/dashboard/setup', {
+      method: 'POST',
+      auth: false,
+      body: {
+        token: setupToken,
+        name: name(),
+        email: email(),
+        password: password(),
+        password_confirmation: confirmation(),
+      },
+    })
+    // The dashboard landing page is also the entry point for first-run onboarding.
+    navigate(afterSignIn(result, '/'), { replace: true, reload: true })
+  }
+  catch (failure) {
+    error.set(message(failure, 'Could not create the administrator account.'))
+    submitting.set(false)
+  }
+}
+</script>
+
+<AuthCard title="Set up your dashboard" subtitle="Create the first administrator account." icon="i-hugeicons-cube">
+  <div data-auth-surface class="p-6 border rounded-2xl">
+    <p :if="status() === 'checking'" role="status">Checking the setup link…</p>
+    <p :if="status() !== 'checking' && error()" role="alert" class="mb-4 text-sm">{{ error() }}</p>
+
+    <form :if="status() === 'ready'" class="flex flex-col gap-4" @submit.prevent="submit">
+      <Input name="name" label="Name" autocomplete="name" v-model:value="name" :disabled="submitting()" required />
+      <Input name="email" type="email" label="Email address" autocomplete="email" v-model:value="email" :disabled="submitting()" required />
+      <Input name="password" type="password" label="Password" autocomplete="new-password" :placeholder="`At least ${minimumLength()} characters`" v-model:value="password" :disabled="submitting()" required />
+      <Input name="password_confirmation" type="password" label="Confirm password" autocomplete="new-password" v-model:value="confirmation" :disabled="submitting()" required />
+      <Button type="submit" variant="primary" class="w-full" :disabled="submitting()">
+        {{ submitting() ? 'Creating account…' : 'Create administrator account' }}
+      </Button>
+    </form>
+
+    <a :if="status() === 'invalid'" href="/login" class="underline">Back to sign-in</a>
+  </div>
+</AuthCard>

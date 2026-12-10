@@ -1,5 +1,6 @@
-@import('./Login')
+@import('./AuthCard', './Login')
 <script server>
+import { dashboardNeedsFirstAccount } from '@stacksjs/auth/dashboard-setup'
 import { config } from '@stacksjs/config'
 import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 // The branding the page passed, rendered into the first paint (see Login).
@@ -8,6 +9,7 @@ export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
 const registrationDisabled = $props.registrationDisabled ?? (config.dashboard?.selfRegistration !== true)
 export const ssrRegistrationDisabled = registrationDisabled === true || registrationDisabled === 'true'
+export const ssrNeedsFirstAccount = await dashboardNeedsFirstAccount().catch(() => false)
 // The passkey button is in the first paint when the page passed `passkeys="true"`
 // or when the app turned `config.auth.passkeys.enabled` on (and the caller did
 // not explicitly disable it via `passkeys="false"`).
@@ -210,6 +212,11 @@ function restartLogin(): void {
 }
 </script>
 
+@if(ssrNeedsFirstAccount)
+<AuthCard title="Set up your dashboard" icon="i-hugeicons-cube">
+  <p class="text-sm">This dashboard has no accounts yet. Run <code>buddy dashboard:setup</code> on the server to create the first one.</p>
+</AuthCard>
+@else
 <template>
   <!-- Shown, not conditional: the form is what every visit starts on, so it
        is in the page the server sends. A conditional wrapped it in a
@@ -247,3 +254,4 @@ function restartLogin(): void {
     :error="error()"
   />
 </template>
+@endif
