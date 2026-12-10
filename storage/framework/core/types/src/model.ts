@@ -305,6 +305,11 @@ export interface SoftDeleteOptions {
   deletedAt?: string // defaults to 'deleted_at' & can be used for localized tables
 }
 
+export interface ModelReadAuditOptions {
+  /** Record access through generated API and dashboard model reads. */
+  reads?: boolean
+}
+
 interface Base {}
 
 /**
@@ -320,6 +325,7 @@ export interface ModelOptions extends Base {
   description?: string // defaults to the file name of the model
   table?: string // defaults to the lowercase, plural name of the model name (or the name of the model file)
   primaryKey?: string // defaults to `id`
+  audit?: ModelReadAuditOptions
   autoIncrement?: boolean // defaults to true
   /** Reviewed model-owned PostgreSQL prerequisites, emitted by native migration generation. */
   databaseExtensions?: readonly 'vector'[]
@@ -521,6 +527,8 @@ export interface PersonalAttributeOptions {
 export type PersonalAttribute = boolean | PersonalAttributeOptions
 
 export interface Attribute {
+  /** Classify this value as sensitive for the HIPAA compliance profile. */
+  sensitive?: boolean
   /** Require a value and emit a NOT NULL database column. */
   required?: boolean
   /** Explicit database nullability override. */

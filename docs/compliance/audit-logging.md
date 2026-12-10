@@ -27,7 +27,7 @@ The real output prints each head hash in full: 64 hex characters.
 
 | Table | Written by | One row for each |
 | --- | --- | --- |
-| `model_audits` | the `useAudit` model trait | create, update and delete of an audited model, with the old and new values, the actor, and the request's client IP address, user agent and request ID |
+| `model_audits` | the `useAudit` model trait and the `audit.reads` model option | creates, updates and deletes with old and new values, or generated API and dashboard model show and index reads with record IDs. Both record the actor, client IP address, user agent and request ID. |
 | `auth_privileged_audits` | support access (impersonation) and `recordPrivilegedAccess()` from `@stacksjs/auth` | start, access and end of a support session, and each platform operation recorded before protected data is released |
 | `security_events` | the sign-in, account and access paths, while `auth.securityEvents` is on | sign-in, refused sign-in, sign-out, password and email change, second factor and passkey change, role and permission change, and token and API key created or revoked. See [Security events](#security-events) |
 

@@ -34,6 +34,7 @@ import { resolveOptimisticLockingConfig } from './optimistic-lock'
 import { effectiveOwnershipConfig } from './ownership'
 import { connectionConflictWarning, splitProjectQueryBuilderConfig } from './project-query-builder-config'
 import { resolveTenancyConfig, Tenancy } from './tenancy'
+import { auditsModelReads, recordModelRead } from './traits/audit'
 import { collectEncryptedAttributes, decryptRowForRead, encryptRowForWrite } from './utils/encrypted'
 
 /**
@@ -244,12 +245,28 @@ function pluralize(s: string): string {
  * Limited to one level of depth — `?include=user.host_profile` would
  * need a recursive walker that's beyond the scope of the v1 implementation.
  */
+function addAuditedRows(audits: Map<string, unknown[]>, modelName: string, ids: unknown[]): void {
+  if (ids.length === 0) return
+  const existing = audits.get(modelName)
+  if (existing) existing.push(...ids)
+  else audits.set(modelName, ids)
+}
+
+async function writeReadAudits(audits: Map<string, unknown[]>, operation: 'index' | 'show', req: EnhancedRequest): Promise<void> {
+  if (audits.size === 0) return
+  // Explicitly public generated routes can still be called with a valid bearer token.
+  await authedUserFromRequest(req)
+  for (const [name, ids] of audits)
+    await recordModelRead(name, operation, ids)
+}
+
 async function applyIncludes(
   rows: any[],
   model: any,
   includeParam: string,
   modelsRegistry: Record<string, any>,
   req: EnhancedRequest,
+  audits: Map<string, unknown[]>,
 ): Promise<any[]> {
   if (!rows.length) return rows
   const requested = includeParam.split(',').map(s => s.trim()).filter(Boolean)
@@ -298,7 +315,10 @@ async function applyIncludes(
     const relatedTable = related.table || pluralize(toSnakeCase(meta.modelName))
     const relatedHidden = getHiddenFields(related)
     const relatedEncrypted = encryptedKeysForModel(related)
+    const auditRelated = auditsModelReads(related)
+    const relatedKey = toSnakeCase(related.primaryKey ?? 'id')
     const relatedAttrs = async (row: any) => {
+      if (auditRelated) addAuditedRows(audits, meta.modelName, [row[relatedKey]])
       const decrypted = relatedEncrypted.length ? await decryptRowForRead(row, relatedEncrypted, { model: meta.modelName, table: relatedTable }) : row
       return stripHidden(applyReadCasts(decrypted, related), relatedHidden)
     }
@@ -944,7 +964,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const optLockCfgIndex = resolveOptimisticLockingConfig(model.traits as Record<string, unknown> | undefined)
         if (optLockCfgIndex) allowedSelectableFields.add(optLockCfgIndex.column)
 
+        const auditReads = auditsModelReads(model)
+        const auditKey = toSnakeCase(model.primaryKey ?? 'id')
         const fieldsParam = url.searchParams.get('fields')
+        let auditOnlyColumn = false
         if (fieldsParam) {
           const selectedFields = fieldsParam.split(',')
             .map(f => f.trim())
@@ -952,7 +975,8 @@ for (const [modelName, model] of Object.entries(apiModels)) {
             .map(f => toSnakeCase(f))
             .filter(f => allowedSelectableFields.has(f))
           if (selectedFields.length > 0) {
-            query = query.select(selectedFields)
+            auditOnlyColumn = auditReads && !selectedFields.includes(auditKey)
+            query = query.select(auditOnlyColumn ? [...selectedFields, auditKey] : selectedFields)
           }
         }
 
@@ -1009,15 +1033,20 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const rawResults = (await query.limit(perPage + 1).offset(offset).get()) || []
         const hasMore = rawResults.length > perPage
         const pageRows = hasMore ? rawResults.slice(0, perPage) : rawResults
+        const audits = new Map<string, unknown[]>()
+        if (auditReads) addAuditedRows(audits, modelName, pageRows.map((row: any) => row[auditKey]))
         const modelEncryptedKeys = encryptedKeysForModel(model)
         let records = await Promise.all(pageRows.map(async (r: any) => {
-          const decrypted = modelEncryptedKeys.length ? await decryptRowForRead(r, modelEncryptedKeys, { model: modelName, table }) : r
+          // Keep the audit-only column out of the casts, includes, and payload.
+          const projected = auditOnlyColumn ? { ...r } : r
+          if (auditOnlyColumn) delete projected[auditKey]
+          const decrypted = modelEncryptedKeys.length ? await decryptRowForRead(projected, modelEncryptedKeys, { model: modelName, table }) : projected
           return stripHidden(applyReadCasts(decrypted, model), hiddenFields)
         }))
 
         const includeParam = url.searchParams.get('include')
         if (includeParam)
-          records = await applyIncludes(records, model, includeParam, models, req)
+          records = await applyIncludes(records, model, includeParam, models, req, audits)
 
         // Total count is opt-in via ?with_count=true. Skipping it by default
         // turns the index from "two queries every request" into "one", which
@@ -1075,17 +1104,19 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // auth/role middleware, no row ownership scoping (even for admins with
         // bypass, who see every tenant's rows!), and no policy. Otherwise keep
         // responses private so CDNs/proxies never leak authed/multi-tenant data.
-        const isPublicIndex = indexMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
+        const isPublicIndex = !auditReads && audits.size === 0 && indexMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
         respHeaders['Cache-Control'] = isPublicIndex
           ? 'public, max-age=15, must-revalidate'
           : 'private, no-store'
         respHeaders.Vary = 'Authorization, Cookie'
 
         const paginator = buildIndexPaginator(url, page, perPage, records.length, hasMore, total)
-        return new Response(JSON.stringify({
+        const body = JSON.stringify({
           data: records,
           ...paginator,
-        }), { status: 200, headers: respHeaders })
+        })
+        await writeReadAudits(audits, 'index', req)
+        return new Response(body, { status: 200, headers: respHeaders })
       }
       catch (err) {
         if (err instanceof HttpError) {
@@ -1154,6 +1185,11 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const refusedView = await policyRefusal(modelName, 'view', req, result)
         if (refusedView) return refusedView
 
+        const audits = new Map<string, unknown[]>()
+        if (auditsModelReads(model)) {
+          const auditKey = toSnakeCase(model.primaryKey ?? 'id')
+          addAuditedRows(audits, modelName, [(result as Record<string, unknown>)[auditKey]])
+        }
         const modelEncryptedKeys = encryptedKeysForModel(model)
         const decryptedResult = modelEncryptedKeys.length ? await decryptRowForRead(result, modelEncryptedKeys, { model: modelName, table }) : result
         let payload: any = stripHidden(applyReadCasts(decryptedResult, model), hiddenFields)
@@ -1162,11 +1198,11 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         // Hidden fields are recursively stripped from each loaded relation.
         const includeParam = url.searchParams.get('include')
         if (includeParam) {
-          const [withRel] = await applyIncludes([payload], model, includeParam, models, req)
+          const [withRel] = await applyIncludes([payload], model, includeParam, models, req, audits)
           payload = withRel
         }
 
-        const isPublicShow = showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
+        const isPublicShow = audits.size === 0 && showMiddleware.length === 0 && !rowScoped && !(await hasPolicyFor(modelName))
         const cacheControl = isPublicShow
           ? 'public, max-age=30, must-revalidate'
           : 'private, no-store'
@@ -1195,7 +1231,9 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         if (etag) headers.ETag = etag
         headers['Cache-Control'] = cacheControl
         headers.Vary = 'Authorization, Cookie'
-        return new Response(JSON.stringify({ data: payload }), { status: 200, headers })
+        const body = JSON.stringify({ data: payload })
+        await writeReadAudits(audits, 'show', req)
+        return new Response(body, { status: 200, headers })
       }
       catch (err) {
         if (err instanceof HttpError) {

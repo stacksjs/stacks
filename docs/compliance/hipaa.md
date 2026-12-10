@@ -48,7 +48,7 @@ Section 164.312 is the part software answers. R is required and A is addressable
 | 164.312(a)(2)(ii) | Emergency access procedure | R | Nothing. This is a written procedure for reaching PHI in an emergency. | Yours |
 | 164.312(a)(2)(iii) | Automatic logoff | A | A `hipaa` profile ends a session after 15 minutes unused or 12 hours after sign-in, and turns off remember-me cookies. `idleTimeout` and `sessionLifetime` in `config/auth.ts` change the limits, and the check holds a HIPAA app to 30 minutes idle and 24 hours from sign-in. See [Authentication](/security/authentication#automatic-logoff). | |
 | 164.312(a)(2)(iv) | Encryption and decryption | A | Model attributes marked `encrypted`, encrypted backups, encrypted buckets, disks and databases. See [Encryption](/security/encryption). | Replacing the app key does not reach encrypted attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)). |
-| 164.312(b) | Audit controls: record and examine activity in systems that hold PHI | | `useAudit` writes every change to a hash chain, with the old and new values and the account. Sign-ins, refused sign-ins, and changes to passwords, second factors, roles, permissions, tokens and API keys are recorded in `security_events`, another chain. A `hipaa` profile keeps audit rows six years. See [Audit Logging](/compliance/audit-logging). | Reads are not recorded ([#3610](https://github.com/stacksjs/stacks/issues/3610)). |
+| 164.312(b) | Audit controls: record and examine activity in systems that hold PHI | | `useAudit` records changes in a hash chain with old and new values and the account. With `audit.reads` enabled, generated API and dashboard model show and index requests also record access in that chain. Sign-ins, refused sign-ins, and changes to passwords, second factors, roles, permissions, tokens and API keys are recorded in `security_events`, another chain. A `hipaa` profile keeps audit rows six years. See [Audit Logging](/compliance/audit-logging). | Audit PHI access through your custom routes, jobs, and other data paths. |
 | 164.312(c)(1) | Integrity: PHI is not altered or destroyed improperly | | Encrypted values are authenticated, so a changed value fails to decrypt: the failure is reported, and a `hipaa` profile fails the read rather than return the value as empty. An edited audit row breaks its chain. Backups bring back what was destroyed. | |
 | 164.312(c)(2) | A mechanism to show PHI was not altered | A | The authentication tag on each encrypted value, and the checksum and row counts in each backup's manifest. | |
 | 164.312(d) | Person or entity authentication | | Hashed passwords, a lockout, passkeys and two-factor sign-in. A `hipaa` profile requires an authenticator app or a passkey of every account. See [Authentication](/security/authentication#requiring-a-second-factor). | |
@@ -56,7 +56,13 @@ Section 164.312 is the part software answers. R is required and A is addressable
 | 164.312(e)(2)(i) | Integrity controls in transit | A | TLS authenticates what it carries. | |
 | 164.312(e)(2)(ii) | Encryption in transit | A | The same TLS, which a `hipaa` profile requires to a database on another host wherever the app is deployed, and backups encrypted before they leave the server. | The database server's certificate is not checked: the connection is encrypted as with Postgres's `sslmode=require`. |
 
-The gap that matters most for HIPAA is reads. The audit trail records who changed a record, not who looked at it, and the request log, when it is on, keeps the method, path, status and address of a request without the account that made it. If your risk analysis calls for a record of who viewed PHI, write it from your own actions until [#3610](https://github.com/stacksjs/stacks/issues/3610) lands.
+### Auditing model reads
+
+Set `audit: { reads: true }` on any model whose reads you need to track. The `hipaa` profile enables this by default for models with at least one attribute declared `sensitive: true`. An explicit `audit.reads` value overrides the default. Write auditing is configured separately through `traits.useAudit`.
+
+For a successful generated API or dashboard model show or index request, Stacks writes one `read` entry per audited model returned. An index entry lists only the record IDs on the returned page. Generated API includes also batch related IDs by model. The entry stores the operation, IDs, authenticated account, client IP address, user agent, and request ID. Keep the model's identifier free of PHI. A request that returns zero records creates no read entry. Audited responses are sent after the audit entry is stored and carry `Cache-Control: private, no-store`.
+
+Instrument custom endpoints, jobs, direct ORM calls, and any other path by which your app makes PHI available.
 
 ## Administrative safeguards
 
@@ -123,7 +129,7 @@ export default {
 2. **Set the profile.** `'hipaa'` does everything `'soc2'` does, automatic logoff included, and keeps records six years. See [Compliance Profile](/compliance/profile).
 3. **Ask what is missing** with `buddy compliance:check`, run with the production env, and close each `fail`. See [Compliance Check](/guide/buddy/compliance).
 4. **Set what the profile does not**: a backup key and an offsite destination. The profile sends the page Content-Security-Policy report-only: enforce it with `csp: true` once its reports are quiet.
-5. **Encrypt and audit the models that hold PHI.** Mark each PHI attribute `encrypted: true`, and give the model `useAudit: true`. Read the limits of [encrypted attributes](/security/encryption#encrypted-model-attributes) first: they cannot be searched.
+5. **Encrypt and audit the models that hold PHI.** Mark each PHI attribute `encrypted: true`, give the model `useAudit: true`, and enable read auditing with `audit: { reads: true }` or the profile default. Read the limits of [encrypted attributes](/security/encryption#encrypted-model-attributes) first: they cannot be searched.
 6. **Harden the AWS account**: deploy, run `buddy cloud:harden` once for the account, and put the buckets that hold PHI under a KMS key of yours. See [Infrastructure](/compliance/infrastructure).
 7. **Keep the record.** Evidence bundles, access reviews, restore receipts and the audit chains' head hashes are the proof that the safeguards were on. Keep them six years.
 

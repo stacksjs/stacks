@@ -28,7 +28,7 @@
  *   id              INTEGER PRIMARY KEY AUTOINCREMENT,
  *   auditable_type  VARCHAR(255) NOT NULL,  -- e.g. 'User', 'Post'
  *   auditable_id    INTEGER NOT NULL,       -- PK of the audited row
- *   event           VARCHAR(32)  NOT NULL,  -- 'created' | 'updated' | 'deleted'
+ *   event           VARCHAR(32)  NOT NULL,  -- e.g. 'created', 'updated', 'deleted', 'read'
  *   old_values      TEXT,                   -- JSON, null on create
  *   new_values      TEXT,                   -- JSON, null on delete
  *   user_id         INTEGER,                -- nullable (CLI/cron audits have none)
@@ -50,10 +50,12 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { complianceProfile } from '@stacksjs/config/compliance'
 import { parseSqlDateTime, sqlDateTime } from '@stacksjs/database/runtime'
 import { log } from '@stacksjs/logging'
 import { assertSafeIdentifier } from '@stacksjs/query-builder'
 import { snakeCase } from '@stacksjs/strings'
+import type { ModelReadAuditOptions } from '@stacksjs/types'
 import { resolveRequestTrailActorId, resolveTrailIp, resolveTrailRequestId, resolveTrailUserAgent, SENSITIVE_FIELD_PATTERNS } from './actor'
 import type { TrailHooks } from './trail-scope'
 import { inStaticTrailWrite, originalAttributes, runStaticTrailWrite } from './trail-scope'
@@ -173,17 +175,16 @@ function serializeAuditValues(values: Record<string, unknown> | null): string | 
  *     write back. Use this for compliance scenarios (SOX, HIPAA)
  *     where a missing audit entry is itself a failure mode.
  *
- * The `transactional` parameter is threaded through from
- * `applyAudit()` — see that function's docstring for opt-in shape.
+ * Audited HTTP reads also require the audit to persist before returning data.
  */
 async function writeAuditRow(payload: {
   auditable_type: string
   auditable_id: number | string
-  event: 'created' | 'updated' | 'deleted' | 'restored'
+  event: 'created' | 'updated' | 'deleted' | 'restored' | 'read'
   old_values: Record<string, unknown> | null
   new_values: Record<string, unknown> | null
   user_id: number | string | null
-}, transactional = false): Promise<void> {
+}, required = false): Promise<void> {
   try {
     const { appendToAuditChain } = await import('@stacksjs/database/runtime')
     const ip = (await resolveTrailIp())?.slice(0, 45)
@@ -204,7 +205,7 @@ async function writeAuditRow(payload: {
   }
   catch (err) {
     log.warn(`[orm] audit row write failed for ${payload.auditable_type}#${String(payload.auditable_id)} (${payload.event})`, { error: err })
-    if (transactional) throw err
+    if (required) throw err
   }
 }
 
@@ -228,6 +229,38 @@ export async function recordModelAudit(
     old_values: redactSensitive(old),
     new_values: redactSensitive(next),
     user_id: await resolveAuditUserId(),
+  }, true)
+}
+
+type ModelReadOperation = 'index' | 'show'
+
+/** Resolve read auditing separately from the model's write audit trait. */
+export function auditsModelReads(model: {
+  audit?: ModelReadAuditOptions
+  attributes?: Record<string, { sensitive?: boolean }>
+}): boolean {
+  return model.audit?.reads ?? (complianceProfile() === 'hipaa'
+    && Object.values(model.attributes ?? {}).some(attribute => attribute?.sensitive === true))
+}
+
+/** Persist the identifiers actually returned, before releasing the HTTP response. */
+export async function recordModelRead(modelName: string, operation: ModelReadOperation, ids: readonly unknown[]): Promise<void> {
+  if (ids.length === 0) return
+
+  const keys = new Set<string>()
+  for (const id of ids) {
+    if (typeof id !== 'number' && typeof id !== 'string' && typeof id !== 'bigint')
+      throw new Error(`[orm] Cannot audit a ${modelName} read without a record identifier.`)
+    keys.add(String(id))
+  }
+  const recordIds = [...keys]
+  await writeAuditRow({
+    auditable_type: modelName,
+    auditable_id: recordIds[0]!,
+    event: 'read',
+    old_values: null,
+    new_values: { operation, ids: recordIds },
+    user_id: await resolveRequestTrailActorId(),
   }, true)
 }
 

@@ -2,7 +2,7 @@ import { hiddenModelColumns } from '../../../../resources/functions/dashboard/mo
 import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect } from '@stacksjs/database/runtime'
-import { anonymizedRows, personalColumns } from '@stacksjs/orm'
+import { anonymizedRows, auditsModelReads, personalColumns, recordModelRead } from '@stacksjs/orm'
 import { response as routerResponse } from '@stacksjs/router'
 import { safeGet } from '../../../../resources/functions/dashboard/data'
 import { resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
@@ -500,6 +500,17 @@ export default new Action({
     // Not the two-factor column: it is worked out for the page, not stored.
     response.searchable = response.columnMeta.filter(c => c.type === 'text' && !(c.name === SECOND_FACTOR_COLUMN && hasSecondFactorColumn(Model))).map(c => c.name)
     response.lastPage = Math.max(1, Math.ceil(response.totalCount / perPage))
+
+    if (auditsModelReads(Model)) {
+      try {
+        const result = routerResponse.json(response, { status: 200, headers: { 'Cache-Control': 'private, no-store' } })
+        await recordModelRead(modelName, record ? 'show' : 'index', stored.map(row => safeGet(row, response.primaryKey, null)))
+        return result
+      }
+      catch (error) {
+        return dashboardOperationalError(error, `${modelName} records could not be loaded.`, 'ModelShowAction.readAudit')
+      }
+    }
 
     return response
   },

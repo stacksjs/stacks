@@ -1,7 +1,7 @@
 import { createModel, assertSafeIdentifier, assertSafeOperator, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
 import type { InferRelationNames } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
-import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
+import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
 import { addScrubFields, log } from '@stacksjs/logging/runtime'
 import { db, getDatabaseDialect, hasBeforeQueryHooks, hasReadReplicas, isPretending, markContextWrote, recordPretendedQuery, runBeforeQueryHooks, shouldRouteCurrentReadToReplica, sqlDateTime } from '@stacksjs/database/runtime'
@@ -4996,6 +4996,8 @@ function wrapQueryMethodsWithCasts(baseModel: Record<string, unknown>, casts: Re
 type BQBModelAttribute = BQBModelDefinition['attributes'][string]
 
 export type StacksModelAttribute = Omit<BQBModelAttribute, 'factory'> & {
+  /** Classify this value as sensitive for the HIPAA compliance profile. */
+  sensitive?: boolean
   /**
    * Fake value for seeding. Receives the attributes this record's factories
    * have already produced (those declared above it, by attribute name), so a
@@ -5014,6 +5016,7 @@ export interface StacksModelDefinition extends Omit<BQBModelDefinition, 'attribu
   name: string
   table: string
   primaryKey?: string
+  audit?: ModelReadAuditOptions
   /** Generated PostgreSQL prerequisites; SQLite keeps the portable model schema. */
   databaseExtensions?: readonly 'vector'[]
   autoIncrement?: boolean
