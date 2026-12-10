@@ -467,17 +467,28 @@ async function getSqliteLiveFKs(db: any): Promise<LiveFK[]> {
   const tables = await db.unsafe(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`)
   const rows = Array.isArray(tables) ? tables : []
   const fks: LiveFK[] = []
+  const primaryKeys = new Map<string, string | undefined>()
+  const identifier = (value: string) => `"${value.replaceAll('"', '""')}"`
   for (const row of rows) {
     const fromTable = (row as { name?: string }).name
     if (!fromTable) continue
-    // Identifier injection guard — only allow alphanumerics + underscore.
-    if (!/^[a-z_][\w]*$/i.test(fromTable)) continue
-    const fkRows = await db.unsafe(`PRAGMA foreign_key_list("${fromTable}")`)
+    const fkRows = await db.unsafe(`PRAGMA foreign_key_list(${identifier(fromTable)})`)
     for (const fk of (Array.isArray(fkRows) ? fkRows : [])) {
       const r = fk as { from?: string, to?: string, table?: string, seq?: number }
       if ((r.seq ?? 0) !== 0) continue
-      if (!r.from || !r.to || !r.table) continue
-      fks.push({ fromTable, fromColumn: r.from, toTable: r.table, toColumn: r.to })
+      if (!r.from || !r.table) continue
+      let toColumn = r.to
+      if (!toColumn) {
+        // REFERENCES teams can omit (id). SQLite then targets the primary key.
+        if (!primaryKeys.has(r.table)) {
+          const columns = await db.unsafe(`PRAGMA table_info(${identifier(r.table)})`)
+          const primary = (columns as { name: string, pk: number }[]).filter(column => column.pk > 0)
+          primaryKeys.set(r.table, primary.length === 1 ? primary[0]!.name : undefined)
+        }
+        toColumn = primaryKeys.get(r.table)
+      }
+      if (toColumn)
+        fks.push({ fromTable, fromColumn: r.from, toTable: r.table, toColumn })
     }
   }
   return fks
@@ -503,7 +514,7 @@ async function getMysqlLiveFKs(db: any): Promise<LiveFK[]> {
 async function getPostgresLiveFKs(db: any): Promise<LiveFK[]> {
   // PostgreSQL: join referential_constraints with key_column_usage
   // and constraint_column_usage to walk the FK → referenced-column
-  // mapping. Scoped to the `public` schema and `current_database()`.
+  // mapping. Scoped to the active schema and database.
   const rows = await db.unsafe(`
     SELECT
       kcu.table_name AS from_table,
@@ -517,7 +528,7 @@ async function getPostgresLiveFKs(db: any): Promise<LiveFK[]> {
     JOIN information_schema.constraint_column_usage ccu
       ON ccu.constraint_name = rc.constraint_name
     AND ccu.constraint_schema = rc.constraint_schema
-    WHERE rc.constraint_schema = 'public'
+    WHERE rc.constraint_schema = current_schema()
   `)
   return (Array.isArray(rows) ? rows : []).map((row: any) => ({
     fromTable: String(row.from_table ?? ''),

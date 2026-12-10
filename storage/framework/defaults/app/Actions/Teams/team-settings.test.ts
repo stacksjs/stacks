@@ -82,12 +82,16 @@ beforeAll(async () => {
   await db.unsafe('CREATE TABLE team_members (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, user_id INTEGER, role TEXT, status TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe('CREATE TABLE team_invitations (id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, team_id INTEGER, email TEXT, role TEXT, token_hash TEXT, pending_key TEXT, invited_by_user_id INTEGER, status TEXT, delivery_status TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)').execute()
   await db.unsafe('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, description TEXT, subject_type TEXT, subject_id INTEGER, properties TEXT, causer TEXT, user_id INTEGER, ip_address TEXT, team_id INTEGER, request_id TEXT, changes TEXT, created_at TEXT, updated_at TEXT)').execute()
+  await db.unsafe('CREATE TABLE campaigns (id INTEGER PRIMARY KEY, team_id INTEGER REFERENCES teams(id))').execute()
+  await db.unsafe('CREATE TABLE campaign_sends (id INTEGER PRIMARY KEY, campaign_id INTEGER REFERENCES campaigns(id))').execute()
+  await db.unsafe('CREATE TABLE consent_events (id INTEGER PRIMARY KEY, team_id INTEGER REFERENCES teams(id))').execute()
+  await db.unsafe('CREATE TABLE projects (id INTEGER PRIMARY KEY, team_id INTEGER REFERENCES teams)').execute()
 })
 
 beforeEach(async () => {
   refuseDelete = false
   beforeDeleteCalls.length = 0
-  for (const table of ['teams', 'team_members', 'team_invitations', 'activities'])
+  for (const table of ['campaign_sends', 'campaigns', 'consent_events', 'projects', 'teams', 'team_members', 'team_invitations', 'activities'])
     await db.unsafe(`DELETE FROM ${table}`).execute()
   await db.unsafe(`INSERT INTO teams (id, name, member_count) VALUES (1, 'Maps', 3), (2, 'Atlas', 1)`).execute()
   await db.unsafe(`INSERT INTO team_members (team_id, user_id, role, status) VALUES (1, ${OWNER}, 'owner', 'active'), (1, ${ADMIN}, 'admin', 'active'), (1, ${VIEWER}, 'viewer', 'active'), (2, ${VIEWER}, 'owner', 'active')`).execute()
@@ -170,5 +174,27 @@ describe('deleting a team', () => {
     const feed = await db.unsafe('SELECT type, properties FROM activities WHERE team_id = 1').execute() as unknown as Array<{ type: string, properties: string }>
     expect(feed.map(row => row.type)).toEqual(['team.deleted'])
     expect(JSON.parse(feed[0]!.properties)).toMatchObject({ name: 'Maps' })
+  })
+
+  test('deletes framework children in reference order and retains consent without the team', async () => {
+    expect(await db.unsafe('PRAGMA foreign_keys').execute()).toEqual([{ foreign_keys: 1 }])
+    await db.unsafe('INSERT INTO campaigns (id, team_id) VALUES (10, 1), (20, 2)').execute()
+    await db.unsafe('INSERT INTO campaign_sends (id, campaign_id) VALUES (11, 10), (21, 20)').execute()
+    await db.unsafe('INSERT INTO consent_events (id, team_id) VALUES (1, 1), (2, 2)').execute()
+    expect(await run(DeleteTeamAction, request(OWNER, 1, confirm))).toEqual({ status: 200, body: { deleted: true, teamId: 1 } })
+    expect(await db.unsafe('SELECT id FROM campaigns ORDER BY id').execute()).toEqual([{ id: 20 }])
+    expect(await db.unsafe('SELECT id FROM campaign_sends ORDER BY id').execute()).toEqual([{ id: 21 }])
+    expect(await db.unsafe('SELECT team_id FROM consent_events ORDER BY id').execute()).toEqual([{ team_id: null }, { team_id: 2 }])
+  })
+
+  test('a referencing app table returns a named conflict and rolls back framework cleanup', async () => {
+    await db.unsafe('INSERT INTO campaigns (id, team_id) VALUES (10, 1)').execute()
+    await db.unsafe('INSERT INTO projects (id, team_id) VALUES (1, 1)').execute()
+    const result = await run(DeleteTeamAction, request(OWNER, 1, confirm))
+    expect(result.status).toBe(409)
+    expect(result.body.message).toContain('config.auth.teams.beforeDelete')
+    expect(result.body.tables).toEqual(['projects'])
+    expect(await count('SELECT COUNT(*) AS n FROM campaigns WHERE team_id = 1')).toBe(1)
+    expect(await count('SELECT COUNT(*) AS n FROM teams WHERE id = 1')).toBe(1)
   })
 })

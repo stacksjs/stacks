@@ -694,7 +694,9 @@ export interface AuthOptions {
      * members, invitations and row are removed: revoke what the application
      * keeps for the team (API keys, webhooks), or throw an `HttpError` to
      * refuse (for example while a paid subscription is still running). The
-     * team is deleted only if this resolves.
+     * hook also clears foreign-key references from application-owned tables.
+     * The framework handles its default models and returns 409 with the
+     * table names if application references remain.
      */
     beforeDelete?: (teamId: number) => void | Promise<void>
   }

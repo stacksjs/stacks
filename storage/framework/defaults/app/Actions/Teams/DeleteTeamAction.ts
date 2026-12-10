@@ -5,14 +5,21 @@ import { confirmUserPassword } from '@stacksjs/auth/team-seats'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { clearActiveTeamCookie } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database/runtime'
+import { db, lockRow, readCommittedTransactionOptions } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import type { StacksEvents } from '@stacksjs/events'
 import { dispatch } from '@stacksjs/events'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { parsePositiveId } from '../Dashboard/Teams/team-records'
+import { deleteTeamReferences } from './delete-team-references'
 import { teamOperationalError } from './team-response'
+
+class TeamReferencesRemain extends Error {
+  constructor(readonly tables: string[]) {
+    super(`The team still has rows in ${tables.join(', ')}. Remove these references in config.auth.teams.beforeDelete.`)
+  }
+}
 
 /**
  * `DELETE /api/teams/{id}` `{ name, password }`: delete a team for good. Only
@@ -69,12 +76,19 @@ export default new Action({
 
     try {
       await db.transaction(async () => {
+        await lockRow(db, 'teams', { id: teamId })
+        const remaining = await deleteTeamReferences(teamId)
+        if (remaining.length)
+          throw new TeamReferencesRemain(remaining)
+        // Older application schemas can lack the membership foreign keys.
         await db.deleteFrom('team_invitations').where('team_id', '=', teamId).execute()
         await db.deleteFrom('team_members').where('team_id', '=', teamId).execute()
         await db.deleteFrom('teams').where('id', '=', teamId).execute()
-      })
+      }, readCommittedTransactionOptions())
     }
     catch (error) {
+      if (error instanceof TeamReferencesRemain)
+        return Response.json({ message: error.message, tables: error.tables }, { status: 409 })
       return teamOperationalError(error, 'The team could not be deleted.', 'DeleteTeamAction', 500)
     }
 
