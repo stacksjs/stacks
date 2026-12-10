@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'bun:test'
 const DB_PATH = join(tmpdir(), `stacks-testing-factory-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
+process.env.APP_ENV = 'test'
 
 for (const suffix of ['', '-wal', '-shm']) {
   if (existsSync(`${DB_PATH}${suffix}`))
@@ -20,7 +20,7 @@ const release = await acquireDbConfigLock()
 try {
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
-    app: { env: 'testing' },
+    app: { env: 'test' },
     database: { default: 'sqlite', connections: { sqlite: { database: DB_PATH, prefix: '' } } },
   })
 }

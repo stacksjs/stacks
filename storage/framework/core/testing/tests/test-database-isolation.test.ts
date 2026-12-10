@@ -103,6 +103,34 @@ describe('isolating a test run', () => {
     expect(process.env.DB_DATABASE_PATH).toBe('database/ci_test.sqlite')
   })
 
+  test('a configuration error stops SQLite isolation before the run can query', () => {
+    const feature = join(import.meta.dir, '../src/feature.ts')
+    const originalPath = 'database/configured.sqlite'
+    const child = Bun.spawnSync([process.execPath, '--no-env-file', '-e', `
+      import { isolateTestDatabase } from ${JSON.stringify(feature)}
+      try {
+        const cleanup = await isolateTestDatabase()
+        await cleanup?.()
+      }
+      catch (error) {
+        if (String(error).includes('app.env') && process.env.DB_DATABASE_PATH === ${JSON.stringify(originalPath)}) {
+          console.log('isolation refused unsafe configuration')
+        }
+      }
+    `], {
+      env: {
+        ...process.env,
+        APP_ENV: 'invalid-isolation-environment',
+        DB_CONNECTION: 'sqlite',
+        DB_DATABASE_PATH: originalPath,
+        SKIP_CONFIG_VALIDATION: 'false',
+        STACKS_TEST_DATABASE: undefined,
+      },
+    })
+    expect(child.exitCode).toBe(0)
+    expect(child.stdout.toString()).toContain('isolation refused unsafe configuration')
+  })
+
   test('leaves Postgres and MySQL to their own test-name guards', async () => {
     process.env.DB_CONNECTION = 'postgres'
     expect(await isolateTestDatabase()).toBeUndefined()

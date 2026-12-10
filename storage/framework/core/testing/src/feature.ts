@@ -107,30 +107,30 @@ export async function isolateTestDatabase(): Promise<(() => Promise<void>) | und
   if ((process.env.DB_CONNECTION || 'sqlite').toLowerCase() !== 'sqlite')
     return
 
+  // Validate before allocating a file. If setup fails, stop the test run
+  // before any queries can reach the previously configured database.
+  const { config, overridesReady } = await import('@stacksjs/config')
+  await overridesReady
+  const sqlite = config.database.connections.sqlite
+  if (!sqlite)
+    throw new Error('Cannot isolate the test database without a SQLite connection configuration.')
+
+  const { initializeDbConfig } = await import('@stacksjs/database')
   const { createDisposableDatabase } = await import('./disposable-database')
   const database = await createDisposableDatabase('sqlite', { prefix: 'stacks_test' })
+  const previousPath = sqlite.database
+  try {
+    sqlite.database = database.path!
+    // The query builder may already have copied the original path.
+    initializeDbConfig(config)
+  }
+  catch (error) {
+    sqlite.database = previousPath
+    await database.drop()
+    throw error
+  }
   Object.assign(process.env, database.env)
   process.env.STACKS_TEST_DATABASE_PATH = database.path!
-
-  // A config that loaded before this (an import in tests/setup.ts) has read
-  // the old path already; point its live section at the new file too.
-  try {
-    const { config, overridesReady } = await import('@stacksjs/config') as { config: { database?: { connections?: { sqlite?: { database?: string } } } }, overridesReady?: Promise<unknown> }
-    await overridesReady
-    const sqlite = config.database?.connections?.sqlite
-    if (sqlite) {
-      sqlite.database = database.path!
-      // The database layer copied the old path into the query builder when
-      // it loaded; hand it the changed config so queries open the new file.
-      // Without this, every query still went to the configured file (the
-      // app's development database) while the reset guarded the new one.
-      const { initializeDbConfig } = await import('@stacksjs/database')
-      initializeDbConfig(config as Parameters<typeof initializeDbConfig>[0])
-    }
-  }
-  catch {
-    // No config layer in this process: the environment is all there is.
-  }
 
   return async () => {
     if (process.env.STACKS_TEST_DATABASE_PATH === database.path)

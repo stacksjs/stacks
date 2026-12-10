@@ -21,7 +21,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'bun:test'
 const DB_PATH = join(tmpdir(), `stacks-testing-assertions-${process.pid}.sqlite`)
 process.env.DB_CONNECTION = 'sqlite'
 process.env.DB_DATABASE_PATH = DB_PATH
-process.env.APP_ENV = 'testing'
+process.env.APP_ENV = 'test'
 
 // A recycled pid would otherwise leak a previous run's rows.
 for (const suffix of ['', '-wal', '-shm']) {
@@ -35,7 +35,7 @@ const release = await acquireDbConfigLock()
 try {
   await ensureDatabaseConfigLoaded()
   initializeDbConfig({
-    app: { env: 'testing' },
+    app: { env: 'test' },
     database: { default: 'sqlite', connections: { sqlite: { database: DB_PATH, prefix: '' } } },
   })
 }
