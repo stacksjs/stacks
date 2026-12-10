@@ -144,12 +144,20 @@ export async function refreshDatabase(): Promise<void> {
   await setupDatabase()
 
   const driver = currentDriver()
-  if (driver === 'mysql')
-    await truncateMysql()
   if (driver === 'sqlite')
     await truncateSqliteFast()
-  if (driver === 'postgres')
-    await truncatePostgres()
+  if (driver === 'mysql' || driver === 'postgres') {
+    if (driver === 'mysql')
+      await truncateMysql()
+    else
+      await truncatePostgres()
+    // The guarantees seed rows as well as tables (the personal access client
+    // in oauth_clients), and emptying every table took those too, so every
+    // token issued in a test failed with "No personal access client found".
+    // SQLite keeps them: its snapshot is taken after the guarantees ran. They
+    // only add what is missing, so running them again is safe.
+    await runGuarantees(guaranteesAfter())
+  }
 }
 
 interface PostgresTable {

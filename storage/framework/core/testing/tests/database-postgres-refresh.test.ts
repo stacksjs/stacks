@@ -29,6 +29,25 @@ async function truncateIn(database: DisposableDatabase): Promise<{ code: number,
   return { code, stderr }
 }
 
+// The whole reset, as a test file's beforeEach runs it: migrate, then empty.
+async function refreshIn(database: DisposableDatabase): Promise<{ code: number, stderr: string }> {
+  const child = Bun.spawn([process.execPath, '-e', `
+    // As the test preload does: the driver comes from config/database.ts,
+    // which loads after import.
+    await (await import('@stacksjs/config')).overridesReady
+    const { refreshDatabase } = await import(${JSON.stringify(join(import.meta.dir, '../src/database.ts'))})
+    await refreshDatabase()
+    process.exit(0)
+  `], {
+    cwd: projectPath(),
+    env: { ...process.env, ...database.env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+  return { code, stderr }
+}
+
 function connect(database: DisposableDatabase): SQL {
   if (!database.sqlOptions)
     throw new Error('Missing disposable PostgreSQL connection options')
@@ -90,6 +109,29 @@ describe.skipIf(!disposablePostgresUrl())('truncatePostgres (postgres)', () => {
       }
     })
   }, 60_000)
+
+  // The framework guarantees seed rows too: the personal access client every
+  // issued token needs. Emptying the tables after them took it away, so on
+  // Postgres every test that signed someone in failed with "No personal access
+  // client found", while SQLite, whose snapshot is taken after them, passed.
+  test('refreshDatabase keeps the personal access client the auth guarantee seeds', async () => {
+    await withDisposableDatabase('postgres', async (database) => {
+      for (const run of [1, 2]) {
+        const result = await refreshIn(database)
+        expect(result.code, `refresh ${run}: ${result.stderr}`).toBe(0)
+      }
+      const sql = connect(database)
+      try {
+        // One client: seeded again after the second refresh emptied it, not added twice.
+        const [row] = await sql.unsafe(`SELECT count(*)::int AS clients FROM oauth_clients
+          WHERE personal_access_client = true AND revoked = false`)
+        expect(row).toEqual({ clients: 1 })
+      }
+      finally {
+        await sql.close()
+      }
+    })
+  }, 120_000)
 
   test('refuses a database whose name does not say it is for tests', async () => {
     await withDisposableDatabase('postgres', async (database) => {
