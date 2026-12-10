@@ -118,6 +118,17 @@ export interface ComplianceInputs {
    * and what it lists that the logger cannot use.
    */
   logRedaction: { enabled: boolean, keys: string[], ignored: string[] }
+  /** Declared sensitive attributes and the controls the running app applies to them. */
+  sensitiveFields?: Array<{
+    model: string
+    field: string
+    encrypted: boolean
+    hidden: boolean
+    personal: boolean
+    readAudited: boolean
+    searchExcluded: boolean
+    logRedacted: boolean
+  }>
   /** Days of daily log files kept; 0 keeps every file. */
   logRetentionDays: number
   /** Days audit rows are kept before the daily prune deletes them; 0 keeps every row. */

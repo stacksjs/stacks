@@ -61,7 +61,7 @@ export function formatComplianceReport(report: ComplianceReport): string {
   for (const check of report.checks) {
     const criteria = report.profile === 'hipaa' ? check.hipaa : check.soc2
     lines.push(`  ${LABELS[check.status].padEnd(6)}  ${check.id.padEnd(width)}  ${check.title}${criteria.length ? ` [${criteria.join(', ')}]` : ''}`)
-    if (check.status !== 'pass') {
+    if (check.status !== 'pass' || check.id === 'sensitive-fields') {
       const indent = ' '.repeat(12 + width)
       lines.push(`${indent}${check.detail}`)
       if (check.fix) lines.push(`${indent}Fix: ${check.fix}`)

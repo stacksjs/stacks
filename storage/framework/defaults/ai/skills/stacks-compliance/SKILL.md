@@ -106,6 +106,7 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `api-key-lifetime` | `apiKeyMaxLifetimeMs()` from `@stacksjs/auth/api-key-policy`: `auth.apiKeys.maxLifetime`, else the profile's 90 days; fails when none, longer, or unreadable (`apiKeyMaxLifetimeInvalid`); then `apiKeysInUse()` in the app's database fails a key in use with no expiry or outliving it, `manual` when uncountable | CC6.1, CC6.2 | 164.312(a)(1) |
 | `access-review` | always `manual`: a person reviews `buddy access:review` each quarter | CC6.2, CC6.3 | 164.308(a)(4)(ii)(C) |
 | `audit-trail` | `useAudit`/`useActivityLog` on loaded `useAuth` models | CC6.2, CC7.2 | 164.312(b) |
+| `sensitive-fields` | each enabled model's sensitive attributes, their encryption, default output, GDPR classification, read auditing, search exclusion and log redaction | CC6.1 | 164.312(a)(2)(iv), 164.312(b) |
 | `backups` | `DB_BACKUP_DESTINATION` or `database.backups.destination` | A1.2 | 164.308(a)(7)(ii)(A) |
 | `backup-encryption` | `DB_BACKUP_KEY` or `database.backups.key` parses; only its id is shown | CC6.1, CC6.7 | 164.312(a)(2)(iv), (e)(2)(ii) |
 | `backup-recent` | newest `<dump>.json` manifest under 26 hours old; `manual` when there is none | A1.2 | 164.308(a)(7)(ii)(A) |

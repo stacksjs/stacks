@@ -402,6 +402,31 @@ export const COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
     },
   },
   {
+    id: 'sensitive-fields',
+    title: 'Sensitive model attributes have data protection controls',
+    soc2: ['CC6.1'],
+    hipaa: ['164.312(a)(2)(iv)', '164.312(b)'],
+    run: ({ sensitiveFields = [] }, profile) => {
+      if (!sensitiveFields.length)
+        return pass('No loaded model declares sensitive attributes.')
+      const detail = sensitiveFields.map(field => {
+        const state = [
+          field.encrypted ? 'encrypted' : 'unencrypted',
+          field.hidden ? 'hidden by default' : 'visible by default',
+          field.personal ? 'personal' : 'unclassified for GDPR',
+          field.readAudited ? 'read-audited' : 'no read audit',
+          field.searchExcluded ? 'excluded from search' : 'searchable',
+          field.logRedacted ? 'log-redacted' : 'no log redaction',
+        ]
+        return `${field.model}.${field.field} (${state.join(', ')})`
+      }).join('. ')
+      const unsafe = sensitiveFields.some(field => !field.encrypted || !field.hidden || !field.personal || !field.searchExcluded || !field.logRedacted || (profile === 'hipaa' && !field.readAudited))
+      return unsafe
+        ? fail(`${detail}.`, 'Define sensitive attributes with `defineModel()`, enable log scrubbing, and enable read auditing for HIPAA.')
+        : pass(`${detail}.`)
+    },
+  },
+  {
     id: 'backups',
     title: 'Database backups are copied offsite',
     soc2: ['A1.2'],

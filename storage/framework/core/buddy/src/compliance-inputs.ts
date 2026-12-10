@@ -189,11 +189,8 @@ async function backup(config: Loose, root: string, now: Date): Promise<Complianc
   return { ...destination, ...key, dir, last, lastRestoreTest }
 }
 
-/**
- * Every loaded model with `useAuth`, whole and by name, the way the ORM
- * decides what loads. `compliance:evidence` reads their password rules.
- */
-export async function loadIdentityModels(root: string): Promise<Loose[]> {
+/** Every enabled model, with app definitions taking precedence as they do at boot. */
+async function loadComplianceModels(root: string): Promise<Loose[]> {
   const { loadModelRegistry } = await import('@stacksjs/orm/model-registry')
   const { frameworkModelFeature } = await import('@stacksjs/orm')
   const { feature } = await import('@stacksjs/config')
@@ -201,7 +198,6 @@ export async function loadIdentityModels(root: string): Promise<Loose[]> {
   const models = await loadModelRegistry({ defaultsRoot: path.defaultsPath('app/Models'), userRoot: join(root, 'app/Models') })
 
   return Object.values(models)
-    .filter((model: Loose) => model.traits?.useAuth)
     .filter((model: Loose) => {
       // A framework model whose feature is off never loads, so its table holds no accounts.
       const gate = frameworkModelFeature(model.name)
@@ -210,9 +206,14 @@ export async function loadIdentityModels(root: string): Promise<Loose[]> {
     .sort((a: Loose, b: Loose) => String(a.name).localeCompare(String(b.name)))
 }
 
-async function identityModels(root: string): Promise<ComplianceInputs['identityModels']> {
+/** Every loaded model with `useAuth`, used by the authentication evidence collector. */
+export async function loadIdentityModels(root: string): Promise<Loose[]> {
+  return (await loadComplianceModels(root)).filter(model => model.traits?.useAuth)
+}
+
+async function identityModels(models: Loose[]): Promise<ComplianceInputs['identityModels']> {
   const { resolveAuditOptions } = await import('@stacksjs/orm/traits/audit')
-  return (await loadIdentityModels(root)).map((model) => {
+  return models.filter(model => model.traits?.useAuth).map((model) => {
     const audit = model.traits.useAudit
     return {
       name: String(model.name),
@@ -220,6 +221,28 @@ async function identityModels(root: string): Promise<ComplianceInputs['identityM
       activityLog: Boolean(model.traits.useActivityLog),
     }
   })
+}
+
+async function sensitiveFields(models: Loose[], scrubEnabled: boolean): Promise<ComplianceInputs['sensitiveFields']> {
+  const { auditsModelReads } = await import('@stacksjs/orm/traits/audit')
+  const { isScrubField } = await import('@stacksjs/logging')
+  return models.flatMap(model =>
+    Object.entries(model.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b)).flatMap(([field, attribute]) => {
+      const flags = attribute as { sensitive?: boolean, encrypted?: boolean, hidden?: boolean, personal?: unknown }
+      if (!flags?.sensitive)
+        return []
+      return [{
+        model: String(model.name),
+        field,
+        encrypted: flags.encrypted === true,
+        hidden: flags.hidden === true,
+        personal: Boolean(flags.personal),
+        readAudited: auditsModelReads(model),
+        searchExcluded: model._isStacksModel === true || !model.traits?.useSearch,
+        logRedacted: scrubEnabled && isScrubField(field),
+      }]
+    }),
+  )
 }
 
 /** Each committed env file and its secret-shaped plaintext keys, or null outside git. */
@@ -286,6 +309,7 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
     apiKeyMaxLifetimeInvalid = error instanceof Error ? error.message : String(error)
   }
 
+  const models = await loadComplianceModels(root)
   return {
     app: { key: String(settings.app?.key ?? ''), url: String(settings.app?.url ?? '') },
     headers: await headers(settings),
@@ -305,7 +329,8 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
       ...(apiKeyMaxLifetimeInvalid ? { apiKeyMaxLifetimeInvalid } : {}),
     },
     apiKeys: await apiKeys(root),
-    identityModels: await identityModels(root),
+    identityModels: await identityModels(models),
+    sensitiveFields: await sensitiveFields(models, scrub.enabled),
     backup: await backup(settings, root, new Date()),
     logRedaction: { enabled: scrub.enabled, keys: scrub.keys.map(String), ignored: scrub.ignored },
     logRetentionDays: resolveRetentionDays({ env: process.env.LOG_RETENTION_DAYS, cfg: settings.logging?.retentionDays }),
