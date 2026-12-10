@@ -72,6 +72,11 @@ does not have `test` or `testing` as a word (`app_test`, `test_app`,
 `app_testing`; not `app_latest`), because it empties every table in the schema;
 `withDisposableDatabase('postgres')` names its databases `stacks_test_...`.
 
+In a custom test preload, set `DB_DATABASE_PATH` before booting the application
+or first loading database configuration. Importing `@stacksjs/path` or
+`@stacksjs/testing` alone leaves the path available for that setup. Invoking
+`bootTestEnvironment()` selects its disposable path and loads the app.
+
 ## DynamoDB Testing
 
 Point `AWS_ENDPOINT_URL` at a DynamoDB you started yourself - DynamoDB Local, or

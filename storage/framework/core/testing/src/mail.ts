@@ -1,11 +1,15 @@
 import type { CapturedMessage, MailQueueOptions } from '@stacksjs/email'
 import type { EmailAddress, EmailMessage } from '@stacksjs/types'
 import { afterEach } from 'bun:test'
-// Both from the barrel, deliberately. Reaching the driver through
-// `@stacksjs/email/drivers/capture` gets a different module - and therefore a
-// different capture store - than the `mail` singleton writes to.
-import { CaptureEmailDriver, mail } from '@stacksjs/email'
-import { getFakeQueue } from '@stacksjs/queue'
+import { getFakeQueue } from '@stacksjs/queue/testing'
+
+type Mail = typeof import('@stacksjs/email')['mail']
+
+function mailRuntime(): typeof import('@stacksjs/email') {
+  // The barrel shares its capture store with mail. Load it on first use so
+  // importing test helpers leaves application database configuration alone.
+  return require('@stacksjs/email')
+}
 
 /**
  * Mail fakes for tests (stacksjs/stacks#2581).
@@ -63,9 +67,9 @@ function ensureCleanupHook(): void {
 
 let capturedQueued: QueuedCapturedMessage[] = []
 let savedQueueFns: {
-  queue: typeof mail.queue
-  later: typeof mail.later
-  queueOn: typeof mail.queueOn
+  queue: Mail['queue']
+  later: Mail['later']
+  queueOn: Mail['queueOn']
 } | null = null
 
 /**
@@ -77,6 +81,7 @@ let savedQueueFns: {
  */
 export function mailFake(): void {
   ensureCleanupHook()
+  const { CaptureEmailDriver, mail } = mailRuntime()
   // Cleared even when a fake is already installed: the cleanup hook is
   // registered lazily, and one registered from inside a `beforeEach` never
   // runs, so a suite that fakes in `beforeEach` and restores in `afterAll`
@@ -140,7 +145,7 @@ export function sentEmails(): CapturedMessage[] {
       + 'Nothing is capturing, so an empty result would look like "no email was sent".',
     )
   }
-  return [...CaptureEmailDriver.all()]
+  return [...mailRuntime().CaptureEmailDriver.all()]
 }
 
 /**
@@ -351,6 +356,7 @@ export function assertMailSentCount(expected: number): void {
 export function restoreMail(): void {
   if (previousDriver === null)
     return
+  const { CaptureEmailDriver, mail } = mailRuntime()
   mail.restoreDriver(previousDriver)
   previousDriver = null
   CaptureEmailDriver.clear()
