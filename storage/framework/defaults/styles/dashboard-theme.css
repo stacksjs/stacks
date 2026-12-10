@@ -405,6 +405,46 @@ html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [d
   border-color: var(--dashboard-border);
 }
 
+/* Untinted chrome keeps the themed layout but draws its own neutral surfaces.
+   On immersive pages the gradient then belongs to the routed content. */
+html[data-dashboard-layout][data-dashboard-tint="false"] {
+  --dashboard-chrome-window: light-dark(#f2f2f4, #1c1c1e);
+  --dashboard-chrome-surface: light-dark(#fff, #1e1e20);
+}
+
+html[data-dashboard-layout][data-dashboard-tint="false"] :is([data-stx-sidebar], [data-dashboard-top-bar], [data-dashboard-mobile-bar]) {
+  --dashboard-window: var(--dashboard-chrome-window);
+  --dashboard-surface: var(--dashboard-chrome-surface);
+  --dashboard-surface-muted: light-dark(#f3f3f5, #2b2b2e);
+  --dashboard-border: light-dark(#dadade, #3b3b42);
+  --dashboard-text: light-dark(#202024, #f1f1f3);
+  --dashboard-muted: light-dark(#56565f, #b2b2bb);
+  --dashboard-accent: light-dark(#0863ce, #6db4ff);
+  --dashboard-accent-fill: light-dark(#0863ce, #216cdf);
+  --dashboard-accent-text: #fff;
+  color: var(--dashboard-text);
+}
+
+html[data-dashboard-layout][data-dashboard-tint="false"] :is([data-dashboard-top-bar], [data-dashboard-mobile-bar]) {
+  background-color: var(--dashboard-surface);
+  border-color: var(--dashboard-border);
+}
+
+html[data-dashboard-layout][data-dashboard-tint="false"][data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) body {
+  background: var(--dashboard-chrome-window);
+}
+
+html[data-dashboard-layout][data-dashboard-tint="false"][data-dashboard-overview="immersive"] [data-dashboard-content]:has([data-dashboard-overview-page], [data-dashboard-section-page]) {
+  background: var(--dashboard-overview-gradient);
+}
+
+@media (min-width: 1024px) {
+  html[data-dashboard-layout="inset"][data-dashboard-tint="false"]:has([data-dashboard-content]:not([data-dashboard-settings-content])),
+  html[data-dashboard-layout="inset"][data-dashboard-tint="false"]:has([data-dashboard-content]:not([data-dashboard-settings-content])) body {
+    background-color: var(--dashboard-chrome-window);
+  }
+}
+
 html[data-dashboard-layout] :is(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [data-dashboard-button], [data-dashboard-field]):focus-visible {
   outline: 2px solid var(--dashboard-accent, light-dark(#0863ce, #9bc7ff));
   outline-offset: 2px;
@@ -475,13 +515,13 @@ html[data-dashboard-overview="immersive"] [data-dashboard-overview-page] [data-d
   color: var(--dashboard-muted);
 }
 
-html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] {
+html[data-dashboard-overview="immersive"]:where(:not([data-dashboard-tint="false"])):has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] {
   color: #f6f1ff;
   background-color: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.24);
 }
 
-html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] :is(span, kbd) {
+html[data-dashboard-overview="immersive"]:where(:not([data-dashboard-tint="false"])):has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-top-bar] [data-dashboard-button="secondary"] :is(span, kbd) {
   color: #f6f1ff;
   background-color: transparent;
   border-color: rgba(255, 255, 255, 0.28);

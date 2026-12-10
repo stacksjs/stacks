@@ -1,29 +1,29 @@
-import { APPEARANCE_STORAGE_KEY, DEFAULT_DASHBOARD_ANIMATION, isDashboardAnimation } from './dashboard-preferences'
+import type { ColorMode } from './dashboard-preferences'
+import { APPEARANCE_STORAGE_KEY, DEFAULT_DASHBOARD_ANIMATION, isColorMode, isDashboardAnimation, resolvesToDark } from './dashboard-preferences'
 import { applyDashboardPreferenceSeed, dashboardPreferenceSeed } from './dashboard-preferences-cache'
-import { applyDashboardTheme, readDashboardThemes, resolveDashboardTheme } from './dashboard-themes'
+import { applyDashboardTheme, DEFAULT_DASHBOARD_THEMES, readDashboardThemes } from './dashboard-themes'
 
 const root = document.documentElement
 root.dataset.dashboardMotion = DEFAULT_DASHBOARD_ANIMATION
+let themes = DEFAULT_DASHBOARD_THEMES
+let colorMode: ColorMode = 'system'
 try {
   const seed = dashboardPreferenceSeed()
   if (seed !== undefined)
     applyDashboardPreferenceSeed(window.localStorage, seed)
-  const { active, installed } = readDashboardThemes(window.localStorage)
-  applyDashboardTheme(root, resolveDashboardTheme(active, installed))
+  themes = readDashboardThemes(window.localStorage)
+  const saved = JSON.parse(window.localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '{}')
+  if (isColorMode(saved?.colorMode))
+    colorMode = saved.colorMode
+  if (isDashboardAnimation(saved?.animation))
+    root.dataset.dashboardMotion = saved.animation
 }
 catch {
-  // The browser can refuse access to localStorage itself.
-  applyDashboardTheme(root)
+  // Keep the defaults when the stored preferences cannot be read.
 }
 
-try {
-  const { animation } = JSON.parse(window.localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '{}')
-  if (isDashboardAnimation(animation))
-    root.dataset.dashboardMotion = animation
-}
-catch {
-  // Keep Natural when stored appearance cannot be read.
-}
+const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
+applyDashboardTheme(root, themes, resolvesToDark(colorMode, systemDark) ? 'dark' : 'light')
 
 // Router options are read at startup. Settings uses a persistent window shell
 // and immediate pane changes, including Back and Forward in that window.

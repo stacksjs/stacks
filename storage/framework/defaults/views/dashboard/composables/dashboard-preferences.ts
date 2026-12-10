@@ -1,8 +1,17 @@
 import type { DashboardThemePreferences } from './dashboard-themes'
-import { MAX_INSTALLED_THEMES, ORIGINAL_DASHBOARD_THEME, parseDashboardTheme, resolveDashboardTheme } from './dashboard-themes'
+import { DEFAULT_DASHBOARD_THEMES, MAX_INSTALLED_THEMES, ORIGINAL_DASHBOARD_THEME, parseDashboardTheme, resolveDashboardTheme } from './dashboard-themes'
 
 export type SidebarStyle = 'macos' | 'arc'
 export type ColorMode = 'light' | 'dark' | 'system'
+
+export function isColorMode(value: unknown): value is ColorMode {
+  return value === 'light' || value === 'dark' || value === 'system'
+}
+
+export function resolvesToDark(mode: ColorMode, systemDark: boolean): boolean {
+  return mode === 'system' ? systemDark : mode === 'dark'
+}
+
 export const DASHBOARD_ANIMATIONS = ['snappy', 'natural', 'off'] as const
 export type DashboardAnimation = typeof DASHBOARD_ANIMATIONS[number]
 export const DEFAULT_DASHBOARD_ANIMATION: DashboardAnimation = 'natural'
@@ -87,10 +96,9 @@ function parseThemes(value: unknown): DashboardThemePreferences {
     throw new InvalidDashboardPreference('themes.tint', 'Enter true or false.')
   return {
     installed: themes,
-    active: selection(active ?? light ?? ORIGINAL_DASHBOARD_THEME, 'themes.active'),
-    ...(light === undefined ? {} : { light: selection(light, 'themes.light') }),
-    ...(dark === undefined ? {} : { dark: selection(dark, 'themes.dark') }),
-    ...(tint === undefined ? {} : { tint }),
+    light: selection(light === undefined ? active ?? ORIGINAL_DASHBOARD_THEME : light, 'themes.light'),
+    dark: selection(dark === undefined ? active ?? ORIGINAL_DASHBOARD_THEME : dark, 'themes.dark'),
+    tint: tint ?? DEFAULT_DASHBOARD_THEMES.tint,
   }
 }
 

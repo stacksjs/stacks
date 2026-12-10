@@ -37,10 +37,10 @@
  */
 import type { AppearancePreferences, ColorMode, DashboardAnimation, DashboardPreferences, SidebarStyle } from './dashboard-preferences'
 import { defineStore, state } from '@stacksjs/stx'
-import { APPEARANCE_STORAGE_KEY, DEFAULT_DASHBOARD_ANIMATION, isDashboardAnimation } from './dashboard-preferences'
+import { APPEARANCE_STORAGE_KEY, DEFAULT_DASHBOARD_ANIMATION, isColorMode, isDashboardAnimation, resolvesToDark } from './dashboard-preferences'
 import { dashboardPreferences, DASHBOARD_PREFERENCES_CHANGED } from './useDashboardPreferences'
 
-export { APPEARANCE_STORAGE_KEY } from './dashboard-preferences'
+export { APPEARANCE_STORAGE_KEY, isColorMode, resolvesToDark } from './dashboard-preferences'
 
 export type { AppearancePreferences, ColorMode, SidebarStyle } from './dashboard-preferences'
 
@@ -99,22 +99,13 @@ export const SIDEBAR_STYLE_OPTIONS: SidebarStyleOption[] = [
 
 /** Same `id`-not-`value` rule as above — these are iterated too. */
 export const COLOR_MODE_OPTIONS: Array<{ id: ColorMode, label: string, icon: string }> = [
+  { id: 'system', label: 'Auto', icon: 'i-hugeicons-computer' },
   { id: 'light', label: 'Light', icon: 'i-hugeicons-sun-03' },
   { id: 'dark', label: 'Dark', icon: 'i-hugeicons-moon-02' },
-  { id: 'system', label: 'System', icon: 'i-hugeicons-computer' },
 ]
 
 export function isSidebarStyle(value: unknown): value is SidebarStyle {
   return SIDEBAR_STYLE_OPTIONS.some(option => option.id === value)
-}
-
-export function isColorMode(value: unknown): value is ColorMode {
-  return COLOR_MODE_OPTIONS.some(option => option.id === value)
-}
-
-/** Whether a mode shows the dashboard dark, given what the device prefers. */
-export function resolvesToDark(mode: ColorMode, systemDark: boolean): boolean {
-  return mode === 'system' ? systemDark : mode === 'dark'
 }
 
 /**
@@ -209,7 +200,8 @@ export const appearanceStore = defineStore('appearance', () => {
   const animation = state(saved.animation ?? DEFAULT_DASHBOARD_ANIMATION)
   // What is on screen, for controls that show it: `system` resolved against
   // the device. `apply()` keeps it current.
-  const isDark = state(resolvesToDark(saved.colorMode, systemPrefersDark()))
+  const systemDark = state(systemPrefersDark())
+  const isDark = state(resolvesToDark(saved.colorMode, systemDark()))
 
   function snapshot(): AppearancePreferences {
     return {
@@ -244,7 +236,7 @@ export const appearanceStore = defineStore('appearance', () => {
    */
   function apply(): void {
     const prefs = snapshot()
-    const dark = resolvesToDark(prefs.colorMode, systemPrefersDark())
+    const dark = resolvesToDark(prefs.colorMode, systemDark())
     isDark.set(dark)
     if (typeof document === 'undefined')
       return
@@ -323,6 +315,7 @@ export const appearanceStore = defineStore('appearance', () => {
     hiddenSections,
     animation,
     isDark,
+    systemDark,
     isSectionHidden,
     setSidebarStyle,
     setColorMode,
@@ -369,8 +362,9 @@ function installAppearanceListeners(): void {
   window.addEventListener('storage', (event) => {
     if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) sync(readStoredAppearance())
   })
-  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', (event) => {
     const store = appearanceStore
+    store.systemDark.set(event.matches)
     if (store.colorMode() === 'system')
       store.apply()
   })

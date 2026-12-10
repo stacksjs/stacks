@@ -1,68 +1,98 @@
 @import('../UI/Button')
 <script client>
-import type { DashboardTheme } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
+import type { ColorMode } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
+import type { DashboardTheme, DashboardThemeSide } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
 import {
   BUNDLED_DASHBOARD_THEMES,
-  dashboardThemeColor,
+  ORIGINAL_DASHBOARD_PALETTE,
+  resolveDashboardTheme,
   MAX_THEME_FILE_SIZE,
   ORIGINAL_DASHBOARD_THEME,
   SYSTEM_CLEANER_THEME,
 } from '@stacksjs/defaults/views/dashboard/composables/dashboard-themes'
+import { COLOR_MODE_OPTIONS, useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 import { useDashboardThemes } from '@stacksjs/defaults/views/dashboard/composables/useDashboardThemes'
 
 const themes = useDashboardThemes()
-const active = themes.active
+const appearance = useAppearance()
+const colorMode = appearance.colorMode
+const systemDark = appearance.systemDark
 const installed = themes.installed
 const themeFile = useRef('dashboardThemeFile')
 const feedback = state('')
 const failure = state('')
 const confirmingRemove = state(false)
 
-const themesToShow = derived(() => [
+const availableThemes = derived(() => [
   {
     id: ORIGINAL_DASHBOARD_THEME,
     name: 'The Original',
     description: 'The classic Stacks dashboard with your choice of sidebar style.',
-    preview: '',
-    overview: 'panel',
   },
-  ...[...BUNDLED_DASHBOARD_THEMES, ...installed()].map(theme => ({
-    id: theme.id,
-    name: theme.name,
-    description: theme.description ?? '',
-    preview: previewStyle(theme),
-    overview: theme.overview,
-  })),
+  ...BUNDLED_DASHBOARD_THEMES,
+  ...installed(),
 ])
 
-const selectedInstallation = derived(() => installed().find(theme => theme.id === active()))
+const pickers = [
+  { side: 'light', label: 'Light theme' },
+  { side: 'dark', label: 'Dark theme' },
+] as const
+
+const modeCards = derived(() => COLOR_MODE_OPTIONS.map((option) => {
+  const side = option.id === 'system' ? (systemDark() ? 'dark' : 'light') : option.id
+  const theme = resolveDashboardTheme(themes.preferences()[side], installed())
+  return { ...option, ...preview(side, theme) }
+}))
+
+const selectedInstallation = derived(() => installed().find(theme => theme.id === themes.active()))
 const downloadable = derived(() => selectedInstallation() || {
   ...SYSTEM_CLEANER_THEME,
   id: 'my-dashboard',
   name: 'My Dashboard',
 })
 
-function previewStyle(theme: DashboardTheme): string {
-  return [
-    `--preview-window:${dashboardThemeColor(theme, 'window')}`,
-    `--preview-canvas:${dashboardThemeColor(theme, 'canvas')}`,
-    `--preview-surface:${dashboardThemeColor(theme, 'surface')}`,
-    `--preview-accent:${dashboardThemeColor(theme, 'accentFill')}`,
-    `--preview-hero-start:${dashboardThemeColor(theme, 'heroStart')}`,
-    `--preview-hero-end:${dashboardThemeColor(theme, 'heroEnd')}`,
-    `--preview-gap:${theme.layout === 'inset' ? '4px' : '0'}`,
-  ].join(';')
+function preview(side: DashboardThemeSide, theme?: DashboardTheme) {
+  const original = ORIGINAL_DASHBOARD_PALETTE[side]
+  const palette = theme?.[side] ?? original
+  const chrome = themes.tint() ? palette : original
+  const immersive = theme?.overview === 'immersive'
+  const inset = theme ? theme.layout === 'inset' : appearance.sidebarStyle() === 'arc'
+  return {
+    style: [
+      `--preview-window:${chrome.window}`,
+      `--preview-canvas:${palette.canvas}`,
+      `--preview-surface:${palette.surface}`,
+      `--preview-accent:${chrome.accentFill}`,
+      `--preview-hero-start:${palette.heroStart}`,
+      `--preview-hero-end:${palette.heroEnd}`,
+      `--preview-gap:${inset ? '4px' : '0'}`,
+    ].join(';'),
+    immersive,
+  }
+}
+
+function themeCards(side: DashboardThemeSide) {
+  return availableThemes().map(theme => ({
+    id: theme.id,
+    name: theme.name,
+    description: theme.description,
+    ...preview(side, resolveDashboardTheme(theme.id, installed())),
+  }))
+}
+
+function selectColorMode(mode: ColorMode): void {
+  appearance.setColorMode(mode)
 }
 
 function downloadHref(): string {
   return `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(downloadable(), null, 2))}`
 }
 
-function selectTheme(id: string): void {
+function selectTheme(side: DashboardThemeSide, id: string): void {
   feedback.set('')
   failure.set('')
   try {
-    themes.select(id)
+    themes.select(side, id)
   }
   catch (error) {
     failure.set((error as Error).message)
@@ -88,7 +118,7 @@ async function importTheme(event: Event): Promise<void> {
       throw new Error('Choose a valid theme JSON file.')
     }
     const name = themes.install(manifest)
-    feedback.set(`${name} is installed and active.`)
+    feedback.set(`${name} is installed for light and dark mode.`)
   }
   catch (error) {
     failure.set((error as Error).message)
@@ -104,7 +134,7 @@ function removeTheme(): void {
   failure.set('')
   try {
     themes.remove(theme.id)
-    feedback.set(`${theme.name} was removed. The Original is active.`)
+    feedback.set(`${theme.name} was removed.`)
   }
   catch (error) {
     failure.set((error as Error).message)
@@ -128,22 +158,28 @@ function removeTheme(): void {
   outline: 2px solid var(--dashboard-accent, light-dark(#2563eb, #60a5fa));
   outline-offset: 3px;
 }
+.dashboard-theme-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+.dashboard-theme-choice-grid[data-color-modes] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dashboard-theme-choice {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .dashboard-theme-preview {
-  color-scheme: light;
   height: 5.25rem;
   background: var(--preview-window, light-dark(#e7e7ec, #1c1c1e));
   box-shadow: inset 0 0 0 1px rgb(127 127 127 / .18);
 }
-.dark .dashboard-theme-preview {
-  color-scheme: dark;
-}
-.dashboard-theme-preview[data-overview="immersive"] {
+.dashboard-theme-preview[data-immersive="true"] .dashboard-theme-preview-page {
   background: linear-gradient(155deg, var(--preview-hero-start), var(--preview-hero-end));
 }
-.dashboard-theme-preview[data-overview="immersive"] .dashboard-theme-preview-page {
-  background: transparent;
-}
-.dashboard-theme-preview[data-overview="immersive"] .dashboard-theme-preview-page > span {
+.dashboard-theme-preview[data-immersive="true"] .dashboard-theme-preview-page > span {
   background: rgb(255 255 255 / .15);
 }
 .dashboard-theme-preview-nav {
@@ -182,17 +218,36 @@ function removeTheme(): void {
 </style>
 
 <template>
-<SettingsGroup header="Dashboard theme" footer="Download the starter JSON to build and install your own theme.">
-  <div class="grid gap-4 sm:grid-cols-2 p-3" role="group" aria-label="Dashboard theme">
+<SettingsGroup header="Color mode" footer="Auto follows your device’s light or dark appearance.">
+  <div class="dashboard-theme-choice-grid" data-color-modes data-setting="color-mode" role="group" aria-label="Color mode">
     <button
-      :for="theme in themesToShow()"
+      :for="mode in modeCards()"
       type="button"
-      class="flex flex-col gap-2 p-3 text-left border rounded-xl dashboard-theme-choice"
-      :data-theme-id="theme.id"
-      :aria-pressed="String(active() === theme.id)"
-      @click="selectTheme(theme.id)"
+      class="flex flex-col gap-2 p-2 text-left border rounded-xl dashboard-theme-choice"
+      :aria-pressed="String(colorMode() === mode.id)"
+      @click="selectColorMode(mode.id)"
     >
-      <span class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview" :style="theme.preview" :data-overview="theme.overview" aria-hidden="true">
+      <span class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview" :style="mode.style" :data-immersive="String(mode.immersive)" aria-hidden="true">
+        <span class="dashboard-theme-preview-nav"><span></span><span></span><span></span></span>
+        <span class="dashboard-theme-preview-page"><span></span><span></span><span></span><span></span></span>
+      </span>
+      <span class="font-medium text-neutral-900 text-sm dark:text-white" :text="mode.label"></span>
+    </button>
+  </div>
+</SettingsGroup>
+
+<section :for="picker in pickers" class="stx-settings-section" data-settings-section>
+  <h3 class="stx-settings-section-header" :text="picker.label"></h3>
+  <div class="stx-settings-card dashboard-theme-choice-grid" role="group" :aria-label="picker.label" :data-theme-side="picker.side">
+    <button
+      :for="theme in themeCards(picker.side)"
+      type="button"
+      class="flex flex-col gap-2 p-2 text-left border rounded-xl dashboard-theme-choice"
+      :data-theme-id="theme.id"
+      :aria-pressed="String(themes.preferences()[picker.side] === theme.id)"
+      @click="selectTheme(picker.side, theme.id)"
+    >
+      <span class="flex overflow-hidden w-full rounded-lg dashboard-theme-preview" :style="theme.style" :data-immersive="String(theme.immersive)" aria-hidden="true">
         <span class="dashboard-theme-preview-nav"><span></span><span></span><span></span></span>
         <span class="dashboard-theme-preview-page"><span></span><span></span><span></span><span></span></span>
       </span>
@@ -200,6 +255,9 @@ function removeTheme(): void {
       <span :if="theme.description" class="text-neutral-500 text-xs dark:text-neutral-400" :text="theme.description"></span>
     </button>
   </div>
+</section>
+
+<SettingsGroup header="Custom themes" footer="Download the starter JSON to build and install your own theme.">
   <div class="pb-3 px-3">
     <div class="flex flex-wrap gap-2">
       <input ref="dashboardThemeFile" hidden type="file" accept=".json,application/json" @change="importTheme($event)" />
@@ -215,7 +273,7 @@ function removeTheme(): void {
   <ConfirmDialog
     :isOpen="confirmingRemove()"
     :title="'Remove ' + (selectedInstallation()?.name || 'this theme') + '?'"
-    description="The installed theme will be removed from this browser and The Original theme will become active."
+    description="The Original will replace this theme in any color mode that uses it."
     variant="warning"
     confirmLabel="Remove theme"
     @close="confirmingRemove.set(false)"

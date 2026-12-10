@@ -23,12 +23,55 @@ export interface DashboardTheme {
   dark: ThemePalette
 }
 
+export type DashboardThemeSide = 'light' | 'dark'
+
 export interface DashboardThemePreferences {
-  active: string
+  light: string
+  dark: string
   installed: DashboardTheme[]
-  light?: string
-  dark?: string
-  tint?: boolean
+  tint: boolean
+}
+
+export const DEFAULT_DASHBOARD_THEMES: DashboardThemePreferences = {
+  light: ORIGINAL_DASHBOARD_THEME,
+  dark: ORIGINAL_DASHBOARD_THEME,
+  installed: [],
+  tint: true,
+}
+
+// Original keeps its existing per-surface CSS. These representative shell
+// colors let its previews and mixed palettes use the same keys as custom themes.
+export const ORIGINAL_DASHBOARD_PALETTE: Record<DashboardThemeSide, ThemePalette> = {
+  light: {
+    window: '#f2f2f4',
+    canvas: '#f6f6f9',
+    surface: '#ffffff',
+    surfaceMuted: '#f3f3f5',
+    text: '#202024',
+    muted: '#56565f',
+    border: '#dadade',
+    accent: '#0863ce',
+    accentFill: '#0863ce',
+    accentText: '#ffffff',
+    heroStart: '#e4e4eb',
+    heroEnd: '#ececf1',
+    heroText: '#202024',
+  },
+  dark: {
+    window: '#1c1c1e',
+    canvas: '#121318',
+    surface: '#27272a',
+    surfaceMuted: '#2b2b2e',
+    text: '#f1f1f3',
+    muted: '#b2b2bb',
+    border: '#3b3b42',
+    accent: '#6db4ff',
+    accentFill: '#216cdf',
+    accentText: '#ffffff',
+    heroStart: '#2d2e36',
+    heroEnd: '#23242b',
+    heroText: '#f1f1f3',
+  },
 }
 
 export const SYSTEM_CLEANER_THEME: DashboardTheme = {
@@ -135,15 +178,14 @@ export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): Dashboar
     const themes = [...installed.values()]
     const selection = (id: unknown) => resolveDashboardTheme(id, themes)?.id ?? ORIGINAL_DASHBOARD_THEME
     return {
-      active: selection(saved.active),
+      light: selection(saved.light ?? saved.active),
+      dark: selection(saved.dark ?? saved.active),
       installed: themes,
-      ...(saved.light === undefined ? {} : { light: selection(saved.light) }),
-      ...(saved.dark === undefined ? {} : { dark: selection(saved.dark) }),
-      ...(typeof saved.tint === 'boolean' ? { tint: saved.tint } : {}),
+      tint: typeof saved.tint === 'boolean' ? saved.tint : DEFAULT_DASHBOARD_THEMES.tint,
     }
   }
   catch {
-    return { active: ORIGINAL_DASHBOARD_THEME, installed: [] }
+    return DEFAULT_DASHBOARD_THEMES
   }
 }
 
@@ -158,33 +200,39 @@ export function installDashboardTheme(prefs: DashboardThemePreferences, theme: D
   else {
     installed[index] = theme
   }
-  return { ...prefs, active: theme.id, installed }
+  return { ...prefs, light: theme.id, dark: theme.id, installed }
 }
 
-function colorProperty(key: string): string {
-  return `--dashboard-${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`
-}
+export function applyDashboardTheme(root: HTMLElement, preferences: DashboardThemePreferences, side: DashboardThemeSide): void {
+  const lightTheme = resolveDashboardTheme(preferences.light, preferences.installed)
+  const darkTheme = resolveDashboardTheme(preferences.dark, preferences.installed)
+  const light = lightTheme?.light ?? ORIGINAL_DASHBOARD_PALETTE.light
+  const dark = darkTheme?.dark ?? ORIGINAL_DASHBOARD_PALETTE.dark
+  const rendered = side === 'dark' ? darkTheme : lightTheme
 
-export function dashboardThemeColor(theme: DashboardTheme, key: keyof ThemePalette): string {
-  return `light-dark(${theme.light[key]}, ${theme.dark[key]})`
-}
+  root.dataset.dashboardTheme = rendered?.id ?? ORIGINAL_DASHBOARD_THEME
+  root.dataset.dashboardTint = String(preferences.tint)
+  for (const key of paletteKeys) {
+    const property = key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
+    // Preserve Original's existing CSS fallbacks when its side is showing.
+    const name = `--dashboard-${property}`
+    const color = `light-dark(${light[key]}, ${dark[key]})`
+    if (rendered && root.style.getPropertyValue(name) !== color)
+      root.style.setProperty(name, color)
+    else if (!rendered)
+      root.style.removeProperty(name)
+  }
 
-export function applyDashboardTheme(root: HTMLElement, theme?: DashboardTheme): void {
-  root.dataset.dashboardTheme = theme?.id ?? ORIGINAL_DASHBOARD_THEME
-  if (theme) {
-    root.dataset.dashboardLayout = theme.layout
-    root.dataset.dashboardNavigation = theme.navigation
-    root.dataset.dashboardOverview = theme.overview
-    root.style.setProperty('--dashboard-radius', `${theme.radius}px`)
-    for (const key of paletteKeys)
-      root.style.setProperty(colorProperty(key), dashboardThemeColor(theme, key))
+  if (rendered) {
+    root.dataset.dashboardLayout = rendered.layout
+    root.dataset.dashboardNavigation = rendered.navigation
+    root.dataset.dashboardOverview = rendered.overview
+    root.style.setProperty('--dashboard-radius', `${rendered.radius}px`)
   }
   else {
-    delete root.dataset.dashboardLayout
-    delete root.dataset.dashboardNavigation
-    delete root.dataset.dashboardOverview
+    root.removeAttribute('data-dashboard-layout')
+    root.removeAttribute('data-dashboard-navigation')
+    root.removeAttribute('data-dashboard-overview')
     root.style.removeProperty('--dashboard-radius')
-    for (const key of paletteKeys)
-      root.style.removeProperty(colorProperty(key))
   }
 }
