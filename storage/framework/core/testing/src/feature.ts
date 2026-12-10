@@ -111,7 +111,7 @@ export async function isolateTestDatabase(): Promise<(() => Promise<void>) | und
   // before any queries can reach the previously configured database.
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
-  const sqlite = config.database.connections.sqlite
+  const sqlite = config.database.connections?.sqlite
   if (!sqlite)
     throw new Error('Cannot isolate the test database without a SQLite connection configuration.')
 
