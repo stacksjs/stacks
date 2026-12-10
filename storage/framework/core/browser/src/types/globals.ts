@@ -14,6 +14,8 @@
 export interface StacksBrowserConfig {
   /** Base URL for API calls. Defaults to the page's own origin. */
   API_URL?: string
+  /** Opt a custom same-origin auth endpoint into memory-only bearer authentication. */
+  AUTH_BEARER?: boolean
   /** Path the auth composable calls to resolve the current user. */
   AUTH_ME_PATH?: string
   /** Path the auth composable calls to refresh a token. */

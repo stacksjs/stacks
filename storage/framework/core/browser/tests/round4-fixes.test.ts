@@ -179,7 +179,7 @@ describe('@stacksjs/browser round 4 fixes', () => {
   })
 
   describe('useAuth.register()', () => {
-    it('sets user.value, isAuthenticated, token, and refresh token on success', async () => {
+    it('sets identity and retains the refresh token in memory on success', async () => {
       globalThis.fetch = (async () => new Response(JSON.stringify({
         token: 'reg-access-token',
         refresh_token: 'reg-refresh-token',
@@ -192,7 +192,8 @@ describe('@stacksjs/browser round 4 fixes', () => {
       const auth = useAuth()
       await auth.register({ name: 'Ada', email: 'ada@example.com', password: 'secret' } as any)
 
-      expect(auth.token.value).toBe('reg-access-token')
+      expect(auth.token.value).toBe('')
+      expect(auth.refreshToken.value).toBe('reg-refresh-token')
       expect(auth.user.value).toEqual({ id: 42, name: 'Ada', email: 'ada@example.com' })
       expect(auth.isAuthenticated.value).toBe(true)
     })

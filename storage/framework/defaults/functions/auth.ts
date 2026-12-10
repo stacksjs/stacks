@@ -1,18 +1,19 @@
-import type { Ref } from '@stacksjs/stx'
+import type { Ref } from '@stacksjs/stx/reactivity'
 import type { AuthMessageKey, PartialAuthMessages } from './auth-i18n'
 import type { AuthUser, LoginError, LoginResponse, LoginResult, MeResponse, RegisterCredentials, RegisterError, RegisterResponse, ResponseError, TwoFactorLoginChallenge, UserData } from '../types/dashboard'
 import { startAuthentication } from '@stacksjs/auth/passkeys-browser'
+import { broadcastBrowserLogout, onBrowserLogout, removeLegacyBrowserCredentials, usesBrowserBearer, withBrowserSessionLock } from '@stacksjs/browser/composables/browser-session'
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composables/session-handoff'
-import { useStorage } from '@stacksjs/browser/composables/useStorage'
-import { ref } from '@stacksjs/stx'
+import { ref } from '@stacksjs/stx/reactivity'
 import { resolveApiBaseUrl } from './api-url'
 import { authMessage } from './auth-i18n'
 
 interface SharedDashboardAuthState {
-  token: ReturnType<typeof useStorage<string>>
-  user: ReturnType<typeof useStorage<UserData | null>>
+  token: Ref<string>
+  user: Ref<UserData | null>
   isAuthenticated: Ref<boolean>
+  fetchUserSeq: number
 }
 
 const AUTH_STATE_KEY = Symbol.for('stacks.dashboard.authState')
@@ -20,28 +21,20 @@ const sharedGlobal = globalThis as typeof globalThis & { [AUTH_STATE_KEY]?: Shar
 
 function resolveSharedAuthState(): SharedDashboardAuthState {
   if (!sharedGlobal[AUTH_STATE_KEY]) {
+    removeLegacyBrowserCredentials()
     sharedGlobal[AUTH_STATE_KEY] = {
-      token: useStorage('token', ''),
-      user: useStorage<UserData | null>('user', null, undefined, {
-        serializer: {
-          read: (v: string): UserData | null => {
-            try {
-              return v ? (JSON.parse(v) as UserData | null) : null
-            }
-            catch {
-              return null
-            }
-          },
-          write: (v: UserData | null): string => JSON.stringify(v),
-        },
-      }),
+      token: ref(''),
+      user: ref<UserData | null>(null),
       isAuthenticated: ref(false),
+      fetchUserSeq: 0,
     }
+    onBrowserLogout(clearDashboardSession)
   }
   return sharedGlobal[AUTH_STATE_KEY]!
 }
 
-const { token, user, isAuthenticated } = resolveSharedAuthState()
+const sharedAuthState = resolveSharedAuthState()
+const { token, user, isAuthenticated } = sharedAuthState
 
 // The framework's auth routes are intentionally mounted at /login,
 // /register, /me, and /logout rather than under the generated /api surface.
@@ -188,6 +181,16 @@ function notifyAuthSession(phase: 'changing' | 'changed'): void {
   if (typeof globalThis.dispatchEvent === 'function') globalThis.dispatchEvent(new Event(`stacks:auth-${phase}`))
 }
 
+function clearDashboardSession(): void {
+  sharedAuthState.fetchUserSeq++
+  notifyAuthSession('changing')
+  token.value = ''
+  user.value = null
+  isAuthenticated.value = false
+  clearDashboardClientCaches()
+  notifyAuthSession('changed')
+}
+
 const AUTH_FETCH_TIMEOUT_MS = 15_000
 
 function authSignal(): AbortSignal | undefined {
@@ -233,20 +236,18 @@ async function parseJsonResponse<T>(response: Response, fallback: T): Promise<T>
 }
 
 export function useAuth(): AuthComposable {
-  let fetchUserSeq = 0
-
-  function storeLogin(data: LoginResponse): void {
-    fetchUserSeq += 1
+  function storeLogin(data: Pick<LoginResponse, 'token' | 'user'>): void {
+    sharedAuthState.fetchUserSeq++
     notifyAuthSession('changing')
     clearDashboardClientCaches()
-    token.value = data.token
+    token.value = usesBrowserBearer(authBaseUrl()) ? data.token : ''
     user.value = data.user
     isAuthenticated.value = true
     notifyAuthSession('changed')
   }
 
   async function fetchAuthUser(): Promise<UserData | null> {
-    const reqSeq = ++fetchUserSeq
+    const reqSeq = ++sharedAuthState.fetchUserSeq
     const sentToken = token.value
     try {
       const response = await fetch(`${authBaseUrl()}/me`, {
@@ -259,7 +260,7 @@ export function useAuth(): AuthComposable {
         },
       })
 
-      if (reqSeq !== fetchUserSeq)
+      if (reqSeq !== sharedAuthState.fetchUserSeq)
         return user.value
 
       if (!response.ok) {
@@ -278,7 +279,7 @@ export function useAuth(): AuthComposable {
       }
 
       const data = await response.json() as MeResponse
-      if (reqSeq !== fetchUserSeq)
+      if (reqSeq !== sharedAuthState.fetchUserSeq)
         return user.value
 
       user.value = data
@@ -287,7 +288,7 @@ export function useAuth(): AuthComposable {
       return data
     }
     catch (error) {
-      if (reqSeq !== fetchUserSeq)
+      if (reqSeq !== sharedAuthState.fetchUserSeq)
         return user.value
       console.error('Error fetching user:', error)
       isAuthenticated.value = false
@@ -327,11 +328,7 @@ export function useAuth(): AuthComposable {
       return data
 
     if (isRegisterResponse(data)) {
-      notifyAuthSession('changing')
-      token.value = data.token
-      user.value = data.user
-      isAuthenticated.value = true
-      notifyAuthSession('changed')
+      storeLogin(data)
       return data
     }
 
@@ -454,9 +451,8 @@ export function useAuth(): AuthComposable {
   }
 
   async function logout() {
-    notifyAuthSession('changing')
-    const currentToken = token.value
-    try {
+    await withBrowserSessionLock(async () => {
+      const currentToken = token.value
       const response = await authMutatingFetch('/logout', () => ({
         method: 'POST',
         credentials: 'same-origin',
@@ -466,16 +462,12 @@ export function useAuth(): AuthComposable {
           Accept: 'application/json',
         }),
       }))
-      if (!response.ok && response.status !== 401 && response.status !== 403 && response.status !== 419)
+      if (!response.ok && response.status !== 401)
         throw new Error(`Logout failed with status ${response.status}`)
-    }
-    finally {
-      token.value = ''
-      user.value = null
-      isAuthenticated.value = false
-      clearDashboardClientCaches()
-      notifyAuthSession('changed')
-    }
+
+      clearDashboardSession()
+      broadcastBrowserLogout()
+    })
   }
 
   return {

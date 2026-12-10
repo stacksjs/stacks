@@ -20,7 +20,6 @@ export {
   browserQuery,
   BrowserQueryBuilder,
   BrowserQueryError,
-  browserAuth,
   configureBrowser,
   getBrowserConfig,
   createBrowserDb,

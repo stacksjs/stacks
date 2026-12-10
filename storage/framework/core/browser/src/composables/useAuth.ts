@@ -1,28 +1,25 @@
 import type { StacksBrowserConfig } from '../types/globals'
 import type { AuthComposable, AuthUser, ErrorResponse, LoginError, LoginResponse, LoginResult, MeResponse, RegisterError, RegisterResponse, SessionExpiredEvent, SessionExpiredListener, TwoFactorLoginChallenge, UserData } from '../types/dashboard'
-import type { SessionHandoffPack } from '@stacksjs/composables'
-import { readSessionHandoff, readSessionHandoffCode, stripSessionHandoff, useStorage } from '@stacksjs/composables'
+import type { SessionHandoffPack } from '@stacksjs/composables/session-handoff'
+import { readSessionHandoff, readSessionHandoffCode, stripSessionHandoff } from '@stacksjs/composables/session-handoff'
 /// <reference lib="dom" />
-import { ref } from '@stacksjs/stx'
+import { ref } from '@stacksjs/stx/reactivity'
+import { broadcastBrowserLogout, onBrowserLogout, removeLegacyBrowserCredentials, usesBrowserBearer, withBrowserSessionLock } from './browser-session'
 import { CSRF_COOKIE_NAME, readCsrfToken, withCsrfHeader } from './csrf'
 
 export type { SessionExpiredEvent, SessionExpiredListener } from '../types/dashboard'
 
-const token = useStorage('token', '')
+removeLegacyBrowserCredentials()
 
-/**
- * The refresh token the server has always returned beside the access token.
- *
- * Until now nothing on the client read it: `refresh_token` appeared exactly
- * once in the browser surface, as a field on a TypeScript interface. So every
- * app on this composable had sessions that ended when the access token expired
- * — one hour, per `config.auth.tokenExpiry` — while the server sat ready to
- * exchange a refresh token it was never sent (stacksjs/stacks#2235).
- */
-const refreshToken = useStorage('refresh_token', '')
+// Browser sessions send the HttpOnly cookie. Explicit bearer handoffs and
+// refresh credentials live only in this page's memory.
+const token = ref('')
+const refreshToken = ref('')
+let refreshRevision = 0
 
 const stacksConfig: StacksBrowserConfig = globalThis.__STACKS_CONFIG__ || {}
 const baseUrl = stacksConfig.API_URL || (typeof window !== 'undefined' ? window.location.origin : '')
+const bearerLogin = stacksConfig.AUTH_BEARER === true || usesBrowserBearer(baseUrl)
 
 /**
  * Endpoint paths, overridable through `__STACKS_CONFIG__`.
@@ -102,18 +99,13 @@ export function onSessionExpired(listener: SessionExpiredListener): () => void {
  * With no argument it reads the handoff `socialHandoffRedirect()` put in the
  * fragment. Pass a pack explicitly if it reached the page another way.
  *
- * The point is that this is the ONLY supported way in — before it existed, an
- * app's callback action returned an HTML page whose inline script wrote
- * `localStorage` by hand, and had to know that `useStorage` JSON-stringifies
- * on write. Getting that wrong stored the literal `[object Object]` as the
- * user. Here the values go through the same refs an ordinary `login()` writes,
- * so the encoding cannot be re-derived incorrectly — there is nothing to
- * derive.
+ * Browser handoffs finish through the cookie. An explicitly supplied token
+ * pack is available for custom callbacks and stays in memory.
  *
  * Returns false when there was no handoff to apply, so a page can call it
  * unconditionally on every load.
  */
-function applySessionHandoff(pack?: SessionHandoffPack | null): boolean {
+function applySessionHandoff(pack?: SessionHandoffPack | null, bearer = true): boolean {
   const resolved = pack ?? (typeof window !== 'undefined' ? readSessionHandoff(window.location.hash) : null)
 
   if (!resolved)
@@ -121,7 +113,7 @@ function applySessionHandoff(pack?: SessionHandoffPack | null): boolean {
 
   notifyAuthSession('changing')
   sessionEpoch++
-  token.value = resolved.token
+  token.value = bearer ? resolved.token : ''
   // A token-only handoff represents a fixed-lifetime session. Remove a
   // refresh credential left by an older session instead of silently making
   // the new session renewable after its access token expires.
@@ -142,6 +134,11 @@ function applySessionHandoff(pack?: SessionHandoffPack | null): boolean {
 
   return true
 }
+
+onBrowserLogout(() => {
+  clearSession()
+  redirectGuardedPage('/login')
+})
 
 /** Remove a handoff pack or code from the address bar and history entry. */
 function stripHandoffFragment(): void {
@@ -233,7 +230,7 @@ function expireSession(epoch: number, event: SessionExpiredEvent): void {
   if (epoch !== sessionEpoch)
     return
 
-  const hadSession = holdsSession()
+  const hadSession = holdsSession() || guardedPath !== null
   clearSession()
 
   if (!hadSession)
@@ -363,8 +360,8 @@ async function performRefresh(): Promise<boolean> {
   if (epoch !== sessionEpoch)
     return false
 
-  token.value = nextAccess
-  // Rotation is optional server-side; keep the existing one when none comes back.
+  if (token.value) token.value = nextAccess
+  refreshRevision++
   if (data.refresh_token)
     refreshToken.value = data.refresh_token
 
@@ -382,7 +379,7 @@ export async function refreshSession(): Promise<boolean> {
   if (inFlightRefresh)
     return inFlightRefresh
 
-  inFlightRefresh = performRefresh()
+  inFlightRefresh = withBrowserSessionLock(performRefresh)
     .catch(() => {
       // Unreachable, not refused. Leave the session intact so the next
       // attempt can succeed once connectivity returns.
@@ -393,6 +390,18 @@ export async function refreshSession(): Promise<boolean> {
     })
 
   return inFlightRefresh
+}
+
+/** In-memory compatibility credentials are scoped to the configured auth API. */
+export function browserBearerForOrigin(target: string): string | null {
+  const origin = typeof window === 'undefined' ? undefined : window.location?.origin
+  if (!origin || !token.value) return null
+  try {
+    return new URL(target, origin).origin === new URL(baseUrl || '/', origin).origin ? token.value : null
+  }
+  catch {
+    return null
+  }
 }
 
 function resolveTarget(input: string): string {
@@ -432,8 +441,9 @@ async function sendWithSession(input: string, init: RequestInit): Promise<Sessio
 
   const send = (): Promise<globalThis.Response> => {
     const headers = new Headers(init.headers)
-    if (token.value && speaksForSession(target) && !headers.has('Authorization'))
-      headers.set('Authorization', `Bearer ${token.value}`)
+    const bearer = browserBearerForOrigin(target)
+    if (bearer && !headers.has('Authorization'))
+      headers.set('Authorization', `Bearer ${bearer}`)
     headers.set('Accept', 'application/json')
 
     const method = (init.method || 'GET').toUpperCase()
@@ -452,7 +462,7 @@ async function sendWithSession(input: string, init: RequestInit): Promise<Sessio
     })
   }
 
-  const sentWith = token.value
+  const sentRevision = refreshRevision
   const response = await send()
   if (response.status !== 401 || !speaksForSession(target) || epoch !== sessionEpoch)
     return { response, epoch, unauthenticated: false }
@@ -462,7 +472,7 @@ async function sendWithSession(input: string, init: RequestInit): Promise<Sessio
 
   // Another request of the same burst already rotated the access token while
   // this one was out: retry with it rather than spending another exchange.
-  const renewed = (token.value && token.value !== sentWith) ? true : await refreshSession()
+  const renewed = refreshRevision !== sentRevision || await refreshSession()
   if (!renewed || epoch !== sessionEpoch) {
     // Refused: `performRefresh` already ended the session. Unreachable: the
     // session is kept and this 401 says nothing more about it.
@@ -474,8 +484,7 @@ async function sendWithSession(input: string, init: RequestInit): Promise<Sessio
 }
 
 /**
- * `fetch` with the access token attached, retrying once through a refresh on a
- * 401.
+ * Credentialed `fetch`, retrying once through a refresh on a 401.
  *
  * The retry is attempted only when a refresh token exists and the first
  * response was a 401 — a 403 is an authorization decision, not an expiry, and
@@ -591,13 +600,14 @@ function installGuardRedirect(): void {
   guardRedirectInstalled = true
 
   onSessionExpired((event) => {
-    if (typeof window === 'undefined' || guardedPath === null)
-      return
-    // Only the page that asked for protection: after client-side navigation
-    // to a public page, an expiry is no reason to leave it.
-    if (window.location?.pathname === guardedPath)
-      window.location.replace(event.ended ? `/login?signed_out=${event.ended}` : '/login')
+    redirectGuardedPage(event.ended ? `/login?signed_out=${event.ended}` : '/login')
   })
+}
+
+function redirectGuardedPage(destination: string): void {
+  if (typeof window === 'undefined' || guardedPath === null || window.location?.pathname !== guardedPath) return
+  guardedPath = null
+  window.location.replace(destination)
 }
 
 export function useAuth(): AuthComposable {
@@ -623,7 +633,7 @@ export function useAuth(): AuthComposable {
   function storeTokenPack(data: LoginResponse): void {
     notifyAuthSession('changing')
     sessionEpoch++
-    token.value = data.token
+    token.value = bearerLogin ? data.token : ''
     // A fixed-lifetime browser policy deliberately returns no refresh token.
     // Clear any credential left by an earlier refresh-capable login so it
     // cannot silently turn the new fixed session back into a renewable one.
@@ -680,9 +690,7 @@ export function useAuth(): AuthComposable {
     if (isRegisterResponse(data)) {
       notifyAuthSession('changing')
       sessionEpoch++
-      const accessToken = data.token || (data as { access_token?: string }).access_token || ''
-      if (accessToken)
-        token.value = accessToken
+      token.value = bearerLogin ? data.token || data.access_token || '' : ''
       // RegisterAction returns the same OAuth2-shaped pack LoginAction does
       // (#2212). Storing the refresh token is what lets the session outlive
       // the access token's one-hour lifetime.
@@ -704,8 +712,7 @@ export function useAuth(): AuthComposable {
       sessionEpoch++
       const maybeToken = (data as { token?: string, access_token?: string }).token
         || (data as { access_token?: string }).access_token
-      if (typeof maybeToken === 'string' && maybeToken.length > 0)
-        token.value = maybeToken
+      token.value = bearerLogin && typeof maybeToken === 'string' ? maybeToken : ''
       const refreshed = (data as { refresh_token?: string }).refresh_token
       refreshToken.value = refreshed ?? ''
       applyUser(maybeUser)
@@ -783,29 +790,23 @@ export function useAuth(): AuthComposable {
   }
 
   async function logout() {
-    notifyAuthSession('changing')
-    // Read via the same `useStorage`-backed ref the rest of the composable
-    // uses. Reading localStorage directly here meant cross-tab logouts
-    // (token cleared in another tab via useStorage) were invisible to the
-    // request, so we'd POST /logout with a stale token and surface a 401.
-    const currentToken = token.value
-    const response = await fetch(`${baseUrl}/logout`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: withCsrfHeader({
-        ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
-        Accept: 'application/json',
-      }),
-    })
-    if (!response.ok)
-      throw new Error(`Logout failed with status ${response.status}`)
+    await inFlightRefresh
+    await withBrowserSessionLock(async () => {
+      const currentToken = token.value
+      const response = await fetch(`${baseUrl}/logout`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: withCsrfHeader({
+          ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
+          Accept: 'application/json',
+        }),
+      })
+      if (!response.ok && response.status !== 401)
+        throw new Error(`Logout failed with status ${response.status}`)
 
-    // useStorage's setter syncs the underlying localStorage so other tabs see
-    // the change via `storage` events. Clear only after server revocation
-    // succeeds: otherwise the HttpOnly cookie remains valid while the UI lies
-    // that the user signed out, and the next identity request signs them in
-    // again. The refresh token must go too, or refresh can resurrect a logout.
-    clearSession()
+      clearSession()
+      broadcastBrowserLogout()
+    })
   }
 
 
@@ -813,14 +814,7 @@ export function useAuth(): AuthComposable {
    * Finish a sign-in that completed on the server, typically an OAuth redirect.
    *
    * The browser arrives back from the provider with a session the server
-   * established and no client state at all. Before this existed, the only way
-   * to bridge that gap was for the callback to return an HTML page with an
-   * inline script writing the framework's own storage keys by hand
-   * (stacksjs/stacks#2236) — which meant re-deriving `useStorage`'s encoding.
-   * Getting it wrong was easy and quiet: `useStorage` JSON-stringifies on
-   * write, so the string that belongs in `localStorage` under `token` is
-   * `"abc"` WITH the quotes, and passing the user object straight to
-   * `setItem` stored the literal `[object Object]`.
+   * established and no client state at all.
    *
    * The shapes a server can hand a session over in:
    *
@@ -835,8 +829,8 @@ export function useAuth(): AuthComposable {
    *     or unreachable redemption resolves `null` and changes nothing.
    *   - **Token pack.** When a cookie is not an option — a cross-origin API,
    *     say, where the browser would not send one — hand the pack straight in
-   *     and it is stored through the same path `login()` uses. A `stx_auth`
-   *     pack in the fragment, from a custom callback, still works too.
+   *     and it is kept in memory. A `stx_auth` pack in the fragment, from a
+   *     custom callback, still works too.
    *
    * Returns the signed-in user, or `null` when the session did not take. An
    * account with 2FA on gets `{ requires_two_factor: true, challenge_token }`
@@ -866,12 +860,11 @@ export function useAuth(): AuthComposable {
         return null
       if (isTwoFactorChallenge(redeemed))
         return redeemed
-      applied = applySessionHandoff(redeemed)
+      applied = applySessionHandoff(redeemed, bearerLogin)
     }
 
-    // Fragment or explicit pack (custom callbacks still send one): it writes
-    // the tokens through the same refs `login()` uses and strips the fragment
-    // out of history.
+    // Custom callbacks can still provide an in-memory bearer pack by fragment
+    // or explicitly. Remove a fragment from history immediately.
     if (!applied)
       applied = applySessionHandoff(pack)
 
@@ -916,12 +909,9 @@ export function useAuth(): AuthComposable {
  * Client navigation guard. Call it in a page's setup, or a router hook.
  * Pass `{ guest: true }` for guest-only pages.
  *
- * A protected page redirects to /login when nothing says the visitor is signed
- * in. When a stored token exists but has not been confirmed yet (a fresh page
- * load), it asks `/api/me` instead of redirecting: the token is kept through a
- * network failure or a 5xx, and only a 401 sends the visitor to sign in. A
- * session that ends later on the same page - many requests failing at once
- * included - redirects exactly once.
+ * A protected page checks `/api/me` when it has no confirmed identity. Only a
+ * 401 sends the visitor to sign in. A session that ends later on the same page
+ * redirects exactly once.
  *
  * This only controls client navigation. Guard server pages and actions
  * independently.
@@ -943,12 +933,7 @@ export function authGuard(options: { guest?: boolean } = {}): void {
     return
   }
 
-  if (token.value) {
-    // Unconfirmed, not refused: let the identity check decide.
-    installGuardRedirect()
-    void fetchAuthUser()
-    return
-  }
-
-  window.location.replace('/login')
+  // The HttpOnly cookie is deliberately invisible to JavaScript.
+  installGuardRedirect()
+  void fetchAuthUser()
 }

@@ -174,9 +174,7 @@ export interface AuthComposable {
    *
    * Call with no argument when the callback set the auth cookie (the
    * preferred handoff — nothing secret in the URL or the DOM); pass the token
-   * pack when a cookie is not available. Either way the storage encoding stays
-   * inside the framework instead of being re-derived by an inline script
-   * (stacksjs/stacks#2236).
+   * pack when a cookie is not available. An explicit pack lives only in memory.
    *
    * An account with 2FA on resolves the challenge `login()` returns, and
    * nothing is stored until `verifyTwoFactorLogin()` accepts a code
@@ -187,12 +185,11 @@ export interface AuthComposable {
   logout: () => Promise<void>
   getToken: () => string | null
   /**
-   * The ACCESS token. Short-lived — `config.auth.tokenExpiry` caps it at one
-   * hour by default, so anything holding it must be prepared for it to expire
-   * mid-session. `authFetch` handles that; a hand-rolled `fetch` does not.
+   * An explicit, memory-only access token. Cookie-backed sign-in leaves this
+   * empty. Use `authFetch` for requests regardless of credential transport.
    */
   token: Ref<string | null>
-  /** The refresh token, exchanged at `/auth/refresh` when the access token expires. */
+  /** An in-memory refresh token, exchanged at `/auth/refresh` on expiry. */
   refreshToken: Ref<string | null>
   getRefreshToken: () => string | null
   /**

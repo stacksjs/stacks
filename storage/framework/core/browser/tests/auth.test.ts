@@ -30,7 +30,7 @@ describe('useAuth response envelope', () => {
     globalThis.fetch = originalFetch
   })
 
-  it('login() stores the flat `token` field LoginAction actually returns', async () => {
+  it('login() accepts the flat LoginAction payload and relies on the cookie', async () => {
     globalThis.fetch = (async () => jsonResponse({
       access_token: 'access-abc',
       refresh_token: 'refresh-abc',
@@ -44,10 +44,11 @@ describe('useAuth response envelope', () => {
     const result = await login({ email: 'a@example.com', password: 'secretpw' })
 
     expect(result && 'errors' in result).toBe(false)
-    expect(token.value).toBe('access-abc')
+    expect(result).toMatchObject({ token: 'access-abc' })
+    expect(token.value).toBe('')
   })
 
-  it('register() stores the flat `token` field RegisterAction actually returns', async () => {
+  it('register() accepts the flat RegisterAction payload and relies on the cookie', async () => {
     globalThis.fetch = (async () => jsonResponse({
       token: 'register-token',
       user: { id: 2, email: 'c@example.com', name: 'C' },
@@ -57,7 +58,8 @@ describe('useAuth response envelope', () => {
     const result = await register({ email: 'c@example.com', password: 'secretpw', name: 'C' } as any)
 
     expect(result && 'errors' in result).toBe(false)
-    expect(token.value).toBe('register-token')
+    expect(result).toMatchObject({ token: 'register-token' })
+    expect(token.value).toBe('')
   })
 
   it('fetchAuthUser() reads the flat user object AuthUserAction actually returns', async () => {
@@ -101,7 +103,7 @@ describe('defaults/functions/auth.ts stays off the `.data.` envelope', () => {
     const source = readFileSync(resolve(DEFAULTS_ROOT, 'functions/auth.ts'), 'utf-8')
 
     expect(source).not.toMatch(/\.data\.token/)
-    expect(source).toMatch(/token\.value = data\.token/)
+    expect(source).toMatch(/usesBrowserBearer\(authBaseUrl\(\)\) \? data\.token : ''/)
 
     // `/me` answers with the user itself. A guard that drops a stale answer may
     // sit between the read and the store, so check what is stored rather than

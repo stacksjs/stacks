@@ -10,7 +10,22 @@
  */
 
 import type { StacksBrowserConfig } from '../types/globals'
-import { configureBrowser, browserAuth } from 'bun-query-builder/browser'
+import { BrowserQueryError, configureBrowser, getBrowserConfig } from 'bun-query-builder/browser'
+import { CSRF_COOKIE_NAME, readCsrfToken } from './csrf'
+import { usesBrowserBearer } from './browser-session'
+import { browserBearerForOrigin, useAuth } from './useAuth'
+
+export function browserQuerySession(baseUrl: string) {
+  const headers: Record<string, string> = usesBrowserBearer(baseUrl) ? {} : {
+    get [CSRF_COOKIE_NAME]() { return readCsrfToken() ?? '' },
+  }
+  return {
+    getToken: () => browserBearerForOrigin(baseUrl),
+    // The builder spreads these headers for each request. Read the cookie at
+    // that point, because sign-in rotates it while the builder stays mounted.
+    headers,
+  }
+}
 
 /**
  * Initialize the API client with custom configuration
@@ -49,23 +64,7 @@ export function initApi(options?: {
 
   configureBrowser({
     baseUrl,
-    getToken: () => {
-      if (typeof localStorage !== 'undefined') {
-        try {
-          const raw = localStorage.getItem('token')
-          if (!raw) return null
-          if (raw.startsWith('"') && raw.endsWith('"')) {
-            const parsed = JSON.parse(raw)
-            return typeof parsed === 'string' && parsed ? parsed : null
-          }
-          return raw
-        }
-        catch {
-          return null
-        }
-      }
-      return null
-    },
+    ...browserQuerySession(baseUrl),
     onUnauthorized: options?.onUnauthorized || (() => {
       // Default: redirect to login unless already on the login page
       if (typeof window !== 'undefined') {
@@ -83,9 +82,29 @@ export function initApi(options?: {
   })
 }
 
-/**
- * Auth utilities
- */
+/** Browser model clients use the same state and session transport as `useAuth`. */
+export const browserAuth = {
+  async login(credentials: { email: string, password: string }) {
+    const result = await useAuth().login(credentials)
+    if (!('token' in result)) {
+      if ('requires_two_factor' in result)
+        throw new BrowserQueryError('Complete two-factor sign-in with useAuth().', 401)
+      throw new BrowserQueryError(result.message || 'Sign-in failed', 401)
+    }
+    return result
+  },
+  async register(data: { name: string, email: string, password: string }) {
+    const result = await useAuth().register(data)
+    if (!('token' in result))
+      throw new BrowserQueryError(result.message || 'Registration failed', 422)
+    return result
+  },
+  logout: () => useAuth().logout(),
+  user: () => useAuth().fetchAuthUser(),
+  check: () => useAuth().checkAuthentication(),
+  getToken: async () => (await getBrowserConfig().getToken?.()) ?? null,
+}
+
 export const auth = browserAuth
 
 /**

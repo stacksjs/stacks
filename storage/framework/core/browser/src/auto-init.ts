@@ -13,7 +13,6 @@ import {
   browserQuery,
   BrowserQueryBuilder,
   BrowserQueryError,
-  browserAuth,
   configureBrowser,
   getBrowserConfig,
   createBrowserDb,
@@ -23,6 +22,7 @@ import {
 
 // Composables from core framework
 import * as Composables from './composables'
+import { browserQuerySession } from './composables/useApi'
 import * as Utils from './utils'
 
 // Model loader - dynamically imports all app models
@@ -46,7 +46,6 @@ export function getBrowserAutoImports(): Record<string, unknown> {
     browserQuery,
     BrowserQueryBuilder,
     BrowserQueryError,
-    browserAuth,
     configureBrowser,
     getBrowserConfig,
     createBrowserDb,
@@ -80,25 +79,7 @@ function autoInit(): void {
   configureBrowser({
     baseUrl,
 
-    // Token management - reads from localStorage and unwraps JSON-quoted values from useStorage()
-    getToken: () => {
-      try {
-        const raw = localStorage.getItem('token')
-        if (!raw) return null
-        if (raw.startsWith('"') && raw.endsWith('"')) {
-          try {
-            const parsed = JSON.parse(raw)
-            return typeof parsed === 'string' && parsed ? parsed : null
-          }
-          catch {
-            return raw
-          }
-        }
-        return raw
-      } catch {
-        return null
-      }
-    },
+    ...browserQuerySession(baseUrl),
 
     // Handle unauthorized responses
     onUnauthorized: () => {

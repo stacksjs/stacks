@@ -10,44 +10,39 @@
  * `fetch` and `localStorage` are stubbed so this runs headless.
  */
 
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-// ─── Minimal localStorage, since `useStorage` persists through it ────
+// An instrumented Storage implementation to catch accidental writes.
 
 const store = new Map<string, string>()
-;(globalThis as any).localStorage = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => { store.set(k, String(v)) },
-  removeItem: (k: string) => { store.delete(k) },
-  clear: () => store.clear(),
-}
-;(globalThis as any).window = globalThis
-;(globalThis as any).__STACKS_CONFIG__ = { API_URL: 'https://api.test' }
-// `useStorage` flushes writes through rAF, which does not exist off-DOM.
-// Run the callback SYNCHRONOUSLY so persistence lands the moment a ref is
-// set: a wall-clock sleep would make these assertions a race on a loaded CI
-// runner, and the thing under test has nothing to do with frame timing.
 const REAL_GLOBALS = {
   document: (globalThis as any).document,
   location: (globalThis as any).location,
   localStorage: (globalThis as any).localStorage,
+  sessionStorage: (globalThis as any).sessionStorage,
   window: (globalThis as any).window,
   __STACKS_CONFIG__: (globalThis as any).__STACKS_CONFIG__,
-  requestAnimationFrame: (globalThis as any).requestAnimationFrame,
 }
-;(globalThis as any).requestAnimationFrame = (fn: () => void) => { fn(); return 0 }
+const sessionStore = new Map<string, string>()
+function mockStorage(values: Map<string, string>) {
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, String(value)) },
+    removeItem: (key: string) => { values.delete(key) },
+    clear: () => values.clear(),
+  }
+}
+;(globalThis as any).localStorage = mockStorage(store)
+;(globalThis as any).sessionStorage = mockStorage(sessionStore)
+;(globalThis as any).window = globalThis
+;(globalThis as any).__STACKS_CONFIG__ = { API_URL: 'https://api.test', AUTH_BEARER: true }
 ;(globalThis as any).document = { cookie: 'X-CSRF-Token=csrf-proof' }
 ;(globalThis as any).location = { origin: 'https://api.test' }
 
 /*
  * Put every global back.
  *
- * These are set at module scope and were never removed, so the rest of the run
- * inherited them - including a `requestAnimationFrame` that calls its callback
- * SYNCHRONOUSLY. `IntersectionObserver`'s poll loop reschedules itself from
- * inside that callback, so once any other suite had an observed element the
- * scheduler recursed until the stack overflowed, killing the process before
- * `bun test` could print a summary (stacksjs/stacks#2413).
+ * Avoid leaving browser shims behind for other suites (stacksjs/stacks#2413).
  */
 afterAll(() => {
   for (const [key, value] of Object.entries(REAL_GLOBALS)) {
@@ -58,18 +53,16 @@ afterAll(() => {
   }
 })
 
-/** Kept as an await point for readability; persistence is already synchronous. */
-const flush = (): Promise<void> => Promise.resolve()
+type Credential = 'token' | 'refresh_token'
+const inputCredentials = new Map<Credential, string>()
+let currentAuth: ReturnType<typeof import('../src/composables/useAuth').useAuth>
 
-/** Seed a persisted value. MUST run before `load()` — the refs read at construction. */
-function seed(key: string, value: string): void {
-  store.set(key, JSON.stringify(value))
+function seed(key: Credential, value: string): void {
+  inputCredentials.set(key, value)
 }
 
-/** Read a persisted value back through useStorage's JSON encoding. */
-function persisted(key: string): string {
-  const raw = store.get(key)
-  return raw === undefined ? '' : JSON.parse(raw)
+function credential(key: Credential): string {
+  return (key === 'token' ? currentAuth.token.value : currentAuth.refreshToken.value) ?? ''
 }
 
 function requestHeader(call: Call, name: string): string | null {
@@ -89,6 +82,9 @@ function json(body: unknown, status = 200): Response {
 
 beforeEach(() => {
   store.clear()
+  sessionStore.clear()
+  inputCredentials.clear()
+  ;(globalThis as any).__STACKS_CONFIG__ = { API_URL: 'https://api.test', AUTH_BEARER: true }
   calls = []
   responders = []
   ;(globalThis as any).fetch = async (url: string, init: RequestInit = {}) => {
@@ -108,10 +104,63 @@ const load = async () => {
   // Fresh module per test: the composable holds singleton state at module
   // scope, which is the point of the single-flight guard.
   const mod = await import(`../src/composables/useAuth?t=${Math.random()}`)
-  return mod as typeof import('../src/composables/useAuth')
+  const loaded = mod as typeof import('../src/composables/useAuth')
+  currentAuth = loaded.useAuth()
+  currentAuth.token.value = inputCredentials.get('token') ?? ''
+  currentAuth.refreshToken.value = inputCredentials.get('refresh_token') ?? ''
+  return loaded
 }
 
 describe('useAuth refresh cycle (#2235)', () => {
+  test('first-party sign-in ignores and removes stored secrets and uses the cookie on subsequent calls', async () => {
+    globalThis.__STACKS_CONFIG__ = { API_URL: 'https://api.test' }
+    for (const storage of [store, sessionStore]) {
+      storage.set('token', 'old-access')
+      storage.set('refresh_token', 'old-refresh')
+      storage.set('auth_token', 'old-builder-token')
+    }
+    const { useAuth } = await load()
+    responders = [
+      () => json({ token: 'access', refresh_token: 'refresh', user: { id: 1 } }),
+      () => json({ id: 1, email: 'a@b.co' }),
+      () => json({ ok: true }),
+    ]
+
+    const auth = useAuth()
+    expect(await auth.login({ email: 'a@b.co', password: 'pw' })).toMatchObject({ token: 'access' })
+    expect(auth.getToken()).toBe('')
+    expect(auth.user.value?.id).toBe(1)
+    expect((await auth.authFetch('/api/sites', { method: 'POST' })).ok).toBe(true)
+    expect(requestHeader(calls[1]!, 'Authorization')).toBeNull()
+    expect(requestHeader(calls[2]!, 'Authorization')).toBeNull()
+    expect(requestHeader(calls[2]!, 'X-CSRF-Token')).toBe('csrf-proof')
+    expect(calls[2]!.init.credentials).toBe('same-origin')
+    expect([...store.keys()]).toEqual([])
+    expect([...sessionStore.keys()]).toEqual([])
+  })
+
+  test('successful cross-tab logout invalidates a pending cookie identity result', async () => {
+    globalThis.__STACKS_CONFIG__ = { API_URL: 'https://api.test' }
+    const previousWindow = globalThis.window
+    const target = Object.assign(new EventTarget(), { location: globalThis.location })
+    ;(globalThis as any).window = target
+    try {
+      const { useAuth } = await load()
+      const auth = useAuth()
+      let resolveMe!: (answer: Response) => void
+      responders = [() => new Promise(resolve => { resolveMe = resolve })]
+      const pending = auth.fetchAuthUser()
+      const event = Object.assign(new Event('storage'), { key: 'stacks:browser-logout', newValue: 'event' })
+      target.dispatchEvent(event)
+      resolveMe(json({ id: 1, email: 'a@b.co' }))
+      expect(await pending).toBeNull()
+      expect(auth.isAuthenticated.value).toBe(false)
+    }
+    finally {
+      globalThis.window = previousWindow
+    }
+  })
+
   test('login forwards remember and leaves a 2FA challenge unauthenticated', async () => {
     const { useAuth } = await load()
     responders = [() => json({ requires_two_factor: true, challenge_token: 'challenge-1' })]
@@ -123,7 +172,7 @@ describe('useAuth refresh cycle (#2235)', () => {
     expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({ remember: true })
     expect(calls).toHaveLength(1)
     expect(auth.isAuthenticated.value).toBe(false)
-    expect(persisted('token')).toBe('')
+    expect(credential('token')).toBe('')
   })
 
   test('completes a 2FA challenge before storing the issued session', async () => {
@@ -147,8 +196,8 @@ describe('useAuth refresh cycle (#2235)', () => {
     expect(calls[0]!.init.credentials).toBe('same-origin')
     expect(requestHeader(calls[0]!, 'X-CSRF-Token')).toBe('csrf-proof')
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ challenge_token: 'challenge-1', code: '123456' })
-    expect(persisted('token')).toBe('access-2fa')
-    expect(persisted('refresh_token')).toBe('refresh-2fa')
+    expect(credential('token')).toBe('access-2fa')
+    expect(credential('refresh_token')).toBe('refresh-2fa')
   })
 
   test('a malformed successful 2FA response cannot overwrite an existing session', async () => {
@@ -160,16 +209,16 @@ describe('useAuth refresh cycle (#2235)', () => {
     const result = await useAuth().verifyTwoFactorLogin('challenge-1', '123456')
 
     expect(result).toBeInstanceOf(Error)
-    expect(persisted('token')).toBe('existing-access')
-    expect(persisted('refresh_token')).toBe('existing-refresh')
+    expect(credential('token')).toBe('existing-access')
+    expect(credential('refresh_token')).toBe('existing-refresh')
   })
 
   test('the scaffold auth helper rejects malformed 2FA sessions without changing state', async () => {
-    seed('token', 'existing-access')
     const { useAuth } = await import(`../../../defaults/functions/auth?t=${Math.random()}`)
     responders = [() => json({ token: null, user: null })]
 
     const auth = useAuth()
+    auth.token.value = 'existing-access'
     const result = await auth.verifyTwoFactorLogin('challenge-1', '123456')
 
     expect(result).toEqual({ token: null, user: null })
@@ -190,15 +239,15 @@ describe('useAuth refresh cycle (#2235)', () => {
     expect(safeAuthRedirect('https://evil.example/login')).toBe('/')
   })
 
-  test('persists the refresh token from a login response', async () => {
+  test('keeps the refresh token in memory only after login', async () => {
     const { useAuth } = await load()
     responders = [() => json({ token: 'access-1', refresh_token: 'refresh-1', user: { id: 1 } })]
 
     await useAuth().login({ email: 'a@b.co', password: 'pw' } as any)
 
     // The field the client used to receive and drop on the floor.
-    await flush()
-    expect(persisted('refresh_token')).toBe('refresh-1')
+    expect(credential('refresh_token')).toBe('refresh-1')
+    expect(store.has('refresh_token')).toBe(false)
   })
 
   test('a fixed-lifetime login clears a refresh token from an older session', async () => {
@@ -211,7 +260,7 @@ describe('useAuth refresh cycle (#2235)', () => {
 
     await useAuth().login({ email: 'a@b.co', password: 'pw' })
 
-    expect(persisted('refresh_token')).toBe('')
+    expect(credential('refresh_token')).toBe('')
   })
 
   test('a fixed-lifetime social handoff clears a refresh token from an older session', async () => {
@@ -225,8 +274,8 @@ describe('useAuth refresh cycle (#2235)', () => {
       user: { id: 1, email: 'social@b.co' },
     })
 
-    expect(persisted('token')).toBe('fixed-social-access')
-    expect(persisted('refresh_token')).toBe('')
+    expect(credential('token')).toBe('fixed-social-access')
+    expect(credential('refresh_token')).toBe('')
   })
 
   test('a 401 refreshes and retries instead of ending the session', async () => {
@@ -251,8 +300,7 @@ describe('useAuth refresh cycle (#2235)', () => {
     // The retry carries the NEW token, not the expired one.
     expect(requestHeader(calls[2]!, 'Authorization')).toBe('Bearer access-2')
     // Rotation is stored, so the next expiry can refresh again.
-    await flush()
-    expect(persisted('refresh_token')).toBe('refresh-2')
+    expect(credential('refresh_token')).toBe('refresh-2')
   })
 
   test('concurrent 401s share ONE exchange', async () => {
@@ -294,9 +342,8 @@ describe('useAuth refresh cycle (#2235)', () => {
 
     expect(res.status).toBe(401)
     // Refusal is authoritative — the tokens are gone.
-    await flush()
-    expect(persisted('token')).toBe('')
-    expect(persisted('refresh_token')).toBe('')
+    expect(credential('token')).toBe('')
+    expect(credential('refresh_token')).toBe('')
   })
 
   test('a refusal from automatic logoff says why the session ended (#3602)', async () => {
@@ -339,9 +386,8 @@ describe('useAuth refresh cycle (#2235)', () => {
     responders = [() => { throw new TypeError('Failed to fetch') }]
 
     expect(await refreshSession()).toBe(false)
-    await flush()
-    expect(persisted('token')).toBe('expired')
-    expect(persisted('refresh_token')).toBe('refresh-1')
+    expect(credential('token')).toBe('expired')
+    expect(credential('refresh_token')).toBe('refresh-1')
   })
 
   test('does not try to refresh a 403', async () => {
@@ -370,7 +416,7 @@ describe('useAuth refresh cycle (#2235)', () => {
     // No exchange to attempt; the 401 is checked against the identity
     // endpoint, whose own 401 is what ends the session.
     expect(calls.map(c => c.url)).toEqual(['https://api.test/api/sites', 'https://api.test/api/me'])
-    expect(persisted('token')).toBe('')
+    expect(credential('token')).toBe('')
   })
 
   test('defaults the identity endpoint to /api/me, reachable through the views proxy', async () => {
@@ -458,8 +504,7 @@ describe('useAuth refresh cycle (#2235)', () => {
 
     // Leaving it behind would let a later refresh resurrect a session the
     // user just ended.
-    await flush()
-    expect(persisted('refresh_token')).toBe('')
+    expect(credential('refresh_token')).toBe('')
   })
 
   test('a refused logout preserves local credentials and reports failure', async () => {
@@ -470,9 +515,8 @@ describe('useAuth refresh cycle (#2235)', () => {
 
     await expect(useAuth().logout()).rejects.toThrow('Logout failed with status 403')
 
-    await flush()
-    expect(persisted('token')).toBe('still-valid')
-    expect(persisted('refresh_token')).toBe('still-refreshable')
+    expect(credential('token')).toBe('still-valid')
+    expect(credential('refresh_token')).toBe('still-refreshable')
   })
 
   test('an unreachable logout preserves local credentials and reports failure', async () => {
@@ -483,9 +527,8 @@ describe('useAuth refresh cycle (#2235)', () => {
 
     await expect(useAuth().logout()).rejects.toThrow('Failed to fetch')
 
-    await flush()
-    expect(persisted('token')).toBe('still-valid')
-    expect(persisted('refresh_token')).toBe('still-refreshable')
+    expect(credential('token')).toBe('still-valid')
+    expect(credential('refresh_token')).toBe('still-refreshable')
   })
 })
 
@@ -524,7 +567,7 @@ describe('useAuth session resilience', () => {
     expect(result).toBe(before)
     expect(auth.user.value).toBe(before)
     expect(auth.isAuthenticated.value).toBe(true)
-    expect(persisted('token')).toBe('access-1')
+    expect(credential('token')).toBe('access-1')
   })
 
   test.each([500, 502, 503, 403, 404])('a %d on /me keeps the session', async (status) => {
@@ -534,7 +577,7 @@ describe('useAuth session resilience', () => {
 
     expect(await auth.fetchAuthUser()).toBe(before)
     expect(auth.isAuthenticated.value).toBe(true)
-    expect(persisted('token')).toBe('access-1')
+    expect(credential('token')).toBe('access-1')
   })
 
   test('a 401 on /me ends the session and tells listeners once', async () => {
@@ -546,7 +589,7 @@ describe('useAuth session resilience', () => {
     expect(await auth.fetchAuthUser()).toBeNull()
     expect(auth.user.value).toBeNull()
     expect(auth.isAuthenticated.value).toBe(false)
-    expect(persisted('token')).toBe('')
+    expect(credential('token')).toBe('')
     expect(events).toEqual([{ reason: 'unauthorized', status: 401, url: ME }])
   })
 
@@ -610,7 +653,7 @@ describe('useAuth session resilience', () => {
     expect(results.every(r => r.status === 401)).toBe(true)
     expect(calls.filter(c => c.url === ME)).toHaveLength(1)
     expect(expired).toBe(1)
-    expect(persisted('token')).toBe('')
+    expect(credential('token')).toBe('')
 
     // Requests after the session ended have nothing to end.
     await mod.authFetch('/api/e')
@@ -629,7 +672,7 @@ describe('useAuth session resilience', () => {
     expect(res.status).toBe(401)
     expect(auth.isAuthenticated.value).toBe(true)
     expect(auth.user.value).toBe(before)
-    expect(persisted('token')).toBe('access-1')
+    expect(credential('token')).toBe('access-1')
   })
 
   test('a 401 from another origin is not taken as a sign-out', async () => {
@@ -649,8 +692,8 @@ describe('useAuth session resilience', () => {
     responders = [() => json({ error: 'Bad Gateway' }, 502)]
 
     expect(await refreshSession()).toBe(false)
-    expect(persisted('token')).toBe('expired')
-    expect(persisted('refresh_token')).toBe('refresh-1')
+    expect(credential('token')).toBe('expired')
+    expect(credential('refresh_token')).toBe('refresh-1')
   })
 
   test('an unreachable refresh during /me keeps the session', async () => {
@@ -661,8 +704,8 @@ describe('useAuth session resilience', () => {
 
     await useAuth().fetchAuthUser()
 
-    expect(persisted('token')).toBe('expired')
-    expect(persisted('refresh_token')).toBe('refresh-1')
+    expect(credential('token')).toBe('expired')
+    expect(credential('refresh_token')).toBe('refresh-1')
   })
 
   test('a refused refresh across a burst ends the session once', async () => {
@@ -677,7 +720,7 @@ describe('useAuth session resilience', () => {
 
     expect(calls.filter(c => c.url.endsWith('/auth/refresh'))).toHaveLength(1)
     expect(events.map(e => e.reason)).toEqual(['refresh-refused'])
-    expect(persisted('refresh_token')).toBe('')
+    expect(credential('refresh_token')).toBe('')
   })
 
   test('a 401 for a request sent before a new sign-in does not end the new session', async () => {
@@ -700,7 +743,7 @@ describe('useAuth session resilience', () => {
     release()
     await slow
 
-    expect(persisted('token')).toBe('new-access')
+    expect(credential('token')).toBe('new-access')
     expect(useAuth().isAuthenticated.value).toBe(true)
   })
 
@@ -723,7 +766,7 @@ describe('useAuth session resilience', () => {
       ;(globalThis as any).location = savedLocation
     })
 
-    test('a stored token survives a network failure on page load', async () => {
+    test('an explicit bearer credential survives a network failure on page load', async () => {
       seed('token', 'access-1')
       const { authGuard, useAuth } = await load()
       responders = [() => { throw new TypeError('Failed to fetch') }]
@@ -732,10 +775,10 @@ describe('useAuth session resilience', () => {
       await useAuth().fetchAuthUser()
 
       expect(replaced).toEqual([])
-      expect(persisted('token')).toBe('access-1')
+      expect(credential('token')).toBe('access-1')
     })
 
-    test('a stored token the server refuses redirects once', async () => {
+    test('an explicit bearer credential the server refuses redirects once', async () => {
       seed('token', 'revoked')
       const { authGuard, authFetch, useAuth } = await load()
       responders = [() => json({}, 401)]
@@ -762,13 +805,15 @@ describe('useAuth session resilience', () => {
       expect(replaced).toEqual(['/login?signed_out=idle'])
     })
 
-    test('no credential at all still redirects immediately', async () => {
-      const { authGuard } = await load()
+    test('checks the unseen cookie before redirecting a signed-out visitor', async () => {
+      const { authGuard, useAuth } = await load()
+      responders = [() => json({}, 401)]
 
       authGuard()
+      await useAuth().fetchAuthUser()
 
       expect(replaced).toEqual(['/login'])
-      expect(calls).toHaveLength(0)
+      expect(calls.map(call => call.url)).toEqual(['https://api.test/api/me'])
     })
   })
 })
@@ -839,8 +884,8 @@ describe('completeSocialLogin with a one-use code', () => {
     expect(calls[1]!.url).toBe('https://api.test/api/me')
     expect(requestHeader(calls[1]!, 'Authorization')).toBe('Bearer social-access')
     expect(user).toEqual({ id: 7, email: 'gh@b.co', name: 'GH' })
-    expect(persisted('token')).toBe('social-access')
-    expect(persisted('refresh_token')).toBe('social-refresh')
+    expect(credential('token')).toBe('social-access')
+    expect(credential('refresh_token')).toBe('social-refresh')
     expect(auth.isAuthenticated.value).toBe(true)
   })
 
@@ -859,8 +904,8 @@ describe('completeSocialLogin with a one-use code', () => {
     expect(result).toBeNull()
     expect(calls).toHaveLength(1)
     expect(replacedUrls).toEqual(['/welcome?from=github#tab=profile'])
-    expect(persisted('token')).toBe('existing-access')
-    expect(persisted('refresh_token')).toBe('existing-refresh')
+    expect(credential('token')).toBe('existing-access')
+    expect(credential('refresh_token')).toBe('existing-refresh')
   })
 
   test('an account with 2FA on gets the challenge back, and nothing is stored until a code is verified', async () => {
@@ -891,13 +936,13 @@ describe('completeSocialLogin with a one-use code', () => {
     expect(result).toEqual({ requires_two_factor: true, challenge_token: 'challenge-3596' })
     expect(calls).toHaveLength(1)
     expect(replacedUrls).toEqual(['/welcome?from=github#tab=profile'])
-    expect(persisted('token')).toBe('existing-access')
-    expect(persisted('refresh_token')).toBe('existing-refresh')
+    expect(credential('token')).toBe('existing-access')
+    expect(credential('refresh_token')).toBe('existing-refresh')
 
     const verified = await auth.verifyTwoFactorLogin('challenge-3596', '123456')
     expect(verified).toMatchObject({ access_token: 'social-access' })
-    expect(persisted('token')).toBe('social-access')
-    expect(persisted('refresh_token')).toBe('social-refresh')
+    expect(credential('token')).toBe('social-access')
+    expect(credential('refresh_token')).toBe('social-refresh')
   })
 
   test('a stx_auth pack from a custom callback still works', async () => {
@@ -910,7 +955,7 @@ describe('completeSocialLogin with a one-use code', () => {
 
     expect(calls.map(c => c.url)).toEqual(['https://api.test/api/me'])
     expect(user).toEqual({ id: 3, email: 'p@b.co' } as any)
-    expect(persisted('token')).toBe('pack-access')
+    expect(credential('token')).toBe('pack-access')
     expect(replacedUrls).toEqual(['/welcome?from=github'])
   })
 })
