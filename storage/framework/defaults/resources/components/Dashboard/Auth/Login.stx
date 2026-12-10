@@ -24,6 +24,7 @@ export const ssrEyebrow = text($props.eyebrow, '')
 export const ssrShowRememberMe = shown($props.showRememberMe)
 export const ssrShowForgotLink = shown($props.showForgotPassword)
 export const ssrShowSignUp = shown($props.showSignUp)
+export const ssrRegistrationAvailable = $props.registrationDisabled !== true && $props.registrationDisabled !== 'true'
 // Off unless the container says the app turned passkeys on. The browser may
 // still lack them, which only the client can tell; the button then hides.
 export const ssrShowPasskey = $props.showPasskey === true || $props.showPasskey === 'true'
@@ -205,10 +206,12 @@ function handleSubmit(): void {
     <slot name="social" />
   </div>
 
+  @if(ssrRegistrationAvailable)
   <p :show="showSignUp()" @if(ssrShowSignUp)x-no-cloak@endif data-auth-footer class="mt-6 text-center text-sm">
     {{ ssrAuth.login.noAccount }}
     <a href="{{ ssrRegisterHref }}" :href="signUpHref()" class="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300">
       {{ ssrAuth.login.signUpLink }}
     </a>
   </p>
+  @endif
 </AuthCard>

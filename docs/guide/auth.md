@@ -292,6 +292,16 @@ built before someone can sign in:
 `GET /login` renders the page while `POST /login` reaches the API, because the
 views server forwards every mutating verb to the router.
 
+On the deployed dashboard, signed-out visitors can request a password reset
+and open `/password/reset/{token}`. Reset emails use the application URL by
+default. To send visitors to a dashboard on a separate host, set an absolute
+`config.auth.passwordReset.url` such as
+`https://admin.example.com/password/reset/{token}?email={email}`.
+
+Set `selfRegistration: true` in `config/dashboard.ts` to show the dashboard's
+sign-up link and accept registration through the dashboard. This setting is
+off by default. Dashboard access still follows the configured role policy.
+
 Each page is a thin view over a component in
 `resources/components/Dashboard/Auth/`. Override any of them by creating the
 same path under your own `resources/views/` - yours wins. To replace only the

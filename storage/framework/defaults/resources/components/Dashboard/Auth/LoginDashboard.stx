@@ -6,6 +6,7 @@ import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
+export const ssrRegistrationDisabled = $props.registrationDisabled === true || $props.registrationDisabled === 'true'
 // The passkey button is in the first paint when the page passed `passkeys="true"`
 // or when the app turned `config.auth.passkeys.enabled` on (and the caller did
 // not explicitly disable it via `passkeys="false"`).
@@ -220,7 +221,8 @@ function restartLogin(): void {
       :icon="icon()"
       eyebrow="{{ ssrEyebrow }}"
       :eyebrow="eyebrow()"
-    locale="{{ ssrLocale }}"
+      locale="{{ ssrLocale }}"
+      registration-disabled="{{ ssrRegistrationDisabled }}"
       @submit="handleLogin"
       @passkey="handlePasskey"
       show-passkey="{{ ssrPasskeys ? 'true' : '' }}"

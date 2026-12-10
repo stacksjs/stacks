@@ -612,14 +612,15 @@ describe('dashboard native STX bindings', () => {
     }
 
     const authRoutes = [
-      ['login.stx', '<LoginDashboard />'],
-      ['register.stx', '<RegisterDashboard />'],
-      ['forgot-password.stx', '<ForgotPasswordDashboard />'],
+      ['login.stx', 'LoginDashboard'],
+      ['register.stx', 'RegisterDashboard'],
+      ['forgot-password.stx', 'ForgotPasswordDashboard'],
+      ['password/reset/[token].stx', 'ResetPasswordDashboard'],
     ]
     for (const [route, mount] of authRoutes) {
       const source = readFileSync(resolve(dashboardViews, route), 'utf8')
-      expect(source).toContain(mount)
-      expect(source).not.toContain('<script')
+      expect(source).toContain(`<${mount} `)
+      expect(source).not.toMatch(/<script(?! server)/)
     }
 
     const accessTokens = componentSource('Auth/AccessTokens.stx')

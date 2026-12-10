@@ -67,6 +67,8 @@ export interface DashboardOptions {
    * on — the framework default, since every Stacks app wants it.
    */
   enabled?: boolean
+  /** Make the deployed dashboard’s sign-up page public. Off by default. */
+  selfRegistration?: boolean
   /** Optional deploy-target gate, e.g. `['production']`. */
   env?: string[]
   /** Enable request-local translations while keeping dashboard paths unchanged. */

@@ -212,6 +212,7 @@ const server = await serve({
         },
         token => Auth.getUserFromToken(token),
         {
+          selfRegistration: config.dashboard?.selfRegistration,
           authorize: allowAnyAuthenticated
             ? undefined
             : async user => await hasAnyRole(user as Parameters<typeof hasAnyRole>[0], requiredDashboardRoles),
@@ -266,6 +267,13 @@ const server = await serve({
             'location': `${MFA_ENROLLMENT_PATH}?next=${encodeURIComponent(url.pathname + url.search)}`,
             'cache-control': 'no-store, private',
           },
+        })
+      }
+
+      if (decision.reason === 'registration-disabled') {
+        return Response.json({ message: 'Dashboard self-registration is disabled.' }, {
+          status: 404,
+          headers: { 'cache-control': 'no-store, private' },
         })
       }
 

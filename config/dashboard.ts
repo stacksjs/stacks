@@ -22,6 +22,10 @@ import services from './services'
 export default {
   enabled: true,
 
+  // Allow visitors to sign up through the deployed dashboard. Staff roles are
+  // still required to reach its protected pages. App-site registration is separate.
+  selfRegistration: false,
+
   /**
    * Which roles may reach each of the framework's own dashboard route groups
    * (stacksjs/stacks#2883).

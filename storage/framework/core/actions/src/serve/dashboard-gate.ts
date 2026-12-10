@@ -26,12 +26,16 @@ export type GateDecision =
   | { allow: true, reason: 'authenticated' }
   /** Send them to sign in or refuse with 403 when lacking staff role. */
   | { allow: false, reason: 'no-session' | 'invalid-session' | 'forbidden' }
+  /** The production dashboard does not accept public registration. */
+  | { allow: false, reason: 'registration-disabled' }
   /** Send them to set up the second factor they must have and do not (stacksjs/stacks#3601). */
   | { allow: false, reason: 'mfa-enrollment' }
 
 export interface GateOptions {
   /** Page paths that must render for a signed-out visitor. */
   publicPaths?: readonly string[]
+  /** Make the registration page and its form submission public. Defaults to false. */
+  selfRegistration?: boolean
   /** Optional role/ability check run after `validate` resolves a signed-in user. */
   authorize?: (user: unknown) => Promise<boolean> | boolean
   /**
@@ -48,10 +52,11 @@ export interface GateOptions {
 /**
  * Paths that must work before anyone can possibly be signed in.
  *
- * Deliberately short. `/login` is the page itself; the stx runtime chunks and
- * the favicon are what that page needs in order to render and be usable.
+ * Sign-in, password recovery, and liveness are available before sign-in.
  */
-const DEFAULT_PUBLIC_PATHS = ['/login', '/health'] as const
+const DEFAULT_PUBLIC_PATHS = ['/login', '/health', '/forgot-password'] as const
+// The default mail link's token occupies one path segment.
+const RESET_PASSWORD_PAGE = /^\/password\/reset\/[A-Za-z0-9_-]+$/
 
 /**
  * Static asset extensions that may render without a session so the sign-in
@@ -131,8 +136,8 @@ export function isAssetPath(pathname: string): boolean {
 /**
  * Whether this request even reaches the page layer.
  *
- * Anything under `/api/` and every mutating verb belongs to the router, which
- * authenticates on its own terms - a POST to `/login` has to arrive
+ * API paths and mutations belong to the router after dashboard-specific
+ * checks. The router authenticates on its own terms: a POST to `/login` has to arrive
  * unauthenticated, by definition. Gating those here would either break sign-in
  * or double-gate an endpoint that already returns 401.
  */
@@ -182,17 +187,23 @@ export async function decideDashboardAccess(
   if (hasPathTraversal(request.pathname))
     return { allow: false, reason: 'invalid-session' }
 
+  // Compare the page path after removing trailing slashes, just as the view
+  // router does. The registration form is subject to the same policy.
+  const pathname = request.pathname.length > 1 ? request.pathname.replace(/\/+$/, '') : request.pathname
+  const isRegistration = pathname === '/register'
+
+  if (isRegistration && request.method === 'POST' && options.selfRegistration !== true)
+    return { allow: false, reason: 'registration-disabled' }
+
   if (isDelegatedRequest(request.method, request.pathname))
     return { allow: true, reason: 'delegated' }
 
   if (isAssetPath(request.pathname))
     return { allow: true, reason: 'asset' }
 
-  // Compared with the trailing slash normalised away, so `/login/` cannot slip
-  // past the allowlist and land on the gate, and more importantly so a gated
-  // path cannot be reached by adding one.
-  const pathname = request.pathname.length > 1 ? request.pathname.replace(/\/+$/, '') : request.pathname
-  if (publicPaths.includes(pathname))
+  const isDefaultResetPage = !options.publicPaths && RESET_PASSWORD_PAGE.test(pathname)
+  const isPublicRegistrationPage = isRegistration && options.selfRegistration === true
+  if (publicPaths.includes(pathname) || isDefaultResetPage || isPublicRegistrationPage)
     return { allow: true, reason: 'public-page' }
 
   if (!request.token)

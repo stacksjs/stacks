@@ -57,6 +57,23 @@ describe('the allowlist', () => {
     expect((await decideDashboardAccess(get('/login'), onlyValid)).reason).toBe('public-page')
   })
 
+  test('lets a signed-out visitor request a reset and open the mailed dashboard route', async () => {
+    for (const path of ['/forgot-password', '/password/reset/a-reset-token', '/password/reset/a-reset-token/'])
+      expect(await decideDashboardAccess(get(path), onlyValid)).toEqual({ allow: true, reason: 'public-page' })
+
+    for (const path of ['/', '/password/reset', '/password/reset/token/staff', '/password/reset/%2e%2e/reports'])
+      expect((await decideDashboardAccess(get(path), onlyValid)).allow).toBe(false)
+  })
+
+  test('only makes the registration page public with self-registration enabled', async () => {
+    for (const options of [{}, { selfRegistration: false }])
+      expect(await decideDashboardAccess(get('/register'), onlyValid, options)).toEqual({ allow: false, reason: 'no-session' })
+
+    const options = { selfRegistration: true }
+    expect(await decideDashboardAccess(get('/register'), onlyValid, options)).toEqual({ allow: true, reason: 'public-page' })
+    expect(await decideDashboardAccess(get('/'), onlyValid, options)).toEqual({ allow: false, reason: 'no-session' })
+  })
+
   test('is not widened by a trailing slash', async () => {
     expect((await decideDashboardAccess(get('/login/'), onlyValid)).allow).toBe(true)
   })
@@ -168,6 +185,12 @@ describe('what the router owns', () => {
 
   test('a path merely starting with the letters api is NOT delegated', async () => {
     expect((await decideDashboardAccess(get('/apiary'), onlyValid)).allow).toBe(false)
+  })
+
+  test('only forwards dashboard registration submissions when self-registration is enabled', async () => {
+    const request = { method: 'POST', pathname: '/register/', token: undefined }
+    expect(await decideDashboardAccess(request, onlyValid)).toEqual({ allow: false, reason: 'registration-disabled' })
+    expect(await decideDashboardAccess(request, onlyValid, { selfRegistration: true })).toEqual({ allow: true, reason: 'delegated' })
   })
 
   test('sign-in can be posted while signed out', async () => {
