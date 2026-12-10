@@ -13,6 +13,7 @@
  * - `app_settings`        (tenant-aware runtime settings)
  * - `cache_entries`       (SQL database cache driver entries)
  * - `feature_flags`       (`@stacksjs/feature-flags` database driver values)
+ * - `queue_workers`       (queue worker telemetry, `@stacksjs/queue`'s worker monitor)
  */
 
 import { log } from '@stacksjs/logging'
@@ -32,6 +33,7 @@ export type FrameworkFeatureTable
     | 'app_settings'
     | 'cache_entries'
     | 'feature_flags'
+    | 'queue_workers'
 
 /** Every table {@link migrateFrameworkFeatureTables} creates. */
 export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
@@ -44,6 +46,7 @@ export const FRAMEWORK_FEATURE_TABLES: readonly FrameworkFeatureTable[] = [
   'app_settings',
   'cache_entries',
   'feature_flags',
+  'queue_workers',
 ] as const
 
 function quoteIdent(ident: string, sql: SqlHelpers): string {
@@ -211,6 +214,23 @@ export function featureFlagsTableSql(sql: SqlHelpers): string {
   )`
 }
 
+/**
+ * `queue_workers` - the heartbeat every queue worker writes and the dashboard's
+ * Queue page reads (queue/src/worker-monitor.ts). The table is the default
+ * QueueWorker model's, so an app whose schema leaves the framework's models out
+ * never had it: each worker logged "Queue worker telemetry unavailable" at
+ * start, and the Queue page had nothing to show (stacksjs/stacks#3214). The
+ * columns are the model's.
+ */
+// eslint-disable-next-line pickier/no-unused-vars
+export function queueWorkersTableSql(sql?: SqlHelpers): string {
+  return `CREATE TABLE IF NOT EXISTS queue_workers (
+    worker_id VARCHAR(255) PRIMARY KEY,
+    snapshot TEXT NOT NULL,
+    heartbeat_at BIGINT NOT NULL
+  )`
+}
+
 export interface FeatureTableIndex {
   table: FrameworkFeatureTable
   sql: string
@@ -247,6 +267,11 @@ export const FEATURE_TABLE_INDEXES: readonly FeatureTableIndex[] = [
     // The name featureFlagMigrationSql() gives it, so a table provisioned either way gets one index.
     sql: 'CREATE INDEX IF NOT EXISTS feature_flags_scope_index ON feature_flags (scope)',
   },
+  {
+    table: 'queue_workers',
+    // The name the QueueWorker model gives it.
+    sql: 'CREATE INDEX IF NOT EXISTS queue_workers_heartbeat_at_index ON queue_workers (heartbeat_at)',
+  },
 ] as const
 
 const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => string> = {
@@ -259,6 +284,7 @@ const TABLE_DDL_BUILDERS: Record<FrameworkFeatureTable, (sql: SqlHelpers) => str
   app_settings: appSettingsTableSql,
   cache_entries: cacheEntriesTableSql,
   feature_flags: featureFlagsTableSql,
+  queue_workers: queueWorkersTableSql,
 }
 
 export interface MigrateFrameworkFeatureTablesOptions {

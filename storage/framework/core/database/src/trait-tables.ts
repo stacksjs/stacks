@@ -168,6 +168,41 @@ export function modelAuditsTableSql(sql: SqlHelpers): string {
 }
 
 /**
+ * `activities` - the feed `traits: { useActivityLog: true }` and
+ * `logActivity()` write (orm/src/traits/activity-log.ts).
+ *
+ * The table is the default Activity model's, and it used to reach an app only
+ * as a migration copied when the app was created. An app whose schema leaves
+ * the framework's defaults out (`database.models.includeFrameworkDefaults`,
+ * off since stacksjs/stacks#2220) and whose corpus was generated later - a
+ * PostgreSQL corpus added for production, say - never had it: every activity
+ * write was reported and dropped, and every reader of the feed failed with
+ * `relation "activities" does not exist`. Guaranteed here like `model_audits`
+ * (stacksjs/stacks#3591). Run after the model migrations, so an app that owns
+ * an Activity model keeps its own table.
+ */
+export function activitiesTableSql(sql: SqlHelpers): string {
+  const { pkColumn, datetime, nullableTimestamp, utcNow } = sql
+  return `CREATE TABLE IF NOT EXISTS activities (
+    ${pkColumn},
+    uuid VARCHAR(255),
+    type VARCHAR(255) NOT NULL,
+    description TEXT NOT NULL,
+    subject_type VARCHAR(255),
+    subject_id INTEGER,
+    causer VARCHAR(255),
+    properties TEXT,
+    ip_address VARCHAR(255),
+    user_id INTEGER,
+    team_id INTEGER,
+    request_id VARCHAR(100),
+    changes TEXT,
+    created_at ${datetime} NOT NULL DEFAULT ${utcNow},
+    updated_at ${nullableTimestamp}
+  )`
+}
+
+/**
  * `taggables` — the tag catalogue, scoped to an owning model type.
  *
  * The two consumers disagree about ownership: the CMS module treats a row as a
@@ -363,9 +398,9 @@ export function traitTableColumnGuarantees(sql: SqlHelpers): TraitTableColumnGua
     },
     { table: 'commentables', column: 'author_name', definition: 'VARCHAR(255)' },
     { table: 'commentables', column: 'author_email', definition: 'VARCHAR(255)' },
-    // The `useActivityLog` trait's feed. Its table is the Activity model's and
-    // reaches an app as a migration copied when the app was created, so the
-    // columns added since (MapsHQ #85) would never reach an existing app.
+    // The `useActivityLog` trait's feed. An app that owns the Activity model has
+    // the table from its own migration, made before these columns existed
+    // (MapsHQ #85), so they are added here; `activitiesTableSql` has them.
     { table: 'activities', column: 'team_id', definition: 'INTEGER', ifTableExists: true },
     { table: 'activities', column: 'request_id', definition: 'VARCHAR(100)', ifTableExists: true },
     { table: 'activities', column: 'changes', definition: 'TEXT', ifTableExists: true },
@@ -599,6 +634,9 @@ export async function migrateTraitTables(options: { verbose?: boolean } = {}): P
 
     if (options.verbose) log.info('Creating model_audits table...')
     await db.unsafe(modelAuditsTableSql(sql)).execute()
+
+    if (options.verbose) log.info('Creating activities table...')
+    await db.unsafe(activitiesTableSql(sql)).execute()
 
     // One `<table>_likes` per model that sets `likeable`. Model discovery can
     // fail in environments without an app (a bare framework test run), which

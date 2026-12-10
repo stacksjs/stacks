@@ -44,8 +44,7 @@ beforeAll(async () => {
   expect((await migrateAuditChains()).success).toBe(true)
 
   await db.unsafe('CREATE TABLE at_projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT, updated_at TEXT)').execute()
-  // The Activity model's table, which the generated migrations create in an app.
-  await db.unsafe('CREATE TABLE activities (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, description TEXT, subject_type TEXT, subject_id INTEGER, properties TEXT, causer TEXT, user_id INTEGER, ip_address TEXT, created_at TEXT, updated_at TEXT)').execute()
+  // `activities` comes from migrateTraitTables() above, as it does in an app without the Activity model.
 })
 
 afterAll(() => {
