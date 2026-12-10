@@ -327,6 +327,12 @@ shortens transitions, and Off applies zero-duration timing. The browser's Reduce
 Motion setting takes precedence. Dashboard views and overlays use the
 `--dashboard-motion-*` duration and easing properties from `styles/dashboard-theme.css`.
 
+The App icon picker saves a choice for the current viewer. It updates the browser
+favicon immediately. A local Craft dashboard reads the same saved choice the
+next time its window opens. Your app’s icon uses
+`resources/assets/images/app-icon.png` when present and the default Stacks icon
+otherwise. The Glacier and Midnight variants ship with the framework.
+
 Light theme and Dark theme are independent. The active side controls the
 dashboard's layout, navigation, overview and corner radius. The Original
 retains both existing sidebar styles. System Cleaner and imported version 1

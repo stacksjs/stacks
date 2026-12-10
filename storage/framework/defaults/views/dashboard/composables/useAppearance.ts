@@ -37,6 +37,7 @@
  */
 import type { AppearancePreferences, ColorMode, DashboardAnimation, DashboardPreferences, SidebarStyle } from './dashboard-preferences'
 import { defineStore, state } from '@stacksjs/stx'
+import { applyDashboardAppIcon, DEFAULT_DASHBOARD_APP_ICON, isDashboardAppIcon, type DashboardAppIcon } from './dashboard-app-icon'
 import { APPEARANCE_STORAGE_KEY, DEFAULT_DASHBOARD_ANIMATION, isColorMode, isDashboardAnimation, resolvesToDark } from './dashboard-preferences'
 import { dashboardPreferences, DASHBOARD_PREFERENCES_CHANGED } from './useDashboardPreferences'
 
@@ -147,6 +148,7 @@ export function normalizeAppearance(raw: unknown): AppearancePreferences {
     ...(input.themeSidebarOverride === true ? { themeSidebarOverride: true } : {}),
     colorMode,
     ...(isDashboardAnimation(input.animation) ? { animation: input.animation } : {}),
+    ...(isDashboardAppIcon(input.appIcon) ? { appIcon: input.appIcon } : {}),
     hiddenSections: Array.isArray(input.hiddenSections)
       ? input.hiddenSections.filter((id): id is string => typeof id === 'string')
       : [],
@@ -200,6 +202,7 @@ export const appearanceStore = defineStore('appearance', () => {
   const colorMode = state(saved.colorMode)
   const hiddenSections = state(saved.hiddenSections)
   const animation = state(saved.animation ?? DEFAULT_DASHBOARD_ANIMATION)
+  const appIcon = state(saved.appIcon ?? DEFAULT_DASHBOARD_APP_ICON)
   // What is on screen, for controls that show it: `system` resolved against
   // the device. `apply()` keeps it current.
   const systemDark = state(systemPrefersDark())
@@ -212,6 +215,7 @@ export const appearanceStore = defineStore('appearance', () => {
       colorMode: colorMode(),
       hiddenSections: hiddenSections(),
       animation: animation(),
+      ...(appIcon() === DEFAULT_DASHBOARD_APP_ICON ? {} : { appIcon: appIcon() }),
     }
   }
 
@@ -248,6 +252,7 @@ export const appearanceStore = defineStore('appearance', () => {
     root.dataset.appearance = prefs.sidebarStyle
     root.dataset.colorMode = prefs.colorMode
     root.dataset.dashboardMotion = animation()
+    applyDashboardAppIcon(document, appIcon())
     root.classList.toggle('dark', dark)
 
     // Claims ownership of the appearance from the Sidebar component, which
@@ -293,6 +298,13 @@ export const appearanceStore = defineStore('appearance', () => {
     persist()
   }
 
+  function setAppIcon(value: DashboardAppIcon): void {
+    if (!isDashboardAppIcon(value)) return
+    appIcon.set(value)
+    apply()
+    persist()
+  }
+
   /** Switch between light and dark: the top bar's one-press control. */
   function toggleColorMode(): void {
     setColorMode(oppositeColorMode(colorMode(), systemPrefersDark()))
@@ -316,6 +328,7 @@ export const appearanceStore = defineStore('appearance', () => {
     colorMode.set(DEFAULT_APPEARANCE.colorMode)
     hiddenSections.set([])
     animation.set(DEFAULT_DASHBOARD_ANIMATION)
+    appIcon.set(DEFAULT_DASHBOARD_APP_ICON)
     persist()
     apply()
   }
@@ -326,6 +339,7 @@ export const appearanceStore = defineStore('appearance', () => {
     colorMode,
     hiddenSections,
     animation,
+    appIcon,
     isDark,
     systemDark,
     isSectionHidden,
@@ -333,6 +347,7 @@ export const appearanceStore = defineStore('appearance', () => {
     useThemeSidebar,
     setColorMode,
     setAnimation,
+    setAppIcon,
     toggleColorMode,
     toggleSection,
     reset,
@@ -368,6 +383,7 @@ function installAppearanceListeners(): void {
     appearanceStore.colorMode.set(next.colorMode)
     appearanceStore.hiddenSections.set(next.hiddenSections)
     appearanceStore.animation.set(next.animation ?? DEFAULT_DASHBOARD_ANIMATION)
+    appearanceStore.appIcon.set(next.appIcon ?? DEFAULT_DASHBOARD_APP_ICON)
     appearanceStore.apply()
   }
   window.addEventListener(DASHBOARD_PREFERENCES_CHANGED, (event) => {

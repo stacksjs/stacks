@@ -87,6 +87,7 @@ function confirmResetAll() {
 <template>
 <div class="dashboard-settings-stack">
   <DashboardThemePicker />
+  <DashboardAppIconSettings />
 
   <SettingsGroup header="Display">
     <SettingsRow label="Tint with theme" description="Apply theme colors to the sidebar and window frame as well as the content." setting="theme-tint">

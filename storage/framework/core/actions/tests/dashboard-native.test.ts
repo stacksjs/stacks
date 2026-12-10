@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { assertIsolatedOk, runIsolated } from '@stacksjs/testing/isolated'
 import { dashboardCraftCommand, resolveDashboardCraftExecutable } from '../src/dev/dashboard-native'
 
 describe('dashboard native Craft resolution', () => {
@@ -61,6 +65,19 @@ describe('dashboard native Craft resolution', () => {
     const titleIdx = command.indexOf('--title')
     expect(titleIdx).toBeGreaterThan(-1)
     expect(command[titleIdx + 1]).toBe('MyShop — Stacks Dashboard')
+  })
+
+  it.skipIf(process.platform === 'win32')('launches Craft with the saved local viewer’s icon and resets to the project icon', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'stacks-dashboard-launch-icon-'))
+    try {
+      const result = await runIsolated(join(import.meta.dir, 'fixtures/dashboard-launch-icon.ts'), {
+        env: { APP_ENV: 'test', APP_URL: 'http://localhost:3002', STACKS_NO_NATIVE: '0', XDG_CONFIG_HOME: directory },
+        envFile: false,
+        preload: [],
+      })
+      assertIsolatedOk(result, 'dashboard launcher icon OK')
+    }
+    finally { await rm(directory, { recursive: true, force: true }) }
   })
 
   it('keeps the dashboard launcher on the canonical Craft contract', async () => {

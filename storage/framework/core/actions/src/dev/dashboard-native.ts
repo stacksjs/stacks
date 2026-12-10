@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { defaultsPath, projectPath } from '@stacksjs/path'
+import { dashboardAppIconPath } from '../dashboard-app-icon'
 
 export type CraftBinaryResolver = (explicit?: string) => string
 export type CraftPathLocator = (binary: string) => string | null
@@ -96,9 +97,19 @@ export async function openDashboardNativeWindow(url: string, verbose: boolean, s
     return undefined
   }
 
-  const userIcon = projectPath('resources/assets/images/app-icon.png')
-  const defaultIcon = defaultsPath('resources/assets/images/app-icon.png')
-  const icon = await Bun.file(userIcon).exists() ? userIcon : (await Bun.file(defaultIcon).exists() ? defaultIcon : undefined)
+  // The launcher is machine-local and runs before the browser signs anyone in.
+  // The local viewer's persisted choice is the only preference it may read.
+  const defaults = defaultsPath()
+  const project = projectPath()
+  let iconPreference: unknown
+  try {
+    const { readDashboardPreferences } = await import(
+      defaultsPath('app/Actions/Dashboard/Settings/dashboard-preferences-store.ts')
+    )
+    iconPreference = (await readDashboardPreferences('local', project)).preferences.appearance?.appIcon
+  }
+  catch { /* A malformed local preference must not keep the window from opening. */ }
+  const icon = await dashboardAppIconPath(defaults, project, iconPreference)
   const title = await resolveDashboardWindowTitle()
   if (signal?.aborted)
     return undefined

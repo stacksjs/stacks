@@ -1,4 +1,6 @@
+import type { DashboardAppIcon } from './dashboard-app-icon'
 import type { DashboardThemePreferences } from './dashboard-themes'
+import { DASHBOARD_APP_ICON_OPTIONS } from './dashboard-app-icon'
 import { DEFAULT_DASHBOARD_THEMES, MAX_INSTALLED_THEMES, ORIGINAL_DASHBOARD_THEME, parseInstalledDashboardTheme, resolveDashboardTheme } from './dashboard-themes'
 
 export type SidebarStyle = 'macos' | 'arc'
@@ -26,6 +28,7 @@ export interface AppearancePreferences {
   colorMode: ColorMode
   hiddenSections: string[]
   animation?: DashboardAnimation
+  appIcon?: DashboardAppIcon
 }
 
 export interface OnboardingPreferences {
@@ -66,7 +69,7 @@ function choice<const T extends string>(value: unknown, choices: readonly T[], f
 }
 
 function parseAppearance(value: unknown): AppearancePreferences {
-  const { sidebarStyle, themeSidebarOverride, colorMode, hiddenSections, animation } = object(value, 'appearance')
+  const { sidebarStyle, themeSidebarOverride, colorMode, hiddenSections, animation, appIcon } = object(value, 'appearance')
   if (!Array.isArray(hiddenSections) || hiddenSections.length > 200 || hiddenSections.some(id => typeof id !== 'string' || !id || id.length > 256))
     throw new InvalidDashboardPreference('appearance.hiddenSections', 'Enter at most 200 section identifiers.')
   if (themeSidebarOverride !== undefined && typeof themeSidebarOverride !== 'boolean')
@@ -77,6 +80,7 @@ function parseAppearance(value: unknown): AppearancePreferences {
     colorMode: choice(colorMode, ['system', 'light', 'dark'], 'appearance.colorMode'),
     hiddenSections: [...new Set(hiddenSections)] as string[],
     ...(animation === undefined ? {} : { animation: choice(animation, DASHBOARD_ANIMATIONS, 'appearance.animation') }),
+    ...(appIcon === undefined ? {} : { appIcon: choice(appIcon, DASHBOARD_APP_ICON_OPTIONS.map(icon => icon.id), 'appearance.appIcon') }),
   }
 }
 

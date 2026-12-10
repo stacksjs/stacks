@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" href="/images/logos/favicon.svg" type="image/svg+xml" />
-  <link rel="icon" href="/images/logos/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="/images/logos/favicon.svg" type="image/svg+xml" data-dashboard-app-icon />
+  <link rel="icon" href="/images/logos/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" data-dashboard-app-icon />
   <title>Stacks Dashboard</title>
   <link rel="stylesheet" href="/__deps/dashboard-theme.css" />
   <link rel="stylesheet" href="/__deps/dashboard-icons.css" />

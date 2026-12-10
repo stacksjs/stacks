@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, statSync, watch } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
+import { dashboardAppIconPath } from './dashboard-app-icon'
 
 // The dashboard's layouts share <main>. The app's UI router may target a
 // different container or disable client navigation entirely.
@@ -217,12 +218,10 @@ export function dashboardAssetRoutes(
       const devices = dashboardOnboardingDevices(viewer, url)
       return Response.json({ name, devices }, { headers: { 'Cache-Control': 'private, no-store' } })
     },
-    '/__deps/dashboard-app-icon.png': async () => {
-      const relativeIcon = 'resources/assets/images/app-icon.png'
-      const userIcon = Bun.file(join(projectRoot, relativeIcon))
-      const icon = await userIcon.exists() ? userIcon : Bun.file(join(defaultsRoot, relativeIcon))
-      return await icon.exists()
-        ? new Response(icon, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' } })
+    '/__deps/dashboard-app-icon.png': async (request) => {
+      const path = await dashboardAppIconPath(defaultsRoot, projectRoot, new URL(request.url).searchParams.get('icon') ?? undefined)
+      return path
+        ? new Response(Bun.file(path), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' } })
         : new Response(null, { status: 404 })
     },
     '/__deps/charts.js': async (request) => {

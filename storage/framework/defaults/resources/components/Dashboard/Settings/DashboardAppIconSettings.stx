@@ -1,0 +1,27 @@
+<script client>
+import { DASHBOARD_APP_ICON_OPTIONS, dashboardAppIconUrl, type DashboardAppIcon } from '@stacksjs/defaults/views/dashboard/composables/dashboard-app-icon'
+import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
+
+const appearance = useAppearance()
+const options = DASHBOARD_APP_ICON_OPTIONS.map(icon => ({ ...icon, url: dashboardAppIconUrl(icon.id) }))
+const name = useId('dashboard-app-icon')
+
+function select(icon: DashboardAppIcon): void {
+  appearance.setAppIcon(icon)
+}
+</script>
+
+<SettingsGroup header="App icon">
+  <SettingsRow label="Icon" description="Updates the browser tab now and the desktop icon the next time you open the app." setting="dashboard-app-icon">
+    <fieldset aria-label="Dashboard app icon" class="flex flex-wrap gap-2">
+      <label :for="icon in options" :key="icon.id" class="text-center rounded-md cursor-pointer">
+        <input :name="name" type="radio" :value="icon.id" :checked="appearance.appIcon() === icon.id"
+          class="sr-only peer" @change="select(icon.id)">
+        <span class="flex flex-col gap-1 items-center px-2 py-1.5 min-w-19 text-xs border border-transparent rounded-md peer-checked:border-current peer-focus-visible:outline-2">
+          <img :src="icon.url" alt="" width="40" height="40" class="object-contain h-10 w-10">
+          <span :text="icon.label"></span>
+        </span>
+      </label>
+    </fieldset>
+  </SettingsRow>
+</SettingsGroup>

@@ -37,7 +37,7 @@ if (import.meta.main) {
   notEqual(ada.scope, bess.scope)
   deepEqual(ada.preferences, {})
   deepEqual(bess.preferences, {})
-  const appearance = { colorMode: 'dark', sidebarStyle: 'macos', hiddenSections: [] }
+  const appearance = { colorMode: 'dark', sidebarStyle: 'macos', hiddenSections: [], appIcon: 'glacier' }
   const themes = { light: 'original', dark: 'system-cleaner', installed: [], tint: true }
   const onboarding = { version: 1, completedAt: null, skippedAt: null }
   const saves = await Promise.all([
@@ -51,6 +51,9 @@ if (import.meta.main) {
   const savedAda = await read(1)
   deepEqual(savedAda.preferences, { appearance, themes })
   deepEqual((await read(2)).preferences, { onboarding })
+  const refusedIcon = await save(1, { scope: ada.scope, preferences: { appearance: { ...appearance, appIcon: '../outside.png' } } })
+  equal(refusedIcon.status, 422)
+  deepEqual((await read(1)).preferences.appearance, appearance)
 
   const response = await save(1, {
     scope: ada.scope,

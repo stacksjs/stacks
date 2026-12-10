@@ -21,6 +21,7 @@ if (import.meta.main) {
   }
 
   const page = processAppearanceBootstrapDirective(`<html><head>
+    <link rel="icon" data-dashboard-app-icon href="/images/logos/favicon.svg">
     <link rel="stylesheet" href="/__deps/dashboard-theme.css">
     ${styles.join('\n')}
     <script src="/__deps/dashboard-preferences.js"></script>
@@ -45,7 +46,7 @@ if (import.meta.main) {
     for (const mode of ['dark', 'light'] as const) {
       const animation = mode === 'dark' ? 'snappy' : 'off'
       await patchDashboardPreferences('local', {
-        appearance: { sidebarStyle: 'arc', colorMode: mode, hiddenSections: [], animation },
+        appearance: { sidebarStyle: 'arc', colorMode: mode, hiddenSections: [], animation, appIcon: mode === 'dark' ? 'glacier' : 'midnight' },
         themes: { light: 'system-cleaner', dark: 'original', installed: [], tint: false },
       })
       const browser = await launch()
@@ -61,6 +62,7 @@ if (import.meta.main) {
               tint: document.documentElement.dataset.dashboardTint,
               scheme: getComputedStyle(document.documentElement).colorScheme,
               palette: document.documentElement.style.getPropertyValue('--dashboard-canvas'),
+              icon: document.querySelector('link[rel=icon]').getAttribute('href'),
             }
           })`,
         })
@@ -73,6 +75,7 @@ if (import.meta.main) {
           tint: 'false',
           scheme: mode,
           palette: mode === 'light' ? 'light-dark(#f5f5f7, #121318)' : '',
+          icon: mode === 'dark' ? '/__deps/dashboard-app-icon.png?icon=glacier' : '/__deps/dashboard-app-icon.png?icon=midnight',
         })
         if (mode === 'light') {
           const timings = [
