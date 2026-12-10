@@ -50,13 +50,14 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
 
   async function sync(refresh: boolean): Promise<void> {
     if (switching) return
-    running ??= Promise.resolve().then(() => synchronize(refresh))
+    const attempt = epoch
+    running ??= Promise.resolve().then(() => synchronize(refresh, attempt))
     return running
   }
 
-  async function synchronize(refresh: boolean): Promise<void> {
-    const attempt = epoch
+  async function synchronize(refresh: boolean, attempt: number): Promise<void> {
     try {
+      if (attempt !== epoch || switching) return
       if (refresh || !scope) {
         const value = await dashboardApi<DashboardPreferencesResponse>(ENDPOINT, { timeoutMs: 5000 })
         if (attempt !== epoch) return
