@@ -675,6 +675,17 @@ remain committed; do not retry the transaction in response to that error.
 Genuine transaction failures still discard queued effects. The ORM transaction
 helper uses this same completion boundary. See [#2609](https://github.com/stacksjs/stacks/issues/2609).
 
+### SQLite transaction guard
+
+Local SQLite runs on one shared connection per process. An open transaction left behind on that connection pins a WAL read snapshot (reads see stale rows, WAL checkpoints stall, and subsequent writes fail with `SQLITE_BUSY_SNAPSHOT`). Stacks guards the shared SQLite handle automatically:
+
+- **Before and after `db.transaction()`**: if SQLite reports an open transaction when no framework transaction owns the connection, Stacks logs a warning and runs `ROLLBACK`. If `ROLLBACK` cannot clear it, or if `COMMIT` itself threw on a file-backed database, Stacks replaces the handle and re-applies the SQLite bootstrap pragmas so queued and subsequent nested transactions start clean.
+- **Outside `db.transaction()`**: if an unmanaged transaction stays open past `strayTransactionTimeoutMs` (default `5000` ms), Stacks automatically rolls it back (or replaces a file-backed handle if `ROLLBACK` fails) on the next query or via an unref'd timer when the worker is idle. Short manual `BEGIN` / `COMMIT` blocks within that grace period are left untouched.
+- **Long async transactions**: an `async` `db.transaction()` open longer than `longTransactionWarnMs` (default `10000` ms) logs a warning (including how many transactions are queued behind it) without aborting active work.
+- **In-memory safety**: `:memory:` and `mode=memory` connections are rolled back in place and never closed and reopened, so their tables survive.
+
+Adjust thresholds or observe events with `configureSqliteTransactionGuard({ longTransactionWarnMs, strayTransactionTimeoutMs, onEvent })` from `@stacksjs/database/runtime` (set either threshold to `0` to disable that check).
+
 ## Raw Queries
 
 ```typescript

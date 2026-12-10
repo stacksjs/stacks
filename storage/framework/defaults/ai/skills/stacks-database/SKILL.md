@@ -131,10 +131,7 @@ const orderId = db.transaction((tx) => {
   `Model` calls inside `db.transaction()` also join the active transaction via
   `AsyncLocalStorage` on SQLite, PostgreSQL, and MySQL (not measured on libSQL;
   see Gotchas).
-- On SQLite there is one connection. A transaction whose callback is `async`
-  holds it until it settles, so a transaction that starts meanwhile queues
-  behind it and is a promise whatever its own callback does. With only
-  synchronous callbacks that cannot happen.
+- On SQLite there is one connection: an `async` transaction holds it until it settles and queues others behind it (synchronous callbacks never queue). A built-in guard rolls back leaked SQLite transactions, replaces file-backed handles after a failed COMMIT or ROLLBACK (never `:memory:`), and warns on long async transactions (`configureSqliteTransactionGuard()` in `core/database/src/sqlite-transaction-guard.ts`).
 - MySQL and Postgres run on a worker thread the caller waits on, sharing one
   pool with the models. On [stacksjs/bun](https://github.com/stacksjs/bun),
   whose drivers can wait for a statement themselves, the pool is on the calling
