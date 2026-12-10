@@ -99,6 +99,10 @@ const selected = (a: unknown, b: unknown) => String(a === b)
 </script>
 
 <style>
+[data-setting="theme-tint"] .stx-mac-switch-label {
+  display: none;
+}
+
 .appearance-option {
   border: 1px solid rgba(120, 113, 108, 0.25);
   background: #fff;
