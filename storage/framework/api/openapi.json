@@ -23769,6 +23769,100 @@
         ]
       }
     },
+    "/api/dashboard/setup": {
+      "post": {
+        "summary": "/api/dashboard/setup",
+        "operationId": "post__api_dashboard_setup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Dashboard"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "name",
+                  "email",
+                  "password"
+                ]
+              },
+              "example": {
+                "name": "example",
+                "email": "user@example.com",
+                "password": "examplex"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/setup/validate": {
+      "post": {
+        "summary": "/api/dashboard/setup/validate",
+        "operationId": "post__api_dashboard_setup_validate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Dashboard"
+        ],
+        "security": []
+      }
+    },
     "/api/dashboard/sidebar-order": {
       "get": {
         "summary": "/api/dashboard/sidebar-order",

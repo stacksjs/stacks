@@ -3826,6 +3826,20 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/dashboard/setup
+   */
+  postDashboardSetup(input: { body: { "name": string; "email": string; "password": string } }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/setup", input ?? {}, [], {"required":true,"content":["application/json"]}, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/dashboard/setup/validate
+   */
+  postDashboardSetupValidate(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/dashboard/setup/validate", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/dashboard/sidebar-order
    */
   getDashboardSidebarOrder(options?: RequestOptions): Promise<ApiResult<{ [key: string]: unknown }>> {
