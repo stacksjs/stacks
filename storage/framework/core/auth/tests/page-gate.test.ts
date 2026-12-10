@@ -85,16 +85,36 @@ describe('stxPageAuthMiddleware', () => {
     expect(request._authenticatedUser).toBeUndefined()
   })
 
-  it('auth fails closed when validation itself throws', async () => {
+  it('auth answers 503, not the sign-in page, when the token cannot be checked', async () => {
+    // A lookup that fails says nothing about the visitor, who may well be
+    // signed in. Sent to sign in, a valid session read as signed out
+    // whenever the database was busy.
     const { auth } = stxPageAuthMiddleware({
       validate: async () => {
-        throw new Error('malformed token')
+        throw new Error('database is locked')
       },
     })
-    const ctx = ctxWith({ 'auth-token': 'garbage' })
+    const request = new Request('https://example.com/account') as Request & { _authenticatedUser?: unknown }
+    const ctx = ctxWith({ 'auth-token': 'real' })
 
-    expect(await auth(req, ctx)).toBeInstanceOf(Response)
-    expect(ctx.redirects).toEqual(['/login'])
+    const result = await auth(request, ctx)
+
+    expect(result?.status).toBe(503)
+    expect(result?.headers.get('Retry-After')).toBe('5')
+    expect(result?.headers.get('Cache-Control')).toBe('no-store, private')
+    expect(await result?.text()).toContain('Reload the page to try again.')
+    expect(ctx.redirects).toEqual([])
+    expect(request._authenticatedUser).toBeUndefined()
+  })
+
+  it('guest shows its page when the token cannot be checked', async () => {
+    const { guest } = stxPageAuthMiddleware({
+      validate: async () => {
+        throw new Error('database is locked')
+      },
+    })
+
+    expect(await guest(req, ctxWith({ 'auth-token': 'real' }))).toBeNull()
   })
 
   it('guest no longer traps a signed-out visitor holding a stale cookie', async () => {

@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 import { Auth } from './authentication'
 import { authCookieName } from './cookie-auth'
 import { MFA_ENROLLMENT_PATH, mfaEnrollmentPending } from './mfa'
@@ -47,9 +48,35 @@ export interface PageGateOptions {
   enrollTo?: string
   /**
    * Resolves a token to its user, or to undefined for anything invalid.
+   * Throw only when the token could not be checked: `auth` then answers 503
+   * rather than sending a visitor who may be signed in to sign in again.
    * Defaults to `Auth.getUserFromToken` — the same check a bearer gets.
    */
   validate?: (token: string) => Promise<unknown>
+}
+
+/** What `signedInUser` answers when it could not find out. */
+const UNCHECKED = Symbol('sign-in unchecked')
+
+const UNCHECKED_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Try again</title></head><body><p>We could not check your sign-in just now. Reload the page to try again.</p></body></html>'
+
+/**
+ * What a page gate answers when the token or session lookup itself failed: a
+ * locked SQLite file, a database that is restarting. Not the sign-in page.
+ * The visitor may well be signed in, and sending them there signed a valid
+ * session out while the page's own header still showed them signed in. A 503
+ * asks for a reload, which usually finds the database back. The stx page gate
+ * and the production dashboard both answer with it.
+ */
+export function uncheckedSignInResponse(): Response {
+  return new Response(UNCHECKED_PAGE, {
+    status: 503,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store, private',
+      'Retry-After': '5',
+    },
+  })
 }
 
 // eslint-disable-next-line pickier/no-unused-vars
@@ -67,16 +94,27 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
   const enrollTo = options.enrollTo ?? MFA_ENROLLMENT_PATH
   const validate = options.validate ?? (token => Auth.getUserFromToken(token))
 
+  /** A lookup that failed: logged, and answered as neither signed in nor signed out. */
+  function unchecked(error: unknown): typeof UNCHECKED {
+    log.error(`[auth] The page gate could not check a sign-in: ${error instanceof Error ? error.message : String(error)}`)
+    return UNCHECKED
+  }
+
+  /**
+   * The visitor's user, undefined for nobody, or `UNCHECKED` when the lookup
+   * itself failed. Only a lookup that answered can say "nobody": a failure
+   * says nothing about the visitor.
+   */
   async function signedInUser(ctx: StxPageContext): Promise<unknown> {
     const token = ctx.cookies[authCookieName({ name: options.cookieName })]
     if (token) {
       try {
         return await validate(token)
       }
-      catch {
-        // A malformed or invalid explicit auth token must fail closed and
-        // never silently fall through to a different credential (session_id).
-        return undefined
+      catch (error) {
+        // Never a fall through to a different credential (session_id): the
+        // token is the one the visitor presented.
+        return unchecked(error)
       }
     }
 
@@ -87,8 +125,8 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
         const { sessionUser } = await import('./session-auth')
         return await sessionUser(sessionId)
       }
-      catch {
-        return undefined
+      catch (error) {
+        return unchecked(error)
       }
     }
 
@@ -119,6 +157,8 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
 
   const auth = Object.assign(async (req: Request, ctx: StxPageContext) => {
       const user = await signedInUser(ctx)
+      if (user === UNCHECKED)
+        return uncheckedSignInResponse()
       if (user) {
         // Signed in, but required to have a second factor it does not have:
         // enrollment is the only page it may see until it has one. Only the
@@ -142,7 +182,10 @@ export function stxPageAuthMiddleware(options: PageGateOptions = {}): Record<'au
   const guest = Object.assign(async (_req: Request, ctx: StxPageContext) => {
       // Only a VALID session bounces a visitor off a guest page — a stale
       // or forged cookie no longer locks a signed-out browser out of /login.
-      if (await signedInUser(ctx))
+      // A lookup that failed shows the page: it is public, and shown to
+      // anyone signed out.
+      const user = await signedInUser(ctx)
+      if (user && user !== UNCHECKED)
         return new Response(null, { status: 302, headers: { Location: home } })
 
       return null
