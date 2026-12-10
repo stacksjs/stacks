@@ -2,7 +2,7 @@
   "name": "@stacksjs/health",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.820",
+  "version": "0.75.821",
   "description": "The Stacks Health services.",
   "author": "Chris Breuer",
   "contributors": [

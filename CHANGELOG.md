@@ -1,5 +1,28 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.820...v0.75.821)
+
+## ✨ Features
+
+- **buddy,router**: expose APP_RELEASE and APP_RELEASE_ID in about and health ([0e418b5](https://github.com/stacksjs/stacks/commit/0e418b5)) _(by glennmichael123)_ ([stacksjs/stacks#3657](https://github.com/stacksjs/stacks/issues/3657))
+
+## 🐛 Bug Fixes
+
+- **teams**: remove a team's memberships before checking what still references it ([43cf119](https://github.com/stacksjs/stacks/commit/43cf119)) _(by Chris)_
+- **auth**: keep the sign-in form on an empty database when sign-up is public ([d05a0a8](https://github.com/stacksjs/stacks/commit/d05a0a8)) _(by Chris)_
+- **database**: isolate migration model staging ([f918040](https://github.com/stacksjs/stacks/commit/f918040)) _(by Chris Breuer)_
+- **database**: keep unverified SQLite tables out of snapshots ([6529ec2](https://github.com/stacksjs/stacks/commit/6529ec2)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **database**: use the configured path for SQLite snapshot coverage ([37169e6](https://github.com/stacksjs/stacks/commit/37169e6)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.819...v0.75.820)
 
 ## ✨ Features
