@@ -1,6 +1,7 @@
 <script client>
 import type { DashboardOnboardingDevices } from '../../../views/dashboard/composables/dashboard-onboarding'
 import { safeAuthRedirect } from '../../../functions/auth'
+import { dashboardApi } from '../../../functions/dashboard-api'
 import { DASHBOARD_ONBOARDING_SHORTCUTS } from '../../../functions/dashboard-shortcuts'
 import { DASHBOARD_ONBOARDING_PATH, DASHBOARD_ONBOARDING_STEPS, dashboardDeviceStep, dashboardOnboardingResult, dashboardOnboardingSteps } from '../../../views/dashboard/composables/dashboard-onboarding'
 import { dashboardPreferences } from '../../../views/dashboard/composables/useDashboardPreferences'
@@ -84,12 +85,12 @@ onMount(async () => {
   dashboardPreferences.start()
   focusHeading()
   try {
-    const response = await fetch('/__deps/dashboard-app.json', { signal: AbortSignal.timeout(4000) })
-    if (response.ok) {
-      const info = await response.json()
-      appName.set(info.name)
-      devices.set(info.devices ?? null)
-    }
+    const info = await dashboardApi<{ name: string, devices?: DashboardOnboardingDevices }>(
+      '/__deps/dashboard-app.json',
+      { auth: false, timeoutMs: 4000 },
+    )
+    appName.set(info.name)
+    devices.set(info.devices ?? null)
   }
   catch { /* Keep the generic welcome if the app name is unavailable. */ }
   finally { loading.set(false) }

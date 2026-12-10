@@ -126,7 +126,10 @@ describe('Phase 3c: Craft shortcuts, shell FOUC/focus, shared auth, SoftwareUpda
     expect(apiSrc).toContain('refreshCsrfCookie(')
 
     const themesSrc = readFile('storage/framework/defaults/views/dashboard/composables/useDashboardThemes.ts')
-    expect(themesSrc.indexOf('localStorage.setItem')).toBeLessThan(themesSrc.lastIndexOf('apply(next)'))
+    const persistence = themesSrc.indexOf('localStorage.setItem')
+    const update = themesSrc.indexOf('preferences.set(next)')
+    expect(persistence).toBeGreaterThan(-1)
+    expect(update).toBeGreaterThan(persistence)
 
     const swSrc = readFile('storage/framework/defaults/resources/components/Dashboard/Settings/SoftwareUpdateDashboard.stx')
     expect(swSrc).toContain(':error="updateDialogError()"')
