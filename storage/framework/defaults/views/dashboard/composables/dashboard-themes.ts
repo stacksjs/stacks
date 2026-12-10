@@ -10,7 +10,8 @@ const paletteKeys = [
   'accent', 'accentFill', 'accentText', 'heroStart', 'heroEnd', 'heroText',
 ] as const
 
-type ThemePalette = Record<typeof paletteKeys[number], string>
+export type DashboardThemeColor = typeof paletteKeys[number]
+type ThemePalette = Record<DashboardThemeColor, string>
 
 export interface DashboardTheme {
   version: 1
@@ -123,12 +124,16 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+export function isDashboardThemeColor(value: unknown): value is string {
+  return typeof value === 'string' && value.length === 7 && /^#[\da-f]{6}$/i.test(value)
+}
+
 function readPalette(value: unknown, mode: string): ThemePalette {
   const input = record(value)
   const palette = {} as ThemePalette
   for (const key of paletteKeys) {
     const color = input[key]
-    if (typeof color !== 'string' || color.length !== 7 || !/^#[\da-f]{6}$/i.test(color))
+    if (!isDashboardThemeColor(color))
       throw new Error(`Use a six-digit hex color for ${mode}.${key}.`)
     palette[key] = color.toLowerCase()
   }
@@ -196,18 +201,30 @@ export function readDashboardThemes(storage: Pick<Storage, 'getItem'>): Dashboar
   }
 }
 
-export function installDashboardTheme(prefs: DashboardThemePreferences, theme: DashboardTheme): DashboardThemePreferences {
+export function installDashboardTheme(prefs: DashboardThemePreferences, theme: DashboardTheme, select = true): DashboardThemePreferences {
   const index = prefs.installed.findIndex(installed => installed.id === theme.id)
   const installed = [...prefs.installed]
   if (index === -1) {
     if (installed.length >= MAX_INSTALLED_THEMES)
-      throw new Error(`Remove an installed theme first. This browser can store ${MAX_INSTALLED_THEMES} themes.`)
+      throw new Error(`Remove an installed theme first. This account can store ${MAX_INSTALLED_THEMES} themes.`)
     installed.push(theme)
   }
   else {
     installed[index] = theme
   }
-  return { ...prefs, light: theme.id, dark: theme.id, installed }
+  return { ...prefs, installed, ...(select && { light: theme.id, dark: theme.id }) }
+}
+
+export function removeDashboardTheme(preferences: DashboardThemePreferences, id: string): DashboardThemePreferences {
+  const installed = preferences.installed.filter(theme => theme.id !== id)
+  if (installed.length === preferences.installed.length)
+    return preferences
+  return {
+    ...preferences,
+    light: preferences.light === id ? ORIGINAL_DASHBOARD_THEME : preferences.light,
+    dark: preferences.dark === id ? ORIGINAL_DASHBOARD_THEME : preferences.dark,
+    installed,
+  }
 }
 
 export function applyDashboardTheme(root: HTMLElement, preferences: DashboardThemePreferences, side: DashboardThemeSide, sidebar?: 'macos' | 'arc'): void {

@@ -1,30 +1,28 @@
 import { expect, test } from 'bun:test'
 import { Window } from 'very-happy-dom'
+import {
+  createDashboardThemeDraft,
+  DASHBOARD_THEME_CONTRAST_PAIRS,
+  DASHBOARD_THEME_MIN_CONTRAST,
+  dashboardThemeContrastRatio,
+  dashboardThemeContrastWarnings,
+  previewDashboardTheme,
+  readDashboardThemeJson,
+} from '../../storage/framework/defaults/views/dashboard/composables/dashboard-theme-editor'
 import { parseDashboardPreferences } from '../../storage/framework/defaults/views/dashboard/composables/dashboard-preferences'
 import {
   applyDashboardTheme,
   BUNDLED_DASHBOARD_THEMES,
   DASHBOARD_THEME_STORAGE_KEY,
+  DEFAULT_DASHBOARD_THEMES,
+  installDashboardTheme,
   ORIGINAL_DASHBOARD_PALETTE,
   parseDashboardTheme,
   parseInstalledDashboardTheme,
   readDashboardThemes,
+  removeDashboardTheme,
   SYSTEM_CLEANER_THEME,
 } from '../../storage/framework/defaults/views/dashboard/composables/dashboard-themes'
-
-function relativeLuminance(hex: string): number {
-  const [red, green, blue] = [1, 3, 5].map((start) => {
-    const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
-}
-
-function contrastRatio(foreground: string, background: string): number {
-  const first = relativeLuminance(foreground)
-  const second = relativeLuminance(background)
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
-}
 
 test('bundled themes use unique IDs and pass the theme manifest parser', () => {
   const ids = new Set(BUNDLED_DASHBOARD_THEMES.map(theme => theme.id))
@@ -47,19 +45,11 @@ test('bundled IDs remain reserved in uploaded themes and account preferences', (
 })
 
 test('bundled theme text meets WCAG AA contrast in both palettes', () => {
-  const pairs = [
-    ['text', 'canvas'],
-    ['text', 'surface'],
-    ['muted', 'surface'],
-    ['accentText', 'accentFill'],
-    ['heroText', 'heroStart'],
-    ['heroText', 'heroEnd'],
-  ] as const
   for (const theme of BUNDLED_DASHBOARD_THEMES) {
     for (const side of ['light', 'dark'] as const) {
       const palette = theme[side]
-      for (const [foreground, background] of pairs) {
-        expect(contrastRatio(palette[foreground], palette[background]), `${theme.name} (${side}) ${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5)
+      for (const [foreground, background] of DASHBOARD_THEME_CONTRAST_PAIRS) {
+        expect(dashboardThemeContrastRatio(palette[foreground], palette[background]), `${theme.name} (${side}) ${foreground} on ${background}`).toBeGreaterThanOrEqual(DASHBOARD_THEME_MIN_CONTRAST)
       }
     }
   }
@@ -144,4 +134,41 @@ test('an explicit sidebar layout overrides both themes without replacing their p
     .toEqual({ ...appearance, themeSidebarOverride: true })
   expect(() => parseDashboardPreferences({ appearance: { ...appearance, themeSidebarOverride: 'true' } }))
     .toThrow('Choose true or false.')
+})
+
+test('duplicate a bundled theme, edit the copy and round-trip its exported JSON', () => {
+  const bundled = BUNDLED_DASHBOARD_THEMES[0]!
+  const copy = createDashboardThemeDraft(bundled, 'duplicate').value
+  expect(copy.id).not.toBe(bundled.id)
+  expect(copy.id).not.toBe(createDashboardThemeDraft(bundled, 'duplicate').value.id)
+  expect(copy.name).toBe(`${bundled.name} Copy`)
+  expect(copy.light).toEqual(bundled.light)
+
+  const edited = { ...copy, name: 'Garden', layout: 'flush', light: { ...copy.light, canvas: '#fafafa' } } as const
+  expect(parseInstalledDashboardTheme(readDashboardThemeJson(JSON.stringify(edited)))).toEqual(edited)
+  expect(bundled.light.canvas).not.toBe(edited.light.canvas)
+  expect(() => parseInstalledDashboardTheme(readDashboardThemeJson('{"light":{}}'))).toThrow('Set the theme version to 1.')
+  expect(() => readDashboardThemeJson('invalid JSON')).toThrow('Enter valid theme JSON.')
+})
+
+test('edits follow the theme ID without replacing a separately selected dark theme', () => {
+  const theme = createDashboardThemeDraft().value
+  const saved = { ...installDashboardTheme(DEFAULT_DASHBOARD_THEMES, theme), dark: SYSTEM_CLEANER_THEME.id }
+  const edited = { ...theme, name: 'Renamed' }
+  const updated = installDashboardTheme(saved, edited, false)
+  expect(updated).toMatchObject({ light: theme.id, dark: SYSTEM_CLEANER_THEME.id, installed: [edited] })
+  expect(removeDashboardTheme(updated, theme.id)).toMatchObject({ light: 'original', dark: SYSTEM_CLEANER_THEME.id, installed: [] })
+  expect(removeDashboardTheme({ ...updated, dark: theme.id }, theme.id)).toMatchObject({ light: 'original', dark: 'original', installed: [] })
+})
+
+test('draft color previews use safe values and report the exact pairs that need more contrast', () => {
+  const draft = createDashboardThemeDraft(SYSTEM_CLEANER_THEME, 'duplicate')
+  const value = { ...draft.value, light: { ...draft.value.light, canvas: '#ffffff', text: '#ffffff', accent: 'url(untrusted)' } }
+  const preview = previewDashboardTheme({ ...draft, value })
+  expect(preview.light.accent).toBe(SYSTEM_CLEANER_THEME.light.accent)
+  expect(preview.light.canvas).toBe('#ffffff')
+  expect(dashboardThemeContrastRatio('#ffffff', '#000000')).toBe(21)
+  expect(dashboardThemeContrastWarnings(preview)).toContainEqual({ side: 'light', foreground: 'text', background: 'canvas', ratio: 1 })
+  expect(() => parseInstalledDashboardTheme(value)).toThrow('Use a six-digit hex color for light.accent.')
+  expect(parseInstalledDashboardTheme(preview)).toEqual(preview)
 })

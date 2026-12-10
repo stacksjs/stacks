@@ -1,6 +1,8 @@
 import type { DashboardPreferences } from './dashboard-preferences'
-import type { DashboardThemePreferences, DashboardThemeSide } from './dashboard-themes'
-import { defineStore, derived, effect, state } from '@stacksjs/stx'
+import type { DashboardThemeDraft } from './dashboard-theme-editor'
+import type { DashboardTheme, DashboardThemePreferences, DashboardThemeSide } from './dashboard-themes'
+import { batch, defineStore, derived, effect, state } from '@stacksjs/stx'
+import { createDashboardThemeDraft, previewDashboardTheme } from './dashboard-theme-editor'
 import {
   applyDashboardTheme,
   DASHBOARD_THEME_STORAGE_KEY,
@@ -9,6 +11,7 @@ import {
   ORIGINAL_DASHBOARD_THEME,
   parseInstalledDashboardTheme,
   readDashboardThemes,
+  removeDashboardTheme,
   resolveDashboardTheme,
 } from './dashboard-themes'
 
@@ -29,16 +32,27 @@ function read(): DashboardThemePreferences {
 const dashboardThemeStore = defineStore('dashboard-themes', () => {
   const appearance = useAppearance()
   const preferences = state(read())
+  const editor = state<DashboardThemeDraft | null>(null)
+  const rendered = derived(() => {
+    const draft = editor()
+    const saved = preferences()
+    if (!draft) return saved
+    const preview = previewDashboardTheme(draft)
+    return { ...saved, light: preview.id, dark: preview.id, installed: [preview] }
+  })
   const side = derived(() => appearance.isDark() ? 'dark' : 'light')
   const active = derived(() => preferences()[side()])
   const installed = derived(() => preferences().installed)
   const tint = derived(() => preferences().tint)
-  const sectionNavigation = derived(() => resolveDashboardTheme(active(), installed())?.navigation === 'sections')
+  const sectionNavigation = derived(() => {
+    const current = rendered()
+    return resolveDashboardTheme(current[side()], current.installed)?.navigation === 'sections'
+  })
 
   if (typeof document !== 'undefined') {
     effect(() => {
       const sidebar = appearance.themeSidebarOverride() ? appearance.sidebarStyle() : undefined
-      applyDashboardTheme(document.documentElement, preferences(), side(), sidebar)
+      applyDashboardTheme(document.documentElement, rendered(), side(), sidebar)
     })
   }
 
@@ -52,8 +66,11 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
       window.removeEventListener('storage', g.__stacksDashboardThemeStorageListener)
     g.__stacksDashboardThemeStorageListener = listener
     window.addEventListener('storage', listener)
+    window.addEventListener('stacks:auth-changing', () => editor.set(null))
     window.addEventListener(DASHBOARD_PREFERENCES_CHANGED, (event) => {
-      preferences.set((event as CustomEvent<DashboardPreferences>).detail.themes ?? DEFAULT_DASHBOARD_THEMES)
+      const next = (event as CustomEvent<DashboardPreferences>).detail.themes
+      if (!next) editor.set(null)
+      preferences.set(next ?? DEFAULT_DASHBOARD_THEMES)
     })
   }
 
@@ -91,17 +108,55 @@ const dashboardThemeStore = defineStore('dashboard-themes', () => {
 
   function remove(id: string): void {
     const current = preferences()
-    if (!current.installed.some(theme => theme.id === id))
-      return
-    save({
-      ...current,
-      ...(current.light === id ? { light: ORIGINAL_DASHBOARD_THEME } : {}),
-      ...(current.dark === id ? { dark: ORIGINAL_DASHBOARD_THEME } : {}),
-      installed: current.installed.filter(theme => theme.id !== id),
-    })
+    const next = removeDashboardTheme(current, id)
+    if (next !== current) save(next)
   }
 
-  return { preferences, active, installed, tint, sectionNavigation, select, setTint, reset, install, remove, sync: () => preferences.set(read()) }
+  function startEditor(mode: 'new' | 'duplicate' | 'edit', id = ORIGINAL_DASHBOARD_THEME): void {
+    const source = resolveDashboardTheme(id, installed())
+    if (mode === 'edit' && !installed().some(theme => theme.id === id))
+      return
+    editor.set(createDashboardThemeDraft(source, mode))
+  }
+
+  function editDraft(update: (theme: DashboardTheme) => DashboardTheme): void {
+    const draft = editor()
+    if (draft) editor.set({ ...draft, value: update(draft.value) })
+  }
+
+  function saveDraft(): string | undefined {
+    const draft = editor()
+    if (!draft) return
+    const current = preferences()
+    const theme = parseInstalledDashboardTheme(draft.value)
+    if (draft.editing && !current.installed.some(installed => installed.id === theme.id))
+      throw new Error('This theme was removed. Duplicate a theme to create a new copy.')
+    const next = installDashboardTheme(current, theme, !draft.editing)
+    batch(() => {
+      save(next)
+      editor.set(null)
+    })
+    return theme.name
+  }
+
+  return {
+    preferences,
+    active,
+    installed,
+    tint,
+    sectionNavigation,
+    select,
+    setTint,
+    reset,
+    install,
+    remove,
+    sync: () => preferences.set(read()),
+    editor,
+    startEditor,
+    editDraft,
+    saveDraft,
+    cancelEditor: () => editor.set(null),
+  }
 })
 
 export function useDashboardThemes(): typeof dashboardThemeStore {
