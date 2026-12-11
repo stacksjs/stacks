@@ -18,11 +18,12 @@
  * Keys the framework itself reads while deploying, and nothing reads at run
  * time.
  *
- * AWS credentials are deliberately absent. `AWS_ACCESS_KEY_ID` and
+ * The app's AWS credentials are deliberately absent. `AWS_ACCESS_KEY_ID` and
  * `AWS_SECRET_ACCESS_KEY` are also how the running app sends mail through SES
- * and reads its buckets, so they cannot be told apart from runtime config. An
- * app whose AWS keys really are deploy-only names them in
- * `cloud.deployOnlyEnv.keys`.
+ * and reads its buckets, so they cannot be told apart from runtime config. A
+ * deploy that needs AWS of its own uses `DEPLOY_AWS_ACCESS_KEY_ID` and
+ * `DEPLOY_AWS_SECRET_ACCESS_KEY`, which are held back. An app whose
+ * `AWS_*` keys really are deploy-only names them in `cloud.deployOnlyEnv.keys`.
  */
 export const DEPLOY_ONLY_ENV_KEYS: readonly string[] = [
   // Deploy identity: the private key the deploy connects to the box with.
@@ -32,6 +33,10 @@ export const DEPLOY_ONLY_ENV_KEYS: readonly string[] = [
   'HCLOUD_TOKEN',
   'HETZNER_API_TOKEN',
   'FLY_API_TOKEN',
+  // AWS for the deploy itself, apart from the app's own AWS_ACCESS_KEY_ID: the
+  // buckets, budgets and alarms an SSH deploy reconciles (deploy.ts).
+  'DEPLOY_AWS_ACCESS_KEY_ID',
+  'DEPLOY_AWS_SECRET_ACCESS_KEY',
   // DNS providers: the records a deploy reconciles (see dns-credentials.ts).
   'PORKBUN_API_KEY',
   'PORKBUN_SECRET_KEY',

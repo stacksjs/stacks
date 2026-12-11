@@ -3636,6 +3636,13 @@ async function runSshDeploy(args: {
   if (ok && dnsAllowed)
     await reconcileWorkersForDeploy(tsCloudConfig, log)
 
+  // The AWS account side of an app that owns no box (config/cloud.ts
+  // `infrastructure.storage` buckets, budgets, and `compute.monitoring.alarms`
+  // on the host's instance), converged with the deploy's own AWS key. The AWS
+  // driver does this itself while provisioning the box it owns.
+  if (ok && provider === 'ssh')
+    await reconcileAwsAccountForDeploy(tsCloudConfig, environment, ip, log)
+
   // Reconcile this app's mail routing onto the (shared) mail server from
   // config/email.ts: register its local domain and provision its auto-forward
   // rules (forwards.json + compiled RFC 5228 Sieve). Idempotent, merge-based and best-effort — it never
@@ -5800,6 +5807,75 @@ async function reconcileR2ForDeploy(tsCloudConfig: any, logger: typeof log): Pro
   }
   catch (err: any) {
     logger.warn(`R2: ${err?.message || err}`)
+  }
+}
+
+/**
+ * Converge the AWS account declarations of an app deployed over SSH, through
+ * ts-cloud's `reconcileAwsAccount`: its buckets, budgets and the alarms on the
+ * host's EC2 instance. IAM identities are never touched here; they are
+ * converged by `cloud account:apply --identities` with credentials that may
+ * manage IAM, so the deploy key cannot widen its own rights.
+ *
+ * The deploy's key is `DEPLOY_AWS_ACCESS_KEY_ID` / `DEPLOY_AWS_SECRET_ACCESS_KEY`,
+ * deploy-only keys that never reach the server. `AWS_ACCESS_KEY_ID` is the
+ * running app's (mail, buckets), so it is not borrowed for this. Non-fatal
+ * like the reconcilers around it: the release is already live.
+ */
+async function reconcileAwsAccountForDeploy(tsCloudConfig: any, environment: string, hostAddress: string | undefined, logger: typeof log): Promise<void> {
+  let ts: { reconcileAwsAccount?: any, hasAccountDeclarations?: any }
+  try {
+    ts = await import('@stacksjs/ts-cloud')
+  }
+  catch {
+    return
+  }
+  if (typeof ts.reconcileAwsAccount !== 'function' || typeof ts.hasAccountDeclarations !== 'function') {
+    if (tsCloudConfig?.infrastructure?.budgets || tsCloudConfig?.infrastructure?.identities)
+      logger.warn('AWS account: installed @stacksjs/ts-cloud is too old to reconcile buckets, budgets and alarms for an SSH deploy. Upgrade it.')
+    return
+  }
+  if (!ts.hasAccountDeclarations(tsCloudConfig)) return
+
+  const accessKeyId = process.env.DEPLOY_AWS_ACCESS_KEY_ID?.trim()
+  const secretAccessKey = process.env.DEPLOY_AWS_SECRET_ACCESS_KEY?.trim()
+  if (!accessKeyId || !secretAccessKey) {
+    logger.warn('AWS account: DEPLOY_AWS_ACCESS_KEY_ID and DEPLOY_AWS_SECRET_ACCESS_KEY are needed to reconcile the buckets, budgets and alarms config/cloud.ts declares. Skipping.')
+    return
+  }
+
+  logger.info('AWS account: reconciling buckets, budgets and alarms...')
+  try {
+    await withAwsCredentials({ accessKeyId, secretAccessKey }, async () => {
+      const result = await ts.reconcileAwsAccount(tsCloudConfig, { environment, hostAddress })
+      for (const change of result?.changes ?? []) logger.success(`  ${change}`)
+      for (const warning of result?.warnings ?? []) logger.warn(`  ${warning}`)
+    })
+  }
+  catch (err: any) {
+    logger.warn(`AWS account: ${err?.message || err}`)
+  }
+}
+
+/**
+ * Run `fn` with these AWS credentials as the ambient ones, which is where
+ * ts-cloud's clients read them, and put the previous ones back after.
+ */
+export async function withAwsCredentials<T>(credentials: { accessKeyId: string, secretAccessKey: string }, fn: () => Promise<T>): Promise<T> {
+  const names = ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_PROFILE'] as const
+  const saved = Object.fromEntries(names.map(name => [name, process.env[name]]))
+  process.env.AWS_ACCESS_KEY_ID = credentials.accessKeyId
+  process.env.AWS_SECRET_ACCESS_KEY = credentials.secretAccessKey
+  delete process.env.AWS_SESSION_TOKEN
+  delete process.env.AWS_PROFILE
+  try {
+    return await fn()
+  }
+  finally {
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name]
+      else process.env[name] = saved[name]
+    }
   }
 }
 

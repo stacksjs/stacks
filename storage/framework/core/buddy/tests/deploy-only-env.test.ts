@@ -53,6 +53,12 @@ describe('deploy-only env keys', () => {
     expect(DEPLOY_ONLY_ENV_KEYS).not.toContain('AWS_SECRET_ACCESS_KEY')
   })
 
+  it('holds back the deploy\'s own AWS key, which the server never needs', () => {
+    const { runtime, deployOnly } = partitionDeployOnlyEnv({ AWS_ACCESS_KEY_ID: 'box', DEPLOY_AWS_ACCESS_KEY_ID: 'deploy', DEPLOY_AWS_SECRET_ACCESS_KEY: 'deploy-secret' })
+    expect(runtime).toEqual({ AWS_ACCESS_KEY_ID: 'box' })
+    expect(deployOnly.sort()).toEqual(['DEPLOY_AWS_ACCESS_KEY_ID', 'DEPLOY_AWS_SECRET_ACCESS_KEY'])
+  })
+
   it('splits an env map into what the app runs with and what only the deploy uses', () => {
     const { runtime, deployOnly } = partitionDeployOnlyEnv(resolved)
 
