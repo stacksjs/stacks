@@ -1,9 +1,13 @@
 /**
  * What a compliance profile changes in the AWS stack a deploy builds
- * (stacksjs/stacks#3623): under `hipaa` a Postgres or MySQL database runs
- * Multi-AZ unless its entry says otherwise. ts-cloud builds the stack and
- * knows nothing of the profile, so every place Stacks hands it the config
- * has to pass the config through `withComplianceDefaults()`.
+ * (stacksjs/stacks#3623, stacksjs/stacks#3619):
+ * - under `soc2` and `hipaa`, CloudTrail delivers to CloudWatch Logs with
+ *   the 14 CIS alarms unless `infrastructure.security.cloudtrail` turns it off;
+ * - under `hipaa`, a Postgres or MySQL database runs Multi-AZ unless its
+ *   entry says otherwise.
+ * ts-cloud builds the stack and knows nothing of the profile, so every place
+ * Stacks hands it the config has to pass the config through
+ * `withComplianceDefaults()`.
  */
 import type { CloudConfig } from '@stacksjs/ts-cloud'
 import { describe, expect, test } from 'bun:test'
@@ -12,14 +16,33 @@ import { resolve } from 'node:path'
 import { InfrastructureGenerator } from '@stacksjs/ts-cloud'
 import { withComplianceDefaults } from '../src/compliance'
 
-const app = (databases: Record<string, unknown>, environmentDatabases?: Record<string, unknown>): CloudConfig => ({
+const app = (
+  databases: Record<string, unknown>,
+  environmentDatabases?: Record<string, unknown>,
+  security?: Record<string, unknown>,
+  environmentSecurity?: Record<string, unknown>,
+): CloudConfig => ({
   project: { name: 'My App', slug: 'my-app', region: 'us-east-1' },
   mode: 'serverless',
   environments: {
-    production: { type: 'production', ...(environmentDatabases ? { infrastructure: { databases: environmentDatabases } } : {}) },
+    production: {
+      type: 'production',
+      ...(environmentDatabases || environmentSecurity
+        ? {
+            infrastructure: {
+              ...(environmentDatabases ? { databases: environmentDatabases } : {}),
+              ...(environmentSecurity ? { security: environmentSecurity } : {}),
+            },
+          }
+        : {}),
+    },
     staging: { type: 'staging' },
   },
-  infrastructure: { containers: { api: { port: 3000 } }, databases },
+  infrastructure: {
+    containers: { api: { port: 3000 } },
+    databases,
+    ...(security ? { security } : {}),
+  },
 }) as CloudConfig
 
 function frozen<T>(value: T): T {
@@ -55,24 +78,91 @@ describe('withComplianceDefaults', () => {
     expect(result.environments.staging).toBe(config.environments.staging)
   })
 
-  test('soc2, no profile, or nothing to change returns the config itself', () => {
-    const config = frozen(app({ main: { engine: 'postgres' } }))
-    expect(withComplianceDefaults(config, 'soc2')).toBe(config)
-    expect(withComplianceDefaults(config, false)).toBe(config)
+  test('soc2 and hipaa turn CloudTrail on with profile retention unless the app opts out (stacksjs/stacks#3619)', () => {
+    const base = frozen(app({ main: { engine: 'postgres' } }))
+    expect(withComplianceDefaults(base, 'soc2').infrastructure?.security?.cloudtrail).toEqual({ enabled: true, logRetentionDays: 365 })
+    expect(withComplianceDefaults(base, 'hipaa').infrastructure?.security?.cloudtrail).toEqual({ enabled: true, logRetentionDays: 2192 })
+    // Off by default without a profile.
+    expect(withComplianceDefaults(base, false).infrastructure?.security?.cloudtrail).toBeUndefined()
 
-    const settled = frozen(app({ main: { engine: 'postgres', multiAZ: false }, sessions: { engine: 'dynamodb' } }))
-    expect(withComplianceDefaults(settled, 'hipaa')).toBe(settled)
+    // Explicit opt-out wins.
+    const disabledBool = frozen(app({ main: { engine: 'postgres' } }, undefined, { cloudtrail: false }))
+    expect(withComplianceDefaults(disabledBool, 'soc2').infrastructure?.security?.cloudtrail).toBe(false)
+    expect(withComplianceDefaults(disabledBool, 'hipaa').infrastructure?.security?.cloudtrail).toBe(false)
+
+    const disabledObj = frozen(app({ main: { engine: 'postgres' } }, undefined, { cloudtrail: { enabled: false } }))
+    expect(withComplianceDefaults(disabledObj, 'soc2').infrastructure?.security?.cloudtrail).toEqual({ enabled: false })
+
+    // Partial user config keeps user fields and fills missing profile defaults.
+    const partial = frozen(app({ main: { engine: 'postgres' } }, undefined, { cloudtrail: { alarmEmails: ['sec@example.com'] } }))
+    expect(withComplianceDefaults(partial, 'hipaa').infrastructure?.security?.cloudtrail).toEqual({
+      alarmEmails: ['sec@example.com'],
+      enabled: true,
+      logRetentionDays: 2192,
+    })
+
+    // Shorthand `true` still receives the profile's retention (2192 under HIPAA).
+    const shorthand = frozen(app({ main: { engine: 'postgres' } }, undefined, { cloudtrail: true }))
+    expect(withComplianceDefaults(shorthand, 'hipaa').infrastructure?.security?.cloudtrail).toEqual({
+      enabled: true,
+      logRetentionDays: 2192,
+    })
+
+    // Environment-level override fills retention without touching sibling environments.
+    const envOverride = frozen(app({ main: { engine: 'postgres' } }, undefined, undefined, { cloudtrail: { alarmEmails: ['prod@example.com'] } }))
+    const resolved = withComplianceDefaults(envOverride, 'hipaa')
+    expect(resolved.environments.production.infrastructure?.security?.cloudtrail).toEqual({
+      alarmEmails: ['prod@example.com'],
+      enabled: true,
+      logRetentionDays: 2192,
+    })
+    expect(resolved.environments.staging).toBe(envOverride.environments.staging)
   })
 
-  test('the stack ts-cloud builds from it has a Multi-AZ instance', () => {
-    const multiAzOf = (config: CloudConfig): unknown => {
-      const template = JSON.parse(new InfrastructureGenerator({ config, environment: 'production' }).generate().toJSON())
+  test('no profile or nothing to change returns the config itself', () => {
+    const config = frozen(app({ main: { engine: 'postgres' } }))
+    expect(withComplianceDefaults(config, false)).toBe(config)
+
+    const settledSoc2 = frozen(app({ main: { engine: 'postgres' } }, undefined, { cloudtrail: false }))
+    expect(withComplianceDefaults(settledSoc2, 'soc2')).toBe(settledSoc2)
+
+    const settledHipaa = frozen(app(
+      { main: { engine: 'postgres', multiAZ: false }, sessions: { engine: 'dynamodb' } },
+      undefined,
+      { cloudtrail: { enabled: true, logRetentionDays: 2192 } },
+    ))
+    expect(withComplianceDefaults(settledHipaa, 'hipaa')).toBe(settledHipaa)
+  })
+
+  test('the stack ts-cloud builds from it has a Multi-AZ instance under hipaa and CloudTrail with 14 CIS alarms under soc2/hipaa', () => {
+    const synth = (config: CloudConfig) =>
+      JSON.parse(new InfrastructureGenerator({ config, environment: 'production' }).generate().toJSON())
+
+    const rdsMultiAz = (template: any) => {
       const instances = Object.values(template.Resources).filter((resource: any) => resource.Type === 'AWS::RDS::DBInstance') as any[]
       expect(instances).toHaveLength(1)
       return instances[0].Properties.MultiAZ
     }
-    expect(multiAzOf(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'hipaa'))).toBe(true)
-    expect(multiAzOf(withComplianceDefaults(app({ main: { engine: 'postgres' } }), false))).toBe(false)
+    const countType = (template: any, type: string) =>
+      Object.values(template.Resources).filter((resource: any) => resource.Type === type).length
+
+    const noProfile = synth(withComplianceDefaults(app({ main: { engine: 'postgres' } }), false))
+    expect(rdsMultiAz(noProfile)).toBe(false)
+    expect(countType(noProfile, 'AWS::CloudTrail::Trail')).toBe(0)
+    expect(countType(noProfile, 'AWS::CloudWatch::Alarm')).toBe(0)
+
+    const soc2 = synth(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'soc2'))
+    expect(rdsMultiAz(soc2)).toBe(false)
+    expect(countType(soc2, 'AWS::CloudTrail::Trail')).toBe(1)
+    expect(countType(soc2, 'AWS::Logs::MetricFilter')).toBe(14)
+    expect(countType(soc2, 'AWS::CloudWatch::Alarm')).toBe(14)
+
+    const hipaa = synth(withComplianceDefaults(app({ main: { engine: 'postgres' } }), 'hipaa'))
+    expect(rdsMultiAz(hipaa)).toBe(true)
+    expect(countType(hipaa, 'AWS::CloudTrail::Trail')).toBe(1)
+    const logGroups = Object.values(hipaa.Resources).filter((resource: any) => resource.Type === 'AWS::Logs::LogGroup') as any[]
+    const trailLogGroup = logGroups.find(group => String(group.Properties?.LogGroupName ?? '').includes('cloudtrail'))
+    expect(trailLogGroup?.Properties?.RetentionInDays).toBe(2192)
   })
 })
 
