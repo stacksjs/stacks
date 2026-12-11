@@ -348,10 +348,19 @@ Motion setting takes precedence. Dashboard views and overlays use the
 `--dashboard-motion-*` duration and easing properties from `styles/dashboard-theme.css`.
 
 The App icon picker saves a choice for the current viewer. It updates the browser
-favicon immediately. A local Craft dashboard reads the same saved choice the
+favicon immediately and forwards to Craft's dock/tray icon hooks when running in
+a native window. A local Craft dashboard reads the same saved choice the
 next time its window opens. Your app’s icon uses
 `resources/assets/images/app-icon.png` when present and the default Stacks icon
 otherwise. The Glacier and Midnight variants ship with the framework.
+
+Desktop app settings under Settings → Appearance also persist `desktopPresence`
+(`dock`, `menubar`, or `both`, defaulting to `dock`) and `openAtLogin` (`false`
+by default) per viewer. On macOS, `menubar` launches Craft with `--system-tray`
+and `--hide-dock-icon` and toggles Dock visibility via `window.craft.app`;
+`both` launches with `--system-tray`; `openAtLogin` calls
+`window.craft.autoLaunch`. Windows and Linux ignore macOS Dock-only options and
+login-item calls gracefully.
 
 Light theme and Dark theme are independent. The active side controls the
 dashboard's layout, navigation, overview and corner radius. The Original

@@ -1,18 +1,38 @@
 <script client>
+import type { DashboardDesktopPresence } from '@stacksjs/defaults/views/dashboard/composables/dashboard-preferences'
 import { DASHBOARD_APP_ICON_OPTIONS, dashboardAppIconUrl, type DashboardAppIcon } from '@stacksjs/defaults/views/dashboard/composables/dashboard-app-icon'
 import { useAppearance } from '@stacksjs/defaults/views/dashboard/composables/useAppearance'
 
 const appearance = useAppearance()
 const options = DASHBOARD_APP_ICON_OPTIONS.map(icon => ({ ...icon, url: dashboardAppIconUrl(icon.id) }))
 const name = useId('dashboard-app-icon')
+const presenceOptions: Array<{ value: DashboardDesktopPresence, label: string }> = [
+  { value: 'dock', label: 'Dock' },
+  { value: 'menubar', label: 'Menu bar' },
+  { value: 'both', label: 'Both' },
+]
 
 function select(icon: DashboardAppIcon): void {
   appearance.setAppIcon(icon)
 }
+
+function selectDesktopPresence(value: DashboardDesktopPresence): void {
+  appearance.setDesktopPresence(value)
+}
+
+function selectOpenAtLogin(enabled: boolean): void {
+  appearance.setOpenAtLogin(enabled)
+}
 </script>
 
+<style>
+[data-setting="dashboard-open-at-login"] .stx-mac-switch-label {
+  display: none;
+}
+</style>
+
 <SettingsGroup header="App icon">
-  <SettingsRow label="Icon" description="Updates the browser tab now and the desktop icon the next time you open the app." setting="dashboard-app-icon">
+  <SettingsRow label="Icon" description="Updates the browser tab now and the desktop icon when supported or on next launch." setting="dashboard-app-icon">
     <fieldset aria-label="Dashboard app icon" class="flex flex-wrap gap-2">
       <label :for="icon in options" :key="icon.id" class="text-center rounded-md cursor-pointer">
         <input :name="name" type="radio" :value="icon.id" :checked="appearance.appIcon() === icon.id"
@@ -23,5 +43,14 @@ function select(icon: DashboardAppIcon): void {
         </span>
       </label>
     </fieldset>
+  </SettingsRow>
+</SettingsGroup>
+
+<SettingsGroup header="Desktop app" footer="Dock visibility and open at login apply to the macOS desktop app. Windows and Linux ignore macOS Dock-only options and login-item toggles.">
+  <SettingsRow label="Show in" description="Choose whether the desktop dashboard appears in the Dock, the menu bar, or both." setting="dashboard-desktop-presence">
+    <SegmentedControl :value="appearance.desktopPresence()" :options="presenceOptions" label="Show in" variant="mac" @change="selectDesktopPresence($event)" />
+  </SettingsRow>
+  <SettingsRow label="Open at login" description="Start the desktop dashboard automatically when you sign in." setting="dashboard-open-at-login">
+    <Switch :checked="appearance.openAtLogin()" label="Open at login" variant="mac" @change="selectOpenAtLogin($event)" />
   </SettingsRow>
 </SettingsGroup>

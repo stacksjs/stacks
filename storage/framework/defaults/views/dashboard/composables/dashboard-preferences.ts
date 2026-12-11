@@ -22,6 +22,14 @@ export function isDashboardAnimation(value: unknown): value is DashboardAnimatio
   return DASHBOARD_ANIMATIONS.some(animation => animation === value)
 }
 
+export const DASHBOARD_DESKTOP_PRESENCES = ['dock', 'menubar', 'both'] as const
+export type DashboardDesktopPresence = typeof DASHBOARD_DESKTOP_PRESENCES[number]
+export const DEFAULT_DASHBOARD_DESKTOP_PRESENCE: DashboardDesktopPresence = 'dock'
+
+export function isDashboardDesktopPresence(value: unknown): value is DashboardDesktopPresence {
+  return DASHBOARD_DESKTOP_PRESENCES.some(presence => presence === value)
+}
+
 export interface AppearancePreferences {
   sidebarStyle: SidebarStyle
   themeSidebarOverride?: boolean
@@ -29,6 +37,8 @@ export interface AppearancePreferences {
   hiddenSections: string[]
   animation?: DashboardAnimation
   appIcon?: DashboardAppIcon
+  desktopPresence?: DashboardDesktopPresence
+  openAtLogin?: boolean
 }
 
 export interface OnboardingPreferences {
@@ -69,11 +79,13 @@ function choice<const T extends string>(value: unknown, choices: readonly T[], f
 }
 
 function parseAppearance(value: unknown): AppearancePreferences {
-  const { sidebarStyle, themeSidebarOverride, colorMode, hiddenSections, animation, appIcon } = object(value, 'appearance')
+  const { sidebarStyle, themeSidebarOverride, colorMode, hiddenSections, animation, appIcon, desktopPresence, openAtLogin } = object(value, 'appearance')
   if (!Array.isArray(hiddenSections) || hiddenSections.length > 200 || hiddenSections.some(id => typeof id !== 'string' || !id || id.length > 256))
     throw new InvalidDashboardPreference('appearance.hiddenSections', 'Enter at most 200 section identifiers.')
   if (themeSidebarOverride !== undefined && typeof themeSidebarOverride !== 'boolean')
     throw new InvalidDashboardPreference('appearance.themeSidebarOverride', 'Choose true or false.')
+  if (openAtLogin !== undefined && typeof openAtLogin !== 'boolean')
+    throw new InvalidDashboardPreference('appearance.openAtLogin', 'Choose true or false.')
   return {
     sidebarStyle: choice(sidebarStyle, ['macos', 'arc'], 'appearance.sidebarStyle'),
     ...(themeSidebarOverride === true ? { themeSidebarOverride } : {}),
@@ -81,6 +93,8 @@ function parseAppearance(value: unknown): AppearancePreferences {
     hiddenSections: [...new Set(hiddenSections)] as string[],
     ...(animation === undefined ? {} : { animation: choice(animation, DASHBOARD_ANIMATIONS, 'appearance.animation') }),
     ...(appIcon === undefined ? {} : { appIcon: choice(appIcon, DASHBOARD_APP_ICON_OPTIONS.map(icon => icon.id), 'appearance.appIcon') }),
+    ...(desktopPresence === undefined ? {} : { desktopPresence: choice(desktopPresence, DASHBOARD_DESKTOP_PRESENCES, 'appearance.desktopPresence') }),
+    ...(openAtLogin === undefined ? {} : { openAtLogin }),
   }
 }
 

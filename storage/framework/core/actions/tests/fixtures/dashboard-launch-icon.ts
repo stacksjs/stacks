@@ -18,18 +18,21 @@ if (import.meta.main) {
 
   const defaults = defaultsPath('resources/assets/images')
   const app = projectPath('resources/assets/images/app-icon.png')
-  for (const [appIcon, path] of [
-    ['midnight', join(defaults, 'dashboard-icons/midnight.png')],
-    ['app', await Bun.file(app).exists() ? app : join(defaults, 'app-icon.png')],
+  for (const [appIcon, path, desktopPresence, expectTray, expectHideDock] of [
+    ['midnight', join(defaults, 'dashboard-icons/midnight.png'), 'menubar', true, true],
+    ['glacier', join(defaults, 'dashboard-icons/glacier.png'), 'both', true, false],
+    ['app', await Bun.file(app).exists() ? app : join(defaults, 'app-icon.png'), 'dock', false, false],
   ] as const) {
     await patchDashboardPreferences('local', {
-      appearance: { sidebarStyle: 'macos', colorMode: 'system', hiddenSections: [], appIcon },
+      appearance: { sidebarStyle: 'macos', colorMode: 'system', hiddenSections: [], appIcon, desktopPresence },
     })
     const child = await openDashboardNativeWindow('http://127.0.0.1:3002', false)
     equal(await child?.exited, 0)
     const args = (await Bun.file(argumentsFile).text()).trimEnd().split('\n')
     equal(args[args.indexOf('--icon') + 1], path)
     equal(await Bun.file(path).exists(), true)
+    equal(args.includes('--system-tray'), expectTray)
+    equal(args.includes('--hide-dock-icon'), expectHideDock)
   }
   console.log('dashboard launcher icon OK')
 }

@@ -35,15 +35,24 @@
  *
  * @module
  */
-import type { AppearancePreferences, ColorMode, DashboardAnimation, DashboardPreferences, SidebarStyle } from './dashboard-preferences'
+import type { AppearancePreferences, ColorMode, DashboardAnimation, DashboardDesktopPresence, DashboardPreferences, SidebarStyle } from './dashboard-preferences'
 import { defineStore, state } from '@stacksjs/stx'
-import { applyDashboardAppIcon, DEFAULT_DASHBOARD_APP_ICON, isDashboardAppIcon, type DashboardAppIcon } from './dashboard-app-icon'
-import { APPEARANCE_STORAGE_KEY, DEFAULT_DASHBOARD_ANIMATION, isColorMode, isDashboardAnimation, resolvesToDark } from './dashboard-preferences'
+import { applyDashboardAppIcon, dashboardAppIconUrl, DEFAULT_DASHBOARD_APP_ICON, isDashboardAppIcon, type DashboardAppIcon } from './dashboard-app-icon'
+import { applyDesktopAppIcon, applyDesktopOpenAtLogin, applyDesktopPresence } from './dashboard-desktop-shell'
+import {
+  APPEARANCE_STORAGE_KEY,
+  DEFAULT_DASHBOARD_ANIMATION,
+  DEFAULT_DASHBOARD_DESKTOP_PRESENCE,
+  isColorMode,
+  isDashboardAnimation,
+  isDashboardDesktopPresence,
+  resolvesToDark,
+} from './dashboard-preferences'
 import { dashboardPreferences, DASHBOARD_PREFERENCES_CHANGED } from './useDashboardPreferences'
 
 export { APPEARANCE_STORAGE_KEY, isColorMode, resolvesToDark } from './dashboard-preferences'
 
-export type { AppearancePreferences, ColorMode, SidebarStyle } from './dashboard-preferences'
+export type { AppearancePreferences, ColorMode, DashboardDesktopPresence, SidebarStyle } from './dashboard-preferences'
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
   sidebarStyle: 'macos',
@@ -149,6 +158,8 @@ export function normalizeAppearance(raw: unknown): AppearancePreferences {
     colorMode,
     ...(isDashboardAnimation(input.animation) ? { animation: input.animation } : {}),
     ...(isDashboardAppIcon(input.appIcon) ? { appIcon: input.appIcon } : {}),
+    ...(isDashboardDesktopPresence(input.desktopPresence) ? { desktopPresence: input.desktopPresence } : {}),
+    ...(typeof input.openAtLogin === 'boolean' ? { openAtLogin: input.openAtLogin } : {}),
     hiddenSections: Array.isArray(input.hiddenSections)
       ? input.hiddenSections.filter((id): id is string => typeof id === 'string')
       : [],
@@ -203,6 +214,8 @@ export const appearanceStore = defineStore('appearance', () => {
   const hiddenSections = state(saved.hiddenSections)
   const animation = state(saved.animation ?? DEFAULT_DASHBOARD_ANIMATION)
   const appIcon = state(saved.appIcon ?? DEFAULT_DASHBOARD_APP_ICON)
+  const desktopPresence = state(saved.desktopPresence ?? DEFAULT_DASHBOARD_DESKTOP_PRESENCE)
+  const openAtLogin = state(saved.openAtLogin === true)
   // What is on screen, for controls that show it: `system` resolved against
   // the device. `apply()` keeps it current.
   const systemDark = state(systemPrefersDark())
@@ -216,6 +229,8 @@ export const appearanceStore = defineStore('appearance', () => {
       hiddenSections: hiddenSections(),
       animation: animation(),
       ...(appIcon() === DEFAULT_DASHBOARD_APP_ICON ? {} : { appIcon: appIcon() }),
+      ...(desktopPresence() === DEFAULT_DASHBOARD_DESKTOP_PRESENCE ? {} : { desktopPresence: desktopPresence() }),
+      ...(openAtLogin() ? { openAtLogin: true } : {}),
     }
   }
 
@@ -302,6 +317,21 @@ export const appearanceStore = defineStore('appearance', () => {
     if (!isDashboardAppIcon(value)) return
     appIcon.set(value)
     apply()
+    void applyDesktopAppIcon(dashboardAppIconUrl(value))
+    persist()
+  }
+
+  function setDesktopPresence(value: DashboardDesktopPresence): void {
+    if (!isDashboardDesktopPresence(value)) return
+    desktopPresence.set(value)
+    void applyDesktopPresence(value)
+    persist()
+  }
+
+  function setOpenAtLogin(value: boolean): void {
+    if (typeof value !== 'boolean') return
+    openAtLogin.set(value)
+    void applyDesktopOpenAtLogin(value)
     persist()
   }
 
@@ -329,6 +359,11 @@ export const appearanceStore = defineStore('appearance', () => {
     hiddenSections.set([])
     animation.set(DEFAULT_DASHBOARD_ANIMATION)
     appIcon.set(DEFAULT_DASHBOARD_APP_ICON)
+    desktopPresence.set(DEFAULT_DASHBOARD_DESKTOP_PRESENCE)
+    openAtLogin.set(false)
+    void applyDesktopAppIcon(dashboardAppIconUrl(DEFAULT_DASHBOARD_APP_ICON))
+    void applyDesktopPresence(DEFAULT_DASHBOARD_DESKTOP_PRESENCE)
+    void applyDesktopOpenAtLogin(false)
     persist()
     apply()
   }
@@ -340,6 +375,8 @@ export const appearanceStore = defineStore('appearance', () => {
     hiddenSections,
     animation,
     appIcon,
+    desktopPresence,
+    openAtLogin,
     isDark,
     systemDark,
     isSectionHidden,
@@ -348,6 +385,8 @@ export const appearanceStore = defineStore('appearance', () => {
     setColorMode,
     setAnimation,
     setAppIcon,
+    setDesktopPresence,
+    setOpenAtLogin,
     toggleColorMode,
     toggleSection,
     reset,
@@ -384,6 +423,8 @@ function installAppearanceListeners(): void {
     appearanceStore.hiddenSections.set(next.hiddenSections)
     appearanceStore.animation.set(next.animation ?? DEFAULT_DASHBOARD_ANIMATION)
     appearanceStore.appIcon.set(next.appIcon ?? DEFAULT_DASHBOARD_APP_ICON)
+    appearanceStore.desktopPresence.set(next.desktopPresence ?? DEFAULT_DASHBOARD_DESKTOP_PRESENCE)
+    appearanceStore.openAtLogin.set(next.openAtLogin === true)
     appearanceStore.apply()
   }
   window.addEventListener(DASHBOARD_PREFERENCES_CHANGED, (event) => {

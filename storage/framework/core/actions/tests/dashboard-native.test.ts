@@ -67,6 +67,22 @@ describe('dashboard native Craft resolution', () => {
     expect(command[titleIdx + 1]).toBe('MyShop — Stacks Dashboard')
   })
 
+  it('passes Craft tray and dock visibility flags for each desktopPresence mode', () => {
+    const base = { binary: '/pantry/bin/craft', url: 'http://127.0.0.1:3002' }
+
+    const dockOnly = dashboardCraftCommand({ ...base, presence: 'dock' })
+    expect(dockOnly).not.toContain('--system-tray')
+    expect(dockOnly).not.toContain('--hide-dock-icon')
+
+    const menuBarOnly = dashboardCraftCommand({ ...base, presence: 'menubar' })
+    expect(menuBarOnly).toContain('--system-tray')
+    expect(menuBarOnly).toContain('--hide-dock-icon')
+
+    const both = dashboardCraftCommand({ ...base, presence: 'both' })
+    expect(both).toContain('--system-tray')
+    expect(both).not.toContain('--hide-dock-icon')
+  })
+
   it.skipIf(process.platform === 'win32')('launches Craft with the saved local viewer’s icon and resets to the project icon', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stacks-dashboard-launch-icon-'))
     try {

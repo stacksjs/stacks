@@ -9,7 +9,7 @@ Sign in to the same deployed dashboard from another browser to pick up the accou
 
 | Preference | Where it is saved |
 | --- | --- |
-| Color mode, sidebar style and layout override, hidden sections, animation, and app icon | Account on a deployed dashboard. Project on a local dashboard. |
+| Color mode, sidebar style and layout override, hidden sections, animation, app icon, desktop presence, and open at login | Account on a deployed dashboard. Project on a local dashboard. |
 | Light and dark theme selection, window tint, and custom themes | Account on a deployed dashboard. Project on a local dashboard. |
 | Onboarding completion or skip, and the tour version | Account on a deployed dashboard. Project on a local dashboard. |
 | Collapsed or expanded sidebar state | Browser. |

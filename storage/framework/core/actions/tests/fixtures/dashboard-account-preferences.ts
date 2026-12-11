@@ -37,7 +37,7 @@ if (import.meta.main) {
   notEqual(ada.scope, bess.scope)
   deepEqual(ada.preferences, {})
   deepEqual(bess.preferences, {})
-  const appearance = { colorMode: 'dark', sidebarStyle: 'macos', hiddenSections: [], appIcon: 'glacier' }
+  const appearance = { colorMode: 'dark', sidebarStyle: 'macos', hiddenSections: [], appIcon: 'glacier', desktopPresence: 'both', openAtLogin: true }
   const themes = { light: 'original', dark: 'system-cleaner', installed: [], tint: true }
   const onboarding = { version: 1, completedAt: null, skippedAt: null }
   const saves = await Promise.all([
@@ -53,6 +53,10 @@ if (import.meta.main) {
   deepEqual((await read(2)).preferences, { onboarding })
   const refusedIcon = await save(1, { scope: ada.scope, preferences: { appearance: { ...appearance, appIcon: '../outside.png' } } })
   equal(refusedIcon.status, 422)
+  const refusedPresence = await save(1, { scope: ada.scope, preferences: { appearance: { ...appearance, desktopPresence: 'taskbar' } } })
+  equal(refusedPresence.status, 422)
+  const refusedLogin = await save(1, { scope: ada.scope, preferences: { appearance: { ...appearance, openAtLogin: 'yes' } } })
+  equal(refusedLogin.status, 422)
   deepEqual((await read(1)).preferences.appearance, appearance)
 
   const response = await save(1, {

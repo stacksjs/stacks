@@ -26,14 +26,19 @@ export function resolveDashboardCraftExecutable(
   return findOnPath(resolved) ?? undefined
 }
 
+export type DashboardDesktopPresence = 'dock' | 'menubar' | 'both'
+
 export function dashboardCraftCommand(options: {
   binary: string
   url: string
   title?: string
   icon?: string
+  presence?: DashboardDesktopPresence
   verbose?: boolean
 }): string[] {
   const windowTitle = options.title?.trim() || 'Stacks Dashboard'
+  const showTray = options.presence === 'menubar' || options.presence === 'both'
+  const hideDock = options.presence === 'menubar'
   // Both webviews need the same WebKit data store for the session cookie and
   // for appearance changes to reach the dashboard while Settings is open.
   return [
@@ -46,6 +51,8 @@ export function dashboardCraftCommand(options: {
     '--titlebar-hidden',
     '--persistent-storage',
     ...(options.icon ? ['--icon', options.icon] : []),
+    ...(showTray ? ['--system-tray'] : []),
+    ...(hideDock ? ['--hide-dock-icon'] : []),
     ...(options.verbose ? ['--dev-tools'] : ['--quiet']),
   ]
 }
@@ -102,18 +109,22 @@ export async function openDashboardNativeWindow(url: string, verbose: boolean, s
   const defaults = defaultsPath()
   const project = projectPath()
   let iconPreference: unknown
+  let presence: DashboardDesktopPresence | undefined
   try {
     const { readDashboardPreferences } = await import(
       defaultsPath('app/Actions/Dashboard/Settings/dashboard-preferences-store.ts')
     )
-    iconPreference = (await readDashboardPreferences('local', project)).preferences.appearance?.appIcon
+    const savedAppearance = (await readDashboardPreferences('local', project)).preferences.appearance
+    iconPreference = savedAppearance?.appIcon
+    if (savedAppearance?.desktopPresence === 'dock' || savedAppearance?.desktopPresence === 'menubar' || savedAppearance?.desktopPresence === 'both')
+      presence = savedAppearance.desktopPresence
   }
   catch { /* A malformed local preference must not keep the window from opening. */ }
   const icon = await dashboardAppIconPath(defaults, project, iconPreference)
   const title = await resolveDashboardWindowTitle()
   if (signal?.aborted)
     return undefined
-  return Bun.spawn(dashboardCraftCommand({ binary, url, title, icon, verbose }), {
+  return Bun.spawn(dashboardCraftCommand({ binary, url, title, icon, presence, verbose }), {
     stdin: verbose ? 'inherit' : 'ignore',
     stdout: verbose ? 'inherit' : 'ignore',
     stderr: 'inherit',
