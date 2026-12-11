@@ -48,16 +48,20 @@ export const FRAMEWORK_NUMERIC_ENV_KEYS: ReadonlySet<string> = new Set([
 export const NUMERIC_ENV_SUFFIXES: readonly string[] = ['_PORT', '_TIMEOUT', '_TTL', '_SIZE', '_LIMIT', '_MAX', '_MIN', '_INTERVAL', '_RETRIES', '_CONCURRENCY', '_WORKERS', '_CONNECTIONS']
 
 const declaredNumericKeys = new Set<string>()
+const declaredStringKeys = new Set<string>()
 
 /**
  * Record the variables an app's `config/env.ts` validates as numbers, so the
- * proxy hands them over as numbers too. Called by `defineEnv()`.
+ * proxy hands them over as numbers too, and those it validates as strings, so
+ * it leaves their `true` and `false` as text. Called by `defineEnv()`.
  */
 export function registerNumericEnvKeys(schema: Record<string, unknown>): void {
   for (const [key, entry] of Object.entries(schema)) {
     const validation = (entry as { validation?: { name?: unknown } } | undefined)?.validation
     if (validation?.name === 'number')
       declaredNumericKeys.add(key)
+    else if (validation?.name === 'string')
+      declaredStringKeys.add(key)
   }
 }
 
@@ -89,6 +93,16 @@ function loadAppEnvSchema(): void {
     // eslint-disable-next-line no-console
     console.warn(`[env] could not load ${file}, so its schema.number() variables stay strings: ${(error as Error)?.message ?? error}`)
   }
+}
+
+/**
+ * Whether the app's `config/env.ts` declared a variable with `schema.string()`.
+ * The proxy turns `true` and `false` into booleans for everything else, which
+ * made `env.FLAG || 'true'` the string `'true'` when FLAG was `false`.
+ */
+export function isDeclaredStringEnvKey(key: string): boolean {
+  loadAppEnvSchema()
+  return declaredStringKeys.has(key)
 }
 
 /** Whether a variable was declared as a number, by the framework or the app. */

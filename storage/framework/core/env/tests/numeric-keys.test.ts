@@ -67,6 +67,15 @@ describe('numeric environment variables', () => {
     expect((env as Record<string, unknown>).STACKS_PROBE_WIDGETS).toBe(12)
   })
 
+  it('keeps true and false as text for a variable config/env.ts validates as a string', () => {
+    defineEnv({ STACKS_PROBE_UPLOAD: { validation: { name: 'string' } as never, default: 'true' } } as never)
+    set('STACKS_PROBE_UPLOAD', 'false')
+    expect((env as Record<string, unknown>).STACKS_PROBE_UPLOAD).toBe('false')
+    // Undeclared, it is still a boolean.
+    set('STACKS_PROBE_UNDECLARED_FLAG', 'false')
+    expect((env as Record<string, unknown>).STACKS_PROBE_UNDECLARED_FLAG).toBe(false)
+  })
+
   it('leaves a declared number that is not numeric alone', () => {
     set('PORT_API', 'auto')
     expect(env.PORT_API as unknown).toBe('auto')

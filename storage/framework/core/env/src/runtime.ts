@@ -2,7 +2,7 @@ import type { EnvKey, StacksEnv } from './types'
 import p from 'node:process'
 import { projectPath } from '@stacksjs/path'
 import fs from 'node:fs'
-import { isDeclaredNumericEnvKey, NUMERIC_ENV_SUFFIXES } from './numeric-keys'
+import { isDeclaredNumericEnvKey, isDeclaredStringEnvKey, NUMERIC_ENV_SUFFIXES } from './numeric-keys'
 import { envEnum } from './types'
 
 type DecryptionRuntime = Pick<typeof import('./plugin'), 'activeEnvName' | 'decryptEnvValue'>
@@ -97,10 +97,11 @@ const handler: ProxyHandler<StacksEnv> = {
     // all behave the same — earlier behavior coerced "true" but left
     // "TRUE" as the literal string "TRUE", which is truthy and silently
     // broke `if (env.SOMETHING) {}` flips on case-sensitive shells.
+    // A variable the app declares with `schema.string()` keeps its text.
     if (typeof value === 'string') {
       const lower = value.toLowerCase()
-      if (lower === 'true') return true
-      if (lower === 'false') return false
+      if ((lower === 'true' || lower === 'false') && !isDeclaredStringEnvKey(key))
+        return lower === 'true'
     }
 
     return value
