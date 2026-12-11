@@ -629,6 +629,52 @@ html[data-dashboard-theme="original"] [data-dashboard-field][aria-invalid="true"
   outline-color: light-dark(#a9263a, #ff9ca9);
 }
 
+/* The spotlight command palette owns its focus indicator on the search header
+   bar so the raw input never draws a clipped outline across the search icon
+   and ESC badge. Inner surfaces follow the active theme's overlay tokens. */
+html[data-dashboard-layout] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus-visible,
+html[data-dashboard-theme="original"] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus-visible {
+  outline: none;
+}
+
+html[data-dashboard-layout] [data-dashboard-global-search-header],
+html[data-dashboard-layout] [data-dashboard-global-search-footer] {
+  border-color: var(--dashboard-border);
+}
+
+html[data-dashboard-layout] [data-dashboard-global-search-header]:focus-within {
+  border-bottom-color: var(--dashboard-accent);
+  box-shadow: inset 0 -1px 0 var(--dashboard-accent);
+}
+
+html[data-dashboard-theme="original"] [data-dashboard-global-search-header]:focus-within {
+  border-bottom-color: var(--dashboard-original-focus);
+  box-shadow: inset 0 -1px 0 var(--dashboard-original-focus);
+}
+
+html[data-dashboard-layout] [data-dashboard-global-search-input] {
+  color: var(--dashboard-text);
+}
+
+html[data-dashboard-layout] [data-dashboard-global-search-input]::placeholder {
+  color: var(--dashboard-muted);
+  opacity: 1;
+}
+
+html[data-dashboard-layout] [data-dashboard-global-search] kbd {
+  background: var(--dashboard-surface-muted);
+  border-color: var(--dashboard-border);
+  color: var(--dashboard-muted);
+}
+
+html[data-dashboard-layout] [data-dashboard-global-search-option]:hover {
+  background: var(--dashboard-surface-muted);
+}
+
+html[data-dashboard-layout] [data-dashboard-global-search-option][aria-selected="true"] {
+  background: color-mix(in srgb, var(--dashboard-accent) 12%, transparent);
+}
+
 [data-dashboard-section-sidebar],
 [data-dashboard-section-overview] {
   display: none;

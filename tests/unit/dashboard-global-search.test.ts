@@ -62,6 +62,23 @@ describe('dashboard global search', () => {
     expect(component).not.toContain('document.')
   })
 
+  test('moves command palette focus chrome from the raw input to the themed header bar', () => {
+    const component = source('storage/framework/defaults/resources/components/Dashboard/GlobalSearch.stx')
+    const themeCss = source('storage/framework/defaults/styles/dashboard-theme.css')
+
+    expect(component).toContain('data-dashboard-global-search')
+    expect(component).toContain('data-dashboard-global-search-header')
+    expect(component).toContain('data-dashboard-global-search-input')
+    expect(component).toContain('data-dashboard-global-search-option')
+    expect(component).toContain('data-dashboard-global-search-footer')
+
+    // Selector must outweigh `html[data-dashboard-layout] :is(... [tabindex]:not([tabindex="-1"]) ...):focus-visible` (0, 4, 1).
+    expect(themeCss).toContain('html[data-dashboard-layout] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus-visible')
+    expect(themeCss).toContain('html[data-dashboard-theme="original"] [data-dashboard-global-search] [data-dashboard-global-search-header] input[data-dashboard-global-search-input]:focus-visible')
+    expect(themeCss).toContain('[data-dashboard-global-search-header]:focus-within')
+    expect(themeCss).toContain('[data-dashboard-global-search-option][aria-selected="true"]')
+  })
+
   test('the generic model browser honors a search query from navigation', () => {
     const modelView = source('storage/framework/defaults/resources/components/Dashboard/Models/ModelRecordsDashboard.stx')
 

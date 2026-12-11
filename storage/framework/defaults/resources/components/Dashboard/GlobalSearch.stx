@@ -290,11 +290,12 @@ onDestroy(() => {
   :showCloseButton="false"
   @close="close()"
 >
-  <div @keydown="handleDialogKeydown">
-    <div class="flex items-center px-4 border-b border-neutral-200 dark:border-neutral-700">
-      <span aria-hidden="true" class="shrink-0 h-5 w-5 text-neutral-400 i-hugeicons-search-02"></span>
+  <div data-dashboard-global-search @keydown="handleDialogKeydown">
+    <div data-dashboard-global-search-header class="flex items-center px-4 border-b border-neutral-200 dark:border-neutral-700">
+      <span aria-hidden="true" data-dashboard-muted class="shrink-0 h-5 w-5 text-neutral-400 i-hugeicons-search-02"></span>
       <input
         ref="globalSearchInput"
+        data-dashboard-global-search-input
         x-model="query"
         type="search"
         role="combobox"
@@ -327,13 +328,14 @@ onDestroy(() => {
         <template :if="resultGroups().length > 0">
           <div :for="group in resultGroups()" :key="group.type" role="group" :aria-label="group.type">
             <div class="pb-1 pt-3 px-3" role="presentation">
-              <h3 class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
+              <h3 data-dashboard-muted class="px-1 font-semibold text-neutral-500 text-xs tracking-wider uppercase dark:text-neutral-400">
                 {{ group.type }}
               </h3>
             </div>
             <button :for="item in group.items"
               :key="group.type + ':' + item.id"
               :id="optionId(group.type, item)"
+              data-dashboard-global-search-option
               type="button"
               role="option"
               tabindex="-1"
@@ -343,16 +345,16 @@ onDestroy(() => {
               @mouseenter="selectedIndex.set(resultIndex(group.type, item))"
               @click="openResult(item)"
             >
-              <span aria-hidden="true" :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>
+              <span aria-hidden="true" data-dashboard-muted :class="'shrink-0 h-5 w-5 text-neutral-400 ' + item.icon"></span>
               <span class="flex-1 min-w-0">
-                <span class="block font-medium text-neutral-900 text-sm truncate dark:text-white">
+                <span data-dashboard-ink class="block font-medium text-neutral-900 text-sm truncate dark:text-white">
                   {{ item.title }}
                 </span>
-                <span :if="item.subtitle" class="block text-neutral-500 text-xs truncate dark:text-neutral-400">
+                <span :if="item.subtitle" data-dashboard-muted class="block text-neutral-500 text-xs truncate dark:text-neutral-400">
                   {{ item.subtitle }}
                 </span>
               </span>
-              <span aria-hidden="true" class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
+              <span aria-hidden="true" data-dashboard-muted class="shrink-0 h-4 w-4 text-neutral-300 dark:text-neutral-600 i-hugeicons-arrow-right-01"></span>
             </button>
           </div>
         </template>
@@ -364,7 +366,7 @@ onDestroy(() => {
       </div>
     </div>
 
-    <div class="flex gap-4 items-center px-4 py-2.5 text-neutral-500 text-xs dark:text-neutral-400 border-neutral-200 border-t dark:border-neutral-700">
+    <div data-dashboard-global-search-footer data-dashboard-muted class="flex gap-4 items-center px-4 py-2.5 text-neutral-500 text-xs dark:text-neutral-400 border-neutral-200 border-t dark:border-neutral-700">
       <span class="flex gap-1 items-center">
         <kbd class="px-1 py-0.5 text-[10px] bg-neutral-100 dark:bg-neutral-700 border border-neutral-200 rounded dark:border-neutral-600">↑↓</kbd>
         Navigate
