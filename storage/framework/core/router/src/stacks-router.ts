@@ -223,6 +223,14 @@ export function shouldUseNativeRoutesByDefault(routes: readonly Route[]): boolea
 import { runWithRequestArgument, runWithRequestArguments, setAmbientRequestContext } from './request-context'
 import { publishRouteMatch, routeMatchedChannel } from './route-observer'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
+import {
+  createCsrfCookie,
+  CSRF_COOKIE_NAME,
+  csrfCookieToken,
+  generateCsrfToken,
+  seedCsrfCookieIfMissing,
+  setRuntimeCsrfAppUrl,
+} from './csrf'
 import { type FormRefusal, formRefusalOf } from './refuse'
 import { internalServerErrorBody } from './error-body'
 import { applySecurityHeaders, createJsonSecurityHeaders, secureSerializedJsonResponse, setRuntimeComplianceProfile } from './security-headers'
@@ -247,12 +255,15 @@ async function loadProgrammaticRouterConfig(): Promise<void> {
     if (existsSync(cachePath)) {
       try {
         const parsed = JSON.parse(readFileSync(cachePath, 'utf-8')) as {
-          server?: { captureRequests?: boolean | { enabled?: boolean, exclude?: string[] } }
+          app?: { url?: unknown }
+          server?: { captureRequests?: boolean | { enabled?: boolean, exclude?: string[] }, maxRequestBodySize?: unknown }
           compliance?: { profile?: unknown }
         } | null
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           setRuntimeCaptureSetting(parsed.server?.captureRequests)
+          setRuntimeMaxRequestBodySize(parsed.server?.maxRequestBodySize)
           setRuntimeComplianceProfile(parsed.compliance?.profile)
+          setRuntimeCsrfAppUrl(parsed.app?.url)
           return
         }
       }
@@ -269,7 +280,7 @@ async function loadProgrammaticRouterConfig(): Promise<void> {
       ? import(pathToFileURL(serverPath).href).catch((err: unknown) => {
         log.warn(`[router] Failed to load config/server.ts: ${err instanceof Error ? err.message : String(err)}`)
         return undefined
-      }) as Promise<{ default?: { captureRequests?: boolean | { enabled?: boolean, exclude?: string[] } } } | undefined>
+      }) as Promise<{ default?: { captureRequests?: boolean | { enabled?: boolean, exclude?: string[] }, maxRequestBodySize?: unknown } } | undefined>
       : Promise.resolve(undefined),
     existsSync(compliancePath)
       ? import(pathToFileURL(compliancePath).href).catch((err: unknown) => {
@@ -279,6 +290,7 @@ async function loadProgrammaticRouterConfig(): Promise<void> {
       : Promise.resolve(undefined),
   ])
   setRuntimeCaptureSetting(serverMod?.default?.captureRequests)
+  setRuntimeMaxRequestBodySize(serverMod?.default?.maxRequestBodySize)
   setRuntimeComplianceProfile(complianceMod?.default?.profile)
 }
 
@@ -3259,13 +3271,14 @@ function createMiddlewareHandler(
 
     if (
       !hasPreparedBaseResult
-      && synchronousInlineHandler
+      && (synchronousInlineHandler || wrappedBase)
       && (routeFlags & ROUTE_ACCEPTS_CSRF) === 0
       && !routeState?.middleware?.length
       && !routeState?.rateLimit
       && !routeState?.cache
       && !routeState?.deprecation
       && !routeState?.version
+      && !routeState?.timeoutMs
     ) {
       if (hasRouteParams && hasRouteModelBindings()) {
         const bindingEarlyResponse = await ensureRouteModelsBound()
@@ -3273,13 +3286,15 @@ function createMiddlewareHandler(
           return bindingEarlyResponse
       }
       try {
-        preparedBaseResult = runWithRequestArguments(
-          enhancedReq,
-          invokeInlineHandler,
-          enhancedReq,
-          synchronousInlineHandler,
-          undefined,
-        )
+        preparedBaseResult = synchronousInlineHandler
+          ? runWithRequestArguments(
+              enhancedReq,
+              invokeInlineHandler,
+              enhancedReq,
+              synchronousInlineHandler,
+              undefined,
+            )
+          : runWithRequestArgument(enhancedReq, wrappedBase!, enhancedReq)
       }
       catch (error) {
         preparedBaseResult = createHandlerErrorResponse(error, enhancedReq, routeKey, router)
@@ -4440,7 +4455,7 @@ function formPage(req: Request): string | null {
 function isPageFormPost(req: EnhancedRequest): boolean {
   // The Fetch standard upper-cases GET and HEAD however they were written.
   const method = req.method
-  if (method === 'GET' || method === 'HEAD' || req._forceJson === true)
+  if (method === 'GET' || method === 'HEAD' || req._forceJson === true || req._rawBodyContentType === 'application/json')
     return false
   if (isApiRequest(req as unknown as Request))
     return false
@@ -5196,6 +5211,10 @@ export function wrapAction(action: RouterAction, handlerKey: string): RouteHandl
  * Promise-based for compatibility with callers that chain or await it.
  */
 type ActionValidationEntry = [string, ActionValidations[string], ReturnType<typeof createValidationFieldLabel>?]
+type CompiledActionValidationEntries = ActionValidationEntry[] & {
+  hasConditionals?: boolean
+  hasProtoKey?: boolean
+}
 const EMPTY_VALIDATION_ERRORS = Object.freeze({}) as Record<string, string[]>
 const VALID_ACTION_VALIDATION_RESULT = Object.freeze({
   valid: true,
@@ -5203,8 +5222,20 @@ const VALID_ACTION_VALIDATION_RESULT = Object.freeze({
 }) as ValidationResult
 
 /** Cache route entries; predicates run through validate exactly once, including failures. */
-function compileActionValidationEntries(validations: ActionValidations): ActionValidationEntry[] {
-  return Object.entries(validations).map(([field, validation]) => [field, validation, undefined])
+function compileActionValidationEntries(validations: ActionValidations): CompiledActionValidationEntries {
+  const entries = Object.entries(validations).map(([field, validation]) => [field, validation, undefined] as ActionValidationEntry) as CompiledActionValidationEntries
+  let hasConditionals = false
+  let hasProtoKey = false
+  for (let i = 0; i < entries.length; i++) {
+    const [field, validation] = entries[i]!
+    if (field === '__proto__')
+      hasProtoKey = true
+    if ((validation.rule as { __conditionals?: unknown[] }).__conditionals?.length)
+      hasConditionals = true
+  }
+  entries.hasConditionals = hasConditionals
+  entries.hasProtoKey = hasProtoKey
+  return entries
 }
 
 function createValidationFieldLabel(field: string): { label: string, decorate: (message: string) => string } {
@@ -5233,33 +5264,48 @@ function createValidationFieldLabel(field: string): { label: string, decorate: (
 function validateActionInputSync(
   req: EnhancedRequest,
   validations: ActionValidations,
-  compiledEntries?: ActionValidationEntry[],
+  compiledEntries?: CompiledActionValidationEntries,
   mayHaveRouteParams = true,
   reuseSuccessResult = false,
   requestHasQuery = req.url.includes('?'),
 ): ValidationResult {
   let errors: Record<string, string[]> | undefined
-  const validated: Record<string, unknown> = newInput()
+  const entries: CompiledActionValidationEntries = compiledEntries ?? Object.entries(validations)
+  const validated: Record<string, unknown> = compiledEntries && !compiledEntries.hasProtoKey
+    ? {}
+    : newInput()
   let valid = true
-  const entries: ActionValidationEntry[] = compiledEntries ?? Object.entries(validations)
+
+  const directJsonBody = !requestHasQuery
+    && !mayHaveRouteParams
+    && !req.formBody
+    && !req.files
+    && !(compiledEntries ? compiledEntries.hasConditionals : true)
+    && req.jsonBody
+    && typeof req.jsonBody === 'object'
+    && !Array.isArray(req.jsonBody)
+    ? req.jsonBody as Record<string, unknown>
+    : undefined
 
   // Pass `validations` so wire-stringified path/query values get coerced
   // to the type the rule expects before they're tested. Without this,
   // `schema.number()` on a path-param `id` 422s on every request because
   // the URL delivers `"1"` not `1` and ts-validation's NumberValidator is
   // a strict `typeof value === 'number'` check. See stacksjs/stacks#1865.
-  const input = getRequestInput(req, entries, mayHaveRouteParams, requestHasQuery)
+  const input = directJsonBody ?? getRequestInput(req, entries, mayHaveRouteParams, requestHasQuery)
 
   for (let entryIndex = 0; entryIndex < entries.length; entryIndex++) {
     const entry = entries[entryIndex]!
     const field = entry[0]
     const validation = entry[1]
-    const value = input[field]
+    const value = directJsonBody
+      ? (Object.hasOwn(directJsonBody, field) ? directJsonBody[field] : undefined)
+      : input[field]
     let rule = validation.rule
     let result: { valid: boolean, errors?: Array<{ message: string }> | Record<string, Array<{ message: string }>>, value?: unknown } | undefined
 
     try {
-      if ((rule as { __conditionals?: unknown[] }).__conditionals?.length)
+      if ((compiledEntries === undefined || compiledEntries.hasConditionals) && (rule as { __conditionals?: unknown[] }).__conditionals?.length)
         rule = (require('@stacksjs/validation/conditional') as typeof import('@stacksjs/validation/conditional')).applyConditionals(rule, input)
       result = validation.message && typeof validation.message === 'object'
         ? validationMessages().validateRule(rule, value) as typeof result
@@ -6682,31 +6728,21 @@ interface CsrfModule {
   seedCsrfCookieIfMissing: (req: Request, res: Response, token?: string, responseHasNoCookies?: boolean) => Response
 }
 
-let csrfModule: CsrfModule | null | undefined
-let csrfModuleLoad: Promise<CsrfModule | null> | undefined
-
-function loadCsrfModule(): CsrfModule | null | Promise<CsrfModule | null> {
-  if (csrfModule !== undefined)
-    return csrfModule
-
-  csrfModuleLoad ??= import(resolveDefaultsPath('app/Middleware/Csrf.ts'))
-    .then((mod) => {
-      csrfModule = mod as CsrfModule
-      return csrfModule
-    })
-    .catch(() => {
-      // No CSRF middleware in this project's defaults. Nothing to seed, ever.
-      csrfModule = null
-      return null
-    })
-
-  return csrfModuleLoad
+const BUILTIN_CSRF_MODULE: CsrfModule = {
+  generateCsrfToken,
+  CSRF_COOKIE_NAME,
+  csrfCookieToken,
+  createCsrfCookie,
+  seedCsrfCookieIfMissing,
 }
 
-/** Test / hot-reload seam: forget the resolved module. */
+function loadCsrfModule(): CsrfModule | null | Promise<CsrfModule | null> {
+  return BUILTIN_CSRF_MODULE
+}
+
+/** Test / hot-reload seam: kept for compatibility with callers that reset middleware caches. */
 export function clearCsrfModuleCache(): void {
-  csrfModule = undefined
-  csrfModuleLoad = undefined
+  // Built-in CSRF helpers are statically bound from `./csrf`; nothing to clear.
 }
 
 function applyCsrfRenderToken(req: Request & { _csrfToken?: string }, cookieHeader: string, mod: CsrfModule): void {
@@ -7028,30 +7064,29 @@ function addFormValue(body: Record<string, unknown>, key: string, value: unknown
 
 const DEFAULT_MAX_TEXT_BODY_BYTES = 10 * 1024 * 1024 // 10 MiB
 const DEFAULT_MAX_MULTIPART_BODY_BYTES = 50 * 1024 * 1024 // 50 MiB
+const UTF8_DECODER = new TextDecoder()
 
 let cachedConfiguredMaxBodyBytes: number | null | undefined
 
-async function resolveMaxRequestBodyBytes(routeMaxBodySize?: number, isMultipart = false): Promise<number> {
+function setRuntimeMaxRequestBodySize(value: unknown): void {
+  const limit = Number(value)
+  cachedConfiguredMaxBodyBytes = Number.isSafeInteger(limit) && limit > 0 ? limit : null
+}
+
+function resolveMaxRequestBodyBytesSync(routeMaxBodySize?: number, isMultipart = false): number {
   if (typeof routeMaxBodySize === 'number' && Number.isSafeInteger(routeMaxBodySize) && routeMaxBodySize > 0)
     return routeMaxBodySize
 
   if (cachedConfiguredMaxBodyBytes === undefined) {
-    cachedConfiguredMaxBodyBytes = null
-    try {
-      const envLimit = Number(process.env.MAX_REQUEST_BODY_SIZE)
-      if (Number.isSafeInteger(envLimit) && envLimit > 0) {
-        cachedConfiguredMaxBodyBytes = envLimit
-      }
-      else {
-        const configSpec = '@stacksjs/config'
-        const mod = await import(configSpec) as { config?: { server?: { maxRequestBodySize?: unknown } } }
-        const cfgLimit = Number(mod?.config?.server?.maxRequestBodySize)
-        if (Number.isSafeInteger(cfgLimit) && cfgLimit > 0)
-          cachedConfiguredMaxBodyBytes = cfgLimit
-      }
+    const envLimit = Number(process.env.MAX_REQUEST_BODY_SIZE)
+    if (Number.isSafeInteger(envLimit) && envLimit > 0) {
+      cachedConfiguredMaxBodyBytes = envLimit
     }
-    catch {
-      // Config not available; fall back to default ceiling
+    else {
+      const overrides = (globalThis as Record<symbol, unknown>)[Symbol.for('@stacksjs/config:overrides')] as
+        { server?: { maxRequestBodySize?: unknown } } | undefined
+      const cfgLimit = Number(overrides?.server?.maxRequestBodySize)
+      cachedConfiguredMaxBodyBytes = Number.isSafeInteger(cfgLimit) && cfgLimit > 0 ? cfgLimit : null
     }
   }
 
@@ -7113,7 +7148,7 @@ async function readBoundedBytes(request: Request, maxBytes: number): Promise<Uin
 async function readBoundedTextBody(request: Request, maxBytes = DEFAULT_MAX_TEXT_BODY_BYTES): Promise<string> {
   const bytes = await readBoundedBytes(request, maxBytes)
   if (bytes.byteLength === 0) return ''
-  return new TextDecoder().decode(bytes)
+  return UTF8_DECODER.decode(bytes)
 }
 
 /**
@@ -7125,25 +7160,45 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
   ;req._bodyParsed = true
 
   const contentType = req.headers.get('content-type') || ''
+  const isExactJson = contentType === 'application/json'
+  const isJson = isExactJson || JSON_CONTENT_TYPE.test(contentType)
   // Media types are case-insensitive: `Application/X-WWW-Form-Urlencoded` is
-  // a form. Compared as written, it left the body silently unparsed.
-  const mediaType = contentType.toLowerCase()
-  const isMultipart = mediaType.includes('multipart/form-data')
-  const maxBytes = await resolveMaxRequestBodyBytes(routeMaxBodySize, isMultipart)
+  // a form. Only lowercase when not already matched as exact `application/json`.
+  const mediaType = isJson ? '' : contentType.toLowerCase()
+  const isMultipart = !isJson && mediaType.includes('multipart/form-data')
+  const maxBytes = resolveMaxRequestBodyBytesSync(routeMaxBodySize, isMultipart)
 
   try {
     // Reject any request whose declared Content-Length exceeds the cap early.
     const declaredLength = req.headers.get('content-length')
-    if (declaredLength) {
+    let safeKnownLength = false
+    if (declaredLength !== null) {
       const parsedLength = Number(declaredLength)
-      if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
-        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-        throw new HttpError(413, 'Payload Too Large')
+      if (Number.isFinite(parsedLength)) {
+        if (parsedLength > maxBytes) {
+          const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+          throw new HttpError(413, 'Payload Too Large')
+        }
+        safeKnownLength = Number.isSafeInteger(parsedLength) && parsedLength >= 0
       }
     }
 
-    if (contentType === 'application/json' || JSON_CONTENT_TYPE.test(contentType)) {
-      const raw = await readBoundedTextBody(req as unknown as Request, maxBytes)
+    if (isJson) {
+      // When Content-Length is known and within cap, Bun's native `req.text()`
+      // avoids allocating a JS ReadableStream + reader + TextDecoder per request.
+      // Still verify actual byte length afterward to guard synthetic Request objects
+      // whose header may disagree with the body.
+      let raw: string
+      if (safeKnownLength) {
+        raw = await (req as unknown as Request).text()
+        if (raw.length > maxBytes || (raw.length * 3 > maxBytes && Buffer.byteLength(raw) > maxBytes)) {
+          const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
+          throw new HttpError(413, 'Payload Too Large')
+        }
+      }
+      else {
+        raw = await readBoundedTextBody(req as unknown as Request, maxBytes)
+      }
       ;req._rawBody = raw
       ;req._rawBodyContentType = contentType
       if (raw.length === 0) {

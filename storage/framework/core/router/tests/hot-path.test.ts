@@ -802,4 +802,44 @@ describe('a JSON body stays readable after the router has parsed it', () => {
 
     expect(answer.status).toBe(400)
   })
+
+  it('rejects a JSON POST whose actual body exceeds maxBodySize even when Content-Length lies', async () => {
+    const { createStacksRouter } = await import('../src')
+    const isolated = createStacksRouter({ autoDiscoverRoutes: false, csrf: false, requestIds: false })
+    isolated.post('/small', req => ({ ok: true, body: req.jsonBody })).maxBodySize(32)
+
+    const huge = JSON.stringify({ data: 'x'.repeat(128) })
+    const res = await isolated.handleRequest(new Request('http://127.0.0.1/small', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': '10' },
+      body: huge,
+    }))
+    expect(res.status).toBe(413)
+  })
+
+  it('keeps pure JSON action validation immune to __proto__ keys while populating getValidated()', async () => {
+    const { createStacksRouter } = await import('../src')
+    const { Action } = await import('@stacksjs/actions')
+    const { schema } = await import('@stacksjs/validation')
+    const isolated = createStacksRouter({ autoDiscoverRoutes: false, csrf: false, requestIds: false })
+    const Echo = new Action({
+      name: 'HotPathProtoCheck',
+      validations: {
+        name: { rule: schema.string().required() },
+      },
+      handle(req: any) {
+        const validated = req.getValidated()
+        return { name: validated.name, polluted: ({} as any).isAdmin === true, hasAdmin: 'isAdmin' in validated }
+      },
+    })
+    isolated.post('/proto', Echo as any)
+
+    const res = await isolated.handleRequest(new Request('http://127.0.0.1/proto', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"name":"ada","__proto__":{"isAdmin":true}}',
+    }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ name: 'ada', polluted: false, hasAdmin: false })
+  })
 })
