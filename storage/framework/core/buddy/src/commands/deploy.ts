@@ -3639,9 +3639,13 @@ async function runSshDeploy(args: {
   // The AWS account side of an app that owns no box (config/cloud.ts
   // `infrastructure.storage` buckets, budgets, and `compute.monitoring.alarms`
   // on the host's instance), converged with the deploy's own AWS key. The AWS
-  // driver does this itself while provisioning the box it owns.
-  if (ok && provider === 'ssh')
+  // driver does this itself while provisioning the box it owns. A held deploy
+  // (--hold-dns) brings a new server up before its cutover: the alarms move to
+  // it with the cutover, not before, so the account waits for that deploy.
+  if (ok && provider === 'ssh' && !holdPublicTls)
     await reconcileAwsAccountForDeploy(tsCloudConfig, environment, ip, log)
+  else if (ok && provider === 'ssh')
+    log.info('AWS account: held with DNS; the deploy that cuts over converges the buckets, budgets and alarms.')
 
   // Reconcile this app's mail routing onto the (shared) mail server from
   // config/email.ts: register its local domain and provision its auto-forward

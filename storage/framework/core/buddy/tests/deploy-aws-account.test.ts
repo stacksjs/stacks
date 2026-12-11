@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 import { withAwsCredentials } from '../src/commands/deploy'
 
@@ -34,5 +36,12 @@ describe('withAwsCredentials', () => {
     delete process.env.AWS_ACCESS_KEY_ID
     await expect(withAwsCredentials({ accessKeyId: 'k', secretAccessKey: 's' }, async () => { throw new Error('boom') })).rejects.toThrow('boom')
     expect(process.env.AWS_ACCESS_KEY_ID).toBeUndefined()
+  })
+})
+
+describe('the account step of an SSH deploy', () => {
+  it('waits for the cutover when DNS is held, so a new server does not take the alarms early', () => {
+    const source = readFileSync(join(import.meta.dir, '../src/commands/deploy.ts'), 'utf8')
+    expect(source).toContain("if (ok && provider === 'ssh' && !holdPublicTls)\n    await reconcileAwsAccountForDeploy(tsCloudConfig, environment, ip, log)")
   })
 })
