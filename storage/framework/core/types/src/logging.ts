@@ -285,6 +285,8 @@ export interface LoggingOptions {
   scrub?: {
     enabled?: boolean
     keys?: Array<string | RegExp>
+    /** Literal URL path prefixes whose next segment is a credential. */
+    pathPrefixes?: string[]
   }
 }
 

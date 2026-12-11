@@ -103,6 +103,11 @@ redacted. `readScrubSettings()` reads `scrub` the way the logger applies it,
 for the `log-redaction` compliance check, which fails on
 `scrub.enabled: false`.
 
+When a route puts a credential in its path, declare the literal parent path in
+`scrub.pathPrefixes`, for example `['/api/orders/track']`. Logs redact the next
+segment, including in request paths and full URLs, while retaining the route
+suffix. This does not change the request sent to the handler or upstream API.
+
 report(error, options?) is the framework exception chokepoint: ordinary 4xx are
 debug diagnostics; server failures reach captureError and log.error, with the ambient log context
 under the caller's. Failed jobs (once retries are spent) and failed scheduled

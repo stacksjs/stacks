@@ -42,6 +42,7 @@ import {
   scrubRecord,
   scrubValue,
   setScrubbing,
+  setScrubPathPrefixes,
 } from './scrub'
 
 import { currentTraceContext, flushTraces } from './tracing'
@@ -701,7 +702,7 @@ interface LoggingConfigSection {
   logsPath?: string
   retentionDays?: number
   transports?: unknown
-  scrub?: { enabled?: unknown, keys?: unknown }
+  scrub?: { enabled?: unknown, keys?: unknown, pathPrefixes?: unknown }
 }
 
 interface BuiltSettings extends ResolvedLogSettings {
@@ -846,8 +847,9 @@ function applyDeclaredScrubbing(logging: LoggingConfigSection | null): void {
     return
   if (typeof scrub.enabled === 'boolean')
     setScrubbing(scrub.enabled)
-  // The keys `buddy compliance:check` reports are the keys applied here.
-  for (const key of readScrubSettings(scrub).keys) {
+  const settings = readScrubSettings(scrub)
+  setScrubPathPrefixes(settings.pathPrefixes)
+  for (const key of settings.keys) {
     const id = key instanceof RegExp ? `re:${key.source}/${key.flags}` : `s:${key}`
     if (_declaredScrubKeys.has(id))
       continue

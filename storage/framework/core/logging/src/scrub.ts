@@ -64,6 +64,7 @@ export interface ScrubOptions {
 
 let scrubbingEnabled = true
 const customScrubKeys: ScrubPattern[] = []
+let scrubPathPatterns: RegExp[] = []
 const globalProcessors: LogProcessor[] = []
 
 function normalizeKey(key: string): string {
@@ -202,6 +203,9 @@ const QUERY_PARAMETER = /([?&])([^=&#\s]+)=([^&#\s"'<>]+)/g
 
 function scrubString(input: string, replacement: string, extraKeys?: readonly ScrubPattern[]): string {
   let out = input
+  for (const pattern of scrubPathPatterns) {
+    out = out.replace(pattern, (_match, boundary: string, prefix: string) => `${boundary}${prefix}${replacement}`)
+  }
   for (const { pattern, replace } of INLINE_SECRET_PATTERNS) {
     pattern.lastIndex = 0
     if (pattern.test(out)) {
@@ -440,6 +444,8 @@ export interface ScrubSettings {
   enabled: boolean
   /** The keys the config adds that the logger can use. */
   keys: ScrubPattern[]
+  /** Literal URL path prefixes whose next segment the logger redacts. */
+  pathPrefixes: string[]
   /** What the config lists that the logger cannot use, described. A value under it is not redacted. */
   ignored: string[]
 }
@@ -459,25 +465,49 @@ function described(value: unknown): string {
  * list, is skipped, so it lands in `ignored`.
  */
 export function readScrubSettings(scrub: unknown): ScrubSettings {
-  const settings: ScrubSettings = { enabled: true, keys: [], ignored: [] }
+  const settings: ScrubSettings = { enabled: true, keys: [], pathPrefixes: [], ignored: [] }
   if (!scrub || typeof scrub !== 'object')
     return settings
-  const { enabled, keys } = scrub as { enabled?: unknown, keys?: unknown }
+  const { enabled, keys, pathPrefixes } = scrub as { enabled?: unknown, keys?: unknown, pathPrefixes?: unknown }
   if (enabled === false)
     settings.enabled = false
-  if (keys === undefined)
-    return settings
-  if (!Array.isArray(keys)) {
-    settings.ignored.push(`keys: ${described(keys)}`)
-    return settings
+  if (Array.isArray(keys)) {
+    for (const key of keys) {
+      if (key instanceof RegExp || (typeof key === 'string' && key.length > 0))
+        settings.keys.push(key)
+      else
+        settings.ignored.push(described(key))
+    }
   }
-  for (const key of keys) {
-    if (key instanceof RegExp || (typeof key === 'string' && key.length > 0))
-      settings.keys.push(key)
-    else
-      settings.ignored.push(described(key))
+  else if (keys !== undefined) {
+    settings.ignored.push(`keys: ${described(keys)}`)
+  }
+  if (Array.isArray(pathPrefixes)) {
+    for (const prefix of pathPrefixes) {
+      if (typeof prefix === 'string' && /^\/(?:[\w.~-]+\/)*[\w.~-]+\/?$/.test(prefix))
+        settings.pathPrefixes.push(prefix.endsWith('/') ? prefix : `${prefix}/`)
+      else
+        settings.ignored.push(`pathPrefixes: ${described(prefix)}`)
+    }
+  }
+  else if (pathPrefixes !== undefined) {
+    settings.ignored.push(`pathPrefixes: ${described(pathPrefixes)}`)
   }
   return settings
+}
+
+export function setScrubPathPrefixes(prefixes: readonly string[]): void {
+  // Mask the deeper credential before a shorter prefix can hide its location.
+  scrubPathPatterns = [...new Set(prefixes)].sort((a, b) => b.length - a.length).map((prefix) => {
+    const encodedPrefix = [...prefix].map((character) => {
+      if (character === '/')
+        return '/'
+      const literal = character.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return `(?:${literal}|%${character.charCodeAt(0).toString(16)})`
+    }).join('')
+    // Accept a pathname or a URL in a message without matching a nested path.
+    return new RegExp(`(^|[\\s"'(<>=]|://[^/\\s"'<>]+)(${encodedPrefix})[^/?#\\s"'<>]+`, 'gi')
+  })
 }
 
 /**

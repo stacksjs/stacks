@@ -22,9 +22,11 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { addScrubFields, clearScrubFields, isSensitiveKey, scrubValue } from '../src'
+import { addScrubFields, clearScrubFields, isSensitiveKey, readScrubSettings, scrubValue } from '../src'
 
 const SRC = new URL('../src/index.ts', import.meta.url).pathname
+const VIEW_CONTEXT = new URL('../../server/src/view-context.ts', import.meta.url).pathname
+const PROXY = new URL('../../server/src/proxy.ts', import.meta.url).pathname
 
 /** Every secret below carries this, so a leak names itself. */
 const MARK = 's3cr3t'
@@ -61,7 +63,7 @@ async function logEverything(): Promise<Sinks> {
         format: 'text',
         writeToFile: true,
         logsPath: ${JSON.stringify(join(directory, 'logs', 'stacks.log'))},
-        scrub: { keys: ['diagnosis'] },
+        scrub: { keys: ['diagnosis'], pathPrefixes: ['/api/orders/track'] },
         transports: [{ name: 'recorder', log: (record: any) => { records.push(record) } }],
       } })
 
@@ -94,6 +96,11 @@ async function logEverything(): Promise<Sinks> {
         chart: { diagnosis: 'diagnosis-${MARK}' },
         // A model attribute declared encrypted.
         patient: { medicalNotes: 'notes-${MARK}' },
+        tracking: {
+          'request.path': '/api/orders/track/order-${MARK}/delivery',
+          'request.url': 'https://store.example.test/api/orders/%74rack/encoded-${MARK}?locale=en',
+          nearbyRoute: '/api/orders/tracking/events',
+        },
       }
 
       await log.info('info call', payload)
@@ -110,9 +117,27 @@ async function logEverything(): Promise<Sinks> {
       await log.warning('Callback /oauth/callback?state=s1&token=query-${MARK}')
       await log.info('Presigned https://files.example.test/a.pdf?X-Amz-Signature=amzsig-${MARK}&client_secret=clientq-${MARK}&page=2')
       await log.warn('Upstream refused Bearer warnbearer-${MARK}', { orderId: 42 })
+      await log.error('Upstream failed at /api/orders/track/message-${MARK}')
       const done = log.time('fetch https://api.example.test/v1?api_key=timekey-${MARK}')
       await done({ rows: 3 })
       await log.withContext({ requestId: 'request-1' }).success('Signed in with Bearer scoped-${MARK}')
+
+      const { runWithViewRequestScopes } = await import(${JSON.stringify(VIEW_CONTEXT)})
+      const { proxyToBackend } = await import(${JSON.stringify(PROXY)})
+      const backend = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('unexpected') })
+      const stoppedOrigin = backend.url.origin
+      await backend.stop(true)
+      const request = new Request('https://store.example.test/api/orders/track/failed-proxy-${MARK}')
+      await runWithViewRequestScopes(request, async () => {
+        try {
+          await proxyToBackend(request, stoppedOrigin)
+        }
+        catch (error) {
+          await log.error('Tracking proxy failure', error)
+          return
+        }
+        throw new Error('Expected the stopped backend to fail')
+      })
 
       await log.flush()
       console.log('__RESULT__' + JSON.stringify({ records, channelRecords }))
@@ -161,13 +186,19 @@ describe('a secret handed to the logger', () => {
     expect(sinks.transport).toContain('"medicalNotes":"[REDACTED]"')
     expect(sinks.channel).toContain('"diagnosis":"[REDACTED]"')
     expect(sinks.file).toContain('postgres://app:[REDACTED]@db.internal/app')
+    expect(sinks.file).toContain('Upstream failed at /api/orders/track/[REDACTED]')
+    expect(sinks.transport).toContain('/api/orders/track/[REDACTED]/delivery')
+    expect(sinks.channel).toContain('https://store.example.test/api/orders/%74rack/[REDACTED]?locale=en')
+    expect(sinks.file).toContain('Tracking proxy failure')
+    expect(sinks.file).toContain('"request.path":"/api/orders/track/[REDACTED]"')
+    expect(sinks.transport).toContain('"request.url":"https://store.example.test/api/orders/track/[REDACTED]"')
   }, 60_000)
 
   it('leaves ordinary values as they are, in every sink', () => {
     // A sink that received nothing would pass the test above: each one has to
     // show the ordinary half of the same payload.
     for (const [sink, text] of Object.entries(sinks)) {
-      for (const value of ['app/Models/Order.ts', 'Your receipt', '2026-12-10T08:00:00Z', 'Visa'])
+      for (const value of ['app/Models/Order.ts', 'Your receipt', '2026-12-10T08:00:00Z', 'Visa', '/api/orders/tracking/events'])
         expect(text, `${sink} is missing ${value}`).toContain(value)
     }
     expect(sinks.file).toContain('"sessionIdleMinutes":15')
@@ -187,6 +218,12 @@ describe('which keys are secret', () => {
   it('a key that only resembles one is left alone', () => {
     for (const key of ['session_idle_timeout', 'sessionStartedAt', 'sessions', 'subject', 'file', 'trace', 'card_brand', 'cardholder', 'signatory', 'keyboard', 'app_name', 'master', 'codes', 'recovery_email'])
       expect(isSensitiveKey(key), key).toBe(false)
+  })
+
+  it('accepts literal parent paths and reports invalid path prefixes', () => {
+    const settings = readScrubSettings({ pathPrefixes: ['/api/orders/track', '/verify/', '/', '/search?token=', 42] })
+    expect(settings.pathPrefixes).toEqual(['/api/orders/track/', '/verify/'])
+    expect(settings.ignored).toEqual(['pathPrefixes: "/"', 'pathPrefixes: "/search?token="', 'pathPrefixes: 42'])
   })
 
   it('a query parameter inside a string, by the same rules as a key', () => {
