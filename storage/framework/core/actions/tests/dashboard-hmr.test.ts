@@ -317,10 +317,12 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard keeps page stat
       .find(button => button.textContent.trim() === 'TypeScript')?.click()`)
     await openSource()
     await until(async () => {
-      expect(await cdp.evaluate("document.querySelector('dialog[open]')?.getAttribute('aria-label')")).toBe('Discard unsaved changes?')
+      expect(await cdp.evaluate(`(() => {
+        const dialog = document.querySelector('dialog[open][role="alertdialog"]')
+        return document.getElementById(dialog?.getAttribute('aria-labelledby'))?.textContent.trim()
+      })()`)).toBe('Discard unsaved changes?')
     })
-    await cdp.evaluate(`[...document.querySelectorAll('dialog[open] button')]
-      .find(button => button.textContent.trim() === 'Cancel')?.click()`)
+    await click(cdp, { selector: 'dialog[open][role="alertdialog"] button', text: 'Cancel' })
     await until(async () => {
       expect(await cdp.evaluate("document.querySelector('.dashboard-config-field input')?.value")).toBe('3001')
       expect(await cdp.evaluate("Boolean(document.querySelector('dialog[open]'))")).toBe(false)
