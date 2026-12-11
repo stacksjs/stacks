@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.824...v0.75.825)
+
+## ✨ Features
+
+- **deploy**: reconcile the AWS account side of an SSH deploy with its own key ([1b356a4](https://github.com/stacksjs/stacks/commit/1b356a4)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.823...v0.75.824)
 
 ## ✨ Features
