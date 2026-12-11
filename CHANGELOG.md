@@ -1,5 +1,20 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.822...v0.75.823)
+
+## 🐛 Bug Fixes
+
+- require administrators for coupon writes ([53649ad](https://github.com/stacksjs/stacks/commit/53649ad)) _(by Chris Breuer)_
+- exclude temporary tables from migration drift checks ([af3979b](https://github.com/stacksjs/stacks/commit/af3979b)) _(by Chris Breuer)_ ([#3671](https://github.com/stacksjs/stacks/issues/3671))
+
+## ✅ Tests
+
+- wait for theme onboarding to focus its heading ([76d097f](https://github.com/stacksjs/stacks/commit/76d097f)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 ## v0.75.822
 
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.820...v0.75.821)
