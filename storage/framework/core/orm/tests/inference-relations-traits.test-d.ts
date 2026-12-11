@@ -318,3 +318,118 @@ type AliasRestoreReturnIsBoolean = Expect<Equal<ReturnType<typeof AliasTraitMode
 void (0 as unknown as RestoreReturnIsBoolean)
 void (0 as unknown as RestoreIdIsScalar)
 void (0 as unknown as AliasRestoreReturnIsBoolean)
+
+// stacksjs/stacks#3669: every query chain and static read/write on a
+// belongsToMany model returns the same pivot-augmented record type as find().
+function belongsToManyRecordConsistency(): void {
+  type Build = NonNullable<ReturnType<typeof Mission.find>>
+
+  function fromWhereIn(): Build | null {
+    return Mission.whereIn('name', ['alpha', 'beta']).orderBy('id', 'desc').first() ?? null
+  }
+  function fromWhereTwoArg(): Build | null {
+    return Mission.where('owner_id', 1).first() ?? null
+  }
+  function fromWhereThreeArg(): Build | null {
+    return Mission.where('id', '>', 5).where('name', 'in', ['alpha', 'beta']).firstOrFail()
+  }
+  function fromOrderByGet(): Build[] {
+    return Mission.orderBy('id', 'desc').get()
+  }
+  function fromDynamicWhere(): Build | null {
+    return Mission.whereName('alpha').last() ?? null
+  }
+  function fromWhereGroupAndWhen(): Build | null {
+    return Mission.query()
+      .whereGroup(q => q.where('owner_id', 1))
+      .when(true, q => q.limit(1))
+      .sole()
+  }
+  function fromWithAndSelect(): void {
+    const withRel: Build = Mission.with('assignees').firstOrFail()
+    withRel.assignees().syncWithoutDetaching([1])
+    withRel.pivot('assignees').detach([1])
+
+    const selected = Mission.select('id', 'name').first()
+    if (selected) {
+      const selectedName: string = selected.name
+      selected.assignees().attach([2])
+      selected.pivot('assignees').toggle([2])
+      void selectedName
+    }
+  }
+  function fromOtherStatics(): void {
+    const many: Build[] = Mission.findMany([1, 2])
+    const last: Build | undefined = Mission.last()
+    const created: Build = Mission.firstOrCreate({ name: 'a' })
+    const upserted: Build = Mission.updateOrCreate({ name: 'a' }, { name: 'b' })
+    const updated: Build | undefined = Mission.update(1, { name: 'c' })
+    const forceUpdated: Build | undefined = Mission.forceUpdate(1, { name: 'd' })
+    const forceCreated: Build = Mission.forceCreate({ name: 'e' })
+    const page: Build[] = Mission.paginate().data
+    const simplePage: Build[] = Mission.simplePaginate().data
+    const cursorPage: Build[] = Mission.cursorPaginate().data
+    const chainedPage: Build[] = Mission.where('owner_id', 1).paginate().data
+    const chainedSimple: Build[] = Mission.where('owner_id', 1).simplePaginate().data
+    const chainedCursor: Build[] = Mission.where('owner_id', 1).cursorPaginate().data
+    void [many, last, created, upserted, updated, forceUpdated, forceCreated, page, simplePage, cursorPage, chainedPage, chainedSimple, chainedCursor]
+  }
+
+  // Overloads and column narrowing must stay intact on belongsToMany models.
+  // @ts-expect-error three-arg static where rejects wrong value type
+  Mission.where('id', '>', '5')
+  // @ts-expect-error chained whereIn rejects wrong value type
+  Mission.where('owner_id', 1).whereIn('owner_id', ['3'])
+  // @ts-expect-error non-belongsToMany relation rejected on chained record
+  Mission.where('owner_id', 1).first()?.pivot('observations')
+
+  // Exact equality (not just one-way assignability) between find() and chains.
+  const chainedFirst = Mission.whereIn('name', ['alpha', 'beta'] as const).orderBy('id', 'desc').first()
+  const chainedGet = Mission.orderBy('id', 'desc').get()
+  type ChainFirstMatchesFind = Expect<Equal<NonNullable<typeof chainedFirst>, Build>>
+  type ChainGetMatchesFind = Expect<Equal<(typeof chainedGet)[number], Build>>
+  type LastMatchesFind = Expect<Equal<NonNullable<ReturnType<typeof Mission.last>>, Build>>
+  type FindManyMatchesFind = Expect<Equal<ReturnType<typeof Mission.findMany>[number], Build>>
+  type PaginateMatchesFind = Expect<Equal<ReturnType<typeof Mission.paginate>['data'][number], Build>>
+  void (0 as unknown as ChainFirstMatchesFind)
+  void (0 as unknown as ChainGetMatchesFind)
+  void (0 as unknown as LastMatchesFind)
+  void (0 as unknown as FindManyMatchesFind)
+  void (0 as unknown as PaginateMatchesFind)
+
+  // Models without belongsToMany must not gain a pivot accessor.
+  const plain = Minimal.where('value', 'x').first()
+  if (plain) {
+    // @ts-expect-error Minimal has no belongsToMany relation
+    plain.pivot
+  }
+
+  void [fromWhereIn, fromWhereTwoArg, fromWhereThreeArg, fromOrderByGet, fromDynamicWhere, fromWhereGroupAndWhen, fromWithAndSelect, fromOtherStatics]
+}
+void belongsToManyRecordConsistency
+
+const ArrayPivotAsyncModel = defineModel({
+  name: 'ArrayPivotAsyncModel',
+  table: 'array_pivot_async_models',
+  belongsToMany: ['Tag'],
+  traits: { useSoftDeletes: true },
+  attributes: {
+    title: { fillable: true, validation: { rule: schema.string() } },
+  },
+})
+
+async function arrayPivotAsyncConsistency(): Promise<void> {
+  type Row = NonNullable<ReturnType<typeof ArrayPivotAsyncModel.find>>
+  const fromChain = ArrayPivotAsyncModel.whereIn('title', ['a', 'b']).first()
+  const created = await ArrayPivotAsyncModel.create({ title: 'a' })
+  const updated = await ArrayPivotAsyncModel.update(1, { title: 'b' })
+  type ChainEqualsFind = Expect<Equal<NonNullable<typeof fromChain>, Row>>
+  type CreateEqualsFind = Expect<Equal<typeof created, Row>>
+  type UpdateEqualsFind = Expect<Equal<NonNullable<typeof updated>, Row>>
+  void (0 as unknown as ChainEqualsFind)
+  void (0 as unknown as CreateEqualsFind)
+  void (0 as unknown as UpdateEqualsFind)
+  created.tag().sync([1])
+  fromChain?.pivot('tag').attach([2])
+}
+void arrayPivotAsyncConsistency

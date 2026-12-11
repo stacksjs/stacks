@@ -1,5 +1,5 @@
 import { createModel, assertSafeIdentifier, assertSafeOperator, type OrmModelDefinition as BQBModelDefinition, type OrmModelStatic, registerModel, settle, wait, waitAll } from '@stacksjs/query-builder'
-import type { InferRelationNames } from '@stacksjs/query-builder'
+import type { AttributeKeys, InferRelationNames, ModelAttributes, ModelQueryBuilder, PaginateOptions } from '@stacksjs/query-builder'
 import type { Faker } from '@stacksjs/faker'
 import type { ApiMiddleware, DashboardModelOptions, GeoPoint, ModelReadAuditOptions, ScopedSearchKeyOptions, SearchCollectionSchema, SearchEngineDriver, SearchEngineSearchParams, SearchFilter, SearchGeoParams, SearchOptions } from '@stacksjs/types'
 import type { Validator } from '@stacksjs/validation'
@@ -5366,25 +5366,172 @@ type WithConfigurableWrites<T> = {
       : T[TKey]
     : T[TKey]
 }
+type QueryWhereOperator = '=' | '!=' | '<' | '>' | '<=' | '>=' | 'like' | 'not like' | 'ilike' | 'not ilike' | 'in' | 'not in'
+type QueryColumnName<QDef extends BQBModelDefinition> = NonNullable<Parameters<OrmModelStatic<QDef>['latest']>[0]>
+type QueryColumnValue<QDef extends BQBModelDefinition, K> = K extends keyof ModelAttributes<QDef> ? ModelAttributes<QDef>[K] : unknown
 type PivotNames<TDef> = TDef extends { name: string, table: string, attributes: object, belongsToMany: infer Relations }
   ? Relations extends readonly unknown[]
     ? InferRelationNames<Pick<TDef, 'name' | 'table' | 'attributes' | 'belongsToMany'>> & string
     : keyof Relations & string
   : never
-type PivotResult<TDef, TResult> = TResult extends Promise<infer Value> ? Promise<PivotResult<TDef, Value>>
-  : TResult extends ReadonlyArray<infer Value> ? PivotResult<TDef, Value>[]
-    : TResult extends { getAttributes: () => object } ? Omit<TResult, PivotNames<TDef>>
-      & { [Key in PivotNames<TDef>]: () => PivotWrites }
-      & { pivot: (relation: PivotNames<TDef>) => PivotWrites }
-      : TResult
-type PivotStaticMethod = 'all' | 'create' | 'createMany' | 'find' | 'findOrFail' | 'first' | 'firstOrFail' | 'make'
-type WithPivotAccess<TDef, T> = {
-  // eslint-disable-next-line pickier/no-unused-vars
-  [Key in keyof T]: Key extends PivotStaticMethod ? T[Key] extends (...args: infer Args) => infer Value
-    // eslint-disable-next-line pickier/no-unused-vars
-    ? (...args: Args) => PivotResult<TDef, Value>
-    : T[Key] : T[Key]
+type PivotResult<TDef, TResult> = [PivotNames<TDef>] extends [never]
+  ? TResult
+  : TResult extends Promise<infer Value> ? Promise<PivotResult<TDef, Value>>
+    : TResult extends ReadonlyArray<infer Value> ? PivotResult<TDef, Value>[]
+      : TResult extends { getAttributes: () => object } ? Omit<TResult, PivotNames<TDef>>
+        & { [Key in PivotNames<TDef>]: () => PivotWrites }
+        & { pivot: (relation: PivotNames<TDef>) => PivotWrites }
+        : TResult
+type PivotQueryRecord<
+  TDef extends ModelDefinition,
+  TSelected extends QueryColumnName<QueryDefinition<TDef>> = QueryColumnName<QueryDefinition<TDef>>,
+> = PivotResult<TDef, NonNullable<ReturnType<ModelQueryBuilder<QueryDefinition<TDef>, TSelected>['first']>>>
+type PivotBuilderOverriddenKey =
+  | 'withTrashed' | 'onlyTrashed'
+  | 'where' | 'orWhere'
+  | 'whereIn' | 'orWhereIn' | 'whereNotIn' | 'orWhereNotIn'
+  | 'whereNull' | 'orWhereNull' | 'whereNotNull' | 'orWhereNotNull'
+  | 'whereLike' | 'orWhereLike' | 'whereILike' | 'orWhereILike' | 'whereNotILike' | 'orWhereNotILike' | 'whereNotLike' | 'orWhereNotLike'
+  | 'whereRaw' | 'orWhereRaw' | 'whereGroup' | 'orWhereGroup'
+  | 'whereBetween' | 'whereNotBetween' | 'when'
+  | 'orderBy' | 'orderByDesc' | 'orderByAsc' | 'latest' | 'oldest'
+  | 'limit' | 'take' | 'offset' | 'skip' | 'select' | 'with'
+  | 'get' | 'first' | 'firstOrFail' | 'find' | 'findOrFail' | 'last' | 'sole'
+  | 'chunk' | 'paginate' | 'simplePaginate' | 'cursorPaginate'
+interface PivotQueryBuilderMethods<
+  TDef extends ModelDefinition,
+  TSelected extends QueryColumnName<QueryDefinition<TDef>> = QueryColumnName<QueryDefinition<TDef>>,
+> {
+  withTrashed(): PivotQueryBuilder<TDef, TSelected>
+  onlyTrashed(): PivotQueryBuilder<TDef, TSelected>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operatorOrValue: QueryWhereOperator | unknown, value?: unknown): PivotQueryBuilder<TDef, TSelected>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef, TSelected>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operatorOrValue: QueryWhereOperator | unknown, value?: unknown): PivotQueryBuilder<TDef, TSelected>
+  whereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
+  orWhereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
+  whereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
+  orWhereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef, TSelected>
+  whereNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
+  orWhereNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
+  whereNotNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
+  orWhereNotNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
+  whereLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
+  orWhereLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
+  whereILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
+  orWhereILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
+  whereNotILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
+  orWhereNotILike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef, TSelected>
+  whereNotLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
+  orWhereNotLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string, caseSensitive?: boolean): PivotQueryBuilder<TDef, TSelected>
+  whereRaw(fragment: string, bindings: readonly unknown[]): PivotQueryBuilder<TDef, TSelected>
+  whereRaw(fragment: string, ...bindings: unknown[]): PivotQueryBuilder<TDef, TSelected>
+  whereRaw(fragment: string, ...params: unknown[]): PivotQueryBuilder<TDef, TSelected>
+  orWhereRaw(fragment: string, bindings: readonly unknown[]): PivotQueryBuilder<TDef, TSelected>
+  orWhereRaw(fragment: string, ...bindings: unknown[]): PivotQueryBuilder<TDef, TSelected>
+  orWhereRaw(fragment: string, ...params: unknown[]): PivotQueryBuilder<TDef, TSelected>
+  whereGroup(callback: (builder: PivotQueryBuilder<TDef, TSelected>) => unknown): PivotQueryBuilder<TDef, TSelected>
+  orWhereGroup(callback: (builder: PivotQueryBuilder<TDef, TSelected>) => unknown): PivotQueryBuilder<TDef, TSelected>
+  whereBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef, TSelected>
+  whereNotBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef, TSelected>
+  when(condition: unknown, callback: (builder: PivotQueryBuilder<TDef, TSelected>) => PivotQueryBuilder<TDef, TSelected>): PivotQueryBuilder<TDef, TSelected>
+  orderBy<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, direction?: 'asc' | 'desc'): PivotQueryBuilder<TDef, TSelected>
+  orderByDesc<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
+  orderByAsc<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef, TSelected>
+  latest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef, TSelected>
+  oldest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef, TSelected>
+  limit(count: number): PivotQueryBuilder<TDef, TSelected>
+  take(count: number): PivotQueryBuilder<TDef, TSelected>
+  offset(count: number): PivotQueryBuilder<TDef, TSelected>
+  skip(count: number): PivotQueryBuilder<TDef, TSelected>
+  select<K extends QueryColumnName<QueryDefinition<TDef>>>(...columns: K[]): PivotQueryBuilder<TDef, K>
+  with<R extends InferRelationNames<QueryDefinition<TDef>>>(...relations: R[]): PivotQueryBuilder<TDef, TSelected>
+  get(): PivotQueryRecord<TDef, TSelected>[]
+  first(): PivotQueryRecord<TDef, TSelected> | undefined
+  firstOrFail(): PivotQueryRecord<TDef, TSelected>
+  find(id: number | string): PivotQueryRecord<TDef, TSelected> | undefined
+  findOrFail(id: number | string): PivotQueryRecord<TDef, TSelected>
+  last(): PivotQueryRecord<TDef, TSelected> | undefined
+  sole(): PivotQueryRecord<TDef, TSelected>
+  chunk(size: number, callback: (items: PivotQueryRecord<TDef, TSelected>[]) => void | false | Promise<void | false>): void
+  paginate(page?: number | PaginateOptions, perPage?: number): {
+    data: PivotQueryRecord<TDef, TSelected>[]
+    total: number
+    page: number
+    perPage: number
+    lastPage: number
+    hasMorePages: boolean
+    isEmpty: boolean
+    from: number | null
+    to: number | null
+    meta: { perPage: number, page: number, total: number, lastPage: number }
+  }
+  simplePaginate(perPage?: number | PaginateOptions, page?: number): {
+    data: PivotQueryRecord<TDef, TSelected>[]
+    page: number
+    perPage: number
+    hasMorePages: boolean
+    isEmpty: boolean
+    from: number | null
+    to: number | null
+    meta: { perPage: number, page: number, hasMore: boolean }
+  }
+  cursorPaginate(perPage?: number, cursor?: unknown, column?: string | string[], direction?: 'asc' | 'desc'): {
+    data: PivotQueryRecord<TDef, TSelected>[]
+    perPage: number
+    hasMorePages: boolean
+    isEmpty: boolean
+    meta: { perPage: number, nextCursor: string | null, prevCursor: string | null }
+  }
 }
+type PivotQueryBuilder<
+  TDef extends ModelDefinition,
+  TSelected extends QueryColumnName<QueryDefinition<TDef>> = QueryColumnName<QueryDefinition<TDef>>,
+> = Omit<ModelQueryBuilder<QueryDefinition<TDef>, TSelected>, PivotBuilderOverriddenKey> & PivotQueryBuilderMethods<TDef, TSelected>
+interface PivotStaticBuilderMethods<TDef extends ModelDefinition> {
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: 'in' | 'not in', value: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
+  where<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
+  orWhere<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, operator: QueryWhereOperator, value: QueryColumnValue<QueryDefinition<TDef>, K>): PivotQueryBuilder<TDef>
+  query(): PivotQueryBuilder<TDef>
+  whereIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
+  whereNotIn<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, values: ReadonlyArray<QueryColumnValue<QueryDefinition<TDef>, K>>): PivotQueryBuilder<TDef>
+  whereNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef>
+  whereNotNull<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef>
+  whereLike<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, pattern: string): PivotQueryBuilder<TDef>
+  whereBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef>
+  whereNotBetween<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, range: [min: QueryColumnValue<QueryDefinition<TDef>, K>, max: QueryColumnValue<QueryDefinition<TDef>, K>]): PivotQueryBuilder<TDef>
+  orderBy<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K, direction?: 'asc' | 'desc'): PivotQueryBuilder<TDef>
+  orderByDesc<K extends QueryColumnName<QueryDefinition<TDef>>>(column: K): PivotQueryBuilder<TDef>
+  select<K extends QueryColumnName<QueryDefinition<TDef>>>(...columns: K[]): PivotQueryBuilder<TDef, K>
+  with<R extends InferRelationNames<QueryDefinition<TDef>>>(...relations: R[]): PivotQueryBuilder<TDef>
+  limit(count: number): PivotQueryBuilder<TDef>
+  take(count: number): PivotQueryBuilder<TDef>
+  skip(count: number): PivotQueryBuilder<TDef>
+  withTrashed(): PivotQueryBuilder<TDef>
+  onlyTrashed(): PivotQueryBuilder<TDef>
+  latest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef>
+  oldest(column?: QueryColumnName<QueryDefinition<TDef>>): PivotQueryBuilder<TDef>
+}
+type PivotStaticDynamicWhere<TDef extends ModelDefinition> = {
+  [K in AttributeKeys<QueryDefinition<TDef>> as `where${Capitalize<K>}`]: (value: QueryColumnValue<QueryDefinition<TDef>, K>) => PivotQueryBuilder<TDef>
+}
+type PivotStaticMethod = 'all' | 'create' | 'createMany' | 'find' | 'findOrFail' | 'findMany' | 'first' | 'firstOrFail' | 'firstOrCreate' | 'last' | 'make' | 'updateOrCreate'
+type WithPivotAccess<TDef extends ModelDefinition, T> = Omit<
+  {
+    // eslint-disable-next-line pickier/no-unused-vars
+    [Key in keyof T]: Key extends PivotStaticMethod ? T[Key] extends (...args: infer Args) => infer Value
+      // eslint-disable-next-line pickier/no-unused-vars
+      ? (...args: Args) => PivotResult<TDef, Value>
+      : T[Key] : T[Key]
+  },
+  keyof PivotStaticBuilderMethods<TDef> | keyof PivotStaticDynamicWhere<TDef>
+> & PivotStaticBuilderMethods<TDef> & PivotStaticDynamicWhere<TDef>
 type QueryModel<TDef extends ModelDefinition> = TDef extends ConditionallyAudited
   ? WithConfigurableWrites<OrmModelStatic<QueryDefinition<TDef>>>
   : OrmModelStatic<QueryDefinition<TDef>>
@@ -5481,17 +5628,17 @@ type ModelWithPivotAccess<TDef extends ModelDefinition> = TDef extends { belongs
 
 export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivotAccess<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & {
   readonly [MODEL_DEFINITION]: TDef
-  paginate: (perPage?: number, page?: number) => Paginator<ReturnType<QueryModel<TDef>['paginate']>['data'][number]>
+  paginate: (perPage?: number, page?: number) => Paginator<PivotResult<TDef, ReturnType<QueryModel<TDef>['paginate']>['data'][number]>>
   /** One page without the COUNT query; only knows whether another page follows. */
-  simplePaginate: (perPage?: number, page?: number) => SimplePaginator<ReturnType<QueryModel<TDef>['paginate']>['data'][number]>
+  simplePaginate: (perPage?: number, page?: number) => SimplePaginator<PivotResult<TDef, ReturnType<QueryModel<TDef>['paginate']>['data'][number]>>
   /**
    * Keyset pagination. `next_cursor` and `prev_cursor` are opaque strings to hand back as `cursor`;
    * `null` means there is no such page. Pass several columns to break ties (`['created_at', 'id']`).
    */
-  cursorPaginate: (perPage?: number, cursor?: string | number | unknown[] | null, column?: string | string[], direction?: 'asc' | 'desc') => CursorPaginator<ReturnType<QueryModel<TDef>['paginate']>['data'][number]>
-  update: (id: number | string, data: ModelWriteData<TDef>) => ModelWrite<TDef, ReturnType<QueryModel<TDef>['find']>>
-  forceUpdate: (id: number | string, data: ModelForceWriteData<TDef>) => ModelWrite<TDef, ReturnType<QueryModel<TDef>['find']>>
-  forceCreate: (data: ModelForceWriteData<TDef>) => ReturnType<QueryModel<TDef>['create']>
+  cursorPaginate: (perPage?: number, cursor?: string | number | unknown[] | null, column?: string | string[], direction?: 'asc' | 'desc') => CursorPaginator<PivotResult<TDef, ReturnType<QueryModel<TDef>['paginate']>['data'][number]>>
+  update: (id: number | string, data: ModelWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
+  forceUpdate: (id: number | string, data: ModelForceWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
+  forceCreate: (data: ModelForceWriteData<TDef>) => ReturnType<ModelWithPivotAccess<TDef>['create']>
   delete: (id: number | string) => ModelWrite<TDef, boolean>
   withoutEvents: <T>(fn: () => T | Promise<T>) => Promise<T>
   /** Run `fn` with declared `validation.rule`s suppressed (bulk imports, backfills). */
