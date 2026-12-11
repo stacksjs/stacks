@@ -32,6 +32,10 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
     await navigate(cdp, `${origin}/order-test`)
     await waitFor(() => cdp.evaluate(`Boolean(document.querySelector('${item('alpha')}:not(:disabled)'))`), 15_000, { label: 'hydrated drag grips' })
     expect(await cdp.evaluate(`getComputedStyle(document.querySelector('${item('alpha')} span')).maskImage`)).not.toBe('none')
+    expect(await cdp.evaluate(`(() => {
+      const label = document.querySelector('[data-dashboard-top-bar] a[href="/github-issues"] span:not([aria-hidden])');
+      return label?.getClientRects().length ? label.textContent.trim() : null;
+    })()`)).toBe('GitHub Issues')
     expect(await cdp.evaluate(`document.querySelectorAll('${pane} [data-label="All Models"]').length`)).toBe(1)
     expect(await cdp.evaluate(`Boolean(document.querySelector('${pane} [data-item-id="models-more"]'))`)).toBe(false)
     await expand(modelsRow)
@@ -154,8 +158,20 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
     await click(cdp, { selector: '[data-sidebar-order-controls] button', text: 'Done reordering' })
     await waitFor(() => cdp.evaluate(`document.querySelector('[data-sidebar-order-editing="false"] .dashboard-sidebar-order-mode')?.textContent.trim() === 'Reorder sidebar'`))
 
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: true })
     await navigate(cdp, `${origin}/order-test`)
+    const mobileBar = await waitFor(() => cdp.evaluate<{ width: number, scrollWidth: number, issuesWidth: number, issuesLabel: string | null } | null>(`(() => {
+      const bar = document.querySelector('[data-dashboard-mobile-bar]');
+      const issues = bar?.querySelector('a[href="/github-issues"]');
+      if (!issues?.getClientRects().length) return null;
+      return {
+        width: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        issuesWidth: issues.getBoundingClientRect().width,
+        issuesLabel: issues.getAttribute('aria-label'),
+      };
+    })()`), 10_000, { label: 'the development workspace actions at 320 px' })
+    expect(mobileBar).toEqual({ width: 320, scrollWidth: 320, issuesWidth: 32, issuesLabel: 'GitHub Issues' })
     await click(cdp, 'button[aria-label="Open dashboard navigation"]')
     const mobilePane = '[data-dashboard-mobile-sidebar]'
     const mobileModelsRow = `${mobilePane} [data-item-id="${modelsId}"]`
