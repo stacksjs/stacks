@@ -116,7 +116,7 @@ function installPageStateRetention(): void {
       return { target, scope, current }
     })
     const fields = Array.from(root.querySelectorAll<Control>(controls), field => ({ target: locate(field, root), field }))
-    const scrollCandidates = [root, ...root.querySelectorAll<HTMLElement>('[data-stx-scroll], main, aside, [class*="overflow-"]')]
+    const scrollCandidates = [root, ...root.querySelectorAll<HTMLElement>('[data-stx-scroll], main, aside, [class*="overflow-"], [style*="overflow"]')]
     const scrolling = scrollCandidates
       .filter((element, index, all) => all.indexOf(element) === index && (element.scrollLeft || element.scrollTop))
       .map(element => ({ target: locate(element, root), left: element.scrollLeft, top: element.scrollTop }))
