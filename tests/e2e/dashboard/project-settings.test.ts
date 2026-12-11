@@ -114,7 +114,18 @@ describe.skipIf(!dashboardE2EAvailable)('settings that write the project', () =>
     expect(await valueOf(cdp, descriptionField)).not.toBe(description)
 
     await fill(cdp, descriptionField, description)
-    await click(cdp, { selector: 'button', text: 'Save changes' }, { timeoutMs: 5_000 })
+    try {
+      await click(cdp, { selector: 'button', text: 'Save changes' }, { timeoutMs: 5_000 })
+    }
+    catch (error) {
+      const page = await cdp.evaluate(`({
+        path: location.pathname,
+        input: document.querySelector(${JSON.stringify(descriptionField)})?.value,
+        buttons: [...document.querySelectorAll('main button')].slice(0, 30).map(button => ({ text: button.textContent.trim(), disabled: button.disabled })),
+      })`).catch(() => null)
+      console.error('General settings form diagnostics:', JSON.stringify({ page, errors: cdp.errors }))
+      throw error
+    }
     await waitFor(async () => await cdp.evaluate<boolean>(`document.body.innerText.includes('Saved config/app.ts')`) || null, 15_000, { label: 'the saved message' })
 
     expect(fileText(join(e2e!.project, 'config/app.ts'))).toContain(`description: '${description}'`)

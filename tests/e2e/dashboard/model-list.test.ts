@@ -33,7 +33,14 @@ describe.skipIf(!dashboardE2EAvailable)('a model\'s list', () => {
     const { cdp } = e2e!.browser
     expect(await teamsNamed()).toEqual([])
     await navigate(cdp, `${e2e!.origin}/models/team/create`)
-    await waitFor(async () => await cdp.evaluate<boolean>(`!!document.querySelector('#model-create-form input[name="name"]')`) || null, 20_000, { label: 'the create form' })
+    try {
+      await waitFor(async () => await cdp.evaluate<boolean>(`!!document.querySelector('#model-create-form input[name="name"]')`) || null, 20_000, { label: 'the create form' })
+    }
+    catch (error) {
+      const page = await cdp.evaluate(`({ path: location.pathname, main: document.querySelector('main')?.innerText.slice(0, 1000) })`).catch(() => null)
+      console.error('Team create form diagnostics:', JSON.stringify({ page, errors: cdp.errors }))
+      throw error
+    }
     await click(cdp, '#model-create-form input[name="name"]')
     await cdp.send('Input.insertText', { text: name })
     await click(cdp, { selector: '#model-create-form button[type="submit"]', text: 'Create Team' })
