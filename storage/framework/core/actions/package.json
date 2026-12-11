@@ -80,7 +80,7 @@
     "@stacksjs/cli": "workspace:*",
     "@stacksjs/cloud": "workspace:*",
     "@stacksjs/cms": "workspace:*",
-    "@stacksjs/components": "^0.2.1027",
+    "@stacksjs/components": "^0.2.1029",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/database": "workspace:*",
     "@stacksjs/debugbar": "workspace:*",
@@ -112,7 +112,7 @@
     "@stacksjs/sites": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/stx": "^0.2.1027",
+    "@stacksjs/stx": "^0.2.1029",
     "@stacksjs/tlsx": "^0.13.19",
     "@stacksjs/ts-cloud": "^0.16.172",
     "@stacksjs/ts-md": "^0.1.5",
@@ -121,7 +121,7 @@
     "@stacksjs/utils": "workspace:*",
     "@stacksjs/whois": "workspace:*",
     "@ts-charts/plot": "0.2.9",
-    "bun-plugin-stx": "^0.2.1027",
+    "bun-plugin-stx": "^0.2.1029",
     "pickier": "^0.1.103"
   },
   "peerDependencies": {
