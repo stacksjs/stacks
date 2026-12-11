@@ -157,7 +157,18 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
     expect(cdp.errors.filter(error => !error.includes('503') && !error.includes('Disk unavailable'))).toEqual([])
   }
   catch (error) {
-    console.error('Sidebar browser diagnostics:', JSON.stringify({ errors: cdp.errors, missingAssets: [...missingAssets], controls: await cdp.evaluate('document.querySelector("[data-sidebar-order-controls]")?.innerHTML'), edge: edgeDiagnostics, scroll: await cdp.evaluate(`(() => { const node = document.querySelector('${pane} [data-sidebar-scroll]'); const b = node.getBoundingClientRect(); return { top: node.scrollTop, height: node.clientHeight, rect: { left: b.left, right: b.right, top: b.top, bottom: b.bottom }, dragging: document.querySelector('[data-order-dragging]')?.getAttribute('data-section-id') }; })()`), page: await cdp.evaluate('document.body.innerText.slice(0,2000)'), handles: await cdp.evaluate('[...document.querySelectorAll("[data-sidebar-order-handle]")].slice(0,5).map(node => node.outerHTML)') }))
+    const diagnostics = await cdp.evaluate(`(() => {
+      const scroll = document.querySelector('${pane} [data-sidebar-scroll]')
+      const bounds = scroll?.getBoundingClientRect()
+      return {
+        controls: document.querySelector('[data-sidebar-order-controls]')?.innerHTML,
+        scroll: scroll && bounds ? { top: scroll.scrollTop, height: scroll.clientHeight, rect: bounds.toJSON() } : null,
+        dragging: document.querySelector('[data-order-dragging]')?.getAttribute('data-section-id'),
+        page: document.body.innerText.slice(0, 2000),
+        handles: [...document.querySelectorAll('[data-sidebar-order-handle]')].slice(0, 5).map(node => node.outerHTML),
+      }
+    })()`).catch(() => null)
+    console.error('Sidebar browser diagnostics:', JSON.stringify({ errors: cdp.errors, missingAssets: [...missingAssets], edge: edgeDiagnostics, diagnostics }))
     throw error
   }
   finally { await browser.close() }

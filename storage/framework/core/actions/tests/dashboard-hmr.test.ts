@@ -147,9 +147,12 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard keeps page stat
     const { cdp } = browser
     await cdp.send('Network.enable')
     let streams = 0
+    const startupResponses: { type: string, status: number, loader: string }[] = []
     let settingsFragment = false
     const settingsUrl = origin + '/settings/software-update'
-    cdp.on('Network.responseReceived', ({ response }) => {
+    cdp.on('Network.responseReceived', ({ response, type, loaderId }) => {
+      if (startupResponses.length < 12 && (type === 'Document' || response.url === origin + '/_stx/hmr'))
+        startupResponses.push({ type, status: response.status, loader: loaderId })
       if (response.url === origin + '/_stx/hmr')
         streams++
       if (response.url.startsWith(settingsUrl) && Object.entries(response.headers).some(([name, value]) => name.toLowerCase() === 'x-stx-fragment' && value === 'true'))
@@ -157,7 +160,7 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard keeps page stat
     })
     await cdp.send('Page.navigate', { url: origin + '/swap-probe' })
     await until(async () => {
-      expect(streams).toBe(1)
+      expect(streams, `Dashboard startup responses: ${JSON.stringify(startupResponses)}`).toBe(1)
       expect(await cdp.evaluate("document.querySelector('#version')?.textContent")).toBe('before')
       expect(await cdp.evaluate("document.querySelector('#count')?.textContent")).toBe('0')
     })
@@ -367,19 +370,30 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard Settings saves 
         return true
       })()`)).toBe(true)
     })
-    await until(async () => {
-      expect(await cdp.evaluate(`(() => {
-        const dialog = document.querySelector('dialog[open]')
-        if (!dialog?.querySelector('textarea')) {
-          const settings = document.querySelector('.dashboard-dns-settings')
-          if (settings?.textContent.includes('postline.example.test') && !settings.querySelector('dialog'))
-            settings.querySelector('.dashboard-dns-toolbar button:not(:disabled)')?.click()
-          return false
-        }
-        const { left, right } = dialog.getBoundingClientRect()
-        return Math.abs(left) < 1 && Math.abs(right - innerWidth) < 1
-      })()`)).toBe(true)
-    })
+    try {
+      await until(async () => {
+        expect(await cdp.evaluate(`(() => {
+          const dialog = document.querySelector('dialog[open]')
+          if (!dialog?.querySelector('textarea')) {
+            const settings = document.querySelector('.dashboard-dns-settings')
+            if (settings?.textContent.includes('postline.example.test') && !settings.querySelector('dialog'))
+              settings.querySelector('.dashboard-dns-toolbar button:not(:disabled)')?.click()
+            return false
+          }
+          const { left, right } = dialog.getBoundingClientRect()
+          return Math.abs(left) < 1 && Math.abs(right - innerWidth) < 1
+        })()`)).toBe(true)
+      })
+    }
+    catch (error) {
+      const state = await cdp.evaluate(`({
+        path: location.pathname,
+        toolbar: document.querySelector('.dashboard-dns-toolbar')?.innerText,
+        dialog: document.querySelector('dialog')?.outerHTML.slice(0, 1200),
+      })`).catch(() => null)
+      console.error('DNS editor diagnostics:', JSON.stringify({ state, errors: cdp.errors }))
+      throw error
+    }
     await cdp.evaluate(`
       const text = document.querySelector('[role="dialog"] textarea')
       text.value = 'dashboard-verification'
