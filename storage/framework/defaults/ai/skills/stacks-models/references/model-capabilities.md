@@ -12,7 +12,9 @@ attribute's complete entry. Traits and dashboard options merge one level deep.
 Supported relation lists merge without repeats. Read `mergeModelDefinition`
 when extending named-object relationships, hooks, getters or setters; do not
 assume every nested object deep-merges. Added attributes without an explicit
-order follow the base attributes.
+order follow the base attributes. The returned model is typed by the same
+merge (`ExtendedDefinition`), so columns from both halves type-check in queries
+and rows without a cast.
 
 Derive types from the actual definition: `ModelRow<typeof Model>`,
 `ModelCreateData<typeof Model>`, `NewModelData<typeof Model>`,

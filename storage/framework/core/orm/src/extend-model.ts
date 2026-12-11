@@ -50,6 +50,45 @@ const SHALLOW_MERGE_KEYS = ['traits', 'dashboard'] as const
 /** What an extension may say. Everything is optional; anything absent is inherited. */
 export type ModelExtension = Partial<StacksModelDefinition>
 
+/** The definition behind a model `defineModel` made (its `MODEL_DEFINITION` brand), or a plain definition. */
+export type BaseDefinitionOf<TBase> = TBase extends { readonly [MODEL_DEFINITION]: infer TDef extends StacksModelDefinition }
+  ? TDef
+  : TBase extends StacksModelDefinition ? TBase : StacksModelDefinition
+
+type RelationKey = typeof RELATION_KEYS[number]
+type ShallowMergeKey = typeof SHALLOW_MERGE_KEYS[number]
+type ValueAt<T, K> = K extends keyof T ? T[K] : undefined
+
+/** Two records, key by key, the second winning: how attributes, traits and `dashboard` merge. */
+type MergedRecord<B, E> = [E] extends [undefined] ? B
+  : [B] extends [undefined] ? E
+      : { [K in keyof B | keyof E]: K extends keyof E ? E[K] : K extends keyof B ? B[K] : never }
+
+/** Relation lists union; record-form relation maps merge key by key. */
+type MergedRelation<B, E> = [E] extends [undefined] ? B
+  : [B] extends [undefined] ? E
+      : [B] extends [readonly (infer BI)[]] ? ([E] extends [readonly (infer EI)[]] ? Array<BI | EI> : E)
+          : MergedRecord<B, E>
+
+/**
+ * The type of `mergeModelDefinition(base, extension)`: the same rules, so the
+ * extended model is typed by both halves — the framework's attributes and the
+ * app's — rather than by the generic definition, which would type every
+ * column and query method as unknown or possibly absent.
+ */
+export type ExtendedDefinition<TBase, TExt> = {
+  [K in keyof TBase | keyof TExt]: K extends 'attributes' ? MergedRecord<ValueAt<TBase, K>, ValueAt<TExt, K>>
+    : K extends RelationKey ? MergedRelation<ValueAt<TBase, K>, ValueAt<TExt, K>>
+      : K extends ShallowMergeKey ? MergedRecord<ValueAt<TBase, K>, ValueAt<TExt, K>>
+        : K extends keyof TExt ? TExt[K]
+          : K extends keyof TBase ? TBase[K] : never
+}
+
+/** The model `extendModel(base, extension)` returns. */
+export type ExtendedModel<TBase, TExt> = ExtendedDefinition<BaseDefinitionOf<TBase>, TExt> extends infer TDef extends StacksModelDefinition
+  ? StacksModelStatic<TDef>
+  : StacksModelStatic<StacksModelDefinition>
+
 function baseDefinitionOf(model: unknown): StacksModelDefinition {
   const stashed = (model as Record<symbol, unknown>)?.[MODEL_DEFINITION]
 
@@ -162,6 +201,6 @@ export function mergeModelDefinition(base: StacksModelDefinition, extension: Mod
  * `base` is the framework model itself — import it, do not name it — so the
  * app keeps inheriting fields, traits and relations added upstream.
  */
-export function extendModel(base: unknown, extension: ModelExtension): StacksModelStatic<StacksModelDefinition> {
-  return defineModel(mergeModelDefinition(baseDefinitionOf(base), extension))
+export function extendModel<TBase, const TExt extends ModelExtension>(base: TBase, extension: TExt): ExtendedModel<TBase, TExt> {
+  return defineModel(mergeModelDefinition(baseDefinitionOf(base), extension)) as unknown as ExtendedModel<TBase, TExt>
 }
