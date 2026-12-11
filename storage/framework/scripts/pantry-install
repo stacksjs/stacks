@@ -35,7 +35,12 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-curl -fsSL -o "$installer_file" https://pantry.dev || {
+# The installer of the pinned version itself, from the pantry repository: an
+# immutable file. https://pantry.dev picks the installer or the homepage by
+# User-Agent, and a CDN in front of it that ignores Vary can hand curl the
+# homepage's HTML, which bash then fails to run.
+installer_url="https://raw.githubusercontent.com/pantry-pm/pantry/v${PANTRY_VERSION}/public/install.sh"
+curl -fsSL -o "$installer_file" "$installer_url" || {
   status=$?
   printf 'Could not download the Pantry installer. No installation was started.\n' >&2
   exit "$status"

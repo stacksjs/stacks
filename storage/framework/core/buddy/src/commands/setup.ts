@@ -227,6 +227,11 @@ export function setup(buddy: CLI): void {
 
 const PINNED_PANTRY_VERSION = '0.11.231'
 
+/** The installer of one pantry version, from the pantry repository. */
+export function pantryInstallerUrl(version: string): string {
+  return `https://raw.githubusercontent.com/pantry-pm/pantry/v${version.replace(/^v/, '')}/public/install.sh`
+}
+
 async function attemptPantryInstall(cwd: string): Promise<{ error: unknown } | null> {
   const bundledInstaller = join(cwd, 'storage/framework/scripts/pantry-install')
   let result
@@ -264,14 +269,17 @@ async function downloadPantryInstaller(cwd: string) {
   try {
     const deadline = performance.now() + PANTRY_INSTALL_TIMEOUT_MS
     const options = { cwd, timeoutMs: PANTRY_INSTALL_TIMEOUT_MS, forwardSignals: true }
-    const download = await runCommand(['curl', '-fsSL', '-o', file, 'https://pantry.dev'], options)
+    const pinnedVersion = (process.env.PANTRY_VERSION || PINNED_PANTRY_VERSION).replace(/^v/, '')
+    // The pinned version's own installer, an immutable file in the pantry
+    // repository (see storage/framework/scripts/pantry-install for why not
+    // https://pantry.dev).
+    const download = await runCommand(['curl', '-fsSL', '-o', file, pantryInstallerUrl(pinnedVersion)], options)
     if (resultFailed(download))
       throw new Error('Could not download the Pantry installer. No installation was started.', { cause: download.error })
 
     const remainingMs = deadline - performance.now()
     if (remainingMs <= 0)
       throw new Error('Pantry acquisition timed out before the installer could start.')
-    const pinnedVersion = (process.env.PANTRY_VERSION || PINNED_PANTRY_VERSION).replace(/^v/, '')
     return await runCommand(['bash', file], {
       ...options,
       timeoutMs: remainingMs,

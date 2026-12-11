@@ -61,7 +61,8 @@ async function downloadFixture(root: string, env: FixtureEnv, payloadSource: str
     while [ "$#" -gt 0 ]; do
       case "$1" in
         -o) output=$2; shift 2 ;;
-        -fsSL|https://pantry.dev) shift ;;
+        -fsSL) shift ;;
+        https://raw.githubusercontent.com/pantry-pm/pantry/v*/public/install.sh) printf "%s\\n" "$1" >> "\${URLS:-/dev/null}"; shift ;;
         *) exit 98 ;;
       esac
     done
@@ -133,9 +134,12 @@ for (const matches of [false, true]) {
       // real Bash must execute the downloaded file before identity is checked.
       const childEnv = await downloadFixture(root, env, '/bin/mkdir -p "$HOME/.local/bin"; /bin/cp "$STAGED" "$HOME/.local/bin/pantry"; printf "%s\\n" "$PANTRY_VERSION" > "$INSTALLED_PIN"')
       const installedPin = join(root, 'installed-pin')
-      const result = await shell(installer, root, { ...childEnv, STAGED: staged, INSTALLED_PIN: installedPin, VERSION_OUTPUT: `pantry ${matches ? env.PANTRY_VERSION : '9.8.6'} (fixture)` })
+      const urls = join(root, 'urls')
+      const result = await shell(installer, root, { ...childEnv, STAGED: staged, INSTALLED_PIN: installedPin, URLS: urls, VERSION_OUTPUT: `pantry ${matches ? env.PANTRY_VERSION : '9.8.6'} (fixture)` })
       expect(result.code, result.stderr).toBe(matches ? 0 : 1)
       expect(await readFile(installedPin, 'utf8')).toBe(`${env.PANTRY_VERSION}\n`)
+      // The pinned version's own installer, never the User-Agent-sniffed https://pantry.dev.
+      expect(await readFile(urls, 'utf8')).toBe(`https://raw.githubusercontent.com/pantry-pm/pantry/v${env.PANTRY_VERSION}/public/install.sh\n`)
       expect(await readFile(env.CALLS, 'utf8')).toBe('--version\n')
       expect(await readFile(env.NETWORK, 'utf8')).toBe('curl\n')
       expect(await Bun.file(join(env.HOME, '.profile')).exists()).toBe(false)

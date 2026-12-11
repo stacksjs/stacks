@@ -180,7 +180,8 @@ async function packageAcquisition(root: string, env: Record<string, string>, ver
       while [ "$#" -gt 0 ]; do
         case "$1" in
           -o) output=$2; shift 2 ;;
-          -fsSL|https://pantry.dev) shift ;;
+          -fsSL) shift ;;
+        https://raw.githubusercontent.com/pantry-pm/pantry/v*/public/install.sh) printf "%s\\n" "$1" >> "\${URLS:-/dev/null}"; shift ;;
           *) exit 98 ;;
         esac
       done
