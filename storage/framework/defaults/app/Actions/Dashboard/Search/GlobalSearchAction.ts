@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { getDatabaseDialect, sqlHelpers } from '@stacksjs/database/runtime'
 import { overridesReady } from '@stacksjs/config'
 import { hiddenModelColumns } from '../../../../resources/functions/dashboard/model-columns'
-import { dashboardModelSources, resolveDashboardModel } from '../../../../resources/functions/dashboard/model-access'
+import { canAccessDashboardModel, dashboardModelSources, resolveDashboardModelDefinition } from '../../../../resources/functions/dashboard/model-access'
 import { containsPattern } from '../Content/content-list'
 import { dashboardOperationalError, dashboardOperationalIssue } from '../dashboard-response'
 
@@ -93,7 +93,7 @@ async function loadSearchableModels(): Promise<SearchableModel[]> {
   for (const { name: fallbackName, file } of sources) {
     try {
       const module = await import(file)
-      const definition = await resolveDashboardModel(fallbackName, module.default ?? module, sources)
+      const definition = await resolveDashboardModelDefinition(fallbackName, module.default ?? module, sources)
       if (!definition) continue
       const name = String(definition.name || fallbackName)
       const search = definition.traits?.useSearch
@@ -204,7 +204,8 @@ export default new Action({
         if (Object.keys(results).length >= MAX_GROUPS || Date.now() > deadline)
           break
         const batch = models.slice(i, i + BATCH_SIZE)
-        const settled = await Promise.all(batch.map(async (model) => {
+        const allowed = await Promise.all(batch.map(model => canAccessDashboardModel(model.model)))
+        const settled = await Promise.all(batch.filter((_, index) => allowed[index]).map(async (model) => {
           try {
             const rows = await searchModelRows(model.model, model.fields, model.primaryKey, q, RESULTS_PER_MODEL)
             return { model, rows, error: null as unknown }

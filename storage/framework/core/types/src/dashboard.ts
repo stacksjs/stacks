@@ -777,8 +777,8 @@ export interface DashboardModelOptions {
   /**
    * Which roles this model is for.
    *
-   * Gates the sidebar row AND the API the `useApi` trait generates, so one
-   * declaration covers both surfaces.
+   * Gates the sidebar row, the generic hosted dashboard model surfaces,
+   * and the API the `useApi` trait generates.
    *
    * The row is emitted with role metadata and filtered client-side for viewers
    * holding none of the listed roles; unauthenticated viewers see every row,
@@ -800,9 +800,9 @@ export interface DashboardModelOptions {
   roles?: string[]
 
   /**
-   * Whether {@link DashboardModelOptions.roles} gates the generated API as
-   * well as the sidebar row. Defaults to `true`, and means nothing without
-   * `roles`.
+   * Whether {@link DashboardModelOptions.roles} gates the generated API and
+   * the generic hosted dashboard surfaces as well as the sidebar row.
+   * Defaults to `true`, and means nothing without `roles`.
    *
    * `false` is the escape hatch for a row hidden purely to reduce clutter,
    * where the endpoints behind it are meant to stay reachable by anyone the

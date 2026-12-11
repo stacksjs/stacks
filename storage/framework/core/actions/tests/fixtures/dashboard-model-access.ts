@@ -20,7 +20,7 @@ const definition = new URL('../../../orm/src/define-model.ts', import.meta.url).
 await writeFile(join(project, 'storage/framework/defaults/app/Models/User.ts'), `import { defineModel } from ${JSON.stringify(definition)}\nexport default defineModel({ name: 'User', table: 'users', traits: { useTimestamps: false }, attributes: { name: { type: 'string' } } } as const)\n`)
 for (const [name, table, dashboard] of [
   ['PrivateRecord', 'private_records', { access: false, highlight: true }],
-  ['PublicRecord', 'public_records', { enabled: false, icon: 'i-lucide-book-open' }],
+  ['PublicRecord', 'public_records', { enabled: false, icon: 'i-lucide-book-open', roles: ['admin'] }],
   ['Coupon', 'custom_coupons', { icon: 'i-lucide-ticket-percent' }],
   // Absent private tables prove generic reads/counts/search never reach their database work.
   ['MissingPrivateRecord', 'missing_private_records', { access: false }],
@@ -62,7 +62,8 @@ const { createToken } = await import('../../../auth/src/tokens')
 const pair = await createToken(1, 'private-model-api-fixture', ['*'])
 const headers = { authorization: `Bearer ${pair.plainTextToken}`, 'content-type': 'application/json' }
 const { Action } = await import('@stacksjs/actions/runtime')
-const { route: router } = await import('@stacksjs/router')
+const { route: router, runWithRequest } = await import('@stacksjs/router')
+const { resolveDashboardModel } = await import('../../../../defaults/resources/functions/dashboard/model-access')
 const Show = (await import('../../../../defaults/app/Actions/Dashboard/Models/ModelShowAction')).default
 const Store = (await import('../../../../defaults/app/Actions/Dashboard/Models/ModelStoreAction')).default
 const Update = (await import('../../../../defaults/app/Actions/Dashboard/Models/ModelUpdateAction')).default
@@ -136,9 +137,38 @@ for (const nativeRoutes of [false, true]) {
     assert(search.includes('public-marker'))
     assert(!search.includes('MissingPrivateRecord') && !search.includes('private_users') && !search.includes('private_subscribers'))
     assert.equal((await Private.find(row.id)).name, 'private-marker')
+
+    process.env.APP_ENV = 'production'
+    try {
+      assert.equal((await fetch(`${base}/generic/public-record`)).status, 404, 'the hosted model action excludes the restricted model')
+      assert(!(await (await fetch(`${base}/catalog`)).text()).includes('PublicRecord'), 'the hosted model catalog excludes restricted records')
+      assert(!(await (await fetch(`${base}/search?q=marker`)).text()).includes('public-marker'), 'the hosted search excludes restricted records')
+    }
+    finally { process.env.APP_ENV = 'test' }
   }
   finally { await server.stop(true) }
 }
+
+const { migrateRbacTables } = await import('@stacksjs/database')
+assert.equal((await migrateRbacTables()).success, true)
+const { assignRole, createRole } = await import('@stacksjs/auth/rbac')
+await createRole('admin')
+await createRole('operator')
+await assignRole(1, 'admin')
+await assignRole(2, 'operator')
+const presentationOnly = { dashboard: { roles: ['admin'], enforce: false } }
+function resolveFor(userId: number, candidate?: { dashboard: { roles: string[] } }) {
+  const request = Object.assign(new Request('http://localhost/models/public-record'), { _authenticatedUser: { id: userId } })
+  return runWithRequest(request as Parameters<typeof runWithRequest>[0], () => resolveDashboardModel('PublicRecord', candidate))
+}
+
+assert.equal(await resolveDashboardModel('PublicRecord'), Public, 'local dashboards preserve their existing access')
+process.env.APP_ENV = 'production'
+assert.equal(await resolveFor(2), null, 'a hosted operator cannot reach an administrator-only model')
+assert.equal(await resolveFor(1), Public, 'the administrator can still use the model')
+assert.equal(await resolveDashboardModel('PublicRecord'), null, 'a hosted request without a principal cannot see the model')
+assert.equal(await resolveFor(2, presentationOnly), presentationOnly, 'an explicit presentation-only role does not restrict the model')
+
 await closeDatabaseConnection()
 releaseOrm()
 console.log('dashboard model access OK')
