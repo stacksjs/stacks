@@ -146,6 +146,21 @@ describe('the profiles', () => {
     expect(complianceDefault('multiAzDatabases', undefined, false, false)).toBe(false)
     expect(complianceDefault('multiAzDatabases', false, false, 'hipaa')).toBe(false)
   })
+
+  test('both turn CloudTrail on with 365-day (soc2) or 2192-day (hipaa) CloudWatch Logs retention, and an app that set its own keeps it (stacksjs/stacks#3619)', () => {
+    expect(COMPLIANCE_PROFILES.soc2.cloudTrail).toBe(true)
+    expect(COMPLIANCE_PROFILES.hipaa.cloudTrail).toBe(true)
+    expect(COMPLIANCE_PROFILES.soc2.cloudTrailLogRetentionDays).toBe(365)
+    expect(COMPLIANCE_PROFILES.hipaa.cloudTrailLogRetentionDays).toBe(2192)
+
+    for (const profile of ['soc2', 'hipaa'] as const) {
+      expect(complianceDefault('cloudTrail', undefined, false, profile)).toBe(true)
+      expect(complianceDefault('cloudTrail', false, false, profile)).toBe(false)
+      expect(complianceDefault('cloudTrailLogRetentionDays', 90, 365, profile)).toBe(90)
+    }
+    expect(complianceDefault('cloudTrail', undefined, false, false)).toBe(false)
+    expect(complianceDefault('cloudTrailLogRetentionDays', undefined, 365, false)).toBe(365)
+  })
 })
 
 describe('where a profile\'s production rules apply (stacksjs/stacks#3616)', () => {

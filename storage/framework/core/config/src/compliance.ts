@@ -164,6 +164,21 @@ export interface ComplianceDefaults {
    * sets for access keys.
    */
   apiKeyMaxLifetime: number
+  /**
+   * Whether the AWS stack generated from `config/cloud.ts` includes a
+   * multi-region, log-validated, KMS-encrypted CloudTrail trail delivering to
+   * CloudWatch Logs with the 14 CIS AWS Foundations metric filters and alarms
+   * (`infrastructure.security.cloudtrail`, stacksjs/stacks#3619). Off without
+   * a profile; on under `soc2` and `hipaa` unless the app explicitly disables it.
+   */
+  cloudTrail: boolean
+  /**
+   * Days CloudTrail events delivered to CloudWatch Logs are kept
+   * (`infrastructure.security.cloudtrail.logRetentionDays`,
+   * stacksjs/stacks#3619). Uses values CloudWatch Logs accepts: 365 days
+   * (1 year) under `soc2` and 2192 days (6 years) under `hipaa`.
+   */
+  cloudTrailLogRetentionDays: number
 }
 
 // 366 covers a leap year, so "at least one year" holds on any date.
@@ -196,6 +211,8 @@ const SOC2: Readonly<ComplianceDefaults> = Object.freeze({
   breachedPasswords: true,
   passwordHistory: 5,
   apiKeyMaxLifetime: 90 * DAY,
+  cloudTrail: true,
+  cloudTrailLogRetentionDays: 365,
 })
 
 const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
@@ -205,6 +222,7 @@ const HIPAA: Readonly<ComplianceDefaults> = Object.freeze({
   activityRetentionDays: SIX_YEARS,
   requestRetentionDays: SIX_YEARS,
   multiAzDatabases: true,
+  cloudTrailLogRetentionDays: SIX_YEARS,
 })
 
 /** What each profile sets. `hipaa` always includes every key `soc2` has. */
