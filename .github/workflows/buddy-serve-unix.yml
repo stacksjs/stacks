@@ -11,6 +11,7 @@ on:
       - 'storage/framework/core/actions/src/helpers/serve-relay-worker.ts'
       - 'storage/framework/core/actions/src/serve/api.ts'
       - 'storage/framework/core/actions/tests/dashboard-runtime.test.ts'
+      - 'storage/framework/core/actions/tests/fixtures/dashboard-onboarding.ts'
       - 'storage/framework/core/actions/tests/fixtures/dashboard-sidebar-order-browser.ts'
       - 'storage/framework/core/buddy/src/commands/serve.ts'
       - 'storage/framework/core/buddy/src/production-server.ts'

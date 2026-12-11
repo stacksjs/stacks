@@ -14,6 +14,7 @@ on:
       - 'storage/framework/core/actions/tests/dashboard-hmr.test.ts'
       - 'storage/framework/core/actions/tests/dashboard-software-updates.test.ts'
       - 'storage/framework/core/actions/tests/helpers-utils.test.ts'
+      - 'storage/framework/core/actions/tests/fixtures/dashboard-onboarding.ts'
       - 'storage/framework/core/actions/tests/fixtures/dashboard-restart-worker.ts'
       - 'storage/framework/core/actions/src/helpers/utils.ts'
       - 'storage/framework/core/actions/src/helpers/serve-relay-worker.ts'

@@ -6,6 +6,7 @@ import { basename, join, resolve } from 'node:path'
 import { readProjectService } from '@stacksjs/path'
 import { findRestartControl } from '../src/dev/app-session-control'
 import { runningDashboardInstance } from '../src/dev/dashboard-restart'
+import { finishFixtureOnboarding } from './fixtures/dashboard-onboarding'
 
 async function until(check: () => Promise<void>, timeout = 20_000): Promise<void> {
   const deadline = Date.now() + timeout
@@ -88,6 +89,7 @@ function increment() { count.update(value => value + 1) }
         APP_ENV: 'test', NODE_ENV: 'test', APP_URL: 'http://127.0.0.1', PORT_ADMIN: '0',
         STACKS_HOME: home, STACKS_DASHBOARD_WORKER: '0', STACKS_NO_NATIVE: '1', STACKS_DEV_LOCALHOST: '1',
         STACKS_DEV_SERVER: '1', STACKS_DEV_AUTO_MIGRATE: '0', STACKS_SKIP_DEFAULT_ROUTES: '1',
+        XDG_CONFIG_HOME: join(home, 'config'),
         DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: join(root, 'fixture.sqlite'),
       },
       stdout: 'ignore',
@@ -100,6 +102,7 @@ function increment() { count.update(value => value + 1) }
       expect(findRestartControl(root, 'dashboard', service!.pid)).toBeTruthy()
       expect(await runningDashboardInstance(service!.port)).toBe(service!.restartInstance!)
     }, 35_000)
+    await finishFixtureOnboarding(new URL(readProjectService(root, 'dashboard')!.url).origin)
     browser = await launch({ quietLiveReload: false, profile })
     await run({ browser, source, configFile, dnsFile, root, home })
   }

@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
+import { finishFixtureOnboarding } from './fixtures/dashboard-onboarding'
 
 test.each(['lazy', 'eager', 'stale', 'defaults'] as const)('dashboard boots globals for %s actions without weakening auth or CSRF', async (loading) => {
   const checkout = resolve(import.meta.dir, '../../../../..')
@@ -236,6 +237,7 @@ export default new Action({
     expect(body.allowed).toBe(true)
     expect(body.denied).toBe(false)
     if (loading === 'lazy' && process.env.STACKS_BROWSER_TESTS === '1') {
+      await finishFixtureOnboarding(origin)
       const { verifySidebarOrdering } = await import('./fixtures/dashboard-sidebar-order-browser')
       await verifySidebarOrdering(origin)
     }
