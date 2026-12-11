@@ -64,7 +64,7 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/sites": "workspace:*",
     "@stacksjs/slug": "workspace:*",
-    "@stacksjs/stx": "^0.2.1018",
+    "@stacksjs/stx": "^0.2.1027",
     "@stacksjs/validation": "workspace:*",
     "ts-medium-editor": "^0.2.3",
     "ts-slug": "^0.2.1",

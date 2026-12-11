@@ -32,10 +32,10 @@ compiler-delivered client surface.
      the 27 `use*` it declares are absent from the runtime. -->
 
 `useAsync`, `useAsyncData`, `useClickOutside`, `useColorMode`, `useCounter`,
-`useDark`, `useDebounce`, `useDebouncedValue`, `useEventListener`, `useFetch`,
-`useFocus`, `useHead`, `useInterval`, `useLocalStorage`, `useMutation`,
-`useQuery`, `useRef`, `useRoute`, `useSearchParams`, `useSeoMeta`,
-`useSessionStorage`, `useStore`, `useThrottle`, `useTimeout`, `useToast`,
+`useDark`, `useDebounce`, `useDebouncedValue`, `useEventListener`, `useEventSource`,
+`useFetch`, `useFocus`, `useHead`, `useInterval`, `useLocalStorage`, `useMutation`,
+`usePreferences`, `useQuery`, `useRef`, `useRoute`, `useSearchParams`, `useSeoMeta`,
+`useSessionStorage`, `useStore`, `useStream`, `useThrottle`, `useTimeout`, `useToast`,
 `useToggle`, `useWebSocket`.
 
 <!-- auto-imported:end -->
