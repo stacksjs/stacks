@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/error-handling",
   "type": "module",
-  "version": "0.75.825",
+  "version": "0.75.826",
   "description": "Type safe error handling.",
   "author": "Chris Breuer",
   "contributors": [

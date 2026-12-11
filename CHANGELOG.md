@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.825...v0.75.826)
+
+## 🐛 Bug Fixes
+
+- **testing**: warm Chrome before the first Lighthouse audit ([874f789](https://github.com/stacksjs/stacks/commit/874f789)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.824...v0.75.825)
 
 ## ✨ Features
