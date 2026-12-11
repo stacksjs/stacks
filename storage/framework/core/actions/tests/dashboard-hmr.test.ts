@@ -299,8 +299,8 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard keeps page stat
     })
     expect(await checkChrome()).toEqual({ sidebar: true, search: true, toolbar: true, animations: 0, transitionsDisabled: true, progressBar: false })
     await cdp.evaluate(`document.activeElement.blur()`)
-    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', modifiers: 2, windowsVirtualKeyCode: 70 })
-    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', modifiers: 2, windowsVirtualKeyCode: 70 })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK', modifiers: 2, windowsVirtualKeyCode: 75 })
     await until(async () => {
       expect(await cdp.evaluate("document.activeElement.getAttribute('aria-label')")).toBe('Search settings')
     })
