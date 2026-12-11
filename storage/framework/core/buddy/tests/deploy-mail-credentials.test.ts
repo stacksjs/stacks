@@ -543,6 +543,51 @@ describe('a generated mailbox password and the release that needs it', () => {
   })
 })
 
+describe('a generated mailbox password and a second reconcile in the same run', () => {
+  const KEY = 'MAIL_PASSWORD_SUPPORT'
+  const config = ['support']
+
+  it('is generated and saved once, and the second pass reads it back as declared', async () => {
+    const { persistGeneratedMailboxPasswords } = await import('../src/commands/deploy')
+    delete process.env[KEY]
+    const saved: Array<[string, string, string]> = []
+    const save = (key: string, value: string, file: string) => { saved.push([key, value, file]) }
+    try {
+      // The first pass: no password anywhere, so one is generated and saved.
+      const first = resolveMailboxesWithSkipped(config, 'mapshq.org', true).boxes.filter(box => box.generated)
+      expect(first).toHaveLength(1)
+      expect(await persistGeneratedMailboxPasswords(first, '.env.production', save)).toEqual([KEY])
+
+      // The retry after a failed certificate resolves the mailboxes again. It
+      // must not generate a second password, or save one over the first: the
+      // mailbox exists, and the server keeps the password it was created with.
+      const second = resolveMailboxesWithSkipped(config, 'mapshq.org', true).boxes
+      expect(second.filter(box => box.generated)).toEqual([])
+      expect(second[0]).toMatchObject({ address: 'support@mapshq.org', generated: false, password: first[0]!.password })
+      expect(await persistGeneratedMailboxPasswords(second.filter(box => box.generated), '.env.production', save)).toEqual([])
+      expect(saved).toEqual([[KEY, first[0]!.password, '.env.production']])
+    }
+    finally {
+      delete process.env[KEY]
+    }
+  })
+
+  it('declares nothing it could not save', async () => {
+    const { persistGeneratedMailboxPasswords } = await import('../src/commands/deploy')
+    delete process.env[KEY]
+    const boxes = resolveMailboxesWithSkipped(config, 'mapshq.org', true).boxes.filter(box => box.generated)
+    await expect(persistGeneratedMailboxPasswords(boxes, '.env.production', () => { throw new Error('read-only') })).rejects.toThrow('read-only')
+    expect(process.env[KEY]).toBeUndefined()
+  })
+
+  it('is what the tenant reconcile saves its generated passwords with', () => {
+    const src = fs.readFileSync(SOURCE, 'utf8')
+    const body = src.slice(src.indexOf('export async function provisionMailTenant('), src.indexOf('// Said out loud.', src.indexOf('export async function provisionMailTenant(')))
+    expect(body).toContain('await persistGeneratedMailboxPasswords(generated,')
+    expect(body).not.toContain('setEnv(')
+  })
+})
+
 describe('a sending service and the account it relays through', () => {
   const declared = ['no-reply@commshq.org']
 

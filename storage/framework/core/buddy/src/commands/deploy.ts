@@ -4283,6 +4283,40 @@ export function relayAccountFromConfig(cfg: any, domain: string | undefined, dec
   return { account: address }
 }
 
+/** Write one env value to `file`. `setEnv` encrypts unless asked for `plain: true`. */
+async function saveEncryptedEnv(key: string, value: string, file: string): Promise<unknown> {
+  const { setEnv } = await import('@stacksjs/env')
+  return setEnv(key, value, { file })
+}
+
+/**
+ * Save each generated mailbox password to `file`, encrypted, and make it the
+ * declared password for the rest of this process. Throws on the first one it
+ * cannot save; every one saved before that is already declared.
+ *
+ * Saving it to the file alone was not enough. Both `mail:provision` and the
+ * deploy reconcile a second time when the first pass could not get the mail
+ * host's certificate, and that second pass resolved the mailboxes again from
+ * `process.env`. It found no `MAIL_PASSWORD_<LOCALPART>`, generated another
+ * password and wrote it over the first one in the env file. The mailbox
+ * already existed, so the server kept the first password, and the one left
+ * in the env file opened nothing.
+ */
+export async function persistGeneratedMailboxPasswords(
+  generated: ReadonlyArray<Pick<ResolvedMailbox, 'localPart' | 'password'>>,
+  file = '.env.production',
+  save: (key: string, value: string, file: string) => Promise<unknown> | unknown = saveEncryptedEnv,
+): Promise<string[]> {
+  const written: string[] = []
+  for (const box of generated) {
+    const key = mailboxPasswordKey(box)
+    await save(key, box.password, file)
+    process.env[key] = box.password
+    written.push(key)
+  }
+  return written
+}
+
 /**
  * Give each mailbox that asked for a generated password one, and save it,
  * before the app's environment ships.
@@ -4315,18 +4349,12 @@ export async function ensureMailboxPasswords(
   if (generated.length === 0)
     return []
 
-  const save = options.save ?? (async (key: string, value: string, target: string) => {
-    const { setEnv } = await import('@stacksjs/env')
-    return setEnv(key, value, { file: target })
-  })
+  const save = options.save ?? saveEncryptedEnv
   const written: string[] = []
   for (const box of generated) {
-    const key = mailboxPasswordKey(box)
     try {
-      await save(key, box.password, file)
       // The mail step, later in this process, finds it declared.
-      process.env[key] = box.password
-      written.push(key)
+      written.push(...await persistGeneratedMailboxPasswords([box], file, save))
     }
     catch (err) {
       logger.warn(`Mail: could not save a generated password for ${box.address} to ${file} before the release: ${getErrorMessage(err)}`)
@@ -4427,16 +4455,7 @@ export async function provisionMailTenant(ip: string, logger: typeof log, option
   let persisted = true
   if (generated.length > 0) {
     try {
-      const { setEnv } = await import('@stacksjs/env')
-      for (const box of generated) {
-        await setEnv(mailboxPasswordKey(box), box.password, {
-          file: '.env.production',
-          // No `encrypt` option: `setEnv` encrypts by default and `plain: true`
-          // is how you opt OUT. Passing `encrypt` did not typecheck, and would
-          // have been a no-op if it had - the value was already written
-          // encrypted, which is what the log line below promises.
-        })
-      }
+      await persistGeneratedMailboxPasswords(generated, '.env.production')
       logger.success(`Mail: generated and saved ${generated.length} mailbox password(s) to .env.production (encrypted)`)
     }
     catch (err) {
