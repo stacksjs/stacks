@@ -1,6 +1,6 @@
 ---
 title: Infrastructure
-description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, and the account's password policy and root-user alarm.
+description: What a compliance platform tests in the AWS account an app runs in, and what Stacks sets there - IMDSv2 on every instance, buckets that refuse plain HTTP, private and encrypted databases, roles that reach only the app's own resources, CloudTrail to CloudWatch Logs with the 14 CIS alarms, and the account's password policy and root-user alarm.
 ---
 # Infrastructure
 
@@ -11,7 +11,7 @@ A compliance platform reads the live AWS account through a read-only role and te
 - every database is private, encrypted and backed up, and its password is generated in AWS Secrets Manager rather than written into the config,
 - the roles an app's servers and containers run as reach the app's own buckets, mail domain and parameters, not the whole account.
 
-None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds one thing: under `hipaa`, a database keeps a standby in a second availability zone.
+None of it is behind the [compliance profile](/compliance/profile), and an app without a profile gets the same account. The profile adds two things: under `soc2` and `hipaa`, the stack includes a [CloudTrail trail to CloudWatch Logs with all 14 CIS alarms](#cloudtrail-and-the-cis-alarms), and under `hipaa`, each database keeps a standby in a second availability zone.
 
 Two more tests are about the account, not about anything a deploy creates: the IAM password policy, and an alarm that tells someone when the root user is used. [`buddy cloud:harden`](#the-account-itself) sets those, once for each account.
 
@@ -32,6 +32,8 @@ This page is about AWS. A server on Hetzner, or a host reached over SSH, has no 
 | A database keeps running when its zone fails | A1.2 | 164.308(a)(7)(ii)(C) | 2.2.4 in v5.0.0 | `multiAZ: true`, the default under `hipaa` |
 | No database password is written down | CC6.1 | 164.312(a)(1) | | a master password generated in AWS Secrets Manager |
 | Logs outlive the stack that wrote them | CC7.2 | 164.312(b) | | `retain: true` on a bucket |
+| AWS API activity is recorded in every Region | CC7.2 | 164.312(b), 164.316(b)(2)(i) | 3.1, 3.2, 3.4, 3.6, 3.7 in v3.0.0 | `infrastructure.security.cloudtrail`, on by default under `soc2` and `hipaa` |
+| Suspicious AWS account changes raise alarms | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) | 4.1 to 4.14 in v3.0.0 (Security Hub CloudWatch.1 to CloudWatch.14) | 14 metric filters and alarms generated with `infrastructure.security.cloudtrail` |
 | IAM passwords are long, mixed and not reused | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(d) | 1.8 and 1.9 in v3.0.0, 1.7 and 1.8 in v5.0.0 | `buddy cloud:harden` |
 | Someone is told when the root user is used | CC7.2 | 164.308(a)(1)(ii)(D), 164.312(b) | 3.3 in v1.2.0, 4.3 in v1.4.0 | `buddy cloud:harden` |
 
@@ -293,6 +295,48 @@ A variable the container already sets is left as it is. The secret is read by th
 
 With more than one Postgres or MySQL database, nothing is added, since the deploy cannot tell which one the app means. The stack's outputs name each database's endpoint, port and secret, such as `mainDatabaseEndpoint`, `mainDatabasePort` and `mainDatabaseSecretArn` for `main`.
 
+## CloudTrail and the CIS alarms
+
+Without a [compliance profile](/compliance/profile), the generated AWS stack creates no CloudTrail resources (so a personal or staging stack does not pay for CloudWatch Logs ingestion or KMS keys it did not ask for). Under `soc2` or `hipaa`, `withComplianceDefaults()` turns `infrastructure.security.cloudtrail` on automatically before the template is generated.
+
+You can also turn it on explicitly without a profile, tune its options, or opt out of it under a profile in `config/cloud.ts`:
+
+```ts
+// config/cloud.ts
+export const tsCloud: TsCloudConfig = {
+  infrastructure: {
+    security: {
+      cloudtrail: {
+        enabled: true,
+        // CloudWatch Logs retention: 365 days under soc2, 2192 days (6 years) under hipaa
+        logRetentionDays: 365,
+        // Subscribed to the generated KMS-encrypted SNS alert topic
+        alarmEmails: ['security@example.com'],
+        // Optional: reuse an existing KMS key or SNS alert topic instead of creating new ones
+        // kmsKeyArn: 'arn:aws:kms:us-east-1:111122223333:key/...',
+        // alarmTopicArn: 'arn:aws:sns:us-east-1:111122223333:existing-alerts',
+      },
+    },
+  },
+}
+```
+
+Set `cloudtrail: false` (or `{ enabled: false }`) to opt out under a profile, or set it under `environments.staging.infrastructure.security` to keep CloudTrail on in production only.
+
+### What the stack creates
+
+| Resource | Configuration | Why |
+| --- | --- | --- |
+| KMS key and alias | `EnableKeyRotation: true`, retained on stack delete, policy scoped to CloudTrail, CloudWatch Logs and SNS in the account | Encrypts the trail's S3 files, the CloudWatch log group, and the SNS alert topic. Skipped when `kmsKeyArn` is given. |
+| CloudTrail trail | Multi-region, global service events included, log file validation enabled, KMS-encrypted, delivering to CloudWatch Logs via a least-privilege IAM role | Meets CIS AWS Foundations 3.1, 3.2, 3.4, 3.7 and delivers events in real time so metric filters can fire. |
+| CloudWatch Logs group | KMS-encrypted, retained on stack delete, `RetentionInDays` set to `365` (`soc2`) or `2192` (`hipaa`) | Keeps audit events searchable for the standard's retention period (AWS rejects `366`; `2192` is 6 years). |
+| Trail S3 bucket | KMS-encrypted (`aws:kms` with bucket keys), versioned, all public access blocked, TLS-only policy, retained on stack delete and replace, server access logging enabled | Protects archived trail logs against tampering, deletion and plain-HTTP reads. |
+| Access-logs S3 bucket | SSE-S3 (`AES256`), versioned, all public access blocked, TLS-only policy, retained on stack delete and replace, policy scoped to `logging.s3.amazonaws.com` | Receives server access logs from the trail bucket. Stays on SSE-S3 because AWS S3 cannot deliver server access logs to KMS-encrypted destination buckets. |
+| SNS alert topic | KMS-encrypted, with optional email subscriptions from `alarmEmails` | Carries notifications for every CIS alarm. Skipped when `alarmTopicArn` is given. |
+| 14 CIS metric filters and alarms | Security Hub `CloudWatch.1` through `CloudWatch.14` (unauthorized API calls, console sign-in without MFA, root account usage, IAM policy changes, CloudTrail changes, console auth failures, CMK disable/delete, S3 bucket policy changes, AWS Config changes, security group, NACL, network gateway, route table and VPC changes) | Watches the trail's CloudWatch log group and notifies the alert topic on any match within 5 minutes (`TreatMissingData: notBreaching`). |
+
+Run `buddy compliance:check --cloud` to synthesize the CloudFormation template locally and verify the trail, encryption, retention, bucket policies and all 14 CIS alarms before deploying.
+
 ## The account itself
 
 Two of the benchmark's tests are about the AWS account and nothing a deploy creates, so no deploy can pass them: the IAM password policy, and an alarm that tells someone when the root user is used. `buddy cloud:harden` sets both. A person runs it once for each account, and again whenever they want to check.
@@ -413,7 +457,7 @@ A read that AWS refuses stops the command before it changes anything, and the me
 ## What stays your job
 
 - **The rest of the account.** A deploy hardens what it creates, and `buddy cloud:harden` sets the password policy and the root-user alarm. IAM users, access keys, MFA on the root user and resources made in the console are yours. [Access Reviews](/compliance/access-reviews) covers the app's own accounts.
-- **What is not covered yet.** The CloudTrail trail itself and the benchmark's other alarms, GuardDuty and AWS Config, VPC flow logs, and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each.
+- **What is not covered yet.** GuardDuty and AWS Config, VPC flow logs, and a web application firewall on the load balancer are separate pieces of work. Until they land, turn them on in the account yourself: a compliance platform tests for each.
 - **Other roles in a stack.** A function's role, and the serverless realtime handler's, are as they were.
 - **A database's password after it is made.** Secrets Manager generates it once and nothing rotates it, so a check that wants secrets rotated reports the database's secret. Postgres 15 and later on RDS refuse a connection without TLS by default. MySQL accepts one unless its parameter group sets `require_secure_transport`, and the stack does not set parameters yet. A container the deploy connects uses TLS either way, through `DB_SSL`.
 - **A box that is already running.** Its metadata setting and its role's agent policy change when it is replaced, or with the commands above.

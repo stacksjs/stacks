@@ -1320,6 +1320,7 @@ Check the app against SOC 2 or HIPAA: each control it can show, mapped to the cr
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--profile` | Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa | value, required | - |
+| `--cloud` | Also synthesize the AWS CloudFormation stack from config/cloud.ts and check its CloudTrail and CIS alarms | boolean, optional | `false` |
 | `--json` | Print the report as JSON | boolean, optional | `false` |
 
 Examples:
@@ -1327,6 +1328,7 @@ Examples:
 ```bash
 buddy compliance:check
 buddy compliance:check --profile hipaa
+buddy compliance:check --cloud
 NODE_ENV=production buddy compliance:check --json
 ```
 

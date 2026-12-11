@@ -10,6 +10,7 @@ description: "Ask what a SOC 2 or HIPAA auditor would flag in your app. buddy co
 ```bash
 ./buddy compliance:check                  # against the profile in config/compliance.ts
 ./buddy compliance:check --profile hipaa  # against a standard you have not adopted yet
+./buddy compliance:check --cloud          # also synthesize and audit the AWS CloudFormation stack
 ./buddy compliance:check --json           # for CI, dashboards and evidence files
 ```
 
@@ -111,6 +112,22 @@ Because of the exit code, a deploy can be gated on it, like `migrate:status --re
 
 More checks arrive as the rest of the [compliance work](https://github.com/stacksjs/stacks/issues/3595) lands, each with its row here.
 
+## Checking the AWS stack (`--cloud`)
+
+Pass `--cloud` to also synthesize the AWS CloudFormation template from `config/cloud.ts` (through `withComplianceDefaults()`, the same way `buddy deploy` builds it) and check it locally without calling AWS:
+
+```bash
+./buddy compliance:check --cloud
+./buddy compliance:check --cloud --profile hipaa --json
+```
+
+| Id | Passes when | SOC 2 | HIPAA |
+| --- | --- | --- | --- |
+| `cloud-cloudtrail` | The synthesized template has a multi-region, log-validated, KMS-encrypted CloudTrail trail (with annual key rotation on an in-stack KMS key) delivering to a KMS-encrypted, retained CloudWatch Logs group (kept at least 365 days for SOC 2 or 2,192 days for HIPAA), a retained, versioned, KMS-encrypted, public-access-blocked, TLS-only trail S3 bucket with server access logging, and a retained, public-access-blocked, TLS-only SSE-S3 (`AES256`) access-logs bucket. | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `cloud-cis-alarms` | All 14 CIS AWS Foundations metric filters and alarms (Security Hub `CloudWatch.1` through `CloudWatch.14`) watch the trail's CloudWatch Logs group and notify an alert topic (KMS-encrypted when created in-stack). | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) |
+
+See [CloudTrail and the CIS alarms](/compliance/infrastructure#cloudtrail-and-the-cis-alarms) for what a compliance profile generates and how to override it in `config/cloud.ts`.
+
 ## The JSON report
 
 `--json` prints only the report, so it can be piped or saved:
@@ -146,4 +163,4 @@ The checks are also a library. `@stacksjs/compliance` exports `runComplianceChec
 
 ## What it cannot check
 
-The command reads the app. It cannot see your AWS account, your GitHub settings, or anything outside the code: written policies, training, vendor agreements, the risk analysis, penetration tests. See [Compliance Profile](/compliance/profile) for that list, [Secure Development](/compliance/secure-development) for the GitHub side, and [Infrastructure](/compliance/infrastructure) for what a deploy and `buddy cloud:harden` set in the AWS account.
+The command reads the app (and, with `--cloud`, the CloudFormation template `config/cloud.ts` synthesizes). It cannot see your live AWS account, your GitHub settings, or anything outside the code: written policies, training, vendor agreements, the risk analysis, penetration tests. See [Compliance Profile](/compliance/profile) for that list, [Secure Development](/compliance/secure-development) for the GitHub side, and [Infrastructure](/compliance/infrastructure) for what a deploy and `buddy cloud:harden` set in the AWS account.

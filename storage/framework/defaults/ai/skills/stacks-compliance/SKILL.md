@@ -22,6 +22,7 @@ user asks: say "an auditor" or "a compliance platform".
 ```bash
 buddy compliance:check                    # against config/compliance.ts's profile
 buddy compliance:check --profile hipaa    # against a standard not adopted yet
+buddy compliance:check --cloud            # also synthesize and audit the AWS CloudFormation stack
 NODE_ENV=production buddy compliance:check --json
 ```
 
@@ -114,6 +115,8 @@ manifest and restore-test receipt in the backups directory (`backupDir`),
 | `log-redaction` | `readScrubSettings()` from `@stacksjs/logging/scrub` on `logging.scrub`: fails for `enabled: false` or an entry the logger skips (`ignored`); the pass names the keys added | CC6.1 | 164.308(a)(5)(ii)(D), 164.312(a)(1) |
 | `log-retention` | log retention vs `COMPLIANCE_PROFILES[profile].auditRetentionDays` | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
 | `audit-retention` | audit prune retention (env, `logging.auditRetentionDays`, the app's profile) vs the same minimum; 0 passes | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `cloud-cloudtrail` | (`--cloud` only) synthesized CloudFormation template has multi-region, log-validated, KMS-encrypted CloudTrail delivering to KMS-encrypted retained CloudWatch Logs (`>= 365`d SOC 2, `>= 2192`d HIPAA), retained/versioned/KMS/TLS-only trail S3 bucket with server access logging, and retained/TLS-only SSE-S3 (`AES256`) access-logs bucket | CC7.2 | 164.312(b), 164.316(b)(2)(i) |
+| `cloud-cis-alarms` | (`--cloud` only) all 14 CIS AWS Foundations metric filters and alarms (CloudWatch.1 to CloudWatch.14) watch the trail's log group and notify a KMS-encrypted alert topic | CC7.2, CC7.3 | 164.308(a)(1)(ii)(D), 164.312(b) |
 
 `DB_SSL` is read from the raw env as `'true'` or `'1'`, the way
 bun-query-builder reads it. The `@stacksjs/env` proxy coerces it to a boolean.
@@ -238,14 +241,16 @@ every account, a password policy, a 90-day API key lifetime, TLS to a
 database on another host, a report-only
 page CSP, a strict CSP on JSON responses, security headers that
 `STACKS_SECURITY_HEADERS_DISABLE` cannot turn off where the app is deployed,
-and, under `hipaa` only, a Multi-AZ standby for each RDS database a deploy
-creates (`multiAzDatabases`, applied by `withComplianceDefaults()` from
-`@stacksjs/cloud`).
+and, in the AWS stack via `withComplianceDefaults()` from `@stacksjs/cloud`,
+CloudTrail to CloudWatch Logs with all 14 CIS alarms (`cloudTrail`,
+`cloudTrailLogRetentionDays`: 365d under `soc2`, 2192d under `hipaa`) and,
+under `hipaa` only, a Multi-AZ standby for each RDS database (`multiAzDatabases`).
 Its database TLS does not check the server's certificate.
 
 `buddy deploy` sets IMDSv2, buckets that refuse plain HTTP, roles scoped to
-the app's own resources, and RDS databases that are private, encrypted, kept
-7 days and given a password generated in Secrets Manager. `buddy cloud:harden`
-sets the account's IAM password policy and an alarm on use of the root user,
-once for each account, showing every change first. Neither has a check, and
-only the databases' Multi-AZ standby needs a profile.
+the app's own resources, RDS databases that are private, encrypted, kept
+7 days and given a password generated in Secrets Manager, and (under a profile
+or explicit `infrastructure.security.cloudtrail`) CloudTrail to CloudWatch Logs
+with the 14 CIS alarms (`buddy compliance:check --cloud` audits the synthesized
+template). `buddy cloud:harden` sets the account's IAM password policy and an
+alarm on use of the root user, once for each account, showing every change first.

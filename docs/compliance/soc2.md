@@ -104,6 +104,6 @@ These are open, and an auditor may ask about each. Write the control as the app 
 
 - The `useAuth` browser helper keeps tokens in `localStorage` ([#3603](https://github.com/stacksjs/stacks/issues/3603)).
 - Replacing the app key does not reach encrypted model attributes ([#3614](https://github.com/stacksjs/stacks/issues/3614)), and TLS to the database does not check the server's certificate.
-- In AWS: the CloudTrail trail and the benchmark's other alarms ([#3619](https://github.com/stacksjs/stacks/issues/3619)), GuardDuty and AWS Config ([#3620](https://github.com/stacksjs/stacks/issues/3620)), VPC flow logs ([#3621](https://github.com/stacksjs/stacks/issues/3621)), and a firewall on the load balancer ([#3622](https://github.com/stacksjs/stacks/issues/3622)).
+- In AWS: GuardDuty and AWS Config ([#3620](https://github.com/stacksjs/stacks/issues/3620)), VPC flow logs ([#3621](https://github.com/stacksjs/stacks/issues/3621)), and a firewall on the load balancer ([#3622](https://github.com/stacksjs/stacks/issues/3622)).
 
 The [tracking issue](https://github.com/stacksjs/stacks/issues/3595) has the full list.

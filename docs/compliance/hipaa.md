@@ -71,7 +71,7 @@ Section 164.308 is mostly about how the organization is run. These are the parts
 | Section | Asks | | What a Stacks app gives you |
 | --- | --- | --- | --- |
 | 164.308(a)(1)(ii)(B) | Risk management | R | `buddy compliance:check` and `buddy security:scan` say which technical gaps are open. |
-| 164.308(a)(1)(ii)(D) | Information system activity review | R | `buddy audit-log:verify` and `audit-log:export` give the reviewer the audit trail. In AWS, `buddy cloud:harden` adds an alarm on use of the root user. |
+| 164.308(a)(1)(ii)(D) | Information system activity review | R | `buddy audit-log:verify` and `audit-log:export` give the reviewer the audit trail. In AWS, the `hipaa` profile generates a multi-region CloudTrail trail to CloudWatch Logs with all 14 CIS alarms (`buddy compliance:check --cloud`), and `buddy cloud:harden` sets the account-level root-user alarm. |
 | 164.308(a)(3)(ii)(C) | Termination procedures | A | `buddy user:disable`, or **Disable account** in the dashboard, ends a departing person's access: the account cannot sign in, and its sessions, tokens and API keys are revoked at once. `buddy access:review` shows what every account can still do. See [Offboarding](/security/authorization#offboarding). |
 | 164.308(a)(4)(ii)(B), (C) | Access is authorized, set up and changed by rule | A | Roles and permissions, and the access review. See [Access Reviews](/compliance/access-reviews). |
 | 164.308(a)(5)(ii)(B) | Protection from malicious software | A | Uploads and inbound attachments are scanned, and a detection goes to quarantine. See [Malware Scanning](/guide/malware-scanning). |
@@ -86,7 +86,7 @@ The rest of 164.308 has no software answer. It is in the list under [What stays 
 ## Physical safeguards and documentation
 
 - **Physical safeguards** (164.310) cover buildings, workstations, and devices and media. AWS answers for its data centers under the addendum. Laptops, phones and offices are yours.
-- **Documentation** (164.316) asks for policies and procedures in writing, kept for six years from when they were written or last in effect, whichever is later. The `hipaa` profile keeps audit rows, the activity feed and the request log for 2,192 days for the same reason. See [Compliance Profile](/compliance/profile#what-each-profile-sets).
+- **Documentation** (164.316) asks for policies and procedures in writing, kept for six years from when they were written or last in effect, whichever is later. The `hipaa` profile keeps audit rows, the activity feed, the request log and CloudTrail CloudWatch Logs for 2,192 days for the same reason. See [Compliance Profile](/compliance/profile#what-each-profile-sets).
 
 ## Where health data can leak
 
