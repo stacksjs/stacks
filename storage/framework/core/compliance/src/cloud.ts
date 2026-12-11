@@ -1,0 +1,369 @@
+/**
+ * CloudFormation template compliance checks for `buddy compliance:check --cloud`
+ * (stacksjs/stacks#3619).
+ *
+ * Inspects a synthesized AWS CloudFormation template (plain JSON) rather than
+ * re-reading `config/cloud.ts`, so the check proves what CloudFormation will
+ * actually create: multi-region log-validated KMS-encrypted CloudTrail
+ * delivered to CloudWatch Logs, retained/versioned/logged S3 storage, an
+ * SSE-S3 access-logs bucket, TLS-only bucket policies, and all 14 CIS AWS
+ * Foundations metric filters and alarms.
+ */
+import type { ComplianceCheck, ComplianceFinding, ComplianceStandard } from './types'
+import { COMPLIANCE_PROFILES } from '@stacksjs/config'
+import { STANDARD_NAMES } from './checks'
+
+/** Plain CloudFormation resource entry inside a synthesized template. */
+interface CfResource {
+  Type?: string
+  DeletionPolicy?: string
+  UpdateReplacePolicy?: string
+  Properties?: Record<string, any>
+}
+
+interface CfTemplate {
+  Resources?: Record<string, CfResource>
+}
+
+/**
+ * The 14 canonical CIS AWS Foundations Benchmark / AWS Security Hub
+ * CloudWatch.1 through CloudWatch.14 alarms expected on the CloudTrail log group.
+ */
+export const REQUIRED_CIS_CLOUDTRAIL_CONTROLS: readonly {
+  readonly id: string
+  readonly cis: string
+  readonly metricName: string
+  readonly title: string
+}[] = [
+  { id: 'root-account-usage', cis: 'CloudWatch.1', metricName: 'RootAccountUsage', title: 'Root account usage' },
+  { id: 'unauthorized-api-calls', cis: 'CloudWatch.2', metricName: 'UnauthorizedAPICalls', title: 'Unauthorized API calls' },
+  { id: 'console-signin-without-mfa', cis: 'CloudWatch.3', metricName: 'ConsoleSignInWithoutMFA', title: 'Console sign-in without MFA' },
+  { id: 'iam-policy-changes', cis: 'CloudWatch.4', metricName: 'IAMPolicyChanges', title: 'IAM policy changes' },
+  { id: 'cloudtrail-config-changes', cis: 'CloudWatch.5', metricName: 'CloudTrailChanges', title: 'CloudTrail configuration changes' },
+  { id: 'console-auth-failures', cis: 'CloudWatch.6', metricName: 'ConsoleAuthenticationFailures', title: 'Console authentication failures' },
+  { id: 'kms-key-disable-or-delete', cis: 'CloudWatch.7', metricName: 'DisablingOrScheduledDeletionOfCMK', title: 'CMK disabled or scheduled for deletion' },
+  { id: 's3-bucket-policy-changes', cis: 'CloudWatch.8', metricName: 'S3BucketPolicyChanges', title: 'S3 bucket policy changes' },
+  { id: 'aws-config-changes', cis: 'CloudWatch.9', metricName: 'AWSConfigChanges', title: 'AWS Config changes' },
+  { id: 'security-group-changes', cis: 'CloudWatch.10', metricName: 'SecurityGroupChanges', title: 'Security group changes' },
+  { id: 'nacl-changes', cis: 'CloudWatch.11', metricName: 'NetworkACLChanges', title: 'Network ACL changes' },
+  { id: 'network-gateway-changes', cis: 'CloudWatch.12', metricName: 'NetworkGatewayChanges', title: 'Network gateway changes' },
+  { id: 'route-table-changes', cis: 'CloudWatch.13', metricName: 'RouteTableChanges', title: 'Route table changes' },
+  { id: 'vpc-changes', cis: 'CloudWatch.14', metricName: 'VPCChanges', title: 'VPC changes' },
+]
+
+function pass(detail: string): ComplianceFinding {
+  return { status: 'pass', detail, fix: null }
+}
+
+function fail(detail: string, fix: string): ComplianceFinding {
+  return { status: 'fail', detail, fix }
+}
+
+function resourcesOf(template: CfTemplate | undefined, type: string): Array<[string, CfResource]> {
+  const resources = template?.Resources
+  if (!resources || typeof resources !== 'object')
+    return []
+  return Object.entries(resources).filter(([, res]) => res?.Type === type)
+}
+
+/** Extract a referenced logical ID from `{ Ref: id }` or `{ 'Fn::GetAtt': [id, attr] }`. */
+function referencedLogicalId(value: unknown): string | null {
+  if (!value || typeof value !== 'object')
+    return null
+  const record = value as Record<string, unknown>
+  if (typeof record.Ref === 'string')
+    return record.Ref
+  if (Array.isArray(record['Fn::GetAtt']) && typeof record['Fn::GetAtt'][0] === 'string')
+    return record['Fn::GetAtt'][0]
+  if (typeof record['Fn::GetAtt'] === 'string')
+    return record['Fn::GetAtt'].split('.')[0] ?? null
+  return null
+}
+
+function findBucket(template: CfTemplate, refValue: unknown): [string, CfResource] | null {
+  const buckets = resourcesOf(template, 'AWS::S3::Bucket')
+  const logicalId = referencedLogicalId(refValue)
+  if (logicalId) {
+    const found = buckets.find(([id]) => id === logicalId)
+    if (found) return found
+  }
+  if (typeof refValue === 'string') {
+    const found = buckets.find(([, res]) => res.Properties?.BucketName === refValue)
+    if (found) return found
+  }
+  return null
+}
+
+function findLogGroup(template: CfTemplate, arnValue: unknown): [string, CfResource] | null {
+  const groups = resourcesOf(template, 'AWS::Logs::LogGroup')
+  const logicalId = referencedLogicalId(arnValue)
+  if (logicalId) {
+    const found = groups.find(([id]) => id === logicalId)
+    if (found) return found
+  }
+  return null
+}
+
+function hasAllPublicAccessBlocked(bucket: CfResource): boolean {
+  const block = bucket.Properties?.PublicAccessBlockConfiguration
+  return Boolean(
+    block
+    && block.BlockPublicAcls === true
+    && block.BlockPublicPolicy === true
+    && block.IgnorePublicAcls === true
+    && block.RestrictPublicBuckets === true,
+  )
+}
+
+function bucketSseAlgorithm(bucket: CfResource): string | null {
+  const rules = bucket.Properties?.BucketEncryption?.ServerSideEncryptionConfiguration
+  if (!Array.isArray(rules) || rules.length === 0)
+    return null
+  const alg = rules[0]?.ServerSideEncryptionByDefault?.SSEAlgorithm
+  return typeof alg === 'string' ? alg : null
+}
+
+function hasTlsOnlyBucketPolicy(template: CfTemplate, bucketId: string, bucketName: unknown): boolean {
+  const policies = resourcesOf(template, 'AWS::S3::BucketPolicy')
+  for (const [, policy] of policies) {
+    const target = policy.Properties?.Bucket
+    const targetId = referencedLogicalId(target)
+    const matchesBucket = targetId === bucketId || (typeof target === 'string' && typeof bucketName === 'string' && target === bucketName)
+    if (!matchesBucket) continue
+
+    const statements = policy.Properties?.PolicyDocument?.Statement
+    if (!Array.isArray(statements)) continue
+    for (const stmt of statements) {
+      if (stmt?.Effect !== 'Deny') continue
+      const secureTransport = stmt?.Condition?.Bool?.['aws:SecureTransport']
+      if (secureTransport === 'false' || secureTransport === false)
+        return true
+    }
+  }
+  return false
+}
+
+function isRetained(resource: CfResource): boolean {
+  return resource.DeletionPolicy === 'Retain' && resource.UpdateReplacePolicy === 'Retain'
+}
+
+/** Check CloudTrail trail, KMS encryption, CloudWatch Logs delivery, and S3 bucket hardening. */
+export function evaluateCloudTrailTemplate(template: CfTemplate | undefined, profile: ComplianceStandard): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.cloudtrail: true` in config/cloud.ts.'
+  const trails = resourcesOf(template, 'AWS::CloudTrail::Trail')
+  if (!template || trails.length === 0) {
+    return fail('The synthesized CloudFormation stack has no AWS::CloudTrail::Trail resource.', enableFix)
+  }
+
+  const [, trail] = trails[0]!
+  const props = trail.Properties ?? {}
+  const problems: string[] = []
+
+  if (props.IsLogging !== true)
+    problems.push('trail does not set IsLogging: true')
+  if (props.IsMultiRegionTrail !== true)
+    problems.push('trail is not multi-region (IsMultiRegionTrail)')
+  if (props.IncludeGlobalServiceEvents !== true)
+    problems.push('trail does not record global service events (IncludeGlobalServiceEvents)')
+  if (props.EnableLogFileValidation !== true)
+    problems.push('trail does not enable log file validation (EnableLogFileValidation)')
+
+  if (!props.KMSKeyId) {
+    problems.push('trail is not encrypted with a KMS key (KMSKeyId)')
+  }
+  else {
+    const kmsId = referencedLogicalId(props.KMSKeyId)
+    if (kmsId) {
+      const kmsKey = template.Resources?.[kmsId]
+      if (kmsKey?.Type === 'AWS::KMS::Key' && kmsKey.Properties?.EnableKeyRotation !== true)
+        problems.push('trail KMS key does not enable annual key rotation (EnableKeyRotation)')
+    }
+  }
+
+  const minimumRetention = COMPLIANCE_PROFILES[profile].cloudTrailLogRetentionDays
+  let retentionNote = 'kept indefinitely'
+  if (!props.CloudWatchLogsLogGroupArn || !props.CloudWatchLogsRoleArn) {
+    problems.push('trail does not deliver to CloudWatch Logs (CloudWatchLogsLogGroupArn / CloudWatchLogsRoleArn)')
+  }
+  else {
+    const logGroupEntry = findLogGroup(template, props.CloudWatchLogsLogGroupArn)
+    if (!logGroupEntry) {
+      problems.push('trail CloudWatch Logs group resource is missing from the template')
+    }
+    else {
+      const [, logGroup] = logGroupEntry
+      if (!logGroup.Properties?.KmsKeyId)
+        problems.push('CloudTrail log group is not KMS-encrypted')
+      if (logGroup.DeletionPolicy !== 'Retain')
+        problems.push('CloudTrail log group is not retained on stack delete')
+      const retention = logGroup.Properties?.RetentionInDays
+      if (retention !== undefined) {
+        if (typeof retention !== 'number' || retention < minimumRetention)
+          problems.push(`CloudTrail log group retains logs for ${retention} days; ${STANDARD_NAMES[profile]} asks for at least ${minimumRetention}`)
+        else
+          retentionNote = `retained ${retention} days`
+      }
+    }
+  }
+
+  const trailBucketEntry = findBucket(template, props.S3BucketName)
+  if (!trailBucketEntry) {
+    problems.push('trail S3 bucket resource is missing from the template')
+  }
+  else {
+    const [trailBucketId, trailBucket] = trailBucketEntry
+    if (trailBucket.Properties?.VersioningConfiguration?.Status !== 'Enabled')
+      problems.push('trail S3 bucket does not enable versioning')
+    if (!isRetained(trailBucket))
+      problems.push('trail S3 bucket is not retained on stack delete and replace')
+    if (!hasAllPublicAccessBlocked(trailBucket))
+      problems.push('trail S3 bucket does not block all public access')
+    if (bucketSseAlgorithm(trailBucket) !== 'aws:kms')
+      problems.push('trail S3 bucket does not use KMS encryption (aws:kms)')
+    if (!hasTlsOnlyBucketPolicy(template, trailBucketId, trailBucket.Properties?.BucketName))
+      problems.push('trail S3 bucket policy does not deny insecure HTTP transport')
+
+    const destination = trailBucket.Properties?.LoggingConfiguration?.DestinationBucketName
+    if (!destination) {
+      problems.push('trail S3 bucket does not enable server access logging')
+    }
+    else {
+      const accessBucketEntry = findBucket(template, destination)
+      if (!accessBucketEntry) {
+        problems.push('trail server access-logs bucket resource is missing from the template')
+      }
+      else {
+        const [accessBucketId, accessBucket] = accessBucketEntry
+        if (bucketSseAlgorithm(accessBucket) !== 'AES256')
+          problems.push('trail access-logs bucket must use SSE-S3 (AES256) so S3 server access logs can be delivered')
+        if (!isRetained(accessBucket))
+          problems.push('trail access-logs bucket is not retained on stack delete and replace')
+        if (!hasAllPublicAccessBlocked(accessBucket))
+          problems.push('trail access-logs bucket does not block all public access')
+        if (!hasTlsOnlyBucketPolicy(template, accessBucketId, accessBucket.Properties?.BucketName))
+          problems.push('trail access-logs bucket policy does not deny insecure HTTP transport')
+      }
+    }
+  }
+
+  if (problems.length > 0) {
+    return fail(
+      `CloudTrail stack gaps: ${problems.join('; ')}.`,
+      'Use `infrastructure.security.cloudtrail` (enabled automatically by a compliance profile) with a CloudWatch Logs retention of at least ' + `${minimumRetention} days.`,
+    )
+  }
+
+  return pass(`Multi-region, log-validated, KMS-encrypted CloudTrail delivers to KMS-encrypted CloudWatch Logs (${retentionNote}), backed by a retained, versioned, KMS-encrypted, TLS-only trail bucket with server access logging to a retained SSE-S3 bucket.`)
+}
+
+/** Check all 14 CIS AWS Foundations metric filters and alarms on the CloudTrail log group. */
+export function evaluateCisAlarmsTemplate(template: CfTemplate | undefined): ComplianceFinding {
+  const enableFix = 'Set `profile: \'soc2\'` or `profile: \'hipaa\'` in config/compliance.ts, or set `infrastructure.security.cloudtrail: true` in config/cloud.ts.'
+  const trails = resourcesOf(template, 'AWS::CloudTrail::Trail')
+  if (!template || trails.length === 0) {
+    return fail('No CloudTrail trail is present in the synthesized template, so none of the 14 CIS alarms can fire.', enableFix)
+  }
+
+  const [, trail] = trails[0]!
+  const logGroupEntry = findLogGroup(template, trail.Properties?.CloudWatchLogsLogGroupArn)
+  if (!logGroupEntry) {
+    return fail('CloudTrail does not deliver to a CloudWatch Logs group in the synthesized template, so none of the 14 CIS metric filters can watch it.', enableFix)
+  }
+  const [logGroupId, logGroup] = logGroupEntry
+  const logGroupName = logGroup.Properties?.LogGroupName
+
+  // Collect metric filters bound to the trail's log group.
+  const metricFilters = resourcesOf(template, 'AWS::Logs::MetricFilter').filter(([, res]) => {
+    const target = res.Properties?.LogGroupName
+    return referencedLogicalId(target) === logGroupId || (typeof target === 'string' && typeof logGroupName === 'string' && target === logGroupName)
+  })
+
+  const filteredMetrics = new Set<string>()
+  for (const [, filter] of metricFilters) {
+    const transforms = filter.Properties?.MetricTransformations
+    if (!Array.isArray(transforms)) continue
+    for (const t of transforms) {
+      if (typeof t?.MetricName === 'string' && typeof t?.MetricNamespace === 'string')
+        filteredMetrics.add(`${t.MetricNamespace}/${t.MetricName}`)
+    }
+  }
+
+  // Collect CloudWatch alarms with at least one AlarmAction, and check in-stack SNS topics for KMS encryption.
+  const alarms = resourcesOf(template, 'AWS::CloudWatch::Alarm')
+  const alarmedMetrics = new Set<string>()
+  const unencryptedTopics = new Set<string>()
+
+  for (const [, alarm] of alarms) {
+    const actions = alarm.Properties?.AlarmActions
+    if (!Array.isArray(actions) || actions.length === 0) continue
+    const metricName = alarm.Properties?.MetricName
+    const namespace = alarm.Properties?.Namespace
+    if (typeof metricName === 'string' && typeof namespace === 'string')
+      alarmedMetrics.add(`${namespace}/${metricName}`)
+
+    for (const action of actions) {
+      const topicId = referencedLogicalId(action)
+      if (topicId) {
+        const topic = template.Resources?.[topicId]
+        if (topic?.Type === 'AWS::SNS::Topic' && !topic.Properties?.KmsMasterKeyId)
+          unencryptedTopics.add(topicId)
+      }
+    }
+  }
+
+  const missingFilters: string[] = []
+  const missingAlarms: string[] = []
+  for (const control of REQUIRED_CIS_CLOUDTRAIL_CONTROLS) {
+    const hasFilter = [...filteredMetrics].some(key => key.endsWith(`/${control.metricName}`))
+    const hasAlarm = [...alarmedMetrics].some(key => key.endsWith(`/${control.metricName}`))
+    if (!hasFilter) missingFilters.push(`${control.cis} (${control.id})`)
+    if (!hasAlarm) missingAlarms.push(`${control.cis} (${control.id})`)
+  }
+
+  const problems: string[] = []
+  if (missingFilters.length > 0)
+    problems.push(`missing metric filters on the CloudTrail log group: ${missingFilters.join(', ')}`)
+  if (missingAlarms.length > 0)
+    problems.push(`missing CloudWatch alarms with alert actions: ${missingAlarms.join(', ')}`)
+  if (unencryptedTopics.size > 0)
+    problems.push(`alert SNS topic(s) lack KMS encryption: ${[...unencryptedTopics].join(', ')}`)
+
+  if (problems.length > 0) {
+    return fail(
+      `CIS CloudTrail alarm gaps: ${problems.join('; ')}.`,
+      enableFix,
+    )
+  }
+
+  return pass('All 14 CIS AWS Foundations metric filters and alarms (CloudWatch.1 through CloudWatch.14) watch the CloudTrail log group and notify an alert channel.')
+}
+
+/** Checks run when `buddy compliance:check --cloud` synthesizes the AWS CloudFormation stack. */
+export const CLOUD_COMPLIANCE_CHECKS: readonly ComplianceCheck[] = [
+  {
+    id: 'cloud-cloudtrail',
+    title: 'CloudTrail records every region to CloudWatch Logs with KMS encryption and retained, logged storage',
+    soc2: ['CC7.2'],
+    hipaa: ['164.312(b)', '164.316(b)(2)(i)'],
+    run: ({ cloud }, profile) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateCloudTrailTemplate(cloud.template as CfTemplate | undefined, profile)
+    },
+  },
+  {
+    id: 'cloud-cis-alarms',
+    title: 'All 14 CIS AWS Foundations metric filters and alarms watch the CloudTrail log group',
+    soc2: ['CC7.2', 'CC7.3'],
+    hipaa: ['164.308(a)(1)(ii)(D)', '164.312(b)'],
+    run: ({ cloud }) => {
+      if (!cloud)
+        return fail('No synthesized CloudFormation template was provided.', 'Run `buddy compliance:check --cloud`.')
+      if (cloud.synthesisError)
+        return fail(`Could not synthesize the AWS stack for ${cloud.environment}: ${cloud.synthesisError}`, 'Ensure `config/cloud.ts` exports a valid `tsCloud` configuration.')
+      return evaluateCisAlarmsTemplate(cloud.template as CfTemplate | undefined)
+    },
+  },
+]

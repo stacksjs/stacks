@@ -32,7 +32,7 @@ Browser runtime bindings are documented separately in `stacks-auto-imports`.
 | `@stacksjs/cms` | [`stacks-cms`](../stacks-cms/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cms/src/index.ts) | 11 |
 | `@stacksjs/collections` | [`stacks-collections`](../stacks-collections/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/collections/src/index.ts) | 7 |
 | `@stacksjs/commerce` | [`stacks-commerce`](../stacks-commerce/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/commerce/src/index.ts) | 23 |
-| `@stacksjs/compliance` | [`stacks-compliance`](../stacks-compliance/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts) | 5 |
+| `@stacksjs/compliance` | [`stacks-compliance`](../stacks-compliance/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts) | 6 |
 | `@stacksjs/composables` | [`stacks-composables`](../stacks-composables/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/composables/src/index.ts) | 23 |
 | `@stacksjs/config` | [`stacks-config`](../stacks-config/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/config/src/index.ts) | 25 |
 | `@stacksjs/cron` | [`stacks-cron`](../stacks-cron/SKILL.md) | [entrypoint](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/cron/src/index.ts) | 10 |
@@ -335,11 +335,11 @@ Evidence directory: [23 retained tests](https://github.com/stacksjs/stacks/blob/
 
 Guidance: [`stacks-compliance`](../stacks-compliance/SKILL.md). Source: [storage/framework/core/compliance/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/index.ts).
 
-Declared runtime exports: `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `complianceExitCode`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `runComplianceChecks`.
+Declared runtime exports: `CLOUD_COMPLIANCE_CHECKS`, `COMPLIANCE_CHECKS`, `EVIDENCE_ITEMS`, `REQUIRED_CIS_CLOUDTRAIL_CONTROLS`, `complianceExitCode`, `evaluateCisAlarmsTemplate`, `evaluateCloudTrailTemplate`, `evidenceCriteria`, `evidenceFile`, `evidenceReadme`, `formatComplianceReport`, `runComplianceChecks`.
 
-Local source modules: [src/checks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/checks.ts), [src/evidence.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/evidence.ts), [src/report.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/report.ts).
+Local source modules: [src/checks.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/checks.ts), [src/cloud.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/cloud.ts), [src/evidence.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/evidence.ts), [src/report.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/src/report.ts).
 
-Evidence directory: [5 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
+Evidence directory: [6 retained tests](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/compliance/tests). These files are evidence pointers, not a claim that all tests were run for this catalog.
 
 ### @stacksjs/composables
 

@@ -138,6 +138,21 @@ export interface ComplianceInputs {
    * plaintext. Null when the project is not a git repository.
    */
   committedEnv: Array<{ file: string, plaintext: string[] }> | null
+  /**
+   * Optional synthesized AWS CloudFormation template inspected when
+   * `buddy compliance:check --cloud` runs (stacksjs/stacks#3619).
+   */
+  cloud?: CloudComplianceInputs
+}
+
+/** Inputs for the `--cloud` CloudFormation template compliance checks. */
+export interface CloudComplianceInputs {
+  /** Stack environment that was synthesized (e.g. `production`). */
+  environment: string
+  /** Synthesized CloudFormation template JSON object. */
+  template?: Record<string, unknown>
+  /** Why the stack could not be synthesized, when it could not. */
+  synthesisError?: string
 }
 
 /** What one check found. */

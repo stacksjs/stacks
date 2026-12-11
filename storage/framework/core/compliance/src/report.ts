@@ -1,6 +1,7 @@
 import type { ComplianceProfile } from '@stacksjs/types'
 import type { ComplianceInputs, ComplianceReport, ComplianceStandard, ComplianceStatus } from './types'
 import { COMPLIANCE_CHECKS, STANDARD_NAMES } from './checks'
+import { CLOUD_COMPLIANCE_CHECKS } from './cloud'
 
 export interface RunComplianceOptions {
   /** The standard to hold the app to. */
@@ -11,9 +12,12 @@ export interface RunComplianceOptions {
   generatedAt?: string
 }
 
-/** Run every check against `inputs`. */
+/** Run every check against `inputs` (including cloud checks when `inputs.cloud` is supplied). */
 export function runComplianceChecks(inputs: ComplianceInputs, options: RunComplianceOptions): ComplianceReport {
-  const checks = COMPLIANCE_CHECKS.map((check) => {
+  const activeChecks = inputs.cloud
+    ? [...COMPLIANCE_CHECKS, ...CLOUD_COMPLIANCE_CHECKS]
+    : COMPLIANCE_CHECKS
+  const checks = activeChecks.map((check) => {
     const finding = check.run(inputs, options.profile)
     return {
       id: check.id,
