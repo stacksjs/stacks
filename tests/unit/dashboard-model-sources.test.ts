@@ -49,7 +49,7 @@ describe('which models exist, asked while serving a request', () => {
     const loops: Array<[string, RegExp]> = [
       ['app/Actions/Dashboard/Models/ModelsIndexAction.ts', /resolveDashboardModel\(m\.name, module\.default \?\? module, sources\)/],
       ['app/Actions/Dashboard/Models/GetModels.ts', /resolveDashboardModel\(candidate\.name \|\| "", candidate, sources\)/],
-      ['app/Actions/Dashboard/Search/GlobalSearchAction.ts', /resolveDashboardModel\(fallbackName, module\.default \?\? module, sources\)/],
+      ['app/Actions/Dashboard/Search/GlobalSearchAction.ts', /resolveDashboardModelDefinition\(fallbackName, module\.default \?\? module, sources\)/],
       ['app/Actions/Dashboard/Search/SearchEngineIndexAction.ts', /resolveDashboardModel\(source\.name, module\.default \?\? module, sources\)/],
     ]
     for (const [file, call] of loops) {
@@ -57,7 +57,7 @@ describe('which models exist, asked while serving a request', () => {
       expect(source, file).toMatch(call)
       expect((source.match(/dashboardModelSources\(\)/g) || []).length, file).toBe(1)
       // No resolve in the file is left to list the directories for itself.
-      const resolves = source.match(/resolveDashboardModel\([^\n]*\)/g) || []
+      const resolves = source.match(/resolveDashboardModel(?:Definition)?\([^\n]*\)/g) || []
       expect(resolves.length, file).toBeGreaterThan(0)
       expect(resolves.filter(resolve => !resolve.includes(', sources)')), file).toEqual([])
     }
