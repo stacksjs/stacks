@@ -24,6 +24,9 @@ import {
 
 const config = _notification as NotificationOptions | undefined
 
+export { alertBody, alertDestinations, alertOnFailure, alertSubject, sendAlert } from './alerts'
+export type { Alert, AlertDestinations, AlertResult, AlertState, SendAlertDeps } from './alerts'
+
 export type NotificationChannel = 'email' | 'sms' | 'chat' | 'database' | 'push' | 'broadcast'
 
 /** Optional flags accepted by {@link notify}. */

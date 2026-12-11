@@ -164,6 +164,14 @@ export function frameworkMaintenancePlan(input: {
  * `runScheduler()` after the app has registered its own tasks, so an app that
  * schedules `auth/prune` itself keeps its own timing.
  */
+/** Alert through `@stacksjs/notifications`, loaded only when a task fails. */
+export function maintenanceFailureAlert(task: string): (error: Error, output?: string) => Promise<void> {
+  return async (error, output) => {
+    const { alertOnFailure: hook } = await import('@stacksjs/notifications')
+    await hook(task, { source: 'backup' })(error, output)
+  }
+}
+
 export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthConfig, webhooks?: MaintenanceWebhookConfig, audit?: MaintenanceAuditConfig, backups?: MaintenanceBackupConfig }): void {
   const plan = frameworkMaintenancePlan({
     auth: config.auth,
@@ -183,8 +191,10 @@ export function scheduleFrameworkMaintenance(config: { auth?: MaintenanceAuthCon
     Schedule.action(WEBHOOK_PRUNE_TASK as SchedulableActionName).dailyAt(WEBHOOK_PRUNE_TIME)
   if (plan.tasks.includes(AUDIT_PRUNE_TASK))
     Schedule.action(AUDIT_PRUNE_TASK as SchedulableActionName).dailyAt(AUDIT_PRUNE_TIME)
+  // A backup or restore test nobody hears failing is the failure backups
+  // exist to prevent, so both alert (config/notification.ts `alerts`).
   if (config.backups && plan.tasks.includes(BACKUP_TASK))
-    Schedule.command(`${shellWord(config.backups.buddy)} db:backup`).dailyAt(BACKUP_TIME)
+    Schedule.command(`${shellWord(config.backups.buddy)} db:backup`).dailyAt(BACKUP_TIME).onFailure(maintenanceFailureAlert('Database backup'))
   if (config.backups && plan.tasks.includes(RESTORE_TEST_TASK))
-    Schedule.command(`${shellWord(config.backups.buddy)} db:restore-test`).monthly().at(RESTORE_TEST_TIME)
+    Schedule.command(`${shellWord(config.backups.buddy)} db:restore-test`).monthly().at(RESTORE_TEST_TIME).onFailure(maintenanceFailureAlert('Database restore test'))
 }

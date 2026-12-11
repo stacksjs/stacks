@@ -180,6 +180,22 @@ export interface NotificationOptions {
    * overrides any of them at runtime.
    */
   webhooks?: OutboundWebhookConfig
+
+  /**
+   * Where operational alerts go: a failed backup or restore test, an alarm, a
+   * budget crossing, a host running out of room. `sendAlert()` from
+   * `@stacksjs/notifications` mails `email` and posts to the `discord`
+   * webhook, so the people who look after the app hear about it in one place
+   * however many apps they run.
+   */
+  alerts?: AlertsConfig
+}
+
+export interface AlertsConfig {
+  /** Who is mailed every alert, e.g. `env.ALERTS_EMAIL`. Empty mails nobody. */
+  email?: string | string[]
+  /** A Discord channel webhook every alert is posted to, e.g. `env.ALERTS_DISCORD_WEBHOOK_URL`. */
+  discord?: { webhookUrl?: string }
 }
 
 /** One event an app sends to its customers' endpoints. */

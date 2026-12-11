@@ -372,6 +372,8 @@ export interface FrameworkEnv {
    * integrations actually look for was written down nowhere a person could
    * find it. Naming them is what lets the catch-all go.
    */
+  ALERTS_DISCORD_WEBHOOK_URL: string | undefined
+  ALERTS_EMAIL: string | undefined
   ANTHROPIC_API_KEY: string | undefined
   ANTHROPIC_MAX_TOKENS: string | undefined
   ANTHROPIC_MODEL: string | undefined

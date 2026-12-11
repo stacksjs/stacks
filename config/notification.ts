@@ -1,4 +1,5 @@
 import type { NotificationConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
 
 /**
  * **Notification Configuration**
@@ -49,5 +50,19 @@ export default {
   webhooks: {
     events: {},
     retentionDays: 30,
+  },
+
+  /**
+   * **Alerts**
+   *
+   * Where operational alerts go: a failed backup or restore test, an alarm,
+   * a budget crossing. `sendAlert()` from `@stacksjs/notifications` mails
+   * `email` and posts to the `discord` webhook; the framework's own scheduled
+   * backups and restore tests use it when they fail. Leave both empty and an
+   * alert is only logged.
+   */
+  alerts: {
+    email: env.ALERTS_EMAIL || '',
+    discord: { webhookUrl: env.ALERTS_DISCORD_WEBHOOK_URL || '' },
   },
 } satisfies NotificationConfig
