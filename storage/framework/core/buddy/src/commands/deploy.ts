@@ -3922,7 +3922,7 @@ export function hasExplicitEmailConfig(projectRoot = p.projectPath()): boolean {
   return existsSync(join(projectRoot, 'config', 'email.ts'))
 }
 
-async function loadDeploymentMailConfig(environment: string): Promise<EmailConfig | undefined> {
+export async function loadDeploymentMailConfig(environment: string): Promise<EmailConfig | undefined> {
   if (!hasExplicitEmailConfig())
     return undefined
 

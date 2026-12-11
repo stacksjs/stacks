@@ -1,4 +1,5 @@
 import { log } from '@stacksjs/cli'
+import type { EmailConfig } from '@stacksjs/types'
 import { ExitCode } from '@stacksjs/types'
 import { getErrorMessage } from '@stacksjs/utils'
 import { CLI } from '@stacksjs/clapp'
@@ -730,6 +731,38 @@ export function resolveProvisionEnvironment(option?: string, appEnv?: string): s
   return named === '' ? null : named
 }
 
+/**
+ * Switch this process to `environment` and return its `config/email.ts`.
+ *
+ * Mailbox passwords (`MAIL_PASSWORD_<LOCALPART>`) and every env-driven email
+ * setting belong to the target environment, so its env file goes into
+ * `process.env` first, through the loader `buddy deploy` uses.
+ *
+ * Loading the file is not enough on its own. `@stacksjs/config` evaluated
+ * `config/email.ts` while buddy started, against the local `.env`, and keeps
+ * that result: `mail:provision --env production` published a DMARC record
+ * reporting to `no-reply@<app>.localhost`. The email config is evaluated
+ * again, against the environment just loaded, the way the deploy does
+ * (`loadDeploymentMailConfig`), and the result replaces `config.email` for
+ * the provisioning that follows.
+ *
+ * Undefined when the project has no `config/email.ts` or it failed to load.
+ */
+export async function loadProvisionEnvironment(environment: string, projectRoot?: string): Promise<EmailConfig | undefined> {
+  process.env.APP_ENV = environment
+  const root = projectRoot ?? (await import('@stacksjs/path')).path.projectPath()
+  try {
+    const { loadDeploymentEnvironment } = await import('../deploy-environment')
+    await loadDeploymentEnvironment(environment, { projectRoot: root })
+  }
+  catch (err) {
+    log.warn(`Could not load .env.${environment}: ${getErrorMessage(err)}`)
+  }
+
+  const { loadDeploymentMailConfig } = await import('./deploy')
+  return loadDeploymentMailConfig(environment)
+}
+
 export function mailCommands(buddy: CLI): void {
   buddy
     .command('mail:provision', 'Provision mail domains, DKIM, mailboxes, and DNS records')
@@ -752,20 +785,12 @@ export function mailCommands(buddy: CLI): void {
         )
         process.exit(ExitCode.InvalidArgument)
       }
-      process.env.APP_ENV = environment
-      const envFile = `.env.${environment}`
-      if (existsSync(envFile)) {
-        try {
-          const { loadEnv } = await import('@stacksjs/env')
-          loadEnv({ path: envFile, env: environment, keysFile: '.env.keys', overload: true, quiet: true })
-        }
-        catch (err) {
-          log.warn(`Could not load ${envFile}: ${getErrorMessage(err)}`)
-        }
+      const emailConfig = await loadProvisionEnvironment(environment)
+      if (!emailConfig) {
+        await log.error('mail:provision needs config/email.ts, and it is missing or did not load for this environment.')
+        process.exit(ExitCode.FatalError)
       }
-
-      const { email: emailConfig } = await import('@stacksjs/config')
-      const domain: string | undefined = (emailConfig)?.domain
+      const domain: string | undefined = emailConfig.domain
       if (!domain) {
         await log.error('config/email.ts has no `domain` - set it (e.g. domain: \'example.com\') and add `mailboxes`.')
         process.exit(ExitCode.FatalError)
