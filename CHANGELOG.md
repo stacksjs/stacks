@@ -1,5 +1,64 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.823...v0.75.824)
+
+## ✨ Features
+
+- **buddy**: add --cloud to compliance:check to audit the synthesized AWS stack ([38773ab](https://github.com/stacksjs/stacks/commit/38773ab)) _(by glennmichael123)_ ([stacksjs/stacks#3619](https://github.com/stacksjs/stacks/issues/3619))
+- **compliance**: add CloudTrail and 14 CIS alarm checks for synthesized templates ([4fb1b27](https://github.com/stacksjs/stacks/commit/4fb1b27)) _(by glennmichael123)_ ([stacksjs/stacks#3619](https://github.com/stacksjs/stacks/issues/3619))
+- **cloud**: apply compliance profile CloudTrail defaults to the AWS stack ([4acec5f](https://github.com/stacksjs/stacks/commit/4acec5f)) _(by glennmichael123)_ ([stacksjs/stacks#3619](https://github.com/stacksjs/stacks/issues/3619))
+- **config**: enable CloudTrail and profile log retention under soc2 and hipaa ([095a694](https://github.com/stacksjs/stacks/commit/095a694)) _(by glennmichael123)_ ([stacksjs/stacks#3619](https://github.com/stacksjs/stacks/issues/3619))
+- **dashboard**: add desktop Dock/menu bar presence and open-at-login settings ([e582c0f](https://github.com/stacksjs/stacks/commit/e582c0f)) _(by glennmichael123)_ ([stacksjs/stacks#3647](https://github.com/stacksjs/stacks/issues/3647))
+
+## 🐛 Bug Fixes
+
+- **orm**: type extendModel's model by the merged definition ([b60f17a](https://github.com/stacksjs/stacks/commit/b60f17a)) _(by Chris Breuer)_ ([hqorgs/mapshq#104](https://github.com/hqorgs/mapshq/issues/104))
+- **bench**: build runtime workspace packages in startup benchmark workflow ([58f2106](https://github.com/stacksjs/stacks/commit/58f2106)) _(by glennmichael123)_
+- **dashboard**: inherit theme contrast colors for top bar and mobile bar actions ([b6ea2e1](https://github.com/stacksjs/stacks/commit/b6ea2e1)) _(by glennmichael123)_
+- **ci**: build pagination types before ORM inference checks ([9fedf16](https://github.com/stacksjs/stacks/commit/9fedf16)) _(by Chris Breuer)_ ([#3669](https://github.com/stacksjs/stacks/issues/3669))
+- preserve pivot record types in static pagination ([eac1007](https://github.com/stacksjs/stacks/commit/eac1007)) _(by Chris Breuer)_ ([#3669](https://github.com/stacksjs/stacks/issues/3669))
+- **dashboard**: move GlobalSearch focus chrome to header bar and apply theme tokens ([d17a55e](https://github.com/stacksjs/stacks/commit/d17a55e)) _(by glennmichael123)_
+- **orm**: keep belongsToMany record types consistent across find and query chains ([22b38fa](https://github.com/stacksjs/stacks/commit/22b38fa)) _(by glennmichael123)_ ([stacksjs/stacks#3669](https://github.com/stacksjs/stacks/issues/3669))
+- fit dashboard workspace actions on narrow screens ([b67178a](https://github.com/stacksjs/stacks/commit/b67178a)) _(by Chris Breuer)_
+- **env**: keep true and false as text for a variable declared as a string ([8dede33](https://github.com/stacksjs/stacks/commit/8dede33)) _(by Chris)_
+- redact configured credential segments in log paths ([05b9661](https://github.com/stacksjs/stacks/commit/05b9661)) _(by Chris Breuer)_ ([#3674](https://github.com/stacksjs/stacks/issues/3674))
+- **buddy**: download the pinned pantry's installer from the pantry repository ([c172a9d](https://github.com/stacksjs/stacks/commit/c172a9d)) _(by Chris)_
+- keep the mobile dashboard sidebar open when expanding a group ([e6a4f2e](https://github.com/stacksjs/stacks/commit/e6a4f2e)) _(by Chris Breuer)_
+- align workspace STX dependencies and runtime bindings ([662732c](https://github.com/stacksjs/stacks/commit/662732c)) _(by Chris Breuer)_
+- bind Buddy dev workers to kernel-assigned ports ([bc7a1b1](https://github.com/stacksjs/stacks/commit/bc7a1b1)) _(by Chris Breuer)_
+- preserve inline scroll containers during frontend reloads ([fd6951c](https://github.com/stacksjs/stacks/commit/fd6951c)) _(by Chris Breuer)_
+- enforce model roles in hosted dashboard actions ([fd0b063](https://github.com/stacksjs/stacks/commit/fd0b063)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **router**: eliminate ReadableStream POST body overhead and cold-client CSRF dynamic import ([5c43c77](https://github.com/stacksjs/stacks/commit/5c43c77)) _(by glennmichael123)_
+- **router,config**: keep heavy barrels and full config loading off router runtime startup ([3b46c7f](https://github.com/stacksjs/stacks/commit/3b46c7f)) _(by glennmichael123)_
+
+## 📝 Documentation
+
+- **compliance**: document CloudTrail, the 14 CIS alarms, and compliance:check --cloud ([28da79c](https://github.com/stacksjs/stacks/commit/28da79c)) _(by glennmichael123)_ ([stacksjs/stacks#3619](https://github.com/stacksjs/stacks/issues/3619))
+
+## ✅ Tests
+
+- check the settings confirmation by its accessible title ([73d90c6](https://github.com/stacksjs/stacks/commit/73d90c6)) _(by Chris Breuer)_
+- exercise the dashboard search shortcut on Windows ([6addf47](https://github.com/stacksjs/stacks/commit/6addf47)) _(by Chris Breuer)_
+- exercise dashboard restart confirmation and model expansion ([e4f3a81](https://github.com/stacksjs/stacks/commit/e4f3a81)) _(by Chris Breuer)_
+- report stalled dashboard create and settings forms ([66fa67a](https://github.com/stacksjs/stacks/commit/66fa67a)) _(by Chris Breuer)_
+- start dashboard feature fixtures after onboarding ([f090847](https://github.com/stacksjs/stacks/commit/f090847)) _(by Chris Breuer)_
+- capture dashboard hot reload events during startup ([e866abe](https://github.com/stacksjs/stacks/commit/e866abe)) _(by Chris Breuer)_
+- preserve evidence for dashboard browser failures ([809bef7](https://github.com/stacksjs/stacks/commit/809bef7)) _(by Chris Breuer)_
+- cover the dashboard search metadata resolver ([84a0d3e](https://github.com/stacksjs/stacks/commit/84a0d3e)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: ts-cloud 0.16.172, for CloudTrail to CloudWatch Logs with CIS alarms ([416f345](https://github.com/stacksjs/stacks/commit/416f345)) _(by glennmichael123)_ ([stacksjs/stacks#3619](https://github.com/stacksjs/stacks/issues/3619))
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.822...v0.75.823)
 
 ## 🐛 Bug Fixes
