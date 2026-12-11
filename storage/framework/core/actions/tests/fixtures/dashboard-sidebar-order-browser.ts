@@ -12,6 +12,12 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
   const section = (id: string) => `${pane} [data-section-id="${id}"] > [data-sidebar-order-handle="section"]`
   const order = () => cdp.evaluate<string[]>(`[...document.querySelectorAll('${pane} [data-section-id="app-nav-0"] [data-sidebar-row]')].map(row => row.dataset.itemId)`)
   const saved = () => fetch(`${origin}/api/dashboard/sidebar-order`).then(response => response.json())
+  const expand = async (row: string) => {
+    const expanded = () => cdp.evaluate<boolean>(`Boolean(document.querySelector('${row}[data-expanded="true"]'))`)
+    if (!await expanded())
+      await click(cdp, `${row} [data-sidebar-disclosure]`)
+    await waitFor(expanded, 12_000, { label: 'the expanded sidebar group' })
+  }
   const startReordering = async () => {
     await click(cdp, { selector: '[data-sidebar-order-controls] button', text: 'Reorder sidebar' })
     await waitFor(() => cdp.evaluate(`document.querySelector('[data-sidebar-order-editing="true"] .dashboard-sidebar-order-mode')?.textContent.trim() === 'Done reordering'`))
@@ -28,8 +34,7 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
     expect(await cdp.evaluate(`getComputedStyle(document.querySelector('${item('alpha')} span')).maskImage`)).not.toBe('none')
     expect(await cdp.evaluate(`document.querySelectorAll('${pane} [data-label="All Models"]').length`)).toBe(1)
     expect(await cdp.evaluate(`Boolean(document.querySelector('${pane} [data-item-id="models-more"]'))`)).toBe(false)
-    await click(cdp, `${modelsRow} [data-sidebar-disclosure]`)
-    await waitFor(() => cdp.evaluate(`Boolean(document.querySelector('${modelsRow}[data-expanded="true"]'))`))
+    await expand(modelsRow)
     expect(await cdp.evaluate('location.pathname')).toBe('/order-test')
     await click(cdp, `${modelsRow} [href="/models"]`)
     await waitFor(() => cdp.evaluate('location.pathname === "/models"'))
@@ -90,17 +95,20 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
     finally { await fresh.close() }
 
     await startReordering()
-    if (!await cdp.evaluate(`Boolean(document.querySelector('${modelsRow}[data-expanded="true"]'))`))
-      await click(cdp, `${modelsRow} [data-sidebar-disclosure]`)
+    await expand(modelsRow)
+    const modelFamilyId = 'data-models-runtime'
+    const modelFamilyRow = `${pane} [data-item-id="${modelFamilyId}"]`
+    await expand(modelFamilyRow)
+    const parents = `${modelsId}/${modelFamilyId}`
     const nested = await waitFor(async () => {
-      const rows = await cdp.evaluate<string[]>(`[...document.querySelectorAll('${pane} [data-parents="${modelsId}"]')].map(row => row.dataset.itemId)`)
+      const rows = await cdp.evaluate<string[]>(`[...document.querySelectorAll('${pane} [data-parents="${parents}"]')].map(row => row.dataset.itemId)`)
       return rows.length >= 2 ? rows : null
     }, 12_000, { label: 'the expanded model sidebar rows' })
     await click(cdp, item(nested[0]!))
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', windowsVirtualKeyCode: 40 })
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', windowsVirtualKeyCode: 40 })
-    await waitFor(async () => (await saved()).order.items[JSON.stringify(['data', modelsId])]?.[0] === nested[1])
-    expect(await cdp.evaluate(`document.querySelector('${pane} [data-item-id="${nested[0]}"]')?.getAttribute('data-parents')`)).toBe(modelsId)
+    await waitFor(async () => (await saved()).order.items[JSON.stringify(['data', modelsId, modelFamilyId])]?.[0] === nested[1])
+    expect(await cdp.evaluate(`document.querySelector('${pane} [data-item-id="${nested[0]}"]')?.getAttribute('data-parents')`)).toBe(parents)
     // A tall section must scroll past its own descendants while a drag is
     // held at the viewport edge, including when the pointer stays still.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 320, deviceScaleFactor: 1, mobile: false })
@@ -153,8 +161,7 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
     const mobileModelsRow = `${mobilePane} [data-item-id="${modelsId}"]`
     await waitFor(() => cdp.evaluate(`Boolean(document.querySelector('${mobileModelsRow} [href="/models"]'))`))
     expect(await cdp.evaluate(`document.querySelectorAll('${mobilePane} [data-label="All Models"]').length`)).toBe(1)
-    await click(cdp, `${mobileModelsRow} [data-sidebar-disclosure]`)
-    await waitFor(() => cdp.evaluate(`Boolean(document.querySelector('${mobileModelsRow}[data-expanded="true"]'))`))
+    await expand(mobileModelsRow)
     await click(cdp, `${mobileModelsRow} [href="/models"]`)
     await waitFor(() => cdp.evaluate(`location.pathname === '/models' && !document.querySelector('#dashboard-mobile-navigation')`), 12_000, { label: 'the registry to open and close the mobile drawer' })
     expect(cdp.errors.filter(error => !error.includes('503') && !error.includes('Disk unavailable'))).toEqual([])
