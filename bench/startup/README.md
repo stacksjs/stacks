@@ -6,7 +6,7 @@ before running the comparison. The runner requires the Bun version configured
 in the repository's `package.json`:
 
 ```bash
-(cd storage/framework/core/router && bun run build)
+bun .github/scripts/subpath-packages.ts --runtime --build
 bun run bench:startup -- --pairs=30
 ```
 

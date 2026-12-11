@@ -135,7 +135,7 @@ describe('subpath imports', () => {
    * as stale as before.
    */
   it('are built by the computed set, not a list typed into the workflow', () => {
-    for (const name of ['ci', 'mobile-packed-contract']) {
+    for (const name of ['ci', 'mobile-packed-contract', 'startup-benchmark']) {
       const workflow = readFileSync(join(root, `.github/workflows/${name}.yml`), 'utf-8')
       const loops = [...workflow.matchAll(/for pkg in (.+?); do/g)].map(match => match[1]!)
       const loopDiscovery = [...workflow.matchAll(/stacks_subpath_targets=\$\(bun \.github\/scripts\/subpath-packages\.ts(?: --runtime)?\)\r?\n[ \t]*for pkg in \$stacks_subpath_targets; do/g)]
@@ -150,7 +150,7 @@ describe('subpath imports', () => {
     const directory = mkdtempSync(join(tmpdir(), 'stacks-missing-subpath-discovery-'))
     const bash = Bun.which('bash')
     expect(bash).toBeTruthy()
-    const workflows = ['.github/workflows/ci.yml', '.github/workflows/mobile-packed-contract.yml']
+    const workflows = ['.github/workflows/ci.yml', '.github/workflows/mobile-packed-contract.yml', '.github/workflows/startup-benchmark.yml']
     const exercised = new Set<string>()
     try {
       mkdirSync(join(directory, '.github/scripts'), { recursive: true })
@@ -191,6 +191,23 @@ describe('subpath imports', () => {
     const compilation = steps.findIndex(step => step.run?.includes('bun run compile:linux-x64'))
     expect(preparation).toBeGreaterThanOrEqual(0)
     expect(compilation).toBeGreaterThan(preparation)
+  })
+
+  it('builds the runtime dependency graph before running fresh-process startup benchmarks', () => {
+    const workflow = Bun.YAML.parse(readFileSync(join(root, '.github/workflows/startup-benchmark.yml'), 'utf-8')) as {
+      jobs: { benchmark: { steps: Array<{ run?: string }> } }
+    }
+    const steps = workflow.jobs.benchmark.steps
+    const preparation = steps.findIndex(step => step.run?.includes('bun .github/scripts/subpath-packages.ts --runtime --build'))
+    const startupImport = steps.findIndex(step => step.run?.includes('bun run bench:startup'))
+    const databaseRuntime = steps.findIndex(step => step.run?.includes('bun run bench:database-runtime'))
+    const startupReady = steps.findIndex(step => step.run?.includes('bun run bench:startup:ready'))
+    const startupPeers = steps.findIndex(step => step.run?.includes('bun run bench:startup:peers'))
+    expect(preparation).toBeGreaterThanOrEqual(0)
+    expect(startupImport).toBeGreaterThan(preparation)
+    expect(databaseRuntime).toBeGreaterThan(preparation)
+    expect(startupReady).toBeGreaterThan(preparation)
+    expect(startupPeers).toBeGreaterThan(preparation)
   })
 
   it('builds the runtime dependency graph before checking and publishing previews', () => {
