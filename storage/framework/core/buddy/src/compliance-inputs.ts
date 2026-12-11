@@ -9,7 +9,7 @@
  * the env scanner `buddy env:check` runs, the model registry the API routes
  * load, and the auth package's own count of the API keys in use.
  */
-import type { ComplianceInputs } from '@stacksjs/compliance'
+import type { CloudComplianceInputs, ComplianceInputs } from '@stacksjs/compliance'
 import type { BackupManifest } from './backup-manifest'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
@@ -265,8 +265,51 @@ async function committedEnv(root: string): Promise<ComplianceInputs['committedEn
   }))
 }
 
+/** Options controlling which optional checks `gatherComplianceInputs` collects. */
+export interface GatherComplianceOptions {
+  /** Also synthesize the AWS CloudFormation template from `config/cloud.ts` (`--cloud`). */
+  readonly cloud?: boolean
+  /** Stack environment to synthesize when `cloud` is true. Defaults to `'production'`. */
+  readonly environment?: 'production' | 'staging' | 'development'
+}
+
+/**
+ * Synthesize the project's AWS CloudFormation stack from `config/cloud.ts`
+ * with its compliance profile defaults applied (stacksjs/stacks#3619).
+ */
+async function gatherCloudComplianceInputs(
+  root: string,
+  environment: 'production' | 'staging' | 'development' = 'production',
+): Promise<CloudComplianceInputs> {
+  const file = join(root, 'config/cloud.ts')
+  if (!existsSync(file))
+    return { environment, synthesisError: 'No config/cloud.ts file found in this project.' }
+
+  try {
+    const mod = await import(file) as { tsCloud?: Record<string, any> }
+    const raw = mod.tsCloud
+    if (!raw || typeof raw !== 'object')
+      return { environment, synthesisError: 'config/cloud.ts does not export `tsCloud`.' }
+
+    const cloudConfig = raw.environments?.[environment]
+      ? raw
+      : { ...raw, environments: { ...raw.environments, [environment]: { type: environment } } }
+
+    const [{ InfrastructureGenerator }, { withComplianceDefaults }] = await Promise.all([
+      import('@stacksjs/ts-cloud'),
+      import('@stacksjs/cloud'),
+    ])
+    const generator = new InfrastructureGenerator({ config: withComplianceDefaults(cloudConfig as any), environment })
+    const template = JSON.parse(generator.generate().toJSON()) as Record<string, unknown>
+    return { environment, template }
+  }
+  catch (error) {
+    return { environment, synthesisError: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 /** Gather everything the checks read, from the project at `root`. */
-export async function gatherComplianceInputs(root: string): Promise<ComplianceInputs> {
+export async function gatherComplianceInputs(root: string, options: GatherComplianceOptions = {}): Promise<ComplianceInputs> {
   const { config, overridesReady } = await import('@stacksjs/config')
   await overridesReady
   const settings = config as unknown as Loose
@@ -337,5 +380,6 @@ export async function gatherComplianceInputs(root: string): Promise<ComplianceIn
     // What the daily audit prune uses: the app's profile, not a --profile override.
     auditRetentionDays: await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: settings.logging?.auditRetentionDays }),
     committedEnv: await committedEnv(root),
+    ...(options.cloud ? { cloud: await gatherCloudComplianceInputs(root, options.environment ?? 'production') } : {}),
   }
 }

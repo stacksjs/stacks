@@ -8,6 +8,7 @@ import { ExitCode } from '@stacksjs/types'
 export interface ComplianceCheckOptions {
   readonly profile?: string
   readonly json?: boolean
+  readonly cloud?: boolean
 }
 
 export interface ComplianceEvidenceOptions extends ComplianceCheckOptions {
@@ -48,6 +49,7 @@ export function compliance(buddy: CLI): void {
     check: 'Check the app against SOC 2 or HIPAA: each control it can show, mapped to the criteria it supports, failing on a gap',
     evidence: 'Write a dated evidence bundle for a compliance platform: one file per control, each naming the criteria it supports',
     profile: 'Hold the app to this standard instead of the profile in config/compliance.ts: soc2 or hipaa',
+    cloud: 'Also synthesize the AWS CloudFormation stack from config/cloud.ts and check its CloudTrail and CIS alarms',
     json: 'Print the report as JSON',
     evidenceJson: 'Print where the bundle went and what each file holds, as JSON',
     out: 'Write the bundle to this new or empty directory instead of storage/compliance/evidence/<time>',
@@ -57,9 +59,11 @@ export function compliance(buddy: CLI): void {
   buddy
     .command('compliance:check', descriptions.check)
     .option('--profile <profile>', descriptions.profile)
+    .option('--cloud', descriptions.cloud, { default: false })
     .option('--json', descriptions.json, { default: false })
     .example('buddy compliance:check')
     .example('buddy compliance:check --profile hipaa')
+    .example('buddy compliance:check --cloud')
     .example('NODE_ENV=production buddy compliance:check --json')
     .action(async (options: ComplianceCheckOptions) => {
       log.debug('Running `buddy compliance:check` ...', options)
@@ -67,7 +71,7 @@ export function compliance(buddy: CLI): void {
 
       const { complianceExitCode, formatComplianceReport, runComplianceChecks } = await import('@stacksjs/compliance')
       const { gatherComplianceInputs } = await import('../compliance-inputs')
-      const report = runComplianceChecks(await gatherComplianceInputs(projectPath()), { profile, configured })
+      const report = runComplianceChecks(await gatherComplianceInputs(projectPath(), { cloud: Boolean(options.cloud) }), { profile, configured })
 
       // eslint-disable-next-line no-console
       console.log(options.json ? JSON.stringify(report, null, 2) : formatComplianceReport(report))
