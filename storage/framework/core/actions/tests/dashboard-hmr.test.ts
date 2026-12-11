@@ -148,6 +148,11 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard keeps page stat
     await cdp.send('Network.enable')
     let streams = 0
     const startupResponses: { type: string, status: number, loader: string }[] = []
+    const startupEvents: string[] = []
+    cdp.on('Network.eventSourceMessageReceived', ({ data }) => {
+      if (startupEvents.length < 12)
+        startupEvents.push(data.slice(0, 300))
+    })
     let settingsFragment = false
     const settingsUrl = origin + '/settings/software-update'
     cdp.on('Network.responseReceived', ({ response, type, loaderId }) => {
@@ -160,7 +165,7 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard keeps page stat
     })
     await cdp.send('Page.navigate', { url: origin + '/swap-probe' })
     await until(async () => {
-      expect(streams, `Dashboard startup responses: ${JSON.stringify(startupResponses)}`).toBe(1)
+      expect(streams, `Dashboard startup: ${JSON.stringify({ responses: startupResponses, events: startupEvents })}`).toBe(1)
       expect(await cdp.evaluate("document.querySelector('#version')?.textContent")).toBe('before')
       expect(await cdp.evaluate("document.querySelector('#count')?.textContent")).toBe('0')
     })
@@ -361,16 +366,16 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard Settings saves 
     const { cdp } = browser
     const origin = new URL(readProjectService(root, 'dashboard')!.url).origin
     await cdp.send('Page.navigate', { url: origin + '/settings' })
-    await until(async () => {
-      expect(await cdp.evaluate(`(() => {
-        const link = document.querySelector('nav[aria-label="Settings"] a[href="/settings/config/dns"]')
-        if (!link)
-          return false
-        link.click()
-        return true
-      })()`)).toBe(true)
-    })
     try {
+      await until(async () => {
+        expect(await cdp.evaluate(`(() => {
+          const link = document.querySelector('nav[aria-label="Settings"] a[href="/settings/config/dns"]')
+          if (!link)
+            return false
+          link.click()
+          return true
+        })()`)).toBe(true)
+      })
       await until(async () => {
         expect(await cdp.evaluate(`(() => {
           const dialog = document.querySelector('dialog[open]')
@@ -388,6 +393,7 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard Settings saves 
     catch (error) {
       const state = await cdp.evaluate(`({
         path: location.pathname,
+        content: document.querySelector('main')?.innerText.slice(0, 800),
         toolbar: document.querySelector('.dashboard-dns-toolbar')?.innerText,
         dialog: document.querySelector('dialog')?.outerHTML.slice(0, 1200),
       })`).catch(() => null)
