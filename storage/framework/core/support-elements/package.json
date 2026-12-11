@@ -121,7 +121,7 @@
   },
   "peerDependencies": {
     "@stacksjs/i18n": "workspace:*",
-    "@stacksjs/stx": "^0.2.1029"
+    "@stacksjs/stx": "^0.2.1030"
   },
   "peerDependenciesMeta": {
     "@stacksjs/i18n": {
@@ -133,7 +133,7 @@
   },
   "devDependencies": {
     "@stacksjs/i18n": "workspace:*",
-    "@stacksjs/stx": "^0.2.1029",
+    "@stacksjs/stx": "^0.2.1030",
     "better-dx": "^0.2.42"
   },
   "sideEffects": true
