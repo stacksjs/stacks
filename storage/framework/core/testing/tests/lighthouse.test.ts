@@ -1,7 +1,8 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { findChrome, launch } from '../src/browser'
 import { auditLighthouse, basicAuditOrigin, formatLighthouseResult, isTransientLighthouseError, lighthouseScores, lighthouseTargets } from '../src/lighthouse'
 
 const categories = { performance: { score: 1 }, accessibility: { score: 1 }, 'best-practices': { score: 1 }, seo: { score: 1 } }
@@ -239,4 +240,52 @@ test('lighthouse source imports chrome helper locally instead of monorepo defaul
   const source = await readFile(join(import.meta.dir, '../src/lighthouse.ts'), 'utf8')
   expect(source).toContain("from './chrome'")
   expect(source).not.toContain('../../../defaults/')
+})
+
+const realChrome = Boolean(findChrome()) && (process.env.CI ? process.env.STACKS_BROWSER_TESTS === '1' : process.env.STACKS_BROWSER_TESTS !== '0')
+describe.skipIf(!realChrome)('warming Chrome before the first audit', () => {
+  test('loads every page once, in the given Chrome, before Lighthouse records any', async () => {
+    const loads: string[] = []
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+      const path = new URL(request.url).pathname
+      if (path === '/favicon.ico') return new Response(null, { status: 404 })
+      loads.push(path)
+      return new Response(`<!doctype html><title>${path}</title><p>${path}`, { headers: { 'content-type': 'text/html' } })
+    } })
+    const chrome = await launch({ shared: false, viewport: false })
+    const directory = await mkdtemp(join(tmpdir(), 'stacks-lighthouse-'))
+    const loadsBeforeAudits: string[][] = []
+    try {
+      const urls = ['/', '/pricing'].map(path => new URL(path, server.url).href)
+      await auditLighthouse({ urls, outputDir: directory, device: 'mobile', chromePort: chrome.port, warmUp: true }, async (args) => {
+        loadsBeforeAudits.push([...loads])
+        const output = args.find(arg => arg.startsWith('--output-path='))!.slice('--output-path='.length)
+        await writeFile(`${output}.report.json`, JSON.stringify({ categories }))
+        return { code: 0, stderr: '' }
+      })
+      expect(loadsBeforeAudits[0]).toEqual(['/', '/pricing'])
+      // The warm-up's tab is closed again: Lighthouse opens its own.
+      const tabs = await fetch(`http://127.0.0.1:${chrome.port}/json/list`).then(response => response.json()) as { type: string }[]
+      expect(tabs.filter(tab => tab.type === 'page')).toHaveLength(1)
+    }
+    finally {
+      await chrome.close()
+      server.stop(true)
+      await rm(directory, { recursive: true, force: true })
+    }
+  }, 60_000)
+
+  test('a custom runner audits without a warm-up unless asked', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'stacks-lighthouse-'))
+    try {
+      // Port 9 is discard: a warm-up that tried to use it would throw.
+      const results = await auditLighthouse({ urls: ['https://example.test'], outputDir: directory, device: 'mobile', chromePort: 9 }, async (args) => {
+        const output = args.find(arg => arg.startsWith('--output-path='))!.slice('--output-path='.length)
+        await writeFile(`${output}.report.json`, JSON.stringify({ categories }))
+        return { code: 0, stderr: '' }
+      })
+      expect(results).toHaveLength(1)
+    }
+    finally { await rm(directory, { recursive: true, force: true }) }
+  })
 })

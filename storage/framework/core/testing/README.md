@@ -67,6 +67,13 @@ HTML and JSON per URL and device plus an incremental `summary.json` that records
 collection failures. Runs are sequential to avoid competing for browser CPU.
 Set `CHROME_PATH` to select a nonstandard Chrome installation.
 
+Before the first audit, each page is loaded once in the same Chrome without
+being recorded. The first Chrome a fresh machine starts reads its own code, ICU
+data and fonts from disk as each path first runs. Lighthouse multiplies that time
+by its CPU slowdown, so whichever page came first could fail its total-blocking-time
+budget. Each audit still runs in a fresh profile with an empty cache. Pass
+`warmUp: false` to `auditLighthouse` to measure a cold browser.
+
 Standalone tooling can import `auditLighthouse`, `lighthouseTargets` and
 `lighthouseScores` from `@stacksjs/testing/lighthouse`. Collection errors and
 missing categories throw instead of reporting a passing score. Lighthouse uses

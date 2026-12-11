@@ -56,6 +56,20 @@ export interface LighthouseOptions {
    * Other failures, such as an unreachable page or no Chrome, are not retried.
    */
   attempts?: number
+  /**
+   * Load every page once in the auditing Chrome, unrecorded, before the first
+   * audit. Default true when Lighthouse runs here, false with a custom runner.
+   *
+   * The first Chrome a fresh machine starts reads its own code, ICU data and
+   * fonts from disk as each path first runs. Measured on a CI runner, the
+   * first page audited spent 150 ms in PrePaint and 114 ms evaluating a script
+   * that took 3 ms and 5 ms on the next load of the same page, and Lighthouse
+   * multiplies every task by its CPU slowdown, so a page well inside its
+   * total-blocking-time budget failed only when it came first. A phone that
+   * opens the page already has its browser in memory; the warm-up measures
+   * the page as it does. Each audit still gets a fresh profile and cache.
+   */
+  warmUp?: boolean
   onResult?: (result: LighthouseResult) => void | Promise<void>
 }
 export type LighthouseRunner = (args: string[], timeoutMs: number) => Promise<{ code: number, stderr: string }>
@@ -215,6 +229,42 @@ async function run(args: string[], timeoutMs: number, cwd: string, chromePath?: 
   }
 }
 
+/**
+ * Open each of `urls` once in Chrome and wait for it to load, recording
+ * nothing (see `LighthouseOptions.warmUp`). With `chromePort` it uses that
+ * Chrome, in a tab of its own, so a signed-in session loads the pages it will
+ * audit; otherwise it starts `chromePath`, the executable Lighthouse is given,
+ * with `args`. A
+ * page that fails to load here is left for its audit to report.
+ */
+async function warmChrome(urls: string[], options: { chromePath?: string, chromePort?: number, args: string[], timeoutMs: number }): Promise<void> {
+  const { connect, launch, navigate } = await import('./browser')
+  let cdp: Awaited<ReturnType<typeof connect>>
+  let close: () => Promise<void>
+  if (options.chromePort) {
+    const origin = `http://127.0.0.1:${options.chromePort}`
+    const target = await fetch(`${origin}/json/new?about:blank`, { method: 'PUT' }).then(response => response.json()) as { webSocketDebuggerUrl: string }
+    cdp = await connect(target.webSocketDebuggerUrl)
+    close = async () => {
+      await cdp.send('Page.close').catch(() => {})
+      cdp.disconnect()
+    }
+    await Promise.all([cdp.send('Page.enable'), cdp.send('Network.enable')])
+  }
+  else {
+    const chrome = await launch({ chromePath: options.chromePath, shared: false, viewport: false, args: options.args })
+    cdp = chrome.cdp
+    close = chrome.close
+  }
+  try {
+    for (const url of urls)
+      await navigate(cdp, url, { quietMs: 250, timeoutMs: options.timeoutMs }).catch(() => false)
+  }
+  finally {
+    await close()
+  }
+}
+
 /** Run the standard Lighthouse mobile/desktop profiles sequentially to avoid CPU contention. */
 export async function auditLighthouse(options: LighthouseOptions, runner?: LighthouseRunner): Promise<LighthouseResult[]> {
   const minimum = options.minimum ?? 100
@@ -238,6 +288,7 @@ export async function auditLighthouse(options: LighthouseOptions, runner?: Light
   try {
     let command = [process.execPath, 'x', '--bun', `lighthouse@${lighthouseVersion}`]
     let execute = runner
+    let chromePath: string | undefined
     if (!execute) {
       // Install once so another BunX process cannot replace dependencies mid-sweep.
       const cwd = toolDirectory = await mkdtemp(join(tmpdir(), 'stacks-lighthouse-'))
@@ -247,18 +298,22 @@ export async function auditLighthouse(options: LighthouseOptions, runner?: Light
       command = [process.execPath, join(cwd, 'node_modules/lighthouse/cli/index.js')]
       // Discover the same executable as Buddy, including Chrome for Testing.
       // A caller connecting to a running browser already chose its executable.
-      const chromePath = options.chromePort ? undefined : findChrome() ?? undefined
+      chromePath = options.chromePort ? undefined : findChrome() ?? undefined
       execute = (args, timeout) => run(args, timeout, cwd, chromePath)
     }
+    const needsNoSandbox = process.platform === 'linux' && (Boolean(process.env.CI) || process.getuid?.() === 0)
+    const chromeFlags = needsNoSandbox
+      ? '--headless=new --no-sandbox --use-mock-keychain'
+      : '--headless=new --use-mock-keychain'
+    // Without a Chrome of its own to name, Lighthouse finds one itself, and
+    // warming another would not warm it.
+    if ((options.warmUp ?? !runner) && (chromePath || options.chromePort))
+      await warmChrome(urls, { chromePath, chromePort: options.chromePort, args: needsNoSandbox ? ['--no-sandbox'] : [], timeoutMs })
     for (const url of urls) {
       for (const formFactor of devices) {
         const label = `${new URL(url).hostname}${new URL(url).pathname}`.replace(/[^a-z0-9-]+/gi, '-').slice(0, 100)
         const hash = createHash('sha256').update(url).digest('hex').slice(0, 12)
         const output = join(directory, `${label}-${hash}-${formFactor}`)
-        const needsNoSandbox = process.platform === 'linux' && (Boolean(process.env.CI) || process.getuid?.() === 0)
-        const chromeFlags = needsNoSandbox
-          ? '--headless=new --no-sandbox --use-mock-keychain'
-          : '--headless=new --use-mock-keychain'
         const args = [...command, url, '--quiet',
           `--chrome-flags=${chromeFlags}`,
           `--only-categories=${lighthouseCategories.join(',')}`, '--output=json', '--output=html', `--output-path=${output}`,
