@@ -1,5 +1,5 @@
 import type { Cdp } from '@stacksjs/testing/browser'
-import { click, launch, navigate, waitFor } from '@stacksjs/testing/browser'
+import { click, launch, navigate, settle, waitFor } from '@stacksjs/testing/browser'
 import { expect, test } from 'bun:test'
 import { dashboardE2EAvailable, signIn, startDashboardE2E } from './harness'
 
@@ -60,3 +60,32 @@ test.skipIf(!dashboardE2EAvailable)('a new browser shows the signed-in accountâ€
     await e2e.close()
   }
 }, 240_000)
+
+test.skipIf(!dashboardE2EAvailable)('an expired session clears preferences without opening onboarding over the current deep link', async () => {
+  const e2e = await startDashboardE2E({ deployed: true, onboarding: true })
+  try {
+    const { browser: { cdp }, origin } = e2e
+    await signIn(e2e)
+    await navigate(cdp, `${origin}/onboarding`)
+    await click(cdp, { selector: 'button', text: 'Skip' })
+    await waitFor(() => cdp.evaluate('location.pathname === "/"'), 20_000, { label: 'dashboard after skipping onboarding' })
+    await waitFor(async () => (await readPreferences(cdp)).preferences.onboarding?.skippedAt, 20_000)
+    const destination = '/settings/appearance?locale=de'
+    await navigate(cdp, origin + destination)
+    await waitFor(() => cdp.evaluate("Boolean(localStorage.getItem('stacks-dashboard-onboarding'))"), 10_000)
+    const documents: string[] = []
+    await cdp.send('Network.enable')
+    cdp.on('Network.requestWillBeSent', ({ type, request }) => {
+      if (type === 'Document') documents.push(new URL(request.url).pathname)
+    })
+    await cdp.send('Network.clearBrowserCookies')
+    await cdp.evaluate("window.dispatchEvent(new Event('focus'))")
+    await waitFor(() => cdp.evaluate("!localStorage.getItem('stacks-dashboard-preference-scope')"), 10_000, { label: 'expired dashboard preferences to clear' })
+    expect(await settle(cdp)).toBe(true)
+    expect(documents).not.toContain('/onboarding')
+    expect(await cdp.evaluate('location.pathname + location.search')).toBe(destination)
+  }
+  finally {
+    await e2e.close()
+  }
+}, 180_000)

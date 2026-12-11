@@ -101,8 +101,10 @@ export const dashboardPreferences = defineStore('dashboard-preferences', () => {
         if (storage) applyDashboardPreferenceSeed(storage, null)
         scope = undefined
         pending = {}
-        apply({})
+        // An expired session has no onboarding decision. Stop the route effect
+        // before clearing the previous operator’s onboarding preference.
         ready.set(false)
+        apply({})
         return
       }
       if (error instanceof DashboardApiError && error.status === 409) {
