@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.826...v0.75.827)
+
+## 🐛 Bug Fixes
+
+- **deploy**: converge the AWS account with the cutover, not a --hold-dns deploy ([a3e7365](https://github.com/stacksjs/stacks/commit/a3e7365)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.825...v0.75.826)
 
 ## 🐛 Bug Fixes
