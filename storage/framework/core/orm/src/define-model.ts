@@ -5626,16 +5626,20 @@ type ModelWithPivotAccess<TDef extends ModelDefinition> = TDef extends { belongs
   ? WithPivotAccess<TDef, QueryModel<TDef>>
   : QueryModel<TDef>
 
+type PaginationRecord<TDef extends ModelDefinition> = [PivotNames<TDef>] extends [never]
+  ? ReturnType<QueryModel<TDef>['paginate']>['data'][number]
+  : PivotQueryRecord<TDef>
+
 export type StacksModelStatic<TDef extends ModelDefinition> = Omit<ModelWithPivotAccess<TDef>, 'update' | 'delete' | 'paginate' | 'simplePaginate' | 'cursorPaginate' | keyof ModelSoftDeleteStatics<TDef>> & TDef & TraitMethods & ModelSearchStatics<TDef> & ModelSoftDeleteStatics<TDef> & ModelAuditStatics<TDef> & {
   readonly [MODEL_DEFINITION]: TDef
-  paginate: (perPage?: number, page?: number) => Paginator<PivotResult<TDef, ReturnType<QueryModel<TDef>['paginate']>['data'][number]>>
+  paginate: (perPage?: number, page?: number) => Paginator<PaginationRecord<TDef>>
   /** One page without the COUNT query; only knows whether another page follows. */
-  simplePaginate: (perPage?: number, page?: number) => SimplePaginator<PivotResult<TDef, ReturnType<QueryModel<TDef>['paginate']>['data'][number]>>
+  simplePaginate: (perPage?: number, page?: number) => SimplePaginator<PaginationRecord<TDef>>
   /**
    * Keyset pagination. `next_cursor` and `prev_cursor` are opaque strings to hand back as `cursor`;
    * `null` means there is no such page. Pass several columns to break ties (`['created_at', 'id']`).
    */
-  cursorPaginate: (perPage?: number, cursor?: string | number | unknown[] | null, column?: string | string[], direction?: 'asc' | 'desc') => CursorPaginator<PivotResult<TDef, ReturnType<QueryModel<TDef>['paginate']>['data'][number]>>
+  cursorPaginate: (perPage?: number, cursor?: string | number | unknown[] | null, column?: string | string[], direction?: 'asc' | 'desc') => CursorPaginator<PaginationRecord<TDef>>
   update: (id: number | string, data: ModelWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
   forceUpdate: (id: number | string, data: ModelForceWriteData<TDef>) => ModelWrite<TDef, ReturnType<ModelWithPivotAccess<TDef>['find']>>
   forceCreate: (data: ModelForceWriteData<TDef>) => ReturnType<ModelWithPivotAccess<TDef>['create']>

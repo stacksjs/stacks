@@ -391,11 +391,15 @@ function belongsToManyRecordConsistency(): void {
   type LastMatchesFind = Expect<Equal<NonNullable<ReturnType<typeof Mission.last>>, Build>>
   type FindManyMatchesFind = Expect<Equal<ReturnType<typeof Mission.findMany>[number], Build>>
   type PaginateMatchesFind = Expect<Equal<ReturnType<typeof Mission.paginate>['data'][number], Build>>
+  type SimplePaginateMatchesFind = Expect<Equal<ReturnType<typeof Mission.simplePaginate>['data'][number], Build>>
+  type CursorPaginateMatchesFind = Expect<Equal<ReturnType<typeof Mission.cursorPaginate>['data'][number], Build>>
   void (0 as unknown as ChainFirstMatchesFind)
   void (0 as unknown as ChainGetMatchesFind)
   void (0 as unknown as LastMatchesFind)
   void (0 as unknown as FindManyMatchesFind)
   void (0 as unknown as PaginateMatchesFind)
+  void (0 as unknown as SimplePaginateMatchesFind)
+  void (0 as unknown as CursorPaginateMatchesFind)
 
   // Models without belongsToMany must not gain a pivot accessor.
   const plain = Minimal.where('value', 'x').first()
