@@ -1,5 +1,32 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.827...v0.75.828)
+
+## ✨ Features
+
+- **notifications**: configurable alerts by mail and Discord, raised when a scheduled backup fails ([27450ed](https://github.com/stacksjs/stacks/commit/27450ed)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **deps**: stx 0.2.1030, so conditional dashboard fields and buttons hydrate ([e0c8980](https://github.com/stacksjs/stacks/commit/e0c8980)) _(by Chris Breuer)_
+- **dashboard**: keep the active link when operator preferences expire ([9b7dfab](https://github.com/stacksjs/stacks/commit/9b7dfab)) _(by Chris Breuer)_ ([#3677](https://github.com/stacksjs/stacks/issues/3677))
+- **deps**: align ts-cloud across published Stacks packages ([1720593](https://github.com/stacksjs/stacks/commit/1720593)) _(by Chris Breuer)_
+- **buddy**: sync Pantry with the AWS account dependency ([009c69b](https://github.com/stacksjs/stacks/commit/009c69b)) _(by Chris Breuer)_
+- **deps**: stx 0.2.1029, so dashboard forms hydrate again ([60e0e3c](https://github.com/stacksjs/stacks/commit/60e0e3c)) _(by Chris Breuer)_
+- **buddy**: require the ts-cloud release with AWS account reconciliation ([144c585](https://github.com/stacksjs/stacks/commit/144c585)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **ai**: regenerate the native skill catalog for the alerts exports ([1a1f0ed](https://github.com/stacksjs/stacks/commit/1a1f0ed)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **dashboard**: read the localized value from the page's client payload ([b572ad4](https://github.com/stacksjs/stacks/commit/b572ad4)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.826...v0.75.827)
 
 ## 🐛 Bug Fixes
