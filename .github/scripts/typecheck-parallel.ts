@@ -27,6 +27,7 @@ interface CheckTarget {
 const PREBUILD_PACKAGES = [
   'storage/framework/core/validation',
   'storage/framework/core/orm',
+  'storage/framework/core/pagination',
   'storage/framework/core/faker',
   'storage/framework/core/query-builder',
   'storage/framework/core/types',
