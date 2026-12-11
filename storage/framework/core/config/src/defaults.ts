@@ -1,5 +1,5 @@
 import type { StacksOptions } from '@stacksjs/types'
-import { commandsPath, projectPath, userDatabasePath } from '@stacksjs/path'
+import { appPath, projectPath } from '@stacksjs/path/project'
 import { hqServiceConnectionDefaults } from '@stacksjs/hq/registry'
 import { plainEnv } from './plain-env'
 
@@ -141,7 +141,7 @@ export const defaults: StacksOptions = {
     name: 'My Custom CLI',
     command: 'my-custom-cli',
     description: 'Stacks is a full-stack framework for TypeScript.',
-    source: commandsPath(),
+    source: appPath('Commands/'),
     deploy: false,
   },
 
@@ -276,7 +276,7 @@ export const defaults: StacksOptions = {
         // reads it. The default is what a project without one gets, and it
         // ignored the variable outright, so `DB_DATABASE_PATH=... buddy migrate`
         // migrated the file it named while the app's queries went to this one.
-        database: plainEnv('DB_DATABASE_PATH') || userDatabasePath('stacks.sqlite'),
+        database: plainEnv('DB_DATABASE_PATH') || projectPath('database/stacks.sqlite'),
         prefix: '',
       },
     },

@@ -65,6 +65,35 @@ describe('router import graph', () => {
       .filter(entry => entry.kind !== 'dynamic-import' && entry.original === '@stacksjs/bun-router')
       .map(() => source))
     expect(eagerRootImports).toEqual([])
+    // Walk only statically reachable modules from `router/src/runtime.ts`
+    // (ignoring lazy `import()` and `require()` calls) so helper modules like
+    // `peer-socket`, `csp`, and `security-headers` cannot quietly re-introduce
+    // heavy barrel imports into cold server startup.
+    const metafileInputs = result.metafile?.inputs ?? {}
+    const runtimeRoot = Object.keys(metafileInputs).find(source => source.endsWith('fixtures/import-router-runtime.ts'))
+    expect(runtimeRoot).toBeDefined()
+    const staticallyReachable = new Set<string>()
+    const queue = [runtimeRoot!]
+    while (queue.length > 0) {
+      const current = queue.pop()!
+      if (staticallyReachable.has(current))
+        continue
+      staticallyReachable.add(current)
+      for (const imp of metafileInputs[current]?.imports ?? []) {
+        if (imp.kind !== 'dynamic-import' && imp.kind !== 'require-call' && imp.path in metafileInputs)
+          queue.push(imp.path)
+      }
+    }
+    const forbiddenRuntimeEagerImports = [...staticallyReachable]
+      .filter(source => source.includes('router/src/') || source.startsWith('src/'))
+      .flatMap(source => (metafileInputs[source]?.imports ?? [])
+        .filter(entry => entry.kind !== 'dynamic-import' && entry.kind !== 'require-call'
+          && (entry.original === '@stacksjs/bun-router'
+            || entry.original === '@stacksjs/logging'
+            || entry.original === '@stacksjs/config'
+            || entry.original?.startsWith('@stacksjs/config/')))
+        .map(entry => `${source} -> ${entry.original}`))
+    expect(forbiddenRuntimeEagerImports).toEqual([])
     for (const module of [
       'encrypted-session-store.ts',
       // The `Middleware` class is a type here: an application that registers no

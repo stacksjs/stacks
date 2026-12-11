@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
-import { log } from '@stacksjs/logging'
+import { log } from '@stacksjs/logging/runtime'
 
 /** Process-global symbol anchoring the per-request CSP nonce AsyncLocalStorage. */
 export const CSP_NONCE_STORAGE_KEY: unique symbol = Symbol.for('stacks.router.cspNonce')

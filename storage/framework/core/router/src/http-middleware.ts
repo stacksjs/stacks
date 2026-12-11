@@ -12,7 +12,7 @@ import type { EnhancedRequest, MiddlewareHandler as BunMiddlewareHandler, NextFu
 import type { CachePolicy } from './cache-control'
 import { Buffer } from 'node:buffer'
 import { applyCachePolicy, ifNoneMatchMatches, validateCachePolicy } from './cache-control'
-import { peerSocket } from './peer-socket'
+import { peerSocket } from './peer-socket-store'
 
 const DEFAULT_TRIM_EXCEPT = [
   'current_password',

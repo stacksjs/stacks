@@ -354,4 +354,51 @@ describe('applySecurityHeaders', () => {
       expect(response.headers.get('X-Frame-Options')).toBeNull()
     }
   })
+
+  test('programmatic serve() honors config/compliance.ts without eagerly importing @stacksjs/config', async () => {
+    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-router-programmatic-compliance-'))
+    try {
+      mkdirSync(join(dir, 'config'), { recursive: true })
+      writeFileSync(join(dir, 'package.json'), '{"name":"fixture"}\n')
+      writeFileSync(join(dir, 'config', 'app.ts'), 'export default { name: "fixture" }\n')
+      writeFileSync(join(dir, 'config', 'compliance.ts'), 'export default { profile: "soc2" }\n')
+      const runtimeEntry = join(import.meta.dir, '../src/runtime.ts')
+      const probe = `
+        import { createStacksRouter, disableViewRouting } from ${JSON.stringify(runtimeEntry)}
+        const router = createStacksRouter({ autoDiscoverRoutes: false, csrf: false, requestIds: false })
+        disableViewRouting(router.bunRouter)
+        router.get('/ping', () => ({ ok: true }))
+        const server = await router.serve({ hostname: '127.0.0.1', port: 0, nativeRoutes: true })
+        try {
+          const res = await fetch(\`http://127.0.0.1:\${server.port}/ping\`)
+          console.log(JSON.stringify({
+            status: res.status,
+            xfo: res.headers.get('x-frame-options'),
+            csp: res.headers.get('content-security-policy'),
+          }))
+        }
+        finally {
+          await server.stop(true)
+        }
+      `
+      const child = Bun.spawn([process.execPath, '--no-env-file', `--config=${join(import.meta.dir, 'fixtures/cold-start.toml')}`, '-e', probe], {
+        cwd: dir,
+        env: { ...process.env, APP_ENV: 'production', NODE_ENV: 'production', STACKS_SECURITY_HEADERS_DISABLE: 'true' },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+      expect(code, `${stdout}\n${stderr}`).toBe(0)
+      const parsed = JSON.parse(stdout.trim()) as { status: number, xfo: string | null, csp: string | null }
+      expect(parsed.status).toBe(200)
+      expect(parsed.xfo).toBe('SAMEORIGIN')
+      expect(parsed.csp).toBe("default-src 'none'; frame-ancestors 'none'")
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

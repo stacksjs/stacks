@@ -8,36 +8,18 @@
  * address.
  */
 
+import type { SocketSource } from './peer-socket-store'
 import { registerPeerSource as registerRouterPeerSource } from '@stacksjs/bun-router'
+import { peerSocket, recordPeerSocketSource } from './peer-socket-store'
 
-interface SocketSource {
-  requestIP: (req: Request) => { address: string, port?: number } | null
-}
-
-let source: SocketSource | undefined
+export { peerSocket, recordPeerSocketSource }
+export type { SocketSource }
 
 /**
  * Record the server whose `requestIP()` names request peers, here and in
  * bun-router, so `peerAddress`/`clientAddress` and `peerSocket` agree.
  */
 export function registerPeerSource(server: SocketSource | undefined): void {
-  if (server)
-    source = server
+  recordPeerSocketSource(server)
   registerRouterPeerSource(server)
-}
-
-/**
- * The address and port on the other end of the request's socket, or `null`
- * when there is no socket: a request built in-process (a test, a proxy calling
- * `handleRequest`) or one that arrived over a Unix socket.
- */
-export function peerSocket(req: Request): { address: string, port: number } | null {
-  try {
-    const peer = source?.requestIP(req)
-    return peer && peer.port ? { address: peer.address, port: peer.port } : null
-  }
-  catch {
-    // A request this server did not accept: Bun refuses to name its peer.
-    return null
-  }
 }

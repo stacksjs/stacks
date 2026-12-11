@@ -31,9 +31,31 @@
 import type { EnhancedRequest, MiddlewareHandler as BunMiddlewareHandler, NextFunction } from '@stacksjs/bun-router'
 import type { CspBuilderOptions } from './csp'
 import process from 'node:process'
-import { complianceDefault, securityHeadersDisabled } from '@stacksjs/config/compliance'
 import { log } from '@stacksjs/logging/runtime'
 import { buildCspHeader, cspOptionsUseNonce, getCspNonce, runWithCspNonce, stampHtmlCspNonces } from './csp'
+
+const CONFIG_OVERRIDES_KEY = Symbol.for('@stacksjs/config:overrides')
+type ComplianceModule = typeof import('@stacksjs/config/compliance')
+let cachedComplianceModule: ComplianceModule | undefined
+let runtimeComplianceProfile: unknown
+
+function loadComplianceModule(): ComplianceModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedComplianceModule ??= require('@stacksjs/config/compliance') as ComplianceModule
+}
+
+function hasLoadedConfig(): boolean {
+  return (globalThis as Record<symbol, unknown>)[CONFIG_OVERRIDES_KEY] !== undefined
+}
+
+/**
+ * Supply the compliance profile loaded for a programmatic router without
+ * pulling the full `@stacksjs/config` graph into memory.
+ */
+export function setRuntimeComplianceProfile(profile: unknown): void {
+  runtimeComplianceProfile = profile
+  __resetSecurityHeadersCache()
+}
 
 let _isProductionCache: boolean | undefined
 let _isDisabledCache: boolean | undefined
@@ -73,7 +95,23 @@ function isProduction(): boolean {
 function isDisabled(): boolean {
   if (_isDisabledCache !== undefined)
     return _isDisabledCache
-  _isDisabledCache = securityHeadersDisabled()
+  if (runtimeComplianceProfile !== undefined) {
+    if (runtimeComplianceProfile === false) {
+      _isDisabledCache = process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true'
+    }
+    else {
+      const profile = runtimeComplianceProfile
+      if (profile !== 'soc2' && profile !== 'hipaa')
+        throw new Error(`[config] compliance.profile must be false, 'soc2' or 'hipaa', got ${JSON.stringify(profile)}.`)
+      _isDisabledCache = loadComplianceModule().securityHeadersDisabled(process.env, profile)
+    }
+  }
+  else if (hasLoadedConfig()) {
+    _isDisabledCache = loadComplianceModule().securityHeadersDisabled()
+  }
+  else {
+    _isDisabledCache = process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true'
+  }
   if (!_isDisabledCache && process.env.STACKS_SECURITY_HEADERS_DISABLE === 'true')
     log.warn('[security] STACKS_SECURITY_HEADERS_DISABLE is ignored: the compliance profile keeps the security headers on wherever the app is deployed (stacksjs/stacks#3616).')
   return _isDisabledCache
@@ -107,7 +145,27 @@ const JSON_MEDIA_TYPE = /^\s*application\/(?:[\w.+-]+\+)?json\b/i
 function resolveApiCsp(): string | null {
   if (_apiCspCache !== undefined)
     return _apiCspCache
-  _apiCspCache = resolveCsp() ? null : complianceDefault('apiCsp', undefined, false) || null
+  if (resolveCsp()) {
+    _apiCspCache = null
+    return _apiCspCache
+  }
+  if (runtimeComplianceProfile !== undefined) {
+    if (runtimeComplianceProfile === false) {
+      _apiCspCache = null
+    }
+    else {
+      const profile = runtimeComplianceProfile
+      if (profile !== 'soc2' && profile !== 'hipaa')
+        throw new Error(`[config] compliance.profile must be false, 'soc2' or 'hipaa', got ${JSON.stringify(profile)}.`)
+      _apiCspCache = loadComplianceModule().complianceDefault('apiCsp', undefined, false, profile) || null
+    }
+  }
+  else if (hasLoadedConfig()) {
+    _apiCspCache = loadComplianceModule().complianceDefault('apiCsp', undefined, false) || null
+  }
+  else {
+    _apiCspCache = null
+  }
   return _apiCspCache
 }
 

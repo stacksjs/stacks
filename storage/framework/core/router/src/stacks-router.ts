@@ -18,13 +18,14 @@ import type { Middleware } from './middleware'
 // and `req.input(...)` access in this file type-checks without `as any`
 // (stacksjs/stacks#1863 T-3).
 import './request-augmentation'
-import { flushRequestCaptures, observeHttpRequest, requestCaptureEnabled } from './request-capture'
-import { registerPeerSource } from './peer-socket'
+import { flushRequestCaptures, observeHttpRequest, requestCaptureEnabled, setRuntimeCaptureSetting } from './request-capture'
+import { recordPeerSocketSource } from './peer-socket-store'
 import process from 'node:process'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { Buffer } from 'node:buffer'
-import { existsSync, lstatSync, statSync } from 'node:fs'
-import { isAbsolute, relative, sep } from 'node:path'
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { log, report } from '@stacksjs/logging/runtime'
 import { formatTraceparent, isTracingExporterEnabled, parseTraceparent, runWithTraceContext, withSpan } from '@stacksjs/logging/tracing'
 import { runDeferredCallbacksFromScope, runWithDeferredScope, trackDeferredPromise } from './defer'
@@ -224,7 +225,7 @@ import { publishRouteMatch, routeMatchedChannel } from './route-observer'
 import { isApiRequest, JSON_CONTENT_TYPE } from './api-shape'
 import { type FormRefusal, formRefusalOf } from './refuse'
 import { internalServerErrorBody } from './error-body'
-import { applySecurityHeaders, createJsonSecurityHeaders, secureSerializedJsonResponse } from './security-headers'
+import { applySecurityHeaders, createJsonSecurityHeaders, secureSerializedJsonResponse, setRuntimeComplianceProfile } from './security-headers'
 import { isCursorPaginator, isPaginator, isSimplePaginator } from '@stacksjs/pagination'
 import type { CachePolicy } from './cache-control'
 import { applyCachePolicy, cachePolicyOf, canonicalQueryRedirect, isSharedCachePolicy, validateCachePolicy } from './cache-control'
@@ -232,6 +233,54 @@ import { applyCachePolicy, cachePolicyOf, canonicalQueryRedirect, isSharedCacheP
 type ErrorHandlerModule = typeof import('./error-handler')
 let errorHandlerModule: ErrorHandlerModule | undefined
 let errorHandlerModuleLoad: Promise<ErrorHandlerModule> | undefined
+
+/**
+ * Load only the two config sections a programmatic router's `serve()` reads
+ * (`server.captureRequests` and `compliance.profile`) so a standalone server
+ * does not pay to import all 50+ application config modules and their
+ * dependencies before binding a port.
+ */
+async function loadProgrammaticRouterConfig(): Promise<void> {
+  const root = projectPath()
+  if (process.env.SKIP_CONFIG_CACHE !== 'true') {
+    const cachePath = join(root, 'storage', 'framework', 'cache', 'config.json')
+    if (existsSync(cachePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(cachePath, 'utf-8')) as {
+          server?: { captureRequests?: boolean | { enabled?: boolean, exclude?: string[] } }
+          compliance?: { profile?: unknown }
+        } | null
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          setRuntimeCaptureSetting(parsed.server?.captureRequests)
+          setRuntimeComplianceProfile(parsed.compliance?.profile)
+          return
+        }
+      }
+      catch {
+        // Fall through to source config files when cache is unreadable.
+      }
+    }
+  }
+
+  const serverPath = join(root, 'config', 'server.ts')
+  const compliancePath = join(root, 'config', 'compliance.ts')
+  const [serverMod, complianceMod] = await Promise.all([
+    existsSync(serverPath)
+      ? import(pathToFileURL(serverPath).href).catch((err: unknown) => {
+        log.warn(`[router] Failed to load config/server.ts: ${err instanceof Error ? err.message : String(err)}`)
+        return undefined
+      }) as Promise<{ default?: { captureRequests?: boolean | { enabled?: boolean, exclude?: string[] } } } | undefined>
+      : Promise.resolve(undefined),
+    existsSync(compliancePath)
+      ? import(pathToFileURL(compliancePath).href).catch((err: unknown) => {
+        log.warn(`[router] Failed to load config/compliance.ts: ${err instanceof Error ? err.message : String(err)}`)
+        return undefined
+      }) as Promise<{ default?: { profile?: unknown } } | undefined>
+      : Promise.resolve(undefined),
+  ])
+  setRuntimeCaptureSetting(serverMod?.default?.captureRequests)
+  setRuntimeComplianceProfile(complianceMod?.default?.profile)
+}
 
 async function loadErrorHandlerModule(): Promise<ErrorHandlerModule> {
   return errorHandlerModule ??= await (errorHandlerModuleLoad ??= import('./error-handler'))
@@ -8770,8 +8819,18 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Serve the router
     async serve(options: ServerOptions = {}): Promise<Server<unknown>> {
-      const { overridesReady } = await import('@stacksjs/config')
-      await overridesReady
+      const globalScope = globalThis as Record<symbol, unknown>
+      const existingReady = globalScope[Symbol.for('@stacksjs/config:overridesReady')] as Promise<unknown> | undefined
+      if (existingReady) {
+        await existingReady
+      }
+      else if (config.autoDiscoverRoutes !== false || globalScope[Symbol.for('@stacksjs/config:bundled')]) {
+        const { overridesReady } = await import('@stacksjs/config/runtime')
+        await overridesReady
+      }
+      else if (process.env.SKIP_CONFIG_LOADING !== 'true') {
+        await loadProgrammaticRouterConfig()
+      }
       if (requestCaptureEnabled())
         registerShutdownHookOnce('http-capture', flushRequestCaptures)
       // Warn (don't crash) on a split router (#1975/#1982). The route table is
@@ -8815,8 +8874,8 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
         ? options
         : { ...options, nativeRoutes })
       // bun-router registers the server for the peer's address; this records it
-      // for the peer's port as well (see peer-socket.ts).
-      registerPeerSource(server)
+      // for the peer's port as well (see peer-socket-store.ts).
+      recordPeerSocketSource(server)
       return server
     },
 

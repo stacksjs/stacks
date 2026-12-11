@@ -1,21 +1,36 @@
 import process from 'node:process'
 
+const CONFIG_OVERRIDES_KEY = Symbol.for('@stacksjs/config:overrides')
+type CaptureSettingValue = boolean | { enabled?: boolean, exclude?: string[] } | undefined
 let cachedConfigRuntime: typeof import('@stacksjs/config/runtime') | null | undefined
+let runtimeCaptureSetting: CaptureSettingValue
+
+/**
+ * Supply the request-capture setting loaded for a programmatic router without
+ * pulling the full `@stacksjs/config` graph into memory.
+ */
+export function setRuntimeCaptureSetting(setting: CaptureSettingValue): void {
+  runtimeCaptureSetting = setting
+}
 
 // Importing request helpers must also work in a copied native Action, without
-// reading the application's config files. Only the server's capture pipeline
-// needs this setting; resolve and cache the module reference once.
-function captureSetting() {
-  if (cachedConfigRuntime === undefined) {
-    try {
-      // eslint-disable-next-line ts/no-require-imports
-      cachedConfigRuntime = require('@stacksjs/config/runtime') as typeof import('@stacksjs/config/runtime')
+// reading the application's config files. Only read `@stacksjs/config/runtime`
+// when config is already initialized in this process; otherwise rely on the
+// targeted value passed from `serve()`.
+function captureSetting(): CaptureSettingValue {
+  if ((globalThis as Record<symbol, unknown>)[CONFIG_OVERRIDES_KEY] !== undefined) {
+    if (cachedConfigRuntime === undefined) {
+      try {
+        // eslint-disable-next-line ts/no-require-imports
+        cachedConfigRuntime = require('@stacksjs/config/runtime') as typeof import('@stacksjs/config/runtime')
+      }
+      catch {
+        cachedConfigRuntime = null
+      }
     }
-    catch {
-      cachedConfigRuntime = null
-    }
+    return cachedConfigRuntime?.config?.server?.captureRequests as CaptureSettingValue
   }
-  return cachedConfigRuntime?.config?.server?.captureRequests
+  return runtimeCaptureSetting
 }
 
 // Sample heap usage periodically (~250ms) instead of walking the JS heap on every HTTP response.
