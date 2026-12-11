@@ -217,6 +217,8 @@ test.skipIf(process.env.STACKS_BROWSER_TESTS !== '1')('dashboard keeps page stat
       search.focus()
       document.querySelector(${JSON.stringify(restartSelector)}).click()
     `)
+    const { click } = await import('../../testing/src/browser')
+    await click(cdp, { selector: '[role="alertdialog"] button', text: 'Restart Now' })
     await until(async () => {
       const instance = await runningDashboardInstance(port)
       expect(instance).toBeTruthy()

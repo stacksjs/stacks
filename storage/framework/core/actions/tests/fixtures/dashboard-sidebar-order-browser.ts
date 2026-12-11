@@ -90,9 +90,12 @@ export async function verifySidebarOrdering(origin: string): Promise<void> {
     finally { await fresh.close() }
 
     await startReordering()
-    await click(cdp, `${modelsRow} [data-sidebar-disclosure]`)
-    const nested = await cdp.evaluate<string[]>(`[...document.querySelectorAll('${pane} [data-parents="${modelsId}"]')].map(row => row.dataset.itemId)`)
-    expect(nested.length).toBeGreaterThanOrEqual(2)
+    if (!await cdp.evaluate(`Boolean(document.querySelector('${modelsRow}[data-expanded="true"]'))`))
+      await click(cdp, `${modelsRow} [data-sidebar-disclosure]`)
+    const nested = await waitFor(async () => {
+      const rows = await cdp.evaluate<string[]>(`[...document.querySelectorAll('${pane} [data-parents="${modelsId}"]')].map(row => row.dataset.itemId)`)
+      return rows.length >= 2 ? rows : null
+    }, 12_000, { label: 'the expanded model sidebar rows' })
     await click(cdp, item(nested[0]!))
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', windowsVirtualKeyCode: 40 })
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', windowsVirtualKeyCode: 40 })
