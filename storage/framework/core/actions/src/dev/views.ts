@@ -69,7 +69,7 @@ if (!projectServeLoaded)
   await startDefaultServer()
 
 async function startDefaultServer() {
-  const readyToken = await beginDevWorkerReadiness()
+  const readiness = await beginDevWorkerReadiness()
   await overridesReady
 
   const { allowCspSources, applyResponseHeaders, applyViewSecurityHeaders, assertScopedDomainRoutes, buildStxRequestContext, describeApiProxyRules, describeCanonicalUrlRules, describeRedirectRules, describeRewriteRules, injectGlobalAutoImports, installProcessLifecycle, isApiBoundRequest, loadRouteRedirects, proxyToBackend, resolveApiProxyRules, resolveCanonicalUrl, resolveCanonicalUrlRules, resolveServerTimeouts, resolveViewSecurityRules, resolveRedirect, resolveRedirectRules, resolveRewrite, resolveRewriteRules, runWithViewRequestScopes, viewClientAddress } = await import('@stacksjs/server')
@@ -114,7 +114,7 @@ async function startDefaultServer() {
     'partials',
     'resources/components',
   ])
-  const preferredPort = Number(process.env.PORT) || 3000
+  const preferredPort = readiness?.bindEphemeral ? 0 : Number(process.env.PORT) || 3000
   const apiPort = Number(process.env.PORT_API) || 3008
   const docsPort = Number(process.env.PORT_DOCS) || config.ports?.docs || 3006
   const apiBase = `http://127.0.0.1:${apiPort}`
@@ -253,6 +253,11 @@ async function startDefaultServer() {
     patterns: viewPatterns.patterns,
     exclude: viewPatterns.exclude,
     port: preferredPort,
+    onListening: (server: import('bun-plugin-stx/serve').ServeServer) => {
+      activeViewsServer = server
+      if (readiness?.bindEphemeral)
+        process.send?.({ type: 'stacks:dev-frontend-ready', port: server.port })
+    },
     ...(devRelayWorker && { hostname: '127.0.0.1' }),
     autoIncrementPort: !devRelayWorker && process.env.STACKS_DEV_FIXED_FRONTEND_PORT !== '1',
     // Wider than the dashboard subdir so both Dashboard/* and
@@ -290,7 +295,7 @@ async function startDefaultServer() {
     onRequest: async (req, server) => {
       activeViewsServer ??= server as { stop?: () => unknown }
       hmrRetirement?.trackServer(server)
-      const ready = devWorkerReadyResponse(req, readyToken)
+      const ready = devWorkerReadyResponse(req, readiness?.token)
       if (ready)
         return ready
 

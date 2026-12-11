@@ -4,22 +4,21 @@ const readyPath = '/__buddy/dev-worker-ready'
 const readyHeader = 'x-stacks-dev-worker'
 
 /** Tell the supervisor to use the worker's readiness protocol before binding. */
-export async function beginDevWorkerReadiness(): Promise<string | undefined> {
+export async function beginDevWorkerReadiness(): Promise<{ token: string, bindEphemeral: boolean } | undefined> {
   const token = process.env.STACKS_DEV_READY_TOKEN
   if (!token || process.env.STACKS_DEV_RELAY_WORKER !== '1' || !process.send)
     return
 
-  const { promise, resolve } = Promise.withResolvers<void>()
+  const { promise, resolve } = Promise.withResolvers<boolean>()
   const acknowledge = (message: unknown) => {
     if (message && typeof message === 'object' && 'type' in message && message.type === 'stacks:dev-readiness-ack') {
       process.off('message', acknowledge)
-      resolve()
+      resolve('bindEphemeral' in message && message.bindEphemeral === true)
     }
   }
   process.on('message', acknowledge)
-  process.send({ type: 'stacks:dev-readiness-required' })
-  await promise
-  return token
+  process.send({ type: 'stacks:dev-readiness-required', bindEphemeral: true })
+  return { token, bindEphemeral: await promise }
 }
 
 export function devWorkerReadyResponse(request: Request, token: string | undefined): Response | undefined {

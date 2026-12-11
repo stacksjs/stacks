@@ -4,6 +4,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { clearProjectService, isProcessAlive, readProjectService, registerProject } from '@stacksjs/path'
 import { startAppDevSession } from '../src/dev/app-session'
 import { findRestartControl, runningAppDevSessions } from '../src/dev/app-session-control'
@@ -28,14 +29,18 @@ async function startApp(root: string, vendored = false) {
   const actions = join(root, vendored ? 'storage/framework/core/actions/src/dev' : 'node_modules/@stacksjs/actions/dist/dev')
   const extension = vendored ? 'ts' : 'js'
   mkdirSync(actions, { recursive: true })
+  const readiness = fileURLToPath(new URL('../src/dev/app-session-readiness.ts', import.meta.url))
   for (const [file, env] of [['views', 'PORT'], ['api', 'PORT_API']]) {
     writeFileSync(join(actions, `${file}.${extension}`), `
+import { beginDevWorkerReadiness, devWorkerReadyResponse } from ${JSON.stringify(readiness)}
 const version = await Bun.file('version.txt').text()
-Bun.serve({
+const readiness = await beginDevWorkerReadiness()
+const server = Bun.serve({
   hostname: '127.0.0.1',
-  port: Number(process.env.${env}),
-  fetch: () => Response.json({ pid: process.pid, version }),
+  port: readiness?.bindEphemeral ? 0 : Number(process.env.${env}),
+  fetch: request => devWorkerReadyResponse(request, readiness?.token) ?? Response.json({ pid: process.pid, version }),
 })
+process.send?.({ type: '${file === 'api' ? 'stacks:api-ready' : 'stacks:dev-frontend-ready'}', port: server.port })
 `)
   }
 

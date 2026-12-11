@@ -5,14 +5,14 @@
     "": {
       "name": "stacks",
       "dependencies": {
-        "@stacksjs/stx": "0.2.1018",
+        "@stacksjs/stx": "0.2.1027",
         "stacks": "workspace:*"
       },
       "devDependencies": {
         "@actions/expressions": "0.3.61",
-        "@stacksjs/components": "0.2.1018",
+        "@stacksjs/components": "0.2.1027",
         "better-dx": "^0.2.42",
-        "bun-plugin-stx": "0.2.1018"
+        "bun-plugin-stx": "0.2.1027"
       },
       "system": {
         "bun.sh": "1.4.4",
@@ -190,7 +190,7 @@
         "@stacksjs/sites": "workspace:*",
         "@stacksjs/storage": "workspace:*",
         "@stacksjs/strings": "workspace:*",
-        "@stacksjs/stx": "^0.2.1018",
+        "@stacksjs/stx": "^0.2.1027",
         "@stacksjs/tlsx": "^0.13.19",
         "@stacksjs/ts-cloud": "^0.16.169",
         "@stacksjs/ts-md": "^0.1.5",
@@ -199,7 +199,7 @@
         "@stacksjs/utils": "workspace:*",
         "@stacksjs/whois": "workspace:*",
         "@ts-charts/plot": "0.2.9",
-        "bun-plugin-stx": "^0.2.1018",
+        "bun-plugin-stx": "^0.2.1027",
         "pickier": "^0.1.103"
       },
       "devDependencies": {

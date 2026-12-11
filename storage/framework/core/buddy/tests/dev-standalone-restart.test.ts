@@ -69,7 +69,7 @@ test.each(launchModes)('dev serves traffic through manual restarts and source re
       ...(['views', 'api'] as const).map(name => writeFile(join(actions, `${name}.ts`), `
 import sharedSource from '../../../../../../config/source'
 ${name === 'views' ? "import viewSource from '../../../../../../resources/views/source'" : 'const viewSource = undefined'}
-${combined && name === 'api' ? `import { beginDevWorkerReadiness } from ${JSON.stringify(workerReadiness)}` : ''}
+${combined ? `import { beginDevWorkerReadiness, devWorkerReadyResponse } from ${JSON.stringify(workerReadiness)}` : ''}
 const source = viewSource ?? sharedSource
 const version = await Bun.file('version.txt').text()
 const port = Number(process.env.STACKS_DEV_PUBLIC_PORT)
@@ -85,10 +85,18 @@ if (source === 'new source') {
   while (!await Bun.file('source-release-${name}').exists())
     await Bun.sleep(25)
 }
-${combined && name === 'api' ? 'await beginDevWorkerReadiness()' : ''}
+${combined ? 'const readiness = await beginDevWorkerReadiness()' : 'const readiness = undefined'}
+const inheritedPort = Number(process.env.${name === 'api' ? 'PORT_API' : 'PORT'})
+${combined && name === 'views' ? `
+// Claim the number the supervisor passed to legacy worker actions after it released its reservation.
+// The modern worker must listen on a different port without disturbing this listener.
+const competing = version === 'before'
+  ? Bun.serve({ hostname: '127.0.0.1', port: inheritedPort, fetch: () => new Response(null, { status: 503 }) })
+  : undefined
+` : 'const competing = undefined'}
 const server = Bun.serve({
   hostname: '127.0.0.1',
-  port: Number(process.env.${name === 'api' ? 'PORT_API' : 'PORT'}),
+  port: readiness?.bindEphemeral ? 0 : inheritedPort,
   async fetch(request) {
     const path = new URL(request.url).pathname
     if (version === 'unhealthy' && '${name}' === 'views' && !await Bun.file('allow-frontend').exists()) {
@@ -104,9 +112,12 @@ const server = Bun.serve({
       await Bun.write('standby-probed', '')
     if (source === 'new source')
       await Bun.write('source-probed-${name}', '')
+    ${combined && name === 'views' ? "const ready = devWorkerReadyResponse(request, readiness?.token); if (ready) return ready" : ''}
     return Response.json({ port, pid: process.pid, version, source })
   },
 })
+await competing?.stop(true)
+${combined && name === 'views' ? "process.send({ type: 'stacks:dev-frontend-ready', port: server.port })" : ''}
 ${combined && name === 'api' ? `
 if (version === 'after' && !await Bun.file('allow-api-ready').exists()) {
   await Bun.write('bound-api-port', String(server.port))

@@ -112,14 +112,15 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     const localPreload = resolve(dirname(entry), '../helpers', `serve-relay-worker${extname(entry)}`)
     const preload = await Bun.file(localPreload).exists() ? localPreload : relayPreload
     const api = service.action === Action.DevApi
-    // Let Windows assign the API port at bind time to avoid reservation
-    // races. The other workers keep the private port passed to their entry.
+    // Custom and older actions may use only the private port in their env.
+    // Workers with the new handshake ask the kernel to assign their port.
     const port = api && process.platform === 'win32' ? 0 : await reserveRelayWorkerPort()
     signal.throwIfAborted()
     const { promise: relayReady, resolve: markRelayReady } = Promise.withResolvers<void>()
-    const { promise: apiReadyPort, resolve: reportApiReadyPort } = Promise.withResolvers<number>()
+    const { promise: workerReadyPort, resolve: reportWorkerReadyPort } = Promise.withResolvers<number>()
     const readyToken = crypto.randomUUID()
     const fallbackProbe = new AbortController()
+    let bindEphemeral = false
     let worker: AppWorker | undefined
     const child = spawnOwnedProcess([bun, developmentConditionForProject(root), '--preload', preload, entry].filter(Boolean), {
       ownerRuntime: bun,
@@ -149,12 +150,13 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
           if (message.type === 'stacks:dev-relay-ready')
             markRelayReady()
           if (message.type === 'stacks:dev-readiness-required') {
+            bindEphemeral = 'bindEphemeral' in message && message.bindEphemeral === true
             fallbackProbe.abort()
-            child.send({ type: 'stacks:dev-readiness-ack' })
+            child.send({ type: 'stacks:dev-readiness-ack', bindEphemeral })
           }
-          if (api && message.type === 'stacks:api-ready' && 'port' in message && typeof message.port === 'number'
+          if (message.type === (api ? 'stacks:api-ready' : 'stacks:dev-frontend-ready') && 'port' in message && typeof message.port === 'number'
             && Number.isInteger(message.port) && message.port > 0 && message.port <= 65535)
-            reportApiReadyPort(message.port)
+            reportWorkerReadyPort(message.port)
         }
         worker?.target?.onMessage(message)
       },
@@ -163,15 +165,18 @@ export function startAppDevSession(options: AppDevSessionOptions): { finished: P
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(readyTimeoutMs)])
     const error = new Error(`${service.name} did not become ready on port ${service.port}.`)
     const ready = Promise.race([
-      Promise.all([relayReady, port || apiReadyPort]).then(async ([, actualPort]) => {
+      Promise.all([relayReady, port || workerReadyPort]).then(async ([, initialPort]) => {
         const probeSignal = AbortSignal.any([probe.signal, deadline])
+        let actualPort = initialPort
         // Built-in workers wait for the acknowledgement before binding. A
         // custom or older action can still use the generic HTTP probe.
         let listening = !fallbackProbe.signal.aborted
           && await waitForPort(actualPort, readyTimeoutMs, AbortSignal.any([probeSignal, fallbackProbe.signal]))
         if (fallbackProbe.signal.aborted) {
+          if (bindEphemeral)
+            actualPort = await workerReadyPort
           listening = api
-            ? await apiReadyPort === actualPort
+            ? await workerReadyPort === actualPort
             : await waitForDevFrontendReady(actualPort, readyToken, probeSignal)
         }
         if (!listening || deadline.aborted || probe.signal.aborted)

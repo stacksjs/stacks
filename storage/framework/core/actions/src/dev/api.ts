@@ -24,7 +24,7 @@ const _options = parseOptions()
 // API port, and the next dev run then dies on EADDRINUSE with no clue that
 // the culprit is a server from a session that ended hours ago.
 exitWithParent()
-await beginDevWorkerReadiness()
+const readiness = await beginDevWorkerReadiness()
 
 // Keep TypeScript's global declarations aligned with the runtime primitives
 // and current models without registering a catch-all bundler plugin in this
@@ -36,7 +36,7 @@ await generateServerAutoImportTypes()
 // because the user config loader runs in the background and hasn't
 // resolved yet. Env var wins so users can override via .env / shell.
 await overridesReady
-const port = resolveApiPort(process.env.PORT_API, config.ports?.api)
+const port = readiness?.bindEphemeral ? 0 : resolveApiPort(process.env.PORT_API, config.ports?.api)
 const hostname = devRelayWorker ? '127.0.0.1' : resolveApiHost()
 
 // Regenerate the model + function auto-import manifest when it is missing
