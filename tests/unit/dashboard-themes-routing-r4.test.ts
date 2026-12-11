@@ -72,6 +72,10 @@ describe('Round 4 Commit 4c: Theme CSS, Contrast, Sidebar Active Matching & View
     // #175: reduced motion covers modal layer & smooth-scroll
     expect(css).toContain('.dashboard-modal-layer')
     expect(css).toContain('.smooth-scroll')
+    // Top bar and mobile bar action controls inherit theme text and hover surface tokens
+    expect(css).toContain(':is([data-dashboard-top-bar], [data-dashboard-mobile-bar])')
+    expect(css).toContain('[data-dashboard-color-mode-switch]')
+    expect(css).toContain('[data-dashboard-top-nav] a')
 
     const health = readSource('storage/framework/defaults/resources/components/Dashboard/UI/ServiceHealth.stx')
     expect(health).toContain(':data-dashboard-service-detail="service.status"')

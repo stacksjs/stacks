@@ -502,6 +502,26 @@ html[data-dashboard-overview="immersive"] [data-dashboard-hero] {
   padding-inline: 0;
 }
 
+html[data-dashboard-layout] [data-dashboard-mobile-bar] > :is(button, span),
+html[data-dashboard-layout] :is([data-dashboard-top-bar], [data-dashboard-mobile-bar]) :is(
+  [data-dashboard-top-nav] a,
+  [data-dashboard-color-mode-switch],
+  [data-dashboard-button="ghost"],
+  [data-dashboard-account-menu] [data-dashboard-button="ghost"] > span
+) {
+  color: var(--dashboard-text);
+}
+
+html[data-dashboard-layout] [data-dashboard-mobile-bar] > button:hover,
+html[data-dashboard-layout] :is([data-dashboard-top-bar], [data-dashboard-mobile-bar]) :is(
+  [data-dashboard-top-nav] a,
+  [data-dashboard-color-mode-switch],
+  [data-dashboard-button="ghost"]
+):hover,
+html[data-dashboard-layout] :is([data-dashboard-top-bar], [data-dashboard-mobile-bar]) [data-dashboard-top-nav] a[aria-current="page"] {
+  background-color: var(--dashboard-surface-muted);
+}
+
 html[data-dashboard-overview="immersive"]:has([data-dashboard-overview-page], [data-dashboard-section-page]) [data-dashboard-mobile-bar] > :is(button, span) {
   color: inherit;
 }
