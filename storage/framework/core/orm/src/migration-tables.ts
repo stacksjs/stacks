@@ -204,6 +204,51 @@ function applyMigration(db: Database, sql: string): { ok: boolean, error?: strin
   return missingTable && appliedSchema === 0 ? { ok: false, error: missingTable } : { ok: true }
 }
 
+function isTypeScriptMigration(name: string): boolean {
+  const lower = name.toLowerCase()
+  return lower.endsWith('.ts') && !lower.endsWith('.d.ts') && !lower.endsWith('.test.ts') && !lower.endsWith('.spec.ts')
+}
+
+function inspectInMemoryTables(db: Database, dialect: MigrationDialect): MigrationTable[] {
+  const names = db
+    .query<{ name: string }, []>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
+    )
+    .all()
+    .map(row => row.name)
+    .filter(name => !isInternalTable(name))
+
+  const tables: MigrationTable[] = []
+  for (const name of names) {
+    // Identifier comes from sqlite_master, so it is a real table name; quoted
+    // anyway because a migration is free to create `"order"`.
+    const info = db
+      .query<{ name: string, type: string, notnull: number, pk: number }, []>(
+        `PRAGMA table_info("${name.replace(/"/g, '""')}")`,
+      )
+      .all()
+
+    if (info.length === 0)
+      continue
+
+    const columns: Record<string, string> = {}
+    for (const column of info) {
+      const base = sqliteTypeToTs(column.type ?? '', dialect)
+      /*
+       * `INTEGER PRIMARY KEY` reports notnull = 0 because it aliases the
+       * rowid, which SQLite fills in. Typing it `number | null` would make
+       * every `row.id` need a narrow it does not deserve.
+       */
+      const nullable = column.notnull === 0 && column.pk === 0
+      columns[column.name] = nullable && base !== 'unknown' ? `${base} | null` : base
+    }
+
+    tables.push({ table: name, columns })
+  }
+
+  return tables
+}
+
 /**
  * Replay `migrationsDir` into an in-memory database and report the shape of
  * every table it creates. On SQLite, the schema dump beside it goes first, as
@@ -264,43 +309,86 @@ export function deriveMigrationTables(
         errors.push({ file: full, error: result.error ?? 'could not be applied' })
     }
 
-    const names = db
-      .query<{ name: string }, []>(
-        `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
-      )
-      .all()
-      .map(row => row.name)
-      .filter(name => !isInternalTable(name))
+    return { tables: inspectInMemoryTables(db, dialect), errors }
+  }
+  finally {
+    db.close()
+  }
+}
 
-    const tables: MigrationTable[] = []
-    for (const name of names) {
-      // Identifier comes from sqlite_master, so it is a real table name; quoted
-      // anyway because a migration is free to create `"order"`.
-      const info = db
-        .query<{ name: string, type: string, notnull: number, pk: number }, []>(
-          `PRAGMA table_info("${name.replace(/"/g, '""')}")`,
-        )
-        .all()
+/**
+ * Async variant of {@link deriveMigrationTables} that also compiles and replays
+ * Laravel-style TypeScript `Schema` migrations (`.ts`) in chronological order
+ * alongside `.sql` files, so tables and columns created in `.ts` migrations are
+ * included in `database/types.d.ts`.
+ */
+export async function deriveMigrationTablesAsync(
+  migrationsDir: string,
+  dialect: MigrationDialect = 'sqlite',
+): Promise<DeriveMigrationTablesResult> {
+  const errors: DeriveMigrationTablesResult['errors'] = []
 
-      if (info.length === 0)
-        continue
+  const dump = join(migrationsDir, '../schema/sqlite-schema.sql')
+  const hasDump = dialect === 'sqlite' && existsSync(dump)
+  if (!existsSync(migrationsDir) && !hasDump)
+    return { tables: [], errors }
 
-      const columns: Record<string, string> = {}
-      for (const column of info) {
-        const base = sqliteTypeToTs(column.type ?? '', dialect)
-        /*
-         * `INTEGER PRIMARY KEY` reports notnull = 0 because it aliases the
-         * rowid, which SQLite fills in. Typing it `number | null` would make
-         * every `row.id` need a narrow it does not deserve.
-         */
-        const nullable = column.notnull === 0 && column.pk === 0
-        columns[column.name] = nullable && base !== 'unknown' ? `${base} | null` : base
-      }
+  let files: string[] = []
+  if (existsSync(migrationsDir)) {
+    try {
+      files = readdirSync(migrationsDir)
+        .filter(name => name.endsWith('.sql') || isTypeScriptMigration(name))
+        .sort()
+    }
+    catch (err) {
+      return { tables: [], errors: [{ file: migrationsDir, error: (err as Error).message }] }
+    }
+  }
 
-      tables.push({ table: name, columns })
+  // Fast path: no `.ts` migrations at all.
+  if (!files.some(isTypeScriptMigration))
+    return deriveMigrationTables(migrationsDir, dialect)
+
+  const { compileTypeScriptMigrationSql } = await import('@stacksjs/database/ts-migrations')
+  const db = new Database(':memory:')
+
+  try {
+    let dumped = new Set<string>()
+    if (hasDump) {
+      const sql = readFileSync(dump, 'utf-8')
+      const result = applyMigration(db, sql)
+      if (!result.ok)
+        errors.push({ file: dump, error: result.error ?? 'could not be applied' })
+      dumped = new Set(schemaDumpMigrations(sql))
+      db.exec('DROP TABLE IF EXISTS migrations')
     }
 
-    return { tables, errors }
+    for (const file of files.filter(name => !dumped.has(name))) {
+      const full = `${migrationsDir}/${file}`
+      let sql: string
+      try {
+        if (isTypeScriptMigration(file)) {
+          const statements = await compileTypeScriptMigrationSql(full, 'sqlite')
+          sql = statements.map(stmt => (stmt.endsWith(';') ? stmt : `${stmt};`)).join('\n')
+        }
+        else {
+          sql = readFileSync(full, 'utf-8')
+        }
+      }
+      catch (err) {
+        errors.push({ file: full, error: (err as Error).message })
+        continue
+      }
+
+      if (!sql.trim())
+        continue
+
+      const result = applyMigration(db, sql)
+      if (!result.ok)
+        errors.push({ file: full, error: result.error ?? 'could not be applied' })
+    }
+
+    return { tables: inspectInMemoryTables(db, dialect), errors }
   }
   finally {
     db.close()

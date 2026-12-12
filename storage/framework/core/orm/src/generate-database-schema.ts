@@ -21,7 +21,7 @@ import process from 'node:process'
 import { log } from '@stacksjs/logging'
 import { path } from '@stacksjs/path'
 import * as fs from 'node:fs'
-import { deriveMigrationTables } from './migration-tables'
+import { deriveMigrationTablesAsync } from './migration-tables'
 
 /**
  * What a boolean column reads back as, per dialect.
@@ -691,7 +691,7 @@ export async function buildDatabaseSchema(options: GenerateSchemaOptions = {}): 
      */
     const migrationsDir = options.migrationsDir ?? path.resolve(path.dirname(outFile), 'migrations')
     const owned = new Map(tables.map(entry => [entry.table, entry]))
-    const derived = deriveMigrationTables(migrationsDir, dialect)
+    const derived = await deriveMigrationTablesAsync(migrationsDir, dialect)
 
     for (const entry of derived.tables) {
       const owner = owned.get(entry.table)

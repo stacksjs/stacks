@@ -542,6 +542,30 @@ export function inferMigrationIntent(
   return { mode: 'create', table: 'table_name' }
 }
 
+async function resolveMigrationFormat(options: Pick<MakeOptions, 'ts' | 'schema' | 'sql'>): Promise<'ts' | 'sql'> {
+  if (options.ts || options.schema)
+    return 'ts'
+  if (options.sql)
+    return 'sql'
+
+  const envFmt = process.env.DB_MIGRATIONS_FORMAT?.trim().toLowerCase()
+  if (envFmt === 'ts' || envFmt === 'typescript' || envFmt === 'schema')
+    return 'ts'
+  if (envFmt === 'sql')
+    return 'sql'
+
+  try {
+    const { config, overridesReady } = await import('@stacksjs/config')
+    await overridesReady
+    const configured = (config?.database as { migrationsFormat?: string } | undefined)?.migrationsFormat?.toLowerCase()
+    if (configured === 'ts')
+      return 'ts'
+  }
+  catch { /* config unavailable in isolated tests: default to sql */ }
+
+  return 'sql'
+}
+
 export async function createMigration(options: MakeOptions): Promise<void> {
   const optionName = options.name
 
@@ -552,7 +576,7 @@ export async function createMigration(options: MakeOptions): Promise<void> {
     throw new Error('options.name is required and cannot be empty')
 
   parseScaffoldName(optionName, { preserveCase: true })
-  const useTs = Boolean(options.ts || options.schema)
+  const useTs = (await resolveMigrationFormat(options)) === 'ts'
   const intent = inferMigrationIntent(optionName, options)
 
   if (useTs) {

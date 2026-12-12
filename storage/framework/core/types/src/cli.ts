@@ -376,9 +376,10 @@ export type MakeBooleanOption =
   | 'dry-run'
   /** `make:policy --register`, which adds the policy to app/Gates.ts. */
   | 'register'
-  /** `make:migration --ts` / `--schema`: scaffold a Laravel-style TypeScript Schema migration. */
+  /** `make:migration --ts` / `--schema` / `--sql`: override migration file format. */
   | 'ts'
   | 'schema'
+  | 'sql'
   /** Kebab spellings read alongside `withValidation` / `withAuth`. */
   | 'with-validation'
   | 'with-auth'

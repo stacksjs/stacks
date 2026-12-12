@@ -515,8 +515,9 @@ export function make(buddy: CLI): void {
   buddy
     .command('make:migration [name]', descriptions.migration)
     .option('-n, --name [name]', descriptions.name, { default: false })
-    .option('--ts', 'Create a Laravel-style TypeScript Schema migration (no down() needed)', { default: false })
+    .option('--ts', 'Create a Laravel-style TypeScript Schema migration (no up()/down() wrapper)', { default: false })
     .option('--schema', 'Alias for --ts (TypeScript Schema migration)', { default: false })
+    .option('--sql', 'Create a raw SQL migration (overrides database.migrationsFormat)', { default: false })
     .option('--create [table]', 'Table name to create in the migration', { default: false })
     .option('--table [table]', 'Existing table name to alter in the migration', { default: false })
     .option('-p, --project [project]', descriptions.project, { default: false })

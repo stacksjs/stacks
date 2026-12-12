@@ -1,18 +1,45 @@
 /**
- * TypeScript Migrations — Laravel-style `Schema` migrations with no `down()` required.
+ * TypeScript Migrations — Laravel-style `Schema` migrations with no `down()`
+ * and no `up()` wrapper required.
  *
  * A `.ts` file placed in `database/migrations/` (alongside `.sql` migrations)
- * can define its schema changes using `defineMigration({ up() { ... } })`,
- * `export default { up() { ... } }`, or `export async function up() { ... }`.
+ * can be written in any of these styles:
+ *
+ * 1. Direct default function (scaffolded by `buddy make:migration --ts`):
+ *    ```ts
+ *    import { Schema } from '@stacksjs/database'
+ *
+ *    export default async () => {
+ *      await Schema.create('invoices', (table) => {
+ *        table.id()
+ *        table.timestamps()
+ *      })
+ *    }
+ *    ```
+ *
+ * 2. Top-level `await` (zero wrapper at all):
+ *    ```ts
+ *    import { Schema } from '@stacksjs/database'
+ *
+ *    await Schema.create('invoices', (table) => {
+ *      table.id()
+ *      table.timestamps()
+ *    })
+ *    ```
+ *
+ * 3. `defineMigration(async () => { ... }, { transaction?: boolean })`
+ *
+ * 4. Backwards-compatible `{ up() {} }` / `export async function up() {}`.
  */
 
 import type { SchemaDialect } from './blueprint'
 import type { SchemaBuilder, SchemaSqlExecutor } from './schema'
-import { statSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { toDialectPlaceholders } from '@stacksjs/query-builder'
-import { normalizeSchemaDialect, recordSchemaSql, runWithSchemaContext, Schema } from './schema'
+import { activeSchemaContext, normalizeSchemaDialect, runWithSchemaContext, Schema, withModuleImportSchemaContext } from './schema'
 import { db, getDatabaseDialect } from './utils'
 
 export interface MigrationContext {
@@ -24,44 +51,55 @@ export interface MigrationContext {
   dialect: SchemaDialect
 }
 
-export interface SchemaMigration {
+export type MigrationHandler = (ctx: MigrationContext) => void | Promise<void>
+
+export interface SchemaMigrationOptions {
   /**
-   * Apply the migration. No `down()` method is needed in Stacks.
-   *
-   * You can either import `Schema` directly (Laravel-style) or destructure
-   * `{ schema, db, dialect }` from the optional context argument.
-   */
-  up: (ctx: MigrationContext) => void | Promise<void>
-  /**
-   * Wrap `up()` in a database transaction when supported by the dialect.
+   * Wrap the migration in a database transaction when supported by the dialect.
    * Defaults to `true` on SQLite and PostgreSQL; set to `false` for statements
    * that cannot run inside a transaction (e.g. `CREATE INDEX CONCURRENTLY`).
    */
   transaction?: boolean
 }
 
+export interface SchemaMigrationObject extends SchemaMigrationOptions {
+  up: MigrationHandler
+}
+
+export type SchemaMigrationFunction = MigrationHandler & SchemaMigrationOptions
+
+export type SchemaMigration = SchemaMigrationFunction | SchemaMigrationObject
+
 /**
- * Define a typed Stacks TypeScript migration. No `down()` method is required.
+ * Define a typed Stacks TypeScript migration. Neither `up()` nor `down()` is required.
  *
  * @example
  * ```ts
  * import { defineMigration, Schema } from '@stacksjs/database'
  *
- * export default defineMigration({
- *   async up() {
- *     await Schema.create('invoices', (table) => {
- *       table.id()
- *       table.foreignId('user_id').constrained().cascadeOnDelete()
- *       table.string('number').unique()
- *       table.integer('amount_cents')
- *       table.timestamps()
- *     })
- *   },
+ * export default defineMigration(async () => {
+ *   await Schema.create('invoices', (table) => {
+ *     table.id()
+ *     table.foreignId('user_id').constrained().cascadeOnDelete()
+ *     table.string('number').unique()
+ *     table.integer('amount_cents')
+ *     table.timestamps()
+ *   })
  * })
  * ```
  */
-export function defineMigration(migration: SchemaMigration): SchemaMigration {
-  return migration
+export function defineMigration(handler: MigrationHandler, options?: SchemaMigrationOptions): SchemaMigrationFunction
+export function defineMigration(migration: SchemaMigrationObject): SchemaMigrationObject
+export function defineMigration(
+  handlerOrObject: MigrationHandler | SchemaMigrationObject,
+  options?: SchemaMigrationOptions,
+): SchemaMigration {
+  if (typeof handlerOrObject === 'function') {
+    if (options && typeof options.transaction === 'boolean')
+      (handlerOrObject as SchemaMigrationFunction).transaction = options.transaction
+    return handlerOrObject
+  }
+  return handlerOrObject
 }
 
 /**
@@ -84,70 +122,182 @@ export function isMigrationFile(filename: string): boolean {
   return filename.toLowerCase().endsWith('.sql') || isTypeScriptMigrationFile(filename)
 }
 
-function resolveMigrationExport(mod: Record<string, unknown>, filePath: string): SchemaMigration {
-  const defaultExport = mod.default
+interface ResolvedMigrationModule {
+  handler?: MigrationHandler
+  transaction?: boolean
+}
 
-  if (defaultExport && typeof defaultExport === 'object' && typeof (defaultExport as { up?: unknown }).up === 'function') {
-    return defaultExport as SchemaMigration
-  }
+function resolveMigrationExport(mod: Record<string, unknown>): ResolvedMigrationModule {
+  const defaultExport = mod.default
+  const moduleTx = typeof mod.transaction === 'boolean' ? mod.transaction : undefined
 
   if (typeof defaultExport === 'function') {
-    // Support `export default class { up() {} }` as well as `export default () => ...`
     const proto = (defaultExport as { prototype?: { up?: unknown } }).prototype
     if (proto && typeof proto.up === 'function') {
-      const instance = new (defaultExport as new () => SchemaMigration)()
-      return instance
+      const instance = new (defaultExport as new () => SchemaMigrationObject)()
+      return {
+        handler: ctx => instance.up(ctx),
+        transaction: typeof instance.transaction === 'boolean' ? instance.transaction : moduleTx,
+      }
     }
-    return { up: defaultExport as SchemaMigration['up'] }
+    const fnTx = typeof (defaultExport as SchemaMigrationFunction).transaction === 'boolean'
+      ? (defaultExport as SchemaMigrationFunction).transaction
+      : moduleTx
+    return {
+      handler: defaultExport as MigrationHandler,
+      transaction: fnTx,
+    }
+  }
+
+  if (defaultExport && typeof defaultExport === 'object' && typeof (defaultExport as { up?: unknown }).up === 'function') {
+    const obj = defaultExport as SchemaMigrationObject
+    return {
+      handler: ctx => obj.up(ctx),
+      transaction: typeof obj.transaction === 'boolean' ? obj.transaction : moduleTx,
+    }
   }
 
   if (typeof mod.up === 'function') {
     return {
-      up: mod.up as SchemaMigration['up'],
-      transaction: typeof mod.transaction === 'boolean' ? mod.transaction : undefined,
+      handler: mod.up as MigrationHandler,
+      transaction: moduleTx,
     }
   }
 
-  throw new Error(
-    `[database] TypeScript migration "${basename(filePath)}" must export an "up" function `
-    + '(via `export default defineMigration({ up() { ... } })`, `export default { up() { ... } }`, or `export async function up() { ... }`).',
+  return { transaction: moduleTx }
+}
+
+let importSequence = 0
+const evaluatedTopLevelPaths = new Set<string>()
+
+function migrationImportUrl(absPath: string): string {
+  return pathToFileURL(absPath).href
+}
+
+/**
+ * Import a migration module inside `ctx`.
+ *
+ * Bun caches ESM modules by resolved path for the lifetime of the process,
+ * which is fine for function exports (`export default async () => ...`) since
+ * the exported function can be invoked repeatedly, but a top-level `await`
+ * migration only evaluates once per path. If a top-level migration has already
+ * been evaluated in this process, evaluate an ephemeral sibling copy so
+ * repeated calls (e.g. `execute` + `audit` + multi-dialect compile in one
+ * process) re-run cleanly and preserve relative imports.
+ */
+async function importMigrationModule(absPath: string, ctx: ReturnType<typeof activeSchemaContext>): Promise<Record<string, unknown>> {
+  const runImport = (target: string): Promise<Record<string, unknown>> =>
+    ctx
+      ? withModuleImportSchemaContext(ctx, () => import(migrationImportUrl(target)) as Promise<Record<string, unknown>>)
+      : (import(migrationImportUrl(target)) as Promise<Record<string, unknown>>)
+
+  if (!evaluatedTopLevelPaths.has(absPath)) {
+    const mod = await runImport(absPath)
+    const resolved = resolveMigrationExport(mod)
+    if (!resolved.handler)
+      evaluatedTopLevelPaths.add(absPath)
+    return mod
+  }
+
+  // Re-evaluate a previously imported top-level migration via a short-lived copy.
+  const source = readFileSync(absPath, 'utf8')
+  const suffix = `.__stacks_mig_eval_${process.pid}_${++importSequence}.ts`
+  let tempPath = join(dirname(absPath), suffix)
+  try {
+    writeFileSync(tempPath, source, 'utf8')
+  }
+  catch {
+    tempPath = join(tmpdir(), `${basename(absPath, '.ts')}${suffix}`)
+    writeFileSync(tempPath, source, 'utf8')
+  }
+
+  try {
+    return await runImport(tempPath)
+  }
+  finally {
+    try {
+      rmSync(tempPath, { force: true })
+    }
+    catch { /* ignore cleanup failure */ }
+  }
+}
+
+function sourceDisablesTransaction(absPath: string): boolean {
+  try {
+    const src = readFileSync(absPath, 'utf8')
+    return /\btransaction\s*(?::|=)\s*false\b/.test(src)
+  }
+  catch {
+    return false
+  }
+}
+
+function missingMigrationHandlerError(filePath: string): Error {
+  return new Error(
+    `[database] TypeScript migration "${basename(filePath)}" did not export a migration function or run any top-level Schema statements. `
+    + 'Use `export default async () => { await Schema.create(...) }`, top-level `await Schema.create(...)`, or `defineMigration(async () => { ... })`.',
   )
 }
 
 /**
- * Dynamically import a TypeScript migration file and extract its `up()` handler.
+ * Dynamically import a TypeScript migration file and extract its handler.
+ *
+ * Note: for top-level `await Schema.create(...)` migrations, prefer
+ * `compileTypeScriptMigrationSql()` or `executeTypeScriptMigration()` which
+ * import inside an active `Schema` context.
  */
-export async function loadTypeScriptMigration(filePath: string): Promise<SchemaMigration> {
+export async function loadTypeScriptMigration(filePath: string): Promise<SchemaMigrationObject> {
   const abs = resolve(filePath)
-  let cacheKey = ''
-  try {
-    const st = statSync(abs)
-    cacheKey = `?mtime=${Math.trunc(st.mtimeMs)}&size=${st.size}`
+  const mod = await import(migrationImportUrl(abs)) as Record<string, unknown>
+  const resolved = resolveMigrationExport(mod)
+  if (!resolved.handler)
+    throw missingMigrationHandlerError(abs)
+  return {
+    up: resolved.handler,
+    transaction: resolved.transaction,
   }
-  catch {
-    cacheKey = `?t=${Date.now()}`
-  }
-
-  const mod = await import(`${pathToFileURL(abs).href}${cacheKey}`) as Record<string, unknown>
-  return resolveMigrationExport(mod, abs)
 }
 
 /**
  * Compile a TypeScript migration's `Schema.*` operations into SQL statements
  * for `dialect` without executing them against any database.
+ *
+ * Supports direct default functions, `defineMigration(fn)`, top-level
+ * `await Schema.*`, and legacy `{ up }` exports.
  */
+function sourceUsesTopLevelMigrationApi(absPath: string): boolean {
+  try {
+    const src = readFileSync(absPath, 'utf8')
+    return /\bSchema\s*\./.test(src)
+  }
+  catch {
+    return false
+  }
+}
+
 export async function compileTypeScriptMigrationSql(
   filePath: string,
   dialect: SchemaDialect = normalizeSchemaDialect(getDatabaseDialect()),
 ): Promise<string[]> {
-  const migration = await loadTypeScriptMigration(filePath)
-  return recordSchemaSql(dialect, () => migration.up({ schema: Schema, db, dialect }))
+  const abs = resolve(filePath)
+  const { statements } = await runWithSchemaContext({ mode: 'capture', dialect }, async () => {
+    const ctx = activeSchemaContext()!
+    const mod = await importMigrationModule(abs, ctx)
+    const resolved = resolveMigrationExport(mod)
+    if (resolved.handler) {
+      await resolved.handler({ schema: Schema, db, dialect })
+      return
+    }
+    if (ctx.statements.length === 0 && !sourceUsesTopLevelMigrationApi(abs))
+      throw missingMigrationHandlerError(abs)
+  })
+  return statements
 }
 
 export interface ExecuteTypeScriptMigrationOptions {
   dialect?: SchemaDialect
   executor?: SchemaSqlExecutor
-  /** Ensure the `migrations` ledger exists and insert `migrationName` after `up()` succeeds. */
+  /** Ensure the `migrations` ledger exists and insert `migrationName` after the migration succeeds. */
   recordInLedger?: boolean
   /** Ledger filename to record (defaults to `basename(filePath)`). */
   migrationName?: string
@@ -213,19 +363,22 @@ async function recordLedgerEntry(
 /**
  * Execute a single TypeScript migration file against the active database (or a
  * provided executor), optionally recording it in the `migrations` ledger.
+ *
+ * Works with zero-wrapper top-level `await Schema.*`, `export default async () => {}`,
+ * `defineMigration(async () => {})`, and legacy `{ up() {} }` exports.
  */
 export async function executeTypeScriptMigration(
   filePath: string,
   options: ExecuteTypeScriptMigrationOptions = {},
 ): Promise<ExecuteTypeScriptMigrationResult> {
+  const abs = resolve(filePath)
   const dialect = options.dialect ?? normalizeSchemaDialect(getDatabaseDialect())
   const executor = options.executor ?? (db as unknown as SchemaSqlExecutor)
-  const migrationName = options.migrationName ?? basename(filePath)
-  const migration = await loadTypeScriptMigration(filePath)
+  const migrationName = options.migrationName ?? basename(abs)
 
   // MySQL implicitly commits DDL statements so wrapping DDL in an explicit
   // transaction is neither atomic nor helpful there.
-  const useTransaction = migration.transaction !== false && dialect !== 'mysql'
+  const useTransaction = dialect !== 'mysql' && !sourceDisablesTransaction(abs)
 
   if (options.recordInLedger)
     await ensureMigrationsLedgerTable(executor, dialect)
@@ -234,7 +387,17 @@ export async function executeTypeScriptMigration(
     const activeDb = (activeExecutor as unknown as typeof db) ?? db
     const { statements } = await runWithSchemaContext(
       { mode: 'execute', dialect, executor: activeExecutor },
-      () => migration.up({ schema: Schema, db: activeDb, dialect }),
+      async () => {
+        const ctx = activeSchemaContext()!
+        const mod = await importMigrationModule(abs, ctx)
+        const resolved = resolveMigrationExport(mod)
+        if (resolved.handler) {
+          await resolved.handler({ schema: Schema, db: activeDb, dialect })
+          return
+        }
+        if (ctx.statements.length === 0 && !sourceUsesTopLevelMigrationApi(abs))
+          throw missingMigrationHandlerError(abs)
+      },
     )
     if (options.recordInLedger)
       await recordLedgerEntry(activeExecutor, dialect, migrationName, options.batch)
@@ -242,9 +405,6 @@ export async function executeTypeScriptMigration(
   }
 
   if (useTransaction) {
-    // Prefer the driver's native transaction wrapper when running against the
-    // default `db` instance; fall back to explicit BEGIN/COMMIT/ROLLBACK for
-    // custom executors.
     const txCapable = executor as unknown as {
       transaction?: <T>(fn: (tx: SchemaSqlExecutor) => Promise<T>) => Promise<T>
     }

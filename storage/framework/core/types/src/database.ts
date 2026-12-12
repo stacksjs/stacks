@@ -425,6 +425,19 @@ export interface DatabaseOptions {
     allowHandWrittenMigrations?: boolean | string[]
   }
 
+  /**
+   * Default file format scaffolded by `buddy make:migration`.
+   *
+   * - `'sql'`: dialect-specific `.sql` migration stub (default)
+   * - `'ts'`: Laravel-style TypeScript `Schema` migration (no `up()` or `down()` wrapper)
+   *
+   * Env override: `DB_MIGRATIONS_FORMAT` (`sql` | `ts`). CLI flags `--ts` / `--sql`
+   * override both.
+   *
+   * @default 'sql'
+   */
+  migrationsFormat?: 'sql' | 'ts'
+
   // Query logging configuration
   queryLogging?: {
     enabled: boolean

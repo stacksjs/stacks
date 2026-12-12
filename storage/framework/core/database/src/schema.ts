@@ -27,14 +27,45 @@ export interface SchemaContext {
 }
 
 const SCHEMA_CONTEXT_KEY = Symbol.for('stacks.database.schemaContext')
+const SCHEMA_CONTEXT_STACK_KEY = Symbol.for('stacks.database.schemaContextStack')
 
 function getSchemaContextStorage(): AsyncLocalStorage<SchemaContext> {
   const host = globalThis as unknown as Record<symbol, AsyncLocalStorage<SchemaContext> | undefined>
   return host[SCHEMA_CONTEXT_KEY] ??= new AsyncLocalStorage<SchemaContext>()
 }
 
+function getSchemaContextStack(): SchemaContext[] {
+  const host = globalThis as unknown as Record<symbol, SchemaContext[] | undefined>
+  return host[SCHEMA_CONTEXT_STACK_KEY] ??= []
+}
+
 export function activeSchemaContext(): SchemaContext | undefined {
-  return getSchemaContextStorage().getStore()
+  const fromAls = getSchemaContextStorage().getStore()
+  if (fromAls)
+    return fromAls
+  const stack = getSchemaContextStack()
+  return stack.length > 0 ? stack[stack.length - 1] : undefined
+}
+
+/**
+ * Push/pop a `SchemaContext` on the global fallback stack around dynamic
+ * `import()` calls, because Bun's ESM module loader does not always propagate
+ * `AsyncLocalStorage` into top-level module evaluation.
+ */
+export async function withModuleImportSchemaContext<T>(
+  context: SchemaContext,
+  callback: () => Promise<T>,
+): Promise<T> {
+  const stack = getSchemaContextStack()
+  stack.push(context)
+  try {
+    return await callback()
+  }
+  finally {
+    const idx = stack.lastIndexOf(context)
+    if (idx !== -1)
+      stack.splice(idx, 1)
+  }
 }
 
 export function normalizeSchemaDialect(raw: string | undefined): SchemaDialect {

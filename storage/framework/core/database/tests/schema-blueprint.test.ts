@@ -235,59 +235,55 @@ describe('TypeScript migrations — execution, ledger, and no down() required', 
     expect(isMigrationFile('notes.md')).toBe(false)
   })
 
-  it('executes defineMigration, plain object, and named up() exports against real SQLite with no down() method', async () => {
+  it('executes zero-wrapper default functions, top-level await, defineMigration(fn), and legacy up() exports against real SQLite', async () => {
     const dir = makeTempDir('stacks-ts-mig-')
     const sqlite = new Database(':memory:')
     const exec = sqliteExecutor(sqlite)
 
-    // 1. `defineMigration({ async up() { ... } })`
+    // 1. Direct default function — NO up() or down() wrapper!
     const file1 = join(dir, '0000000001-create-accounts-table.ts')
     writeFileSync(file1, `
-import { defineMigration, Schema } from '${databaseEntryUrl}'
+import { Schema } from '${databaseEntryUrl}'
 
-export default defineMigration({
-  async up() {
-    await Schema.create('accounts', (table) => {
-      table.id()
-      table.string('email').unique()
-      table.string('name')
-      table.boolean('active').default(true)
-      table.timestamps()
-    })
-  },
-})
+export default async () => {
+  await Schema.create('accounts', (table) => {
+    table.id()
+    table.string('email').unique()
+    table.string('name')
+    table.boolean('active').default(true)
+    table.timestamps()
+  })
+}
 `)
 
-    // 2. Plain `export default { up() { ... } }` (even synchronous without await!)
+    // 2. Top-level await — literally ZERO wrapper at all!
     const file2 = join(dir, '0000000002-create-invoices-table.ts')
     writeFileSync(file2, `
 import { Schema } from '${databaseEntryUrl}'
 
-export default {
-  up() {
-    Schema.create('invoices', (table) => {
-      table.id()
-      table.foreignId('account_id').constrained().cascadeOnDelete()
-      table.integer('amount_cents')
-      table.string('currency', 3).default('USD')
-      table.timestamps()
-      table.index(['account_id'])
-    })
-  },
-}
+await Schema.create('invoices', (table) => {
+  table.id()
+  table.foreignId('account_id').constrained().cascadeOnDelete()
+  table.integer('amount_cents')
+  table.string('currency', 3).default('USD')
+  table.timestamps()
+  table.index(['account_id'])
+})
 `)
 
-    // 3. Named `export async function up({ schema })` using `hasTable` / `hasColumn` / `table()`
+    // 3. defineMigration(async ({ schema }) => ...) without up() wrapper
     const file3 = join(dir, '0000000003-add-status-to-invoices.ts')
     writeFileSync(file3, `
-export async function up({ schema }) {
+import { defineMigration } from '${databaseEntryUrl}'
+
+export default defineMigration(async ({ schema }) => {
   if (await schema.hasTable('invoices') && !(await schema.hasColumn('invoices', 'status'))) {
     await schema.table('invoices', (table) => {
       table.string('status').default('draft')
       table.softDeletes()
     })
   }
-}
+})
 `)
 
     try {
@@ -314,12 +310,16 @@ export async function up({ schema }) {
         { migration: '0000000003-add-status-to-invoices.ts', batch: 1 },
       ])
 
-      // Verify compileTypeScriptMigrationSql compiles pure schema files cleanly
-      const compiled = await compileTypeScriptMigrationSql(file1, 'postgres')
-      expect(compiled[0]).toContain('CREATE TABLE "accounts"')
-      expect(compiled[0]).toContain('"id" BIGSERIAL PRIMARY KEY')
+      // Verify compileTypeScriptMigrationSql compiles BOTH default-fn and top-level-await files cleanly
+      const compiledDefault = await compileTypeScriptMigrationSql(file1, 'postgres')
+      expect(compiledDefault[0]).toContain('CREATE TABLE "accounts"')
+      expect(compiledDefault[0]).toContain('"id" BIGSERIAL PRIMARY KEY')
 
-      // Verify auditMigrationLedger recognizes .ts migrations as applied!
+      const compiledTopLevel = await compileTypeScriptMigrationSql(file2, 'mysql')
+      expect(compiledTopLevel[0]).toContain('CREATE TABLE `invoices`')
+      expect(compiledTopLevel[0]).toContain('`id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY')
+
+      // Verify auditMigrationLedger recognizes .ts migrations (including top-level await) as applied!
       const audit = await auditMigrationLedger({
         dir,
         dialect: 'sqlite',
@@ -339,23 +339,19 @@ export async function up({ schema }) {
     }
   })
 
-  it('rolls back the entire migration transaction when up() throws midway', async () => {
+  it('rolls back the entire migration transaction when a top-level await migration throws midway', async () => {
     const dir = makeTempDir('stacks-ts-mig-fail-')
     const sqlite = new Database(':memory:')
     const exec = sqliteExecutor(sqlite)
 
     const file = join(dir, '0000000001-failing-migration.ts')
     writeFileSync(file, `
-import { defineMigration, Schema } from '${databaseEntryUrl}'
+import { Schema } from '${databaseEntryUrl}'
 
-export default defineMigration({
-  async up() {
-    await Schema.create('partial_table', (table) => {
-      table.id()
-    })
-    throw new Error('boom midway')
-  },
+await Schema.create('partial_table', (table) => {
+  table.id()
 })
+throw new Error('boom midway')
 `)
 
     try {
@@ -374,17 +370,15 @@ export default defineMigration({
     }
   })
 
-  it('defineMigration returns the migration object unchanged without requiring down()', () => {
-    const migration = defineMigration({
-      async up() {
-        await Schema.create('notes', (table) => {
-          table.id()
-          table.text('body')
-        })
-      },
-    })
-    expect(typeof migration.up).toBe('function')
-    expect('down' in migration).toBe(false)
+  it('defineMigration supports a direct function with no up() or down() wrapper', () => {
+    const migration = defineMigration(async () => {
+      await Schema.create('notes', (table) => {
+        table.id()
+        table.text('body')
+      })
+    }, { transaction: false })
+    expect(typeof migration).toBe('function')
+    expect(migration.transaction).toBe(false)
   })
 })
 
@@ -433,38 +427,32 @@ describe('runDatabaseMigration end-to-end with interleaved .sql and .ts migratio
     // 001 (.sql): create orgs
     writeFileSync(join(migDir, '0000000001-create-orgs-table.sql'), `-- qb:generated\nCREATE TABLE "orgs" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL);\n`)
 
-    // 002 (.ts): create projects referencing orgs
+    // 002 (.ts): create projects referencing orgs (zero-wrapper default export!)
     writeFileSync(join(migDir, '0000000002-create-projects-table.ts'), `
-import { defineMigration, Schema } from '${databaseEntryUrl}'
+import { Schema } from '${databaseEntryUrl}'
 
-export default defineMigration({
-  async up() {
-    await Schema.create('projects', (table) => {
-      table.id()
-      table.foreignId('org_id').constrained('orgs').cascadeOnDelete()
-      table.string('name')
-      table.timestamps()
-    })
-  },
-})
+export default async () => {
+  await Schema.create('projects', (table) => {
+    table.id()
+    table.foreignId('org_id').constrained('orgs').cascadeOnDelete()
+    table.string('name')
+    table.timestamps()
+  })
+}
 `)
 
     // 003 (.sql): alter projects (depends on 002 having run!)
     writeFileSync(join(migDir, '0000000003-add-slug-to-projects.sql'), `-- qb:generated\nALTER TABLE "projects" ADD COLUMN "slug" VARCHAR(255);\n`)
 
-    // 004 (.ts): alter projects using Schema.hasColumn('projects', 'slug') (depends on 003 having run!)
+    // 004 (.ts): top-level await alter projects using Schema.hasColumn('projects', 'slug') (depends on 003!)
     writeFileSync(join(migDir, '0000000004-add-billing-to-projects.ts'), `
-import { defineMigration, Schema } from '${databaseEntryUrl}'
+import { Schema } from '${databaseEntryUrl}'
 
-export default defineMigration({
-  async up() {
-    if (await Schema.hasColumn('projects', 'slug')) {
-      await Schema.table('projects', (table) => {
-        table.string('billing_tier').default('free')
-      })
-    }
-  },
-})
+if (await Schema.hasColumn('projects', 'slug')) {
+  await Schema.table('projects', (table) => {
+    table.string('billing_tier').default('free')
+  })
+}
 `)
 
     // Before migrate: all 4 pending

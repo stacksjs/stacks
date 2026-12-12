@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { deriveMigrationTables } from '../src/migration-tables'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { deriveMigrationTables, deriveMigrationTablesAsync } from '../src/migration-tables'
 
 /**
  * Tests for typing the tables a migration corpus creates that no model owns
@@ -339,5 +340,49 @@ INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000001-create-u
     const result = deriveMigrationTables(join(tmpdir(), 'stacks-no-such-corpus-dir'))
     expect(result.tables).toHaveLength(0)
     expect(result.errors).toHaveLength(0)
+  })
+
+  test('deriveMigrationTablesAsync replays .ts Schema migrations alongside .sql files for db-types', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stacks-migration-tables-ts-'))
+    const databaseEntryUrl = pathToFileURL(resolve(import.meta.dir, '../../database/src/index.ts')).href
+    try {
+      writeFileSync(join(dir, '0000000001-create-invoices-table.ts'), `
+import { Schema } from '${databaseEntryUrl}'
+
+export default async () => {
+  await Schema.create('invoices', (table) => {
+    table.id()
+    table.string('number')
+    table.integer('amount_cents')
+    table.boolean('is_paid').default(false)
+    table.timestamp('paid_at').nullable()
+  })
+}
+`)
+      writeFileSync(join(dir, '0000000002-add-notes-to-invoices.ts'), `
+import { Schema } from '${databaseEntryUrl}'
+
+await Schema.table('invoices', (table) => {
+  table.text('notes').nullable()
+})
+`)
+
+      const result = await deriveMigrationTablesAsync(dir, 'sqlite')
+      expect(result.errors).toEqual([])
+      expect(result.tables).toEqual([
+        {
+          table: 'invoices',
+          columns: {
+            id: 'number',
+            number: 'string',
+            amount_cents: 'number',
+            is_paid: 'number',
+            paid_at: 'string | null',
+            notes: 'string | null',
+          },
+        },
+      ])
+    }
+    finally { cleanup(dir) }
   })
 })

@@ -6,6 +6,7 @@ import { createMigration, inferMigrationIntent } from '../src/make'
 
 const tempDirs: string[] = []
 const originalCwd = process.cwd()
+const originalFormatEnv = process.env.DB_MIGRATIONS_FORMAT
 
 function makeTempProject(): string {
   const dir = mkdtempSync(join(tmpdir(), 'stacks-make-mig-ts-'))
@@ -15,6 +16,10 @@ function makeTempProject(): string {
 
 afterEach(() => {
   process.chdir(originalCwd)
+  if (originalFormatEnv === undefined)
+    delete process.env.DB_MIGRATIONS_FORMAT
+  else
+    process.env.DB_MIGRATIONS_FORMAT = originalFormatEnv
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
     rmSync(dir, { recursive: true, force: true })
@@ -39,8 +44,8 @@ describe('inferMigrationIntent', () => {
   })
 })
 
-describe('createMigration --ts / --schema', () => {
-  it('scaffolds a Laravel-style Schema.create TypeScript migration with no down() method', async () => {
+describe('createMigration --ts / --schema / --sql / DB_MIGRATIONS_FORMAT', () => {
+  it('scaffolds a zero-wrapper Laravel-style Schema.create TypeScript migration (no up() or down())', async () => {
     const root = makeTempProject()
     process.chdir(root)
 
@@ -52,14 +57,16 @@ describe('createMigration --ts / --schema', () => {
     expect(files[0]).toMatch(/^\d+-create-invoices-table\.ts$/)
 
     const content = readFileSync(join(migDir, files[0]!), 'utf8')
-    expect(content).toContain(`import { defineMigration, Schema } from '@stacksjs/database'`)
+    expect(content).toContain(`import { Schema } from '@stacksjs/database'`)
+    expect(content).toContain('export default async () => {')
     expect(content).toContain(`await Schema.create('invoices', (table) => {`)
     expect(content).toContain('table.id()')
     expect(content).toContain('table.timestamps()')
+    expect(content).not.toContain('up(')
     expect(content).not.toContain('down(')
   })
 
-  it('scaffolds a Laravel-style Schema.table TypeScript migration when altering a table', async () => {
+  it('scaffolds a zero-wrapper Schema.table TypeScript migration when altering a table', async () => {
     const root = makeTempProject()
     process.chdir(root)
 
@@ -71,7 +78,22 @@ describe('createMigration --ts / --schema', () => {
     expect(files[0]).toMatch(/^\d+-add-status-to-invoices-table\.ts$/)
 
     const content = readFileSync(join(migDir, files[0]!), 'utf8')
+    expect(content).toContain('export default async () => {')
     expect(content).toContain(`await Schema.table('invoices', (table) => {`)
+    expect(content).not.toContain('up(')
     expect(content).not.toContain('down(')
+  })
+
+  it('respects DB_MIGRATIONS_FORMAT=ts and lets --sql override it', async () => {
+    const root = makeTempProject()
+    process.chdir(root)
+    process.env.DB_MIGRATIONS_FORMAT = 'ts'
+
+    await createMigration({ name: 'create_webhooks_table' })
+    await createMigration({ name: 'create_raw_audit_table', sql: true })
+
+    const files = readdirSync(join(root, 'database', 'migrations')).sort()
+    expect(files.some(f => f.endsWith('-create-webhooks-table.ts'))).toBe(true)
+    expect(files.some(f => f.endsWith('-create-raw-audit-table.sql'))).toBe(true)
   })
 })
