@@ -159,6 +159,7 @@ The package can be configured through the application's configuration file:
 ```typescript
 // config/realtime.ts
 export default {
+  enabled: true,
   driver: 'pusher', // or 'socket' or 'bun'
   
   // Pusher configuration

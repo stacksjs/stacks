@@ -387,15 +387,13 @@ async function loadFrameworkRoutes(): Promise<void> {
 
   try {
     // The gates in bootstrap.ts call `feature()`, which reads the live config
-    // proxy. Before `overridesReady` resolves that proxy holds
-    // `defaultsForOverrides()`, where every feature key is a present object
-    // with no `enabled` field - and `feature()` treats presence as on. So a
-    // gate evaluated too early answers "enabled" for a feature the app
-    // switched off. `serve/api.ts` and `dev/api.ts` already await it before
-    // calling in; `buddy route:list` and the lazy first-request load in
-    // `handleServerRequest` did not. Awaiting here puts the wait next to the
-    // read instead of relying on every caller to remember
-    // (stacksjs/stacks#2229).
+    // proxy. Before `overridesReady` resolves that proxy holds only the
+    // framework defaults, so a gate evaluated too early answers with the
+    // default instead of the app's own config/<feature>.ts. `serve/api.ts` and
+    // `dev/api.ts` already await it before calling in; `buddy route:list` and
+    // the lazy first-request load in `handleServerRequest` did not. Awaiting
+    // here puts the wait next to the read instead of relying on every caller
+    // to remember (stacksjs/stacks#2229).
     try {
       const { overridesReady } = await import('@stacksjs/config')
       await overridesReady

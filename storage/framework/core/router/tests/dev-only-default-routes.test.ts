@@ -7,8 +7,8 @@
  * 401/404/422/500 scenario) unconditionally, with no middleware and no
  * environment gate — unlike every sensitive sibling group in the same file
  * and unlike the IS_LOCAL_ENV gate in `defaults/routes/dashboard-api.ts`.
- * Since `dashboard` is the only feature that defaults to ON, every app that
- * didn't opt out shipped both endpoints to production.
+ * Since `dashboard` defaulted to ON, every app that didn't opt out shipped
+ * both endpoints to production.
  *
  * Now both registrations sit behind the same `isLocalDeployment()` gate as
  * dashboard-api.ts, and TestErrorAction additionally short-circuits to 404 in

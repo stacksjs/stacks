@@ -5,7 +5,7 @@
  * realtime, queue, dashboard, plus the auth and email gates) is switched by an
  * `enabled` field on its own `config/<feature>.ts` file — Laravel-style — rather than a central
  * `config/features.ts` manifest. If a feature's config file is missing, the
- * feature resolves to its framework default (only `dashboard` defaults on).
+ * feature resolves to its framework default (off for every bundle).
  *
  * `feature()` reads the live config proxy, so user overrides land as soon as
  * `overridesReady` resolves; values can also be flipped at runtime via
@@ -69,13 +69,6 @@ export type FeatureFlag = StacksFeature | Extract<keyof AppFeatureFlags, string>
 
 const FEATURE_NAMES: readonly StacksFeature[] = [...INSTALLABLE_FEATURES, 'auth', 'email'] as const
 
-// Only `dashboard` defaults on when its config file is absent — every Stacks
-// app wants the admin SPA even at minimum scope. Everything else stays off
-// unless the user has scaffolded the config (typically via `buddy <x>:install`).
-const FEATURE_DEFAULTS: Record<string, boolean> = {
-  dashboard: true,
-}
-
 const overrides = new Map<FeatureFlag, boolean>()
 
 function configFor(name: string): Record<string, unknown> | undefined {
@@ -94,7 +87,7 @@ function configFor(name: string): Record<string, unknown> | undefined {
  *   2. `config.<name>.enabled` — boolean or omitted
  *      - Optional `config.<name>.env: string[]` narrows the flag to specific
  *        deploy targets (compared against `config.app.env`)
- *   3. Per-feature framework default (only `dashboard` defaults true)
+ *   3. Off
  *
  * @example
  * ```ts
@@ -153,8 +146,8 @@ export function feature(name: FeatureFlag): boolean {
     return true
   }
 
-  // Config file missing → fall back to the per-feature framework default.
-  return Object.hasOwn(FEATURE_DEFAULTS, name) ? FEATURE_DEFAULTS[name]! : false
+  // No config section → off.
+  return false
 }
 
 /**
