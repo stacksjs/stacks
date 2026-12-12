@@ -1,5 +1,49 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.831...v0.75.832)
+
+## ✨ Features
+
+- **buddy**: trim remaining defaults-only configs, generated imports, and framework artifacts from new apps ([593bd7a](https://github.com/stacksjs/stacks/commit/593bd7a)) _(by Chris Breuer)_
+- **features**: classify queue support tables, backfill migrations, and commerce email ([b947630](https://github.com/stacksjs/stacks/commit/b947630)) _(by Chris Breuer)_
+- **buddy**: leave config/marketing.ts out of minimal apps ([1195641](https://github.com/stacksjs/stacks/commit/1195641)) _(by Frederik Bußmann)_
+- **buddy**: add feature migrations on install, omit them from new apps ([4f6536c](https://github.com/stacksjs/stacks/commit/4f6536c)) _(by Frederik Bußmann)_
+- **database**: gate disabled features by table, not migration file ([b64b01e](https://github.com/stacksjs/stacks/commit/b64b01e)) _(by Frederik Bußmann)_
+- **buddy**: leave defaults-only config files out of new apps ([a60d49b](https://github.com/stacksjs/stacks/commit/a60d49b)) _(by Frederik Bußmann)_
+- **config**: default every feature bundle to off ([9d6da89](https://github.com/stacksjs/stacks/commit/9d6da89)) _(by Frederik Bußmann)_
+- **buddy**: gitignore generated files in new apps, rebuild on install ([5942de9](https://github.com/stacksjs/stacks/commit/5942de9)) _(by Frederik Bußmann)_
+
+## 🐛 Bug Fixes
+
+- **backups**: make db:restore replace a Postgres database, in one transaction ([4e4f125](https://github.com/stacksjs/stacks/commit/4e4f125)) _(by Chris Breuer)_ ([hqorgs/mapshq#95](https://github.com/hqorgs/mapshq/issues/95))
+- **buddy**: drop migrations for absent disabled feature configs and remaining framework leaks ([12b70b2](https://github.com/stacksjs/stacks/commit/12b70b2)) _(by Chris Breuer)_
+- **buddy**: only start the docs dev server when the app has docs/ ([b0a24c3](https://github.com/stacksjs/stacks/commit/b0a24c3)) _(by Frederik Bußmann)_
+- **database**: refuse a schema:dump --prune that would lose schema ([860e943](https://github.com/stacksjs/stacks/commit/860e943)) _(by Frederik Bußmann)_
+- **orm**: replay the schema dump before the migration corpus ([708e8ca](https://github.com/stacksjs/stacks/commit/708e8ca)) _(by Frederik Bußmann)_
+- **desktop**: load the schema dump into a new webview app database ([3a35147](https://github.com/stacksjs/stacks/commit/3a35147)) _(by Frederik Bußmann)_
+- **database**: load the schema dump on fresh databases ([88fb0ef](https://github.com/stacksjs/stacks/commit/88fb0ef)) _(by Frederik Bußmann)_
+- **database**: keep tables the app creates out of the feature gate ([f480dc9](https://github.com/stacksjs/stacks/commit/f480dc9)) _(by Frederik Bußmann)_
+- **buddy**: remove partly copied migrations when feature install fails ([4c57b36](https://github.com/stacksjs/stacks/commit/4c57b36)) _(by Frederik Bußmann)_
+- **buddy**: drop disabled features before provisioning migrates ([891389f](https://github.com/stacksjs/stacks/commit/891389f)) _(by Frederik Bußmann)_
+- **buddy**: copy feature migrations before enabling the feature ([ad63865](https://github.com/stacksjs/stacks/commit/ad63865)) _(by Frederik Bußmann)_
+
+## 📝 Documentation
+
+- add enabled: true to the queue and realtime config examples ([c67b6b3](https://github.com/stacksjs/stacks/commit/c67b6b3)) _(by Frederik Bußmann)_
+
+## 🎉 Miscellaneous
+
+- Merge pull request #3686 from freb97/feat/migrate-squash ([7ec697c](https://github.com/stacksjs/stacks/commit/7ec697c)) _(by Chris Breuer)_ ([#3682](https://github.com/stacksjs/stacks/issues/3682), [#3686](https://github.com/stacksjs/stacks/issues/3686))
+- Merge pull request #3685 from freb97/feat/feature-tables-on-install ([b8cd4c7](https://github.com/stacksjs/stacks/commit/b8cd4c7)) _(by Chris Breuer)_ ([#3679](https://github.com/stacksjs/stacks/issues/3679), [#3685](https://github.com/stacksjs/stacks/issues/3685))
+- Merge pull request #3684 from freb97/feat/feature-bundles-default-off ([7eda07a](https://github.com/stacksjs/stacks/commit/7eda07a)) _(by Chris Breuer)_ ([#3680](https://github.com/stacksjs/stacks/issues/3680), [#3684](https://github.com/stacksjs/stacks/issues/3684))
+- Merge pull request #3683 from freb97/feat/gitignore-generated-files ([98f151e](https://github.com/stacksjs/stacks/commit/98f151e)) _(by Chris Breuer)_ ([#3681](https://github.com/stacksjs/stacks/issues/3681), [#3683](https://github.com/stacksjs/stacks/issues/3683))
+- Merge pull request #3688 from freb97/fix/dev-docs-without-docs-folder ([051d42d](https://github.com/stacksjs/stacks/commit/051d42d)) _(by Chris Breuer)_ ([#3678](https://github.com/stacksjs/stacks/issues/3678), [#3688](https://github.com/stacksjs/stacks/issues/3688))
+
+## Contributors
+
+- _Chris Breuer_
+- _Frederik Bußmann_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.830...v0.75.831)
 
 ## ✨ Features
