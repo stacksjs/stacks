@@ -76,7 +76,14 @@ export const defaults: StacksOptions = {
   compliance: { profile: false },
   marketing: { enabled: false },
   monitoring: { enabled: false },
-  sites: { enabled: false },
+  sites: {
+    enabled: false,
+    baseDomain: plainEnv('APP_URL') || appDefaults.url,
+    platformHosts: ['localhost', appDefaults.url],
+    strict: false,
+    trustProxyHost: true,
+    cacheTtlSeconds: 60,
+  },
   forms: {
     enabled: false,
     uploads: {
@@ -129,6 +136,13 @@ export const defaults: StacksOptions = {
 
   analytics: {
     driver: 'analyticshq',
+    environments: ['production', 'staging'],
+    injectHead: false,
+    drivers: {
+      analyticshq: {
+        siteId: plainEnv('ANALYTICSHQ_SITE_ID') || '',
+      },
+    },
   },
 
   // No identities by default. An application that posts declares its own in
@@ -211,11 +225,22 @@ export const defaults: StacksOptions = {
   },
 
   malware: {
-    driver: 'auto',
+    driver: (plainEnv('MALWARE_DRIVER') as StacksOptions['malware']['driver'] | undefined) || 'auto',
     failClosed: true,
     maxScanBytes: 512 * 1024 * 1024,
     timeoutMs: 30_000,
-    quarantine: { enabled: true, path: 'storage/quarantine' },
+    clamd: {
+      socket: plainEnv('CLAMD_SOCKET') || undefined,
+    },
+    guardian: {
+      socket: plainEnv('ZAVD_SOCKET') || undefined,
+    },
+    quarantine: {
+      enabled: true,
+      disk: 'quarantine',
+      path: 'storage/quarantine',
+      retentionDays: 30,
+    },
     staging: { prefix: 'incoming/' },
     surfaces: { storage: true, forms: true, email: true, ai: true, fileManager: true, validation: true },
   },
@@ -224,6 +249,17 @@ export const defaults: StacksOptions = {
   // (after `buddy hq:connect mapshq`) switches providers with no code change.
   maps: {
     driver: plainEnv('MAPS_DRIVER') || 'nominatim',
+    language: 'en',
+    drivers: {
+      mapshq: {
+        key: plainEnv('MAPSHQ_KEY') || undefined,
+        url: plainEnv('MAPSHQ_API_URL') || undefined,
+      },
+      nominatim: {
+        userAgent: undefined,
+      },
+      photon: {},
+    },
   },
 
   cloud: {
@@ -487,7 +523,6 @@ export const defaults: StacksOptions = {
       'config',
       'database',
       'datetime',
-      'docs',
       'errors',
       'git',
       'lint',
@@ -597,8 +632,8 @@ export const defaults: StacksOptions = {
   // scaffold rather than quietly do nothing.
   images: {
     social: { enabled: false, outputDir: 'public/social', publicPath: '/social', presets: ['og', 'square', 'portrait'] },
-    appStore: { enabled: false, outputDir: 'resources/app-store/screenshots' },
-    appIcons: { enabled: false, outputDir: 'resources/app-icons', platforms: ['ios', 'macos'], faviconDir: 'public' },
+    appStore: { enabled: false, outputDir: 'resources/app-store/screenshots', displays: ['APP_IPHONE_67', 'APP_IPAD_PRO_3GEN_129', 'APP_DESKTOP'] },
+    appIcons: { enabled: false, outputDir: 'resources/app-icons', platforms: ['ios', 'macos'], favicon: false, faviconDir: 'public' },
   },
 
   library: {
@@ -794,6 +829,17 @@ export const defaults: StacksOptions = {
       protocol: plainEnv('TYPESENSE_PROTOCOL') || 'http',
       apiKey: plainEnv('TYPESENSE_API_KEY') || '',
     },
+    opensearch: {
+      host: plainEnv('OPENSEARCH_HOST') || 'localhost',
+      port: Number(plainEnv('OPENSEARCH_PORT') || 9200),
+      protocol: (plainEnv('OPENSEARCH_PROTOCOL') || 'http') as 'http' | 'https',
+      auth: plainEnv('OPENSEARCH_AUTH') || '',
+    },
+    algolia: {
+      appId: plainEnv('ALGOLIA_APP_ID') || '',
+      apiKey: plainEnv('ALGOLIA_API_KEY') || '',
+      searchOnlyApiKey: plainEnv('ALGOLIA_SEARCH_KEY') || '',
+    },
   },
 
   security: {
@@ -869,7 +915,7 @@ export const defaults: StacksOptions = {
   },
 
   team: {
-    name: '',
+    name: appDefaults.name,
     members: {},
   },
 

@@ -53,7 +53,7 @@ export default {
   ],
 
   messages: {
-    type: 'Select the type of change that you’re committing:',
+    type: 'Select the type of change that you\'re committing:',
     scope: 'Select the SCOPE of this change (optional):',
     customScope: 'Select the SCOPE of this change:',
     subject: 'Write a SHORT, IMPERATIVE tense description of the change:\n',
@@ -105,7 +105,7 @@ export default {
     },
     {
       value: 'chore',
-      name: 'chore:    🔨  Other changes that don’t modify src or test files',
+      name: 'chore:    🔨  Other changes that don\'t modify src or test files',
       emoji: ':hammer:',
     },
     {

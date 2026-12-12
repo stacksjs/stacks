@@ -45,18 +45,19 @@ export const FRAMEWORK_ONLY_PATHS = [
   'storage/framework/tsconfig.framework.json',
   'storage/framework/tsconfig.defaults.json',
   'storage/framework/tsconfig.type-tests.json',
-  // The framework's own generated OpenAPI spec, types and client (~1.6 MB), plus
-  // the workspace dev/build scripts that import directly from `../core/`.
-  // Apps generate their own OpenAPI artifacts with `./buddy generate:openapi`.
-  'storage/framework/api/api-types.ts',
-  'storage/framework/api/build.ts',
-  'storage/framework/api/client.ts',
-  'storage/framework/api/dev.ts',
-  'storage/framework/api/openapi.json',
+  // Dead monorepo workspace packages pointing at `../core/*` and `workspace:*`,
+  // plus the framework's own ~1.6 MB OpenAPI spec/types/client. Apps generate
+  // their own OpenAPI artifacts on demand with `./buddy generate:openapi`.
+  'storage/framework/api',
+  'storage/framework/cloud',
   // The contributor list for the framework's own docs site.
   'storage/framework/docs',
   // Framework library example playgrounds.
   'storage/framework/libs/examples',
+  // Monorepo ORM workspace files (`routes.ts` stays for model `useApi` routes).
+  'storage/framework/orm/README.md',
+  'storage/framework/orm/package.json',
+  'storage/framework/orm/src',
   'storage/framework/scripts/fresh',
   'storage/framework/scripts/generate-changelog',
   'storage/framework/scripts/install',

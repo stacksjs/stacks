@@ -62,7 +62,21 @@ export const DEFAULTS_ONLY_CONFIG = [
   'config/errors.ts',
   'config/feature-flags.ts',
   'config/forms.ts',
+  'config/git.ts',
   'config/hashing.ts',
+  'config/images.ts',
+] as const
+
+/**
+ * Env-driven optional subsystem configs whose `plainEnv(...)` reads are already
+ * built into `@stacksjs/config`'s framework defaults, so a new app behaves
+ * identically without committing them and can run `./buddy config:publish <name>`
+ * whenever it wants to customize them.
+ */
+export const ENV_DEFAULTS_ONLY_CONFIG = [
+  'config/malware.ts',
+  'config/maps.ts',
+  'config/search-engine.ts',
 ] as const
 
 /**
@@ -71,13 +85,45 @@ export const DEFAULTS_ONLY_CONFIG = [
  * carries stacksjs.com settings, which `applyAppConfigTemplate` replaces first).
  */
 export const SCAFFOLD_DEFAULTS_ONLY_CONFIG = [
+  'config/analytics.ts',
   'config/dns.ts',
+  'config/sites.ts',
   'config/socials.ts',
+  'config/team.ts',
+] as const
+
+/** Dead commented-only scaffold files that `buddy doctor` warns about out of the box. */
+export const DEAD_SCAFFOLD_FILES = [
+  'routes/users.ts',
 ] as const
 
 /** Bundle configs that only repeat the defaults once `--minimal` has switched their bundle off. */
 export const MINIMAL_DEFAULTS_ONLY_CONFIG = [
   'config/marketing.ts',
+] as const
+
+/**
+ * Optional subsystem and disabled-bundle configs omitted by `buddy new --minimal`
+ * so a fresh minimal app starts lean. Every one can be added on demand with
+ * `./buddy config:publish <name>` (or `./buddy <feature>:install` for bundles).
+ */
+export const MINIMAL_OPTIONAL_CONFIG = [
+  'config/blog.ts',
+  'config/cli.ts',
+  'config/dashboard.ts',
+  'config/docs.ts',
+  'config/library.ts',
+  'config/mobile.ts',
+  'config/monitoring.ts',
+  'config/notification.ts',
+  'config/payment.ts',
+  'config/phone.ts',
+  'config/queue.ts',
+  'config/realtime.ts',
+  'config/remote.ts',
+  'config/saas.ts',
+  'config/sms.ts',
+  'config/stacks.ts',
 ] as const
 
 /**
@@ -89,6 +135,24 @@ export const MINIMAL_DEMO_ASSETS = [
   'public/images/background-call-to-action.jpg',
   'public/images/background-faqs.jpg',
   'public/images/screenshots',
+] as const
+
+/** Placeholder READMEs, empty media folders, and unregistered example routes dropped under `--minimal`. */
+export const MINIMAL_BOILERPLATE_FILES = [
+  'routes/v1.ts',
+  'public/audio',
+  'public/videos',
+  'public/README.md',
+  'public/images/README.md',
+  'public/svgs/README.md',
+  'app/README.md',
+  'config/README.md',
+  'database/README.md',
+  'locales/README.md',
+  'routes/README.md',
+  'storage/README.md',
+  '.github/workflows/README.md',
+  'cloud/recipes',
 ] as const
 
 export function pruneDefaultsOnlyConfig(root: string, files: readonly string[]): string[] {

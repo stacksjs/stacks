@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { defaults } from '../../config/src/defaults'
 import { USER_CONFIG_FILES } from '../../config/src/sources'
-import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
+import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const CREATE_COMMAND = join(import.meta.dir, '../src/commands/create.ts')
@@ -176,11 +176,12 @@ describe('buddy new wiring', () => {
   })
 
   test('leaves out the config files that only repeat the framework defaults', () => {
-    expect(source).toContain('trimDefaultsOnlyConfig(path, [...DEFAULTS_ONLY_CONFIG, ...SCAFFOLD_DEFAULTS_ONLY_CONFIG])')
+    expect(source).toContain('trimDefaultsOnlyConfig(path, [...DEFAULTS_ONLY_CONFIG, ...ENV_DEFAULTS_ONLY_CONFIG, ...SCAFFOLD_DEFAULTS_ONLY_CONFIG])')
+    expect(source).toContain('pruneDefaultsOnlyConfig(path, DEAD_SCAFFOLD_FILES)')
   })
 
   test('leaves out what the --minimal strip reduced to the framework defaults', () => {
-    expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)\n    pruneDefaultsOnlyConfig(path, MINIMAL_DEMO_ASSETS)')
+    expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, [...MINIMAL_DEFAULTS_ONLY_CONFIG, ...MINIMAL_OPTIONAL_CONFIG])\n    pruneDefaultsOnlyConfig(path, [...MINIMAL_DEMO_ASSETS, ...MINIMAL_BOILERPLATE_FILES])')
   })
 
   test('turns features off and drops their migrations before provisioning migrates and seeds', () => {
@@ -268,14 +269,42 @@ describe('config files that only repeat the framework defaults', () => {
     }
   })
 
-  test('scaffold-only defaults configs match framework defaults too', async () => {
-    for (const file of SCAFFOLD_DEFAULTS_ONLY_CONFIG) {
-      const template = join(REPO, 'storage/framework/defaults/scaffold', file)
-      expect(readFileSync(template, 'utf8')).not.toMatch(/@stacksjs\/env|process\.env/)
+  test('env-driven defaults-only configs match framework defaults under unset env', async () => {
+    for (const file of ENV_DEFAULTS_ONLY_CONFIG) {
       const key = USER_CONFIG_FILES.find(([, ...names]) => names.includes(basename(file, '.ts')))?.[0]
       expect(key).toBeDefined()
-      const { default: values } = await import(template)
+      const { default: values } = await import(join(REPO, file))
       expect((defaults as Record<string, unknown>)[key!]).toMatchObject(values)
+    }
+  })
+
+  test('scaffold-only defaults configs match framework defaults too', async () => {
+    const identity = appIdentity(REPO)
+    const renderValues = (value: unknown): unknown => {
+      if (typeof value === 'string') return renderTemplate(value, identity)
+      if (Array.isArray(value)) return value.map(renderValues)
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, renderValues(v)]))
+      }
+      return value
+    }
+    for (const file of SCAFFOLD_DEFAULTS_ONLY_CONFIG) {
+      const template = join(REPO, 'storage/framework/defaults/scaffold', file)
+      const key = USER_CONFIG_FILES.find(([, ...names]) => names.includes(basename(file, '.ts')))?.[0]
+      expect(key).toBeDefined()
+      const { default: rawValues } = await import(template)
+      const values = renderValues(rawValues) as Record<string, unknown>
+      expect((defaults as Record<string, unknown>)[key!]).toMatchObject(values)
+    }
+  })
+
+  test('dead scaffold files, minimal optional configs, and boilerplate files all exist in the repo', () => {
+    for (const file of [...DEAD_SCAFFOLD_FILES, ...MINIMAL_OPTIONAL_CONFIG])
+      expect(existsSync(join(REPO, file)), file).toBe(true)
+    for (const file of MINIMAL_BOILERPLATE_FILES) {
+      const existsInRepo = existsSync(join(REPO, file))
+        || (file.startsWith('.github/') && existsSync(join(REPO, 'storage/framework/defaults/vcs/github', file.slice('.github/'.length))))
+      expect(existsInRepo, file).toBe(true)
     }
   })
 
