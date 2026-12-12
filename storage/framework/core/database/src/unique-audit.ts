@@ -46,62 +46,93 @@ export interface UniqueAuditResult {
   skippedTables: string[]
 }
 
+async function disabledFeatureTableSet(): Promise<Set<string>> {
+  const disabled = new Set<string>()
+  try {
+    const { FEATURE_NAMES, FEATURE_TABLES } = await import('@stacksjs/features')
+    const { feature, overridesReady } = await import('@stacksjs/config')
+    await overridesReady.catch(() => {})
+    for (const name of FEATURE_NAMES) {
+      if (feature(name))
+        continue
+      for (const table of FEATURE_TABLES[name])
+        disabled.add(table.toLowerCase())
+    }
+  }
+  catch {
+    // Best-effort: if config or features are unavailable in an isolated test,
+    // fall back to auditing every declared default model.
+  }
+  return disabled
+}
+
 /**
- * Walk every model file (user + framework defaults) and return the
- * full list of declared unique constraints — both single-column
+ * Walk every active model file (user + enabled framework defaults) and return
+ * the full list of declared unique constraints — both single-column
  * `unique: true` attributes and `unique: true` composite indexes.
  */
 export async function getDeclaredUniques(): Promise<DeclaredUnique[]> {
-  const modelFiles = [
-    ...safeGlob(path.userModelsPath('*.ts')),
-    ...safeGlob(path.defaultsPath('app/Models/**/*.ts')),
-  ]
+  const userModelFiles = safeGlob(path.userModelsPath('*.ts'))
+  const defaultModelFiles = safeGlob(path.defaultsPath('app/Models/**/*.ts'))
+  const disabledTables = await disabledFeatureTableSet()
+  const userOwnedTables = new Set<string>()
 
   const declared: DeclaredUnique[] = []
-  for (const modelFile of modelFiles) {
-    let model: Model
-    try {
-      model = (await import(modelFile)).default as Model
-    }
-    catch {
-      // A model file with a syntax error or missing dep shouldn't
-      // crash the whole audit — skip and move on, same as fk-audit.
-      continue
-    }
-    if (!model || typeof model !== 'object') continue
+  const collect = async (files: string[], isDefault: boolean): Promise<void> => {
+    for (const modelFile of files) {
+      let model: Model
+      try {
+        model = (await import(modelFile)).default as Model
+      }
+      catch {
+        // A model file with a syntax error or missing dep shouldn't
+        // crash the whole audit — skip and move on, same as fk-audit.
+        continue
+      }
+      if (!model || typeof model !== 'object') continue
 
-    const table = (model.table as string) || plural(snakeCase((model.name as string) || ''))
-    const modelName = (model.name as string) || ''
+      const table = (model.table as string) || plural(snakeCase((model.name as string) || ''))
+      const tableLower = table.toLowerCase()
+      if (isDefault && (userOwnedTables.has(tableLower) || disabledTables.has(tableLower)))
+        continue
+      if (!isDefault)
+        userOwnedTables.add(tableLower)
 
-    const attributes = (model as { attributes?: Record<string, { unique?: boolean }> }).attributes
-    if (attributes && typeof attributes === 'object') {
-      for (const [field, attr] of Object.entries(attributes)) {
-        if (attr && typeof attr === 'object' && attr.unique === true) {
-          declared.push({
-            table,
-            columns: [snakeCase(field)],
-            model: modelName,
-            source: 'attribute',
-          })
+      const modelName = (model.name as string) || ''
+
+      const attributes = (model as { attributes?: Record<string, { unique?: boolean }> }).attributes
+      if (attributes && typeof attributes === 'object') {
+        for (const [field, attr] of Object.entries(attributes)) {
+          if (attr && typeof attr === 'object' && attr.unique === true) {
+            declared.push({
+              table,
+              columns: [snakeCase(field)],
+              model: modelName,
+              source: 'attribute',
+            })
+          }
         }
       }
-    }
 
-    const indexes = (model as { indexes?: Array<{ name?: string, columns?: string[], unique?: boolean }> }).indexes
-    if (Array.isArray(indexes)) {
-      for (const index of indexes) {
-        if (index && index.unique === true && Array.isArray(index.columns) && index.columns.length > 0) {
-          declared.push({
-            table,
-            columns: index.columns.map(c => snakeCase(c)),
-            model: modelName,
-            source: 'index',
-            indexName: index.name,
-          })
+      const indexes = (model as { indexes?: Array<{ name?: string, columns?: string[], unique?: boolean }> }).indexes
+      if (Array.isArray(indexes)) {
+        for (const index of indexes) {
+          if (index && index.unique === true && Array.isArray(index.columns) && index.columns.length > 0) {
+            declared.push({
+              table,
+              columns: index.columns.map(c => snakeCase(c)),
+              model: modelName,
+              source: 'index',
+              indexName: index.name,
+            })
+          }
         }
       }
     }
   }
+
+  await collect(userModelFiles, false)
+  await collect(defaultModelFiles, true)
 
   return declared
 }
