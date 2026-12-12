@@ -1079,29 +1079,47 @@ export function resetDatabaseBootstrapCache(): void {
 export async function featureGatedMigrationFiles(dir: string = migrationDirectory()): Promise<Array<{ file: string, feature: string, table: string | null }>> {
   const gated: Array<{ file: string, feature: string, table: string | null }> = []
   try {
-    const { FEATURE_NAMES, migrationFeature, migrationTable } = await import('@stacksjs/features')
-    const { feature: isFeatureEnabled } = await import('@stacksjs/config')
-
     if (!existsSync(dir)) return gated
 
-    const disabledFeatures = new Set(
-      (FEATURE_NAMES as readonly string[]).filter((f: string) => !(isFeatureEnabled as (name: string) => boolean)(f)),
-    )
-    if (disabledFeatures.size === 0) return gated
-    const appTables = await appModelTables()
+    const owners = new Map((await featureGatedTables()).map(entry => [entry.table, entry.feature]))
+    if (owners.size === 0) return gated
+    const { migrationTable } = await import('@stacksjs/features')
 
     for (const file of readdirSync(dir).filter(f => f.endsWith('.sql'))) {
-      const owner = (migrationFeature as (filename: string) => string | null)(file)
-      if (!owner || !disabledFeatures.has(owner)) continue
-      const table = (migrationTable as (filename: string) => string | null)(file)
-      if (table && appTables.has(table.toLowerCase())) continue
-      gated.push({ file, feature: owner, table })
+      const table = migrationTable(file)
+      const owner = table && owners.get(table)
+      if (owner)
+        gated.push({ file, feature: owner, table })
     }
   }
   catch {
     // See hideDisabledFeatureMigrations: the gate is best-effort.
   }
   return gated
+}
+
+/**
+ * Every table of a disabled feature that no app model declares, from the
+ * manifest rather than the corpus: a new app has none of a disabled
+ * feature's migration files, only the shared files' statements on its tables.
+ */
+async function featureGatedTables(): Promise<Array<{ table: string, feature: string }>> {
+  try {
+    const { FEATURE_NAMES, FEATURE_TABLES } = await import('@stacksjs/features')
+    const { feature: isFeatureEnabled } = await import('@stacksjs/config')
+
+    const disabled = FEATURE_NAMES.filter(name => !isFeatureEnabled(name))
+    if (disabled.length === 0) return []
+    const appTables = await appModelTables()
+
+    return disabled.flatMap(feature => FEATURE_TABLES[feature]
+      .filter(table => !appTables.has(table))
+      .map(table => ({ table, feature })))
+  }
+  catch {
+    // See hideDisabledFeatureMigrations: the gate is best-effort.
+    return []
+  }
 }
 
 /**
@@ -1126,7 +1144,7 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
  */
 export async function featureGateForLedger(dir: string = migrationDirectory(getDialect())): Promise<CorpusGate> {
   const gated = await featureGatedMigrationFiles(dir)
-  const tables = new Set(gated.flatMap(entry => entry.table ? [entry.table.toLowerCase()] : []))
+  const tables = new Set((await featureGatedTables()).map(entry => entry.table))
   return {
     exclude: new Set(gated.map(entry => entry.file)),
     rewrite: sql => tables.size > 0 ? withoutGatedStatements(sql, tables) : sql,
@@ -1136,6 +1154,7 @@ export async function featureGateForLedger(dir: string = migrationDirectory(getD
 
 async function hideDisabledFeatureMigrations(
   gated: Awaited<ReturnType<typeof featureGatedMigrationFiles>>,
+  gatedTables: ReadonlySet<string>,
 ): Promise<Array<{ original: string, hidden: string, feature: string }>> {
   const hidden: Array<{ original: string, hidden: string, feature: string }> = []
   try {
@@ -1144,13 +1163,10 @@ async function hideDisabledFeatureMigrations(
     const migrationsDir = migrationDirectory()
     if (!existsSync(migrationsDir)) return hidden
 
-    if (gated.length === 0) return hidden
+    if (gatedTables.size === 0) return hidden
 
     const files = readdirSync(migrationsDir).filter(f => f.endsWith('.sql'))
-    const gatedTables = new Set<string>()
-    for (const { file, feature, table } of gated) {
-      if (table)
-        gatedTables.add(table.toLowerCase())
+    for (const { file, feature } of gated) {
       const original = join(migrationsDir, file)
       const hiddenPath = `${original}.disabled`
       await fs.rename(original, hiddenPath)
@@ -1158,7 +1174,7 @@ async function hideDisabledFeatureMigrations(
     }
 
     // A file the gate could not classify may still contain statements against
-    // the tables it just hid — the catch-all `auto-misc` migration holds alters
+    // a disabled feature's tables — the catch-all `auto-misc` migration holds alters
     // for every table at once. Those statements are stripped for the duration
     // of the run and the original is put back afterwards.
     for (const file of files) {
@@ -1560,8 +1576,9 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   // Before anything adapts the corpus, so nothing adapts the committed files.
   configureQueryBuilder()
   const run = stageRunCorpus(getDialect())
+  const gatedTables = await featureGatedTables()
   const gated = await featureGatedMigrationFiles()
-  const hidden = await hideDisabledFeatureMigrations(gated)
+  const hidden = await hideDisabledFeatureMigrations(gated, new Set(gatedTables.map(entry => entry.table)))
   /*
    * Files SQLite could not execute, set aside so the rest of the corpus could
    * apply. Tracked here because a migrate that left one of these pending has
@@ -1740,8 +1757,8 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     const lastBatchBefore = await getLastMigrationBatch()
 
     const strict = process.env.STACKS_MIGRATE_STRICT === '1'
-    const snapshot = strict && gated.length ? readStoredMigrationPlan(dialect) : undefined
-    const plan = snapshot && migrationAuditPlan(snapshot, gated)
+    const snapshot = strict && gatedTables.length ? readStoredMigrationPlan(dialect) : undefined
+    const plan = snapshot && migrationAuditPlan(snapshot, gatedTables)
     await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
 
     const appliedAfterRecords = await getAppliedMigrations()
