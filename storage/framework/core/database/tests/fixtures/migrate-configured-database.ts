@@ -15,5 +15,6 @@ console.log(JSON.stringify({
   message: result.isOk ? result.value : result.error.message,
   ledger: ledger.map(row => row.migration),
   appFile: file[0]?.file,
+  missing: result.isOk ? await database.missingRecordedTables() : [],
 }))
 process.exit(0)
