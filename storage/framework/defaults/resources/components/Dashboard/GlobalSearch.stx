@@ -1,6 +1,8 @@
 <script server>
 import { dashboardPageVisibility } from '@stacksjs/defaults/resources/functions/dashboard/page-availability'
+import { buildWebSidebarSections } from '@stacksjs/defaults/resources/functions/dashboard/sidebar'
 
+export const applicationSections = buildWebSidebarSections().filter(section => section.id.startsWith('app-nav-'))
 const isPageAvailable = dashboardPageVisibility()
 const SPOTLIGHT_PATHS = [
   '/',
@@ -24,6 +26,8 @@ const SPOTLIGHT_PATHS = [
 ]
 
 export const availableSpotlightPaths = SPOTLIGHT_PATHS.filter(path => path === '/' || path === '/docs/api' || path === '/onboarding' || isPageAvailable(path))
+
+defineClientPayload({ availableSpotlightPaths, applicationSections })
 </script>
 
 <script client>
@@ -32,7 +36,7 @@ import { openDashboardSettings } from '@stacksjs/defaults/views/dashboard/compos
 import { authStore } from '@stacksjs/defaults/views/dashboard/stores/auth'
 import { DASHBOARD_ONBOARDING_PATH } from '../../../views/dashboard/composables/dashboard-onboarding'
 import { matchesDashboardShortcut } from '../../../functions/dashboard-shortcuts'
-import { assignLocation, fetchGlobalSearch, scrollElementIntoView } from '../../../functions/search'
+import { applicationSearchPages, assignLocation, fetchGlobalSearch, scrollElementIntoView } from '../../../functions/search'
 
 interface SpotlightItem extends SearchResultItem {
   keywords?: string[]
@@ -87,7 +91,7 @@ function isSpotlightAllowed(item: SpotlightItem): boolean {
   if (!item.roles?.length)
     return true
   if (!authStore.loaded() || authStore.unauthenticated())
-    return true
+    return authStore.isAdmin()
   const viewerRoles = authStore.roles()
   return item.roles.some(role => viewerRoles.includes(role))
 }
@@ -95,6 +99,10 @@ function isSpotlightAllowed(item: SpotlightItem): boolean {
 function matchesSpotlight(item: SpotlightItem, needle: string): boolean {
   if (!isSpotlightAllowed(item))
     return false
+  return matchesQuery(item, needle)
+}
+
+function matchesQuery(item: SpotlightItem, needle: string): boolean {
   if (!needle)
     return true
   const haystack = [item.title, item.subtitle ?? '', item.href, ...(item.keywords ?? [])].join(' ').toLowerCase()
@@ -105,13 +113,19 @@ const resultGroups = derived<Array<{ type: string, items: SearchResultItem[] }>>
   const needle = query().trim().toLowerCase()
   const groups: Array<{ type: string, items: SearchResultItem[] }> = []
 
-  const matchedPages = QUICK_PAGES.filter(item => matchesSpotlight(item, needle))
+  const appPages = authStore.loaded() && !authStore.unauthenticated()
+    ? applicationSearchPages(applicationSections, authStore.roles()).filter(item => matchesQuery(item, needle))
+    : []
+  const matchedPages = [...appPages, ...QUICK_PAGES.filter(item => matchesSpotlight(item, needle))]
   if (matchedPages.length > 0)
     groups.push({ type: 'Jump to Page', items: matchedPages })
 
   const matchedActions = QUICK_ACTIONS.filter(item => matchesSpotlight(item, needle))
   if (matchedActions.length > 0)
     groups.push({ type: 'Quick Actions', items: matchedActions })
+
+  if (!authStore.isAdmin())
+    return groups
 
   for (const [type, items] of Object.entries(results())) {
     if (items.length > 0)
@@ -172,7 +186,8 @@ function close(): void {
 
 async function runSearch(value: string): Promise<void> {
   selectedIndex.set(0)
-  if (!value.trim()) {
+  // The record endpoint is admin-only. Delegated operators search navigation.
+  if (!value.trim() || !authStore.isAdmin()) {
     results.set({})
     unavailable.set([])
     isSearching.set(false)
