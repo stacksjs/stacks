@@ -8,6 +8,8 @@ import {
   appModelClaimsTable,
   CONFIG_GATES,
   copyFeatureFiles,
+  copyFeatureMigrations,
+  deleteDisabledFeatureMigrations,
   deleteFeatureFiles,
   FEATURE_FILES,
   FEATURE_NAMES,
@@ -733,6 +735,52 @@ describe('featureMigrationCounts', () => {
     await migration('1-create-products-table.sql.bak')
 
     expect(featureMigrationCounts('commerce', root)).toEqual({ active: 1, hidden: 0 })
+  })
+})
+
+describe('copyFeatureMigrations', () => {
+  const corpus = 'node_modules/@stacksjs/defaults/project/database/migrations'
+
+  beforeEach(async () => {
+    await mkdirp(corpus)
+    await writeFile(join(root, 'node_modules/@stacksjs/defaults/package.json'), '{}\n')
+    for (const name of ['1-create-users-table.sql', '2-create-forms-table.sql', '3-create-form_fields-table.sql', '4-create-posts-table.sql'])
+      await touch(`${corpus}/${name}`)
+  })
+
+  it('copies the feature\'s migrations from @stacksjs/defaults into the project', async () => {
+    expect((await copyFeatureMigrations('forms', root)).sort()).toEqual(['2-create-forms-table.sql', '3-create-form_fields-table.sql'])
+    expect(readdirSync(join(root, 'database/migrations')).sort()).toEqual(['2-create-forms-table.sql', '3-create-form_fields-table.sql'])
+  })
+
+  it('copies nothing when the project already has one of them, hidden or not', async () => {
+    await touch('database/migrations/9-create-forms-table.sql.disabled')
+
+    expect(await copyFeatureMigrations('forms', root)).toEqual([])
+    expect(readdirSync(join(root, 'database/migrations'))).toEqual(['9-create-forms-table.sql.disabled'])
+  })
+
+  it('a dry run names them and copies nothing', async () => {
+    expect(await copyFeatureMigrations('forms', root, { dryRun: true })).toHaveLength(2)
+    expect(existsSync(join(root, 'database/migrations'))).toBe(false)
+  })
+
+  it('names the package when it is not installed', async () => {
+    await rm(join(root, 'node_modules'), { recursive: true, force: true })
+
+    await expect(copyFeatureMigrations('forms', root)).rejects.toThrow('@stacksjs/defaults is not installed')
+  })
+})
+
+describe('deleteDisabledFeatureMigrations', () => {
+  it('deletes only the migrations of features declared off', async () => {
+    await writeConfig('forms', 'export default { enabled: false }\n')
+    await writeConfig('cms', 'export default { enabled: true }\n')
+    for (const name of ['1-create-users-table.sql', '2-create-forms-table.sql', '3-create-posts-table.sql', '4-create-products-table.sql'])
+      await touch(`database/migrations/${name}`)
+
+    expect(await deleteDisabledFeatureMigrations(root)).toEqual(['2-create-forms-table.sql'])
+    expect(readdirSync(join(root, 'database/migrations')).sort()).toEqual(['1-create-users-table.sql', '3-create-posts-table.sql', '4-create-products-table.sql'])
   })
 })
 

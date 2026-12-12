@@ -182,6 +182,14 @@ describe('buddy new wiring', () => {
   test('leaves out what the --minimal strip reduced to the framework defaults', () => {
     expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)')
   })
+
+  test('turns features off and drops their migrations before provisioning migrates and seeds', () => {
+    expect(source).toContain('await stripFeatures(path)')
+    expect(source).toContain('await dropDisabledFeatureMigrations(path)')
+    const provisioning = source.indexOf('await ensureEnv(path, options)')
+    expect(source.indexOf('await stripFeatures(path)')).toBeLessThan(provisioning)
+    expect(source.indexOf('await dropDisabledFeatureMigrations(path)')).toBeLessThan(provisioning)
+  })
 })
 
 describe('the app generated files', () => {

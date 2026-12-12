@@ -7,7 +7,7 @@ import { Action } from '@stacksjs/enums'
 import { isCompiledBinary, relative, resolve } from '@stacksjs/path'
 import { isFolder } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
-import { uninstallAllFeatures } from './features'
+import { deleteDisabledFeatureMigrations, uninstallAllFeatures } from './features'
 import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
 import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
@@ -128,9 +128,8 @@ export function create(buddy: CLI): void {
   replaceFrameworkSite(path)
   removeFrameworkTests(path)
   await generatePantryDeps(path)
-  const missingSystemDependencies = await ensureEnv(path, options)
 
-  // Strip BEFORE install, not after. `install()` runs pantry's
+  // Strip BEFORE provisioning, not after. `ensureEnv()` runs pantry's
   // post-database-setup hook, which shells out to `./buddy migrate` and
   // `./buddy seed` — and the migration runner gates a feature's tables on
   // `config.<feature>.enabled`. Stripping afterwards flipped that config on a
@@ -143,7 +142,10 @@ export function create(buddy: CLI): void {
     await stripFeatures(path)
     trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)
   }
+  if (!options.withCore)
+    await dropDisabledFeatureMigrations(path)
 
+  const missingSystemDependencies = await ensureEnv(path, options)
   const createdRepository = await install(path, options)
 
   if (!options.withCore) {
@@ -859,6 +861,21 @@ function trimFrameworkOnlyFiles(path: string) {
   }
   catch (error) {
     log.warn(`Could not remove the framework-only files: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * Leave out the migrations of the features this app has off; `<feature>:install`
+ * copies them in from `@stacksjs/defaults`. `--with-core` keeps them, because
+ * its workspace `@stacksjs/defaults` is unbuilt and has none to copy back.
+ */
+async function dropDisabledFeatureMigrations(path: string) {
+  try {
+    const removed = await deleteDisabledFeatureMigrations(path)
+    log.success(`Left out ${removed.length} migration${removed.length === 1 ? '' : 's'} of the features this app has off`)
+  }
+  catch (error) {
+    log.warn(`Could not remove the migrations of the features this app has off: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 

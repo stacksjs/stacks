@@ -25,6 +25,9 @@ for (const command of ['migrate', 'migrate:fresh']) {
       // Use the workspace's native source aliases for the disposable app model.
       writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({ extends: join(root, 'tsconfig.json') }))
       writeFileSync(join(directory, 'app/Models/Probe.ts'), `import { defineModel } from '@stacksjs/orm'\nexport default defineModel({ name: 'Probe', table: 'probes', attributes: {} })\n`)
+      // `taggable_models` is a cms table, which the migration gate leaves out while cms is off.
+      mkdirSync(join(directory, 'config'))
+      writeFileSync(join(directory, 'config/cms.ts'), 'export default { enabled: true }\n')
       const migration = `CREATE TABLE IF NOT EXISTS taggable_models (id INTEGER PRIMARY KEY, tag_id BIGINT NOT NULL, taggable_type VARCHAR(255) NOT NULL, created_at TEXT, updated_at TEXT);\n${populated ? "INSERT OR IGNORE INTO taggable_models (id, tag_id, taggable_type) VALUES (7, 3, 'posts');" : ''}\n`
       const migrationPath = join(corpus, '0000000001-legacy-trait.sql')
       writeFileSync(migrationPath, migration)
