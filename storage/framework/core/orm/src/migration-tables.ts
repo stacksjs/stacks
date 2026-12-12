@@ -31,6 +31,8 @@
 
 import { Database, SQLiteError } from 'bun:sqlite'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { schemaDumpMigrations } from '@stacksjs/database/compiled-migrations'
 
 export type MigrationDialect = 'sqlite' | 'mysql' | 'postgres'
 
@@ -204,7 +206,8 @@ function applyMigration(db: Database, sql: string): { ok: boolean, error?: strin
 
 /**
  * Replay `migrationsDir` into an in-memory database and report the shape of
- * every table it creates.
+ * every table it creates. On SQLite, the schema dump beside it goes first, as
+ * on a fresh `buddy migrate`, and stands in for the migrations it records.
  *
  * Non-fatal throughout: a corpus that cannot be replayed at all yields no
  * tables and the model-derived schema stands, which is what shipped before
@@ -230,7 +233,19 @@ export function deriveMigrationTables(
   const db = new Database(':memory:')
 
   try {
-    for (const file of files) {
+    const dump = join(migrationsDir, '../schema/sqlite-schema.sql')
+    let dumped = new Set<string>()
+    if (dialect === 'sqlite' && existsSync(dump)) {
+      const sql = readFileSync(dump, 'utf-8')
+      const result = applyMigration(db, sql)
+      if (!result.ok)
+        errors.push({ file: dump, error: result.error ?? 'could not be applied' })
+      dumped = new Set(schemaDumpMigrations(sql))
+      // The runner's ledger, not a table the app queries.
+      db.exec('DROP TABLE IF EXISTS migrations')
+    }
+
+    for (const file of files.filter(name => !dumped.has(name))) {
       const full = `${migrationsDir}/${file}`
       let sql: string
       try {
