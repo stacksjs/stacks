@@ -329,6 +329,7 @@ storeWebSocketEvent(type, socket, details): Promise<void> // no-op, kept for com
 
 ## config/realtime.ts
 
+Realtime is off unless this file sets `enabled: true`.
 Read the application file for host/port, app credentials, channel and provider
 settings. The Stacks public server is explicitly created through createServer
 with ts-broadcasting ServerConfig, including authorizeConnection, websocket and

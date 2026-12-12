@@ -321,6 +321,7 @@ alarms+company_name+sentry+alarm_type@yourdomain.com
 ```ts
 // config/queue.ts
 export default {
+  enabled: true,
   default: 'database',
 
   connections: {
