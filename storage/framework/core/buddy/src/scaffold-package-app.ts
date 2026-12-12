@@ -57,7 +57,10 @@ export const FRAMEWORK_ONLY_PATHS = [
   'storage/framework/scripts/normalize-workspace-deps-for-publish',
   'storage/framework/scripts/publish',
   'storage/framework/scripts/publish-commit',
+  'storage/framework/scripts/publish-commit.ts',
   'storage/framework/scripts/publish-dummy-libs',
+  'storage/framework/scripts/validate-publish-exports.ts',
+  'storage/framework/server/test',
 ] as const
 
 /** Remove {@link FRAMEWORK_ONLY_PATHS}; returns the ones that were there. */

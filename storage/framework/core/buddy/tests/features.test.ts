@@ -773,14 +773,21 @@ describe('copyFeatureMigrations', () => {
 })
 
 describe('deleteDisabledFeatureMigrations', () => {
-  it('deletes only the migrations of features declared off', async () => {
+  it('deletes the migrations of every feature that is off, including absent or unset configs', async () => {
     await writeConfig('forms', 'export default { enabled: false }\n')
     await writeConfig('cms', 'export default { enabled: true }\n')
-    for (const name of ['1-create-users-table.sql', '2-create-forms-table.sql', '3-create-posts-table.sql', '4-create-products-table.sql'])
+    await writeConfig('queue', 'export default {}\n')
+    // `commerce` has no config file at all — every bundle defaults to off (#3680),
+    // and `buddy new` omits defaults-only configs like `config/cms.ts` and `config/marketing.ts`.
+    for (const name of ['1-create-users-table.sql', '2-create-forms-table.sql', '3-create-posts-table.sql', '4-create-products-table.sql', '5-create-jobs-table.sql'])
       await touch(`database/migrations/${name}`)
 
-    expect(await deleteDisabledFeatureMigrations(root)).toEqual(['2-create-forms-table.sql'])
-    expect(readdirSync(join(root, 'database/migrations')).sort()).toEqual(['1-create-users-table.sql', '3-create-posts-table.sql', '4-create-products-table.sql'])
+    expect((await deleteDisabledFeatureMigrations(root)).sort()).toEqual([
+      '2-create-forms-table.sql',
+      '4-create-products-table.sql',
+      '5-create-jobs-table.sql',
+    ])
+    expect(readdirSync(join(root, 'database/migrations')).sort()).toEqual(['1-create-users-table.sql', '3-create-posts-table.sql'])
   })
 })
 

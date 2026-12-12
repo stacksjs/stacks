@@ -91,6 +91,7 @@ export const SITE_ONLY_PATHS: readonly string[] = [
   'docs',
   'content/blog',
   'content/BLOG_STRATEGY.md',
+  'public/images/blog',
 
   // Marketing images and logos only stacksjs.com uses. What stays in
   // public/images is what the framework's own pages reference: the favicons

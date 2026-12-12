@@ -614,12 +614,15 @@ export async function copyFeatureMigrations(
   return copied
 }
 
-/** Delete the migrations of every feature whose `config/<feature>.ts` declares it off. */
+/** Delete the migrations of every feature that is off (missing, unset, or `enabled: false`). */
 export async function deleteDisabledFeatureMigrations(root: string): Promise<string[]> {
   const dir = join(root, 'database/migrations')
   if (!existsSync(dir)) return []
 
-  const disabled = new Set(FEATURE_NAMES.filter(feature => readFeatureFlag(feature, root) === false))
+  // Every bundle in FEATURE_NAMES defaults to off (#3680), and `buddy new`
+  // omits defaults-only bundle configs (`cms`, and `marketing` under
+  // `--minimal`) before this runs, so anything other than `true` is off.
+  const disabled = new Set(FEATURE_NAMES.filter(feature => readFeatureFlag(feature, root) !== true))
   const removed = readdirSync(dir).filter((file) => {
     const owner = migrationFeature(file)
     return owner !== null && disabled.has(owner)
