@@ -112,7 +112,6 @@ export const MINIMAL_OPTIONAL_CONFIG = [
   'config/blog.ts',
   'config/buddy-bot.ts',
   'config/cli.ts',
-  'config/code-style.ts',
   'config/commit.ts',
   'config/dashboard.ts',
   'config/docs.ts',
