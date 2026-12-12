@@ -63,6 +63,6 @@
   },
   "devDependencies": {
     "@stacksjs/events": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

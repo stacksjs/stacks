@@ -61,12 +61,12 @@
     "@stacksjs/hq": "workspace:*",
     "@stacksjs/path": "workspace:*",
     "@stacksjs/tunnel": "workspace:*",
-    "ts-pantry": "^0.11.205"
+    "ts-pantry": "^0.11.231"
   },
   "devDependencies": {
     "@stacksjs/alias": "workspace:*",
     "@stacksjs/env": "workspace:*",
     "@stacksjs/types": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

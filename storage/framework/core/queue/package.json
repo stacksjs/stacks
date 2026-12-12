@@ -64,7 +64,7 @@
   },
   "dependencies": {
     "@stacksjs/action-runner": "workspace:*",
-    "@stacksjs/bun-queue": "^0.1.9",
+    "@stacksjs/bun-queue": "^0.1.10",
     "@stacksjs/cache": "workspace:*",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/cron": "workspace:*",
@@ -77,7 +77,7 @@
     "@stacksjs/utils": "workspace:*"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   },
   "peerDependencies": {
     "@stacksjs/email": "workspace:*",

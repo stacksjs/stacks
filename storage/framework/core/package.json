@@ -380,7 +380,7 @@
     "@stacksjs/storage": "0.75.829",
     "@stacksjs/strings": "0.75.829",
     "@stacksjs/tlsx": "^0.13.19",
-    "@stacksjs/ts-cloud": "^0.16.174",
+    "@stacksjs/ts-cloud": "^0.16.180",
     "@stacksjs/tunnel": "0.75.829",
     "@stacksjs/types": "0.75.829",
     "@stacksjs/ui": "0.75.829",
@@ -427,6 +427,6 @@
     "@stacksjs/waf": "0.75.829"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

@@ -134,7 +134,7 @@
   "devDependencies": {
     "@stacksjs/i18n": "workspace:*",
     "@stacksjs/stx": "^0.2.1030",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   },
   "sideEffects": true
 }
