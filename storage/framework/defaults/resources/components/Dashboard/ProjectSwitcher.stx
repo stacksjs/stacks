@@ -49,7 +49,10 @@ const activeOptionId = derived<string | null>(() => {
 
 let loadSeq = 0
 let loadController: AbortController | null = null
-let openingResetTimer: ReturnType<typeof setTimeout> | null = null
+const resetOpening = useDebounce((projectId: string) => {
+  if (!destroyed && opening() === projectId)
+    opening.set('')
+}, 15_000)
 let destroyed = false
 
 async function load(): Promise<void> {
@@ -126,13 +129,7 @@ async function choose(project: SwitcherProject): Promise<void> {
     goToProject(targetUrl)
     // Reset if navigation is cancelled (e.g. via beforeunload) so the switcher never wedges,
     // while giving slow cold-start navigations enough room before re-enabling clicks.
-    if (openingResetTimer)
-      clearTimeout(openingResetTimer)
-    openingResetTimer = setTimeout(() => {
-      openingResetTimer = null
-      if (!destroyed && opening() === project.id)
-        opening.set('')
-    }, 15_000)
+    resetOpening(project.id)
   }
   catch (reason) {
     if (!destroyed) {
@@ -252,10 +249,7 @@ onDestroy(() => {
   loadSeq++
   loadController?.abort()
   loadController = null
-  if (openingResetTimer) {
-    clearTimeout(openingResetTimer)
-    openingResetTimer = null
-  }
+  resetOpening.cancel()
   stopKeepAlive()
 })
 </script>

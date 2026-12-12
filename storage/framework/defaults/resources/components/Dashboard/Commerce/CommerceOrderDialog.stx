@@ -19,7 +19,7 @@ const customerOptions = state<OrderCustomerOption[]>([])
 const customerMatches = state(0)
 const customerQuery = state('')
 let customerRequest = 0
-let customerTimer: ReturnType<typeof setTimeout> | null = null
+const searchCustomersSoon = useDebounce(() => { void loadCustomers(customerQuery().trim()) }, 250)
 const statuses = useReactiveProp('statuses', [] as string[])
 const orderTypes = useReactiveProp('orderTypes', [] as string[])
 const defaultCurrency = useReactiveProp('defaultCurrency', 'USD')
@@ -42,13 +42,6 @@ const estimatedDeliveryTime = state('')
 const appliedCouponId = state('')
 let hydrationKey = ''
 
-function clearCustomerTimer(): void {
-  if (customerTimer) {
-    clearTimeout(customerTimer)
-    customerTimer = null
-  }
-}
-
 function localDateTimeInput(value: string): string {
   if (!value)
     return ''
@@ -68,7 +61,7 @@ function isoDateTimeValue(value: string): string | undefined {
 effect(() => {
   if (!open()) {
     hydrationKey = ''
-    clearCustomerTimer()
+    searchCustomersSoon.cancel()
     return
   }
   const current = record()
@@ -97,7 +90,7 @@ effect(() => {
 })
 
 onDestroy(() => {
-  clearCustomerTimer()
+  searchCustomersSoon.cancel()
 })
 
 /** The choices to show: the search results, with the order's own customer kept in. */
@@ -135,12 +128,6 @@ async function loadCustomers(term: string): Promise<void> {
       customerMatches.set(0)
     }
   }
-}
-
-function searchCustomersSoon(): void {
-  if (customerTimer)
-    clearTimeout(customerTimer)
-  customerTimer = setTimeout(() => { void loadCustomers(customerQuery().trim()) }, 250)
 }
 
 function label(value: string): string {

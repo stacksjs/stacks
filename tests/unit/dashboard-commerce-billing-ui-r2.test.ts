@@ -52,7 +52,7 @@ describe('Phase 4a financial safety, currency parity, UTC dates & billing UI', (
     const checks: Array<[string, string[]]> = [
       ['Commerce/PaymentRefundDialog.stx', ['if (busy() || !valid())', ':closable="!busy()"']],
       ['Commerce/CommercePaymentsDashboard.stx', ['if (!payment || refunding())', '<ErrorBanner']],
-      ['Commerce/CommercePosCheckoutDialog.stx', ['if (busy())', 'clearCustomerTimer()', 'onDestroy']],
+      ['Commerce/CommercePosCheckoutDialog.stx', ['if (busy())', 'searchCustomersSoon.cancel()', 'onDestroy']],
       ['Commerce/CommercePosDashboard.stx', ['if (checkoutBusy() || cartLines().length === 0)', '<ErrorBanner']],
       ['Marketing/CampaignDeliveryDialog.stx', ['if (busy())', 'parseDashboardDate(', ':closable="!busy()"']],
       ['Marketing/CampaignsDashboard.stx', ['if (saving())', 'if (!current || deliveryBusy())', '<ErrorBanner']],

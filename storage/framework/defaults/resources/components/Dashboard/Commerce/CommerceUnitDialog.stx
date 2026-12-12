@@ -27,7 +27,7 @@ const productChoices = state<ProductChoice[]>([])
 const productMatches = state(0)
 const productQuery = state('')
 let productRequest = 0
-let productTimer: ReturnType<typeof setTimeout> | null = null
+const searchProductsSoon = useDebounce(() => { void loadProducts(productQuery().trim()) }, 250)
 
 async function loadProducts(term: string): Promise<void> {
   const request = ++productRequest
@@ -50,12 +50,6 @@ async function loadProducts(term: string): Promise<void> {
   productMatches.set(count)
 }
 
-function searchProductsSoon(): void {
-  if (productTimer)
-    clearTimeout(productTimer)
-  productTimer = setTimeout(() => { void loadProducts(productQuery().trim()) }, 250)
-}
-
 /** The choices to show: the search results, with the unit's own product kept in. */
 function products(): ProductChoice[] {
   const found = productChoices()
@@ -71,17 +65,10 @@ function moreProductsLabel(): string {
   return total > shown ? `Showing ${shown} of ${total.toLocaleString()} matching products. Search to narrow it down.` : ''
 }
 
-function clearProductTimer(): void {
-  if (productTimer) {
-    clearTimeout(productTimer)
-    productTimer = null
-  }
-}
-
 effect(() => {
   if (!open()) {
     hydrationKey = ''
-    clearProductTimer()
+    searchProductsSoon.cancel()
     return
   }
   const current = record()
@@ -100,7 +87,7 @@ effect(() => {
 })
 
 onDestroy(() => {
-  clearProductTimer()
+  searchProductsSoon.cancel()
 })
 
 function submit(): void {

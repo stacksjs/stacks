@@ -11,7 +11,10 @@ const liveVariant = useReactiveProp<'ghost' | 'secondary' | 'outline'>('variant'
 const liveIconOnly = useReactiveProp('iconOnly', false)
 const copied = state(false)
 const copyFailed = state(false)
-let resetTimer: ReturnType<typeof setTimeout> | null = null
+const resetFeedback = useDebounce(() => {
+  copied.set(false)
+  copyFailed.set(false)
+}, 2000)
 
 async function handleCopy(): Promise<void> {
   const text = String(liveValue() ?? '')
@@ -20,20 +23,11 @@ async function handleCopy(): Promise<void> {
   const ok = await copyToClipboard(text)
   copied.set(ok)
   copyFailed.set(!ok)
-  if (resetTimer)
-    clearTimeout(resetTimer)
-  resetTimer = setTimeout(() => {
-    copied.set(false)
-    copyFailed.set(false)
-    resetTimer = null
-  }, 2000)
+  resetFeedback()
 }
 
 onDestroy(() => {
-  if (resetTimer) {
-    clearTimeout(resetTimer)
-    resetTimer = null
-  }
+  resetFeedback.cancel()
 })
 </script>
 

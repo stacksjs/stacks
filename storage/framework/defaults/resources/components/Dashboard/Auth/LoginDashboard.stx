@@ -171,7 +171,7 @@ async function redeemSocialSignIn(): Promise<void> {
   if (typeof refused === 'string' && refused)
     error.set(socialErrorMessage(refused))
 
-  const hash = typeof window !== 'undefined' ? window.location.hash : ''
+  const hash = route.hash
   if (!hash.includes('stx_handoff='))
     return
 

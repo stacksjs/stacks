@@ -28,17 +28,10 @@ const activeIndex = state(-1)
 const pickerRoot = useRef<HTMLElement>('pickerRoot')
 const listboxId = useId('commerce-product-picker')
 let request = 0
-let timer: ReturnType<typeof setTimeout> | null = null
-
-function clearSearchTimer(): void {
-  if (timer) {
-    clearTimeout(timer)
-    timer = null
-  }
-}
+const searchSoon = useDebounce(() => { void search(searchTerm().trim()) }, 250)
 
 function dismissMatches(): void {
-  clearSearchTimer()
+  searchSoon.cancel()
   matches.set([])
   activeIndex.set(-1)
 }
@@ -46,7 +39,7 @@ function dismissMatches(): void {
 useClickOutside(pickerRoot, dismissMatches)
 
 onDestroy(() => {
-  clearSearchTimer()
+  searchSoon.cancel()
 })
 
 function optionId(choice: ProductChoice): string {
@@ -106,12 +99,6 @@ async function search(term: string): Promise<void> {
   matches.set(found)
   activeIndex.set(-1)
   searching.set(false)
-}
-
-function searchSoon(): void {
-  if (timer)
-    clearTimeout(timer)
-  timer = setTimeout(() => { void search(searchTerm().trim()) }, 250)
 }
 
 function isChosen(id: string): boolean {

@@ -32,7 +32,7 @@ const customers = state<CustomerChoice[]>([])
 const customerMatches = state(0)
 const customerQuery = state('')
 let customerRequest = 0
-let customerTimer: ReturnType<typeof setTimeout> | null = null
+const searchCustomersSoon = useDebounce(() => { void loadCustomers(customerQuery().trim()) }, 250)
 
 async function loadCustomers(term: string): Promise<void> {
   const request = ++customerRequest
@@ -55,29 +55,16 @@ async function loadCustomers(term: string): Promise<void> {
   customerMatches.set(count)
 }
 
-function searchCustomersSoon(): void {
-  if (customerTimer)
-    clearTimeout(customerTimer)
-  customerTimer = setTimeout(() => { void loadCustomers(customerQuery().trim()) }, 250)
-}
-
 function moreCustomersLabel(): string {
   const shown = customers().length
   const total = customerMatches()
   return total > shown ? `Showing ${shown} of ${total.toLocaleString()} matching customers. Search to narrow it down.` : ''
 }
 
-function clearCustomerTimer(): void {
-  if (customerTimer) {
-    clearTimeout(customerTimer)
-    customerTimer = null
-  }
-}
-
 effect(() => {
   if (!open()) {
     hydrated = false
-    clearCustomerTimer()
+    searchCustomersSoon.cancel()
     return
   }
   if (hydrated)
@@ -92,7 +79,7 @@ effect(() => {
 })
 
 onDestroy(() => {
-  clearCustomerTimer()
+  searchCustomersSoon.cancel()
 })
 
 function formatMoney(value: number): string {

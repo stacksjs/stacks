@@ -35,7 +35,7 @@ const customerChoices = state<CustomerChoice[]>([])
 const customerMatches = state(0)
 const customerQuery = state('')
 let customerRequest = 0
-let customerTimer: ReturnType<typeof setTimeout> | null = null
+const searchCustomersSoon = useDebounce(() => { void loadCustomers(customerQuery().trim()) }, 250)
 
 async function loadCustomers(term: string): Promise<void> {
   const request = ++customerRequest
@@ -57,12 +57,6 @@ async function loadCustomers(term: string): Promise<void> {
       customerMatches.set(0)
     }
   }
-}
-
-function searchCustomersSoon(): void {
-  if (customerTimer)
-    clearTimeout(customerTimer)
-  customerTimer = setTimeout(() => { void loadCustomers(customerQuery().trim()) }, 250)
 }
 
 /** The choices to show: the search results, with the party's own customer kept in. */
@@ -108,18 +102,11 @@ function reset(entry: RestaurantWaitlistRecord | null): void {
   queuePosition.set(entry?.queuePosition ?? '')
 }
 
-function clearCustomerTimer(): void {
-  if (customerTimer) {
-    clearTimeout(customerTimer)
-    customerTimer = null
-  }
-}
-
 effect(() => {
   const entry = record()
   if (!open()) {
     lastSync = ''
-    clearCustomerTimer()
+    searchCustomersSoon.cancel()
     return
   }
 
@@ -134,7 +121,7 @@ effect(() => {
 })
 
 onDestroy(() => {
-  clearCustomerTimer()
+  searchCustomersSoon.cancel()
 })
 
 /** The customer just chosen, by the id the select reports. */

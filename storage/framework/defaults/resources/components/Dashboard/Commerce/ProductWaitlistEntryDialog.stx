@@ -36,7 +36,6 @@ const customerChoices = state<CustomerChoice[]>([])
 const customerMatches = state(0)
 const customerQuery = state('')
 const requests = { products: 0, customers: 0 }
-const timers: Record<'products' | 'customers', ReturnType<typeof setTimeout> | null> = { products: null, customers: null }
 
 async function loadChoices(kind: 'products' | 'customers', term: string): Promise<void> {
   const request = ++requests[kind]
@@ -73,13 +72,13 @@ async function loadChoices(kind: 'products' | 'customers', term: string): Promis
   }
 }
 
+const searches = {
+  products: useDebounce(() => { void loadChoices('products', productQuery().trim()) }, 250),
+  customers: useDebounce(() => { void loadChoices('customers', customerQuery().trim()) }, 250),
+}
+
 function searchSoon(kind: 'products' | 'customers'): void {
-  const timer = timers[kind]
-  if (timer)
-    clearTimeout(timer)
-  timers[kind] = setTimeout(() => {
-    void loadChoices(kind, (kind === 'products' ? productQuery() : customerQuery()).trim())
-  }, 250)
+  searches[kind]()
 }
 
 /** The choices to show: the search results, with the entry's own product kept in. */
@@ -125,12 +124,8 @@ function reset(entry: ProductWaitlistRecord | null): void {
 }
 
 function clearTimers(): void {
-  for (const kind of ['products', 'customers'] as const) {
-    if (timers[kind]) {
-      clearTimeout(timers[kind]!)
-      timers[kind] = null
-    }
-  }
+  for (const search of Object.values(searches))
+    search.cancel()
 }
 
 effect(() => {

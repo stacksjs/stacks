@@ -51,7 +51,6 @@ const customerQuery = state('')
 const productQuery = state('')
 const orderQuery = state('')
 const requests: Record<ChoiceKind, number> = { customers: 0, products: 0, orders: 0 }
-const timers: Record<ChoiceKind, ReturnType<typeof setTimeout> | null> = { customers: null, products: null, orders: null }
 
 async function loadChoices(kind: ChoiceKind, term: string): Promise<void> {
   const request = ++requests[kind]
@@ -74,12 +73,14 @@ async function loadChoices(kind: ChoiceKind, term: string): Promise<void> {
   matches.set({ ...matches(), [kind]: count })
 }
 
+const searches = {
+  products: useDebounce(() => { void loadChoices('products', productQuery().trim()) }, 250),
+  customers: useDebounce(() => { void loadChoices('customers', customerQuery().trim()) }, 250),
+  orders: useDebounce(() => { void loadChoices('orders', orderQuery().trim()) }, 250),
+}
+
 function searchSoon(kind: ChoiceKind): void {
-  const timer = timers[kind]
-  if (timer)
-    clearTimeout(timer)
-  const query = kind === 'customers' ? customerQuery : kind === 'products' ? productQuery : orderQuery
-  timers[kind] = setTimeout(() => { void loadChoices(kind, query().trim()) }, 250)
+  searches[kind]()
 }
 
 /** The choices to show for one link: the search results, with the key's own kept in. */
@@ -99,12 +100,8 @@ function moreLabel(kind: ChoiceKind, noun: string): string {
 }
 
 function clearTimers(): void {
-  for (const kind of ['customers', 'products', 'orders'] as const) {
-    if (timers[kind]) {
-      clearTimeout(timers[kind]!)
-      timers[kind] = null
-    }
-  }
+  for (const search of Object.values(searches))
+    search.cancel()
 }
 
 function toDateTimeLocal(value?: string): string {
