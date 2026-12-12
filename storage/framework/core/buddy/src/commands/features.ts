@@ -774,6 +774,8 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
       try {
         const dryRun = isDryRun(options)
         const mark = dryRun ? '·' : '✓'
+        // Before the flag, so a failed copy leaves the feature off.
+        const migrations = await copyFeatureMigrations(feature, projectPath(), { dryRun })
         const outcome = await setFeatureEnabled(feature, true, { createIfMissing: true, dryRun })
         switch (outcome) {
           case 'created':
@@ -787,7 +789,6 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
             break
         }
 
-        const migrations = await copyFeatureMigrations(feature, projectPath(), { dryRun })
         if (migrations.length > 0) {
           console.log(dryRun
             ? `${mark} Would copy ${migrations.length} ${feature} migration(s) into database/migrations.`

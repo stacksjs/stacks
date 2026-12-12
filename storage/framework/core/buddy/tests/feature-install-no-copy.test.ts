@@ -167,6 +167,19 @@ describe('<feature>:install does not copy the feature into userland', () => {
     expect(added).toContain('routes/dashboard.ts')
   }, 120_000)
 
+  it('a failed migration copy leaves config/dashboard.ts unchanged', () => {
+    // An installed @stacksjs/defaults that ships no migrations; buddy stays linked so the CLI runs.
+    rmSync(join(dir, 'node_modules'))
+    mkdirSync(join(dir, 'node_modules/@stacksjs/defaults'), { recursive: true })
+    writeFileSync(join(dir, 'node_modules/@stacksjs/defaults/package.json'), '{"name":"@stacksjs/defaults"}\n')
+    symlinkSync(join(root, 'storage/framework/core/buddy'), join(dir, 'node_modules/@stacksjs/buddy'), 'dir')
+    const before = flag()
+
+    const { exitCode, output } = run('dashboard:install')
+    expect(exitCode, output).not.toBe(0)
+    expect(flag()).toBe(before)
+  }, 120_000)
+
   it('a dry run writes neither the flag nor any file', () => {
     const { exitCode, output } = run('dashboard:install', '--publish-all', '--dry-run')
     expect(exitCode, output).toBe(0)
