@@ -8,7 +8,7 @@ import process from 'node:process'
 import { bold, confirmOrNull, cyan, dim, formatTable, green, intro, log, outro, red, yellow } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 import { generateBackupKey, isEncryptedBackup, parseBackupKey, resolveBackupKey } from '../backup-encryption'
-import { buildBackupManifest, manifestPath, writeBackupManifest } from '../backup-manifest'
+import { buildBackupManifest, isEmptyDump, manifestPath, writeBackupManifest } from '../backup-manifest'
 import { formatReceipt, newestTestableDump, RECEIPTS_DIR, runRestoreTest, scratchDatabaseName, writeReceipt } from '../restore-test'
 import { formatBytes, inspectDatabase, inspectDatabaseTable, monitorDatabases } from '../database-inspect'
 import {
@@ -304,6 +304,18 @@ export function db(buddy: CLI): void {
         catch (error) {
           throw new Error(`${destination} was written but does not read back: ${error instanceof Error ? error.message : String(error)}`)
         }
+        // Before a server's first migration its database exists but holds no
+        // tables, so there is nothing for this dump to make recoverable: the
+        // same case as a SQLite file that does not exist yet. Kept, it would
+        // be the newest dump on the box and offsite, which is the one a
+        // restore of `latest` and the daily restore test pick, and copying it
+        // off a box with no storage credentials yet would fail the deploy.
+        if (options.beforeMigrations && isEmptyDump(manifest)) {
+          rmSync(destination, { force: true })
+          await outro(`${target.database} has no tables yet; nothing to back up.`, { startTime: perf, useSeconds: true })
+          process.exit(ExitCode.Success)
+        }
+
         const manifestFile = await writeBackupManifest(destination, manifest)
         const rows = Object.values(manifest.tables).reduce((sum, count) => sum + count, 0)
         log.success(`Wrote ${destination} (${(manifest.bytes / 1024).toFixed(1)} KB, ${Object.keys(manifest.tables).length} tables, ${rows} rows${key ? `, encrypted with backup key ${key.id}` : ''})`)

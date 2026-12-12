@@ -21,6 +21,7 @@ import {
   countDumpRows,
   countSqliteRows,
   DumpRowCounter,
+  isEmptyDump,
   manifestPath,
   readBackupManifest,
   writeBackupManifest,
@@ -182,6 +183,29 @@ async function serverDatabase(dialect: 'postgres' | 'mysql'): Promise<{ target: 
     },
   }
 }
+
+describe('a dump of a database nothing was migrated into', () => {
+  // `db:backup --before-migrations` skips such a dump: on a server's first
+  // deploy it would otherwise become the newest dump, the one a restore of
+  // `latest` picks.
+  it('is empty when it holds no tables', () => {
+    expect(isEmptyDump({ tables: {} })).toBe(true)
+  })
+
+  it('is not empty when it holds a table, even a table with no rows', () => {
+    expect(isEmptyDump({ tables: { migrations: 0 } })).toBe(false)
+    expect(isEmptyDump({ tables: { users: 3 } })).toBe(false)
+  })
+
+  it('counts no tables in a real dump of an empty database', async () => {
+    const dump = join(directory, 'empty.sql.gz')
+    const source = join(directory, 'empty.sql')
+    writeFileSync(source, 'SET statement_timeout = 0;\nSET client_encoding = \'UTF8\';\n')
+    await writeDump({ bin: 'cat', args: [source], env: {} }, dump)
+    const manifest = await buildBackupManifest({ dump, target: { engine: 'postgres', database: 'app' }, createdAt: new Date('2030-01-02T03:04:05.000Z') })
+    expect(isEmptyDump(manifest)).toBe(true)
+  })
+})
 
 describe('the counts of a real dump', () => {
   for (const dialect of ['postgres', 'mysql'] as const) {

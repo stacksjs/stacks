@@ -290,6 +290,14 @@ export async function buildBackupManifest(input: {
 }
 
 /** Write a dump's manifest beside it. */
+/**
+ * Whether a dump holds no tables at all: the database exists but nothing was
+ * ever migrated into it, as on a server before its first deploy.
+ */
+export function isEmptyDump(manifest: Pick<BackupManifest, 'tables'>): boolean {
+  return Object.keys(manifest.tables).length === 0
+}
+
 export async function writeBackupManifest(dump: string, manifest: BackupManifest): Promise<string> {
   const { writeFileSync } = await import('node:fs')
   const path = manifestPath(dump)
