@@ -63,9 +63,14 @@ export const DEFAULTS_ONLY_CONFIG = [
   'config/hashing.ts',
 ] as const
 
-export function pruneDefaultsOnlyConfig(root: string): string[] {
+/** Bundle configs that only repeat the defaults once `--minimal` has switched their bundle off. */
+export const MINIMAL_DEFAULTS_ONLY_CONFIG = [
+  'config/marketing.ts',
+] as const
+
+export function pruneDefaultsOnlyConfig(root: string, files: readonly string[]): string[] {
   const removed: string[] = []
-  for (const path of DEFAULTS_ONLY_CONFIG) {
+  for (const path of files) {
     const full = join(root, path)
     if (!existsSync(full))
       continue

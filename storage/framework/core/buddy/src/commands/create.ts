@@ -10,7 +10,7 @@ import { ExitCode } from '@stacksjs/types'
 import { uninstallAllFeatures } from './features'
 import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
-import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
+import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
 import { applyAppSiteTemplate } from '../scaffold-site'
 import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
 import { fetchPublishedVersions } from '../registry'
@@ -118,7 +118,7 @@ export function create(buddy: CLI): void {
   ensureExecutableScripts(path)
   applyAppVcsTemplate(path)
   applyAppConfigTemplate(path)
-  trimDefaultsOnlyConfig(path)
+  trimDefaultsOnlyConfig(path, DEFAULTS_ONLY_CONFIG)
   applyAppEnv(path)
   applyAppProvider(path, provider)
   applyAppPackage(path)
@@ -139,8 +139,10 @@ export function create(buddy: CLI): void {
   // `orders`, `carts` and thirty-odd other tables sat there fully populated.
   // Nothing downstream could tell the difference between that and a project
   // that had asked for commerce.
-  if (options.minimal)
+  if (options.minimal) {
     await stripFeatures(path)
+    trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)
+  }
 
   const createdRepository = await install(path, options)
 
@@ -453,11 +455,11 @@ function applyAppConfigTemplate(path: string) {
   }
 }
 
-function trimDefaultsOnlyConfig(path: string) {
+function trimDefaultsOnlyConfig(path: string, files: readonly string[]) {
   try {
-    const removed = pruneDefaultsOnlyConfig(path)
+    const removed = pruneDefaultsOnlyConfig(path, files)
     if (removed.length > 0)
-      log.success(`Left out ${removed.length} config file${removed.length === 1 ? '' : 's'} that only repeat the framework defaults`)
+      log.success(`Left out ${removed.join(', ')} (framework defaults only)`)
   }
   catch (error) {
     log.warn(`Could not remove the config files that only repeat the framework defaults: ${error instanceof Error ? error.message : String(error)}`)

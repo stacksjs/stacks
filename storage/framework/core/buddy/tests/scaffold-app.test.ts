@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { defaults } from '../../config/src/defaults'
 import { USER_CONFIG_FILES } from '../../config/src/sources'
-import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../src/scaffold-app'
+import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../src/scaffold-app'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const CREATE_COMMAND = join(import.meta.dir, '../src/commands/create.ts')
@@ -170,18 +170,27 @@ describe('buddy new wiring', () => {
   })
 
   test('leaves out the config files that only repeat the framework defaults', () => {
-    expect(source).toContain('trimDefaultsOnlyConfig(path)')
+    expect(source).toContain('trimDefaultsOnlyConfig(path, DEFAULTS_ONLY_CONFIG)')
+  })
+
+  test('leaves out what the --minimal strip reduced to the framework defaults', () => {
+    expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)')
   })
 })
 
 describe('config files that only repeat the framework defaults', () => {
   test('hold nothing a new app would lose', async () => {
-    for (const file of DEFAULTS_ONLY_CONFIG) {
+    // By the time --minimal leaves its files out, its strip has switched their bundle off.
+    const cases = [
+      ...DEFAULTS_ONLY_CONFIG.map(file => [file, {}] as const),
+      ...MINIMAL_DEFAULTS_ONLY_CONFIG.map(file => [file, { enabled: false }] as const),
+    ]
+    for (const [file, stripped] of cases) {
       expect(readFileSync(join(REPO, file), 'utf8')).not.toMatch(/@stacksjs\/env|process\.env/)
       const key = USER_CONFIG_FILES.find(([, ...names]) => names.includes(basename(file, '.ts')))?.[0]
       expect(key).toBeDefined()
       const { default: values } = await import(join(REPO, file))
-      expect((defaults as Record<string, unknown>)[key!]).toMatchObject(values)
+      expect((defaults as Record<string, unknown>)[key!]).toMatchObject({ ...values, ...stripped })
     }
   })
 
@@ -192,9 +201,24 @@ describe('config files that only repeat the framework defaults', () => {
       for (const file of [...DEFAULTS_ONLY_CONFIG, 'config/app.ts'])
         writeFileSync(join(app, file), 'export default {}\n')
 
-      expect(pruneDefaultsOnlyConfig(app)).toEqual([...DEFAULTS_ONLY_CONFIG])
+      expect(pruneDefaultsOnlyConfig(app, DEFAULTS_ONLY_CONFIG)).toEqual([...DEFAULTS_ONLY_CONFIG])
       expect(readdirSync(join(app, 'config'))).toEqual(['app.ts'])
-      expect(pruneDefaultsOnlyConfig(app)).toEqual([])
+      expect(pruneDefaultsOnlyConfig(app, DEFAULTS_ONLY_CONFIG)).toEqual([])
+    }
+    finally {
+      rmSync(app, { recursive: true, force: true })
+    }
+  })
+
+  test('include config/marketing.ts for a minimal app only', () => {
+    const app = mkdtempSync(join(tmpdir(), 'stacks-app-config-'))
+    try {
+      mkdirSync(join(app, 'config'))
+      writeFileSync(join(app, 'config/marketing.ts'), 'export default {}\n')
+
+      expect(pruneDefaultsOnlyConfig(app, DEFAULTS_ONLY_CONFIG)).toEqual([])
+      expect(pruneDefaultsOnlyConfig(app, MINIMAL_DEFAULTS_ONLY_CONFIG)).toEqual(['config/marketing.ts'])
+      expect(existsSync(join(app, 'config/marketing.ts'))).toBe(false)
     }
     finally {
       rmSync(app, { recursive: true, force: true })
