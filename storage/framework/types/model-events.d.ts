@@ -14,7 +14,7 @@
 import type { ModelRow } from '@stacksjs/orm'
 
 /** Every model, by the name the ORM exposes it under. */
-type Models = typeof import('../auto-imports/models')
+type Models = typeof import('~/storage/framework/auto-imports/models')
 
 /**
  * Fired after the write, with the row.

@@ -11,10 +11,10 @@
 // loads at runtime - so neither can drift from what the application has.
 
 /** Every model, by the name the ORM exposes it under. */
-type Models = typeof import('../auto-imports/models')
+type Models = typeof import('~/storage/framework/auto-imports/models')
 
 /** The application's own `app/Gates.ts`, as it is written. */
-type Authorization = typeof import('../../../app/Gates')['default']
+type Authorization = typeof import('~/app/Gates')['default']
 
 /**
  * The ability names its gates define, and the arguments each one takes.

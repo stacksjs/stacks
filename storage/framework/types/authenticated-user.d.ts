@@ -20,7 +20,7 @@
 import type { BillableMethods, Def, ModelRow } from '@stacksjs/orm'
 
 /** Every model, by the name the ORM exposes it under. */
-type Models = typeof import('../auto-imports/models')
+type Models = typeof import('~/storage/framework/auto-imports/models')
 
 /** `true` for `any`, which is what an unresolvable barrel reads as. */
 type IsAny<T> = 0 extends 1 & T ? true : false

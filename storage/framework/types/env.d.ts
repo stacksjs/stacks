@@ -12,14 +12,14 @@
 // leaves every variable untyped when it is missing. The framework can read the
 // schema itself.
 //
-// `@stacksjs/env` cannot do this from inside the package: a published `.d.ts`
-// naming `../../../config/env` resolves to nothing under `node_modules/`. So it
-// lives here, in the project, alongside the other derivations.
+// Resolves through the app's `~/*` path mapping (`${configDir}/*`), so the
+// same file works whether it lives in `storage/framework/types/` or inside the
+// installed `@stacksjs/defaults` package.
 
 import type { InferEnv } from '@stacksjs/env'
 
 /** The schema `config/env.ts` default-exports. */
-type EnvSchema = typeof import('../../../config/env')['default']
+type EnvSchema = typeof import('~/config/env')['default']
 
 declare module '@stacksjs/env' {
   /**

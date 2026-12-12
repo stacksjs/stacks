@@ -12,7 +12,7 @@
 // runtime actually has.
 
 /** Every model, by the name the ORM exposes it under. */
-type Models = typeof import('../auto-imports/models')
+type Models = typeof import('~/storage/framework/auto-imports/models')
 
 /** A model's own `table`, when it declares one as a literal. */
 type TableOf<TModel> = TModel extends { table: infer TTable extends string } ? TTable : never

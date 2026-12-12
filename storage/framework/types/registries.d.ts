@@ -18,27 +18,27 @@
 // project that has not run `buddy generate` yet compiles exactly as before.
 
 /** Every action, by the path a route string names it with. */
-type Actions = typeof import('../auto-imports/actions')['actions']
+type Actions = typeof import('~/storage/framework/auto-imports/actions')['actions']
 
 /** Every listener module under `app/Listeners/`, and the defaults behind it. */
-type Listeners = typeof import('../auto-imports/listeners')['listeners']
+type Listeners = typeof import('~/storage/framework/auto-imports/listeners')['listeners']
 
 /** Every policy class under `app/Policies/`, and the defaults behind it. */
-type Policies = typeof import('../auto-imports/policies')['policies']
+type Policies = typeof import('~/storage/framework/auto-imports/policies')['policies']
 
 /** Every middleware class under `app/Middleware/`, and the defaults behind it. */
-type Middlewares = typeof import('../auto-imports/middleware')['middleware']
+type Middlewares = typeof import('~/storage/framework/auto-imports/middleware')['middleware']
 
 /** Every email template under `resources/emails/`, and the defaults behind it. */
-type EmailTemplates = typeof import('../auto-imports/emails')['emails']
+type EmailTemplates = typeof import('~/storage/framework/auto-imports/emails')['emails']
 
 /** Every job, by the name `resolveJobFile` finds it under. */
-type JobRegistry = typeof import('../auto-imports/jobs')
+type JobRegistry = typeof import('~/storage/framework/auto-imports/jobs')
 type Jobs = JobRegistry
 
 /** The application's middleware alias map, and the framework's behind it. */
-type AppAliases = typeof import('../../../app/Middleware')['default']
-type DefaultAliases = typeof import('../defaults/app/Middleware')['default']
+type AppAliases = typeof import('~/app/Middleware')['default']
+type DefaultAliases = typeof import('@stacksjs/defaults/app/Middleware.ts')['default']
 
 type ActionName = keyof Actions & string
 type ListenerModuleName = keyof Listeners & string
@@ -87,7 +87,7 @@ type MiddlewareReferenceName = MiddlewareAliasName | MiddlewareClassName
  * produced by running code, so `buddy generate:types` loads the route table and
  * writes the answer as a runtime map. Read here the same way as the others.
  */
-type NamedRoutes = typeof import('../auto-imports/routes')['routeNames']
+type NamedRoutes = typeof import('~/storage/framework/auto-imports/routes')['routeNames']
 
 // Augment the public entry so declarations follow the router's own dependency instance.
 declare module '@stacksjs/router' {
