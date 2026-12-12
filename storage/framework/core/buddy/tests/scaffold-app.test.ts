@@ -7,10 +7,10 @@
 // introduced itself as the framework until someone edited `.env` by hand.
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, removeFrameworkLicense, renderTemplate } from '../src/scaffold-app'
+import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, removeFrameworkLicense, renderTemplate } from '../src/scaffold-app'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const CREATE_COMMAND = join(import.meta.dir, '../src/commands/create.ts')
@@ -165,6 +165,41 @@ describe('buddy new wiring', () => {
     expect(source).toContain('applyAppEnv(path)')
     expect(source.indexOf('applyAppEnv(path)'))
       .toBeLessThan(source.indexOf('await install(path, options)'))
+  })
+
+  test('adds the postinstall after its own installs, and ignores the generated files before the first commit', () => {
+    const step = source.indexOf('applyAppGeneratedFiles(path)')
+    expect(step).toBeGreaterThan(source.indexOf('await unvendorCore(path, options'))
+    expect(step).toBeLessThan(source.indexOf('recordScaffold(path)'))
+  })
+})
+
+describe('the app generated files', () => {
+  // Run over the real files, so a reshaped .gitignore or package.json fails here.
+  test('stay out of the repository, and the postinstall script rebuilds them', () => {
+    const app = mkdtempSync(join(tmpdir(), 'stacks-app-generated-'))
+    try {
+      copyFileSync(join(REPO, '.gitignore'), join(app, '.gitignore'))
+      copyFileSync(join(REPO, 'package.json'), join(app, 'package.json'))
+      for (const file of ['storage/framework/auto-imports/models.ts', 'storage/framework/auto-imports/routes.ts', 'database/types.d.ts', 'database/migrations/0001-create-posts-table.sql', 'storage/framework/database/model-snapshot.sqlite.json']) {
+        mkdirSync(join(app, file, '..'), { recursive: true })
+        writeFileSync(join(app, file), '')
+      }
+
+      expect(applyAppGeneratedFilesTemplate(app)).toEqual(['package.json', '.gitignore'])
+      expect(JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).scripts.postinstall).toBe('./buddy generate:types')
+
+      Bun.spawnSync(['git', 'init', '--quiet'], { cwd: app })
+      const committable = Bun.spawnSync(['git', '-c', 'core.excludesFile=/dev/null', 'ls-files', '--others', '--exclude-standard'], { cwd: app })
+        .stdout.toString().trim().split('\n').sort()
+      // The model snapshot is the migration generator's baseline, so it stays.
+      expect(committable).toEqual(['.gitignore', 'database/migrations/0001-create-posts-table.sql', 'package.json', 'storage/framework/database/model-snapshot.sqlite.json'])
+
+      expect(applyAppGeneratedFilesTemplate(app)).toEqual([])
+    }
+    finally {
+      rmSync(app, { recursive: true, force: true })
+    }
   })
 })
 
