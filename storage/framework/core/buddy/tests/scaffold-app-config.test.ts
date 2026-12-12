@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { listPublishableConfigs, publishConfigFiles } from '../src/commands/config-cli'
 import { appIdentity, templatePlaceholders } from '../src/scaffold-app'
 
 const APP_CONFIG = join(import.meta.dir, '../../../defaults/scaffold/config')
@@ -138,5 +140,58 @@ describe('buddy new installs the app config template', () => {
   test('runs before the framework tree is removed', () => {
     expect(source.indexOf('applyAppConfigTemplate(path)'))
       .toBeLessThan(source.indexOf('await unvendorCore(path, options'))
+  })
+})
+
+describe('buddy config:publish', () => {
+  test('lists publishable configs, renders app placeholders on publish, and respects existing files unless --force', () => {
+    const root = mkdtempSync(join(tmpdir(), 'acme-store-'))
+    const templatesDir = join(root, 'node_modules/@stacksjs/defaults/project/config')
+    try {
+      mkdirSync(templatesDir, { recursive: true })
+      writeFileSync(join(root, 'node_modules/@stacksjs/defaults/package.json'), '{"name":"@stacksjs/defaults"}\n')
+      writeFileSync(join(templatesDir, 'team.ts'), "export default { name: '__APP_NAME__', members: {} }\n")
+      writeFileSync(join(templatesDir, 'maps.ts'), "export default { driver: 'nominatim' }\n")
+      mkdirSync(join(root, 'config'), { recursive: true })
+      writeFileSync(join(root, 'config/maps.ts'), "export default { driver: 'mapshq' }\n")
+
+      expect(listPublishableConfigs(root)).toEqual([
+        { name: 'maps', file: 'config/maps.ts', published: true },
+        { name: 'team', file: 'config/team.ts', published: false },
+      ])
+
+      // Dry run writes nothing
+      const dry = publishConfigFiles(root, { names: ['team', 'maps', 'nope'], dryRun: true })
+      expect(dry).toEqual({ published: ['config/team.ts'], skipped: ['config/maps.ts'], unknown: ['nope'], dryRun: true })
+      expect(existsSync(join(root, 'config/team.ts'))).toBe(false)
+
+      // Publish renders placeholders and leaves existing files alone
+      const result = publishConfigFiles(root, { names: ['config/team.ts,maps'] })
+      expect(result).toEqual({ published: ['config/team.ts'], skipped: ['config/maps.ts'], unknown: [], dryRun: false })
+      expect(readFileSync(join(root, 'config/team.ts'), 'utf8')).not.toContain('__APP_NAME__')
+      expect(readFileSync(join(root, 'config/team.ts'), 'utf8')).toContain('Acme Store')
+      expect(readFileSync(join(root, 'config/maps.ts'), 'utf8')).toContain('mapshq')
+
+      // --force overwrites existing files
+      const forced = publishConfigFiles(root, { names: ['maps'], force: true })
+      expect(forced.published).toEqual(['config/maps.ts'])
+      expect(readFileSync(join(root, 'config/maps.ts'), 'utf8')).toContain('nominatim')
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('built @stacksjs/defaults/project/config templates carry no Stacks production ownership', () => {
+    const builtConfigDir = join(import.meta.dir, '../../defaults/project/config')
+    if (!existsSync(builtConfigDir))
+      return
+    const built = readdirSync(builtConfigDir).filter(file => file.endsWith('.ts'))
+    expect(built).toContain('maps.ts')
+    expect(built).toContain('dns.ts')
+    expect(built).toContain('team.ts')
+    expect(built).not.toContain('changelog.ts')
+    expect(readFileSync(join(builtConfigDir, 'cloud.ts'), 'utf8')).not.toContain('Z01455702Q7952O6RCY37')
+    expect(readFileSync(join(builtConfigDir, 'app.ts'), 'utf8')).not.toContain('stacks.localhost')
   })
 })

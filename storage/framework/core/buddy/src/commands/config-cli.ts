@@ -1,7 +1,11 @@
 import type { CLI } from '@stacksjs/types'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 import { bold, cyan, dim, formatTable, green, intro, log, outro } from '@stacksjs/cli'
+import { packagedDefaultsRoot, projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
+import { appIdentity, renderTemplate } from '../scaffold-app'
 
 const REDACTED = '[REDACTED]'
 
@@ -210,6 +214,127 @@ export function formatConfigDisplay(result: ConfigShowResult): string {
   return `${bold(heading)} ${dim('(')}${sourceBadge}${dim(')')}\n${formatTable(['Key', 'Value'], rows)}\n`
 }
 
+export interface PublishableConfigEntry {
+  name: string
+  file: string
+  published: boolean
+}
+
+export interface PublishConfigOptions {
+  names?: string[]
+  all?: boolean
+  force?: boolean
+  dryRun?: boolean
+  templateDir?: string
+}
+
+export interface PublishConfigResult {
+  published: string[]
+  skipped: string[]
+  unknown: string[]
+  dryRun: boolean
+}
+
+/**
+ * Resolve the directory holding app-safe config templates for `buddy config:publish`.
+ *
+ * Prefers `node_modules/@stacksjs/defaults/project/config` (built into the
+ * published package), falling back to the framework checkout's `defaults/scaffold/config`
+ * when running inside a vendored/monorepo checkout.
+ */
+function resolveConfigTemplateDirs(root: string, overrideDir?: string): string[] {
+  if (overrideDir)
+    return existsSync(overrideDir) ? [overrideDir] : []
+
+  const packaged = packagedDefaultsRoot(root)
+  if (packaged) {
+    const dir = join(packaged, 'project/config')
+    if (existsSync(dir))
+      return [dir]
+  }
+
+  // Fallback for framework/vendored checkouts where `@stacksjs/defaults` is unbuilt.
+  const scaffoldDir = join(root, 'storage/framework/defaults/scaffold/config')
+  const coreDefaultsConfig = join(root, 'storage/framework/core/defaults/project/config')
+  if (existsSync(coreDefaultsConfig))
+    return [coreDefaultsConfig]
+  return existsSync(scaffoldDir) ? [scaffoldDir] : []
+}
+
+function normalizeConfigName(raw: string): string {
+  return raw.trim().replace(/^config\//, '').replace(/\.ts$/, '')
+}
+
+/** List every config file `buddy config:publish` can stamp into `config/`. */
+export function listPublishableConfigs(root: string = projectPath(), templateDir?: string): PublishableConfigEntry[] {
+  const dirs = resolveConfigTemplateDirs(root, templateDir)
+  const names = new Set<string>()
+  for (const dir of dirs) {
+    for (const file of readdirSync(dir)) {
+      if (!file.endsWith('.ts') || file === 'changelog.ts')
+        continue
+      names.add(file.slice(0, -'.ts'.length))
+    }
+  }
+  return [...names].sort().map(name => ({
+    name,
+    file: `config/${name}.ts`,
+    published: existsSync(join(root, 'config', `${name}.ts`)),
+  }))
+}
+
+/**
+ * Copy one or more app-safe config templates into `<root>/config/<name>.ts`,
+ * rendering app identity placeholders (`__APP_NAME__`, `__APP_SLUG__`, etc.).
+ * Existing files are skipped unless `force` is true.
+ */
+export function publishConfigFiles(root: string = projectPath(), options: PublishConfigOptions = {}): PublishConfigResult {
+  const dirs = resolveConfigTemplateDirs(root, options.templateDir)
+  const templateByName = new Map<string, string>()
+  for (const dir of dirs) {
+    for (const file of readdirSync(dir)) {
+      if (!file.endsWith('.ts') || file === 'changelog.ts')
+        continue
+      templateByName.set(file.slice(0, -'.ts'.length), join(dir, file))
+    }
+  }
+
+  const requested = options.all
+    ? [...templateByName.keys()].sort()
+    : (options.names ?? [])
+        .flatMap(entry => entry.split(','))
+        .map(normalizeConfigName)
+        .filter(Boolean)
+
+  const published: string[] = []
+  const skipped: string[] = []
+  const unknown: string[] = []
+  const identity = appIdentity(root)
+  const targetDir = join(root, 'config')
+
+  for (const name of [...new Set(requested)]) {
+    const source = templateByName.get(name)
+    if (!source) {
+      unknown.push(name)
+      continue
+    }
+    const rel = `config/${name}.ts`
+    const target = join(targetDir, `${name}.ts`)
+    if (existsSync(target) && options.force !== true) {
+      skipped.push(rel)
+      continue
+    }
+    if (options.dryRun !== true) {
+      mkdirSync(targetDir, { recursive: true })
+      const contents = renderTemplate(readFileSync(source, 'utf8'), identity)
+      writeFileSync(target, contents, 'utf8')
+    }
+    published.push(rel)
+  }
+
+  return { published, skipped, unknown, dryRun: options.dryRun === true }
+}
+
 export function configCli(buddy: CLI): void {
   buddy
     .command('config:cache', 'Create a compiled configuration cache file for faster loading')
@@ -308,5 +433,68 @@ export function configCli(buddy: CLI): void {
         await log.error('Failed to display configuration:', error)
         process.exit(ExitCode.FatalError)
       }
+    })
+
+  buddy
+    .command('config:publish [name]', 'Publish one or more default configuration files into config/')
+    .option('--list', 'List all publishable config files and whether each is already in config/', { default: false })
+    .option('--all', 'Publish every missing default config file', { default: false })
+    .option('--force', 'Overwrite existing files in config/', { default: false })
+    .option('--dry-run', 'Show which files would be published without writing them', { default: false })
+    .option('--json', 'Output publish result as JSON', { default: false })
+    .example('buddy config:publish --list')
+    .example('buddy config:publish maps')
+    .example('buddy config:publish dns,socials --dry-run')
+    .example('buddy config:publish --all')
+    .action(async (name: string | undefined, options: { list?: boolean, all?: boolean, force?: boolean, dryRun?: boolean, json?: boolean }) => {
+      const root = projectPath()
+      const entries = listPublishableConfigs(root)
+
+      if (entries.length === 0) {
+        await log.error('No publishable config templates found. Install `@stacksjs/defaults` first (`bun install`).')
+        process.exit(ExitCode.FatalError)
+      }
+
+      if (options.list || (!name && !options.all)) {
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ configs: entries }, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+        const rows = entries.map(entry => [
+          cyan(entry.name),
+          entry.file,
+          entry.published ? green('published') : dim('framework default'),
+        ])
+        process.stdout.write(`${bold('Publishable configuration files')}\n${formatTable(['Name', 'File', 'Status'], rows)}\n`)
+        if (!options.list)
+          log.info('Run `./buddy config:publish <name>` (or `--all`) to copy a config file into `config/`.')
+        process.exit(ExitCode.Success)
+      }
+
+      const result = publishConfigFiles(root, {
+        names: name ? [name] : undefined,
+        all: Boolean(options.all),
+        force: Boolean(options.force),
+        dryRun: Boolean(options.dryRun),
+      })
+
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+        process.exit(result.unknown.length > 0 ? ExitCode.InvalidArgument : ExitCode.Success)
+      }
+
+      if (result.unknown.length > 0) {
+        await log.error(`Unknown config file(s): ${result.unknown.join(', ')}. Run \`./buddy config:publish --list\` to see available names.`)
+        process.exit(ExitCode.InvalidArgument)
+      }
+
+      for (const file of result.published)
+        log.success(result.dryRun ? `Would publish ${file}` : `Published ${file}`)
+      for (const file of result.skipped)
+        log.info(`Skipped ${file} (already exists; pass --force to overwrite)`)
+      if (result.published.length === 0 && result.skipped.length === 0)
+        log.info('All configuration files are already published.')
+
+      process.exit(ExitCode.Success)
     })
 }

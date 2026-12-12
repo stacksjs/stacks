@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **457 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **458 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -26,7 +26,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `comments` | 4 |
 | `commerce` | 3 |
 | `compliance` | 2 |
-| `config` | 4 |
+| `config` | 5 |
 | `configure` | 1 |
 | `core` | 1 |
 | `daemon` | 5 |
@@ -1409,6 +1409,32 @@ Apply config-shape codemods for the latest Stacks version
 | --- | --- | --- | --- |
 | `--dry-run` | Preview changes without writing | boolean, optional | `false` |
 | `--only` | Run a single codemod by id | value, optional | `""` |
+
+### `config:publish`
+
+Publish one or more default configuration files into config/
+
+- Usage: `$ buddy config:publish [name]`
+- Namespace: `config`
+- Aliases: none
+- Arguments: `[name]`
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--list` | List all publishable config files and whether each is already in config/ | boolean, optional | `false` |
+| `--all` | Publish every missing default config file | boolean, optional | `false` |
+| `--force` | Overwrite existing files in config/ | boolean, optional | `false` |
+| `--dry-run` | Show which files would be published without writing them | boolean, optional | `false` |
+| `--json` | Output publish result as JSON | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy config:publish --list
+buddy config:publish maps
+buddy config:publish dns,socials --dry-run
+buddy config:publish --all
+```
 
 ### `config:show`
 

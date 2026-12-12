@@ -84,3 +84,27 @@ await cp(join(here, '../../types'), join(here, 'project/storage/framework/types'
 })
 // eslint-disable-next-line no-console
 console.log('@stacksjs/defaults: copied the framework type declarations')
+
+// App-safe config templates for `buddy config:publish`: start from the
+// framework's `config/*.ts` and overlay `defaults/scaffold/config/*.ts` so
+// none of Stacks's own production settings ever ship into an app.
+const excludedConfigs = new Set(['changelog.ts'])
+const configDest = join(here, 'project/config')
+await cp(join(here, '../../../../config'), configDest, {
+  recursive: true,
+  filter: (source) => {
+    const name = basename(source)
+    if (name === 'config') return true
+    return name.endsWith('.ts') && !excludedConfigs.has(name)
+  },
+})
+await cp(join(defaults, 'scaffold/config'), configDest, {
+  recursive: true,
+  filter: (source) => {
+    const name = basename(source)
+    if (name === 'config') return true
+    return name.endsWith('.ts') && !excludedConfigs.has(name)
+  },
+})
+// eslint-disable-next-line no-console
+console.log('@stacksjs/defaults: copied app-safe config templates for config:publish')
