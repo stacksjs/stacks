@@ -504,7 +504,9 @@ export function db(buddy: CLI): void {
         // one stop a restore.
         const key = isEncryptedBackup(name) ? await backupKey() : null
 
-        const command = restoreCommand(target)
+        // The database is replaced, not added to: it usually has the schema
+        // already (the live one, or a new host the deploy has migrated).
+        const command = restoreCommand(target, { replace: true })
         if (command) {
           if (options.verbose)
             log.info(describeCommand(command))

@@ -197,6 +197,24 @@ describe('the dump command', () => {
     expect(command.args.join(' ')).toContain('ON_ERROR_STOP=1')
   })
 
+  it('replaces a postgres database in one transaction: drops what the app owns, then reads the dump', () => {
+    const args = restoreCommand(target, { replace: true })!.args
+    const at = (arg: string): number => args.indexOf(arg)
+
+    expect(args).toContain('--single-transaction')
+    expect(args[at('--command') + 1]).toBe('DROP OWNED BY CURRENT_USER')
+    // psql runs --command and exits unless the dump on stdin is named after it.
+    expect(args[at('--file') + 1]).toBe('-')
+    expect(at('--command')).toBeLessThan(at('--file'))
+    expect(args[args.length - 1]).toBe(target.database)
+    expect(args.join(' ')).toContain('ON_ERROR_STOP=1')
+    // Without replace (the restore test's new scratch database) nothing is dropped.
+    expect(restoreCommand(target)!.args).not.toContain('--command')
+    // A MySQL dump drops each table itself.
+    const mysql = resolveBackupTarget({ default: 'mysql', connections: { mysql: { name: 'app' } } })!
+    expect(restoreCommand(mysql, { replace: true })).toEqual(restoreCommand(mysql))
+  })
+
   it('prints the dump rather than writing it, so it can be compressed on the way to disk', () => {
     // A `--file` or `--result-file` here would write an uncompressed copy that
     // writeDump never sees, which is what filled a box (#3079).

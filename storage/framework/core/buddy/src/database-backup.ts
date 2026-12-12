@@ -410,8 +410,18 @@ export function dumpCommand(target: BackupTarget, options: { excludeExtensions?:
  *
  * Restoring SQLite is a file copy, so this returns `null` for it, exactly as
  * {@link dumpCommand} does.
+ *
+ * `replace` is for restoring over a database that already has a schema (the
+ * live one after a bad migration, or a new host the deploy has migrated).
+ * A Postgres dump is a script of CREATE statements, so read into such a
+ * database it stops at the first object that exists. With `replace`, the
+ * objects the app's role owns are dropped first, in the same transaction as
+ * the restore: if any statement fails, the whole restore rolls back and the
+ * database is left as it was. Objects other roles own (an extension a
+ * superuser installed) are not the dump's and are left alone. A MySQL dump
+ * already drops each table before it creates it.
  */
-export function restoreCommand(target: BackupTarget): DumpCommand | null {
+export function restoreCommand(target: BackupTarget, options: { replace?: boolean } = {}): DumpCommand | null {
   if (target.engine === 'sqlite')
     return null
 
@@ -425,6 +435,12 @@ export function restoreCommand(target: BackupTarget): DumpCommand | null {
         // Stop at the first error rather than plough on and leave a database
         // that is neither the old one nor the new one.
         '--set', 'ON_ERROR_STOP=1',
+        ...(options.replace
+          // psql runs a --command and exits without reading stdin, so the
+          // dump is named as `--file -` after it; --single-transaction wraps
+          // both in one transaction.
+          ? ['--single-transaction', '--command', 'DROP OWNED BY CURRENT_USER', '--file', '-']
+          : []),
         target.database,
       ],
       env: { ...(target.password ? { PGPASSWORD: target.password } : {}), ...clientTls(target).env },
