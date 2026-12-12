@@ -72,9 +72,18 @@ describe('migrate:fresh bootstrap order', () => {
     // one of these tables without creating it can still replay from empty.
     const migrations = code(...MIGRATIONS)
     const gate = indexOfExisting(migrations, 'notificationTablePreflight(migrationSql)')
-    const batch = indexOfExisting(migrations, 'await countAppliedMigrations()')
+    const batch = indexOfExisting(migrations, 'const appliedBefore = await countAppliedMigrations()')
 
     expect(gate).toBeLessThan(batch)
+  })
+
+  it('loads the schema dump before pre-creating them, so the dump\'s own tables stand', () => {
+    // A table pre-created first would turn the dump's CREATE into a no-op, as in #2894.
+    const migrations = code(...MIGRATIONS)
+    const dump = indexOfExisting(migrations, 'await loadSchemaDump(')
+    const gate = indexOfExisting(migrations, 'notificationTablePreflight(migrationSql)')
+
+    expect(dump).toBeLessThan(gate)
   })
 
   it('invalidates the Stacks client whenever migrations reset the query-builder connection', () => {

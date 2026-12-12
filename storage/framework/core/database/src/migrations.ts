@@ -12,7 +12,7 @@ import type { IndexShape } from './index-shape'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { isPackageMigration, stagePackageMigrations } from './package-migrations'
 import { nextFreeMigrationOrdinal, nextMigrationOrdinal, reservedMigrationOrdinals, retiredMigrationNames } from './migration-names'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { log as _log } from '@stacksjs/logging'
 
 // Defensive log wrapper to handle cases where log methods might not be initialized.
@@ -94,6 +94,8 @@ export {
 }
 import { migrateFrameworkFeatureTables } from './feature-tables'
 import { ensureMigrationBatchColumn, getAppliedMigrations, getLastMigrationBatch, recordMigrationBatch } from './rollback'
+import { schemaDumpMigrations } from './compiled-migrations'
+import { loadSchemaDump, schemaDumpPath } from './schema-dump'
 import { enumTypesCreatedBy, guardedBlockStatements, SQL_IDENTIFIER, sqlStatementsOf } from './sql-statements'
 import { indexShape } from './index-shape'
 import { corpusUniqueIndexes, doublePrefixedIndexRenames, hasIndex, normalizeDoublePrefixedIndexes, restorableMissingUniqueIndexes, restoreDroppedUniqueIndexes, uniqueIndexIsRestorable } from './declared-unique-indexes'
@@ -1636,6 +1638,13 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       log.warn(`Could not stage package migrations: ${error instanceof Error ? error.message : String(error)}`)
     }
 
+    // A fresh database loads the schema dump first, as in Laravel, so preprocessing sees its tables.
+    const schemaDump = schemaDumpPath(dialect)
+    if (dialect === 'sqlite' && existsSync(schemaDump) && await countAppliedMigrations() === 0) {
+      await loadSchemaDump(schemaDump)
+      log.info(`Loaded the schema dump ${relative(process.cwd(), schemaDump)}`)
+    }
+
     // Preprocess migrations for SQLite compatibility — runs *after*
     // the lock is held so concurrent processes can't corrupt each
     // other's disk state (stacksjs/stacks#1876 D-2).
@@ -1947,14 +1956,15 @@ function listCorpusFiles(dir: string): string[] {
 
 /**
  * The committed migration files the next `buddy migrate` will run: in the
- * corpus, not in the ledger, and not owned by a disabled feature.
+ * corpus, not in the ledger (or, on a fresh SQLite database, the schema dump
+ * it loads first), and not owned by a disabled feature.
  *
  * What `buddy migrate --diff` has to show beside the model diff. The model diff
  * compares models with the snapshot, so a database whose ledger is far behind
  * the corpus - 222 files in stacksjs/stacks#2860 - previewed as "your models
  * match the database" while every one of those files was waiting to run.
  * Reads the ledger the way the runner does, so a missing `migrations` table
- * means every file is pending.
+ * counts as an empty one.
  */
 export async function pendingMigrationFiles(): Promise<string[]> {
   // The app's config/database.ts, before anything reads the connection (see `dbConfig`).
@@ -1975,6 +1985,9 @@ export async function pendingMigrationFiles(): Promise<string[]> {
     if (!/no such table|does not exist|doesn't exist/i.test(message))
       throw error
   }
+  const schemaDump = schemaDumpPath('sqlite')
+  if (ledger.length === 0 && getDialect() === 'sqlite' && existsSync(schemaDump))
+    ledger = schemaDumpMigrations(readFileSync(schemaDump, 'utf8'))
 
   return unrecordedMigrationFiles(listCorpusFiles(dir).filter(file => !gated.has(file)), ledger)
 }

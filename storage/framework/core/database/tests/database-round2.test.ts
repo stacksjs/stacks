@@ -422,9 +422,9 @@ DROP INDEX IF EXISTS idx_gadgets_title;`,
       expect(dump2.prunedMigrations).toEqual(['001_create_widgets.sql', '002_create_gadgets.sql', '003_add_gadget_index.sql'])
 
       const sqlText = readFileSync(dumpPath, 'utf8')
-      expect(sqlText).toContain('CREATE TABLE widgets')
-      expect(sqlText).toContain('CREATE TABLE gadgets')
-      expect(sqlText).toContain('CREATE INDEX idx_gadgets_title')
+      expect(sqlText).toContain('CREATE TABLE IF NOT EXISTS widgets')
+      expect(sqlText).toContain('CREATE TABLE IF NOT EXISTS gadgets')
+      expect(sqlText).toContain('CREATE INDEX IF NOT EXISTS idx_gadgets_title')
       expect(sqlText).toContain('001_create_widgets.sql')
 
       // Bootstrap a brand-new SQLite database from the dump

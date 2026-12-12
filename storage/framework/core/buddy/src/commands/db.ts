@@ -838,9 +838,9 @@ export function db(buddy: CLI): void {
     })
 
   buddy
-    .command('schema:dump', 'Dump the active database schema to a deterministic SQL file')
+    .command('schema:dump', 'Dump the active database schema to a deterministic SQL file. On SQLite, `buddy migrate` loads it first into a fresh database')
     .option('--output <path>', 'Custom output path for the schema SQL dump')
-    .option('--prune', 'Delete recorded migration files after dumping the schema', { default: false })
+    .option('--prune', 'Delete the recorded migration files after dumping (SQLite only). Run it only after every database has migrated: one that has not would never run them', { default: false })
     .option('--json', 'Output schema dump metadata as JSON', { default: false })
     .example('buddy schema:dump')
     .example('buddy schema:dump --output database/schema/sqlite-schema.sql --prune')
@@ -848,12 +848,11 @@ export function db(buddy: CLI): void {
       const perf = options.json ? undefined : await intro('buddy schema:dump')
 
       try {
-        const { dumpDatabaseSchema, getDatabaseDialect, resolveMigrationDirectory } = await import('@stacksjs/database')
-        const prune = Boolean(options.prune)
+        const { activeMigrationDirectory, dumpDatabaseSchema } = await import('@stacksjs/database')
         const result = await dumpDatabaseSchema({
           outputPath: options.output || undefined,
-          prune,
-          migrationsDir: prune ? resolveMigrationDirectory(getDatabaseDialect()) : undefined,
+          prune: Boolean(options.prune),
+          migrationsDir: await activeMigrationDirectory(),
         })
 
         if (options.json) {

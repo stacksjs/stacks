@@ -16,6 +16,7 @@ import {
   migrateCompiledDatabase,
   NewerSchemaError,
   pendingMigrations,
+  schemaDumpMigrations,
 } from '../src/compiled-migrations'
 
 const scratch: string[] = []
@@ -193,6 +194,68 @@ describe('migrateCompiledDatabase', () => {
 
     expect(backup!.startsWith(backupDir)).toBe(true)
     expect(statSync(backup!).mode & 0o777).toBe(0o600)
+  })
+})
+
+/** V1 as `buddy schema:dump` writes it, after `--prune` deleted its files. */
+const SCHEMA = `-- Stacks Schema Dump (sqlite)
+
+CREATE TABLE IF NOT EXISTS migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, migration VARCHAR(255) NOT NULL UNIQUE, executed_at DATETIME DEFAULT CURRENT_TIMESTAMP, batch INTEGER);
+
+CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('draft', 'live')));
+
+CREATE TABLE IF NOT EXISTS tags (id INTEGER PRIMARY KEY, post_id INTEGER REFERENCES posts(id), name TEXT);
+
+-- Recorded Migrations
+INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000001-create-posts-table.sql', 1);
+INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000002-create-tags-table.sql', 1);
+`
+
+describe('migrateCompiledDatabase with a schema dump', () => {
+  const AFTER_PRUNE = { '0000000004-create-media-table.sql': V2['0000000004-create-media-table.sql'] }
+
+  it('loads the dump into a new database first, then runs only the migrations it does not record', () => {
+    const databasePath = join(dir(), 'app.sqlite')
+    const migrations = { ...AFTER_PRUNE, '0000000002-create-tags-table.sql': 'CREATE TABLE recorded_migration_ran (id INTEGER);' }
+    const result = migrateCompiledDatabase({ databasePath, migrations, schema: SCHEMA })
+
+    expect(result).toMatchObject({ created: true, applied: ['0000000004-create-media-table.sql'], version: 4 })
+    expect(ledger(databasePath)).toEqual([...Object.keys(V1), '0000000004-create-media-table.sql'])
+    expect(rows(databasePath, 'SELECT name FROM sqlite_master WHERE type = \'table\' AND name IN (\'posts\', \'tags\', \'media\', \'recorded_migration_ran\') ORDER BY name').map(row => row.name)).toEqual(['media', 'posts', 'tags'])
+  })
+
+  it('leaves the dump out of a database that has migrations recorded', () => {
+    const databasePath = join(dir(), 'app.sqlite')
+    migrateCompiledDatabase({ databasePath, migrations: V1 })
+    const result = migrateCompiledDatabase({ databasePath, migrations: AFTER_PRUNE, schema: `${SCHEMA}CREATE TABLE schema_dump_ran (id INTEGER);\n` })
+
+    expect(result).toMatchObject({ created: false, applied: ['0000000004-create-media-table.sql'], version: 4 })
+    expect(rows(databasePath, 'SELECT name FROM sqlite_master WHERE name = \'schema_dump_ran\'')).toEqual([])
+  })
+
+  it('still understands the schema versions the dump records', () => {
+    const databasePath = join(dir(), 'app.sqlite')
+    migrateCompiledDatabase({ databasePath, migrations: V1 })
+
+    expect(migrateCompiledDatabase({ databasePath, migrations: {}, schema: SCHEMA })).toMatchObject({ applied: [], version: 2 })
+  })
+
+  it('puts the database back as it was when the dump fails to load', () => {
+    const databasePath = join(dir(), 'app.sqlite')
+    new Database(databasePath).close()
+    let error: unknown
+    try { migrateCompiledDatabase({ databasePath, migrations: AFTER_PRUNE, schema: `${SCHEMA}INSERT INTO nowhere VALUES (1);\n` }) }
+    catch (caught) { error = caught }
+
+    expect(error).toBeInstanceOf(MigrationRestoredError)
+    expect((error as MigrationRestoredError).migration).toBe('sqlite-schema.sql')
+    expect(rows(databasePath, 'SELECT name FROM sqlite_master')).toEqual([])
+  })
+})
+
+describe('schemaDumpMigrations', () => {
+  it('reads the migrations a dump records, with or without a batch', () => {
+    expect(schemaDumpMigrations(`${SCHEMA}INSERT OR IGNORE INTO migrations (migration) VALUES ('0000000005-it''s-quoted.sql');\n`)).toEqual([...Object.keys(V1), '0000000005-it\'s-quoted.sql'])
   })
 })
 

@@ -10,10 +10,12 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { Database as BunSqlite } from 'bun:sqlite'
 import { toDialectPlaceholders } from '@stacksjs/query-builder'
-import { splitSqlStatements } from './rollback'
+import { planRequeue } from './migration-ledger'
+import { stagedMigrationName } from './package-migrations'
+import { extractUpSql, splitSqlStatements } from './rollback'
 import { db, getDatabaseDialect, resolvedDatabaseConfig } from './utils'
 
 export interface SchemaDumpOptions {
@@ -98,9 +100,11 @@ async function execActiveDb(sql: string): Promise<void> {
   await db.unsafe(sql).execute()
 }
 
-function dumpSqliteFromHandle(sqlite: BunSqlite): { ddlStatements: string[], tableCount: number, migrations: Array<{ migration: string, batch?: number }> } {
-  const schemaRows = sqlite.query(
-    `SELECT type, name, sql FROM sqlite_master
+interface SqliteObject { type: string, name: string, tbl_name: string, sql: string }
+
+function dumpSqliteFromHandle(sqlite: BunSqlite): { objects: SqliteObject[], migrations: Array<{ migration: string, batch?: number }> } {
+  const objects = (sqlite.query(
+    `SELECT type, name, tbl_name, sql FROM sqlite_master
      WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'
      ORDER BY CASE type
        WHEN 'table' THEN 1
@@ -109,24 +113,10 @@ function dumpSqliteFromHandle(sqlite: BunSqlite): { ddlStatements: string[], tab
        WHEN 'view' THEN 4
        ELSE 5
      END, name ASC`,
-  ).all() as Array<{ type: string, name: string, sql: string }>
-
-  let tableCount = 0
-  let hasMigrationsTable = false
-  const ddlStatements: string[] = []
-
-  for (const row of schemaRows) {
-    if (row.type === 'table') {
-      tableCount++
-      if (row.name === 'migrations') hasMigrationsTable = true
-    }
-    if (row.sql && row.sql.trim()) {
-      ddlStatements.push(normalizeStatement(row.sql))
-    }
-  }
+  ).all() as SqliteObject[]).filter(row => row.sql.trim())
 
   const migrations: Array<{ migration: string, batch?: number }> = []
-  if (hasMigrationsTable) {
+  if (objects.some(row => row.type === 'table' && row.name === 'migrations')) {
     const cols = sqlite.query('PRAGMA table_info(migrations)').all() as Array<{ name: string }>
     const hasBatch = cols.some(c => c.name === 'batch')
     const rows: Array<{ migration: string, batch?: number }> = hasBatch
@@ -137,12 +127,12 @@ function dumpSqliteFromHandle(sqlite: BunSqlite): { ddlStatements: string[], tab
     }
   }
 
-  return { ddlStatements, tableCount, migrations }
+  return { objects, migrations }
 }
 
-async function dumpSqliteFromActiveDb(): Promise<{ ddlStatements: string[], tableCount: number, migrations: Array<{ migration: string, batch?: number }> }> {
-  const schemaRows = await queryActiveDb(
-    `SELECT type, name, sql FROM sqlite_master
+async function dumpSqliteFromActiveDb(): Promise<{ objects: SqliteObject[], migrations: Array<{ migration: string, batch?: number }> }> {
+  const objects = (await queryActiveDb(
+    `SELECT type, name, tbl_name, sql FROM sqlite_master
      WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'
      ORDER BY CASE type
        WHEN 'table' THEN 1
@@ -151,27 +141,12 @@ async function dumpSqliteFromActiveDb(): Promise<{ ddlStatements: string[], tabl
        WHEN 'view' THEN 4
        ELSE 5
      END, name ASC`,
-  )
-
-  let tableCount = 0
-  let hasMigrationsTable = false
-  const ddlStatements: string[] = []
-
-  for (const row of schemaRows) {
-    const type = String(row.type ?? '')
-    const name = String(row.name ?? '')
-    const sql = String(row.sql ?? '')
-    if (type === 'table') {
-      tableCount++
-      if (name === 'migrations') hasMigrationsTable = true
-    }
-    if (sql.trim()) {
-      ddlStatements.push(normalizeStatement(sql))
-    }
-  }
+  ))
+    .map(row => ({ type: String(row.type ?? ''), name: String(row.name ?? ''), tbl_name: String(row.tbl_name ?? ''), sql: String(row.sql ?? '') }))
+    .filter(row => row.sql.trim())
 
   const migrations: Array<{ migration: string, batch?: number }> = []
-  if (hasMigrationsTable) {
+  if (objects.some(row => row.type === 'table' && row.name === 'migrations')) {
     const cols = await queryActiveDb('PRAGMA table_info(migrations)')
     const hasBatch = cols.some(c => String(c.name ?? '') === 'batch')
     const rows = hasBatch
@@ -187,7 +162,7 @@ async function dumpSqliteFromActiveDb(): Promise<{ ddlStatements: string[], tabl
     }
   }
 
-  return { ddlStatements, tableCount, migrations }
+  return { objects, migrations }
 }
 
 async function dumpPostgresSchema(): Promise<{ ddlStatements: string[], tableCount: number, migrations: Array<{ migration: string, batch?: number }> }> {
@@ -365,27 +340,77 @@ function buildDumpContent(
   return lines.join('\n')
 }
 
+/** Where `schema:dump` writes, and where a fresh `buddy migrate` looks for the dump to load first. */
+export function schemaDumpPath(dialect: string): string {
+  return join(process.cwd(), 'database', 'schema', `${dialect}-schema.sql`)
+}
+
+/**
+ * The live tables no recorded migration creates: `buddy migrate` creates them
+ * in code. Recorded files count whatever their feature, as do the previous
+ * dump and installed packages' staged migrations. The ledger stays, for its rows.
+ */
+async function tablesCreatedInCode(found: { objects: SqliteObject[], migrations: Array<{ migration: string }> }, dir: string, previousDump: string): Promise<Set<string>> {
+  const { featureGateForLedger } = await import('./migrations')
+  const { frameworkRenames } = await featureGateForLedger(dir)
+  const recorded = new Set(found.migrations.map(row => row.migration))
+  const sources = [...recorded]
+    .filter(file => existsSync(join(dir, file)))
+    .map(file => ({ file, path: join(dir, file) }))
+  if (existsSync(previousDump))
+    sources.push({ file: basename(previousDump), path: previousDump })
+  const { packageMigrationRoots } = await import('@stacksjs/config')
+  for (const root of packageMigrationRoots()) {
+    for (const file of readdirSync(root.dir).filter(name => name.endsWith('.sql'))) {
+      if (recorded.has(stagedMigrationName(root.package, file)))
+        sources.push({ file: stagedMigrationName(root.package, file), path: join(root.dir, file) })
+    }
+  }
+
+  const created = new Set(planRequeue(sources.map(({ file, path }) => ({ file, sql: extractUpSql(readFileSync(path, 'utf8')), recorded: true })), new Set()).missing)
+  for (const rename of (frameworkRenames ?? []).flatMap(group => group.tables)) {
+    if (created.has(rename.from))
+      created.add(rename.to)
+  }
+  return new Set(found.objects
+    .filter(row => row.type === 'table' && row.name !== 'migrations' && !row.sql.startsWith('CREATE VIRTUAL TABLE') && !created.has(row.name.toLowerCase()))
+    .map(row => row.name.toLowerCase()))
+}
+
 /**
  * Generate a deterministic schema-only SQL dump (`database/schema/<dialect>-schema.sql`).
  */
 export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promise<SchemaDumpResult> {
   const dialect = (options.dialect ?? getDatabaseDialect()) as 'sqlite' | 'postgres' | 'mysql'
-  const outputPath = options.outputPath ?? join(process.cwd(), 'database', 'schema', `${dialect}-schema.sql`)
+  if (options.prune && dialect !== 'sqlite')
+    throw new Error(`[database] schema:dump --prune is SQLite-only: buddy migrate does not load a ${dialect} dump, so a fresh database would miss the pruned tables.`)
+  const outputPath = options.outputPath ?? schemaDumpPath(dialect)
 
   let dump: { ddlStatements: string[], tableCount: number, migrations: Array<{ migration: string, batch?: number }> }
 
   if (dialect === 'sqlite') {
+    let found: Awaited<ReturnType<typeof dumpSqliteFromActiveDb>>
     if (options.databasePath) {
       const sqlite = new BunSqlite(options.databasePath, { readonly: true })
       try {
-        dump = dumpSqliteFromHandle(sqlite)
+        found = dumpSqliteFromHandle(sqlite)
       }
       finally {
         sqlite.close()
       }
     }
     else {
-      dump = await dumpSqliteFromActiveDb()
+      found = await dumpSqliteFromActiveDb()
+    }
+
+    const inCode = options.migrationsDir && existsSync(options.migrationsDir)
+      ? await tablesCreatedInCode(found, options.migrationsDir, outputPath)
+      : new Set<string>()
+    const kept = found.objects.filter(row => !inCode.has(row.tbl_name.toLowerCase()))
+    dump = {
+      ddlStatements: kept.map(row => normalizeStatement(row.sql.replace(/^CREATE (TABLE|(?:UNIQUE )?INDEX|TRIGGER|VIEW|VIRTUAL TABLE) /, 'CREATE $1 IF NOT EXISTS '))),
+      tableCount: kept.filter(row => row.type === 'table').length,
+      migrations: found.migrations,
     }
   }
   else if (dialect === 'postgres') {
@@ -429,7 +454,7 @@ export async function loadSchemaDump(
   options: LoadSchemaDumpOptions = {},
 ): Promise<LoadSchemaDumpResult> {
   const dialect = (options.dialect ?? getDatabaseDialect()) as 'sqlite' | 'postgres' | 'mysql'
-  const resolvedPath = schemaPath ?? join(process.cwd(), 'database', 'schema', `${dialect}-schema.sql`)
+  const resolvedPath = schemaPath ?? schemaDumpPath(dialect)
 
   if (!existsSync(resolvedPath))
     throw new Error(`[database] Schema dump file not found: ${resolvedPath}`)
