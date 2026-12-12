@@ -430,8 +430,8 @@ storage/logs/
 ### Custom Rotation
 
 ```typescript
-// Configure via ts-logs (published as @stacksjs/clarity until @stacksjs/ts-logs releases)
-import { Logger } from '@stacksjs/clarity'
+// Configure via ts-logs
+import { Logger } from '@stacksjs/ts-logs'
 
 const logger = new Logger('app', {
   rotation: {

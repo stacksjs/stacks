@@ -1,6 +1,6 @@
 /* eslint no-console: 0 */
 import type { LogContext, LogLevel, LogRecord, LogTransport } from '@stacksjs/types'
-import type { Logger } from '@stacksjs/clarity'
+import type { Logger } from '@stacksjs/ts-logs'
 import { captureError, flushErrorReporters } from '@stacksjs/error-handling/reporters'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import process from 'node:process'
@@ -904,7 +904,7 @@ function applyConfigWhenReady(): void {
     // would otherwise keep firing (and hold the process open) alongside the
     // replacement's.
     const previous = _logger
-    const { Logger } = await import('@stacksjs/clarity')
+    const { Logger } = await import('@stacksjs/ts-logs')
     _logger = new Logger('stacks', {
       level: next.level,
       logDirectory: next.logDirectory,
@@ -962,7 +962,7 @@ async function initLogger(): Promise<void> {
 
     const settings = await resolveSettings(logging)
 
-    const { Logger } = await import('@stacksjs/clarity')
+    const { Logger } = await import('@stacksjs/ts-logs')
     _logger = new Logger('stacks', {
       level: settings.level,
       logDirectory: settings.logDirectory,

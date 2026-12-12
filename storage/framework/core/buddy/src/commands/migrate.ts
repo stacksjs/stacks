@@ -1376,7 +1376,7 @@ export function migrate(buddy: CLI): void {
 
         log.warn(`This will DROP ALL TABLES in the ${APP_ENV} database "${dbLabel}" and rebuild them from scratch. All data will be lost.`)
         // Drain buffered async log writes (this warn + the intro banner) so they
-        // paint BEFORE the synchronous prompt below. The clarity logger flushes
+        // paint BEFORE the synchronous prompt below. The ts-logs logger flushes
         // on its own tick, so without this the warning lands *under* clapp's
         // text() prompt and the command looks hung waiting for input.
         await log.flush()

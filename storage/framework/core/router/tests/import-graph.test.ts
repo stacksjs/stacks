@@ -161,7 +161,7 @@ describe('router import graph', () => {
       .find(([source]) => source.endsWith('logging/src/index.ts'))
     const eagerLoggerDependencies = loggingEntry?.[1].imports
       .filter(entry => entry.kind !== 'dynamic-import'
-        && ['@stacksjs/clarity', '@stacksjs/error-handling/handler', '@stacksjs/types'].includes(entry.original ?? '')) ?? []
+        && ['@stacksjs/ts-logs', '@stacksjs/error-handling/handler', '@stacksjs/types'].includes(entry.original ?? '')) ?? []
     expect(eagerLoggerDependencies).toEqual([])
 
     const eagerLoggingImplementationImports = Object.entries(result.metafile?.inputs ?? {}).flatMap(([source, meta]) =>

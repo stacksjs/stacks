@@ -1,7 +1,7 @@
-import type { ClarityOptions } from '@stacksjs/clarity'
+import type { TsLogsOptions } from '@stacksjs/ts-logs'
 import * as p from '@stacksjs/path'
 
-const config: ClarityOptions = {
+const config: TsLogsOptions = {
   verbose: false,
   level: 'debug',
   logDirectory: p.projectPath('storage/logs'),
