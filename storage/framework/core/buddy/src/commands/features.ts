@@ -1,7 +1,7 @@
 import type { StacksFeature } from '@stacksjs/config'
 import type { FeatureName } from '@stacksjs/features'
 import type { CLI } from '@stacksjs/types'
-import { existsSync, readdirSync, readFileSync, rmdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, statSync } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -551,6 +551,21 @@ export function readFeatureFlag(feature: StacksFeature, root: string = projectPa
  * reported separately. Scans the dialect subdirectories too, since Postgres
  * gets its own corpus under `database/migrations/postgres`.
  */
+function migrationOwnerInDir(dir: string, file: string, sqlName: string = file): FeatureName | null {
+  const byName = migrationFeature(sqlName)
+  if (byName !== null)
+    return byName
+  const full = join(dir, file)
+  try {
+    if (!statSync(full).isFile())
+      return null
+    return migrationFeature(sqlName, readFileSync(full, 'utf8'))
+  }
+  catch {
+    return null
+  }
+}
+
 export function featureMigrationCounts(feature: FeatureName, root: string = projectPath()): { active: number, hidden: number } {
   const counts = { active: 0, hidden: 0 }
   const base = join(root, 'database/migrations')
@@ -567,7 +582,7 @@ export function featureMigrationCounts(feature: FeatureName, root: string = proj
       const hidden = file.endsWith('.sql.disabled')
       if (!hidden && !file.endsWith('.sql')) continue
       const sqlName = hidden ? file.slice(0, -'.disabled'.length) : file
-      if (migrationFeature(sqlName) !== feature) continue
+      if (migrationOwnerInDir(dir, file, sqlName) !== feature) continue
       if (hidden) counts.hidden++
       else counts.active++
     }
@@ -595,8 +610,9 @@ export async function copyFeatureMigrations(
     throw new Error(`@stacksjs/defaults is not installed, so there are no ${feature} migrations to copy. Install the project's dependencies first.`)
 
   const source = join(defaults, 'project/database/migrations')
-  const copied = readdirSync(source).filter(file => migrationFeature(file) === feature).sort()
+  const copied = readdirSync(source).filter(file => migrationOwnerInDir(source, file) === feature).sort()
   if (options.dryRun !== true) {
+    mkdirSync(join(root, 'database/migrations'), { recursive: true })
     const targets: string[] = []
     try {
       for (const file of copied) {
@@ -624,7 +640,7 @@ export async function deleteDisabledFeatureMigrations(root: string): Promise<str
   // `--minimal`) before this runs, so anything other than `true` is off.
   const disabled = new Set(FEATURE_NAMES.filter(feature => readFeatureFlag(feature, root) !== true))
   const removed = readdirSync(dir).filter((file) => {
-    const owner = migrationFeature(file)
+    const owner = migrationOwnerInDir(dir, file)
     return owner !== null && disabled.has(owner)
   })
   for (const file of removed)

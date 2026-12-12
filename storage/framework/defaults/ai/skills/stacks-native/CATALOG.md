@@ -525,7 +525,7 @@ Evidence directory: [15 retained tests](https://github.com/stacksjs/stacks/blob/
 
 Guidance: [`stacks-features`](../stacks-features/SKILL.md). Source: [storage/framework/core/features/src/index.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/src/index.ts).
 
-Declared runtime exports: `FEATURE_FILES`, `FEATURE_NAMES`, `FEATURE_TABLES`, `appModelClaimsTable`, `appModelFiles`, `migrationFeature`, `migrationTable`.
+Declared runtime exports: `FEATURE_FILES`, `FEATURE_NAMES`, `FEATURE_TABLES`, `appModelClaimsTable`, `appModelFiles`, `migrationFeature`, `migrationFeatureFromSql`, `migrationSqlTables`, `migrationTable`.
 
 Local source modules: [src/names.ts](https://github.com/stacksjs/stacks/blob/main/storage/framework/core/features/src/names.ts).
 

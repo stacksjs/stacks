@@ -1087,7 +1087,7 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
     if (gatedTables.length === 0) return gated
     const owners = new Map(gatedTables.map(entry => [entry.table, entry.feature]))
     const disabledFeatures = new Set(gatedTables.map(entry => entry.feature))
-    const { migrationFeature, migrationTable } = await import('@stacksjs/features')
+    const { migrationFeature, migrationSqlTables, migrationTable } = await import('@stacksjs/features')
 
     for (const file of readdirSync(dir).filter(f => f.endsWith('.sql'))) {
       const table = migrationTable(file)
@@ -1097,9 +1097,13 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
         continue
       }
       if (!table) {
-        const feature = migrationFeature(file)
-        if (feature && disabledFeatures.has(feature))
-          gated.push({ file, feature, table: null })
+        const sql = readFileSync(join(dir, file), 'utf8')
+        const feature = migrationFeature(file) ?? migrationFeature(file, sql)
+        if (feature && disabledFeatures.has(feature)) {
+          const touched = migrationSqlTables(sql)
+          if (touched.length === 0 || touched.every(name => owners.has(name)))
+            gated.push({ file, feature, table: null })
+        }
       }
     }
   }
@@ -1125,8 +1129,13 @@ async function featureGatedTables(dir: string): Promise<Array<{ table: string, f
     const appTables = await appModelTables()
     const appCreated = new Set(existsSync(dir)
       ? readdirSync(dir)
-          .filter(file => file.endsWith('.sql') && !migrationFeature(file))
-          .flatMap(file => createdTablesOf(sqlStatementsOf(readFileSync(join(dir, file), 'utf8'))))
+          .filter(file => file.endsWith('.sql'))
+          .flatMap((file) => {
+            if (migrationFeature(file)) return []
+            const sql = readFileSync(join(dir, file), 'utf8')
+            if (migrationFeature(file, sql)) return []
+            return createdTablesOf(sqlStatementsOf(sql))
+          })
       : [])
 
     return disabled.flatMap(feature => FEATURE_TABLES[feature]

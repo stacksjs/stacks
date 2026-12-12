@@ -288,6 +288,8 @@ export function migrationTable(filename: string): string | null {
   if (inMatch) return inMatch[1]?.toLowerCase() ?? null
   const createMatch = filename.match(/-create-([a-z0-9_]+)-table\.sql$/i)
   if (createMatch) return createMatch[1]?.toLowerCase() ?? null
+  const alignMatch = filename.match(/-align-([a-z0-9_]+)-table\.sql$/i)
+  if (alignMatch) return alignMatch[1]?.toLowerCase() ?? null
   const alterMatch = filename.match(/-alter-([a-z0-9_]+)-.+\.sql$/i)
   if (alterMatch) return alterMatch[1]?.toLowerCase() ?? null
   const backfillMatch = filename.match(/-backfill-([a-z0-9_]+)-.+\.sql$/i)
@@ -303,21 +305,70 @@ const MULTI_TABLE_FEATURE_MIGRATIONS: ReadonlyArray<[RegExp, FeatureName]> = [
   [/-create-queue-support-tables\.sql$/i, 'queue'],
 ]
 
+const TABLE_TO_FEATURE = new Map<string, FeatureName>(
+  FEATURE_NAMES.flatMap(feature => FEATURE_TABLES[feature].map(table => [table, feature] as const)),
+)
+
 /**
- * Returns the feature that owns the given migration filename, or `null`
- * if the migration isn't claimed by any feature (in which case it
- * always runs). Used by the migration runner's gating pass.
+ * Infer a single owning feature from a migration's SQL body when the filename
+ * alone is generic (such as `*-auto-misc.sql` or `*-add-trait-model-owner-ids.sql`).
+ *
+ * Strips comments and `_qb_tmp_` SQLite rebuild prefixes, then inspects every
+ * DDL/DML target table. Returns a feature ONLY when at least one table is
+ * touched and every touched table belongs to that exact same feature; any
+ * core table or multi-feature mix returns `null` so shared files stay ungated.
  */
-export function migrationFeature(filename: string): FeatureName | null {
+/** Every DDL/DML target table named by `sql`, with comments and `_qb_tmp_` rebuild prefixes stripped. */
+export function migrationSqlTables(sql: string): string[] {
+  const stripped = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  const tables = new Set<string>()
+  const pattern = /(?:CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|UPDATE|DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+IF\s+NOT\s+EXISTS)?\s+["`\w]+\s+ON|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+["`]?([a-zA-Z0-9_]+)["`]?/gi
+  for (const match of stripped.matchAll(pattern)) {
+    const raw = match[1]!.toLowerCase()
+    if (raw === 'sqlite_sequence' || raw === 'add') continue
+    tables.add(raw.replace(/^_qb_tmp_/, ''))
+  }
+  return [...tables]
+}
+
+export function migrationFeatureFromSql(sql: string): FeatureName | null {
+  const stripped = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  // A custom migration with a non-standard filename that directly creates a
+  // real table (not a `_qb_tmp_*` SQLite rebuild table) is app-owned, so it
+  // must stay ungated even if a disabled feature uses that table name (#3679).
+  for (const match of stripped.matchAll(/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+["`]?([a-zA-Z0-9_]+)["`]?/gi)) {
+    if (!match[1]!.toLowerCase().startsWith('_qb_tmp_'))
+      return null
+  }
+  const tables = migrationSqlTables(sql)
+  if (tables.length === 0) return null
+
+  let owner: FeatureName | null = null
+  for (const table of tables) {
+    const feature = TABLE_TO_FEATURE.get(table)
+    if (!feature) return null
+    if (owner !== null && owner !== feature) return null
+    owner = feature
+  }
+  return owner
+}
+
+/**
+ * Returns the feature that owns the given migration filename (and optional SQL
+ * body for generic filenames like `*-auto-misc.sql`), or `null` if the
+ * migration isn't claimed by a single feature (in which case it always runs).
+ */
+export function migrationFeature(filename: string, sql?: string): FeatureName | null {
   for (const [pattern, feature] of MULTI_TABLE_FEATURE_MIGRATIONS) {
     if (pattern.test(filename)) return feature
   }
   const table = migrationTable(filename)
-  if (!table) return null
-  const normalized = table.toLowerCase()
-  for (const f of FEATURE_NAMES) {
-    if (FEATURE_TABLES[f].includes(normalized)) return f
+  if (table) {
+    const owner = TABLE_TO_FEATURE.get(table.toLowerCase())
+    if (owner) return owner
   }
+  if (sql !== undefined)
+    return migrationFeatureFromSql(sql)
   return null
 }
 
