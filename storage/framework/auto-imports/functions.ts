@@ -113,7 +113,7 @@ export { fetchRemoteRegistry, requestRemoteCommand, openTerminalSession, sendTer
 export type { RemoteHostSummary, RemoteCommandSummary, RemoteRegistry, RemoteCommandResult, TerminalStreamEvent } from '../defaults/functions/remote'
 export { fetchSearchEngineInventory } from '../defaults/functions/search-engine'
 export type { SearchEngineInventory } from '../defaults/functions/search-engine'
-export { fetchGlobalSearch, openGlobalSearch, scrollElementIntoView, assignLocation } from '../defaults/functions/search'
+export { fetchGlobalSearch, applicationSearchPages, openGlobalSearch, scrollElementIntoView, assignLocation } from '../defaults/functions/search'
 export type { SearchResultItem, SearchResults, SearchUnavailable, GlobalSearchResponse, LoadedGlobalSearch } from '../defaults/functions/search'
 export { pushToast, pauseToast, resumeToast, dismissToast, clearAllToasts, useToasts } from '../defaults/functions/toasts'
 export type { ToastType, Toast, PushToastOptions } from '../defaults/functions/toasts'
