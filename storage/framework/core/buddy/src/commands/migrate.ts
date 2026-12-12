@@ -1331,8 +1331,9 @@ export function migrate(buddy: CLI): void {
       if (isMigratePreview(options)) {
         let files = 0
         try {
+          const { isMigrationFile } = await import('@stacksjs/database')
           const dir = resolveMigrationDirectory(String(process.env.DB_CONNECTION || 'sqlite').toLowerCase())
-          files = readdirSync(dir).filter(file => file.endsWith('.sql')).length
+          files = readdirSync(dir).filter(file => isMigrationFile(file)).length
         }
         catch { /* no corpus yet */ }
         log.info(`Would drop every table in the ${process.env.APP_ENV || 'local'} database "${currentDatabaseLabel()}" and replay ${files} migration file${files === 1 ? '' : 's'}${options.seed ? ', then seed it' : ''}.`)

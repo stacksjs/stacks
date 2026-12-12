@@ -48,9 +48,8 @@
 import type { TraitTableName } from '@stacksjs/types'
 import { log } from '@stacksjs/logging'
 import { db } from './utils'
-import { resolvedDatabaseDriver } from './dialect'
+import { dialectCapabilities, indexSqlForDialect, isDuplicateColumnError, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
 import { sqlHelpers } from './sql-helpers'
-import { indexSqlForDialect, isDuplicateColumnError, isDuplicateIndexError } from './dialect'
 import { SQL_IDENTIFIER, sqlStatementsOf } from './sql-statements'
 
 export { indexSqlForDialect } from './dialect'
@@ -188,8 +187,9 @@ export function modelAuditsTableSql(sql: SqlHelpers): string {
  * (stacksjs/stacks#3591). Run after the model migrations, so an app that owns
  * an Activity model keeps its own table.
  */
-export function activitiesTableSql(sql: SqlHelpers): string {
+export function activitiesTableSql(sql: SqlHelpers, options: { withUserFk?: boolean } = {}): string {
   const { pkColumn, datetime, nullableTimestamp, utcNow } = sql
+  const userFk = options.withUserFk ? ' REFERENCES users(id) ON DELETE CASCADE' : ''
   return `CREATE TABLE IF NOT EXISTS activities (
     ${pkColumn},
     uuid VARCHAR(255),
@@ -200,7 +200,7 @@ export function activitiesTableSql(sql: SqlHelpers): string {
     causer VARCHAR(255),
     properties TEXT,
     ip_address VARCHAR(255),
-    user_id INTEGER,
+    user_id INTEGER${userFk},
     team_id INTEGER,
     request_id VARCHAR(100),
     changes TEXT,
@@ -644,7 +644,9 @@ export async function migrateTraitTables(options: { verbose?: boolean } = {}): P
     await db.unsafe(modelAuditsTableSql(sql)).execute()
 
     if (options.verbose) log.info('Creating activities table...')
-    await db.unsafe(activitiesTableSql(sql)).execute()
+    const { tableExists } = await import('./table-exists')
+    const withUserFk = dialectCapabilities(dbDriver).supportsForeignKeys && await tableExists('users')
+    await db.unsafe(activitiesTableSql(sql, { withUserFk })).execute()
 
     // One `<table>_likes` per model that sets `likeable`. Model discovery can
     // fail in environments without an app (a bare framework test run), which

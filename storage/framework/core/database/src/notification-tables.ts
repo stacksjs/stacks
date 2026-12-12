@@ -19,6 +19,7 @@ import { log } from '@stacksjs/logging'
 import { db } from './utils'
 import { sqlHelpers } from './sql-helpers'
 import { dialectCapabilities, indexSqlForDialect, isDuplicateIndexError, resolvedDatabaseDriver } from './dialect'
+import { tableExists } from './table-exists'
 
 type SqlHelpers = ReturnType<typeof sqlHelpers>
 
@@ -28,11 +29,12 @@ type SqlHelpers = ReturnType<typeof sqlHelpers>
  * Columns match the `DatabaseNotification` interface in
  * `notifications/src/drivers/database.ts`.
  */
-export function notificationsTableSql(sql: SqlHelpers): string {
+export function notificationsTableSql(sql: SqlHelpers, options: { withUserFk?: boolean } = {}): string {
   const { bigPkColumn, bigInteger, nullableTimestamp, datetime, utcNow } = sql
+  const userFk = options.withUserFk ? ' REFERENCES users(id) ON DELETE CASCADE' : ''
   return `CREATE TABLE IF NOT EXISTS notifications (
     ${bigPkColumn},
-    user_id ${bigInteger},
+    user_id ${bigInteger}${userFk},
     type VARCHAR(255) NOT NULL,
     data TEXT NOT NULL,
     read_at ${nullableTimestamp},
@@ -66,11 +68,12 @@ export function notificationPreferencesTableSql(sql: SqlHelpers): string {
  * every transport attempt made by `notify()` without mixing outbound delivery
  * state into the database inbox table.
  */
-export function notificationDeliveriesTableSql(sql: SqlHelpers): string {
+export function notificationDeliveriesTableSql(sql: SqlHelpers, options: { withUserFk?: boolean } = {}): string {
   const { bigPkColumn, nullableTimestamp, datetime, utcNow } = sql
+  const userFk = options.withUserFk ? ' REFERENCES users(id) ON DELETE CASCADE' : ''
   return `CREATE TABLE IF NOT EXISTS notification_deliveries (
     ${bigPkColumn},
-    user_id INTEGER,
+    user_id INTEGER${userFk},
     channel VARCHAR(50) NOT NULL,
     recipient TEXT NOT NULL,
     subject VARCHAR(255),
@@ -298,11 +301,13 @@ export async function migrateNotificationTables(options: { verbose?: boolean, ta
     log.info(`Creating notification tables for ${dbDriver}...`)
 
   try {
+    const withUserFk = dialectCapabilities(dbDriver).supportsForeignKeys && await tableExists('users')
+
     const notifications = requested.get('notifications')
     if (notifications) {
       if (options.verbose) log.info('Creating notifications table...')
       await warnOnShapeMismatch(notifications)
-      await db.unsafe(notificationsTableSql(sql)).execute()
+      await db.unsafe(notificationsTableSql(sql, { withUserFk })).execute()
       await createIndex(`CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id)`, dbDriver)
     }
 
@@ -318,7 +323,7 @@ export async function migrateNotificationTables(options: { verbose?: boolean, ta
     if (deliveries) {
       if (options.verbose) log.info('Creating notification deliveries table...')
       await warnOnShapeMismatch(deliveries)
-      await db.unsafe(notificationDeliveriesTableSql(sql)).execute()
+      await db.unsafe(notificationDeliveriesTableSql(sql, { withUserFk })).execute()
       await createIndex(`CREATE INDEX IF NOT EXISTS idx_notification_deliveries_channel ON notification_deliveries (channel)`, dbDriver)
       await createIndex(`CREATE INDEX IF NOT EXISTS idx_notification_deliveries_status ON notification_deliveries (status)`, dbDriver)
     }

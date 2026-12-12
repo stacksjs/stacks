@@ -5,21 +5,29 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
+  activitiesTableSql,
   auditMigrationLedger,
+  auditMissingTables,
   Blueprint,
   compileBlueprint,
   compileTypeScriptMigrationSql,
   defineMigration,
+  duplicateMigrationOrdinals,
   executeTypeScriptMigration,
+  extractDownStatements,
+  findMigrationFilePath,
   inferReferencedTable,
   isMigrationFile,
   isTypeScriptMigrationFile,
   pretend,
   rawSql,
+  reconcileMigrationLedger,
   recordSchemaSql,
   Schema,
+  sqlHelpers,
   type SchemaSqlExecutor,
 } from '../src'
+import { notificationDeliveriesTableSql, notificationsTableSql } from '../src/notification-tables'
 
 const tempDirs: string[] = []
 const databaseEntryUrl = pathToFileURL(resolve(import.meta.dir, '../src/index.ts')).href
@@ -379,6 +387,79 @@ throw new Error('boom midway')
     }, { transaction: false })
     expect(typeof migration).toBe('function')
     expect(migration.transaction).toBe(false)
+  })
+
+  it('findMigrationFilePath resolves .ts migrations and in-code table DDL supports inline user FKs', () => {
+    const dir = makeTempDir('stacks-ts-find-')
+    const file = join(dir, '0000000001-create-invoices-table.ts')
+    writeFileSync(file, `export default async () => {}\n`)
+
+    expect(findMigrationFilePath(dir, '0000000001-create-invoices-table.ts')).toBe(file)
+    expect(findMigrationFilePath(dir, '0000000001-create-invoices-table')).toBe(file)
+
+    const helpers = sqlHelpers('sqlite')
+    expect(notificationsTableSql(helpers, { withUserFk: true })).toContain('REFERENCES users(id) ON DELETE CASCADE')
+    expect(notificationDeliveriesTableSql(helpers, { withUserFk: true })).toContain('REFERENCES users(id) ON DELETE CASCADE')
+    expect(activitiesTableSql(helpers, { withUserFk: true })).toContain('REFERENCES users(id) ON DELETE CASCADE')
+  })
+
+  it('supports .ts migrations across duplicate ordinal checks, ledger reconciliation, missing-table detection, and auto-derived rollbacks', async () => {
+    // 1. Duplicate ordinal detection spans .ts and .sql files
+    expect(duplicateMigrationOrdinals([
+      '0000000001-create-users-table.ts',
+      '0000000001-create-posts-table.sql',
+      '0000000002-create-tags-table.ts',
+    ])).toEqual([
+      {
+        ordinal: '0000000001',
+        files: ['0000000001-create-posts-table.sql', '0000000001-create-users-table.ts'],
+      },
+    ])
+
+    const dir = makeTempDir('stacks-ts-parity-')
+    const sqlite = new Database(':memory:')
+    const run = async (sql: string) => sqlite.query(sql).all() as Record<string, unknown>[]
+    const file = join(dir, '0000000001-create-widgets-table.ts')
+    writeFileSync(file, `
+import { Schema } from '${databaseEntryUrl}'
+
+await Schema.create('widgets', (table) => {
+  table.id()
+  table.string('name')
+})
+`)
+
+    try {
+      // 2. Auto-derived rollback SQL for a zero-wrapper .ts migration (no down() method needed)
+      const compiled = (await compileTypeScriptMigrationSql(file, 'sqlite')).join(';\n')
+      const down = extractDownStatements(compiled)
+      expect(down).toContain('DROP TABLE IF EXISTS "widgets"')
+
+      // 3. Reconciling a stranded .ts migration (table exists, ledger row missing) accepts .ts filenames
+      sqlite.exec('CREATE TABLE migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, migration TEXT NOT NULL UNIQUE, batch INTEGER NOT NULL DEFAULT 1, executed_at TEXT DEFAULT CURRENT_TIMESTAMP)')
+      sqlite.exec('CREATE TABLE "widgets" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "name" TEXT NOT NULL)')
+      const reconciled = await reconcileMigrationLedger({
+        dir,
+        dialect: 'sqlite',
+        run,
+        gate: { exclude: new Set(), rewrite: s => s, frameworkRenames: [] },
+      })
+      expect(reconciled.recorded).toEqual(['0000000001-create-widgets-table.ts'])
+      expect(reconciled.skipped).toEqual([])
+
+      // 4. Dropping the table while the .ts migration is recorded is detected by auditMissingTables
+      sqlite.exec('DROP TABLE "widgets"')
+      const missing = await auditMissingTables({
+        dir,
+        dialect: 'sqlite',
+        run,
+        gate: { exclude: new Set(), rewrite: s => s, frameworkRenames: [] },
+      })
+      expect(missing.missing).toEqual(['widgets'])
+    }
+    finally {
+      sqlite.close()
+    }
   })
 })
 

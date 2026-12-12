@@ -320,6 +320,27 @@ export interface MigrateFrameworkFeatureTablesResult {
   error?: string
 }
 
+const FEATURE_TABLE_OWNERS: Partial<Record<FrameworkFeatureTable, 'commerce' | 'queue' | 'dashboard'>> = {
+  inventory_holds: 'commerce',
+  refunds: 'commerce',
+  queue_workers: 'queue',
+  dashboard_preferences: 'dashboard',
+}
+
+async function isFeatureTableEnabled(table: FrameworkFeatureTable): Promise<boolean> {
+  const owner = FEATURE_TABLE_OWNERS[table]
+  if (!owner)
+    return true
+  try {
+    const { feature, overridesReady } = await import('@stacksjs/config')
+    await overridesReady
+    return feature(owner)
+  }
+  catch {
+    return true
+  }
+}
+
 /**
  * Create all (or selected) framework feature tables and their indexes
  * idempotently across SQLite, PostgreSQL, and MySQL.
@@ -329,10 +350,10 @@ export async function migrateFrameworkFeatureTables(
 ): Promise<MigrateFrameworkFeatureTablesResult> {
   const dbDriver = options.driver ?? resolvedDatabaseDriver()
   const sql = sqlHelpers(dbDriver)
-  const targetTables: readonly FrameworkFeatureTable[] = options.tables && options.tables.length > 0
-    ? options.tables
+  const explicitSelection = Boolean(options.tables && options.tables.length > 0)
+  const targetTables: readonly FrameworkFeatureTable[] = explicitSelection
+    ? options.tables!
     : FRAMEWORK_FEATURE_TABLES
-  const targetSet = new Set<FrameworkFeatureTable>(targetTables)
   const migrated: FrameworkFeatureTable[] = []
 
   if (options.verbose)
@@ -341,14 +362,17 @@ export async function migrateFrameworkFeatureTables(
   try {
     for (const table of targetTables) {
       const builder = TABLE_DDL_BUILDERS[table]
-      if (!builder || (table === 'dashboard_preferences' && !await tableExists('users'))) continue
+      if (!builder) continue
+      if (!explicitSelection && !(await isFeatureTableEnabled(table))) continue
+      if (table === 'dashboard_preferences' && !(await tableExists('users'))) continue
       if (options.verbose) log.info(`Creating ${table} table...`)
       await db.unsafe(builder(sql)).execute()
       migrated.push(table)
     }
 
+    const migratedSet = new Set<FrameworkFeatureTable>(migrated)
     for (const index of FEATURE_TABLE_INDEXES) {
-      if (!targetSet.has(index.table)) continue
+      if (!migratedSet.has(index.table)) continue
       try {
         await db.unsafe(indexSqlForDialect(index.sql, dbDriver)).execute()
       }

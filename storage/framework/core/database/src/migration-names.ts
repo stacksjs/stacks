@@ -48,6 +48,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { carriesGeneratedMarker } from './hand-written-migrations'
 import { isPackageMigration } from './package-migrations'
+import { isMigrationFile } from './ts-migrations'
 
 /** The leading ordinal of a migration filename, or undefined when it has none. */
 export function migrationNameOrdinal(file: string): number | undefined {
@@ -90,7 +91,7 @@ export function retiredMigrationNames(dir: string, options: { timeoutMs?: number
       const path = records[++index]
       if (!path) continue
       const name = basename(path)
-      if (!name.toLowerCase().endsWith('.sql')) continue
+      if (!isMigrationFile(name)) continue
       const objects = deletedObjects.get(name) ?? new Set<string>()
       objects.add(deletion[1]!)
       deletedObjects.set(name, objects)
@@ -193,7 +194,7 @@ export interface DuplicateMigrationOrdinal {
 export function duplicateMigrationOrdinals(files: readonly string[]): DuplicateMigrationOrdinal[] {
   const byOrdinal = new Map<string, string[]>()
   for (const file of files) {
-    if (!file.toLowerCase().endsWith('.sql'))
+    if (!isMigrationFile(file))
       continue
     const ordinal = /^(\d+)[-_]/.exec(file)?.[1]
     if (ordinal === undefined)

@@ -1129,16 +1129,19 @@ async function featureGatedTables(dir: string): Promise<Array<{ table: string, f
     const disabled = FEATURE_NAMES.filter(name => !isFeatureEnabled(name))
     if (disabled.length === 0) return []
     const appTables = await appModelTables()
-    const appCreated = new Set(existsSync(dir)
-      ? readdirSync(dir)
-          .filter(file => file.endsWith('.sql'))
-          .flatMap((file) => {
-            if (migrationFeature(file)) return []
-            const sql = readFileSync(join(dir, file), 'utf8')
-            if (migrationFeature(file, sql)) return []
-            return createdTablesOf(sqlStatementsOf(sql))
-          })
-      : [])
+    const appCreated = new Set<string>()
+    if (existsSync(dir)) {
+      const schemaDialect = getDialect() === 'postgres' ? 'postgres' : getDialect() === 'mysql' ? 'mysql' : 'sqlite'
+      for (const file of readdirSync(dir).filter(f => isMigrationFile(f))) {
+        if (migrationFeature(file)) continue
+        const sql = isTypeScriptMigrationFile(file)
+          ? (await compileTypeScriptMigrationSql(join(dir, file), schemaDialect)).join(';\n')
+          : readFileSync(join(dir, file), 'utf8')
+        if (migrationFeature(file, sql)) continue
+        for (const table of createdTablesOf(sqlStatementsOf(sql)))
+          appCreated.add(table)
+      }
+    }
 
     return disabled.flatMap(feature => FEATURE_TABLES[feature]
       .filter(table => !appTables.has(table) && !appCreated.has(table))
@@ -3085,7 +3088,18 @@ async function generateMigrationsForDialect(options: GenerateMigrationsOptions):
     }
 
     if (result.hasChanges || extensionStatements.length > 0) {
-      const written = persistGeneratedMigrations(sqlStatements, storedPlan, await claimedMigrationNames(migrationDirectory()), options.guard, !fromDb)
+      const dir = migrationDirectory()
+      const tsCommittedSql: string[] = []
+      try {
+        const schemaDialect = getDialect() === 'postgres' ? 'postgres' : getDialect() === 'mysql' ? 'mysql' : 'sqlite'
+        for (const f of readdirSync(dir).filter(f => isTypeScriptMigrationFile(f)).sort()) {
+          const compiled = await compileTypeScriptMigrationSql(join(dir, f), schemaDialect)
+          if (compiled.length > 0)
+            tsCommittedSql.push(`${compiled.join(';\n')};\n`)
+        }
+      }
+      catch { /* directory missing or compilation unavailable — fall back to static scan */ }
+      const written = persistGeneratedMigrations(sqlStatements, storedPlan, await claimedMigrationNames(dir), options.guard, !fromDb, tsCommittedSql)
       // Only announce when we actually wrote files. `hasChanges` can be
       // true while `written === 0` if the qb diff restated statements
       // already covered by committed migrations — that's a no-op from
@@ -4670,7 +4684,7 @@ async function ledgerNamesForNumbering(timeoutMs = 5000): Promise<string[] | nul
  * or under one of their ordinals: the ledger keys on the filename alone, so a
  * reused name is a migration `migrate` silently skips.
  */
-export function persistGeneratedMigrations(sqlStatements: string[], previousPlan?: MigrationPlan, claimed: readonly string[] = [], guard?: GenerationFileGuard, fromSnapshot = false): number {
+export function persistGeneratedMigrations(sqlStatements: string[], previousPlan?: MigrationPlan, claimed: readonly string[] = [], guard?: GenerationFileGuard, fromSnapshot = false, extraCommittedSql?: readonly string[]): number {
   if (!sqlStatements?.length)
     return 0
 
@@ -4679,14 +4693,29 @@ export function persistGeneratedMigrations(sqlStatements: string[], previousPlan
   try { require('node:fs').mkdirSync(migrationsDir, { recursive: true }) }
   catch { /* already exists */ }
 
-  // Skip statements already represented in committed migrations. The qb
-  // diff will sometimes restate things after the snapshot gets rewritten,
+  // Skip statements already represented in committed migrations (.sql and .ts).
+  // The qb diff will sometimes restate things after the snapshot gets rewritten,
   // and we'd rather no-op than create a duplicate file.
   const committed: string[] = []
   try {
     // In the order the runner applies them, so a later DROP INDEX counts.
     for (const f of readdirSync(migrationsDir).filter(f => f.endsWith('.sql')).sort())
       committed.push(readFileSync(join(migrationsDir, f), 'utf8'))
+    if (extraCommittedSql && extraCommittedSql.length > 0) {
+      committed.push(...extraCommittedSql)
+    }
+    else if (extraCommittedSql === undefined) {
+      // Static fallback for direct synchronous callers (e.g. unit tests) when
+      // a corpus contains TypeScript Schema migrations.
+      for (const f of readdirSync(migrationsDir).filter(f => isTypeScriptMigrationFile(f)).sort()) {
+        const src = readFileSync(join(migrationsDir, f), 'utf8')
+        const createMatches = src.matchAll(/\bSchema\.(?:create|createIfNotExists)\s*\(\s*['"`]([A-Za-z_]\w*)['"`]/g)
+        for (const m of createMatches) {
+          if (m[1])
+            committed.push(`CREATE TABLE "${m[1]}" ();`)
+        }
+      }
+    }
   }
   catch { /* nothing committed yet */ }
   const index = indexCommittedMigrations(committed)

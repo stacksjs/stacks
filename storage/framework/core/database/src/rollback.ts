@@ -20,6 +20,8 @@ import { assertDestructiveCommandAllowed } from './destructive-commands'
 import { acquireMigrationLock, type Dialect as LockDialect } from './migration-lock'
 import { resolveMigrationDirectory } from './migration-path'
 import { recordPretendedQuery } from './pretend'
+import { normalizeSchemaDialect } from './schema'
+import { compileTypeScriptMigrationSql, executeTypeScriptMigration, isMigrationFile, isTypeScriptMigrationFile } from './ts-migrations'
 import { db, getDatabaseDialect } from './utils'
 
 export interface RollbackOptions {
@@ -539,9 +541,11 @@ export function findMigrationFilePath(dir: string, migrationName: string): strin
 
   const direct = tryCandidate(migrationName)
   if (direct) return direct
-  if (!migrationName.endsWith('.sql')) {
+  if (!migrationName.endsWith('.sql') && !migrationName.endsWith('.ts')) {
     const withSql = tryCandidate(`${migrationName}.sql`)
     if (withSql) return withSql
+    const withTs = tryCandidate(`${migrationName}.ts`)
+    if (withTs) return withTs
   }
   return null
 }
@@ -605,9 +609,13 @@ export async function rollbackMigrations(options: RollbackOptions = {}): Promise
           )
         }
       }
-      const downStatements = filePath && existsSync(filePath)
-        ? extractDownStatements(readFileSync(filePath, 'utf8'), dialect)
-        : []
+      let downStatements: string[] = []
+      if (filePath && existsSync(filePath)) {
+        const sqlSource = isTypeScriptMigrationFile(filePath)
+          ? (await compileTypeScriptMigrationSql(filePath, normalizeSchemaDialect(dialect))).join(';\n')
+          : readFileSync(filePath, 'utf8')
+        downStatements = extractDownStatements(sqlSource, dialect)
+      }
 
       for (const stmt of downStatements) {
         statements.push({ migration: record.migration, sql: stmt })
@@ -672,19 +680,29 @@ export async function refreshMigrations(options: RefreshOptions = {}): Promise<R
 
   if (options.migrationsDir && existsSync(options.migrationsDir)) {
     const files = readdirSync(options.migrationsDir)
-      .filter(f => f.endsWith('.sql'))
+      .filter(f => isMigrationFile(f))
       .sort()
     const stillApplied = new Set((await getAppliedMigrations()).map(m => m.migration))
     const nextBatch = (await getLastMigrationBatch()) + 1
 
     for (const file of files) {
       if (stillApplied.has(file)) continue
-      const content = readFileSync(join(options.migrationsDir, file), 'utf8')
-      const upStatements = splitSqlStatements(extractUpSql(content))
-      for (const stmt of upStatements) {
-        await runExec(stmt)
+      const fullPath = join(options.migrationsDir, file)
+      if (isTypeScriptMigrationFile(file)) {
+        await executeTypeScriptMigration(fullPath, {
+          recordInLedger: true,
+          migrationName: file,
+          batch: nextBatch,
+        })
       }
-      await recordMigrationBatch([file], nextBatch)
+      else {
+        const content = readFileSync(fullPath, 'utf8')
+        const upStatements = splitSqlStatements(extractUpSql(content))
+        for (const stmt of upStatements) {
+          await runExec(stmt)
+        }
+        await recordMigrationBatch([file], nextBatch)
+      }
       migrated.push(file)
     }
   }

@@ -202,7 +202,7 @@ export interface LedgerRemapPlan {
  * backslash, or semicolon — so validate first, and refuse anything else rather
  * than trying to escape it.
  */
-const SAFE_MIGRATION_FILE = /^[\w.-]+\.sql$/
+const SAFE_MIGRATION_FILE = /^[\w.-]+\.(sql|ts)$/
 
 /** `["`[]?ident["`\]]?` — accepts every identifier quoting style in play. */
 const IDENT = String.raw`["\`\[]?([A-Za-z_]\w*)["\`\]]?`
@@ -1504,17 +1504,21 @@ export async function auditMissingTables(options: {
   const run = options.run ?? await defaultRunner()
   const recorded = new Set(await readLedger(run))
   const gate = await resolveGate(options, dir)
-  const files = listMigrationFiles(dir)
-    .filter(file => recorded.has(file) && !gate?.exclude.has(file))
-    .flatMap((file) => {
-      try {
-        const sql = readFileSync(join(dir, file), 'utf8')
-        return [{ file, sql: gate ? gate.rewrite(sql) : sql, recorded: true }]
-      }
-      catch {
-        return []
-      }
-    })
+  const files = (await Promise.all(
+    listMigrationFiles(dir)
+      .filter(file => recorded.has(file) && !gate?.exclude.has(file))
+      .map(async (file) => {
+        try {
+          const sql = isTypeScriptMigrationFile(file)
+            ? (await compileTypeScriptMigrationSql(join(dir, file), dialect)).join(';\n')
+            : readFileSync(join(dir, file), 'utf8')
+          return { file, sql: gate ? gate.rewrite(sql) : sql, recorded: true }
+        }
+        catch {
+          return null
+        }
+      }),
+  )).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 
   const live = await readLiveSchema(dialect, run)
   return { supported: true, missing: planRequeue(files, live.tables).missing, live: live.tables }
@@ -1664,15 +1668,19 @@ export async function reconcileMigrationLedger(options: {
     const live = await readLiveSchema(audit.dialect as LedgerDialect, run)
     const recordedFiles = new Set(audit.entries.filter(entry => entry.recorded).map(entry => entry.file))
     // Entries already exclude gated files (see auditMigrationLedger).
-    const corpus = audit.entries.flatMap((entry) => {
-      try {
-        const sql = readFileSync(join(audit.dir, entry.file), 'utf8')
-        return [{ file: entry.file, sql: gate ? gate.rewrite(sql) : sql, recorded: recordedFiles.has(entry.file) }]
-      }
-      catch {
-        return []
-      }
-    })
+    const corpus = (await Promise.all(
+      audit.entries.map(async (entry) => {
+        try {
+          const sql = isTypeScriptMigrationFile(entry.file)
+            ? (await compileTypeScriptMigrationSql(join(audit.dir, entry.file), audit.dialect as LedgerDialect)).join(';\n')
+            : readFileSync(join(audit.dir, entry.file), 'utf8')
+          return { file: entry.file, sql: gate ? gate.rewrite(sql) : sql, recorded: recordedFiles.has(entry.file) }
+        }
+        catch {
+          return null
+        }
+      }),
+    )).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     const plan = planRequeue(corpus, live.tables)
     toRequeue.push(...plan.requeue)
     for (const { table, reason } of plan.refused)
