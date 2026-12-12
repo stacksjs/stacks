@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { findChrome } from './chrome'
 
-const lighthouseVersion = '13.6.0'
+const lighthouseVersion = '13.8.0'
 export const lighthouseCategories = ['performance', 'accessibility', 'best-practices', 'seo'] as const
 export type LighthouseCategory = typeof lighthouseCategories[number]
 export type LighthouseDevice = 'mobile' | 'desktop'
