@@ -14,7 +14,7 @@ try {
     if (process.env.FIXTURE_DISABLE_FEATURE)
       (await import('@stacksjs/config')).disableFeature(process.env.FIXTURE_DISABLE_FEATURE as 'forms')
     const dialect = process.env.FIXTURE_DIALECT as 'postgres' | undefined
-    const result = await database.dumpDatabaseSchema({ dialect, prune: process.env.FIXTURE_PRUNE === '1', migrationsDir: await database.activeMigrationDirectory() })
+    const result = await database.dumpDatabaseSchema({ dialect, outputPath: process.env.FIXTURE_OUTPUT, prune: process.env.FIXTURE_PRUNE === '1', migrationsDir: await database.activeMigrationDirectory() })
     console.log(JSON.stringify({ ok: true, ...result }))
   }
   else if (step === 'status') {

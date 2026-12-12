@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { appendFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -174,5 +174,33 @@ describe('buddy migrate with a schema dump', () => {
     expect(result.ok).toBe(false)
     expect(result.message).toContain('postgres')
     expect((await readdir(migrations)).sort()).toEqual([TEAMS, PROJECTS])
+  }, 60_000)
+
+  it('refuses --prune with an output buddy migrate never loads, and changes nothing', async () => {
+    await step('migrate')
+
+    const result = await step('dump', { FIXTURE_PRUNE: '1', FIXTURE_OUTPUT: 'database/schema/elsewhere.sql' })
+
+    expect(result.ok).toBe(false)
+    expect(result.message).toContain('database/schema/elsewhere.sql')
+    expect(existsSync(join(root, 'database/schema'))).toBe(false)
+    expect((await readdir(migrations)).sort()).toEqual([TEAMS, PROJECTS])
+    // The default path, spelled out, is the one it loads.
+    expect((await step('dump', { FIXTURE_PRUNE: '1', FIXTURE_OUTPUT: 'database/schema/sqlite-schema.sql' })).prunedMigrations).toEqual([TEAMS, PROJECTS])
+  }, 60_000)
+
+  it('refuses --prune while a migration it would delete changes a table built in code, naming both', async () => {
+    const readIndex = '0000000003-add-read-index.sql'
+    await step('migrate')
+    await writeFile(join(migrations, readIndex), 'CREATE INDEX "notifications_read_at_index" ON "notifications" ("read_at");\n')
+    expect(await step('migrate')).toEqual({ ok: true, message: 'Applied 1 migration.' })
+
+    const result = await step('dump', { FIXTURE_PRUNE: '1' })
+
+    expect(result.ok).toBe(false)
+    expect(result.message).toContain(readIndex)
+    expect(result.message).toContain('notifications')
+    expect(existsSync(join(root, 'database/schema'))).toBe(false)
+    expect((await readdir(migrations)).sort()).toEqual([TEAMS, PROJECTS, readIndex])
   }, 60_000)
 })

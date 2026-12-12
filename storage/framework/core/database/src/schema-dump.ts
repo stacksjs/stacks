@@ -10,10 +10,10 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { Database as BunSqlite } from 'bun:sqlite'
 import { toDialectPlaceholders } from '@stacksjs/query-builder'
-import { planRequeue } from './migration-ledger'
+import { migrationEffects, migrationRemovals, planRequeue } from './migration-ledger'
 import { stagedMigrationName } from './package-migrations'
 import { extractUpSql, splitSqlStatements } from './rollback'
 import { db, getDatabaseDialect, resolvedDatabaseConfig } from './utils'
@@ -384,9 +384,12 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
   const dialect = (options.dialect ?? getDatabaseDialect()) as 'sqlite' | 'postgres' | 'mysql'
   if (options.prune && dialect !== 'sqlite')
     throw new Error(`[database] schema:dump --prune is SQLite-only: buddy migrate does not load a ${dialect} dump, so a fresh database would miss the pruned tables.`)
+  if (options.prune && options.outputPath && resolve(options.outputPath) !== schemaDumpPath(dialect))
+    throw new Error(`[database] buddy migrate never loads ${options.outputPath}, so a fresh database would miss the pruned tables. Drop --output, or run without --prune.`)
   const outputPath = options.outputPath ?? schemaDumpPath(dialect)
 
   let dump: { ddlStatements: string[], tableCount: number, migrations: Array<{ migration: string, batch?: number }> }
+  let inCode = new Set<string>()
 
   if (dialect === 'sqlite') {
     let found: Awaited<ReturnType<typeof dumpSqliteFromActiveDb>>
@@ -403,9 +406,8 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
       found = await dumpSqliteFromActiveDb()
     }
 
-    const inCode = options.migrationsDir && existsSync(options.migrationsDir)
-      ? await tablesCreatedInCode(found, options.migrationsDir, outputPath)
-      : new Set<string>()
+    if (options.migrationsDir && existsSync(options.migrationsDir))
+      inCode = await tablesCreatedInCode(found, options.migrationsDir, outputPath)
     const kept = found.objects.filter(row => !inCode.has(row.tbl_name.toLowerCase()))
     dump = {
       ddlStatements: kept.map(row => normalizeStatement(row.sql.replace(/^CREATE (TABLE|(?:UNIQUE )?INDEX|TRIGGER|VIEW|VIRTUAL TABLE) /, 'CREATE $1 IF NOT EXISTS '))),
@@ -420,21 +422,23 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
     dump = await dumpMysqlSchema()
   }
 
+  const pruneDir = options.prune && options.migrationsDir && existsSync(options.migrationsDir) ? options.migrationsDir : undefined
+  const recorded = new Set(dump.migrations.map(m => m.migration))
+  const pruned = pruneDir
+    ? readdirSync(pruneDir).sort().filter(file => file.endsWith('.sql') && (recorded.has(file) || recorded.has(file.replace(/\.sql$/, '')))).map(file => join(pruneDir, file))
+    : []
+  for (const path of pruned) {
+    const up = extractUpSql(readFileSync(path, 'utf8'))
+    const table = [...migrationEffects(up), ...migrationRemovals(up)].map(effect => effect.table?.toLowerCase()).find(name => name !== undefined && inCode.has(name))
+    if (table)
+      throw new Error(`[database] ${basename(path)} changes ${table}, which buddy migrate builds in code and the dump leaves out, so a fresh database would miss that change. Run without --prune.`)
+  }
+
   const sql = buildDumpContent(dialect, dump.ddlStatements, dump.migrations)
   mkdirSync(dirname(outputPath), { recursive: true })
   writeFileSync(outputPath, sql, 'utf8')
-
-  const prunedMigrations: string[] = []
-  if (options.prune && options.migrationsDir && existsSync(options.migrationsDir)) {
-    const recorded = new Set(dump.migrations.map(m => m.migration))
-    for (const file of readdirSync(options.migrationsDir).sort()) {
-      if (!file.endsWith('.sql')) continue
-      if (recorded.has(file) || recorded.has(file.replace(/\.sql$/, ''))) {
-        unlinkSync(join(options.migrationsDir, file))
-        prunedMigrations.push(file)
-      }
-    }
-  }
+  for (const path of pruned)
+    unlinkSync(path)
 
   return {
     path: outputPath,
@@ -442,7 +446,7 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
     sql,
     tableCount: dump.tableCount,
     migrationCount: dump.migrations.length,
-    prunedMigrations,
+    prunedMigrations: pruned.map(path => basename(path)),
   }
 }
 

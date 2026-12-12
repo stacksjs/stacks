@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Database as BunSqlite } from 'bun:sqlite'
@@ -400,7 +400,7 @@ DROP INDEX IF EXISTS idx_gadgets_title;`,
       expect(remaining.length).toBe(0)
     })
 
-    it('dumps deterministic SQLite schema + migrations, prunes migrations, and loads into a fresh DB', async () => {
+    it('dumps deterministic SQLite schema + migrations, refuses to prune into a path buddy migrate never loads, and loads into a fresh DB', async () => {
       const dumpPath = join(tempDir, 'schema', 'sqlite-schema.sql')
       const dump1 = await dumpDatabaseSchema({
         dialect: 'sqlite',
@@ -412,14 +412,15 @@ DROP INDEX IF EXISTS idx_gadgets_title;`,
         dialect: 'sqlite',
         outputPath: dumpPath,
         migrationsDir,
-        prune: true,
+        prune: false,
       })
 
       expect(dump1.sql).toBe(dump2.sql) // deterministic!
       expect(existsSync(dumpPath)).toBe(true)
       expect(dump1.tableCount).toBeGreaterThanOrEqual(3)
       expect(dump1.migrationCount).toBe(3)
-      expect(dump2.prunedMigrations).toEqual(['001_create_widgets.sql', '002_create_gadgets.sql', '003_add_gadget_index.sql'])
+      await expect(dumpDatabaseSchema({ dialect: 'sqlite', outputPath: dumpPath, migrationsDir, prune: true })).rejects.toThrow('never loads')
+      expect(readdirSync(migrationsDir).sort()).toEqual(['001_create_widgets.sql', '002_create_gadgets.sql', '003_add_gadget_index.sql'])
 
       const sqlText = readFileSync(dumpPath, 'utf8')
       expect(sqlText).toContain('CREATE TABLE IF NOT EXISTS widgets')
