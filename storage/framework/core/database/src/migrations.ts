@@ -1081,7 +1081,7 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
   try {
     if (!existsSync(dir)) return gated
 
-    const owners = new Map((await featureGatedTables()).map(entry => [entry.table, entry.feature]))
+    const owners = new Map((await featureGatedTables(dir)).map(entry => [entry.table, entry.feature]))
     if (owners.size === 0) return gated
     const { migrationTable } = await import('@stacksjs/features')
 
@@ -1099,21 +1099,27 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
 }
 
 /**
- * Every table of a disabled feature that no app model declares, from the
- * manifest rather than the corpus: a new app has none of a disabled
- * feature's migration files, only the shared files' statements on its tables.
+ * Every table of a disabled feature that no app model declares and no
+ * migration outside the feature files creates, from the manifest rather than
+ * the corpus: a new app has none of a disabled feature's migration files,
+ * only the shared files' statements on its tables.
  */
-async function featureGatedTables(): Promise<Array<{ table: string, feature: string }>> {
+async function featureGatedTables(dir: string): Promise<Array<{ table: string, feature: string }>> {
   try {
-    const { FEATURE_NAMES, FEATURE_TABLES } = await import('@stacksjs/features')
+    const { FEATURE_NAMES, FEATURE_TABLES, migrationFeature } = await import('@stacksjs/features')
     const { feature: isFeatureEnabled } = await import('@stacksjs/config')
 
     const disabled = FEATURE_NAMES.filter(name => !isFeatureEnabled(name))
     if (disabled.length === 0) return []
     const appTables = await appModelTables()
+    const appCreated = new Set(existsSync(dir)
+      ? readdirSync(dir)
+          .filter(file => file.endsWith('.sql') && !migrationFeature(file))
+          .flatMap(file => createdTablesOf(sqlStatementsOf(readFileSync(join(dir, file), 'utf8'))))
+      : [])
 
     return disabled.flatMap(feature => FEATURE_TABLES[feature]
-      .filter(table => !appTables.has(table))
+      .filter(table => !appTables.has(table) && !appCreated.has(table))
       .map(table => ({ table, feature })))
   }
   catch {
@@ -1144,7 +1150,7 @@ async function featureGatedTables(): Promise<Array<{ table: string, feature: str
  */
 export async function featureGateForLedger(dir: string = migrationDirectory(getDialect())): Promise<CorpusGate> {
   const gated = await featureGatedMigrationFiles(dir)
-  const tables = new Set((await featureGatedTables()).map(entry => entry.table))
+  const tables = new Set((await featureGatedTables(dir)).map(entry => entry.table))
   return {
     exclude: new Set(gated.map(entry => entry.file)),
     rewrite: sql => tables.size > 0 ? withoutGatedStatements(sql, tables) : sql,
@@ -1576,7 +1582,7 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   // Before anything adapts the corpus, so nothing adapts the committed files.
   configureQueryBuilder()
   const run = stageRunCorpus(getDialect())
-  const gatedTables = await featureGatedTables()
+  const gatedTables = await featureGatedTables(migrationDirectory())
   const gated = await featureGatedMigrationFiles()
   const hidden = await hideDisabledFeatureMigrations(gated, new Set(gatedTables.map(entry => entry.table)))
   /*
