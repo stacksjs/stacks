@@ -1,5 +1,19 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.828...v0.75.829)
+
+## 🐛 Bug Fixes
+
+- **backups**: leave out extensions the app role could not restore ([7257c21](https://github.com/stacksjs/stacks/commit/7257c21)) _(by Chris Breuer)_
+- **backups**: skip the pre-migration dump of a database with no tables yet ([6605917](https://github.com/stacksjs/stacks/commit/6605917)) _(by Chris Breuer)_
+- **testing**: run Lighthouse 13.8.0, which sees a same-frame LCP for what it is ([053dce3](https://github.com/stacksjs/stacks/commit/053dce3)) _(by Chris Breuer)_
+- **mail**: provision with the target environment's email config ([55cbc22](https://github.com/stacksjs/stacks/commit/55cbc22)) _(by Chris Breuer)_
+- **mail**: keep a generated mailbox password through the certificate retry ([29fffe6](https://github.com/stacksjs/stacks/commit/29fffe6)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.827...v0.75.828)
 
 ## ✨ Features
