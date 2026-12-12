@@ -1,5 +1,27 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.830...v0.75.831)
+
+## ✨ Features
+
+- **dashboard**: search localized application links by operator role ([131969f](https://github.com/stacksjs/stacks/commit/131969f)) _(by Chris Breuer)_ ([stacksjs/tipami#271](https://github.com/stacksjs/tipami/issues/271))
+
+## 🐛 Bug Fixes
+
+- **dashboard**: support strict STX during sign-in and commerce searches ([a3e6674](https://github.com/stacksjs/stacks/commit/a3e6674)) _(by Chris Breuer)_ ([#3687](https://github.com/stacksjs/stacks/issues/3687), [stacksjs/tipami#201](https://github.com/stacksjs/tipami/issues/201))
+
+## ✅ Tests
+
+- **dashboard**: exercise social handoff and ordinary route fragments ([3398b71](https://github.com/stacksjs/stacks/commit/3398b71)) _(by Chris Breuer)_ ([#3687](https://github.com/stacksjs/stacks/issues/3687))
+
+## 🔧 Chores
+
+- **dashboard**: regenerate search auto-imports with Buddy ([9410b0c](https://github.com/stacksjs/stacks/commit/9410b0c)) _(by Chris Breuer)_ ([stacksjs/tipami#271](https://github.com/stacksjs/tipami/issues/271))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.829...v0.75.830)
 
 ## 🐛 Bug Fixes
