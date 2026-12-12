@@ -313,6 +313,28 @@ INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000001-create-r
     finally { cleanup(database) }
   })
 
+  test('still reads the schema dump when database/migrations does not exist (fresh clone after prune)', () => {
+    const database = mkdtempSync(join(tmpdir(), 'stacks-migration-tables-'))
+    try {
+      mkdirSync(join(database, 'schema'))
+      writeFileSync(join(database, 'schema/sqlite-schema.sql'), `-- Stacks Schema Dump (sqlite)
+
+CREATE TABLE IF NOT EXISTS migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, migration VARCHAR(255) NOT NULL UNIQUE, batch INTEGER);
+
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL);
+
+-- Recorded Migrations
+INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000001-create-users-table.sql', 1);
+`)
+
+      expect(deriveMigrationTables(join(database, 'migrations'))).toEqual({
+        tables: [{ table: 'users', columns: { id: 'number', email: 'string' } }],
+        errors: [],
+      })
+    }
+    finally { cleanup(database) }
+  })
+
   test('a missing corpus is not an error', () => {
     const result = deriveMigrationTables(join(tmpdir(), 'stacks-no-such-corpus-dir'))
     expect(result.tables).toHaveLength(0)

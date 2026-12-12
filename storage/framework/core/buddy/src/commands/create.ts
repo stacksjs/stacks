@@ -1,5 +1,7 @@
 import type { CLI, CreateOptions } from '@stacksjs/types'
-import { chmodSync, cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import process from 'node:process'
 import { lazyRunAction as runAction } from '../lazy-action'
 import { bold, cyan, dim, intro, log, onUnknownSubcommand, prompts, runCommand } from "@stacksjs/cli"
@@ -157,6 +159,11 @@ export function create(buddy: CLI): void {
 
     if (!options.vendorDefaults)
       linkFrameworkDefaults(path)
+
+    // Collapse the framework's historical SQLite migration chain into a single
+    // `database/schema/sqlite-schema.sql` baseline so new apps start with an
+    // empty `database/migrations/` ready for their own migrations.
+    await squashStarterMigrations(path)
   }
 
   // A package app regenerates them too: the template's barrels name the
@@ -878,6 +885,70 @@ async function dropDisabledFeatureMigrations(path: string) {
   }
   catch (error) {
     log.warn(`Could not remove the migrations of the features this app has off: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * Collapse the remaining framework SQLite migrations into one baseline
+ * `database/schema/sqlite-schema.sql` using a scratch SQLite database, leaving
+ * `database/migrations/` clean for the app's own migrations.
+ *
+ * `buddy migrate` loads the dump on fresh SQLite databases, `<feature>:install`
+ * copies any later bundle's migrations on top of it, and `buddy migrate:switch`
+ * regenerates dialect-specific SQL from models when moving to Postgres/MySQL.
+ */
+export async function squashStarterMigrations(path: string, buddyCmd: string[] = ['./buddy']): Promise<{ squashed: number, schemaPath: string } | null> {
+  const migrationsDir = join(path, 'database/migrations')
+  if (!existsSync(migrationsDir))
+    return null
+
+  const before = readdirSync(migrationsDir).filter(file => file.endsWith('.sql'))
+  if (before.length === 0)
+    return null
+
+  const scratch = mkdtempSync(join(tmpdir(), 'stacks-starter-squash-'))
+  const dbPath = join(scratch, 'squash.sqlite')
+  const env = {
+    ...process.env,
+    APP_ENV: 'local',
+    APP_KEY: process.env.APP_KEY || 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    DB_CONNECTION: 'sqlite',
+    DB_DATABASE_PATH: dbPath,
+    CI: '1',
+  }
+
+  try {
+    for (const args of [['migrate'], ['schema:dump', '--prune']]) {
+      const child = Bun.spawn([...buddyCmd, ...args], {
+        cwd: path,
+        env,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const [code, stdout, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ])
+      if (code !== 0)
+        throw new Error(`buddy ${args.join(' ')} exited ${code}: ${(stderr || stdout).trim().slice(0, 400)}`)
+    }
+
+    const after = existsSync(migrationsDir) ? readdirSync(migrationsDir).filter(file => file.endsWith('.sql')).length : 0
+    const squashed = before.length - after
+    const schemaPath = join(path, 'database/schema/sqlite-schema.sql')
+    if (squashed > 0 && existsSync(schemaPath)) {
+      log.success(`Squashed ${squashed} framework migrations into database/schema/sqlite-schema.sql`)
+      return { squashed, schemaPath }
+    }
+    return null
+  }
+  catch (error) {
+    log.warn(`Could not squash starter migrations into database/schema/sqlite-schema.sql: ${error instanceof Error ? error.message : String(error)}`)
+    return null
+  }
+  finally {
+    rmSync(scratch, { recursive: true, force: true })
   }
 }
 

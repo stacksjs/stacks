@@ -219,23 +219,26 @@ export function deriveMigrationTables(
 ): DeriveMigrationTablesResult {
   const errors: DeriveMigrationTablesResult['errors'] = []
 
-  if (!existsSync(migrationsDir))
+  const dump = join(migrationsDir, '../schema/sqlite-schema.sql')
+  const hasDump = dialect === 'sqlite' && existsSync(dump)
+  if (!existsSync(migrationsDir) && !hasDump)
     return { tables: [], errors }
 
-  let files: string[]
-  try {
-    files = readdirSync(migrationsDir).filter(name => name.endsWith('.sql')).sort()
-  }
-  catch (err) {
-    return { tables: [], errors: [{ file: migrationsDir, error: (err as Error).message }] }
+  let files: string[] = []
+  if (existsSync(migrationsDir)) {
+    try {
+      files = readdirSync(migrationsDir).filter(name => name.endsWith('.sql')).sort()
+    }
+    catch (err) {
+      return { tables: [], errors: [{ file: migrationsDir, error: (err as Error).message }] }
+    }
   }
 
   const db = new Database(':memory:')
 
   try {
-    const dump = join(migrationsDir, '../schema/sqlite-schema.sql')
     let dumped = new Set<string>()
-    if (dialect === 'sqlite' && existsSync(dump)) {
+    if (hasDump) {
       const sql = readFileSync(dump, 'utf-8')
       const result = applyMigration(db, sql)
       if (!result.ok)

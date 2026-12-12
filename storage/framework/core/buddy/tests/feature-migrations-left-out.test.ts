@@ -1,9 +1,10 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, it } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { squashStarterMigrations } from '../src/commands/create'
 import { deleteDisabledFeatureMigrations, FEATURE_NAMES, migrationFeature } from '../src/commands/features'
 
 // `buddy new` leaves out the migrations of every feature the app has off, while
@@ -100,4 +101,28 @@ it('installing queue brings its durability support tables along with its core ta
   const after = schema(dir).filter(entry => entry.startsWith('table '))
   for (const table of ['jobs', 'failed_jobs', 'queue_workers', 'job_batches', 'dead_letter_jobs', 'job_quarantine', 'queue_circuit_state', 'job_idempotency'])
     expect(after.some(entry => entry.startsWith(`table ${table}:`))).toBe(true)
+}, 120_000)
+
+it('squashes starter migrations into sqlite-schema.sql, migrates a fresh clone without database/migrations/, and installs commerce cleanly on top', async () => {
+  const dir = await app(true)
+
+  const squashed = await squashStarterMigrations(dir, [process.execPath, `--config=${join(dir, 'bunfig.toml')}`, '--no-env-file', cli])
+  expect(squashed).not.toBeNull()
+  expect(squashed!.squashed).toBeGreaterThan(50)
+  expect(existsSync(join(dir, 'database/schema/sqlite-schema.sql'))).toBe(true)
+  expect(readdirSync(join(dir, 'database/migrations')).filter(f => f.endsWith('.sql'))).toEqual([])
+
+  // Simulate a fresh git clone where the now-empty database/migrations directory does not exist.
+  rmSync(join(dir, 'database/migrations'), { recursive: true, force: true })
+  await buddy(dir, 'migrate')
+  const coreTables = schema(dir).filter(entry => entry.startsWith('table '))
+  expect(coreTables.some(entry => entry.startsWith('table users:'))).toBe(true)
+  expect(coreTables.some(entry => entry.startsWith('table carts:'))).toBe(false)
+
+  // Installing commerce copies its migrations (including single-feature auto-misc rebuilds) and migrates cleanly.
+  await buddy(dir, 'commerce:install')
+  await buddy(dir, 'migrate')
+  const withCommerce = schema(dir).filter(entry => entry.startsWith('table '))
+  for (const table of ['products', 'carts', 'orders', 'categories'])
+    expect(withCommerce.some(entry => entry.startsWith(`table ${table}:`))).toBe(true)
 }, 120_000)

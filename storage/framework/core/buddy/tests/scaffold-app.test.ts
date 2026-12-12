@@ -191,6 +191,13 @@ describe('buddy new wiring', () => {
     expect(source.indexOf('await stripFeatures(path)')).toBeLessThan(provisioning)
     expect(source.indexOf('await dropDisabledFeatureMigrations(path)')).toBeLessThan(provisioning)
   })
+
+  test('squashes starter migrations into sqlite-schema.sql after unvendoring and before regenerating types and committing', () => {
+    const squash = source.indexOf('await squashStarterMigrations(path)')
+    expect(squash).toBeGreaterThan(source.indexOf('await unvendorCore(path, options'))
+    expect(squash).toBeLessThan(source.indexOf('await regenerateAutoImports(path, options)'))
+    expect(squash).toBeLessThan(source.indexOf('recordScaffold(path)'))
+  })
 })
 
 describe('the app generated files', () => {
