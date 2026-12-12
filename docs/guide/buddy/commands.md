@@ -6,7 +6,7 @@ description: Generated reference for every Buddy command, argument, option, alia
 
 # Buddy Command Reference
 
-This reference is generated from Buddy's runtime command registry and currently contains **457 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
+This reference is generated from Buddy's runtime command registry and currently contains **458 commands**. Run `bun run docs:buddy` after changing the registry; CI rejects stale output.
 
 ## Command groups
 
@@ -61,7 +61,7 @@ This reference is generated from Buddy's runtime command registry and currently 
 | `mail` | 13 |
 | `make` | 34 |
 | `marketing` | 2 |
-| `migrate` | 9 |
+| `migrate` | 10 |
 | `model` | 2 |
 | `monitoring` | 2 |
 | `optimize` | 1 |
@@ -5275,6 +5275,26 @@ Examples:
 buddy migrate:rollback
 buddy migrate:rollback --step 2
 buddy migrate:rollback --batch 3 --pretend
+```
+
+### `migrate:squash`
+
+Collapse the applied migrations into one schema file
+
+- Usage: `$ buddy migrate:squash`
+- Namespace: `migrate`
+- Aliases: none
+- Arguments: none
+
+| Option | Description | Contract | Default |
+| --- | --- | --- | --- |
+| `--prune` | Also delete the migrations the schema file replaces | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy migrate:squash
+buddy migrate:squash --prune
 ```
 
 ### `migrate:status`
