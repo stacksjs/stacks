@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PANTRY_NPM_REGISTRY } from '@stacksjs/actions/framework-registry'
 
@@ -259,6 +259,35 @@ export function applyAppRegistryTemplate(root: string): string[] {
   if (nextNpmrc !== npmrc) {
     writeFileSync(npmrcFile, nextNpmrc)
     changed.push('.npmrc')
+  }
+
+  return changed
+}
+
+// Unlike `generate:auto-imports`, it also writes `auto-imports/routes.ts` and `database/types.d.ts`.
+const POSTINSTALL_SCRIPT = './buddy generate:types'
+
+/** Rebuild the generated files on every `bun install` instead of committing them. Returns the files it changed. */
+export function applyAppGeneratedFilesTemplate(root: string): string[] {
+  const changed: string[] = []
+
+  const packageFile = join(root, 'package.json')
+  if (existsSync(packageFile)) {
+    const pkg = JSON.parse(readFileSync(packageFile, 'utf8')) as { scripts?: Record<string, string> }
+    if (pkg.scripts?.postinstall !== POSTINSTALL_SCRIPT) {
+      pkg.scripts = { ...pkg.scripts, postinstall: POSTINSTALL_SCRIPT }
+      writeFileSync(packageFile, `${JSON.stringify(pkg, null, 2)}\n`)
+      changed.push('package.json')
+    }
+  }
+
+  const gitignoreFile = join(root, '.gitignore')
+  const gitignore = existsSync(gitignoreFile) ? readFileSync(gitignoreFile, 'utf8') : ''
+  const missing = ['/storage/framework/auto-imports/', '/database/types.d.ts']
+    .filter(entry => !gitignore.split('\n').some(line => line.trim() === entry))
+  if (missing.length > 0) {
+    appendFileSync(gitignoreFile, `${gitignore === '' || gitignore.endsWith('\n') ? '' : '\n'}\n# Rebuilt by \`${POSTINSTALL_SCRIPT}\` on every \`bun install\`.\n${missing.join('\n')}\n`)
+    changed.push('.gitignore')
   }
 
   return changed

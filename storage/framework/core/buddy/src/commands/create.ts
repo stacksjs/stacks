@@ -10,7 +10,7 @@ import { ExitCode } from '@stacksjs/types'
 import { uninstallAllFeatures } from './features'
 import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
-import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
+import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
 import { applyAppSiteTemplate } from '../scaffold-site'
 import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
 import { fetchPublishedVersions } from '../registry'
@@ -158,6 +158,9 @@ export function create(buddy: CLI): void {
   // every default model. Regenerated, they name `@stacksjs/defaults/...`.
   if (options.minimal || (!options.withCore && !options.vendorDefaults))
     await regenerateAutoImports(path, options)
+
+  // After every install above, so none of them runs the postinstall it adds.
+  applyAppGeneratedFiles(path)
 
   // Last, so nothing above (the --minimal strip, the package rewrite of
   // unvendoring) can take the desktop files or scripts back out.
@@ -878,6 +881,17 @@ async function regenerateAutoImports(path: string, options: NewOptions) {
   const result = await runCommand('./buddy generate --types', { ...options, cwd: path })
   if (resultFailed(result))
     log.warn('Could not regenerate the auto-import barrels. Run `./buddy generate --types` in the project before `./buddy dev`.')
+}
+
+function applyAppGeneratedFiles(path: string) {
+  try {
+    const changed = applyAppGeneratedFilesTemplate(path)
+    if (changed.length > 0)
+      log.success(`Left the generated files out of git; \`bun install\` rebuilds them (${changed.join(', ')})`)
+  }
+  catch (error) {
+    log.warn(`Could not leave the generated files out of git: ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 /**
