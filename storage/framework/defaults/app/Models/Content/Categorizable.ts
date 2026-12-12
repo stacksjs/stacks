@@ -11,7 +11,9 @@ export default defineModel({
   ownership: false,
   traits: { useTimestamps: true },
   indexes: [
-    { name: 'categorizables_type_slug_unique', columns: ['categorizable_type', 'slug'], unique: true },
+    // Scoped by owner (UNSCOPED_OWNER_ID = 0 for CMS catalogue rows), matching
+    // traitTableIndexSql() so multiple owners can share a category slug while
+    // catalogue rows stay unique per model type.
     { name: 'categorizables_owner_slug_unique', columns: ['categorizable_type', 'categorizable_id', 'slug'], unique: true },
   ],
   // The inverse of Post.belongsToMany.categories, mirroring Tag.belongsToMany.posts.

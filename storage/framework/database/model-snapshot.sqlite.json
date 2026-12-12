@@ -13647,14 +13647,6 @@
         ],
         "indexes": [
           {
-            "name": "categorizables_type_slug_unique",
-            "columns": [
-              "categorizable_type",
-              "slug"
-            ],
-            "type": "unique"
-          },
-          {
             "name": "categorizables_owner_slug_unique",
             "columns": [
               "categorizable_type",
@@ -15670,7 +15662,7 @@
       }
     ]
   },
-  "hash": "7f87efb3c07cede4c076461e67375c419dcbe2df91555f1d27a19d8d4bd588e6",
+  "hash": "0666c5a8513442b7e17120323f1650300d02475fc03c8a7fab96e02230ebcfb5",
   "dialect": "sqlite",
   "updatedAt": "2026-12-10T05:26:25.338Z"
 }
