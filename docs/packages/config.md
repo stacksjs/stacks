@@ -364,6 +364,8 @@ export default {
 ```typescript
 // config/queue.ts
 export default {
+  enabled: true,
+
   // Default queue driver
   default: process.env.QUEUE_DRIVER || 'sync',
 

@@ -94,6 +94,7 @@ export const defaults: StacksOptions = {
   },
 
   realtime: {
+    enabled: false,
     driver: 'pusher',
   },
 
@@ -245,6 +246,7 @@ export const defaults: StacksOptions = {
   },
 
   dashboard: {
+    enabled: false,
     sections: {
       library: { enabled: true },
       // content, commerce and marketing follow their own feature instead of
@@ -639,6 +641,7 @@ export const defaults: StacksOptions = {
   },
 
   queue: {
+    enabled: false,
     default: 'sync',
 
     connections: {

@@ -152,6 +152,8 @@ export default defineCache({
 import { defineQueue } from '@stacksjs/config'
 
 export default defineQueue({
+  enabled: true,
+
   default: process.env.QUEUE_CONNECTION || 'sync',
 
   connections: {

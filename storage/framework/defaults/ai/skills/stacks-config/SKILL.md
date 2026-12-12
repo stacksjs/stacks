@@ -94,7 +94,7 @@ option. Read `validators.ts` before treating it as a complete schema validator.
 
 `feature(name)` reads a bundle's `config/<name>.ts`. Explicit runtime
 enableFeature/disableFeature overrides win, then config enabled and its optional
-env allowlist, then framework fallback (dashboard is on when config is absent).
+env allowlist, then framework fallback (every bundle is off when config is absent).
 resetFeature removes a runtime override; listFeatures snapshots the known set.
 
 Use `buddy features` and the bundle's install/uninstall commands to inspect

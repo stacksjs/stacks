@@ -20,9 +20,9 @@ config/<feature>.ts enabled controls the feature. There is no required central
 config/features.ts manifest. Preserve application-owned overrides during changes.
 
 feature(name), enableFeature, disableFeature, resetFeature and listFeatures from
-@stacksjs/config read config and runtime overrides. With no config section,
-only dashboard defaults on. A present config object without an enabled field
-counts as enabled, and its optional env gate can restrict environments.
+@stacksjs/config read config and runtime overrides. A bundle is off unless its
+config file sets enabled: true. A present auth or email config without an
+enabled field counts as enabled. An optional env gate can restrict environments.
 Runtime overrides are process-local, not a persisted rollout system.
 
 Auth and email also have config gates but are not installable bundle names.
