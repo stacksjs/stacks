@@ -2233,6 +2233,31 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
     })
 
   buddy
+    .command('migrate:squash', 'Collapse the applied migrations into one schema file')
+    .option('--prune', 'Also delete the migrations the schema file replaces', { default: false })
+    .example('buddy migrate:squash')
+    .example('buddy migrate:squash --prune')
+    .action(async (options: { prune?: boolean }) => {
+      const perf = await intro('buddy migrate:squash')
+
+      try {
+        const { squashMigrations } = await import('@stacksjs/database')
+        const result = await squashMigrations({ prune: Boolean(options.prune) })
+
+        log.success(`Squashed ${result.squashed.length} migration(s) into ${relativeMigrationDirectory(result.path)}`)
+        if (result.pruned.length > 0)
+          log.info(`Pruned ${result.pruned.length} migration file(s).`)
+
+        await outro('Migrations squashed', { startTime: perf, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+      catch (error) {
+        await log.error('Migration squash failed:', error)
+        process.exit(ExitCode.FatalError)
+      }
+    })
+
+  buddy
     .command('migrate:rollback', 'Rollback the last database migration batch (or N steps)')
     .option('--step <n>', 'Number of migrations to rollback')
     .option('--batch <n>', 'Specific migration batch number to rollback')
