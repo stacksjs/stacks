@@ -53,6 +53,28 @@ export function renderTemplate(source: string, identity: AppIdentity): string {
   return rendered
 }
 
+/** Config files that only repeat the framework defaults, so a new app is the same without them. */
+export const DEFAULTS_ONLY_CONFIG = [
+  'config/cms.ts',
+  'config/compliance.ts',
+  'config/debugbar.ts',
+  'config/errors.ts',
+  'config/feature-flags.ts',
+  'config/hashing.ts',
+] as const
+
+export function pruneDefaultsOnlyConfig(root: string): string[] {
+  const removed: string[] = []
+  for (const path of DEFAULTS_ONLY_CONFIG) {
+    const full = join(root, path)
+    if (!existsSync(full))
+      continue
+    rmSync(full)
+    removed.push(path)
+  }
+  return removed
+}
+
 /**
  * The `.env.example` values that name stacksjs.com rather than the app, and
  * what a new app gets instead. `null` drops the line: those variables only

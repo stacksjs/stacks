@@ -10,7 +10,7 @@ import { ExitCode } from '@stacksjs/types'
 import { uninstallAllFeatures } from './features'
 import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
-import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
+import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
 import { applyAppSiteTemplate } from '../scaffold-site'
 import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
 import { fetchPublishedVersions } from '../registry'
@@ -118,6 +118,7 @@ export function create(buddy: CLI): void {
   ensureExecutableScripts(path)
   applyAppVcsTemplate(path)
   applyAppConfigTemplate(path)
+  trimDefaultsOnlyConfig(path)
   applyAppEnv(path)
   applyAppProvider(path, provider)
   applyAppPackage(path)
@@ -449,6 +450,17 @@ function applyAppConfigTemplate(path: string) {
   }
   catch (error) {
     log.warn(`Could not install the app config template: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+function trimDefaultsOnlyConfig(path: string) {
+  try {
+    const removed = pruneDefaultsOnlyConfig(path)
+    if (removed.length > 0)
+      log.success(`Left out ${removed.length} config file${removed.length === 1 ? '' : 's'} that only repeat the framework defaults`)
+  }
+  catch (error) {
+    log.warn(`Could not remove the config files that only repeat the framework defaults: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
