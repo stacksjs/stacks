@@ -127,9 +127,8 @@ export function create(buddy: CLI): void {
   replaceFrameworkSite(path)
   removeFrameworkTests(path)
   await generatePantryDeps(path)
-  const missingSystemDependencies = await ensureEnv(path, options)
 
-  // Strip BEFORE install, not after. `install()` runs pantry's
+  // Strip BEFORE provisioning, not after. `ensureEnv()` runs pantry's
   // post-database-setup hook, which shells out to `./buddy migrate` and
   // `./buddy seed` — and the migration runner gates a feature's tables on
   // `config.<feature>.enabled`. Stripping afterwards flipped that config on a
@@ -140,12 +139,14 @@ export function create(buddy: CLI): void {
   // that had asked for commerce.
   if (options.minimal)
     await stripFeatures(path)
+  if (!options.withCore)
+    await dropDisabledFeatureMigrations(path)
 
+  const missingSystemDependencies = await ensureEnv(path, options)
   const createdRepository = await install(path, options)
 
   if (!options.withCore) {
     trimFrameworkOnlyFiles(path)
-    await dropDisabledFeatureMigrations(path)
     await unvendorCore(path, options, missingSystemDependencies !== null)
     applyPackageAppTsconfig(path)
 

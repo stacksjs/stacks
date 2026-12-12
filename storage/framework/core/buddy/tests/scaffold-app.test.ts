@@ -166,6 +166,14 @@ describe('buddy new wiring', () => {
     expect(source.indexOf('applyAppEnv(path)'))
       .toBeLessThan(source.indexOf('await install(path, options)'))
   })
+
+  test('turns features off and drops their migrations before provisioning migrates and seeds', () => {
+    expect(source).toContain('await stripFeatures(path)')
+    expect(source).toContain('await dropDisabledFeatureMigrations(path)')
+    const provisioning = source.indexOf('await ensureEnv(path, options)')
+    expect(source.indexOf('await stripFeatures(path)')).toBeLessThan(provisioning)
+    expect(source.indexOf('await dropDisabledFeatureMigrations(path)')).toBeLessThan(provisioning)
+  })
 })
 
 describe('the app licence', () => {
