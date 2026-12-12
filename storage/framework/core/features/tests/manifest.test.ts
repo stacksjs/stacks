@@ -48,9 +48,17 @@ const claimedTables = new Set(FEATURE_NAMES.flatMap(f => [...FEATURE_TABLES[f]])
 /** `table -> migration filename that creates it`, from the real corpus. */
 const createdBy = new Map<string, string>()
 for (const file of readdirSync(MIGRATIONS).filter(f => f.endsWith('.sql'))) {
-  if (!/-create-.*-table\.sql$/.test(file)) continue
-  const table = migrationTable(file)
-  if (table) createdBy.set(table, file)
+  if (/-create-.*-table\.sql$/.test(file)) {
+    const table = migrationTable(file)
+    if (table) createdBy.set(table, file)
+    continue
+  }
+  if (/-create-.*-tables\.sql$/.test(file)) {
+    const sql = readFileSync(join(MIGRATIONS, file), 'utf8')
+    for (const match of sql.matchAll(/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+["`']?([a-z0-9_]+)["`']?/gi)) {
+      if (match[1]) createdBy.set(match[1].toLowerCase(), file)
+    }
+  }
 }
 
 /** The default models, with the table each declares and the feature owning its file. */
@@ -162,6 +170,8 @@ describe('migrationTable', () => {
     expect(migrationTable('0000000045-create-posts-table.sql')).toBe('posts')
     expect(migrationTable('0000000085-alter-posts-author_id.sql')).toBe('posts')
     expect(migrationTable('0000000147-create-posts_slug_unique-index-in-posts.sql')).toBe('posts')
+    expect(migrationTable('1789486698564-backfill-errors-resolution.sql')).toBe('errors')
+    expect(migrationTable('1789486698569-backfill-products-slug.sql')).toBe('products')
   })
 
   it('prefers the trailing -in-<table> over the leading index name', () => {
@@ -183,6 +193,9 @@ describe('migrationFeature', () => {
   it('names the owning feature of a claimed table', () => {
     expect(migrationFeature('0000000045-create-posts-table.sql')).toBe('cms')
     expect(migrationFeature('1785502251839-create-campaign_variants-table.sql')).toBe('marketing')
+    expect(migrationFeature('1789486698564-backfill-errors-resolution.sql')).toBe('monitoring')
+    expect(migrationFeature('1789486698569-backfill-products-slug.sql')).toBe('commerce')
+    expect(migrationFeature('1785502251833-create-queue-support-tables.sql')).toBe('queue')
   })
 
   it('leaves an unclaimed or unparseable migration ungated', () => {

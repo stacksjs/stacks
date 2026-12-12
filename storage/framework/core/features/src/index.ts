@@ -70,6 +70,7 @@ export const FEATURE_FILES: Record<FeatureName, readonly string[]> = {
     'app/Models/PaymentTransaction.ts',
     // Not Subscriber or SubscriberEmail, nor Subscription: see the tables below.
     'resources/components/Dashboard/Commerce/',
+    'resources/emails/order-confirmation.stx',
     'resources/views/dashboard/commerce/',
   ],
   dashboard: [
@@ -264,7 +265,10 @@ export const FEATURE_TABLES: Record<FeatureName, readonly string[]> = {
   ],
   monitoring: ['errors'],
   realtime: ['websockets'],
-  queue: ['queue_workers', 'jobs', 'failed_jobs'],
+  queue: [
+    'queue_workers', 'jobs', 'failed_jobs',
+    'job_batches', 'dead_letter_jobs', 'job_quarantine', 'queue_circuit_state', 'job_idempotency',
+  ],
 }
 
 /**
@@ -286,8 +290,18 @@ export function migrationTable(filename: string): string | null {
   if (createMatch) return createMatch[1]?.toLowerCase() ?? null
   const alterMatch = filename.match(/-alter-([a-z0-9_]+)-.+\.sql$/i)
   if (alterMatch) return alterMatch[1]?.toLowerCase() ?? null
+  const backfillMatch = filename.match(/-backfill-([a-z0-9_]+)-.+\.sql$/i)
+  if (backfillMatch) return backfillMatch[1]?.toLowerCase() ?? null
   return null
 }
+
+/**
+ * Multi-table migrations whose filename names a feature rather than a single
+ * table, when every table they create or index belongs to that one feature.
+ */
+const MULTI_TABLE_FEATURE_MIGRATIONS: ReadonlyArray<[RegExp, FeatureName]> = [
+  [/-create-queue-support-tables\.sql$/i, 'queue'],
+]
 
 /**
  * Returns the feature that owns the given migration filename, or `null`
@@ -295,6 +309,9 @@ export function migrationTable(filename: string): string | null {
  * always runs). Used by the migration runner's gating pass.
  */
 export function migrationFeature(filename: string): FeatureName | null {
+  for (const [pattern, feature] of MULTI_TABLE_FEATURE_MIGRATIONS) {
+    if (pattern.test(filename)) return feature
+  }
   const table = migrationTable(filename)
   if (!table) return null
   const normalized = table.toLowerCase()

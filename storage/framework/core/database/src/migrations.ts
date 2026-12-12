@@ -1083,15 +1083,24 @@ export async function featureGatedMigrationFiles(dir: string = migrationDirector
   try {
     if (!existsSync(dir)) return gated
 
-    const owners = new Map((await featureGatedTables(dir)).map(entry => [entry.table, entry.feature]))
-    if (owners.size === 0) return gated
-    const { migrationTable } = await import('@stacksjs/features')
+    const gatedTables = await featureGatedTables(dir)
+    if (gatedTables.length === 0) return gated
+    const owners = new Map(gatedTables.map(entry => [entry.table, entry.feature]))
+    const disabledFeatures = new Set(gatedTables.map(entry => entry.feature))
+    const { migrationFeature, migrationTable } = await import('@stacksjs/features')
 
     for (const file of readdirSync(dir).filter(f => f.endsWith('.sql'))) {
       const table = migrationTable(file)
-      const owner = table && owners.get(table)
-      if (owner)
+      const owner = table ? owners.get(table) : undefined
+      if (owner) {
         gated.push({ file, feature: owner, table })
+        continue
+      }
+      if (!table) {
+        const feature = migrationFeature(file)
+        if (feature && disabledFeatures.has(feature))
+          gated.push({ file, feature, table: null })
+      }
     }
   }
   catch {

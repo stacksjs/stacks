@@ -85,3 +85,19 @@ it('installing a feature brings its migrations, and migrate creates its tables',
   for (const table of ['forms', 'form_fields', 'form_submissions'])
     expect(tables.some(entry => entry.startsWith(`table ${table}:`))).toBe(true)
 }, 120_000)
+
+it('installing queue brings its durability support tables along with its core tables', async () => {
+  const dir = await app(true)
+  await buddy(dir, 'migrate')
+
+  const before = schema(dir).filter(entry => entry.startsWith('table '))
+  for (const table of ['jobs', 'job_batches', 'dead_letter_jobs', 'job_quarantine', 'queue_circuit_state', 'job_idempotency'])
+    expect(before.some(entry => entry.startsWith(`table ${table}:`))).toBe(false)
+
+  await buddy(dir, 'queue:install')
+  await buddy(dir, 'migrate')
+
+  const after = schema(dir).filter(entry => entry.startsWith('table '))
+  for (const table of ['jobs', 'failed_jobs', 'queue_workers', 'job_batches', 'dead_letter_jobs', 'job_quarantine', 'queue_circuit_state', 'job_idempotency'])
+    expect(after.some(entry => entry.startsWith(`table ${table}:`))).toBe(true)
+}, 120_000)
