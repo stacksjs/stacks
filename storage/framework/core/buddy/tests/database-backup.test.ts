@@ -30,6 +30,10 @@ import {
   DEFAULT_RETAIN,
   downloadOffsiteBackup,
   dumpCommand,
+  pgDumpMajor,
+  PG_DUMP_EXCLUDE_EXTENSION_SINCE,
+  SERVER_ONLY_EXTENSIONS_SQL,
+  serverOnlyExtensions,
   dumpSqlite,
   ensureBackupDir,
   isBackupFileName,
@@ -158,6 +162,20 @@ describe('the dump command', () => {
     expect(command.args).toContain('--no-acl')
   })
 
+  it('leaves out the extensions it is told to, each matched as its own name', () => {
+    const command = dumpCommand(target, { excludeExtensions: ['pg_stat_statements', 'odd"name'] })!
+
+    expect(command.args).toContain('--exclude-extension="pg_stat_statements"')
+    expect(command.args).toContain('--exclude-extension="odd""name"')
+    // Before the database name, which pg_dump takes last.
+    expect(command.args.at(-1)).toBe('app')
+  })
+
+  it('leaves every extension in when told of none', () => {
+    expect(dumpCommand(target)!.args.some(arg => arg.startsWith('--exclude-extension'))).toBe(false)
+  })
+
+
   it('dumps mysql in one transaction rather than table by table', () => {
     const mysql = resolveBackupTarget({ default: 'mysql', connections: { mysql: { name: 'app', password: 'pw' } } })!
     const command = dumpCommand(mysql)!
@@ -186,6 +204,36 @@ describe('the dump command', () => {
     for (const command of [dumpCommand(target)!, dumpCommand(mysql)!, restoreCommand(target)!, restoreCommand(mysql)!]) {
       expect(command.args.some(arg => arg === '--file' || arg.startsWith('--result-file') || arg.startsWith('--execute'))).toBe(false)
     }
+  })
+})
+
+describe('extensions only the server could create (pg_stat_statements on a shared host)', () => {
+  it('reads the major version pg_dump reports', () => {
+    expect(pgDumpMajor('pg_dump (PostgreSQL) 19.0 (Ubuntu 19.0-2.pgdg24.04+1)')).toBe(19)
+    expect(pgDumpMajor('pg_dump (PostgreSQL) 16.4')).toBe(16)
+    expect(pgDumpMajor('pg_dump (PostgreSQL) 17beta1')).toBe(17)
+    expect(pgDumpMajor('nothing useful')).toBeNull()
+  })
+
+  it('is only asked of a pg_dump that can leave an extension out', () => {
+    expect(PG_DUMP_EXCLUDE_EXTENSION_SINCE).toBe(17)
+  })
+
+  it('looks only at extensions a non-superuser cannot create, and never for a superuser', () => {
+    expect(SERVER_ONLY_EXTENSIONS_SQL).toContain('v.superuser AND NOT v.trusted')
+    expect(SERVER_ONLY_EXTENSIONS_SQL).toContain('rolsuper')
+  })
+
+  it('keeps an extension the app uses, and does not count the extension\'s own objects as uses', () => {
+    // A view or column of the app's depends normally on a member; the rules of
+    // the extension's own views depend internally on one of its members.
+    expect(SERVER_ONLY_EXTENSIONS_SQL).toContain("dep.deptype IN ('n', 'a')")
+    expect(SERVER_ONLY_EXTENSIONS_SQL).toContain("own.deptype IN ('i', 'a')")
+  })
+
+  it('asks nothing of an engine other than Postgres', async () => {
+    expect(await serverOnlyExtensions({ engine: 'mysql', database: 'app' })).toEqual({ extensions: [] })
+    expect(await serverOnlyExtensions({ engine: 'sqlite', database: 'app.sqlite' })).toEqual({ extensions: [] })
   })
 })
 

@@ -273,7 +273,96 @@ export function clientTls(target: BackupTarget): { args: string[], env: Record<s
     : { args: ['--ssl-mode=REQUIRED'], env: {} }
 }
 
-export function dumpCommand(target: BackupTarget): DumpCommand | null {
+/**
+ * The extensions in a Postgres database that its application role could not
+ * create, and that nothing of the application's uses: monitoring and admin
+ * extensions such as `pg_stat_statements` that a server's operator installs
+ * into every database as superuser.
+ *
+ * They are the server's setup, not the app's data, as ownership and grants
+ * are. In a dump they are `CREATE EXTENSION` and `COMMENT ON EXTENSION`
+ * statements that only a superuser can run, so a restore as the application
+ * role, into a fresh box or into the restore test's scratch database, stops
+ * at the first of them. An extension that one of the app's own objects uses
+ * (a column of its type, a view on its functions) is kept: leaving it out
+ * would only move the failure to that object. Objects inside the extension,
+ * such as the rules of its own views, do not count as uses.
+ *
+ * Empty when the role is a superuser, which can create any of them.
+ */
+export const SERVER_ONLY_EXTENSIONS_SQL = `SELECT e.extname
+FROM pg_extension e
+JOIN pg_available_extension_versions v ON v.name = e.extname AND v.version = e.extversion
+WHERE v.superuser AND NOT v.trusted
+  AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM pg_depend member
+    JOIN pg_depend dep ON dep.refclassid = member.classid AND dep.refobjid = member.objid
+    WHERE member.refclassid = 'pg_extension'::regclass
+      AND member.refobjid = e.oid
+      AND member.deptype = 'e'
+      AND dep.deptype IN ('n', 'a')
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_depend own
+        WHERE own.classid = dep.classid AND own.objid = dep.objid
+          AND (own.deptype = 'e' OR (own.deptype IN ('i', 'a') AND EXISTS (
+            SELECT 1 FROM pg_depend part
+            WHERE part.classid = own.refclassid AND part.objid = own.refobjid
+              AND part.deptype = 'e' AND part.refobjid = e.oid
+          )))
+      )
+  )
+ORDER BY 1`
+
+/** The first pg_dump that takes `--exclude-extension`. */
+export const PG_DUMP_EXCLUDE_EXTENSION_SINCE = 17
+
+/** The major version `pg_dump --version` reports, or null when it reports none. */
+export function pgDumpMajor(versionText: string): number | null {
+  const match = /\b(\d+)(?:\.\d+)?/.exec(versionText.replace(/^[^)]*\)/, ''))
+  return match ? Number(match[1]) : null
+}
+
+/**
+ * {@link SERVER_ONLY_EXTENSIONS_SQL} against the target, as the role that
+ * takes the dump. Empty, with the reason in `skipped`, when the dump cannot
+ * leave them out: an engine other than Postgres, a pg_dump before
+ * {@link PG_DUMP_EXCLUDE_EXTENSION_SINCE}, or a query that failed. The dump is
+ * still taken then, as it always was.
+ */
+export async function serverOnlyExtensions(target: BackupTarget): Promise<{ extensions: string[], skipped?: string }> {
+  if (target.engine !== 'postgres')
+    return { extensions: [] }
+
+  const tls = clientTls(target)
+  const env = { ...process.env, ...(target.password ? { PGPASSWORD: target.password } : {}), ...tls.env }
+  const version = Bun.spawnSync(['pg_dump', '--version'], { env, stdout: 'pipe', stderr: 'pipe' })
+  const major = version.exitCode === 0 ? pgDumpMajor(version.stdout.toString()) : null
+  if (major === null)
+    return { extensions: [], skipped: 'pg_dump did not report its version' }
+  if (major < PG_DUMP_EXCLUDE_EXTENSION_SINCE)
+    return { extensions: [], skipped: `pg_dump ${major} cannot leave extensions out (pg_dump ${PG_DUMP_EXCLUDE_EXTENSION_SINCE} or later can)` }
+
+  const query = Bun.spawnSync([
+    'psql',
+    '--host', String(target.host),
+    '--port', String(target.port),
+    '--username', String(target.username),
+    '--no-psqlrc',
+    '--tuples-only',
+    '--no-align',
+    '--set', 'ON_ERROR_STOP=1',
+    '--command', SERVER_ONLY_EXTENSIONS_SQL,
+    target.database,
+  ], { env, stdout: 'pipe', stderr: 'pipe' })
+  if (query.exitCode !== 0)
+    return { extensions: [], skipped: `the extension query failed: ${withoutPassword(query.stderr.toString().trim(), target.password)}` }
+
+  return { extensions: query.stdout.toString().split('\n').map(line => line.trim()).filter(Boolean) }
+}
+
+export function dumpCommand(target: BackupTarget, options: { excludeExtensions?: string[] } = {}): DumpCommand | null {
   if (target.engine === 'sqlite')
     return null
 
@@ -289,6 +378,10 @@ export function dumpCommand(target: BackupTarget): DumpCommand | null {
         // case that matters.
         '--no-owner',
         '--no-acl',
+        // For the same reason, no extensions the app role could not create
+        // ({@link SERVER_ONLY_EXTENSIONS_SQL}). Quoted, so a name is matched
+        // as itself and never as a pattern.
+        ...(options.excludeExtensions ?? []).map(name => `--exclude-extension="${name.replace(/"/g, '""')}"`),
         target.database,
       ],
       env: { ...(target.password ? { PGPASSWORD: target.password } : {}), ...clientTls(target).env },

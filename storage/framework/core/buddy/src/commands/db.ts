@@ -36,6 +36,7 @@ import {
   resolveBackupTimeout,
   restoreCommand,
   restoreSqlite,
+  serverOnlyExtensions,
   tightenBackups,
   uploadOffsite,
   writeDump,
@@ -284,7 +285,14 @@ export function db(buddy: CLI): void {
         const name = backupFileName(target, createdAt, { encrypted: Boolean(key) })
         const destination = join(dir, name)
 
-        const command = dumpCommand(target)
+        // Extensions the app role could not create are left out, so the dump
+        // restores as that role (see SERVER_ONLY_EXTENSIONS_SQL).
+        const serverOnly = await serverOnlyExtensions(target)
+        if (serverOnly.extensions.length)
+          log.info(`Leaving out the server's extension(s) ${serverOnly.extensions.join(', ')}: only a superuser can create them, and nothing of the app's uses them.`)
+        else if (serverOnly.skipped)
+          log.warn(`Not checking for server-only extensions: ${serverOnly.skipped}. A restore as the app's role may stop at one.`)
+        const command = dumpCommand(target, { excludeExtensions: serverOnly.extensions })
         let tables: Record<string, number> | undefined
         if (command) {
           if (options.verbose)
