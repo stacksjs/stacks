@@ -595,10 +595,21 @@ export async function copyFeatureMigrations(
     throw new Error(`@stacksjs/defaults is not installed, so there are no ${feature} migrations to copy. Install the project's dependencies first.`)
 
   const source = join(defaults, 'project/database/migrations')
-  const copied = readdirSync(source).filter(file => migrationFeature(file) === feature)
+  const copied = readdirSync(source).filter(file => migrationFeature(file) === feature).sort()
   if (options.dryRun !== true) {
-    for (const file of copied)
-      await cp(join(source, file), join(root, 'database/migrations', file))
+    const targets: string[] = []
+    try {
+      for (const file of copied) {
+        const target = join(root, 'database/migrations', file)
+        // Before the copy, so a half-written file is removed too.
+        targets.push(target)
+        await cp(join(source, file), target)
+      }
+    }
+    catch (error) {
+      await Promise.all(targets.map(target => rm(target, { force: true })))
+      throw error
+    }
   }
   return copied
 }

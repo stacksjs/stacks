@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import { FEATURE_FILES, migrationFeature } from '../src/commands/features'
+import { FEATURE_FILES, FEATURE_TABLES, migrationFeature } from '../src/commands/features'
 
 /**
  * `<feature>:install` activates a feature. It does not vendor it.
@@ -167,17 +167,30 @@ describe('<feature>:install does not copy the feature into userland', () => {
     expect(added).toContain('routes/dashboard.ts')
   }, 120_000)
 
-  it('a failed migration copy leaves config/dashboard.ts unchanged', () => {
-    // An installed @stacksjs/defaults that ships no migrations; buddy stays linked so the CLI runs.
+  it('a copy that fails partway leaves nothing behind, and a rerun copies every file', () => {
+    // A stand-in @stacksjs/defaults whose second dashboard migration is a directory, so copying it fails; buddy stays linked so the CLI runs.
     rmSync(join(dir, 'node_modules'))
-    mkdirSync(join(dir, 'node_modules/@stacksjs/defaults'), { recursive: true })
+    const corpus = join(dir, 'node_modules/@stacksjs/defaults/project/database/migrations')
+    mkdirSync(corpus, { recursive: true })
     writeFileSync(join(dir, 'node_modules/@stacksjs/defaults/package.json'), '{"name":"@stacksjs/defaults"}\n')
     symlinkSync(join(root, 'storage/framework/core/buddy'), join(dir, 'node_modules/@stacksjs/buddy'), 'dir')
+    const files = FEATURE_TABLES.dashboard.slice(0, 3).map((table, i) => `000000000${i + 1}-create-${table}-table.sql`)
+    writeFileSync(join(corpus, files[0]!), 'SELECT 1;\n')
+    mkdirSync(join(corpus, files[1]!))
+    writeFileSync(join(corpus, files[2]!), 'SELECT 1;\n')
+    const migrations = (): string[] => existsSync(join(dir, 'database/migrations')) ? readdirSync(join(dir, 'database/migrations')).sort() : []
     const before = flag()
 
-    const { exitCode, output } = run('dashboard:install')
-    expect(exitCode, output).not.toBe(0)
+    const failed = run('dashboard:install')
+    expect(failed.exitCode, failed.output).not.toBe(0)
     expect(flag()).toBe(before)
+    expect(migrations()).toEqual([])
+
+    rmSync(join(corpus, files[1]!), { recursive: true })
+    writeFileSync(join(corpus, files[1]!), 'SELECT 1;\n')
+    const rerun = run('dashboard:install')
+    expect(rerun.exitCode, rerun.output).toBe(0)
+    expect(migrations()).toEqual(files)
   }, 120_000)
 
   it('a dry run writes neither the flag nor any file', () => {
