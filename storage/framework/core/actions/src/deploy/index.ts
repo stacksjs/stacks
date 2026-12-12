@@ -217,10 +217,19 @@ if (isVerbose) log.debug('Skipping views build (vite-config not configured)')
 // Build the server and package it for the container image. Every deploy that
 // gets this far is serverless (see the mode guard at the top of this file).
 {
+  const { cpSync, existsSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const serverDir = p.frameworkPath('server')
+  if (!existsSync(join(serverDir, 'build.ts'))) {
+    const packagedServer = join(p.defaultsPackagePath(), 'project/storage/framework/server')
+    if (existsSync(join(packagedServer, 'build.ts')))
+      cpSync(packagedServer, serverDir, { recursive: true })
+  }
+
   const serverSpinner = spinner('Building server...')
   serverSpinner.start()
   const serverBuilt = await runCommand('bun build.ts', {
-    cwd: p.frameworkPath('server'),
+    cwd: serverDir,
     quiet: !isVerbose,
   })
   if (serverBuilt.isErr) {

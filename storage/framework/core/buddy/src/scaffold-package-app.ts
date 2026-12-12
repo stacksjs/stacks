@@ -113,7 +113,7 @@ const APP_SCRIPTS: Record<string, string> = {
   'typecheck': 'bun run typecheck:app',
   'typecheck:app': 'bun x --bun tsc --noEmit -p tsconfig.json --pretty false',
   // The framework's version also checked its own views and the vendored core.
-  'typecheck:views': 'bun x --bun stx typecheck --lib storage/framework/types/request-context.d.ts --lib storage/framework/types/browser-composables.d.ts \'resources/**/*.stx\'',
+  'typecheck:views': 'bun x --bun stx typecheck --lib node_modules/@stacksjs/defaults/project/storage/framework/types/request-context.d.ts --lib node_modules/@stacksjs/defaults/project/storage/framework/types/browser-composables.d.ts \'resources/**/*.stx\'',
   // The framework's version rebuilt `storage/framework` as a workspace.
   'build:reset': 'rm -rf node_modules && pantry install && ./buddy generate:types && ./buddy lint:fix',
 }
@@ -308,16 +308,64 @@ export function rewriteCoreContentPaths(root: string): string[] {
   return touched
 }
 
+export const PACKAGED_FRAMEWORK_TSCONFIG = '@stacksjs/defaults/project/storage/framework/tsconfig.app.json'
+
 /**
- * Give the app the package-layout `storage/framework/tsconfig.app.json`.
+ * Paths under `storage/framework/` that are copies of framework files shipped
+ * inside `@stacksjs/defaults` (or `@stacksjs/orm`), not app-owned code.
  *
- * The repository's own maps every `@stacksjs/*` import onto
- * `storage/framework/core/*\/src`, which a new app does not have. The package
- * variant is what `buddy upgrade` installs anyway (it ships in
- * `@stacksjs/defaults` as `project/storage/framework/tsconfig.app.json`); this
- * gives the app it from the first commit instead of from its first upgrade.
+ * Package-based apps resolve these from `node_modules/@stacksjs/defaults` (and
+ * `@stacksjs/orm/routes`) instead of committing stale copies into every app's
+ * git repository (stacksjs/stacks#3689).
  */
-export function applyPackageAppTsconfig(root: string): boolean {
+export const PACKAGED_FRAMEWORK_PATHS = [
+  'storage/framework/types',
+  'storage/framework/orm',
+  'storage/framework/server',
+  'storage/framework/package.json',
+  'storage/framework/browser-auto-imports.json',
+  'storage/framework/Dockerfile',
+  'storage/framework/.freezer',
+] as const
+
+/**
+ * Configure the app's TypeScript config for the package layout.
+ *
+ * By default (`extendPackagedDefaults: true`), rewrites `tsconfig.json` to
+ * extend `@stacksjs/defaults/project/storage/framework/tsconfig.app.json`
+ * directly (which uses `${configDir}` for app paths) and removes the copied
+ * `storage/framework/tsconfig.{app,base,package-app}.json` files so `bun update`
+ * keeps TypeScript config and framework declarations current automatically
+ * (stacksjs/stacks#3689).
+ *
+ * When `extendPackagedDefaults` is false (`--vendor-defaults`), installs the
+ * package-layout `storage/framework/tsconfig.app.json` copy instead.
+ */
+export function applyPackageAppTsconfig(root: string, options: { extendPackagedDefaults?: boolean } = {}): boolean {
+  const extendPackagedDefaults = options.extendPackagedDefaults ?? true
+  const tsconfigPath = join(root, 'tsconfig.json')
+
+  if (extendPackagedDefaults && existsSync(tsconfigPath)) {
+    const raw = readFileSync(tsconfigPath, 'utf8')
+    const updated = raw.replace(
+      /("extends"\s*:\s*")(?:\.\/)?storage\/framework\/tsconfig\.app\.json(")/,
+      `$1${PACKAGED_FRAMEWORK_TSCONFIG}$2`,
+    )
+    if (updated !== raw) {
+      writeFileSync(tsconfigPath, updated)
+      for (const file of [
+        'storage/framework/tsconfig.app.json',
+        'storage/framework/tsconfig.base.json',
+        'storage/framework/tsconfig.package-app.json',
+      ]) {
+        const full = join(root, file)
+        if (existsSync(full))
+          rmSync(full, { force: true })
+      }
+      return true
+    }
+  }
+
   const source = join(root, 'storage/framework/tsconfig.package-app.json')
   if (!existsSync(source))
     return false
@@ -325,6 +373,34 @@ export function applyPackageAppTsconfig(root: string): boolean {
   cpSync(source, join(root, 'storage/framework/tsconfig.app.json'))
   rmSync(source)
   return true
+}
+
+const SERVER_GITIGNORE_ENTRY = '/storage/framework/server'
+
+/**
+ * Remove copied framework runtime files under `storage/framework/` that
+ * package-based apps now load directly from `@stacksjs/defaults` and
+ * `@stacksjs/orm`, and gitignore `/storage/framework/server` in case
+ * `buddy build:server` stages it on demand.
+ */
+export function prunePackagedFrameworkFiles(root: string): string[] {
+  const removed: string[] = []
+  for (const rel of PACKAGED_FRAMEWORK_PATHS) {
+    const full = join(root, rel)
+    if (!existsSync(full))
+      continue
+    rmSync(full, { recursive: true, force: true })
+    removed.push(rel)
+  }
+
+  const gitignorePath = join(root, '.gitignore')
+  const raw = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : ''
+  if (!raw.split('\n').some(line => line.trim() === SERVER_GITIGNORE_ENTRY)) {
+    const block = `\n# Staged on demand from @stacksjs/defaults by \`buddy build:server\`.\n${SERVER_GITIGNORE_ENTRY}\n`
+    appendFileSync(gitignorePath, `${raw.endsWith('\n') || raw === '' ? '' : '\n'}${block}`)
+  }
+
+  return removed
 }
 
 /**

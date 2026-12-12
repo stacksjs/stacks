@@ -6499,7 +6499,13 @@ async function buildContainerImageWithPantry(args: {
     return
   }
 
-  const dockerfile = 'storage/framework/Dockerfile'
+  const { existsSync } = await import('node:fs')
+  const dockerfileCandidates = [
+    'storage/framework/Dockerfile',
+    'node_modules/@stacksjs/defaults/project/storage/framework/Dockerfile',
+    'pantry/@stacksjs/defaults/project/storage/framework/Dockerfile',
+  ]
+  const dockerfile = dockerfileCandidates.find(candidate => existsSync(candidate)) ?? 'storage/framework/Dockerfile'
   const canPush = Boolean(process.env.PANTRY_TOKEN)
 
   for (const [siteName, site] of Object.entries(sites)) {

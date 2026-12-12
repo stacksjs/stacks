@@ -1,36 +1,57 @@
 {
   // Framework-provided defaults for application code when Stacks is installed
   // from npm. Published @stacksjs packages resolve through their package
-  // exports, while application aliases continue to point into this project.
+  // exports, while application aliases use `${configDir}` so the same file
+  // works whether extended directly from
+  // `@stacksjs/defaults/project/storage/framework/tsconfig.app.json` or from
+  // a legacy `./storage/framework/tsconfig.app.json` copy.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["esnext", "dom"],
-    "rootDir": "../..",
+    "rootDir": "${configDir}",
     // Not incremental, for the reason spelled out in tsconfig.app.json: the
     // cache reports a false green after the auto-import barrels are
     // regenerated. stacksjs/stacks#2405.
     "incremental": false,
     "paths": {
-      "Actions/*": ["../../app/Actions/*"],
-      "Commands/*": ["../../app/Commands/*"],
-      "Jobs/*": ["../../app/Jobs/*"],
-      "Middleware/*": ["../../app/Middleware/*"],
-      "Models/*": ["../../app/Models/*"],
-      "Notifications/*": ["../../app/Notifications/*"],
+      "Actions/*": ["${configDir}/app/Actions/*"],
+      "Commands/*": ["${configDir}/app/Commands/*"],
+      "Jobs/*": ["${configDir}/app/Jobs/*"],
+      "Middleware/*": ["${configDir}/app/Middleware/*"],
+      "Models/*": ["${configDir}/app/Models/*"],
+      "Notifications/*": ["${configDir}/app/Notifications/*"],
       // The framework defaults by package name. Lands on this project's
       // `storage/framework/defaults` when there is one (a framework checkout, a
       // vendored app, or the link to node_modules), and falls back to the
-      // installed `@stacksjs/defaults` when the mapped file does not exist -
-      // Bun and tsc both try the package after a `paths` miss. So one
-      // specifier resolves in every layout, which `~/storage/framework/
-      // defaults/...` does not.
-      "@stacksjs/defaults/*": ["./defaults/*"],
-      "~/*": ["../../*"],
-      "@/*": ["../../resources/*"]
+      // installed `@stacksjs/defaults` package root when the link does not
+      // exist yet (e.g. a fresh clone right after `bun install`).
+      "@stacksjs/defaults/*": ["${configDir}/storage/framework/defaults/*", "../../../*"],
+      "~/*": ["${configDir}/*"],
+      "@/*": ["${configDir}/resources/*"]
     }
   },
+  // Listed in `files` rather than `include` because TypeScript applies
+  // `exclude` (`${configDir}/node_modules/**`) to `include` globs, which would
+  // filter out `./types/**/*.d.ts` when this config lives inside
+  // `node_modules/@stacksjs/defaults/project/storage/framework/`. `files` is
+  // never filtered by `exclude` and resolves relative to this config file.
+  "files": [
+    "./types/authenticated-user.d.ts",
+    "./types/browser-composables.d.ts",
+    "./types/env.d.ts",
+    "./types/gates.d.ts",
+    "./types/model-events.d.ts",
+    "./types/models.d.ts",
+    "./types/orm-globals.d.ts",
+    "./types/registries.d.ts",
+    "./types/request-context.d.ts",
+    "./types/reset.d.ts",
+    "./types/shims.d.ts"
+  ],
   "include": [
-    "./types/**/*.d.ts",
+    // Generated per-app declarations (e.g. `server-auto-imports.d.ts`) and any
+    // custom app declarations placed under `storage/framework/types/`.
+    "${configDir}/storage/framework/types/**/*.d.ts",
     // The generated table shapes, from `buddy generate:db-types`. Without this
     // the augmentation is written and never loaded, so `db.selectFrom('users')`
     // answers the framework's default `users` - or an unknown-valued record -
@@ -39,17 +60,17 @@
     // Kept in step with tsconfig.app.json deliberately: this is the copy a
     // package-based app receives, and the two drifting is how the fix landed
     // in the vendored layout and reached no application.
-    "../../database/types.d.ts",
-    "../../app/**/*.ts",
-    "../../config/**/*.ts",
-    "../../resources/**/*.ts",
-    "../../routes/**/*.ts"
+    "${configDir}/database/types.d.ts",
+    "${configDir}/app/**/*.ts",
+    "${configDir}/config/**/*.ts",
+    "${configDir}/resources/**/*.ts",
+    "${configDir}/routes/**/*.ts"
   ],
   "exclude": [
-    "../../cloud/**",
-    "../../dist/**",
-    "../../node_modules/**",
-    "../../pantry/**",
-    "../../resources/assets/**"
+    "${configDir}/cloud/**",
+    "${configDir}/dist/**",
+    "${configDir}/node_modules/**",
+    "${configDir}/pantry/**",
+    "${configDir}/resources/assets/**"
   ]
 }

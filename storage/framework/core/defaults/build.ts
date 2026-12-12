@@ -51,6 +51,8 @@ const projectFiles: Array<{ source: string, destination: string }> = [
   { source: join(here, '../../../../bootstrap'), destination: join(here, 'project/bootstrap') },
   { source: join(here, '../../tsconfig.package-app.json'), destination: join(here, 'project/storage/framework/tsconfig.app.json') },
   { source: join(here, '../../tsconfig.base.json'), destination: join(here, 'project/storage/framework/tsconfig.base.json') },
+  { source: join(here, '../../Dockerfile'), destination: join(here, 'project/storage/framework/Dockerfile') },
+  { source: join(here, '../../.freezer'), destination: join(here, 'project/storage/framework/.freezer') },
   { source: join(here, '../../server/tsconfig.docker.json'), destination: join(here, 'project/storage/framework/server/tsconfig.docker.json') },
   // `buddy new` leaves out disabled features' migrations; `<feature>:install` copies them from here.
   { source: join(here, '../../../../database/migrations'), destination: join(here, 'project/database/migrations') },
@@ -73,15 +75,42 @@ if (typeof rootManifest.engines?.bun === 'string') {
   console.log(`@stacksjs/defaults: Bun ${rootManifest.engines.bun}`)
 }
 
-// The framework's type declarations, which `buddy upgrade` keeps current in a
-// package app (see FRAMEWORK_TYPES_SUPPORT_DIRECTORY in
-// actions/src/upgrade/package-project.ts). The two the runtime generates per
+// Copy the server build runtime so package-based apps don't have to commit
+// `storage/framework/server/` into git — `buddy build:server` and serverless
+// deploys stage it on demand from here.
+const serverExcluded = new Set(['test', 'dist', 'app', 'config', 'docs', 'storage', 'node_modules', '.DS_Store'])
+const serverSource = join(here, '../../server')
+await cp(serverSource, join(here, 'project/storage/framework/server'), {
+  recursive: true,
+  filter: (source) => {
+    const rel = source.slice(serverSource.length).replace(/^\/+/, '')
+    if (!rel) return true
+    const first = rel.split('/')[0] ?? ''
+    return !serverExcluded.has(first) && !basename(source).startsWith('._')
+  },
+})
+// eslint-disable-next-line no-console
+console.log('@stacksjs/defaults: copied project/storage/framework/server')
+
+// The framework's type declarations, which package-based apps load directly
+// via `@stacksjs/defaults/project/storage/framework/tsconfig.app.json` (and
+// `buddy upgrade` syncs for legacy apps). The two the runtime generates per
 // app stay out of the package.
 const generatedTypes = new Set(['server-auto-imports.d.ts', 'browser-auto-imports.d.ts'])
 await cp(join(here, '../../types'), join(here, 'project/storage/framework/types'), {
   recursive: true,
   filter: source => !generatedTypes.has(source.split('/').pop() ?? ''),
 })
+// Inside the published package there is no `../core/config/src/request-context`;
+// point `request-context.d.ts` at `@stacksjs/config` instead.
+const packagedRequestContextPath = join(here, 'project/storage/framework/types/request-context.d.ts')
+const packagedRequestContext = await readFile(packagedRequestContextPath, 'utf8')
+if (packagedRequestContext.includes('../core/config/src/request-context')) {
+  await writeFile(
+    packagedRequestContextPath,
+    packagedRequestContext.replace('../core/config/src/request-context', '@stacksjs/config'),
+  )
+}
 // eslint-disable-next-line no-console
 console.log('@stacksjs/defaults: copied the framework type declarations')
 

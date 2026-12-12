@@ -60,20 +60,43 @@ const LEGACY_PACKAGE_PROJECT_FILES = [
   'storage/framework/types/traits.d.ts',
 ]
 
-const SUPPORT_FILES: Array<{ source: string, target: string, executable?: boolean }> = [
+const PACKAGED_FRAMEWORK_TSCONFIG = '@stacksjs/defaults/project/storage/framework/tsconfig.app.json'
+
+/**
+ * True when the app extends `@stacksjs/defaults`'s tsconfig directly rather
+ * than keeping copies of `tsconfig.app.json`, `tsconfig.base.json` and
+ * `storage/framework/types/*` checked into its own `storage/framework/`.
+ */
+export function usesPackagedFrameworkTsconfig(projectRoot: string): boolean {
+  const tsconfigPath = join(projectRoot, 'tsconfig.json')
+  if (!existsSync(tsconfigPath))
+    return false
+  try {
+    const raw = readFileSync(tsconfigPath, 'utf8')
+    return raw.includes(PACKAGED_FRAMEWORK_TSCONFIG)
+  }
+  catch {
+    return false
+  }
+}
+
+const SUPPORT_FILES: Array<{ source: string, target: string, executable?: boolean, legacyFrameworkCopyOnly?: boolean }> = [
   { source: 'project/buddy', target: 'buddy', executable: true },
   { source: 'project/bootstrap', target: 'bootstrap', executable: true },
   {
     source: 'project/storage/framework/tsconfig.app.json',
     target: 'storage/framework/tsconfig.app.json',
+    legacyFrameworkCopyOnly: true,
   },
   {
     source: 'project/storage/framework/tsconfig.base.json',
     target: 'storage/framework/tsconfig.base.json',
+    legacyFrameworkCopyOnly: true,
   },
   {
     source: 'project/storage/framework/server/tsconfig.docker.json',
     target: 'storage/framework/server/tsconfig.docker.json',
+    legacyFrameworkCopyOnly: true,
   },
 ]
 
@@ -244,7 +267,11 @@ export function syncPackageProjectFiles(
   if (vendorDefaults)
     syncDirectory(defaultsPackageRoot, targetDefaults, projectRoot, changes, options, true)
 
+  const packagedFramework = usesPackagedFrameworkTsconfig(projectRoot)
+
   for (const file of SUPPORT_FILES) {
+    if (packagedFramework && file.legacyFrameworkCopyOnly)
+      continue
     const source = join(defaultsPackageRoot, file.source)
     if (!existsSync(source))
       continue
@@ -260,7 +287,7 @@ export function syncPackageProjectFiles(
   }
 
   const typesSource = join(defaultsPackageRoot, FRAMEWORK_TYPES_SUPPORT_DIRECTORY.source)
-  if (existsSync(typesSource)) {
+  if (!packagedFramework && existsSync(typesSource)) {
     copyDirectoryIfChanged(
       typesSource,
       join(projectRoot, FRAMEWORK_TYPES_SUPPORT_DIRECTORY.target),

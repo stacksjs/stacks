@@ -341,6 +341,22 @@ describe('framework type declarations', () => {
     expect(types?.skip).toEqual(expect.arrayContaining(['server-auto-imports.d.ts', 'browser-auto-imports.d.ts']))
   })
 
+  it('skips copying framework tsconfig and types when tsconfig.json extends @stacksjs/defaults directly', () => {
+    write('tsconfig.json', '{\n  "extends": "@stacksjs/defaults/project/storage/framework/tsconfig.app.json"\n}\n')
+    writeDefault('project/storage/framework/types/model-events.d.ts', 'model events\n')
+    writeDefault('project/storage/framework/tsconfig.app.json', '{"app":true}\n')
+    writeDefault('project/storage/framework/tsconfig.base.json', '{"base":true}\n')
+
+    const changes = syncPackageProjectFiles(root, defaultsRoot, { vendorDefaults: false })
+
+    expect(existsSync(join(root, 'storage/framework/types/model-events.d.ts'))).toBe(false)
+    expect(existsSync(join(root, 'storage/framework/tsconfig.app.json'))).toBe(false)
+    expect(existsSync(join(root, 'storage/framework/tsconfig.base.json'))).toBe(false)
+    expect(changes.some(c => c.path.startsWith('storage/framework/'))).toBe(false)
+    // Root launchers still sync normally
+    expect(existsSync(join(root, 'buddy'))).toBe(true)
+  })
+
   it('ship in the defaults package, minus the generated ones', () => {
     const build = readFileSync(join(import.meta.dir, '../../defaults/build.ts'), 'utf8')
     expect(build).toContain(`join(here, 'project/storage/framework/types')`)

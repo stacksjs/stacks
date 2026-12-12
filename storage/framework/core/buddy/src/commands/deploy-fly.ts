@@ -19,6 +19,18 @@ import type { FlyDeployResult } from '@stacksjs/ts-cloud'
  */
 
 export const FLY_DOCKERFILE = 'storage/framework/Dockerfile'
+const PACKAGED_FLY_DOCKERFILES = [
+  'node_modules/@stacksjs/defaults/project/storage/framework/Dockerfile',
+  'pantry/@stacksjs/defaults/project/storage/framework/Dockerfile',
+] as const
+
+function resolveFlyDockerfile(projectRoot: string, exists: (path: string) => boolean): string | null {
+  for (const candidate of [FLY_DOCKERFILE, ...PACKAGED_FLY_DOCKERFILES]) {
+    if (exists(`${projectRoot}/${candidate}`))
+      return candidate
+  }
+  return null
+}
 
 export interface FlyDeployInput {
   config: any
@@ -52,7 +64,8 @@ export class FlyDeployError extends Error {
 export async function runFlyDeploy(input: FlyDeployInput, deps: FlyDeployDeps): Promise<FlyDeployResult> {
   if (!input.token)
     throw new FlyDeployError('Fly.io needs an API token to deploy.', 'Set FLY_API_TOKEN (`fly tokens create deploy` makes one scoped to the app; an org token lets the first deploy create it).')
-  if (!deps.exists(`${input.projectRoot}/${FLY_DOCKERFILE}`))
+  const dockerfile = resolveFlyDockerfile(input.projectRoot, deps.exists)
+  if (!dockerfile)
     throw new FlyDeployError(`No ${FLY_DOCKERFILE} to build the Fly image from.`, 'Regenerate it with `pantry container:generate`, or restore it from the framework.')
 
   const { secrets, env } = splitFlyEnv(input.envValues, input.environment)
@@ -72,7 +85,7 @@ export async function runFlyDeploy(input: FlyDeployInput, deps: FlyDeployDeps): 
   }
 
   deps.log(`Building ${image}`)
-  must(deps.run(['docker', 'build', '--platform', 'linux/amd64', '-t', image, '-f', FLY_DOCKERFILE, '.'], { cwd: input.projectRoot }), 'docker build')
+  must(deps.run(['docker', 'build', '--platform', 'linux/amd64', '-t', image, '-f', dockerfile, '.'], { cwd: input.projectRoot }), 'docker build')
   // The token on stdin, never in argv where `ps` shows it.
   must(deps.run(['docker', 'login', 'registry.fly.io', '--username', 'x', '--password-stdin'], { cwd: input.projectRoot, stdin: input.token }), 'docker login registry.fly.io')
   deps.log(`Pushing ${image}`)

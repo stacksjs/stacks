@@ -14,7 +14,7 @@ import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
 import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, installMinimalSchemaMigration, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../scaffold-app'
 import { applyAppSiteTemplate } from '../scaffold-site'
-import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
+import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, prunePackagedFrameworkFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
 import { fetchPublishedVersions } from '../registry'
 import { ensureAuthRoutesEnv } from '../minimal-routes'
 import { scaffoldDesktopApp } from '../scaffold-desktop'
@@ -155,10 +155,14 @@ export function create(buddy: CLI): void {
   if (!options.withCore) {
     trimFrameworkOnlyFiles(path)
     await unvendorCore(path, options, missingSystemDependencies !== null)
-    applyPackageAppTsconfig(path)
+    applyPackageAppTsconfig(path, { extendPackagedDefaults: !options.vendorDefaults })
 
-    if (!options.vendorDefaults)
+    if (!options.vendorDefaults) {
       linkFrameworkDefaults(path)
+      const pruned = prunePackagedFrameworkFiles(path)
+      if (pruned.length > 0)
+        log.success(`Moved ${pruned.length} framework path${pruned.length === 1 ? '' : 's'} out of storage/framework (resolved from @stacksjs packages)`)
+    }
 
     if (options.minimal) {
       // Minimal apps start with a single readable TypeScript Schema migration

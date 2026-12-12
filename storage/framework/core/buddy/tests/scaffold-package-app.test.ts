@@ -11,10 +11,13 @@ import {
   appPackageOverrides,
   appPackageScripts,
   applyAppPackageOverrides,
+  applyPackageAppTsconfig,
   defaultsSpecifier,
   FRAMEWORK_ONLY_PATHS,
   ignoreDefaults,
+  PACKAGED_FRAMEWORK_TSCONFIG,
   pruneFrameworkOnlyFiles,
+  prunePackagedFrameworkFiles,
   rewriteDefaultsImports,
   rewriteCoreContentPaths,
   rewriteDefaultsModulePaths,
@@ -280,5 +283,74 @@ describe('an app does not inherit the framework\'s hold on STX', () => {
   test('buddy new applies it when it trims the template', () => {
     const create = readFileSync(join(REPO, 'storage/framework/core/buddy/src/commands/create.ts'), 'utf8')
     expect(create).toContain('applyAppPackageOverrides(path)')
+  })
+})
+
+describe('running storage/framework from installed packages (stacksjs/stacks#3689)', () => {
+  test('applyPackageAppTsconfig points tsconfig.json at @stacksjs/defaults and removes copied tsconfigs', () => {
+    writeFileSync(join(app, 'tsconfig.json'), '{\n  "extends": "./storage/framework/tsconfig.app.json"\n}\n')
+    mkdirSync(join(app, 'storage/framework'), { recursive: true })
+    writeFileSync(join(app, 'storage/framework/tsconfig.app.json'), '{}')
+    writeFileSync(join(app, 'storage/framework/tsconfig.base.json'), '{}')
+    writeFileSync(join(app, 'storage/framework/tsconfig.package-app.json'), '{}')
+
+    expect(applyPackageAppTsconfig(app)).toBe(true)
+    expect(readFileSync(join(app, 'tsconfig.json'), 'utf8')).toContain(`"extends": "${PACKAGED_FRAMEWORK_TSCONFIG}"`)
+    expect(existsSync(join(app, 'storage/framework/tsconfig.app.json'))).toBe(false)
+    expect(existsSync(join(app, 'storage/framework/tsconfig.base.json'))).toBe(false)
+    expect(existsSync(join(app, 'storage/framework/tsconfig.package-app.json'))).toBe(false)
+  })
+
+  test('prunePackagedFrameworkFiles drops copied framework runtime files and gitignores staged server/', () => {
+    for (const file of [
+      'storage/framework/types/env.d.ts',
+      'storage/framework/orm/routes.ts',
+      'storage/framework/server/build.ts',
+      'storage/framework/package.json',
+      'storage/framework/browser-auto-imports.json',
+      'storage/framework/Dockerfile',
+      'storage/framework/.freezer',
+      'storage/keys/.gitignore',
+      'storage/logs/.gitignore',
+    ]) {
+      const full = join(app, file)
+      mkdirSync(join(full, '..'), { recursive: true })
+      writeFileSync(full, 'x')
+    }
+
+    const removed = prunePackagedFrameworkFiles(app)
+    expect(removed).toEqual([
+      'storage/framework/types',
+      'storage/framework/orm',
+      'storage/framework/server',
+      'storage/framework/package.json',
+      'storage/framework/browser-auto-imports.json',
+      'storage/framework/Dockerfile',
+      'storage/framework/.freezer',
+    ])
+    expect(existsSync(join(app, 'storage/framework/types'))).toBe(false)
+    expect(existsSync(join(app, 'storage/framework/orm'))).toBe(false)
+    expect(existsSync(join(app, 'storage/framework/server'))).toBe(false)
+    expect(existsSync(join(app, 'storage/keys/.gitignore'))).toBe(true)
+    expect(existsSync(join(app, 'storage/logs/.gitignore'))).toBe(true)
+    expect(readFileSync(join(app, '.gitignore'), 'utf8')).toContain('/storage/framework/server')
+  })
+
+  test('buddy new runs prunePackagedFrameworkFiles for package-based apps', () => {
+    const create = readFileSync(join(REPO, 'storage/framework/core/buddy/src/commands/create.ts'), 'utf8')
+    expect(create).toContain('prunePackagedFrameworkFiles(path)')
+  })
+
+  test('tsconfig.package-app.json lists every static framework declaration in files so exclude never drops them', () => {
+    const { readdirSync } = require('node:fs') as typeof import('node:fs')
+    const generated = new Set(['server-auto-imports.d.ts', 'browser-auto-imports.d.ts'])
+    const staticDts = readdirSync(join(REPO, 'storage/framework/types'))
+      .filter(file => file.endsWith('.d.ts') && !generated.has(file))
+      .map(file => `./types/${file}`)
+      .sort()
+    const raw = readFileSync(join(REPO, 'storage/framework/tsconfig.package-app.json'), 'utf8')
+    const stripped = raw.replace(/^\s*\/\/.*$/gm, '')
+    const parsed = JSON.parse(stripped) as { files?: string[] }
+    expect([...(parsed.files ?? [])].sort()).toEqual(staticDts)
   })
 })
