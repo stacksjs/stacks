@@ -166,22 +166,13 @@ function handleAuditTabKeydown(event: KeyboardEvent): void {
   buttons?.[nextIndex]?.focus()
 }
 
-let appSearchTimer: ReturnType<typeof setTimeout> | null = null
+const scheduleAppAuditSearch = useDebounce(() => {
+  appPage.set(1)
+  void loadAppAudit()
+}, 250)
 
 function cancelAppAuditSearch(): void {
-  if (appSearchTimer !== null) {
-    clearTimeout(appSearchTimer)
-    appSearchTimer = null
-  }
-}
-
-function scheduleAppAuditSearch(): void {
-  cancelAppAuditSearch()
-  appSearchTimer = setTimeout(() => {
-    appSearchTimer = null
-    appPage.set(1)
-    void loadAppAudit()
-  }, 250)
+  scheduleAppAuditSearch.cancel()
 }
 
 function setSourceFilter(value: string): void {

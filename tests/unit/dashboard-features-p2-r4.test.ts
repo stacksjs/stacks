@@ -128,7 +128,9 @@ describe('Round 4 Feature Dashboards P2 Fixes (#129-#141)', () => {
   it('#138 AuditDashboard cancels debounced search on filter reset and component destroy', () => {
     const src = read('Operations/AuditDashboard.stx')
     expect(src).toContain('function cancelAppAuditSearch()')
-    expect(src).toContain('clearTimeout(appSearchTimer)')
+    expect(src).toContain('const scheduleAppAuditSearch = useDebounce(')
+    expect(src).toContain('scheduleAppAuditSearch.cancel()')
+    expect(src).toContain('function resetAppFilters(): void {\n  cancelAppAuditSearch()')
     expect(src).toContain('onDestroy(() => {\n  cancelAppAuditSearch()\n})')
   })
 

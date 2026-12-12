@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { cli } from '@stacksjs/cli'
+import { validateClientScript } from '@stacksjs/stx'
 import {
   escapeCsvCell,
   serializeRowsToCsv,
@@ -553,6 +554,8 @@ describe('Dashboard Filament/Nova parity helpers & STX components', () => {
     expect(files.layout).toContain('<ImpersonationBanner')
 
     for (const [name, content] of Object.entries(files)) {
+      for (const [, client] of content.matchAll(/<script client>([\s\S]*?)<\/script>/g))
+        validateClientScript(client!, name + '.stx', true)
       const scriptBlocks = [...content.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]!)
       for (const script of scriptBlocks) {
         expect(script, `${name} must not use var in <script>`).not.toMatch(/\bvar\s+/)
