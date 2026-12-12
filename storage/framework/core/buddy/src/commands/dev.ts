@@ -991,6 +991,8 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
   // On by default, unlike the dashboard: scheduled work that never runs locally
   // is a bug nobody notices until production (#3366).
   const includeSchedule = devSchedulerEnabled({ flag: options.schedule, env: process.env.STACKS_DEV_SCHEDULE, hasScheduledWork: hasScheduledWork(projectPath()) })
+  // New apps have no docs/ folder, which left BunPress answering 500 (#3678).
+  const includeDocs = existsSync(projectPath('docs'))
   const domain = resolvePrettyDevDomain(appUrl, nativeMode)
   const appLooksCustom = domain !== null
   // Pretty https URLs from APP_URL are the default dev experience, even when
@@ -1226,6 +1228,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
               docsPort,
               dashboardPort,
               dashboardDomain,
+              includeDocs,
               options,
             })
           }
@@ -1260,6 +1263,7 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
         apiPort,
         docsPort,
         includeDashboard,
+        includeDocs,
         includeSchedule,
         domain,
         dashboardPort,
@@ -1287,10 +1291,12 @@ export async function startDevelopmentServer(_options: DevOptions, _startTime?: 
     })
     .catch(() => { /* swallow — verbose-mode error handlers below already log */ })
 
-  const docsPromise = a.runDocsDevServer({ ...quietOpts, forwardSignals: true }).catch((error) => {
-    if (options.verbose)
-      log.error(`Docs: ${error}`)
-  })
+  const docsPromise = includeDocs
+    ? a.runDocsDevServer({ ...quietOpts, forwardSignals: true }).catch((error) => {
+        if (options.verbose)
+          log.error(`Docs: ${error}`)
+      })
+    : Promise.resolve()
   const dashboardPromise = includeDashboard
     ? a.runDashboardDevServer({ ...quietOpts, forwardSignals: true }).catch((error) => {
         if (options.verbose)
@@ -1363,6 +1369,7 @@ function printDevReadyBanner(input: {
   apiPort: number
   docsPort: number
   includeDashboard: boolean
+  includeDocs: boolean
   includeSchedule: boolean
   domain: string | null
   dashboardPort: number
@@ -1383,6 +1390,7 @@ function printDevReadyBanner(input: {
     apiPort,
     docsPort,
     includeDashboard,
+    includeDocs,
     includeSchedule,
     domain,
     dashboardPort,
@@ -1410,7 +1418,8 @@ function printDevReadyBanner(input: {
   if (nativeMode)
     console.log(`  ${green('➜')}  ${bold('Native')}:      ${cyan(`Craft → ${feUrl}`)}`)
   console.log(`  ${green('➜')}  ${bold('API')}:         ${cyan(apUrl)}`)
-  console.log(`  ${green('➜')}  ${bold('Docs')}:        ${cyan(dcUrl)}`)
+  if (includeDocs)
+    console.log(`  ${green('➜')}  ${bold('Docs')}:        ${cyan(dcUrl)}`)
   if (blogIsConfigured())
     console.log(`  ${green('➜')}  ${bold('Blog')}:        ${cyan(blogUrl)}`)
   if (includeDashboard)
@@ -1429,7 +1438,8 @@ function printDevReadyBanner(input: {
   if (verbose && domain) {
     console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`localhost:${frontendPort} → ${domain}`)}`)
     console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`${frontendBaseUrl}/api → localhost:${apiPort}`)}`)
-    console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`${frontendBaseUrl}/docs → localhost:${docsPort}`)}`)
+    if (includeDocs)
+      console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`${frontendBaseUrl}/docs → localhost:${docsPort}`)}`)
     if (includeDashboard)
       console.log(`  ${dim('➜')}  ${dim('Proxy')}:       ${dim(`127.0.0.1:${dashboardPort} → ${dashboardDomain}`)}`)
   }
@@ -1978,15 +1988,16 @@ type RpxProxySpec = {
   pathRewrites?: Array<{ from: string, to: string, stripPrefix?: boolean }>
 }
 
-function buildRpxProxySpecs(input: {
+export function buildRpxProxySpecs(input: {
   domain: string
   frontendPort: number
   apiPort: number
   docsPort: number
   dashboardPort: number
   dashboardDomain: string | null
+  includeDocs: boolean
 }): RpxProxySpec[] {
-  const { domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain } = input
+  const { domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain, includeDocs } = input
 
   return [
     // Path-based routing on the app host (https://app.localhost/api, /docs).
@@ -1998,7 +2009,7 @@ function buildRpxProxySpecs(input: {
       to: domain,
       pathRewrites: [
         { from: '/api', to: `localhost:${apiPort}`, stripPrefix: false },
-        { from: '/docs', to: `localhost:${docsPort}`, stripPrefix: true },
+        ...(includeDocs ? [{ from: '/docs', to: `localhost:${docsPort}`, stripPrefix: true }] : []),
       ],
     },
     ...(dashboardDomain
@@ -2234,11 +2245,12 @@ async function registerRpxProxiesForDomain(input: {
   docsPort: number
   dashboardPort: number
   dashboardDomain: string | null
+  includeDocs: boolean
   options: DevOptions
 }): Promise<void> {
-  const { domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain, options } = input
+  const { domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain, includeDocs, options } = input
   const verbose = options.verbose ?? false
-  const proxies = buildRpxProxySpecs({ domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain })
+  const proxies = buildRpxProxySpecs({ domain, frontendPort, apiPort, docsPort, dashboardPort, dashboardDomain, includeDocs })
 
   // Drop legacy subdomain proxies from older dev sessions (api./docs. hosts).
   await unregisterRpxProxies([`${domain}-api`, `${domain}-docs`])

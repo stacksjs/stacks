@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { developmentBrowserCommand, developmentUrl, dispatchInteractiveDevSelection, interactiveDevChoices, resolveDevelopmentEntryPath, resolveDevelopmentLaunch, resolvePrettyDevDomain, shouldUsePrettyDevUrls } from '../src/commands/dev'
+import { buildRpxProxySpecs, developmentBrowserCommand, developmentUrl, dispatchInteractiveDevSelection, interactiveDevChoices, resolveDevelopmentEntryPath, resolveDevelopmentLaunch, resolvePrettyDevDomain, shouldUsePrettyDevUrls } from '../src/commands/dev'
 
 describe('buddy dev interactive selection', () => {
   it('dispatches every visible choice to exactly one runner', async () => {
@@ -137,4 +137,48 @@ describe('buddy dev URL selection', () => {
     expect(developmentBrowserCommand('https://postline.localhost/composer', 'linux')).toEqual(['xdg-open', 'https://postline.localhost/composer'])
     expect(developmentBrowserCommand('https://postline.localhost/composer', 'win32')).toEqual(['rundll32', 'url.dll,FileProtocolHandler', 'https://postline.localhost/composer'])
   })
+})
+
+// stacksjs/stacks#3678: new apps have no docs/ folder, yet `buddy dev` started
+// the docs server and printed a Docs URL that only answered 500.
+describe('buddy dev docs server', () => {
+  it('routes /docs on the pretty domain only when the app has docs', () => {
+    const routes = (includeDocs: boolean) => buildRpxProxySpecs({ domain: 'app.localhost', frontendPort: 3000, apiPort: 3008, docsPort: 3006, dashboardPort: 3002, dashboardDomain: null, includeDocs })[0]?.pathRewrites?.map(rewrite => rewrite.from)
+    expect(routes(true)).toEqual(['/api', '/docs'])
+    expect(routes(false)).toEqual(['/api'])
+  })
+
+  it('starts it and prints its URL only for an app with docs/', () => {
+    const source = readFileSync(join(import.meta.dir, '../src/commands/dev.ts'), 'utf8')
+    expect(source).toContain(`const includeDocs = existsSync(projectPath('docs'))`)
+    expect(source).toMatch(/const docsPromise = includeDocs\s*\?\s*a\.runDocsDevServer\(/)
+    expect(source).toMatch(/if \(includeDocs\)\s*console\.log\(`[^`]*bold\('Docs'\)/)
+  })
+
+  it('is left out of buddy share for an app without docs/', () => {
+    const source = readFileSync(join(import.meta.dir, '../src/commands/share.ts'), 'utf8')
+    expect(source).toContain(`const hasDocs = existsSync(projectPath('docs'))`)
+    expect(source).toMatch(/serviceType === 'docs' && !hasDocs/)
+    expect(source).toMatch(/\.filter\(companion => companion\.suffix !== 'docs' \|\| hasDocs\)/)
+  })
+
+  it('stops with a message when started on its own in an app without docs/', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'stacks-dev-docs-'))
+    try {
+      const child = Bun.spawn([process.execPath, join(import.meta.dir, '../../actions/src/dev/docs.ts')], {
+        cwd: root,
+        env: { ...process.env, PORT_DOCS: String(40_000 + Math.floor(Math.random() * 10_000)) },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const timer = setTimeout(() => child.kill(), 15_000)
+      const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+      clearTimeout(timer)
+      expect(exit, `${stdout}\n${stderr}`).toBe(1)
+      expect(stderr).toContain('no docs/ folder')
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30_000)
 })
