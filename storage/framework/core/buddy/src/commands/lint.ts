@@ -31,7 +31,7 @@ function wantsNoIgnore(options: { noIgnore?: boolean, ignore?: boolean, 'no-igno
 /**
  * Render the stx conformance report and own the exit code.
  *
- * Baselines come from `config/lint.ts`. Dropping BELOW one is a failure too:
+ * Baselines come from `config/code-style.ts` (`stx.baselines`). Dropping BELOW one is a failure too:
  * the count is stale, and a ratchet that only ever loosens is theatre. When
  * that happens the new numbers are printed ready to paste back, rather than
  * having the linter rewrite a config file underneath the author.
@@ -50,7 +50,7 @@ async function runStxChecks(startTime: number): Promise<void> {
       for (const line of r.detail.slice(0, 8)) out.push(`          ${line}`)
     }
     else if (r.status === 'loosened') {
-      out.push(`  DROP  ${r.label}: ${r.count} < baseline ${r.baseline} - lower it in config/lint.ts`)
+      out.push(`  DROP  ${r.label}: ${r.count} < baseline ${r.baseline} - lower it in config/code-style.ts`)
     }
     else {
       out.push(`  ok    ${r.label}${r.baseline > 0 ? `  (${r.count}, held)` : ''}`)
@@ -61,7 +61,7 @@ async function runStxChecks(startTime: number): Promise<void> {
     out.push('', '  note: no build output found - the dist checks did not run. Run `./buddy build` first.')
 
   if (report.loosened > 0) {
-    out.push('', '  Current counts, for config/lint.ts:')
+    out.push('', '  Current counts, for config/code-style.ts:')
     for (const [id, count] of Object.entries(report.counts).sort(([a], [b]) => a.localeCompare(b)))
       out.push(`      '${id}': ${count},`)
   }
@@ -129,10 +129,10 @@ export function lint(buddy: CLI): void {
 
       if (options.stx) {
         // The stx checks grade the project against the baselines in
-        // config/lint.ts, so there is no honest way to scope them to a path.
+        // config/code-style.ts, so there is no honest way to scope them to a path.
         // Saying so beats accepting the paths and ignoring them.
         if (paths?.length)
-          await refusePaths('lint --stx', paths, 'the stx checks grade the whole project against the baselines in config/lint.ts', startTime)
+          await refusePaths('lint --stx', paths, 'the stx checks grade the whole project against the baselines in config/code-style.ts', startTime)
         await runStxChecks(startTime)
         return
       }

@@ -116,7 +116,6 @@ export const MINIMAL_OPTIONAL_CONFIG = [
   'config/dashboard.ts',
   'config/docs.ts',
   'config/library.ts',
-  'config/lint.ts',
   'config/logging.ts',
   'config/mobile.ts',
   'config/monitoring.ts',

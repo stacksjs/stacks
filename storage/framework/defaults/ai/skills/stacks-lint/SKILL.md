@@ -17,7 +17,7 @@ it does not wrap ESLint. ESLint-style disable comments are compatibility syntax.
 - `./buddy lint --max-warnings 0`: require zero errors and warnings.
 - `./buddy lint:fix --max-warnings 0`: fix supported findings and enforce the warning budget.
 - `./buddy format`: write formatting; `./buddy format --check` checks without writing.
-- `./buddy lint --stx`: run the separate stx conformance checks from `config/lint.ts`.
+- `./buddy lint --stx`: run the stx conformance checks configured under `stx` in `config/code-style.ts`.
 
 All four take paths and lint only what you name: `./buddy lint:fix app/Jobs/Foo.ts`
 fixes that file, `./buddy lint app/Jobs docs` covers those two directories, and

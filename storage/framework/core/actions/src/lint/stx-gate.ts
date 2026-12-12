@@ -94,30 +94,36 @@ const REQUIRED_STX_CONFIG_KEYS: Array<[key: string, why: string]> = [
   ['pagesDir', 'must accompany root - resolveStxRoot falls back to a non-existent "pages"'],
 ]
 
-/** Read `config/lint.ts`, falling back to defaults when a project has none. */
+/** Read `stx` lint options from `config/code-style.ts` (falling back to legacy `config/lint.ts` or defaults). */
 export async function loadStxLintConfig(root: string): Promise<StxLintConfig> {
-  const candidates = ['config/lint.ts', 'config/lint.js']
-  const found = candidates.find(c => existsSync(join(root, c)))
-  if (!found)
-    return { ...DEFAULT_STX_LINT_CONFIG }
+  const candidates = ['config/code-style.ts', 'config/code-style.js', 'config/lint.ts', 'config/lint.js']
 
-  try {
-    const mod = await import(join(root, found)) as { default?: { stx?: Partial<StxLintConfig> } }
-    const stx = mod.default?.stx ?? {}
-    return {
-      ...DEFAULT_STX_LINT_CONFIG,
-      ...stx,
-      baselines: { ...stx.baselines },
-      // A project naming its own exemptions replaces the default rather than
-      // appending, so one with no email templates can drop the entry.
-      styleExempt: stx.styleExempt ?? DEFAULT_STX_LINT_CONFIG.styleExempt,
-      doctypeExempt: stx.doctypeExempt ?? [],
-      staleRules: stx.staleRules ?? {},
+  for (const candidate of candidates) {
+    if (!existsSync(join(root, candidate)))
+      continue
+
+    try {
+      const mod = await import(join(root, candidate)) as { default?: { stx?: Partial<StxLintConfig> } }
+      const stx = mod.default?.stx
+      if (!stx)
+        continue
+      return {
+        ...DEFAULT_STX_LINT_CONFIG,
+        ...stx,
+        baselines: { ...stx.baselines },
+        // A project naming its own exemptions replaces the default rather than
+        // appending, so one with no email templates can drop the entry.
+        styleExempt: stx.styleExempt ?? DEFAULT_STX_LINT_CONFIG.styleExempt,
+        doctypeExempt: stx.doctypeExempt ?? [],
+        staleRules: stx.staleRules ?? {},
+      }
+    }
+    catch (error) {
+      throw new Error(`Could not read ${candidate}: ${(error as Error).message}`)
     }
   }
-  catch (error) {
-    throw new Error(`Could not read ${found}: ${(error as Error).message}`)
-  }
+
+  return { ...DEFAULT_STX_LINT_CONFIG }
 }
 
 async function scanGlob(pattern: string, root: string): Promise<string[]> {
