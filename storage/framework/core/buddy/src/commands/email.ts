@@ -7,7 +7,8 @@ import { getErrorMessage } from '@stacksjs/utils'
 import { reprocessInboundEmails } from '../email-reprocess'
 
 async function loadEmailConfig(): Promise<any> {
-  const { email } = await import('@stacksjs/config')
+  const { email, overridesReady } = await import('@stacksjs/config')
+  await overridesReady.catch(() => {})
   return email
 }
 

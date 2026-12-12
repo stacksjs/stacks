@@ -8,7 +8,7 @@
  * developer's home directory in the HTML - and the build still exited 0. No
  * amount of reading `.stx` files catches that; only reading `dist/` does.
  *
- * Configured from `config/lint.ts` like every other Stacks subsystem. Counts
+ * Configured from `config/code-style.ts` like every other Stacks subsystem. Counts
  * are compared against the baselines declared there: going ABOVE one is a
  * regression, and dropping BELOW one without lowering it is also reported,
  * because a ratchet that only ever loosens is theatre.

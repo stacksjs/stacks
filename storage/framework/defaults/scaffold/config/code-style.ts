@@ -1,0 +1,179 @@
+import type { LintConfig } from '@stacksjs/types'
+import type { PickierOptions } from 'pickier'
+
+/**
+ * Code style & lint configuration.
+ *
+ * Configures pickier formatting/linting rules (`./buddy lint`, `./buddy format`)
+ * and the stx conformance checks behind `./buddy lint --stx`.
+ *
+ * STX baselines are a ratchet: a number is debt, not a target. Going above a
+ * baseline fails, and dropping below one is reported so cleared violations are
+ * locked in.
+ */
+const config: PickierOptions & LintConfig = {
+  format: {
+    extensions: ['ts', 'js', 'stx', 'json', 'yaml', 'md'],
+    indent: 2,
+    quotes: 'single',
+    semi: false,
+  },
+
+  rules: {
+    noDebugger: 'off',
+    noConsole: 'off',
+  },
+
+  pluginRules: {
+    // Disable regexp rules that cause false positives on route definitions
+    'regexp/no-unused-capturing-group': 'off',
+    'regexp/no-super-linear-backtracking': 'off',
+    'regexp/optimal-quantifier-concatenation': 'off',
+    // Disable style rules that conflict with common patterns or generated code
+    'style/brace-style': 'off',
+    'style/max-statements-per-line': 'off',
+    'style/quotes': 'off',
+    'indent': 'off',
+    'quotes': 'off',
+    // Allow top-level await (used in TypeScript migrations and scripts)
+    'ts/no-top-level-await': 'off',
+    'no-console': 'off',
+    // Markdown rules — docs are authored prose, not code
+    'markdown/heading-increment': 'off',
+    'markdown/no-empty-links': 'off',
+    'markdown/link-image-style': 'off',
+    'markdown/single-title': 'off',
+    'markdown/no-multiple-blanks': 'off',
+    'markdown/no-reversed-links': 'off',
+    'markdown/no-emphasis-as-heading': 'off',
+    'markdown/fenced-code-language': 'off',
+    'markdown/descriptive-link-text': 'off',
+    'markdown/table-column-count': 'off',
+    'markdown/no-duplicate-heading': 'off',
+    'markdown/heading-style': 'off',
+    'markdown/blanks-around-headings': 'off',
+    'markdown/no-bare-urls': 'off',
+    'markdown/reference-links-images': 'off',
+    'markdown/link-image-reference-definitions': 'off',
+    'markdown/code-fence-style': 'off',
+    'markdown/blanks-around-fences': 'off',
+    'markdown/blanks-around-lists': 'off',
+    'markdown/blanks-around-tables': 'off',
+    'markdown/ul-style': 'off',
+    'markdown/ul-indent': 'off',
+    'markdown/ol-prefix': 'off',
+    'markdown/list-indent': 'off',
+    'markdown/link-fragments': 'off',
+    'general/prefer-template': 'off',
+    'pickier/prefer-template': 'off',
+    // STX component & template rules
+    'stx/padding-line-between-blocks': 'warn',
+    'stx/element-newline': 'warn',
+    'stx/no-spaces-around-equal-signs-in-attribute': 'warn',
+    'stx/no-multi-spaces': 'warn',
+    'stx/attribute-quotes': 'warn',
+    'stx/max-attributes-per-line': ['warn', { singleline: 1, multiline: 1 }],
+    'stx/first-attribute-linebreak': 'warn',
+    'stx/html-closing-bracket-newline': 'warn',
+    'stx/html-closing-bracket-spacing': 'warn',
+    'stx/html-self-closing': 'warn',
+    'stx/mustache-interpolation-spacing': 'warn',
+    'stx/no-useless-mustaches': 'warn',
+    'stx/no-duplicate-class': 'warn',
+    'stx/html-comment-content-spacing': 'warn',
+    'stx/no-trailing-spaces': 'warn',
+    'stx/no-multiple-empty-lines': 'warn',
+    'stx/no-empty-attribute': 'warn',
+    'stx/prefer-shorthand-boolean-attribute': 'warn',
+    'stx/consistent-directive-style': 'warn',
+    'stx/html-indent': 'warn',
+    'stx/require-for-key': 'error',
+    'stx/no-duplicate-attributes': 'error',
+    'stx/no-duplicate-id': 'error',
+    'stx/no-unclosed-tags': 'error',
+    'stx/no-void-element-children': 'error',
+    'stx/no-script-url': 'error',
+    'stx/valid-else': 'error',
+    'stx/no-dupe-else-if': 'error',
+    'stx/no-use-if-with-for': 'warn',
+    'stx/no-empty-block': 'warn',
+    'stx/no-empty-heading': 'warn',
+    'stx/no-deprecated-html-tags': 'warn',
+    'stx/component-name-casing': 'warn',
+    'stx/no-lone-template': 'warn',
+    'stx/no-textarea-mustache': 'warn',
+    'stx/prefer-button-type': 'warn',
+    'stx/no-target-blank': 'warn',
+    'stx/require-img-alt': 'warn',
+    'stx/require-iframe-title': 'warn',
+    'stx/no-redundant-roles': 'warn',
+    'stx/no-aria-hidden-on-focusable': 'error',
+    'stx/no-nested-interactive': 'error',
+    'stx/no-positive-tabindex': 'warn',
+    'stx/script-no-var': 'error',
+    'stx/script-prefer-const': 'warn',
+    'stx/script-quotes': 'warn',
+    'stx/script-sort-imports': 'warn',
+    'stx/script-imports': 'error',
+    'stx/no-unused-script-imports': 'warn',
+    // CSS stylesheet rules
+    'css/no-trailing-spaces': 'warn',
+    'css/color-hex-case': 'warn',
+    'css/zero-unit': 'warn',
+    'css/no-invalid-hex': 'error',
+    'css/no-empty-blocks': 'warn',
+    'css/no-duplicate-properties': 'warn',
+    'css/no-duplicate-selectors': 'warn',
+    // JSON & JSONC structural validation
+    'json/no-trailing-comma': 'error',
+    'json/no-comments': 'error',
+    'json/no-duplicate-keys': 'error',
+    'json/valid-json': 'error',
+    // YAML structural validation
+    'yaml/no-tabs': 'error',
+    'yaml/no-trailing-spaces': 'warn',
+    'yaml/no-duplicate-keys': 'error',
+    'yaml/valid-yaml': 'error',
+  },
+
+  ignores: [
+    '**/fixtures/**',
+    '**/coverage/**',
+    '**/temp/**',
+    '**/cache/**',
+    '**/storage/framework/cache/**',
+    '**/storage/framework/auto-imports/**',
+    '**/storage/framework/frontend-dist/**',
+    '**/storage/framework/mobile/**',
+    '**/storage/framework/server/storage/**',
+    '**/.bunpress/**',
+    '**/docs/deps/**',
+    '**/pantry/**',
+  ],
+
+  stx: {
+    doctypeExempt: ['resources/views/layouts/', 'resources/emails/'],
+    baselines: {
+      'comment-landmine': 0,
+      'dist-component-error': 0,
+      'dist-layout-published': 0,
+      'dist-path-leak': 0,
+      'script-tag-balance': 0,
+      'strict-lint': 0,
+      'unmanaged-timer': 0,
+      'style-block': 0,
+      'dom-guard': 0,
+      'inline-style-attr': 0,
+      'plain-internal-anchor': 0,
+
+      // config/ui.ts sets neither `strict` nor `pagesDir`. Pinning pagesDir
+      // changes how stx resolves topology, so it wants its own dev+build pass
+      // rather than being swept in with a lint change.
+      'stx-config-keys': 2,
+
+      'doctype-no-nolayout': 0,
+    },
+  },
+}
+
+export default config

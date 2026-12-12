@@ -1,5 +1,5 @@
 import type { CLI, CreateOptions } from '@stacksjs/types'
-import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -445,7 +445,7 @@ function applyAppVcsTemplate(path: string) {
  * infrastructure: `app.ts` (its description and redirect domains), `blog.ts`
  * and `docs.ts` (stacksjs.com's titles, links and sitemap origin),
  * `library.ts` (publishing under the @stacksjs scope as Chris Breuer) and
- * `mobile.ts` (the com.stacksjs.app bundle id), plus `lint.ts`, whose stx
+ * `mobile.ts` (the com.stacksjs.app bundle id), plus `code-style.ts`, whose stx
  * baselines counted the stacksjs.com pages `replaceFrameworkSite` removes.
  *
  * Runs before unvendoring because its source lives under the defaults tree.
@@ -655,6 +655,16 @@ function removeFrameworkTests(path: string) {
 
     rmSync(resolve(tests, entry), { recursive: true, force: true })
   }
+
+  // Ship a minimal starter test so `./buddy test` passes immediately on day 1
+  // instead of printing "No matching tests found."
+  const starterTestDir = resolve(tests, 'unit')
+  mkdirSync(starterTestDir, { recursive: true })
+  writeFileSync(
+    resolve(starterTestDir, 'example.test.ts'),
+    `import { describe, expect, it } from 'bun:test'\n\ndescribe('example', () => {\n  it('runs the test suite', () => {\n    expect(true).toBe(true)\n  })\n})\n`,
+    'utf8',
+  )
 
   log.success('App starts with a clean test suite')
 }

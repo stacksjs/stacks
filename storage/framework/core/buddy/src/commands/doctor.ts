@@ -243,7 +243,8 @@ async function mailDnsChecks(): Promise<HealthCheck[]> {
   if (!hasExplicitEmailConfig())
     return [{ name: 'Mail DNS', status: 'pass', message: 'No config/email.ts (skipped)' }]
 
-  const { email } = await import('@stacksjs/config')
+  const { email, overridesReady } = await import('@stacksjs/config')
+  await overridesReady.catch(() => {})
   const cfg = (email ?? {}) as { domain?: string, from?: { address?: string }, server?: { enabled?: boolean, postmaster?: unknown, dmarc?: { policy?: unknown } } }
   if (cfg.server?.enabled !== true)
     return [{ name: 'Mail DNS', status: 'pass', message: 'email.server.enabled is off (skipped)' }]
@@ -745,15 +746,25 @@ export function doctor(buddy: CLI): void {
 
       // Queue driver
       await probe(checks, 'Queue driver', async () => {
-        const { config } = await import('@stacksjs/config')
-        const driver = (config as { queue?: { default?: string } }).queue?.default ?? 'sync'
+        const { config, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
+        const driver = process.env.QUEUE_DRIVER?.trim()
+          || process.env.QUEUE_CONNECTION?.trim()
+          || (config as { queue?: { default?: string, driver?: string } }).queue?.default
+          || (config as { queue?: { default?: string, driver?: string } }).queue?.driver
+          || 'sync'
         return `Driver: ${driver}`
       })
 
       // Mail driver — just verify it's resolvable; don't actually send
       await probe(checks, 'Mail driver', async () => {
-        const { config } = await import('@stacksjs/config')
-        const driver = (config as { email?: { default?: string } }).email?.default ?? 'log'
+        const { config, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
+        const driver = process.env.MAIL_MAILER?.trim()
+          || process.env.MAIL_DRIVER?.trim()
+          || (config as { email?: { default?: string, driver?: string } }).email?.default
+          || (config as { email?: { default?: string, driver?: string } }).email?.driver
+          || 'log'
         return `Driver: ${driver}`
       })
 
@@ -873,14 +884,22 @@ export function doctor(buddy: CLI): void {
       // use. Warn loudly so the developer notices before the first upload
       // attempt rather than in a stacktrace. See stacksjs/stacks#1856.
       try {
-        const { filesystems } = await import('@stacksjs/config')
-        const driver = (filesystems as { driver?: string }).driver ?? 'local'
+        const { filesystems, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
+        const driver = process.env.STORAGE_DRIVER?.trim()
+          || process.env.FILESYSTEM_DISK?.trim()
+          || process.env.FILESYSTEM_DRIVER?.trim()
+          || (filesystems as { driver?: string }).driver
+          || 'local'
         if (driver === 's3') {
-          const bucket = process.env.S3_BUCKET ?? (filesystems as { s3?: { bucket?: string } }).s3?.bucket
+          const bucket = process.env.AWS_S3_BUCKET
+            || process.env.AWS_BUCKET
+            || process.env.S3_BUCKET
+            || (filesystems as { s3?: { bucket?: string } }).s3?.bucket
           const accessKeyId = process.env.AWS_ACCESS_KEY_ID
           const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY
           const missing: string[] = []
-          if (!bucket) missing.push('S3_BUCKET')
+          if (!bucket) missing.push('AWS_BUCKET (or AWS_S3_BUCKET / S3_BUCKET)')
           if (!accessKeyId) missing.push('AWS_ACCESS_KEY_ID')
           if (!secretAccessKey) missing.push('AWS_SECRET_ACCESS_KEY')
           if (missing.length > 0) {
@@ -1047,7 +1066,8 @@ export function doctor(buddy: CLI): void {
       // 127.0.0.1 listener.
       await probe(checks, 'Dev ports', async () => {
         const net = await import('node:net')
-        const { config } = await import('@stacksjs/config')
+        const { config, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
         const configured = (config.ports ?? {}) as unknown as Record<string, number | undefined>
         const targets = [
           { name: 'frontend', key: 'frontend', envVar: 'PORT', fallback: 3000 },
@@ -1087,7 +1107,8 @@ export function doctor(buddy: CLI): void {
       // can decide whether to `<feature>:uninstall` (delete them) or
       // `<feature>:install` (re-enable). See stacksjs/stacks#1854.
       try {
-        const { feature } = await import('@stacksjs/config')
+        const { feature, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
         const orphans: Array<{ feature: string, count: number }> = []
         for (const name of FEATURE_NAMES) {
           if (feature(name)) continue

@@ -173,7 +173,7 @@ export async function gatherAboutInfo(options: {
       cache: readSetting(cfg, env, ['cache.driver', 'cache.default'], ['CACHE_DRIVER'], 'memory'),
       queue: readSetting(cfg, env, ['queue.default', 'queue.driver'], ['QUEUE_DRIVER', 'QUEUE_CONNECTION'], 'sync'),
       mail: readSetting(cfg, env, ['email.default', 'email.driver', 'mail.driver'], ['MAIL_MAILER', 'MAIL_DRIVER'], 'log'),
-      storage: readSetting(cfg, env, ['storage.driver', 'filesystems.default'], ['STORAGE_DRIVER', 'FILESYSTEM_DRIVER'], 'local'),
+      storage: readSetting(cfg, env, ['filesystems.driver', 'storage.driver', 'filesystems.default'], ['STORAGE_DRIVER', 'FILESYSTEM_DISK', 'FILESYSTEM_DRIVER'], 'local'),
       searchEngine: readSetting(cfg, env, ['searchEngine.driver', 'search.driver'], ['SEARCH_ENGINE_DRIVER', 'SEARCH_DRIVER'], 'meilisearch'),
       realtime: readSetting(cfg, env, ['realtime.driver'], ['REALTIME_DRIVER', 'BROADCAST_DRIVER'], 'socket'),
       session: readSetting(cfg, env, ['session.driver', 'auth.session.driver'], ['SESSION_DRIVER'], 'cookie'),

@@ -24,7 +24,7 @@
  */
 
 import { handleDynamicOAuthRegistration, oauthAuthorizationServerMetadataPath, openidConfigurationMetadataPath, resolveOAuthProviderConfig } from '@stacksjs/auth'
-import { config } from '@stacksjs/config'
+import { config, feature as isFeatureEnabled } from '@stacksjs/config'
 import { route } from '@stacksjs/router'
 import { readJsonBody, RequestBodyError } from '@stacksjs/router/body'
 
@@ -56,8 +56,11 @@ route.post('/login', 'Actions/Auth/LoginAction').rateLimit(5, 'minute')
 route.post('/register', 'Actions/Auth/RegisterAction').middleware('honeypot').rateLimit(3, 'minute')
 // The setup link carries its own one-time operator credential. Both calls
 // keep browser CSRF protection, and only completion consumes the link.
-route.post('/api/dashboard/setup/validate', 'Actions/Auth/ValidateDashboardSetupAction').rateLimit(10, 'minute')
-route.post('/api/dashboard/setup', 'Actions/Auth/CompleteDashboardSetupAction').rateLimit(5, 'minute')
+// Only mounted when the dashboard feature is enabled.
+if (isFeatureEnabled('dashboard')) {
+  route.post('/api/dashboard/setup/validate', 'Actions/Auth/ValidateDashboardSetupAction').rateLimit(10, 'minute')
+  route.post('/api/dashboard/setup', 'Actions/Auth/CompleteDashboardSetupAction').rateLimit(5, 'minute')
+}
 
 // Email verification (stacksjs/stacks#3577). The link `sendVerificationEmail()`
 // mails is `config.auth.emailVerification.url`, `/verify-email/{id}/{token}`

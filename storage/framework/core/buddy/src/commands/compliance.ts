@@ -30,7 +30,8 @@ async function resolveProfiles(option: string | undefined): Promise<{ profile: S
     process.exit(ExitCode.InvalidArgument)
   }
 
-  const { complianceProfile } = await import('@stacksjs/config')
+  const { complianceProfile, overridesReady } = await import('@stacksjs/config')
+  await overridesReady.catch(() => {})
   let configured: Standard | false
   try {
     configured = complianceProfile()

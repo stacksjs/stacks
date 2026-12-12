@@ -219,7 +219,8 @@ export function search(buddy: CLI): void {
     .command('search:status', 'Show the search engine\'s health, memory and documents per index')
     .option('--json', 'Print the status as JSON', { default: false })
     .action(async (options: { json?: boolean }) => {
-      const { config } = await import('@stacksjs/config')
+      const { config, overridesReady } = await import('@stacksjs/config')
+      await overridesReady.catch(() => {})
       const { formatSearchEngineStatus, readSearchEngineStatus, searchEngineReady } = await import('@stacksjs/search-engine')
       const driver = await searchEngineReady()
       const status = await readSearchEngineStatus(String(config.searchEngine?.driver ?? 'meilisearch'), driver)

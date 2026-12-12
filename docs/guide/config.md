@@ -623,7 +623,7 @@ The rules:
   framework, and the boot error names both files. `then` and the
   `Object.prototype` names are reserved too.
 - **Tool config files are left alone.** Files read directly by their tool,
-  such as `lint.ts`, `code-style.ts`, `env.ts`, `mobile.ts`, `desktop.ts` and
+  such as `code-style.ts`, `env.ts`, `mobile.ts`, `desktop.ts` and
   `health.ts`, are not loaded into `config` (`TOOL_CONFIG_FILES` in
   `@stacksjs/config/sources` lists them). Neither are `*.d.ts`, `*.test.ts`
   and files starting with `_`, so helpers can sit beside your config.
