@@ -2,7 +2,7 @@
   "name": "@stacksjs/scheduler",
   "type": "module",
   "sideEffects": false,
-  "version": "0.75.829",
+  "version": "0.75.830",
   "description": "The Stacks scheduler.",
   "author": "Chris Breuer",
   "contributors": [

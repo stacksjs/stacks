@@ -1,5 +1,16 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.829...v0.75.830)
+
+## 🐛 Bug Fixes
+
+- **dashboard**: debounce global and audit searches through STX ([22908e7](https://github.com/stacksjs/stacks/commit/22908e7)) _(by Chris Breuer)_ ([stacksjs/tipami#201](https://github.com/stacksjs/tipami/issues/201))
+- **backups**: record a restore test that could not restore its dump as failed ([a1a72b1](https://github.com/stacksjs/stacks/commit/a1a72b1)) _(by Chris Breuer)_ ([hqorgs/mapshq#95](https://github.com/hqorgs/mapshq/issues/95))
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.828...v0.75.829)
 
 ## 🐛 Bug Fixes
