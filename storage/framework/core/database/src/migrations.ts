@@ -105,6 +105,8 @@ import { GENERATED_MIGRATION_MARKER, isGeneratedMigration } from './generated-mi
 import { trackIgnoredGeneratedMigrations } from './ignored-migrations'
 import { modelDatabaseExtensionStatements } from './model-extensions'
 import { assertDestructiveCommandAllowed, assertSafeMigrationSql, DestructiveCommandProhibitedError, isDestructiveCommandsProhibited } from './destructive-commands'
+import { normalizeSchemaDialect } from './schema'
+import { compileTypeScriptMigrationSql, executeTypeScriptMigration, isMigrationFile, isTypeScriptMigrationFile } from './ts-migrations'
 
 export { enumTypesCreatedBy, sqlStatementsOf } from './sql-statements'
 
@@ -1586,9 +1588,12 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   if (isDestructiveCommandsProhibited()) {
     const pending = await pendingMigrationFiles()
     const dir = migrationDirectory(getDialect())
+    const schemaDialect = normalizeSchemaDialect(getDialect())
     for (const file of pending) {
       try {
-        const sql = readFileSync(join(dir, file), 'utf8')
+        const sql = isTypeScriptMigrationFile(file)
+          ? (await compileTypeScriptMigrationSql(join(dir, file), schemaDialect)).join(';\n')
+          : readFileSync(join(dir, file), 'utf8')
         assertSafeMigrationSql(sql, `migrate (${file})`)
       }
       catch (error) {
@@ -1792,7 +1797,68 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
     const strict = process.env.STACKS_MIGRATE_STRICT === '1'
     const snapshot = strict && gatedTables.length ? readStoredMigrationPlan(dialect) : undefined
     const plan = snapshot && migrationAuditPlan(snapshot, gatedTables)
-    await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
+    const gatedSet = new Set(gated.map(entry => entry.file))
+    const committedTsFiles = listTypeScriptMigrationFiles(run.committed).filter(file => !gatedSet.has(file))
+    const pendingTsFiles = committedTsFiles.filter(file => !appliedNamesBefore.has(file))
+
+    if (pendingTsFiles.length === 0) {
+      await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
+    }
+    else {
+      const pendingSqlFiles = listSqlCorpusFiles(corpusDir).filter(file => !appliedNamesBefore.has(file))
+      const ordered: Array<{ kind: 'sql' | 'ts', file: string }> = [
+        ...pendingSqlFiles.map(file => ({ kind: 'sql' as const, file })),
+        ...pendingTsFiles.map(file => ({ kind: 'ts' as const, file })),
+      ].sort((a, b) => a.file.localeCompare(b.file))
+
+      const chunks: Array<{ kind: 'sql', files: string[] } | { kind: 'ts', file: string }> = []
+      for (const item of ordered) {
+        if (item.kind === 'ts') {
+          chunks.push({ kind: 'ts', file: item.file })
+        }
+        else {
+          const prev = chunks[chunks.length - 1]
+          if (prev && prev.kind === 'sql')
+            prev.files.push(item.file)
+          else
+            chunks.push({ kind: 'sql', files: [item.file] })
+        }
+      }
+
+      const sqlChunkCount = chunks.filter(c => c.kind === 'sql').length
+      const nextBatch = lastBatchBefore + 1
+      const schemaDialect = normalizeSchemaDialect(dialect)
+
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i]!
+        if (chunk.kind === 'sql') {
+          if (sqlChunkCount === 1) {
+            await qbExecuteMigrationWithReport(corpusDir, strict ? { strict: true, plan } : { auditDrift: false })
+          }
+          else {
+            const chunkDir = join(run.staged, `__chunk_${i}`)
+            mkdirSync(chunkDir, { recursive: true })
+            try {
+              for (const file of chunk.files)
+                writeFileSync(join(chunkDir, file), readFileSync(join(corpusDir, file)))
+              await qbExecuteMigrationWithReport(chunkDir, { auditDrift: false })
+            }
+            finally {
+              rmSync(chunkDir, { recursive: true, force: true })
+            }
+          }
+        }
+        else {
+          log.debug(`[migration] Running TypeScript migration: ${chunk.file}`)
+          await executeTypeScriptMigration(join(run.committed, chunk.file), {
+            dialect: schemaDialect,
+            recordInLedger: true,
+            migrationName: chunk.file,
+            batch: nextBatch,
+          })
+        }
+      }
+    }
 
     const appliedAfterRecords = await getAppliedMigrations()
     const newlyApplied = appliedAfterRecords
@@ -1891,7 +1957,8 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       else
         log.warn(`[migration] Could not read the migrations table to confirm every file was applied: ${message}`)
     }
-    const stillPending = ledgerRows ? unrecordedMigrationFiles(listCorpusFiles(corpusDir), ledgerRows) : []
+    const expectedCorpusFiles = [...listCorpusFiles(corpusDir), ...committedTsFiles]
+    const stillPending = ledgerRows ? unrecordedMigrationFiles(expectedCorpusFiles, ledgerRows) : []
     if (stillPending.length > 0 && process.env.STACKS_ALLOW_PENDING_MIGRATIONS !== '1') {
       return err(new Error(
         `Applied ${appliedCount} migration${appliedCount === 1 ? '' : 's'}, but ${stillPending.length} migration file${stillPending.length === 1 ? ' is' : 's are'} `
@@ -1985,10 +2052,30 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
   }
 }
 
-/** The `.sql` files directly in a corpus directory, the set the runner reads. */
+/** The `.sql` and `.ts` migration files directly in a corpus directory, the set the runner reads. */
 function listCorpusFiles(dir: string): string[] {
   try {
-    return readdirSync(dir).filter(file => file.endsWith('.sql'))
+    return readdirSync(dir).filter(file => isMigrationFile(file))
+  }
+  catch {
+    return []
+  }
+}
+
+/** Only the `.sql` files in a corpus directory. */
+function listSqlCorpusFiles(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter(file => file.endsWith('.sql')).sort()
+  }
+  catch {
+    return []
+  }
+}
+
+/** Only the TypeScript `.ts` migration files in a corpus directory. */
+function listTypeScriptMigrationFiles(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter(file => isTypeScriptMigrationFile(file)).sort()
   }
   catch {
     return []

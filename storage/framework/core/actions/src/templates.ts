@@ -265,6 +265,29 @@ export default defineModel({
 );
 `,
 
+  migrationTsCreate: `import { defineMigration, Schema } from '@stacksjs/database'
+
+export default defineMigration({
+  async up() {
+    await Schema.create('{0}', (table) => {
+      table.id()
+      table.timestamps()
+    })
+  },
+})
+`,
+
+  migrationTsTable: `import { defineMigration, Schema } from '@stacksjs/database'
+
+export default defineMigration({
+  async up() {
+    await Schema.table('{0}', (table) => {
+      // table.string('status').default('active')
+    })
+  },
+})
+`,
+
   stackPackageJson: `{
   "name": "{0}",
   "version": "0.0.1",

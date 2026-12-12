@@ -515,6 +515,33 @@ export async function createNotification(options: MakeOptions): Promise<boolean>
   }
 }
 
+export function inferMigrationIntent(
+  optionName: string,
+  options: Pick<MakeOptions, 'create' | 'table'> = {},
+): { mode: 'create' | 'table', table: string } {
+  if (typeof options.create === 'string' && options.create.trim())
+    return { mode: 'create', table: options.create.trim() }
+
+  if (typeof options.table === 'string' && options.table.trim())
+    return { mode: 'table', table: options.table.trim() }
+
+  const snake = kebabCase(optionName).replace(/-/g, '_')
+
+  const createMatch = /^create_(.+?)(?:_table)?$/.exec(snake)
+  if (createMatch?.[1])
+    return { mode: 'create', table: createMatch[1] }
+
+  const alterPrepositionMatch = /^(?:add|update|alter|modify|change|drop|remove|rename)_.+_(?:to|from|in|on)_(.+?)(?:_table)?$/.exec(snake)
+  if (alterPrepositionMatch?.[1])
+    return { mode: 'table', table: alterPrepositionMatch[1] }
+
+  const alterTableMatch = /^(?:update|alter|modify)_(.+?)(?:_table)?$/.exec(snake)
+  if (alterTableMatch?.[1])
+    return { mode: 'table', table: alterTableMatch[1] }
+
+  return { mode: 'create', table: 'table_name' }
+}
+
 export async function createMigration(options: MakeOptions): Promise<void> {
   const optionName = options.name
 
@@ -525,13 +552,31 @@ export async function createMigration(options: MakeOptions): Promise<void> {
     throw new Error('options.name is required and cannot be empty')
 
   parseScaffoldName(optionName, { preserveCase: true })
+  const useTs = Boolean(options.ts || options.schema)
+  const intent = inferMigrationIntent(optionName, options)
+
+  if (useTs) {
+    const fileName = `${Date.now()}-${kebabCase(optionName)}.ts`
+    const filePath = resolveScaffoldPath(p.userMigrationsPath(), fileName)
+    const templateKey = intent.mode === 'table' ? 'migrationTsTable' : 'migrationTsCreate'
+
+    try {
+      await createFileWithTemplate(filePath, templateKey, intent.table)
+      log.success(`Migration created: ${italic(`database/migrations/${fileName}`)}`)
+    }
+    catch (error: any) {
+      log.error(error)
+      throw error
+    }
+    return
+  }
+
   const fileName = `${Date.now()}-${kebabCase(optionName)}.sql`
   const path = resolveScaffoldPath(p.userMigrationsPath(), fileName)
 
-  // Derive the stub table from `create_<table>_table` style names. Anything
-  // else gets a placeholder the user edits before running `buddy migrate`.
-  const snake = kebabCase(optionName).replace(/-/g, '_')
-  const table = /^create_(.+)_table$/.exec(snake)?.[1] ?? 'table_name'
+  // Derive the stub table from `create_<table>_table` style names or `--create`.
+  // Anything else gets a placeholder the user edits before running `buddy migrate`.
+  const table = intent.table
   const driver = (process.env.DB_CONNECTION || 'sqlite').toLowerCase()
   const mysqlLike = driver === 'mysql' || driver === 'singlestore'
   const tableIdentifier = mysqlLike ? `\`${table}\`` : `"${table}"`

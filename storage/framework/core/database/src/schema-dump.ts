@@ -16,6 +16,7 @@ import { toDialectPlaceholders } from '@stacksjs/query-builder'
 import { migrationEffects, migrationRemovals, planRequeue } from './migration-ledger'
 import { stagedMigrationName } from './package-migrations'
 import { extractUpSql, splitSqlStatements } from './rollback'
+import { compileTypeScriptMigrationSql, isMigrationFile, isTypeScriptMigrationFile } from './ts-migrations'
 import { db, getDatabaseDialect, resolvedDatabaseConfig } from './utils'
 
 export interface SchemaDumpOptions {
@@ -367,7 +368,14 @@ async function tablesCreatedInCode(found: { objects: SqliteObject[], migrations:
     }
   }
 
-  const created = new Set(planRequeue(sources.map(({ file, path }) => ({ file, sql: extractUpSql(readFileSync(path, 'utf8')), recorded: true })), new Set()).missing)
+  const compiledSources = await Promise.all(sources.map(async ({ file, path }) => ({
+    file,
+    sql: isTypeScriptMigrationFile(path)
+      ? (await compileTypeScriptMigrationSql(path, 'sqlite')).join(';\n')
+      : extractUpSql(readFileSync(path, 'utf8')),
+    recorded: true,
+  })))
+  const created = new Set(planRequeue(compiledSources, new Set()).missing)
   for (const rename of (frameworkRenames ?? []).flatMap(group => group.tables)) {
     if (created.has(rename.from))
       created.add(rename.to)
@@ -425,10 +433,12 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
   const pruneDir = options.prune && options.migrationsDir && existsSync(options.migrationsDir) ? options.migrationsDir : undefined
   const recorded = new Set(dump.migrations.map(m => m.migration))
   const pruned = pruneDir
-    ? readdirSync(pruneDir).sort().filter(file => file.endsWith('.sql') && (recorded.has(file) || recorded.has(file.replace(/\.sql$/, '')))).map(file => join(pruneDir, file))
+    ? readdirSync(pruneDir).sort().filter(file => isMigrationFile(file) && (recorded.has(file) || recorded.has(file.replace(/\.(?:sql|ts)$/i, '')))).map(file => join(pruneDir, file))
     : []
   for (const path of pruned) {
-    const up = extractUpSql(readFileSync(path, 'utf8'))
+    const up = isTypeScriptMigrationFile(path)
+      ? (await compileTypeScriptMigrationSql(path, dialect)).join(';\n')
+      : extractUpSql(readFileSync(path, 'utf8'))
     const table = [...migrationEffects(up), ...migrationRemovals(up)].map(effect => effect.table?.toLowerCase()).find(name => name !== undefined && inCode.has(name))
     if (table)
       throw new Error(`[database] ${basename(path)} changes ${table}, which buddy migrate builds in code and the dump leaves out, so a fresh database would miss that change. Run without --prune.`)

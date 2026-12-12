@@ -370,12 +370,15 @@ export type LintOptions = {
   [key in LintOption]: boolean
 } & { maxWarnings?: string | number, 'max-warnings'?: string | number } & CliOptions
 
-export type MakeStringOption = 'name' | 'chat' | 'sms' | 'env'
+export type MakeStringOption = 'name' | 'chat' | 'sms' | 'env' | 'create' | 'table'
 export type MakeBooleanOption =
   /** The kebab spelling the parser also supplies, read alongside `dryRun`. */
   | 'dry-run'
   /** `make:policy --register`, which adds the policy to app/Gates.ts. */
   | 'register'
+  /** `make:migration --ts` / `--schema`: scaffold a Laravel-style TypeScript Schema migration. */
+  | 'ts'
+  | 'schema'
   /** Kebab spellings read alongside `withValidation` / `withAuth`. */
   | 'with-validation'
   | 'with-auth'

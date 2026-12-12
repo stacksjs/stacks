@@ -38,6 +38,7 @@ import { renameIdentifierPart } from './framework-renames'
 import { comparableIndexKey, postgresIndexStatement } from './index-shape'
 import { resolveMigrationDirectory } from './migration-path'
 import { guardedBlockStatements, sqlStatementsOf } from './sql-statements'
+import { compileTypeScriptMigrationSql, isMigrationFile, isTypeScriptMigrationFile } from './ts-migrations'
 
 export type LedgerDialect = 'sqlite' | 'mysql' | 'postgres'
 
@@ -300,7 +301,7 @@ function statementsOf(sql: string): string[] {
  * only failed to see that because it stored the ordinal.
  */
 export function logicalName(file: string): string {
-  return file.replace(/^\d+[-_]/, '').replace(/\.sql$/i, '')
+  return file.replace(/^\d+[-_]/, '').replace(/\.(?:sql|ts)$/i, '')
 }
 
 /**
@@ -808,7 +809,7 @@ function migrationsDir(dir?: string): string {
 function listMigrationFiles(dir: string): string[] {
   if (!existsSync(dir)) return []
   try {
-    return readdirSync(dir).filter(f => f.toLowerCase().endsWith('.sql')).sort()
+    return readdirSync(dir).filter(f => isMigrationFile(f)).sort()
   }
   catch {
     return []
@@ -1012,7 +1013,9 @@ export async function auditMigrationLedger(options: {
     if (gate?.exclude.has(file))
       continue
     try {
-      const sql = readFileSync(join(dir, file), 'utf8')
+      const sql = isTypeScriptMigrationFile(file)
+        ? (await compileTypeScriptMigrationSql(join(dir, file), dialect)).join(';\n')
+        : readFileSync(join(dir, file), 'utf8')
       sources.set(file, gate ? gate.rewrite(sql) : sql)
     }
     catch {

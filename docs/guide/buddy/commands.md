@@ -4864,8 +4864,19 @@ Create a new migration
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-n`, `--name` | Name of the resource to scaffold | value, optional | `false` |
+| `--ts` | Create a Laravel-style TypeScript Schema migration (no down() needed) | boolean, optional | `false` |
+| `--schema` | Alias for --ts (TypeScript Schema migration) | boolean, optional | `false` |
+| `--create` | Table name to create in the migration | value, optional | `false` |
+| `--table` | Existing table name to alter in the migration | value, optional | `false` |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy make:migration create_invoices_table --ts
+buddy make:migration add_status_to_invoices_table --ts
+```
 
 ### `make:model`
 

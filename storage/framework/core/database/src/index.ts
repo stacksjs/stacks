@@ -82,6 +82,11 @@ export * from './types'
 
 // Migrations
 export * from './migrations'
+export * from './blueprint'
+export * from './schema'
+export * from './ts-migrations'
+export { Column } from './column'
+export { Table } from './table'
 
 // Renames the framework made to its own default models, carried into databases
 // and snapshots that predate them (stacksjs/stacks#2382).
