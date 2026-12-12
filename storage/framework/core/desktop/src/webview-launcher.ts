@@ -351,7 +351,9 @@ export interface WebviewDatabase {
   filename?: string
   /** Every migration the build applied, by file name, as SQL. */
   migrations: Record<string, string>
-  migrate: (options: { databasePath: string, migrations: Record<string, string> }) => { applied: string[] }
+  /** The app's schema dump, as SQL, which a database with no migrations recorded loads first. */
+  schema?: string
+  migrate: (options: { databasePath: string, migrations: Record<string, string>, schema?: string }) => { applied: string[] }
   /** Apply the optional framework-managed auth schema to the same database. */
   migrateAuth?: (databasePath: string) => Promise<{ success: boolean, error?: string }>
 }
@@ -433,7 +435,7 @@ export async function runWebviewApp(options: RunWebviewAppOptions): Promise<numb
       // Before the module loads: config reads DB_DATABASE_PATH when it is first
       // evaluated, and the module's code may open the database at once.
       if (options.database && databasePath) {
-        const { applied } = options.database.migrate({ databasePath, migrations: options.database.migrations })
+        const { applied } = options.database.migrate({ databasePath, migrations: options.database.migrations, schema: options.database.schema })
         if (applied.length) console.log(`${tag} applied ${applied.length} migration(s) to ${databasePath}`)
         process.env.DB_CONNECTION = 'sqlite'
         process.env.DB_DATABASE_PATH = databasePath
@@ -677,6 +679,8 @@ export function renderWebviewEntry(options: {
   launcherModule?: string
   /** Migrations to apply at launch: file name to its file on the build machine (`agent.database`). */
   migrations?: Record<string, string>
+  /** The schema dump a new database loads before them: its file on the build machine. */
+  schemaDump?: string
   databaseFilename?: string
   /** Initialize managed auth tables as part of startup (`agent.database.auth`). */
   databaseAuth?: boolean
@@ -693,6 +697,7 @@ export function renderWebviewEntry(options: {
   if (migrations) {
     imports.push(`import { migrateCompiledDatabase } from ${JSON.stringify(options.migrationRunner ?? '@stacksjs/database/compiled-migrations')}`)
     migrations.forEach(([, file], index) => imports.push(`import migration${index} from ${JSON.stringify(file)} with { type: 'text' }`))
+    if (options.schemaDump) imports.push(`import schemaDump from ${JSON.stringify(options.schemaDump)} with { type: 'text' }`)
   }
   const migrateAuth = options.databaseAuth === true
     ? `
@@ -706,7 +711,7 @@ export function renderWebviewEntry(options: {
     },`
     : ''
   const database = migrations
-    ? `\n  database: {${options.databaseFilename ? `\n    filename: ${JSON.stringify(options.databaseFilename)},` : ''}\n    migrations: {\n${migrations.map(([name], index) => `      ${JSON.stringify(name)}: migration${index},`).join('\n')}\n    },\n    migrate: migrateCompiledDatabase,${migrateAuth}\n  },`
+    ? `\n  database: {${options.databaseFilename ? `\n    filename: ${JSON.stringify(options.databaseFilename)},` : ''}\n    migrations: {\n${migrations.map(([name], index) => `      ${JSON.stringify(name)}: migration${index},`).join('\n')}\n    },${options.schemaDump ? '\n    schema: schemaDump,' : ''}\n    migrate: migrateCompiledDatabase,${migrateAuth}\n  },`
     : ''
   const prepare = options.prepareEntry
     ? `\n  prepare: async context => (await import(${JSON.stringify(options.prepareEntry)})).default(context),`

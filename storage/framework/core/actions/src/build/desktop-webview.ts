@@ -38,7 +38,7 @@ import {
   windowsRuntimeCompanions,
 } from '@stacksjs/desktop-build'
 import { projectPath } from '@stacksjs/path'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles } from './macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump } from './macos-native'
 
 /**
  * `buddy build:desktop` for a project whose `config/desktop.ts` declares a
@@ -78,8 +78,9 @@ const appFiles = config.agent.appRoutes ? await appBundleFiles(root, agentEntry 
 if (appFiles) await log.info(`Bundling ${appFiles.routes.length} route file(s), ${Object.keys(appFiles.actions).length} action(s) and ${Object.keys(appFiles.middleware).length} middleware into the agent`)
 // The migrations buddy migrate applies, compiled in and applied at launch (stacksjs/stacks#3368).
 const migrationFiles = config.agent.database ? await appMigrationFiles(root) : undefined
+const schemaDump = migrationFiles ? appSchemaDump(root) : undefined
 const databaseOptions = typeof config.agent.database === 'object' ? config.agent.database : undefined
-if (migrationFiles) await log.info(`Bundling ${Object.keys(migrationFiles).length} migration(s) for the app's own database`)
+if (migrationFiles) await log.info(`Bundling ${Object.keys(migrationFiles).length} migration(s)${schemaDump ? ' and the schema dump' : ''} for the app's own database`)
 // The project's config/*.ts, named so the bundler carries them (stacksjs/stacks#3368).
 const configFiles = config.agent.config ? appConfigFiles(root) : undefined
 if (configFiles) await log.info(`Bundling ${Object.keys(configFiles).length} config file(s): ${Object.keys(configFiles).join(', ')}`)
@@ -138,7 +139,7 @@ if (process.env.STACKS_DESKTOP_LAUNCH === '1') {
     databaseFilename: databaseOptions?.filename,
     databaseAuth: databaseOptions?.auth,
     ...appFiles,
-    ...(migrationFiles ? { migrations: migrationFiles } : {}),
+    ...(migrationFiles ? { migrations: migrationFiles, schemaDump } : {}),
     ...(configFiles ? { configFiles } : {}),
     ...(existsSync(viewsDir) ? { stxViews: { dir: viewsDir, root, ...(config.agent.components?.length ? { components: resolveWebviewComponents(root, config.agent.components) } : {}) } } : {}),
   }))
@@ -279,7 +280,7 @@ for (const target of targets) {
     databaseFilename: databaseOptions?.filename,
     databaseAuth: databaseOptions?.auth,
     ...appFiles,
-    ...(migrationFiles ? { migrations: migrationFiles } : {}),
+    ...(migrationFiles ? { migrations: migrationFiles, schemaDump } : {}),
     ...(configFiles ? { configFiles } : {}),
     viewFiles,
     ...(embedded ? { embeddedRuntime: runtime } : {}),

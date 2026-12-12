@@ -288,6 +288,31 @@ CREATE TRIGGER reject_insert BEFORE INSERT ON checks BEGIN SELECT RAISE(ABORT, '
     }
   })
 
+  test('starts from the schema dump beside the corpus, which stands for the migrations it records', () => {
+    const database = mkdtempSync(join(tmpdir(), 'stacks-migration-tables-'))
+    try {
+      mkdirSync(join(database, 'migrations'))
+      mkdirSync(join(database, 'schema'))
+      writeFileSync(join(database, 'schema/sqlite-schema.sql'), `-- Stacks Schema Dump (sqlite)
+
+CREATE TABLE IF NOT EXISTS migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, migration VARCHAR(255) NOT NULL UNIQUE, batch INTEGER);
+
+CREATE TABLE IF NOT EXISTS roles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+
+-- Recorded Migrations
+INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000001-create-roles-table.sql', 1);
+`)
+      writeFileSync(join(database, 'migrations/0000000001-create-roles-table.sql'), 'CREATE TABLE recorded_migration_ran (id INTEGER);')
+      writeFileSync(join(database, 'migrations/0000000002-alter-roles-columns.sql'), 'ALTER TABLE roles ADD COLUMN description TEXT;')
+
+      expect(deriveMigrationTables(join(database, 'migrations'))).toEqual({
+        tables: [{ table: 'roles', columns: { id: 'number', name: 'string', description: 'string | null' } }],
+        errors: [],
+      })
+    }
+    finally { cleanup(database) }
+  })
+
   test('a missing corpus is not an error', () => {
     const result = deriveMigrationTables(join(tmpdir(), 'stacks-no-such-corpus-dir'))
     expect(result.tables).toHaveLength(0)

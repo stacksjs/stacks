@@ -6729,7 +6729,7 @@ buddy schedule:test nightly-cleanup --json
 
 ### `schema:dump`
 
-Dump the active database schema to a deterministic SQL file
+Dump the active database schema to a deterministic SQL file. On SQLite, `buddy migrate` loads it first into a fresh database
 
 - Usage: `$ buddy schema:dump`
 - Namespace: `schema`
@@ -6739,7 +6739,7 @@ Dump the active database schema to a deterministic SQL file
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `--output` | Custom output path for the schema SQL dump | value, required | - |
-| `--prune` | Delete recorded migration files after dumping the schema | boolean, optional | `false` |
+| `--prune` | Delete the recorded migration files after dumping (SQLite only). Run it only after every database has migrated: one that has not would never run them | boolean, optional | `false` |
 | `--json` | Output schema dump metadata as JSON | boolean, optional | `false` |
 
 Examples:

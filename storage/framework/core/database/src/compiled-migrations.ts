@@ -37,6 +37,8 @@ export interface CompiledMigrationOptions {
   databasePath: string
   /** Every migration the build carries, by file name, e.g. `0000000003-alter-posts.sql`. */
   migrations: Record<string, string>
+  /** The app's schema dump (`buddy schema:dump`), loaded first into a database with no migrations recorded. */
+  schema?: string
   /** Where pre-migration backups go. The database's own directory unless given. */
   backupDir?: string
   /** How many pre-migration backups to keep. Three unless given. */
@@ -83,6 +85,9 @@ export function managesOwnTransaction(sql: string): boolean {
   const withoutComments = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
   return /(?:^|;)\s*BEGIN\b/i.test(withoutComments)
 }
+
+/** What the schema dump is called in errors and backup names. */
+const SCHEMA_DUMP = 'sqlite-schema.sql'
 
 /** The number a migration file name starts with, or 0. */
 function migrationNumber(name: string): number {
@@ -138,23 +143,32 @@ function headerUserVersion(databasePath: string): number | undefined {
   return header.readInt32BE(60)
 }
 
-/** The migrations a build carries that this database has not had, in order. */
-export function pendingMigrations(databasePath: string, migrations: Record<string, string>): string[] {
-  const names = Object.keys(migrations).sort()
+/** The migrations a SQLite schema dump records: a database that loads it has had them. */
+export function schemaDumpMigrations(schema: string): string[] {
+  return [...schema.matchAll(/^INSERT OR IGNORE INTO migrations \(migration(?:, batch)?\) VALUES \('((?:[^']|'')*)'/gm)].map(match => match[1]!.replace(/''/g, '\''))
+}
+
+/** The migrations a database's ledger records. */
+function recordedMigrations(databasePath: string): Set<string> {
   if (!existsSync(databasePath))
-    return names
+    return new Set()
   const database = new Database(databasePath, { readonly: true })
   try {
-    const done = new Set((database.query('SELECT migration FROM migrations').all() as Array<{ migration: string }>).map(row => row.migration))
-    return names.filter(name => !done.has(name))
+    return new Set((database.query('SELECT migration FROM migrations').all() as Array<{ migration: string }>).map(row => row.migration))
   }
   catch {
     // No ledger: nothing has been applied.
-    return names
+    return new Set()
   }
   finally {
     database.close()
   }
+}
+
+/** The migrations a build carries that this database has not had, in order. */
+export function pendingMigrations(databasePath: string, migrations: Record<string, string>): string[] {
+  const done = recordedMigrations(databasePath)
+  return Object.keys(migrations).sort().filter(name => !done.has(name))
 }
 
 /** Write a consistent copy of a live database to `destination`, readable by its owner only. */
@@ -199,11 +213,20 @@ function pruneBackups(databasePath: string, backupDir: string, keep: number): vo
  * ledger row commit together. A rebuild runs as written and its row is
  * recorded straight after; whatever it left open is rolled back if it fails.
  */
-function applyMigrations(databasePath: string, migrations: Record<string, string>, pending: string[]): string[] {
+function applyMigrations(databasePath: string, migrations: Record<string, string>, pending: string[], schema?: string): string[] {
   const database = new Database(databasePath)
   const applied: string[] = []
   try {
     database.exec('PRAGMA journal_mode = WAL')
+    // Before the ledger below: the dump creates its own, with the columns its rows fill.
+    if (schema !== undefined) {
+      try {
+        database.transaction(() => database.exec(schema))()
+      }
+      catch (error) {
+        throw Object.assign(error instanceof Error ? error : new Error(String(error)), { migration: SCHEMA_DUMP })
+      }
+    }
     database.exec(`CREATE TABLE IF NOT EXISTS migrations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       migration VARCHAR(255) NOT NULL UNIQUE,
@@ -260,7 +283,9 @@ function stampVersion(databasePath: string, version: number): number {
 /**
  * Bring the database at `databasePath` up to the schema `migrations` describe.
  *
- * A missing database is created and given every migration, with no backup.
+ * A missing database is created and given every migration, with no backup;
+ * with a schema dump, a database with no migrations recorded loads it first
+ * and is given only the migrations it does not record.
  * An existing one is first checked against the build: a newer schema throws
  * {@link NewerSchemaError} and nothing changes. When anything is pending, a
  * consistent backup is written, the pending files are applied in order, and a
@@ -269,7 +294,8 @@ function stampVersion(databasePath: string, version: number): number {
  */
 export function migrateCompiledDatabase(options: CompiledMigrationOptions): CompiledMigrationResult {
   const { databasePath, migrations } = options
-  const supported = schemaVersion(migrations)
+  const dumped = options.schema === undefined ? [] : schemaDumpMigrations(options.schema)
+  const supported = Math.max(schemaVersion(migrations), ...dumped.map(migrationNumber))
   const created = !existsSync(databasePath)
   mkdirSync(dirname(databasePath), { recursive: true })
 
@@ -279,27 +305,29 @@ export function migrateCompiledDatabase(options: CompiledMigrationOptions): Comp
       throw new NewerSchemaError(found, supported)
   }
 
-  const pending = pendingMigrations(databasePath, migrations)
-  if (pending.length === 0)
+  const schema = options.schema !== undefined && recordedMigrations(databasePath).size === 0 ? options.schema : undefined
+  const pending = pendingMigrations(databasePath, migrations).filter(name => schema === undefined || !dumped.includes(name))
+  if (pending.length === 0 && schema === undefined)
     return { applied: [], created, version: stampVersion(databasePath, supported) }
 
   if (created) {
-    const applied = applyMigrations(databasePath, migrations, pending)
+    const applied = applyMigrations(databasePath, migrations, pending, schema)
     chmodSync(databasePath, 0o600)
     return { applied, created, version: stampVersion(databasePath, supported) }
   }
 
   const backupDir = options.backupDir ?? dirname(databasePath)
-  const backup = join(backupDir, `${stem(databasePath)}.before-${pending[0]!.replace(/\.sql$/, '')}.sqlite`)
+  const first = schema === undefined ? pending[0]! : SCHEMA_DUMP
+  const backup = join(backupDir, `${stem(databasePath)}.before-${first.replace(/\.sql$/, '')}.sqlite`)
   backupDatabase(databasePath, backup)
 
   let applied: string[]
   try {
-    applied = applyMigrations(databasePath, migrations, pending)
+    applied = applyMigrations(databasePath, migrations, pending, schema)
   }
   catch (error) {
     restoreDatabase(backup, databasePath)
-    throw new MigrationRestoredError((error as { migration?: string }).migration ?? pending[0]!, backup, error)
+    throw new MigrationRestoredError((error as { migration?: string }).migration ?? first, backup, error)
   }
 
   pruneBackups(databasePath, backupDir, Math.max(1, options.keepBackups ?? 3))

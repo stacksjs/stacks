@@ -8,6 +8,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { log } from '@stacksjs/cli'
 import { appConfigFileNames, userConfigFileNames } from '@stacksjs/config/sources'
+import { schemaDumpMigrations } from '@stacksjs/database/compiled-migrations'
 import { AGENT_MANIFEST, agentHostArguments, compareVersions, desktopLauncherCompileArgs, macosOutputDirectory, macosScreens, macosSelfUpdates, renderAgentEntry, validateMacosDesktop } from '@stacksjs/desktop-build'
 import { projectPath, storagePath } from '@stacksjs/path'
 import { craftBuilderVersion } from './craft-entry'
@@ -466,6 +467,12 @@ export function appConfigFiles(root: string): Record<string, string> {
   return files
 }
 
+/** The schema dump `buddy migrate` loads first into a fresh SQLite database, when the project has one. */
+export function appSchemaDump(root: string): string | undefined {
+  const file = join(root, 'database/schema/sqlite-schema.sql')
+  return existsSync(file) ? file : undefined
+}
+
 /** Runs `buddy migrate` for {@link appMigrationFiles}; tests stand in for it. */
 export type MigrateRunner = (command: string[], env: Record<string, string | undefined>) => { exitCode: number, output: string }
 
@@ -477,7 +484,8 @@ export type MigrateRunner = (command: string[], env: Record<string, string | und
  * copy would drift (stacksjs/stacks#3368).
  *
  * `--no-generate`: a build applies the migrations the project has; it does
- * not write new ones into it.
+ * not write new ones into it. The ones the schema dump records may be gone
+ * (`schema:dump --prune`): the build carries the dump for them.
  */
 export async function appMigrationFiles(root: string, run?: MigrateRunner): Promise<Record<string, string>> {
   const runner: MigrateRunner = run ?? ((command, env) => {
@@ -500,12 +508,14 @@ export async function appMigrationFiles(root: string, run?: MigrateRunner): Prom
       database.close()
     }
 
+    const schema = appSchemaDump(root)
+    const dumped = new Set(schema ? schemaDumpMigrations(readFileSync(schema, 'utf8')) : [])
     const files: Record<string, string> = {}
     const missing: string[] = []
     for (const name of applied) {
       const file = join(root, 'database/migrations', name)
       if (existsSync(file)) files[name] = file
-      else missing.push(name)
+      else if (!dumped.has(name)) missing.push(name)
     }
     if (missing.length)
       throw new Error(`buddy migrate applied migrations that are not in database/migrations: ${missing.join(', ')}`)

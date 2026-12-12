@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { resolveMacosDesktop } from '@stacksjs/desktop-build'
-import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry, macosHostMinimumVersionProblem } from '../src/build/macos-native'
+import { appBundleFiles, appClientScripts, appConfigFiles, appMigrationFiles, appSchemaDump, craftSupportsMaps, craftSupportsWebkit, macosAgentDevManifest, macosAgentEntry, macosHostMinimumVersionProblem } from '../src/build/macos-native'
 
 /**
  * The build side of `macos.agent` and `macos.webkit`: which routes the agent
@@ -214,6 +214,26 @@ describe('appMigrationFiles', () => {
     const root = project()
     try {
       await expect(appMigrationFiles(root, () => ({ exitCode: 1, output: 'no such column: title' }))).rejects.toThrow('no such column: title')
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  test('leaves the migrations the schema dump records to the dump', async () => {
+    const root = project()
+    mkdirSync(join(root, 'database/schema'), { recursive: true })
+    writeFileSync(join(root, 'database/schema/sqlite-schema.sql'), "INSERT OR IGNORE INTO migrations (migration, batch) VALUES ('0000000000-create-users-table.sql', 1);\n")
+    try {
+      const files = await appMigrationFiles(root, (_command, env) => {
+        const db = new Database(env.DB_DATABASE_PATH!)
+        db.exec("CREATE TABLE migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, migration TEXT); INSERT INTO migrations (migration) VALUES ('0000000000-create-users-table.sql'), ('0000000001-create-posts-table.sql')")
+        db.close()
+        return { exitCode: 0, output: '' }
+      })
+
+      expect(files).toEqual({ '0000000001-create-posts-table.sql': join(root, 'database/migrations/0000000001-create-posts-table.sql') })
+      expect(appSchemaDump(root)).toBe(join(root, 'database/schema/sqlite-schema.sql'))
     }
     finally {
       rmSync(root, { recursive: true, force: true })
