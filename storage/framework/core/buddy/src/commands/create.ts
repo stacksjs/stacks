@@ -12,7 +12,7 @@ import { ExitCode } from '@stacksjs/types'
 import { deleteDisabledFeatureMigrations, uninstallAllFeatures } from './features'
 import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
-import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../scaffold-app'
+import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, installMinimalSchemaMigration, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../scaffold-app'
 import { applyAppSiteTemplate } from '../scaffold-site'
 import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
 import { fetchPublishedVersions } from '../registry'
@@ -160,10 +160,19 @@ export function create(buddy: CLI): void {
     if (!options.vendorDefaults)
       linkFrameworkDefaults(path)
 
-    // Collapse the framework's historical SQLite migration chain into a single
-    // `database/schema/sqlite-schema.sql` baseline so new apps start with an
-    // empty `database/migrations/` ready for their own migrations.
-    await squashStarterMigrations(path)
+    if (options.minimal) {
+      // Minimal apps start with a single readable TypeScript Schema migration
+      // (`0000000001-create-users-table.ts`) instead of an 850-line SQLite dump
+      // of 49 framework tables.
+      const installed = installMinimalSchemaMigration(path)
+      log.success(`Installed minimal TypeScript schema (${installed.migrationFile}; replaced ${installed.removedSqlCount} SQL migration${installed.removedSqlCount === 1 ? '' : 's'})`)
+    }
+    else {
+      // Collapse the framework's historical SQLite migration chain into a single
+      // `database/schema/sqlite-schema.sql` baseline so new apps start with an
+      // empty `database/migrations/` ready for their own migrations.
+      await squashStarterMigrations(path)
+    }
   }
 
   // A package app regenerates them too: the template's barrels name the

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { defaults } from '../../config/src/defaults'
 import { USER_CONFIG_FILES } from '../../config/src/sources'
-import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
+import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, installMinimalSchemaMigration, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_INITIAL_MIGRATION_FILE, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const CREATE_COMMAND = join(import.meta.dir, '../src/commands/create.ts')
@@ -192,11 +192,65 @@ describe('buddy new wiring', () => {
     expect(source.indexOf('await dropDisabledFeatureMigrations(path)')).toBeLessThan(provisioning)
   })
 
-  test('squashes starter migrations into sqlite-schema.sql after unvendoring and before regenerating types and committing', () => {
+  test('installs minimal TypeScript schema migration for --minimal and squashes SQL for full apps', () => {
+    const installMinimal = source.indexOf('installMinimalSchemaMigration(path)')
     const squash = source.indexOf('await squashStarterMigrations(path)')
+    expect(installMinimal).toBeGreaterThan(source.indexOf('await unvendorCore(path, options'))
+    expect(installMinimal).toBeLessThan(source.indexOf('await regenerateAutoImports(path, options)'))
     expect(squash).toBeGreaterThan(source.indexOf('await unvendorCore(path, options'))
     expect(squash).toBeLessThan(source.indexOf('await regenerateAutoImports(path, options)'))
     expect(squash).toBeLessThan(source.indexOf('recordScaffold(path)'))
+  })
+
+  test('installMinimalSchemaMigration replaces SQL migrations & snapshot with a clean TS Schema migration and preserves sample demo files', () => {
+    const app = mkdtempSync(join(tmpdir(), 'stacks-minimal-schema-'))
+    try {
+      mkdirSync(join(app, 'database', 'migrations'), { recursive: true })
+      mkdirSync(join(app, 'database', 'schema'), { recursive: true })
+      mkdirSync(join(app, 'storage', 'framework', 'database'), { recursive: true })
+      mkdirSync(join(app, 'config'), { recursive: true })
+      writeFileSync(join(app, 'database', 'migrations', '0000000001-create-users-table.sql'), 'CREATE TABLE users (id INTEGER);\n')
+      writeFileSync(join(app, 'database', 'migrations', '0000000002-create-teams-table.sql'), 'CREATE TABLE teams (id INTEGER);\n')
+      writeFileSync(join(app, 'database', 'schema', 'sqlite-schema.sql'), 'CREATE TABLE legacy (id INTEGER);\n')
+      writeFileSync(join(app, 'storage', 'framework', 'database', 'model-snapshot.sqlite.json'), '{"tables":{}}\n')
+      writeFileSync(join(app, 'config', 'database.ts'), `export default {\n  default: 'sqlite',\n}\n`)
+
+      const result = installMinimalSchemaMigration(app)
+      expect(result).toEqual({
+        migrationFile: MINIMAL_INITIAL_MIGRATION_FILE,
+        removedSqlCount: 2,
+        removedSnapshot: true,
+        updatedDatabaseConfig: true,
+      })
+
+      expect(readdirSync(join(app, 'database', 'migrations'))).toEqual(['0000000001-create-users-table.ts'])
+      expect(existsSync(join(app, 'database', 'schema'))).toBe(false)
+      expect(existsSync(join(app, 'storage', 'framework', 'database', 'model-snapshot.sqlite.json'))).toBe(false)
+
+      const tsMig = readFileSync(join(app, MINIMAL_INITIAL_MIGRATION_FILE), 'utf8')
+      expect(tsMig).toContain(`await Schema.create('users', (table) => {`)
+      expect(tsMig).not.toContain('up(')
+      expect(tsMig).not.toContain('down(')
+
+      const dbConfig = readFileSync(join(app, 'config', 'database.ts'), 'utf8')
+      expect(dbConfig).toContain(`migrationsFormat: 'ts'`)
+
+      // Sample demo files must stay untouched by minimal pruning lists.
+      const minimalPruned = new Set<string>([...MINIMAL_DEMO_ASSETS, ...MINIMAL_BOILERPLATE_FILES, ...MINIMAL_GITHUB_FILES, ...MINIMAL_OPTIONAL_CONFIG])
+      for (const keep of [
+        'app/Actions/NotifyUser.ts',
+        'app/Actions/SendWelcomeEmail.ts',
+        'app/Mail/SubscriptionConfirmation.ts',
+        'resources/functions/counter.ts',
+        'resources/functions/dark.ts',
+        'storage/private/logo.png',
+      ]) {
+        expect(minimalPruned.has(keep), `${keep} should be preserved`).toBe(false)
+      }
+    }
+    finally {
+      rmSync(app, { recursive: true, force: true })
+    }
   })
 })
 

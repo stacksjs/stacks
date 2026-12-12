@@ -1,10 +1,10 @@
 ---
 title: Logging Package
-description: "A comprehensive logging system powered by Clarity, providing structured logging, multiple output channels, log levels, file rotation, and debugging utiliti..."
+description: "A comprehensive logging system powered by ts-logs, providing structured logging, multiple output channels, log levels, file rotation, and debugging utiliti..."
 ---
 # Logging Package
 
-A comprehensive logging system powered by Clarity, providing structured logging, multiple output channels, log levels, file rotation, and debugging utilities.
+A comprehensive logging system powered by [ts-logs](https://github.com/stacksjs/ts-logs), providing structured logging, multiple output channels, log levels, file rotation, and debugging utilities.
 
 ## Installation
 
@@ -430,7 +430,7 @@ storage/logs/
 ### Custom Rotation
 
 ```typescript
-// Configure via Clarity
+// Configure via ts-logs (published as @stacksjs/clarity until @stacksjs/ts-logs releases)
 import { Logger } from '@stacksjs/clarity'
 
 const logger = new Logger('app', {

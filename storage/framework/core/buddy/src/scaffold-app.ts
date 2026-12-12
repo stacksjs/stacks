@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PANTRY_NPM_REGISTRY } from '@stacksjs/actions/framework-registry'
 
@@ -108,16 +108,24 @@ export const MINIMAL_DEFAULTS_ONLY_CONFIG = [
  * `./buddy config:publish <name>` (or `./buddy <feature>:install` for bundles).
  */
 export const MINIMAL_OPTIONAL_CONFIG = [
+  'config/ai.ts',
   'config/blog.ts',
+  'config/buddy-bot.ts',
   'config/cli.ts',
+  'config/code-style.ts',
+  'config/commit.ts',
   'config/dashboard.ts',
   'config/docs.ts',
   'config/library.ts',
+  'config/lint.ts',
+  'config/logging.ts',
   'config/mobile.ts',
   'config/monitoring.ts',
   'config/notification.ts',
   'config/payment.ts',
   'config/phone.ts',
+  'config/ports.ts',
+  'config/query-builder.ts',
   'config/queue.ts',
   'config/realtime.ts',
   'config/remote.ts',
@@ -149,13 +157,17 @@ export const MINIMAL_BOILERPLATE_FILES = [
   'config/README.md',
   'database/README.md',
   'locales/README.md',
+  'locales/de.yml',
   'routes/README.md',
   'storage/README.md',
   '.github/workflows/README.md',
   'cloud/recipes',
   '.devcontainer',
   'resources/assets/styles/docs',
+  'storage/framework/browser-auto-imports.json',
   'storage/framework/libs',
+  'storage/framework/types/billing.ts',
+  'storage/framework/types/git.ts',
 ] as const
 
 /**
@@ -172,6 +184,98 @@ export const MINIMAL_GITHUB_FILES = [
   '.github/workflows/preview.yml',
   '.github/workflows/release.yml',
 ] as const
+
+export const MINIMAL_INITIAL_MIGRATION_FILE = 'database/migrations/0000000001-create-users-table.ts'
+
+export const MINIMAL_INITIAL_MIGRATION_CONTENT = `import { Schema } from '@stacksjs/database'
+
+export default async () => {
+  await Schema.create('users', (table) => {
+    table.id()
+    table.uuid().nullable().unique()
+    table.string('name')
+    table.string('email').unique()
+    table.string('password')
+    table.string('avatar').nullable()
+    table.timestamp('email_verified_at').nullable()
+    table.rememberToken()
+    table.timestamp('password_changed_at').nullable()
+    table.timestamp('last_login_at').nullable()
+    table.timestamp('disabled_at').nullable()
+    table.string('two_factor_secret').nullable()
+    table.boolean('two_factor_enabled').default(false)
+    table.bigInteger('two_factor_last_used_step').nullable()
+    table.timestamps()
+  })
+}
+`
+
+/**
+ * Replace the framework's historical SQL migration chain and 400+ KB model
+ * snapshot with a single, readable, dialect-agnostic TypeScript `Schema`
+ * migration (`0000000001-create-users-table.ts`) for `--minimal` apps.
+ *
+ * Also sets `migrationsFormat: 'ts'` in `config/database.ts` so subsequent
+ * `buddy make:migration` calls generate the same clean TypeScript style.
+ */
+export function installMinimalSchemaMigration(root: string): {
+  migrationFile: string
+  removedSqlCount: number
+  removedSnapshot: boolean
+  updatedDatabaseConfig: boolean
+} {
+  const migrationsDir = join(root, 'database', 'migrations')
+  let removedSqlCount = 0
+
+  if (existsSync(migrationsDir)) {
+    for (const file of readdirSync(migrationsDir)) {
+      if (file.endsWith('.sql') || file.endsWith('.sql.unsupported')) {
+        rmSync(join(migrationsDir, file), { force: true })
+        removedSqlCount++
+      }
+    }
+  }
+  else {
+    mkdirSync(migrationsDir, { recursive: true })
+  }
+
+  // Drop any SQLite schema dump left behind — minimal apps start from the
+  // clean TypeScript Schema migration instead of an 850-line SQL dump.
+  rmSync(join(root, 'database', 'schema'), { recursive: true, force: true })
+
+  // Drop the framework's 407 KB 119-model snapshot so minimal apps start clean.
+  const snapshotPath = join(root, 'storage', 'framework', 'database', 'model-snapshot.sqlite.json')
+  let removedSnapshot = false
+  if (existsSync(snapshotPath)) {
+    rmSync(snapshotPath, { force: true })
+    removedSnapshot = true
+  }
+
+  writeFileSync(join(root, MINIMAL_INITIAL_MIGRATION_FILE), MINIMAL_INITIAL_MIGRATION_CONTENT, 'utf8')
+
+  let updatedDatabaseConfig = false
+  const dbConfigPath = join(root, 'config', 'database.ts')
+  if (existsSync(dbConfigPath)) {
+    const raw = readFileSync(dbConfigPath, 'utf8')
+    if (!/\bmigrationsFormat\s*:/.test(raw) && /default:\s*[^\n]+\n/.test(raw)) {
+      const next = raw.replace(
+        /(default:\s*[^\n]+\n)/,
+        '$1  migrationsFormat: \'ts\',\n',
+      )
+      if (next !== raw) {
+        writeFileSync(dbConfigPath, next, 'utf8')
+        updatedDatabaseConfig = true
+      }
+    }
+  }
+
+  return {
+    migrationFile: MINIMAL_INITIAL_MIGRATION_FILE,
+    removedSqlCount,
+    removedSnapshot,
+    updatedDatabaseConfig,
+  }
+}
 
 export function pruneDefaultsOnlyConfig(root: string, files: readonly string[]): string[] {
   const removed: string[] = []

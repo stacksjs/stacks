@@ -157,7 +157,7 @@ that repository.
 | `bun-git-hooks` | `stacksjs/bun-git-hooks` |
 | `@stacksjs/bumpx` | `stacksjs/bumpx` |
 | `@stacksjs/logsmith` | `stacksjs/logsmith` |
-| `@stacksjs/clarity` | `stacksjs/clarity` |
+| `@stacksjs/ts-logs` (formerly `@stacksjs/clarity`) | `stacksjs/ts-logs` |
 | `@stacksjs/rpx` | `stacksjs/rpx` |
 | `@stacksjs/tlsx` | `stacksjs/tlsx` |
 | `@stacksjs/dnsx` | `stacksjs/dnsx` |

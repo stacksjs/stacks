@@ -1,10 +1,10 @@
 ---
 title: Application Logging
-description: "Stacks provides a powerful logging system built on Clarity, offering structured logging, multiple output channels, and beautiful console formatting."
+description: "Stacks provides a powerful logging system built on ts-logs, offering structured logging, multiple output channels, and beautiful console formatting."
 ---
 # Logging
 
-Stacks provides a powerful logging system built on [Clarity](https://github.com/stacksjs/clarity), offering structured logging, multiple output channels, and beautiful console formatting.
+Stacks provides a powerful logging system built on [ts-logs](https://github.com/stacksjs/ts-logs), offering structured logging, multiple output channels, and beautiful console formatting.
 
 ## Overview
 
@@ -340,7 +340,7 @@ export async function loggingMiddleware(request, next) {
 
 ### Underlying Libraries
 
-- **[Clarity](https://github.com/stacksjs/clarity)** - The logging library powering Stacks logging
+- **[ts-logs](https://github.com/stacksjs/ts-logs)** - The logging library powering Stacks logging
 
 ### Related Stacks Packages
 
