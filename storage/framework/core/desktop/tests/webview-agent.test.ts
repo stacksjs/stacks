@@ -542,6 +542,17 @@ describe('the entrypoint the build writes', () => {
     expect(entry).toContain('prepare: async context => (await import("/p/app/Desktop/prepare.ts")).default(context),')
   })
 
+  test('carries the schema dump as text beside the migrations', () => {
+    const entry = renderWebviewEntry({
+      manifest: { appName: 'F', appId: 'org.f.app', version: '0.1.0', runtime: 'embedded', window: { title: 'F', width: 1, height: 2 } },
+      migrations: {},
+      schemaDump: '/p/database/schema/sqlite-schema.sql',
+      launcherModule: '@stacksjs/desktop-build',
+    })
+    expect(entry).toContain('import schemaDump from "/p/database/schema/sqlite-schema.sql" with { type: \'text\' }')
+    expect(entry).toContain('schema: schemaDump,')
+  })
+
   test('carries no app section when no route files are given', () => {
     const entry = renderWebviewEntry({ manifest: { appName: 'F', appId: 'org.f.app', version: '0.1.0', runtime: '/bin/craft', window: { title: 'F', width: 1, height: 2 } } })
     expect(entry).not.toContain('app: {')
@@ -659,9 +670,11 @@ describe('runWebviewApp', () => {
         logWhenDetached: false,
         database: {
           migrations: { '0000000001-a.sql': 'CREATE TABLE a (id INTEGER);' },
+          schema: '-- Stacks Schema Dump (sqlite)\n',
           migrate: (options) => {
             order.push(`migrate:${options.databasePath}`)
             expect(Object.keys(options.migrations)).toEqual(['0000000001-a.sql'])
+            expect(options.schema).toBe('-- Stacks Schema Dump (sqlite)\n')
             return { applied: ['0000000001-a.sql'], created: true, version: 1 }
           },
         },
