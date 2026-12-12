@@ -5,7 +5,7 @@
 // be compared with, and the first commit mixed that change with the scaffold.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -84,6 +84,24 @@ describe('commitScaffold', () => {
     finally {
       delete process.env.GIT_CEILING_DIRECTORIES
     }
+  })
+
+  test('still commits database/schema/*-schema.sql even when a global *.sql ignore is active', () => {
+    git(app, 'init')
+    const globalIgnore = join(app, '.global-ignore-fixture')
+    writeFileSync(globalIgnore, '*.sql\n')
+    git(app, 'config', 'core.excludesFile', globalIgnore)
+    writeFileSync(join(app, 'package.json'), '{}')
+    writeFileSync(join(app, '.gitignore'), '.global-ignore-fixture\n')
+    mkdirSync(join(app, 'database', 'schema'), { recursive: true })
+    writeFileSync(join(app, 'database', 'schema', 'sqlite-schema.sql'), 'CREATE TABLE users (id INTEGER);\n')
+
+    expect(commitScaffold(app, 'Minimal')).toBeNull()
+    expect(git(app, 'ls-files').split('\n').sort()).toEqual([
+      '.gitignore',
+      'database/schema/sqlite-schema.sql',
+      'package.json',
+    ])
   })
 
   test('the subject is a conventional commit', () => {

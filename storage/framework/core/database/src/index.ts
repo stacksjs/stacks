@@ -216,7 +216,7 @@ export { frameworkRouteAdmission } from './framework-route-admission'
 // declare. `migrate` only tracks which files have run, so a database built from
 // a wrong migration set reports "up to date" forever while its columns differ.
 export { auditSchemaDrift, formatSchemaDrift } from './schema-drift'
-export { describeIgnoreRule, findIgnoredMigrations, formatIgnoredMigrations, trackIgnoredGeneratedMigrations } from './ignored-migrations'
+export { describeIgnoreRule, findIgnoredMigrations, formatIgnoredMigrations, trackIgnoredGeneratedMigrations, trackIgnoredSchemaDump } from './ignored-migrations'
 export type { SchemaDriftColumn, SchemaDriftReport } from './schema-drift'
 export type { DeclaredFK, FkAuditResult, FkOrphan, FkOrphanReport, LiveFK } from './fk-audit'
 

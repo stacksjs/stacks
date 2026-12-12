@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { path } from '@stacksjs/path'
 import { isGeneratedMigration } from './generated-migration-marker'
 
@@ -70,6 +70,34 @@ export function trackIgnoredGeneratedMigrations(migrationsDir: string = path.use
     throw new Error(`Could not make generated migrations visible to Git: ${reason}. Resolve the Git error and rerun buddy generate:migrations.`)
   }
   return files
+}
+
+/**
+ * Keep a generated schema dump (`database/schema/<dialect>-schema.sql`) visible
+ * to Git when a machine-wide `*.sql` ignore matches it. Non-fatal outside a Git
+ * repository or when Git is unavailable.
+ */
+export function trackIgnoredSchemaDump(dumpPath: string): boolean {
+  try {
+    const dir = dirname(dumpPath)
+    const file = basename(dumpPath)
+    const check = spawnSync('git', ['check-ignore', '--quiet', '--', file], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 5000,
+    })
+    if (check.status !== 0)
+      return false
+    const added = spawnSync('git', ['add', '--intent-to-add', '--force', '--', file], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 5000,
+    })
+    return added.status === 0
+  }
+  catch {
+    return false
+  }
 }
 
 /** Where the ignore comes from, when git can say: `~/.gitignore_global:26:*.sql`. */

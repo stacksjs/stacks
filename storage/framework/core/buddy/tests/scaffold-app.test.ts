@@ -308,6 +308,9 @@ describe('config files that only repeat the framework defaults', () => {
   test('dead scaffold files, minimal optional configs, and boilerplate files all exist in the repo', () => {
     for (const file of [...DEAD_SCAFFOLD_FILES, ...MINIMAL_OPTIONAL_CONFIG])
       expect(existsSync(join(REPO, file)), file).toBe(true)
+    // `config/git.ts` is omitted as defaults-only, so `config/commit.ts` must read
+    // `git` from `@stacksjs/config` rather than a relative `./git` import.
+    expect(readFileSync(join(REPO, 'config/commit.ts'), 'utf8')).not.toMatch(/from\s+['"]\.\/git['"]/)
     for (const file of [...MINIMAL_BOILERPLATE_FILES, ...MINIMAL_GITHUB_FILES]) {
       const existsInRepo = existsSync(join(REPO, file))
         || (file.startsWith('.github/') && existsSync(join(REPO, 'storage/framework/defaults/vcs/github', file.slice('.github/'.length))))

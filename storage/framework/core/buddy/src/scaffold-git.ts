@@ -5,6 +5,8 @@
  * against a temporary repository in tests.
  */
 
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 
 /** The subject of the commit `buddy new` leaves behind. Conventional, since the app's own gitlint hook expects it. */
@@ -45,6 +47,21 @@ export function commitScaffold(root: string, appName: string): string | null {
   const staged = git(root, ['add', '--all'])
   if (!staged.ok)
     return staged.output || 'git add failed'
+
+  // A developer's machine-wide `*.sql` ignore (e.g. `~/.gitignore_global`)
+  // silently skips `database/schema/sqlite-schema.sql` during `git add --all`,
+  // leaving a fresh repository with neither migrations nor a schema baseline.
+  const schemaDir = join(root, 'database', 'schema')
+  if (existsSync(schemaDir)) {
+    const schemaDumps = readdirSync(schemaDir)
+      .filter(file => file.endsWith('-schema.sql'))
+      .map(file => join('database', 'schema', file))
+    if (schemaDumps.length > 0) {
+      const forced = git(root, ['add', '--force', '--', ...schemaDumps])
+      if (!forced.ok)
+        return forced.output || 'git add schema dump failed'
+    }
+  }
 
   const committed = git(root, ['commit', '--no-verify', '--quiet', '-m', scaffoldCommitMessage(appName)])
   if (!committed.ok)

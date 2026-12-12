@@ -16,6 +16,7 @@ import { toDialectPlaceholders } from '@stacksjs/query-builder'
 import { migrationEffects, migrationRemovals, planRequeue } from './migration-ledger'
 import { stagedMigrationName } from './package-migrations'
 import { extractUpSql, splitSqlStatements } from './rollback'
+import { trackIgnoredSchemaDump } from './ignored-migrations'
 import { compileTypeScriptMigrationSql, isMigrationFile, isTypeScriptMigrationFile } from './ts-migrations'
 import { db, getDatabaseDialect, resolvedDatabaseConfig } from './utils'
 
@@ -447,6 +448,7 @@ export async function dumpDatabaseSchema(options: SchemaDumpOptions = {}): Promi
   const sql = buildDumpContent(dialect, dump.ddlStatements, dump.migrations)
   mkdirSync(dirname(outputPath), { recursive: true })
   writeFileSync(outputPath, sql, 'utf8')
+  trackIgnoredSchemaDump(outputPath)
   for (const path of pruned)
     unlinkSync(path)
 
