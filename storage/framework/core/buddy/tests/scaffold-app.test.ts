@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { defaults } from '../../config/src/defaults'
 import { USER_CONFIG_FILES } from '../../config/src/sources'
-import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
+import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEAD_SCAFFOLD_FILES, DEFAULTS_ONLY_CONFIG, ENV_DEFAULTS_ONLY_CONFIG, MINIMAL_BOILERPLATE_FILES, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, MINIMAL_GITHUB_FILES, MINIMAL_OPTIONAL_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const CREATE_COMMAND = join(import.meta.dir, '../src/commands/create.ts')
@@ -181,7 +181,7 @@ describe('buddy new wiring', () => {
   })
 
   test('leaves out what the --minimal strip reduced to the framework defaults', () => {
-    expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, [...MINIMAL_DEFAULTS_ONLY_CONFIG, ...MINIMAL_OPTIONAL_CONFIG])\n    pruneDefaultsOnlyConfig(path, [...MINIMAL_DEMO_ASSETS, ...MINIMAL_BOILERPLATE_FILES])')
+    expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, [...MINIMAL_DEFAULTS_ONLY_CONFIG, ...MINIMAL_OPTIONAL_CONFIG])\n    pruneDefaultsOnlyConfig(path, [...MINIMAL_DEMO_ASSETS, ...MINIMAL_BOILERPLATE_FILES, ...MINIMAL_GITHUB_FILES])')
   })
 
   test('turns features off and drops their migrations before provisioning migrates and seeds', () => {
@@ -308,7 +308,7 @@ describe('config files that only repeat the framework defaults', () => {
   test('dead scaffold files, minimal optional configs, and boilerplate files all exist in the repo', () => {
     for (const file of [...DEAD_SCAFFOLD_FILES, ...MINIMAL_OPTIONAL_CONFIG])
       expect(existsSync(join(REPO, file)), file).toBe(true)
-    for (const file of MINIMAL_BOILERPLATE_FILES) {
+    for (const file of [...MINIMAL_BOILERPLATE_FILES, ...MINIMAL_GITHUB_FILES]) {
       const existsInRepo = existsSync(join(REPO, file))
         || (file.startsWith('.github/') && existsSync(join(REPO, 'storage/framework/defaults/vcs/github', file.slice('.github/'.length))))
       expect(existsInRepo, file).toBe(true)

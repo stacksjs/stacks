@@ -137,7 +137,7 @@ export const MINIMAL_DEMO_ASSETS = [
   'public/images/screenshots',
 ] as const
 
-/** Placeholder READMEs, empty media folders, and unregistered example routes dropped under `--minimal`. */
+/** Placeholder READMEs, empty media folders, unused docs/library stubs, and unregistered example routes dropped under `--minimal`. */
 export const MINIMAL_BOILERPLATE_FILES = [
   'routes/v1.ts',
   'public/audio',
@@ -153,6 +153,24 @@ export const MINIMAL_BOILERPLATE_FILES = [
   'storage/README.md',
   '.github/workflows/README.md',
   'cloud/recipes',
+  '.devcontainer',
+  'resources/assets/styles/docs',
+  'storage/framework/libs',
+] as const
+
+/**
+ * Extra GitHub templates and optional workflows omitted under `--minimal`,
+ * leaving only the core `ci.yml`, `deploy.yml`, and `buddy-bot.yml` workflows.
+ */
+export const MINIMAL_GITHUB_FILES = [
+  '.github/ISSUE_TEMPLATE',
+  '.github/labeler.yml',
+  '.github/stale.yml',
+  '.github/workflows/codeql.yml',
+  '.github/workflows/dependency-review.yml',
+  '.github/workflows/labeler.yml',
+  '.github/workflows/preview.yml',
+  '.github/workflows/release.yml',
 ] as const
 
 export function pruneDefaultsOnlyConfig(root: string, files: readonly string[]): string[] {
