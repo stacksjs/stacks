@@ -1,5 +1,6 @@
 import type { CLI } from '@stacksjs/types'
 import { getErrorMessage } from '@stacksjs/utils'
+import { existsSync } from 'node:fs'
 import process from 'node:process'
 import {
   runApiDevServer,
@@ -10,6 +11,7 @@ import {
 } from '@stacksjs/actions'
 import { bold, cyan, dim, green, intro, log, outro, spinner } from '@stacksjs/cli'
 import { ports as configPorts } from '@stacksjs/config'
+import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 
 interface ShareOptions {
@@ -121,6 +123,12 @@ export function share(buddy: CLI): void {
       const perf = await intro('buddy share')
 
       const serviceType = type || 'frontend'
+      const hasDocs = existsSync(projectPath('docs'))
+      if (serviceType === 'docs' && !hasDocs) {
+        await log.error('This app has no docs/ folder, so there are no docs to share. Create docs/index.md first.')
+        process.exit(ExitCode.InvalidArgument)
+      }
+
       const defaultPorts: Record<string, number> = {
         frontend: configPorts?.frontend || 3000,
         api: configPorts?.api || 3008,
@@ -145,7 +153,7 @@ export function share(buddy: CLI): void {
 
       const server = options.server || 'api.localtunnel.dev'
       const tunnels: TunnelInfo[] = []
-      const companions = companionServices[serviceType] || []
+      const companions = (companionServices[serviceType] || []).filter(companion => companion.suffix !== 'docs' || hasDocs)
       const s = spinner()
 
       try {
