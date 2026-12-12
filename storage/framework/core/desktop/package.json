@@ -74,10 +74,10 @@
     "@stacksjs/router": "0.75.829",
     "@stacksjs/server": "0.75.829",
     "@stacksjs/storage": "0.75.829",
-    "craft-native": ">=0.0.505"
+    "craft-native": ">=0.0.593"
   },
   "devDependencies": {
     "@stacksjs/build": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

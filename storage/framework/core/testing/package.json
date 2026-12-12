@@ -107,11 +107,11 @@
     "@stacksjs/server": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/strings": "workspace:*",
-    "@stacksjs/ts-cloud": "^0.16.174",
+    "@stacksjs/ts-cloud": "^0.16.180",
     "very-happy-dom": "^0.4.2"
   },
   "devDependencies": {
     "@dtsx/dtsx": "^0.11.57",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

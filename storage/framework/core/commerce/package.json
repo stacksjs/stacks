@@ -74,6 +74,6 @@
     "ts-spreadsheets": "^0.2.6"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

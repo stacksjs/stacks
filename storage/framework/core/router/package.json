@@ -77,12 +77,12 @@
     "@stacksjs/path": "workspace:*",
     "@stacksjs/security": "workspace:*",
     "@stacksjs/storage": "workspace:*",
-    "ts-rate-limiter": "^0.4.11"
+    "ts-rate-limiter": "^0.4.12"
   },
   "devDependencies": {
     "@stacksjs/actions": "workspace:*",
     "@stacksjs/types": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   },
   "peerDependencies": {
     "@stacksjs/api": "workspace:*",

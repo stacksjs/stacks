@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "@loghq/stacks": "^0.2.6",
-    "@stacksjs/clarity": "^0.3.33",
+    "@stacksjs/clarity": "^0.3.34",
     "@stacksjs/config": "workspace:*",
     "@stacksjs/error-handling": "workspace:*",
     "@stacksjs/path": "workspace:*",
@@ -75,6 +75,6 @@
     "@stacksjs/cli": "workspace:*",
     "@stacksjs/storage": "workspace:*",
     "@stacksjs/validation": "workspace:*",
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

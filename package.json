@@ -120,9 +120,9 @@
     "commit-msg": "bun x gitlint --edit \"$1\""
   },
   "devDependencies": {
-    "@actions/expressions": "0.3.61",
+    "@actions/expressions": "0.3.62",
     "@stacksjs/components": "0.2.1030",
-    "better-dx": "^0.2.42",
+    "better-dx": "^0.2.47",
     "bun-plugin-stx": "0.2.1030"
   },
   "overrides": {

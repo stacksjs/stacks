@@ -37,12 +37,12 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@ts-videos/mp4": "^0.5.0",
-    "@ts-videos/webm": "^0.5.0",
-    "ts-video-player": "^0.1.6",
-    "ts-videos": "^0.5.0"
+    "@ts-videos/mp4": "^0.5.1",
+    "@ts-videos/webm": "^0.5.1",
+    "ts-video-player": "^0.1.12",
+    "ts-videos": "^0.5.1"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }

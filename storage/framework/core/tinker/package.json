@@ -59,9 +59,9 @@
     "typecheck": "bun tsc --noEmit"
   },
   "dependencies": {
-    "@babel/parser": "^8.1.2"
+    "@babel/parser": "^8.1.7"
   },
   "devDependencies": {
-    "better-dx": "^0.2.42"
+    "better-dx": "^0.2.47"
   }
 }
