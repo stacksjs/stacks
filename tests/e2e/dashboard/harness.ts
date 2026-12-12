@@ -101,7 +101,7 @@ export async function startDashboardE2E(options: { onboarding?: boolean, deploye
     if (options.deployed) {
       // Ordinary seeded users can exercise their own preferences end to end.
       await sql`UPDATE users SET password = ${await Bun.password.hash(password, { algorithm: 'bcrypt' })}`
-      writeFileSync(join(project, 'config/dashboard.ts'), "export default { access: { '/dashboard': '*' } }\n")
+      writeFileSync(join(project, 'config/dashboard.ts'), "export default { enabled: true, access: { '/dashboard': '*' } }\n")
       const apiPort = await freePort()
       const apiOrigin = `http://127.0.0.1:${apiPort}`
       const apiLog = join(database.directory, 'api.log')

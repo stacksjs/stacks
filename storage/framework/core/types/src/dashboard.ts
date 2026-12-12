@@ -62,9 +62,8 @@ export interface DashboardNavItemOption {
 
 export interface DashboardOptions {
   /**
-   * Top-level feature gate. When `false`, the entire admin SPA + dashboard
-   * routes stay un-registered at boot. Missing or `true` keeps the dashboard
-   * on — the framework default, since every Stacks app wants it.
+   * Top-level feature gate. When `false` or missing, the entire admin SPA +
+   * dashboard routes stay un-registered at boot.
    */
   enabled?: boolean
   /** Make the deployed dashboard’s sign-up page public. Off by default. */
