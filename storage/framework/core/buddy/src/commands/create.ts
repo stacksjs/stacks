@@ -7,7 +7,7 @@ import { Action } from '@stacksjs/enums'
 import { isCompiledBinary, relative, resolve } from '@stacksjs/path'
 import { isFolder } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
-import { uninstallAllFeatures } from './features'
+import { deleteDisabledFeatureMigrations, uninstallAllFeatures } from './features'
 import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
 import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
@@ -145,6 +145,7 @@ export function create(buddy: CLI): void {
 
   if (!options.withCore) {
     trimFrameworkOnlyFiles(path)
+    await dropDisabledFeatureMigrations(path)
     await unvendorCore(path, options, missingSystemDependencies !== null)
     applyPackageAppTsconfig(path)
 
@@ -842,6 +843,21 @@ function trimFrameworkOnlyFiles(path: string) {
   }
   catch (error) {
     log.warn(`Could not remove the framework-only files: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * Leave out the migrations of the features this app has off; `<feature>:install`
+ * copies them in from `@stacksjs/defaults`. `--with-core` keeps them, because
+ * its workspace `@stacksjs/defaults` is unbuilt and has none to copy back.
+ */
+async function dropDisabledFeatureMigrations(path: string) {
+  try {
+    const removed = await deleteDisabledFeatureMigrations(path)
+    log.success(`Left out ${removed.length} migration${removed.length === 1 ? '' : 's'} of the features this app has off`)
+  }
+  catch (error) {
+    log.warn(`Could not remove the migrations of the features this app has off: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 

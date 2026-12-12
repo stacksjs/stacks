@@ -6,7 +6,7 @@ import { cp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { confirmOrNull, runCommand } from '@stacksjs/cli'
-import { frameworkPath, projectPath } from '@stacksjs/path'
+import { frameworkPath, packagedDefaultsRoot, projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 import { resultError, resultFailed } from '../result'
 
@@ -576,6 +576,48 @@ export function featureMigrationCounts(feature: FeatureName, root: string = proj
   return counts
 }
 
+/**
+ * Copy the feature's migrations from the framework's corpus in
+ * `@stacksjs/defaults` into the project, unless it already has any of them.
+ * `buddy new` leaves a disabled feature's migrations out (stacksjs/stacks#3679).
+ */
+export async function copyFeatureMigrations(
+  feature: FeatureName,
+  root: string = projectPath(),
+  options: { dryRun?: boolean } = {},
+): Promise<string[]> {
+  const { active, hidden } = featureMigrationCounts(feature, root)
+  if (active + hidden > 0)
+    return []
+
+  const defaults = packagedDefaultsRoot(root)
+  if (!defaults)
+    throw new Error(`@stacksjs/defaults is not installed, so there are no ${feature} migrations to copy. Install the project's dependencies first.`)
+
+  const source = join(defaults, 'project/database/migrations')
+  const copied = readdirSync(source).filter(file => migrationFeature(file) === feature)
+  if (options.dryRun !== true) {
+    for (const file of copied)
+      await cp(join(source, file), join(root, 'database/migrations', file))
+  }
+  return copied
+}
+
+/** Delete the migrations of every feature whose `config/<feature>.ts` declares it off. */
+export async function deleteDisabledFeatureMigrations(root: string): Promise<string[]> {
+  const dir = join(root, 'database/migrations')
+  if (!existsSync(dir)) return []
+
+  const disabled = new Set(FEATURE_NAMES.filter(feature => readFeatureFlag(feature, root) === false))
+  const removed = readdirSync(dir).filter((file) => {
+    const owner = migrationFeature(file)
+    return owner !== null && disabled.has(owner)
+  })
+  for (const file of removed)
+    await rm(join(dir, file))
+  return removed
+}
+
 export async function setFeatureEnabled(
   feature: FeatureName,
   enabled: boolean,
@@ -745,7 +787,14 @@ function registerInstallPair(buddy: CLI, feature: FeatureName): void {
             break
         }
 
-        // Enabling is the whole install. Every layer the feature uses already
+        const migrations = await copyFeatureMigrations(feature, projectPath(), { dryRun })
+        if (migrations.length > 0) {
+          console.log(dryRun
+            ? `${mark} Would copy ${migrations.length} ${feature} migration(s) into database/migrations.`
+            : `${mark} Copied ${migrations.length} ${feature} migration(s) into database/migrations.`)
+        }
+
+        // Enabling is the rest of the install. Every layer the feature uses already
         // resolves from `storage/framework/defaults/` - actions and models
         // through the documented `app/` override chain, components through the
         // resolved component root, routes through `bootstrap.ts`, which

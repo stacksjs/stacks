@@ -9,7 +9,7 @@
  * A package-based app still keeps `storage/framework/defaults` as its managed
  * application scaffold. `buddy update` refreshes that directory from this
  * package, including the AI skills and editor guidance. `project/` carries the
- * handful of root/support files that live outside the defaults tree.
+ * root/support files that live outside the defaults tree.
  */
 import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -52,6 +52,8 @@ const projectFiles: Array<{ source: string, destination: string }> = [
   { source: join(here, '../../tsconfig.package-app.json'), destination: join(here, 'project/storage/framework/tsconfig.app.json') },
   { source: join(here, '../../tsconfig.base.json'), destination: join(here, 'project/storage/framework/tsconfig.base.json') },
   { source: join(here, '../../server/tsconfig.docker.json'), destination: join(here, 'project/storage/framework/server/tsconfig.docker.json') },
+  // `buddy new` leaves out disabled features' migrations; `<feature>:install` copies them from here.
+  { source: join(here, '../../../../database/migrations'), destination: join(here, 'project/database/migrations') },
 ]
 
 await rm(join(here, 'project'), { recursive: true, force: true })
