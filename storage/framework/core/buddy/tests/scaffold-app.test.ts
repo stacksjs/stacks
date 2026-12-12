@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { defaults } from '../../config/src/defaults'
 import { USER_CONFIG_FILES } from '../../config/src/sources'
-import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../src/scaffold-app'
+import { APP_PUBLISH_RULE, APP_REGISTRY_LINE, appEnvValues, appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../src/scaffold-app'
 
 const REPO = join(import.meta.dir, '../../../../..')
 const CREATE_COMMAND = join(import.meta.dir, '../src/commands/create.ts')
@@ -176,11 +176,11 @@ describe('buddy new wiring', () => {
   })
 
   test('leaves out the config files that only repeat the framework defaults', () => {
-    expect(source).toContain('trimDefaultsOnlyConfig(path, DEFAULTS_ONLY_CONFIG)')
+    expect(source).toContain('trimDefaultsOnlyConfig(path, [...DEFAULTS_ONLY_CONFIG, ...SCAFFOLD_DEFAULTS_ONLY_CONFIG])')
   })
 
   test('leaves out what the --minimal strip reduced to the framework defaults', () => {
-    expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)')
+    expect(source).toContain('await stripFeatures(path)\n    trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)\n    pruneDefaultsOnlyConfig(path, MINIMAL_DEMO_ASSETS)')
   })
 
   test('turns features off and drops their migrations before provisioning migrates and seeds', () => {
@@ -199,7 +199,16 @@ describe('the app generated files', () => {
     try {
       copyFileSync(join(REPO, '.gitignore'), join(app, '.gitignore'))
       copyFileSync(join(REPO, 'package.json'), join(app, 'package.json'))
-      for (const file of ['storage/framework/auto-imports/models.ts', 'storage/framework/auto-imports/routes.ts', 'database/types.d.ts', 'database/migrations/0001-create-posts-table.sql', 'storage/framework/database/model-snapshot.sqlite.json']) {
+      for (const file of [
+        'storage/framework/auto-imports/models.ts',
+        'storage/framework/auto-imports/routes.ts',
+        'storage/framework/server-auto-imports.json',
+        'storage/framework/types/server-auto-imports.d.ts',
+        'storage/framework/types/browser-auto-imports.d.ts',
+        'database/types.d.ts',
+        'database/migrations/0001-create-posts-table.sql',
+        'storage/framework/database/model-snapshot.sqlite.json',
+      ]) {
         mkdirSync(join(app, file, '..'), { recursive: true })
         writeFileSync(join(app, file), '')
       }
@@ -210,8 +219,14 @@ describe('the app generated files', () => {
       Bun.spawnSync(['git', 'init', '--quiet'], { cwd: app })
       const committable = Bun.spawnSync(['git', '-c', 'core.excludesFile=/dev/null', 'ls-files', '--others', '--exclude-standard'], { cwd: app })
         .stdout.toString().trim().split('\n').sort()
-      // The model snapshot is the migration generator's baseline, so it stays.
-      expect(committable).toEqual(['.gitignore', 'database/migrations/0001-create-posts-table.sql', 'package.json', 'storage/framework/database/model-snapshot.sqlite.json'])
+      // The model snapshot and browser-auto-imports.d.ts (pruned, not regenerated) stay.
+      expect(committable).toEqual([
+        '.gitignore',
+        'database/migrations/0001-create-posts-table.sql',
+        'package.json',
+        'storage/framework/database/model-snapshot.sqlite.json',
+        'storage/framework/types/browser-auto-imports.d.ts',
+      ])
 
       expect(applyAppGeneratedFilesTemplate(app)).toEqual([])
     }
@@ -247,6 +262,40 @@ describe('config files that only repeat the framework defaults', () => {
       expect(pruneDefaultsOnlyConfig(app, DEFAULTS_ONLY_CONFIG)).toEqual([...DEFAULTS_ONLY_CONFIG])
       expect(readdirSync(join(app, 'config'))).toEqual(['app.ts'])
       expect(pruneDefaultsOnlyConfig(app, DEFAULTS_ONLY_CONFIG)).toEqual([])
+    }
+    finally {
+      rmSync(app, { recursive: true, force: true })
+    }
+  })
+
+  test('scaffold-only defaults configs match framework defaults too', async () => {
+    for (const file of SCAFFOLD_DEFAULTS_ONLY_CONFIG) {
+      const template = join(REPO, 'storage/framework/defaults/scaffold', file)
+      expect(readFileSync(template, 'utf8')).not.toMatch(/@stacksjs\/env|process\.env/)
+      const key = USER_CONFIG_FILES.find(([, ...names]) => names.includes(basename(file, '.ts')))?.[0]
+      expect(key).toBeDefined()
+      const { default: values } = await import(template)
+      expect((defaults as Record<string, unknown>)[key!]).toMatchObject(values)
+    }
+  })
+
+  test('minimal demo assets all exist in the repository and prune cleanly', () => {
+    expect(MINIMAL_DEMO_ASSETS.filter(path => !existsSync(join(REPO, path)))).toEqual([])
+    const app = mkdtempSync(join(tmpdir(), 'stacks-app-demo-assets-'))
+    try {
+      mkdirSync(join(app, 'public/images/avatars'), { recursive: true })
+      mkdirSync(join(app, 'public/images/screenshots'), { recursive: true })
+      mkdirSync(join(app, 'public/images/logos'), { recursive: true })
+      writeFileSync(join(app, 'public/images/avatars/avatar-1.png'), '')
+      writeFileSync(join(app, 'public/images/screenshots/payroll.webp'), '')
+      writeFileSync(join(app, 'public/images/background-call-to-action.jpg'), '')
+      writeFileSync(join(app, 'public/images/background-faqs.jpg'), '')
+      writeFileSync(join(app, 'public/images/logos/favicon.svg'), '')
+
+      expect(pruneDefaultsOnlyConfig(app, MINIMAL_DEMO_ASSETS)).toEqual([...MINIMAL_DEMO_ASSETS])
+      expect(existsSync(join(app, 'public/images/avatars'))).toBe(false)
+      expect(existsSync(join(app, 'public/images/screenshots'))).toBe(false)
+      expect(existsSync(join(app, 'public/images/logos/favicon.svg'))).toBe(true)
     }
     finally {
       rmSync(app, { recursive: true, force: true })

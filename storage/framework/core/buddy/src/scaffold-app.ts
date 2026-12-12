@@ -56,16 +56,39 @@ export function renderTemplate(source: string, identity: AppIdentity): string {
 /** Config files that only repeat the framework defaults, so a new app is the same without them. */
 export const DEFAULTS_ONLY_CONFIG = [
   'config/cms.ts',
+  'config/commerce.ts',
   'config/compliance.ts',
   'config/debugbar.ts',
   'config/errors.ts',
   'config/feature-flags.ts',
+  'config/forms.ts',
   'config/hashing.ts',
+] as const
+
+/**
+ * Config files whose app scaffold template (`defaults/scaffold/config/*.ts`)
+ * only repeats the framework defaults (the framework repository's own copy
+ * carries stacksjs.com settings, which `applyAppConfigTemplate` replaces first).
+ */
+export const SCAFFOLD_DEFAULTS_ONLY_CONFIG = [
+  'config/dns.ts',
+  'config/socials.ts',
 ] as const
 
 /** Bundle configs that only repeat the defaults once `--minimal` has switched their bundle off. */
 export const MINIMAL_DEFAULTS_ONLY_CONFIG = [
   'config/marketing.ts',
+] as const
+
+/**
+ * Marketing and dashboard demo images that `scaffold-site` keeps for apps
+ * shipping those bundles, but a `--minimal` app with every bundle off does not use.
+ */
+export const MINIMAL_DEMO_ASSETS = [
+  'public/images/avatars',
+  'public/images/background-call-to-action.jpg',
+  'public/images/background-faqs.jpg',
+  'public/images/screenshots',
 ] as const
 
 export function pruneDefaultsOnlyConfig(root: string, files: readonly string[]): string[] {
@@ -74,7 +97,7 @@ export function pruneDefaultsOnlyConfig(root: string, files: readonly string[]):
     const full = join(root, path)
     if (!existsSync(full))
       continue
-    rmSync(full)
+    rmSync(full, { recursive: true, force: true })
     removed.push(path)
   }
   return removed
@@ -310,7 +333,12 @@ export function applyAppGeneratedFilesTemplate(root: string): string[] {
 
   const gitignoreFile = join(root, '.gitignore')
   const gitignore = existsSync(gitignoreFile) ? readFileSync(gitignoreFile, 'utf8') : ''
-  const missing = ['/storage/framework/auto-imports/', '/database/types.d.ts']
+  const missing = [
+    '/storage/framework/auto-imports/',
+    '/storage/framework/server-auto-imports.json',
+    '/storage/framework/types/server-auto-imports.d.ts',
+    '/database/types.d.ts',
+  ]
     .filter(entry => !gitignore.split('\n').some(line => line.trim() === entry))
   if (missing.length > 0) {
     appendFileSync(gitignoreFile, `${gitignore === '' || gitignore.endsWith('\n') ? '' : '\n'}\n# Rebuilt by \`${POSTINSTALL_SCRIPT}\` on every \`bun install\`.\n${missing.join('\n')}\n`)

@@ -45,8 +45,18 @@ export const FRAMEWORK_ONLY_PATHS = [
   'storage/framework/tsconfig.framework.json',
   'storage/framework/tsconfig.defaults.json',
   'storage/framework/tsconfig.type-tests.json',
+  // The framework's own generated OpenAPI spec, types and client (~1.6 MB), plus
+  // the workspace dev/build scripts that import directly from `../core/`.
+  // Apps generate their own OpenAPI artifacts with `./buddy generate:openapi`.
+  'storage/framework/api/api-types.ts',
+  'storage/framework/api/build.ts',
+  'storage/framework/api/client.ts',
+  'storage/framework/api/dev.ts',
+  'storage/framework/api/openapi.json',
   // The contributor list for the framework's own docs site.
   'storage/framework/docs',
+  // Framework library example playgrounds.
+  'storage/framework/libs/examples',
   'storage/framework/scripts/fresh',
   'storage/framework/scripts/generate-changelog',
   'storage/framework/scripts/install',
@@ -54,6 +64,8 @@ export const FRAMEWORK_ONLY_PATHS = [
   'storage/framework/scripts/lint',
   'storage/framework/scripts/move-built-src-files.ts',
   'storage/framework/scripts/move-dts-files.ts',
+  // Hardcoded MTA-STS policy server for stacksjs.com.
+  'storage/framework/scripts/mta-sts-server.ts',
   'storage/framework/scripts/normalize-workspace-deps-for-publish',
   'storage/framework/scripts/publish',
   'storage/framework/scripts/publish-commit',

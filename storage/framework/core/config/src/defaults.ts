@@ -52,13 +52,42 @@ const appDefaults = deriveAppDefaults()
 
 export const defaults: StacksOptions = {
   cms: { enabled: false },
-  commerce: { enabled: false },
+  commerce: {
+    enabled: false,
+    currency: 'USD',
+    defaultTaxRate: 0,
+    auction: {
+      enabled: true,
+      increments: [
+        { upTo: 5_000, step: 200 },
+        { upTo: 10_000, step: 500 },
+        { upTo: 25_000, step: 1_000 },
+        { upTo: 50_000, step: 2_500 },
+        { upTo: 100_000, step: 5_000 },
+        { upTo: 250_000, step: 10_000 },
+        { upTo: null, step: 25_000 },
+      ],
+      antiSnipeMinutes: 2,
+      extendOnBidWindowMinutes: 2,
+      maxExtensions: 20,
+    },
+  },
   // No compliance profile: nothing changes until an app opts in (stacksjs/stacks#3599).
   compliance: { profile: false },
   marketing: { enabled: false },
   monitoring: { enabled: false },
   sites: { enabled: false },
-  forms: { enabled: false },
+  forms: {
+    enabled: false,
+    uploads: {
+      maxSizeMb: 10,
+      allowedTypes: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx'],
+    },
+    spam: {
+      honeypot: true,
+      minSubmitSeconds: 3,
+    },
+  },
   sms: {
     enabled: false,
     provider: 'twilio',
@@ -105,7 +134,9 @@ export const defaults: StacksOptions = {
   // No identities by default. An application that posts declares its own in
   // `config/socials.ts`; shipping a default here would mean every install
   // claiming to own an account it does not have.
-  socials: {},
+  socials: {
+    identities: {},
+  },
 
   // api: {
   //   // version: 'v1',
@@ -294,6 +325,7 @@ export const defaults: StacksOptions = {
     cname: [],
     mx: [],
     txt: [],
+    nameservers: [],
   },
 
   docs: {

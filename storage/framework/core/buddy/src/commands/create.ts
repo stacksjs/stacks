@@ -10,7 +10,7 @@ import { ExitCode } from '@stacksjs/types'
 import { deleteDisabledFeatureMigrations, uninstallAllFeatures } from './features'
 import { attemptPantryDependencies, optimizePantryDeps } from './setup'
 import { resultFailed } from '../result'
-import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate } from '../scaffold-app'
+import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAppEnvTemplate, applyAppGeneratedFilesTemplate, applyAppPackageTemplate, applyAppRegistryTemplate, DEFAULTS_ONLY_CONFIG, MINIMAL_DEFAULTS_ONLY_CONFIG, MINIMAL_DEMO_ASSETS, pruneDefaultsOnlyConfig, removeFrameworkLicense, renderTemplate, SCAFFOLD_DEFAULTS_ONLY_CONFIG } from '../scaffold-app'
 import { applyAppSiteTemplate } from '../scaffold-site'
 import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
 import { fetchPublishedVersions } from '../registry'
@@ -118,7 +118,7 @@ export function create(buddy: CLI): void {
   ensureExecutableScripts(path)
   applyAppVcsTemplate(path)
   applyAppConfigTemplate(path)
-  trimDefaultsOnlyConfig(path, DEFAULTS_ONLY_CONFIG)
+  trimDefaultsOnlyConfig(path, [...DEFAULTS_ONLY_CONFIG, ...SCAFFOLD_DEFAULTS_ONLY_CONFIG])
   applyAppEnv(path)
   applyAppProvider(path, provider)
   applyAppPackage(path)
@@ -141,6 +141,7 @@ export function create(buddy: CLI): void {
   if (options.minimal) {
     await stripFeatures(path)
     trimDefaultsOnlyConfig(path, MINIMAL_DEFAULTS_ONLY_CONFIG)
+    pruneDefaultsOnlyConfig(path, MINIMAL_DEMO_ASSETS)
   }
   if (!options.withCore)
     await dropDisabledFeatureMigrations(path)
