@@ -13,8 +13,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFile
 import { dirname, join } from 'node:path'
 import { Database as BunSqlite } from 'bun:sqlite'
 import { toDialectPlaceholders } from '@stacksjs/query-builder'
+import { QB_GENERATED_MARKER } from './hand-written-migrations'
+import { planRequeue, readLedger } from './migration-ledger'
+import { isPackageMigration } from './package-migrations'
 import { splitSqlStatements } from './rollback'
-import { db, getDatabaseDialect, resolvedDatabaseConfig } from './utils'
+import { db, ensureDatabaseConfigLoaded, getDatabaseDialect, resolvedDatabaseConfig } from './utils'
 
 export interface SchemaDumpOptions {
   dialect?: 'sqlite' | 'postgres' | 'mysql'
@@ -468,4 +471,97 @@ export async function loadSchemaDump(
     path: resolvedPath,
     statementsExecuted: statements.length,
   }
+}
+
+/** Sorts before every migration, and the next squash overwrites it. */
+const SQUASHED_SCHEMA_MIGRATION = '0000000000-squashed-schema.sql'
+
+const SQUASHED_MIGRATION_RE = /^INSERT OR IGNORE INTO migrations \(migration\) VALUES \('((?:[^']|'')*)'\);$/gm
+
+/**
+ * Collapse the applied migrations into one schema file (`buddy migrate:squash`).
+ *
+ * The file holds the live tables the migrations created, with their indexes
+ * and triggers, as `IF NOT EXISTS` statements, and records the migrations it
+ * replaces. Tables `buddy migrate` creates in code stay out, since the run
+ * creates them itself.
+ */
+export async function squashMigrations(options: { prune?: boolean } = {}): Promise<{ path: string, squashed: string[], pruned: string[] }> {
+  await ensureDatabaseConfigLoaded()
+  const dialect = getDatabaseDialect()
+  if (dialect !== 'sqlite')
+    throw new Error(`[database] migrate:squash supports SQLite only, and the configured database is ${dialect}.`)
+
+  const { activeMigrationDirectory, featureGateForLedger, pendingMigrationFiles } = await import('./migrations')
+  const pending = await pendingMigrationFiles()
+  if (pending.length > 0)
+    throw new Error(`[database] ${pending.length} migration(s) have not run yet, starting with ${pending[0]}. Run \`./buddy migrate\` first.`)
+
+  const dir = await activeMigrationDirectory()
+  const gate = await featureGateForLedger(dir)
+  const squashed = (await readLedger()).filter(file => file !== SQUASHED_SCHEMA_MIGRATION && !gate.exclude.has(file) && !isPackageMigration(file))
+  // Even unrecorded, the schema file holds the tables of the files --prune deleted.
+  const files = [SQUASHED_SCHEMA_MIGRATION, ...squashed]
+    .filter(file => existsSync(join(dir, file)))
+    .map(file => ({ file, sql: gate.rewrite(readFileSync(join(dir, file), 'utf8')), recorded: true }))
+  // Against an empty schema, every table the migrations leave in place is missing.
+  const tables = new Set(planRequeue(files, new Set()).missing)
+  for (const rename of (gate.frameworkRenames ?? []).flatMap(group => group.tables)) {
+    if (tables.has(rename.from))
+      tables.add(rename.to)
+  }
+
+  const objects = await queryActiveDb(
+    `SELECT type, name, tbl_name, sql FROM sqlite_master
+     WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'
+     ORDER BY CASE type
+       WHEN 'table' THEN 1
+       WHEN 'index' THEN 2
+       WHEN 'trigger' THEN 3
+       WHEN 'view' THEN 4
+       ELSE 5
+     END, name ASC`,
+  )
+  const codeTables = new Set(objects
+    .filter(row => row.type === 'table' && !String(row.sql).startsWith('CREATE VIRTUAL TABLE') && !tables.has(String(row.name).toLowerCase()))
+    .map(row => String(row.name).toLowerCase()))
+
+  const path = join(dir, SQUASHED_SCHEMA_MIGRATION)
+  writeFileSync(path, [
+    QB_GENERATED_MARKER,
+    '-- Written by `buddy migrate:squash`',
+    '',
+    ...objects
+      .filter(row => !codeTables.has(String(row.tbl_name).toLowerCase()))
+      .flatMap(row => [normalizeStatement(String(row.sql).replace(/^CREATE (TABLE|(?:UNIQUE )?INDEX|TRIGGER|VIEW|VIRTUAL TABLE) /, 'CREATE $1 IF NOT EXISTS ')), '']),
+    '-- Replaced Migrations',
+    ...squashed.map(file => `INSERT OR IGNORE INTO migrations (migration) VALUES ('${escapeSqlLiteral(file)}');`),
+    '',
+  ].join('\n'), 'utf8')
+
+  const pruned = options.prune ? squashed.filter(file => existsSync(join(dir, file))) : []
+  for (const file of pruned)
+    unlinkSync(join(dir, file))
+
+  return { path, squashed, pruned }
+}
+
+/**
+ * The squashed schema file the ledger lacks, if any, and the migrations it replaces.
+ *
+ * A database that recorded one of those migrations predates the squash and
+ * records the file without running it. A fresh one loads it first, which
+ * records the migrations it replaces.
+ */
+export async function squashedSchemaPlan(dir: string): Promise<{ file: string, replaced: string[], load: boolean } | undefined> {
+  const path = join(dir, SQUASHED_SCHEMA_MIGRATION)
+  if (!existsSync(path))
+    return undefined
+
+  const ledger = await readLedger()
+  if (ledger.includes(SQUASHED_SCHEMA_MIGRATION))
+    return undefined
+
+  const replaced = [...readFileSync(path, 'utf8').matchAll(SQUASHED_MIGRATION_RE)].map(match => match[1]!.replaceAll('\'\'', '\''))
+  return { file: SQUASHED_SCHEMA_MIGRATION, replaced, load: !ledger.some(file => replaced.includes(file)) }
 }

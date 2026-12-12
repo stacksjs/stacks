@@ -94,6 +94,7 @@ export {
 }
 import { migrateFrameworkFeatureTables } from './feature-tables'
 import { ensureMigrationBatchColumn, getAppliedMigrations, getLastMigrationBatch, recordMigrationBatch } from './rollback'
+import { loadSchemaDump, squashedSchemaPlan } from './schema-dump'
 import { enumTypesCreatedBy, guardedBlockStatements, SQL_IDENTIFIER, sqlStatementsOf } from './sql-statements'
 import { indexShape } from './index-shape'
 import { corpusUniqueIndexes, doublePrefixedIndexRenames, hasIndex, normalizeDoublePrefixedIndexes, restorableMissingUniqueIndexes, restoreDroppedUniqueIndexes, uniqueIndexIsRestorable } from './declared-unique-indexes'
@@ -1636,6 +1637,17 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       log.warn(`Could not stage package migrations: ${error instanceof Error ? error.message : String(error)}`)
     }
 
+    // Before preprocessing reads the database, so newer migrations meet the schema they were written for.
+    const squash = await squashedSchemaPlan(migrationDirectory(dialect))
+    if (squash?.load) {
+      await ensureMigrationBatchColumn()
+      await loadSchemaDump(join(migrationDirectory(dialect), squash.file))
+      log.info(`Loaded the squashed schema from ${squash.file}`)
+    }
+    // Batch 1, so rolling back the latest batch never drops the whole schema.
+    if (squash)
+      await recordMigrationBatch([squash.file], 1)
+
     // Preprocess migrations for SQLite compatibility — runs *after*
     // the lock is held so concurrent processes can't corrupt each
     // other's disk state (stacksjs/stacks#1876 D-2).
@@ -1947,7 +1959,8 @@ function listCorpusFiles(dir: string): string[] {
 
 /**
  * The committed migration files the next `buddy migrate` will run: in the
- * corpus, not in the ledger, and not owned by a disabled feature.
+ * corpus, not in the ledger, not owned by a disabled feature, and not replaced
+ * by a squashed schema file.
  *
  * What `buddy migrate --diff` has to show beside the model diff. The model diff
  * compares models with the snapshot, so a database whose ledger is far behind
@@ -1976,7 +1989,9 @@ export async function pendingMigrationFiles(): Promise<string[]> {
       throw error
   }
 
-  return unrecordedMigrationFiles(listCorpusFiles(dir).filter(file => !gated.has(file)), ledger)
+  const squash = await squashedSchemaPlan(dir)
+  const notRun = squash ? (squash.load ? squash.replaced : [squash.file]) : []
+  return unrecordedMigrationFiles(listCorpusFiles(dir).filter(file => !gated.has(file) && !notRun.includes(file)), ledger)
 }
 
 /**
