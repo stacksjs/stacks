@@ -42,6 +42,8 @@ function loginDashboardHarness(options: {
   verify: (challengeToken: string, code: string) => Promise<unknown>
   redirect?: string
   next?: string
+  hash?: string
+  completeSocialLogin?: () => Promise<unknown>
   /** `?signed_out=`, where automatic logoff sends a visitor (stacksjs/stacks#3602). */
   signedOut?: string
   navigate?: (target: string, options: unknown) => void
@@ -79,9 +81,8 @@ function loginDashboardHarness(options: {
   const query: Record<string, string> = options.next ? { next: options.next } : { redirect: options.redirect ?? '/dashboard' }
   if (options.signedOut) query.signed_out = options.signedOut
   const harness = createHarness(
-    // No social sign-in hand-off to redeem: `completeSocialLogin` finds none.
-    () => ({ login: options.login, verifyTwoFactorLogin: options.verify, completeSocialLogin: async () => null }),
-    () => ({ query }),
+    () => ({ login: options.login, verifyTwoFactorLogin: options.verify, completeSocialLogin: options.completeSocialLogin ?? (async () => null) }),
+    () => ({ query, hash: options.hash ?? '' }),
     testSignal,
     (target: string, navigationOptions: unknown) => {
       navigations.push(target)
@@ -743,6 +744,25 @@ describe('dashboard native STX bindings', () => {
 
     await flow.handleLogin({ email: 'person@example.com', password: 'secret' })
     expect(flow.navigations).toEqual(['/play'])
+  })
+
+  test('dashboard login only redeems social handoffs from the route fragment', async () => {
+    const attempts: string[] = []
+    for (const hash of ['', '#help', '#stx_handoff=example']) {
+      const flow = loginDashboardHarness({
+        login: async () => null,
+        verify: async () => null,
+        hash,
+        completeSocialLogin: async () => {
+          attempts.push(hash)
+          return null
+        },
+      })
+      flow.mount()
+      await Bun.sleep(0)
+      expect(flow.isLoading()).toBe(false)
+    }
+    expect(attempts).toEqual(['#stx_handoff=example'])
   })
 
   test('dashboard login says why automatic logoff signed the person out (stacksjs/stacks#3602)', async () => {
