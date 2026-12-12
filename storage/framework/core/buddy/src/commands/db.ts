@@ -2,6 +2,7 @@ import type { CLI } from '@stacksjs/types'
 import type { BackupKey } from '../backup-encryption'
 import type { BackupManifest } from '../backup-manifest'
 import type { BackupDestination, BackupPolicy, BackupTarget } from '../database-backup'
+import type { RestoreTestReceipt } from '../restore-test'
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
@@ -9,7 +10,7 @@ import { bold, confirmOrNull, cyan, dim, formatTable, green, intro, log, outro, 
 import { ExitCode } from '@stacksjs/types'
 import { generateBackupKey, isEncryptedBackup, parseBackupKey, resolveBackupKey } from '../backup-encryption'
 import { buildBackupManifest, isEmptyDump, manifestPath, writeBackupManifest } from '../backup-manifest'
-import { formatReceipt, newestTestableDump, RECEIPTS_DIR, runRestoreTest, scratchDatabaseName, writeReceipt } from '../restore-test'
+import { formatReceipt, newestTestableDump, RECEIPTS_DIR, runRestoreTest, scratchDatabaseName, unrestorableReceipt, writeReceipt } from '../restore-test'
 import { formatBytes, inspectDatabase, inspectDatabaseTable, monitorDatabases } from '../database-inspect'
 import {
   backupFileName,
@@ -38,6 +39,7 @@ import {
   restoreSqlite,
   serverOnlyExtensions,
   tightenBackups,
+  UnusableOffsiteBackupError,
   uploadOffsite,
   writeDump,
 } from '../database-backup'
@@ -538,12 +540,32 @@ export function db(buddy: CLI): void {
     .action(async (options: { out?: string, from?: string, json?: boolean }) => {
       let passed = false
       let stagedOffsite: Awaited<ReturnType<typeof downloadOffsiteBackup>> | null = null
+      let target: BackupTarget | null = null
+      let dir: string | null = null
+      // Writes the receipt beside the dumps and copies it offsite, so the
+      // freshness check reads this test's outcome, whatever it was.
+      const record = async (receipt: RestoreTestReceipt): Promise<void> => {
+        ensureBackupDir(dir!)
+        const written = await writeReceipt(dir!, receipt)
+        // Evidence that is only on the box goes with the box, so the receipt
+        // follows the dumps offsite.
+        const offsite = await backupDestination()
+        const uploaded = offsite ? await uploadBackup(offsite, written, `${RECEIPTS_DIR}/${basename(written)}`) : null
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
+        }
+        else {
+          process.stdout.write(formatReceipt(receipt))
+          process.stdout.write(`Receipt: ${written}${uploaded ? `, copied to ${uploaded}` : ''}\n`)
+        }
+      }
       try {
-        const target = await backupTarget()
+        target = await backupTarget()
         if (!target)
           throw new Error('No restorable database is configured.')
 
-        const dir = await backupDir(options.out)
+        dir = await backupDir(options.out)
         let found: { file: string, manifest: BackupManifest } | null = null
 
         if (options.from) {
@@ -559,25 +581,24 @@ export function db(buddy: CLI): void {
         const key = isEncryptedBackup(found.file) ? await backupKey() : null
         const configured = (await loadedDatabaseConfig() as { backups?: { restoreTestDatabase?: unknown } } | null)?.backups?.restoreTestDatabase
         const receipt = await runRestoreTest({ target, file: found.file, manifest: found.manifest, key, scratch: scratchDatabaseName(target, configured) })
-        ensureBackupDir(dir)
-        const written = await writeReceipt(dir, receipt)
-
-        // Evidence that is only on the box goes with the box, so the receipt
-        // follows the dumps offsite.
-        const offsite = await backupDestination()
-        const uploaded = offsite ? await uploadBackup(offsite, written, `${RECEIPTS_DIR}/${basename(written)}`) : null
-
-        if (options.json) {
-          process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
-        }
-        else {
-          process.stdout.write(formatReceipt(receipt))
-          process.stdout.write(`Receipt: ${written}${uploaded ? `, copied to ${uploaded}` : ''}\n`)
-        }
+        await record(receipt)
         passed = receipt.passed
       }
       catch (error) {
         await log.error('The restore test could not run:', error)
+        // The newest offsite dump was there and could not be used: that is
+        // the failure this test exists to catch, so it is recorded as one.
+        // Without a receipt the freshness check would keep reporting the last
+        // test that passed.
+        if (error instanceof UnusableOffsiteBackupError && target && dir) {
+          try {
+            const configured = (await loadedDatabaseConfig() as { backups?: { restoreTestDatabase?: unknown } } | null)?.backups?.restoreTestDatabase
+            await record(unrestorableReceipt({ target, file: error.file, manifest: error.manifest, reason: error.message, scratch: scratchDatabaseName(target, configured) }))
+          }
+          catch (recordError) {
+            await log.error('The failed restore test could not be recorded:', recordError)
+          }
+        }
       }
       finally {
         stagedOffsite?.cleanup()

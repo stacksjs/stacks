@@ -16,13 +16,53 @@ import process from 'node:process'
 import { generateBackupKey, parseBackupKey } from '../src/backup-encryption'
 import { buildBackupManifest, isPostgresTableName, writeBackupManifest } from '../src/backup-manifest'
 import { backupFileName, dumpCommand, dumpSqlite, writeDump } from '../src/database-backup'
-import { countRowsSql, formatReceipt, newestTestableDump, receiptFileName, runRestoreTest, scratchDatabaseName, sqlCommand, writeReceipt } from '../src/restore-test'
+import { countRowsSql, formatReceipt, newestTestableDump, receiptFileName, runRestoreTest, scratchDatabaseName, sqlCommand, unrestorableReceipt, writeReceipt } from '../src/restore-test'
 
 const directory = mkdtempSync(join(tmpdir(), 'stacks-restore-test-'))
 afterAll(() => rmSync(directory, { recursive: true, force: true }))
 
 const key = parseBackupKey(generateBackupKey())
 const clock = (iso: string) => () => new Date(iso)
+
+describe('a dump that could not be restored at all', () => {
+  const target: BackupTarget = { engine: 'postgres', database: 'app', host: '127.0.0.1', port: 5432, username: 'app' }
+
+  it('is recorded as a failed test, so the freshness check does not keep the last pass', () => {
+    const receipt = unrestorableReceipt({
+      target,
+      file: '2030-01-02T03-04-05-000.postgres.sql.gz.enc',
+      manifest: null,
+      reason: 'Offsite backup integrity check failed for 2030-01-02T03-04-05-000.postgres.sql.gz.enc: expected 59114 bytes per manifest, got 20000 bytes.',
+      scratch: 'app_restore_test',
+      now: () => new Date('2030-01-02T04:00:00.000Z'),
+    })
+
+    expect(receipt.passed).toBe(false)
+    expect(receipt.checksum).toBe(false)
+    expect(receipt.testedAt).toBe('2030-01-02T04:00:00.000Z')
+    expect(receipt.file).toBe('2030-01-02T03-04-05-000.postgres.sql.gz.enc')
+    expect(receipt.encrypted).toBe(true)
+    expect(receipt.database).toBe('app')
+    expect(receipt.problems[0]).toContain('integrity check failed')
+    expect(formatReceipt(receipt)).toContain('Restore test FAILED for 2030-01-02T03-04-05-000.postgres.sql.gz.enc')
+    expect(receiptFileName(receipt)).toBeTruthy()
+  })
+
+  it('takes what the manifest says when there is one', () => {
+    const receipt = unrestorableReceipt({
+      target,
+      file: '/tmp/x/2030-01-02T03-04-05-000.postgres.sql.gz',
+      manifest: { version: 1, file: '2030-01-02T03-04-05-000.postgres.sql.gz', engine: 'postgres', database: 'live', createdAt: '2030-01-02T03:04:05.000Z', bytes: 10, sha256: 'x', encrypted: false, keyId: null, tables: { users: 3 } } as any,
+      reason: 'checksum mismatch',
+      scratch: 'app_restore_test',
+    })
+
+    expect(receipt.file).toBe('2030-01-02T03-04-05-000.postgres.sql.gz')
+    expect(receipt.createdAt).toBe('2030-01-02T03:04:05.000Z')
+    expect(receipt.database).toBe('live')
+    expect(receipt.encrypted).toBe(false)
+  })
+})
 
 describe('the pieces of a restore test', () => {
   it('only ever counts names pg_dump could have written', () => {

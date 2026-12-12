@@ -17,6 +17,7 @@ import {
   parseOffsiteBackupSource,
   pruneOffsiteBackups,
   type OffsiteDiskLike,
+  UnusableOffsiteBackupError,
 } from '../src/database-backup'
 import { getCommandNames } from '../src/lazy-commands'
 import { handleProductionLiveness } from '../src/production-server'
@@ -378,9 +379,19 @@ describe('offsite DB backup listing, streaming restore, manifest verification & 
     tamperedBytes[0] = tamperedBytes[0]! ^ 0xFF
     disk.store.set(`daily/${names[2]}`, tamperedBytes)
 
-    await expect(
-      downloadOffsiteBackup('disk://backups/daily/latest', { disk, requireManifest: true }),
-    ).rejects.toThrow('checksum mismatch')
+    const unusable = await downloadOffsiteBackup('disk://backups/daily/latest', { disk, requireManifest: true }).catch(e => e)
+    expect(unusable).toBeInstanceOf(UnusableOffsiteBackupError)
+    expect(unusable.message).toContain('checksum mismatch')
+    // It names the dump it chose, with its manifest, so the restore test can
+    // record a failed receipt for it.
+    expect(unusable.file).toBe(names[2])
+    expect(unusable.manifest?.tables).toEqual({ items: 1 })
+
+    // A truncated dump fails the size check the same way.
+    disk.store.set(`daily/${names[2]}`, tamperedBytes.slice(0, 16))
+    const truncated = await downloadOffsiteBackup('disk://backups/daily/latest', { disk, requireManifest: true }).catch(e => e)
+    expect(truncated).toBeInstanceOf(UnusableOffsiteBackupError)
+    expect(truncated.message).toContain('integrity check failed')
 
     // Pruning keeps newest `retain` dumps and removes older dumps + sibling manifests
     const pruned = await pruneOffsiteBackups(dest, 1, { disk })

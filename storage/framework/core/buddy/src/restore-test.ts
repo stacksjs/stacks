@@ -49,6 +49,39 @@ export interface RestoreTestReceipt {
   seconds: number
 }
 
+/**
+ * The receipt of a test that chose a dump and could not restore it at all:
+ * the dump is missing its manifest, truncated, or does not match it. It is a
+ * failed test like any other, so the freshness check and the status page go
+ * red, rather than keep showing the last receipt that passed.
+ */
+export function unrestorableReceipt(input: {
+  target: BackupTarget
+  file: string
+  manifest: BackupManifest | null
+  reason: string
+  scratch: string
+  now?: () => Date
+}): RestoreTestReceipt {
+  const { target, file, manifest } = input
+  return {
+    version: 1,
+    testedAt: (input.now ?? (() => new Date()))().toISOString(),
+    passed: false,
+    file: basename(file),
+    createdAt: manifest?.createdAt ?? '',
+    engine: target.engine,
+    database: manifest?.database ?? (target.engine === 'sqlite' ? basename(target.database) : target.database),
+    scratch: input.scratch,
+    checksum: false,
+    encrypted: manifest?.encrypted ?? isEncryptedBackup(file),
+    keyId: manifest?.keyId ?? null,
+    tables: {},
+    problems: [`The dump could not be restored: ${input.reason}`],
+    seconds: 0,
+  }
+}
+
 /** The newest dump in `names` that has a manifest beside it, with the manifest. */
 export async function newestTestableDump(dir: string, names: string[]): Promise<{ file: string, manifest: BackupManifest } | null> {
   for (const name of [...names].filter(isBackupFileName).sort().reverse()) {

@@ -1635,6 +1635,18 @@ async function streamToFile(stream: ReadableStream<Uint8Array>, targetPath: stri
 }
 
 /**
+ * An offsite dump that was found but cannot be restored: its manifest is
+ * missing or unreadable, or the bytes do not match it. Names the dump, so the
+ * restore test can record a failed receipt for it rather than nothing.
+ */
+export class UnusableOffsiteBackupError extends Error {
+  constructor(message: string, readonly file: string, readonly manifest: import('./backup-manifest').BackupManifest | null) {
+    super(message)
+    this.name = 'UnusableOffsiteBackupError'
+  }
+}
+
+/**
  * Stream a dump (and its manifest, when present) from an offsite URI to a
  * temporary staging directory and verify the downloaded file's SHA-256 and
  * byte size against its manifest before handing it to restore/restore-test.
@@ -1680,6 +1692,7 @@ export async function downloadOffsiteBackup(
     }
   }
 
+  let manifest: import('./backup-manifest').BackupManifest | null = null
   try {
     const localFile = join(stageDir, resolvedName)
     const dumpStream = await disk.getStream(dumpKey)
@@ -1693,7 +1706,6 @@ export async function downloadOffsiteBackup(
       hasManifest = true
     }
 
-    let manifest: import('./backup-manifest').BackupManifest | null = null
     if (hasManifest) {
       try {
         const mStream = await disk.getStream(manifestKey)
@@ -1735,6 +1747,8 @@ export async function downloadOffsiteBackup(
   }
   catch (error) {
     cleanup()
-    throw error
+    // The dump was chosen: whatever stopped it being staged, it is the one a
+    // restore would have needed, and it could not be used.
+    throw new UnusableOffsiteBackupError(error instanceof Error ? error.message : String(error), resolvedName, manifest)
   }
 }
