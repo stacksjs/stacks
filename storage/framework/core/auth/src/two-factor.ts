@@ -37,7 +37,7 @@ import { db, getDatabaseDialect, mutationCount, parseSqlDateTime, sqlDateTime } 
 import { log } from '@stacksjs/logging'
 import { isSealed, openSealed, seal } from '@stacksjs/security'
 import { verifyTOTPWithCounter } from '@stacksjs/ts-auth'
-import { generateTwoFactorSecret, generateTwoFactorUri, twoFactorQrCode } from './authenticator'
+import { generateTwoFactorSecret, generateTwoFactorUri, twoFactorQrCode, twoFactorQrDataUri } from './authenticator'
 import { RateLimiter } from './rate-limiter'
 import { announceSecurityEvent } from './security-events'
 
@@ -182,10 +182,11 @@ export function isTwoFactorEnabled(user: TwoFactorUser): boolean {
  * either ships one to the browser or falls back to asking the user to type a
  * 32-character secret by hand. Clients that render their own still have `uri`.
  */
-export function generateTwoFactorSetup(email: string, serviceName?: string): { secret: string, uri: string, qr: string } {
+export function generateTwoFactorSetup(email: string, serviceName?: string): { secret: string, uri: string, qr: string, qrDataUri: string } {
   const secret = generateTwoFactorSecret()
   const uri = generateTwoFactorUri(email, serviceName, secret)
-  return { secret, uri, qr: twoFactorQrCode(uri) }
+  const qr = twoFactorQrCode(uri)
+  return { secret, uri, qr, qrDataUri: twoFactorQrDataUri(qr) }
 }
 
 const PENDING_SECRET_TTL_SECONDS = 10 * 60

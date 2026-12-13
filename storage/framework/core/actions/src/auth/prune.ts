@@ -2,6 +2,7 @@ import process from 'node:process'
 import {
   deleteExpiredTokens,
   deleteRevokedTokens,
+  pruneExpiredAuthArtifacts,
   pruneOAuthAuthorizationArtifacts,
 } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
@@ -37,8 +38,10 @@ log.info('Pruning authentication tokens...')
 let expiredCount = 0
 let revokedCount = 0
 let oauthCount = 0
+let artifactCount = 0
 
-// Prune expired tokens
+// Prune expired tokens and auxiliary auth state (resets, 2FA challenges,
+// remember tokens, email verifications, magic links, impersonations, connect codes)
 if (pruneExpired) {
   log.info('Removing expired tokens...')
 
@@ -52,6 +55,12 @@ if (pruneExpired) {
   oauthCount = oauth.authorizationRequests + oauth.authorizationCodes
   log.success(`Removed ${oauth.authorizationRequests} OAuth authorization request(s)`)
   log.success(`Removed ${oauth.authorizationCodes} OAuth authorization code(s)`)
+
+  const artifacts = await pruneExpiredAuthArtifacts({
+    consumedRetentionMs: daysOld * 24 * 60 * 60 * 1000,
+  })
+  artifactCount = artifacts.total
+  log.success(`Removed ${artifactCount} expired auth artifact(s)`)
 }
 
 // Prune revoked tokens older than specified days
@@ -63,7 +72,7 @@ if (pruneRevoked) {
   log.success(`Removed ${revokedCount} revoked token(s)`)
 }
 
-log.success(`Token pruning complete. Total removed: ${expiredCount + revokedCount + oauthCount}`)
+log.success(`Token pruning complete. Total removed: ${expiredCount + revokedCount + oauthCount + artifactCount}`)
 
 await log.flush()
 process.exit(0)

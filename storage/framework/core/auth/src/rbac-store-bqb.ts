@@ -23,7 +23,7 @@
  */
 
 import type { PermissionRecord, RbacStore, RoleRecord } from './rbac'
-import { db, lockRow, parseSqlDateTime, tableHasColumn } from '@stacksjs/database/runtime'
+import { db, lockRow, parseSqlDateTime, tableExists, tableHasColumn } from '@stacksjs/database/runtime'
 // `isUniqueViolation` now lives in the cycle-free `@stacksjs/orm` package so
 // every framework write path (auto-CRUD routes, commerce/cms) can share it —
 // see stacksjs/stacks#1957. Re-exported here so existing consumers
@@ -212,6 +212,16 @@ async function pivotSync(
   })
 }
 
+function isMissingTableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object')
+    return false
+  const err = error as { code?: string, errno?: number, message?: string }
+  if (err.code === '42P01' || err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146)
+    return true
+  const msg = String(err.message ?? '')
+  return /no such table:|relation "[^"]+" does not exist|table '[^']+' doesn't exist/i.test(msg)
+}
+
 export function createBqbRbacStore(): RbacStore {
   // Cache the `user_roles.scope_key` schema probe once per store instance instead of
   // querying PRAGMA / information_schema on every authorization check.
@@ -224,6 +234,52 @@ export function createBqbRbacStore(): RbacStore {
       })
     }
     return scopeColumnPromise
+  }
+
+  let roleTablesReady = false
+  const hasRoleTables = async (): Promise<boolean> => {
+    if (roleTablesReady)
+      return true
+    const [hasRoles, hasUserRoles] = await Promise.all([
+      tableExists('roles', db.primary),
+      tableExists('user_roles', db.primary),
+    ])
+    if (hasRoles && hasUserRoles) {
+      roleTablesReady = true
+      return true
+    }
+    return false
+  }
+
+  let permissionTablesReady = false
+  const hasPermissionTables = async (): Promise<boolean> => {
+    if (permissionTablesReady)
+      return true
+    const [hasPerms, hasUserPerms] = await Promise.all([
+      tableExists('permissions', db.primary),
+      tableExists('user_permissions', db.primary),
+    ])
+    if (hasPerms && hasUserPerms) {
+      permissionTablesReady = true
+      return true
+    }
+    return false
+  }
+
+  let rolePermissionTablesReady = false
+  const hasRolePermissionTables = async (): Promise<boolean> => {
+    if (rolePermissionTablesReady)
+      return true
+    const [hasPerms, hasRolePerms, hasRolesAndUsers] = await Promise.all([
+      tableExists('permissions', db.primary),
+      tableExists('role_permissions', db.primary),
+      hasRoleTables(),
+    ])
+    if (hasPerms && hasRolePerms && hasRolesAndUsers) {
+      rolePermissionTablesReady = true
+      return true
+    }
+    return false
   }
 
   const requireScopeColumn = async (): Promise<void> => {
@@ -342,6 +398,8 @@ export function createBqbRbacStore(): RbacStore {
     // ─── User-Role pivot ──────────────────────────────────────────────
 
     async getUserRoles(userId: number): Promise<RoleRecord[]> {
+      if (!await hasRoleTables())
+        return []
       // INNER JOIN so deleted-but-still-referenced roles don't surface
       // as half-empty rows. `selectAllRelations` or aliased `selectAll`
       // would also work, but the explicit column list keeps the result
@@ -357,26 +415,36 @@ export function createBqbRbacStore(): RbacStore {
       //      REPLACES the SELECT clause each time — only the last
       //      column survives. Array form is the correct shape when
       //      you want >1 column.
-      const hasScope = await hasUserRolesScopeColumn()
-      const cols = [
-        'roles.id as id',
-        'roles.name as name',
-        'roles.guard_name as guard_name',
-        'roles.description as description',
-        'roles.created_at as created_at',
-        'roles.updated_at as updated_at',
-        ...(hasScope ? ['user_roles.scope_key as scope_key'] : []),
-      ]
-      const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('roles'))
-        .innerJoin('user_roles', 'user_roles.role_id', '=', 'roles.id')
-        .select(cols)
-        .where('user_roles.user_id', '=', userId)
-        .orderBy('roles.id', 'asc')
-        .execute()
-      const filtered = hasScope
-        ? rows.filter(r => r.scope_key == null || String(r.scope_key) === '')
-        : rows
-      return filtered.map(r => toRecord<RoleRecord>(r)!).filter(Boolean)
+      try {
+        const hasScope = await hasUserRolesScopeColumn()
+        const cols = [
+          'roles.id as id',
+          'roles.name as name',
+          'roles.guard_name as guard_name',
+          'roles.description as description',
+          'roles.created_at as created_at',
+          'roles.updated_at as updated_at',
+          ...(hasScope ? ['user_roles.scope_key as scope_key'] : []),
+        ]
+        const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('roles'))
+          .innerJoin('user_roles', 'user_roles.role_id', '=', 'roles.id')
+          .select(cols)
+          .where('user_roles.user_id', '=', userId)
+          .orderBy('roles.id', 'asc')
+          .execute()
+        const filtered = hasScope
+          ? rows.filter(r => r.scope_key == null || String(r.scope_key) === '')
+          : rows
+        return filtered.map(r => toRecord<RoleRecord>(r)!).filter(Boolean)
+      }
+      catch (err) {
+        if (isMissingTableError(err)) {
+          roleTablesReady = false
+          scopeColumnPromise = null
+          return []
+        }
+        throw err
+      }
     },
 
     async assignRoleToUser(userId: number, roleId: number): Promise<void> {
@@ -485,68 +553,102 @@ export function createBqbRbacStore(): RbacStore {
     // ─── User-Permission pivot ────────────────────────────────────────
 
     async getUserPermissions(userId: number): Promise<PermissionRecord[]> {
+      const [canDirect, canViaRoles] = await Promise.all([
+        hasPermissionTables(),
+        hasRolePermissionTables(),
+      ])
+      if (!canDirect && !canViaRoles)
+        return []
+
       // Use two indexed INNER JOIN queries (direct grants + role-derived grants)
       // instead of a 5-table LEFT JOIN that causes cartesian row blowup.
-      const hasScope = await hasUserRolesScopeColumn()
-      const baseCols = [
-        'permissions.id as id',
-        'permissions.name as name',
-        'permissions.guard_name as guard_name',
-        'permissions.description as description',
-        'permissions.created_at as created_at',
-        'permissions.updated_at as updated_at',
-      ]
-
-      const [directRows, roleRows] = await Promise.all([
-        (db.primary.selectFrom('permissions'))
-          .innerJoin('user_permissions', 'user_permissions.permission_id', '=', 'permissions.id')
-          .select(baseCols)
-          .where('user_permissions.user_id', '=', userId)
-          .execute() as Promise<Array<Record<string, unknown>>>,
-        (db.primary.selectFrom('permissions'))
-          .innerJoin('role_permissions', 'role_permissions.permission_id', '=', 'permissions.id')
-          .innerJoin('user_roles', 'user_roles.role_id', '=', 'role_permissions.role_id')
-          .innerJoin('roles', 'roles.id', '=', 'user_roles.role_id')
-          .select(hasScope ? [...baseCols, 'user_roles.scope_key as role_scope_key'] : baseCols)
-          .where('user_roles.user_id', '=', userId)
-          .execute() as Promise<Array<Record<string, unknown>>>,
-      ])
-
-      const byId = new Map<number, PermissionRecord>()
-      for (const row of directRows) {
-        const record = toRecord<PermissionRecord>(row)
-        if (record && !byId.has(record.id)) {
-          byId.set(record.id, record)
-        }
-      }
-      for (const row of roleRows) {
-        if (hasScope && row.role_scope_key != null && String(row.role_scope_key) !== '')
-          continue
-        const record = toRecord<PermissionRecord>(row)
-        if (record && !byId.has(record.id)) {
-          byId.set(record.id, record)
-        }
-      }
-      return Array.from(byId.values()).sort((a, b) => a.id - b.id)
-    },
-
-    async getUserDirectPermissions(userId: number): Promise<PermissionRecord[]> {
-      // See `getUserRoles` above for the bqb API contracts on
-      // `innerJoin(..., '=', ...)` and array-form `.select([])`.
-      const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('permissions'))
-        .innerJoin('user_permissions', 'user_permissions.permission_id', '=', 'permissions.id')
-        .select([
+      try {
+        const hasScope = canViaRoles ? await hasUserRolesScopeColumn() : false
+        const baseCols = [
           'permissions.id as id',
           'permissions.name as name',
           'permissions.guard_name as guard_name',
           'permissions.description as description',
           'permissions.created_at as created_at',
           'permissions.updated_at as updated_at',
+        ]
+
+        const [directRows, roleRows] = await Promise.all([
+          canDirect
+            ? (db.primary.selectFrom('permissions'))
+                .innerJoin('user_permissions', 'user_permissions.permission_id', '=', 'permissions.id')
+                .select(baseCols)
+                .where('user_permissions.user_id', '=', userId)
+                .execute() as Promise<Array<Record<string, unknown>>>
+            : Promise.resolve([] as Array<Record<string, unknown>>),
+          canViaRoles
+            ? (db.primary.selectFrom('permissions'))
+                .innerJoin('role_permissions', 'role_permissions.permission_id', '=', 'permissions.id')
+                .innerJoin('user_roles', 'user_roles.role_id', '=', 'role_permissions.role_id')
+                .innerJoin('roles', 'roles.id', '=', 'user_roles.role_id')
+                .select(hasScope ? [...baseCols, 'user_roles.scope_key as role_scope_key'] : baseCols)
+                .where('user_roles.user_id', '=', userId)
+                .execute() as Promise<Array<Record<string, unknown>>>
+            : Promise.resolve([] as Array<Record<string, unknown>>),
         ])
-        .where('user_permissions.user_id', '=', userId)
-        .orderBy('permissions.id', 'asc')
-        .execute()
-      return rows.map(r => toRecord<PermissionRecord>(r)!).filter(Boolean)
+
+        const byId = new Map<number, PermissionRecord>()
+        for (const row of directRows) {
+          const record = toRecord<PermissionRecord>(row)
+          if (record && !byId.has(record.id)) {
+            byId.set(record.id, record)
+          }
+        }
+        for (const row of roleRows) {
+          if (hasScope && row.role_scope_key != null && String(row.role_scope_key) !== '')
+            continue
+          const record = toRecord<PermissionRecord>(row)
+          if (record && !byId.has(record.id)) {
+            byId.set(record.id, record)
+          }
+        }
+        return Array.from(byId.values()).sort((a, b) => a.id - b.id)
+      }
+      catch (err) {
+        if (isMissingTableError(err)) {
+          permissionTablesReady = false
+          rolePermissionTablesReady = false
+          roleTablesReady = false
+          scopeColumnPromise = null
+          return []
+        }
+        throw err
+      }
+    },
+
+    async getUserDirectPermissions(userId: number): Promise<PermissionRecord[]> {
+      if (!await hasPermissionTables())
+        return []
+      try {
+        // See `getUserRoles` above for the bqb API contracts on
+        // `innerJoin(..., '=', ...)` and array-form `.select([])`.
+        const rows: Array<Record<string, unknown>> = await (db.primary.selectFrom('permissions'))
+          .innerJoin('user_permissions', 'user_permissions.permission_id', '=', 'permissions.id')
+          .select([
+            'permissions.id as id',
+            'permissions.name as name',
+            'permissions.guard_name as guard_name',
+            'permissions.description as description',
+            'permissions.created_at as created_at',
+            'permissions.updated_at as updated_at',
+          ])
+          .where('user_permissions.user_id', '=', userId)
+          .orderBy('permissions.id', 'asc')
+          .execute()
+        return rows.map(r => toRecord<PermissionRecord>(r)!).filter(Boolean)
+      }
+      catch (err) {
+        if (isMissingTableError(err)) {
+          permissionTablesReady = false
+          return []
+        }
+        throw err
+      }
     },
 
     assignPermissionToUser(userId: number, permissionId: number): Promise<void> {

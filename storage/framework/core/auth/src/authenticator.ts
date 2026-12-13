@@ -60,3 +60,14 @@ const DEFAULT_QR_SIZE = 240
 export function twoFactorQrCode(uri: string, size: number = DEFAULT_QR_SIZE): string {
   return toSvg(uri, { size, title: 'Two-factor authentication setup' })
 }
+
+/**
+ * Encode an SVG QR string (or raw `otpauth://` URI) as a base64 SVG data URI
+ * safe to bind directly to `<img :src="qrDataUri">` without innerHTML injection.
+ */
+export function twoFactorQrDataUri(svgOrUri: string, size: number = DEFAULT_QR_SIZE): string {
+  const svg = svgOrUri.trimStart().startsWith('<svg')
+    ? svgOrUri
+    : twoFactorQrCode(svgOrUri, size)
+  return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`
+}
