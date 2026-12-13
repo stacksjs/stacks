@@ -198,6 +198,73 @@ export async function assertPublicOutboundUrl(url: string, options: OutboundUrlO
   return (await validatedTarget(url, options)).parsed
 }
 
+const VALID_HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i
+
+/**
+ * What is wrong with a bare outbound host (for TCP, TLS, ping, or port probes)
+ * before DNS resolution: empty, leading hyphen (CLI flag injection), invalid
+ * hostname characters, or a private IP / local suffix.
+ */
+export function outboundHostProblem(rawHost: string, options: OutboundUrlOptions = {}): { reason: OutboundUrlReason, message: string } | null {
+  const trimmed = rawHost.trim()
+  if (!trimmed)
+    return { reason: 'invalid', message: 'Not a valid host' }
+  const host = trimmed.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
+  if (!host || host.startsWith('-') || host.length > 253)
+    return { reason: 'invalid', message: 'Not a valid host' }
+
+  const ipCandidate = host.split('%')[0]!
+  const ipFamily = isIP(ipCandidate)
+  if (ipFamily) {
+    if (options.allowPrivate)
+      return null
+    return isPrivateAddress(host)
+      ? { reason: 'private', message: 'The host points at a private or local address' }
+      : null
+  }
+
+  if (!VALID_HOSTNAME_RE.test(host))
+    return { reason: 'invalid', message: 'Not a valid host' }
+  if (options.allowPrivate)
+    return null
+  if (host === 'localhost' || !host.includes('.') || LOCAL_SUFFIXES.some(suffix => host.endsWith(suffix)))
+    return { reason: 'private', message: 'The host points at a private or local address' }
+  return null
+}
+
+/**
+ * Validate a bare hostname or IP literal for non-HTTP outbound probes (TCP,
+ * TLS, ICMP ping, port scan): rejects flag-injection/invalid hosts, private
+ * literals, local suffixes, and names that resolve to any private/reserved IP.
+ */
+export async function assertPublicOutboundHost(
+  rawHost: string,
+  options: OutboundUrlOptions = {},
+): Promise<{ host: string, addresses: string[] }> {
+  const problem = outboundHostProblem(rawHost, options)
+  if (problem)
+    throw new OutboundUrlError(problem.message, problem.reason)
+
+  const host = rawHost.trim().replace(/^\[|\]$/g, '').toLowerCase().replace(/\.+$/, '')
+  if (options.allowPrivate)
+    return { host, addresses: isIP(host.split('%')[0]!) ? [host] : [] }
+  if (isIP(host.split('%')[0]!))
+    return { host, addresses: [host] }
+
+  let addresses: string[]
+  try {
+    addresses = await (options.resolve ?? systemResolve)(host)
+  }
+  catch {
+    throw new OutboundUrlError(`Could not resolve ${host}`, 'unresolvable')
+  }
+  if (!addresses.length)
+    throw new OutboundUrlError(`Could not resolve ${host}`, 'unresolvable')
+  if (addresses.some(isPrivateAddress))
+    throw new OutboundUrlError('The host points at a private or local address', 'private')
+  return { host, addresses }
+}
+
 /** Validate and retain exactly the DNS answer used for the connection. */
 async function validatedTarget(url: string, options: OutboundUrlOptions): Promise<{ parsed: URL, addresses: string[] }> {
   const problem = outboundUrlProblem(url, options)

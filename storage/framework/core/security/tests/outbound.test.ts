@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { assertPublicOutboundUrl, isPrivateAddress, OutboundUrlError, outboundUrlProblem } from '../src/outbound'
+import { assertPublicOutboundHost, assertPublicOutboundUrl, isPrivateAddress, OutboundUrlError, outboundHostProblem, outboundUrlProblem } from '../src/outbound'
 
 describe('isPrivateAddress', () => {
   test.each([
@@ -57,5 +57,34 @@ describe('assertPublicOutboundUrl', () => {
   test('allowPrivate skips the lookup for local development', async () => {
     const url = await assertPublicOutboundUrl('http://127.0.0.1:4010/hook', { allowHttp: true, allowPrivate: true, resolve: async () => { throw new Error('not called') } })
     expect(url.port).toBe('4010')
+  })
+})
+
+describe('assertPublicOutboundHost', () => {
+  const resolveTo = (addresses: string[]) => async () => addresses
+
+  test('rejects invalid hosts, leading-hyphen flags, and private literals/suffixes', () => {
+    for (const bad of ['', '   ', '-c', '--chrome-flags=foo', 'bad host', 'example.com/path', 'foo;rm -rf /'])
+      expect(outboundHostProblem(bad)?.reason).toBe('invalid')
+    for (const priv of ['localhost', '127.0.0.1', '169.254.169.254', '10.0.0.5', '[::1]', '::ffff:169.254.169.254', 'db.internal', 'printer.local', 'intranet'])
+      expect(outboundHostProblem(priv)?.reason).toBe('private')
+    expect(outboundHostProblem('example.com')).toBeNull()
+    expect(outboundHostProblem('8.8.8.8')).toBeNull()
+    expect(outboundHostProblem('127.0.0.1', { allowPrivate: true })).toBeNull()
+    expect(outboundHostProblem('-f', { allowPrivate: true })?.reason).toBe('invalid')
+  })
+
+  test('validates DNS resolution and honors allowPrivate', async () => {
+    const ok = await assertPublicOutboundHost('example.com', { resolve: resolveTo(['93.184.216.34']) })
+    expect(ok).toEqual({ host: 'example.com', addresses: ['93.184.216.34'] })
+
+    const ipOk = await assertPublicOutboundHost('1.1.1.1', { resolve: async () => { throw new Error('should not resolve IP') } })
+    expect(ipOk).toEqual({ host: '1.1.1.1', addresses: ['1.1.1.1'] })
+
+    await expect(assertPublicOutboundHost('rebind.example.com', { resolve: resolveTo(['93.184.216.34', '169.254.169.254']) })).rejects.toThrow(OutboundUrlError)
+    await expect(assertPublicOutboundHost('missing.example.com', { resolve: resolveTo([]) })).rejects.toThrow(OutboundUrlError)
+
+    const privOk = await assertPublicOutboundHost('10.0.0.5', { allowPrivate: true, resolve: async () => { throw new Error('not called') } })
+    expect(privOk).toEqual({ host: '10.0.0.5', addresses: ['10.0.0.5'] })
   })
 })
