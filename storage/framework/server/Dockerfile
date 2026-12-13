@@ -8,7 +8,7 @@ COPY ./app ./app
 COPY ./config ./config
 COPY ./docs ./docs
 COPY ./dist ./dist
-COPY ./tsconfig.docker.json ./tsconfig.json
+COPY ./tsconfig.json ./tsconfig.json
 
 # [optional] Run tests and build
 # ENV NODE_ENV=production

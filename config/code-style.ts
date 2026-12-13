@@ -11,7 +11,7 @@ const config: PickierOptions & LintConfig = {
 
   rules: {
     // TypeScript rules
-    noDebugger: 'off',
+    noDebugger: 'error',
     noConsole: 'off',
   },
 
@@ -154,6 +154,7 @@ const config: PickierOptions & LintConfig = {
     '**/storage/framework/cache/**',
     '**/storage/framework/auto-imports/**',
     '**/storage/framework/frontend-dist/**',
+    '**/storage/framework/desktop/**',
     '**/storage/framework/mobile/**',
     '**/storage/framework/server/storage/**',
     '**/.bunpress/**',
