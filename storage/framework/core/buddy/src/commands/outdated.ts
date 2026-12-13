@@ -27,9 +27,9 @@ export function outdated(buddy: CLI): void {
 
       if (result.exitCode !== 0) {
         if (stderr)
-          log.error(stderr)
+          await log.error(stderr)
         else if (!stdout)
-          log.error(`bun outdated exited with code ${result.exitCode}`)
+          await log.error(`bun outdated exited with code ${result.exitCode}`)
         process.exitCode = result.exitCode
       }
     })

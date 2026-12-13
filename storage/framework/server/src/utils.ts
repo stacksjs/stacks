@@ -129,11 +129,11 @@ export async function buildDockerImage() {
   await Bun.$`rm -rf ./storage/framework/cloud/cdk_out`.nothrow()
   await Bun.$`rm -rf ./storage/**/node_modules`.nothrow()
 
-  log.success('Optimized Docker Image size')
-  log.success('Server ready to be built')
+  await log.success('Optimized Docker Image size')
+  await log.success('Server ready to be built')
 
   if (!app.name) {
-    log.error('Please provide a name for your app in your config file')
+    await log.error('Please provide a name for your app in your config file')
     process.exit(1)
   }
 

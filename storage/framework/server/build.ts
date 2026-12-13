@@ -52,9 +52,9 @@ async function main() {
   })
 
   if (result.success) {
-    log.success('Server built')
+    await log.success('Server built')
   } else {
-    log.error('Server Build failed')
+    await log.error('Server Build failed')
     process.exit(1)
   }
 
@@ -89,9 +89,9 @@ async function main() {
   })
 
   if (r2.success) {
-    log.success('App built')
+    await log.success('App built')
   } else {
-    log.error('Build failed')
+    await log.error('Build failed')
     console.log(r2.logs)
     process.exit(1)
   }
@@ -152,8 +152,8 @@ async function main() {
 }
 
 main()
-  .catch((error) => {
-    log.error(`Build failed: ${error}`)
+  .catch(async (error) => {
+    await log.error(`Build failed: ${error}`)
     process.exit(1)
   })
   .then(() => {

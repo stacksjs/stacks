@@ -467,7 +467,7 @@ export function configCli(buddy: CLI): void {
         ])
         process.stdout.write(`${bold('Publishable configuration files')}\n${formatTable(['Name', 'File', 'Status'], rows)}\n`)
         if (!options.list)
-          log.info('Run `./buddy config:publish <name>` (or `--all`) to copy a config file into `config/`.')
+          await log.info('Run `./buddy config:publish <name>` (or `--all`) to copy a config file into `config/`.')
         process.exit(ExitCode.Success)
       }
 
@@ -489,11 +489,11 @@ export function configCli(buddy: CLI): void {
       }
 
       for (const file of result.published)
-        log.success(result.dryRun ? `Would publish ${file}` : `Published ${file}`)
+        await log.success(result.dryRun ? `Would publish ${file}` : `Published ${file}`)
       for (const file of result.skipped)
-        log.info(`Skipped ${file} (already exists; pass --force to overwrite)`)
+        await log.info(`Skipped ${file} (already exists; pass --force to overwrite)`)
       if (result.published.length === 0 && result.skipped.length === 0)
-        log.info('All configuration files are already published.')
+        await log.info('All configuration files are already published.')
 
       process.exit(ExitCode.Success)
     })
