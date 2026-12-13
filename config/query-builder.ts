@@ -7,6 +7,12 @@ const connection = env.DB_CONNECTION || 'sqlite'
 const libsql = connection === 'turso' || connection === 'libsql'
 const dialect = (libsql ? 'sqlite' : connection) as SupportedDialect
 
+const defaultPort = dialect === 'mysql' || dialect === 'singlestore'
+  ? 3306
+  : dialect === 'vitess'
+    ? 15306
+    : 5432
+
 // For SQLite, use file path; for other databases, use connection params
 const databaseConfig = libsql
   ? { database: env.TURSO_DATABASE_URL || '', url: env.TURSO_DATABASE_URL || '', authToken: env.TURSO_AUTH_TOKEN || '' }
@@ -17,13 +23,13 @@ const databaseConfig = libsql
       username: env.DB_USERNAME || '',
       password: env.DB_PASSWORD || '',
       host: env.DB_HOST || 'localhost',
-      port: env.DB_PORT || 5432,
+      port: env.DB_PORT || defaultPort,
     }
 
-const isProduction = ['production', 'prod'].includes((env.APP_ENV || '').toLowerCase())
+const isLocalEnv = ['local', 'dev', 'development', 'test', 'testing'].includes((process.env.APP_ENV || '').toLowerCase())
 
 export default {
-  verbose: env.DEBUG ?? !isProduction,
+  verbose: env.DEBUG ?? isLocalEnv,
   dialect,
   database: databaseConfig,
   snapshotDir: 'storage/framework/database',
@@ -65,7 +71,7 @@ export default {
     distinctOn: true,
   },
   debug: {
-    captureText: env.DEBUG ?? !isProduction,
+    captureText: env.DEBUG ?? isLocalEnv,
   },
   hooks: {},
   softDeletes: {

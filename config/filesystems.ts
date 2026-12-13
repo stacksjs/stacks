@@ -1,5 +1,6 @@
 import type { FilesystemsConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
+import { storagePath } from '@stacksjs/path'
 
 /**
  * **Filesystem Configuration**
@@ -32,9 +33,9 @@ export default {
   /**
    * Root directory for local/bun drivers
    *
-   * @default process.cwd()
+   * @default storagePath('app')
    */
-  root: env.STORAGE_ROOT || process.cwd(),
+  root: env.STORAGE_ROOT || storagePath('app'),
 
   /**
    * S3 Configuration (when driver is 's3')

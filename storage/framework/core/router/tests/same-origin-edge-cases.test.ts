@@ -119,6 +119,45 @@ describe('SameOrigin middleware edge cases', () => {
     }
   })
 
+  test('accepts scheme-less *.localhost APP_URL and blocks spoofed loopback Origin in production', () => {
+    const prevAppUrl = process.env.APP_URL
+    const prevAppEnv = process.env.APP_ENV
+    try {
+      process.env.APP_URL = 'reportshq.localhost'
+      process.env.APP_ENV = 'local'
+      const localReq = new Request('http://127.0.0.1:3158/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'host': '127.0.0.1:3158',
+          'origin': 'http://reportshq.localhost',
+          'sec-fetch-site': 'same-origin',
+        },
+      })
+      expect(evaluateSameOriginRequest(localReq)).toEqual({ allowed: true, reason: 'same-origin' })
+
+      process.env.APP_URL = 'https://store.example.com'
+      process.env.APP_ENV = 'production'
+      const spoofedLoopback = new Request('http://127.0.0.1:3000/api/auth/login', {
+        method: 'POST',
+        headers: {
+          host: '127.0.0.1:3000',
+          origin: 'http://127.0.0.1:3000',
+        },
+      })
+      expect(evaluateSameOriginRequest(spoofedLoopback)).toEqual({ allowed: false, reason: 'origin-mismatch' })
+    }
+    finally {
+      if (prevAppUrl === undefined)
+        delete process.env.APP_URL
+      else
+        process.env.APP_URL = prevAppUrl
+      if (prevAppEnv === undefined)
+        delete process.env.APP_ENV
+      else
+        process.env.APP_ENV = prevAppEnv
+    }
+  })
+
   test('falls back to Referer check when Origin is absent and rejects cross-site Referer', () => {
     const badReferer = new Request('https://shop.example.com/api/cart/add', {
       method: 'POST',

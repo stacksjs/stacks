@@ -87,6 +87,12 @@ describe('isApiBoundRequest without rules', () => {
 })
 
 describe('isApiBoundRequest with rules', () => {
+  test('always forwards framework-owned /_stacks/email/ unsubscribe GETs', () => {
+    const rules = resolveApiProxyRules()
+    expect(isApiBoundRequest(get('/_stacks/email/unsubscribe/tok123'), '/_stacks/email/unsubscribe/tok123', rules)).toBe(true)
+    expect(isApiBoundRequest(get('/_stacks/email/unsubscribe/tok123'), '/_stacks/email/unsubscribe/tok123')).toBe(true)
+  })
+
   test('an unconfigured app behaves exactly as before', () => {
     const rules = resolveApiProxyRules()
     expect(isApiBoundRequest(get('/api/users'), '/api/users', rules)).toBe(true)

@@ -41,6 +41,16 @@ export const FRAMEWORK_API_PATHS: readonly string[] = [
 ]
 
 /**
+ * Framework-owned GET prefixes mounted on the API process (such as signed
+ * email unsubscribe links in `defaults/routes/email.ts`) that must always be
+ * forwarded by the views server without requiring per-app `config/server.ts`
+ * boilerplate.
+ */
+export const FRAMEWORK_API_PREFIXES: readonly string[] = [
+  '/_stacks/email/',
+]
+
+/**
  * What the views server forwards to the API process.
  *
  * ## Why this is configuration and not a route lookup
@@ -155,6 +165,8 @@ export function isApiBoundPath(method: string, pathname: string, rules?: ApiProx
   const verb = method.toUpperCase()
   const normalizedPath = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
   if (FRAMEWORK_API_PATHS.includes(normalizedPath))
+    return true
+  if (FRAMEWORK_API_PREFIXES.some(prefix => matchesPrefix(pathname, prefix)))
     return true
   if (!rules)
     return pathname.startsWith(DEFAULT_API_PREFIX) || DEFAULT_API_METHODS.includes(verb)
