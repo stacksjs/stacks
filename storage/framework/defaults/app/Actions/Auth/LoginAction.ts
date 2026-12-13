@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { Auth, authCookieForBrowserSession, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, resolveBrowserSessionPolicy } from '@stacksjs/auth'
 import { getCurrentRequest, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
-import { createCsrfCookie } from '../../Middleware/Csrf'
+import { createCsrfCookie } from '@stacksjs/router/csrf'
 import { PASSWORD_MAX_LENGTH, PASSWORD_PRESENCE_MESSAGE } from '../../password-policy'
 
 function csrfRequest(req?: unknown): Request {

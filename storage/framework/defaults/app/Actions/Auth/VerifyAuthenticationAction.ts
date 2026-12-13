@@ -12,7 +12,7 @@ import {
 } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
-import { createCsrfCookie } from '../../Middleware/Csrf'
+import { createCsrfCookie } from '@stacksjs/router/csrf'
 
 function csrfRequest(req?: unknown): Request {
   if (req && typeof (req as Request).url === 'string' && typeof (req as Request).headers?.get === 'function')

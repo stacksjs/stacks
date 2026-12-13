@@ -3774,11 +3774,14 @@ Run application health checks
 | `--json` | Output health check report as JSON | boolean, optional | `false` |
 | `--only` | Comma-separated list of check names to run | value, optional | - |
 | `--timeout` | Per-check timeout in milliseconds | value, optional | - |
+| `--production` | Require APP_ENV=production and strict production checks | boolean, optional | `false` |
+| `--expected-env` | Expected APP_ENV value for the environment check | value, optional | - |
 
 Examples:
 
 ```bash
 buddy health
+buddy health --production
 buddy health --json
 buddy health --only database,cache,memory
 ```
@@ -6595,7 +6598,19 @@ List registered application routes
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `--method` | Filter routes by HTTP method (e.g. GET, POST) | value, required | - |
+| `--path` | Filter routes whose URI contains this substring | value, required | - |
+| `--name` | Filter routes whose name contains this substring | value, required | - |
+| `--json` | Output routes as JSON | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy route:list
+buddy route:list --method POST --path auth
+buddy route:list --json
+```
 
 ### `scaffold:crud`
 

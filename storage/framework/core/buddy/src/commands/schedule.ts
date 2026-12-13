@@ -1,7 +1,7 @@
 import type { CLI, ScheduleOptions } from '@stacksjs/types'
 import process from 'node:process'
 import { lazyRunAction as runAction } from '../lazy-action'
-import { bold, cyan, dim, green, intro, log, outro, promptsAreInteractive, select, yellow } from '@stacksjs/cli'
+import { bold, cyan, dim, formatTable, green, intro, log, outro, promptsAreInteractive, select, yellow } from '@stacksjs/cli'
 import { Action } from '@stacksjs/enums'
 import { ExitCode } from '@stacksjs/types'
 import { resultFailed } from '../result'
@@ -208,16 +208,22 @@ export function schedule(buddy: CLI): void {
           process.exit(ExitCode.Success)
         }
 
-        // Print as a simple aligned table; CLI table renderer
-        // would add a dep, this is enough for operators.
-        const nameWidth = Math.max(4, ...jobs.map(j => j.name.length))
-        const patternWidth = Math.max(7, ...jobs.map(j => (j.pattern ?? '').length))
-        log.info(`${'NAME'.padEnd(nameWidth)}  ${'PATTERN'.padEnd(patternWidth)}  STATUS  TIMEZONE                   NEXT RUN (UTC)            LAST RUN (UTC)`)
-        for (const j of jobs) {
+        const rows = jobs.map((j) => {
           const next = j.nextRun ? j.nextRun.toISOString() : '-'
-          const last = j.lastRun ? `${j.lastRun.startedAt} ${j.lastRun.status}${j.lastRun.error ? `: ${j.lastRun.error.slice(0, 80)}` : ''}` : 'never'
-          log.info(`${j.name.padEnd(nameWidth)}  ${(j.pattern ?? '').padEnd(patternWidth)}  ${(j.enabled ? 'active' : 'paused').padEnd(6)}  ${(j.timezone ?? 'UTC').padEnd(25)}  ${next.padEnd(24)}  ${last}`)
-        }
+          const last = j.lastRun
+            ? `${j.lastRun.startedAt} ${j.lastRun.status}${j.lastRun.error ? `: ${j.lastRun.error.slice(0, 80)}` : ''}`
+            : dim('never')
+          return [
+            cyan(j.name),
+            j.pattern ?? '-',
+            j.enabled ? green('active') : yellow('paused'),
+            j.timezone ?? 'UTC',
+            next,
+            last,
+          ]
+        })
+        process.stdout.write(`\n${bold('Scheduled Tasks')} ${dim(`(${jobs.length})`)}\n`)
+        process.stdout.write(`${formatTable(['NAME', 'PATTERN', 'STATUS', 'TIMEZONE', 'NEXT RUN (UTC)', 'LAST RUN (UTC)'], rows)}\n\n`)
         await Schedule.gracefulShutdown()
         process.exit(ExitCode.Success)
       }

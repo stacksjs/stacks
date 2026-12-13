@@ -60,12 +60,44 @@ export {
 import { FEATURE_FILES, FEATURE_NAMES, migrationFeature } from '@stacksjs/features'
 
 /**
+ * Subdirectories inside a feature's manifest path that are owned by another
+ * subsystem (for example `buddy make:auth` copies auth components into
+ * `resources/components/Dashboard/Auth/` even when the `dashboard` feature is
+ * disabled). Neither `featurePathsPresent` nor `deleteFeatureFiles` may treat
+ * those shared files as dashboard orphans or remove them on uninstall.
+ */
+const SHARED_FEATURE_SUBPATHS: Partial<Record<FeatureName, readonly string[]>> = {
+  dashboard: ['resources/components/Dashboard/Auth/'],
+}
+
+function isProtectedSubpath(feature: FeatureName, relPath: string): boolean {
+  const normalized = relPath.replace(/\\/g, '/')
+  return (SHARED_FEATURE_SUBPATHS[feature] ?? []).some(prefix =>
+    normalized === prefix.replace(/\/$/, '') || normalized.startsWith(prefix),
+  )
+}
+
+function hasProtectedSubpathUnder(feature: FeatureName, relDir: string): boolean {
+  const prefix = relDir.endsWith('/') ? relDir : `${relDir}/`
+  return (SHARED_FEATURE_SUBPATHS[feature] ?? []).some(shared => shared.startsWith(prefix))
+}
+
+/**
  * Returns the subset of a feature's manifest paths that currently exist
  * on disk under `root` (defaults to `projectPath()`). Used by both the
  * uninstall delete and the doctor orphan check.
  */
 export function featurePathsPresent(feature: FeatureName, root: string = projectPath()): string[] {
-  return FEATURE_FILES[feature].filter(rel => existsSync(`${root}/${rel}`))
+  return FEATURE_FILES[feature].filter((rel) => {
+    const full = join(root, rel)
+    if (!existsSync(full))
+      return false
+    if (hasProtectedSubpathUnder(feature, rel) && statSync(full).isDirectory()) {
+      const prefix = rel.endsWith('/') ? rel : `${rel}/`
+      return filesUnder(full).some(child => !isProtectedSubpath(feature, `${prefix}${child}`))
+    }
+    return true
+  })
 }
 
 /** Every file under `dir`, as paths relative to it. */
@@ -162,7 +194,11 @@ export async function deleteFeatureFiles(
     const full = join(root, rel)
     if (!existsSync(full)) continue
 
-    if (force) {
+    const isDir = statSync(full).isDirectory()
+    const prefix = rel.endsWith('/') ? rel : `${rel}/`
+    const protectsSubpaths = isDir && hasProtectedSubpathUnder(feature, rel)
+
+    if (force && !protectsSubpaths) {
       await remove(full, true)
       removed.push(rel)
       continue
@@ -170,7 +206,7 @@ export async function deleteFeatureFiles(
 
     const template = join(source, rel)
 
-    if (!statSync(full).isDirectory()) {
+    if (!isDir) {
       if (matchesTemplate(full, template)) {
         await remove(full)
         removed.push(rel)
@@ -182,17 +218,24 @@ export async function deleteFeatureFiles(
     }
 
     // A directory: take it apart file by file so one edit does not pin the
-    // whole tree, and one untouched file does not drag an edited sibling out.
+    // whole tree, one untouched file does not drag an edited sibling out, and
+    // shared subpaths (like `Dashboard/Auth/` from `buddy make:auth`) survive
+    // even under `--force`.
     let keptAny = false
     for (const child of filesUnder(full)) {
+      const childRel = `${prefix}${child}`
+      if (isProtectedSubpath(feature, childRel)) {
+        keptAny = true
+        continue
+      }
       const projectFile = join(full, child)
-      if (matchesTemplate(projectFile, join(template, child))) {
+      if (force || matchesTemplate(projectFile, join(template, child))) {
         await remove(projectFile)
-        removed.push(`${rel}${child}`)
+        removed.push(childRel)
       }
       else {
         keptAny = true
-        preserved.push(`${rel}${child}`)
+        preserved.push(childRel)
       }
     }
 

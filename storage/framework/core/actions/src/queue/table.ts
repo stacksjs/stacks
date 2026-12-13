@@ -7,7 +7,7 @@ const result = await createJobsMigration()
 
 if (result?.isErr) {
   console.error(result.error)
-  await log.error('generateMigrations failed', result.error)
+  await log.error('queue:table failed', result.error)
   process.exit(1)
 }
 

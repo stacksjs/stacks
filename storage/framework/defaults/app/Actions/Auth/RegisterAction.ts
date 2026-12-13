@@ -4,7 +4,7 @@ import { config } from '@stacksjs/config'
 import { dispatch } from '@stacksjs/events'
 import { getCurrentRequest, rateLimit, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
-import { createCsrfCookie } from '../../Middleware/Csrf'
+import { createCsrfCookie } from '@stacksjs/router/csrf'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE } from '../../password-policy'
 
 function csrfRequest(req?: unknown): Request {

@@ -204,12 +204,28 @@ describe('Built-in health checks', () => {
     expect(EnvironmentCheck.new({ expected: 'production', getEnv: () => 'local' }).run().status).toBe('failed')
   })
 
-  test('DebugModeCheck warns or fails when APP_DEBUG is true in production', () => {
+  test('DebugModeCheck warns or fails when APP_DEBUG or DEBUG is true in production', () => {
     expect(DebugModeCheck.new({ isDebug: () => false, getEnv: () => 'production' }).run().status).toBe('ok')
     expect(DebugModeCheck.new({ isDebug: () => true, getEnv: () => 'local' }).run().status).toBe('ok')
     expect(DebugModeCheck.new({ isDebug: () => true, getEnv: () => 'production' }).run().status).toBe('failed')
+    expect(DebugModeCheck.new({ isDebug: () => true, getEnv: () => 'prod' }).run().status).toBe('failed')
     expect(DebugModeCheck.new({ isDebug: () => true, getEnv: () => 'production', severity: 'warning' }).run().status).toBe('warning')
     expect(DebugModeCheck.new({ isDebug: () => true, getEnv: () => 'staging', alwaysEnforce: true }).run().status).toBe('failed')
+
+    const prevAppDebug = process.env.APP_DEBUG
+    const prevDebug = process.env.DEBUG
+    try {
+      delete process.env.APP_DEBUG
+      process.env.DEBUG = 'true'
+      expect(DebugModeCheck.new({ getEnv: () => 'production' }).run().status).toBe('failed')
+      expect(DebugModeCheck.new({ getEnv: () => 'development' }).run().shortSummary).toBe('Debug enabled (development)')
+    }
+    finally {
+      if (prevAppDebug === undefined) delete process.env.APP_DEBUG
+      else process.env.APP_DEBUG = prevAppDebug
+      if (prevDebug === undefined) delete process.env.DEBUG
+      else process.env.DEBUG = prevDebug
+    }
   })
 
   test('PingCheck performs HTTP probe and handles status codes and failures', async () => {

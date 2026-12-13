@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { announceSecurityEvent, clearAuthCookie, clearRememberCookie, getDefaultRememberTokenStore, revokeAllTokens, revokeRememberTokens, sessionDestroyAll } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
-import { createCsrfCookie } from '../../Middleware/Csrf'
+import { createCsrfCookie } from '@stacksjs/router/csrf'
 import { hasFullAccountAccess } from './token-request'
 
 function csrfRequest(req?: unknown): Request {

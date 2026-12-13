@@ -76,6 +76,14 @@ describe('featurePathsPresent()', () => {
   it('returns an empty array when no manifest paths exist', () => {
     expect(featurePathsPresent('queue', root)).toEqual([])
   })
+
+  it('does not flag shared Dashboard/Auth components from make:auth as dashboard orphans', async () => {
+    await touch('resources/components/Dashboard/Auth/Login.stx')
+    expect(featurePathsPresent('dashboard', root)).toEqual([])
+
+    await touch('resources/components/Dashboard/Overview.stx')
+    expect(featurePathsPresent('dashboard', root)).toContain('resources/components/Dashboard/')
+  })
 })
 
 describe('deleteFeatureFiles()', () => {
@@ -125,6 +133,17 @@ describe('deleteFeatureFiles()', () => {
 
     expect(first.removed).toContain('app/Models/Job.ts')
     expect(second.removed).toEqual([])
+  })
+
+  it('preserves shared Dashboard/Auth components even during dashboard:uninstall --force', async () => {
+    await touch('resources/components/Dashboard/Auth/Login.stx')
+    await touch('resources/components/Dashboard/Overview.stx')
+
+    const { removed } = await deleteFeatureFiles('dashboard', root, { force: true })
+
+    expect(removed).toContain('resources/components/Dashboard/Overview.stx')
+    expect(existsSync(join(root, 'resources/components/Dashboard/Overview.stx'))).toBe(false)
+    expect(existsSync(join(root, 'resources/components/Dashboard/Auth/Login.stx'))).toBe(true)
   })
 
   // stacksjs/stacks#2598. Uninstall used to `rm -rf` every claimed path while

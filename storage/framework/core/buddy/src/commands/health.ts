@@ -8,6 +8,8 @@ export interface HealthCommandOptions {
   json?: boolean
   only?: string
   timeout?: string
+  production?: boolean
+  expectedEnv?: string
 }
 
 function formatStatusBadge(status: string): string {
@@ -21,7 +23,7 @@ function formatStatusBadge(status: string): string {
  * Execute health checks via `@stacksjs/health`, registering sensible default
  * checks if none have been registered yet.
  */
-export async function runHealthChecks(options: { only?: string[], timeoutMs?: number } = {}): Promise<HealthReport> {
+export async function runHealthChecks(options: { only?: string[], timeoutMs?: number, expectedEnv?: string } = {}): Promise<HealthReport> {
   const {
     CacheCheck,
     DatabaseCheck,
@@ -33,12 +35,13 @@ export async function runHealthChecks(options: { only?: string[], timeoutMs?: nu
   } = await import('@stacksjs/health')
 
   if (Health.list().length === 0) {
+    const expected = options.expectedEnv || process.env.APP_ENV || process.env.NODE_ENV || 'development'
     Health.checks([
       DatabaseCheck.new(),
       CacheCheck.new(),
       MemoryCheck.new(),
       DiskSpaceCheck.new(),
-      EnvironmentCheck.new(),
+      EnvironmentCheck.new({ expected }),
       DebugModeCheck.new(),
     ])
   }
@@ -70,7 +73,10 @@ export function health(buddy: CLI): void {
     .option('--json', 'Output health check report as JSON', { default: false })
     .option('--only [checks]', 'Comma-separated list of check names to run')
     .option('--timeout [ms]', 'Per-check timeout in milliseconds')
+    .option('--production', 'Require APP_ENV=production and strict production checks', { default: false })
+    .option('--expected-env [env]', 'Expected APP_ENV value for the environment check')
     .example('buddy health')
+    .example('buddy health --production')
     .example('buddy health --json')
     .example('buddy health --only database,cache,memory')
     .action(async (options: HealthCommandOptions) => {
@@ -89,7 +95,10 @@ export function health(buddy: CLI): void {
           timeoutMs = parsed
         }
 
-        const report = await runHealthChecks({ only, timeoutMs })
+        const expectedEnv = options.production
+          ? 'production'
+          : (options.expectedEnv?.trim() || undefined)
+        const report = await runHealthChecks({ only, timeoutMs, expectedEnv })
 
         if (options.json) {
           process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)

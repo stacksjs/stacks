@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { Auth, authCookieForBrowserSession, clearSessionHandoffCookie, createTwoFactorChallenge, getTwoFactorState, mfaEnrollmentPending, passkeySignInRefusal, passkeySignInRequired, readSessionHandoffCookie, redeemSessionHandoff, resolveBrowserSessionPolicy } from '@stacksjs/auth'
-import { createCsrfCookie } from '../../Middleware/Csrf'
+import { createCsrfCookie } from '@stacksjs/router/csrf'
 
 /**
  * A JSON answer that keeps every `Set-Cookie` in `headers`.

@@ -82,10 +82,11 @@ describe('buddy make:auth', () => {
     expect(again.configured).toEqual([])
   })
 
-  test('a copied action runs where it lands: what it imports by relative path comes along', async () => {
+  test('a copied action runs where it lands: what it imports by relative path comes along without shadowing Csrf middleware', async () => {
     const result = await makeAuth({ projectRoot, defaultsRoot })
 
     expect(result.carried).toContain('app/password-policy.ts')
+    expect(result.carried).not.toContain('app/Middleware/Csrf.ts')
     for (const file of [...result.written, ...result.carried].filter(file => file.endsWith('.ts')))
       expect({ file, unresolved: unresolvedRelativeImports(join(projectRoot, file)) }).toEqual({ file, unresolved: [] })
   })

@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { finishPasskeyAuthentication, Auth, resolveBrowserSessionPolicy, authCookieForBrowserSession } from '@stacksjs/auth'
-import { createCsrfCookie } from '../../Middleware/Csrf'
+import { createCsrfCookie } from '@stacksjs/router/csrf'
 import { passkeyParty, passkeyFailure } from './passkey-config'
 
 function csrfRequest(req?: unknown): Request {

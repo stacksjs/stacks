@@ -2,16 +2,16 @@
  * route:list — print every registered HTTP route in the project.
  *
  * Loads user routes (app/Routes.ts → routes/*.ts) plus framework defaults,
- * then formats them as a table grouped by HTTP method. The router exposes the
- * registered route list via `route.routes`; we drive this directly so the CLI
- * stays in sync with whatever the live server would serve.
+ * then reads `listRegisteredRoutes()` (falling back to `route.routes` for
+ * internal bun-router endpoints) so every route shows its real Action handler,
+ * route name, middleware, and rate limit.
  */
 
 import process from 'node:process'
-import { italic, log } from '@stacksjs/cli'
-import { route } from '@stacksjs/router'
+import { bold, cyan, dim, formatTable, green, italic, log, yellow } from '@stacksjs/cli'
+import { listRegisteredRoutes, route } from '@stacksjs/router'
 
-interface RouteRow {
+export interface RouteRow {
   method: string
   uri: string
   handler: string
@@ -19,45 +19,111 @@ interface RouteRow {
   middleware: string
 }
 
+export interface RouteListFilters {
+  method?: string
+  path?: string
+  name?: string
+  json?: boolean
+}
+
 const METHOD_ORDER = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 
-function formatHandler(handler: unknown): string {
-  if (typeof handler === 'string') return handler
-  if (typeof handler === 'function') return handler.name ? `[fn ${handler.name}]` : '[fn]'
-  return '[handler]'
+function formatHandler(handler: unknown, action?: { name?: string }): string {
+  if (typeof handler === 'string' && handler.trim())
+    return handler.trim()
+  if (action && typeof action.name === 'string' && action.name.trim())
+    return action.name.trim()
+  if (typeof handler === 'function')
+    return handler.name ? `[fn ${handler.name}]` : '[fn]'
+  return '[fn]'
 }
 
-function pad(value: string, width: number): string {
-  if (value.length >= width) return value
-  return value + ' '.repeat(width - value.length)
+function formatRateLimit(rateLimit?: { max?: number, windowMs?: number }): string | null {
+  if (!rateLimit || typeof rateLimit.max !== 'number')
+    return null
+  const ms = typeof rateLimit.windowMs === 'number' ? rateLimit.windowMs : 60_000
+  if (ms % 3_600_000 === 0)
+    return `throttle:${rateLimit.max}/${ms / 3_600_000}h`
+  if (ms % 60_000 === 0)
+    return `throttle:${rateLimit.max}/${ms / 60_000}m`
+  return `throttle:${rateLimit.max}/${Math.round(ms / 1000)}s`
 }
 
-function write(line: string): void {
-  process.stdout.write(`${line}\n`)
+function colorMethod(method: string): string {
+  if (method === 'GET' || method === 'HEAD') return green(method)
+  if (method === 'POST') return cyan(method)
+  if (method === 'PUT' || method === 'PATCH') return yellow(method)
+  return bold(method)
 }
 
-async function listRoutes(): Promise<{ isErr?: boolean, error?: unknown }> {
-  try {
-    await route.importRoutes()
+function readFlag(args: string[], flag: string): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? ''
+    if (arg === flag)
+      return args[i + 1]
+    if (arg.startsWith(`${flag}=`))
+      return arg.slice(flag.length + 1)
   }
-  catch (error) {
-    return { isErr: true, error }
+  return undefined
+}
+
+function parseFilters(argv: string[]): RouteListFilters {
+  return {
+    method: readFlag(argv, '--method'),
+    path: readFlag(argv, '--path'),
+    name: readFlag(argv, '--name'),
+    json: argv.includes('--json'),
+  }
+}
+
+export function collectRouteRows(filters: RouteListFilters = {}): RouteRow[] {
+  const byKey = new Map<string, RouteRow>()
+
+  for (const r of listRegisteredRoutes()) {
+    const method = String(r.method || 'GET').toUpperCase()
+    const uri = String(r.path || '')
+    const key = `${method}:${uri}`
+    const mw: string[] = Array.isArray(r.middleware) ? [...r.middleware] : []
+    const rl = formatRateLimit(r.rateLimit)
+    if (rl) mw.push(rl)
+    byKey.set(key, {
+      method,
+      uri,
+      handler: formatHandler(r.handler, r.action as { name?: string } | undefined),
+      name: String(r.name || ''),
+      middleware: mw.join(', '),
+    })
   }
 
-  const registered = route.routes ?? []
-
-  if (registered.length === 0) {
-    write(italic('No routes registered.'))
-    return {}
+  for (const r of (route.routes ?? []) as Array<Record<string, any>>) {
+    const method = String(r.method || 'GET').toUpperCase()
+    const uri = String(r.path || r.uri || '')
+    const key = `${method}:${uri}`
+    if (byKey.has(key))
+      continue
+    byKey.set(key, {
+      method,
+      uri,
+      handler: formatHandler(r.handler ?? r.action ?? ''),
+      name: String(r.name || ''),
+      middleware: Array.isArray(r.middleware) ? r.middleware.join(', ') : String(r.middleware || ''),
+    })
   }
 
-  const rows: RouteRow[] = registered.map((r: any) => ({
-    method: String(r.method || 'GET').toUpperCase(),
-    uri: String(r.path || r.uri || ''),
-    handler: formatHandler(r.handler ?? r.action ?? ''),
-    name: String(r.name || ''),
-    middleware: Array.isArray(r.middleware) ? r.middleware.join(',') : String(r.middleware || ''),
-  }))
+  let rows = [...byKey.values()]
+
+  if (filters.method) {
+    const wanted = filters.method.trim().toUpperCase()
+    rows = rows.filter(r => r.method === wanted)
+  }
+  if (filters.path) {
+    const needle = filters.path.trim().toLowerCase()
+    rows = rows.filter(r => r.uri.toLowerCase().includes(needle))
+  }
+  if (filters.name) {
+    const needle = filters.name.trim().toLowerCase()
+    rows = rows.filter(r => r.name.toLowerCase().includes(needle))
+  }
 
   rows.sort((a, b) => {
     const ai = METHOD_ORDER.indexOf(a.method)
@@ -66,46 +132,60 @@ async function listRoutes(): Promise<{ isErr?: boolean, error?: unknown }> {
     return a.uri.localeCompare(b.uri)
   })
 
-  const widths = {
-    method: Math.max(6, ...rows.map(r => r.method.length)),
-    uri: Math.max(3, ...rows.map(r => r.uri.length)),
-    handler: Math.max(7, ...rows.map(r => r.handler.length)),
-    name: Math.max(4, ...rows.map(r => r.name.length)),
+  return rows
+}
+
+function write(line: string): void {
+  process.stdout.write(`${line}\n`)
+}
+
+async function listRoutes(filters: RouteListFilters): Promise<{ isErr?: boolean, error?: unknown }> {
+  try {
+    await route.importRoutes()
+  }
+  catch (error) {
+    return { isErr: true, error }
   }
 
-  const header = [
-    pad('METHOD', widths.method),
-    pad('URI', widths.uri),
-    pad('HANDLER', widths.handler),
-    pad('NAME', widths.name),
-    'MIDDLEWARE',
-  ].join('  ')
+  const rows = collectRouteRows(filters)
+
+  if (filters.json) {
+    write(JSON.stringify(rows, null, 2))
+    return {}
+  }
+
+  if (rows.length === 0) {
+    write(italic('No matching routes registered.'))
+    return {}
+  }
+
+  const table = formatTable(
+    ['Method', 'URI', 'Handler', 'Name', 'Middleware'],
+    rows.map(r => [
+      colorMethod(r.method),
+      r.uri,
+      r.handler,
+      r.name ? cyan(r.name) : dim('-'),
+      r.middleware || dim('-'),
+    ]),
+  )
 
   write('')
-  write(header)
-  write('-'.repeat(header.length))
-
-  for (const r of rows) {
-    write([
-      pad(r.method, widths.method),
-      pad(r.uri, widths.uri),
-      pad(r.handler, widths.handler),
-      pad(r.name || '-', widths.name),
-      r.middleware || '-',
-    ].join('  '))
-  }
-
+  write(table)
   write('')
   write(italic(`${rows.length} route${rows.length === 1 ? '' : 's'} registered.`))
   return {}
 }
 
-const result = await listRoutes()
+if (import.meta.main) {
+  const filters = parseFilters(process.argv.slice(2))
+  const result = await listRoutes(filters)
 
-if (result?.isErr) {
-  console.error(result.error)
-  await log.error('Route lists failed', result.error)
-  process.exit(1)
+  if (result?.isErr) {
+    console.error(result.error)
+    await log.error('Route list failed', result.error)
+    process.exit(1)
+  }
+
+  process.exit(0)
 }
-
-process.exit(0)

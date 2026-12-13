@@ -515,8 +515,8 @@ export class DebugModeCheck extends BaseHealthCheck {
     this.severity = options.severity ?? 'failed'
     this.alwaysEnforce = options.alwaysEnforce ?? false
     this.isDebug = options.isDebug ?? (() => {
-      const raw = (process.env.APP_DEBUG || '').trim().toLowerCase()
-      return raw === 'true' || raw === '1'
+      const raw = (process.env.APP_DEBUG ?? process.env.DEBUG ?? '').trim().toLowerCase()
+      return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on'
     })
     this.getEnv = options.getEnv ?? (() => process.env.APP_ENV || process.env.NODE_ENV)
   }
@@ -530,10 +530,11 @@ export class DebugModeCheck extends BaseHealthCheck {
     const env = this.getEnv() ?? 'unknown'
     const meta = { debug, env }
 
-    if (debug && (this.alwaysEnforce || env === 'production')) {
-      const summary = env === 'production'
-        ? 'APP_DEBUG is enabled in production'
-        : 'APP_DEBUG is enabled'
+    const isProd = env.toLowerCase() === 'production' || env.toLowerCase() === 'prod'
+    if (debug && (this.alwaysEnforce || isProd)) {
+      const summary = isProd
+        ? 'Debug mode (DEBUG / APP_DEBUG) is enabled in production'
+        : 'Debug mode is enabled'
       return this.severity === 'warning'
         ? HealthResult.warning(summary, meta)
         : HealthResult.failed(summary, meta)

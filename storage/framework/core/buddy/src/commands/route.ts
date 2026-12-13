@@ -16,21 +16,34 @@ export function route(buddy: CLI): void {
 
   buddy
     .command('route:list', descriptions.route)
+    .option('--method <method>', 'Filter routes by HTTP method (e.g. GET, POST)')
+    .option('--path <filter>', 'Filter routes whose URI contains this substring')
+    .option('--name <filter>', 'Filter routes whose name contains this substring')
+    .option('--json', 'Output routes as JSON', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: { verbose?: boolean }) => {
-      const perf = await intro('buddy route:list')
+    .example('buddy route:list')
+    .example('buddy route:list --method POST --path auth')
+    .example('buddy route:list --json')
+    .action(async (options: { method?: string, path?: string, name?: string, json?: boolean, verbose?: boolean }) => {
+      const perf = options.json ? undefined : await intro('buddy route:list')
       const result = await runAction(Action.RouteList, options)
 
       if (resultFailed(result)) {
-        await outro(
-          'While running the route:list command, there was an issue',
-          { startTime: perf, useSeconds: true },
-          result.error,
-        )
+        if (options.json) {
+          console.error(result.error instanceof Error ? result.error.message : String(result.error))
+        }
+        else {
+          await outro(
+            'While running the route:list command, there was an issue',
+            { startTime: perf, useSeconds: true },
+            result.error,
+          )
+        }
         process.exit(ExitCode.FatalError)
       }
 
-      await outro('Successfully listed routes')
+      if (!options.json)
+        await outro('Successfully listed routes')
 
       process.exit(ExitCode.Success)
     })
