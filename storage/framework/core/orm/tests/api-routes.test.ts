@@ -37,7 +37,8 @@ describe('ApiRoutesFor mirrors the generated endpoints', () => {
   })
 
   it('strips the same hidden attributes from responses', () => {
-    expect(generator).toContain('attr.hidden === true')
+    expect(generator).toContain('return hiddenFieldsForModel(model)')
+    expect(autoCrud).toContain('attr?.hidden === true || attr?.sensitive === true')
     expect(types).toContain('Attributes<M>[K] extends { hidden: true } | { sensitive: true } ? K : never')
   })
 
