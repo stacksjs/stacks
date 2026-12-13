@@ -750,7 +750,7 @@ function ensureConfigLoaded(): Promise<void> {
         // default connection settings via `initializeDbConfig`, and never
         // retries since `_dbInstance` is only invalidated from inside
         // `initializeDbConfig` itself.
-        await overridesReady
+        await overridesReady.catch(() => {})
         if (config) {
           initializeDbConfig(config)
           // Reset instance so next access uses updated config

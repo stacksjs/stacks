@@ -95,7 +95,7 @@ export {
 import { migrateFrameworkFeatureTables } from './feature-tables'
 import { ensureMigrationBatchColumn, getAppliedMigrations, getLastMigrationBatch, recordMigrationBatch } from './rollback'
 import { schemaDumpMigrations } from './compiled-migrations'
-import { loadSchemaDump, schemaDumpPath } from './schema-dump'
+import { findSchemaDumpPath, loadSchemaDump } from './schema-dump'
 import { enumTypesCreatedBy, guardedBlockStatements, SQL_IDENTIFIER, sqlStatementsOf } from './sql-statements'
 import { indexShape } from './index-shape'
 import { corpusUniqueIndexes, doublePrefixedIndexRenames, hasIndex, normalizeDoublePrefixedIndexes, restorableMissingUniqueIndexes, restoreDroppedUniqueIndexes, uniqueIndexIsRestorable } from './declared-unique-indexes'
@@ -1687,9 +1687,9 @@ export async function runDatabaseMigration(): Promise<Result<string, Error>> {
       log.warn(`Could not stage package migrations: ${error instanceof Error ? error.message : String(error)}`)
     }
 
-    // A fresh database loads the schema dump first, as in Laravel, so preprocessing sees its tables.
-    const schemaDump = schemaDumpPath(dialect)
-    if (dialect === 'sqlite' && existsSync(schemaDump) && await countAppliedMigrations() === 0) {
+    // A fresh database loads the schema dump first (supports `.ts` and `.sql`), as in Laravel, so preprocessing sees its tables.
+    const schemaDump = findSchemaDumpPath(dialect)
+    if (dialect === 'sqlite' && schemaDump && await countAppliedMigrations() === 0) {
       await loadSchemaDump(schemaDump)
       log.info(`Loaded the schema dump ${relative(process.cwd(), schemaDump)}`)
     }
@@ -2116,8 +2116,8 @@ export async function pendingMigrationFiles(): Promise<string[]> {
     if (!/no such table|does not exist|doesn't exist/i.test(message))
       throw error
   }
-  const schemaDump = schemaDumpPath('sqlite')
-  if (ledger.length === 0 && getDialect() === 'sqlite' && existsSync(schemaDump))
+  const schemaDump = findSchemaDumpPath('sqlite')
+  if (ledger.length === 0 && getDialect() === 'sqlite' && schemaDump)
     ledger = schemaDumpMigrations(readFileSync(schemaDump, 'utf8'))
 
   return unrecordedMigrationFiles(listCorpusFiles(dir).filter(file => !gated.has(file)), ledger)
@@ -3899,7 +3899,7 @@ export async function generateFullModelMigration(options: {
     if (dialect === 'vitess') {
       try {
         const { config, overridesReady } = await import('@stacksjs/config')
-        await overridesReady
+        await overridesReady.catch(() => {})
         requestedVitessSharded = isVitessSharded((config)?.database?.connections?.vitess?.sharded)
       }
       catch {

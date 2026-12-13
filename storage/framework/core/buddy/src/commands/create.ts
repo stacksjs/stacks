@@ -16,7 +16,7 @@ import { appIdentity, applyAppAgentsTemplate, applyAppChangelogTemplate, applyAp
 import { applyAppSiteTemplate } from '../scaffold-site'
 import { adoptPackagedDefaults, applyAppPackageOverrides, applyAppPackageScripts, applyPackageAppTsconfig, pruneFrameworkOnlyFiles, prunePackagedFrameworkFiles, rewriteCoreContentPaths, stripFrameworkManifestCredits } from '../scaffold-package-app'
 import { fetchPublishedVersions } from '../registry'
-import { ensureAuthRoutesEnv } from '../minimal-routes'
+import { ensureAuthRoutesEnv, ensureMinimalSearchDriverEnv } from '../minimal-routes'
 import { scaffoldDesktopApp } from '../scaffold-desktop'
 import { commitScaffold } from '../scaffold-git'
 import type { ScaffoldProvider } from '../scaffold-cloud'
@@ -1037,6 +1037,11 @@ async function stripFeatures(path: string) {
   const authEnv = ensureAuthRoutesEnv(path)
   if (authEnv.length > 0)
     log.info(`  - kept the auth routes mounted (STACKS_DEFAULT_ROUTES=auth in ${authEnv.join(', ')})`)
+
+  // Minimal apps don't boot a Meilisearch daemon; use the built-in SQL search driver.
+  const searchEnv = ensureMinimalSearchDriverEnv(path)
+  if (searchEnv.length > 0)
+    log.info(`  - set zero-dependency search driver (SEARCH_ENGINE_DRIVER=database in ${searchEnv.join(', ')})`)
 
   let strippedAny = false
   for (const { feature, configOutcome, filesRemoved } of results) {

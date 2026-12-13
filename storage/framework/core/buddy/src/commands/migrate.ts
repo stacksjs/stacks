@@ -2261,11 +2261,12 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
     .option('--step <n>', 'Number of migrations to rollback')
     .option('--batch <n>', 'Specific migration batch number to rollback')
     .option('--pretend', 'Dump the SQL queries that would be run without executing them', { default: false })
+    .option('-f, --force', 'Force the rollback to run without interactive prompts', { default: false })
     .option('--json', 'Output rollback results as JSON', { default: false })
     .example('buddy migrate:rollback')
     .example('buddy migrate:rollback --step 2')
     .example('buddy migrate:rollback --batch 3 --pretend')
-    .action(async (options: { step?: string | number, batch?: string | number, pretend?: boolean, json?: boolean }) => {
+    .action(async (options: { step?: string | number, batch?: string | number, pretend?: boolean, force?: boolean, json?: boolean }) => {
       const perf = options.json ? undefined : await intro('buddy migrate:rollback')
 
       try {
@@ -2329,10 +2330,11 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
     .command('migrate:refresh', 'Rollback and re-run migrations (optionally re-seeding)')
     .option('--step <n>', 'Number of migrations to rollback before re-running')
     .option('--seed', 'Run database seeders after refreshing migrations', { default: false })
+    .option('-f, --force', 'Force the refresh to run without interactive prompts', { default: false })
     .option('--json', 'Output refresh results as JSON', { default: false })
     .example('buddy migrate:refresh')
     .example('buddy migrate:refresh --step 2 --seed')
-    .action(async (options: { step?: string | number, seed?: boolean, json?: boolean }) => {
+    .action(async (options: { step?: string | number, seed?: boolean, force?: boolean, json?: boolean }) => {
       const perf = options.json ? undefined : await intro('buddy migrate:refresh')
 
       try {
@@ -2371,12 +2373,52 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
 
   buddy
     .command('migrate:reset', 'Rollback and reset all database migrations')
+    .option('-f, --force', 'Skip the drop-database confirmation (only honored when the migrateFresh guard is "allow")', { default: false })
     .option('--json', 'Output reset result as JSON', { default: false })
     .example('buddy migrate:reset')
-    .action(async (options: { json?: boolean }) => {
+    .example('buddy migrate:reset --force')
+    .action(async (options: { force?: boolean, json?: boolean }) => {
       const perf = options.json ? undefined : await intro('buddy migrate:reset')
 
       try {
+        const guards = await resolveMigrationGuards()
+        const dbLabel = currentDatabaseLabel()
+        const APP_ENV = process.env.APP_ENV || 'local'
+
+        if (guards.migrateFresh === 'disabled') {
+          await log.error(
+            `\`buddy migrate:reset\` is disabled by your migration safety guards (it DROPS every table).\n`
+            + `  Target: ${APP_ENV} database "${dbLabel}"\n`
+            + `  To allow it, set database.safety.migrateFresh to 'allow' in config/database.ts,\n`
+            + `  or run once with: DB_MIGRATE_FRESH=allow ./buddy migrate:reset`,
+          )
+          if (!options.json)
+            await outro('migrate:reset refused - the migrateFresh guard is set to "disabled".', { startTime: perf, useSeconds: true, type: 'error' })
+          process.exit(ExitCode.FatalError)
+        }
+
+        const canBypass = guards.migrateFresh === 'allow' && options.force === true
+        if (!canBypass) {
+          if (isCI || !hasTTY) {
+            const hint = guards.migrateFresh === 'confirm'
+              ? 'Guard is "confirm": migrate:reset must be run interactively.'
+              : 'Re-run with --force to drop the database non-interactively.'
+            await log.error(`Refusing to drop the ${APP_ENV} database "${dbLabel}" in a non-interactive environment. ${hint}`)
+            if (!options.json)
+              await outro('migrate:reset cancelled.', { startTime: perf, useSeconds: true, type: 'warning' })
+            process.exit(ExitCode.FatalError)
+          }
+
+          log.warn(`This will DROP ALL TABLES in the ${APP_ENV} database "${dbLabel}". All data will be lost.`)
+          await log.flush()
+          const typed = await text({ message: `Type the database name "${dbLabel}" to confirm (blank to cancel):` })
+          if (typed.trim() !== dbLabel) {
+            if (!options.json)
+              await outro('migrate:reset cancelled - confirmation did not match.', { startTime: perf, useSeconds: true })
+            process.exit(ExitCode.Success)
+          }
+        }
+
         const { resetDatabase } = await import('@stacksjs/database')
         const result = await resetDatabase()
 

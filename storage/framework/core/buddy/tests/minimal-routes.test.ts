@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ensureAuthRoutesEnv } from '../src/minimal-routes'
+import { ensureAuthRoutesEnv, ensureMinimalSearchDriverEnv } from '../src/minimal-routes'
 
 const made: string[] = []
 const app = (files: Record<string, string>) => {
@@ -33,5 +33,24 @@ describe('ensureAuthRoutesEnv', () => {
     const dir = app({ '.env.example': 'A=1\n' })
     expect(ensureAuthRoutesEnv(dir)).toEqual(['.env.example'])
     expect(ensureAuthRoutesEnv(dir)).toEqual([])
+  })
+})
+
+describe('ensureMinimalSearchDriverEnv', () => {
+  it('switches default meilisearch driver to database and appends when missing', () => {
+    const dir = app({
+      '.env.example': 'APP_NAME=x\nSEARCH_ENGINE_DRIVER=meilisearch\n',
+      '.env': 'APP_NAME=x\n',
+    })
+    expect(ensureMinimalSearchDriverEnv(dir)).toEqual(['.env.example', '.env'])
+    expect(readFileSync(join(dir, '.env.example'), 'utf8')).toContain('SEARCH_ENGINE_DRIVER=database')
+    expect(readFileSync(join(dir, '.env'), 'utf8')).toContain('SEARCH_ENGINE_DRIVER=database')
+    expect(ensureMinimalSearchDriverEnv(dir)).toEqual([])
+  })
+
+  it('preserves a custom search engine driver choice', () => {
+    const dir = app({ '.env': 'SEARCH_ENGINE_DRIVER=typesense\n' })
+    expect(ensureMinimalSearchDriverEnv(dir)).toEqual([])
+    expect(readFileSync(join(dir, '.env'), 'utf8')).toBe('SEARCH_ENGINE_DRIVER=typesense\n')
   })
 })

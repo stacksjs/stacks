@@ -333,7 +333,7 @@ async function isFeatureTableEnabled(table: FrameworkFeatureTable): Promise<bool
     return true
   try {
     const { feature, overridesReady } = await import('@stacksjs/config')
-    await overridesReady
+    await overridesReady.catch(() => {})
     return feature(owner)
   }
   catch {

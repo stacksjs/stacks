@@ -105,7 +105,7 @@ export async function auditSchemaDrift(): Promise<SchemaDriftReport> {
   }
 
   try {
-    await overridesReady
+    await overridesReady.catch(() => {})
     const models = await loadSchemaAuditModels(path.appPath('Models'), config.database?.models?.include)
     if (models.length === 0)
       return empty

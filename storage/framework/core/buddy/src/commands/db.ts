@@ -840,18 +840,51 @@ export function db(buddy: CLI): void {
     })
 
   buddy
-    .command('schema:dump', 'Dump the active database schema to a deterministic SQL file. On SQLite, `buddy migrate` loads it first into a fresh database')
-    .option('--output <path>', 'Custom output path for the schema SQL dump')
+    .command('schema:dump', 'Dump the active database schema to a deterministic SQL or TypeScript Schema file. On SQLite, `buddy migrate` loads it first into a fresh database')
+    .option('--output <path>', 'Custom output path for the schema dump')
+    .option('--ts', 'Dump schema as a TypeScript Schema builder file instead of SQL', { default: false })
+    .option('--sql', 'Dump schema as a raw SQL file even when database.migrationsFormat is "ts"', { default: false })
     .option('--prune', 'Delete the recorded migration files after dumping (SQLite only). Run it only after every database has migrated: one that has not would never run them', { default: false })
     .option('--json', 'Output schema dump metadata as JSON', { default: false })
     .example('buddy schema:dump')
+    .example('buddy schema:dump --ts')
     .example('buddy schema:dump --output database/schema/sqlite-schema.sql --prune')
-    .action(async (options: { output?: string, prune?: boolean, json?: boolean }) => {
+    .action(async (options: { output?: string, ts?: boolean, sql?: boolean, prune?: boolean, json?: boolean }) => {
       const perf = options.json ? undefined : await intro('buddy schema:dump')
 
       try {
+        let format: 'sql' | 'ts' = 'sql'
+        if (options.ts) {
+          format = 'ts'
+        }
+        else if (options.sql) {
+          format = 'sql'
+        }
+        else if (options.output?.toLowerCase().endsWith('.ts')) {
+          format = 'ts'
+        }
+        else if (options.output?.toLowerCase().endsWith('.sql')) {
+          format = 'sql'
+        }
+        else {
+          const envFmt = process.env.DB_MIGRATIONS_FORMAT?.trim().toLowerCase()
+          if (envFmt === 'ts' || envFmt === 'typescript' || envFmt === 'schema') {
+            format = 'ts'
+          }
+          else if (envFmt !== 'sql') {
+            try {
+              const { config, overridesReady } = await import('@stacksjs/config')
+              await overridesReady.catch(() => {})
+              if ((config?.database as { migrationsFormat?: string } | undefined)?.migrationsFormat?.toLowerCase() === 'ts')
+                format = 'ts'
+            }
+            catch { /* default to sql */ }
+          }
+        }
+
         const { activeMigrationDirectory, dumpDatabaseSchema } = await import('@stacksjs/database')
         const result = await dumpDatabaseSchema({
+          format,
           outputPath: options.output || undefined,
           prune: Boolean(options.prune),
           migrationsDir: await activeMigrationDirectory(),
@@ -861,6 +894,7 @@ export function db(buddy: CLI): void {
           process.stdout.write(`${JSON.stringify({
             path: result.path,
             dialect: result.dialect,
+            format: result.format,
             tableCount: result.tableCount,
             migrationCount: result.migrationCount,
             prunedMigrations: result.prunedMigrations,

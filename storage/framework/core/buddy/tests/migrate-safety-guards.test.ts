@@ -67,4 +67,23 @@ describe('buddy migrate safety guards', () => {
     expect(gate).toBeGreaterThan(-1)
     expect(gate).toBeLessThan(dropAction)
   })
+
+  it('migrate:reset enforces migration safety guards and rollback/refresh/reset accept --force', () => {
+    const rollbackIdx = source.indexOf(`.command('migrate:rollback'`)
+    const refreshIdx = source.indexOf(`.command('migrate:refresh'`)
+    const resetIdx = source.indexOf(`.command('migrate:reset'`)
+    const rollbackSection = source.slice(rollbackIdx, refreshIdx)
+    const refreshSection = source.slice(refreshIdx, resetIdx)
+    const resetSection = source.slice(resetIdx)
+
+    expect(rollbackSection).toContain(`option('-f, --force'`)
+    expect(refreshSection).toContain(`option('-f, --force'`)
+    expect(resetSection).toContain(`option('-f, --force'`)
+
+    const disabledCheck = resetSection.indexOf(`guards.migrateFresh === 'disabled'`)
+    const dropCall = resetSection.indexOf('await resetDatabase()')
+    expect(disabledCheck).toBeGreaterThan(-1)
+    expect(disabledCheck).toBeLessThan(dropCall)
+    expect(resetSection).toContain(`guards.migrateFresh === 'allow' && options.force === true`)
+  })
 })

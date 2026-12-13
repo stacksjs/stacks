@@ -143,9 +143,12 @@ function headerUserVersion(databasePath: string): number | undefined {
   return header.readInt32BE(60)
 }
 
-/** The migrations a SQLite schema dump records: a database that loads it has had them. */
+/** The migrations a SQLite schema dump (`.sql` or `.ts`) records: a database that loads it has had them. */
 export function schemaDumpMigrations(schema: string): string[] {
-  return [...schema.matchAll(/^INSERT OR IGNORE INTO migrations \(migration(?:, batch)?\) VALUES \('((?:[^']|'')*)'/gm)].map(match => match[1]!.replace(/''/g, '\''))
+  const fromSql = [...schema.matchAll(/^INSERT OR IGNORE INTO migrations \(migration(?:, batch)?\) VALUES \('((?:[^']|'')*)'/gm)].map(match => match[1]!.replace(/''/g, '\''))
+  if (fromSql.length > 0)
+    return fromSql
+  return [...schema.matchAll(/\{\s*migration:\s*'((?:[^'\\]|\\.)*)'/g)].map(match => match[1]!.replace(/\\'/g, '\'').replace(/\\\\/g, '\\'))
 }
 
 /** The migrations a database's ledger records. */

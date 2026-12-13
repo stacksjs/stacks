@@ -623,4 +623,72 @@ if (await Schema.hasColumn('projects', 'slug')) {
       sqlite.close()
     }
   })
+
+  it('dumps a SQLite database to readable TypeScript Schema.createIfNotExists and round-trips via loadSchemaDump', async () => {
+    const { dumpDatabaseSchema, loadSchemaDump } = await import('../src/schema-dump')
+    const dir = makeTempDir('stacks-schema-dump-ts-')
+    const sourceDb = join(dir, 'source.sqlite')
+    const targetDb = join(dir, 'target.sqlite')
+    const dumpPath = join(dir, 'sqlite-schema.ts')
+
+    const sqlite = new Database(sourceDb)
+    try {
+      sqlite.exec(`
+        CREATE TABLE migrations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          migration TEXT NOT NULL UNIQUE,
+          batch INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE accounts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          email VARCHAR(255) NOT NULL UNIQUE,
+          active BOOLEAN NOT NULL DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE invoices (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          total INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX idx_invoices_account_id ON invoices (account_id);
+        INSERT INTO migrations (migration, batch) VALUES ('0000000001-create-accounts-table.ts', 1);
+      `)
+    }
+    finally {
+      sqlite.close()
+    }
+
+    const dumped = await dumpDatabaseSchema({
+      dialect: 'sqlite',
+      format: 'ts',
+      databasePath: sourceDb,
+      outputPath: dumpPath,
+    })
+
+    expect(dumped.format).toBe('ts')
+    expect(dumped.tableCount).toBe(3)
+    expect(dumped.migrationCount).toBe(1)
+    expect(dumped.sql).toContain("import { Schema } from '@stacksjs/database'")
+    expect(dumped.sql).toContain("await Schema.createIfNotExists('accounts', (table) => {")
+    expect(dumped.sql).toContain("await Schema.createIfNotExists('invoices', (table) => {")
+    expect(dumped.sql).toContain("table.foreign('account_id').references('id').on('accounts').onDelete('cascade')")
+    expect(dumped.sql).toContain("migration: '0000000001-create-accounts-table.ts', batch: 1")
+
+    // Re-point `@stacksjs/database` import to the local source entrypoint for isolated test loading
+    writeFileSync(dumpPath, dumped.sql.replace("'@stacksjs/database'", `'${databaseEntryUrl}'`))
+
+    const loaded = await loadSchemaDump(dumpPath, { dialect: 'sqlite', databasePath: targetDb })
+    expect(loaded.statementsExecuted).toBeGreaterThanOrEqual(4)
+
+    const verify = new Database(targetDb)
+    try {
+      const tables = (verify.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).all() as Array<{ name: string }>).map(t => t.name)
+      expect(tables).toEqual(['accounts', 'invoices', 'migrations'])
+      const ledger = verify.query('SELECT migration, batch FROM migrations').all() as Array<{ migration: string, batch: number }>
+      expect(ledger).toEqual([{ migration: '0000000001-create-accounts-table.ts', batch: 1 }])
+    }
+    finally {
+      verify.close()
+    }
+  })
 })

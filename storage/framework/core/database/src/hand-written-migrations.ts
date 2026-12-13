@@ -99,7 +99,7 @@ export async function handWrittenMigrations(): Promise<{ dir: string, files: str
     let configured: boolean | readonly string[] | undefined
     try {
       const { config, overridesReady } = await import('@stacksjs/config')
-      await overridesReady
+      await overridesReady.catch(() => {})
       configured = (config?.database as { safety?: { allowHandWrittenMigrations?: boolean | string[] } } | undefined)?.safety?.allowHandWrittenMigrations
     }
     catch { /* no config: the env var and the default still apply */ }

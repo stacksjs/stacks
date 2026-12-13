@@ -5259,6 +5259,7 @@ Rollback and re-run migrations (optionally re-seeding)
 | --- | --- | --- | --- |
 | `--step` | Number of migrations to rollback before re-running | value, required | - |
 | `--seed` | Run database seeders after refreshing migrations | boolean, optional | `false` |
+| `-f`, `--force` | Force the refresh to run without interactive prompts | boolean, optional | `false` |
 | `--json` | Output refresh results as JSON | boolean, optional | `false` |
 
 Examples:
@@ -5295,12 +5296,14 @@ Rollback and reset all database migrations
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
+| `-f`, `--force` | Skip the drop-database confirmation (only honored when the migrateFresh guard is "allow") | boolean, optional | `false` |
 | `--json` | Output reset result as JSON | boolean, optional | `false` |
 
 Examples:
 
 ```bash
 buddy migrate:reset
+buddy migrate:reset --force
 ```
 
 ### `migrate:rollback`
@@ -5317,6 +5320,7 @@ Rollback the last database migration batch (or N steps)
 | `--step` | Number of migrations to rollback | value, required | - |
 | `--batch` | Specific migration batch number to rollback | value, required | - |
 | `--pretend` | Dump the SQL queries that would be run without executing them | boolean, optional | `false` |
+| `-f`, `--force` | Force the rollback to run without interactive prompts | boolean, optional | `false` |
 | `--json` | Output rollback results as JSON | boolean, optional | `false` |
 
 Examples:
@@ -6793,7 +6797,7 @@ buddy schedule:test nightly-cleanup --json
 
 ### `schema:dump`
 
-Dump the active database schema to a deterministic SQL file. On SQLite, `buddy migrate` loads it first into a fresh database
+Dump the active database schema to a deterministic SQL or TypeScript Schema file. On SQLite, `buddy migrate` loads it first into a fresh database
 
 - Usage: `$ buddy schema:dump`
 - Namespace: `schema`
@@ -6802,7 +6806,9 @@ Dump the active database schema to a deterministic SQL file. On SQLite, `buddy m
 
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
-| `--output` | Custom output path for the schema SQL dump | value, required | - |
+| `--output` | Custom output path for the schema dump | value, required | - |
+| `--ts` | Dump schema as a TypeScript Schema builder file instead of SQL | boolean, optional | `false` |
+| `--sql` | Dump schema as a raw SQL file even when database.migrationsFormat is "ts" | boolean, optional | `false` |
 | `--prune` | Delete the recorded migration files after dumping (SQLite only). Run it only after every database has migrated: one that has not would never run them | boolean, optional | `false` |
 | `--json` | Output schema dump metadata as JSON | boolean, optional | `false` |
 
@@ -6810,6 +6816,7 @@ Examples:
 
 ```bash
 buddy schema:dump
+buddy schema:dump --ts
 buddy schema:dump --output database/schema/sqlite-schema.sql --prune
 ```
 

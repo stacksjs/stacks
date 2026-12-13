@@ -32,7 +32,7 @@ let resolvedDriver: SearchEngineDriver | undefined
 let overrideDriver: SearchEngineDriver | undefined
 
 const driverReady: Promise<SearchEngineDriver> = (async () => {
-  await overridesReady
+  await overridesReady.catch(() => {})
   const driverModule = await importDriverModule(searchEngine.driver)
   // No cast: every driver's default export is typed `SearchEngineDriver`, so
   // one missing a member fails to compile here instead of failing at runtime.
