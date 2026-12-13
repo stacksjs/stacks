@@ -1016,10 +1016,10 @@
       "version": "0.75.832",
       "dependencies": {
         "@loghq/stacks": "^0.2.6",
-        "@stacksjs/clarity": "^0.3.33",
         "@stacksjs/config": "workspace:*",
         "@stacksjs/error-handling": "workspace:*",
         "@stacksjs/path": "workspace:*",
+        "@stacksjs/ts-logs": "^0.3.34",
         "@stacksjs/types": "workspace:*"
       },
       "devDependencies": {
