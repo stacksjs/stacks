@@ -36,7 +36,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { articleCss, articleScript, renderPostHtml } from '@stacksjs/cms/article'
-import { loadPosts } from '@stacksjs/cms/blog'
+import { loadPosts, tagsOf } from '@stacksjs/cms/blog'
 import { renderSafeMarkdown } from '@stacksjs/cms/markdown'
 import { usableOrigin } from './site-origin'
 
@@ -188,27 +188,6 @@ function resolvePublicUrl(raw: unknown, origin: string): string | null {
   return null
 }
 
-function normalizeTags(fm: Record<string, any>): string[] {
-  const seen = new Set<string>()
-  const collected: string[] = []
-  const add = (value: unknown) => {
-    const clean = String(value ?? '').trim()
-    if (!clean) return
-    const key = clean.toLowerCase()
-    if (seen.has(key)) return
-    seen.add(key)
-    collected.push(clean)
-  }
-  if (Array.isArray(fm.tags)) {
-    for (const tag of fm.tags) add(tag)
-  }
-  else if (typeof fm.tags === 'string') {
-    for (const tag of fm.tags.split(',')) add(tag)
-  }
-  if (typeof fm.category === 'string') add(fm.category)
-  return collected
-}
-
 function firstMarkdownImage(body: string): string | null {
   const match = /!\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/.exec(body)
   return match?.[1] || null
@@ -268,7 +247,7 @@ function readFeedPosts(origin: string, defaultAuthor: string): FeedPostRecord[] 
       fm = { ...entry.fm, ...parsed.frontmatter }
       body = parsed.body
     }
-    const contentHtml = body ? absolutizeRelativeHtmlUrls(renderSafeMarkdown(body), origin) : ''
+    const contentHtml = body ? absolutizeRelativeHtmlUrls(renderSafeMarkdown(body, { allowVideos: true }), origin) : ''
     const contentText = contentHtml ? stripTags(contentHtml) : String(fm.description || '')
     const image = resolvePublicUrl(fm.image || fm.cover || firstMarkdownImage(body), origin)
     return {
@@ -278,7 +257,7 @@ function readFeedPosts(origin: string, defaultAuthor: string): FeedPostRecord[] 
       description: String(fm.description || contentText.slice(0, 240)),
       author: String(fm.author || defaultAuthor || ''),
       date: fm.date ? String(fm.date) : undefined,
-      tags: normalizeTags(fm),
+      tags: tagsOf(fm),
       image,
       contentHtml,
       contentText,
@@ -653,7 +632,7 @@ async function postHtml(bp: BunPress, slug: string, origin: string): Promise<str
   const { frontmatter: fm, body } = splitFrontmatter(raw)
   // Figures, image grids sized from the files in public/, lazy loading,
   // click-to-zoom and embeds for bare links (see @stacksjs/cms/article).
-  const html = renderPostHtml(await highlightCodeBlocks(bp, renderSafeMarkdown(body)))
+  const html = renderPostHtml(await highlightCodeBlocks(bp, renderSafeMarkdown(body, { allowVideos: true })))
 
   // Only real posts (title + date) are served; prose docs in content/blog/
   // (e.g. STRATEGY.md) are not addressable as posts. `draft: true` 404s here as

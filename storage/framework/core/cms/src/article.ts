@@ -203,10 +203,12 @@ function packageFile(relative: string): string {
   return join(dirname(dirname(entry)), relative)
 }
 
+const POST_VIDEO_CSS = '\nfigure.post-video{margin:1.75rem 0}figure.post-video video{display:block;width:100%;max-height:75vh;height:auto;border-radius:8px;background:#000}figure.post-video figcaption{margin-top:.6rem;font-size:.875rem;text-align:center;opacity:.75}\n'
+
 /** The article stylesheet, as CSS text. */
 export function articleCss(): string {
   if (cachedCss === null)
-    cachedCss = readFileSync(packageFile('css/article.css'), 'utf-8')
+    cachedCss = `${readFileSync(packageFile('css/article.css'), 'utf-8')}${POST_VIDEO_CSS}`
   return cachedCss
 }
 

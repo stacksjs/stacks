@@ -34,6 +34,7 @@
  * | `author.<username>.name` / `.avatar` / `.bio` | that author's fallbacks, and a `.bio` that wins over their profile's |
  * | `authorUsername`, `authorAvatar`, `authorBio` | the single-author form of the same |
  * | `image`, `imageAlt` | the link-preview picture |
+ * | `tags` | comma-separated list, `[a, b]`, or YAML block list of post tags |
  *
  * The author keys are flat because the parser reads one `key: value` per line,
  * the same reading the feed has always used.
@@ -57,6 +58,8 @@ export interface PostMeta {
   author: string
   /** Who wrote it, in byline order, with the frontmatter's fallbacks. */
   authors: AuthorRef[]
+  /** Normalised, deduplicated tags declared in frontmatter (`tags` / `category`). */
+  tags: string[]
   image: string
   imageAlt: string
   featured: boolean
@@ -69,6 +72,16 @@ export interface PostMeta {
 export interface Post extends PostMeta {
   /** The markdown body, frontmatter removed. */
   body: string
+}
+
+/** Tag usage summary across a set of posts. */
+export interface TagCount {
+  /** Display label (first-seen casing). */
+  tag: string
+  /** URL-safe slug for tag routes or query params. */
+  slug: string
+  /** Number of posts carrying this tag. */
+  count: number
 }
 
 /** An author as a post's frontmatter names them. */
@@ -126,7 +139,9 @@ export function isPostSlug(slug: string): boolean {
 
 /**
  * `key: value` lines between `---` fences, quotes optional. A value may
- * contain colons; only the first one separates the key.
+ * contain colons; only the first one separates the key. Simple YAML block
+ * lists (`tags:\n  - running\n  - stacks`) are joined with `, ` so callers
+ * reading `data.tags` or `data.authors` handle both inline and block syntax.
  */
 export function parseFrontmatter(markdown: string): { data: Record<string, string>, body: string } {
   const match = markdown.replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
@@ -134,17 +149,49 @@ export function parseFrontmatter(markdown: string): { data: Record<string, strin
     return { data: {}, body: markdown }
 
   const data: Record<string, string> = {}
-  for (const line of (match[1] ?? '').split('\n')) {
-    const colon = line.indexOf(':')
-    if (colon === -1)
-      continue
-    const key = line.slice(0, colon).trim()
-    let value = line.slice(colon + 1).trim()
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith('\'') && value.endsWith('\'')))
-      value = value.slice(1, -1)
-    if (key)
-      data[key] = value
+  const listBuckets = new Map<string, string[]>()
+  let activeListKey: string | null = null
+
+  const unquote = (raw: string): string => {
+    const trimmed = raw.trim()
+    if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith('\'') && trimmed.endsWith('\'')))
+      return trimmed.slice(1, -1)
+    return trimmed
   }
+
+  for (const line of (match[1] ?? '').split('\n')) {
+    if (activeListKey && /^\s+-\s+/.test(line)) {
+      const item = unquote(line.replace(/^\s+-\s+/, ''))
+      if (item) {
+        const bucket = listBuckets.get(activeListKey) ?? []
+        bucket.push(item)
+        listBuckets.set(activeListKey, bucket)
+      }
+      continue
+    }
+
+    const colon = line.indexOf(':')
+    if (colon === -1) {
+      if (line.trim())
+        activeListKey = null
+      continue
+    }
+    const key = line.slice(0, colon).trim()
+    const value = unquote(line.slice(colon + 1))
+    if (key) {
+      data[key] = value
+      activeListKey = value === '' ? key : null
+    }
+    else {
+      activeListKey = null
+    }
+  }
+
+  for (const [key, items] of listBuckets) {
+    if (items.length > 0 && !data[key])
+      data[key] = items.join(', ')
+  }
+
   return { data, body: match[2] ?? '' }
 }
 
@@ -199,6 +246,99 @@ export function authorsOf(data: Record<string, string>): AuthorRef[] {
   }]
 }
 
+/** Normalise a tag for case-insensitive comparison (`" Trail  Running "` -> `"trail running"`). */
+export function normalizeTag(tag: string): string {
+  return String(tag ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/** URL-safe slug for a tag (`"Trail Running"` -> `"trail-running"`). */
+export function tagSlug(tag: string): string {
+  return normalizeTag(tag).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+/**
+ * Extract normalised, deduplicated tags from frontmatter (`tags` as array,
+ * `[a, b]`, or comma-separated string, plus optional `category`). Preserves
+ * the first-seen display casing of each tag.
+ */
+export function tagsOf(data: Record<string, unknown>): string[] {
+  const seen = new Set<string>()
+  const collected: string[] = []
+
+  const add = (raw: unknown) => {
+    const clean = String(raw ?? '').trim().replace(/^["']|["']$/g, '').trim()
+    if (!clean)
+      return
+    const key = normalizeTag(clean)
+    if (!key || seen.has(key))
+      return
+    seen.add(key)
+    collected.push(clean)
+  }
+
+  const rawTags = data.tags
+  if (Array.isArray(rawTags)) {
+    for (const entry of rawTags)
+      add(entry)
+  }
+  else if (typeof rawTags === 'string') {
+    const unwrapped = rawTags.trim().replace(/^\[|\]$/g, '')
+    for (const part of unwrapped.split(','))
+      add(part)
+  }
+
+  if (typeof data.category === 'string')
+    add(data.category)
+
+  return collected
+}
+
+/** Count tags across posts, sorted by frequency descending then alphabetically. */
+export function collectTagCounts(posts: ReadonlyArray<Pick<PostMeta, 'tags'>>): TagCount[] {
+  const buckets = new Map<string, TagCount>()
+  for (const post of posts) {
+    for (const tag of post.tags ?? []) {
+      const key = normalizeTag(tag)
+      if (!key)
+        continue
+      const existing = buckets.get(key)
+      if (existing) {
+        existing.count++
+      }
+      else {
+        buckets.set(key, { tag, slug: tagSlug(tag), count: 1 })
+      }
+    }
+  }
+  return [...buckets.values()].sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag))
+}
+
+/** Filter posts to those matching `tag` (by label or URL slug, case-insensitive). */
+export function filterPostsByTag<T extends Pick<PostMeta, 'tags'>>(posts: readonly T[], tag: string): T[] {
+  const wanted = normalizeTag(tag)
+  const wantedSlug = tagSlug(tag)
+  if (!wanted && !wantedSlug)
+    return [...posts]
+  return posts.filter(post => (post.tags ?? []).some((entry) => {
+    const normalized = normalizeTag(entry)
+    return normalized === wanted || (wantedSlug !== '' && tagSlug(entry) === wantedSlug)
+  }))
+}
+
+/**
+ * Neighbour posts around `slug` in a newest-first list: `previous` is the
+ * older post (`index + 1`) and `next` is the newer post (`index - 1`).
+ */
+export function adjacentPosts<T extends Pick<PostMeta, 'slug'>>(posts: readonly T[], slug: string): { previous: T | null, next: T | null } {
+  const index = posts.findIndex(post => post.slug === slug)
+  if (index === -1)
+    return { previous: null, next: null }
+  return {
+    previous: posts[index + 1] ?? null,
+    next: posts[index - 1] ?? null,
+  }
+}
+
 function toPost(slug: string, markdown: string): Post | null {
   const { data, body } = parseFrontmatter(markdown)
   if (!isPublished(data))
@@ -211,6 +351,7 @@ function toPost(slug: string, markdown: string): Post | null {
     description: data.description ?? '',
     author: data.author ?? '',
     authors: authorsOf(data),
+    tags: tagsOf(data),
     image: data.image ?? '',
     imageAlt: data.imageAlt ?? '',
     featured: data.featured === 'true',
@@ -263,13 +404,16 @@ export function loadPost(slug: unknown, options: BlogDirOptions = {}): Post | nu
 
 /**
  * A post body as HTML: `renderSafeMarkdown` (HTML in the post shows as text,
- * unsafe links are dropped), then `renderPostHtml`, which turns a lone image
- * into a captioned figure, consecutive images into a grid and a bare video
- * link into an embed. Pair it with `articleHead()` for the figure and grid
- * styles.
+ * unsafe links are dropped, allowlisted `<figure><video>` blocks preserved),
+ * then `renderPostHtml`, which turns a lone image into a captioned figure,
+ * consecutive images into a grid and a bare video link into an embed. Pair it
+ * with `articleHead()` for the figure and grid styles.
  */
-export function renderPostBody(markdown: string, options: { publicDir?: string } = {}): string {
-  return renderPostHtml(renderSafeMarkdown(markdown, { headingIds: false }), { publicDir: options.publicDir ?? join(process.cwd(), 'public') })
+export function renderPostBody(markdown: string, options: { publicDir?: string, allowVideos?: boolean } = {}): string {
+  return renderPostHtml(
+    renderSafeMarkdown(markdown, { headingIds: false, allowVideos: options.allowVideos ?? true }),
+    { publicDir: options.publicDir ?? join(process.cwd(), 'public') },
+  )
 }
 
 /** "October 11, 2026". A post date is a calendar day, so it is read as UTC. */
