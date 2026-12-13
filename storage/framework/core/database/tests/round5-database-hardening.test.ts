@@ -163,21 +163,33 @@ describe('@stacksjs/database Round 5+6 hardening', () => {
       })
     }
 
+    test('default migrations respect the configured commerce feature', async () => {
+      const { feature, overridesReady } = await import('@stacksjs/config')
+      await overridesReady
+      setupTempSqliteDb()
+      const result = await migrateFrameworkFeatureTables()
+      expect(result.success).toBe(true)
+      expect(result.tables.includes('inventory_holds')).toBe(feature('commerce'))
+      expect(result.tables.includes('refunds')).toBe(feature('commerce'))
+      expect(result.tables).toContain('app_settings')
+      expect(result.tables).not.toContain('dashboard_preferences')
+    })
+
     test('executes idempotently on SQLite and enforces constraints', async () => {
       setupTempSqliteDb()
       // Preferences depend on accounts. A framework without an accounts
       // table still migrates every independent feature.
-      const first = await migrateFrameworkFeatureTables()
+      const first = await migrateFrameworkFeatureTables({ tables: FRAMEWORK_FEATURE_TABLES })
       expect(first.success).toBe(true)
       expect(first.tables).toEqual(FRAMEWORK_FEATURE_TABLES.filter(table => table !== 'dashboard_preferences'))
 
       await db.unsafe('CREATE TABLE users (id INTEGER PRIMARY KEY)').execute()
 
       // Idempotent second run
-      const second = await migrateFrameworkFeatureTables()
+      const second = await migrateFrameworkFeatureTables({ tables: FRAMEWORK_FEATURE_TABLES })
       expect(second.success).toBe(true)
       expect(second.tables).toEqual([...FRAMEWORK_FEATURE_TABLES])
-      expect((await migrateFrameworkFeatureTables()).tables).toEqual([...FRAMEWORK_FEATURE_TABLES])
+      expect((await migrateFrameworkFeatureTables({ tables: FRAMEWORK_FEATURE_TABLES })).tables).toEqual([...FRAMEWORK_FEATURE_TABLES])
 
       // 64-bit millisecond timestamps fit cleanly in inventory_holds
       const nowMs = Date.now() + 60_000

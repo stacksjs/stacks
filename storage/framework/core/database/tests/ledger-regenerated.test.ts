@@ -224,3 +224,28 @@ CREATE INDEX IF NOT EXISTS "posts_title_index" ON "posts" ("title");`)
     expect(result.retired).not.toContain('0000000001-create-teams-table.sql')
   })
 })
+
+describe('tables dropped within the same migration', () => {
+  it('does not expect a guard table or its dependent objects to survive a data migration', () => {
+    const effects = migrationEffects(`
+      CREATE TABLE IF NOT EXISTS "Guard" (id INTEGER);
+      ALTER TABLE guard ADD COLUMN label TEXT;
+      CREATE INDEX guard_label ON guard (label);
+      UPDATE businesses SET name = 'DROP TABLE businesses';
+      DROP TABLE IF EXISTS "guard";
+    `)
+    expect(effects).toEqual([])
+    expect(classifyMigration(true, [], effects)).toBe('applied')
+    expect(classifyMigration(false, [], effects)).toBe('unverifiable')
+  })
+
+  it('still verifies unrelated tables and a replacement created under the same name', () => {
+    const effects = migrationEffects(`
+      CREATE TABLE stores (id INTEGER);
+      CREATE TABLE orders (id INTEGER);
+      DROP TABLE orders;
+      CREATE TABLE orders (id INTEGER, total INTEGER);
+    `)
+    expect(effects).toEqual([{ kind: 'table', name: 'stores' }, { kind: 'table', name: 'orders' }])
+  })
+})

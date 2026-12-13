@@ -392,8 +392,7 @@ export function migrationRemovals(sql: string): MigrationEffect[] {
 
 /** Schema changes a migration file makes that the live database can confirm. */
 export function migrationEffects(sql: string): MigrationEffect[] {
-  const effects: MigrationEffect[] = []
-  const seen = new Set<string>()
+  const effects = new Map<string, MigrationEffect>()
   // Tables this file renames away. bun-query-builder rebuilds a table by
   // creating `_qb_tmp_<name>`, copying into it, and renaming it into place, so
   // the scaffold is GONE once the migration succeeds. Counting its CREATE as an
@@ -405,9 +404,7 @@ export function migrationEffects(sql: string): MigrationEffect[] {
 
   const push = (effect: MigrationEffect): void => {
     const key = effectKey(effect)
-    if (seen.has(key)) return
-    seen.add(key)
-    effects.push(effect)
+    if (!effects.has(key)) effects.set(key, effect)
   }
 
   // Read from the raw statements rather than the stripped ones below: a
@@ -422,6 +419,17 @@ export function migrationEffects(sql: string): MigrationEffect[] {
   }
 
   for (const statement of statementsOf(sql)) {
+    // A data migration can create a guard table and drop it before finishing.
+    // Only discard earlier effects so a later replacement remains verifiable.
+    const dropped = DROP_TABLE_RE.exec(statement)?.[1]?.toLowerCase()
+    if (dropped) {
+      for (const [key, effect] of effects) {
+        if (effectOwner(effect) === dropped)
+          effects.delete(key)
+      }
+      continue
+    }
+
     const create = CREATE_TABLE_RE.exec(statement)
     if (create?.[1]) {
       push({ kind: 'table', name: create[1] })
@@ -485,13 +493,12 @@ export function migrationEffects(sql: string): MigrationEffect[] {
 
   // A rename can appear before or after the CREATE that built the scaffold, so
   // the filter has to run once the whole file has been read.
-  if (renamedAway.size === 0)
-    return effects
+  const remaining = [...effects.values()]
+  return renamedAway.size ? remaining.filter(effect => !renamedAway.has(effectOwner(effect))) : remaining
+}
 
-  return effects.filter((effect) => {
-    const owner = (effect.kind === 'table' ? effect.name : effect.table ?? '').toLowerCase()
-    return !renamedAway.has(owner)
-  })
+function effectOwner(effect: MigrationEffect): string {
+  return (effect.kind === 'table' ? effect.name : effect.table ?? '').toLowerCase()
 }
 
 function effectKey(effect: MigrationEffect): string {
