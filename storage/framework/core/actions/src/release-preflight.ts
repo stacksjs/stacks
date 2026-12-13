@@ -108,54 +108,73 @@ export async function runPinnedChecks(options: {
   const maxConcurrency = Math.max(1, Math.min(options.concurrency ?? 2, scripts.length))
   const timeoutMs = options.timeoutMs ?? 5 * 60_000
   const results: Array<{ script: string, exitCode: number, output: string }> = new Array(scripts.length)
-  let nextIdx = 0
 
-  const worker = async (): Promise<void> => {
-    while (true) {
-      const idx = nextIdx++
-      if (idx >= scripts.length) break
-      const script = scripts[idx]!
-      const proc = Bun.spawn([process.execPath, 'run', script], {
-        cwd: options.cwd,
-        env: env as Record<string, string>,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        detached: process.platform !== 'win32',
-      })
-      const killTree = () => {
-        if (process.platform !== 'win32') {
-          try { process.kill(-proc.pid, 'SIGKILL') } catch {}
-        }
-        else {
-          try { proc.kill('SIGKILL') } catch {}
-        }
+  const runOne = async (idx: number): Promise<void> => {
+    const script = scripts[idx]!
+    const proc = Bun.spawn([process.execPath, 'run', script], {
+      cwd: options.cwd,
+      env: env as Record<string, string>,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      detached: process.platform !== 'win32',
+    })
+    const killTree = () => {
+      if (process.platform !== 'win32') {
+        try { process.kill(-proc.pid, 'SIGKILL') } catch {}
       }
-      let timedOut = false
-      const timer = setTimeout(() => {
-        timedOut = true
-        killTree()
-      }, timeoutMs)
-      timer.unref?.()
-      try {
-        const [stdout, stderr, exitCode] = await Promise.all([
-          new Response(proc.stdout).text(),
-          new Response(proc.stderr).text(),
-          proc.exited,
-        ])
-        results[idx] = {
-          script,
-          exitCode: timedOut ? 124 : exitCode,
-          output: timedOut ? `Timed out after ${timeoutMs}ms\n${stdout}${stderr}`.trim() : `${stdout}${stderr}`.trim(),
-        }
+      else {
+        try { proc.kill('SIGKILL') } catch {}
       }
-      finally {
-        clearTimeout(timer)
-        killTree()
+    }
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      killTree()
+    }, timeoutMs)
+    timer.unref?.()
+    try {
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ])
+      results[idx] = {
+        script,
+        exitCode: timedOut ? 124 : exitCode,
+        output: timedOut ? `Timed out after ${timeoutMs}ms\n${stdout}${stderr}`.trim() : `${stdout}${stderr}`.trim(),
       }
+    }
+    finally {
+      clearTimeout(timer)
+      killTree()
     }
   }
 
-  await Promise.all(Array.from({ length: maxConcurrency }, () => worker()))
+  // `declarations:check` snapshots, regenerates, and restores files in-place,
+  // so running it concurrently with other checks races on the working tree.
+  const serialIndices: number[] = []
+  const parallelIndices: number[] = []
+  for (let i = 0; i < scripts.length; i++) {
+    if (scripts[i] === 'declarations:check')
+      serialIndices.push(i)
+    else
+      parallelIndices.push(i)
+  }
+
+  for (const idx of serialIndices)
+    await runOne(idx)
+
+  let nextPos = 0
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const pos = nextPos++
+      if (pos >= parallelIndices.length) break
+      await runOne(parallelIndices[pos]!)
+    }
+  }
+
+  if (parallelIndices.length > 0)
+    await Promise.all(Array.from({ length: Math.min(maxConcurrency, parallelIndices.length) }, () => worker()))
 
   return {
     ran: scripts,
