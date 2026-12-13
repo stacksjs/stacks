@@ -124,10 +124,10 @@ describe('the scheduler entry registers the application\'s listeners', () => {
 })
 
 describe('the queue worker entry registers the application\'s listeners', () => {
-  // The worker only reaches application code through a job pulled from a
-  // real queue backend, so its boot is pinned at the source: the same call the
-  // scheduler test above proves sufficient, made before the first job can be
-  // taken.
+  // Pinned at the source here: the same call the scheduler test above proves
+  // sufficient, made before the first job can be taken. A job pulled from a
+  // real (SQLite) queue backend by `buddy queue:work` dispatches an event in
+  // buddy/tests/app-listener-boot.test.ts, which proves it end to end.
   test('work.ts boots the application before it starts taking jobs', () => {
     const source = readFileSync(join(SRC, 'queue', 'work.ts'), 'utf8')
     const boot = source.indexOf('await injectGlobalAutoImports()')

@@ -314,28 +314,27 @@ async function runCli(): Promise<void> {
    * promised.
    */
   async function dynamicImports(buddy: CLI) {
-    const { loadCommands } = await import('@stacksjs/cli')
+    const [{ loadCommands }, { bootApplication }] = await Promise.all([
+      import('@stacksjs/cli'),
+      import('./app-boot.ts'),
+    ])
 
-    const commands = () => ((buddy as unknown as { commands?: Array<{ name?: string, aliasNames?: string[] }> }).commands ?? [])
-    const before = commands().length
-
+    // An application command is application code, run in this process: it saves
+    // models and dispatches events like an action does, so it gets the boot an
+    // action gets (globals, then listeners, then gates), right before its action
+    // runs - `buddy lint` and `--help` have no use for the app's listeners.
+    //
+    // This used to be decided here, by matching argv[0] against the names of
+    // the commands just loaded. clapp names `maps:publish` `publish` (in the
+    // `maps` namespace), so no namespaced command ever matched, and MapsHQ's
+    // `buddy maps:publish` dispatched `release:activated` to nobody.
     await loadCommands(buddy, {
       commandsDir: p.appPath('Commands'),
       registryPath: p.appPath('Commands.ts'),
       onError: (message, error) => log.error(`${message}:`, error),
       onDebug: message => log.debug(message),
+      boot: bootApplication,
     })
-
-    // An application command is application code, run in this process: it saves
-    // models and dispatches events like an action does, so it gets the boot an
-    // action gets (globals, then listeners, then gates). Only when one of them
-    // is the command being run - `buddy lint` has no use for the app's listeners.
-    const appCommandNames = new Set(commands().slice(before).flatMap(command => [command.name ?? '', ...(command.aliasNames ?? [])]))
-    const isHelpInvocation = args.includes('--help') || args.includes('-h')
-    if (appCommandNames.has(requestedCommand) && !isHelpInvocation) {
-      const { injectGlobalAutoImports } = await import('@stacksjs/server')
-      await injectGlobalAutoImports()
-    }
 
     // Load console listeners
     try {

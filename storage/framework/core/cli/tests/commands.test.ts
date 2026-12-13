@@ -236,6 +236,92 @@ describe('loadCommands', () => {
   })
 })
 
+/**
+ * An application command is application code, so it runs after the app's boot
+ * (globals, listeners, gates). Buddy used to decide that from argv, by matching
+ * argv[0] against the loaded commands' names - and clapp names `maps:publish`
+ * `publish`, so no namespaced command ever booted. MapsHQ's `buddy
+ * maps:publish` dispatched `release:activated` to an emitter with nothing on
+ * it. These run the real CLI, so they pin what clapp actually does.
+ */
+describe('loadCommands boot', () => {
+  function probe(name: string): string {
+    return `export default (cli) => {
+      cli.command('${name}', '${name} command').option('--release <id>', 'release').action((options) => {
+        globalThis.__bootLog.push('action ' + options.release)
+      })
+    }`
+  }
+
+  async function run(argv: string[], files: Record<string, string>): Promise<string[]> {
+    const { cli: makeCli } = await import('../src/cli')
+    const log: string[] = []
+    ;(globalThis as any).__bootLog = log
+    const { commandsDir, registryPath } = project(files)
+    const buddy = makeCli('buddy')
+    // A built-in, registered before the application's commands, as buddy does.
+    buddy.command('lint', 'built-in').action(() => { log.push('lint') })
+
+    await loadCommands(buddy, { commandsDir, registryPath, boot: async () => { log.push('boot') } })
+
+    buddy.help()
+    await buddy.parse(['bun', 'buddy', ...argv])
+    return log
+  }
+
+  afterEach(() => {
+    delete (globalThis as any).__bootLog
+  })
+
+  it('boots before a namespaced application command runs', async () => {
+    const log = await run(['maps:publish', '--release', 'r1'], { 'app/Commands/MapsPublish.ts': probe('maps:publish') })
+
+    expect(log).toEqual(['boot', 'action r1'])
+  })
+
+  it('boots before a plain application command runs', async () => {
+    const log = await run(['inspire', '--release', 'r2'], { 'app/Commands/Inspire.ts': probe('inspire') })
+
+    expect(log).toEqual(['boot', 'action r2'])
+  })
+
+  it('boots when the command is reached through an alias', async () => {
+    const log = await run(['publish-now', '--release', 'r3'], {
+      'app/Commands/MapsPublish.ts': `export const aliases = ['publish-now']\n${probe('maps:publish')}`,
+    })
+
+    expect(log).toEqual(['boot', 'action r3'])
+  })
+
+  it('does not boot for a built-in command', async () => {
+    const log = await run(['lint'], { 'app/Commands/MapsPublish.ts': probe('maps:publish') })
+
+    expect(log).toEqual(['lint'])
+  })
+
+  it('does not boot for an application command\'s --help', async () => {
+    const write = process.stdout.write
+    process.stdout.write = (() => true) as typeof process.stdout.write
+    try {
+      const log = await run(['maps:publish', '--help'], { 'app/Commands/MapsPublish.ts': probe('maps:publish') })
+
+      expect(log).toEqual([])
+    }
+    finally {
+      process.stdout.write = write
+    }
+  })
+
+  it('boots once however many application commands are loaded', async () => {
+    const log = await run(['maps:publish', '--release', 'r4'], {
+      'app/Commands/MapsPublish.ts': probe('maps:publish'),
+      'app/Commands/Inspire.ts': probe('inspire'),
+    })
+
+    expect(log.filter(entry => entry === 'boot')).toHaveLength(1)
+  })
+})
+
 describe('applyAliases', () => {
   it('aliases the command the signature names, arguments and all', () => {
     const cli = fakeCli()

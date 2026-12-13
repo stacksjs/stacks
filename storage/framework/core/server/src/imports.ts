@@ -1600,7 +1600,9 @@ export async function injectGlobalAutoImports(): Promise<void> {
   // function. The scheduler and the queue worker did not, so for as long as
   // that was true every incident a scheduled job opened notified nobody. They
   // call it now (actions/src/schedule/run.ts, actions/src/queue/work.ts), as do
-  // application commands (buddy/src/cli.ts). `bootAppListeners` rather than
+  // application commands, right before their action runs (the `boot` that
+  // buddy/src/cli.ts and custom-cli.ts hand to `loadCommands`; deciding it
+  // from argv missed every namespaced command). `bootAppListeners` rather than
   // `registerAppListeners`: once per process however many of those a process
   // goes through, and a startup warning when the application declares
   // listeners and none could be registered.

@@ -179,6 +179,23 @@ export interface LoadCommandsOptions extends ResolveCommandsOptions {
   onError?: (message: string, error?: unknown) => void
   /** Reports skipped files and other non-problems. */
   onDebug?: (message: string) => void
+  /**
+   * Boot the application before an application command's action runs.
+   *
+   * An application command is application code run in the CLI's process: it
+   * saves models and dispatches events as an action does, so it needs the
+   * boot an action gets - globals, the app's listeners, its gates. Without
+   * it, every event the command dispatches reaches an emitter with nothing on
+   * it (MapsHQ's `buddy maps:publish` published a release and neither wrote
+   * its changelog entry nor purged the edge cache).
+   *
+   * Runs once per load, and only when one of the loaded commands actually
+   * runs: `buddy lint` and `buddy maps:publish --help` never pay for it.
+   * Attached to the commands themselves rather than decided from argv, so a
+   * namespaced command (`maps:publish`, whose clapp name is `publish`), an
+   * alias, or a global flag before the command name boots all the same.
+   */
+  boot?: () => unknown
 }
 
 /**
@@ -206,6 +223,10 @@ export async function loadCommands(cli: CLI, options: LoadCommandsOptions): Prom
   const resolved = await resolveCommands({ ...options, registry: registryResult.registry })
   const loaded: ResolvedCommand[] = []
 
+  const boot = options.boot
+  let booting: Promise<void> | undefined
+  const bootOnce = boot ? () => (booting ??= Promise.resolve().then(boot).then(() => {})) : undefined
+
   for (const command of resolved) {
     if (!command.enabled) {
       onDebug(`Skipping disabled command ${command.file}.`)
@@ -229,6 +250,9 @@ export async function loadCommands(cli: CLI, options: LoadCommandsOptions): Prom
 
       module.default(cli)
 
+      if (bootOnce)
+        bootBeforeActions(cli, before, bootOnce)
+
       const aliases = [...command.aliases, ...(module.aliases ?? [])]
 
       if (aliases.length)
@@ -242,6 +266,20 @@ export async function loadCommands(cli: CLI, options: LoadCommandsOptions): Prom
   }
 
   return loaded
+}
+
+/**
+ * Run `boot` before the action of every command the file just registered,
+ * through clapp's per-command `before` hook: it runs after the arguments are
+ * validated and before the action, and not at all for `--help`.
+ */
+function bootBeforeActions(cli: CLI, before: number, boot: () => Promise<void>): void {
+  const commands = (cli).commands as Array<{ before?: (hook: () => Promise<void>) => unknown }> | undefined
+
+  for (const command of commands?.slice(before) ?? []) {
+    if (typeof command.before === 'function')
+      command.before(boot)
+  }
 }
 
 /**
