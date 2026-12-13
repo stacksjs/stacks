@@ -27,7 +27,7 @@ import type { QueryBuilderOptions } from '@stacksjs/query-builder'
 import { config as queryBuilderConfig, setConfig } from '@stacksjs/query-builder'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging/runtime'
-import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
+import { API_ABILITIES, apiBasePath, applyCasts, applySorting, belongsToEntries, buildIndexPaginator, buildReadColumnMap, dashboardRoleMiddleware, describeContradictoryRoleGates, describeUnrestrictedAuthWrites, describeUnscopedMutatingModels, describeUnscopedReadModels, dropHiddenInputs, filterFillable, getWritableFields, hasRoleOrAuthorizationMiddleware, hiddenFieldsForModel, indexRouteShapes, mapWriteError, ownershipDeclaredUnscoped, policyDecision, resolveAbilityMiddleware, resolveIndexPageArgs, resolveRowScopingPolicy, routeShapeKey, shouldSkipUnscopedReadRoute, stampOwnership, stripHidden, toSnakeCase, toSnakeCaseKeys, validateWriteBody } from './auto-crud'
 import type { PolicyGate, RegisteredRouteLike } from './auto-crud'
 import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels } from './model-registry'
 import { sensitiveAttributes } from './sensitive-attributes'
@@ -218,12 +218,9 @@ function routeClaimed(method: string, path: string): boolean {
   return true
 }
 
-// Helper: get hidden attribute names from a model
+// Helper: get hidden attribute names from a model (including framework-managed auth secrets)
 function getHiddenFields(model: any): string[] {
-  if (!model.attributes) return []
-  return Object.entries(model.attributes)
-    .filter(([_, attr]: [string, any]) => attr.hidden === true || attr.sensitive === true)
-    .map(([name]: [string, any]) => name)
+  return hiddenFieldsForModel(model)
 }
 
 async function selectedSensitiveFields(url: URL, req: EnhancedRequest, allowed: ReadonlySet<string>): Promise<Set<string>> {
@@ -678,6 +675,51 @@ async function resolveOwnership(
   return { enforced: true, value, field: String(cfg.field), bypass }
 }
 
+async function verifyBelongsToOwnership(
+  model: any,
+  data: Record<string, any>,
+  allModels: Record<string, any>,
+  user: any,
+  req: EnhancedRequest,
+): Promise<Response | null> {
+  const relations = belongsToEntries(model.belongsTo)
+  if (relations.length === 0)
+    return null
+
+  for (const rel of relations) {
+    const parent = allModels[rel.model]
+    if (!parent || !effectiveOwnershipConfig(parent))
+      continue
+
+    const fkSnake = toSnakeCase(rel.foreignKey)
+    const submittedKey = Object.keys(data).find(k => toSnakeCase(k) === fkSnake)
+    if (!submittedKey)
+      continue
+    const fkVal = data[submittedKey]
+    if (fkVal === null || fkVal === undefined || fkVal === '')
+      continue
+
+    const parentOwn = await resolveOwnership(parent, user, req)
+    if (!parentOwn.enforced || parentOwn.bypass)
+      continue
+    if (!user)
+      return jsonResponse({ error: 'Auth required' }, 401)
+    if (parentOwn.value == null || (Array.isArray(parentOwn.value) && parentOwn.value.length === 0))
+      return jsonResponse({ error: `${rel.model} not found` }, 404)
+
+    const parentTable = parent.table || `${toSnakeCase(rel.model)}s`
+    const parentPk = toSnakeCase(parent.primaryKey ?? 'id')
+    const parentRow = await dynamicDb()
+      .selectFrom(parentTable)
+      .where(parentPk, '=', fkVal)
+      .executeTakeFirst() as Record<string, unknown> | undefined
+    if (!parentRow || !ownsRow(parentRow[parentOwn.field], parentOwn.value)) {
+      return jsonResponse({ error: `${rel.model} not found` }, 404)
+    }
+  }
+  return null
+}
+
 // Helper: apply a model's `authedFill` config for the given lifecycle hook.
 // Returns a partial object to merge into the insert/update payload.
 async function resolveAuthedFill(
@@ -754,6 +796,9 @@ const apiModels = (() => {
 
 /** Models registering mutating routes that no row-level check applies to. */
 const unscopedMutatingModels: string[] = []
+
+/** Models whose auth-gated read routes (`index`/`show`) have no row-level scoping or role gate. */
+const unscopedReadModels: string[] = []
 
 /**
  * Models whose `dashboard.roles` gates the sidebar row while their own
@@ -878,6 +923,24 @@ for (const [modelName, model] of Object.entries(apiModels)) {
     log.debug(`[orm] ${modelName}: registering unscoped mutating routes at ${basePath} (declared \`ownership: false\`)`)
 
   const skipMutatingRoutes = writesAreUnscoped && rowScopingPolicy === 'deny'
+  const skipIndexRoute = shouldSkipUnscopedReadRoute({
+    rowScoped,
+    declaredUnscoped,
+    rowScopingPolicy,
+    middleware: indexMiddleware,
+  })
+  const skipShowRoute = shouldSkipUnscopedReadRoute({
+    rowScoped,
+    declaredUnscoped,
+    rowScopingPolicy,
+    middleware: showMiddleware,
+  })
+  const hasUnscopedAuthReads = !rowScoped && !declaredUnscoped && (
+    (enabledRoutes.includes('index') && indexMiddleware.length > 0 && !hasRoleOrAuthorizationMiddleware(indexMiddleware))
+    || (enabledRoutes.includes('show') && showMiddleware.length > 0 && !hasRoleOrAuthorizationMiddleware(showMiddleware))
+  )
+  if (hasUnscopedAuthReads)
+    unscopedReadModels.push(modelName)
 
   if (hasMutating && !rowScoped && !skipMutatingRoutes) {
     const authOnlyWrites = (['store', 'update', 'destroy'] as const).filter(ability =>
@@ -905,7 +968,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   }
 
   // GET /api/{uri} — list all records (paginated, sortable)
-  if (enabledRoutes.includes('index') && !routeClaimed('GET', basePath)) {
+  if (!skipIndexRoute && enabledRoutes.includes('index') && !routeClaimed('GET', basePath)) {
     applyMiddleware(route.get(basePath, async (req: EnhancedRequest) => {
       try {
         const url = new URL(req.url)
@@ -974,7 +1037,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
         const allowedSelectableFields = new Set<string>(['id', 'uuid', 'created_at', 'updated_at', 'deleted_at'])
         for (const attrName of Object.keys(model.attributes || {}))
           allowedSelectableFields.add(toSnakeCase(attrName))
-        for (const rel of belongsToEntries(model)) {
+        for (const rel of belongsToEntries(model.belongsTo)) {
           if (rel.foreignKey) allowedSelectableFields.add(toSnakeCase(rel.foreignKey))
         }
         const tenancyCfgIndex = resolveTenancyConfig(model.traits as Record<string, unknown> | undefined)
@@ -1152,7 +1215,7 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   }
 
   // GET /api/{uri}/{id} — show single record
-  if (enabledRoutes.includes('show') && !routeClaimed('GET', `${basePath}/{id}`)) {
+  if (!skipShowRoute && enabledRoutes.includes('show') && !routeClaimed('GET', `${basePath}/{id}`)) {
     applyMiddleware(route.get(`${basePath}/{id}`, async (req: EnhancedRequest) => {
       try {
         const id = coerceId(req.params?.id)
@@ -1332,6 +1395,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
           data = stamped.data
         }
 
+        // Verify any submitted belongsTo foreign key targets a parent row owned by the caller.
+        const parentRefusal = await verifyBelongsToOwnership(model, data, models, authedUser, req)
+        if (parentRefusal) return parentRefusal
+
         if (Object.keys(data).length === 0) {
           return jsonResponse({ error: 'No fillable fields provided' }, 422)
         }
@@ -1489,6 +1556,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
 
         const refusedUpdate = await policyRefusal(modelName, 'update', req, existing)
         if (refusedUpdate) return refusedUpdate
+
+        // Verify any updated belongsTo foreign key targets a parent row owned by the caller.
+        const parentRefusal = await verifyBelongsToOwnership(model, data, models, authedUser, req)
+        if (parentRefusal) return parentRefusal
 
         // Add updated_at timestamp
         if (model.traits?.useTimestamps !== false) {
@@ -1767,6 +1838,10 @@ for (const [modelName, model] of Object.entries(apiModels)) {
   const report = describeUnscopedMutatingModels(unscopedMutatingModels, rowScopingPolicy)
   if (report)
     log.warn(report)
+
+  const readReport = describeUnscopedReadModels(unscopedReadModels, rowScopingPolicy)
+  if (readReport)
+    log.warn(readReport)
 
   const contradictions = describeContradictoryRoleGates(contradictoryRoleGates)
   if (contradictions)

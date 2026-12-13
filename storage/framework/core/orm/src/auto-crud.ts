@@ -394,6 +394,32 @@ export function dropHiddenInputs(data: Record<string, any>, hiddenFields: string
  * `payment_details` on public reads. Response-side mirror of
  * `dropHiddenInputs`.
  */
+export const FRAMEWORK_SECRET_COLUMNS = [
+  'password',
+  'password_hash',
+  'two_factor_secret',
+  'two_factor_recovery_codes',
+  'remember_token',
+] as const
+
+/**
+ * Collect every field name that must be stripped from outgoing auto-CRUD
+ * payloads and read-column allowlists for a model: declared `hidden: true`
+ * or `sensitive: true` attributes plus framework-managed secret columns
+ * (such as `users.two_factor_secret`) that may exist on the table without
+ * being declared on the model's `attributes` map.
+ */
+export function hiddenFieldsForModel(model: { attributes?: Record<string, any> } | null | undefined): string[] {
+  const fields = new Set<string>(FRAMEWORK_SECRET_COLUMNS)
+  if (model?.attributes) {
+    for (const [name, attr] of Object.entries(model.attributes)) {
+      if (attr?.hidden === true || attr?.sensitive === true)
+        fields.add(name)
+    }
+  }
+  return [...fields]
+}
+
 export function stripHidden<T extends Record<string, unknown> | null | undefined>(record: T, hiddenFields: string[]): T {
   if (!record || hiddenFields.length === 0) return record
   const result = { ...record }
@@ -1405,4 +1431,52 @@ export function describeUnrestrictedAuthWrites(
   return `[orm] WARNING: ${entries.length} model(s) publish mutating \`useApi\` routes with \`auth\` middleware alone `
     + `(no \`ownership\` scoping and no role/permission middleware), allowing any signed-in user to mutate any row: ${summary}. `
     + `Add \`ownership\`, a \`role:*\` / \`can:*\` middleware, or \`dashboard: { roles: ['admin'] }\`.`
+}
+
+/**
+ * Whether an auto-CRUD read route (`index` / `show`) should be withheld under
+ * `rowScopingPolicy: 'deny'`.
+ *
+ * Explicit public catalogs (`middleware: []`), models that explicitly opt out
+ * (`ownership: false`), and role/permission-gated models remain registered.
+ * Models that require `auth` without any row-level scoping or role gate would
+ * otherwise expose every tenant's rows to any signed-in user.
+ */
+export function shouldSkipUnscopedReadRoute(options: {
+  rowScoped: boolean
+  declaredUnscoped: boolean
+  rowScopingPolicy: ApiRowScopingPolicy
+  middleware: readonly string[]
+}): boolean {
+  if (options.rowScopingPolicy !== 'deny')
+    return false
+  if (options.rowScoped || options.declaredUnscoped)
+    return false
+  if (options.middleware.length === 0)
+    return false
+  if (hasRoleOrAuthorizationMiddleware(options.middleware))
+    return false
+  return true
+}
+
+/**
+ * One-line startup report about models whose unscoped auth-gated read routes
+ * (`index`/`show`) were withheld or exposed.
+ */
+export function describeUnscopedReadModels(
+  modelNames: readonly string[],
+  policy: ApiRowScopingPolicy,
+): string | null {
+  if (modelNames.length === 0)
+    return null
+
+  const names = [...modelNames].sort().join(', ')
+  if (policy === 'deny') {
+    return `[orm] security.api.rowScoping is 'deny': NOT registering unscoped index/show for ${modelNames.length} model(s) `
+      + `with no row-level scoping - ${names}. Add an \`ownership\` config (e.g. parentOwnership/selfOwnership), `
+      + `a \`role:*\` middleware, or declare \`ownership: false\` for shared tables.`
+  }
+
+  return `[orm] ${modelNames.length} model(s) publish auth-gated index/show routes with no row-level scoping, `
+    + `allowing any authenticated caller to read all rows - ${names}.`
 }

@@ -30,7 +30,7 @@ export default defineModel({
       // which list, signup source, status). Auth-gate it. Public
       // unsubscribe goes through the dedicated token route, not this
       // CRUD surface.
-      middleware: ['auth'],
+      middleware: ['auth', 'role:admin'],
     },
   },
 

@@ -31,7 +31,7 @@ export default defineModel({
     useApi: {
       uri: 'logs',
       routes: ['index', 'show'],
-      middleware: ['auth'],
+      middleware: ['auth', 'role:admin'],
     },
     useSeeder: {
       count: 50,

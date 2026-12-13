@@ -38,7 +38,7 @@ export default defineModel({
     useApi: {
       uri: 'bids',
       routes: ['index', 'show'],
-      middleware: ['auth'],
+      middleware: ['auth', 'role:admin'],
     },
 
     observe: true,

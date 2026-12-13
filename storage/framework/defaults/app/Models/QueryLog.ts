@@ -27,7 +27,7 @@ export default defineModel({
     useApi: {
       uri: 'query-logs',
       routes: ['index', 'show'],
-      middleware: ['auth'],
+      middleware: ['auth', 'role:admin'],
     },
   },
 
