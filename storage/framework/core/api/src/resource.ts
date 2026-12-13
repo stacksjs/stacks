@@ -24,7 +24,13 @@
 import { toPaginator } from '@stacksjs/pagination'
 import { withQuery } from './query'
 
-type Request = Record<string, unknown>
+/**
+ * Request context accepted by API resources.
+ *
+ * Supports Web/router `Request` instances (including `@stacksjs/router`'s
+ * `EnhancedRequest`) as well as plain record mocks in unit tests.
+ */
+export type ResourceRequest = globalThis.Request | Record<string, any>
 
 /**
  * Wrapper value types for conditional inclusion
@@ -320,7 +326,7 @@ const mergePayloads = new WeakMap<object, Record<string, unknown>>()
 const MAX_RESOLVE_DEPTH = 20
 
 /** One resolver owns wrapper handling and the depth/cycle budget at every nesting level. */
-function resolveValue(value: unknown, request: Request | undefined, context: ResolutionContext): unknown {
+function resolveValue(value: unknown, request: ResourceRequest | undefined, context: ResolutionContext): unknown {
   if (value instanceof MissingValue || value === null || typeof value !== 'object' || value instanceof Date) return value
   if (context.depth >= MAX_RESOLVE_DEPTH) throw new RangeError('Resource serialization exceeded the maximum depth')
   if (context.ancestors.has(value)) throw new TypeError('Resource serialization contains a cycle')
@@ -369,7 +375,7 @@ export abstract class JsonResource<T = unknown> {
   public additional: Record<string, any> = {}
 
   /** The current request (if available) */
-  protected request?: Request
+  protected request?: ResourceRequest
 
   /** Wrap the data in a "data" key */
   public static wrap: string | null = 'data'
@@ -385,12 +391,12 @@ export abstract class JsonResource<T = unknown> {
    * Transform the resource into an array/object.
    * Override this method in your resource class.
    */
-  abstract toArray(request?: Request): Record<string, any>
+  abstract toArray(request?: ResourceRequest): Record<string, any>
 
   /**
    * Set the request instance
    */
-  withRequest(request: Request): this {
+  withRequest(request: ResourceRequest): this {
     this.request = request
     return this
   }
@@ -406,12 +412,12 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Transform to a plain object (resolving all conditional values)
    */
-  resolve(request?: Request): Record<string, any> {
+  resolve(request?: ResourceRequest): Record<string, any> {
     return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, any>
   }
 
   /** @internal Preserve the caller's depth/cycle budget and request in nested resources. */
-  resolveAt(request: Request | undefined, context: ResolutionContext): Record<string, any> {
+  resolveAt(request: ResourceRequest | undefined, context: ResolutionContext): Record<string, any> {
     const req = request ?? this.request
     return resolveValue(this.toArray(req), req, context) as Record<string, any>
   }
@@ -419,7 +425,7 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Convert the resource to a JSON response object
    */
-  toResponse(request?: Request): Record<string, any> {
+  toResponse(request?: ResourceRequest): Record<string, any> {
     const data = this.resolve(request)
     const wrap = (this.constructor as typeof JsonResource).wrap
 
@@ -438,7 +444,7 @@ export abstract class JsonResource<T = unknown> {
    * Override in subclasses to attach custom headers or status codes.
    */
   // eslint-disable-next-line unused-imports/no-unused-vars
-  withResponse(request: Request | undefined, response: ResourceResponseContext): void {
+  withResponse(request: ResourceRequest | undefined, response: ResourceResponseContext): void {
     // Subclasses override this hook to customize status/headers.
   }
 
@@ -446,7 +452,7 @@ export abstract class JsonResource<T = unknown> {
    * Build a Web Standard `Response` object, invoking the `withResponse()` hook.
    */
   toHttpResponse(
-    request?: Request,
+    request?: ResourceRequest,
     status = 200,
     headers: Record<string, string> = {},
   ): globalThis.Response {
@@ -464,7 +470,7 @@ export abstract class JsonResource<T = unknown> {
    * Alias for `toHttpResponse()` (Laravel `$resource->response()`).
    */
   response(
-    request?: Request,
+    request?: ResourceRequest,
     status = 200,
     headers: Record<string, string> = {},
   ): globalThis.Response {
@@ -474,7 +480,7 @@ export abstract class JsonResource<T = unknown> {
   /**
    * Convert to JSON string
    */
-  toJson(request?: Request): string {
+  toJson(request?: ResourceRequest): string {
     return JSON.stringify(this.toResponse(request))
   }
 
@@ -784,7 +790,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   public ResourceClass: new (resource: T) => R
   public additional: Record<string, any> = {}
   public preserveKeys: boolean = false
-  protected request?: Request
+  protected request?: ResourceRequest
 
   /** Wrap the collection in a key */
   public static wrap: string | null = 'data'
@@ -797,7 +803,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   /**
    * Set the request instance
    */
-  withRequest(request: Request): this {
+  withRequest(request: ResourceRequest): this {
     this.request = request
     return this
   }
@@ -813,12 +819,12 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   /**
    * Transform all resources (returns keyed record when `preserveKeys` is true).
    */
-  resolve(request?: Request): Record<string, any>[] | Record<string, Record<string, any>> {
+  resolve(request?: ResourceRequest): Record<string, any>[] | Record<string, Record<string, any>> {
     return resolveValue(this, request, { depth: 0, ancestors: new WeakSet() }) as Record<string, any>[] | Record<string, Record<string, any>>
   }
 
   /** @internal Preserve the parent resource's request and serialization budget. */
-  resolveAt(request: Request | undefined, context: ResolutionContext): Record<string, any>[] | Record<string, Record<string, any>> {
+  resolveAt(request: ResourceRequest | undefined, context: ResolutionContext): Record<string, any>[] | Record<string, Record<string, any>> {
     const req = request ?? this.request
     if (this.preserveKeys) {
       const keyed: Record<string, R> = {}
@@ -845,7 +851,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   /**
    * Convert to response object
    */
-  toResponse(request?: Request): Record<string, any> {
+  toResponse(request?: ResourceRequest): Record<string, any> {
     const data = this.resolve(request)
     const wrap = (this.constructor as typeof ResourceCollection).wrap
 
@@ -864,7 +870,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
    * Override in subclasses to attach custom headers or status codes.
    */
   // eslint-disable-next-line unused-imports/no-unused-vars
-  withResponse(request: Request | undefined, response: ResourceResponseContext): void {
+  withResponse(request: ResourceRequest | undefined, response: ResourceResponseContext): void {
     // Subclasses override this hook to customize status/headers.
   }
 
@@ -872,7 +878,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
    * Build a Web Standard `Response` object, invoking the `withResponse()` hook.
    */
   toHttpResponse(
-    request?: Request,
+    request?: ResourceRequest,
     status = 200,
     headers: Record<string, string> = {},
   ): globalThis.Response {
@@ -890,7 +896,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
    * Alias for `toHttpResponse()` (Laravel `$collection->response()`).
    */
   response(
-    request?: Request,
+    request?: ResourceRequest,
     status = 200,
     headers: Record<string, string> = {},
   ): globalThis.Response {
@@ -900,7 +906,7 @@ export class ResourceCollection<T = unknown, R extends JsonResource<T> = JsonRes
   /**
    * Convert to JSON string
    */
-  toJson(request?: Request): string {
+  toJson(request?: ResourceRequest): string {
     return JSON.stringify(this.toResponse(request))
   }
 
@@ -998,7 +1004,7 @@ export class PaginatedResourceCollection<T = unknown, R extends JsonResource<T> 
   /**
    * Convert to response with pagination
    */
-  toResponse(request?: Request): Record<string, any> {
+  toResponse(request?: ResourceRequest): Record<string, any> {
     const data = this.resolve(request)
 
     return {
@@ -1071,7 +1077,7 @@ export class CursorPaginatedResourceCollection<T = unknown, R extends JsonResour
     )
   }
 
-  toResponse(request?: Request): Record<string, any> {
+  toResponse(request?: ResourceRequest): Record<string, any> {
     const data = this.resolve(request)
     return {
       data,
@@ -1141,7 +1147,7 @@ export class SimplePaginatedResourceCollection<T = unknown, R extends JsonResour
     )
   }
 
-  toResponse(request?: Request): Record<string, any> {
+  toResponse(request?: ResourceRequest): Record<string, any> {
     const data = this.resolve(request)
     return {
       data,

@@ -21,10 +21,11 @@ export function http(buddy: CLI): void {
     .action(async (domain: string | undefined, options: HttpOptions) => {
       log.debug('Running `buddy http [domain]` ...', options)
 
-      const [{ config }, { HttxClient }] = await Promise.all([
+      const [{ config, overridesReady }, { HttxClient }] = await Promise.all([
         import('@stacksjs/config'),
         import('@stacksjs/httx'),
       ])
+      await overridesReady.catch(() => {})
       const url = domain || config.app.url
       if (!url)
         throw new Error('No domain configured. Pass a domain or set config.app.url.')

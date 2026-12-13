@@ -61,7 +61,8 @@ export function dns(buddy: CLI): void {
     .action(async (domain: string | undefined, options: DnsOptions) => {
       log.debug('Running `buddy dns [domain]` ...', options)
 
-      const { config } = await import('@stacksjs/config')
+      const { config, overridesReady } = await import('@stacksjs/config')
+      await overridesReady.catch(() => {})
       const targetDomain = domain || config.app.url
 
       let DnsClient: typeof import('@stacksjs/dnsx').DnsClient
@@ -120,7 +121,12 @@ export function dns(buddy: CLI): void {
 
   // Strip protocol/path/port from a configured app URL down to a bare zone.
   const bareDomain = async (input?: string): Promise<string> => {
-    const raw = input || (await import('@stacksjs/config')).config.app.url || ''
+    let raw = input || ''
+    if (!raw) {
+      const { config, overridesReady } = await import('@stacksjs/config')
+      await overridesReady.catch(() => {})
+      raw = config.app.url || ''
+    }
     return raw.replace(/^[a-z]+:\/\//i, '').replace(/[/:].*$/, '')
   }
 
@@ -159,10 +165,11 @@ export function dns(buddy: CLI): void {
       }
       log.debug(`Running \`buddy dns:diff ${target}\` ...`, options)
 
-      const [{ config }, { syncDnsConfig }] = await Promise.all([
+      const [{ config, overridesReady }, { syncDnsConfig }] = await Promise.all([
         import('@stacksjs/config'),
         import('@stacksjs/dns'),
       ])
+      await overridesReady.catch(() => {})
       const dnsConfig = await loadProjectDnsConfig(config.dns)
       const { plan, provider } = await syncDnsConfig(target, dnsConfig, { dryRun: true })
       for (const item of plan.items) {
@@ -191,10 +198,11 @@ export function dns(buddy: CLI): void {
       }
       log.debug(`Running \`buddy dns:sync ${target}\` ...`, options)
 
-      const [{ config }, { syncDnsConfig }] = await Promise.all([
+      const [{ config, overridesReady }, { syncDnsConfig }] = await Promise.all([
         import('@stacksjs/config'),
         import('@stacksjs/dns'),
       ])
+      await overridesReady.catch(() => {})
       const dnsConfig = await loadProjectDnsConfig(config.dns)
       const result = await syncDnsConfig(target, dnsConfig, { dryRun: options.dryRun })
 

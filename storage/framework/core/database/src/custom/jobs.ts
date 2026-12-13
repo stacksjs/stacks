@@ -9,6 +9,7 @@ import Database from 'bun:sqlite'
 // Use environment variables via @stacksjs/env for proper type coercion
 import { env as envVars } from '@stacksjs/env'
 import { resolvedDatabaseDriver } from '../dialect'
+import { sqliteFilePath } from '../drivers/sqlite-path'
 import { resolveMigrationDirectory } from '../migration-path'
 
 function getMigrationsPath(): string {
@@ -57,9 +58,116 @@ async function jobBatchesTableExists(): Promise<boolean> {
 }
 
 function getDatabasePath(): string {
-  // Try APP_ROOT first (set by stacks), then fall back to cwd
-  const appRoot = envVars.APP_ROOT || process.cwd()
-  return join(appRoot, 'database', 'stacks.sqlite')
+  // Try APP_ROOT first (set by stacks), then fall back to cwd, and honor
+  // DB_DATABASE_PATH / DB_DATABASE so custom SQLite files are never bypassed.
+  const appRoot = process.env.APP_ROOT || envVars.APP_ROOT || process.cwd()
+  const configured = process.env.DB_DATABASE_PATH || envVars.DB_DATABASE_PATH || process.env.DB_DATABASE || envVars.DB_DATABASE
+  return sqliteFilePath(configured, appRoot)
+}
+
+async function shouldEmitTsJobsMigration(): Promise<boolean> {
+  const envFmt = process.env.DB_MIGRATIONS_FORMAT?.trim().toLowerCase()
+  if (envFmt === 'ts' || envFmt === 'typescript' || envFmt === 'schema')
+    return true
+  if (envFmt === 'sql')
+    return false
+
+  try {
+    const { config, overridesReady } = await import('@stacksjs/config')
+    await overridesReady.catch(() => {})
+    return (config?.database as { migrationsFormat?: string } | undefined)?.migrationsFormat?.toLowerCase() === 'ts'
+  }
+  catch {
+    return false
+  }
+}
+
+export function buildJobsMigrationTs(): string {
+  return `import { Schema } from '@stacksjs/database'
+
+export default async () => {
+  await Schema.create('jobs', (table) => {
+    table.id()
+    table.string('queue').default('default')
+    table.longText('payload')
+    table.integer('attempts').default(0)
+    table.integer('reserved_at').nullable()
+    table.integer('available_at').nullable()
+    table.timestamps()
+  })
+
+  await Schema.create('failed_jobs', (table) => {
+    table.id()
+    table.string('uuid')
+    table.string('connection')
+    table.string('queue')
+    table.longText('payload')
+    table.longText('exception')
+    table.integer('attempts').nullable()
+    table.integer('max_attempts').nullable()
+    table.integer('duration_ms').nullable()
+    table.timestamp('failed_at').useCurrent()
+    table.timestamps()
+  })
+
+  await Schema.create('job_batches', (table) => {
+    table.string('id').primary()
+    table.string('name').default('')
+    table.integer('total_jobs').default(0)
+    table.integer('pending_jobs').default(0)
+    table.integer('failed_jobs').default(0)
+    table.longText('failed_job_ids')
+    table.longText('options').nullable()
+    table.timestamp('cancelled_at').nullable()
+    table.timestamp('created_at').useCurrent()
+    table.timestamp('finished_at').nullable()
+    table.longText('then_handler').nullable()
+    table.longText('catch_handler').nullable()
+    table.longText('finally_handler').nullable()
+  })
+
+  await Schema.create('dead_letter_jobs', (table) => {
+    table.id()
+    table.string('uuid')
+    table.string('connection')
+    table.string('queue')
+    table.longText('payload')
+    table.longText('exception')
+    table.string('reason')
+    table.integer('total_failures').default(1)
+    table.timestamp('first_failed_at').nullable()
+    table.timestamp('last_failed_at').nullable()
+    table.timestamp('dead_lettered_at').useCurrent()
+  })
+
+  await Schema.create('job_quarantine', (table) => {
+    table.id()
+    table.string('job_name')
+    table.string('payload_hash', 64)
+    table.integer('failure_count').default(0)
+    table.timestamp('window_start').useCurrent()
+    table.timestamp('quarantined_at').nullable()
+    table.unique(['job_name', 'payload_hash'])
+  })
+
+  await Schema.create('queue_circuit_state', (table) => {
+    table.string('queue_name').primary()
+    table.integer('success_count').default(0)
+    table.integer('failure_count').default(0)
+    table.timestamp('window_start').useCurrent()
+    table.timestamp('paused_at').nullable()
+    table.timestamp('resume_at').nullable()
+  })
+
+  await Schema.create('job_idempotency', (table) => {
+    table.id()
+    table.string('idempotency_key').unique()
+    table.string('job_name')
+    table.string('queue').default('default')
+    table.timestamp('dispatched_at').useCurrent()
+  })
+}
+`
 }
 
 async function jobsTableExists(): Promise<boolean> {
@@ -529,7 +637,8 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
         }
 
         const timestamp = new Date().getTime().toString()
-        const migrationFileName = `${timestamp}-create-jobs-table.sql`
+        const useTs = await shouldEmitTsJobsMigration()
+        const migrationFileName = `${timestamp}-create-jobs-table.${useTs ? 'ts' : 'sql'}`
         const migrationsPath = getMigrationsPath()
 
         // Ensure migrations directory exists
@@ -538,7 +647,7 @@ CREATE TABLE IF NOT EXISTS job_idempotency (
         }
 
         const migrationFilePath = join(migrationsPath, migrationFileName)
-        writeFileSync(migrationFilePath, migrationContent)
+        writeFileSync(migrationFilePath, useTs ? buildJobsMigrationTs() : migrationContent)
 
         console.log('✓ Created jobs migration file')
       }

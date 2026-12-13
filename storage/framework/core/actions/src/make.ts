@@ -497,15 +497,12 @@ export async function createNotification(options: MakeOptions): Promise<boolean>
   const parsed = parseScaffoldName(rawName, { preserveCase: true })
   const targetPath = resolveScaffoldPath(p.userNotificationsPath(), `${parsed.relativeStem}.ts`)
   try {
-    let importOption = 'EmailOptions'
-
     if (options.chat)
-      importOption = 'ChatOptions'
-
-    if (options.sms)
-      importOption = 'SmsOptions'
-
-    await createFileWithTemplate(targetPath, 'notification', importOption)
+      await createFileWithTemplate(targetPath, 'notificationChat', parsed.className)
+    else if (options.sms)
+      await createFileWithTemplate(targetPath, 'notificationSms', parsed.className)
+    else
+      await createFileWithTemplate(targetPath, 'notification', parsed.className)
 
     return true
   }
@@ -542,7 +539,7 @@ export function inferMigrationIntent(
   return { mode: 'create', table: 'table_name' }
 }
 
-async function resolveMigrationFormat(options: Pick<MakeOptions, 'ts' | 'schema' | 'sql'>): Promise<'ts' | 'sql'> {
+export async function resolveMigrationFormat(options: Pick<MakeOptions, 'ts' | 'schema' | 'sql'> = {}): Promise<'ts' | 'sql'> {
   if (options.ts || options.schema)
     return 'ts'
   if (options.sql)
@@ -556,7 +553,7 @@ async function resolveMigrationFormat(options: Pick<MakeOptions, 'ts' | 'schema'
 
   try {
     const { config, overridesReady } = await import('@stacksjs/config')
-    await overridesReady
+    await overridesReady.catch(() => {})
     const configured = (config?.database as { migrationsFormat?: string } | undefined)?.migrationsFormat?.toLowerCase()
     if (configured === 'ts')
       return 'ts'

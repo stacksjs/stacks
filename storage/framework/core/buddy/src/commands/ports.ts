@@ -2,7 +2,7 @@ import type { CLI, Ports, PortsOptions } from '@stacksjs/types'
 import { connect } from 'node:net'
 import process from 'node:process'
 import { dim, green, intro, onUnknownSubcommand, outro, yellow } from '@stacksjs/cli'
-import { ports as projectPorts } from '@stacksjs/config'
+import { overridesReady, ports as projectPorts } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { ExitCode } from '@stacksjs/types'
 
@@ -76,6 +76,8 @@ export function ports(buddy: CLI): void {
       let perf
       if (!options.quiet)
         perf = await intro(`buddy ${name}`)
+
+      await overridesReady.catch(() => {})
 
       if (options.check)
         await checkPorts(projectPorts)

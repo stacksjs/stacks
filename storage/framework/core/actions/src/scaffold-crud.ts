@@ -6,7 +6,7 @@ import { italic } from '@stacksjs/cli'
 import { log } from '@stacksjs/logging'
 import { path as p } from '@stacksjs/path'
 import { writeTextFile } from '@stacksjs/storage'
-import { isDryRunActive } from './make'
+import { isDryRunActive, resolveMigrationFormat } from './make'
 import { parseScaffoldName, pluralizeWord, resolveScaffoldPath } from './scaffold-utils'
 
 /**
@@ -167,6 +167,47 @@ export function buildCrudMigrationSql(name: string, fields: CrudField[], driver?
   return `CREATE TABLE IF NOT EXISTS ${tableIdent} (\n${columns}\n);\n`
 }
 
+export function buildCrudMigrationTs(name: string, fields: CrudField[]): string {
+  const table = pluralize(snakeCase(name))
+  const effectiveFields: CrudField[] = fields.length > 0 ? fields : [{ name: 'title', type: 'string' }]
+  const lines = ['    table.id()']
+
+  for (const field of effectiveFields) {
+    const isDefaultRequiredTitle = fields.length === 0 && field.name === 'title'
+    switch (field.type) {
+      case 'number':
+        lines.push(`    table.integer('${field.name}').nullable()`)
+        break
+      case 'boolean':
+        lines.push(`    table.boolean('${field.name}').default(false)`)
+        break
+      case 'text':
+        lines.push(`    table.text('${field.name}').nullable()`)
+        break
+      case 'date':
+        lines.push(`    table.timestamp('${field.name}').nullable()`)
+        break
+      case 'json':
+        lines.push(`    table.json('${field.name}').nullable()`)
+        break
+      default:
+        lines.push(`    table.string('${field.name}')${isDefaultRequiredTitle ? '' : '.nullable()'}`)
+        break
+    }
+  }
+
+  lines.push('    table.timestamps()')
+
+  return `import { Schema } from '@stacksjs/database'
+
+export default async () => {
+  await Schema.create('${table}', (table) => {
+${lines.join('\n')}
+  })
+}
+`
+}
+
 function actionStub(name: string, kind: 'Index' | 'Show' | 'Store' | 'Update' | 'Destroy', fields: CrudField[]): string {
   const Model = pascalCase(name)
   switch (kind) {
@@ -303,11 +344,18 @@ export async function scaffoldCrud(name: string, options: MakeOptions & { fields
   // Model
   await writeFile(resolveScaffoldPath(p.userModelsPath(), modelRel), modelStub(Model, fields))
 
-  // Dialect-aware `.sql` migration with timestamp prefix so `buddy migrate` executes it
+  // Dialect-aware migration honoring `config.database.migrationsFormat` (or --ts / --sql)
   const ts = Date.now().toString()
   const tableSlug = pluralize(snakeCase(Model)).replace(/_/g, '-')
-  const migrationName = `${ts}-create-${tableSlug}-table.sql`
-  await writeFile(resolveScaffoldPath(p.userMigrationsPath(), migrationName), migrationStub(Model, fields))
+  const format = await resolveMigrationFormat(options)
+  if (format === 'ts') {
+    const migrationName = `${ts}-create-${tableSlug}-table.ts`
+    await writeFile(resolveScaffoldPath(p.userMigrationsPath(), migrationName), buildCrudMigrationTs(Model, fields))
+  }
+  else {
+    const migrationName = `${ts}-create-${tableSlug}-table.sql`
+    await writeFile(resolveScaffoldPath(p.userMigrationsPath(), migrationName), migrationStub(Model, fields))
+  }
 
   // Actions (5 standard CRUD endpoints)
   for (const kind of ['Index', 'Show', 'Store', 'Update', 'Destroy'] as const) {

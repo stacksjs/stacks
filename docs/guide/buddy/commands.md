@@ -6625,6 +6625,8 @@ Generate model, migration, and CRUD actions
 | --- | --- | --- | --- |
 | `-n`, `--name` | Resource name (PascalCase) | value, optional | `false` |
 | `-f`, `--fields` | Comma-separated field list, e.g. title:string,body:text,published:boolean | value, optional | `""` |
+| `--ts` | Generate a TypeScript Schema builder migration instead of SQL | boolean, optional | `false` |
+| `--sql` | Generate a raw SQL migration even when database.migrationsFormat is "ts" | boolean, optional | `false` |
 | `--dry-run` | Preview the generated files without writing | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
 

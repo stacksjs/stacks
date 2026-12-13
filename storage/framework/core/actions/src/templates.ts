@@ -107,16 +107,43 @@ const heading = 'Hello World page created'
   language: `button:
   text: Copy`,
 
-  notification: `import type { {0} } from '@stacksjs/types'
+  notification: `import type { EmailMessage } from '@stacksjs/types'
 
 export function content(): string {
   return 'example'
 }
 
-export function send(): {0} {
+export function send(): EmailMessage {
+  return {
+    to: 'user@example.com',
+    subject: '{0}',
+    text: content(),
+  }
+}`,
+
+  notificationChat: `import type { ChatMessage } from '@stacksjs/types'
+
+export function content(): string {
+  return 'example'
+}
+
+export function send(): ChatMessage {
   return {
     content: content(),
-  } as {0}
+  }
+}`,
+
+  notificationSms: `import type { SmsMessage } from '@stacksjs/types'
+
+export function content(): string {
+  return 'example'
+}
+
+export function send(): SmsMessage {
+  return {
+    to: '+15550000000',
+    body: content(),
+  }
 }`,
 
   // {0} = PascalCase class name, {1} = kebab-case template name.

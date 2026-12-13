@@ -351,6 +351,8 @@ export function make(buddy: CLI): void {
     .alias('make:scaffold')
     .option('-n, --name [name]', 'Resource name (PascalCase)', { default: false })
     .option('-f, --fields [fields]', 'Comma-separated field list, e.g. title:string,body:text,published:boolean', { default: '' })
+    .option('--ts', 'Generate a TypeScript Schema builder migration instead of SQL', { default: false })
+    .option('--sql', 'Generate a raw SQL migration even when database.migrationsFormat is "ts"', { default: false })
     .option('--dry-run', 'Preview the generated files without writing', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
     .example('buddy scaffold:crud Post --fields=title:string,body:text,published:boolean')

@@ -139,6 +139,18 @@ export async function runQueueBatchCancel(
   }
 }
 
+export function isMissingQueueTableError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return /no such table:\s*(?:jobs|failed_jobs|job_batches|dead_letter_jobs)\b/i.test(message)
+    || /relation\s+["'`]?(?:[\w.]+\.)?(?:jobs|failed_jobs|job_batches|dead_letter_jobs)["'`]?\s+does not exist/i.test(message)
+    || /table\s+["'`]?(?:[\w.]+\.)?(?:jobs|failed_jobs|job_batches|dead_letter_jobs)["'`]?\s+doesn't exist/i.test(message)
+}
+
+function writeMissingQueueTableHint(): void {
+  process.stdout.write('Queue tables are not set up yet.\n')
+  process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
+}
+
 export function queue(buddy: CLI): void {
   const descriptions = {
     project: 'Target a specific project',
@@ -660,6 +672,10 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
       catch (error) {
+        if (isMissingQueueTableError(error)) {
+          await log.error('Queue tables are not set up yet. Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.')
+          process.exit(ExitCode.FatalError)
+        }
         await log.error('Failed to forget failed job:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -690,6 +706,10 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
       catch (error) {
+        if (isMissingQueueTableError(error)) {
+          writeMissingQueueTableHint()
+          process.exit(ExitCode.Success)
+        }
         await log.error('Failed to prune failed jobs:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -754,6 +774,15 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
       catch (error) {
+        if (isMissingQueueTableError(error)) {
+          if (options.json) {
+            process.stdout.write(`${JSON.stringify({ pruned: 0, hours: Number(options.hours ?? 24), tableMissing: true }, null, 2)}\n`)
+          }
+          else {
+            writeMissingQueueTableHint()
+          }
+          process.exit(ExitCode.Success)
+        }
         await log.error('Failed to prune job batches:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -812,6 +841,15 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
       catch (error) {
+        if (isMissingQueueTableError(error)) {
+          if (options.json) {
+            process.stdout.write(`${JSON.stringify({ batches: [], count: 0, tableMissing: true }, null, 2)}\n`)
+          }
+          else {
+            writeMissingQueueTableHint()
+          }
+          process.exit(ExitCode.Success)
+        }
         await log.error('Failed to list job batches:', error)
         process.exit(ExitCode.FatalError)
       }
@@ -852,6 +890,15 @@ export function queue(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
       catch (error) {
+        if (isMissingQueueTableError(error)) {
+          if (options.json) {
+            process.stdout.write(`${JSON.stringify({ id: id.trim(), found: false, cancelled: false, alreadyCancelled: false, tableMissing: true }, null, 2)}\n`)
+          }
+          else {
+            await log.error('Queue tables are not set up yet. Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.')
+          }
+          process.exit(ExitCode.FatalError)
+        }
         await log.error(`Failed to cancel job batch "${id}":`, error)
         process.exit(ExitCode.FatalError)
       }

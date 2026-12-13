@@ -591,4 +591,36 @@ if (await Schema.hasColumn('projects', 'slug')) {
     ])
     expect(readdirSync(migDir)).toEqual([])
   })
+
+  it('compiles buildJobsMigrationTs() cleanly into all 7 queue tables in SQLite', async () => {
+    const { buildJobsMigrationTs } = await import('../src/custom/jobs')
+    const dir = makeTempDir('stacks-jobs-ts-mig-')
+    const file = join(dir, '0000000001-create-jobs-table.ts')
+    writeFileSync(file, buildJobsMigrationTs().replace("'@stacksjs/database'", `'${databaseEntryUrl}'`))
+
+    const sqlite = new Database(':memory:')
+    try {
+      await executeTypeScriptMigration(file, {
+        dialect: 'sqlite',
+        executor: sqliteExecutor(sqlite),
+        recordInLedger: true,
+        batch: 1,
+      })
+
+      const tables = (sqlite.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).all() as Array<{ name: string }>).map(t => t.name)
+      expect(tables).toEqual([
+        'dead_letter_jobs',
+        'failed_jobs',
+        'job_batches',
+        'job_idempotency',
+        'job_quarantine',
+        'jobs',
+        'migrations',
+        'queue_circuit_state',
+      ])
+    }
+    finally {
+      sqlite.close()
+    }
+  })
 })

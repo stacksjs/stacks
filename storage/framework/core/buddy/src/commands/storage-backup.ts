@@ -16,7 +16,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSy
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { intro, log, outro } from '@stacksjs/cli'
-import { config } from '@stacksjs/config'
+import { config, overridesReady } from '@stacksjs/config'
 import { ExitCode } from '@stacksjs/types'
 import { parseBackupDestination, uploadOffsite } from '../database-backup'
 import {
@@ -90,6 +90,7 @@ export function storageBackup(buddy: CLI): void {
       const diskName = disk?.trim() || 'local'
 
       try {
+        await overridesReady.catch(() => {})
         const resolution = resolveStorageTarget(config.filesystems as any, diskName, process.cwd())
         if (!resolution.ok) {
           await log.error(resolution.refusal.reason)
@@ -187,6 +188,7 @@ export function storageBackup(buddy: CLI): void {
       const perf = await intro('buddy storage:restore')
 
       try {
+        await overridesReady.catch(() => {})
         const diskName = disk?.trim() || 'local'
         const resolution = resolveStorageTarget(config.filesystems as any, diskName, process.cwd())
         if (!resolution.ok) {

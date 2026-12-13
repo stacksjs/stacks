@@ -191,7 +191,8 @@ export function email(buddy: CLI): void {
   buddy
     .command('email:test [recipient]', descriptions.test)
     .action(async (recipient?: string) => {
-      const { config, email: emailConfig } = await import('@stacksjs/config')
+      const { config, email: emailConfig, overridesReady } = await import('@stacksjs/config')
+      await overridesReady.catch(() => {})
       const to = recipient || emailConfig?.from?.address || 'test@example.com'
 
       // Send via the mailer the app is ACTUALLY configured to use

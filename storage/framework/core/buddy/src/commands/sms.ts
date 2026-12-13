@@ -163,7 +163,9 @@ export function sms(buddy: CLI): void {
 
         // Get origination number from config or existing phone numbers
         // `originationNumber` is on the AWS driver block, not on SmsOptions itself.
-        const smsConfig = await import('@stacksjs/config').then(m => m.config?.sms as (SmsOptions & Partial<AwsSmsConfig>) | undefined)
+        const { config: loadedConfig, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
+        const smsConfig = loadedConfig?.sms as (SmsOptions & Partial<AwsSmsConfig>) | undefined
         let originationNumber = smsConfig?.originationNumber
 
         // If no configured origination number, try to find one
@@ -241,7 +243,9 @@ export function sms(buddy: CLI): void {
       try {
         // Import SMS config
         // `originationNumber` is on the AWS driver block, not on SmsOptions itself.
-        const smsConfig = await import('@stacksjs/config').then(m => m.config?.sms as (SmsOptions & Partial<AwsSmsConfig>) | undefined)
+        const { config: loadedConfig, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
+        const smsConfig = loadedConfig?.sms as (SmsOptions & Partial<AwsSmsConfig>) | undefined
 
         if (!smsConfig?.enabled) {
           console.log('SMS is disabled in config/sms.ts')

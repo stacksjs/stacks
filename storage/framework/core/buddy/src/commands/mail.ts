@@ -74,7 +74,8 @@ async function resolveOperationalMailHost(): Promise<string | undefined> {
   const configured = resolveDirectMailHost()
   if (configured)
     return configured
-  const { email } = await import('@stacksjs/config')
+  const { email, overridesReady } = await import('@stacksjs/config')
+  await overridesReady.catch(() => {})
   return (email)?.domain ? `mail.${(email).domain}` : undefined
 }
 
@@ -211,7 +212,8 @@ async function resolveMailDomain(): Promise<string> {
   if (process.env.APP_DOMAIN || process.env.MAIL_DOMAIN)
     return (process.env.APP_DOMAIN || process.env.MAIL_DOMAIN)!
   try {
-    const { email } = await import('@stacksjs/config')
+    const { email, overridesReady } = await import('@stacksjs/config')
+    await overridesReady.catch(() => {})
     if (email?.domain)
       return email.domain
   }
@@ -2142,7 +2144,8 @@ export function mailCommands(buddy: CLI): void {
     .example('buddy mail:preview --no-open')
     .example('buddy mail:preview --port 4000')
     .action(async (options: { open?: boolean, port?: string }) => {
-      const { config } = await import('@stacksjs/config')
+      const { config, overridesReady } = await import('@stacksjs/config')
+      await overridesReady.catch(() => {})
       const portFromOption = options.port ? Number(options.port) : undefined
       const portFromEnv = process.env.PORT_API ? Number(process.env.PORT_API) : undefined
       const port = portFromOption || portFromEnv || config.ports?.api || 3008

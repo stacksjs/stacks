@@ -12,7 +12,7 @@ import { makeCommand } from '../src/make-command'
 import { makeJob } from '../src/make-job'
 import { makePolicy, registerPolicyInGatesContent } from '../src/make-policy'
 import { makeResource } from '../src/make-resource'
-import { buildCrudMigrationSql, scaffoldCrud } from '../src/scaffold-crud'
+import { buildCrudMigrationSql, buildCrudMigrationTs, scaffoldCrud } from '../src/scaffold-crud'
 import { modelTableName, parseScaffoldName, pluralizeWord, renderStubTemplate, resolveScaffoldPath, validateDomainName } from '../src/scaffold-utils'
 import { CODE_TEMPLATES } from '../src/templates'
 import { installBinaryAtomically } from '../src/upgrade/binary'
@@ -186,7 +186,38 @@ describe('templates, scaffold-crud SQL, make-resource & make-policy fixes', () =
     expect(CODE_TEMPLATES.command).toContain('defineCommand')
     expect(CODE_TEMPLATES.notification).toContain('export function content()')
     expect(CODE_TEMPLATES.notification).toContain('export function send()')
+    expect(CODE_TEMPLATES.notification).toContain('EmailMessage')
+    expect(CODE_TEMPLATES.notification).not.toContain('EmailOptions')
+    expect(CODE_TEMPLATES.notificationChat).toContain('ChatMessage')
+    expect(CODE_TEMPLATES.notificationSms).toContain('SmsMessage')
     expect(CODE_TEMPLATES.model).not.toContain('import { schema }')
+  })
+
+  it('emits clean Laravel-like Schema.create TS migrations in buildCrudMigrationTs', () => {
+    const fields = [
+      { name: 'title', type: 'string' as const },
+      { name: 'views', type: 'number' as const },
+      { name: 'published', type: 'boolean' as const },
+      { name: 'body', type: 'text' as const },
+      { name: 'published_at', type: 'date' as const },
+      { name: 'meta', type: 'json' as const },
+    ]
+
+    const ts = buildCrudMigrationTs('Category', fields)
+    expect(ts).toContain("import { Schema } from '@stacksjs/database'")
+    expect(ts).toContain("await Schema.create('categories', (table) => {")
+    expect(ts).toContain('table.id()')
+    expect(ts).toContain("table.string('title').nullable()")
+    expect(ts).toContain("table.integer('views').nullable()")
+    expect(ts).toContain("table.boolean('published').default(false)")
+    expect(ts).toContain("table.text('body').nullable()")
+    expect(ts).toContain("table.timestamp('published_at').nullable()")
+    expect(ts).toContain("table.json('meta').nullable()")
+    expect(ts).toContain('table.timestamps()')
+
+    const defaultTs = buildCrudMigrationTs('Note', [])
+    expect(defaultTs).toContain("await Schema.create('notes', (table) => {")
+    expect(defaultTs).toContain("table.string('title')\n")
   })
 
   it('emits dialect-aware SQL migrations in buildCrudMigrationSql', () => {

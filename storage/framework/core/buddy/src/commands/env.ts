@@ -726,7 +726,8 @@ export function env(buddy: CLI): void {
  */
 async function resolveDeclaredTenants(): Promise<{ self?: string, tenants: string[] }> {
   try {
-    const { config } = await import('@stacksjs/config')
+    const { config, overridesReady } = await import('@stacksjs/config')
+    await overridesReady.catch(() => {})
     const cloud = (config as { cloud?: { tenants?: unknown } }).cloud
     const app = (config as { app?: { name?: string } }).app
     return { self: app?.name, tenants: resolvePrivateTenants({ declared: cloud?.tenants }) }

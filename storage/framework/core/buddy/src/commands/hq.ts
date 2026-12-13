@@ -108,7 +108,8 @@ function deps(signal?: AbortSignal, root?: string): HqCliDeps {
     // CommsHQ's sending domain once connected.
     afterConnect: async (service, url, grant) => {
       if (isHqDesktopService(service) && grant.readKey) {
-        const { config } = await import('@stacksjs/config')
+        const { config, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
         recordHqDesktopProfile({
           service,
           name: grant.project?.name || String(config.app?.name || 'app'),
@@ -119,7 +120,8 @@ function deps(signal?: AbortSignal, root?: string): HqCliDeps {
       }
       if (service !== 'commshq' || !grant.ingestKey)
         return
-      const { config } = await import('@stacksjs/config')
+      const { config, overridesReady } = await import('@stacksjs/config')
+      await overridesReady.catch(() => {})
       const { setUpSendingDomainForApp } = await import('../commshq-domain-run')
       await setUpSendingDomainForApp({
         url,
@@ -241,7 +243,8 @@ function connectCommand(supportOnly = false) {
         }
         if (result.ok && flags.messenger && supportConnected && !controller.signal.aborted) {
           const { projectPath, frameworkPath } = await import('@stacksjs/path')
-          const { config: fullConfig } = await import('@stacksjs/config')
+          const { config: fullConfig, overridesReady } = await import('@stacksjs/config')
+          await overridesReady.catch(() => {})
           const installed = await installSupportMessenger({ ...config, supporthq: { ...config.supporthq!, key: process.env.SUPPORTHQ_KEY || config.supporthq?.key, project: process.env.SUPPORTHQ_PROJECT_ID || config.supporthq?.project } }, {
             directory: projectPath(), origin: String(fullConfig.app.url || ''), frameworkVersion,
             componentSource: await Bun.file(frameworkPath('defaults/resources/components/HqSupport.stx')).text(), layout: flags.layout,
@@ -302,7 +305,8 @@ const doctor = defineCommand({
   description: 'Check HQ.support configuration and read access without creating a conversation',
   handle: async () => {
     const { config } = await hqConfig()
-    const { config: fullConfig } = await import('@stacksjs/config')
+    const { config: fullConfig, overridesReady } = await import('@stacksjs/config')
+    await overridesReady.catch(() => {})
     const result = await runSupportDoctor(config, deps(), { origin: fullConfig.app.url })
     process.exit(result.ok ? 0 : 1)
   },

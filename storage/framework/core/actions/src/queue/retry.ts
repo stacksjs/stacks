@@ -36,6 +36,12 @@ try {
   process.exit(0)
 }
 catch (error) {
+  const message = error instanceof Error ? error.message : String(error)
+  if (/no such table:\s*(?:jobs|failed_jobs)\b|relation\s+["'`]?(?:[\w.]+\.)?(?:jobs|failed_jobs)["'`]?\s+does not exist|table\s+["'`]?(?:[\w.]+\.)?(?:jobs|failed_jobs)["'`]?\s+doesn't exist/i.test(message)) {
+    process.stdout.write('Queue tables are not set up yet.\n')
+    process.stdout.write('Run `buddy queue:table` to create the migrations, then `buddy migrate` to apply them.\n')
+    process.exit(0)
+  }
   await log.error('Failed to retry job(s)', error)
   process.exit(1)
 }

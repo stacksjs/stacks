@@ -10,7 +10,7 @@ import {
   runFrontendDevServer,
 } from '@stacksjs/actions'
 import { bold, cyan, dim, green, intro, log, outro, spinner } from '@stacksjs/cli'
-import { ports as configPorts } from '@stacksjs/config'
+import { overridesReady, ports as configPorts } from '@stacksjs/config'
 import { projectPath } from '@stacksjs/path'
 import { ExitCode } from '@stacksjs/types'
 
@@ -101,11 +101,13 @@ interface CompanionDef {
   runner: (opts: any) => Promise<any>
 }
 
-const companionServices: Record<string, CompanionDef[]> = {
-  frontend: [
-    { port: configPorts?.api || 3008, suffix: 'api', label: 'API', runner: runApiDevServer },
-    { port: configPorts?.docs || 3006, suffix: 'docs', label: 'Docs', runner: runDocsDevServer },
-  ],
+function getCompanionServices(): Record<string, CompanionDef[]> {
+  return {
+    frontend: [
+      { port: configPorts?.api || 3008, suffix: 'api', label: 'API', runner: runApiDevServer },
+      { port: configPorts?.docs || 3006, suffix: 'docs', label: 'Docs', runner: runDocsDevServer },
+    ],
+  }
 }
 
 function capitalize(s: string): string {
@@ -121,6 +123,7 @@ export function share(buddy: CLI): void {
     .option('--verbose', 'Enable verbose output', { default: false })
     .action(async (type: string | undefined, options: ShareOptions) => {
       const perf = await intro('buddy share')
+      await overridesReady.catch(() => {})
 
       const serviceType = type || 'frontend'
       const hasDocs = existsSync(projectPath('docs'))
@@ -153,7 +156,7 @@ export function share(buddy: CLI): void {
 
       const server = options.server || 'api.localtunnel.dev'
       const tunnels: TunnelInfo[] = []
-      const companions = (companionServices[serviceType] || []).filter(companion => companion.suffix !== 'docs' || hasDocs)
+      const companions = (getCompanionServices()[serviceType] || []).filter(companion => companion.suffix !== 'docs' || hasDocs)
       const s = spinner()
 
       try {

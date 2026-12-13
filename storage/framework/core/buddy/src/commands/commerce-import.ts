@@ -282,7 +282,8 @@ export function commerceImport(buddy: CLI): void {
       }
 
       try {
-        const { feature } = await import('@stacksjs/config')
+        const { feature, overridesReady } = await import('@stacksjs/config')
+        await overridesReady.catch(() => {})
         const disabled = commerceDisabledReason(feature('commerce'), settings.dryRun)
         if (disabled)
           return fail(disabled)
@@ -348,7 +349,8 @@ export function commerceImport(buddy: CLI): void {
           log.info(line)
 
         try {
-          const { config } = await import('@stacksjs/config')
+          const { config, overridesReady } = await import('@stacksjs/config')
+          await overridesReady.catch(() => {})
           const mismatch = currencyMismatch(result, (config as { commerce?: { currency?: string } }).commerce?.currency)
           if (mismatch)
             log.warn(mismatch)

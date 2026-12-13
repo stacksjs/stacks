@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ConditionalValue, JsonResource, MergeValue, MissingValue, PaginatedResourceCollection } from '../src/resource'
+import { ConditionalValue, JsonResource, MergeValue, MissingValue, PaginatedResourceCollection, ResourceCollection } from '../src/resource'
 
 class Inline extends JsonResource<Record<string, unknown>> {
   toArray() { return this.resource }
@@ -76,5 +76,37 @@ describe('resource pagination boundaries', () => {
       expect(() => PaginatedResourceCollection.fromPagination([], PublicUser, { currentPage: 1, perPage: 10, total: 0, ...overrides })).toThrow(RangeError)
     }
     expect(() => PaginatedResourceCollection.fromPagination([user], PublicUser, { currentPage: 2, perPage: 1, total: 1 })).toThrow(RangeError)
+  })
+  test('accepts standard Web Request instances in JsonResource and ResourceCollection overrides', () => {
+    interface Item { id: number, name: string }
+    class HttpItemResource extends JsonResource<Item> {
+      toArray(request?: Request): Record<string, any> {
+        return {
+          id: this.resource.id,
+          name: this.resource.name,
+          method: request?.method ?? null,
+        }
+      }
+    }
+    class HttpItemCollection extends ResourceCollection<Item, HttpItemResource> {
+      constructor(items: Item[]) {
+        super(items, HttpItemResource)
+      }
+      toResponse(request?: Request): Record<string, any> {
+        return {
+          ...super.toResponse(request),
+          meta: { total: this.count() },
+        }
+      }
+    }
+
+    const req = new Request('https://api.example.com/items', { method: 'GET' })
+    expect(new HttpItemResource({ id: 7, name: 'Widget' }).toResponse(req)).toEqual({
+      data: { id: 7, name: 'Widget', method: 'GET' },
+    })
+    expect(new HttpItemCollection([{ id: 7, name: 'Widget' }]).toResponse(req)).toEqual({
+      data: [{ id: 7, name: 'Widget', method: 'GET' }],
+      meta: { total: 1 },
+    })
   })
 })

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { cli } from '@stacksjs/cli'
-import { queue } from '../src/commands/queue'
+import { isMissingQueueTableError, queue } from '../src/commands/queue'
 import { commandOwnsShortQuiet, normalizeShortOptionEquals, registerGlobalOptions } from '../src/global-options'
 
 const cliEntry = resolve(import.meta.dir, '../src/cli.ts')
@@ -223,4 +223,13 @@ describe('buddy queue:work --queue argument forwarding (#3531)', () => {
       }
     }
   }, 60000)
+
+  it('detects missing queue table errors across SQLite, PostgreSQL, and MySQL', () => {
+    expect(isMissingQueueTableError(new Error('SQLiteError: no such table: job_batches'))).toBe(true)
+    expect(isMissingQueueTableError(new Error('SQLiteError: no such table: failed_jobs'))).toBe(true)
+    expect(isMissingQueueTableError(new Error('relation "public.job_batches" does not exist'))).toBe(true)
+    expect(isMissingQueueTableError(new Error("Table 'app.jobs' doesn't exist"))).toBe(true)
+    expect(isMissingQueueTableError(new Error('SQLiteError: no such table: users'))).toBe(false)
+    expect(isMissingQueueTableError(new Error('connection refused'))).toBe(false)
+  })
 })
