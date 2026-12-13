@@ -1,5 +1,21 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.834...v0.75.835)
+
+## ✨ Features
+
+- **auth,actions**: add missing-table RBAC resilience, full auth artifact pruning, and 2FA QR data URI ([b646a10](https://github.com/stacksjs/stacks/commit/b646a10)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **server,middleware,config**: proxy /_stacks/email/, harden SameOrigin, and fix scaffold storage/DB defaults ([63e097d](https://github.com/stacksjs/stacks/commit/63e097d)) _(by Chris Breuer)_
+- **orm**: align api-routes hidden-attribute source check with hiddenFieldsForModel ([f5b56d2](https://github.com/stacksjs/stacks/commit/f5b56d2)) _(by Chris Breuer)_
+- **ci**: resolve seeder lookup, db config boot race, migrate --force guards, and ORM read-scoping test fixtures ([62b1b34](https://github.com/stacksjs/stacks/commit/62b1b34)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.833...v0.75.834)
 
 ## ✨ Features
