@@ -1,5 +1,55 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.832...v0.75.833)
+
+## ✨ Features
+
+- **buddy**: upgrade route:list & schedule:list, fix DebugModeCheck DEBUG env & Dashboard/Auth uninstall protection ([08bcb4f](https://github.com/stacksjs/stacks/commit/08bcb4f)) _(by Chris Breuer)_
+- **auth**: make buddy make:auth auto-configure minimal apps and wire auth into starter views ([17f1756](https://github.com/stacksjs/stacks/commit/17f1756)) _(by Chris Breuer)_
+- **buddy**: run storage/framework from installed packages instead of copying it into apps ([c79b015](https://github.com/stacksjs/stacks/commit/c79b015)) _(by Chris Breuer)_ ([#3689](https://github.com/stacksjs/stacks/issues/3689))
+- **buddy**: use clean TS Schema migration & trim minimal starter; update ts-logs docs ([9e20c0e](https://github.com/stacksjs/stacks/commit/9e20c0e)) _(by Chris Breuer)_
+- **database**: drop up() wrapper from TS migrations, add migrationsFormat & db-types replay ([702df81](https://github.com/stacksjs/stacks/commit/702df81)) _(by Chris Breuer)_
+- **database**: add Laravel-style TypeScript Schema migrations (no down() needed) ([a167a41](https://github.com/stacksjs/stacks/commit/a167a41)) _(by Chris Breuer)_
+- **buddy**: squash framework starter migrations into sqlite-schema.sql on buddy new ([1254cbf](https://github.com/stacksjs/stacks/commit/1254cbf)) _(by Chris Breuer)_
+- **features**: classify single-feature auto-misc and generic migrations from SQL ([e63c577](https://github.com/stacksjs/stacks/commit/e63c577)) _(by Chris Breuer)_
+- **buddy**: expand framework defaults and prune optional configs, dead routes, and monorepo leftovers ([82c3450](https://github.com/stacksjs/stacks/commit/82c3450)) _(by Chris Breuer)_
+- **buddy**: add config:publish command backed by app-safe defaults templates ([b89c6ab](https://github.com/stacksjs/stacks/commit/b89c6ab)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **cli**: boot the application before every application command runs ([bd967f3](https://github.com/stacksjs/stacks/commit/bd967f3)) _(by Chris Breuer)_
+- harden make generators, queue commands, TS migrations, and CLI config loading ([de65697](https://github.com/stacksjs/stacks/commit/de65697)) _(by Chris Breuer)_
+- **database**: audit only surviving effects of tables dropped in a migration ([cb2cf1f](https://github.com/stacksjs/stacks/commit/cb2cf1f)) _(by Chris Breuer)_ ([#3690](https://github.com/stacksjs/stacks/issues/3690))
+- honor standalone dashboard registration and first-account setup ([dc5c44f](https://github.com/stacksjs/stacks/commit/dc5c44f)) _(by Chris Breuer)_
+- await Buddy and packaged server logs before exiting ([8540067](https://github.com/stacksjs/stacks/commit/8540067)) _(by Chris Breuer)_
+- **types**: resolve framework declaration imports via ~/* so they work from @stacksjs/defaults ([50f8757](https://github.com/stacksjs/stacks/commit/50f8757)) _(by Chris Breuer)_
+- **models**: remove superseded categorizables_type_slug_unique index from Categorizable ([a7760d3](https://github.com/stacksjs/stacks/commit/a7760d3)) _(by Chris Breuer)_
+- **database**: skip disabled-feature default models in unique-index audit ([b7b9644](https://github.com/stacksjs/stacks/commit/b7b9644)) _(by Chris Breuer)_
+- **buddy**: align doctor/about drivers with overridesReady, gate dashboard setup routes, and replace scaffold lint.ts with code-style.ts ([2a8b534](https://github.com/stacksjs/stacks/commit/2a8b534)) _(by Chris Breuer)_
+- **database**: complete TypeScript migration parity, inline user FKs, and feature-gate framework tables ([1c565a8](https://github.com/stacksjs/stacks/commit/1c565a8)) _(by Chris Breuer)_
+- **buddy**: keep config/code-style.ts in --minimal so pickier lint passes out of the box ([125c80c](https://github.com/stacksjs/stacks/commit/125c80c)) _(by Chris Breuer)_
+- **buddy**: fix config/commit.ts typecheck and force-stage sqlite-schema.sql past global *.sql ignores ([3b9d723](https://github.com/stacksjs/stacks/commit/3b9d723)) _(by Chris Breuer)_
+
+## ♻️ Code Refactoring
+
+- **config**: consolidate config/lint.ts into config/code-style.ts ([4d0f206](https://github.com/stacksjs/stacks/commit/4d0f206)) _(by Chris Breuer)_
+
+## 💄 Styles
+
+- **dashboard**: sort Tailwind classes in default dashboard components ([c2d85f6](https://github.com/stacksjs/stacks/commit/c2d85f6)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **ai**: refresh the native skill catalog for the new buddy test file ([63aa25e](https://github.com/stacksjs/stacks/commit/63aa25e)) _(by Chris Breuer)_
+- refresh workspace aliases and the logging dependency lock ([2b8dd1e](https://github.com/stacksjs/stacks/commit/2b8dd1e)) _(by Chris Breuer)_
+- **logging**: migrate @stacksjs/clarity to @stacksjs/ts-logs@^0.3.34 ([201ee97](https://github.com/stacksjs/stacks/commit/201ee97)) _(by Chris Breuer)_
+- adjust wording ([ebfe8f7](https://github.com/stacksjs/stacks/commit/ebfe8f7)) _(by Chris Breuer)_
+- **buddy**: trim extra .github, devcontainer, docs styles, and libs in --minimal starter ([0f22daf](https://github.com/stacksjs/stacks/commit/0f22daf)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.831...v0.75.832)
 
 ## ✨ Features
