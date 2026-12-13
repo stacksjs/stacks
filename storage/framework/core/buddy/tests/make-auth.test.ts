@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { AUTH_ACTIONS, AUTH_COMPONENTS, AUTH_PAGES, makeAuth } from '../src/make-auth'
+import { AUTH_ACTIONS, AUTH_COMPONENTS, AUTH_PAGES, AUTH_STARTER_FILES, makeAuth } from '../src/make-auth'
 
 // The real defaults tree: the set has to name files the framework ships.
 const defaultsRoot = join(import.meta.dir, '../../../defaults')
@@ -25,17 +25,61 @@ function unresolvedRelativeImports(file: string): string[] {
 }
 
 describe('buddy make:auth', () => {
-  test('copies the sign-in pages and actions to the paths the framework reads first', async () => {
+  test('copies the sign-in pages, starter home/AuthNav views, and actions to the paths the framework reads first', async () => {
     const result = await makeAuth({ projectRoot, defaultsRoot })
 
     expect(result.missing).toEqual([])
     expect(result.written).toEqual([
       ...AUTH_PAGES.map(page => `resources/views/${page}.stx`),
       ...AUTH_COMPONENTS.map(component => `resources/components/${component}.stx`),
+      ...AUTH_STARTER_FILES,
       ...AUTH_ACTIONS.map(action => `app/Actions/${action}.ts`),
     ])
     for (const file of result.written)
       expect(existsSync(join(projectRoot, file))).toBeTrue()
+  })
+
+  test('points scaffolded login and register views at /home by default', async () => {
+    await makeAuth({ projectRoot, defaultsRoot })
+
+    expect(readFileSync(join(projectRoot, 'resources/views/login.stx'), 'utf-8')).toContain('default-redirect="/home"')
+    expect(readFileSync(join(projectRoot, 'resources/views/register.stx'), 'utf-8')).toContain('default-redirect="/home"')
+    expect(readFileSync(join(projectRoot, 'resources/views/home.stx'), 'utf-8')).toContain('You are logged in')
+    expect(readFileSync(join(projectRoot, 'resources/components/AuthNav.stx'), 'utf-8')).toContain('href="/login"')
+  })
+
+  test('auto-configures STACKS_DEFAULT_ROUTES=auth and updates starter layout + welcome view in minimal apps', async () => {
+    const scaffoldResources = join(defaultsRoot, 'scaffold/resources')
+    mkdirSync(join(projectRoot, 'resources/views/layouts'), { recursive: true })
+    writeFileSync(
+      join(projectRoot, 'resources/views/layouts/default.stx'),
+      readFileSync(join(scaffoldResources, 'views/layouts/default.stx'), 'utf-8'),
+    )
+    writeFileSync(
+      join(projectRoot, 'resources/views/index.stx'),
+      readFileSync(join(scaffoldResources, 'views/index.stx'), 'utf-8'),
+    )
+    writeFileSync(join(projectRoot, '.env'), 'APP_NAME=Minimal\n')
+    writeFileSync(join(projectRoot, '.env.example'), 'APP_NAME=Minimal\nSTACKS_DEFAULT_ROUTES=cms\n')
+
+    const result = await makeAuth({ projectRoot, defaultsRoot })
+
+    expect(result.configured).toEqual(['.env.example', '.env'])
+    expect(readFileSync(join(projectRoot, '.env'), 'utf-8')).toContain('STACKS_DEFAULT_ROUTES=auth')
+    expect(readFileSync(join(projectRoot, '.env.example'), 'utf-8')).toContain('STACKS_DEFAULT_ROUTES=cms,auth')
+
+    expect(result.updated).toEqual(['resources/views/layouts/default.stx', 'resources/views/index.stx'])
+    expect(readFileSync(join(projectRoot, 'resources/views/layouts/default.stx'), 'utf-8')).toContain('<AuthNav />')
+    const index = readFileSync(join(projectRoot, 'resources/views/index.stx'), 'utf-8')
+    expect(index).toContain('href="/login"')
+    expect(index).toContain('href="/register"')
+    expect(index).toContain('Customize authentication')
+
+    // Second run is completely idempotent: no duplicate navbar, links, or env lines.
+    const again = await makeAuth({ projectRoot, defaultsRoot })
+    expect(again.written).toEqual([])
+    expect(again.updated).toEqual([])
+    expect(again.configured).toEqual([])
   })
 
   test('a copied action runs where it lands: what it imports by relative path comes along', async () => {
@@ -62,7 +106,7 @@ describe('buddy make:auth', () => {
     const again = await makeAuth({ projectRoot, defaultsRoot })
 
     expect(again.written).toEqual([])
-    expect(again.kept.length).toBe(AUTH_PAGES.length + AUTH_COMPONENTS.length + AUTH_ACTIONS.length)
+    expect(again.kept.length).toBe(AUTH_PAGES.length + AUTH_COMPONENTS.length + AUTH_STARTER_FILES.length + AUTH_ACTIONS.length)
     expect(readFileSync(login, 'utf-8')).toBe('<p>our own login</p>\n')
   })
 
@@ -89,17 +133,21 @@ describe('buddy make:auth', () => {
     }
   })
 
-  test('api copies the actions and no pages', async () => {
+  test('api copies the actions and no pages or view edits', async () => {
     const result = await makeAuth({ projectRoot, defaultsRoot, api: true })
 
     expect(result.written).toEqual(AUTH_ACTIONS.map(action => `app/Actions/${action}.ts`))
+    expect(result.updated).toEqual([])
     expect(existsSync(join(projectRoot, 'resources'))).toBeFalse()
   })
 
   test('a dry run names the files and writes none', async () => {
+    writeFileSync(join(projectRoot, '.env'), 'APP_NAME=Minimal\n')
     const result = await makeAuth({ projectRoot, defaultsRoot, dryRun: true })
 
-    expect(result.written.length).toBe(AUTH_PAGES.length + AUTH_COMPONENTS.length + AUTH_ACTIONS.length)
+    expect(result.written.length).toBe(AUTH_PAGES.length + AUTH_COMPONENTS.length + AUTH_STARTER_FILES.length + AUTH_ACTIONS.length)
+    expect(result.configured).toEqual(['.env'])
+    expect(readFileSync(join(projectRoot, '.env'), 'utf-8')).toBe('APP_NAME=Minimal\n')
     expect(existsSync(join(projectRoot, 'app'))).toBeFalse()
     expect(existsSync(join(projectRoot, 'resources'))).toBeFalse()
   })

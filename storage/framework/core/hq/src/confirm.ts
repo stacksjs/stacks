@@ -17,12 +17,20 @@ const LENGTH = 6
 
 const encoder = new TextEncoder()
 const PROCESS_FALLBACK_SECRET = randomBytes(32).toString('hex')
+let warnedEphemeralSecret = false
 
 function resolveConfirmSecret(explicit?: string): string {
   if (explicit && explicit.length > 0)
     return explicit
   const envSecret = process.env.HQ_CONNECT_SECRET?.trim() || process.env.APP_KEY?.trim()
-  return envSecret || PROCESS_FALLBACK_SECRET
+  if (envSecret)
+    return envSecret
+  const appEnv = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
+  if (!warnedEphemeralSecret && (appEnv === 'production' || appEnv === 'prod')) {
+    warnedEphemeralSecret = true
+    console.warn('[hq] Neither HQ_CONNECT_SECRET nor APP_KEY is set in production; confirmation codes use an ephemeral per-process secret and will not verify across workers.')
+  }
+  return PROCESS_FALLBACK_SECRET
 }
 
 /** The confirmation code of a connect code, as `ABC-DEF`, keyed by HMAC-SHA256. */

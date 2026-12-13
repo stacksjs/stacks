@@ -579,11 +579,19 @@ export function make(buddy: CLI): void {
       })
 
       if (result.written.length > 0) {
-        console.log(dryRun ? `Would copy ${result.written.length} files into your app:` : `✓ Copied ${result.written.length} files into your app:`)
+        console.log(dryRun ? `Would scaffold ${result.written.length} files into your app:` : `✓ Scaffolded ${result.written.length} files into your app:`)
         for (const file of result.written)
           console.log(`    ${file}`)
         for (const file of result.carried)
           console.log(`    ${file} (imported by them)`)
+      }
+      if (result.updated.length > 0) {
+        console.log(dryRun ? `Would update ${result.updated.length} default view${result.updated.length === 1 ? '' : 's'}:` : `✓ Updated ${result.updated.length} default view${result.updated.length === 1 ? '' : 's'}:`)
+        for (const file of result.updated)
+          console.log(`    ${file}`)
+      }
+      if (result.configured.length > 0) {
+        console.log(dryRun ? `Would configure auth routes in ${result.configured.join(', ')}` : `✓ Configured auth routes in ${result.configured.join(', ')}`)
       }
       if (result.kept.length > 0) {
         console.log(`Kept ${result.kept.length} files your app already has (--force overwrites them):`)
@@ -601,7 +609,7 @@ export function make(buddy: CLI): void {
         process.exit(ExitCode.Success)
       }
 
-      if (result.written.length > 0) {
+      if (result.written.length > 0 || result.updated.length > 0) {
         // The action registry maps each action name to a file. Until it is
         // regenerated it still names the framework's copies, and the router
         // warns on every request that it is stale (stacksjs/stacks#2947).
@@ -614,7 +622,7 @@ export function make(buddy: CLI): void {
       console.log('')
       console.log('Next:')
       console.log('  ./buddy migrate    creates the users, password reset and token tables if they are missing')
-      console.log('  ./buddy dev        then open /login')
+      console.log('  ./buddy dev        then open /, /login, /register, or /home')
       process.exit(ExitCode.Success)
     })
 

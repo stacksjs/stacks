@@ -1,8 +1,9 @@
 import type { CLI } from '@stacksjs/types'
+import process from 'node:process'
 import { $ } from 'bun'
 import { log } from '@stacksjs/logging'
 import { projectPath } from '@stacksjs/path'
-import { onUnknownSubcommand } from "@stacksjs/cli"
+import { onUnknownSubcommand } from '@stacksjs/cli'
 
 export function outdated(buddy: CLI): void {
   const descriptions = {
@@ -17,11 +18,21 @@ export function outdated(buddy: CLI): void {
     .action(async () => {
       log.debug('Running `buddy outdated` ...')
 
-      $.cwd(projectPath())
+      const result = await $`bun outdated`.cwd(projectPath()).nothrow().quiet()
+      const stdout = result.stdout.toString().trimEnd()
+      const stderr = result.stderr.toString().trimEnd()
 
-      const response = await $`bun outdated`.text()
-      console.log(response)
+      if (stdout)
+        console.log(stdout)
+
+      if (result.exitCode !== 0) {
+        if (stderr)
+          log.error(stderr)
+        else if (!stdout)
+          log.error(`bun outdated exited with code ${result.exitCode}`)
+        process.exitCode = result.exitCode
+      }
     })
 
-  onUnknownSubcommand(buddy, "outdated")
+  onUnknownSubcommand(buddy, 'outdated')
 }

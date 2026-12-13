@@ -1,9 +1,9 @@
 import type { SecurityConfig } from '@stacksjs/types'
 
 /**
- * **Services**
+ * **Security Options**
  *
- * This configuration defines all of your services. Because Stacks is fully-typed, you may
+ * This configuration defines all of your security options. Because Stacks is fully-typed, you may
  * hover any of the options below and the definitions will be provided. In case you
  * have any questions, feel free to reach out via Discord or GitHub Discussions.
  */

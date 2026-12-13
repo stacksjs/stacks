@@ -400,6 +400,13 @@ export interface LibraryBuildOptions {
   exclude?: string[]
 
   /**
+   * The custom-element tag prefix for `webComponents`, so `Button` becomes
+   * `<acme-button>`. Forwarded straight into the normalized
+   * `LibraryPackageOptions` entry; defaults to the unscoped package name.
+   */
+  prefix?: string
+
+  /**
    * This is where you define the components that need to be included in
    * your library. For example, including your `HelloWorld` to be built
    * would require `../components/HelloWorld.stx` to be present.

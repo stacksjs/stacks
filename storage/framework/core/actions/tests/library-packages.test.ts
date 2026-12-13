@@ -623,4 +623,18 @@ describe('single-package sugar honours include/exclude (stacksjs/stacks#2426)', 
 
     expect(definition!.include).toEqual(['HelloWorld.stx'])
   })
+
+  it('carries webComponents.prefix through LibraryBuildOptions normalization', () => {
+    const webComponents: LibraryBuildOptions = {
+      name: '@acme/elements',
+      description: 'elements',
+      keywords: [],
+      include: ['charts/**'],
+      prefix: 'stacks',
+    }
+
+    const [definition] = normalizeLibraryPackages({ webComponents } as LibraryConfig)
+
+    expect(definition!.prefix).toBe('stacks')
+  })
 })

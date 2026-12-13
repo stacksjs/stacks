@@ -20,8 +20,10 @@ const databaseConfig = libsql
       port: env.DB_PORT || 5432,
     }
 
+const isProduction = ['production', 'prod'].includes((env.APP_ENV || '').toLowerCase())
+
 export default {
-  verbose: true,
+  verbose: env.DEBUG ?? !isProduction,
   dialect,
   database: databaseConfig,
   snapshotDir: 'storage/framework/database',
@@ -63,7 +65,7 @@ export default {
     distinctOn: true,
   },
   debug: {
-    captureText: true,
+    captureText: env.DEBUG ?? !isProduction,
   },
   hooks: {},
   softDeletes: {

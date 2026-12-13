@@ -30,7 +30,8 @@ route.booting('config/saas.ts plans', async () => {
 // Define a `/robots.txt` route in your own routes to override.
 route.get('/robots.txt', () => {
   const env = (process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()
-  const body = env === 'production'
+  const isProd = env === 'production' || env === 'prod' || env === 'live'
+  const body = isProd
     ? 'User-agent: *\nAllow: /\n'
     : 'User-agent: *\nDisallow: /\n'
   return new Response(body, {

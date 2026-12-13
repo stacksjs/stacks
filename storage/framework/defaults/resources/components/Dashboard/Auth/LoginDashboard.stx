@@ -1,13 +1,14 @@
 @import('./AuthCard', './Login')
 <script server>
 import { dashboardNeedsFirstAccount } from '@stacksjs/auth/dashboard-setup'
-import { config } from '@stacksjs/config'
+import { config, feature } from '@stacksjs/config'
 import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 // The branding the page passed, rendered into the first paint (see Login).
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
-const registrationDisabled = $props.registrationDisabled ?? (config.dashboard?.selfRegistration !== true)
+export const ssrDefaultRedirect = text($props.defaultRedirect, '/')
+const registrationDisabled = $props.registrationDisabled ?? (feature('dashboard') ? config.dashboard?.selfRegistration !== true : false)
 export const ssrRegistrationDisabled = registrationDisabled === true || registrationDisabled === 'true'
 export const ssrNeedsFirstAccount = await dashboardNeedsFirstAccount().catch(() => false)
 // The passkey button is in the first paint when the page passed `passkeys="true"`
@@ -28,6 +29,7 @@ import { authMessage } from '../../../../functions/auth-i18n'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', ssrIcon)
 const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
+const defaultRedirect = useReactiveProp<string>('defaultRedirect', ssrDefaultRedirect)
 // `passkeys="true"` from the page that mounts this, or defaulted from `config.auth.passkeys.enabled`.
 // The button shows only where the browser can also use one.
 const passkeys = useReactiveProp<string>('passkeys', typeof ssrPasskeys === 'boolean' && ssrPasskeys ? 'true' : '')
@@ -56,7 +58,7 @@ function signedOutNotice(reason: unknown): string {
 
 function safeRedirect(): string {
   // The stx page gate sends visitors here with `?next=`; links written by hand use `?redirect=`.
-  return safeAuthRedirect(route.query.redirect ?? route.query.next)
+  return safeAuthRedirect(route.query.redirect ?? route.query.next ?? defaultRedirect())
 }
 
 async function handleLogin(credentials: AuthUser): Promise<void> {

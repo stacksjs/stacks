@@ -37,6 +37,10 @@
   ],
   "exports": {
     "./resources/plugins/preloader": "./resources/plugins/preloader.ts",
+    "./functions/*.ts": "./functions/*.ts",
+    "./functions/*": "./functions/*.ts",
+    "./types/*.ts": "./types/*.ts",
+    "./types/*": "./types/*.ts",
     "./package.json": "./package.json",
     "./*": "./*"
   },

@@ -2,7 +2,7 @@ import type { TokenCreateOptions } from '@stacksjs/types'
 import type { RegistrationResult } from './register'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { config } from '@stacksjs/config'
+import { config, feature } from '@stacksjs/config'
 import { db, ensureDatabaseConfigLoaded, getDatabaseDialect, lockRow, readCommittedTransactionOptions, resolvedDatabaseConfig, sqlDateTime, sqlHelpers, tableHasColumn } from '@stacksjs/database/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { DASHBOARD_ADMIN_ROLES } from '@stacksjs/router'
@@ -135,6 +135,8 @@ export async function grantDashboardAdministrator(email: string): Promise<void> 
 }
 
 export async function dashboardNeedsFirstAccount(): Promise<boolean> {
+  if (!feature('dashboard'))
+    return false
   if (config.auth?.adminRole === false)
     return false
   // With public sign-up the visitor creates their own account from the page,

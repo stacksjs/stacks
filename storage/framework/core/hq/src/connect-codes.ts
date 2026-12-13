@@ -236,7 +236,9 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
     return after && after.status === to && after.claim === claim ? after : null
   }
 
+  const MAX_FALLBACK_ATTEMPTS = 10_000
   const fallbackAttempts = new Map<string, number>()
+  let warnedMissingFailedAttempts = false
 
   return {
     async create(record) {
@@ -314,6 +316,15 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
       }
       catch {
         // Older table without failed_attempts column: degrade gracefully while still locking out in DB.
+        if (!warnedMissingFailedAttempts) {
+          warnedMissingFailedAttempts = true
+          console.warn(`[hq] "${table}" is missing the failed_attempts column; falling back to in-memory lockout tracking until migrated.`)
+        }
+        if (fallbackAttempts.size >= MAX_FALLBACK_ATTEMPTS && !fallbackAttempts.has(codeHash)) {
+          const oldest = fallbackAttempts.keys().next().value
+          if (oldest !== undefined)
+            fallbackAttempts.delete(oldest)
+        }
         count = (fallbackAttempts.get(codeHash) ?? 0) + 1
         fallbackAttempts.set(codeHash, count)
       }
@@ -352,6 +363,8 @@ export function sqlConnectCodeStore(client: SqlClient, options: ConnectCodesSche
     async prune(now) {
       const p = await placeholders()
       await runSql(client, `DELETE FROM ${table} WHERE expires_at < ${p(1)}`, [now])
+      if (fallbackAttempts.size > 0)
+        fallbackAttempts.clear()
     },
   }
 }

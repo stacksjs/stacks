@@ -7,6 +7,7 @@ import { resolveAuthI18n } from '../../../../functions/auth-i18n-server'
 const text = (value: unknown, fallback: string): string => typeof value === 'string' && value !== '' ? value : fallback
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
+export const ssrDefaultRedirect = text($props.defaultRedirect, '/')
 export const ssrTermsUrl = text($props.termsUrl, '')
 export const ssrPrivacyUrl = text($props.privacyUrl, '')
 export const ssrTermsVersion = text($props.termsVersion, '')
@@ -23,6 +24,7 @@ import { authMessage } from '../../../../functions/auth-i18n'
 // Branding passes through to the card: an Iconify class for the mark and a short line above the title (stacksjs/stacks#3086).
 const icon = useReactiveProp<string>('icon', ssrIcon)
 const eyebrow = useReactiveProp<string>('eyebrow', ssrEyebrow)
+const defaultRedirect = useReactiveProp<string>('defaultRedirect', ssrDefaultRedirect)
 // `auth.registration.terms`, read by the page and passed through to the form.
 const termsUrl = useReactiveProp<string>('termsUrl', ssrTermsUrl)
 const privacyUrl = useReactiveProp<string>('privacyUrl', ssrPrivacyUrl)
@@ -37,7 +39,7 @@ const error = state('')
 
 function safeRedirect(): string {
   // Same destinations as sign-in: `?redirect=` from links, `?next=` from the page gate.
-  return safeAuthRedirect(route.query.redirect ?? route.query.next)
+  return safeAuthRedirect(route.query.redirect ?? route.query.next ?? defaultRedirect())
 }
 
 async function handleRegister(credentials: RegisterCredentials): Promise<void> {
