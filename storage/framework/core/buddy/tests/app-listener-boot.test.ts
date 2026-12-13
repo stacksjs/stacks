@@ -34,6 +34,14 @@ const repoRoot = resolve(import.meta.dir, '../../../../..')
 const WARNING = 'never registered the application\'s listeners'
 
 /**
+ * The whole of what the probe command writes to stdout. Booting the
+ * application before a command must add nothing to it: MapsHQ's
+ * `buddy maps:golden --json` stopped parsing when the listener boot's
+ * "[events] registered 39 listeners" went to stdout ahead of the JSON.
+ */
+const JSON_OUTPUT = JSON.stringify({ probe: 'entry-probe:fire' })
+
+/**
  * How long a cold `bun` may take to boot the CLI and the application from
  * source. A fresh CI runner transpiles the framework's whole import graph
  * first; the wait ends as soon as the delivery settles, so a generous ceiling
@@ -99,6 +107,10 @@ function fixtureApp(): Fixture {
     `import { writeFileSync } from 'node:fs'`,
     `export default (cli) => {`,
     `  cli.command('entry-probe:fire', 'Dispatch the probe event').option('--from <who>', 'Who dispatches').action(async (options) => {`,
+    // What a \`--json\` command prints: its stdout is the document and nothing
+    // else. Written first, so everything the boot said before it is on the
+    // stdout the test reads by the time the dispatch settles.
+    `    process.stdout.write(${JSON.stringify(`${JSON_OUTPUT}\n`)})`,
     `    ${dispatchFrom('options.from', settled)}`,
     `  })`,
     `}`,
@@ -154,7 +166,7 @@ async function waitFor(check: () => boolean, exited: Promise<number>, timeoutMs:
  * Spawn `argv` in the fixture and require exactly one delivery of the probe
  * event, from `from`, with no warning that the process never booted.
  */
-async function expectOneDelivery(argv: string[], from: string): Promise<void> {
+async function expectOneDelivery(argv: string[], from: string, options: { stdoutIsJson?: boolean } = {}): Promise<void> {
   const { root, marker, settled, dbPath } = fixtureApp()
   const started = Date.now()
   const child = Bun.spawn(argv, {
@@ -193,6 +205,8 @@ async function expectOneDelivery(argv: string[], from: string): Promise<void> {
     expect(readFileSync(marker, 'utf8').trim().split('\n'), report).toEqual([JSON.stringify({ from })])
     expect(readFileSync(settled, 'utf8'), report).toBe('1')
     expect(`${stdout}\n${stderr}`).not.toContain(WARNING)
+    if (options.stdoutIsJson)
+      expect(stdout, `the command's stdout is not just its JSON ${report}`).toBe(`${JSON_OUTPUT}\n`)
   }
   finally {
     if (child.exitCode === null) {
@@ -205,11 +219,11 @@ async function expectOneDelivery(argv: string[], from: string): Promise<void> {
 
 describe('an application command registers the application\'s listeners', () => {
   test('through buddy: a namespaced command\'s event reaches the listener that declares it, once', async () => {
-    await expectOneDelivery([process.execPath, join(buddySrc, 'cli.ts'), 'entry-probe:fire', '--from', 'buddy'], 'buddy')
+    await expectOneDelivery([process.execPath, join(buddySrc, 'cli.ts'), 'entry-probe:fire', '--from', 'buddy'], 'buddy', { stdoutIsJson: true })
   }, BOOT_DEADLINE_MS + 30_000)
 
   test('through the application\'s own binary (custom-cli.ts)', async () => {
-    await expectOneDelivery([process.execPath, join(buddySrc, 'custom-cli.ts'), 'entry-probe:fire', '--from', 'custom-cli'], 'custom-cli')
+    await expectOneDelivery([process.execPath, join(buddySrc, 'custom-cli.ts'), 'entry-probe:fire', '--from', 'custom-cli'], 'custom-cli', { stdoutIsJson: true })
   }, BOOT_DEADLINE_MS + 30_000)
 })
 

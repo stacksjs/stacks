@@ -359,14 +359,28 @@ interface DiscoverOptions {
    */
   extensions?: string[]
   /**
-   * Custom logger. Defaults to `console.warn` / `console.error`
-   * for visibility without adding a logging dependency.
+   * Custom logger. Defaults to `console.warn` / `console.error`, and to
+   * stderr for `info`, for visibility without adding a logging dependency.
    */
   log?: {
     warn?: (msg: string) => void
     error?: (msg: string) => void
     info?: (msg: string) => void
   }
+}
+
+/**
+ * Where an informational line goes when nobody passed a logger: stderr.
+ *
+ * The listeners are booted before every application command now, and a
+ * command's stdout is its output: `buddy maps:golden --json` is a JSON
+ * document, read by a pipe or a script. `console.info` writes to stdout, so
+ * "[events] registered 39 listeners" landed ahead of that document and it
+ * stopped parsing. A diagnostic belongs with the other diagnostics, which is
+ * where `console.warn` and `console.error` already put the rest of this file's.
+ */
+function diagnostic(msg: string): void {
+  process.stderr.write(`${msg}\n`)
 }
 
 /**
@@ -390,7 +404,7 @@ export async function discoverListeners(options: DiscoverOptions = {}): Promise<
   const logger = {
     warn: options.log?.warn ?? ((msg: string) => console.warn(msg)),
     error: options.log?.error ?? ((msg: string) => console.error(msg)),
-    info: options.log?.info ?? ((msg: string) => console.info(msg)),
+    info: options.log?.info ?? diagnostic,
   }
 
   if (!existsSync(dir)) {
@@ -730,7 +744,7 @@ export async function registerAppListeners(options: RegisterOptions = {}): Promi
   const logger = {
     warn: options.log?.warn ?? ((msg: string) => console.warn(msg)),
     error: options.log?.error ?? ((msg: string) => console.error(msg)),
-    info: options.log?.info ?? ((msg: string) => console.info(msg)),
+    info: options.log?.info ?? diagnostic,
   }
 
   let registered = 0
