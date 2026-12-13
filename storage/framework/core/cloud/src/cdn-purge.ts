@@ -11,8 +11,9 @@
  * ```
  *
  * The provider comes from `config/cloud.ts`: the Cloudflare proxy CDN the
- * deploy manages (`infrastructure.compute.proxy.cdn`, with the same zone and
- * token), or a CloudFront distribution (`CLOUDFRONT_DISTRIBUTION_ID`). Calls
+ * deploy manages (`infrastructure.compute.proxy.cdn`), a Cloudflare DNS zone
+ * with proxied records (`infrastructure.dns`, using `CLOUDFLARE_API_TOKEN`),
+ * or a CloudFront distribution (`CLOUDFRONT_DISTRIBUTION_ID`). Calls
  * are batched to each provider's limit and spaced to its rate limit, and every
  * batch reports its own outcome: a failure is in the result, never swallowed.
  *
@@ -193,6 +194,143 @@ export function cloudfrontPurger(options: CloudFrontPurgerOptions): CdnPurger {
   }
 }
 
+export interface CloudflareDnsPurgeTarget {
+  zone: string
+  hosts: string[]
+  apiToken: string
+  zoneId?: string
+  accountId?: string
+}
+
+export interface CloudflareDnsPurgeResolution {
+  target: CloudflareDnsPurgeTarget | null
+  error: string | null
+}
+
+export interface ResolveCloudflareDnsPurgeOptions {
+  /**
+   * When `true` (default), require proxied DNS hosts or explicit opt-in and
+   * honour `infrastructure.dns.purgeOnDeploy === false`. When `false` (manual
+   * `purgeCdn` / `buddy cdn:purge`), any Cloudflare DNS zone with a token is
+   * purgeable.
+   */
+  forDeploy?: boolean
+}
+
+/**
+ * Resolve a Cloudflare cache purge target from `infrastructure.dns` for apps
+ * that proxy hosts through Cloudflare DNS (e.g. `registrar.proxied` or
+ * `dns.proxied`) without declaring `infrastructure.compute.proxy.cdn`.
+ */
+export function resolveCloudflareDnsPurgeTarget(
+  tsCloud: unknown,
+  env: Record<string, string | undefined> = process.env,
+  options: ResolveCloudflareDnsPurgeOptions = {},
+): CloudflareDnsPurgeResolution {
+  const forDeploy = options.forDeploy ?? true
+  const dns = (tsCloud as { infrastructure?: { dns?: Record<string, unknown> } } | null | undefined)?.infrastructure?.dns
+  if (!dns || dns.provider !== 'cloudflare')
+    return { target: null, error: null }
+
+  const zone = typeof dns.domain === 'string' ? dns.domain.trim().replace(/\.$/, '') : ''
+  if (!zone)
+    return { target: null, error: null }
+
+  const registrar = dns.registrar as { proxied?: unknown } | undefined
+  const rawProxied = registrar?.proxied !== undefined ? registrar.proxied : dns.proxied
+  const proxiedHosts = Array.isArray(rawProxied)
+    ? rawProxied.map(host => String(host ?? '').trim().replace(/\.$/, '')).filter(Boolean)
+    : []
+
+  if (forDeploy) {
+    if (dns.purgeOnDeploy === false)
+      return { target: null, error: null }
+
+    const explicitlyProxied = rawProxied === true || proxiedHosts.length > 0
+    const explicitlyUnproxied = rawProxied === false || (Array.isArray(rawProxied) && proxiedHosts.length === 0)
+    const hasZoneSettings = Boolean(dns.zone && typeof dns.zone === 'object' && !Array.isArray(dns.zone) && Object.keys(dns.zone as Record<string, unknown>).length > 0)
+    const shouldPurge = dns.purgeOnDeploy === true || explicitlyProxied || (!explicitlyUnproxied && rawProxied === undefined && hasZoneSettings)
+
+    if (!shouldPurge)
+      return { target: null, error: null }
+  }
+
+  const apiToken = (typeof dns.apiToken === 'string' ? dns.apiToken.trim() : '') || (env.CLOUDFLARE_API_TOKEN ?? '').trim()
+  if (!apiToken) {
+    return {
+      target: null,
+      error: `CLOUDFLARE_API_TOKEN is not set; skipping Cloudflare edge cache purge for ${zone}.`,
+    }
+  }
+
+  const zoneId = (typeof dns.zoneId === 'string' ? dns.zoneId.trim() : '') || (env.CLOUDFLARE_ZONE_ID ?? '').trim() || undefined
+  const accountId = (typeof dns.accountId === 'string' ? dns.accountId.trim() : '') || (env.CLOUDFLARE_ACCOUNT_ID ?? '').trim() || undefined
+
+  return {
+    target: {
+      zone,
+      hosts: proxiedHosts.length > 0 ? proxiedHosts : [zone],
+      apiToken,
+      zoneId,
+      accountId,
+    },
+    error: null,
+  }
+}
+
+export interface PurgeCloudflareDnsCacheOptions extends ResolveCloudflareDnsPurgeOptions {
+  env?: Record<string, string | undefined>
+  createClient?: (target: CloudflareDnsPurgeTarget) => CloudflarePurgeClient
+}
+
+export interface PurgeCloudflareDnsCacheResult {
+  attempted: boolean
+  purged: boolean
+  zone?: string
+  hosts?: string[]
+  error?: string
+}
+
+/**
+ * Purge the entire Cloudflare edge cache for a proxied `infrastructure.dns`
+ * zone. Intended for deploy cutover when `infrastructure.compute.proxy.cdn` is
+ * not declared, so fresh HTML and assets become visible immediately.
+ */
+export async function purgeCloudflareDnsCache(
+  tsCloud: unknown,
+  options: PurgeCloudflareDnsCacheOptions = {},
+): Promise<PurgeCloudflareDnsCacheResult> {
+  const { target, error } = resolveCloudflareDnsPurgeTarget(tsCloud, options.env ?? process.env, { forDeploy: options.forDeploy ?? true })
+  if (error)
+    return { attempted: false, purged: false, error }
+  if (!target)
+    return { attempted: false, purged: false }
+
+  try {
+    let client: CloudflarePurgeClient | undefined = options.createClient?.(target)
+    if (!client) {
+      const cloud = await import('@stacksjs/ts-cloud') as Record<string, any>
+      if (typeof cloud.CloudflareProvider !== 'function')
+        return { attempted: false, purged: false, zone: target.zone, hosts: target.hosts, error: 'Installed @stacksjs/ts-cloud does not export CloudflareProvider.' }
+      client = new cloud.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId }) as CloudflarePurgeClient
+    }
+    const ok = await client.purgeCache(target.zone, { purgeEverything: true })
+    if (!ok) {
+      return {
+        attempted: true,
+        purged: false,
+        zone: target.zone,
+        hosts: target.hosts,
+        error: 'Cloudflare refused the purge (check that CLOUDFLARE_API_TOKEN has Zone > Cache Purge > Purge).',
+      }
+    }
+    return { attempted: true, purged: true, zone: target.zone, hosts: target.hosts }
+  }
+  catch (err) {
+    return { attempted: true, purged: false, zone: target.zone, hosts: target.hosts, error: message(err) }
+  }
+}
+
 let configured: CdnPurger | null | undefined
 
 /** Use this purger for `purgeCdn` (tests, or an app wiring its own). `null` resets to config. */
@@ -221,6 +359,13 @@ export async function resolveCdnPurger(): Promise<CdnPurger | null> {
       return configured
     }
   }
+  if (typeof cloud.CloudflareProvider === 'function' && tsCloud) {
+    const { target } = resolveCloudflareDnsPurgeTarget(tsCloud, process.env, { forDeploy: false })
+    if (target) {
+      configured = cloudflarePurger({ client: new cloud.CloudflareProvider(target.apiToken, { zoneId: target.zoneId, accountId: target.accountId }), zone: target.zone })
+      return configured
+    }
+  }
   const distributionId = process.env.CLOUDFRONT_DISTRIBUTION_ID
   if (distributionId) {
     configured = cloudfrontPurger({ client: new cloud.CloudFrontClient(), distributionId })
@@ -240,7 +385,7 @@ export async function purgeCdn(request: CdnPurgeRequest): Promise<CdnPurgeResult
     const [kind, items]: [CdnPurgeKind, string[]] = request.everything
       ? ['everything', []]
       : request.urls?.length ? ['url', request.urls] : request.tags?.length ? ['tag', request.tags] : ['prefix', request.prefixes ?? []]
-    return { provider: 'none', ok: false, results: [{ kind, items, ok: false, error: 'No CDN is configured: set up the Cloudflare proxy CDN in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.' }] }
+    return { provider: 'none', ok: false, results: [{ kind, items, ok: false, error: 'No CDN is configured: set up Cloudflare CDN or proxied Cloudflare DNS in config/cloud.ts, or CLOUDFRONT_DISTRIBUTION_ID.' }] }
   }
   const results = await purger.purge(request)
   if (results.length === 0) {

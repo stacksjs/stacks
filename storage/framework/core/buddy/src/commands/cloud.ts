@@ -1023,14 +1023,37 @@ export function cloud(buddy: CLI): void {
       }
 
       if (options.invalidateCache) {
+        const { purgeCdn, resolveCdnPurger } = await import('@stacksjs/cloud')
+        const purger = await resolveCdnPurger()
+        const isCloudflare = purger?.name === 'cloudflare'
+
         // `prompts` is an object of prompt functions, not the callable the npm
         // package of that name exports - calling it threw "prompts is not a
         // function" at every one of these interactive paths. Behind
         // `(prompts)(...)`, nothing said so.
-        const confirm = await confirmInvalidation(options, 'buddy cloud --invalidate-cache --yes', 'Would you like to invalidate the CDN (CloudFront) cache?')
+        const confirm = await confirmInvalidation(
+          options,
+          'buddy cloud --invalidate-cache --yes',
+          isCloudflare
+            ? 'Would you like to invalidate the CDN (Cloudflare) cache?'
+            : 'Would you like to invalidate the CDN (CloudFront) cache?',
+        )
 
         if (!confirm) {
           await outro('Exited', { startTime, useSeconds: true })
+          process.exit(ExitCode.Success)
+        }
+
+        if (isCloudflare) {
+          log.info('Invalidating the Cloudflare edge cache...')
+          const result = await purgeCdn({ everything: true })
+          if (!result.ok) {
+            const firstError = result.results.find(entry => !entry.ok)?.error || 'Cloudflare cache purge failed'
+            await log.error(`Failed to invalidate Cloudflare cache: ${firstError}`)
+            process.exit(ExitCode.FatalError)
+          }
+          log.success('Cloudflare edge cache purged')
+          await outro('Cloudflare cache invalidation complete', { startTime, useSeconds: true })
           process.exit(ExitCode.Success)
         }
 
@@ -1428,19 +1451,46 @@ export function cloud(buddy: CLI): void {
 
       const startTime = await intro('buddy cloud:invalidate-cache')
 
+      const { getCloudFrontDistributionId, purgeCdn, resolveCdnPurger } = await import('@stacksjs/cloud')
+      const purger = await resolveCdnPurger()
+      const isCloudflare = purger?.name === 'cloudflare'
+
       // `prompts` is an object of prompt functions, not the callable the npm
       // package of that name exports - calling it threw "prompts is not a
       // function" at every one of these interactive paths. Behind
       // `(prompts)(...)`, nothing said so.
-      const confirm = await confirmInvalidation(options, 'buddy cloud:invalidate-cache --yes', 'Would you like to invalidate the CloudFront cache?')
+      const confirm = await confirmInvalidation(
+        options,
+        'buddy cloud:invalidate-cache --yes',
+        isCloudflare
+          ? 'Would you like to invalidate the Cloudflare cache?'
+          : 'Would you like to invalidate the CloudFront cache?',
+      )
 
       if (!confirm) {
         await outro('Exited', { startTime, useSeconds: true })
         process.exit(ExitCode.Success)
       }
 
+      if (isCloudflare) {
+        log.info('Invalidating the Cloudflare edge cache...')
+        const rawPaths = options.paths ? String(options.paths).split(',').map(part => part.trim()).filter(Boolean) : []
+        const urls = rawPaths.filter(entry => /^https?:\/\//i.test(entry))
+        const result = await purgeCdn(urls.length > 0 ? { urls } : { everything: true })
+        if (!result.ok) {
+          const firstError = result.results.find(entry => !entry.ok)?.error || 'Cloudflare cache purge failed'
+          await outro(
+            'While invalidating the Cloudflare cache, there was an issue',
+            { startTime, useSeconds: true },
+            firstError,
+          )
+          process.exit(ExitCode.FatalError)
+        }
+        await outro('Cloudflare cache invalidation complete', { startTime, useSeconds: true })
+        process.exit(ExitCode.Success)
+      }
+
       log.info('Invalidating the CloudFront cache...')
-      const { getCloudFrontDistributionId } = await import('@stacksjs/cloud')
       const distributionId = await getCloudFrontDistributionId()
       if (!distributionId) {
         await outro(

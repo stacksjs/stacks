@@ -4,7 +4,14 @@
  */
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cloudflarePurger, cloudfrontPurger, purgeCdn, useCdnPurger } from '../src/cdn-purge'
+import {
+  cloudflarePurger,
+  cloudfrontPurger,
+  purgeCdn,
+  purgeCloudflareDnsCache,
+  resolveCloudflareDnsPurgeTarget,
+  useCdnPurger,
+} from '../src/cdn-purge'
 
 afterEach(() => useCdnPurger(null))
 
@@ -90,4 +97,129 @@ test('without a configured CDN, nothing pretends to purge', async () => {
     if (original !== undefined)
       process.env.CLOUDFRONT_DISTRIBUTION_ID = original
   }
+})
+
+describe('Cloudflare proxied DNS cache purge', () => {
+  test('resolves a purge target for Cloudflare DNS with registrar.proxied hosts', () => {
+    const config = {
+      infrastructure: {
+        dns: {
+          provider: 'cloudflare',
+          domain: 'example.com',
+          registrar: {
+            provider: 'porkbun',
+            proxied: ['example.com', 'www.example.com'],
+          },
+          zone: {
+            ssl: 'strict',
+            alwaysUseHttps: true,
+          },
+        },
+      },
+    }
+
+    const resolved = resolveCloudflareDnsPurgeTarget(config, {
+      CLOUDFLARE_API_TOKEN: 'cf-token-123',
+      CLOUDFLARE_ZONE_ID: 'zone-abc',
+    })
+
+    expect(resolved).toEqual({
+      target: {
+        zone: 'example.com',
+        hosts: ['example.com', 'www.example.com'],
+        apiToken: 'cf-token-123',
+        zoneId: 'zone-abc',
+        accountId: undefined,
+      },
+      error: null,
+    })
+  })
+
+  test('honours explicit unproxied config and purgeOnDeploy: false during deploy, while allowing manual purge', () => {
+    const unproxied = {
+      infrastructure: {
+        dns: {
+          provider: 'cloudflare',
+          domain: 'example.com',
+          registrar: { proxied: [] },
+        },
+      },
+    }
+    expect(resolveCloudflareDnsPurgeTarget(unproxied, { CLOUDFLARE_API_TOKEN: 'tok' })).toEqual({ target: null, error: null })
+    expect(resolveCloudflareDnsPurgeTarget(unproxied, { CLOUDFLARE_API_TOKEN: 'tok' }, { forDeploy: false }).target?.zone).toBe('example.com')
+
+    const optOut = {
+      infrastructure: {
+        dns: {
+          provider: 'cloudflare',
+          domain: 'example.com',
+          proxied: true,
+          purgeOnDeploy: false,
+        },
+      },
+    }
+    expect(resolveCloudflareDnsPurgeTarget(optOut, { CLOUDFLARE_API_TOKEN: 'tok' })).toEqual({ target: null, error: null })
+    expect(resolveCloudflareDnsPurgeTarget(optOut, { CLOUDFLARE_API_TOKEN: 'tok' }, { forDeploy: false }).target?.zone).toBe('example.com')
+  })
+
+  test('reports missing CLOUDFLARE_API_TOKEN clearly when proxied DNS purge is active', () => {
+    const config = {
+      infrastructure: {
+        dns: {
+          provider: 'cloudflare',
+          domain: 'example.com',
+          proxied: ['example.com'],
+        },
+      },
+    }
+    const resolved = resolveCloudflareDnsPurgeTarget(config, {})
+    expect(resolved.target).toBeNull()
+    expect(resolved.error).toContain('CLOUDFLARE_API_TOKEN')
+  })
+
+  test('ignores non-Cloudflare DNS providers', () => {
+    const config = {
+      infrastructure: {
+        dns: {
+          provider: 'route53',
+          domain: 'example.com',
+        },
+      },
+    }
+    expect(resolveCloudflareDnsPurgeTarget(config, { CLOUDFLARE_API_TOKEN: 'tok' })).toEqual({ target: null, error: null })
+  })
+
+  test('purgeCloudflareDnsCache purges everything on the zone and reports failures cleanly', async () => {
+    const config = {
+      infrastructure: {
+        dns: {
+          provider: 'cloudflare',
+          domain: 'example.com',
+          registrar: { proxied: ['example.com', 'www.example.com'] },
+        },
+      },
+    }
+
+    const okClient = cloudflareClient()
+    const ok = await purgeCloudflareDnsCache(config, {
+      env: { CLOUDFLARE_API_TOKEN: 'tok' },
+      createClient: () => okClient,
+    })
+    expect(ok).toEqual({
+      attempted: true,
+      purged: true,
+      zone: 'example.com',
+      hosts: ['example.com', 'www.example.com'],
+    })
+    expect(okClient.calls).toEqual([{ zone: 'example.com', purgeEverything: true }])
+
+    const failingClient = cloudflareClient(() => true)
+    const failed = await purgeCloudflareDnsCache(config, {
+      env: { CLOUDFLARE_API_TOKEN: 'tok' },
+      createClient: () => failingClient,
+    })
+    expect(failed.attempted).toBe(true)
+    expect(failed.purged).toBe(false)
+    expect(failed.error).toContain('rate limited')
+  })
 })

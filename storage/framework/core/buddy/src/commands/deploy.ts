@@ -5707,19 +5707,40 @@ async function reconcileCloudflareCdnForDeploy(
     return
   }
 
+  const purgeDnsCache = async (): Promise<void> => {
+    try {
+      const { purgeCloudflareDnsCache } = await import('@stacksjs/cloud')
+      const result = await purgeCloudflareDnsCache(tsCloudConfig)
+      if (result.purged && result.zone)
+        logger.success(`Cloudflare DNS: edge cache purged for ${result.zone}`)
+      else if (result.error)
+        logger.warn(`Cloudflare DNS cache purge: ${result.error}`)
+    }
+    catch (err: any) {
+      logger.warn(`Cloudflare DNS cache purge: ${err?.message || err}`)
+    }
+  }
+
   // An older ts-cloud has no CDN surface at all. Saying so beats throwing
   // "resolveCloudflareCdnPlan is not a function" from inside a deploy that
   // otherwise succeeded — and beats silently never proxying anything, which is
   // what a bare optional-call would do.
   if (typeof resolveCloudflareCdnPlan !== 'function' || typeof reconcileCloudflareCdn !== 'function') {
     if (tsCloudConfig?.infrastructure?.compute?.proxy?.cdn?.provider === 'cloudflare')
-      logger.warn('Cloudflare CDN: installed @stacksjs/ts-cloud is too old to manage it — upgrade to ^0.9.4.')
+      logger.warn('Cloudflare CDN: installed @stacksjs/ts-cloud is too old to manage it - upgrade to ^0.9.4.')
+    await purgeDnsCache()
     return
   }
 
   const { plan, errors } = resolveCloudflareCdnPlan(tsCloudConfig)
   for (const error of errors) logger.warn(`Cloudflare CDN: ${error}`)
-  if (!plan) return
+  if (!plan) {
+    // Apps proxying hosts through `infrastructure.dns` (Cloudflare orange-cloud)
+    // without declaring `infrastructure.compute.proxy.cdn` still sit behind
+    // Cloudflare's edge cache and need a cache purge after release cutover.
+    await purgeDnsCache()
+    return
+  }
 
   if (!ip) {
     logger.warn('Cloudflare CDN: no box IP resolved — skipping.')
