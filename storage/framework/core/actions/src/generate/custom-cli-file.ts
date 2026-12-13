@@ -1,11 +1,12 @@
 import process from 'node:process'
-import { cli } from '@stacksjs/config'
+import { cli, overridesReady } from '@stacksjs/config'
 import { log } from '@stacksjs/logging'
 import { projectPath } from '@stacksjs/path'
 import { writeTextFile } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
 
 log.info('Ensuring Component Library Entry Point...')
+await overridesReady.catch(() => {})
 
 if (!cli.command) {
   await log.error('No command defined in the CLI configuration')

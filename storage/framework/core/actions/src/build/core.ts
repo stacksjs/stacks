@@ -3,12 +3,13 @@ import { basename } from 'node:path'
 import process from 'node:process'
 import { dim, italic, log } from '@stacksjs/cli'
 import { buildWorkspacePackages } from '@stacksjs/build'
-import { feature, type StacksFeature } from '@stacksjs/config'
+import { feature, overridesReady, type StacksFeature } from '@stacksjs/config'
 import { corePath } from '@stacksjs/path'
 import { glob } from '@stacksjs/storage'
 import { ExitCode } from '@stacksjs/types'
 
 log.info('Building core packages')
+await overridesReady.catch(() => {})
 
 // Feature-gated core packages. Each entry maps a core package directory
 // name to the feature flag (its top-level `enabled` field in

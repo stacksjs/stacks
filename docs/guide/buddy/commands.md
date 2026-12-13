@@ -3949,7 +3949,15 @@ Generate and set the application key
 | Option | Description | Contract | Default |
 | --- | --- | --- | --- |
 | `-p`, `--project` | Target a specific project | value, optional | `false` |
+| `--show` | Display a newly generated key instead of modifying .env | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
+
+Examples:
+
+```bash
+buddy key:generate
+buddy key:generate --show
+```
 
 ### `key:reencrypt`
 
@@ -5217,6 +5225,7 @@ Drop all tables and re-run every migration (destroys all data)
 | `-s`, `--seed` | Run database seeders after migration | boolean, optional | `false` |
 | `-a`, `--auth` | Also migrate auth tables (oauth_clients, oauth_access_tokens, oauth_refresh_tokens, password_resets) | boolean, optional | `true` |
 | `--no-auth` | Skip auth/oauth table migrations | boolean, optional, negated | `true` |
+| `--generate` | Regenerate migrations from models before replaying (default: replay existing committed migrations when present) | boolean, optional | - |
 | `--create-database` | Create the database if it does not exist, without asking | boolean, optional | `false` |
 | `-f`, `--force` | Skip the drop-database confirmation (only honored when the migrateFresh guard is "allow") | boolean, optional | `false` |
 | `--verbose` | Enable verbose output | boolean, optional | `false` |
@@ -7561,12 +7570,14 @@ Publish customizable code-generator stub templates into stubs/
 | --- | --- | --- | --- |
 | `--output` | Directory to publish stub templates into (default: stubs) | value, required | - |
 | `--force` | Overwrite any existing stub files | boolean, optional | `false` |
+| `--list` | List available stub templates and whether each is published | boolean, optional | `false` |
 | `--json` | Output publish result as JSON | boolean, optional | `false` |
 
 Examples:
 
 ```bash
 buddy stub:publish
+buddy stub:publish --list
 buddy stub:publish --force
 buddy stub:publish --output resources/stubs
 ```

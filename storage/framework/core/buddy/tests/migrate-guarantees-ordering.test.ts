@@ -114,4 +114,11 @@ describe('buddy migrate guarantee-table ordering (stacksjs/stacks#1952)', () => 
       expect(exitIdx).toBeGreaterThan(failureOutro)
     }
   })
+
+  it('migrate:fresh replays existing committed migrations by default instead of generating new ones', () => {
+    expect(freshSection).toContain("option('--generate'")
+    expect(freshSection).not.toContain("option('--no-generate'")
+    expect(freshSection).toContain('STACKS_MIGRATE_NO_GENERATE')
+    expect(freshAction).toContain("process.env.STACKS_MIGRATE_NO_GENERATE === '1'")
+  })
 })

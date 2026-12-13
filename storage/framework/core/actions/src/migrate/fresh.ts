@@ -33,8 +33,16 @@ if ((resetResult)?.isErr) {
   process.exit(1)
 }
 
-// Then generate fresh migrations
-const genResult = await generateMigrations()
+// Generate fresh migrations only when requested (or when the corpus is empty).
+// By default `migrate:fresh` replays the committed migrations in
+// `database/migrations/` without mutating the repo's migration files — matching
+// `migrate:fresh --diff` and preventing minimal apps from suddenly receiving
+// 100+ generated framework default SQL files on disk.
+const skipGeneration = process.env.STACKS_MIGRATE_NO_GENERATE === '1'
+const genResult = skipGeneration ? undefined : await generateMigrations()
+
+if (skipGeneration)
+  log.debug('[stacks] migrate:fresh skipping migration generation; replaying committed migrations only')
 
 if ((genResult)?.isErr) {
   console.error((genResult).error)

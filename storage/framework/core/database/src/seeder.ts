@@ -14,7 +14,9 @@ import { pathToFileURL } from 'node:url'
 import { log } from '@stacksjs/logging'
 // Local relative import — see drivers/mysql.ts for the cycle-deadlock rationale.
 import { db, ensureDatabaseConfigLoaded } from './utils'
+import { disabledFeatureTableSet } from './fk-audit'
 import { isDateTimeColumnRule, sqlDateTimeInput } from './sql-helpers'
+import { tableExists } from './table-exists'
 import { faker } from '@stacksjs/faker'
 import { path } from '@stacksjs/path'
 import { hashMake } from '@stacksjs/security'
@@ -587,13 +589,20 @@ async function loadAllModels(userModelsDir: string, verbose: boolean = false, in
   }
 
   // Load default models when explicitly requested, or as a fallback for apps
-  // that have not defined userland models yet.
-  const defaultModels = await loadModelsFromDir(defaultDir, true)
+  // that have not defined userland models yet. Skip default models belonging
+  // to disabled optional feature bundles so minimal apps don't scan or warn
+  // about commerce/cms/dashboard/etc. tables they never installed.
+  const [defaultModels, disabledTables] = await Promise.all([
+    loadModelsFromDir(defaultDir, true),
+    disabledFeatureTableSet(),
+  ])
 
   // Create a map with default models, then override with user models
   const modelMap = new Map<string, SeederModel>()
 
   for (const model of defaultModels) {
+    if (disabledTables.has(model.table.toLowerCase()))
+      continue
     modelMap.set(model.name, model)
   }
 
@@ -1327,14 +1336,28 @@ async function seedModel(model: SeederModel, options: SeederConfig): Promise<See
 
   try {
     // Check if the table exists before attempting to seed
+    // Check table existence directly against the database catalog so absent
+    // optional tables don't trigger noisy bun-query-builder error stack traces.
     try {
-      await db.selectFrom(model.table).limit(0).execute()
+      const exists = await tableExists(model.table)
+      if (!exists) {
+        if (options.verbose)
+          log.info(`  Skipping ${model.name}: table "${model.table}" does not exist`)
+        return {
+          model: model.name,
+          table: model.table,
+          count: 0,
+          success: true,
+          duration: Date.now() - startTime,
+        }
+      }
     }
     catch (tableErr: any) {
       const msg = tableErr?.message || ''
       // Only skip for missing table errors, not for other connection issues
       if (msg.includes('does not exist') || msg.includes('no such table') || msg.includes('doesn\'t exist')) {
-        log.info(`  Skipping ${model.name}: table "${model.table}" does not exist`)
+        if (options.verbose)
+          log.info(`  Skipping ${model.name}: table "${model.table}" does not exist`)
         return {
           model: model.name,
           table: model.table,

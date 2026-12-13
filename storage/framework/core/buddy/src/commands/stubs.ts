@@ -2,7 +2,7 @@ import type { CLI } from '@stacksjs/types'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
-import { intro, log, onUnknownSubcommand, outro } from '@stacksjs/cli'
+import { formatTable, intro, log, onUnknownSubcommand, outro } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 
 export const STUB_NAMES = [
@@ -285,13 +285,39 @@ export interface PublishStubsResult {
   skipped: string[]
 }
 
+export function resolveStubOutputDir(cwd = process.cwd(), outputDir?: string): string {
+  const rawOutput = outputDir?.trim() || 'stubs'
+  return isAbsolute(rawOutput) ? rawOutput : resolve(cwd, rawOutput)
+}
+
+export interface StubListingEntry {
+  name: StubName
+  file: string
+  published: boolean
+  path: string
+}
+
+export function listStubs(options: { cwd?: string, outputDir?: string } = {}): { outputDir: string, stubs: StubListingEntry[] } {
+  const outputDir = resolveStubOutputDir(options.cwd ?? process.cwd(), options.outputDir)
+  return {
+    outputDir,
+    stubs: STUB_NAMES.map((name) => {
+      const filePath = join(outputDir, `${name}.stub`)
+      return {
+        name,
+        file: `${name}.stub`,
+        published: existsSync(filePath),
+        path: filePath,
+      }
+    }),
+  }
+}
+
 /**
  * Publish customizable `.stub` generator templates into `stubs/` (or `--output`).
  */
 export function publishStubs(options: PublishStubsOptions = {}): PublishStubsResult {
-  const cwd = options.cwd ?? process.cwd()
-  const rawOutput = options.outputDir?.trim() || 'stubs'
-  const outputDir = isAbsolute(rawOutput) ? rawOutput : resolve(cwd, rawOutput)
+  const outputDir = resolveStubOutputDir(options.cwd ?? process.cwd(), options.outputDir)
 
   mkdirSync(outputDir, { recursive: true })
 
@@ -344,11 +370,30 @@ export function stubs(buddy: CLI): void {
     .command('stub:publish', 'Publish customizable code-generator stub templates into stubs/')
     .option('--output <path>', 'Directory to publish stub templates into (default: stubs)')
     .option('--force', 'Overwrite any existing stub files', { default: false })
+    .option('--list', 'List available stub templates and whether each is published', { default: false })
     .option('--json', 'Output publish result as JSON', { default: false })
     .example('buddy stub:publish')
+    .example('buddy stub:publish --list')
     .example('buddy stub:publish --force')
     .example('buddy stub:publish --output resources/stubs')
-    .action(async (options: { output?: string, force?: boolean, json?: boolean }) => {
+    .action(async (options: { output?: string, force?: boolean, list?: boolean, json?: boolean }) => {
+      if (options.list) {
+        const listing = listStubs({ outputDir: options.output })
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify(listing, null, 2)}\n`)
+          process.exit(ExitCode.Success)
+        }
+
+        const rows = listing.stubs.map(entry => [
+          entry.name,
+          entry.file,
+          entry.published ? 'published' : 'default',
+        ])
+        process.stdout.write(`${formatTable(['Stub', 'File', 'Status'], rows)}\n`)
+        process.exit(ExitCode.Success)
+      }
+
       const perf = options.json ? undefined : await intro('buddy stub:publish')
 
       try {

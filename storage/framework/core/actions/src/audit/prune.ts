@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { config } from '@stacksjs/config'
+import { config, overridesReady } from '@stacksjs/config'
 import { pruneAuditChains } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { resolveAuditRetentionDays } from '@stacksjs/logging/retention'
@@ -15,6 +15,7 @@ if (raw !== undefined && !/^\d+$/.test(raw.trim())) {
   await log.error(`--days takes a whole number of days, or 0 to keep every row; got ${raw}.`)
   process.exit(1)
 }
+await overridesReady.catch(() => {})
 const days = raw !== undefined
   ? Number(raw.trim())
   : await resolveAuditRetentionDays({ env: process.env.AUDIT_RETENTION_DAYS, cfg: (config.logging as { auditRetentionDays?: unknown } | undefined)?.auditRetentionDays })

@@ -228,4 +228,12 @@ describe('auditForeignKeys, absent tables vs missing constraints', () => {
     expect(result.absentTable).toHaveLength(0)
     expect(result.missing).toHaveLength(2)
   })
+
+  it('exports disabledFeatureTableSet() returning a set of lowercased table names', async () => {
+    const { disabledFeatureTableSet } = await import('../src/fk-audit')
+    const disabled = await disabledFeatureTableSet()
+    expect(disabled).toBeInstanceOf(Set)
+    for (const table of disabled)
+      expect(table).toBe(table.toLowerCase())
+  })
 })

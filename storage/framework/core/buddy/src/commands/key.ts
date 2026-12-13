@@ -21,9 +21,17 @@ export function key(buddy: CLI): void {
   buddy
     .command('key:generate', descriptions.command)
     .option('-p, --project [project]', descriptions.project, { default: false })
+    .option('--show', 'Display a newly generated key instead of modifying .env', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: KeyOptions) => {
+    .example('buddy key:generate')
+    .example('buddy key:generate --show')
+    .action(async (options: KeyOptions & { show?: boolean }) => {
       log.debug('Running `buddy key:generate` ...', options)
+
+      if (options.show) {
+        process.stdout.write(`${generateAppKey()}\n`)
+        return
+      }
 
       await intro('buddy key:generate')
       const result = await runAction(Action.KeyGenerate, options)
@@ -46,7 +54,7 @@ export function key(buddy: CLI): void {
       const lock = await acquireMigrationLock('sqlite', null, { sqliteLockPath: `${target}.app-key.lock` })
       try {
         const { config, overridesReady } = await import('@stacksjs/config')
-        await overridesReady
+        await overridesReady.catch(() => {})
         const configured = (config.app as { previousKeys?: string | string[] } | undefined)?.previousKeys
         const previous = rotateAppKeyFile(generateAppKey(), { file }, typeof configured === 'string' ? configured.split(',') : configured)
         console.log(`Rotated APP_KEY and retained ${previous} previous key(s). Restart processes with the new keyring before re-encrypting stored data.`)

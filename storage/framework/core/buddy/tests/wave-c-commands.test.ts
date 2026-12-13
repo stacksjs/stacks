@@ -17,7 +17,7 @@ import { runGenerateRoutes } from '../src/commands/generate'
 import { commandInventoryEntry } from '../src/commands/list'
 import { runOptimize, runOptimizeClear } from '../src/commands/optimize'
 import { createStorageLink } from '../src/commands/storage-backup'
-import { publishStubs, STUB_NAMES } from '../src/commands/stubs'
+import { listStubs, publishStubs, STUB_NAMES } from '../src/commands/stubs'
 import { isTelemetryEnabled, setTelemetryEnabled, telemetry } from '../src/commands/telemetry'
 import { getCommandNames, getCommandsToLoad, loadCommand } from '../src/lazy-commands'
 import {
@@ -424,6 +424,14 @@ describe('stub:publish and all 11 make:* scaffolding generators', () => {
     const first = publishStubs({ cwd: dir })
     expect(first.published).toHaveLength(STUB_NAMES.length)
     expect(first.skipped).toHaveLength(0)
+
+    const listingAfter = listStubs({ cwd: dir })
+    expect(listingAfter.stubs).toHaveLength(STUB_NAMES.length)
+    expect(listingAfter.stubs.every(s => s.published)).toBe(true)
+
+    const freshDir = makeTempDir('stacks-stubs-empty-')
+    const listingBefore = listStubs({ cwd: freshDir })
+    expect(listingBefore.stubs.every(s => !s.published)).toBe(true)
 
     const eventStub = join(dir, 'stubs/event.stub')
     writeFileSync(eventStub, '// CUSTOM EVENT STUB {{Name}}\n')

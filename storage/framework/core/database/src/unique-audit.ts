@@ -2,7 +2,7 @@ import type { Model } from '@stacksjs/types'
 import { path } from '@stacksjs/path'
 import { plural, snakeCase } from '@stacksjs/strings'
 import { resolvedDatabaseDriver, toSqlIntrospectionDialect } from './dialect'
-import { safeGlob } from './fk-audit'
+import { disabledFeatureTableSet, safeGlob } from './fk-audit'
 
 // stacksjs/stacks#1952 — Unique-index drift audit. Compares each
 // model's declared uniqueness (`unique: true` attributes and
@@ -44,26 +44,6 @@ export interface UniqueAuditResult {
   missing: DeclaredUnique[]
   /** Declared uniques whose table doesn't exist in the live DB yet. */
   skippedTables: string[]
-}
-
-async function disabledFeatureTableSet(): Promise<Set<string>> {
-  const disabled = new Set<string>()
-  try {
-    const { FEATURE_NAMES, FEATURE_TABLES } = await import('@stacksjs/features')
-    const { feature, overridesReady } = await import('@stacksjs/config')
-    await overridesReady.catch(() => {})
-    for (const name of FEATURE_NAMES) {
-      if (feature(name))
-        continue
-      for (const table of FEATURE_TABLES[name])
-        disabled.add(table.toLowerCase())
-    }
-  }
-  catch {
-    // Best-effort: if config or features are unavailable in an isolated test,
-    // fall back to auditing every declared default model.
-  }
-  return disabled
 }
 
 /**

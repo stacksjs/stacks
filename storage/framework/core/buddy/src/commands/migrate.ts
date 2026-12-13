@@ -1298,10 +1298,15 @@ export function migrate(buddy: CLI): void {
     .option('-s, --seed', 'Run database seeders after migration', { default: false })
     .option('-a, --auth', descriptions.auth, { default: true })
     .option('--no-auth', 'Skip auth/oauth table migrations')
+    // `--generate` alone (not also `--no-generate`): declaring both makes clapp
+    // default `options.generate` to true, whereas "not passed" must stay
+    // distinguishable so existing committed migrations replay without generating.
+    // `--no-generate` still parses to false.
+    .option('--generate', 'Regenerate migrations from models before replaying (default: replay existing committed migrations when present)')
     .option('--create-database', 'Create the database if it does not exist, without asking', { default: false })
     .option('-f, --force', 'Skip the drop-database confirmation (only honored when the migrateFresh guard is "allow")', { default: false })
     .option('--verbose', descriptions.verbose, { default: false })
-    .action(async (options: MigrateOptions & { seed?: boolean, auth?: boolean, createDatabase?: boolean, force?: boolean, dryRun?: boolean, pretend?: boolean }) => {
+    .action(async (options: MigrateOptions & { seed?: boolean, auth?: boolean, generate?: boolean, createDatabase?: boolean, force?: boolean, dryRun?: boolean, pretend?: boolean }) => {
       log.debug('Running `buddy migrate:fresh` ...', options)
 
       const perf = await intro('buddy migrate:fresh')
@@ -1393,11 +1398,29 @@ export function migrate(buddy: CLI): void {
       await preflightDatabase({ createDatabase: options.createDatabase, command: 'migrate:fresh' })
       await ensureDatabaseOrExit()
 
+      let existingMigrationCount = 0
+      try {
+        const { isMigrationFile } = await import('@stacksjs/database')
+        const dir = resolveMigrationDirectory(String(process.env.DB_CONNECTION || 'sqlite').toLowerCase())
+        existingMigrationCount = readdirSync(dir).filter(file => isMigrationFile(file)).length
+      }
+      catch { /* no corpus directory yet */ }
+
+      const shouldGenerate = options.generate === true
+        ? true
+        : options.generate === false
+          ? false
+          : existingMigrationCount === 0
+
       const result = await runAction(Action.MigrateFresh, {
         ...options,
         // False flags are omitted from action argv. Carry the opt-out through
         // the native subprocess environment so child guarantees agree with us.
-        env: { ...options.env, STACKS_MIGRATE_NO_AUTH: options.auth === false ? '1' : '0' },
+        env: {
+          ...options.env,
+          STACKS_MIGRATE_NO_AUTH: options.auth === false ? '1' : '0',
+          STACKS_MIGRATE_NO_GENERATE: shouldGenerate ? '0' : '1',
+        },
       })
 
       if (resultFailed(result)) {

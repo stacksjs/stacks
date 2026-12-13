@@ -12,6 +12,33 @@ import { dialectCapabilities, isKnownDialect, resolvedDatabaseDriver, toSqlIntro
  * audit runs in framework tests or scaffolded apps that haven't
  * created any models yet). Avoids the Bun Glob ENOENT.
  */
+/**
+ * Lowercased table names belonging to disabled optional feature bundles.
+ *
+ * Used by audits and model seeders so a `--minimal` app (or any app with
+ * optional bundles disabled) does not inspect or attempt to seed framework
+ * default models for features it has not installed.
+ */
+export async function disabledFeatureTableSet(): Promise<Set<string>> {
+  const disabled = new Set<string>()
+  try {
+    const { FEATURE_NAMES, FEATURE_TABLES } = await import('@stacksjs/features')
+    const { feature, overridesReady } = await import('@stacksjs/config')
+    await overridesReady.catch(() => {})
+    for (const name of FEATURE_NAMES) {
+      if (feature(name))
+        continue
+      for (const table of FEATURE_TABLES[name])
+        disabled.add(table.toLowerCase())
+    }
+  }
+  catch {
+    // Best-effort: if config or features are unavailable in an isolated test,
+    // fall back to including every declared default model.
+  }
+  return disabled
+}
+
 export function safeGlob(pattern: string): string[] {
   // Pull off the prefix up to the first glob metachar; if that root
   // dir doesn't exist, skip the glob entirely.
@@ -220,9 +247,11 @@ export async function getDeclaredFKs(): Promise<DeclaredFK[]> {
   // Match migration generation: an app model set is authoritative. Framework
   // defaults are the fallback for a scaffold with no app/Models yet, not an
   // additional schema silently audited alongside the app.
-  const modelFiles = userModelFiles.length > 0
-    ? userModelFiles
-    : safeGlob(path.defaultsPath('app/Models/**/*.ts'))
+  const usingDefaults = userModelFiles.length === 0
+  const modelFiles = usingDefaults
+    ? safeGlob(path.defaultsPath('app/Models/**/*.ts'))
+    : userModelFiles
+  const disabledTables = usingDefaults ? await disabledFeatureTableSet() : new Set<string>()
 
   const models: Model[] = []
   for (const modelFile of modelFiles) {
@@ -236,7 +265,13 @@ export async function getDeclaredFKs(): Promise<DeclaredFK[]> {
       // checks (typecheck, lint) will catch the underlying issue.
       continue
     }
-    if (model && typeof model === 'object') models.push(model)
+    if (!model || typeof model !== 'object') continue
+    if (usingDefaults) {
+      const table = ((model.table as string) || plural(snakeCase((model.name as string) || ''))).toLowerCase()
+      if (disabledTables.has(table))
+        continue
+    }
+    models.push(model)
   }
 
   return getDeclaredFKsFromModels(models)
