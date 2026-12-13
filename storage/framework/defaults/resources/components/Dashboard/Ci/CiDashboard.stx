@@ -284,7 +284,7 @@
         <div class="flex-1 min-w-0">
           <div class="flex gap-2 items-center justify-between">
             <div class="flex gap-2 items-center min-w-0">
-              <a :href="safeHttpUrl(repo.url) || undefined" target="_blank" rel="noopener noreferrer" class="font-medium no-underline text-sm text-zinc-900 dark:text-zinc-100 hover:underline truncate" :text="repo.name"></a>
+              <a :href="safeHttpUrl(repo.url) || undefined" target="_blank" rel="noopener noreferrer" class="font-medium no-underline text-sm text-zinc-900 truncate dark:text-zinc-100 hover:underline" :text="repo.name"></a>
               <span :if="repo.commitSha" class="font-mono text-xs text-zinc-600 dark:text-zinc-400" :text="repo.commitSha"></span>
               <span :if="repo.updatedAt" class="text-xs text-zinc-600 dark:text-zinc-400" :text="timeAgo(repo.updatedAt)"></span>
             </div>
@@ -320,7 +320,7 @@
               class="flex gap-1.5 items-center mt-1 no-underline hover:underline"
             >
               <span aria-hidden="true" class="h-3 w-3 text-red-700 dark:text-red-400 i-hugeicons-cancel-circle"></span>
-              <span class="text-red-700 dark:text-red-400 text-xs" :text="job.name"></span>
+              <span class="text-red-700 text-xs dark:text-red-400" :text="job.name"></span>
             </a>
           </div>
         </div>

@@ -59,7 +59,7 @@ async function handleSignOut(): Promise<void> {
         title="Account"
       >
         <Avatar :name="displayName()" size="xs" />
-        <span class="hidden sm:inline max-w-[120px] truncate text-xs text-neutral-700 dark:text-neutral-200">{{ displayName() }}</span>
+        <span class="hidden sm:inline max-w-[120px] text-neutral-700 text-xs truncate dark:text-neutral-200">{{ displayName() }}</span>
         <span aria-hidden="true" class="h-3.5 w-3.5 text-neutral-400 i-hugeicons-arrow-down-01"></span>
       </Button>
     </template>

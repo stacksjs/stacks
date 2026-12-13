@@ -220,7 +220,7 @@ onMount(() => {
           Send
         </Button>
       </div>
-      <p :if="prompt().trim().length > 0 && prompt().trim().length < 3" class="mx-auto mt-1.5 max-w-4xl text-gray-500 text-xs dark:text-neutral-400">
+      <p :if="prompt().trim().length > 0 && prompt().trim().length < 3" class="mt-1.5 mx-auto max-w-4xl text-gray-500 text-xs dark:text-neutral-400">
         Enter at least 3 characters to send.
       </p>
     </form>
