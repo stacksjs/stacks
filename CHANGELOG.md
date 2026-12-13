@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.835...v0.75.836)
+
+## 🐛 Bug Fixes
+
+- **auth,storage**: propagate RBAC dropped-table errors once ready and preserve default local storage root ([d81ecaf](https://github.com/stacksjs/stacks/commit/d81ecaf)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.834...v0.75.835)
 
 ## ✨ Features
