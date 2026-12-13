@@ -1,5 +1,29 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.833...v0.75.834)
+
+## ✨ Features
+
+- **security**: add assertPublicOutboundHost for TCP/TLS/ping SSRF protection ([86fe2c6](https://github.com/stacksjs/stacks/commit/86fe2c6)) _(by Chris Breuer)_
+- **cms**: add blog tag helpers, YAML list frontmatter, and safe video figures ([783edd9](https://github.com/stacksjs/stacks/commit/783edd9)) _(by Chris Breuer)_
+- **cloud**: purge Cloudflare edge cache for proxied DNS zones on deploy and CLI ([1573649](https://github.com/stacksjs/stacks/commit/1573649)) _(by Chris Breuer)_
+- add TypeScript schema:dump & loader, guard migrate:reset, and default minimal apps to database search ([50e4663](https://github.com/stacksjs/stacks/commit/50e4663)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **release**: run declarations:check serially so it does not race parallel docs checks ([642bf86](https://github.com/stacksjs/stacks/commit/642bf86)) _(by Chris Breuer)_
+- **infra**: fix server Dockerfile tsconfig copy, ignore desktop build artifacts, and remove renovate.json ([9bdc888](https://github.com/stacksjs/stacks/commit/9bdc888)) _(by Chris Breuer)_
+- **orm**: strip framework auth secrets and enforce read/parent scoping on auto-CRUD routes ([3f0e6b3](https://github.com/stacksjs/stacks/commit/3f0e6b3)) _(by Chris Breuer)_
+- prevent migrate:fresh migration explosion, clean up seeder & FK audit, and polish CLI commands ([3c6ac7c](https://github.com/stacksjs/stacks/commit/3c6ac7c)) _(by Chris Breuer)_
+
+## 📝 Documentation
+
+- **skills**: regenerate stacks-native catalog ([45d53f5](https://github.com/stacksjs/stacks/commit/45d53f5)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.832...v0.75.833)
 
 ## ✨ Features
