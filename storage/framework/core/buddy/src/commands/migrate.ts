@@ -2288,6 +2288,28 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
           }
         }
 
+        if (!options.pretend) {
+          const guards = await resolveMigrationGuards()
+          if (guards.confirmMigrate && !options.force) {
+            if (isCI || !hasTTY) {
+              log.debug('[migrate:rollback] confirmMigrate guard skipped - non-interactive environment.')
+            }
+            else {
+              const APP_ENV = process.env.APP_ENV || 'local'
+              await log.flush()
+              const proceed = await confirm({
+                message: `Rollback migrations on the ${APP_ENV} database "${currentDatabaseLabel()}"?`,
+                initial: false,
+              })
+              if (!proceed) {
+                if (!options.json)
+                  await outro('Migration rollback cancelled - no changes applied.', { startTime: perf, useSeconds: true })
+                process.exit(ExitCode.Success)
+              }
+            }
+          }
+        }
+
         const { rollbackMigrations } = await import('@stacksjs/database')
         const result = await rollbackMigrations({
           step,
@@ -2344,6 +2366,26 @@ ${unrebuildable.map(t => `      ${t}`).join('\n')}
           if (!Number.isFinite(step) || step < 1) {
             await log.error(`Invalid --step value "${options.step}": expected a positive integer.`)
             process.exit(ExitCode.InvalidArgument)
+          }
+        }
+
+        const guards = await resolveMigrationGuards()
+        if (guards.confirmMigrate && !options.force) {
+          if (isCI || !hasTTY) {
+            log.debug('[migrate:refresh] confirmMigrate guard skipped - non-interactive environment.')
+          }
+          else {
+            const APP_ENV = process.env.APP_ENV || 'local'
+            await log.flush()
+            const proceed = await confirm({
+              message: `Refresh (rollback and re-run) migrations on the ${APP_ENV} database "${currentDatabaseLabel()}"?`,
+              initial: false,
+            })
+            if (!proceed) {
+              if (!options.json)
+                await outro('Migration refresh cancelled - no changes applied.', { startTime: perf, useSeconds: true })
+              process.exit(ExitCode.Success)
+            }
           }
         }
 

@@ -81,7 +81,7 @@ describe('policy consultation in the generated handlers', () => {
     // refuses would answer differently for an id that exists and one that does
     // not, which tells an outsider which ids exist in other tenants - the
     // reason those checks answer 404 rather than 403.
-    const show = between(`if (enabledRoutes.includes('show')`, `enabledRoutes.includes('store')`)
+    const show = between(`enabledRoutes.includes('show') && !routeClaimed('GET'`, `enabledRoutes.includes('store')`)
 
     const askedView = indexOfExisting(show, `policyRefusal(modelName, 'view'`)
 

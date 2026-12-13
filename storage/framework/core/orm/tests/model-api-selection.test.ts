@@ -15,7 +15,7 @@ import { loadModelRegistryWithOrigins, resolveModelApiSelection, selectApiModels
  * models: the framework catalogue publishes nothing until an app names it.
  */
 
-const api = (uri: string) => ({ traits: { useApi: { uri, routes: ['index', 'show'] } }, attributes: {} })
+const api = (uri: string) => ({ ownership: false, traits: { useApi: { uri, routes: ['index', 'show'] } }, attributes: {} })
 
 describe('resolveModelApiSelection', () => {
   it('is the app\'s own models when nothing is set, not the framework catalogue (#2954)', () => {

@@ -589,12 +589,14 @@ async function loadAllModels(userModelsDir: string, verbose: boolean = false, in
   }
 
   // Load default models when explicitly requested, or as a fallback for apps
-  // that have not defined userland models yet. Skip default models belonging
-  // to disabled optional feature bundles so minimal apps don't scan or warn
-  // about commerce/cms/dashboard/etc. tables they never installed.
+  // that have not defined userland models yet. In fallback mode (`!includeDefaults`),
+  // skip default models belonging to disabled optional feature bundles so minimal
+  // apps don't scan or warn about commerce/cms/dashboard/etc. tables they never
+  // installed. Explicit requests (`includeDefaults: true`, e.g. `makeModelRecords`)
+  // keep every framework model resolvable by name.
   const [defaultModels, disabledTables] = await Promise.all([
     loadModelsFromDir(defaultDir, true),
-    disabledFeatureTableSet(),
+    includeDefaults ? Promise.resolve(new Set<string>()) : disabledFeatureTableSet(),
   ])
 
   // Create a map with default models, then override with user models

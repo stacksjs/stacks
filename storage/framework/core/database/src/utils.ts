@@ -209,7 +209,9 @@ export interface DbConfigSource {
   }
 }
 
-export function initializeDbConfig(config: DbConfigSource | null | undefined): void {
+let _explicitDbConfigApplied = false
+
+function applyDbConfig(config: DbConfigSource | null | undefined): void {
   if (config?.app?.env)
     appEnv = config.app.env
 
@@ -273,6 +275,11 @@ export function initializeDbConfig(config: DbConfigSource | null | undefined): v
     )
     _replicaInstances = new Map()
   }
+}
+
+export function initializeDbConfig(config: DbConfigSource | null | undefined): void {
+  _explicitDbConfigApplied = true
+  applyDbConfig(config)
 }
 
 // Simple functions with defensive defaults
@@ -751,8 +758,8 @@ function ensureConfigLoaded(): Promise<void> {
         // retries since `_dbInstance` is only invalidated from inside
         // `initializeDbConfig` itself.
         await overridesReady.catch(() => {})
-        if (config) {
-          initializeDbConfig(config)
+        if (config && !_explicitDbConfigApplied) {
+          applyDbConfig(config)
           // Reset instance so next access uses updated config
           _dbInstance = null
         }

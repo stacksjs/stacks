@@ -21,7 +21,7 @@ describe('OpenAPI model schemas', () => {
     project = mkdtempSync(join(tmpdir(), 'stacks-openapi-models-'))
     const model = (dir: string, name: string, uri: string) => {
       mkdirSync(join(project, dir), { recursive: true })
-      const definition = { name, table: uri, traits: { useApi: { uri, routes: ['index', 'show'] } }, attributes: {} }
+      const definition = { name, table: uri, ownership: false, traits: { useApi: { uri, routes: ['index', 'show'] } }, attributes: {} }
       writeFileSync(join(project, dir, `${name}.ts`), `export default ${JSON.stringify(definition)}\n`)
     }
     model('storage/framework/defaults/app/Models', 'Review', 'reviews')
