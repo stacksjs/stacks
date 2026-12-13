@@ -2,5 +2,5 @@
 
 @section('content')
 @title('Login - Stacks Dashboard')
-<LoginDashboard />
+<LoginDashboard dashboard="true" />
 @endsection

@@ -134,8 +134,8 @@ export async function grantDashboardAdministrator(email: string): Promise<void> 
   }, readCommittedTransactionOptions())
 }
 
-export async function dashboardNeedsFirstAccount(): Promise<boolean> {
-  if (!feature('dashboard'))
+export async function dashboardNeedsFirstAccount(dashboardEnabled = feature('dashboard')): Promise<boolean> {
+  if (!dashboardEnabled)
     return false
   if (config.auth?.adminRole === false)
     return false

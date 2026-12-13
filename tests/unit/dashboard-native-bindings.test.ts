@@ -60,6 +60,7 @@ function loginDashboardHarness(options: {
       // What the server script hands the client script, for a page that passed no branding.
       const ssrIcon = 'i-hugeicons-cube'
       const ssrEyebrow = ''
+      const ssrDefaultRedirect = '/'
       const ssrPasskeys = false
       ${body}
       return { challengeToken, error, handleLogin, handleTwoFactor, isLoading, notice, restartLogin }
@@ -787,7 +788,7 @@ describe('dashboard native STX bindings', () => {
   test('registration reads the same redirect parameters as sign-in', () => {
     const source = componentSource('Auth/RegisterDashboard.stx')
 
-    expect(source).toContain('safeAuthRedirect(route.query.redirect ?? route.query.next)')
+    expect(source).toContain('safeAuthRedirect(route.query.redirect ?? route.query.next ?? defaultRedirect())')
   })
 
   test('dashboard stores share the authenticated API client', () => {

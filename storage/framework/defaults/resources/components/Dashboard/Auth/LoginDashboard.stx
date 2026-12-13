@@ -8,9 +8,11 @@ const text = (value: unknown, fallback: string): string => typeof value === 'str
 export const ssrIcon = text($props.icon, 'i-hugeicons-cube')
 export const ssrEyebrow = text($props.eyebrow, '')
 export const ssrDefaultRedirect = text($props.defaultRedirect, '/')
-const registrationDisabled = $props.registrationDisabled ?? (feature('dashboard') ? config.dashboard?.selfRegistration !== true : false)
+// The dedicated dashboard can run without a dashboard config in the host app.
+const dashboard = $props.dashboard === true || $props.dashboard === 'true' || feature('dashboard')
+const registrationDisabled = $props.registrationDisabled ?? (dashboard ? config.dashboard?.selfRegistration !== true : false)
 export const ssrRegistrationDisabled = registrationDisabled === true || registrationDisabled === 'true'
-export const ssrNeedsFirstAccount = await dashboardNeedsFirstAccount().catch(() => false)
+export const ssrNeedsFirstAccount = await dashboardNeedsFirstAccount(dashboard).catch(() => false)
 // The passkey button is in the first paint when the page passed `passkeys="true"`
 // or when the app turned `config.auth.passkeys.enabled` on (and the caller did
 // not explicitly disable it via `passkeys="false"`).
