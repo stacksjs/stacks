@@ -86,6 +86,10 @@ queue when you are asserting that a job was dispatched rather than that it ran.
   does, so it passes by construction and can never disagree with the code.
   Expected values must come from an independent source of truth: a known-good
   literal, a worked example, the spec.
+- **Mock drift**: a boundary mock returns, raises or writes something the real
+  dependency never would, so the test passes against behaviour that does not
+  exist. Take the mock's behaviour from an independent source of truth too: a
+  recorded response, the dependency's docs or types, a contract test.
 - **Horizontal slicing**: writing all the tests first, then all the
   implementation. Bulk tests verify *imagined* behaviour. You test the shape of
   things rather than user-facing behaviour, the tests go insensitive to real

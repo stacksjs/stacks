@@ -72,52 +72,50 @@ All 53 upstream skills are accounted for.
 
 ## mattpocock/skills
 
-Revision: [`58af1d77d729302e277e034758973e42561a63f8`](https://github.com/mattpocock/skills/tree/58af1d77d729302e277e034758973e42561a63f8).
-All 40 upstream skills are accounted for.
+Revision: [`665a2d04a818b88e57e5f535f958794134857c25`](https://github.com/mattpocock/skills/tree/665a2d04a818b88e57e5f535f958794134857c25).
+All 39 upstream skills are accounted for.
 
 | Upstream skill | Stacks skill | Adaptation |
 |---|---|---|
-| [ask-matt](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/ask-matt/SKILL.md) | `stacks-flow` | refreshed |
-| [code-review](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/code-review/SKILL.md) | `stacks-review` | refreshed |
-| [codebase-design](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/codebase-design/SKILL.md) | `stacks-codebase-design` | refreshed |
-| [diagnosing-bugs](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/diagnosing-bugs/SKILL.md) | `stacks-investigate` | refreshed |
-| [domain-modeling](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/domain-modeling/SKILL.md) | `stacks-domain-modeling` | refreshed |
-| [grill-with-docs](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/grill-with-docs/SKILL.md) | `stacks-grill-with-docs` | ported |
-| [implement-spec](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/implement-spec/SKILL.md) | `stacks-implement-spec` | ported |
-| [implement](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/implement/SKILL.md) | `stacks-implement` | ported |
-| [improve-codebase-architecture](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/improve-codebase-architecture/SKILL.md) | `stacks-improve-codebase-architecture` | ported |
-| [pr](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/pr/SKILL.md) | `stacks-pr` | ported |
-| [prototype](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/prototype/SKILL.md) | `stacks-prototype` | refreshed |
-| [research](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/research/SKILL.md) | `stacks-research` | ported |
-| [retro](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/retro/SKILL.md) | `stacks-retro` | refreshed |
-| [setup-matt-pocock-skills](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/setup-matt-pocock-skills/SKILL.md) | `stacks-setup-engineering` | ported |
-| [tdd](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/tdd/SKILL.md) | `stacks-tdd` | refreshed |
-| [to-spec](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/to-spec/SKILL.md) | `stacks-to-spec` | ported |
-| [to-tickets](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/to-tickets/SKILL.md) | `stacks-to-tickets` | ported |
-| [triage](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/triage/SKILL.md) | `stacks-triage` | ported |
-| [wayfinder](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/wayfinder/SKILL.md) | `stacks-wayfinder` | ported |
-| [wizard](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/engineering/wizard/SKILL.md) | `stacks-wizard` | refreshed |
-| [chief-of-staff](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/chief-of-staff/SKILL.md) | `stacks-chief-of-staff` | ported, in progress upstream |
-| [claude-handoff](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/claude-handoff/SKILL.md) | `stacks-handoff` | refreshed, in progress upstream |
-| [loop-me](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/loop-me/SKILL.md) | `stacks-loop` | ported, in progress upstream |
-| [setup-ts-deep-modules](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/setup-ts-deep-modules/SKILL.md) | `stacks-setup-deep-modules` | native-substitute, in progress upstream. Honor real Stacks package exports and prove public-entrypoint, fixture, and cycle rules with a Bun-based check; do not assume src/packages root files are the public surface. |
-| [writing-beats](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/writing-beats/SKILL.md) | `stacks-writing-beats` | ported, in progress upstream |
-| [writing-fragments](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/writing-fragments/SKILL.md) | `stacks-writing-fragments` | ported, in progress upstream |
-| [writing-shape](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/writing-shape/SKILL.md) | `stacks-writing-shape` | ported, in progress upstream |
-| [git-guardrails-claude-code](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/misc/git-guardrails-claude-code/SKILL.md) | `stacks-guard` | refreshed |
-| [migrate-to-shoehorn](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/misc/migrate-to-shoehorn/SKILL.md) | `stacks-test-fixtures` | native-substitute. Use typed fixture builders and real public seams in Bun tests; preserve invalid-input tests without adding a mandatory dependency. |
-| [scaffold-exercises](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/misc/scaffold-exercises/SKILL.md) | `stacks-scaffold-exercises` | ported |
-| [setup-pre-commit](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/misc/setup-pre-commit/SKILL.md) | `stacks-git` | native-substitute. Use the existing bun-git-hooks and pickier integration supplied by better-dx instead of adding Husky, lint-staged, and Prettier. |
-| [grill-me](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/grill-me/SKILL.md) | `stacks-grilling` | refreshed |
-| [grilling](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/grilling/SKILL.md) | `stacks-grilling` | refreshed |
-| [handoff](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/handoff/SKILL.md) | `stacks-handoff` | refreshed |
-| [teach](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/teach/SKILL.md) | `stacks-teach` | ported |
-| [to-questionnaire](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/to-questionnaire/SKILL.md) | `stacks-to-questionnaire` | ported |
-| [wait-what](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/wait-what/SKILL.md) | `stacks-wait-what` | ported |
-| [writing-for-agents](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/productivity/writing-for-agents/SKILL.md) | `stacks-writing-for-agents` | refreshed |
-| [software-factory](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/software-factory/SKILL.md) | `stacks-software-factory` | ported |
-| [perfect-docs](https://github.com/mattpocock/skills/blob/58af1d77d729302e277e034758973e42561a63f8/skills/in-progress/perfect-docs/SKILL.md) | `stacks-perfect-docs` | ported, in progress upstream |
-
+| [ask-matt](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/ask-matt/SKILL.md) | `stacks-flow` | refreshed |
+| [code-review](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/code-review/SKILL.md) | `stacks-review` | refreshed |
+| [codebase-design](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/codebase-design/SKILL.md) | `stacks-codebase-design` | refreshed |
+| [diagnosing-bugs](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/diagnosing-bugs/SKILL.md) | `stacks-investigate` | refreshed |
+| [domain-modeling](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/domain-modeling/SKILL.md) | `stacks-domain-modeling` | refreshed |
+| [grill-with-docs](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/grill-with-docs/SKILL.md) | `stacks-grill-with-docs` | ported |
+| [implement-spec](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/implement-spec/SKILL.md) | `stacks-implement-spec` | ported |
+| [implement](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/implement/SKILL.md) | `stacks-implement` | ported |
+| [improve-codebase-architecture](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/improve-codebase-architecture/SKILL.md) | `stacks-improve-codebase-architecture` | ported |
+| [pr](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/pr/SKILL.md) | `stacks-pr` | ported |
+| [prototype](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/prototype/SKILL.md) | `stacks-prototype` | refreshed |
+| [research](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/research/SKILL.md) | `stacks-research` | ported |
+| [retro](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/retro/SKILL.md) | `stacks-retro` | refreshed |
+| [setup-matt-pocock-skills](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/setup-matt-pocock-skills/SKILL.md) | `stacks-setup-engineering` | ported |
+| [tdd](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/tdd/SKILL.md) | `stacks-tdd` | refreshed |
+| [to-spec](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/to-spec/SKILL.md) | `stacks-to-spec` | ported |
+| [to-tickets](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/to-tickets/SKILL.md) | `stacks-to-tickets` | ported |
+| [triage](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/triage/SKILL.md) | `stacks-triage` | ported |
+| [wayfinder](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/wayfinder/SKILL.md) | `stacks-wayfinder` | ported |
+| [wizard](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/engineering/wizard/SKILL.md) | `stacks-wizard` | refreshed |
+| [chief-of-staff](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/chief-of-staff/SKILL.md) | `stacks-chief-of-staff` | ported, in progress upstream |
+| [claude-handoff](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/claude-handoff/SKILL.md) | `stacks-handoff` | refreshed, in progress upstream |
+| [loop-me](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/loop-me/SKILL.md) | `stacks-loop` | ported, in progress upstream |
+| [setup-ts-deep-modules](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/setup-ts-deep-modules/SKILL.md) | `stacks-setup-deep-modules` | native-substitute, in progress upstream. Honor real Stacks package exports and prove public-entrypoint, fixture, and cycle rules with a Bun-based check; do not assume src/packages root files are the public surface. |
+| [writing-beats](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/writing-beats/SKILL.md) | `stacks-writing-beats` | ported, in progress upstream |
+| [writing-fragments](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/writing-fragments/SKILL.md) | `stacks-writing-fragments` | ported, in progress upstream |
+| [writing-shape](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/writing-shape/SKILL.md) | `stacks-writing-shape` | ported, in progress upstream |
+| [git-guardrails-claude-code](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/misc/git-guardrails-claude-code/SKILL.md) | `stacks-guard` | refreshed |
+| [migrate-to-shoehorn](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/misc/migrate-to-shoehorn/SKILL.md) | `stacks-test-fixtures` | native-substitute. Use typed fixture builders and real public seams in Bun tests; preserve invalid-input tests without adding a mandatory dependency. |
+| [scaffold-exercises](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/misc/scaffold-exercises/SKILL.md) | `stacks-scaffold-exercises` | ported |
+| [grill-me](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/productivity/grill-me/SKILL.md) | `stacks-grilling` | refreshed |
+| [grilling](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/productivity/grilling/SKILL.md) | `stacks-grilling` | refreshed |
+| [handoff](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/productivity/handoff/SKILL.md) | `stacks-handoff` | refreshed |
+| [teach](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/productivity/teach/SKILL.md) | `stacks-teach` | ported |
+| [to-questionnaire](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/productivity/to-questionnaire/SKILL.md) | `stacks-to-questionnaire` | ported |
+| [wait-what](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/productivity/wait-what/SKILL.md) | `stacks-wait-what` | ported |
+| [writing-for-agents](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/productivity/writing-for-agents/SKILL.md) | `stacks-writing-for-agents` | refreshed |
+| [software-factory](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/software-factory/SKILL.md) | `stacks-software-factory` | ported |
+| [perfect-docs](https://github.com/mattpocock/skills/blob/665a2d04a818b88e57e5f535f958794134857c25/skills/in-progress/perfect-docs/SKILL.md) | `stacks-perfect-docs` | ported, in progress upstream |
 ## Distribution and maintenance
 
 `@stacksjs/defaults` includes the entire AI directory. Managed defaults sync

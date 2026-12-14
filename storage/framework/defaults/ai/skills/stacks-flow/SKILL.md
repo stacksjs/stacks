@@ -52,7 +52,7 @@ The route most work travels.
 
 Keep steps 1 to 4 in one unbroken context window where you can, so the grilling,
 the plan and the slicing all build on the same thinking. Each slice in step 4 can
-then start fresh from its own ticket. When a session is running long, make the
+then start fresh from its own ticket and its spec. When a session is running long, make the
 cut at a phase boundary rather than mid-phase: [PHASE-BOUNDARIES.md](PHASE-BOUNDARIES.md)
 has the ordered tree.
 

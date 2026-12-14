@@ -208,7 +208,7 @@ Credit: adapted from Matt Pocock's `resolving-merge-conflicts` skill (MIT),
 
 ### Setting up pre-commit checks
 
-The current Matt Pocock `setup-pre-commit` workflow maps to Stacks' existing
+The retired Matt Pocock `setup-pre-commit` workflow maps to Stacks' existing
 hooks, rather than adding Husky, lint-staged, or Prettier. Inspect `package.json`,
 the installed `better-dx` tooling, `config/git.ts`, and CI. Keep staged formatting
 on pickier and run the repository's actual typecheck and test commands at the

@@ -27,11 +27,13 @@ Use the smallest check that can express the actual boundary.
 
 ## Rules to enforce
 
-- Callers outside a package use its public entrypoints or declared subpaths.
+- Callers outside a package use its public entrypoints or declared subpaths,
+  including type-only (`import type`) references.
 - Implementation files within a package can import each other.
 - Tests exercise public behavior and can import their own fixtures. Internal
   tests need an explicitly documented seam, not a blanket deep-import exemption.
-- Dependency cycles fail where the project forbids them. Inspect existing
+- Runtime dependency cycles fail where the project forbids them (type-only cycles
+  are usually harmless unless the project explicitly bans them). Inspect existing
   intentional cycles before adding a rule that breaks the whole repository.
 
 Honor the project's current tool if it already enforces these rules. Otherwise
@@ -51,5 +53,7 @@ violations and verify the repository's intended exports remain usable.
 
 Document the real convention beside the packages and add a pointer in canonical
 `AGENTS.md`. Completion means the demonstrated violations fail deterministically
-and the current valid surface passes. A request to set up checks does not
-authorize unrelated package moves, a commit, or a new example package.
+and the current valid surface passes. If a checker reports zero modules scanned,
+treat it as a broken setup (for example, an unsupported TypeScript parser version)
+rather than a green run. A request to set up checks does not authorize unrelated
+package moves, a commit, or a new example package.

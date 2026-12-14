@@ -182,7 +182,7 @@ Report:
 - Behaviour in the diff that **was not asked for**, which is scope creep.
 - Requirements that look implemented but where the implementation looks **wrong**.
 
-Quote the spec line for each finding. Keep it under 400 words.
+Quote the spec line for each finding.
 
 ## 4. Test coverage audit
 

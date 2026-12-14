@@ -15,9 +15,10 @@ A retrospective here is not a report card. You are proposing improvements to the
 become impossible or cheap to catch. Pass 1 finds the improvements. Pass 2 backs
 them with data from git.
 
-Call the Skill tool with `stacks-writing-for-agents` before proposing any change
-to a document. Half the candidates below are edits to files agents read, and a
-retro that adds sediment to `AGENTS.md` has made things worse.
+Call the Skill tool with `stacks-writing-for-agents` for the style guide to
+steering files before proposing any change to a document. Half the candidates
+below are edits to files agents read, and a retro that adds sediment to
+`AGENTS.md` has made things worse.
 
 Credit: the environment-improvement framing is adapted from Matt Pocock's `retro`
 skill (MIT), <https://github.com/mattpocock/skills>.

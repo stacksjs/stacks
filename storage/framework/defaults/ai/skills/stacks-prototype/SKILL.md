@@ -20,12 +20,8 @@ Credit: adapted from Matt Pocock's `prototype` skill (MIT),
 Identify which question is being answered, from the user's prompt, the
 surrounding code, or by asking if the user is around:
 
-- **"Does this logic or state model feel right?"** goes to [LOGIC.md](LOGIC.md).
-  A single shareable HTML file, free-play buttons plus tabbed guided
-  walkthroughs, that pushes the state machine through cases that are hard to
-  reason about on paper and that a non-developer can drive.
-- **"What should this look like?"** goes to [UI.md](UI.md). Several radically
-  different stx variants of one view, switchable in the browser.
+- **"Does this logic or state model feel right?"** -> read [LOGIC.md](LOGIC.md).
+- **"What should this look like?"** -> read [UI.md](UI.md).
 
 The two branches produce very different artifacts, so getting this wrong wastes
 the whole prototype. If the question is genuinely ambiguous and the user is not

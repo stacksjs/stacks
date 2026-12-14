@@ -31,7 +31,7 @@ than putting every bounded context into one glossary. Keep definitions about
 domain meaning; specs and ADRs hold implementation decisions. The updated
 glossary-only template is [GLOSSARY-FORMAT.md](GLOSSARY-FORMAT.md).
 
-Most repos have a single context:
+Most repos have a single [bounded context](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense:
 
 ```
 /

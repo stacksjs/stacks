@@ -23,6 +23,10 @@ can continue the work. Save it to the OS temp directory, not the workspace: a
 handoff is scaffolding for one hop, and a stray `HANDOFF.md` in the repo is
 sediment.
 
+Start the document with the date and time you wrote it, and tell the next agent
+that every claim was true then but may have moved on: check any state (branches,
+PRs, issues) before acting on it.
+
 If the user passed an argument, treat it as a description of what the next
 session will focus on and tailor the document to that.
 
