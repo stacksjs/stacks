@@ -1,7 +1,7 @@
 {
   "name": "@stacksjs/objects",
   "type": "module",
-  "version": "0.75.837",
+  "version": "0.75.838",
   "description": "The Stacks objects.",
   "author": "Chris Breuer",
   "contributors": [

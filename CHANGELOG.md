@@ -1,5 +1,15 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.837...v0.75.838)
+
+## 🐛 Bug Fixes
+
+- **auth,logging,middleware,lint**: harden SameOrigin proxy checks, reject blank passwords, buffer boot logs for declared transports, and fix rawtext script-tag-balance ([502449c](https://github.com/stacksjs/stacks/commit/502449c)) _(by Chris Breuer)_
+
+## Contributors
+
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.836...v0.75.837)
 
 ## 🐛 Bug Fixes
