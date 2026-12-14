@@ -49,8 +49,14 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { createHash } from 'node:crypto'
+import process from 'node:process'
 import type { ReadPolicyConfig, ReplicaConfig } from './driver-config'
+
+const DATABASE_ROUTING_DISPATCHER_KEY = Symbol.for('stacks.database.routingDispatcher')
+let cachedCreateHash: typeof import('node:crypto').createHash | undefined
+function getCreateHash(): typeof import('node:crypto').createHash {
+  return cachedCreateHash ??= (process.getBuiltinModule('node:crypto') as typeof import('node:crypto')).createHash
+}
 
 /**
  * Per-async-context routing state.
@@ -77,6 +83,9 @@ let databaseRoutingContextEnabled = false
  */
 export function configureDatabaseRoutingContext(enabled: boolean): void {
   databaseRoutingContextEnabled = enabled
+  ;(globalThis as Record<symbol, unknown>)[DATABASE_ROUTING_DISPATCHER_KEY] = enabled
+    ? runInDatabaseRoutingContext
+    : undefined
 }
 
 /** Establish request routing state only when a replica can consume it. */
@@ -268,7 +277,7 @@ export interface ResolvedReplicaConnection {
  * and port while using different credentials.
  */
 export function replicaConnectionKey(connection: ResolvedReplicaConnection): string {
-  return createHash('sha256').update(JSON.stringify([
+  return getCreateHash()('sha256').update(JSON.stringify([
     connection.host,
     connection.port ?? null,
     connection.database,

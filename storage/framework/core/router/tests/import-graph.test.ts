@@ -120,6 +120,12 @@ describe('router import graph', () => {
       '/router/src/defer.ts',
       '/router/src/response-cookies.ts',
       '/router/src/csp.ts',
+      '/router/src/response-hooks.ts',
+      '/router/src/request-utils.ts',
+      '/router/src/body-parsers.ts',
+      '/router/src/route-builtins.ts',
+      '/router/src/route-discovery.ts',
+      '/database/src/replicas.ts',
     ]) {
       expect(staticPaths.some(source => source.endsWith(deferred))).toBe(false)
     }

@@ -60,7 +60,7 @@ import {
 } from './domain-constraints'
 export { resetBootHooks, resetShutdownHooks, runBootHooks, runShutdownHooks, warnOnMultipleRouterInstances }
 export type { BootHook, ShutdownHook }
-import { appPath, frameworkPath, projectPath, storagePath } from '@stacksjs/path/project'
+import { appPath, projectPath, storagePath } from '@stacksjs/path/project'
 import type { UploadedFile } from '@stacksjs/storage/uploaded-file'
 import type { RequestInstance } from '@stacksjs/types'
 
@@ -74,6 +74,11 @@ type ResponseCookiesModule = typeof import('./response-cookies')
 type CacheControlModule = typeof import('./cache-control')
 type PaginationModule = typeof import('@stacksjs/pagination')
 type ModuleResolutionModule = typeof import('@stacksjs/path/module-resolution')
+type ResponseHooksModule = typeof import('./response-hooks')
+type RequestUtilsModule = typeof import('./request-utils')
+type BodyParsersModule = typeof import('./body-parsers')
+type RouteBuiltinsModule = typeof import('./route-builtins')
+type RouteDiscoveryModule = typeof import('./route-discovery')
 
 let cachedTracingModule: TracingModule | undefined
 let cachedDeferModule: DeferModule | undefined
@@ -82,6 +87,11 @@ let cachedResponseCookiesModule: ResponseCookiesModule | undefined
 let cachedCacheControlModule: CacheControlModule | undefined
 let cachedPaginationModule: PaginationModule | undefined
 let cachedModuleResolutionModule: Promise<ModuleResolutionModule> | undefined
+let cachedResponseHooksModule: ResponseHooksModule | undefined
+let cachedRequestUtilsModule: RequestUtilsModule | undefined
+let cachedBodyParsersModule: BodyParsersModule | undefined
+let cachedRouteBuiltinsModule: RouteBuiltinsModule | undefined
+let cachedRouteDiscoveryModule: RouteDiscoveryModule | undefined
 
 function loadTracingModule(): TracingModule {
   // eslint-disable-next-line ts/no-require-imports
@@ -115,6 +125,31 @@ function loadPaginationModule(): PaginationModule {
 
 function loadModuleResolutionModule(): Promise<ModuleResolutionModule> {
   return cachedModuleResolutionModule ??= import('@stacksjs/path/module-resolution')
+}
+
+function loadResponseHooksModule(): ResponseHooksModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedResponseHooksModule ??= require('./response-hooks') as ResponseHooksModule
+}
+
+function loadRequestUtilsModule(): RequestUtilsModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedRequestUtilsModule ??= require('./request-utils') as RequestUtilsModule
+}
+
+function loadBodyParsersModule(): BodyParsersModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedBodyParsersModule ??= require('./body-parsers') as BodyParsersModule
+}
+
+function loadRouteBuiltinsModule(): RouteBuiltinsModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedRouteBuiltinsModule ??= require('./route-builtins') as RouteBuiltinsModule
+}
+
+function loadRouteDiscoveryModule(): RouteDiscoveryModule {
+  // eslint-disable-next-line ts/no-require-imports
+  return cachedRouteDiscoveryModule ??= require('./route-discovery') as RouteDiscoveryModule
 }
 
 function isTracingConfiguredFast(): boolean {
@@ -2616,515 +2651,10 @@ function applyPendingFlashInputCookie(req: EnhancedRequest, response: Response):
   return loadResponseCookiesModule().applyPendingFlashInputCookie(req, response, requestIsSecure(req))
 }
 
-function formatCacheHeadersDirective(options: NonNullable<EnhancedRequest['_cacheHeadersOptions']>): string | null {
-  const parts: string[] = []
-  if (options.noStore) {
-    parts.push('no-store')
-  }
-  else {
-    if (options.public)
-      parts.push('public')
-    else if (options.private)
-      parts.push('private')
-    if (options.noCache)
-      parts.push('no-cache')
-    if (options.maxAge !== undefined)
-      parts.push(`max-age=${options.maxAge}`)
-    if (options.sMaxAge !== undefined)
-      parts.push(`s-maxage=${options.sMaxAge}`)
-    if (options.staleWhileRevalidate !== undefined)
-      parts.push(`stale-while-revalidate=${options.staleWhileRevalidate}`)
-    if (options.staleIfError !== undefined)
-      parts.push(`stale-if-error=${options.staleIfError}`)
-    if (options.mustRevalidate)
-      parts.push('must-revalidate')
-    if (options.immutable)
-      parts.push('immutable')
-  }
-  return parts.length > 0 ? parts.join(', ') : null
-}
-
-function stripWeakTag(tag: string): string {
-  const trimmed = tag.trim()
-  return trimmed.startsWith('W/') || trimmed.startsWith('w/') ? trimmed.slice(2) : trimmed
-}
-
-function matchesEntityTagList(headerValue: string | null, currentEtag: string, weak: boolean): boolean {
-  if (!headerValue)
-    return false
-  const trimmed = headerValue.trim()
-  if (!trimmed)
-    return false
-  if (trimmed === '*')
-    return true
-
-  const candidates = trimmed.split(',').map(part => part.trim()).filter(Boolean)
-  const currentIsWeak = currentEtag.startsWith('W/') || currentEtag.startsWith('w/')
-  const currentOpaque = stripWeakTag(currentEtag)
-
-  for (const candidate of candidates) {
-    if (candidate === '*')
-      return true
-    if (weak) {
-      if (stripWeakTag(candidate) === currentOpaque)
-        return true
-    }
-    else {
-      const candidateIsWeak = candidate.startsWith('W/') || candidate.startsWith('w/')
-      if (!candidateIsWeak && !currentIsWeak && candidate === currentEtag)
-        return true
-    }
-  }
-  return false
-}
-
-/**
- * Consume `request._cacheHeadersOptions` (stamped by `cache.headers:...`
- * middleware) and apply `Cache-Control`, `ETag`, `Last-Modified`, and
- * conditional `304 Not Modified` / `412 Precondition Failed` handling.
- */
-const MAX_AUTO_CACHE_ETAG_BYTES = 2 * 1024 * 1024
-
-async function readStreamBounded(
-  body: ReadableStream<Uint8Array>,
-  maxBytes: number,
-): Promise<{ exceeded: false, bytes: Uint8Array } | { exceeded: true, stream: ReadableStream<Uint8Array> }> {
-  const reader = body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) {
-        reader.releaseLock()
-        const out = new Uint8Array(total)
-        let offset = 0
-        for (const chunk of chunks) {
-          out.set(chunk, offset)
-          offset += chunk.byteLength
-        }
-        return { exceeded: false, bytes: out }
-      }
-      if (!value || value.byteLength === 0)
-        continue
-      chunks.push(value)
-      total += value.byteLength
-      if (total > maxBytes) {
-        let chunkIdx = 0
-        const passthrough = new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            if (chunkIdx < chunks.length) {
-              controller.enqueue(chunks[chunkIdx++]!)
-              return
-            }
-            const next = await reader.read()
-            if (next.done) {
-              reader.releaseLock()
-              controller.close()
-            }
-            else if (next.value) {
-              controller.enqueue(next.value)
-            }
-          },
-          cancel(reason) {
-            return reader.cancel(reason).finally(() => {
-              try { reader.releaseLock() }
-              catch {}
-            })
-          },
-        })
-        return { exceeded: true, stream: passthrough }
-      }
-    }
-  }
-  catch (err) {
-    try { reader.releaseLock() }
-    catch {}
-    throw err
-  }
-}
-
-async function applySetCacheHeadersIfConfigured(req: EnhancedRequest, response: Response): Promise<Response> {
-  const options = req._cacheHeadersOptions
-  if (!options)
-    return response
-
-  const method = req.method.toUpperCase()
-  const headers = new Headers(response.headers)
-
-  const cacheControl = formatCacheHeadersDirective(options)
-  if (cacheControl)
-    headers.set('Cache-Control', cacheControl)
-
-  if (options.lastModified !== undefined && !headers.has('last-modified')) {
-    const lm = options.lastModified instanceof Date
-      ? options.lastModified.toUTCString()
-      : String(options.lastModified)
-    if (lm)
-      headers.set('Last-Modified', lm)
-  }
-
-  let bodyBytes: Uint8Array | null = null
-  let passthroughBody: ReadableStream<Uint8Array> | null = response.body
-  let etag = headers.get('etag')
-  const contentType = (headers.get('content-type') ?? '').toLowerCase()
-  const isStreamOrBinary = contentType.includes('text/event-stream')
-    || contentType.startsWith('application/octet-stream')
-    || contentType.startsWith('video/')
-    || contentType.startsWith('audio/')
-  const declaredLen = Number(headers.get('content-length') ?? Number.NaN)
-  const tooLargeForEtag = Number.isFinite(declaredLen) && declaredLen > MAX_AUTO_CACHE_ETAG_BYTES
-
-  if (options.etag && !etag && response.status >= 200 && response.status < 300 && passthroughBody && !isStreamOrBinary && !tooLargeForEtag) {
-    const bounded = await readStreamBounded(passthroughBody, MAX_AUTO_CACHE_ETAG_BYTES)
-    if (!bounded.exceeded) {
-      bodyBytes = bounded.bytes
-      passthroughBody = null
-      const digest = new Bun.CryptoHasher('sha256').update(bodyBytes).digest('base64url').slice(0, 27)
-      etag = options.strongEtag ? `"${digest}"` : `W/"${digest}"`
-      headers.set('ETag', etag)
-    }
-    else {
-      passthroughBody = bounded.stream
-    }
-  }
-
-  const cancelUnread = () => {
-    if (passthroughBody)
-      passthroughBody.cancel().catch(() => {})
-  }
-
-  const ifMatch = req.headers.get('if-match')
-  if (ifMatch !== null && etag && !matchesEntityTagList(ifMatch, etag, false)) {
-    cancelUnread()
-    headers.delete('content-length')
-    return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
-  }
-
-  const ifNoneMatch = req.headers.get('if-none-match')
-  if (ifNoneMatch !== null && etag && matchesEntityTagList(ifNoneMatch, etag, true)) {
-    cancelUnread()
-    if (method === 'GET' || method === 'HEAD') {
-      headers.delete('content-length')
-      headers.delete('content-type')
-      headers.delete('content-encoding')
-      headers.delete('set-cookie')
-      return new Response(null, { status: 304, statusText: 'Not Modified', headers })
-    }
-    headers.delete('content-length')
-    return new Response(null, { status: 412, statusText: 'Precondition Failed', headers })
-  }
-
-  const lastModified = headers.get('last-modified')
-  if (
-    response.status === 200
-    && (method === 'GET' || method === 'HEAD')
-    && ifNoneMatch === null
-    && lastModified
-  ) {
-    const ims = req.headers.get('if-modified-since')
-    if (ims) {
-      const imsMs = Date.parse(ims)
-      const lmMs = Date.parse(lastModified)
-      if (Number.isFinite(imsMs) && Number.isFinite(lmMs) && lmMs <= imsMs) {
-        cancelUnread()
-        headers.delete('content-length')
-        headers.delete('content-type')
-        headers.delete('content-encoding')
-        headers.delete('set-cookie')
-        return new Response(null, { status: 304, statusText: 'Not Modified', headers })
-      }
-    }
-  }
-
-  if (bodyBytes !== null) {
-    return new Response(bodyBytes as BodyInit, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    })
-  }
-
-  return new Response(passthroughBody, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  })
-}
-
-interface RouterStoredIdempotentResponse {
-  status: number
-  statusText: string
-  headers: Array<[string, string]>
-  body?: string
-  bodyBase64?: string
-  fingerprint: string
-  createdAt: number
-}
-
-interface RouterIdempotencyEntry {
-  state: 'pending' | 'completed'
-  fingerprint: string
-  expiresAt: number
-  response?: RouterStoredIdempotentResponse
-}
-
-const MAX_ROUTER_IDEMPOTENCY_ENTRIES = 10_000
-const MAX_ROUTER_IDEMPOTENCY_BODY_BYTES = 1024 * 1024 // 1 MiB
-const MAX_ROUTER_IDEMPOTENCY_LOCK_TTL_SECONDS = 60
-const routerIdempotencyEntries = new Map<string, RouterIdempotencyEntry>()
-const routerIdempotencyClaims = new Set<string>()
-
-function pruneRouterIdempotencyEntries(now: number): void {
-  for (const [k, rec] of routerIdempotencyEntries) {
-    if (rec.expiresAt <= now)
-      routerIdempotencyEntries.delete(k)
-  }
-  while (routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES) {
-    const oldest = routerIdempotencyEntries.keys().next().value
-    if (oldest === undefined)
-      break
-    routerIdempotencyEntries.delete(oldest)
-  }
-}
-
-const defaultRouterIdempotencyStore = {
-  get(key: string): RouterIdempotencyEntry | null {
-    const rec = routerIdempotencyEntries.get(key)
-    if (!rec)
-      return null
-    if (rec.expiresAt <= Date.now()) {
-      routerIdempotencyEntries.delete(key)
-      return null
-    }
-    return rec
-  },
-  set(key: string, record: RouterIdempotencyEntry): void {
-    const now = Date.now()
-    if (!routerIdempotencyEntries.has(key) && routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES)
-      pruneRouterIdempotencyEntries(now)
-    routerIdempotencyEntries.set(key, record)
-  },
-  setIfAbsent(key: string, record: RouterIdempotencyEntry): boolean {
-    const now = Date.now()
-    const existing = routerIdempotencyEntries.get(key)
-    if (existing && existing.expiresAt > now)
-      return false
-    if (!existing && routerIdempotencyEntries.size >= MAX_ROUTER_IDEMPOTENCY_ENTRIES)
-      pruneRouterIdempotencyEntries(now)
-    routerIdempotencyEntries.set(key, record)
-    return true
-  },
-  delete(key: string): void {
-    routerIdempotencyEntries.delete(key)
-  },
-}
-
 /** Clear the router's built-in post-response idempotency store (for tests). */
 export function resetRouterIdempotencyStore(): void {
-  routerIdempotencyEntries.clear()
-  routerIdempotencyClaims.clear()
-}
-
-function replayRouterIdempotencyEntry(existing: RouterIdempotencyEntry, ctx: NonNullable<EnhancedRequest['_idempotencyContext']>): Response | null {
-  if (existing.fingerprint !== ctx.fingerprint) {
-    return Response.json(
-      { error: 'Idempotency-Key was already used with a different request payload.' },
-      { status: 422, headers: { 'Cache-Control': 'no-store' } },
-    )
-  }
-  if (existing.state === 'pending') {
-    return Response.json(
-      { error: 'A request with this Idempotency-Key is currently in progress.' },
-      { status: 409, headers: { 'Cache-Control': 'no-store' } },
-    )
-  }
-  if (existing.response) {
-    const headers = new Headers()
-    for (const [k, v] of existing.response.headers) {
-      if (k.toLowerCase() !== 'set-cookie')
-        headers.append(k, v)
-    }
-    headers.set('Idempotency-Key', ctx.key)
-    headers.set('Idempotency-Replayed', 'true')
-    const status = existing.response.status
-    if (status === 204 || status === 205 || status === 304)
-      return new Response(null, { status, statusText: existing.response.statusText, headers })
-    const payload = existing.response.bodyBase64 !== undefined
-      ? Buffer.from(existing.response.bodyBase64, 'base64')
-      : (existing.response.body ?? '')
-    return new Response(payload, {
-      status,
-      statusText: existing.response.statusText,
-      headers,
-    })
-  }
-  return null
-}
-
-async function checkRouterIdempotencyBeforeHandler(req: EnhancedRequest): Promise<Response | null> {
-  const ctx = req._idempotencyContext
-  if (!ctx)
-    return null
-
-  const store = (ctx.store ?? defaultRouterIdempotencyStore) as typeof defaultRouterIdempotencyStore & {
-    setIfAbsent?: (key: string, record: RouterIdempotencyEntry, ttlSeconds?: number) => Promise<boolean> | boolean
-  }
-  const lockTtlSeconds = Math.max(1, Math.min(ctx.ttlSeconds, MAX_ROUTER_IDEMPOTENCY_LOCK_TTL_SECONDS))
-  const pendingEntry: RouterIdempotencyEntry = {
-    state: 'pending',
-    fingerprint: ctx.fingerprint,
-    expiresAt: Date.now() + lockTtlSeconds * 1000,
-  }
-
-  if (typeof store.setIfAbsent === 'function') {
-    const claimed = await store.setIfAbsent(ctx.storageKey, pendingEntry, lockTtlSeconds)
-    if (!claimed) {
-      const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-      if (existing) {
-        const replayed = replayRouterIdempotencyEntry(existing, ctx)
-        if (replayed)
-          return replayed
-      }
-      const retried = await store.setIfAbsent(ctx.storageKey, pendingEntry, lockTtlSeconds)
-      if (!retried) {
-        const retryExisting = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-        if (retryExisting) {
-          const replayed = replayRouterIdempotencyEntry(retryExisting, ctx)
-          if (replayed)
-            return replayed
-        }
-        return Response.json(
-          { error: 'A request with this Idempotency-Key is currently in progress.' },
-          { status: 409, headers: { 'Cache-Control': 'no-store' } },
-        )
-      }
-    }
-    return null
-  }
-
-  if (routerIdempotencyClaims.has(ctx.storageKey)) {
-    const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-    if (existing) {
-      const replayed = replayRouterIdempotencyEntry(existing, ctx)
-      if (replayed)
-        return replayed
-    }
-    return Response.json(
-      { error: 'A request with this Idempotency-Key is currently in progress.' },
-      { status: 409, headers: { 'Cache-Control': 'no-store' } },
-    )
-  }
-
-  routerIdempotencyClaims.add(ctx.storageKey)
-  try {
-    const existing = await store.get(ctx.storageKey) as RouterIdempotencyEntry | null | undefined
-    if (existing) {
-      routerIdempotencyClaims.delete(ctx.storageKey)
-      const replayed = replayRouterIdempotencyEntry(existing, ctx)
-      if (replayed)
-        return replayed
-    }
-    await (store.set as (key: string, value: unknown, ttl?: number) => Promise<void>)(ctx.storageKey, pendingEntry, lockTtlSeconds)
-    return null
-  }
-  catch (err) {
-    routerIdempotencyClaims.delete(ctx.storageKey)
-    throw err
-  }
-}
-
-async function releaseRouterIdempotencyOnError(req: EnhancedRequest): Promise<void> {
-  const ctx = req._idempotencyContext
-  if (!ctx)
-    return
-  const store = ctx.store ?? defaultRouterIdempotencyStore
-  try {
-    await store.delete(ctx.storageKey)
-  }
-  catch { /* ignore cleanup failure */ }
-  finally {
-    routerIdempotencyClaims.delete(ctx.storageKey)
-  }
-}
-
-async function storeRouterIdempotencyResponse(req: EnhancedRequest, response: Response): Promise<Response> {
-  const ctx = req._idempotencyContext
-  if (!ctx)
-    return response
-
-  const store = ctx.store ?? defaultRouterIdempotencyStore
-  try {
-    if ((!ctx.cacheServerErrors && response.status >= 500) || response.status === 429) {
-      await store.delete(ctx.storageKey)
-      return response
-    }
-
-    const isBodyless = response.status === 204 || response.status === 205 || response.status === 304
-    const maxBodyBytes = MAX_ROUTER_IDEMPOTENCY_BODY_BYTES
-    const declaredLen = Number(response.headers.get('content-length') ?? Number.NaN)
-    if (!isBodyless && Number.isFinite(declaredLen) && declaredLen > maxBodyBytes) {
-      await store.delete(ctx.storageKey)
-      return response
-    }
-
-    let rawBytes: Uint8Array = new Uint8Array(0)
-    if (!isBodyless && response.body) {
-      const bounded = await readStreamBounded(response.body, maxBodyBytes)
-      if (bounded.exceeded) {
-        await store.delete(ctx.storageKey)
-        const outHeaders = new Headers(response.headers)
-        outHeaders.set('Idempotency-Key', ctx.key)
-        return new Response(bounded.stream, {
-          status: response.status,
-          statusText: response.statusText,
-          headers: outHeaders,
-        })
-      }
-      rawBytes = bounded.bytes
-    }
-
-    const storedHeaders: Array<[string, string]> = []
-    response.headers.forEach((value, key) => {
-      // Never persist Set-Cookie into shared/replayed idempotency entries.
-      if (key.toLowerCase() !== 'set-cookie')
-        storedHeaders.push([key, value])
-    })
-
-    await store.set(
-      ctx.storageKey,
-      {
-        state: 'completed',
-        fingerprint: ctx.fingerprint,
-        expiresAt: Date.now() + ctx.ttlSeconds * 1000,
-        response: {
-          status: response.status,
-          statusText: response.statusText,
-          headers: storedHeaders,
-          bodyBase64: rawBytes.byteLength > 0 ? Buffer.from(rawBytes).toString('base64') : '',
-          fingerprint: ctx.fingerprint,
-          createdAt: Date.now(),
-        },
-      },
-      ctx.ttlSeconds,
-    )
-
-    const outHeaders = new Headers(response.headers)
-    outHeaders.set('Idempotency-Key', ctx.key)
-    return new Response(isBodyless ? null : (rawBytes as BodyInit), {
-      status: response.status,
-      statusText: response.statusText,
-      headers: outHeaders,
-    })
-  }
-  catch (err) {
-    try { await store.delete(ctx.storageKey) }
-    catch { /* ignore */ }
-    throw err
-  }
-  finally {
-    routerIdempotencyClaims.delete(ctx.storageKey)
-  }
+  if (cachedResponseHooksModule)
+    cachedResponseHooksModule.resetRouterIdempotencyStore()
 }
 
 /**
@@ -3728,7 +3258,7 @@ function createMiddlewareHandler(
 
       // Pre-handler idempotency check when `.middleware('idempotent')` stamped `_idempotencyContext`.
       if (enhancedReq._idempotencyContext) {
-        const replayedOrConflict = await checkRouterIdempotencyBeforeHandler(enhancedReq)
+        const replayedOrConflict = await loadResponseHooksModule().checkRouterIdempotencyBeforeHandler(enhancedReq)
         if (replayedOrConflict) {
           return await applyCorsIfConfigured(enhancedReq, replayedOrConflict)
         }
@@ -3797,7 +3327,8 @@ function createMiddlewareHandler(
           : resolvedResult as Response
       }
       catch (error) {
-        await releaseRouterIdempotencyOnError(enhancedReq)
+        if (enhancedReq._idempotencyContext)
+          await loadResponseHooksModule().releaseRouterIdempotencyOnError(enhancedReq)
         response = await createHandlerErrorResponse(error, enhancedReq, handlerKey || routeKey, router)
       }
 
@@ -3959,7 +3490,7 @@ function createMiddlewareHandler(
 
       // Post-response hook for `.middleware('cache.headers:...')`
       if (response && enhancedReq._cacheHeadersOptions)
-        response = await applySetCacheHeadersIfConfigured(enhancedReq, response)
+        response = await loadResponseHooksModule().applySetCacheHeadersIfConfigured(enhancedReq, response)
 
       // RFC 9745 / RFC 8594 deprecation headers for `.deprecate()` routes/groups
       if (response && routeState?.deprecation)
@@ -3975,7 +3506,7 @@ function createMiddlewareHandler(
 
       // Post-response hook for `.middleware('idempotent')` (strips Set-Cookie from cached entry)
       if (response && enhancedReq._idempotencyContext)
-        response = await storeRouterIdempotencyResponse(enhancedReq, response)
+        response = await loadResponseHooksModule().storeRouterIdempotencyResponse(enhancedReq, response)
 
       // Compression — runs as a post-action wrapper because the middleware
       // pipeline is pre-action only. The marker stamp (`_compress`) is
@@ -6320,167 +5851,6 @@ function readOldInputFromCookie(req: EnhancedRequest): Record<string, unknown> |
   return undefined
 }
 
-function parseFormattedDate(raw: string, format: string): Date | null {
-  const tokens: string[] = []
-  let regexStr = '^'
-  for (let i = 0; i < format.length;) {
-    const rest = format.slice(i)
-    if (rest.startsWith('YYYY')) {
-      tokens.push('YYYY')
-      regexStr += '(\\d{4})'
-      i += 4
-    }
-    else if (rest.startsWith('MM')) {
-      tokens.push('MM')
-      regexStr += '(\\d{2})'
-      i += 2
-    }
-    else if (rest.startsWith('DD')) {
-      tokens.push('DD')
-      regexStr += '(\\d{2})'
-      i += 2
-    }
-    else if (rest.startsWith('HH')) {
-      tokens.push('HH')
-      regexStr += '(\\d{2})'
-      i += 2
-    }
-    else if (rest.startsWith('mm')) {
-      tokens.push('mm')
-      regexStr += '(\\d{2})'
-      i += 2
-    }
-    else if (rest.startsWith('ss')) {
-      tokens.push('ss')
-      regexStr += '(\\d{2})'
-      i += 2
-    }
-    else {
-      regexStr += format[i]!.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-      i += 1
-    }
-  }
-  regexStr += '$'
-  const match = new RegExp(regexStr).exec(raw.trim())
-  if (!match)
-    return null
-
-  let year = 1970
-  let month = 1
-  let day = 1
-  let hour = 0
-  let minute = 0
-  let second = 0
-
-  for (let idx = 0; idx < tokens.length; idx++) {
-    const val = Number.parseInt(match[idx + 1]!, 10)
-    switch (tokens[idx]) {
-      case 'YYYY': year = val; break
-      case 'MM': month = val; break
-      case 'DD': day = val; break
-      case 'HH': hour = val; break
-      case 'mm': minute = val; break
-      case 'ss': second = val; break
-    }
-  }
-
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59)
-    return null
-
-  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
-  if (
-    Number.isNaN(date.getTime())
-    || date.getUTCFullYear() !== year
-    || date.getUTCMonth() !== month - 1
-    || date.getUTCDate() !== day
-  ) {
-    return null
-  }
-  return date
-}
-
-function wildcardMatch(pattern: string, value: string): boolean {
-  if (pattern === '*')
-    return true
-  let pIdx = 0
-  let vIdx = 0
-  let starIdx = -1
-  let matchIdx = 0
-  const pLen = pattern.length
-  const vLen = value.length
-
-  while (vIdx < vLen) {
-    if (pIdx < pLen && pattern[pIdx] === '*') {
-      starIdx = pIdx
-      matchIdx = vIdx
-      pIdx++
-    }
-    else if (pIdx < pLen && pattern[pIdx] === value[vIdx]) {
-      pIdx++
-      vIdx++
-    }
-    else if (starIdx !== -1) {
-      pIdx = starIdx + 1
-      matchIdx++
-      vIdx = matchIdx
-    }
-    else {
-      return false
-    }
-  }
-
-  while (pIdx < pLen && pattern[pIdx] === '*')
-    pIdx++
-
-  return pIdx === pLen
-}
-
-function normalizeMimeShorthand(type: string): string {
-  const lower = type.trim().toLowerCase()
-  if (lower === 'json') return 'application/json'
-  if (lower === 'html') return 'text/html'
-  if (lower === 'xml') return 'application/xml'
-  if (lower === 'text' || lower === 'txt') return 'text/plain'
-  return lower
-}
-
-function fallbackVerifySignedUrl(urlStr: string, options?: { absolute?: boolean }): boolean {
-  const secret = process.env.APP_KEY || process.env.STACKS_SIGNED_URL_SECRET
-  if (!secret || secret.length < 16)
-    return false
-  let parsed: URL
-  try {
-    parsed = new URL(urlStr, process.env.APP_URL || 'https://localhost')
-  }
-  catch {
-    return false
-  }
-  const sigs = parsed.searchParams.getAll('signature')
-  if (sigs.length !== 1 || !sigs[0])
-    return false
-  const presented = sigs[0].toLowerCase()
-  const expVals = parsed.searchParams.getAll('expires')
-  if (expVals.length > 1) return false
-  if (expVals.length === 1) {
-    if (!/^\d+$/.test(expVals[0]!)) return false
-    if (Date.now() / 1000 > Number.parseInt(expVals[0]!, 10)) return false
-  }
-  const stripped = new URL(parsed.toString())
-  stripped.searchParams.delete('signature')
-  stripped.searchParams.sort()
-  const checkPayload = (payload: string) => {
-    const expected = new Bun.CryptoHasher('sha256', secret).update(payload).digest('hex').toLowerCase()
-    if (expected.length !== presented.length) return false
-    let diff = 0
-    for (let i = 0; i < expected.length; i++)
-      diff |= expected.charCodeAt(i) ^ presented.charCodeAt(i)
-    return diff === 0
-  }
-  if (options?.absolute === false)
-    return checkPayload(`${stripped.pathname}${stripped.search}`)
-  return checkPayload(stripped.toString())
-}
-
 const nativeRequestText = Request.prototype.text
 const nativeRequestJson = Request.prototype.json
 const nativeRequestBytes = Request.prototype.bytes
@@ -6711,7 +6081,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     if (value instanceof Date)
       return Number.isNaN(value.getTime()) ? null : value
     if (format && typeof value === 'string')
-      return parseFormattedDate(value, format)
+      return loadRequestUtilsModule().parseFormattedDate(value, format)
     const parsed = new Date(value as string | number | Date)
     return Number.isNaN(parsed.getTime()) ? null : parsed
   },
@@ -6857,6 +6227,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
       .split(',')
       .map(part => part.split(';')[0]!.trim())
       .filter(Boolean)
+    const { normalizeMimeShorthand } = loadRequestUtilsModule()
     const candidates = (Array.isArray(contentTypes) ? contentTypes : [contentTypes]).map(normalizeMimeShorthand)
     return candidates.some((candidate) => {
       const [candType] = candidate.split('/')
@@ -6876,6 +6247,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
       pathname = this.url
     }
     const cleanPath = pathname.replace(/^\/+/, '')
+    const { wildcardMatch } = loadRequestUtilsModule()
     return patterns.some((pattern) => {
       const cleanPattern = pattern.replace(/^\/+/, '')
       return wildcardMatch(cleanPattern, cleanPath) || wildcardMatch(pattern, pathname)
@@ -6885,6 +6257,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
     const currentName = this._routeName
     if (!currentName)
       return false
+    const { wildcardMatch } = loadRequestUtilsModule()
     return patterns.some(pattern => wildcardMatch(pattern, currentName))
   },
   fullUrlWithQuery(query: Record<string, unknown>) {
@@ -6916,7 +6289,7 @@ const REQUEST_METHODS: Record<string, (...args: any[]) => any> & ThisType<Enhanc
       | undefined
     if (typeof verifier === 'function')
       return verifier(this.url, options).valid
-    return fallbackVerifySignedUrl(this.url, options)
+    return loadRequestUtilsModule().fallbackVerifySignedUrl(this.url, options)
   },
   // File handling — returns UploadedFile with store/storeAs methods.
   file(key: string) {
@@ -7445,24 +6818,8 @@ function wrapHandler(handler: StacksHandler, skipParsing = false, handlerKey = '
   }
 }
 
-/**
- * Add one form field to the parsed body. A key sent more than once - a
- * multi-select, a set of checkboxes, `tags=a&tags=b` - becomes an array of
- * every value, as the same keys in a query string do. It was assigned, so
- * only the last value survived and the rest were dropped without a word.
- */
-function addFormValue(body: Record<string, unknown>, key: string, value: unknown): void {
-  if (!Object.hasOwn(body, key))
-    body[key] = value
-  else if (Array.isArray(body[key]))
-    (body[key] as unknown[]).push(value)
-  else
-    body[key] = [body[key], value]
-}
-
 const DEFAULT_MAX_TEXT_BODY_BYTES = 10 * 1024 * 1024 // 10 MiB
 const DEFAULT_MAX_MULTIPART_BODY_BYTES = 50 * 1024 * 1024 // 50 MiB
-const UTF8_DECODER = new TextDecoder()
 
 let cachedConfiguredMaxBodyBytes: number | null | undefined
 
@@ -7489,64 +6846,6 @@ function resolveMaxRequestBodyBytesSync(routeMaxBodySize?: number, isMultipart =
   }
 
   return cachedConfiguredMaxBodyBytes ?? (isMultipart ? DEFAULT_MAX_MULTIPART_BODY_BYTES : DEFAULT_MAX_TEXT_BODY_BYTES)
-}
-
-async function readBoundedBytes(request: Request, maxBytes: number): Promise<Uint8Array> {
-  const declaredLength = request.headers.get('content-length')
-  if (declaredLength) {
-    const parsedLength = Number(declaredLength)
-    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
-      const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-      throw new HttpError(413, 'Payload Too Large')
-    }
-  }
-
-  const stream = request.body
-  if (!stream || typeof stream.getReader !== 'function') {
-    const buf = new Uint8Array(await request.arrayBuffer())
-    if (buf.byteLength > maxBytes) {
-      const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-      throw new HttpError(413, 'Payload Too Large')
-    }
-    return buf
-  }
-
-  const reader = stream.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (!value) continue
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {})
-        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-        throw new HttpError(413, 'Payload Too Large')
-      }
-      chunks.push(value)
-    }
-  }
-  finally {
-    reader.releaseLock()
-  }
-
-  if (chunks.length === 0) return new Uint8Array(0)
-  if (chunks.length === 1) return chunks[0]!
-  const merged = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    merged.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return merged
-}
-
-async function readBoundedTextBody(request: Request, maxBytes = DEFAULT_MAX_TEXT_BODY_BYTES): Promise<string> {
-  const bytes = await readBoundedBytes(request, maxBytes)
-  if (bytes.byteLength === 0) return ''
-  return UTF8_DECODER.decode(bytes)
 }
 
 /**
@@ -7595,7 +6894,7 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
         }
       }
       else {
-        raw = await readBoundedTextBody(req as unknown as Request, maxBytes)
+        raw = await loadBodyParsersModule().readBoundedTextBody(req as unknown as Request, maxBytes)
       }
       ;req._rawBody = raw
       ;req._rawBodyContentType = contentType
@@ -7615,76 +6914,14 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
       }
     }
     else if (mediaType.includes('application/x-www-form-urlencoded')) {
-      // Read a clone, so the request keeps its body. Handlers that own a form
-      // protocol read the wire body again after this: the OAuth token,
-      // introspection and revocation endpoints through `rawBody()`, the
-      // consent endpoint through `readTextBody(request)`, and form-encoded
-      // webhooks whose signature covers the raw body. Reading the request
-      // itself left all of them an empty body. A form is small and capped by
-      // `maxBytes`, so the second copy costs little.
-      const text = await readBoundedTextBody(req.clone(), maxBytes)
-      const params = new URLSearchParams(text)
-      const formBody = Object.create(null) as NonNullable<EnhancedRequest['formBody']>
-      params.forEach((value, key) => {
-        addFormValue(formBody, key, value)
-      })
-      ;req.formBody = formBody
+      await loadBodyParsersModule().parseUrlEncodedBody(req, maxBytes)
     }
     else if (mediaType.includes('multipart/form-data')) {
-      // Read directly from req without req.clone() or bytes.slice().buffer to avoid 4x memory amplification on uploads.
-      const bytes = await readBoundedBytes(req as unknown as Request, maxBytes)
-      let formData: FormData
-      try {
-        const boundedReq = new Request(req.url, {
-          method: req.method,
-          headers: req.headers,
-          body: bytes as unknown as BodyInit,
-        })
-        formData = await boundedReq.formData()
-      }
-      catch (parseErr) {
-        const message = parseErr instanceof Error ? parseErr.message : 'Invalid multipart body'
-        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-        throw new HttpError(400, `Invalid multipart body: ${message}`)
-      }
-      const formBody: Record<string, unknown> = Object.create(null)
-      const files: Record<string, File | File[]> = Object.create(null)
-      const MAX_MULTIPART_PARTS = 1000
-      let partCount = 0
-
-      formData.forEach((value, key) => {
-        partCount++
-        if (partCount > MAX_MULTIPART_PARTS)
-          return
-        if (value instanceof File) {
-          if (Object.hasOwn(files, key) && files[key]) {
-            if (Array.isArray(files[key])) {
-              (files[key] as File[]).push(value)
-            }
-            else {
-              files[key] = [files[key] as File, value]
-            }
-          }
-          else {
-            files[key] = value
-          }
-        }
-        else {
-          addFormValue(formBody, key, value)
-        }
-      })
-
-      if (partCount > MAX_MULTIPART_PARTS) {
-        const { HttpError } = routerHttpErrorModule ??= await import('@stacksjs/error-handling/http-error')
-        throw new HttpError(413, `Multipart form exceeds maximum of ${MAX_MULTIPART_PARTS} parts`)
-      }
-
-      Reflect.set(req, 'formBody', formBody)
-      Reflect.set(req, 'files', files)
+      await loadBodyParsersModule().parseMultipartBody(req, maxBytes)
     }
     else if (routeMaxBodySize !== undefined && req.body !== null) {
       // Enforce explicit `.maxBodySize()` even for text/plain or binary payloads
-      await readBoundedBytes(req.clone(), maxBytes)
+      await loadBodyParsersModule().readBoundedBytes(req.clone(), maxBytes)
     }
   }
   catch (e) {
@@ -7699,29 +6936,6 @@ async function parseRequestBody(req: EnhancedRequest, routeMaxBodySize?: number)
     if (typeof status === 'number') throw e
     log.debug('[stacks-router] Body parsing failed:', e)
   }
-}
-
-let signedStorageModule: typeof import('@stacksjs/storage') | undefined
-
-/** Whether a response of this type can run script when a browser renders it. */
-function isActiveContentType(contentType: string): boolean {
-  const type = contentType.split(';')[0]!.trim().toLowerCase()
-  return type === 'text/html'
-    || type === 'application/xhtml+xml'
-    || type === 'image/svg+xml'
-    || type === 'text/xml'
-    || type === 'application/xml'
-    || type.endsWith('+xml')
-    || type === 'text/javascript'
-    || type === 'application/javascript'
-    || type === 'application/ecmascript'
-}
-
-/** `attachment`, naming the file as stored (RFC 6266, with a UTF-8 form). */
-function attachmentDisposition(path: string): string {
-  const name = path.split('/').pop() || 'download'
-  const ascii = name.replace(/[^\x20-\x7E]|["\\]/g, '_')
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`
 }
 
 /**
@@ -7956,11 +7170,6 @@ function resolveGroupControllerHandler(handler: StacksHandler, controller: Contr
       throw new TypeError(`[Router] Controller object has no method '${methodName}'`)
     return method.call(controller, req)
   }
-}
-
-function resolveResourceHandlerBase(handler: string): string {
-  const stripped = handler.replace(/Action$/, '')
-  return stripped.startsWith('Actions/') ? stripped : `Actions/${stripped}`
 }
 
 function registerOnBunRouter(bunRouter: Router, method: string, fullPath: string, handler: RouteHandlerFn): void {
@@ -8670,93 +7879,13 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Resource route helper - generates standard CRUD routes like Laravel's Route::resource()
     resource(name: string, handler: string, options?: ResourceRouteOptions) {
-      const actions: ResourceAction[] = ['index', 'store', 'show', 'update', 'destroy']
-
-      const activeActions = options?.only
-        ? actions.filter(a => options.only!.includes(a))
-        : options?.except
-          ? actions.filter(a => !options.except!.includes(a))
-          : actions
-
-      const handlerBase = resolveResourceHandlerBase(handler)
-      log.debug(`[router] Resource: /${name} → ${handlerBase}*Action [${activeActions.join(', ')}]`)
-
-      const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
-
-      const registerResourceRoutes = () => {
-        for (const action of activeActions) {
-          switch (action) {
-            case 'index':
-              stacksRouter.get(`/${name}`, sibling('IndexAction')).name(`${name}.index`)
-              break
-            case 'store':
-              stacksRouter.post(`/${name}`, sibling('StoreAction')).name(`${name}.store`)
-              break
-            case 'show':
-              stacksRouter.get(`/${name}/:id`, sibling('ShowAction')).name(`${name}.show`)
-              break
-            case 'update':
-              stacksRouter.put(`/${name}/:id`, sibling('UpdateAction')).name(`${name}.update`)
-              break
-            case 'destroy':
-              stacksRouter.delete(`/${name}/:id`, sibling('DestroyAction')).name(`${name}.destroy`)
-              break
-          }
-        }
-      }
-
-      if (options?.middleware) {
-        stacksRouter.group({ middleware: options.middleware }, registerResourceRoutes)
-      }
-      else {
-        registerResourceRoutes()
-      }
-
+      loadRouteDiscoveryModule().mountResourceRoutes(stacksRouter as any, name, handler, options)
       return stacksRouter
     },
 
     // API resource route helper (excludes HTML `create` / `edit` form routes, supports PUT & PATCH update)
     apiResource(name: string, handler: string, options?: ResourceRouteOptions) {
-      const actions: ResourceAction[] = ['index', 'store', 'show', 'update', 'destroy']
-      const activeActions = options?.only
-        ? actions.filter(a => options.only!.includes(a))
-        : options?.except
-          ? actions.filter(a => !options.except!.includes(a))
-          : actions
-
-      const cleanName = name.replace(/^\/+/, '')
-      const handlerBase = resolveResourceHandlerBase(handler)
-      const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
-
-      const registerApiResourceRoutes = () => {
-        for (const action of activeActions) {
-          switch (action) {
-            case 'index':
-              stacksRouter.get(`/${cleanName}`, sibling('IndexAction')).name(`${cleanName}.index`)
-              break
-            case 'store':
-              stacksRouter.post(`/${cleanName}`, sibling('StoreAction')).name(`${cleanName}.store`)
-              break
-            case 'show':
-              stacksRouter.get(`/${cleanName}/:id`, sibling('ShowAction')).name(`${cleanName}.show`)
-              break
-            case 'update':
-              stacksRouter.match(['PUT', 'PATCH'], `/${cleanName}/:id`, sibling('UpdateAction')).name(`${cleanName}.update`)
-              break
-            case 'destroy':
-              stacksRouter.delete(`/${cleanName}/:id`, sibling('DestroyAction')).name(`${cleanName}.destroy`)
-              break
-          }
-        }
-      }
-
-      if (options?.middleware) {
-        stacksRouter.group({ middleware: options.middleware }, registerApiResourceRoutes)
-      }
-      else {
-        registerApiResourceRoutes()
-      }
-
+      loadRouteDiscoveryModule().mountApiResourceRoutes(stacksRouter as any, name, handler, options)
       return stacksRouter
     },
 
@@ -8769,101 +7898,13 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Singleton resource routes (without `{id}`): show, edit, update (+ optional creatable/destroyable)
     singleton(name: string, handler: string, options: SingletonRouteOptions = {}) {
-      const baseActions: SingletonAction[] = ['show', 'edit', 'update']
-      if (options.creatable)
-        baseActions.push('create', 'store')
-      if (options.destroyable)
-        baseActions.push('destroy')
-
-      const activeActions = options.only
-        ? baseActions.filter(a => options.only!.includes(a))
-        : options.except
-          ? baseActions.filter(a => !options.except!.includes(a))
-          : baseActions
-
-      const cleanName = name.replace(/^\/+/, '')
-      const handlerBase = resolveResourceHandlerBase(handler)
-      const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
-
-      const registerSingletonRoutes = () => {
-        for (const action of activeActions) {
-          switch (action) {
-            case 'create':
-              stacksRouter.get(`/${cleanName}/create`, sibling('CreateAction')).name(`${cleanName}.create`)
-              break
-            case 'store':
-              stacksRouter.post(`/${cleanName}`, sibling('StoreAction')).name(`${cleanName}.store`)
-              break
-            case 'show':
-              stacksRouter.get(`/${cleanName}`, sibling('ShowAction')).name(`${cleanName}.show`)
-              break
-            case 'edit':
-              stacksRouter.get(`/${cleanName}/edit`, sibling('EditAction')).name(`${cleanName}.edit`)
-              break
-            case 'update':
-              stacksRouter.match(['PUT', 'PATCH'], `/${cleanName}`, sibling('UpdateAction')).name(`${cleanName}.update`)
-              break
-            case 'destroy':
-              stacksRouter.delete(`/${cleanName}`, sibling('DestroyAction')).name(`${cleanName}.destroy`)
-              break
-          }
-        }
-      }
-
-      if (options.middleware) {
-        stacksRouter.group({ middleware: options.middleware }, registerSingletonRoutes)
-      }
-      else {
-        registerSingletonRoutes()
-      }
-
+      loadRouteDiscoveryModule().mountSingletonRoutes(stacksRouter as any, name, handler, options)
       return stacksRouter
     },
 
     // API singleton resource routes (excludes `create` / `edit` HTML routes)
     apiSingleton(name: string, handler: string, options: SingletonRouteOptions = {}) {
-      const baseActions: SingletonAction[] = ['show', 'update']
-      if (options.creatable)
-        baseActions.push('store')
-      if (options.destroyable)
-        baseActions.push('destroy')
-
-      const activeActions = options.only
-        ? baseActions.filter(a => options.only!.includes(a))
-        : options.except
-          ? baseActions.filter(a => !options.except!.includes(a))
-          : baseActions
-
-      const cleanName = name.replace(/^\/+/, '')
-      const handlerBase = resolveResourceHandlerBase(handler)
-      const sibling = (suffix: string): ActionPath => `${handlerBase}${suffix}` as ActionPath
-
-      const registerApiSingletonRoutes = () => {
-        for (const action of activeActions) {
-          switch (action) {
-            case 'store':
-              stacksRouter.post(`/${cleanName}`, sibling('StoreAction')).name(`${cleanName}.store`)
-              break
-            case 'show':
-              stacksRouter.get(`/${cleanName}`, sibling('ShowAction')).name(`${cleanName}.show`)
-              break
-            case 'update':
-              stacksRouter.match(['PUT', 'PATCH'], `/${cleanName}`, sibling('UpdateAction')).name(`${cleanName}.update`)
-              break
-            case 'destroy':
-              stacksRouter.delete(`/${cleanName}`, sibling('DestroyAction')).name(`${cleanName}.destroy`)
-              break
-          }
-        }
-      }
-
-      if (options.middleware) {
-        stacksRouter.group({ middleware: options.middleware }, registerApiSingletonRoutes)
-      }
-      else {
-        registerApiSingletonRoutes()
-      }
-
+      loadRouteDiscoveryModule().mountApiSingletonRoutes(stacksRouter as any, name, handler, options)
       return stacksRouter
     },
 
@@ -8931,308 +7972,32 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
     //                      registered); gate traffic on this one.
     // `/api/health` stays as an alias of ready.
     health(options?: HealthRouteOptions) {
-      const hasGetRoute = (p: string): boolean =>
-        routeStates.has(`GET:${p}`)
-        || bunRouter.routes.some(r => (r.method === 'GET' || r.method === 'ALL') && r.path === p)
-
-      const ready = async () => {
-        const { checkReadiness, healthReportStatusCode } = await import('./health')
-        const report = await checkReadiness()
-        const extra = typeof options?.extra === 'function' ? await options.extra() : options?.extra
-        const body = {
-          ...(options?.app ? { app: options.app } : {}),
-          ...report,
-          ...(extra ?? {}),
-        }
-        return Response.json(body, { status: healthReportStatusCode(report), headers: { 'Cache-Control': 'no-store' } })
-      }
-      if (!hasGetRoute('/api/health/live')) {
-        bunRouter.get('/api/health/live', async () => {
-          const { livenessReport } = await import('./health')
-          const report = livenessReport()
-          return Response.json(options?.app ? { app: options.app, ...report } : report, { headers: { 'Cache-Control': 'no-store' } })
-        })
-      }
-      if (!hasGetRoute('/api/health/ready'))
-        bunRouter.get('/api/health/ready', ready)
-      if (!hasGetRoute('/api/health'))
-        bunRouter.get('/api/health', ready)
-      if (options?.aliasPaths) {
-        for (const aliasPath of options.aliasPaths) {
-          if (aliasPath && !hasGetRoute(aliasPath))
-            bunRouter.get(aliasPath, ready)
-        }
-      }
-
-      // Fast `/up` liveness endpoint (Laravel 11/12 parity). Never clobbers a
-      // user-defined `GET /up` registered before or after `health()`.
-      const hasUpRoute = hasGetRoute('/up')
-      if (!hasUpRoute) {
-        defaultUpHandlerRegistered = true
-        bunRouter.get('/up', (req: EnhancedRequest) => {
-          if (userUpHandler)
-            return userUpHandler(req)
-          return createFastUpResponse()
-        })
-      }
-      // Internal route-introspection endpoint. Powers `buddy dev` route
-      // listing on startup and future `buddy route:list` consumers.
-      //
-      // Access semantics for `STACKS_EXPOSE_ROUTES` env:
-      //   - unset / empty   → endpoint is 404 outside dev
-      //   - "1"             → endpoint is open in non-prod, 404 in prod
-      //   - any other value → that value is a required token; the request
-      //                       must echo it as `X-Stacks-Routes-Token`
-      //                       (header) OR `?token=` query param. Works in
-      //                       any environment, prod included.
-      //
-      // The token mode closes stacksjs/stacks#1859 R-4: the previous
-      // implementation accepted `STACKS_EXPOSE_ROUTES=1` in prod with
-      // no auth gate, publishing the full route table + action paths
-      // to anyone who learned the URL.
-      if (!hasGetRoute('/__routes')) {
-        bunRouter.get('/__routes', (req: Request) => {
-          if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
-          return Response.json(listRegisteredRoutes())
-        })
-      }
-
-      // Signed-URL file server for the local disk. Pairs with
-      // `Storage.disk('local').signedUrl(...)`. Always-on (no env gate)
-      // because the URL itself is unguessable — without a valid HMAC
-      // token, every response is 403. The token is verified against
-      // both the path AND the expiry, so a leaked URL stops working
-      // at `exp` regardless of who holds it.
-      if (!hasGetRoute('/__storage/{path}')) {
-        bunRouter.get('/__storage/{path}', async (req: Request) => {
-        const url = new URL(req.url)
-        const token = url.searchParams.get('token')
-        // Route parameters are already decoded. Decode only the URL
-        // fallback so literal percent signs and encoded-looking filenames
-        // retain the same path that was signed.
-        const params = (req as Request & { params?: Record<string, string> }).params
-        let rawPath: string
-        if (params?.path) {
-          rawPath = params.path
-        }
-        else {
-          try {
-            rawPath = decodeURIComponent(url.pathname.replace(/^\/__storage\//, ''))
-          }
-          catch {
-            return new Response('Bad Request', { status: 400 })
-          }
-        }
-
-        if (!token || typeof rawPath !== 'string' || rawPath.length === 0) {
-          return new Response('Forbidden', { status: 403 })
-        }
-
-        const { verifySignedStorageToken, Storage } = signedStorageModule ??= await import('@stacksjs/storage')
-        const v = verifySignedStorageToken(token, rawPath)
-        if (!v.valid) {
-          // Differentiated body for dev visibility, generic for prod —
-          // we DON'T reveal the reason to the client (a malicious
-          // probe could differentiate "expired" vs "tampered" and
-          // refine attacks). 403 is intentionally opaque.
-          return new Response('Forbidden', { status: 403 })
-        }
-
-        try {
-          // The disk the token names, else the default disk: tokens minted
-          // before they carried one, or by createSignedStorageToken() directly.
-          // A disk that no longer exists is a 404, not a fall back to another.
-          let adapter: ReturnType<typeof Storage.disk>
-          if (v.claims?.disk) {
-            try {
-              adapter = Storage.disk(v.claims.disk)
-            }
-            catch {
-              return new Response('Not Found', { status: 404 })
-            }
-          }
-          else {
-            adapter = Storage.disk()
-          }
-          const exists = await adapter.fileExists(rawPath)
-          if (!exists) return new Response('Not Found', { status: 404 })
-          // Read as a Buffer (Node-style) which Response accepts as
-          // body input cleanly — Bun's `Uint8Array<ArrayBufferLike>` union
-          // sometimes doesn't widen to `BodyInit`.
-          const buf = await adapter.readToBuffer(rawPath)
-          const mime = await adapter.mimeType(rawPath).catch(() => 'application/octet-stream')
-          const headers: Record<string, string> = {
-            'Content-Type': mime,
-            // Files behind a signed URL are intentionally short-lived;
-            // tell intermediate caches not to keep a copy past the
-            // token's lifetime. `private, max-age=60` is a compromise
-            // between request rate to the storage backend and the risk
-            // of stale responses if a file is updated mid-window.
-            'Cache-Control': 'private, max-age=60',
-            'X-Content-Type-Options': 'nosniff',
-          }
-          // A document that can run script - HTML, SVG, XML, JavaScript - is
-          // downloaded, never rendered, and sandboxed if it is. Served inline
-          // from the app's own origin, an uploaded `.svg` or `.html` ran its
-          // script with the app's cookies and storage: stored XSS for anyone
-          // handed the link.
-          if (isActiveContentType(mime)) {
-            headers['Content-Disposition'] = attachmentDisposition(rawPath)
-            headers['Content-Security-Policy'] = 'sandbox'
-          }
-          return new Response(buf as unknown as Blob, { status: 200, headers })
-        }
-        catch (err) {
-          log.error('[storage] signed-url fetch failed:', err)
-          return new Response('Internal Error', { status: 500 })
-        }
-        })
-      }
-
-      // OpenAPI spec — live, regenerated on each hit. Same env gate as
-      // /__routes because exposing the full schema is implicitly
-      // exposing the route table. SwaggerUI/Insomnia/Postman can point
-      // straight at this URL in dev for instant docs.
-      if (!hasGetRoute('/__openapi.json')) {
-        bunRouter.get('/__openapi.json', async (req: Request) => {
-        if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
-        try {
-          const { generateOpenApi } = await import('@stacksjs/api')
-          // `write: false` because this route SERVES a spec, it does not
-          // produce the committed artifact. Called bare, `options.write` is
-          // undefined and the generator's `write !== false` test treated that
-          // as yes, so every hit on this route overwrote the tracked
-          // storage/framework/api/openapi.json with whatever that machine's
-          // APP_NAME happened to be.
-          //
-          // `portable: false` keeps the app's own name in the served document,
-          // which is the one place that is genuinely wanted.
-          const spec = await (generateOpenApi as (o: { write: boolean, portable: boolean }) => Promise<unknown>)({
-            write: false,
-            portable: false,
-          })
-          return Response.json(spec)
-        }
-        catch (err) {
-          return Response.json(
-            { error: 'OpenAPI generation failed', message: err instanceof Error ? err.message : String(err) },
-            { status: 500 },
-          )
-        }
-        })
-      }
-
-      // Interactive Scalar API Reference UI — shares the same authorization
-      // gate as /__openapi.json and /__routes, lazily importing @stacksjs/api
-      // so router startup never eagerly pulls in the API docs generator.
-      if (!hasGetRoute('/docs/api')) {
-        bunRouter.get('/docs/api', async (req: Request) => {
-        if (!isExposeRoutesAuthorized(req)) return Response.json({ error: 'disabled' }, { status: 404 })
-        try {
-          const { createApiDocsResponse } = await import('@stacksjs/api')
-          return createApiDocsResponse({ specUrl: '/__openapi.json' })
-        }
-        catch (err) {
-          return Response.json(
-            { error: 'API docs rendering failed', message: err instanceof Error ? err.message : String(err) },
-            { status: 500 },
-          )
-        }
-        })
-      }
+      loadRouteBuiltinsModule().mountHealthRoutes({
+        bunRouter,
+        hasGetRoute: (p: string) =>
+          routeStates.has(`GET:${p}`)
+          || bunRouter.routes.some(r => (r.method === 'GET' || r.method === 'ALL') && r.path === p),
+        onRegisterDefaultUp: () => { defaultUpHandlerRegistered = true },
+        getUserUpHandler: () => userUpHandler,
+        createFastUpResponse,
+        isExposeRoutesAuthorized,
+        listRegisteredRoutes,
+      }, options)
       return stacksRouter
     },
 
     imageTransform(prefix = '/_img', options: ImageTransformRouteOptions = {}) {
-      const normalizedPrefix = normalizeRoutePrefix(prefix, '/_img')
-      let cachedHandler: ((request: Request) => Promise<Response>) | undefined
-
-      const handleImageRequest = async (req: Request): Promise<Response> => {
-        if (!cachedHandler) {
-          const secret = options.secret ?? process.env.IMAGE_SIGNING_SECRET ?? process.env.IMAGE_TRANSFORM_SECRET ?? process.env.APP_KEY ?? ''
-          if (!secret)
-            return new Response('Image transform signing secret is not configured', { status: 503 })
-
-          const imageSpec = '@stacksjs/image'
-          const imageMod = await import(imageSpec) as {
-            createImageTransformHandler: (opts: Record<string, unknown>) => (request: Request) => Promise<Response>
-          }
-
-          const resolveSource = options.resolveSource ?? (async (safePath: string) => {
-            const { Storage } = signedStorageModule ??= await import('@stacksjs/storage')
-            const adapter = options.disk ? Storage.disk(options.disk) : Storage.disk()
-            if (!await adapter.fileExists(safePath))
-              return null
-            const buf = await adapter.readToBuffer(safePath)
-            return new Uint8Array(buf)
-          })
-
-          cachedHandler = imageMod.createImageTransformHandler({
-            secret,
-            prefix: normalizedPrefix,
-            resolveSource,
-            ...(options.transform ? { transform: options.transform } : {}),
-            ...(options.cacheControl !== undefined ? { cacheControl: options.cacheControl } : {}),
-            ...(options.maxWidth !== undefined ? { maxWidth: options.maxWidth } : {}),
-            ...(options.maxHeight !== undefined ? { maxHeight: options.maxHeight } : {}),
-            ...(options.now ? { now: options.now } : {}),
-          })
-        }
-
-        return await cachedHandler(req)
-      }
-
-      bunRouter.get(`${normalizedPrefix}/*`, handleImageRequest)
-      bunRouter.head(`${normalizedPrefix}/*`, handleImageRequest)
+      loadRouteBuiltinsModule().mountImageTransformRoutes(bunRouter, normalizeRoutePrefix(prefix, '/_img'), options)
       return stacksRouter
     },
 
     tus(prefix = '/tus', options: TusRouteOptions = {}) {
-      const normalizedPrefix = normalizeRoutePrefix(prefix, '/tus')
-      let cachedHandler: ((request: Request) => Promise<Response>) | undefined
-
-      const handleTusRequest = async (req: Request): Promise<Response> => {
-        if (!cachedHandler) {
-          const storageSpec = '@stacksjs/storage'
-          const storageMod = await import(storageSpec) as {
-            createTusHandler: (opts?: Record<string, unknown>) => (request: Request) => Promise<Response>
-          }
-          cachedHandler = storageMod.createTusHandler({
-            ...options,
-            pathPrefix: options.pathPrefix ?? normalizedPrefix,
-          })
-        }
-        return await cachedHandler(req)
-      }
-
-      bunRouter.options(normalizedPrefix, handleTusRequest)
-      bunRouter.post(normalizedPrefix, handleTusRequest)
-      bunRouter.options(`${normalizedPrefix}/{id}`, handleTusRequest)
-      bunRouter.get(`${normalizedPrefix}/{id}`, handleTusRequest)
-      bunRouter.patch(`${normalizedPrefix}/{id}`, handleTusRequest)
-      bunRouter.delete(`${normalizedPrefix}/{id}`, handleTusRequest)
+      loadRouteBuiltinsModule().mountTusRoutes(bunRouter, normalizeRoutePrefix(prefix, '/tus'), options)
       return stacksRouter
     },
 
     ohDearHealth(path = '/__ohdear', options: OhDearHealthRouteOptions = {}) {
-      const normalizedPath = normalizeRoutePrefix(path, '/__ohdear')
-
-      const handleOhDearRequest = async (req: Request): Promise<Response> => {
-        const healthSpec = '@stacksjs/health'
-        const healthMod = await import(healthSpec) as {
-          Health: { run: (opts?: Record<string, unknown>) => Promise<unknown> }
-          createOhDearHealthResponse: (report: unknown, opts?: { secret?: string, request?: Request }) => Response
-        }
-        const registry = options.registry ?? healthMod.Health
-        const report = await registry.run(options.runOptions)
-        const secret = options.secret ?? process.env.OHDEAR_HEALTH_CHECK_SECRET
-        return healthMod.createOhDearHealthResponse(report, {
-          ...(secret ? { secret } : {}),
-          request: req,
-        })
-      }
-
-      bunRouter.get(normalizedPath, handleOhDearRequest)
+      loadRouteBuiltinsModule().mountOhDearHealthRoute(bunRouter, normalizeRoutePrefix(path, '/__ohdear'), options)
       return stacksRouter
     },
 
@@ -9308,7 +8073,7 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
       // Directly served requests need the same read-after-write tracking as
       // serverResponse(), including requests that bypass the route pipeline.
-      await wrapHandleRequestForDatabaseContext(bunRouter)
+      wrapHandleRequestForDatabaseContext(bunRouter)
 
       // After the routes and the view configuration, before the first request:
       // the one moment an application can do work once without racing a reader
@@ -9371,153 +8136,12 @@ export function createStacksRouter(config: StacksRouterConfig = {}): StacksRoute
 
     // Import routes from route registry
     async importRoutes(): Promise<void> {
-      // Load user-defined routes
-      log.debug('[router] Loading user routes from registry...')
-      try {
-        // `app/Routes.ts` is a manifest of which route files to load, not
-        // where routes are written, so it is optional: an app whose routes
-        // all live in `routes/api.ts` gets the default registry instead of
-        // an API server that dies on "Cannot find module".
-        const { appRouteRegistry, loadRoutes } = await import('./route-loader')
-        await loadRoutes(await appRouteRegistry())
-      }
-      catch (error) {
-        log.error('Failed to load route registry:', error)
-        throw error
-      }
-
-      // Load ORM-generated API routes.
-      //
-      // The PACKAGE is tried first, and that ordering is load-bearing. The
-      // vendored `storage/framework/orm/routes.ts` is copied into an app once
-      // and nothing re-vendors it: `@stacksjs/orm` publishes `dist/routes.js`
-      // and no `routes.ts`, so an app that upgrades the package keeps running
-      // whatever generator its vendored copy froze at. One app was serving a
-      // copy old enough to compare route paths literally, so a generated
-      // `PATCH /api/sites/{id}` did not recognise a hand-written
-      // `/api/sites/{siteId}` as the same endpoint, registered alongside it,
-      // and the hand-written handler's authorization check stopped running
-      // (stacksjs/stacks#2364).
-      //
-      // `core/server/src/start.ts` and `core/api/src/generate-openapi.ts`
-      // already resolve it package-first; this path and `defaults/bootstrap.ts`
-      // were the two that did not, which is why the same app could be correct
-      // under one entrypoint and shadowed under another.
-      //
-      // The vendored paths remain as fallbacks for a checkout with no built
-      // package behind the specifier.
-      log.debug('[router] Loading ORM routes...')
-      // Held in a variable so the specifier resolves at runtime: a literal one
-      // is resolved while transpiling, and an unresolvable literal fails the
-      // module rather than throwing where it can be caught.
-      const ormRoutesPackage = '@stacksjs/orm/routes'
-      let ormRoutesLoaded = false
-      try {
-        await import(ormRoutesPackage)
-        ormRoutesLoaded = true
-        log.debug(`[router] ORM routes loaded from ${ormRoutesPackage}`)
-      }
-      catch (error) {
-        log.debug('[router] ORM routes not available from the package, trying the vendored copy\n', error)
-      }
-
-      const ormRoutesCandidates = ormRoutesLoaded
-        ? []
-        : [
-            frameworkPath('orm/routes.ts'),
-            frameworkPath('core/orm/routes.ts'),
-          ]
-      for (const candidate of ormRoutesCandidates) {
-        try {
-          if (await Bun.file(candidate).exists()) {
-            await import(candidate)
-            ormRoutesLoaded = true
-            // Which generator is running is the one fact that made #2364
-            // undiagnosable from outside, so say it rather than debug it.
-            log.info(`[router] ORM routes loaded from the vendored copy at ${candidate}. `
-              + `This file is not refreshed by upgrading @stacksjs/orm - delete it to use the package.`)
-            break
-          }
-        }
-        catch (error) {
-          // WARN, not debug: a throwing candidate is a real problem. This
-          // loader tries the canonical copy first and falls through to the
-          // legacy one on ANY error — so a canonical file that throws at
-          // import (e.g. a hard `import config/qb.ts` on a project without
-          // one) silently serves the STALE legacy copy, and every edit to
-          // the canonical file appears to do nothing. Make that visible.
-          log.warn(`[router] ORM routes candidate failed to load, falling back to next: ${candidate}\n`, error)
-        }
-      }
-      // The package was already tried first, above: an app scaffolded before the
-      // vendored shim was fixed carries one that re-exports `../core/orm/routes`,
-      // a directory that exists in this repository and nowhere else, and the
-      // package is what it can actually reach.
-
-      if (!ormRoutesLoaded)
-        log.warn('[router] No ORM routes candidate loaded - model useApi endpoints are unavailable.')
-
-      // Load routes from discovered packages
-      log.debug('[router] Loading discovered package routes...')
-      try {
-        await stacksRouter.loadDiscoveredRoutes()
-      }
-      catch (error) {
-        log.debug('Package route discovery skipped:', error)
-      }
-
-      // Fail-closed boot validation (stacksjs/stacks#1957): every
-      // middleware alias referenced by a registered route — including
-      // those from discovered pantry packages above — must resolve NOW.
-      // A typo'd alias aborts boot instead of serving the route
-      // unprotected; the request-time guard in createMiddlewareHandler
-      // is the 500 backstop for anything registered after this point.
-      await assertRouteMiddlewareResolvable()
+      await loadRouteDiscoveryModule().runImportRoutes(stacksRouter as any, assertRouteMiddlewareResolvable)
     },
 
     // Load routes from discovered Stacks packages in pantry
     async loadDiscoveredRoutes(): Promise<void> {
-      try {
-        const manifestPath = storagePath('framework/discovered-packages.json')
-        const file = Bun.file(manifestPath)
-        if (!(await file.exists())) return
-
-        const manifest = await file.json()
-        const packages = manifest?.packages
-        if (!packages) return
-
-        for (const [pkgName, meta] of Object.entries(packages) as [string, any][]) {
-          const routes = meta?.routes
-          if (!routes) continue
-
-          const routeList = Array.isArray(routes) ? routes : [routes]
-          // Discovery records where it found the package. Falling back to
-          // `pantry/<name>` keeps a manifest written before that field existed
-          // working, but it is only ever right for the pantry tree: a package
-          // a user installed lives in node_modules, and reading its routes
-          // from pantry silently found nothing.
-          const pkgDir = meta?.root
-            ? projectPath(meta.root)
-            : `${projectPath('pantry')}/${pkgName}`
-
-          for (const routeFile of routeList) {
-            log.debug(`[router] Discovered route: ${pkgName} → ${routeFile}`)
-            const fullPath = routeFile.startsWith('/') ? routeFile : `${pkgDir}/${routeFile}`
-            const prefix = meta?.routePrefix
-            const middleware = meta?.routeMiddleware
-
-            try {
-              await stacksRouter.register(fullPath, { prefix, middleware })
-            }
-            catch (err) {
-              log.warn(`Failed to load routes from package '${pkgName}': ${err}`)
-            }
-          }
-        }
-      }
-      catch {
-        // No manifest or failed to parse — skip silently
-      }
+      await loadRouteDiscoveryModule().runLoadDiscoveredRoutes(stacksRouter as any)
     },
   }
 
@@ -9968,13 +8592,12 @@ let routesLoadPromise: Promise<void> | null = null
  * older one) still serves requests.
  */
 type ContextDispatcher = <T, A>(fn: (arg: A) => T, arg: A) => T
-type ContextRunner = <T>(fn: () => T) => T
-interface DatabaseRoutingApi {
-  runInDatabaseRoutingContext?: ContextDispatcher
-  withDatabaseRoutingContext?: ContextRunner
-  withRoutingContext?: ContextRunner
+const DATABASE_ROUTING_DISPATCHER_KEY = Symbol.for('stacks.database.routingDispatcher')
+const databaseRoutingGlobal = globalThis as Record<symbol, unknown>
+const dispatchInDatabaseRoutingContext: ContextDispatcher = (fn, arg) => {
+  const active = databaseRoutingGlobal[DATABASE_ROUTING_DISPATCHER_KEY] as ContextDispatcher | undefined
+  return active ? active(fn, arg) : fn(arg)
 }
-let routingContextDispatcher: ContextDispatcher | null = null
 
 const databaseContextWrappedRouters = new WeakSet<Router>()
 
@@ -10211,42 +8834,14 @@ function wrapNativeRoutesForDatabaseContext(router: Router, dispatchInRoutingCon
   nativeRouter._nativeDatabaseContextWrapped = true
 }
 
-async function wrapHandleRequestForDatabaseContext(router: Router): Promise<void> {
+function wrapHandleRequestForDatabaseContext(router: Router): void {
   if (databaseContextWrappedRouters.has(router)) return
-  const dispatchInRoutingContext = await getRoutingContextDispatcher()
-  // Concurrent serve() calls can resolve the runner together.
-  if (databaseContextWrappedRouters.has(router)) return
-  wrapNativeRoutesForDatabaseContext(router, dispatchInRoutingContext)
+  wrapNativeRoutesForDatabaseContext(router, dispatchInDatabaseRoutingContext)
   const original = router.handleRequest.bind(router)
   router.handleRequest = request => requestCaptureEnabled()
-    ? observeHttpRequest(request, () => dispatchInRoutingContext(original, request))
-    : dispatchInRoutingContext(original, request)
+    ? observeHttpRequest(request, () => dispatchInDatabaseRoutingContext(original, request))
+    : dispatchInDatabaseRoutingContext(original, request)
   databaseContextWrappedRouters.add(router)
-}
-
-async function getRoutingContextDispatcher(): Promise<ContextDispatcher> {
-  if (!routingContextDispatcher) {
-    try {
-      // The root barrel also evaluates migrations, seeders, and every driver.
-      // This public subpath owns the request context without loading database
-      // config, drivers, or query builders into every HTTP server process.
-      let database = await import('@stacksjs/database/replicas') as unknown as DatabaseRoutingApi
-      if (typeof database.runInDatabaseRoutingContext !== 'function' && typeof database.withDatabaseRoutingContext !== 'function')
-        database = await import('@stacksjs/database/runtime') as unknown as DatabaseRoutingApi
-      const dispatcher = database.runInDatabaseRoutingContext
-      const runner = database.withDatabaseRoutingContext ?? database.withRoutingContext
-      routingContextDispatcher = typeof dispatcher === 'function'
-        ? dispatcher
-        : typeof runner === 'function'
-          ? ((fn, arg) => runner(() => fn(arg)))
-          : ((fn, arg) => fn(arg))
-    }
-    catch {
-      // No database package available — routing is moot, so run unwrapped.
-      routingContextDispatcher = (fn, arg) => fn(arg)
-    }
-  }
-  return routingContextDispatcher
 }
 
 /**
@@ -10254,18 +8849,7 @@ async function getRoutingContextDispatcher(): Promise<ContextDispatcher> {
  * This is the main entry point for the Stacks server
  */
 export function serverResponse(request: Request, _body?: string): Promise<Response> {
-  if (routingContextDispatcher)
-    return routingContextDispatcher(handleServerRequest, request)
-
-  return dispatchServerRequestAfterContextInit(request)
-}
-
-async function dispatchServerRequestAfterContextInit(request: Request): Promise<Response> {
-  const dispatchInRoutingContext = await getRoutingContextDispatcher()
-  // The context must wrap the whole handler, not just the dispatch: a write
-  // in a controller has to be visible to a read later in the same request,
-  // and AsyncLocalStorage carries the store across every await inside.
-  return dispatchInRoutingContext(handleServerRequest, request)
+  return dispatchInDatabaseRoutingContext(handleServerRequest, request)
 }
 
 let handleServerRequest: (request: Request) => Promise<Response> = handleServerRequestBeforeRoutes
