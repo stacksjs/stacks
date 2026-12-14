@@ -1,5 +1,41 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.839...v0.75.840)
+
+## ✨ Features
+
+- **compliance**: add GuardDuty and AWS Config checks to compliance:check --cloud ([84885c3](https://github.com/stacksjs/stacks/commit/84885c3)) _(by glennmichael123)_ ([stacksjs/stacks#3620](https://github.com/stacksjs/stacks/issues/3620))
+- **cloud**: apply compliance profile GuardDuty and AWS Config defaults to the AWS stack ([abfce5c](https://github.com/stacksjs/stacks/commit/abfce5c)) _(by glennmichael123)_ ([stacksjs/stacks#3620](https://github.com/stacksjs/stacks/issues/3620))
+- **config**: enable GuardDuty and AWS Config under soc2 and hipaa ([7ae06f5](https://github.com/stacksjs/stacks/commit/7ae06f5)) _(by glennmichael123)_ ([stacksjs/stacks#3620](https://github.com/stacksjs/stacks/issues/3620))
+- **buddy**: unify desktop:apple ASC env fallbacks and AuthKey .p8 auto-discovery ([3d1318b](https://github.com/stacksjs/stacks/commit/3d1318b)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **auth**: type tryAuthenticateRequest's user as the row Auth resolves ([5ad775c](https://github.com/stacksjs/stacks/commit/5ad775c)) _(by Chris Breuer)_
+- **cloud**: say why a configured CDN cannot be purged instead of "No CDN is configured" ([94c26ac](https://github.com/stacksjs/stacks/commit/94c26ac)) _(by Chris Breuer)_
+
+## ⚡ Performance Improvements
+
+- **router**: defer database replica context and split cold router modules ([a8b6b78](https://github.com/stacksjs/stacks/commit/a8b6b78)) _(by glennmichael123)_
+- **router**: optimize stock GET/POST/CSRF hot paths and trim runtime startup graph ([a59cb20](https://github.com/stacksjs/stacks/commit/a59cb20)) _(by glennmichael123)_
+
+## 📝 Documentation
+
+- **compliance**: document GuardDuty, AWS Config, and their --cloud compliance checks ([63af80a](https://github.com/stacksjs/stacks/commit/63af80a)) _(by glennmichael123)_ ([stacksjs/stacks#3620](https://github.com/stacksjs/stacks/issues/3620))
+
+## ✅ Tests
+
+- **orm**: follow the ORM routes fallback into route-discovery.ts ([2c06d2b](https://github.com/stacksjs/stacks/commit/2c06d2b)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: ts-cloud 0.16.186, for GuardDuty and AWS Config with alert routing ([de4c06b](https://github.com/stacksjs/stacks/commit/de4c06b)) _(by glennmichael123)_ ([stacksjs/stacks#3620](https://github.com/stacksjs/stacks/issues/3620))
+
+## Contributors
+
+- _Chris Breuer_
+- _glennmichael123_
+
 [Compare changes](https://github.com/stacksjs/stacks/compare/v0.75.838...v0.75.839)
 
 ## ✨ Features
