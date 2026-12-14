@@ -1,6 +1,6 @@
 /**
  * What a compliance profile changes in the AWS stack a deploy builds
- * (stacksjs/stacks#3623, stacksjs/stacks#3619).
+ * (stacksjs/stacks#3623, stacksjs/stacks#3619, stacksjs/stacks#3620).
  *
  * ts-cloud builds the stack from `config/cloud.ts` and knows nothing of the
  * profile in `config/compliance.ts`, so every place that hands the config to
@@ -14,12 +14,22 @@ import { complianceDefault, complianceProfile } from '@stacksjs/config'
 type Databases = NonNullable<NonNullable<CloudConfig['infrastructure']>['databases']>
 type Security = NonNullable<NonNullable<CloudConfig['infrastructure']>['security']>
 
+interface SecurityProfileDefaults {
+  wantCloudTrail: boolean
+  retentionDays: number
+  wantGuardDuty: boolean
+  wantAwsConfig: boolean
+}
+
 /**
  * The config with the profile's defaults filled in:
  * - under `soc2` and `hipaa`, `infrastructure.security.cloudtrail` is turned
  *   on with CloudWatch Logs retention matching the profile (365 days under
  *   `soc2`, 2192 days under `hipaa`) unless the app sets `cloudtrail: false`
  *   or `{ enabled: false }`;
+ * - under `soc2` and `hipaa`, `infrastructure.security.guardDuty` and
+ *   `infrastructure.security.awsConfig` are turned on unless the app sets
+ *   them to `false` or `{ enabled: false }`;
  * - under `hipaa`, every Postgres and MySQL database runs Multi-AZ, with a
  *   standby in a second availability zone, unless its entry sets `multiAZ`
  *   itself.
@@ -36,10 +46,18 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
 
   const wantMultiAz = complianceDefault('multiAzDatabases', undefined, false, profile)
   const wantCloudTrail = complianceDefault('cloudTrail', undefined, false, profile)
-  if (!wantMultiAz && !wantCloudTrail)
+  const wantGuardDuty = complianceDefault('guardDuty', undefined, false, profile)
+  const wantAwsConfig = complianceDefault('awsConfig', undefined, false, profile)
+  if (!wantMultiAz && !wantCloudTrail && !wantGuardDuty && !wantAwsConfig)
     return config
 
-  const retentionDays = complianceDefault('cloudTrailLogRetentionDays', undefined, 365, profile)
+  const securityDefaults: SecurityProfileDefaults = {
+    wantCloudTrail,
+    retentionDays: complianceDefault('cloudTrailLogRetentionDays', undefined, 365, profile),
+    wantGuardDuty,
+    wantAwsConfig,
+  }
+  const wantSecurity = wantCloudTrail || wantGuardDuty || wantAwsConfig
 
   let result: T = config
   if (wantMultiAz) {
@@ -48,15 +66,15 @@ export function withComplianceDefaults<T extends CloudConfig>(config: T, profile
       result = { ...result, infrastructure: { ...result.infrastructure, databases } }
   }
 
-  if (wantCloudTrail) {
-    const security = withCloudTrail(result.infrastructure?.security, retentionDays)
+  if (wantSecurity) {
+    const security = withSecurityDefaults(result.infrastructure?.security, securityDefaults, false)
     if (security)
       result = { ...result, infrastructure: { ...result.infrastructure, security } }
   }
 
   for (const [name, environment] of Object.entries(config.environments ?? {})) {
     const dbOverrides = wantMultiAz ? withMultiAz(environment?.infrastructure?.databases) : undefined
-    const secOverrides = wantCloudTrail ? withEnvironmentCloudTrail(environment?.infrastructure?.security, retentionDays) : undefined
+    const secOverrides = wantSecurity ? withSecurityDefaults(environment?.infrastructure?.security, securityDefaults, true) : undefined
     if (dbOverrides || secOverrides) {
       result = {
         ...result,
@@ -98,30 +116,65 @@ function withMultiAz(databases: Databases | undefined): Databases | undefined {
   return changed ? result : undefined
 }
 
-/** Security config with CloudTrail filled in from the profile, or `undefined` when unchanged. */
-function withCloudTrail(security: Security | undefined, retentionDays: number): Security | undefined {
-  const configured = security?.cloudtrail
-  if (configured === false)
-    return undefined
-  if (typeof configured === 'object' && configured !== null && configured.enabled === false)
-    return undefined
-  if (configured === undefined || configured === true)
-    return { ...security, cloudtrail: { enabled: true, logRetentionDays: retentionDays } }
-  if (configured.enabled !== undefined && configured.logRetentionDays !== undefined)
-    return undefined
-  return {
-    ...security,
-    cloudtrail: {
-      ...configured,
-      enabled: configured.enabled ?? true,
-      logRetentionDays: configured.logRetentionDays ?? retentionDays,
-    },
+/** Fill a boolean-or-object security toggle (`guardDuty` / `awsConfig`) when unset or partial. */
+function resolveToggleDefault<T extends { enabled?: boolean }>(
+  configured: boolean | T | undefined,
+  envOnly: boolean,
+): { changed: true, value: T } | { changed: false } {
+  if (envOnly && configured === undefined)
+    return { changed: false }
+  if (configured === false || configured === true)
+    return { changed: false }
+  if (configured === undefined)
+    return { changed: true, value: { enabled: true } as T }
+  if (typeof configured === 'object' && configured !== null) {
+    if (configured.enabled !== undefined)
+      return { changed: false }
+    return { changed: true, value: { ...configured, enabled: true } }
   }
+  return { changed: false }
 }
 
-/** Fill profile defaults into an environment's own `cloudtrail` override without shadowing the base one. */
-function withEnvironmentCloudTrail(security: Security | undefined, retentionDays: number): Security | undefined {
-  if (security?.cloudtrail === undefined)
-    return undefined
-  return withCloudTrail(security, retentionDays)
+/** Security config with CloudTrail, GuardDuty, and AWS Config defaults filled in, or `undefined` when unchanged. */
+function withSecurityDefaults(
+  security: Security | undefined,
+  defaults: SecurityProfileDefaults,
+  envOnly: boolean,
+): Security | undefined {
+  let next: Security | undefined
+
+  if (defaults.wantCloudTrail) {
+    const configured = security?.cloudtrail
+    if (!(envOnly && configured === undefined)) {
+      if (configured === undefined || configured === true) {
+        next = { ...(next ?? security), cloudtrail: { enabled: true, logRetentionDays: defaults.retentionDays } }
+      }
+      else if (typeof configured === 'object' && configured !== null && configured.enabled !== false) {
+        if (configured.enabled === undefined || configured.logRetentionDays === undefined) {
+          next = {
+            ...(next ?? security),
+            cloudtrail: {
+              ...configured,
+              enabled: configured.enabled ?? true,
+              logRetentionDays: configured.logRetentionDays ?? defaults.retentionDays,
+            },
+          }
+        }
+      }
+    }
+  }
+
+  if (defaults.wantGuardDuty) {
+    const resolved = resolveToggleDefault(security?.guardDuty, envOnly)
+    if (resolved.changed)
+      next = { ...(next ?? security), guardDuty: resolved.value }
+  }
+
+  if (defaults.wantAwsConfig) {
+    const resolved = resolveToggleDefault(security?.awsConfig, envOnly)
+    if (resolved.changed)
+      next = { ...(next ?? security), awsConfig: resolved.value }
+  }
+
+  return next
 }
