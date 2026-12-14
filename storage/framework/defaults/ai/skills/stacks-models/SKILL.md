@@ -459,6 +459,9 @@ Load these reference files only when the task touches their scope:
   of a validator is not a promise that an arbitrary request body is safe.
 - Dashboard-highlighted models (`dashboard: { highlight: true }`) appear
   prominently in the admin UI.
+- For programmatic model metadata, relationship configs, pivot tables, and
+  attribute rule introspection shared by ORM and migrations, see
+  `stacks-model-meta` (`@stacksjs/model-meta`).
 
 ### Bounded retention jobs
 

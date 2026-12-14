@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Settings"
+  short_description: "Typed runtime settings with validation, AES-GCM encryption, caching, and audits"
+policy:
+  allow_implicit_invocation: false

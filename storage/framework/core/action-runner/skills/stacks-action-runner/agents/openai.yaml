@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Action Runner"
+  short_description: "Cycle-breaking action runner hook for dispatching named Stacks actions"
+policy:
+  allow_implicit_invocation: false

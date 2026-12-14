@@ -176,3 +176,4 @@ Retained tests are under `core/config/tests/`; driver readiness also has
 ## Related Skills
 
 - `stacks-configuration` - `bunfig.toml` preload order, `tsconfig`/`tsgo` chain, and project bootstrap.
+- `stacks-settings` - mutable runtime application settings (`@stacksjs/settings`) with validation, AES-GCM encryption, caching, tenant scoping, and audit events.

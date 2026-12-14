@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks WAF"
+  short_description: "In-process zig-waf OWASP CRS request inspection and SecLang rule rendering"
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Support Elements"
+  short_description: "Embeddable HQ.support custom elements, Shadow DOM controller, and locale helpers"
+policy:
+  allow_implicit_invocation: false

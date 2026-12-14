@@ -393,3 +393,5 @@ hooks in events or app-owned actions rather than copying these files.
   offboarding: a disabled account is refused on every sign-in path.
 - SMS STOP is never bypassed by `ignorePreferences`; only an explicit
   `ignoreOptOut` for legally required messages (`stacks-notifications`).
+- For the in-process `zig-waf` OWASP CRS engine, SecLang rule rendering, bypass
+  paths, and exclusions, see `stacks-waf` (`@stacksjs/waf`).

@@ -438,3 +438,4 @@ route.post('/users', 'Actions/Users/CreateUserAction')
 - The HealthAction at `/health` is useful for container health checks
 - Login action returns `{ token: string, user: { id, email, name } }`
 - All dashboard settings actions read/write from the corresponding config files
+- Use `stacks-action-runner` (`@stacksjs/action-runner`) when registering, mocking, or calling `runNamedAction()` from queue, scheduler, or DNS packages without importing `@stacksjs/actions` directly

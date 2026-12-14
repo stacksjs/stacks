@@ -224,3 +224,4 @@ the Stacks adaptation rules in `stacks-flow` (`ENGINEERING.md`).
 - **Breaking changes only for feat/fix** - `allowBreakingChanges: ['feat', 'fix']`
 - **No max header length** - `maxHeaderLength: Infinity`
 - **Git hooks config re-exports** - `git-hooks.config.ts` just re-exports from `config/git.ts`
+- **GitHub REST API client** - use `stacks-github` (`@stacksjs/github`) for org CI dashboards, workflow failure alerts, runner pressure detection, and programmatic multi-file PRs

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks GitHub"
+  short_description: "GitHub REST client for CI dashboards, workflow alerts, search, and API pull requests"
+policy:
+  allow_implicit_invocation: false

@@ -18,7 +18,7 @@ describe('native skill discovery coverage', () => {
         expect(existsSync(join(root, path))).toBe(true)
     }
     expect(packages.find(entry => entry.name === '@stacksjs/forms')?.skill).toBe('stacks-forms')
-    expect(packages.find(entry => entry.name === '@stacksjs/action-runner')?.skill).toBe('stacks-actions')
+    expect(packages.find(entry => entry.name === '@stacksjs/action-runner')?.skill).toBe('stacks-action-runner')
   })
 
   it('fails when a new package has no task guidance instead of silently omitting it', () => {

@@ -10,15 +10,8 @@ const core = 'storage/framework/core'
 const destination = 'storage/framework/defaults/ai/skills/stacks-native'
 
 const PACKAGE_SKILLS: Record<string, string> = {
-  'action-runner': 'stacks-actions',
   'calendar-api': 'stacks-calendar',
   defaults: 'stacks-build',
-  github: 'stacks-git',
-  'model-meta': 'stacks-models',
-  settings: 'stacks-config',
-  'support-elements': 'stacks-support',
-  tinker: 'stacks-repl',
-  waf: 'stacks-security',
 }
 
 interface PackageEntry {

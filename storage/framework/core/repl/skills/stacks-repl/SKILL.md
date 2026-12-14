@@ -216,3 +216,4 @@ what a relation graph and a completion list are built from.
 
 Source: `storage/framework/core/tinker/src/{index,session,settle,magic,serialize,protocol}.ts`
 and `core/repl/src/index.ts`. Tests: `core/tinker/tests/{session,settle,magic}.test.ts`.
+Companion package skill: `stacks-tinker` (`@stacksjs/tinker`).

@@ -97,3 +97,4 @@ and `--resume` / `--status` for counts-only migration control. ## Gotchas
 - Always supply a stable `idempotencyKey` on `track`, `conversations.create`, and `conversations.reply`; the client never auto-retries writes.
 - Always call `shutdown()` on logout, account switch, or tenant change so prior customer sessions never bleed across identities.
 - `createFakeSupportService` from `@stacksjs/support/testing` exercises wire contracts only; it does not prove hosted persistence, metering, or origin approval.
+- Use `stacks-support-elements` (`@stacksjs/support-elements`) for embedding the standalone custom elements (`hq-support-*`), hosted Shadow DOM controller (`createSupport`), and messenger locale/RTL helpers.

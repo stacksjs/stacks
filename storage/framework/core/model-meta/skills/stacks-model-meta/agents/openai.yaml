@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Model Meta"
+  short_description: "Model metadata, relation configs, pivot tables, and field rule extraction"
+policy:
+  allow_implicit_invocation: false

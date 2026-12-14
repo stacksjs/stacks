@@ -1,0 +1,5 @@
+interface:
+  display_name: "Stacks Tinker"
+  short_description: "Stateful TypeScript evaluation session, sandboxed SQL, and stdio frame protocol"
+policy:
+  allow_implicit_invocation: false
