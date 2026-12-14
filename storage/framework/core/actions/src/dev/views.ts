@@ -243,7 +243,7 @@ async function startDefaultServer() {
 
   // Hoist static filesystem check and module imports out of the per-request onRequest handler.
   const hasStxBlog = existsSync(projectPath('resources/views/blog.stx'))
-  const { maintenanceGate } = await import('@stacksjs/server')
+  const { maintenanceGate, passwordResetPageGate } = await import('@stacksjs/server')
   let cachedBlogMod: typeof import('../blog') | undefined
   let cachedI18nMod: typeof import('@stacksjs/i18n') | undefined
 
@@ -337,6 +337,13 @@ async function startDefaultServer() {
         const redirected = resolveRedirect(url, redirectRules, req.headers)
         if (redirected)
           return redirected
+
+        // Gate password-reset views server-side so unauthenticated visitors
+        // without a verified reset token are redirected to /login before any
+        // reset-password HTML is rendered. Same position as in `buddy serve`.
+        const resetGated = await passwordResetPageGate(req, url, { apiBase, timeoutMs: timeouts.proxyTimeoutMs })
+        if (resetGated)
+          return resetGated
 
         // Declared rewrites, answered here rather than redirected so the client
         // keeps the URL it asked for. Same position as in `buddy serve`, so a

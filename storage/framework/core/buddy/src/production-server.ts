@@ -584,7 +584,7 @@ export async function startProductionServer(options?: { port?: string | number, 
             registerPeerSource(relay ? relay.wrap(server) : server)
 
           return await runWithViewRequestScopes(req, async () => {
-            const { maintenanceGate, isApiBoundRequest: isApiBound, proxyToBackend, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
+            const { maintenanceGate, isApiBoundRequest: isApiBound, passwordResetPageGate, proxyToBackend, resolveCanonicalUrl, resolveRedirect, resolveRewrite } = await import('@stacksjs/server')
             const gated = await maintenanceGate(req)
             if (gated)
               return gated
@@ -604,6 +604,13 @@ export async function startProductionServer(options?: { port?: string | number, 
             const redirected = resolveRedirect(url, redirectRules, req.headers)
             if (redirected)
               return redirected
+
+            // Gate password-reset views server-side so unauthenticated visitors
+            // without a verified reset token are redirected to /login before
+            // any reset-password HTML is rendered.
+            const resetGated = await passwordResetPageGate(req, url, { apiBase, timeoutMs: timeouts.proxyTimeoutMs })
+            if (resetGated)
+              return resetGated
 
             // Declared rewrites. A path the API owns under another name is
             // answered here rather than redirected, so the URL the client asked

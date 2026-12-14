@@ -52,6 +52,7 @@ export const AUTH_DEFAULT_MESSAGES = {
     registrationError: 'An error occurred during registration',
     resetSendFailed: 'Failed to send reset link',
     resetVerifyFailed: 'Could not verify this reset link right now. Please try again.',
+    resetLinkExpired: 'That password reset link is invalid or has expired. Request a new one via Forgot password.',
     resetChangeFailed: 'Could not change your password',
     magicLinkInvalid: 'That sign-in link is not valid.',
     magicLinkCodeInvalid: 'Invalid authentication code.',

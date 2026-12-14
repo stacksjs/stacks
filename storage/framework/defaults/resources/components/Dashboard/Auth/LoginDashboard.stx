@@ -207,6 +207,8 @@ async function redeemSocialSignIn(): Promise<void> {
 onMount(() => {
   void redeemSocialSignIn()
   notice.set(signedOutNotice(route.query.signed_out))
+  if (route.query.error === 'reset_expired' && !error())
+    error.set(msg('errors.resetLinkExpired'))
 })
 
 function restartLogin(): void {
