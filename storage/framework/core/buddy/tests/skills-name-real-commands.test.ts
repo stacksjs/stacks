@@ -19,11 +19,24 @@
  * noise gets switched off, which is worse than not having it.
  */
 import { describe, expect, it } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = new URL('../../../../../', import.meta.url).pathname
-const skillsDir = join(root, 'storage/framework/defaults/ai/skills')
+const defaultsSkillsDir = join(root, 'storage/framework/defaults/ai/skills')
+const coreDir = join(root, 'storage/framework/core')
+
+function allSkillDirs(): string[] {
+  const dirs = [defaultsSkillsDir]
+  for (const pkg of readdirSync(coreDir)) {
+    if (pkg === 'defaults')
+      continue
+    const pkgSkills = join(coreDir, pkg, 'skills')
+    if (existsSync(pkgSkills) && statSync(pkgSkills).isDirectory())
+      dirs.push(pkgSkills)
+  }
+  return dirs
+}
 
 function markdownFiles(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -46,13 +59,15 @@ describe('agent skills', () => {
     registered.add('help')
 
     const unknown: string[] = []
-    for (const file of markdownFiles(skillsDir)) {
-      readFileSync(file, 'utf-8').split('\n').forEach((line, index) => {
-        for (const match of line.matchAll(/`(?:\.\/)?buddy ([a-z][a-z0-9:_-]*[a-z0-9])`/g)) {
-          if (!registered.has(match[1]!))
-            unknown.push(`${file.replace(root, '')}:${index + 1} buddy ${match[1]}`)
-        }
-      })
+    for (const dir of allSkillDirs()) {
+      for (const file of markdownFiles(dir)) {
+        readFileSync(file, 'utf-8').split('\n').forEach((line, index) => {
+          for (const match of line.matchAll(/`(?:\.\/)?buddy ([a-z][a-z0-9:_-]*[a-z0-9])`/g)) {
+            if (!registered.has(match[1]!))
+              unknown.push(`${file.replace(root, '')}:${index + 1} buddy ${match[1]}`)
+          }
+        })
+      }
     }
 
     expect(unknown.sort()).toEqual([])

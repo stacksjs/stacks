@@ -2,12 +2,39 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const SKILLS_DIR = resolve('storage/framework/defaults/ai/skills')
+const DEFAULTS_SKILLS_DIR = resolve('storage/framework/defaults/ai/skills')
+const CORE_DIR = resolve('storage/framework/core')
 const DOCS_DIR = resolve('docs/skills')
 
-const skillNames = readdirSync(SKILLS_DIR)
-  .filter(entry => existsSync(join(SKILLS_DIR, entry, 'SKILL.md')))
-  .sort()
+function discoverCanonicalSkills(): Map<string, string> {
+  const map = new Map<string, string>()
+
+  if (existsSync(CORE_DIR)) {
+    for (const pkg of readdirSync(CORE_DIR).sort()) {
+      if (pkg === 'defaults')
+        continue
+      const pkgSkillsDir = join(CORE_DIR, pkg, 'skills')
+      if (!existsSync(pkgSkillsDir))
+        continue
+      for (const entry of readdirSync(pkgSkillsDir).sort()) {
+        const skillPath = join(pkgSkillsDir, entry, 'SKILL.md')
+        if (existsSync(skillPath))
+          map.set(entry, skillPath)
+      }
+    }
+  }
+
+  for (const entry of readdirSync(DEFAULTS_SKILLS_DIR).sort()) {
+    const skillPath = join(DEFAULTS_SKILLS_DIR, entry, 'SKILL.md')
+    if (existsSync(skillPath) && !map.has(entry))
+      map.set(entry, skillPath)
+  }
+
+  return map
+}
+
+const skillPathByName = discoverCanonicalSkills()
+const skillNames = [...skillPathByName.keys()].sort()
 
 /** Every `docs/skills/<section>/<slug>.md`, as `<section>/<slug>`. */
 const docPages = readdirSync(DOCS_DIR)
@@ -55,7 +82,7 @@ describe('skills docs contract', () => {
     const failures: string[] = []
 
     for (const name of skillNames) {
-      const skill = readFileSync(join(SKILLS_DIR, name, 'SKILL.md'), 'utf8')
+      const skill = readFileSync(skillPathByName.get(name)!, 'utf8')
       const page = slugToPage.get(name.replace(/^stacks-/, ''))!
       const body = readFileSync(join(DOCS_DIR, `${page}.md`), 'utf8')
 

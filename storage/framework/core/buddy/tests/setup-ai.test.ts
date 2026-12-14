@@ -153,7 +153,7 @@ describe('bundled prose skills in a fresh app', () => {
     'stacks-native/CAPABILITIES.md',
     'stacks-native/RECIPES.md',
     'stacks-models/references/model-capabilities.md',
-    'stacks-forms/SKILL.md',
+    'stacks-migrations/SKILL.md',
     'stacks-humanizer/SKILL.md',
     'stacks-humanizer/references/patterns.md',
     'stacks-humanizer/LICENSE',
@@ -231,6 +231,30 @@ describe('bundled prose skills in a fresh app', () => {
         .toContain('tracer bullet')
       expect(readFileSync(join(scratch, '.claude/skills/stacks-marketing-analytics/../stacks-marketing/WORKFLOW.md'), 'utf8'))
         .toContain('stacks-analytics')
+    }
+    finally {
+      process.chdir(previousCwd)
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  })
+
+  it('prefers installed node_modules/@stacksjs/*/skills over defaults fallback with zero duplicates', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'stacks-pkg-skills-'))
+    const previousCwd = process.cwd()
+
+    try {
+      mkdirSync(join(scratch, 'storage/framework/defaults/ai/skills/stacks-orm'), { recursive: true })
+      mkdirSync(join(scratch, 'node_modules/@stacksjs/orm/skills/stacks-orm'), { recursive: true })
+      writeFileSync(join(scratch, 'storage/framework/defaults/ai/AGENTS.md'), '# AGENTS\n')
+      writeFileSync(join(scratch, 'storage/framework/defaults/ai/skills/stacks-orm/SKILL.md'), '---\nname: stacks-orm\ndescription: Fallback copy\n---\nFallback\n')
+      writeFileSync(join(scratch, 'node_modules/@stacksjs/orm/skills/stacks-orm/SKILL.md'), '---\nname: stacks-orm\ndescription: Installed package copy\n---\nInstalled\n')
+
+      process.chdir(scratch)
+      setupAiProvider('codex')
+
+      const target = join(scratch, '.agents/skills/stacks-orm/SKILL.md')
+      expect(readFileSync(target, 'utf8')).toContain('Installed package copy')
+      expect(readlinkSync(join(scratch, '.agents/skills/stacks-orm'))).toContain('node_modules/@stacksjs/orm/skills/stacks-orm')
     }
     finally {
       process.chdir(previousCwd)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const skill = readFileSync(resolve('storage/framework/defaults/ai/skills/stacks-email/SKILL.md'), 'utf8')
+const skill = readFileSync(resolve('storage/framework/core/email/skills/stacks-email/SKILL.md'), 'utf8')
 const command = readFileSync(resolve('storage/framework/core/buddy/src/commands/email.ts'), 'utf8')
 
 describe('email skill contract', () => {

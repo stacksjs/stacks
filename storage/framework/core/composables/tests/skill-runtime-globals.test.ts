@@ -43,7 +43,7 @@ const documents = [
   },
   {
     label: 'the stacks-composables skill',
-    path: 'storage/framework/defaults/ai/skills/stacks-composables/SKILL.md',
+    path: 'storage/framework/core/composables/skills/stacks-composables/SKILL.md',
     begin: '<!-- auto-imported:begin',
     end: '<!-- auto-imported:end -->',
     covers: (name: string) => /^use[A-Z]/.test(name),

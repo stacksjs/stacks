@@ -168,10 +168,13 @@ describe('package project manifest migration', () => {
 describe('package project file sync', () => {
   it('delivers bundled skills and references to package-based apps', () => {
     const bundled = join(import.meta.dir, '../../../defaults/ai/skills')
-    const skills = ['stacks-humanizer', 'stacks-unslop', 'stacks-marketing-copywriting', 'stacks-implement-spec', 'stacks-marketing', 'stacks-flow', 'stacks-native', 'stacks-forms', 'stacks-models']
+    const formsSkill = join(import.meta.dir, '../../forms/skills/stacks-forms')
+    const skills = ['stacks-humanizer', 'stacks-unslop', 'stacks-marketing-copywriting', 'stacks-implement-spec', 'stacks-marketing', 'stacks-flow', 'stacks-native', 'stacks-models']
 
     for (const name of skills)
       cpSync(join(bundled, name), join(defaultsRoot, 'ai/skills', name), { recursive: true })
+    // Simulate `@stacksjs/defaults/build.ts` mirroring core package skills as fallback.
+    cpSync(formsSkill, join(defaultsRoot, 'ai/skills/stacks-forms'), { recursive: true })
 
     syncPackageProjectFiles(root, defaultsRoot)
 
@@ -182,6 +185,8 @@ describe('package project file sync', () => {
           .toBe(readFileSync(join(bundled, name, file), 'utf8'))
       }
     }
+    expect(readFileSync(join(installed, 'stacks-forms/SKILL.md'), 'utf8'))
+      .toBe(readFileSync(join(formsSkill, 'SKILL.md'), 'utf8'))
     expect(readFileSync(join(installed, 'stacks-humanizer/LICENSE'), 'utf8')).toContain('MIT License')
     for (const file of ['core-contract.md', 'voice.md', 'presets.md']) {
       expect(readFileSync(join(installed, 'stacks-unslop/references', file), 'utf8'))

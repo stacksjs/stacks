@@ -286,6 +286,53 @@ describe('validateSkill', () => {
 
     expect(broken).toEqual([])
   })
+
+  test('every publishable core package ships its own skill in release files with zero git duplication', async () => {
+    const { bundledSkillsPath } = await import('../src/index')
+    const defaultsDir = bundledSkillsPath()
+    const coreDir = resolve(defaultsDir, '../../../core')
+    const defaultSkillNames = new Set(
+      readdirSync(defaultsDir).filter(entry => existsSync(join(defaultsDir, entry, 'SKILL.md'))),
+    )
+
+    const missing: string[] = []
+    const duplicates: string[] = []
+
+    for (const slug of readdirSync(coreDir).sort()) {
+      const manifestPath = join(coreDir, slug, 'package.json')
+      if (!existsSync(manifestPath))
+        continue
+
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+        name?: string
+        private?: boolean
+        files?: string[]
+      }
+      if (manifest.private || slug === 'defaults')
+        continue
+
+      const pkgSkillsDir = join(coreDir, slug, 'skills')
+      const skillEntries = existsSync(pkgSkillsDir)
+        ? readdirSync(pkgSkillsDir).filter(entry => existsSync(join(pkgSkillsDir, entry, 'SKILL.md')))
+        : []
+
+      if (skillEntries.length === 0)
+        missing.push(`${manifest.name ?? slug}: missing skills/<name>/SKILL.md`)
+
+      if (!Array.isArray(manifest.files) || !manifest.files.includes('skills'))
+        missing.push(`${manifest.name ?? slug}: package.json files must include "skills"`)
+
+      for (const skill of skillEntries) {
+        if (!existsSync(join(pkgSkillsDir, skill, 'agents/openai.yaml')))
+          missing.push(`${manifest.name ?? slug}: missing skills/${skill}/agents/openai.yaml`)
+        if (defaultSkillNames.has(skill))
+          duplicates.push(`${skill} exists in both core/${slug}/skills and defaults/ai/skills`)
+      }
+    }
+
+    expect(missing).toEqual([])
+    expect(duplicates).toEqual([])
+  })
 })
 
 describe('loadSkillMetadata', () => {

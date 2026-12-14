@@ -21,6 +21,7 @@ function sites(): Array<{ file: string, pattern: RegExp }> {
     file: match[1]!
       .replace(/`/g, '')
       .replace('${SKILLS}', 'storage/framework/defaults/ai/skills')
+      .replace('${CORE}', 'storage/framework/core')
       .replace(/^AGENTS$/, 'AGENTS.md'),
     pattern: new RegExp(match[2]!),
   }))
