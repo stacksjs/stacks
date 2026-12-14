@@ -64,28 +64,52 @@ function parseConfiguredOrigin(raw: string): string | null {
   return null
 }
 
-function trustedConfiguredOrigins(): ReadonlySet<string> {
+function trustedConfiguredOrigins(): { origins: Set<string>, httpsHosts: Set<string> } {
   const origins = new Set<string>()
-  for (const raw of [process.env.APP_URL, process.env.FRONTEND_APP_URL]) {
+  const httpsHosts = new Set<string>()
+  for (const raw of [process.env.APP_URL, process.env.FRONTEND_APP_URL, process.env.APP_DOMAIN]) {
     if (!raw)
       continue
     const origin = parseConfiguredOrigin(raw)
-    if (origin)
-      origins.add(origin)
+    if (!origin)
+      continue
+    origins.add(origin)
+    try {
+      const parsed = new URL(origin)
+      if (parsed.protocol === 'https:')
+        httpsHosts.add(normalizeHost(parsed.host))
+      if (!isLoopbackHost(parsed.hostname)) {
+        const alt = new URL(parsed.toString())
+        alt.hostname = parsed.hostname.startsWith('www.') ? parsed.hostname.slice(4) : `www.${parsed.hostname}`
+        const altOrigin = normalizedOrigin(alt)
+        origins.add(altOrigin)
+        if (alt.protocol === 'https:')
+          httpsHosts.add(normalizeHost(alt.host))
+      }
+    }
+    catch {
+      // Already parsed by parseConfiguredOrigin
+    }
   }
-  return origins
+  return { origins, httpsHosts }
 }
 
 function requestAllowedOrigins(request: Request): ReadonlySet<string> {
-  const configured = trustedConfiguredOrigins()
+  const { origins: configured, httpsHosts } = trustedConfiguredOrigins()
   const allowed = new Set<string>(configured)
-  const restrictLoopbackInProd = isProductionEnv() && configured.size > 0
+  // Behind a TLS-terminating proxy in production, request.url and Host can be
+  // loopback HTTP or untrusted; trust only explicitly configured origins.
+  if (isProductionEnv() && configured.size > 0)
+    return allowed
+
   let requestProtocol: 'http:' | 'https:' = 'https:'
   try {
     const url = new URL(request.url)
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       requestProtocol = url.protocol
-      if (!restrictLoopbackInProd || !isLoopbackHost(url.hostname))
+      const host = normalizeHost(url.host)
+      // Never downgrade an explicitly configured HTTPS host to HTTP.
+      if (!(url.protocol === 'http:' && httpsHosts.has(host)))
         allowed.add(normalizedOrigin(url))
     }
   }
@@ -94,9 +118,9 @@ function requestAllowedOrigins(request: Request): ReadonlySet<string> {
   }
   const hostHeader = request.headers.get('host')
   if (hostHeader) {
-    const hostOnly = normalizeHost(hostHeader).replace(/:\d+$/, '')
-    if (!restrictLoopbackInProd || !isLoopbackHost(hostOnly))
-      allowed.add(`${requestProtocol}//${normalizeHost(hostHeader)}`)
+    const normalizedHost = normalizeHost(hostHeader)
+    if (!(requestProtocol === 'http:' && httpsHosts.has(normalizedHost)))
+      allowed.add(`${requestProtocol}//${normalizedHost}`)
   }
   return allowed
 }

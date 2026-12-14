@@ -22,7 +22,7 @@ import { passwordPolicy } from './password-policy'
 export const PASSWORD_HISTORY_TABLE = 'password_histories'
 
 /** Which rule refused a password. */
-export type PasswordRule = 'min-length' | 'max-length' | 'breached' | 'reused'
+export type PasswordRule = 'min-length' | 'max-length' | 'blank' | 'breached' | 'reused'
 
 export interface PasswordProblem {
   rule: PasswordRule
@@ -37,6 +37,8 @@ export function passwordRuleMessage(rule: PasswordRule, policy: PasswordPolicy =
       return `Password must be at least ${policy.minLength} characters.`
     case 'max-length':
       return `Password must be at most ${policy.maxLength} characters.`
+    case 'blank':
+      return 'Password cannot be blank or spaces only.'
     case 'breached':
       return 'This password has appeared in a data breach, so it is easy to guess. Choose a different one.'
     case 'reused':
@@ -118,6 +120,8 @@ export async function passwordProblem(password: unknown, policy: PasswordPolicy 
   const length = typeof password === 'string' ? characterCount(password, policy.maxLength) : 0
   if (length < policy.minLength)
     return { rule: 'min-length', message: passwordRuleMessage('min-length', policy) }
+  if (typeof password === 'string' && password.trim().length === 0)
+    return { rule: 'blank', message: passwordRuleMessage('blank', policy) }
   if (length > policy.maxLength)
     return { rule: 'max-length', message: passwordRuleMessage('max-length', policy) }
   if (policy.breached && await breachedPassword(password as string, policy.breached) === true)

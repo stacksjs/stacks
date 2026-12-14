@@ -108,9 +108,12 @@ describe('transports declared in config/logging.ts', () => {
     `, { LOG_LEVEL: 'debug' })
 
     expect(result.attached).toEqual(['declared'])
-    // The boot line is genuinely not deliverable - the transport did not exist
-    // when it was emitted. Everything from the config landing onwards is.
-    expect(result.seen).toEqual(['info:after the config landed'])
+    // Boot-time records emitted before config lands are buffered and replayed
+    // to declared transports in order once config/logging.ts resolves.
+    expect(result.seen).toEqual([
+      'debug:logged during boot, before the config lands',
+      'info:after the config landed',
+    ])
   })
 
   it('attaches them when nothing logged first', async () => {
@@ -157,7 +160,10 @@ describe('transports declared in config/logging.ts', () => {
     `, { LOG_LEVEL: 'info' })
 
     expect(result.attached).toEqual(['declared'])
-    expect(result.seen).toEqual(['debug:shipped to the transport, not to the console'])
+    expect(result.seen).toEqual([
+      'debug:too early to be delivered anywhere',
+      'debug:shipped to the transport, not to the console',
+    ])
   })
 })
 
@@ -230,16 +236,18 @@ describe('scrub declared in config/logging.ts', () => {
     expect(line).toContain('"request_id":"r1"')
   })
 
-  it('applies a config that lands after the first line', async () => {
+  it('applies a config that lands after the first line (including scrubbing replayed boot logs)', async () => {
     const result = await inChildProcess(`
       const land = pendingConfig()
-      await log.info('before the config')
+      await log.info('before the config', { q: 'Boot Secret 1' })
       land({ scrub: { keys: [/^q$/] }, transports: [${recorder}] })
       await lg.logger()
       await log.info('after', { q: 'Elm Rd 2' })
     `)
 
+    expect(result.seen.join('\n')).not.toContain('Boot Secret 1')
     expect(result.seen.join('\n')).not.toContain('Elm Rd 2')
+    expect(result.seen).toHaveLength(2)
   })
 
   it('turns scrubbing off with enabled: false', async () => {

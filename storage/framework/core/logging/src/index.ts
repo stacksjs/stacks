@@ -257,6 +257,19 @@ const _transports: LogTransport[] = []
 /** Transports that have thrown. Reported once each, then left alone. */
 const _brokenTransports = new Set<string>()
 
+/** Bounded pre-config record buffer so boot-time logs reach transports declared in `config/logging.ts`. */
+const MAX_PRE_CONFIG_RECORDS = 200
+interface BufferedLogEntry {
+  level: LogLevel
+  message: string
+  args: unknown[]
+  context: LogContext | undefined
+  timestamp: string
+  deliveredTo: Set<LogTransport>
+}
+let _configSettled = false
+const _preConfigBuffer: BufferedLogEntry[] = []
+
 /**
  * Severity ranking for a transport's own `level` filter.
  *
@@ -329,22 +342,20 @@ export function transports(): readonly LogTransport[] {
  * must not become a second one. Cheap when nothing is attached, which is the
  * common case and the reason for the length check at every call site.
  */
-function dispatch(
-  level: LogLevel,
-  message: string,
-  args: unknown[],
-  contextOverride?: { value: LogContext | undefined },
+function deliverToTransports(
+  entry: Omit<BufferedLogEntry, 'deliveredTo'>,
+  targets: readonly LogTransport[],
 ): void {
-  if (_transports.length === 0) return
+  if (targets.length === 0) return
 
   let record: LogRecord
   try {
     const rawRecord: LogRecord = {
-      level,
-      message,
-      args,
-      context: contextOverride ? contextOverride.value : getLogContext(),
-      timestamp: new Date().toISOString(),
+      level: entry.level,
+      message: entry.message,
+      args: entry.args,
+      context: entry.context,
+      timestamp: entry.timestamp,
     }
     const processed = runProcessors(rawRecord)
     if (!processed)
@@ -356,7 +367,7 @@ function dispatch(
     return
   }
 
-  for (const transport of _transports) {
+  for (const transport of targets) {
     if (transport.level && LEVEL_RANK[record.level] < LEVEL_RANK[transport.level])
       continue
     try {
@@ -370,6 +381,35 @@ function dispatch(
       }
     }
   }
+}
+
+function dispatch(
+  level: LogLevel,
+  message: string,
+  args: unknown[],
+  contextOverride?: { value: LogContext | undefined },
+): void {
+  const shouldBuffer = !_configSettled
+  if (_transports.length === 0 && !shouldBuffer) return
+
+  const context = contextOverride ? contextOverride.value : getLogContext()
+  const timestamp = new Date().toISOString()
+
+  if (shouldBuffer) {
+    if (_preConfigBuffer.length >= MAX_PRE_CONFIG_RECORDS)
+      _preConfigBuffer.shift()
+    _preConfigBuffer.push({
+      level,
+      message,
+      args,
+      context,
+      timestamp,
+      deliveredTo: new Set(_transports),
+    })
+  }
+
+  if (_transports.length > 0)
+    deliverToTransports({ level, message, args, context, timestamp }, _transports)
 }
 
 /** Drain every transport that buffers. Never rejects; see {@link LogTransport.flush}. */
@@ -819,16 +859,29 @@ async function projectLogDirectory(relativeDir: string): Promise<string> {
   }
 }
 
-/** Attach transports a config section declares, skipping any already attached. */
+/** Attach transports a config section declares, skipping any already attached, and replay boot records to newly attached ones. */
 function attachDeclaredTransports(logging: LoggingConfigSection | null): void {
   if (!Array.isArray(logging?.transports))
     return
+  const newlyAdded: LogTransport[] = []
   for (const transport of logging.transports) {
     // Identity-checked: the first init may already have attached these (when
     // config happened to be loaded by then), and a second copy of a transport
     // would deliver every record to it twice.
-    if (!_transports.includes(transport as LogTransport))
-      addTransport(transport)
+    if (!_transports.includes(transport as LogTransport)) {
+      if (addTransport(transport))
+        newlyAdded.push(transport as LogTransport)
+    }
+  }
+  if (newlyAdded.length > 0 && _preConfigBuffer.length > 0) {
+    for (const entry of _preConfigBuffer) {
+      const targets = newlyAdded.filter(t => !entry.deliveredTo.has(t))
+      if (targets.length === 0)
+        continue
+      deliverToTransports(entry, targets)
+      for (const t of targets)
+        entry.deliveredTo.add(t)
+    }
   }
 }
 
@@ -879,12 +932,12 @@ function applyConfigWhenReady(): void {
     const logging = resolved?.logging
     if (!logging) return
 
-    // Attached in the first continuation off the readiness Promise, before any
-    // further await. Anything deferred past this point is a record that code
-    // waking on the same Promise logs into a transport not yet attached, for
-    // no reason other than hop count.
-    attachDeclaredTransports(logging)
+    // Apply scrubbing before attaching declared transports so replayed boot-time
+    // records are scrubbed with the app's declared rules as well.
     applyDeclaredScrubbing(logging)
+    attachDeclaredTransports(logging)
+    _configSettled = true
+    _preConfigBuffer.length = 0
     if (logging.level)
       _configLevel = parseLogLevel(logging.level)
 
@@ -925,6 +978,9 @@ function applyConfigWhenReady(): void {
   }).catch(() => {
     // A config that fails to load or validate reports that itself; there is
     // nothing here to apply.
+  }).finally(() => {
+    _configSettled = true
+    _preConfigBuffer.length = 0
   })
 }
 
@@ -955,8 +1011,8 @@ async function initLogger(): Promise<void> {
     // This read is unavoidably a snapshot - it is the one that may lose the
     // race described above - so `applyConfigWhenReady()` below revisits it.
     const logging = await readLoggingConfigNow()
-    attachDeclaredTransports(logging)
     applyDeclaredScrubbing(logging)
+    attachDeclaredTransports(logging)
     if (logging?.level)
       _configLevel = parseLogLevel(logging.level)
 
@@ -977,7 +1033,13 @@ async function initLogger(): Promise<void> {
 
   // Fire-and-forget: importing `@stacksjs/config` above installs the readiness
   // anchor, so by the time this runs there is something to subscribe to.
-  void _loggerInitPromise.then(applyConfigWhenReady)
+  void _loggerInitPromise.then(() => {
+    applyConfigWhenReady()
+    if (!_configApplied) {
+      _configSettled = true
+      _preConfigBuffer.length = 0
+    }
+  })
 
   return _loggerInitPromise
 }
@@ -1366,9 +1428,11 @@ export const log: Log = {
       // If config has not even installed its readiness signal yet, there is
       // nothing to discover and a suppressed debug line must stay allocation
       // free. A later real log or explicit logger() call initializes normally.
-      // Once the signal exists we still initialize, because it may declare a
-      // transport that wants debug records even when the console does not.
+      // Once the signal exists we still initialize and buffer while config is
+      // loading, because it may declare a transport that wants debug records.
       if (configReadySignal()) {
+        if (!_configSettled)
+          dispatch('debug', formatMessage(...args), args)
         if (!_logger && !_loggerInitPromise)
           void initLogger()
         else if (!_configApplied)

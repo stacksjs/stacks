@@ -480,4 +480,24 @@ describe('discover-packages and stx-gate edge cases', () => {
     expect(byId.get('dist-layout-published')?.status).toBe('fail')
     expect(byId.get('stx-config-keys')?.status).toBe('loosened')
   })
+
+  it('ignores opening <script> tokens mentioned inside a script body comment', async () => {
+    const root = makeTempDir('stx-gate-comment-')
+    mkdirSync(join(root, 'resources/views'), { recursive: true })
+    writeFileSync(join(root, 'resources/views/clean.stx'), [
+      '<script client>',
+      '// A plain <script> tag in a comment is inert HTML5 rawtext.',
+      'const ok = true',
+      '</script>',
+    ].join('\n'))
+
+    const report = await runStxLint({
+      root,
+      config: { ...DEFAULT_STX_LINT_CONFIG },
+    })
+
+    const byId = new Map(report.results.map(r => [r.id, r]))
+    expect(byId.get('script-tag-balance')?.status).toBe('pass')
+    expect(byId.get('script-tag-balance')?.count).toBe(0)
+  })
 })

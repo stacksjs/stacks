@@ -222,12 +222,27 @@ async function scanSources(files: string[], root: string, config: StxLintConfig)
       }
     }
 
-    // An unbalanced count means a literal "</script" sits inside a script body,
-    // which truncates the block there and silently drops the rest.
-    const open = (src.match(/<script\b/gi) ?? []).length
-    const close = (src.match(/<\/script\s*>/gi) ?? []).length
-    if (open !== close)
-      scan.balance.push(`${f}  ${open} <script> vs ${close} </script> - a "</script" sits inside a script body`)
+    // Check HTML5 rawtext <script> balance: inside a <script> body, opening
+    // "<script" tokens (such as in comments or strings) are inert text, while
+    // any literal "</script>" closes the block prematurely and leaves the real
+    // closing tag dangling outside (or an opening <script> unclosed at EOF).
+    let inScript = false
+    let scriptImbalanced = false
+    for (const m of src.matchAll(/<script\b[^>]*>|<\/script\s*>/gi)) {
+      const token = m[0]
+      if (/^<\/script/i.test(token)) {
+        if (!inScript) {
+          scriptImbalanced = true
+          break
+        }
+        inScript = false
+      }
+      else if (!inScript && !/\/>\s*$/.test(token)) {
+        inScript = true
+      }
+    }
+    if (inScript || scriptImbalanced)
+      scan.balance.push(`${f}  unbalanced <script> / </script> - a "</script" sits inside a script body or a <script> is unclosed`)
 
     // stx parses a tag name inside an HTML comment as an element, which breaks
     // OUT of the comment. The closing marker is then never emitted and the

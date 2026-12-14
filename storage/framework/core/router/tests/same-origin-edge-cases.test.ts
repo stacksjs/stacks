@@ -145,6 +145,37 @@ describe('SameOrigin middleware edge cases', () => {
         },
       })
       expect(evaluateSameOriginRequest(spoofedLoopback)).toEqual({ allowed: false, reason: 'origin-mismatch' })
+
+      // Blocks HTTP scheme downgrade behind a TLS-terminating reverse proxy.
+      const downgraded = new Request('http://127.0.0.1:3000/api/auth/login', {
+        method: 'POST',
+        headers: {
+          host: 'store.example.com',
+          origin: 'http://store.example.com',
+        },
+      })
+      expect(evaluateSameOriginRequest(downgraded)).toEqual({ allowed: false, reason: 'origin-mismatch' })
+
+      // Blocks spoofed Host header in production when APP_URL is configured.
+      const spoofedHost = new Request('http://127.0.0.1:3000/api/auth/login', {
+        method: 'POST',
+        headers: {
+          host: 'evil.example',
+          origin: 'http://evil.example',
+        },
+      })
+      expect(evaluateSameOriginRequest(spoofedHost)).toEqual({ allowed: false, reason: 'origin-mismatch' })
+
+      // Allows www. sibling of the configured apex HTTPS origin.
+      const wwwSibling = new Request('http://127.0.0.1:3000/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'host': '127.0.0.1:3000',
+          'origin': 'https://www.store.example.com',
+          'sec-fetch-site': 'same-origin',
+        },
+      })
+      expect(evaluateSameOriginRequest(wwwSibling)).toEqual({ allowed: true, reason: 'same-origin' })
     }
     finally {
       if (prevAppUrl === undefined)

@@ -135,6 +135,17 @@ describe('length', () => {
     expect(await passwordProblem('🔑'.repeat(11), policy)).toEqual({ rule: 'min-length', message: 'Password must be at least 12 characters.' })
     expect(await passwordProblem('🔑'.repeat(12), policy)).toBeNull()
   })
+
+  test('refuses whitespace-only passwords even when they meet the minimum length', async () => {
+    expect(await passwordProblem(' '.repeat(12), policy)).toEqual({
+      rule: 'blank',
+      message: 'Password cannot be blank or spaces only.',
+    })
+    expect(await passwordProblem('\t\n '.repeat(5), policy)).toEqual({
+      rule: 'blank',
+      message: 'Password cannot be blank or spaces only.',
+    })
+  })
 })
 
 describe('the breach check', () => {
